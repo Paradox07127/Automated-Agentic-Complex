@@ -114,11 +114,11 @@ describe('角色页 · 导入外观', () => {
 it('reads her motion graph again after a remove, whose overlay its package key names', async () => {
   await importSample();
   const { client } = await mount();
-  const keys = ['motion-graph', 'motion-groups'].map((name) => ['character', name, 'si']);
-  for (const k of keys) client.setQueryData(k, {});
+  const key = ['character', 'motion-graph', 'si'];
+  client.setQueryData(key, {});
   fireEvent.click(await delOf('示例外观'));
   fireEvent.click(within(await screen.findByRole('dialog', { name: '删除「示例外观」' })).getByRole('button', { name: '删除' }));
-  await waitFor(() => expect(keys.map((k) => client.getQueryState(k)?.isInvalidated)).toEqual([true, true]));
+  await waitFor(() => expect(client.getQueryState(key)?.isInvalidated).toBe(true));
 });
 
 describe('角色页 · 需要原来的模组文件夹', () => {

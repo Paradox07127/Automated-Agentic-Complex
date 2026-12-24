@@ -23,7 +23,7 @@ const OF_FILTER: Record<LibraryFilter, LibraryGroup[]> = {
   trigger: ['trigger'],
 };
 
-export function libraryItems(g: MotionGraph, ix: GraphIndex, pools: Pool[], groupTitle: (id: string) => string): LibraryItem[] {
+export function libraryItems(g: MotionGraph, ix: GraphIndex, pools: Pool[]): LibraryItem[] {
   // A chain's later segments go with its first clip: the library lists the chain once.
   const later = new Set(Object.entries(g.chains).flatMap(([key, segs]) => segs.map((s) => s.clip).filter((c) => c !== key)));
   const clips = g.clips.filter((c) => !ix.bases.has(c.name) && !(later.has(c.name) && !g.chains[c.name]));
@@ -33,7 +33,7 @@ export function libraryItems(g: MotionGraph, ix: GraphIndex, pools: Pool[], grou
       const segs = (g.chains[c.name] ?? []).filter((s) => !ix.bases.has(s.clip)).length;
       return { id: c.name, group: c.origin ?? 'game', name: clipName(ix, c.name), clip: c, ...(segs > 1 ? { segs } : {}) };
     }),
-    ...pools.map((p): LibraryItem => ({ id: `pool:${p.key}`, group: 'trigger', name: triggerName(p, groupTitle), pool: p })),
+    ...pools.map((p): LibraryItem => ({ id: `pool:${p.key}`, group: 'trigger', name: triggerName(p), pool: p })),
   ];
 }
 

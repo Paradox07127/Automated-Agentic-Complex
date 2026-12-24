@@ -6,11 +6,11 @@ import { Btn, Fold, Icon, IconBtn, KV, Pill, SecHead, Select, Slider, Switch, ty
 import { GameSeg } from '../../../ui/game';
 import { BLEND_MAX, candidates, fixBlend, poseGap, worst } from './chainEdit';
 import { baseLabel, gapBand, lengthText, type GraphIndex } from './chainPath';
-import { DEFAULT_CROSSFADE_S, shortName, type MotionGraph } from './graph';
+import { DEFAULT_CROSSFADE_S, groupName, shortName, type MotionGraph } from './graph';
 import { cm, endName } from './GraphNodes';
 import { chainJoints, ghosts, type Junction } from './joints';
 import { stanceWord, triggerName, triggerWhen, type GraphRef, type GraphWire } from './layout';
-import { candidates as poolCandidates, OFTEN, oftenOf, packEntries, weightOf, type Pool } from './pools';
+import { candidates as poolCandidates, OFTEN, oftenOf, weightOf, type Pool } from './pools';
 import { rangeText, secText } from './timing';
 import { editMark, withValue, type Marks } from './useGraphEdit';
 import { failed } from '../operatorScene';
@@ -29,7 +29,6 @@ export interface GraphCtx {
   lock: string | null;
   marks: Marks;
   nameOf: (clip: string) => string;
-  groupTitle: (id: string) => string;
   entriesOf: (p: Pool) => MotionPoolEntry[];
   /** The action whose switch stops the chain; the chain itself when no action holds it. */
   actionOf: (chain: string) => AvatarAction | undefined;
@@ -92,12 +91,12 @@ function Often({ c, pool, clip }: { c: GraphCtx; pool: Pool; clip: string }) {
   const { t } = useTranslation('motions');
   const entries = c.entriesOf(pool);
   if (entries.length === 1) return null;
-  const pack = packEntries(pool).find((e) => e.clip === clip);
+  const pack = pool.clips.find((e) => e.clip === clip);
   const lockWhy = c.lock ?? pool.locked ?? undefined;
   return (
     <div className={styles.often}>
       <Slider
-        label={t('graph.often.label', { name: c.nameOf(clip), pool: triggerName(pool, c.groupTitle) })}
+        label={t('graph.often.label', { name: c.nameOf(clip), pool: triggerName(pool) })}
         value={oftenOf(entries.find((e) => e.clip === clip)!.weight)}
         min={OFTEN.min}
         max={OFTEN.max}
@@ -158,7 +157,7 @@ function TriggerPane({ c, pool }: { c: GraphCtx; pool: Pool }) {
   const full = entries.length >= MAX_ENTRIES;
   return (
     <div data-inspector="trigger">
-      <Head tags={<Pill tone="paper">{t('graph.trigger')}</Pill>} title={triggerName(pool, c.groupTitle)} sub={triggerWhen(pool)} />
+      <Head tags={<Pill tone="paper">{t('graph.trigger')}</Pill>} title={triggerName(pool)} sub={triggerWhen(pool)} />
       {(pool.after_s || pool.interval_s || pool.no_repeat) && (
         <>
           <h3 className={styles.sec}>{t('graph.when.title')}</h3>
@@ -203,7 +202,7 @@ function TriggerPane({ c, pool }: { c: GraphCtx; pool: Pool }) {
       </div>
       {!pool.locked && (
         <Select
-          label={t('pool.addLabel', { name: triggerName(pool, c.groupTitle) })}
+          label={t('pool.addLabel', { name: triggerName(pool) })}
           value=""
           width={224}
           prefix={full ? t('shared.poolFull', { max: MAX_ENTRIES }) : more.length === 0 ? t('pool.noCandidates') : t('pool.add')}
@@ -272,7 +271,7 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
             </>
           }
           title={c.nameOf(clip)}
-          sub={t('graph.segOf', { n: index + 1, count, name: c.groupTitle(meta?.group ?? '') })}
+          sub={t('graph.segOf', { n: index + 1, count, name: groupName(meta?.group ?? '') })}
         />
         <h3 className={styles.sec}>
           {t('graph.clip')}
@@ -418,7 +417,7 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
         <div className={styles.list}>
           {drawers.map((p) => (
             <div key={p.key} className={styles.entry}>
-              <span className={styles.ename}>{triggerName(p, c.groupTitle)}</span>
+              <span className={styles.ename}>{triggerName(p)}</span>
               <span className={styles.share}>{share(c.entriesOf(p), chain)}</span>
               <Often c={c} pool={p} clip={chain} />
             </div>

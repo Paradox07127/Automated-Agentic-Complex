@@ -50,7 +50,7 @@ export function HerMotions(p: HerMotionsProps) {
   const [seen, setSeen] = useState<string | null>(null);
   const qc = useQueryClient();
   const tableChanged = () => {
-    for (const key of ['motions', 'importedMotions', 'motion-graph', 'motion-groups']) void qc.invalidateQueries({ queryKey: ['character', key] });
+    for (const key of ['motions', 'importedMotions', 'motion-graph']) void qc.invalidateQueries({ queryKey: ['character', key] });
   };
   const library = useMotionLibrary({ character: p.character, onChanged: () => (again(), tableChanged()) });
   // agentd lets an old recent one go and says nothing: the bar must not keep playing it.

@@ -12,17 +12,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 
 class ChainProposalTest(unittest.TestCase):
-    """chain_edit.change on a package of three standing clips, a→b→c, and two loops: game_loop the game's, own_loop imported."""
+    """chain_edit.change on a package of three standing clips, a→b→c, and two loops: game_loop the game's, own_loop imported,
+    and hub_loop, the base loop she stands in."""
 
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.root)
-        names = ["a", "b", "c", "game_loop", "own_loop"]
+        names = ["a", "b", "c", "game_loop", "own_loop", "hub_loop"]
         documents = {
-            "presentation.json": {"animation": {"data": [], "palette_contract": {"file": "animation/palette-contract.json"}}},
+            "presentation.json": {"animation": {"data": [{"file": "animation/pose-families.json"}], "palette_contract": {"file": "animation/palette-contract.json"}}},
             "actor/manifest.json": {"clips": [{"name": n, "length": 1.0, "loop": n.endswith("_loop")} for n in names]},
             "animation/palette-contract.json": {"clips": [{"name": n} for n in names]},
             "animation/intent-motion-map.json": {"clips": {"a": {"next": "b"}, "b": {"next": "c"}}},
+            "animation/pose-families.json": {"schema": "endfield-pose-families/v1", "hub": "dialog", "bases": {"dialog": "hub_loop"}},
             "interaction/blend-times.json": {"clips": {}},
             "interaction/motion-metadata.json": {"clips": {n: {"stance_start": "stand", "stance_end": "stand"} for n in names}},
             "animation/actions.json": {"actions": []},
@@ -42,7 +44,7 @@ class ChainProposalTest(unittest.TestCase):
         package = SimpleNamespace(id="demo", key_text="k", root=self.root, version=1, native_entry={
             "presentation": {"file": "presentation.json"}, "actor_archive": {"file": "actor/manifest.json"}},
             resolve=lambda entry: self.root / entry["file"])
-        with mock.patch.object(chain_edit, "drawn", lambda *a: self.graph):
+        with mock.patch.object(chain_edit, "graph", lambda *a: self.graph):
             try:
                 return chain_edit.change(package, links, list(edits))
             except chain_edit.Refused as error:
@@ -87,6 +89,7 @@ class ChainProposalTest(unittest.TestCase):
                 ({"own_loop": dict(held, idle_variants=["b"]), "b": {"next": "own_loop"}}, insert("b", "c"), "variant_return:b"),
                 ({"own_loop": dict(held, exit="b"), "game_loop": dict(held, exit="c")}, insert("b", "game_loop"), "held_reentry:own_loop"),
                 ({"own_loop": {"complete_on_enter": True}}, insert("own_loop", "c"), "resting_loop:own_loop"),
+                ({}, insert("hub_loop", "c"), "resting_loop:hub_loop"),
                 ({"own_loop": {"complete_on_enter": True}}, {"op": "set", "clip": "own_loop", "hold": 3.0}, "resting_loop:own_loop")):
             with self.subTest(reason=reason, edit=edit):
                 self.assertEqual(self.edited(rows, edit), [reason])

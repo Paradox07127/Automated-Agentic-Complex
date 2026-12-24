@@ -115,7 +115,7 @@ def edit_package(package, stage, *, action, only_music=False):
     write_json(stage/palette_name, palette)
     if (root/'animation'/GRAPH).is_file():
         # From the old graph's poses: only the character build samples the archive.
-        write_graph(stage, pack_graph(package.id, root/pack_name, root/archive_name, previous=read_json(root/'animation'/GRAPH)))
+        write_graph(stage, pack_graph(package.id, root, previous=read_json(root/'animation'/GRAPH)))
     write_json(stage/pack_name, pack)
     return dict(schema=EDIT_SCHEMA, character=package.id, op=op, action=action,
                 previous_version=package.version)
@@ -142,5 +142,4 @@ def drop_chains(package, stage):
             put_back(row, rows.get(row['id']) or dict(duration=lengths[row['clips'][0]]), ('required_clips', 'duration'))
         write_json(stage/name, table)
     if (root/'animation'/GRAPH).is_file():
-        write_graph(stage, pack_graph(package.id, root/package.native_entry['presentation']['file'], root/package.native_entry['actor_archive']['file'],
-                                      previous=read_json(root/'animation'/GRAPH)))
+        write_graph(stage, pack_graph(package.id, root, previous=read_json(root/'animation'/GRAPH)))

@@ -14,7 +14,7 @@ from character import pack_rows
 from character_library import CHAIN_LINKS, MOTION_MAP, PackageError, need, read_json
 from motion.edits import in_effect, laid
 from ..motion_families import check_families, pooled, walk_exits
-from ..motion_graph import FILE as GRAPH, chain_of, pack_graph, policy_chain
+from ..motion_graph import FILE as GRAPH, pack_graph
 from ..pose_family import SCHEMA as POSE_FAMILIES
 
 
@@ -25,12 +25,21 @@ class Refused(PackageError):
         self.problems = problems
 
 
+def policy_chain(start, next_clip):
+    """`start`, then next_clip of each clip, until none or a repeat."""
+    out, c = [], start
+    while c and c not in out:
+        out.append(c)
+        c = next_clip(c)
+    return out
+
+
 def held(clip, entries):
     return (entries.get(clip) or {}).get('hold_policy') == 'while_requested'
 
 
 def shown_chain(clip, entries, returns):
-    """The clips motion_graph's chain_with_exits shows from clip: chain_of, going on from a held loop's exit."""
+    """The clips motion_graph's chain_with_exits shows from clip: next or auto-return, going on from a held loop's exit."""
     return policy_chain(clip, lambda c: returns.get(c) or (entries.get(c) or {}).get('next') or held(c, entries) and entries[c].get('exit'))
 
 
@@ -76,6 +85,7 @@ def problems_of(mapping, before, metadata, families, actions, returns, clips, gr
     old = {c: walk_exits(c, before, returns) for c in names}; new = {c: walk_exits(c, entries, returns) for c in names}
     reached = {x for c in names for x in [returns.get(c), (entries.get(c) or {}).get('next'), (entries.get(c) or {}).get('exit')] if x and x != c}
     drawn, rows = pooled(mapping), {c for row in actions for c in row.get('clips') or []}
+    hub = families and families['bases'][families['hub']]  # agentd leads on from it to nothing and gives it no hold
     links = {pair for path, _ in old.values() for pair in zip(path, path[1:])}
     changed = sorted(c for c in names if new[c] != old[c])
     # Every clip of a cycle is reached from another, so the cycle check cannot wait for the chains' starts.
@@ -101,10 +111,10 @@ def problems_of(mapping, before, metadata, families, actions, returns, clips, gr
         entry, was = entries[clip], before.get(clip) or {}
         following, hold = entry.get('next'), entry.get('hold_seconds')
         if held(clip, entries):
-            path = chain_of(entry.get('exit'), entries, {})
-            if path != chain_of(was.get('exit'), before, {}) and any(held(c, entries) for c in path if c != clip): add('held_reentry:' + clip)
+            path, left = (policy_chain(row.get('exit'), lambda c: (rows.get(c) or {}).get('next')) for row, rows in ((entry, entries), (was, before)))
+            if path != left and any(held(c, entries) for c in path if c != clip): add('held_reentry:' + clip)
         if following != was.get('next') and following != variants.get(clip, following): add('variant_return:' + clip)
-        if entry.get('complete_on_enter') and (following or hold is not None) and (following, hold) != (was.get('next'), was.get('hold_seconds')):
+        if (entry.get('complete_on_enter') or clip == hub) and (following or hold is not None) and (following, hold) != (was.get('next'), was.get('hold_seconds')):
             add('resting_loop:' + clip)
     for clip in sorted(rows & set(graphs[0]['chains']) - set(graphs[1]['chains'])): add('chain_key_lost:' + clip)
     return found
@@ -116,13 +126,7 @@ def clips_of(package):
 
 def graph(package, links):
     """package's motion graph under the user's links."""
-    return drawn(package, laid(read_json(package.root/MOTION_MAP), links, clips_of(package).keys()))
-
-
-def drawn(package, mapping):
-    root = package.root
-    return pack_graph(package.id, root/package.native_entry['presentation']['file'], root/package.native_entry['actor_archive']['file'],
-                      {'intent-motion-map.json': mapping}, previous=read_json(root/'animation'/GRAPH))
+    return pack_graph(package.id, package.root, links, previous=read_json(package.root/'animation'/GRAPH))
 
 
 def change(package, links, edits):
@@ -139,14 +143,12 @@ def change(package, links, edits):
     if (root/'animation/supplemental-clips.json').is_file():
         rules.update({r['name']: r for r in read_json(root/'animation/supplemental-clips.json')['clips']})
     returns = {n: r['auto_return_clip'] for n, r in rules.items() if r.get('auto_return_clip')}
-    old = drawn(package, mapping) if links else read_json(root/'animation'/GRAPH)
+    old = graph(package, links) if links else read_json(root/'animation'/GRAPH)
     game_clips = {c['name'] for c in old['clips'] if c['origin'] == 'game'}
     problems = []
     for i, edit in enumerate(edits):
         try: apply(edit, edited['clips'], clips, returns, old['chains'], game_clips)
         except PackageError as error: problems.append(dict(edit=i, reason=str(error)))
-    if not problems:
-        problems = [dict(edit=None, reason=r) for r in problems_of(edited, mapping['clips'], metadata, families, actions, returns, clips, (old, drawn(package, edited)))]
     if problems: raise Refused(problems)
     now = in_effect(links, clips.keys())
     changed = {clip: kept for clip, fields in links.items() if (kept := {f: v for f, v in fields.items() if f not in now.get(clip, {})})}
@@ -154,4 +156,6 @@ def change(package, links, edits):
         was = shipped['clips'].get(clip, {})
         fields = {field: row.get(field) for field in CHAIN_LINKS if row.get(field) != was.get(field)}
         if fields: changed[clip] = {**changed.get(clip, {}), **fields}
+    problems = [dict(edit=None, reason=r) for r in problems_of(edited, mapping['clips'], metadata, families, actions, returns, clips, (old, graph(package, changed)))]
+    if problems: raise Refused(problems)
     return changed

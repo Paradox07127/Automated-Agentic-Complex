@@ -45,7 +45,7 @@
         "pools": {
           "type": "object",
           "additionalProperties": {
-            "$ref": "motion-groups.json#/properties/pools/additionalProperties/properties/pack"
+            "$ref": "behavior-motion-edits-request.json#/properties/motion_overrides/properties/pools/additionalProperties"
           }
         },
         "blend_in": {

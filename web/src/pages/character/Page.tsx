@@ -116,7 +116,6 @@ export function CharacterPage() {
   const packRebuilt = () => {
     void motions.refetch();
     void qc.invalidateQueries({ queryKey: ['character', 'motion-graph'] });
-    void qc.invalidateQueries({ queryKey: ['character', 'motion-groups'] });
   };
   const library = useMotionLibrary({ character: cur, onChanged: packRebuilt });
   const motionsChanged = () => {

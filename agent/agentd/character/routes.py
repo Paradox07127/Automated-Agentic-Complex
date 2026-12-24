@@ -3,8 +3,9 @@ from functools import wraps
 from brain.persona import localized
 from character import pack_rows
 from character_library import PackageError, read_json
-from motion.chooser import EVENT_RULES, Pack
+from motion.chooser import Pack
 from motion.edits import motion_graph
+from motion.editor import shown
 
 EDITABLE = ("identity", "personality", "relationship", "tone_rules", "catchphrases")
 MOD_SCHEMA = "endfield-mod-settings/v1"
@@ -88,24 +89,11 @@ def profile(server, package):
                 if isinstance(records, list) else [])
 
 
-def _drawn(package):
-    return package.native_entry is not None and (package.root / "animation" / "motion-graph.json").is_file()
-
-
 @_packaged
 def graph(server, package):
-    if not _drawn(package):
+    if package.native_entry is None or not (package.root / "animation" / "motion-graph.json").is_file():
         return None
     links = server.motion_edits.links(package.id)
-    return {**motion_graph(package, links), "package_key": package.key_text, "chain_links": links}
-
-
-@_packaged
-def motion_groups(server, package):
-    """Each pool her motions are drawn from, with its posture and the clips her package put in it."""
-    if not _drawn(package):
-        return None
-    pack = Pack(package.root, server.motion_edits.links(package.id))
-    keys = [*EVENT_RULES, *("idle.t%d" % (i + 1) for i in range(len(pack.tiers)))]
-    return {"character": package.id, "pools": {key: {"posture": pack.pool_posture(key), "pack": [
-        {"clip": clip, "weight": weight} for clip, weight in pack.base_pool(key)]} for key in keys}}
+    drawn = motion_graph(package, links)
+    return {**shown(drawn, Pack(package.root, links, drawn), server.characters.motion_titles(package.id)),
+            "package_key": package.key_text, "chain_links": links}

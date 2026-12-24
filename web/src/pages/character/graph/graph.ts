@@ -1,25 +1,8 @@
-import type { ChainLinks } from '../../../bridge';
+import type { ChainLinks, MotionPoolEntry } from '../../../bridge';
 import { AgentdCallError, get } from '../../../bridge/agentd';
 import { labelTable } from '../../../features/labelTable';
 import i18next from '../../../i18n';
-import type { GraphIndex } from './chainPath';
-
-interface GraphUse {
-  type: string;
-  key?: string;
-  group?: string | null;
-  active?: boolean;
-  name?: string;
-  weight?: number;
-  posture?: string;
-  stance?: string;
-  hub?: boolean;
-  /** An idle tier's first draw, this many seconds idle (low, high). */
-  after_s?: [number, number];
-  /** An idle tier's later draws, every this many seconds (low, high). */
-  interval_s?: [number, number];
-  no_repeat?: number;
-}
+import type { Base, GraphIndex } from './chainPath';
 
 export interface GraphClip {
   name: string;
@@ -27,7 +10,10 @@ export interface GraphClip {
   length_s?: number;
   loop?: boolean;
   origin?: 'game' | 'imported' | 'generated';
-  uses: GraphUse[];
+  /** The name of the action that plays it. */
+  title: string | null;
+  /** No switch stops it: she stands on it or passes through it. */
+  fixed: boolean;
   stance?: { start?: string; end?: string };
   family?: { start?: string; end?: string };
   blend_in_s?: number;
@@ -49,6 +35,20 @@ export interface GraphSeg {
   blend_in_s?: number | null;
 }
 
+/** A pool her motions are drawn from. */
+export interface GraphPool {
+  key: string;
+  kind: 'event' | 'tier' | 'activity' | 'intent' | 'speech';
+  group: string;
+  posture: string;
+  clips: MotionPoolEntry[];
+  /** An idle tier's first draw, this many seconds idle (low, high). */
+  after_s?: [number, number];
+  /** An idle tier's later draws, every this many seconds (low, high). */
+  interval_s?: [number, number];
+  no_repeat?: number | null;
+}
+
 export interface GraphEdge {
   from: string;
   to: string;
@@ -62,8 +62,11 @@ export interface MotionGraph {
   character: string;
   /** The pack's default blend in seconds. */
   crossfade_s?: number;
-  groups: Array<{ id: string; title: string }>;
   clips: GraphClip[];
+  pools: GraphPool[];
+  bases: Base[];
+  /** Bridge clip → the base it ends on. */
+  bridges: Record<string, string>;
   edges: GraphEdge[];
   /** Chain key (its first clip) → its segments in play order. */
   chains: Record<string, GraphSeg[]>;
@@ -87,30 +90,28 @@ export async function readGraph(character: string): Promise<MotionGraph | null> 
   }
 }
 
-const GROUP: Record<string, string> = labelTable(
-  [
-    'base',
-    'session.thinking',
-    'session.tool',
-    'session.subagent',
-    'session.approval',
-    'session.input',
-    'session.done',
-    'session.error',
-    'click',
-    'idle',
-    'speech',
-    'seat',
-    'rest',
-    'unwired',
-  ] as const,
-  (id) => i18next.t(`motions:graph.groupName.${id}`),
-);
-
-export const groupName = (g: MotionGraph, id: string) => GROUP[id] ?? g.groups.find((x) => x.id === id)?.title ?? id;
+/** The parts of the editor, in the order of its list (agentd motion/editor.py GROUPS). */
+export const GROUPS = [
+  'base',
+  'session.thinking',
+  'session.tool',
+  'session.subagent',
+  'session.approval',
+  'session.input',
+  'session.done',
+  'session.error',
+  'click',
+  'idle',
+  'speech',
+  'seat',
+  'rest',
+  'unwired',
+] as const;
+const GROUP: Record<string, string> = labelTable(GROUPS, (id) => i18next.t(`motions:graph.groupName.${id}`));
+export const groupName = (id: string) => GROUP[id] ?? id;
 
 export const shortName = (clip: string) => clip.replace(/^(SourceUI_)?A_(actor|monster|clip)_[a-z0-9]+_/, '');
 
 export function clipName(ix: GraphIndex, clip: string): string {
-  return ix.clips.get(clip)?.uses.find((u) => u.type === 'action' && u.name)?.name ?? shortName(clip);
+  return ix.clips.get(clip)?.title ?? shortName(clip);
 }

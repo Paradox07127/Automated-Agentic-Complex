@@ -113,8 +113,6 @@ REGISTRY = (
     Route("GET", "/play/blackjack", UI, ("main", "stack"), owner=PLAY, action="show", response="play-blackjack.json"),
     Route("GET", "/characters/:character_id/motion-graph", UI, ("main",), owner=CHARACTER,
           action="graph"),
-    Route("GET", "/characters/:character_id/motion-groups", UI, ("main",), owner=CHARACTER,
-          action="motion_groups", response="motion-groups.json"),
     Route("GET", "/behavior/motion_edits", UI, ("main",), action="_motion_edits_get",
           response="behavior-motion-edits.json"),
     Route("GET", "/characters/:character_id/mod-settings", UI, ("main",), owner=CHARACTER, action="mod_settings",

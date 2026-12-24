@@ -12,7 +12,6 @@ interface NodeText {
   g: MotionGraph;
   ix: GraphIndex;
   nameOf: (clip: string) => string;
-  groupTitle: (id: string) => string;
   chainOn: (chain: string) => boolean;
 }
 
@@ -45,7 +44,7 @@ function spec(n: GraphNode, x: NodeText): CanvasNodeSpec {
   const r = n.ref;
   const box = { id: n.id, x: n.x, y: n.y, w: n.w, h: n.h, ports: n.ports };
   if (r.kind === 'trigger') {
-    const name = triggerName(r.pool, x.groupTitle);
+    const name = triggerName(r.pool);
     const when = triggerWhen(r.pool);
     return {
       ...box,

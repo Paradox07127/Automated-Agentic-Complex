@@ -70,8 +70,7 @@
     "locked": {
       "activity": "Activity motion pools are run by the behavior system and can’t be changed here",
       "intent": "Chat intent motion pools can’t be changed here",
-      "speech": "Chat gesture motion pools can’t be changed here",
-      "other": "This motion pool can’t be changed"
+      "speech": "Chat gesture motion pools can’t be changed here"
     },
     "kind": {
       "intent": "Chat intent",
@@ -82,6 +81,7 @@
       "sleep": "Sleeping",
       "yawn": "Yawning",
       "fidget": "Fidgeting",
+      "fidget_held": "Fidget in pose",
       "think": "Thinking",
       "wait": "Waiting",
       "react": "Reacting",

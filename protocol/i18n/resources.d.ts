@@ -4422,8 +4422,7 @@ export interface Resources {
       "locked": {
         "activity": "活动动作池由行为系统控制，不可在此修改",
         "intent": "对话意图动作池不可在此修改",
-        "speech": "对话手势动作池不可在此修改",
-        "other": "该动作池不可修改"
+        "speech": "对话手势动作池不可在此修改"
       },
       "kind": {
         "intent": "对话意图",
@@ -4434,6 +4433,7 @@ export interface Resources {
         "sleep": "睡觉",
         "yawn": "打哈欠",
         "fidget": "小动作",
+        "fidget_held": "保持时的小动作",
         "think": "思考",
         "wait": "等待",
         "react": "回应",

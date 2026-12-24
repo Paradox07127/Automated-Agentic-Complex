@@ -550,7 +550,7 @@ def install_clips(package,stage,clips,report_name,report):
     write_json(stage/palette_name,palette)
     if (root/'animation'/GRAPH).is_file():
         # From the old graph's poses, as motion_import.edit does; the new clips are unmeasured.
-        write_graph(stage,pack_graph(package.id,root/pack_name,root/archive_name,previous=read_json(root/'animation'/GRAPH)))
+        write_graph(stage,pack_graph(package.id,root,previous=read_json(root/'animation'/GRAPH)))
     write_json(stage/pack_name,pack)
     document=report(installed)
     write_json(stage/'provenance'/(report_name+'.json'),document)

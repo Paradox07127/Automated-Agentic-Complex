@@ -265,8 +265,8 @@ class Pack:
         for e in graph["edges"]:
             self.edges.setdefault(e["from"], {})[e["to"]] = e
         self.game_clips = {c["name"] for c in graph["clips"] if c.get("origin") == "game"}
-        uses = _optional(lambda: root / "interaction/affordance-uses.json").get("uses", [])
-        self.seat_use = next((u for u in uses if u.get("surface") == "seat" and u.get("enter")), None)
+        self.uses = _optional(lambda: root / "interaction/affordance-uses.json").get("uses", [])
+        self.seat_use = next((u for u in self.uses if u.get("surface") == "seat" and u.get("enter")), None)
         self.seat_clips = {v["id"]: v["clip"] for v in (self.seat_use or {}).get("variants", ())}
         composites = _optional(lambda: pack_rows.find(root, pack, "interaction", "composites.json"))
         self.unit = bool(_object(composites.get("unit")).get("entity"))
@@ -288,6 +288,35 @@ class Pack:
     def activity_list(self, name, mood):
         lists = self.activities.get(name, {})
         return lists.get(mood or "", lists.get("*", []))
+
+    def held_pool(self, name, mood, ok):
+        """(clips, weights, how many of the last it does not repeat) of those ok allows that lead to a loop she keeps name with:
+        she draws from no others while there is one."""
+        ok_held = lambda c: ok(c) and self.requested_loop(c)  # noqa: E731
+        listed = [c for c in self.activity_list(name, mood) if ok_held(c)]
+        if listed:
+            return listed, [1] * len(listed), 2
+        clips = [c for c in self.contexts.get("activity." + name, []) if ok_held(c)]
+        return clips, [self.weight(c, "activity." + name, mood) for c in clips], 3
+
+    def activity_pool(self, name, mood, ok):
+        """The same of what she does once for name."""
+        context = "activity." + name
+        if name not in self.activities:
+            return [], [], 0
+        if context in self.contexts:
+            clips = [c for c in self.contexts[context] if ok(c)]
+            return clips, [self.weight(c, context, mood) for c in clips], 3
+        clips = [c for c in self.activity_list(name, mood) if ok(c)]
+        return clips, [1] * len(clips), 2
+
+    def posture_only(self, posture):
+        return lambda c: self.requested_loop(c) is None and c in self.stances and self.stances[c][0] == posture \
+            and self.posture(c) == posture
+
+    def detours(self, loop):
+        fits = self.posture_only(self.posture(loop))
+        return lambda c: fits(c) and not self.loop(c)
 
     def rest_clip(self, clip):
         seen = set()
@@ -329,6 +358,38 @@ class Pack:
         if key.startswith("idle.t"):
             return list(self.tiers[int(key[len("idle.t"):]) - 1].pool)
         return list(self.events[key].pool) if key in self.events else []
+
+    def pools(self):
+        """Every pool her motions are drawn from, {"kind", "key", "posture", "clips": {clip: weight}}, with the clips she can draw
+        there; an event's stays without one."""
+        def may(rows, posture="stand"):
+            found = {c: w for c, w in rows if w > 0 and c not in self.excluded and (
+                posture == "stand" or self.start_posture(c) == posture and self.requested_loop(c) is None)}
+            return {c: found[c] for c in self.lengths if c in found}
+        own = lambda context: [(c, self.weight(c, context)) for c in self.contexts.get(context, ())]  # noqa: E731
+        drawn = lambda kind, key, rows, **more: dict(kind=kind, key=key, posture=self.pool_posture(key),  # noqa: E731
+                                                     clips=may(rows, self.pool_posture(key)), **more)
+        pools = [drawn("event", key, self.base_pool(key), no_repeat=self.events[key].no_repeat) if key in self.events
+                 else drawn("event", key, ()) for key in EVENT_RULES]
+        pools += [drawn("tier", "idle.t%d" % i, self.base_pool("idle.t%d" % i), after_s=t.after_s, interval_s=t.interval_s, no_repeat=t.no_repeat)
+                  for i, t in enumerate(self.tiers, 1)]
+        activities, loops, fit = {}, set(), lambda c: c not in self.excluded
+        for name, moods in self.activities.items():
+            rows = activities[name] = {}
+            for mood in (*moods, None):  # None last: a row's weight is the one without a mood
+                pool = self.held_pool(name, mood, fit)
+                loops.update(map(self.requested_loop, pool[0]))
+                rows.update(zip(*(pool if pool[0] else self.activity_pool(name, mood, fit))[:2]))
+        # What she fidgets with only on the way out of a loop she holds and back to it.
+        activities["fidget_held"] = {c: w for loop in loops for c, w in zip(*self.activity_pool("fidget", "normal", self.detours(loop))[:2])
+                                     if c not in activities["fidget"]}
+        pools += [dict(kind="activity", key=name, posture="stand", clips=may(rows.items())) for name, rows in activities.items()]
+        for name in dict.fromkeys([i for c in self.ordered for i in self.entries[c].intents]
+                                  + [c.removeprefix("intent.") for c in self.contexts if c.startswith("intent.")]):
+            pools.append(dict(kind="intent", key=name, posture="stand", clips=may(own("intent." + name) or [(self.primary(name), 1)])))
+        pools.append(dict(kind="speech", key="speech.gesture", posture="stand", clips=may(own("speech.gesture")),
+                          interval_s=self.gesture_interval_s))
+        return [p for p in pools if p["clips"] or p["kind"] == "event"]
 
     def primary(self, intent):
         return next((c for c in self.ordered if intent in self.entries[c].intents), None)
@@ -642,7 +703,7 @@ class MotionChooser:
         """Whether a fidget goes out of the loop her activity holds and back to it, at that loop's next end."""
         play = self.play
         if play is None or play.kind[0] != "activity" or play.hold is None or play.released \
-                or not self._activity_pool("fidget", mood, self._detours(play.hold))[0]:
+                or not self.pack.activity_pool("fidget", mood, self._detours(play.hold))[0]:
             return False
         self.fidget_due = mood or "normal"
         return True
@@ -922,7 +983,7 @@ class MotionChooser:
             return play
         if self.shot is not None:
             name, mood = self.shot
-            if play := self._pick(name, self._activity_pool(name, mood, self.open)):
+            if play := self._pick(name, self.pack.activity_pool(name, mood, self.open)):
                 return play
             self.shot = None
         return self._intent(self.intent_due) if self.intent_due is not None else None
@@ -985,11 +1046,11 @@ class MotionChooser:
             return None
         if self.fidget_due is not None:
             mood, self.fidget_due = self.fidget_due, None
-            detour = self._pick("fidget", self._activity_pool("fidget", mood, self._detours(loop)), play)
+            detour = self._pick("fidget", self.pack.activity_pool("fidget", mood, self._detours(loop)), play)
             if detour is not None:
                 return detour
         if (posture in LIFTED or play.kind[1] == "relax") and (i := self._tier(posture)) is not None:
-            return self._tier_play(i, self._posture_only(posture), play)
+            return self._tier_play(i, self.pack.posture_only(posture), play)
         if e is not None and self.variant_at is not None and self.now >= self.variant_at:
             clips = [v for v in e.idle_variants if self.open(v)]
             self.variant_at = self.now + self._range(e.idle_interval_s, "tier")
@@ -1026,7 +1087,7 @@ class MotionChooser:
             seat.begins = False
             return self._seat_play(seat, clip, ("act", seat.act), "seat." + seat.act)
         if not self._responding() and (i := self._tier(posture)) is not None:
-            tier = self._draw_tier(i, self._posture_only(posture))
+            tier = self._draw_tier(i, self.pack.posture_only(posture))
             if tier is not None:
                 return self._seat_play(seat, tier[0], ("tier", i), "idle.t%d" % (i + 1), tier=(i, tier[1]))
         return None
@@ -1099,23 +1160,7 @@ class MotionChooser:
         return self._back(clip, back, why, name) if back else self._play(clip, why, ("activity", name))
 
     def _held_pool(self, name, mood):
-        p, context = self.pack, "activity." + name
-        ok = lambda c: self._drawable(c) and p.requested_loop(c) and self._in_reach(c)  # noqa: E731
-        listed = [c for c in p.activity_list(name, mood) if ok(c)]
-        if listed:
-            return listed, [1] * len(listed), 2
-        clips = [c for c in p.contexts.get(context, []) if ok(c)]
-        return clips, [p.weight(c, context, mood) for c in clips], 3
-
-    def _activity_pool(self, name, mood, allowed):
-        p, context = self.pack, "activity." + name
-        if name not in p.activities:
-            return [], [], 0
-        if context in p.contexts:
-            clips = [c for c in p.contexts[context] if allowed(c)]
-            return clips, [p.weight(c, context, mood) for c in clips], 3
-        clips = [c for c in p.activity_list(name, mood) if allowed(c)]
-        return clips, [1] * len(clips), 2
+        return self.pack.held_pool(name, mood, lambda c: self._drawable(c) and self._in_reach(c))
 
     def _play(self, clip, pool, kind, **fields):
         """The way from what she shows into clip, clip's own chain with the loop it holds and the way out of it, and the way to
@@ -1337,14 +1382,9 @@ class MotionChooser:
         normal = self.pack.normal
         return not self._crosses(normal, clip) or self.path(normal, clip) is not None
 
-    def _posture_only(self, posture):
-        p = self.pack
-        return lambda c: p.requested_loop(c) is None and c in p.stances and p.stances[c][0] == posture \
-            and p.posture(c) == posture
-
     def _detours(self, loop):
-        p, fits = self.pack, self._posture_only(self.pack.posture(loop))
-        return lambda c: fits(c) and not p.loop(c) and self.open(c)
+        fits = self.pack.detours(loop)
+        return lambda c: fits(c) and self.open(c)
 
     # Ways between poses
 

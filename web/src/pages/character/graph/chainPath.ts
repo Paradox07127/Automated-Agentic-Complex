@@ -45,23 +45,11 @@ export interface GraphIndex {
 const FAMILY: Record<string, string> = labelTable(['dialog', 'relax', 'overview', 'sit', 'floor'] as const, (id) => i18next.t(`motions:path.family.${id}`));
 export const baseLabel = (b: Base) => FAMILY[b.family] ?? b.family;
 
-/** `names`: action id → the name the user gave it. */
-export function indexGraph(g: MotionGraph, names: ReadonlyMap<string, string> = new Map()): GraphIndex {
-  const named = (u: GraphClip['uses'][number]) => (u.type === 'action' && names.has(u.key ?? '') ? { ...u, name: names.get(u.key!)! } : u);
-  const clips = new Map(g.clips.map((c) => [c.name, { ...c, uses: c.uses.map(named) }]));
+export function indexGraph(g: MotionGraph): GraphIndex {
+  const clips = new Map(g.clips.map((c) => [c.name, c]));
   const edges = new Map(g.edges.map((e) => [`${e.from}>${e.to}`, e]));
-  const bases = new Map<string, Base>();
-  for (const c of g.clips) {
-    const u = c.uses.find((x) => x.type === 'base');
-    if (u?.key) bases.set(c.name, { clip: c.name, family: u.key, hub: !!u.hub });
-  }
-  const byFamily = new Map([...bases.values()].map((b) => [b.family, b.clip]));
-  const bridges = new Map<string, string>();
-  for (const c of g.clips) {
-    const to = c.uses.find((x) => x.type === 'bridge')?.key?.split('>')[1];
-    const base = to ? byFamily.get(to) : undefined;
-    if (base) bridges.set(c.name, base);
-  }
+  const bases = new Map(g.bases.map((b) => [b.clip, b]));
+  const bridges = new Map(Object.entries(g.bridges));
   const out = new Map<string, GraphEdge[]>();
   for (const e of edges.values()) (out.get(e.from) ?? out.set(e.from, []).get(e.from)!).push(e);
   return { clips, edges, out, bases, bridges };

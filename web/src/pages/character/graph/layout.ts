@@ -3,7 +3,7 @@ import i18next from '../../../i18n';
 import { labelTable } from '../../../features/labelTable';
 import type { CanvasPort, CanvasTone, CanvasWireState } from '../../../ui/canvas';
 import type { Base, ChainPath, GraphIndex } from './chainPath';
-import { groupName, type GraphSeg, type MotionGraph } from './graph';
+import { GROUPS, groupName, type GraphSeg, type MotionGraph } from './graph';
 import { chainJoints, type Junction } from './joints';
 import type { Pool } from './pools';
 import { rangeText } from './timing';
@@ -108,12 +108,12 @@ const EVENT: Record<string, string> = labelTable(
   (id) => i18next.t(`motions:pool.event.${id}`),
 );
 
-const ACTIVITY: Record<string, string> = labelTable(['relax', 'sleep', 'yawn', 'fidget', 'think', 'wait', 'react', 'welcome_back', 'seat'] as const, (id) =>
+const ACTIVITY: Record<string, string> = labelTable(['relax', 'sleep', 'yawn', 'fidget', 'fidget_held', 'think', 'wait', 'react', 'welcome_back', 'seat'] as const, (id) =>
   i18next.t(`motions:pool.activity.${id}`),
 );
 const KIND: Record<string, string> = labelTable(['intent', 'speech'] as const, (id) => i18next.t(`motions:pool.kind.${id}`));
 
-export function triggerName(p: Pool, groupTitle: (id: string) => string): string {
+export function triggerName(p: Pool): string {
   if (p.kind === 'tier') {
     return p.posture === 'stand'
       ? i18next.t('motions:graph.tierName', { n: /^idle\.t(\d+)$/.exec(p.key)?.[1] ?? '?' })
@@ -122,7 +122,7 @@ export function triggerName(p: Pool, groupTitle: (id: string) => string): string
   const base = p.key.split('@')[0]!;
   const name =
     (p.kind === 'event' ? EVENT[base] : p.kind === 'activity' ? ACTIVITY[base] : undefined) ??
-    (base === p.group ? groupTitle(p.group) : KIND[p.kind] ? `${KIND[p.kind]} ${base}` : base);
+    (base === p.group ? groupName(p.group) : KIND[p.kind] ? `${KIND[p.kind]} ${base}` : base);
   return p.key.includes('@') ? `${name} │ ${stanceWord(p.posture)}` : name;
 }
 
@@ -134,7 +134,7 @@ export function triggerWhen(p: Pool): string | null {
 
 export function viewsOf(g: MotionGraph, ix: GraphIndex, pools: Pool[]): Array<{ id: string; title: string }> {
   const used = new Set([...pools.map((p) => p.group), ...Object.keys(g.chains).map((k) => ix.clips.get(k)?.group ?? '')]);
-  return g.groups.filter((x) => used.has(x.id)).map((x) => ({ id: x.id, title: groupName(g, x.id) }));
+  return GROUPS.filter((id) => used.has(id)).map((id) => ({ id, title: groupName(id) }));
 }
 
 function chainsOf(g: MotionGraph, ix: GraphIndex, pools: Pool[], view: string, entriesOf: (p: Pool) => MotionPoolEntry[]): string[] {

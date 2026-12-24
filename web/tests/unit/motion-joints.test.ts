@@ -15,7 +15,7 @@ describe('衔接', () => {
     const g = {
       ...G0,
       poses,
-      clips: [...G0.clips, { name: SIT, group: 'session.thinking', loop: true, length_s: 2, stance: { start: 'sit', end: 'sit' }, uses: [] }],
+      clips: [...G0.clips, { name: SIT, group: 'session.thinking', loop: true, length_s: 2, stance: { start: 'sit', end: 'sit' }, title: null, fixed: false }],
     };
     const ix = indexGraph(g);
     const played = (clips: string[]) => chainJoints({ ...g, chains: { [PONDER]: clips.map((clip) => ({ clip })) } }, ix, PONDER).junctions;

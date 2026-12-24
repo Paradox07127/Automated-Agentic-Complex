@@ -99,7 +99,7 @@ BAD_BODIES = {
 # GET routes whose bodies need rows or files seed_reads does not make; no body of theirs is checked here.
 NOT_SEEDED = {"/behavior/motion_edits", "/components", "/live/key", "/motion/settings", "/motions/library", "/mocap/settings", "/mocap/health",
               "/character/models", "/voice/base", "/voice/models",
-              *(f"/characters/:character_id/{part}" for part in ("binding", "voice", "voice/breeze", "voice/references", "motion-groups", "preview"))}
+              *(f"/characters/:character_id/{part}" for part in ("binding", "voice", "voice/breeze", "voice/references", "preview"))}
 
 SEEDS = range(4)  # random fitting bodies per route, besides its schema's examples
 STRINGS = ("", " ", "a", "周报", "回答先给结论", "hello world", "x" * 300, "🙂", "line\nbreak", "0" * 16, "mr-" + "0" * 16)

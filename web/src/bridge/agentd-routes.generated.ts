@@ -386,12 +386,6 @@ export interface PlayBlackjackResponse {
   };
 }
 
-/** protocol/C6-agentd-api/schemas/motion-groups.json */
-export interface MotionGroupsResponse {
-  character: string;
-  pools: Record<string, { posture: string; pack: Array<{ clip: string; weight: number }> }>;
-}
-
 /** protocol/C6-agentd-api/schemas/behavior-motion-edits.json */
 export interface BehaviorMotionEditsResponse {
   character_id: string;
@@ -2215,7 +2209,6 @@ export interface AgentdResponses {
   'GET /components': ComponentsResponse;
   'GET /release-mail': ReleaseMailResponse;
   'GET /play/blackjack': PlayBlackjackResponse;
-  'GET /characters/:character_id/motion-groups': MotionGroupsResponse;
   'GET /behavior/motion_edits': BehaviorMotionEditsResponse;
   'GET /characters/:character_id/mod-settings': CharacterModSettingsResponse;
   'GET /characters': CharactersResponse;

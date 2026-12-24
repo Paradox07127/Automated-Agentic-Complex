@@ -43,7 +43,6 @@ export function useOutfitImport(
   // An import or remove publishes a new overlay, which the package key of her motion graph names.
   const motionChanged = (of: string) => {
     void qc.invalidateQueries({ queryKey: ['character', 'motion-graph', of] });
-    void qc.invalidateQueries({ queryKey: ['character', 'motion-groups', of] });
   };
   const run = (waiting: string) => {
     const of = character;

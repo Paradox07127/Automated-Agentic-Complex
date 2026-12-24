@@ -28,78 +28,38 @@ export const MOTION_GRAPH = {
   package_key: 'si@1.0.0#0',
   chain_links: {},
   crossfade_s: 0.25,
-  groups: [
-    { id: 'base', title: '基础站姿与桥接' },
-    { id: 'session.thinking', title: '思考' },
-    { id: 'click', title: '点击与进场' },
-    { id: 'idle', title: '空闲各档' },
-    { id: 'seat', title: '坐到窗边' },
-  ],
   clips: [
-    {
-      name: IDLE, group: 'base', length_s: 4, loop: true, origin: 'game', stance: STAND,
-      uses: [{ type: 'base', key: 'dialog', group: 'base', active: true, hub: true }], chains: [THINK],
-    },
-    {
-      name: THINK, group: 'session.thinking', length_s: 1.2, loop: false, next: IDLE, origin: 'game', stance: STAND,
-      uses: [{ type: 'event', key: 'session.thinking', group: 'session.thinking', via: 'events', weight: 1, active: true }], chains: [THINK],
-    },
-    {
-      name: RELAX, group: 'base', length_s: 3, loop: true, origin: 'game', stance: STAND,
-      uses: [{ type: 'base', key: 'relax', group: 'base', active: true }], chains: [TO_RELAX],
-    },
-    {
-      name: TO_RELAX, group: 'base', length_s: 0.8, loop: false, next: RELAX, origin: 'game', stance: STAND,
-      uses: [{ type: 'bridge', key: 'dialog>relax', group: 'base', active: true }], chains: [TO_RELAX],
-    },
-    {
-      name: PONDER, group: 'session.thinking', length_s: 1.5, loop: false, next: PONDER_LOOP, origin: 'game', stance: STAND,
-      uses: [
-        { type: 'event', key: 'session.thinking', group: 'session.thinking', via: 'events', weight: 2, active: true },
-        { type: 'activity', key: 'think', group: 'session.thinking', via: 'activities', active: true, moods: ['calm'] },
-      ],
-      chains: [PONDER],
-    },
-    {
-      name: PONDER_LOOP, group: 'session.thinking', length_s: 2, loop: true, next: PONDER_END, origin: 'game', stance: STAND,
-      uses: [{ type: 'chain', key: PONDER, group: 'session.thinking', active: true }], chains: [PONDER],
-    },
-    {
-      name: PONDER_END, group: 'session.thinking', length_s: 1.1, loop: false, origin: 'game', stance: STAND,
-      uses: [{ type: 'chain', key: PONDER, group: 'session.thinking', active: true }], chains: [PONDER],
-    },
-    {
-      name: PAT, group: 'click', length_s: 2.2, loop: false, origin: 'imported', stance: STAND,
-      uses: [{ type: 'event', key: 'click.head', group: 'click', via: 'events', weight: 1, active: true }], chains: [PAT],
-    },
-    {
-      name: WAVE, group: 'click', length_s: 1.9, loop: false, origin: 'game', stance: STAND,
-      uses: [
-        { type: 'event', key: 'click.single', group: 'click', via: 'motion_library', active: false, reason: 'click.single 只从 events 池抽（playClickReaction）' },
-        { type: 'action', key: 'wave', name: '挥手', section: 'react', active: false, reason: '手动动作面板' },
-      ],
-      chains: [WAVE],
-    },
-    {
-      name: FIDGET, group: 'idle', length_s: 2.6, loop: false, origin: 'game', stance: STAND,
-      uses: [{ type: 'tier', key: 'idle.t1', group: 'idle', via: 'idle_tiers', weight: 1, stance: 'stand', active: true }], chains: [FIDGET],
-    },
+    { name: IDLE, group: 'base', title: null, fixed: true, length_s: 4, loop: true, origin: 'game', stance: STAND },
+    { name: THINK, group: 'session.thinking', title: null, fixed: false, length_s: 1.2, loop: false, next: IDLE, origin: 'game', stance: STAND },
+    { name: RELAX, group: 'base', title: null, fixed: true, length_s: 3, loop: true, origin: 'game', stance: STAND },
+    { name: TO_RELAX, group: 'base', title: null, fixed: true, length_s: 0.8, loop: false, next: RELAX, origin: 'game', stance: STAND },
+    { name: PONDER, group: 'session.thinking', title: null, fixed: false, length_s: 1.5, loop: false, next: PONDER_LOOP, origin: 'game', stance: STAND },
+    { name: PONDER_LOOP, group: 'session.thinking', title: null, fixed: false, length_s: 2, loop: true, next: PONDER_END, origin: 'game', stance: STAND },
+    { name: PONDER_END, group: 'session.thinking', title: null, fixed: false, length_s: 1.1, loop: false, origin: 'game', stance: STAND },
+    { name: PAT, group: 'click', title: null, fixed: false, length_s: 2.2, loop: false, origin: 'imported', stance: STAND },
+    { name: WAVE, group: 'click', title: '挥手', fixed: false, length_s: 1.9, loop: false, origin: 'game', stance: STAND },
+    { name: FIDGET, group: 'idle', title: null, fixed: false, length_s: 2.6, loop: false, origin: 'game', stance: STAND },
     // Sitting down by the window ends on a standing clip with no stand-up between: the gap the editor asks to fill.
-    {
-      name: SIT, group: 'base', length_s: 3, loop: true, origin: 'game', stance: SEATED,
-      uses: [{ type: 'base', key: 'sit', group: 'base', active: true }], chains: [SIT_DOWN],
-    },
-    {
-      name: SIT_DOWN, group: 'seat', length_s: 1.6, loop: false, next: SIT, origin: 'game', stance: { start: 'stand', end: 'sit' },
-      uses: [{ type: 'event', key: 'seat', group: 'seat', via: 'events', weight: 1, active: true }], chains: [SIT_DOWN],
-    },
-    {
-      name: HEART, group: 'seat', length_s: 3.2, loop: false, origin: 'imported', stance: STAND,
-      uses: [{ type: 'chain', key: SIT_DOWN, group: 'seat', active: true }], chains: [SIT_DOWN],
-    },
-    { name: STAND_UP, group: 'seat', length_s: 1.1, loop: false, origin: 'game', stance: { start: 'sit', end: 'stand' }, uses: [], chains: [] },
-    { name: SPIN, group: 'idle', length_s: 2.6, loop: false, origin: 'generated', stance: STAND, uses: [], chains: [] },
+    { name: SIT, group: 'base', title: null, fixed: true, length_s: 3, loop: true, origin: 'game', stance: SEATED },
+    { name: SIT_DOWN, group: 'seat', title: null, fixed: false, length_s: 1.6, loop: false, next: SIT, origin: 'game', stance: { start: 'stand', end: 'sit' } },
+    { name: HEART, group: 'seat', title: null, fixed: false, length_s: 3.2, loop: false, origin: 'imported', stance: STAND },
+    { name: STAND_UP, group: 'seat', title: null, fixed: false, length_s: 1.1, loop: false, origin: 'game', stance: { start: 'sit', end: 'stand' } },
+    { name: SPIN, group: 'idle', title: null, fixed: false, length_s: 2.6, loop: false, origin: 'generated', stance: STAND },
   ],
+  pools: [
+    { kind: 'event', key: 'session.thinking', group: 'session.thinking', posture: 'stand', clips: [{ clip: THINK, weight: 1 }, { clip: PONDER, weight: 2 }] },
+    { kind: 'event', key: 'click.head', group: 'click', posture: 'stand', clips: [{ clip: PAT, weight: 1 }] },
+    { kind: 'event', key: 'click.cheek', group: 'click', posture: 'stand', clips: [] },
+    { kind: 'tier', key: 'idle.t1', group: 'idle', posture: 'stand', clips: [{ clip: FIDGET, weight: 1 }] },
+    { kind: 'activity', key: 'think', group: 'session.thinking', posture: 'stand', clips: [{ clip: PONDER, weight: 1 }] },
+    { kind: 'activity', key: 'seat', group: 'seat', posture: 'stand', clips: [{ clip: SIT_DOWN, weight: 1 }] },
+  ],
+  bases: [
+    { clip: IDLE, family: 'dialog', hub: true },
+    { clip: RELAX, family: 'relax', hub: false },
+    { clip: SIT, family: 'sit', hub: false },
+  ],
+  bridges: { [TO_RELAX]: RELAX },
   edges: [
     edge(THINK, IDLE, 'next', 1.8),
     edge(IDLE, THINK, 'start', 2),
