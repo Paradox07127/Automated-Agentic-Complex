@@ -57,7 +57,7 @@ All in [Settings › Character & Desktop](app:settings/behavior/beh.mouse). They
 | [Enhanced Physics for Dances and Motion Capture](app:settings/behavior/beh.importedPhysics) | When she plays an imported dance, a generated motion or a video motion capture, her clothes and hair are less likely to pass through her body. Her own built-in motions are not affected | On |
 | [Clothing Lightness](app:settings/behavior/beh.clothLightness) | How easily her clothes lift in the motions above | 0% |
 
-The last two rows need the row above them turned on first. When you change **Expressions Synced with Voice** or one of the three clothing rows, the Operator loads again once. It is normal for her to disappear for a few seconds.
+The last two rows need the row above them turned on first. When you change **Expressions Synced with Voice** or **Hair and Clothing Physics**, the Operator loads again once. It is normal for her to disappear for a few seconds.
 
 ## She gets tired too
 

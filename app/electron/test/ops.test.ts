@@ -223,7 +223,7 @@ test('each saved switch reaches the running agentd and renderer, or the save say
     if (agentd) assert.ok(heard.includes('/settings/changed') || heard.includes('agentd'), row.id);
     const live = JSON.stringify(liveRenderPayload(configOf(dir), platform)) !== drawn;
     if (row.restart === 'avatar') assert.ok(heard.includes('restart'), `${platform} ${row.id}`);
-    else if (live) assert.ok(heard.includes('render') || row.id === 'rnd.quality', `${platform} ${row.id}`);
+    else if (live) assert.ok(heard.includes(row.id === 'rnd.quality' ? 'restart' : 'render'), `${platform} ${row.id}`);
     if (['capHide', 'beh.importedPhysics', 'beh.clothLightness'].includes(row.id)) assert.ok(!heard.includes('restart'), `${platform} ${row.id}`);
     assert.equal(settingValues(configOf(dir))[row.key], value, row.id);
     status = 500;

@@ -182,7 +182,7 @@ export async function addFolder(say: (message: string, opts?: Pick<ToastOptions,
 }
 export const revokeScope = (id: string) => post<AgentScopeRevokedResponse>(`/agent/scopes/${seg(id)}/revoke`, {});
 
-/** A rejected bridge op's reason in words; its detail is the shell's raw error, so it is not shown. */
+/** A rejected bridge op's reason in words. */
 export const bridgeReason = (e: unknown): string => explain(e).text;
 
 /** Runs a shell action and resolves true; a shell without it says `unsupported`, a failed one `failed` with the reason. */
