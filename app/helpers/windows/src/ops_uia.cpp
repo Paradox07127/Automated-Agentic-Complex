@@ -434,13 +434,59 @@ HWND browser_window(const wchar_t* exe) {
     return search.found;
 }
 
+// Whether hwnd shows and is app's, by its app id or its program's file name.
+bool window_of(HWND hwnd, const std::string& app) {
+    win32::Handle process = win32::open_process(win32::owner_pid(hwnd));
+    const std::wstring exe = win32::base_name(win32::image_path(process.Get())), asked = win32::wide(app);
+    return IsWindowVisible(hwnd) && (win32::app_id_of(process.Get(), exe) == asked || win32::lower(exe) == asked);
+}
+
+constexpr ULONGLONG kPageMs = 400;  // for one search of the window
+
+// The site of the largest page shown in window; "" when no page there has one, nullopt when none was found in time.
+std::optional<std::wstring> page_host(IUIAutomation* automation, IUIAutomationElement* window, Reads& reads) {
+    static const auto cache = make_cache(automation, {UIA_ControlTypePropertyId, UIA_IsOffscreenPropertyId,
+                                                      UIA_BoundingRectanglePropertyId, UIA_ValueValuePropertyId});
+    uia::Condition any;
+    automation->get_ControlViewCondition(&any);
+    std::optional<std::wstring> best;
+    double area = 0;
+    std::deque<ComPtr<IUIAutomationElement>> queue = {ComPtr<IUIAutomationElement>(window)};
+    for (const ULONGLONG until = GetTickCount64() + kPageMs; !queue.empty(); queue.pop_front()) {
+        ComPtr<IUIAutomationElementArray> found;
+        if (GetTickCount64() >= until ||
+            !reads.ok(queue.front()->FindAllBuildCache(TreeScope_Children, any.Get(), cache.Get(), &found))) {
+            return area > 0 ? best : std::nullopt;
+        }
+        for (const auto& element : elements(found.Get())) {
+            const Info i = uia::info(element.Get());
+            if (i.offscreen) continue;
+            if (i.type == UIA_DocumentControlTypeId) {
+                const std::wstring address = uia::cached_wide(element.Get(), UIA_ValueValuePropertyId).value_or(L"");
+                // Vivaldi's own window is a page too, and docked developer tools: the site is another's.
+                const bool own = address.rfind(L"chrome-extension:", 0) == 0 || address.rfind(L"devtools:", 0) == 0;
+                const auto host = address.empty() || own ? std::nullopt : browser_private::host(address);
+                const double size = double(i.bounds.right - i.bounds.left) * (i.bounds.bottom - i.bounds.top);
+                if (host && !host->empty()) {
+                    if (size > area) best = host, area = size;
+                    continue;
+                }
+                if (host && !best) best = host;
+            }
+            queue.push_back(element);
+        }
+    }
+    return best;
+}
+
 struct Tab {
     std::wstring name;
-    std::optional<std::wstring> address;
+    bool unnamed = false;  // the browser's name of the window, which tells a private one, was not read
+    std::optional<std::wstring> host;
 };
 
-// Found by Chromium's view class names, which no language changes.
-void tab_read(IUIAutomation* automation, HWND hwnd, DWORD pid, Tab& tab) {
+// Found by Chromium's view class names, which no language changes; pages: else by the pages in the window.
+void tab_read(IUIAutomation* automation, HWND hwnd, DWORD pid, bool pages, Tab& tab) {
     Reads reads{pid};
     auto cache = make_cache(automation, {UIA_NamePropertyId, UIA_ValueValuePropertyId, UIA_IsPasswordPropertyId},
                             AutomationElementMode_None);
@@ -448,16 +494,17 @@ void tab_read(IUIAutomation* automation, HWND hwnd, DWORD pid, Tab& tab) {
     uia::Condition bar = condition(automation, UIA_ClassNamePropertyId, L"OmniboxViewViews");
     ComPtr<IUIAutomationElement> window, view, omnibox;
     if (!reads.ok(automation->ElementFromHandle(hwnd, &window)) || !window) return;
-    if (reads.ok(window->FindFirstBuildCache(TreeScope_Children, root.Get(), cache.Get(), &view)) && view) {
-        tab.name = uia::info(view.Get()).name;
+    const bool looked = reads.ok(window->FindFirstBuildCache(TreeScope_Children, root.Get(), cache.Get(), &view));
+    if (view) tab.name = uia::info(view.Get()).name;
+    tab.unnamed = !looked || (view && tab.name.empty());
+    if (reads.timed_out) return;
+    // Without Chromium's view the search would go through a whole page for nothing.
+    if (view || !pages) reads.ok(window->FindFirstBuildCache(TreeScope_Descendants, bar.Get(), cache.Get(), &omnibox));
+    if (omnibox && uia::cached_bool(omnibox.Get(), UIA_IsPasswordPropertyId) == false) {
+        const auto address = uia::cached_wide(omnibox.Get(), UIA_ValueValuePropertyId);
+        if (address) tab.host = browser_private::host(*address);
     }
-    if (reads.timed_out ||
-        !reads.ok(window->FindFirstBuildCache(TreeScope_Descendants, bar.Get(), cache.Get(), &omnibox)) || !omnibox) {
-        return;
-    }
-    if (uia::cached_bool(omnibox.Get(), UIA_IsPasswordPropertyId) == false) {
-        tab.address = uia::cached_wide(omnibox.Get(), UIA_ValueValuePropertyId);
-    }
+    if (pages && !tab.host && !reads.timed_out) tab.host = page_host(automation, window.Get(), reads);
 }
 
 }  // namespace
@@ -568,25 +615,36 @@ Outcome browser_front_tab(const json::Value& params) {
         {"incognito", json::null()},
         {"window_id", json::null()},
     });
-    bool edge = app == "msedge.exe";
-    if (!edge && app != "chrome.exe") return success(std::move(result));
-    HWND hwnd = browser_window(edge ? L"msedge.exe" : L"chrome.exe");
+    const json::Value* asked = params.get("window_id");
+    if (!asked && app != "msedge.exe" && app != "chrome.exe") return success(std::move(result));
+    HWND hwnd = asked ? reinterpret_cast<HWND>(static_cast<uintptr_t>(asked->i)) : browser_window(win32::wide(app).c_str());
     if (!hwnd) return failure("process_gone", "the browser has no window");
+    if (asked && !window_of(hwnd, app)) return success(std::move(result));
     DWORD pid = win32::owner_pid(hwnd);
     if (uia::skipped(pid) || !uia::available()) return success(std::move(result));
     std::wstring title = win32::wide(win32::window_title(hwnd));
-    auto tab = std::make_shared<Tab>();
-    if (!uia::call(uia::kTabMs, pid, [tab, hwnd, pid](IUIAutomation* automation) {
-            tab_read(automation, hwnd, pid, *tab);
-        })) {
-        return success(std::move(result));
+    std::shared_ptr<Request> request = this_request();
+    std::shared_ptr<Tab> tab;
+    // A browser builds the tree of its pages once a client reads it.
+    for (const ULONGLONG until = GetTickCount64() + uia::kTabMs;; Sleep(100)) {
+        tab = std::make_shared<Tab>();
+        if (!uia::call(static_cast<DWORD>(until - GetTickCount64()), pid, [=](IUIAutomation* automation) {
+                tab_read(automation, hwnd, pid, asked != nullptr, *tab);
+            })) {
+            return success(std::move(result));
+        }
+        if (!asked || tab->host || !request->open || GetTickCount64() + 2 * kPageMs > until) break;
     }
     result.set("window_id", win32::handle_id(hwnd));
-    std::optional<bool> known = browser_private::decide(edge, title, tab->name);
+    wchar_t type[32] = {};
+    GetClassNameW(hwnd, type, 32);
+    std::optional<bool> known = browser_private::decide(std::wcscmp(type, L"MozillaWindowClass") == 0, title, tab->name);
+    if (tab->unnamed && !known) tab->host.reset();
     // Every normal window has an address bar: without a readable one the state is unknown.
-    std::optional<std::wstring> host = tab->address ? browser_private::host(*tab->address) : std::nullopt;
-    if (!host && known == false) known.reset();
+    if (!tab->host && known == false) known.reset();
     result.set("incognito", known ? json::boolean(*known) : json::null());
-    if (known == false && !host->empty()) result.set("url_host", json::str(win32::utf8(win32::lower(*host))));
+    if (tab->host && (asked ? known != true : known == false && !tab->host->empty())) {
+        result.set("url_host", json::str(win32::utf8(win32::lower(*tab->host))));
+    }
     return success(std::move(result));
 }

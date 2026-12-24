@@ -182,8 +182,8 @@ inline std::string first_scalars(const std::string& text, size_t n) {
 
 // ---- elements
 
-// A read-only Document of this FrameworkId is a web page (or a PDF in one).
-inline const wchar_t* const kPageFramework = L"Chrome";
+// A read-only Document of one of these FrameworkIds is a web page (or a PDF in one).
+inline const wchar_t* const kPageFrameworks[] = {L"Chrome", L"Gecko"};
 
 // A control one types in, as AXRules.isEditable on macOS.
 inline bool typed_in(CONTROLTYPEID type, bool page) {
@@ -300,8 +300,9 @@ inline Info info(IUIAutomationElement* element) {
     const bool fixed = cached_bool(element, UIA_ValueIsReadOnlyPropertyId) == true;
     i.editable_value = cached_bool(element, UIA_IsValuePatternAvailablePropertyId) == true && !fixed;
     i.modal = cached_bool(element, UIA_WindowIsModalPropertyId) == true;
+    const bool page = fixed && (framework == kPageFrameworks[0] || framework == kPageFrameworks[1]);
     // A property secure() reads that did not come back counts as sensitive.
-    i.secure = !all_read || secure(i.password, typed_in(i.type, framework == kPageFramework && fixed), i.class_name, i.name, i.help);
+    i.secure = !all_read || secure(i.password, typed_in(i.type, page), i.class_name, i.name, i.help);
     // A contenteditable without a role is a Chromium Group whose text, not a value, takes the typing.
     if (!i.secure && secure(false, true, L"", i.name, i.help)) {
         BOOL focusable = TRUE;

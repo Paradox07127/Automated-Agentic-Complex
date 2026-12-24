@@ -303,7 +303,8 @@ Condition secure_keyword(IUIAutomation* automation, std::initializer_list<PROPER
 // UIA threads only. Null when UIA cannot make it.
 IUIAutomationCondition* secure_control(IUIAutomation* automation) {
     static thread_local const Condition made = [automation] {
-        Condition page = all_of(automation, {condition(automation, UIA_FrameworkIdPropertyId, kPageFramework),
+        Condition page = all_of(automation, {any_of(automation, {condition(automation, UIA_FrameworkIdPropertyId, kPageFrameworks[0]),
+                                                                 condition(automation, UIA_FrameworkIdPropertyId, kPageFrameworks[1])}),
                                              condition(automation, UIA_ValueIsReadOnlyPropertyId, true)});
         Condition typed = all_of(automation, {of_type(automation, UIA_DocumentControlTypeId),
                                               none_of(automation, {page})});

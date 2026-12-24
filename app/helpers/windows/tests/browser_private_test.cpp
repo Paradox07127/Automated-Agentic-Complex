@@ -1,5 +1,5 @@
-// browser_private::decide on names that Chrome and Edge give a window here in one language only, and
-// browser_private::host on what their address bars show. Builds alone (cl /std:c++17 /utf-8 /EHsc); prints
+// browser_private::decide on names that browsers give a window here in one language only, and browser_private::host on
+// addresses. Builds alone (cl /std:c++17 /utf-8 /EHsc); prints
 // BROWSER-PRIVATE: <passed> passed, <failed> failed.
 #include "../src/browser_private.h"
 
@@ -18,26 +18,41 @@ int main() {
     using browser_private::decide;
     using browser_private::host;
     const std::wstring title = L"Example - Google Chrome";
-    // Chrome's own IDS_ACCESSIBLE_INCOGNITO_WINDOW_TITLE_FORMAT in each language.
-    for (const wchar_t* mark : {L" (Incognito)", L"（无痕）", L" (無痕模式)", L"（シークレット モード）"}) {
+    for (const wchar_t* mark : {L" (Incognito)", L"（无痕）", L" (無痕模式)", L"（シークレット モード）", L" (Inkognito)",
+                                L" (\u05d2\u05dc\u05d9\u05e9\u05d4 \u05d1\u05e1\u05ea\u05e8)\u200f\u202c"}) {
         expect(decide(false, title, title + mark) == true, "a private Chrome window", mark);
     }
     expect(decide(false, title, title) == false, "a plain Chrome window", title);
-    expect(!decide(false, title, title + L" (Inkognito)"), "a Chrome window in an unknown language", title);
+    expect(!decide(false, title, title + L" - Work (example.com)"), "a Chrome window with its profile's name", title);
+    expect(!decide(false, L"New tab - Brave", L"New tab - Brave - Work"), "another browser's plain window", L"Brave");
+    expect(decide(false, L"New tab - Brave", L"New tab - Brave (Private)") == true, "a private Brave window", L"Brave");
     expect(!decide(false, L"", L"") && !decide(true, L"", L""), "a window whose names were not read", L"");
     // Edge's window titles have a zero width space in the browser's name, and may have one in the mark.
-    expect(decide(true, L"New tab - Profile 1 - Microsoft\u200b Edge", L"New tab - Microsoft Edge") == false,
-           "a plain Edge window", L"New tab");
-    expect(decide(true, L"New tab - [In\u200bPrivate] - Microsoft\u200b Edge", L"") == true, "a private Edge title", L"New tab");
-    expect(decide(true, L"", L"New tab - Microsoft Edge (InPrivate)") == true, "a private Edge name", L"New tab");
+    const std::wstring edge = L" - Microsoft\u200b Edge";
+    expect(decide(false, L"New tab - Profile 1" + edge, L"New tab - Microsoft Edge") == false, "a plain Edge window", L"New tab");
+    for (const wchar_t* page : {L"InPrivate - Google Search", L"What is InPrivate browsing?", L"Microsoft Edge (InPrivate)"}) {
+        expect(decide(false, page + edge, L"") == false, "a plain Edge window with a page about private ones", page);
+    }
+    expect(decide(false, L"New tab - [In\u200bPrivate]" + edge, L"") == true, "a private Edge title", L"New tab");
+    expect(decide(false, L"", L"New tab - Microsoft Edge (InPrivate)") == true, "a private Edge name", L"New tab");
+    for (const wchar_t* own : {L"Mozilla Firefox Private Browsing", L"Navigation privée de Mozilla Firefox",
+                               L"Firefox Nightly Private Browsing", L"LibreWolf Private Browsing"}) {
+        expect(decide(true, own, L"") == true && decide(true, std::wstring(L"Example \u2014 ") + own, L"") == true,
+               "a private Firefox window", own);
+    }
+    for (const wchar_t* page : {L"Mozilla Firefox", L"Mozilla Firefox Private Browsing \u2014 Mozilla Firefox"}) {
+        expect(!decide(true, page, L""), "a plain Firefox window", page);
+    }
     // A search being typed is no host.
     for (const wchar_t* typed : {L"bank", L"bank login", L"foo:bar", L"example.com is down"}) {
         expect(!host(typed), "typed text is no host", typed);
     }
-    for (const wchar_t* hostless : {L"", L"chrome://settings", L"file:///C:/page.html"}) {
+    for (const wchar_t* hostless : {L"", L"chrome://settings", L"chrome-extension://abcdef/page.html", L"about:newtab",
+                                    L"file:///C:/page.html"}) {
         expect(host(hostless) == L"", "a page without a host", hostless);
     }
     expect(host(L"https://user@Example.com:8443/x?y") == L"example.com", "a whole address", L"example.com");
+    expect(host(L"view-source:https://example.com/") == L"example.com", "a page's source", L"example.com");
     expect(host(L"example.com/x") == L"example.com", "an address without its scheme", L"example.com");
     expect(host(L"[::1]:80/x") == L"::1", "an IPv6 address", L"::1");
     std::printf("BROWSER-PRIVATE: %d passed, %d failed\n", passed, failed);

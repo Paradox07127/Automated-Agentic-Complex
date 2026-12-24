@@ -1174,8 +1174,8 @@ def browser(checks, helper, exe, *flags):
 
 
 def browsers(checks, scratch, desktop):
-    """Of the browser window in front the host is read, and nothing of a private one; a video in front is noticed."""
-    english = kernel.GetUserDefaultUILanguage() & 0x3FF == 0x09
+    """The page of a browser window is read, in front or behind another, and nothing of a private one; typed line breaks send
+    nothing on a page; a video in front is noticed."""
     with Window('C12 replay browsers', 0, 0, 200, 100) as window, session(checks, 'browsers') as helper:
         def front_tab(exe, opened):
             """browser.front_tab once opened has the front, handed on by the replay's window."""
@@ -1196,10 +1196,11 @@ def browsers(checks, scratch, desktop):
                               f'browser.front_tab reads the host of a plain {exe} window', got)
                 hidden = open_window(private, address)
                 got = front_tab(exe, hidden)
-                # Chrome translates its mark: of a language the helper does not know the state is null, never false.
-                state = got.get('incognito') is True or exe == 'chrome.exe' and not english and got.get('incognito') is None
-                checks.expect(state and got['url_host'] is None and got['window_id'] in (hidden['window_id'], None),
+                checks.expect(got.get('incognito') is True and got['url_host'] is None and got['window_id'] in (hidden['window_id'], None),
                               f'browser.front_tab gives no host of a private {exe} window', got)
+                got = helper.ask('browser.front_tab', app_id=exe, window_id=plain['window_id'])
+                checks.expect(got == {'url_host': host or '', 'incognito': False, 'window_id': plain['window_id']},
+                              f'browser.front_tab reads the page of a {exe} window behind another', got)
 
         page = scratch / 'form.html'
         page.write_text(f'''<!doctype html><title>C12 replay form</title><body id="all"><p id="beside">{VISIBLE}</p>

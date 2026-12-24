@@ -204,4 +204,4 @@ If web access is off, or the search service is missing or has no key, she tells 
 
 If you move the pointer to another display while she answers or acts, she stays with the one she was looking at.
 
-When she sees the whole screen, private windows, sites on the Exclusion List and browser windows whose address cannot be read are blacked out. On Windows she can read the address only of the front Chrome or Edge window. Other browser windows are blacked out, and she does not act in them.
+When she sees the whole screen, private windows, sites on the Exclusion List and browser windows whose address cannot be read are blacked out.
