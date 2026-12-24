@@ -535,7 +535,10 @@ export class DesktopAssembly {
 
   private hoverTick(reads: Reads = this.o): void {
     if (this.o.systemPaused() || (this.o.avatarHidden() && !dockOpen(this.dock))) return this.syncClock();
-    const h = this.o.hover(), s = reads.sample(), placed = this.follow.placedCard('dock');
+    const s = reads.sample();
+    // Read while she walks, a pointer at rest counts as moved when she stops.
+    if (s.moving && this.dock.phase === 'idle') return;
+    const h = this.o.hover(), placed = this.follow.placedCard('dock');
     const p = reads.mouse(), unit = this.unitAt(p);
     const blocked = !h.present || !this.hoverHints || this.o.clickThroughAll() || s.dragging || s.moving || this.follow.wheelOpen;
     const was = dockOpen(this.dock);

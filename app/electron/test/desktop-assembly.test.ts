@@ -40,7 +40,7 @@ function fakeWindow(route: string, id: number, shown: (route: string) => void, m
 
 /** An assembly on fake windows, with no hot keys, until `done`, with config.json in a temporary support dir. */
 function setup(o: { request?: AgentdApi['text']; feed?: EventSource; makeWindow?: (kind: string) => void;
-  unread?: DesktopOptions['unread']; state?: () => Record<string, unknown>; hidden?: () => boolean; lookTarget?: DesktopOptions['lookTarget']; systemPaused?: () => boolean; idleSeconds?: () => number; hover?: DesktopOptions['hover']; config?: object; body?: () => Rect; appHidden?: () => boolean; blacklist?: object } = {}) {
+  unread?: DesktopOptions['unread']; state?: () => Record<string, unknown>; hidden?: () => boolean; lookTarget?: DesktopOptions['lookTarget']; systemPaused?: () => boolean; idleSeconds?: () => number; hover?: DesktopOptions['hover']; config?: object; body?: () => Rect; moving?: () => boolean; appHidden?: () => boolean; blacklist?: object } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'desktop-assembly-'));
   writeFileSync(join(dir, 'config.json'), JSON.stringify(o.config ?? {}));
   if (o.blacklist) writeFileSync(join(dir, 'blacklist.json'), JSON.stringify(o.blacklist));
@@ -90,7 +90,7 @@ function setup(o: { request?: AgentdApi['text']; feed?: EventSource; makeWindow?
     feed: o.feed ?? null,
     sample: () => {
       const now = performance.now() / 1000, body = o.body?.() ?? { x: 600, y: 100, w: 200, h: 400 };
-      return { now, body, stand: null, head: null, bodyAt: now, moving: false, dragging: false,
+      return { now, body, stand: null, head: null, bodyAt: now, moving: o.moving?.() ?? false, dragging: false,
         placement: { x: body.x + body.w / 2, y: body.y, scale: 1, displayId: 1 } };
     },
     avatarHidden: o.hidden ?? (() => false), frontFullscreen: () => false,
@@ -208,6 +208,26 @@ test('turning 悬停提示 off closes the open dock and stops the hover reads', 
   reads = 0;
   run();
   assert.equal(reads, 0);
+});
+
+test('her buttons close as she walks off and stay closed when she stops under a pointer that has not moved', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let now = 0, moving = false;
+  const h = setup({ moving: () => moving, hover: () => ({ present: true, within: () => true }) });
+  t.mock.method(performance, 'now', () => now);
+  const shown = () => {
+    for (let i = 0; i < 60; i++) {
+      now += 34;
+      t.mock.timers.tick(34);
+    }
+    return h.desktop.dockShown;
+  };
+  h.desktop.start();
+  assert.equal(shown(), true);
+  moving = true;
+  assert.equal(shown(), false);
+  moving = false;
+  assert.equal(shown(), false);
 });
 
 test('a presence event reaches the page without a request, over a read still under way; a feed gap reads it once', async () => {
