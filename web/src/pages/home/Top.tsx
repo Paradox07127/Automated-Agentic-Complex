@@ -11,7 +11,7 @@ import i18next from '../../i18n';
 import { navigate as go, type NavTarget } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { switchRoute } from '../../shell/switches';
-import { StatusLamp, StatusRow } from '../../ui/game';
+import { StatusRow } from '../../ui/game';
 import { useKernelRead } from '../../data/runtime';
 import type { Box } from './geometry';
 
@@ -95,12 +95,7 @@ export function Status({ box, conn }: { box: Box; conn: Conn }) {
   return (
     <StatusRow
       box={box}
-      items={rows.map(([name, [tone, state], to]) => ({
-        name,
-        failed: tone === 'failed',
-        state: <StatusLamp size="sm" state={tone} label={state} />,
-        onClick: () => go(to),
-      }))}
+      items={rows.map(([name, [tone, label], to]) => ({ name, tone, label, onClick: () => go(to) }))}
     />
   );
 }

@@ -7,6 +7,7 @@ import type { StackPayload } from '../../../../bridge/protocol';
 import { watchStack } from '../../../../bridge/stackWatch';
 import { readMessages, useMessages } from '../../../../data/messages';
 import { formatClock } from '../../../../../../protocol/ui-bridge/time.mts';
+import { AGENT_NAME, fromSession, type WireSession } from '../../../../domain';
 import { explain } from '../../../../domain/errorText';
 import { useDevMode } from '../../../../shell/devMode';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
@@ -16,7 +17,7 @@ import { resolveWorkRoute } from '../../../../shell/resolveWorkRoute';
 import { ErrBar } from '../../../../ui/ErrBar';
 import { Btn } from '../../../../ui/Btn';
 import { Icon } from '../../../../ui/Icon';
-import { CharCard, CloseKey, DarkRow, NewsBanner, PowerMark, StatusLamp, StatusRow, YellowKey } from '../../../../ui/game';
+import { CharCard, CloseKey, DarkRow, NewsBanner, StatusRow, YellowKey } from '../../../../ui/game';
 import { type DesktopPresence, doingOf, uncarded } from '../../tags/presence';
 import { useActiveCharacter } from '../../hooks/useActiveCharacter';
 import { reasonOrOff, reasonText } from '../../reason';
@@ -213,8 +214,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
         {cells.length > 0 && (
           <div className={styles.status}>
             {/* A failed cell is a link that is down: the same plug and 未接入 as the panels, its own word as the tip. Each opens its page. */}
-            <StatusRow items={cells.map(({ to, ...c }) => ({ name: c.name, failed: c.tone === 'failed', onClick: to && (() => go(to)),
-              state: c.tone === 'failed' ? <PowerMark state="unlinked" reason={c.label} /> : <StatusLamp size="sm" state={c.tone} label={c.label} /> }))} />
+            <StatusRow failedAs="plug" items={cells.map(({ to, ...c }) => ({ ...c, onClick: to && (() => go(to)) }))} />
           </div>
         )}
       </div>
