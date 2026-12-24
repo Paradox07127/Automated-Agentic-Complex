@@ -78,7 +78,7 @@
   },
   "quick": {
     "needTyped": "“{{name}}” needs a line typed after it",
-    "needSelection": "“{{name}}” needs selected text: select some, then press the Read Selected Text shortcut to open Quick Input",
+    "needSelection": "Select text, then press the Read Selected Text shortcut",
     "failed": "Not sent: {{reason}}",
     "none": "No plug-in action is on",
     "noMatch": "No plug-in action called “{{text}}”",

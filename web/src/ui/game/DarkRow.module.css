@@ -236,6 +236,11 @@ button.hit:focus-visible {
   width: 72px;
 }
 
+/* The names are longer in other languages. */
+.row[data-kind='voice']:not(:lang(zh)) .title {
+  width: 108px;
+}
+
 .row[data-kind='voice'] .sub {
   display: -webkit-box;
   flex: 1;
@@ -258,7 +263,7 @@ button.hit:focus-visible {
   color: var(--dr-ink);
 }
 
-/* 动作库: name 160, source tag 70, section 72, the chips in outline, the length 46 at the right. */
+/* 动作库: name 160, source tag 70, section 72, the chips in outline, the length 52 at the right. */
 .row[data-kind='motion'] {
   --dr-gap: var(--ef-sp-12);
 }
@@ -294,7 +299,7 @@ button.hit:focus-visible {
 }
 
 .row[data-kind='motion'] .len {
-  width: 46px;
+  width: 52px;
   /* The compact row has no chips to fill the line: the length still ends it. */
   margin-left: auto;
 }

@@ -198,7 +198,7 @@ export function paletteItems(
       ...(a.off
         ? closed(a.off)
         : a.inputs.includes('selection')
-          ? closed(t('userPlugins:quick.needSelection', { name: a.label }))
+          ? closed(t('userPlugins:quick.needSelection'))
           : a.inputs.includes('typed') && !typed
             ? closed(t('userPlugins:quick.needTyped', { name: a.label }))
             : { hint: a.hint, run: { kind: 'pluginAction' as const, plugin: a.plugin, action: a.action, name: a.label, inputs: a.inputs, text: typed } }),

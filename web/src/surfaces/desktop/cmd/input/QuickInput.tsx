@@ -183,7 +183,7 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
       setText(`/${a.label} `);
       return setMissing(t('userPlugins:quick.needTyped', { name: a.label }));
     }
-    if (a.inputs.includes('selection') && !quote) return setMissing(t('userPlugins:quick.needSelection', { name: a.label }));
+    if (a.inputs.includes('selection') && !quote) return setMissing(t('userPlugins:quick.needSelection'));
     void deliver(text.trim(), async () => {
       // An attached window goes unchecked here, as a line about it does: agentd and the shell check it before the capture.
       const target = !a.inputs.includes('screenshot')

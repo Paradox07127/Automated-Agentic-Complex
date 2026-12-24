@@ -46,7 +46,7 @@ describe('快速输入 「/」', () => {
 
   it.each([
     ['/翻一句话', '「翻一句话」要你在后面打一句话再发'],
-    ['/日语', '「日语翻译」需要选中的文字：请先选中一段文字，再按「读取当前选中文本」的快捷键打开快速输入'],
+    ['/日语', '先选中文字，再按「读取当前选中文本」的快捷键'],
   ])('sends nothing for %s without what it reads, and says what is missing', async (text, missing) => {
     const q = await typed(text);
     await options();

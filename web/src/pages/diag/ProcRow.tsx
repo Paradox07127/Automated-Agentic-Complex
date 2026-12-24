@@ -35,7 +35,7 @@ export interface ProcRowProps {
 }
 
 export function ProcRow({ p, metric, samples, now, uptime, stale, action, onLogs, onRestart, onFix }: ProcRowProps) {
-  const { t } = useTranslation(['diag', 'common']);
+  const { t } = useTranslation(['diag', 'common', 'trace']);
   const thresholds = LIMITS[p.key];
   const lim = { mem: thresholds.mem, cpu: [thresholds.cpu[0] / p.cores, thresholds.cpu[1] / p.cores] as [number, number] };
   const metricName = metric === 'cpu' ? 'CPU' : t('shared.memory');
@@ -70,7 +70,7 @@ export function ProcRow({ p, metric, samples, now, uptime, stale, action, onLogs
           <Icon name={GLYPH[p.key]} size={20} />
         </span>
         <b className={styles.name} title={p.name}>
-          {p.name}
+          {p.key === 'agentd' ? t('trace:logs.source.agentd') : p.name}
         </b>
         <small className={styles.sub} title={sub}>{sub}</small>
         <span className={styles.state}>
