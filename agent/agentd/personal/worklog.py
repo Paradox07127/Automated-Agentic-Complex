@@ -89,7 +89,7 @@ class WorkLog:
             windows = [dict(zip(WINDOW, window)) for window in body.pop("windows", [])]
             texts = [headline, inject, *_strings(body), *(window.pop("window_title") for window in windows)]
             made_of = [(windows, [])] + [
-                self._judged("day_summaries" if period == "week" else "session_summaries", source)
+                self._judged("session_summaries" if source.startswith("ses-") else "day_summaries", source)
                 for source in json.loads(sources) if period == "week" or source.startswith("ses-")]
         return ([source for sources, _ in made_of for source in sources],
                 texts + [text for _, more in made_of for text in more])
@@ -226,11 +226,26 @@ class WorkLog:
         """Its text goes; the row stays, so it is not written again."""
         with self.lock:
             self.generation += 1
+            self._hand_over("period = ? AND date = ?", (period, date))
+            self.db.commit()
         self.put_day(period, date, {"headline": "", "body": {}, "inject": "", "partial": False,
                                     "sources": [], "requires": []}, state="dismissed")
 
+    def _hand_over(self, where, args):
+        """Before the days of where go: their weeks take over the sources and windows the lists judge a week by."""
+        for week, body, sources in self.db.execute("SELECT id, body, sources FROM day_summaries WHERE period = 'week'").fetchall():
+            body, cited = json.loads(body), json.loads(sources)
+            days = self.db.execute("SELECT body, sources FROM day_summaries WHERE id IN (SELECT value FROM json_each(?))"
+                                   f" AND {where}", (sources, *args)).fetchall()
+            for day, made_of in days:
+                body["windows"] = body.get("windows", []) + json.loads(day).get("windows", [])
+                cited += json.loads(made_of)
+            if days:
+                self.db.execute("UPDATE day_summaries SET body = ?, sources = ? WHERE id = ?", (_dump(body), _dump(cited), week))
+
     def expire_days(self, before):
         with self.lock:
+            self._hand_over("generated_at < ?", (before,))
             gone = self.db.execute("DELETE FROM day_summaries WHERE generated_at < ?", (before,)).rowcount
             self.db.commit()
         if gone:

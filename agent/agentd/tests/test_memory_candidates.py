@@ -254,7 +254,7 @@ class DailyPassTests(unittest.TestCase):
         self.assertEqual(len(self.calls), 1)
         [episode] = self.server.episodes.day(datetime.date(2026, 12, 16))
         self.assertEqual((episode['title'], episode['apps'], episode['titles'], episode['owner']),
-                         ('导出接口改成分页', ['Code'], ['导出接口'], 'c1'))
+                         ('导出接口改成分页', ['Code'], [['Code', 'x.Code', None, '导出接口']], 'c1'))
         self.assertEqual({r for t in episode['threads'] for r in t['requires']}, {'window_text'})
         texts = lambda: {f['text'] for f in self.memory.active()}  # noqa: E731
         self.assertEqual(texts(), {'用户在写数据工具', '周末在写长篇小说'})
@@ -266,6 +266,18 @@ class DailyPassTests(unittest.TestCase):
         self.assertEqual(texts(), {'用户在写数据工具'})
         self.memory.delete_derived((), revoked={'window_text'})
         self.assertEqual(texts(), set())
+
+    def test_an_episode_goes_with_the_program_id_of_a_window_it_was_made_from(self):
+        source = self.summary(self.day, '导出接口', '导出接口改成分页')
+        self.reply = {'no_new_knowledge': False, 'memories': [],
+                      'episodes': [{'title': '导出接口', 'summary': '分页版通过了测试', 'sources': [source]}]}
+        self.run_previous_day()
+        episodes = self.server.episodes
+        episodes.blacklist = self.lists
+        [episode] = episodes.search('分页', character_id='c1')
+        self.lists.add('bundle_ids', 'x.Code')
+        self.assertEqual(episodes.search('分页', character_id='c1'), [])
+        self.assertEqual(episodes.delete_matching(lambda window: window['bundle_id'] == 'x.Code'), [episode['id']])
 
     def test_a_memory_of_the_screen_in_no_episode_goes_with_all_that_was_seen(self):
         source = self.summary(self.day, '建模', '在 Blender 里建模')

@@ -4,6 +4,7 @@ import json
 import threading
 import time
 from observation.blacklist import judges
+from observation.timeline import WINDOW
 from personal.history import match_query, terms
 
 COLUMNS = ("id", "start", "end", "title", "description", "threads", "open_questions", "apps", "hosts", "created_at",
@@ -48,14 +49,17 @@ def _hidden(hides, row, hides_text=None):
     """None when the row's fields cannot be read."""
     episode = dict(zip(COLUMNS, row))
     try:
-        apps, hosts, titles = _strings(episode["apps"]), _strings(episode["hosts"]), _strings(episode["titles"])
+        apps, hosts, titles = _strings(episode["apps"]), _strings(episode["hosts"]), json.loads(episode["titles"])
+        # The WINDOW fields of each window; an earlier version kept only the titles.
+        windows = [dict(zip(WINDOW, window, strict=True)) for window in titles if isinstance(window, list)]
         topics = [thread.get("topic") for thread in json.loads(episode["threads"])]
     except (ValueError, TypeError, AttributeError):
         return None
-    texts = [*titles, episode["title"], episode["description"], *topics]
+    texts = [*(title for title in titles if not isinstance(title, list)), *(window["window_title"] for window in windows),
+             episode["title"], episode["description"], *topics]
     if not all(text is None or isinstance(text, str) for text in texts):
         return None
-    sources = [{**NO_WINDOW, "app": app, "bundle_id": app} for app in apps] \
+    sources = windows + [{**NO_WINDOW, "app": app, "bundle_id": app} for app in apps] \
         + [{**NO_WINDOW, "url_host": host} for host in hosts]
     return hides_any(hides, sources, texts, hides_text)
 

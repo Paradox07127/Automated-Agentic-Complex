@@ -211,6 +211,33 @@ class WorkLogL3Test(worklog_case.WorkLogCase):
         self.write()
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM day_summaries").fetchone(), (0,))
 
+    def test_a_week_is_still_judged_by_what_its_days_were_made_from_once_they_are_gone(self):
+        def expired():
+            self.log.expire_days(self.now - HOUR)
+
+        def dismissed():
+            self.service.dismiss(DAY, "day")
+        for gone in (expired, dismissed):
+            with self.subTest(gone.__name__):
+                self.db.execute("DELETE FROM day_summaries")
+                self.seen(T0, "看私人网页", app="Secret")
+                hidden = self.log.add_segment("agent_session", "s", T0, T0 + MIN, input_sha256="h", requires=[], sources=[], agent="Hush")
+                self.log.complete_segment(hidden, summary("排班"))
+                self.now = T0 + 24 * HOUR
+                self.service.deep = Client([reply("一天"), reply("一周")])
+                self.assertEqual(self.service._write("day", DAY), "completed")
+                self.now += 6 * 24 * HOUR
+                self.assertEqual(self.service._write("week", "2026-11-02"), "completed")
+                gone()
+                self.assertIsNone(self.log.day(DAY))
+                self.assertEqual(self.reports(), [("weekly", "2026-11-02", "一周")])
+                for app in ("Secret", "Hush"):
+                    self.lists.add("app_names", app)
+                    self.assertEqual(self.reports(), [], app)
+                    self.lists.remove("app_names", app)
+                self.log.forget_days(f"tl-{int(T0)}".__eq__)
+                self.assertEqual(self.reports(), [])
+
     def test_the_page_lists_every_report_that_is_kept(self):
         days = [(datetime.date(2026, 11, 3) - datetime.timedelta(days=n)).isoformat() for n in range(29)]
         for date in days:

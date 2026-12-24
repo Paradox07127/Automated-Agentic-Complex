@@ -450,13 +450,14 @@ class MemoryPipeline:
         requirements = sorted({r for item in sources for r in item.get('requires',[])})
         scopes = sorted({item['scope_id'] for item in sources if item.get('scope_id')})
         # The windows the summaries were made from, for the lists to judge.
-        apps, _, hosts, titles = [sorted(set(column) - {None}) for column in zip(*(w for item in sources for w in item.get('windows',[])))] or [[]]*4
+        windows = sorted({tuple(w) for item in sources for w in item.get('windows',[])}, key=str)
+        apps, _, hosts, _ = [sorted(set(column) - {None}) for column in zip(*windows)] or [[]]*4
         threads = [{**p,'requires':requirements, 'scope_ids':scopes, 'topic':p['subject'],'session':p['subject'],'status':'unknown',
                     'progress':p.get('outcome') or p.get('goal') or '', 'blocked':False} for p in projects]
         start, end = min(p['at'] for p in sources), max(p['at']+(SEGMENT_S if p['kind']=='summary' else .001) for p in sources)
         values = (start,end,title,summary,json.dumps(threads,ensure_ascii=False),
             json.dumps([q for p in projects for q in p.get('unresolved',[])],ensure_ascii=False),json.dumps(apps,ensure_ascii=False),json.dumps(hosts),
-            self.clock(),json.dumps(titles,ensure_ascii=False),int('typed_text' in requirements),'unknown','[]','[]',3,run['run_id'],0,sources[0].get('character_id'))
+            self.clock(),json.dumps(windows,ensure_ascii=False),int('typed_text' in requirements),'unknown','[]','[]',3,run['run_id'],0,sources[0].get('character_id'))
         episode = db.execute('INSERT INTO episodes(start,end,title,description,threads,open_questions,apps,hosts,created_at,titles,typed,presence,user_actions,agent_actions,version,run_id,edited,owner) VALUES('+','.join('?' for _ in values)+')',values).lastrowid
         db.execute('INSERT INTO episodes_fts(rowid,body) VALUES(?,?)',(episode,_body(title, summary, threads)))
         return episode
