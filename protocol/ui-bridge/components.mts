@@ -17,7 +17,6 @@ export interface WireInstalledComponent {
   id: string;
   version: string;
   bytes: number | null;
-  files: number | null;
   platform: string | null;
   broken: string | null;
 }

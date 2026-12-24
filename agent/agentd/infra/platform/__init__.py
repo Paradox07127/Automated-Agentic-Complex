@@ -5,6 +5,10 @@ open_private_file    follows no symlink; mode 0600 when created; never inherited
 lock_file            BlockingIOError, without blocking, when another open file holds it; closing the file releases it.
 track_group          call right after starting a child with new_group_options(); signal_group then ends its whole tree, and the
                      tree ends with agentd, however that ends, until release_group.
+start_group          subprocess.Popen of a child that is tracked before it runs.
+end_group            ends the whole tree, by force after grace seconds.
+watch_parent         calls stop, once, when process pid ends, on Windows also when a pipe on stdin does. A pid that is already gone:
+                     on POSIX stop at once, on Windows this process exits 0.
 serve_ipc            for the current user only; needs the ProactorEventLoop on Windows.
 connect_ipc          one thread may wait in readline while others write.
 connect_ipc_until    recv returns b"" once the other end closes; socket.timeout at time.monotonic() == deadline.
@@ -86,11 +90,11 @@ def windows_batch_line(argv):
 
 if sys.platform == "win32":
     from infra.platform.windows import (child_environment, clone_file, connect_ipc, connect_ipc_until, connect_tcp,
-                                        dir_lock_path, interrupt_socket, launch_desktop_app, lock_dir, lock_file,
+                                        dir_lock_path, end_group, interrupt_socket, launch_desktop_app, lock_dir, lock_file,
                                         lower_priority, machine_memory, make_private_dir, make_private_tree, new_group_options,
                                         open_private_file, own_memory, owned_by_current_user,
                                         port_program, private_mode, release_group, secret_store,
-                                        serve_ipc, set_private_mode, signal_group, start_menu_programs,
+                                        serve_ipc, set_private_mode, signal_group, start_group, start_menu_programs,
                                         store_app_folders, sync_directory, track_group, unlock_file, user_app_dir,
                                         watch_parent)
 
@@ -119,11 +123,11 @@ if sys.platform == "win32":
                 [(appdata / "npm", ".cmd"), (local / "pnpm", ".cmd"), (local / "Volta/bin", ".cmd")])
 else:
     from infra.platform.posix import (child_environment, clone_file, connect_ipc, connect_ipc_until, connect_tcp,
-                                      dir_lock_path, interrupt_socket, launch_desktop_app, lock_dir, lock_file,
+                                      dir_lock_path, end_group, interrupt_socket, launch_desktop_app, lock_dir, lock_file,
                                       lower_priority, machine_memory, make_private_dir, make_private_tree, new_group_options,
                                       open_private_file, own_memory, owned_by_current_user,
                                       port_program, private_ipc_endpoint, private_mode, release_group,
-                                      secret_store, serve_ipc, set_private_mode, signal_group, start_menu_programs,
+                                      secret_store, serve_ipc, set_private_mode, signal_group, start_group, start_menu_programs,
                                       store_app_folders, sync_directory, track_group, unlock_file,
                                       user_app_dir, watch_parent)
 

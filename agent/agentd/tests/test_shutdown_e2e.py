@@ -26,7 +26,7 @@ os.replace(path + ".tmp", path)
 sys.stdin.read()
 """
 # Starts agentd (argv[1:]) with its output on stderr, prints its pid and waits for it.
-PARENT = "import subprocess, sys; p = subprocess.Popen(sys.argv[1:], stdout=sys.stderr); print(p.pid, flush=True); p.wait()"
+PARENT = "import os, subprocess, sys; p = subprocess.Popen([*sys.argv[1:], '--parent-pid', str(os.getpid())], stdout=sys.stderr); print(p.pid, flush=True); p.wait()"
 
 
 class ShutdownEndToEndTest(unittest.TestCase):
@@ -95,8 +95,8 @@ class ShutdownEndToEndTest(unittest.TestCase):
         self.assertEqual(alive, [], self.output())
 
     def test_a_stop_request_leaves_no_child_behind(self):
-        agentd = subprocess.Popen(self.argv, stdin=subprocess.PIPE, stdout=self.log, stderr=subprocess.STDOUT, env=self.env,
-                                  cwd=str(AGENTD.parent))
+        agentd = subprocess.Popen([*self.argv, "--parent-pid", str(os.getpid())], stdin=subprocess.PIPE, stdout=self.log,
+                                  stderr=subprocess.STDOUT, env=self.env, cwd=str(AGENTD.parent))
         self.started.append(agentd.pid)
         self.addCleanup(agentd.wait, 5)
         self.addCleanup(agentd.stdin.close)

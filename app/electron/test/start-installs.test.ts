@@ -65,7 +65,7 @@ test('a restart of the backend under a download begins it again; a canceled one 
   assert.deepEqual(t.state.shown, {});
 });
 
-const stored = (id: string, version: string) => ({ id, version, bytes: 1, files: 1, platform: 'macos-arm64', broken: null });
+const stored = (id: string, version: string) => ({ id, version, bytes: 1, platform: 'macos-arm64', broken: null });
 
 test('a stored copy the app cannot launch with is downloaded again only as another version', async () => {
   for (const [version, sent] of [['1.0.0', []], ['1.0.1', ['install voice.gsv 1.0.1', 'restart voice.gsv']], ['0.9.0', ['install voice.gsv 0.9.0', 'restart voice.gsv']]] as const) {
@@ -140,7 +140,7 @@ test('an app quit during a download goes on with it at the next start, and the c
 test('a choice whose engine was in place when the app quit is saved at the next start', async () => {
   const disk = { wishes: { 'voice.gsv': { voice_provider: 'gsv_cpp' } } as InstallWishes, config: { ...BREEZE } as Record<string, SettingValue> };
   const t = app(both, () => {}, disk);
-  t.body.store.installed.push({ id: 'voice.gsv', version: '1.0.0', bytes: 1, files: 1, platform: 'macos-arm64', broken: null });
+  t.body.store.installed.push({ id: 'voice.gsv', version: '1.0.0', bytes: 1, platform: 'macos-arm64', broken: null });
   await t.run();
   assert.deepEqual([t.sent, disk.wishes], [['save {"voice_provider":"gsv_cpp"}', 'restart voice.gsv,voiceProvider'], {}]);
 });

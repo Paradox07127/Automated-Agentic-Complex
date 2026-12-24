@@ -155,8 +155,6 @@ export interface ConfigPaths {
   avatarExecutable: string | null;
   agentdDir: string;
   python: string;
-  /** null: app/Resources/agentd_launcher.py. */
-  agentdLauncher: string | null;
   harnessSites: Record<string, string>;
   /** `voice.gsv`'s gsv.cpp server and text sidecar script; '' without that component. */
   gsvServer: string;
@@ -299,7 +297,6 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
       avatarExecutable: optional(o, 'avatar_executable', str, warnings) ?? null,
       agentdDir: required(o, 'agentd_dir', str),
       python: required(o, 'python', str),
-      agentdLauncher: optional(o, 'agentd_launcher', str, warnings) ?? null,
       harnessSites: optional(o, 'harness_sites', stringMap, warnings) ?? {},
       gsvServer: optional(o, 'gsv_server', str, warnings) ?? '',
       gsvSidecarScript: optional(o, 'gsv_sidecar_script', str, warnings) ?? '',

@@ -9,7 +9,8 @@ import tempfile
 import time
 import unittest
 
-WATCH = Path(__file__).resolve().parents[3] / "app" / "Resources" / "parent_watch.py"
+AGENTD = Path(__file__).resolve().parents[1]
+WATCH = AGENTD.parents[1] / "app" / "Resources" / "parent_watch.py"
 # The leader forks K; K forks Z, then moves itself to a group of its own and never reaps Z. Once the leader dies the
 # leader's group holds only Z's zombie, whose parent K lives on outside it. K publishes its pid in argv[1] when Z is gone.
 COMMAND = """import os, sys, time
@@ -38,8 +39,8 @@ class ParentWatchPosixTests(unittest.TestCase):
     def test_terminating_the_watcher_with_only_a_zombie_left_in_the_group_exits_0(self):
         pid_file, errors = self.dir / "k.pid", self.dir / "stderr.txt"
         with open(errors, "wb") as stderr:
-            watcher = subprocess.Popen([sys.executable, "-I", "-B", str(WATCH), "--parent-pid", str(os.getpid()), "--",
-                                        sys.executable, "-I", "-B", "-c", COMMAND, str(pid_file)],
+            watcher = subprocess.Popen([sys.executable, "-I", "-B", str(WATCH), "--agentd-dir", str(AGENTD),
+                                        "--parent-pid", str(os.getpid()), "--", sys.executable, "-I", "-B", "-c", COMMAND, str(pid_file)],
                                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=stderr)
         self.addCleanup(lambda: watcher.poll() is None and watcher.kill())
         deadline = time.monotonic() + 20

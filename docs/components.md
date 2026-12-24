@@ -2,7 +2,7 @@
 
 [English](components.en.md)
 
-Agentic Complex 的安装包由 7 种组件组成，不带角色。macOS 和 Windows 都有发行版：macOS 是一个 `Agentic Complex.app`；Windows 是 `tools/release/package_windows.py` 装出的 `Agentic Complex\` 目录，以 Velopack 的 `Setup.exe` 和便携 zip 发行（目录结构见 [Windows 便携版](../tools/release/README.md#windows-便携版)），C11 清单与组合锁的平台是 `windows-x64`。下文的文件位置按 macOS 写。`voice.gsv`、`props.cardtable`、`service.motion` 和 `service.mocap` 不在安装包里，用到时下载，见[可下载组件](#5-可下载组件)。
+Agentic Complex 的安装包由 7 种组件组成，不带角色。macOS 和 Windows 都有发行版：macOS 是一个 `Agentic Complex.app`；Windows 是 `tools/release/package_windows.py` 装出的 `Agentic Complex\` 目录，以 Velopack 的 `Setup.exe` 和便携 zip 发行（目录结构见 [Windows 便携版](../tools/release/README.md#windows-便携版)），清单的平台是 `windows-x64`。下文的文件位置按 macOS 写。`voice.gsv`、`props.cardtable`、`service.motion` 和 `service.mocap` 不在安装包里，用到时下载，见[可下载组件](#5-可下载组件)。
 
 ## 1. 组件
 
@@ -12,11 +12,11 @@ Agentic Complex 的安装包由 7 种组件组成，不带角色。macOS 和 Win
 | `renderer` | Metal 渲染器 `MacOS/AgenticComplexMetalAvatar`（也提供角色页预览） | — | app 内固定位置 |
 | `web-ui` | 网页 UI `ui/` 和桥路由表 `ui-bridge/` | — | `Contents/Resources/components/web-ui/` |
 | `runtime.python` | CPython（标准库在 `python312.zip`）和 agentd 用的 Python 依赖，都带预编译 .pyc；入口 `bin/agentic-complex-python` | — | `Contents/Resources/components/<ID>/` |
-| `agentd` | agentd 代码（带预编译 .pyc）、`content/`、`agentd_launcher.py`、`character_tool.py` 等工具 | `runtime.python` | 同上 |
+| `agentd` | agentd 代码（带预编译 .pyc）、`content/`、`character_tool.py` 等工具 | `runtime.python` | 同上 |
 | `harness.pi` | Node 和 Pi 运行时 | `agentd` | 同上 |
 | `voice.breeze` | 本机 Breeze 语音引擎 `breeze-server`（不带模型） | — | 同上 |
 
-- 每个组件目录里有 `component.json`（ID、版本、文件数和大小、入口、依赖）。host 和 renderer 的文件在 app 内原位，其余组件的文件在 `payload/` 下。
+- 每个组件目录里有 `component.json`（ID、版本、平台、文件数和大小、入口、依赖）。其余组件的文件在 `payload/` 下；host 和 renderer 的文件在 app 内原位，它们的 `component.json` 只写 ID、版本、平台和提供的接口。
 
 ## 2. 安装和运行
 
@@ -26,7 +26,7 @@ Agentic Complex 的安装包由 7 种组件组成，不带角色。macOS 和 Win
 
 ## 3. 缺组件时
 
-随 app 带的 `renderer`、`runtime.python`、`agentd` 和 `web-ui` 在 app 内的位置固定（`app/electron/src/main/components.ts`），宿主启动时不核对它们，也不写进 config.json。少了哪个，它的子进程启动失败，其余照常。`web-ui` 例外：少了它启动准备直接失败，主窗口显示「界面组件无法加载」和下一步（重新下载完整安装包），不写 config.json。打包版的页面只来自 `web-ui`，不读仓库的 `web/dist`。组合锁只给发行工具用。
+随 app 带的 `renderer`、`runtime.python`、`agentd` 和 `web-ui` 在 app 内的位置固定（`app/electron/src/main/components.ts`），宿主启动时不核对它们，也不写进 config.json。少了哪个，它的子进程启动失败，其余照常。`web-ui` 例外：少了它启动准备直接失败，主窗口显示「界面组件无法加载」和下一步（重新下载完整安装包），不写 config.json。打包版的页面只来自 `web-ui`，不读仓库的 `web/dist`。
 
 点菜单栏图标打开的控制台里每个子进程一格：「角色」是 renderer，「后台服务」是 agentd；主页上方也有这两格，agentd 那格写作「后台」。任何一个启动失败时，菜单栏图标变为出错状态。
 
@@ -41,7 +41,7 @@ Agentic Complex 的安装包由 7 种组件组成，不带角色。macOS 和 Win
 
 ## 4. 每个组件单独运行
 
-下表的命令不需要别的组件在场。`<python>` 是 runtime.python 的 `bin/agentic-complex-python`，在仓库里是 `agent/.venv/bin/python -I -B`；`<agentd>` 是 agentd 组件的 `payload/`，在仓库里 launcher 是 `app/Resources/agentd_launcher.py`，agentd 目录是 `agent/agentd`。
+下表的命令不需要别的组件在场。`<python>` 是 runtime.python 的 `bin/agentic-complex-python`，在仓库里是 `agent/.venv/bin/python -I -B`；`<agentd>` 是 agentd 组件的 `payload/`，在仓库里 `<agentd>/agentd` 是 `agent/agentd`。
 
 | 组件 | 单独运行 | 对端不在时 | 门禁套件 |
 |---|---|---|---|
@@ -49,13 +49,13 @@ Agentic Complex 的安装包由 7 种组件组成，不带角色。macOS 和 Win
 | `renderer` | `Agentic Complex.app/Contents/MacOS/AgenticComplexMetalAvatar --describe` 打印它实现的接口版本。不带 `--agentic-complex-host-socket` 时独立运行，不连外壳 | 连不上 agentd 时报 `configuration_unavailable`，定时重连，角色照常显示 | — |
 | `web-ui` | `npm --prefix web run dev`，打开 `/main.html#/overview`。假桥代替宿主和 agentd | — | `web-unit`、`web-visual` |
 | `runtime.python` | `<python> -c 'import sys; print(sys.version)'` | — | 发行时的 `artifact_smoke.py` |
-| `agentd` | `<python> <agentd>/agentd_launcher.py --agentd-dir <agentd>/agentd -- --port 0 --state-dir <目录> --character-catalog <角色库>/current.json`。端口为 0 时由系统挑，实际端口写在 `<目录>/ui-runtime.json`。不带 `--character-catalog`（也没设 `AGENTD_DEV_CATALOG`）时 agentd 没有角色库，启动后没有角色。参数换成 `-- --describe` 时只打印契约版本 | 不需要宿主 | `agentd-unit`（`test_c9_process.py` 等） |
+| `agentd` | `<python> <agentd>/agentd/server.py --port 0 --state-dir <目录> --character-catalog <角色库>/current.json`。端口为 0 时由系统挑，实际端口写在 `<目录>/ui-runtime.json`。不带 `--character-catalog`（也没设 `AGENTD_DEV_CATALOG`）时 agentd 没有角色库，启动后没有角色。参数换成 `--describe` 时只打印契约版本 | 不需要宿主 | `agentd-unit`（`test_c9_process.py` 等） |
 
 组件通过各自的接口交换数据。对照上表单独验证每个入口，再检查应用能否启动并加载所需组件。
 
 ## 5. 可下载组件
 
-agentd 的组件商店把从目录下载的组件装在本地支持目录的 `components/` 下（macOS 是 `~/Library/Application Support/AgenticComplex/components/`，Windows 是 `%LOCALAPPDATA%\Agentic Complex\components\`，`--component-store` 可另指）。`<id>/<版本>/` 是一个 C11 组件目录（`component.json` 和 `payload/`），`installed.json` 记着每个已装 id 的版本。agentd 只装和删，不启动它们，`service.motion` 和 `service.mocap` 除外。外壳把这个目录用 `--component-store` 传给 agentd，并在每次启动 agentd 时读 `installed.json`：`harness.pi`、`voice.gsv`、`voice.breeze` 和 `props.cardtable` 的已装版本合格（比随 app 带的新，清单的 id、版本、平台对得上，入口在，它的 `requires` 这个 app 都满足）时就用它，否则在 `companion.log` 记一行原因；`harness.pi` 和 `voice.breeze` 随 app 带一份，这时用随包的，`voice.gsv` 和 `props.cardtable` 就没有。在「设置 › 关于 › 组件」里装好或删除一个组件（`service.motion` 和 `service.mocap` 除外）后，外壳重启 agentd，新组合从这次启动生效。安装、删除和接口见 [agentd · 组件](architecture/agentd.md#组件)。
+agentd 的组件商店把从目录下载的组件装在本地支持目录的 `components/` 下（macOS 是 `~/Library/Application Support/AgenticComplex/components/`，Windows 是 `%LOCALAPPDATA%\Agentic Complex\components\`，`--component-store` 可另指）。`<id>/<版本>/` 是一个组件目录（`component.json` 和 `payload/`），`installed.json` 记着每个已装 id 的版本。agentd 只装和删，不启动它们，`service.motion` 和 `service.mocap` 除外。外壳把这个目录用 `--component-store` 传给 agentd，并在每次启动 agentd 时读 `installed.json`：`harness.pi`、`voice.gsv`、`voice.breeze` 和 `props.cardtable` 的已装版本合格（比随 app 带的新，清单的 id、版本、平台对得上，入口在，它的 `requires` 这个 app 都满足）时就用它，否则在 `companion.log` 记一行原因；`harness.pi` 和 `voice.breeze` 随 app 带一份，这时用随包的，`voice.gsv` 和 `props.cardtable` 就没有。在「设置 › 关于 › 组件」里装好或删除一个组件（`service.motion` 和 `service.mocap` 除外）后，外壳重启 agentd，新组合从这次启动生效。安装、删除和接口见 [agentd · 组件](architecture/agentd.md#组件)。
 
 `harness.pi` 的版本是 Pi 自己的版本后面加一个数（如 `1.10.0.2874512345`）。这个数由打包工具从 Pi 的 `package-lock.json`、Node 的锁文件和 `pi_install_runtime.py`（它决定包里留下 Pi 的哪些部分）自动算出，三者有一个变了它就变，不用手工改，也不分先后。组件用 `requires` 里的 `endfield-pi-runtime` 写明这个数，`agentd` 提供同一个数，所以 app 只用为它自己打的那一份；没有这个数的旧副本由 `OLDEST` 拒绝。组件页面上只显示 Pi 自己的版本。
 

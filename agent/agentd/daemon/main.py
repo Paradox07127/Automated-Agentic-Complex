@@ -31,7 +31,7 @@ from models import plugin_state
 from plugins.store import UserPlugins
 from infra import paths, plugins
 from infra.localtime import wall
-from infra.platform import lock_file, make_private_tree, watch_parent as watch_parent_process
+from infra.platform import lock_file, make_private_tree
 from infra.store import NewerStoreError, check_derived, open_store, path_of
 from infra.tokens import ensure_state_dir, read_token, write_secret
 
@@ -101,7 +101,6 @@ def main(secret_store=None):
     sys.stderr = TimestampedStderr(sys.stderr)
     logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)  # one INFO line per request, with its URL
-    parent = os.getppid()
     args = parse_args()
     plugins.resolve(args.plugin_on, args.plugin_off)
     light = plugins.on("light_ai")
@@ -227,8 +226,6 @@ def main(secret_store=None):
     stop = lambda *_: threading.Thread(target=server.shutdown_cleanly).start()  # noqa: E731
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
-    if args.exit_with_parent:
-        watch_parent_process(parent, lambda: threading.Thread(target=server.shutdown_cleanly).start())
     if light and args.character is not None:
         start_agent.warm_chat(server.character_agent)
     runtime = paths.ui_runtime(state_dir)

@@ -2,7 +2,7 @@
 
 [简体中文](components.md)
 
-Agentic Complex's installer holds seven components and no characters. Both macOS and Windows have releases: on macOS one `Agentic Complex.app`; on Windows `tools/release/package_windows.py` assembles the `Agentic Complex\` directory, released as a Velopack `Setup.exe` and a portable zip (layout in [Windows portable directory](../tools/release/README.en.md#windows-portable-directory)), and the C11 manifests and composition locks name the platform `windows-x64`. File locations below are the macOS ones. `voice.gsv`, `props.cardtable`, `service.motion` and `service.mocap` are not in the installer and are downloaded when needed, see [Downloadable components](#5-downloadable-components).
+Agentic Complex's installer holds seven components and no characters. Both macOS and Windows have releases: on macOS one `Agentic Complex.app`; on Windows `tools/release/package_windows.py` assembles the `Agentic Complex\` directory, released as a Velopack `Setup.exe` and a portable zip (layout in [Windows portable directory](../tools/release/README.en.md#windows-portable-directory)), and the manifests name the platform `windows-x64`. File locations below are the macOS ones. `voice.gsv`, `props.cardtable`, `service.motion` and `service.mocap` are not in the installer and are downloaded when needed, see [Downloadable components](#5-downloadable-components).
 
 ## 1. Components
 
@@ -12,11 +12,11 @@ Agentic Complex's installer holds seven components and no characters. Both macOS
 | `renderer` | Metal renderer `MacOS/AgenticComplexMetalAvatar` (also serves the Operator page preview) | — | Fixed paths in the app |
 | `web-ui` | Web UI in `ui/` and bridge routing table in `ui-bridge/` | — | `Contents/Resources/components/web-ui/` |
 | `runtime.python` | CPython (stdlib in `python312.zip`) and agentd's Python dependencies, all with precompiled .pyc. Entrypoint `bin/agentic-complex-python`. | — | `Contents/Resources/components/<ID>/` |
-| `agentd` | agentd code (with precompiled .pyc), `content/`, `agentd_launcher.py`, and tools such as `character_tool.py` | `runtime.python` | As above |
+| `agentd` | agentd code (with precompiled .pyc), `content/`, and tools such as `character_tool.py` | `runtime.python` | As above |
 | `harness.pi` | Node and the Pi runtime | `agentd` | As above |
 | `voice.breeze` | The local Breeze speech engine `breeze-server` (no model) | — | As above |
 
-- Each component directory contains a `component.json` with its ID, version, file count and size, entrypoints, and dependencies. Host and renderer files stay at their designated paths within the app. Other components use `payload/`.
+- Each component directory contains a `component.json` with its ID, version, platform, file count and size, entrypoints and dependencies, and its files in `payload/`. Host and renderer files stay at their designated paths within the app; their `component.json` holds only the ID, version, platform and the interfaces they provide.
 
 ## 2. Install and run
 
@@ -26,7 +26,7 @@ Updates: while **Check for Updates Automatically** is on (the default), an insta
 
 ## 3. Missing components
 
-The bundled `renderer`, `runtime.python`, `agentd` and `web-ui` have fixed places in the app (`app/electron/src/main/components.ts`). The host does not check them at launch and writes nothing about them to config.json. When one is gone, its subprocess fails to start and the rest goes on. `web-ui` is the exception: without it the launch preparation fails, the main window shows that the interface component can't be used and the next step (download the full installer again), and config.json is not written. A packaged app serves pages only from `web-ui` and never reads the repo's `web/dist`. Only the release tools use the composition lock.
+The bundled `renderer`, `runtime.python`, `agentd` and `web-ui` have fixed places in the app (`app/electron/src/main/components.ts`). The host does not check them at launch and writes nothing about them to config.json. When one is gone, its subprocess fails to start and the rest goes on. `web-ui` is the exception: without it the launch preparation fails, the main window shows that the interface component can't be used and the next step (download the full installer again), and config.json is not written. A packaged app serves pages only from `web-ui` and never reads the repo's `web/dist`.
 
 The console that opens from the menu bar icon has a cell for each subprocess: **Operator** is the renderer and **Background Service** is agentd. The top of Home shows the same two, with agentd labeled **Service**. When either fails to start, the menu bar icon shows its error state.
 
@@ -41,7 +41,7 @@ The host restarts crashed subprocesses with backoff. After five crashes in 300 s
 
 ## 4. Run components independently
 
-The commands below can run without other release components installed. `<python>` means `bin/agentic-complex-python` from runtime.python, or `agent/.venv/bin/python -I -B` in the checkout. `<agentd>` means the agentd component's `payload/`. In the checkout, the launcher is `app/Resources/agentd_launcher.py` and the Python source directory is `agent/agentd`.
+The commands below can run without other release components installed. `<python>` means `bin/agentic-complex-python` from runtime.python, or `agent/.venv/bin/python -I -B` in the checkout. `<agentd>` means the agentd component's `payload/`. In the checkout, `<agentd>/agentd` is `agent/agentd`.
 
 | Component | Run independently | When a peer is absent | Gate suite |
 |---|---|---|---|
@@ -49,13 +49,13 @@ The commands below can run without other release components installed. `<python>
 | `renderer` | `Agentic Complex.app/Contents/MacOS/AgenticComplexMetalAvatar --describe` prints supported interface versions. Omitting `--agentic-complex-host-socket` runs the renderer independently of the shell. | If agentd is unavailable it reports `configuration_unavailable`, retries periodically, and continues showing the character. | — |
 | `web-ui` | Run `npm --prefix web run dev` and open `/main.html#/overview`. The fake bridge supplies host and agentd responses. | — | `web-unit`, `web-visual` |
 | `runtime.python` | `<python> -c 'import sys; print(sys.version)'` | — | Release `artifact_smoke.py` |
-| `agentd` | `<python> <agentd>/agentd_launcher.py --agentd-dir <agentd>/agentd -- --port 0 --state-dir <dir> --character-catalog <library>/current.json`. Port 0 asks the operating system to choose a port, written to `<dir>/ui-runtime.json`. Without `--character-catalog` (and without `AGENTD_DEV_CATALOG`) agentd has no library and starts without a character. Use `-- --describe` to print contract versions. | Runs without the host. | `agentd-unit` (including `test_c9_process.py`) |
+| `agentd` | `<python> <agentd>/agentd/server.py --port 0 --state-dir <dir> --character-catalog <library>/current.json`. Port 0 asks the operating system to choose a port, written to `<dir>/ui-runtime.json`. Without `--character-catalog` (and without `AGENTD_DEV_CATALOG`) agentd has no library and starts without a character. Use `--describe` to print contract versions. | Runs without the host. | `agentd-unit` (including `test_c9_process.py`) |
 
 Components exchange data through their interfaces. Check each entry point in the table, then verify that the app starts and loads the components it needs.
 
 ## 5. Downloadable components
 
-agentd's component store installs components downloaded from the catalog under `components/` in the local support directory (`~/Library/Application Support/AgenticComplex/components/` on macOS, `%LOCALAPPDATA%\Agentic Complex\components\` on Windows; `--component-store` selects another). `<id>/<version>/` is a C11 component directory (`component.json` and `payload/`), and `installed.json` records the installed version of each id. agentd only installs and removes them and starts none, except `service.motion` and `service.mocap`. The shell passes this directory to agentd as `--component-store` and reads `installed.json` each time it starts agentd: when `harness.pi`, `voice.gsv`, `voice.breeze` or `props.cardtable` has a valid installed copy (newer than the one the app bundles, manifest id, version and platform match, entrypoints exist, the app meets its `requires`), that copy runs; otherwise `companion.log` gets one line with the reason. The app bundles a copy of `harness.pi` and `voice.breeze`, which runs then; `voice.gsv` and `props.cardtable` are absent. After a component other than `service.motion` and `service.mocap` is installed or removed under Settings › About › Components, the shell restarts agentd and the new composition takes effect from that start. Installation, removal and the routes are in [agentd · components](architecture/agentd.en.md#components).
+agentd's component store installs components downloaded from the catalog under `components/` in the local support directory (`~/Library/Application Support/AgenticComplex/components/` on macOS, `%LOCALAPPDATA%\Agentic Complex\components\` on Windows; `--component-store` selects another). `<id>/<version>/` is a component directory (`component.json` and `payload/`), and `installed.json` records the installed version of each id. agentd only installs and removes them and starts none, except `service.motion` and `service.mocap`. The shell passes this directory to agentd as `--component-store` and reads `installed.json` each time it starts agentd: when `harness.pi`, `voice.gsv`, `voice.breeze` or `props.cardtable` has a valid installed copy (newer than the one the app bundles, manifest id, version and platform match, entrypoints exist, the app meets its `requires`), that copy runs; otherwise `companion.log` gets one line with the reason. The app bundles a copy of `harness.pi` and `voice.breeze`, which runs then; `voice.gsv` and `props.cardtable` are absent. After a component other than `service.motion` and `service.mocap` is installed or removed under Settings › About › Components, the shell restarts agentd and the new composition takes effect from that start. Installation, removal and the routes are in [agentd · components](architecture/agentd.en.md#components).
 
 The version of `harness.pi` is Pi's own followed by a number (such as `1.10.0.2874512345`). Packaging derives the number from Pi's `package-lock.json`, the Node lock and `pi_install_runtime.py`, which decides what of Pi the bundle keeps; it changes when one of them does, needs no edit by hand and has no order. The component names it in `requires` as `endfield-pi-runtime` and `agentd` provides it, so an app runs only the copy made for it; `OLDEST` refuses older copies without the number. The components page shows Pi's own version alone.
 

@@ -29,12 +29,14 @@ MAIN = """
 import os, sys
 sys.path.insert(0, os.environ["TEST_AGENTD"])
 import server
+server.watch_parent()
+import daemon.main
 import daemon.start_voice
 def broken(*args, **kwargs):
     raise RuntimeError("voice start fixture")
 daemon.start_voice.make_provider = broken
 from infra.secrets import MemorySecrets
-server.main(MemorySecrets())
+daemon.main.main(MemorySecrets())
 """
 
 
@@ -116,7 +118,8 @@ class VoiceStartupTest(unittest.TestCase):
         (home / ".claude").mkdir()
         self.state = home / "state"
         self.process = subprocess.Popen(
-            [sys.executable, "-I", "-c", MAIN, "--port", "0", "--state-dir", str(self.state),
+            [sys.executable, "-I", "-c", MAIN, "--parent-pid", str(os.getpid()), "--port", "0",
+             "--state-dir", str(self.state),
              *saved_config(home, proactive_speech=False, mute=True), "--plugin-off", "screen_awareness",
              "--tts_api-url", "http://127.0.0.1:9", "--voice-provider", "gsv_api"],
             env={**os.environ, "HOME": str(home), "TEST_AGENTD": str(AGENTD)},

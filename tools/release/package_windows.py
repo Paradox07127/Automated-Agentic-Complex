@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage the Windows portable directory `Agentic Complex\\` (C11 windows-x64, portable only) from build outputs and make the
+"""Stage the Windows portable directory `Agentic Complex\\` (windows-x64, portable only) from build outputs and make the
 Velopack release of it.
 
 Takes the official Electron win32-x64 root, app/electron after `npm run build`, ac-helper.exe, private\\renderer\\windows\\build
@@ -90,8 +90,8 @@ def check_paths(root, limit):
 
 
 def stage_host(host, electron_runtime, electron_dir, helper, product_name, app_version):
-    """Fill the host payload from the Electron root, the built main process and ac-helper.exe with the DLLs beside it;
-    return its placed paths, the executable first."""
+    """Write host, the new portable directory, from the Electron root, the built main process and ac-helper.exe with the DLLs
+    beside it."""
     shutil.copytree(electron_runtime, host)
     (host / 'electron.exe').rename(host / EXECUTABLE)
     for pak in (host / 'locales').glob('*.pak'):
@@ -107,20 +107,14 @@ def stage_host(host, electron_runtime, electron_dir, helper, product_name, app_v
     shutil.copytree(HELPER_LICENSES, host / 'licenses')
     for name, source in RENDERER_LICENSES.items(): shutil.copy2(source, host / 'licenses' / name)
     shutil.copy2(ROOT / 'app/Resources/parent_watch.py', host / 'resources/parent_watch.py')
-    first = [EXECUTABLE, f'{BIN}/{HELPER}']
-    rest = [path.name for path in host.iterdir() if path.name not in ('resources', 'licenses', BIN)]
-    rest += [f'{folder}/{path.name}' for folder in ('resources', 'licenses', BIN) for path in (host / folder).iterdir()]
-    return first + sorted(path for path in rest if path not in first)
 
 
 def stage_renderer(renderer, build):
-    """Copy efw.exe and the product .spv it loads from its own directory, not efw-qa.exe and its selftest_*.spv beside them.
-    Return their names, efw.exe first."""
+    """Copy efw.exe and the product .spv it loads from its own directory, not efw-qa.exe and its selftest_*.spv beside
+    them, into renderer."""
     shaders = sorted(path.name for path in Path(build).glob('*.spv') if not path.name.startswith('selftest_'))
     if not shaders: raise ValueError('renderer_shaders_missing: ' + str(build))
-    renderer.mkdir(parents=True)
     for name in [RENDERER, *shaders]: shutil.copy2(Path(build) / name, renderer / name)
-    return [RENDERER, *shaders]
 
 
 def brand(executable, ui_art, product_name, app_version, build_version):
@@ -132,7 +126,7 @@ def brand(executable, ui_art, product_name, app_version, build_version):
 
 
 def contents(package):
-    """Bytes and file count per top-level entry and per component (host and renderer by their placed paths), the files of
+    """Bytes and file count per top-level entry and per component with a payload, the files of
     LARGE_FILE bytes or more, and what looks removable: source maps, __pycache__, test directories, node_modules trees
     and files of 1 MiB or more that appear more than once with the same bytes."""
     package = Path(package)
@@ -145,11 +139,8 @@ def contents(package):
         return dict(files=len(paths), bytes=sum(files[p] for p in paths))
     top = [dict(entry=name, **tally(under(name))) for name in {p.split('/')[0] for p in files}]
     components = []
-    for manifest in (package / 'resources/components').glob('*/component.json'):
-        doc = json.loads(manifest.read_text(encoding='utf-8'))
-        paths = under(manifest.parent.relative_to(package).as_posix())
-        paths += [p for placed in doc.get('placed', {}).values() for p in under(placed)]
-        components.append(dict(id=doc['id'], **tally(paths)))
+    for payload in (package / 'resources/components').glob('*/payload'):
+        components.append(dict(id=payload.parent.name, **tally(under(payload.relative_to(package).as_posix()))))
     # The outermost node_modules directories.
     modules = {p[:('/' + p).index('/node_modules/') + len('node_modules')] for p in files if '/node_modules/' in '/' + p}
     removable = [dict(what='source maps (*.map)', **tally([p for p in files if p.endswith('.map')])),
@@ -244,36 +235,25 @@ def stage(*, python, harness_runtime, web_dist, electron_runtime, electron_dir, 
         check_runtime_python(staged_python, VOICE_IMPORTS, component_stage / 'voice.gsv/payload/text-frontend/site')
         for component in downloads: check_paths(component_stage / component['id'], MAX_DOWNLOAD_PATH)
         downloads = build_components.write_downloads(component_stage, downloads, output / 'components', PLATFORM)
-        host = component_stage / 'host/payload'
-        host_paths = stage_host(host, electron_runtime, electron_dir, helper, product_name, app_version)
+        stage_host(package, electron_runtime, electron_dir, helper, product_name, app_version)
         if ui_art:
             # The shell registers it for a portable copy's notifications (main/platform/windows-notifications.ts).
-            (host / NOTIFICATION_ICON).write_bytes(windows_exe.ico_images((Path(ui_art) / ICON).read_bytes())[256])
-            host_paths.append(NOTIFICATION_ICON)
-        renderer_paths = stage_renderer(component_stage / 'renderer/payload', renderer)
+            (package / NOTIFICATION_ICON).write_bytes(windows_exe.ico_images((Path(ui_art) / ICON).read_bytes())[256])
+        stage_renderer(package / BIN, renderer)
         # What reads the crash dumps of this build's exes; not shipped.
         (output / 'symbols').mkdir()
         for pdb in (Path(helper).with_suffix('.pdb'), Path(renderer, RENDERER).with_suffix('.pdb')):
             if pdb.is_file(): shutil.copy2(pdb, output / 'symbols')
         # Before the fuses: the resource update rewrites the exe.
         branding = {path.name: brand(path, ui_art, product_name, app_version, build_version)
-                    for path in (host / EXECUTABLE, host / BIN / HELPER, component_stage / 'renderer/payload' / RENDERER)}
-        fuses = flip_fuses(host / EXECUTABLE)
-        components.extend([
-            dict(id='host', version=build_version, entrypoints={'executable': EXECUTABLE},
-                 provides={}, requires={'C6': '1', 'C9': '1'}, placed={path: path for path in host_paths}),
-            dict(id='renderer', version=build_version, entrypoints={'executable': RENDERER},
-                 provides=build_components.renderer_provides(), requires={}, placed={path: f'{BIN}/{path}' for path in renderer_paths})])
+                    for path in (package / EXECUTABLE, package / BIN / HELPER, package / BIN / RENDERER)}
+        fuses = flip_fuses(package / EXECUTABLE)
         # vpk's zstd.exe aborts on an empty file that had content in the release before, and no delta is made.
         for path in component_stage.rglob('*.py'):
             if not path.stat().st_size: path.write_bytes(b'\n')
-        references = build_components.write_manifests(component_stage, components, platform=PLATFORM)
-        # Same volume: the staged trees move into place instead of being copied again.
-        build_components.place_components(component_stage, components, resources, package, move=True)
+        build_components.write_manifests(component_stage, components, platform=PLATFORM)
+        build_components.place_components(component_stage, components, resources, build_version, renderer=True, platform=PLATFORM)
         write_json(resources / 'distribution.json', build_components.distribution(build_version))
-        host_ref = next(ref for ref in references if ref['id'] == 'host')
-        build_components.component_manifest.write_lock(resources / 'composition.lock.json', 'portable', host_ref,
-            [ref for ref in references if ref['id'] != 'host'], platform=PLATFORM)
     finally:
         shutil.rmtree(component_stage)
     check_paths(package, MAX_RELATIVE_PATH)

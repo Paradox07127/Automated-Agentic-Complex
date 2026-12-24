@@ -141,14 +141,7 @@ export interface VoiceModelsResponse {
 /** protocol/C6-agentd-api/schemas/components.json */
 export interface ComponentsResponse {
   store: {
-    installed: Array<{
-      id: string;
-      version: string;
-      bytes: number | null;
-      files: number | null;
-      platform: string | null;
-      broken: string | null;
-    }>;
+    installed: Array<{ id: string; version: string; bytes: number | null; platform: string | null; broken: string | null }>;
   };
   index: { state: string; reason: string | null; at: string | null; url_set: boolean };
   available: Array<{

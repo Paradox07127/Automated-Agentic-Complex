@@ -22,7 +22,7 @@ test('an agentd that answers nothing for 15 s or is not ready within 90 s is kil
 test('her words go only to the selected voice service, and each service has a key file of its own', () => {
   const services = { tts_api: { mode: 'local', url: 'http://127.0.0.1:9880', command: ['/g.sh'] },
     tts_openai: { mode: 'url', url: 'https://speech.example.com/v1' }, tts_breeze: { mode: 'url', url: 'http://127.0.0.1:8090' } };
-  const ctx = { launcherScript: '/r/agentd_launcher.py', parentPid: 42, character: 'aster', platform: 'mac' as const, uid: 501 };
+  const ctx = { parentPid: 42, character: 'aster', platform: 'mac' as const, uid: 501 };
   for (const [voice_provider, active] of [['gsv_cpp', null], ['gsv_api', 'tts_api'], ['openai_speech', 'tts_openai'], ['breeze_api', 'tts_breeze']] as const) {
     const args = agentdArguments(config({ voice_provider, services }), ctx);
     for (const [id, { url }] of Object.entries(services)) {
@@ -33,7 +33,7 @@ test('her words go only to the selected voice service, and each service has a ke
 });
 
 test('a built-in service is named to agentd by its flag, without an address', () => {
-  const ctx = { launcherScript: '/r/agentd_launcher.py', parentPid: 42, character: 'aster', platform: 'mac' as const, uid: 501 };
+  const ctx = { parentPid: 42, character: 'aster', platform: 'mac' as const, uid: 501 };
   for (const id of ['motion', 'mocap']) {
     const flags = (record: object) => { const args = agentdArguments(config({ services: { [id]: record } }), ctx); return [args.includes(`--${id}-app`), args.includes(`--${id}-url`)]; };
     assert.deepEqual([flags({ mode: 'app' }), flags({ mode: 'url', url: 'http://gpu-box:1' }), flags({ mode: 'off' })], [[true, false], [false, true], [false, false]], id);

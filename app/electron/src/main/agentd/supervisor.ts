@@ -233,9 +233,9 @@ export abstract class ChildSupervisor<O extends ChildOptions<C>, C extends { sup
 
 export interface SupervisorOptions extends ChildOptions<Config> {
   onStatus?: (state: ChildState) => void;
-  /** The agentd component's launcher, or app/Resources/agentd_launcher.py. */
-  launcherScript: string;
-  /** Before the launcher: platform/index.ts `pythonFlags`. */
+  /** LaunchContext `serverScript`. */
+  serverScript?: string;
+  /** Before the script: platform/index.ts `pythonFlags`. */
   pythonFlags?: string[];
   /** Empty: agentd runs without a character. A function is asked again at each launch, with the config it launches with. */
   character: string | ((config: Config) => string);
@@ -335,7 +335,7 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
   private arguments(): string[] {
     const character = typeof this.options.character === 'string' ? this.options.character : this.options.character(this.config);
     const privacyConfigPath = this.options.privacyConfigPath;
-    return agentdArguments(this.config, { pythonFlags: this.options.pythonFlags, launcherScript: this.options.launcherScript,
+    return agentdArguments(this.config, { pythonFlags: this.options.pythonFlags, serverScript: this.options.serverScript,
       parentPid: process.pid, character, privacyConfigPath,
       settingsDefaulted: privacyConfigPath !== undefined && settingsDefaulted(privacyConfigPath), platform: shellPlatform(),
       ...(this.options.uiLanguage && { uiLanguage: this.options.uiLanguage() }),

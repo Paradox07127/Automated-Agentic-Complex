@@ -57,7 +57,7 @@ interface Traits {
   grantPrompts: boolean;
   /** C3: the shell listens on a Unix socket, or connects to the renderer's named pipe. */
   c3Transport: 'unix' | 'pipe';
-  /** agentd stops once its stdin ends (agentd_launcher.py), as Windows has no SIGTERM. */
+  /** agentd stops once its stdin ends (its server.py), as Windows has no SIGTERM. */
   agentdStopsByStdin: boolean;
   /** C3's y of the helper's coordinates: AppKit's, from the bottom of the main screen, or C3's own. */
   helperY: HelperY;

@@ -1,4 +1,4 @@
-// The parts a packaged launch starts: the app's own at their fixed places, and the copies agentd's component store holds (C11 `component.json` and `payload/`).
+// The parts a packaged launch starts: the app's own at their fixed places, and the copies agentd's component store holds (`component.json` and `payload/`).
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { ConfigPaths } from '../common/config.ts';
@@ -84,7 +84,7 @@ export function compose({ resources, platform, store, log }: { resources: string
   const gsv = used['voice.gsv']?.entrypoints, pi = used['harness.pi'];
   return {
     paths: {
-      avatarExecutable: join(dirname(resources), PLACES[platform].renderer), agentdDir: join(agentd, 'agentd'), agentdLauncher: join(agentd, 'agentd_launcher.py'),
+      avatarExecutable: join(dirname(resources), PLACES[platform].renderer), agentdDir: join(agentd, 'agentd'),
       python: join(bundled('runtime.python'), 'payload', PLACES[platform].python), harnessSites: pi ? { 'harness.pi': pi.payload } : {},
       gsvServer: gsv?.server ?? '', gsvSidecarScript: gsv?.sidecar ?? '', breezeServer: used['voice.breeze']?.entrypoints.server ?? '',
     },

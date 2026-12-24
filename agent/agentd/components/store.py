@@ -1,4 +1,4 @@
-"""<store>/<id>/<version>/ is a C11 component directory, <store>/installed.json maps each id to its version."""
+"""<store>/<id>/<version>/ is a component directory, <store>/installed.json maps each id to its version."""
 from contextlib import contextmanager, suppress
 import json
 import logging
@@ -98,7 +98,7 @@ class Store:
         """broken: None, or why the directory does not hold that component; the other fields are then None."""
         out = []
         for id, version in sorted(self._read().items()):
-            item = {"id": id, "version": version, "bytes": None, "files": None, "platform": None, "broken": None}
+            item = {"id": id, "version": version, "bytes": None, "platform": None, "broken": None}
             directory = self.root / id / version
             try:
                 doc = json.loads((directory / "component.json").read_bytes())
@@ -111,7 +111,7 @@ class Store:
                 if problem is not None:
                     item["broken"] = problem
                 else:
-                    item.update(bytes=doc["bytes"], files=doc["files"], platform=doc["platform"])
+                    item.update(bytes=doc["bytes"], platform=doc["platform"])
             out.append(item)
         return out
 
@@ -279,7 +279,6 @@ def _manifest_problem(doc):
         return "manifest"
     if doc.get("platform") not in PLATFORMS:
         return "manifest:platform"
-    for key in ("files", "bytes"):
-        if type(doc.get(key)) is not int or doc[key] < 0:
-            return f"manifest:{key}"
+    if type(doc.get("bytes")) is not int or doc["bytes"] < 0:
+        return "manifest:bytes"
     return None

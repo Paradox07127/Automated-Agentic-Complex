@@ -27,7 +27,7 @@ for (const os of ['mac', 'windows'] as const) {
     if (process.platform !== 'win32') assert.deepEqual([statSync(app.support).mode & 0o777, statSync(configPath).mode & 0o777], [0o700, 0o600]);
     const config = loadConfig(configPath, os, composition.paths);
     assert.deepEqual([config.characters, config.character], [[], '']);
-    for (const path of [config.python, config.agentdDir, config.agentdLauncher!, config.avatarExecutable!, join(webRoot, 'main.html')]) assert.ok(existsSync(path), path);
+    for (const path of [config.python, config.agentdDir, config.avatarExecutable!, join(webRoot, 'main.html')]) assert.ok(existsSync(path), path);
     const library = join(dirname(config.characterCatalog!), 'packages', 'one'), catalog = readFileSync(config.characterCatalog!, 'utf8');
     mkdirSync(library, { recursive: true });
     await preparePackaged(app.options, NO_TOOL);

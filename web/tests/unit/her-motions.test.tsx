@@ -217,7 +217,7 @@ describe('角色的动作 under 生成', () => {
     await click(await screen.findByRole('button', { name: /前往安装/ }));
     expect(hashQuery().get('focus')).toBe('set-comp_service.motion');
     cleanup();
-    body.store.installed = [{ id: 'service.motion', version: '1.0', bytes: 1, files: 1, platform: 'macos-arm64', broken: null }];
+    body.store.installed = [{ id: 'service.motion', version: '1.0', bytes: 1, platform: 'macos-arm64', broken: null }];
     render(<Try />);
     expect(await screen.findByRole('textbox', { name: '动作描述' })).toBeTruthy();
   });

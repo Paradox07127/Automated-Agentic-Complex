@@ -74,10 +74,8 @@ def install_downloads(app, store):
 
 
 def components(app, support):
-    """{id: (payload directory, entrypoints)} of the app's composition and the downloads installed under support."""
-    resources = app / 'Contents/Resources'
-    lock = json.loads((resources / 'composition.lock.json').read_text(encoding='utf-8'))
-    directories = {ref['id']: resources / 'components' / ref['id'] for ref in [lock['host'], *lock['components']]}
+    """{id: (payload directory, entrypoints)} of the app's components with a payload and the downloads installed under support."""
+    directories = {path.parent.name: path.parent for path in (app / 'Contents/Resources/components').glob('*/payload')}
     directories |= install_downloads(app, support / 'components')
     return {id: (directory / 'payload',
                  json.loads((directory / 'component.json').read_text(encoding='utf-8'))['entrypoints'])
@@ -95,10 +93,9 @@ def compose(config, packages):
 
 def base_config(app, parts, support, port):
     """The managed paths, no hot key, nothing sensed or shared, and all user state under support."""
-    python, launcher = (parts[id][0] / parts[id][1][name]
-                        for id, name in (('runtime.python', 'python'), ('agentd', 'launcher')))
+    python = parts['runtime.python'][0] / parts['runtime.python'][1]['python']
     return dict(avatar_app=str(app), avatar_executable=str(app / 'Contents/MacOS/AgenticComplexMetalAvatar'),
-        agentd_dir=str(parts['agentd'][0] / 'agentd'), python=str(python), agentd_launcher=str(launcher),
+        agentd_dir=str(parts['agentd'][0] / 'agentd'), python=str(python),
         harness_sites={id: str(parts[id][0]) for id in ('harness.pi',) if id in parts},
         character_catalog=str(support / 'characters/current.json'), agentd_port=port,
         support_dir=str(support), agentd_state_dir=str(support / 'agentd'),

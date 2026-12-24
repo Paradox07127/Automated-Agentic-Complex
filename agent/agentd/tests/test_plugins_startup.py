@@ -230,7 +230,7 @@ class PluginStartupTest(unittest.TestCase):
             config.write_text(json.dumps({"mute": True, **(settings or {})}), encoding="utf-8")
             return subprocess.run([sys.executable, "-I", str(Path(__file__).resolve()),
                                    "--port", "48810", "--state-dir", str(Path(directory) / "state"),
-                                   "--no-exit-with-parent", "--privacy-config", str(config), *flags],
+                                   "--privacy-config", str(config), *flags],
                                   env={**os.environ, "HOME": directory, "USERPROFILE": directory,
                                        "CLAUDE_CONFIG_DIR": str(Path(directory) / "claude"),
                                        "CODEX_HOME": str(Path(directory) / "codex"), **env},

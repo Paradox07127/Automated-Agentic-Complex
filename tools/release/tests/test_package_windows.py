@@ -50,8 +50,8 @@ class Archives:
 def check_downloads(test, output, resources):
     """The components the app does not carry install from output/components into agentd's store, which is returned."""
     downloads = {'voice.gsv', 'props.cardtable'}
-    lock = {ref['id']: ref['version'] for ref in json.loads((resources / 'composition.lock.json').read_text(encoding='utf-8'))['components']}
-    test.assertFalse(downloads & {*lock, *(path.name for path in (resources / 'components').iterdir())})
+    test.assertEqual({path.name for path in (resources / 'components').iterdir()},
+                     {'host', 'renderer', 'runtime.python', 'harness.pi', 'agentd', 'voice.breeze', 'web-ui'})
     index = output / 'index'; index.mkdir()
     component_index.index(sorted((output / 'components').glob('*.json')), 'https://example.invalid/', index)
     entries = {entry['id']: entry for entry in parse((index / component_index.INDEX).read_bytes())}
@@ -152,6 +152,9 @@ class PackageWindowsTests(unittest.TestCase):
         package = self.output / 'Agentic Complex'
         check_card_table(self, package / 'resources/components', check_downloads(self, self.output, package / 'resources'))
         self.assertEqual(receipt['fuses'], FUSES)
+        # The shell's build number on Windows (platform/index.ts buildRecord).
+        host = json.loads((package / 'resources/components/host/component.json').read_text(encoding='utf-8'))
+        self.assertEqual(host['version'], '20261121.1')
         pi = json.loads((package / 'resources/components/harness.pi/component.json').read_text(encoding='utf-8'))
         self.assertEqual(pi['version'], f"{pi_version()}.{pi_bundle(lock_hashes())}")
         self.assertTrue(build_components.accepted(pi, receipt['accepts']))

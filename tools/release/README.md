@@ -104,7 +104,7 @@ bash app/build_app.sh --check            # 只检查前提，不构建
 | `releases/` | Velopack 的 `.nupkg`、便携 zip 和更新 feed |
 | `components/` | `voice.gsv`（profile 有 `props` 时另有 `props.cardtable`）的压缩包和目录条目 |
 | `release-receipt.json` | 发行回执：提交、layout、组件引用、可下载组件的条目（`downloads`）、源码指纹、是否能公开（`publish`）、冒烟结果 |
-| `staging-manifest.json` | 组装清单：layout、host、组件引用和可下载组件的条目 |
+| `staging-manifest.json` | 组装清单：layout、组件引用和可下载组件的条目 |
 | `source-manifest.json` | 打包的源码文件和源码指纹 |
 | `bundle-manifest.json` | 签名后 app 的文件清单 |
 | `artifact-smoke.json` | 产物冒烟的结果 |
@@ -118,9 +118,9 @@ bash app/build_app.sh --check            # 只检查前提，不构建
 发行入口是 `bash app/build_app.sh`，它调 `tools/release/release.py`。`tools/release/` 里的工具：
 
 - `release.py`：主线发行。检查 main、未提交的产品源码、公开包的门禁结论和 UI 美术，构建网页、Electron 外壳和 Swift 二进制（helper、渲染器），再调 `package_app.py`、签名、`inventory_app.py` 和产物冒烟，写 `release-receipt.json`。
-- `package_app.py`：装配 `Agentic Complex.app` 和 C11 组件，写 `source-manifest.json` 和 `staging-manifest.json`。
+- `package_app.py`：装配 `Agentic Complex.app` 和它的组件，写 `source-manifest.json` 和 `staging-manifest.json`。
 - `build_components.py`：签名前暂存各组件的载荷，签名后写它们的 `component.json`；`DOWNLOADS` 列的组件写进 `components/`，不进 app。
-- `component_manifest.py`：写组件清单和组合锁。
+- `component_manifest.py`：写组件清单。
 - `component_index.py`：写组件压缩包、它的条目和 `components-index.json`。
 - `harness_runtime.py`：准备并校验内核运行时（Python 依赖、Pi 与 Node），见下面的[内核运行时](#内核运行时)。
 - `inventory_app.py`：签名后的 app 文件清单 `bundle-manifest.json`。
@@ -239,6 +239,6 @@ Windows 由 `tools/release/package_windows.py` 把构建产物装成目录 `Agen
 
 安装版仅为当前用户安装，默认位置为 `%LOCALAPPDATA%\AgenticComplex`。安装时可选择本机固定磁盘上的专用目录。开始菜单默认有入口，桌面快捷方式由用户选择。重跑同版本安装包可在原目录修复。系统卸载保留应用数据，也保留程序目录里不是安装放进去的文件。打包时从锁定的 Velopack 源码编译 `Setup.exe` 和 `Update.exe`，换掉 `vpk` 自带的，再由 `vpk pack` 打包。
 
-- 根目录：`Agentic Complex.exe`（改名的 `electron.exe`，删掉 `resources\default_app.asar`，`flip_fuses.mjs` 直接翻 exe 里的熔丝）、Electron 的 DLL 和资源。用户只该启动这一个 exe，所以 `bin\` 里放外壳自己启动的 `ac-helper.exe`（和它加载的两个语音 DLL）、`efw.exe`（和它从自己目录读的 `*.spv`）。`resources\` 下是 `app\`、`AppIcon.png`（免安装版登记通知用的图标）、`parent_watch.py`、`distribution.json`、`composition.lock.json` 和 `components\<id>\`。清单和组合锁的平台是 `windows-x64`。
+- 根目录：`Agentic Complex.exe`（改名的 `electron.exe`，删掉 `resources\default_app.asar`，`flip_fuses.mjs` 直接翻 exe 里的熔丝）、Electron 的 DLL 和资源。用户只该启动这一个 exe，所以 `bin\` 里放外壳自己启动的 `ac-helper.exe`（和它加载的两个语音 DLL）、`efw.exe`（和它从自己目录读的 `*.spv`）。`resources\` 下是 `app\`、`AppIcon.png`（免安装版登记通知用的图标）、`parent_watch.py`、`distribution.json` 和 `components\<id>\`。清单的平台是 `windows-x64`。
 - `runtime.python`：构建机上 CPython 3.12 的基础前缀（不含 `Scripts`、`Doc`、`include`、`libs`、`Tools`、`Lib\test` 和原来的 `Lib\site-packages`）。准备好的锁定站点包放进 `Lib\site-packages`，`pywin32.pth` 因此生效。入口是 `python.exe`，没有 shell 包装，`-I -B` 由外壳传。组件暂存好后只带 `SYSTEMROOT` 运行它，连同 `voice.gsv` 的站点包，导入失败或前缀、`sys.path` 落在目录外都报错。
 - `harness.pi` 的入口是 `node\node.exe`；agentd 组件的 `fbx_tool` 是 `tools\fbx-tool.exe`。

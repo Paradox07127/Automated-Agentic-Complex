@@ -1,7 +1,8 @@
 """What differs from POSIX:
 - lock_file's lock is mandatory: no other handle can read or write the locked byte.
 - File modes mean nothing: make_private_dir's DACL, which what is created inside inherits, keeps other users out.
-- A child is in its Job Object right after it starts, so a grandchild it starts before that escapes.
+- track_group puts a child in its Job Object right after it starts, so a grandchild it starts before that escapes;
+  start_group's child runs nothing before.
 - sync_directory does nothing: os.open cannot open a directory, and NTFS journals the rename itself.
 - A pipe is opened for overlapped I/O: on a synchronous handle a pending read would block every write.
 """
@@ -32,6 +33,7 @@ from infra.platform._common import _declare, _unavailable
 
 _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 _advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+_ntdll = ctypes.WinDLL("ntdll")
 
 LOCKFILE_FAIL_IMMEDIATELY, LOCKFILE_EXCLUSIVE_LOCK, ERROR_LOCK_VIOLATION = 0x1, 0x2, 33
 JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 0x2000, 9
@@ -43,6 +45,7 @@ PIPE_ACCESS_DUPLEX, FILE_FLAG_OVERLAPPED, FILE_FLAG_FIRST_PIPE_INSTANCE = 0x3, 0
 PIPE_REJECT_REMOTE_CLIENTS, PIPE_UNLIMITED_INSTANCES, PIPE_BUFFER = 0x8, 255, 65536
 INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
 TCP_NOSYNRETRIES = 9  # ws2ipdef.h
+CREATE_SUSPENDED = 0x00000004
 STDIN_POLL_S = 0.1
 PIPE_BUSY_WAIT_S = 30.0
 KEEP = ("SystemRoot", "SYSTEMDRIVE", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PATHEXT", "COMSPEC")
@@ -101,6 +104,7 @@ _declare(_kernel32.WaitForSingleObject, wintypes.DWORD, wintypes.HANDLE, wintype
 _declare(_kernel32.CloseHandle, wintypes.BOOL, wintypes.HANDLE)
 _declare(_kernel32.GetCurrentProcess, wintypes.HANDLE)
 _declare(_kernel32.GetProcessTimes, wintypes.BOOL, wintypes.HANDLE, *[ctypes.POINTER(wintypes.FILETIME)] * 4)
+_declare(_ntdll.NtResumeProcess, wintypes.LONG, wintypes.HANDLE)
 _declare(_kernel32.CreateNamedPipeW, wintypes.HANDLE, wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD,
          wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(_SecurityAttributes))
 _declare(_kernel32.LocalFree, ctypes.c_void_p, ctypes.c_void_p)
@@ -262,6 +266,23 @@ def release_group(proc):
         job = _jobs.pop(proc, None)
     if job is not None:
         _kernel32.CloseHandle(job)
+
+
+def start_group(command, **options):
+    group = new_group_options()
+    proc = subprocess.Popen(command, **options, creationflags=group["creationflags"] | CREATE_SUSPENDED)
+    try:
+        track_group(proc)
+        if status := _ntdll.NtResumeProcess(int(proc._handle)):
+            raise OSError(f"NtResumeProcess failed: {status & 0xFFFFFFFF:#x}")
+    except BaseException:
+        proc.kill()
+        raise
+    return proc
+
+
+def end_group(proc, grace):
+    signal_group(proc)
 
 
 class _PipeServer(windows_events.PipeServer):
@@ -574,25 +595,22 @@ def watch_parent(pid, stop):
         end()
 
     def stdin_eof():
-        handle = msvcrt.get_osfhandle(0)
-        if _winapi.GetFileType(handle) == _winapi.FILE_TYPE_PIPE:
-            # A read waiting on a synchronous pipe blocks every other call on it, such as numpy's GetFileType: peek.
-            try:
-                while True:
-                    available = _winapi.PeekNamedPipe(handle)[0]
-                    if available:
-                        os.read(0, available)
-                    else:
-                        time.sleep(STDIN_POLL_S)
-            except BrokenPipeError:
-                pass
-        else:
-            while os.read(0, 4096):
-                pass
+        # A read waiting on a synchronous pipe blocks every other call on it, such as numpy's GetFileType: peek.
+        try:
+            while True:
+                available = _winapi.PeekNamedPipe(stdin)[0]
+                if available:
+                    os.read(0, available)
+                else:
+                    time.sleep(STDIN_POLL_S)
+        except BrokenPipeError:
+            pass
         end()
 
     threading.Thread(target=parent_exit, daemon=True).start()
-    threading.Thread(target=stdin_eof, daemon=True).start()
+    stdin = msvcrt.get_osfhandle(0)
+    if _winapi.GetFileType(stdin) == _winapi.FILE_TYPE_PIPE:
+        threading.Thread(target=stdin_eof, daemon=True).start()
 
 
 class DPAPI:

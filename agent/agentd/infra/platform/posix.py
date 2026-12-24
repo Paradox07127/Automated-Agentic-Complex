@@ -108,6 +108,28 @@ def signal_group(proc, force=False):
     os.killpg(proc.pid, signal.SIGKILL if force else signal.SIGTERM)
 
 
+def start_group(command, **options):
+    return subprocess.Popen(command, **options, **new_group_options())
+
+
+def end_group(proc, grace):
+    deadline = time.monotonic() + grace
+    try:
+        signal_group(proc)
+        while time.monotonic() < deadline:
+            # The leader's zombie would keep its group alive.
+            try:
+                os.waitpid(proc.pid, os.WNOHANG)
+            except ChildProcessError:
+                pass
+            os.killpg(proc.pid, 0)
+            time.sleep(0.05)
+        signal_group(proc, force=True)
+    # macOS answers EPERM for a group whose only members left are zombies.
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
 def release_group(proc):
     with _guard_lock:
         if proc.pid in _groups:

@@ -30,7 +30,7 @@ MODELS = {("models/net/model.bin", HUB + "model.bin"): MODEL, ("models/net/confi
 
 
 def archive(id="engine.gsv", version="1.0.0", platform=HERE, files=None, setup=None):
-    """(tar.gz bytes, index entry) of a C11 component; files: {(name, url): bytes} downloaded beside the archive; setup: its setup.py,
+    """(tar.gz bytes, index entry) of a component; files: {(name, url): bytes} downloaded beside the archive; setup: its setup.py,
     which this Python runs."""
     with tempfile.TemporaryDirectory() as directory:
         top = Path(directory) / "pkg"
@@ -39,9 +39,8 @@ def archive(id="engine.gsv", version="1.0.0", platform=HERE, files=None, setup=N
         (payload / "bin" / "run").write_bytes(b"#!/bin/sh\necho run\n")
         os.chmod(payload / "bin" / "run", 0o755)
         (payload / "weights.bin").write_bytes(os.urandom(4096))
-        doc = {"schema": "endfield-component/v1", "id": id, "version": version, "files": 2,
-               "bytes": 4096 + 19, "entrypoints": {"executable": "bin/run"}, "provides": {}, "requires": {},
-               "platform": platform}
+        doc = {"id": id, "version": version, "platform": platform, "bytes": 4096 + 19, "entrypoints": {"executable": "bin/run"},
+               "provides": {}, "requires": {}}
         if setup is not None:
             doc["entrypoints"]["python"] = "python/python.exe" if os.name == "nt" else "python/bin/python3.12"
             if os.name == "nt":
@@ -334,7 +333,7 @@ class RoutesTest(unittest.TestCase):
         self.assertEqual(self.request("GET", "/running"), (200, {"running": []}))
         code, body = self.request("GET", "/components")
         self.assertEqual(body["store"]["installed"], [{"id": "engine.gsv", "version": "1.0.0", "bytes": 4096 + 19,
-                                                       "files": 2, "platform": HERE, "broken": None}])
+                                                       "platform": HERE, "broken": None}])
         code, body = self.request("POST", "/components/remove", {"id": "engine.gsv"})
         self.assertEqual((code, body["store"]["installed"]), (200, []))
         self.assertEqual(self.request("POST", "/components/remove", {"id": "engine.gsv"}),

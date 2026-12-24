@@ -21,10 +21,11 @@ MAIN = """
 import os, sys, time
 sys.path.insert(0, os.environ["TEST_AGENTD"])
 import server
+server.watch_parent()
+import daemon.main
 from character_agent.services.memory_pipeline import MemoryPipeline
 from daemon.agentd_server import AgentdServer
 if os.environ.get("TEST_LOCK_WAIT"):
-    import daemon.main
     daemon.main.LOCK_WAIT = float(os.environ["TEST_LOCK_WAIT"])
 release = os.environ.get("TEST_RELEASE")
 if release:
@@ -38,7 +39,7 @@ if os.environ.get("TEST_BREAK_MEMORY"):
     def broken(self):
         raise RuntimeError("memory start fixture")
     MemoryPipeline.start = broken
-server.main()
+daemon.main.main()
 """
 
 
@@ -72,7 +73,8 @@ class MainStartupTest(unittest.TestCase):
             probe.bind(("127.0.0.1", 0))
             self.port = probe.getsockname()[1]
         self.process = subprocess.Popen(
-            [sys.executable, "-I", "-c", MAIN, "--port", str(self.port), "--state-dir", str(self.state),
+            [sys.executable, "-I", "-c", MAIN, "--parent-pid", str(os.getpid()), "--port", str(self.port),
+             "--state-dir", str(self.state),
              *saved_config(home, proactive_speech=False, mute=True), "--plugin-on", "screen_awareness",
              "--plugin-on", "personal_agent", "--plugin-on", "coding_sessions", *args],
             env={**os.environ, "HOME": str(home), "TEST_AGENTD": str(AGENTD), **env},

@@ -10,7 +10,7 @@ See the [product guide](../product.en.md) for features and interaction design.
 
 | Directory | Contents |
 |---|---|
-| `app/` | `electron/` is the Electron shell: windows, the tray, child process supervision, the agentd client, the C3 link, and the web bridge; see [shell](shell.en.md). `helpers/mac` is the platform helper `ac-helper`, written in Swift (protocol C12), and `helpers/windows` its Windows counterpart `ac-helper.exe`. In `Resources/`, `agentd_launcher.py` ships with agentd and `parent_watch.py` with host. `packaging/` contains `release.json`. The build entry point is `build_app.sh`. |
+| `app/` | `electron/` is the Electron shell: windows, the tray, child process supervision, the agentd client, the C3 link, and the web bridge; see [shell](shell.en.md). `helpers/mac` is the platform helper `ac-helper`, written in Swift (protocol C12), and `helpers/windows` its Windows counterpart `ac-helper.exe`. `Resources/` holds `parent_watch.py`, which ships with host. `packaging/` contains `release.json`. The build entry point is `build_app.sh`. |
 | `web/` | The React and TypeScript UI that runs in the Electron shell's windows, bundled into `web-ui`; see [web UI](web-ui.en.md). |
 | `agent/` | `agentd/` contains the Python character agent. See [agentd](agentd.en.md). |
 | Renderer (not in the public repository) | The macOS Metal host `metal-avatar-host` and the Windows Vulkan renderer `efw.exe` are private components: their source is not public, and the programs ship only in releases. The desktop renderer serves live preview to Electron's native addon over a Mach port on macOS and the C3 link on Windows. The renderer interfaces are C1, C2 and C3. |
@@ -50,7 +50,7 @@ flowchart LR
 ```
 
 - The web UI calls the main process's operations through `window.agenticComplex`, installed by the preload. It can request agentd routes directly only through `agentd.request`, gated by `protocol/ui-bridge/routes.json`.
-- The Electron shell starts agentd through `agentd_launcher.py`. The desktop `metal-avatar-host` process also draws the Operator page preview.
+- The Electron shell starts agentd. The desktop `metal-avatar-host` process also draws the Operator page preview.
 - External TTS services and the OpenAI-compatible model API are not part of the app; the code of the motion generation and mocap services ships with the app, and ones running elsewhere can be used instead. Each is described by one `services.<id>` in config.json (`tts_api`, `tts_openai`, `tts_breeze`, `motion`, `mocap`, `llm`), which the Features page and Settings › AI Engine edit. A service connects in one of three ways: off, a direct address, or a local command. Under a local command the Electron shell uses `parent_watch.py` to run `command`; the motion generation and mocap services also have their default, Built-In (`app`), where agentd runs the installed component `service.motion` or `service.mocap`; these processes exit with the app. In a new release install, the external TTS services are off (speech uses the built-in Breeze engine by default); the motion generation and mocap services are set to Built-In, and the two features that use them are off. Fields and validation are in the [shell](shell.en.md#external-services).
 
 The agentd entry point, `agent/agentd/server.py`, leads to three layers. `daemon/` supplies `AgentdServer` and its startup sequence, and `api/` supplies the HTTP `Handler`, which checks tokens and dispatches requests using `route_registry.py`. The domain packages are `sessions/`, `observation/`, `personal/`, `character/`, `voice/`, `components/`, `plugins/`, `models/`, `motion/`, `mocap/`, `live/`, `traces/`, `play/`, `tool_gateway/`, `brain/`, and `character_agent/`. The `infra/` layer handles SQLite storage, token files, and state paths. See the [agentd code layout](agentd.en.md#code-layout) for details on each package and the files kept at the root.
@@ -66,7 +66,6 @@ See the [tool gateway](tool-gateway.en.md) for authorization by tool path, relea
 | `Contents/MacOS/` | `AgenticComplex` (host component, the Electron main executable), `ac-helper` (host component, the platform helper) and `AgenticComplexMetalAvatar` (renderer component, built as `metal-avatar-host`). |
 | `Contents/Frameworks/`, `Contents/Resources/app/` (the shell's `package.json` and `dist/`), `parent_watch.py`, `AppIcon.icns` | Host component. The icon is present on builds that include UI art. |
 | `Contents/Resources/components/<ID>/` | `component.json` manifest, with a `payload/` directory for components other than host and renderer. |
-| `Contents/Resources/composition.lock.json` | Composition lock. |
 | `Contents/Resources/distribution.json` | Distribution identity, layout, port, and build version. |
 
 The work-in-progress Windows x64 portable build is assembled into an `Agentic Complex\` directory by `tools/release/package_windows.py`; see [releases · Windows portable directory](../../tools/release/README.en.md#windows-portable-directory).

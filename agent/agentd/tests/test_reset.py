@@ -42,13 +42,12 @@ import test_user_store_migrations as migrations  # noqa: E402
 HOOK, UI = "hook-token", "ui-token"
 KEPT = {"memory_settings", "capture_budget", "model_usage", "gate_day", "gate_mute", "proactive_settings"}
 ATTENTION = {"events"}
-LAUNCHER = Path(__file__).resolve().parents[3] / "app" / "Resources" / "agentd_launcher.py"
+SERVER = Path(__file__).resolve().parents[1] / "server.py"
 
 
 def reset_local_data(state):
-    """agentd's `--reset-local-data` on state through the launcher, as the shell runs it: (exit code, its JSON line)."""
-    done = subprocess.run([sys.executable, "-I", str(LAUNCHER), "--agentd-dir", str(Path(__file__).resolve().parents[1]),
-                           "--", "--state-dir", str(state), "--reset-local-data"],
+    """agentd's `--reset-local-data` on state, as the shell runs it: (exit code, its JSON line)."""
+    done = subprocess.run([sys.executable, "-I", str(SERVER), "--state-dir", str(state), "--reset-local-data"],
                           capture_output=True, text=True, encoding="utf-8", timeout=120)
     lines = done.stdout.splitlines()
     return done.returncode, json.loads(lines[-1]) if lines else done.stderr

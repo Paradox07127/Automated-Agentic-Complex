@@ -10,11 +10,13 @@ import tempfile
 import time
 import unittest
 
-WATCH = Path(__file__).resolve().parents[3] / "app" / "Resources" / "parent_watch.py"
+AGENTD = Path(__file__).resolve().parents[1]
+WATCH = AGENTD.parents[1] / "app" / "Resources" / "parent_watch.py"
 # Starts the watcher around argv[1:], prints its pid and exits on stdin EOF. The watcher
 # gets no stdin, as from the shell: Python's startup on a pipe this parent is blocked reading would wait for that read.
 PARENT = """import os, subprocess, sys
-watcher = subprocess.Popen([sys.executable, "-I", "-B", sys.argv[1], "--parent-pid", str(os.getpid()), "--", *sys.argv[2:]],
+watcher = subprocess.Popen([sys.executable, "-I", "-B", sys.argv[1], "--agentd-dir", sys.argv[2],
+                            "--parent-pid", str(os.getpid()), "--", *sys.argv[3:]],
                            stdin=subprocess.DEVNULL)
 print(watcher.pid, flush=True)
 sys.stdin.read()
@@ -46,7 +48,7 @@ class ParentWatchWindowsTests(unittest.TestCase):
         pid_file, errors = self.dir / "child.pid", self.dir / "stderr.txt"
         # The watcher and the command write their tracebacks to the parent's stderr.
         with open(errors, "wb") as stderr:
-            parent = subprocess.Popen([sys.executable, "-I", "-B", "-c", PARENT, str(WATCH), sys.executable, "-I", "-B", "-c", CHILD,
+            parent = subprocess.Popen([sys.executable, "-I", "-B", "-c", PARENT, str(WATCH), str(AGENTD), sys.executable, "-I", "-B", "-c", CHILD,
                                        str(pid_file)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr,
                                       encoding="utf-8")
         self.addCleanup(parent.wait, 10)

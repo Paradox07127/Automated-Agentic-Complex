@@ -1,4 +1,4 @@
-"""Stage component payloads before signing, then write their C11 manifests."""
+"""Stage component payloads before signing, then write their manifests."""
 import hashlib
 import json
 import os
@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / 'agent/agentd'))
 sys.path.append(str(ROOT / 'voice'))
 from character_library import container, version_key, write_json
 import component_index
-import component_manifest
+from component_manifest import write_component
 from engine_build import visual_studios
 from harness_runtime import LAYOUT, lock_hashes, pi_bundle
 from infra.platform import lock_file
@@ -448,7 +448,7 @@ def stage_breeze(payload, platform, version):
     return dict(id='voice.breeze', version=version, entrypoints={'server': server}, provides={}, requires={})
 
 
-# Per C11 platform: the harness runtime's platform, runtime.python's staging, the fbx-tool file name, the music-decode
+# Per component platform: the harness runtime's platform, runtime.python's staging, the fbx-tool file name, the music-decode
 # file name (macOS decodes music with its own afconvert) and the file names of the LZFSE decoder and the image library.
 PLATFORMS = {'macos-arm64': ('darwin-arm64', stage_runtime_python, 'fbx-tool', None, 'liblzfse-decode.dylib',
                              'libimage-decode.dylib'),
@@ -470,7 +470,6 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
     if manifest['locks'] != lock_hashes(): raise ValueError('harness_runtime_locks_stale')
     bundle = pi_bundle(manifest['locks'])
     component = stage_python(stage, python=python, prepared_site=prepared / 'python-site')
-    python_version = component['version']
     components = [component]
     pi = stage / 'harness.pi/payload'
     node = LAYOUT[harness_platform]['node']
@@ -500,15 +499,14 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
     for name, path in IMAGE_LICENSES.items(): shutil.copy2(path, service / 'licenses' / name)
     # A public checkout has no renderer sources, so no meshoptimizer to license.
     if RENDERER_SOURCES.is_dir(): shutil.copy2(MESHOPTIMIZER_LICENSE, service / 'licenses/meshoptimizer')
-    shutil.copy2(ROOT / 'app/Resources/agentd_launcher.py', service / 'agentd_launcher.py')
     components.append(dict(id='agentd', version=build_version,
-        entrypoints={'launcher': 'agentd_launcher.py', 'hook_forwarder': 'agentd/codex_hook_forward.py',
+        entrypoints={'server': 'agentd/server.py', 'hook_forwarder': 'agentd/codex_hook_forward.py',
                      'character_tool': 'agentd/character_tool.py', 'motion_tool': 'agentd/motion_tool.py',
                      'install_hooks': 'agentd/tools/install_hooks.py',
                      'fbx_tool': 'tools/' + fbx_name, 'lzfse_lib': 'tools/' + lzfse_name,
                      'image_lib': 'tools/' + image_name,
                      **({'music_tool': 'tools/' + music_name} if music_name else {})},
-        provides={'C6': '1', 'C9': '1', PI_BUNDLE: bundle}, requires={'runtime.python': python_version}))
+        provides={PI_BUNDLE: bundle}, requires={}))
     components.append(stage_breeze(stage / 'voice.breeze/payload', platform, build_version))
     stage_ui(web_dist, ui_art, stage / 'web-ui/payload', game_ui)
     components.append(dict(id='web-ui', version=build_version, entrypoints={'index': 'ui/main.html'},
@@ -530,29 +528,18 @@ def stage_electron_app(app, electron_dir, sdk_files, product_name, app_version):
                                           private=True, type=source['type'], main=source['main']))
 
 
-def place_components(stage, components, resources, root, move=False):
-    """Put each staged component in resources/components/<id>: whole, or for one with placed paths its component.json there
-    and each placed payload path at root/<placed>. move renames on the same volume instead of copying."""
-    for component in components:
-        source = Path(stage) / component['id']
-        target = Path(resources) / 'components' / component['id']
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if 'placed' not in component:
-            if move: os.replace(source, target)
-            else: shutil.copytree(source, target, symlinks=True)
-            continue
-        target.mkdir()
-        (os.replace if move else shutil.copy2)(source / 'component.json', target / 'component.json')
-        for relative, placed in component['placed'].items():
-            path = source / 'payload' / relative; destination = Path(root) / placed
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            if move: os.replace(path, destination)
-            elif path.is_dir() and not path.is_symlink(): shutil.copytree(path, destination, symlinks=True)
-            else: shutil.copy2(path, destination, follow_symlinks=False)
+def place_components(stage, components, resources, build_version, renderer, platform='macos-arm64'):
+    """Move each staged component into resources/components, on the same volume, and write there the component.json of the host
+    and, with renderer, the renderer, whose files have fixed places in the app."""
+    target = Path(resources) / 'components'; target.mkdir()
+    for component in components: os.replace(Path(stage) / component['id'], target / component['id'])
+    for id, provides in [('host', {}), *([('renderer', renderer_provides())] if renderer else [])]:
+        (target / id).mkdir()
+        write_json(target / id / 'component.json', dict(id=id, version=build_version, platform=platform, provides=provides))
 
 
 def write_manifests(stage, components, platform='macos-arm64'):
-    """Check entrypoints and hash the current payload bytes after signing."""
+    """Check the entrypoints and write each component.json, with the payload's bytes after signing; return the ids and versions."""
     references = []
     for component in components:
         payload = (Path(stage) / component['id'] / 'payload').resolve()
@@ -560,7 +547,7 @@ def write_manifests(stage, components, platform='macos-arm64'):
             path = (payload / relative).resolve()
             if not path.is_relative_to(payload) or not path.is_file():
                 raise ValueError('component_entry_missing_or_escaping: ' + component['id'] + ': ' + relative)
-        manifest = component_manifest.write_component(payload, **component, platform=platform)
+        manifest = write_component(payload, **component, platform=platform)
         references.append({key: manifest[key] for key in ('id', 'version')})
     return references
 

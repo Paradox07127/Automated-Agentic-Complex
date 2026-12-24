@@ -31,8 +31,7 @@ export function packagedApp(root: string, os: ShellPlatform = 'mac') {
     { id: 'web-ui', entrypoints: { index: 'ui/main.html' }, files: { 'ui/main.html': '<p>', 'ui/art/brand/mark.png': 'png', 'ui-bridge/routes.json': '{}' } },
     windows ? { id: 'runtime.python', entrypoints: { python: 'python.exe' }, files: { 'python.exe': '' } }
       : { id: 'runtime.python', entrypoints: { python: 'bin/agentic-complex-python' }, files: { 'bin/agentic-complex-python': '#!/bin/sh\n' } },
-    { id: 'agentd', entrypoints: { launcher: 'agentd_launcher.py' },
-      files: { 'agentd_launcher.py': '', 'agentd/character_tool.py': '' } },
+    { id: 'agentd', entrypoints: { server: 'agentd/server.py' }, files: { 'agentd/server.py': '', 'agentd/character_tool.py': '' } },
     { id: 'harness.pi', entrypoints: { node: 'node/bin/node' }, files: { 'node/bin/node': '' } },
   ];
   for (const part of parts) {

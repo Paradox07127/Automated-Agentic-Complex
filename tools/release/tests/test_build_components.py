@@ -155,14 +155,22 @@ class BuildComponentsTests(unittest.TestCase):
     def test_manifest_rejects_missing_or_escaping_entry(self):
         payload = self.stage / 'agentd/payload'; payload.mkdir(parents=True)
         outside = self.root / 'outside.py'; outside.write_text('outside', encoding='utf-8')
-        entry = payload / 'agentd_launcher.py'
-        component = dict(id='agentd', version='1', entrypoints={'launcher': entry.name}, provides={}, requires={})
+        entry = payload / 'server.py'
+        component = dict(id='agentd', version='1', entrypoints={'server': entry.name}, provides={}, requires={})
         for damage in ('missing', 'symlink'):
             with self.subTest(entry=damage):
                 if damage == 'symlink': entry.symlink_to(outside)
-                with self.assertRaisesRegex(ValueError, 'agentd.*agentd_launcher.py'):
+                with self.assertRaisesRegex(ValueError, 'agentd.*server.py'):
                     build_components.write_manifests(self.stage, [component])
                 self.assertFalse((payload.parent / 'component.json').exists())
+
+    def test_a_download_counts_its_files_without_which_released_apps_call_it_broken(self):
+        payload = self.stage / 'voice.gsv/payload'
+        for name in ('bin/server', 'side.py', '__pycache__/side.pyc'):
+            (payload / name).parent.mkdir(parents=True, exist_ok=True); (payload / name).write_text('four', encoding='utf-8')
+        build_components.write_manifests(self.stage, [dict(id='voice.gsv', version='1', entrypoints={}, provides={}, requires={})])
+        manifest = json.loads((payload.parent / 'component.json').read_text(encoding='utf-8'))
+        self.assertEqual((manifest.get('files'), manifest['bytes']), (2, 8))
 
 
 if __name__ == '__main__': unittest.main()

@@ -116,7 +116,7 @@ def _now():
 
 
 class Index:
-    """url: None when absent; platform: this machine's C11 platform, None when nothing is installable; provides: what
+    """url: None when absent; platform: this machine's platform, None when nothing is installable; provides: what
     this app meets the entries' `requires` with."""
 
     def __init__(self, url, platform=None, opener=None, provides=None):

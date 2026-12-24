@@ -61,7 +61,7 @@ class InstalledMotionTest(base.MotionCase):
     def install(self):
         folder = self.store.root / COMPONENT / "1.0"
         support.component_python(folder / "payload")
-        (folder / "component.json").write_text(json.dumps({"platform": "macos-arm64", "files": 1, "bytes": 1}), encoding="utf-8")
+        (folder / "component.json").write_text(json.dumps({"platform": "macos-arm64", "bytes": 1}), encoding="utf-8")
         (self.store.root / "installed.json").write_text(json.dumps({COMPONENT: "1.0"}), encoding="utf-8")
 
     def test_every_request_finds_the_service_whenever_it_last_started_and_keeps_it_running(self):

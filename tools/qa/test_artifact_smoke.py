@@ -15,7 +15,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'release'))
 import artifact_smoke
-import component_manifest
+from component_manifest import write_component
 
 F = 'F' * 64
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,12 +31,12 @@ cfg=$2
 # The Electron shell starts only on a temporary --config and without push-to-talk and attention.
 [ "$*" = "--config $cfg --no-push-to-talk --no-attention" ] || exit 1
 get() { /usr/bin/plutil -extract "$1" raw -o - "$cfg"; }
-support=$(get support_dir); state=$(get agentd_state_dir); port=$(get agentd_port); py=$(get python); launcher=$(get agentd_launcher)
+support=$(get support_dir); state=$(get agentd_state_dir); port=$(get agentd_port); py=$(get python); agentd=$(get agentd_dir)
 mkdir -p "$support/logs"; log=$support/logs/companion.starting
 say() { echo "$(date +%FT%T) pid=$$ $1" >> "$log"; }
 say "companion: STARTED pid=$$ app=$0 config=$cfg"
-"$py" "$launcher" --port "$port" --state-dir "$state" & child=$!
-echo "$child $py ${launcher%/*}/agentd/server.py --port $port --state-dir $state" > "$support/stub-processes"
+"$py" "$agentd/server.py" --port "$port" --state-dir "$state" & child=$!
+echo "$child $py $agentd/server.py --port $port --state-dir $state" > "$support/stub-processes"
 trap '@REAP@ exit 0' TERM
 @READY@
 say "supervisor: STATUS agentd=running"
@@ -72,8 +72,6 @@ def stub_app(root, fingerprint=F, hello=True, reap=True, sockets=True):
     components = resources / 'components'
     service = components / 'agentd/payload'
     write(service / 'agentd/server.py', SERVER if sockets else 'import time\nwhile True: time.sleep(1)\n')
-    write(service / 'agentd_launcher.py', 'import os, sys\nfrom pathlib import Path\n'
-        'os.execv(sys.executable, [sys.executable, "-I", "-B", str(Path(__file__).parent / "agentd/server.py"), *sys.argv[1:]])\n')
     for name in BORROWED:
         write(service / 'agentd' / name, (ROOT / 'agent/agentd' / name).read_text(encoding='utf-8'))
     # Synthetic numpy and importer; content_import_error only proves they resolve from the bundle's import roots.
@@ -87,26 +85,14 @@ def stub_app(root, fingerprint=F, hello=True, reap=True, sockets=True):
     write(components / 'runtime.python/payload/bin/agentic-complex-python', f'#!/bin/sh\nexec "{sys.executable}" -I -B "$@"\n', 0o755)
     (components / 'runtime.python/payload/bin/python').symlink_to('agentic-complex-python')
     write(components / 'web-ui/payload/ui/main.html', '<html></html>')
-    write(components / 'renderer/payload/MacOS/AgenticComplexMetalAvatar', '#!/bin/sh\nexit 0\n', 0o755)
+    write(contents / 'MacOS/AgenticComplexMetalAvatar', '#!/bin/sh\nexit 0\n', 0o755)
     stub = STUB.replace('@REAP@', 'kill $child; wait $child;' if reap else '')
     stub = stub.replace('@HELLO@', 'say "hostlink: HOSTLINK hello character=voice_a capabilities= build.git="' if hello else '')
     stub = stub.replace('@READY@', 'until /usr/bin/curl -sf "http://127.0.0.1:$port/health" > /dev/null; do sleep 0.1; done' if sockets else ':')
-    write(components / 'host/payload/MacOS/AgenticComplex', stub, 0o755)
-    entries = {'host': {'executable': 'MacOS/AgenticComplex'}, 'renderer': {'executable': 'MacOS/AgenticComplexMetalAvatar'},
-        'web-ui': {'index': 'ui/main.html'}, 'runtime.python': {'python': 'bin/python'},
-        'agentd': {'launcher': 'agentd_launcher.py'}}
-    refs = []
-    for id, entrypoints in entries.items():
-        payload = components / id / 'payload'
-        placed = {entrypoints['executable']: entrypoints['executable']} if id in ('host', 'renderer') else None
-        manifest = component_manifest.write_component(payload, id, '1', entrypoints, {}, {}, placed=placed)
-        ref = {key: manifest[key] for key in ('id', 'version')}
-        if id == 'host': host = ref
-        else: refs.append(ref)
-        if placed:
-            for source, destination in placed.items(): shutil.move(payload / source, contents / destination)
-            shutil.rmtree(payload)
-    component_manifest.write_lock(resources / 'composition.lock.json', 'portable', host, refs)
+    write(contents / 'MacOS/AgenticComplex', stub, 0o755)
+    for id, entrypoints in {'web-ui': {'index': 'ui/main.html'}, 'runtime.python': {'python': 'bin/python'},
+                            'agentd': {'server': 'agentd/server.py'}}.items():
+        write_component(components / id / 'payload', id, '1', entrypoints, {}, {})
     subprocess.run(['codesign', '--force', '--deep', '-s', '-', str(app)], check=True, capture_output=True)
     return app
 
@@ -166,7 +152,7 @@ class ArtifactSmokeTests(unittest.TestCase):
         app = stub_app(self.root)
         component = self.root / 'staged/component'
         write(component / 'payload/node/bin/node', 'node')
-        component_manifest.write_component(component / 'payload', 'harness.pi', '2.0', {'node': 'node/bin/node'}, {}, {})
+        write_component(component / 'payload', 'harness.pi', '2.0', {'node': 'node/bin/node'}, {}, {})
         archives = self.root / 'components'; archives.mkdir()
         with tarfile.open(archives / 'harness.pi-2.0-macos-arm64.tar.gz', 'w:gz') as tar: tar.add(component, 'component')
         write(archives / 'harness.pi-macos-arm64.json', json.dumps(dict(id='harness.pi', version='2.0', platform='macos-arm64')))

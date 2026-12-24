@@ -1,6 +1,6 @@
 #!/bin/bash
 # Usage: tools/platform/sign_bundle.sh </abs/Some.app> | --payload <dir>
-# Signs every Mach-O and nested bundle inside-out, then the app; app mode leaves C11 components alone.
+# Signs every Mach-O and nested bundle inside-out, then the app; app mode leaves the components alone.
 # A Developer ID identity adds hardened runtime, a secure timestamp and per-executable entitlements;
 # any other identity signs without them. No --deep, no notarization.
 # Identity: AAC_SIGN_IDENTITY ("-" for ad hoc), which tools/release/release.py resolves.

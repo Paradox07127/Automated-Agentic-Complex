@@ -169,8 +169,6 @@ const PRELOAD = join(import.meta.dirname, 'preload.cjs');
 /** A new object each time: Electron keeps a window.open page's contents on the one it was given, and a second window built on
  *  the same object would take that page over. */
 const pagePreferences = () => ({ preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false });
-/** The launcher of a run that is no packaged app's. */
-const LAUNCHER = resolve(import.meta.dirname, '../../Resources/agentd_launcher.py');
 const APP_DIR = resolve(import.meta.dirname, '../..');
 
 /** For the polls that only look at a few flags: the cached object itself, frozen (ConfigStore.peek). */
@@ -487,7 +485,7 @@ function restartServices(what: string, only?: ServiceId | 'changed', ids: readon
 }
 let voiceAsked = false;
 const supervisor = new AgentdSupervisor({
-  config, reload: () => recompose(readConfig()), launcherScript: config.agentdLauncher ?? LAUNCHER, pythonFlags: PYTHON_FLAGS,
+  config, reload: () => recompose(readConfig()), pythonFlags: PYTHON_FLAGS,
   // One list for every version of the app; agentd offers what this one can run.
   ...(typeof AAC_UPDATE_REPO === 'string' && PACKED !== null
     && { componentIndex: `${AAC_UPDATE_REPO}/releases/download/downloads/components-index.json` }),

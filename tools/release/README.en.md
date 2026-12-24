@@ -102,7 +102,7 @@ The output directory contains the following.
 | `releases/` | Velopack's `.nupkg`, portable zip and update feed |
 | `components/` | The archives and catalog entries of `voice.gsv` (and `props.cardtable` when the profile has `props`) |
 | `release-receipt.json` | Commit, layout, component references, entries of the downloadable components (`downloads`), source fingerprint, whether it may be published (`publish`), and smoke-test results |
-| `staging-manifest.json` | Layout, host, component references, and entries of the downloadable components |
+| `staging-manifest.json` | Layout, component references, and entries of the downloadable components |
 | `source-manifest.json` | Packaged source files and source fingerprint |
 | `bundle-manifest.json` | Files in the signed app |
 | `artifact-smoke.json` | Artifact smoke-test results |
@@ -116,9 +116,9 @@ Mach-O files in component payloads are signed once during component assembly and
 The release entry point is `bash app/build_app.sh`, which calls `tools/release/release.py`. The tools in `tools/release/`:
 
 - `release.py`: the mainline release. It checks main, uncommitted product sources, the gate verdicts a public package needs and the UI art, builds the web UI, the Electron shell and the Swift binaries (helper, renderer), then calls `package_app.py`, signs, runs `inventory_app.py` and the artifact smoke test, and writes `release-receipt.json`.
-- `package_app.py`: assembles `Agentic Complex.app` and the C11 components, and writes `source-manifest.json` and `staging-manifest.json`.
+- `package_app.py`: assembles `Agentic Complex.app` and its components, and writes `source-manifest.json` and `staging-manifest.json`.
 - `build_components.py`: stages each component's payload before signing and writes its `component.json` after signing; those `DOWNLOADS` names go to `components/`, not into the app.
-- `component_manifest.py`: writes component manifests and composition locks.
+- `component_manifest.py`: writes component manifests.
 - `component_index.py`: writes component archives, their entries and `components-index.json`.
 - `harness_runtime.py`: prepares and validates the harness runtime (Python dependencies, Pi and Node); see [harness runtime](#harness-runtime) below.
 - `inventory_app.py`: the signed app's file list `bundle-manifest.json`.
@@ -237,6 +237,6 @@ Components are not in each version's release but in one fixed release with the t
 
 Setup installs for the current user and defaults to `%LOCALAPPDATA%\AgenticComplex`. Users can choose a dedicated folder on a local fixed drive. Setup creates a Start menu shortcut and offers an optional desktop shortcut. Rerun the same version to repair it in place. Windows uninstall preserves application data, and files in the program folder that no install put there. Packaging builds `Setup.exe` and `Update.exe` from the pinned Velopack source and gives them to `vpk pack` in place of its own.
 
-- Root: `Agentic Complex.exe` (the renamed `electron.exe` without `resources\default_app.asar`; `flip_fuses.mjs` flips the fuses in the exe itself), Electron's DLLs and resources. It is the only exe a user should start, so `bin\` holds the two the shell starts: `ac-helper.exe` with the two speech DLLs it loads, and `efw.exe` with the `*.spv` files it reads from its own directory. `resources\` holds `app\`, `AppIcon.png` (the icon a portable copy registers for its notifications), `parent_watch.py`, `distribution.json`, `composition.lock.json` and `components\<id>\`. Manifests and the composition lock use platform `windows-x64`.
+- Root: `Agentic Complex.exe` (the renamed `electron.exe` without `resources\default_app.asar`; `flip_fuses.mjs` flips the fuses in the exe itself), Electron's DLLs and resources. It is the only exe a user should start, so `bin\` holds the two the shell starts: `ac-helper.exe` with the two speech DLLs it loads, and `efw.exe` with the `*.spv` files it reads from its own directory. `resources\` holds `app\`, `AppIcon.png` (the icon a portable copy registers for its notifications), `parent_watch.py`, `distribution.json` and `components\<id>\`. Manifests use platform `windows-x64`.
 - `runtime.python`: the build host's CPython 3.12 base prefix (without `Scripts`, `Doc`, `include`, `libs`, `Tools`, `Lib\test` and the original `Lib\site-packages`). The prepared locked packages go into `Lib\site-packages`, so `pywin32.pth` takes effect. The entry point is `python.exe` with no shell wrapper; the shell passes `-I -B`. Once the components are staged, packaging runs it with only `SYSTEMROOT` set, also with `voice.gsv`'s site packages, and an import failure or a prefix or `sys.path` outside the directory is an error.
 - The `harness.pi` entry point is `node\node.exe`; the agentd component's `fbx_tool` is `tools\fbx-tool.exe`.

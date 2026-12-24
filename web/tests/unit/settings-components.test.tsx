@@ -28,7 +28,7 @@ const row = (title: string) => screen.getByRole('group', { name: title });
 function cardTable(stored: string | null, entries: [string, boolean, boolean][]) {
   const body = componentsBody(), table = body.available.find((e) => e.id === 'props.cardtable')!;
   body.available = entries.map(([version, installable, needs_app]) => ({ ...table, version, installable, needs_app }));
-  if (stored !== null) body.store.installed = [{ id: table.id, version: stored, bytes: 1, files: 1, platform: 'macos-arm64', broken: null }];
+  if (stored !== null) body.store.installed = [{ id: table.id, version: stored, bytes: 1, platform: 'macos-arm64', broken: null }];
   return { used: componentsInUse().filter((c) => c.id !== table.id), body };
 }
 

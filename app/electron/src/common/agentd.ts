@@ -175,9 +175,10 @@ export class HealthWatch {
 }
 
 export interface LaunchContext {
-  /** Before the launcher: platform/index.ts `pythonFlags`. */
+  /** Before the script: platform/index.ts `pythonFlags`. */
   pythonFlags?: string[];
-  launcherScript: string;
+  /** Run in place of `server.py` in config.json's `agentd_dir`: a test's. */
+  serverScript?: string;
   parentPid: number;
   /** Empty: agentd runs without a character (an empty library). */
   character: string;
@@ -224,12 +225,10 @@ export function controlEndpoint(supportDir: string, platform: ShellPlatform, uid
   return runEndpoint(supportDir, 'computer-control', platform, uid);
 }
 
-/** `[<python flags>] <launcher> --agentd-dir … --parent-pid … -- <agentd arguments>` (C9 「启动」). */
+/** `[<python flags>] <agentd dir>/server.py --parent-pid … <agentd arguments>` (C9 「启动」). */
 export function agentdArguments(config: Config, ctx: LaunchContext): string[] {
-  // agentd_launcher.py already watches ctx.parentPid; disable daemon/main.py's duplicate watch_parent on os.getppid().
-  const args = [...ctx.pythonFlags ?? [], ctx.launcherScript, '--agentd-dir', config.agentdDir, '--parent-pid', String(ctx.parentPid), '--',
-    '--no-exit-with-parent',
-    '--port', String(config.agentdPort), '--state-dir', config.agentdStateDir];
+  const args = [...ctx.pythonFlags ?? [], ctx.serverScript ?? `${config.agentdDir}${ctx.platform === 'windows' ? '\\' : '/'}server.py`,
+    '--parent-pid', String(ctx.parentPid), '--port', String(config.agentdPort), '--state-dir', config.agentdStateDir];
   if (ctx.character !== '' || (config.characterCatalog !== null && config.characters.length > 0)) args.push('--character', ctx.character);
   if (config.characterCatalog !== null) args.push('--character-catalog', config.characterCatalog);
   for (const id of Object.keys(config.harnessSites).sort()) args.push('--harness-site', `${id}=${config.harnessSites[id]}`);

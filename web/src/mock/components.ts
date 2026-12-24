@@ -32,7 +32,7 @@ const AVAILABLE: readonly WireComponentEntry[] = [
 export function componentsBody(): WireComponents {
   const demo = hashQuery().get('demo'), services = AVAILABLE.filter((e) => isServiceComponent(e.id));
   return {
-    store: { installed: demo !== 'service-installed' ? [] : services.map((e) => ({ id: e.id, version: e.version, bytes: e.installed_bytes, files: 1200, platform: e.platform, broken: null })) },
+    store: { installed: demo !== 'service-installed' ? [] : services.map((e) => ({ id: e.id, version: e.version, bytes: e.installed_bytes, platform: e.platform, broken: null })) },
     index: { state: 'ready', reason: null, at: '2026-12-04T03:20:00Z', url_set: true },
     available: AVAILABLE.map((e) => ({ ...e, requires: { ...e.requires } })),
     jobs: [

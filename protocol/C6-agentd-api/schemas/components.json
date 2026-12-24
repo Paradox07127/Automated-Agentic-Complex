@@ -21,12 +21,6 @@
                   "null"
                 ]
               },
-              "files": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
-              },
               "platform": {
                 "type": [
                   "string",
@@ -44,7 +38,6 @@
               "id",
               "version",
               "bytes",
-              "files",
               "platform",
               "broken"
             ],
@@ -221,7 +214,6 @@
             "id": "engine.gsv",
             "version": "1.0.0",
             "bytes": 4115,
-            "files": 2,
             "platform": "macos-arm64",
             "broken": null
           }

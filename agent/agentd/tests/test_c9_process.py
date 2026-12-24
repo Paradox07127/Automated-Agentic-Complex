@@ -14,7 +14,7 @@ import support
 AGENTD = Path(__file__).resolve().parents[1]
 ROOT = AGENTD.parents[1]
 EXAMPLES = ROOT / "protocol/C9-agentd-process/examples"
-LAUNCHER = ROOT / "app/Resources/agentd_launcher.py"
+SERVER = AGENTD / "server.py"
 
 
 def shape(value):
@@ -22,20 +22,19 @@ def shape(value):
 
 
 CLEAN_EXIT = "agentd: shut down cleanly"
-# Run as the Companion's stand-in: starts the launcher with itself as --parent-pid, its own stdin and stdout, and exits
+# Run as the Companion's stand-in: starts agentd with itself as --parent-pid, its own stdin and stdout, and exits
 # once agentd is ready.
 PARENT = """
 import pathlib, subprocess, sys, os, time
-launcher, agentd, state = sys.argv[1:4]
-proc = subprocess.Popen([sys.executable, "-I", launcher, "--agentd-dir", agentd, "--parent-pid", str(os.getpid()), "--",
-                         *sys.argv[4:]], stdin=0, stdout=1, stderr=subprocess.STDOUT)
+server, state = sys.argv[1:3]
+proc = subprocess.Popen([sys.executable, "-I", server, "--parent-pid", str(os.getpid()), *sys.argv[3:]], stdin=0, stdout=1, stderr=subprocess.STDOUT)
 deadline = time.monotonic() + 120
 while not (pathlib.Path(state) / "ui-runtime.json").exists() and proc.poll() is None and time.monotonic() < deadline:
     time.sleep(0.1)
 """
 
 
-class LauncherStopTest(unittest.TestCase):
+class StopTest(unittest.TestCase):
     def agentd_args(self, tmp):
         state = Path(tmp) / "state"
         return state, ["--port", "0", "--state-dir", str(state), "--character", "aster",
@@ -48,8 +47,7 @@ class LauncherStopTest(unittest.TestCase):
             state, args = self.agentd_args(tmp)
             log = Path(tmp) / "agentd.log"
             with open(log, "wb") as out:
-                proc = subprocess.Popen([sys.executable, "-I", str(LAUNCHER), "--agentd-dir", str(AGENTD),
-                                         "--parent-pid", str(os.getpid()), "--", *args],
+                proc = subprocess.Popen([sys.executable, "-I", str(SERVER), "--parent-pid", str(os.getpid()), *args],
                                         stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT)
             try:
                 files = [state / "ui-runtime.json", state / "events-runtime.json"]
@@ -77,6 +75,16 @@ class LauncherStopTest(unittest.TestCase):
             self.assertIn(CLEAN_EXIT, text)
             self.assertIn(str((state / "hook.token").resolve()), text)
 
+    def test_a_parent_already_gone_ends_the_start(self):
+        with tempfile.TemporaryDirectory(prefix="efc9-") as tmp:
+            state, args = self.agentd_args(tmp)
+            gone = subprocess.Popen([sys.executable, "-I", "-c", ""])
+            gone.wait()
+            done = subprocess.run([sys.executable, "-I", str(SERVER), "--parent-pid", str(gone.pid), *args],
+                                  stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+            self.assertNotIn(b"Traceback", done.stderr)
+            self.assertFalse(state.exists(), done.stderr)
+
     def test_parent_exit_ends_agentd(self):
         tmp = tempfile.mkdtemp(prefix="efc9-")
         try:
@@ -84,8 +92,8 @@ class LauncherStopTest(unittest.TestCase):
             # This test keeps agentd's stdin open, so only the parent's exit can end it.
             read, write = os.pipe()
             try:
-                parent = subprocess.Popen([sys.executable, "-I", "-c", PARENT, str(LAUNCHER), str(AGENTD), str(state),
-                                           *args], stdin=read, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                parent = subprocess.Popen([sys.executable, "-I", "-c", PARENT, str(SERVER), str(state), *args],
+                                          stdin=read, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
                 os.close(read)
                 # agentd holds the stdout pipe until it exits.
                 output = parent.communicate(timeout=180)[0].decode("utf-8", "replace")

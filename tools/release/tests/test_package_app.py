@@ -97,7 +97,7 @@ class SingleAppStageTests(unittest.TestCase):
             prompt = plistlib.loads((self.resources / f'{lang}.lproj/InfoPlist.strings').read_bytes())
             for key in ('NSMicrophoneUsageDescription', 'NSSpeechRecognitionUsageDescription', 'NSAppleEventsUsageDescription'):
                 self.assertTrue(info[key] and prompt[key], (lang, key))
-        # The updater omits empty directories. A missing placed directory would make the updated host unusable.
+        # The updater omits empty directories. A missing directory would make the updated host unusable.
         self.assertFalse([p for p in self.contents.rglob('*') if p.is_dir() and not p.is_symlink() and not any(p.iterdir())])
         framework = 'Frameworks/Electron Framework.framework/Electron Framework'
         self.assertEqual((self.contents / framework).read_bytes(), b'fused')
@@ -119,8 +119,6 @@ class SingleAppStageTests(unittest.TestCase):
         for path in ('web-ui/payload/ui/stack.html', 'web-ui/payload/ui-bridge/routes.json'):
             self.assertTrue((self.components / path).is_file(), path)
 
-        lock = json.loads((self.resources / 'composition.lock.json').read_text(encoding='utf-8'))
-        self.assertFalse([ref['id'] for ref in lock['components'] if ref['id'].startswith('characters.')])
         distribution = json.loads((self.resources / 'distribution.json').read_text(encoding='utf-8'))
         python = self.components / 'runtime.python'
         agentd = self.components / 'agentd'

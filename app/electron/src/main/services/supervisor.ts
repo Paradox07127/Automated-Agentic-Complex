@@ -224,7 +224,7 @@ export class ServiceSupervisor extends ChildSupervisor<ServiceOptions> {
   private runCommand(command: string[], cwd: string | undefined): boolean {
     this.setState({ kind: 'starting' });
     const executable = this.config.python;
-    const args = [...this.options.pythonFlags ?? [], this.options.watcherScript, '--parent-pid', String(process.pid), '--', ...command];
+    const args = [...this.options.pythonFlags ?? [], this.options.watcherScript, '--agentd-dir', this.config.agentdDir, '--parent-pid', String(process.pid), '--', ...command];
     let child: ChildProcess;
     try {
       child = spawn(executable, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], cwd });

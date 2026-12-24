@@ -9,7 +9,7 @@ test('a plug-in that is off starts nothing here and is off for agentd', () => {
     characters: [{ id: 'aster', name: '示例甲', avatar_app: '/A.app' }], plugins: { screen_awareness: true, light_ai: false } }),
   { supportDir: '/support', agentdStateDir: '/state', catalog: () => null, platform: 'mac' });
   assert.deepEqual(config.plugins, { ...DEFAULT_PLUGINS, screen_awareness: true, light_ai: false });
-  const args = agentdArguments(config, { launcherScript: '/r/agentd_launcher.py', parentPid: 42, character: 'aster', platform: 'mac', uid: 501 });
+  const args = agentdArguments(config, { parentPid: 42, character: 'aster', platform: 'mac', uid: 501 });
   for (const id of PLUGIN_IDS) assert.equal(args[args.indexOf(id) - 1], config.plugins[id] ? '--plugin-on' : '--plugin-off', id);
   assert.ok(args.includes('--computer-control-socket'), 'computer_use can be turned on later without a restart');
 

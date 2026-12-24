@@ -58,7 +58,7 @@ async function withAgentd(run: (a: Agentd) => Promise<void>, o: { health?: unkno
     agentd_port: await freePort(), support_dir: support, agentd_state_dir: join(dir, 'state') };
   const write = (text: string) => writeFileSync(configPath, text), save = (extra: Record<string, unknown>) => write(JSON.stringify({ ...base, ...extra }));
   save({});
-  const supervisor = new AgentdSupervisor({ config: loadConfig(configPath), launcherScript: script, character: '', privacyConfigPath: configPath,
+  const supervisor = new AgentdSupervisor({ config: loadConfig(configPath), serverScript: script, character: '', privacyConfigPath: configPath,
     reload: () => loadConfig(configPath), ...o.options });
   const launches = () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean) : []);
   try {

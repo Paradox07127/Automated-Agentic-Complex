@@ -1,6 +1,6 @@
 // The headless e2e gate: the main process's
 // supervision without a window over app/Tests/Fixtures/HeadlessE2E — agentd from this checkout through
-// agentd_e2e_launcher.py and mock_host.py as the
+// agentd_e2e.py and mock_host.py as the
 // renderer the main process supervises over C3. Skipped unless AAC_ELECTRON_E2E=1.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
@@ -104,7 +104,7 @@ class Stack {
     this.config = loadConfig(this.configPath);
     const stack = this;
     this.supervisor = new AgentdSupervisor({
-      config: this.config, launcherScript: join(FIXTURES, 'agentd_e2e_launcher.py'),
+      config: this.config, serverScript: join(FIXTURES, 'agentd_e2e.py'),
       character: launchCharacter(this.config, undefined), privacyConfigPath: this.configPath,
       // Read once per held-port check.
       get portRecheck() {
@@ -181,7 +181,7 @@ class Stack {
     await this.avatar?.stop();
     this.link?.stop();
     await this.supervisor?.stop();
-    for (const script of ['agentd_e2e_launcher.py', 'mock_host.py']) {
+    for (const script of ['agentd_e2e.py', 'mock_host.py']) {
       try { execFileSync('/usr/bin/pkill', ['-9', '-f', `${script}.*${this.dir}`], { timeout: 30_000 }); } catch { /* none left */ }
     }
     delete process.env.AGENTD_DEV_CATALOG;
@@ -280,9 +280,9 @@ const { launchCharacter } = await import(${SRC('common/config.ts')});
 const { loadConfig } = await import(${SRC('main/config.ts')});
 const { HostLink, hostSocketPath } = await import(${SRC('main/renderer/link.ts')});
 const { RendererSupervisor } = await import(${SRC('main/renderer/supervisor.ts')});
-const [configPath, launcherScript, watcherScript, sleeperPid, pidsPath] = process.argv.slice(2);
+const [configPath, serverScript, watcherScript, sleeperPid, pidsPath] = process.argv.slice(2);
 const config = loadConfig(configPath);
-const agentd = new AgentdSupervisor({ config, launcherScript, character: launchCharacter(config, undefined), privacyConfigPath: configPath });
+const agentd = new AgentdSupervisor({ config, serverScript, character: launchCharacter(config, undefined), privacyConfigPath: configPath });
 const link = new HostLink({ path: hostSocketPath(config.supportDir, process.getuid()), transport: 'unix', pid: process.pid, build: { git: 'e2e', version: 'e2e' },
   fps: () => ({ userFps: 60, batteryLow: true }), log: () => {} });
 await link.start();
@@ -291,7 +291,7 @@ const renderer = new RendererSupervisor({ config, settings: () => ({}), state: (
 renderer.start();
 agentd.start();
 const sleeper = 'import os, sys, time; open(sys.argv[1], "w").write(str(os.getpid())); time.sleep(600)';
-const watcher = spawn(config.python, [watcherScript, '--parent-pid', String(process.pid), '--', config.python, '-I', '-c', sleeper, sleeperPid],
+const watcher = spawn(config.python, [watcherScript, '--agentd-dir', config.agentdDir, '--parent-pid', String(process.pid), '--', config.python, '-I', '-c', sleeper, sleeperPid],
   { stdio: 'ignore' });
 setInterval(() => {
   writeFileSync(pidsPath + '.tmp', JSON.stringify({ agentd: agentd.pid, renderer: renderer.pid, watcher: watcher.pid }));
@@ -302,7 +302,7 @@ setInterval(() => {
 e2e('cascade: after the shell is killed with SIGKILL its agentd, renderer and parent_watch.py (with its command) all exit', 120, async (stack) => {
   const script = join(stack.dir, 'shell.mjs'), pidsPath = join(stack.dir, 'shell-pids.json'), sleeperPath = join(stack.dir, 'sleeper.pid');
   writeFileSync(script, SHELL);
-  const shell = spawn(process.execPath, [script, stack.configPath, join(FIXTURES, 'agentd_e2e_launcher.py'),
+  const shell = spawn(process.execPath, [script, stack.configPath, join(FIXTURES, 'agentd_e2e.py'),
     join(REPO, 'app/Resources/parent_watch.py'), sleeperPath, pidsPath], { stdio: ['ignore', 'ignore', 'pipe'] });
   let stderr = '';
   shell.stderr!.on('data', (d: Buffer) => { stderr += d.toString('utf8'); });

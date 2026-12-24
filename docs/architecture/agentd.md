@@ -8,7 +8,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 
 - 依赖在 `agent/agentd/requirements.txt`（HTTP 客户端 `httpx`、OIDC 校验 `PyJWT`）。
 - agentd 读 Claude Code 和 Codex 的会话日志来看到用户自己的会话。唯一的 hook 是用户用 `tools/install_hooks.py` 自行安装的可选 Claude Code 审批 hook（见「hook 安装」）。除了功能页「Claude Code 桌面审批」的「卸载」，以及「智能体会话」关着时删掉这个 hook，agentd 不改 `~/.claude`、`~/.codex`。
-- 外壳经 `app/Resources/agentd_launcher.py` 启动它；单独运行时在仓库根目录执行 `agent/.venv/bin/python3 agent/agentd/server.py --port 48820 --state-dir /tmp/agentd-state --no-exit-with-parent`（不能带 `-I`，端口别用外壳占着的 48800）。
+- 外壳直接启动它的 `server.py`，用 `--parent-pid` 给出自己的进程号；单独运行时在仓库根目录执行 `agent/.venv/bin/python3 agent/agentd/server.py --port 48820 --state-dir /tmp/agentd-state`（端口别用外壳占着的 48800）。
 
 ## 代码结构
 
@@ -42,7 +42,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 
 根目录有 12 个 `.py` 文件，每个都有包外的东西按路径或顶层模块名找它：
 
-- `server.py`：入口；`app/Resources/agentd_launcher.py` 按路径启动它。
+- `server.py`：入口；外壳按路径启动它。
 - `codex_hook_forward.py`：hook 转发器；`tools/install_hooks.py` 写进用户 Claude Code 设置的命令按路径调它。
 - `c1.py`：C1 的常量，以及哪些行为争用她的身体。
 - `route_registry.py`：HTTP 路由登记；`protocol/tools/gen_routes.py` 导入它，生成 `protocol/ui-bridge/routes.json` 和网页的 `agentd-routes.generated.ts`。
@@ -73,7 +73,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 
 ## 退出
 
-收到 SIGTERM、SIGINT，或启动它的父进程退出（`--exit-with-parent`，默认开）时，agentd 按这个顺序关闭：
+收到 SIGTERM、SIGINT，或 `--parent-pid` 给出的进程退出时（Windows 上标准输入的管道关闭也算），agentd 按这个顺序关闭：
 
 1. 停接任务：`POST /sessions*`、`POST /say` 和 Claude 的 PermissionRequest hook 回 503 `{"error": "shutting_down"}`，读端点照常。
 2. 撤掉所有待决卡（等着的 hook 回 `{}`）。
@@ -148,8 +148,8 @@ agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会全部�
 - 目录是 `--component-index <url>` 处的 `components-index.json`：`{"schema": "endfield-component-index/v1", "generated_at", "components": [条目...]}`。条目有 `id`、`version`、`platform`（`macos-arm64` 或 `windows-x64`）、`kind`（`engine`、`runtime` 或 `weights`）、`title`、`description`、`bytes`（全部下载量）、`installed_bytes`（装好后的大小）、`url`（https 的 `.tar.gz`）、`sha256`（压缩包的）、`requires`（`{接口: 版本}`）、`publisher`，可选 `revoked`（撤下的原因）。
 - 目录地址回 404（还没发布）时失败原因是 `unpublished`，其他下载不到时是 `fetch`，文档格式不对是 `document`。读不懂的条目（比如新版 app 才认识的 `kind`）跳过，在日志里记一行，其余照常列出。agentd 只在 `POST /components/refresh` 时拉取目录（超时 30 秒），上一份有效目录只留在内存里，刷新失败时保留它。
 - 条目的平台是本机平台、没有撤下，而且这个 app 满足它的 `requires` 时才能安装（`installable`）；只差 `requires` 时 `needs_app` 为 true。app 提供什么、怎样算满足见[可下载组件](../components.md#5-可下载组件)。
-- 存放处是 `--component-store`，默认是本地支持目录下的 `components`。`<存放处>/<id>/<version>/` 是一个 C11 组件目录（`component.json` 和 `payload/`），`<存放处>/installed.json` 记每个已装 id 的版本。安装时用底模下载器（断点续传、重试、sha256、磁盘空间检查，要放得下下载的和装好后的文件）把压缩包下到 `<存放处>/.staging/<id>/<sha256 前 12 位>/` 并解开，检查 `component.json` 在且是 JSON、`payload/` 是目录；包里有 `payload/setup/setup.py` 时运行它（见[可下载组件](../components.md#5-可下载组件)；带 `-I` 和最少的环境变量，输出写进 agentd 的日志，取消时连同它启动的进程一起结束）；再改名到位、写进 `installed.json`，停下还在用旧版本的服务，删掉这个 id 的其他版本。失败原因：`disk_space`、`download`、`sha256`、`unpack`、`manifest:<字段>`、`tree`、`setup`（安装脚本出错）、`io`。删除时先从 `installed.json` 去掉 id，再删目录。下载中断或安装脚本出错时留着已下的部分，同一个包再装时接着下；取消时删掉。启动时删掉 7 天没动过的 `.staging/` 目录和 `installed.json` 没记的目录。每次改 `installed.json` 都持有 `<存放处>/.lock` 的文件锁。
-- `GET /components` 返回 `{"store": {"installed": [{id, version, bytes, files, platform, broken}]}, "index": {state, reason, at, url_set}, "available": [条目 + {installable, needs_app}], "jobs": [{id, version, op, state, fraction, reason}]}`。`broken` 为 null，或是目录里没有记下的那个组件的原因（`missing`、`manifest`、`manifest:<字段>`），这样的条目不会自动删掉。任务状态是 `downloading`、`verifying`、`installing`、`done` 或 `failed`，一直列着，直到这个 id 下次安装；取消了的不再列出。`POST /components/refresh` 重新拉取目录；`POST /components/install` `{id, version}` 回 202、404 `unknown_component`、409 `not_installable` 或 409 `busy`（这个 id 正在安装）；`POST /components/cancel` `{id}` 停下正在进行的安装并删掉已下的部分，回 200 或 404 `not_running`；`POST /components/remove` `{id}` 删除已装的组件，也取消这个 id 正在进行的安装，回 200 或 404 `not_installed`。都返回 `GET` 的内容。
+- 存放处是 `--component-store`，默认是本地支持目录下的 `components`。`<存放处>/<id>/<version>/` 是一个组件目录（`component.json` 和 `payload/`），`<存放处>/installed.json` 记每个已装 id 的版本。安装时用底模下载器（断点续传、重试、sha256、磁盘空间检查，要放得下下载的和装好后的文件）把压缩包下到 `<存放处>/.staging/<id>/<sha256 前 12 位>/` 并解开，检查 `component.json` 在且是 JSON、`payload/` 是目录；包里有 `payload/setup/setup.py` 时运行它（见[可下载组件](../components.md#5-可下载组件)；带 `-I` 和最少的环境变量，输出写进 agentd 的日志，取消时连同它启动的进程一起结束）；再改名到位、写进 `installed.json`，停下还在用旧版本的服务，删掉这个 id 的其他版本。失败原因：`disk_space`、`download`、`sha256`、`unpack`、`manifest:<字段>`、`tree`、`setup`（安装脚本出错）、`io`。删除时先从 `installed.json` 去掉 id，再删目录。下载中断或安装脚本出错时留着已下的部分，同一个包再装时接着下；取消时删掉。启动时删掉 7 天没动过的 `.staging/` 目录和 `installed.json` 没记的目录。每次改 `installed.json` 都持有 `<存放处>/.lock` 的文件锁。
+- `GET /components` 返回 `{"store": {"installed": [{id, version, bytes, platform, broken}]}, "index": {state, reason, at, url_set}, "available": [条目 + {installable, needs_app}], "jobs": [{id, version, op, state, fraction, reason}]}`。`broken` 为 null，或是目录里没有记下的那个组件的原因（`missing`、`manifest`、`manifest:<字段>`），这样的条目不会自动删掉。任务状态是 `downloading`、`verifying`、`installing`、`done` 或 `failed`，一直列着，直到这个 id 下次安装；取消了的不再列出。`POST /components/refresh` 重新拉取目录；`POST /components/install` `{id, version}` 回 202、404 `unknown_component`、409 `not_installable` 或 409 `busy`（这个 id 正在安装）；`POST /components/cancel` `{id}` 停下正在进行的安装并删掉已下的部分，回 200 或 404 `not_running`；`POST /components/remove` `{id}` 删除已装的组件，也取消这个 id 正在进行的安装，回 200 或 404 `not_installed`。都返回 `GET` 的内容。
 
 ## 用户插件
 
