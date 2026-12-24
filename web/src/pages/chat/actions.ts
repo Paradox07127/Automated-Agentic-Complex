@@ -65,7 +65,8 @@ export interface ChatDeps {
   dropFailed: (id: string) => void;
   setSending: (topic: string, on: boolean) => void;
   setNotice: (n: string | null) => void;
-  select: (id: string | null) => void;
+  /** A function gets the topic the user picked, null while none is. */
+  select: (id: string | null | ((picked: string | null) => string | null)) => void;
   editTitle: (id: string) => void;
   addReply: (r: Omit<LiveReply, 'text' | 'items' | 'final' | 'error' | 'cancelled'>) => void;
   /** Puts the 202's fields on the entry added under a local id; `null` takes it back out. */
@@ -149,7 +150,7 @@ export function createChatActions(d: ChatDeps) {
         const open = d.shown() === c.id;
         if (open) d.select(null);
         d.reload.list();
-        const undo = () => void patch(fromConversation(row, appNow()), { archived: false }, 'undoFailed', 'restored', c.title, () => open && d.select(c.id));
+        const undo = () => void patch(fromConversation(row, appNow()), { archived: false }, 'undoFailed', 'restored', c.title, () => open && d.select((now) => now ?? c.id));
         toast(i18next.t('chat:actions.archived', { title: c.title }), { action: { label: i18next.t('common:actions.undo'), onClick: undo } });
       }),
 

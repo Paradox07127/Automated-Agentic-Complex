@@ -409,7 +409,8 @@ class Conversations:
         return self.db.execute("SELECT 1 FROM personal_jobs WHERE conversation_id=? AND state IN ('queued','running') LIMIT 1",
                                (ident,)).fetchone() is not None
 
-    def update(self, ident, body, *, activate=False):
+    def update(self, ident, body, *, activate=False, speaking=False):
+        """speaking: a line of hers may still be stored in the active topic, which stays then."""
         if not activate and len(body) < 2:
             raise ValueError('invalid_conversation_update')
         changes = {key: body[key] for key in ('title', 'pinned', 'archived') if key in body}
@@ -431,11 +432,15 @@ class Conversations:
             if body.get('archived') and active == ident:
                 self.db.execute("INSERT OR REPLACE INTO conversation_settings VALUES(?,?)",
                                 (opened_key, f"{ident} {self._create('新对话', character_id)}"))
-            elif body.get('archived') is False and not self.has_live_job(active) and self.db.execute(
-                    "DELETE FROM conversations WHERE id=? AND revision=1 AND id NOT IN (SELECT conversation_id FROM conversation_turns)"
-                    " AND EXISTS(SELECT 1 FROM conversation_settings WHERE key=? AND value=?)",
-                    (active, opened_key, f"{ident} {active}")).rowcount:
-                self.db.execute("INSERT OR REPLACE INTO conversation_settings VALUES(?,?)", (active_key, ident))
+            elif body.get('archived') is False and not speaking:
+                row = self.db.execute("SELECT value FROM conversation_settings WHERE key=?", (opened_key,)).fetchone()
+                of, _, opened = (row[0] if row else '').partition(' ')
+                if of == ident and not self.has_live_job(opened) and self.db.execute(
+                        "DELETE FROM conversations WHERE id=? AND revision=1 AND id NOT IN (SELECT conversation_id FROM conversation_turns)",
+                        (opened,)).rowcount:
+                    self.db.execute('DELETE FROM conversation_settings WHERE key=?', (ASK_FIRST + opened,))
+                    if active == opened:
+                        self.db.execute("INSERT OR REPLACE INTO conversation_settings VALUES(?,?)", (active_key, ident))
         return self.get(ident)
 
     def delete(self, ident, body, *, runs=None, traces=None, busy_character=None):

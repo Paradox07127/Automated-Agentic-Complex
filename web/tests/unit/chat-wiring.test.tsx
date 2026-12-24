@@ -65,6 +65,17 @@ describe('changes to a topic', () => {
     expect(await screen.findByText(/超时阈值是 1.5 s/, { selector: 'div' })).toBeTruthy();
   });
 
+  it('撤销 of an archive leaves the user in the topic opened since', async () => {
+    await mountChat(`&demo=history&conv=${C2}`, /超时阈值是 1.5 s/);
+    choose(TITLE, '归档');
+    await screen.findByRole('button', { name: '撤销' });
+    const other = WIRE_CONVERSATIONS.find((c) => !c.archived && !c.active && c.id !== C2 && c.character_id === WIRE_CONVERSATIONS[0]!.character_id)!;
+    fireEvent.click(within(topics()).getByText(other.title));
+    fireEvent.click(screen.getByRole('button', { name: '撤销' }));
+    await screen.findByText(`已恢复「${TITLE}」`);
+    expect(screen.queryByText(/超时阈值是 1.5 s/, { selector: 'div' })).toBeNull();
+  });
+
   it('a topic is deleted only after its dialog', async () => {
     const b = chatBridge([{ method: 'GET', path: '/conversations', handler: () => ({ status: 200, body: { conversations: WIRE_CONVERSATIONS, busy: false } }) }]);
     await mountChat(`&demo=history&conv=${C2}`, /超时阈值是 1.5 s/);

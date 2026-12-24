@@ -172,7 +172,9 @@ def _update(server, ident, body, activate):
         item = _conversation(server, ident)
         present = item['character_id'] == server.character
         if present and _busy(server) and (activate or item['active'] and body.get('archived')): raise ValueError('busy')
-        value = server.history.conversations.update(ident, body, activate=activate)
+        # A line that was stopped is still stored at its end.
+        speaking = present and (_busy(server) or bool(server._live_lines))
+        value = server.history.conversations.update(ident, body, activate=activate, speaking=speaking)
     if present and item['active'] != value['active']: _reload(server)
     return 200, value
 

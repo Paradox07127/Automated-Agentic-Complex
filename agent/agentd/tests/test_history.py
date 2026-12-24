@@ -139,6 +139,16 @@ class HistoryTest(unittest.TestCase):
         self.assertNotEqual(topics.active, work)
         put(work, False)
         self.assertEqual((shown(), topics.active), (before, work))
+        # The user went on to another topic: that one stays open, and the empty one goes with all kept of it.
+        other = topics.create()["id"]
+        topics.update(work, {"expected_version": topics.get(work)["revision"]}, activate=True)
+        put(work, True)
+        topics.asked_first(topics.active, True)
+        topics.update(other, {"expected_version": topics.get(other)["revision"]}, activate=True)
+        put(work, False)
+        self.assertEqual((topics.active, {row["id"] for row in topics.list()}), (other, {work, other}))
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM conversation_settings WHERE key GLOB 'ask-first:*'").fetchone()[0], 0)
+        topics.update(work, {"expected_version": topics.get(work)["revision"]}, activate=True)
         # A topic used since, or one the user opened, stays.
         put(work, True)
         used = topics.active

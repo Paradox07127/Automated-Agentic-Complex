@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from daemon.error_record import failure
+from daemon.line import Line
 from personal.history import History
 from personal.memory import Memory
 from sessions.own import OwnSession, SessionManager
@@ -102,6 +103,19 @@ class ControlPanelTest(test_server.FeedServerCase):
         self.assertEqual(self.history.page(model=True)[0], [])
         self.assertEqual(self.history.search('original', self.server.character, 5), [])
         self.assertEqual(self.request('GET', path + '/turns')[0], 404)
+
+    def test_taking_an_archive_back_while_she_speaks_leaves_her_line_and_its_topic(self):
+        self.record()
+        first = self.conversations()[0]
+        path = '/conversations/' + first['id']
+        archived = self.request('PUT', path, {'expected_version': first['revision'], 'archived': True})[1]
+        opened = self.history.conversations.active
+        line = Line(self.server, 'line-own', self.server.turn_generation, 'proactive')
+        self.server._live_lines.add(line)
+        self.addCleanup(self.server._live_lines.discard, line)
+        code, restored = self.request('PUT', path, {'expected_version': archived['revision'], 'archived': False})
+        self.assertEqual((code, restored['archived'], restored['active']), (200, False, False))
+        self.assertEqual((line.is_set(), self.history.conversations.active), (False, opened))
 
     def test_a_write_that_waited_for_a_switch_does_nothing_once_the_app_quits(self):
         server, before = self.server, self.conversations()
