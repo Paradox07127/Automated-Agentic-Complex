@@ -5,6 +5,7 @@ On success stdout ends with one JSON result line, after import's progress lines;
 """
 import argparse
 import contextlib
+import filecmp
 import json
 import os
 from pathlib import Path
@@ -256,12 +257,23 @@ def refused(error):
     fail(reason if reason in (*IMPORT_REASONS, "disk_full") else "unsupported_mod", error)
 
 
-def copy_source(source, target):
-    """target: a copy of the mod folder source, without links."""
-    files, size = [], 0
+def mod_files(source):
+    """The files of the mod folder source, without links and a file manager's own."""
+    files = []
     for folder, folders, names in os.walk(source):
         folders[:] = [name for name in folders if not (path := Path(folder, name)).is_symlink() and not path.is_junction()]
         files += [path for name in names if not file_manager_file(name) and not (path := Path(folder, name)).is_symlink()]
+    return files
+
+
+def same_files(one, other):
+    one, other = ({path.relative_to(folder): path for path in mod_files(folder)} for folder in (one, other))
+    return one.keys() == other.keys() and all(filecmp.cmp(path, other[name], shallow=False) for name, path in one.items())
+
+
+def copy_source(source, target):
+    """target: a copy of the mod folder source."""
+    files = mod_files(source)
     need_space(target.parent, sum(path.stat().st_size for path in files))
     for path in files:
         copy = target / path.relative_to(source)
@@ -289,11 +301,12 @@ def new_id(library, package, folder, records):
 
 
 def run_import(args):
-    """Import the mod source, a folder or a ZIP: as the outfit appearance when it is given, else as a new one: another mod may have a folder of the same name."""
+    """Import the mod source, a folder or a ZIP: as the outfit appearance when it is given, else as a new one:  another mod, or
+    another version of one the user has, may have a folder of the same name."""
     progress = Progress().span(STAGES); progress("read", 0)
     library = Library(args.library)
     package = find(library, args.character)
-    present = imported(package)
+    module, present = content_module("import_outfit"), imported(package)
     with locked(library) as stages:
         zipped = args.source.is_file(); source = unpacked(args.source, stages) if zipped else Path(long_path(args.source.resolve()))
         try: mod = module.eff_mod.load_eff(source) if module.is_eff(source) else module.efmi_mod.load_mod(source)
@@ -302,12 +315,15 @@ def run_import(args):
         imports = library.read_imports(package.id, "outfit")
         records = {entry["appearance"]: entry for entry in imports["imports"]}
         if args.appearance and args.appearance not in records: fail("not_imported", args.appearance)
-        same = next((entry for entry in records.values() if entry["folder"] == folder), None)
-        if same is not None and same["appearance"] != args.appearance and (args.appearance or same["appearance"] in present):
-            fail("duplicate_appearance", same["name"])
+        folders = {entry["appearance"]: path for entry in records.values() if (path := source_dir(library, package.id, entry["appearance"])).is_dir()}
+        same = next((entry for a, entry in records.items() if a != args.appearance and (args.appearance or a in present)
+                     and (same_files(mod.root, folders[a]) if a in folders else entry["folder"] == folder)), None)
+        if same is not None: fail("duplicate_appearance", same["name"])
+        name, names = args.name or getattr(mod, "name", None) or getattr(mod, "id", None) or folder, {entry["name"] for entry in records.values()}
         record = records.get(args.appearance) or dict(
             appearance=new_id(library, package, folder, imports["imports"]), created_at=now(), removed_at=None,
-            name=args.name or getattr(mod, "name", None) or getattr(mod, "id", None) or folder)
+            name=content_module("package_copy").unique(name, lambda name: name in names, " "))
+        beside = [] if args.appearance else ["beside:" + entry["name"] for entry in records.values() if entry["folder"] == folder or entry["name"] == name][-1:]
         record["folder"] = folder
         kept = source_dir(library, package.id, record["appearance"])
         copy, warnings = stages / SOURCE / kept.name, []
@@ -319,7 +335,7 @@ def run_import(args):
         # An outfit her package has only gets its folder back, published too, for undo.
         with publishing(library, package, stages) as (staged, _):
             if record["appearance"] not in present:
-                try: warnings = make(staged, copy, record, progress)["warnings"]
+                try: warnings = beside + make(staged, copy, record, progress)["warnings"]
                 except ValueError as error: refused(error)
                 progress("publish", 0)
         kept.parent.mkdir(parents=True, exist_ok=True)

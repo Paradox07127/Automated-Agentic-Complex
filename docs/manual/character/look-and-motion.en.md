@@ -79,7 +79,7 @@ If she is wearing it, she changes back to the default outfit.
 | Message | What to do |
 | --- | --- |
 | This mod isn't for the current Operator | Switch to its Operator, then import again |
-| This mod is already imported | Mods in folders with the same name count as the same mod. For a new version, delete the old one first |
+| This mod is already imported | A mod with exactly the same content is imported only once. One with other content (a new version, another color) stands beside it with a number after its name; delete the old one if you no longer need it |
 | Can’t tell which of the mod’s .ini files to use | Keep only the one you want to use |
 | Can’t recognize this mod, or this version doesn’t support it yet | This mod can't be used. Try another one |
 | The mod’s model is over the import size limit | The model is too detailed. Try a simpler mod |

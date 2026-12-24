@@ -255,6 +255,7 @@
       "bad_vmd": "このファイルを読み込めません"
     },
     "outfitImport": {
+      "duplicate_appearance": "この MOD はインポート済みです",
       "unsupported_mod": "この MOD を認識できません：EFMI MOD でないか、このバージョンでまだ対応していない形式です。別の MOD にするか、今後のバージョンをお待ちください",
       "merged_skeleton": "この MOD は統合スケルトン形式で、このバージョンではまだ対応していません。別の MOD にするか、今後のバージョンをお待ちください",
       "unsafe_path": "MOD にフォルダ外を指すパスがあるため、安全のためインポートしませんでした。信頼できる入手元の MOD をお使いください",
@@ -320,6 +321,7 @@
       "shader_patch_ignored_files": "MOD の「{{name}}」はゲームのシェーダーを変更しており、適用されていません。専用テクスチャ{{files}}も適用されていません",
       "custom_shader_ignored": "MOD の「{{name}}」のカスタムシェーダー効果は適用されていません",
       "shader_textures_ignored": "MOD のカスタムシェーダー専用のテクスチャ{{files}}は適用されていません",
+      "beside": "「{{name}}」もそのまま残っています。不要になったら削除してください",
       "shapekey_ignored": "MOD のシェイプキーは適用されていません",
       "morph_ignored": "MOD の変形効果は適用されていません",
       "weights_renormalized": "MOD モデルのボーンウェイトの合計が異常だったため、比率に合わせて正規化しました",

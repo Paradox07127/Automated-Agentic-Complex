@@ -255,6 +255,7 @@
       "bad_vmd": "无法读取该文件"
     },
     "outfitImport": {
+      "duplicate_appearance": "该模组已导入",
       "unsupported_mod": "无法识别此模组：可能并非 EFMI 模组，或使用了当前版本尚不支持的格式；请更换模组或等待后续版本支持",
       "merged_skeleton": "此模组使用了合并骨架格式，当前版本暂不支持；请更换模组或等待后续版本支持",
       "unsafe_path": "模组包含指向模组目录之外的路径，出于安全限制未导入；请更换来源可靠的模组",
@@ -320,6 +321,7 @@
       "shader_patch_ignored_files": "模组中的「{{name}}」修改了游戏着色器，未应用；其专用贴图{{files}}亦未应用",
       "custom_shader_ignored": "模组中的「{{name}}」使用的自定义着色器效果未应用",
       "shader_textures_ignored": "仅用于模组自定义着色器的贴图{{files}}未应用",
+      "beside": "「{{name}}」仍然保留，两套并排；不需要旧的那套时，请自行删除",
       "shapekey_ignored": "模组的形态键未应用",
       "morph_ignored": "模组的变形效果未应用",
       "weights_renormalized": "模组模型骨骼权重之和异常，已自动按比例归一化",

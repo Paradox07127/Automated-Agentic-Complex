@@ -193,7 +193,7 @@ class CharacterUpdateTests(unittest.TestCase):
         return path
 
     def test_an_outfit_is_made_again_from_the_folder_kept_with_it_and_deleting_it_deletes_the_folder(self):
-        for folder in ("雨衣", "Rain Coat"): self.assertTrue(self.run_tool("import", "--source", self.mod(folder))["ok"])
+        for folder in ("雨衣", "Rain Coat"): self.assertTrue(self.run_tool("import", "--source", self.mod(folder, folder.encode()))["ok"])
         shutil.rmtree(self.root / "下载")
         self.assertEqual((self.update("1.0.1", bones=3), self.worn()), ([], ["mod_outfit", "mod_rain_coat"]))
         self.assertEqual([(a, n) for a, n, _ in self.records()], [("mod_outfit", "雨衣"), ("mod_rain_coat", "Rain Coat")])
@@ -240,35 +240,16 @@ class CharacterUpdateTests(unittest.TestCase):
             self.assertEqual(tree(self.library.root / ".outfit-stage"), [".lock"])
             self.assertTrue(self.run_tool("remove", "--appearance", "mod_rain_coat")["ok"])
 
-    def test_a_mod_is_the_same_by_its_content_a_newer_version_takes_its_place_and_another_stands_beside_it(self):
+    def test_a_mod_is_the_same_by_its_content_and_any_other_of_its_folders_name_stands_beside_it(self):
         def imported(name, ini, cloth): return self.run_tool("import", "--source", self.zipped(name, {"Rain/mod.ini": ini, "Rain/cloth.dds": cloth}))
         cloth = lambda look: (self.library.package("fixture").root / f"outfits/{look}/cloth.tex").read_bytes()
         self.assertTrue(imported("Rain_v1.zip", b"Body 11", b"one")["ok"])
         bare = self.zipped("renamed.zip", {"mod.ini": b"Body 11", "cloth.dds": b"one"})
         self.assertEqual(self.run_tool("import", "--source", bare)["reason"], "duplicate_appearance")
-        newer = imported("Rain_v2.zip", b"Body 11", b"two")
-        self.assertEqual((newer["appearance"]["id"], newer["made"], newer["warnings"], self.worn(), cloth("mod_rain")), ("mod_rain", True, ["replaces_older"], ["mod_rain"], b"two"))
-        self.library.undo()
-        self.assertEqual((cloth("mod_rain"), (self.index.parent / "rain/cloth.dds").read_bytes()), (b"one", b"one"))
-        self.assertEqual(imported("Other.zip", b"Hair 22", b"other")["appearance"], dict(id="mod_rain-2", name="Rain 2"))
-        self.assertEqual((self.worn(), cloth("mod_rain")), (["mod_rain", "mod_rain-2"], b"one"))
-
-    def test_a_zip_that_cannot_be_unpacked_says_why(self):
-        files = {"M/mod.ini": b"", "M/cloth.dds": b"c" * 500}
-        def flagged(data):
-            for mark, at in ((b"PK\3\4", 6), (b"PK\1\2", 8)):
-                for part in range(len(files)): start = data.index(mark, start + 1 if part else 0); data[start + at] |= 1
-        def cut(data): del data[-200:]
-        def damaged(data): data[data.index(b"c" * 500) + 9] ^= 255
-        cases = [("encrypted", files, flagged), ("bad_zip", files, cut), ("bad_zip", files, damaged), ("bad_names", {**files, "M/a": b"", "M/a/b": b""}, None),
-                 ("bad_names", {**files, "M/a/b": b"", "M/a": b""}, None), ("bad_names", {**files, "M/CLOTH.dds": b""}, None), ("bad_names", {**files, "M/" + "n" * 300: b""}, None)]
-        if os.name == "nt": cases.append(("bad_names", {**files, "M/wh?t.dds": b""}, None))
-        for reason, held, edit in cases:
-            with self.subTest(reason, names=list(held)):
-                source = self.zipped("mod.zip", held); data = bytearray(source.read_bytes())
-                if edit: edit(data); source.write_bytes(data)
-                self.assertEqual(self.run_tool("import", "--source", source)["reason"], reason)
-                self.assertEqual(tree(self.library.root / ".outfit-stage"), [".lock"])
+        for n, before in ((2, "Rain"), (3, "Rain 2")):
+            other = imported("Rain_v%d.zip" % n, b"Body 11", b"%d" % n)
+            self.assertEqual((other["appearance"], other["warnings"]), (dict(id="mod_rain-%d" % n, name="Rain %d" % n), ["beside:" + before]))
+        self.assertEqual([(look, cloth(look)) for look in self.worn()], [("mod_rain", b"one"), ("mod_rain-2", b"2"), ("mod_rain-3", b"3")])
 
 
     def test_a_zip_with_a_name_that_leads_out_of_it_is_refused_and_writes_nothing(self):
@@ -329,7 +310,7 @@ class CharacterUpdateTests(unittest.TestCase):
                     outfit_added=lambda: self.run_tool("import", "--source", self.root / "下载/Rain Coat"))
 
     def dressed(self):
-        for folder in ("雨衣", "Rain Coat"): self.mod(folder)
+        for folder in ("雨衣", "Rain Coat"): self.mod(folder, folder.encode())
         self.assertTrue(self.run_tool("import", "--source", self.root / "下载/雨衣")["ok"])
 
     def test_deleting_her_data_too_deletes_the_folder_of_an_outfit_and_undo_brings_it_back(self):

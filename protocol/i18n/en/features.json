@@ -257,6 +257,7 @@
       "bad_vmd": "Can’t read this file"
     },
     "outfitImport": {
+      "duplicate_appearance": "This mod is already imported",
       "unsupported_mod": "Can’t recognize this mod: it may not be an EFMI mod, or it uses a format this version doesn’t support yet. Try another mod or wait for a later version",
       "merged_skeleton": "This mod uses a merged skeleton, which this version doesn’t support yet. Try another mod or wait for a later version",
       "unsafe_path": "The mod points outside its own folder, so it wasn’t imported for safety. Use a mod from a trusted source",
@@ -322,6 +323,7 @@
       "shader_patch_ignored_files": "“{{name}}” in the mod changes game shaders; not applied. Its own textures {{files}} were not applied either",
       "custom_shader_ignored": "The custom shader effect of “{{name}}” in the mod was not applied",
       "shader_textures_ignored": "Textures used only by the mod’s custom shaders, {{files}}, were not applied",
+      "beside": "“{{name}}” is kept beside it; delete that one if you no longer need it",
       "shapekey_ignored": "The mod’s shape keys were not applied",
       "morph_ignored": "The mod’s morph effects were not applied",
       "weights_renormalized": "The mod model’s bone weights didn’t add up and were scaled to fit",

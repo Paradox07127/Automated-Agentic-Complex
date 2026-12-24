@@ -65,7 +65,7 @@ const OUTFIT_WARNING_NAMED = [
   'texture_unbound', 'texture_unsupported', 'external_namespace', 'needs_mips', 'format_tag', 'geometry_not_applied', 'stale_hash', 'stream_only_ignored',
   'custom_shader_ignored', 'shapekey_ignored', 'morph_ignored', 'weights_renormalized', 'zero_weights_fixed', 'file_missing', 'normals_recomputed',
   'outline_normals_recomputed', 'color0_ignored', 'setting_fixed', 'variant_unplaced', 'segment_unmappable', 'eff_target_absent', 'eff_material_other', 'eff_controls_unread',
-  'layout_invalid',
+  'layout_invalid', 'beside',
 ] as const;
 
 const SETTING_IGNORED: Record<string, string> = labelTable(
