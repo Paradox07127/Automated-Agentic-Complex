@@ -39,6 +39,11 @@ class TokenSettings:
         token = body.get("token")
         return "token" in body and (not isinstance(token, str) or len(token) > MAX_TOKEN)
 
+    def _said(self):
+        """What the pages show of the token: whether one is in use, and whether one is kept for another address."""
+        return {"token_set": self.token() is not None,
+                "token_elsewhere": self.token_ref is not None and not same_origin(self.token_url, self.url)}
+
     def token(self):
         with self._lock:
             if not same_origin(self.token_url, self.url):

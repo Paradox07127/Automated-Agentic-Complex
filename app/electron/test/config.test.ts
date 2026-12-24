@@ -92,18 +92,18 @@ test('a config.json that breaks while the app runs is told with its reason, and 
 const VOICES = ['tts_api', 'tts_openai', 'tts_breeze'] as const;
 const record = (id: keyof typeof SERVICE_DEFAULTS, url: string) => ({ ...SERVICE_DEFAULTS[id], mode: 'url' as const, url });
 
-test('text and keys for a model or voice service never go in the clear past the local network', () => {
-  for (const id of [...VOICES, 'llm'] as const) {
+test('text, keys and tokens for a service never go in the clear past the local network', () => {
+  for (const id of [...VOICES, 'llm', 'motion', 'mocap'] as const) {
     for (const url of ['http://api.example.com/v1', 'http://gpu-box:9880', 'http://8.8.8.8:1', 'http://172.32.0.1:1']) {
       assert.throws(() => serviceRecord(id, record(id, url)), ServiceRecordError, `${id} ${url}`);
-      assert.equal(parse({ ...ASTER, services: { [id]: record(id, url) } }).services[id].mode, 'off');
+      assert.equal(parse({ ...ASTER, services: { [id]: record(id, url) } }).services[id].mode, SERVICE_DEFAULTS[id].mode);
     }
     for (const url of ['https://api.example.com/v1', 'http://127.0.0.1:1', 'http://10.0.0.5:1', 'http://172.16.4.2:1', 'http://192.168.1.50:1',
       'http://100.64.0.1:1', 'http://mac-studio.local:1']) assert.equal(serviceRecord(id, record(id, url)).url, url);
   }
 });
 
-test('a service address agentd would exit on at each start is refused', () => {
+test('a service address agentd takes as off is refused', () => {
   for (const url of ['ws://127.0.0.1:9888', 'http://me:pw@127.0.0.1:9888', 'http://127.0.0.1:9888/?a=1', 'http://127.0.0.1:9888/#x', ' http://127.0.0.1:9888',
     'http://127.0.0.1:0']) {
     assert.throws(() => serviceRecord('motion', record('motion', url)), ServiceRecordError, url);
@@ -114,7 +114,7 @@ test('motion generation and mocap are built in until another way was saved; no o
   const modes = (services: object) => { const c = parse({ ...ASTER, services }); return [c.services.motion.mode, c.services.mocap.mode, c.services.llm.mode, c.warnings.length]; };
   assert.deepEqual(modes({}), ['app', 'app', 'off', 0]);
   assert.deepEqual(modes({ motion: { mode: 'off' }, mocap: { mode: 'app' } }), ['off', 'app', 'off', 0]);
-  assert.deepEqual(modes({ motion: { mode: 'app' }, mocap: record('mocap', 'http://gpu:1'), llm: { mode: 'app' } }), ['app', 'url', 'off', 1]);
+  assert.deepEqual(modes({ motion: { mode: 'app' }, mocap: record('mocap', 'http://127.0.0.1:1'), llm: { mode: 'app' } }), ['app', 'url', 'off', 1]);
 });
 
 test('a command the shell runs here is asked only on this machine', () => {

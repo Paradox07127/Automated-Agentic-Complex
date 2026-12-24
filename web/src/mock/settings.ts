@@ -155,10 +155,10 @@ export const routes: MockRoute[] = [
       const keyOnly = ('api_key' in b || b.clear_key === true) && Object.keys(b).every((k) => ['provider', 'pi_provider', 'api_key', 'clear_key'].includes(k));
       const now = models(hashQuery().get('demo'));
       const { provider, api_key, clear_key, ...fields } = b as { provider: ModelProvider; api_key?: string; clear_key?: boolean; [field: string]: unknown };
-      // agentd: a stored key never follows the address to another host, and a model belongs to its catalog provider.
+      // agentd: a stored key goes only to the origin it was saved for, and a model belongs to its catalog provider.
       const cfg = now.backends[provider];
-      const host = (url: unknown) => (typeof url === 'string' && URL.canParse(url) ? new URL(url).hostname : '');
-      const elsewhere = cfg.has_key && typeof b.base_url === 'string' && !('api_key' in b) && host(b.base_url) !== host(cfg.base_url);
+      const origin = (url: unknown) => (typeof url === 'string' && URL.canParse(url) ? new URL(url).origin : '');
+      const elsewhere = cfg.has_key && typeof b.base_url === 'string' && !('api_key' in b) && origin(b.base_url) !== origin(cfg.base_url);
       const moved = 'pi_provider' in fields && fields.pi_provider !== cfg.pi_provider ? { model: '' } : {};
       const has_key = api_key !== undefined || (cfg.has_key && !clear_key && !elsewhere);
       modelsPut = { provider: keyOnly ? now.provider : provider, backends: { ...now.backends, [provider]: { ...cfg, ...moved, ...fields, has_key } } };

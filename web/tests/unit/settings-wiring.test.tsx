@@ -261,18 +261,19 @@ it('removes the web search key only after a confirm', async () => {
   expect(sent('PUT', '/agent/web-search')).toEqual({ key: '' });
 });
 
-it.each([
+describe.each(['token_set', 'token_elsewhere'])('a kept token, %s', (kept) => it.each([
   ['/motion/settings', { backend: 'generated' }, <MotionTokenRow key="motion" pending={false} app={false} configured up />],
   ['/mocap/settings', { include_hands: false }, <MocapTokenRow key="mocap" pending={false} app={false} />],
-])('移除 clears the token saved at %s', async (path, src, row) => {
-  request.mockImplementation((method) => Promise.resolve({ status: 200, body: { ...src, token_set: method === 'GET', parameters: {}, ranges: {} } } as never));
+])('移除 clears it at %s', async (path, src, row) => {
+  request.mockImplementation((method) => Promise.resolve({ status: 200, body: { ...src, token_set: false, token_elsewhere: false, ...(method === 'GET' && { [kept]: true }), parameters: {}, ranges: {} } } as never));
   render(<Harness d={d}>{row}</Harness>);
   await click(await screen.findByRole('button', { name: '移除' }));
   expect(sent('PUT', path)).toBeUndefined();
   await click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '移除' }));
   expect(sent('PUT', path)).toEqual({ token: '' });
   expect(screen.getByLabelText(/令牌/, { selector: 'input' })).toBeTruthy();
-});
+  expect(screen.queryByRole('button', { name: '移除' })).toBeNull();
+}));
 
 it('uninstalls the approval hook only after a confirm', async () => {
   render(<Harness d={d}><FeatureRows /></Harness>);

@@ -14,7 +14,7 @@ class MocapSettings(TokenSettings):
 
     def public(self):
         with self._lock:
-            return {**self._fields(), "token_set": self.token() is not None}
+            return {**self._fields(), **self._said()}
 
     def update(self, body):
         if self._bad_token(body):

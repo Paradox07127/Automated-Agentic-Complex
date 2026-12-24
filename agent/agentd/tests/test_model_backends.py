@@ -96,6 +96,10 @@ class ModelsTest(unittest.TestCase):
         self.assertEqual(self.reload().connection()[2], "secret-key")
         self.assertIsNone(elsewhere(base_url="https://third.example/v1", api_key="new-key"))
         self.assertEqual(self.settings.connection()[2], "new-key")
+        self.assertEqual(elsewhere(base_url="https://fourth.example/v1"), ["openai"])
+        self.assertIsNone(elsewhere(clear_key=True))
+        self.assertIsNone(elsewhere(base_url="https://third.example/v1"))
+        self.assertFalse(self.settings.public()["backends"]["openai"]["has_key"])
 
     def test_a_settings_file_of_the_wrong_shape_reads_as_unreadable_and_stays(self):
         self.config("deepseek")

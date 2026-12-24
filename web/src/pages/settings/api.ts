@@ -66,7 +66,7 @@ export interface MocapHealth extends MocapSource {
   reason?: string;
 }
 export const readMocap = () => get<MocapSource>('/mocap/settings');
-export const saveMocap = (body: Partial<Omit<MocapSource, 'token_set'>> & { token?: string }) => put<MocapSource>('/mocap/settings', body);
+export const saveMocap = (body: Partial<Omit<MocapSource, 'token_set' | 'token_elsewhere'>> & { token?: string }) => put<MocapSource>('/mocap/settings', body);
 export const testMocap = () => get<MocapHealth>('/mocap/health');
 export const readCatalog = () => post<WireCatalog>('/model/catalog', {});
 /** The providers of Pi's catalog, whichever service is saved. */

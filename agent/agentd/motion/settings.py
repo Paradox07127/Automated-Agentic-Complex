@@ -22,7 +22,7 @@ class MotionSettings(TokenSettings):
 
     def public(self):
         with self._lock:
-            return {"token_set": self.token() is not None, **self._fields()}
+            return {**self._said(), **self._fields()}
 
     def update(self, body, ranges=None):
         if self._bad_token(body):

@@ -1,4 +1,4 @@
-"""Where agentd's voice (TTS) comes from: the engine --voice-provider names behind a SpeechRelay, and its state."""
+"""Where agentd's voice (TTS) comes from: the engine config.json's voice_provider names behind a SpeechRelay, and its state."""
 from dataclasses import dataclass, replace
 import json
 from pathlib import Path
@@ -248,7 +248,7 @@ def without_character(args):
 
 
 def make_provider(args, bindings, character, epoch, token, *, models=None, tuning=None):
-    """The provider that speaks character, a NoVoice when --voice-provider is not set up or cannot speak her. token: the
+    """The provider that speaks character, a NoVoice when it is not set up or cannot speak her. token: the
     remote service's; models: the BreezeModels; tuning: the VoiceTuning."""
     provider = bindings.voice_provider
     if not _configured(args, provider):

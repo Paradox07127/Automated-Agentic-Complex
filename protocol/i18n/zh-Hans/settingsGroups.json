@@ -750,6 +750,7 @@
     "parameterSaved": "已保存「{{name}}」",
     "parametersReset": "动作生成参数已恢复默认",
     "tokenStored": "令牌仅保存于后台服务，不予回显",
+    "tokenElsewhere": "已存的令牌属于之前的服务地址，不会发到现在的地址；请填写新令牌，或将其移除",
     "motionTokenInfo": "令牌仅保存于后台服务，只发给保存时填写的动作生成服务地址；更换地址后须重新保存。",
     "motionTokenLabel": "动作生成服务令牌",
     "mocapTokenStored": "可不填；填了才会校验。令牌仅保存于后台服务，不予回显；更换地址后须重新保存",

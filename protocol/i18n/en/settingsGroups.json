@@ -753,6 +753,7 @@
     "parameterSaved": "{{name}} saved",
     "parametersReset": "Motion generation values are back to their defaults",
     "tokenStored": "The token is kept only in the background service and never shown again",
+    "tokenElsewhere": "The saved token belongs to an earlier service address and is not sent to this one. Enter a new token, or remove it",
     "motionTokenInfo": "The token is kept only in the background service and sent only to the motion generation address it was saved for; save it again after changing the address.",
     "motionTokenLabel": "Motion generation service token",
     "mocapTokenStored": "Optional; the service checks it only when one is set. The token is kept only in the background service and never shown again; save it again after changing the address",

@@ -417,7 +417,8 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
   return { write, values, effects, restart: backend ? 'backend' : restartAvatar ? 'avatar' : 'none' };
 }
 
-/** 留在原地: config.json `stay_mode` is `stay` or `framing` is `bust`. */
+/** 留在原地: config.json `stay_mode` is `stay` or `framing` is `bust`, as agentd's apply_live_settings has it for her walks; here for
+ *  what moves her window and the desktop menu, which go on without agentd. */
 export const stayInPlace = (saved: Record<string, unknown>): boolean => saved.stay_mode === 'stay' || saved.framing === 'bust';
 
 /** Config values as the pages hold them, by web id. */

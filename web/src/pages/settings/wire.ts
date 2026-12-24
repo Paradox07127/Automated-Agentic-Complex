@@ -33,7 +33,7 @@ export interface WireModelSettings {
   backends: Record<ModelProvider, WireBackendConfig>;
   chatgpt: WireChatgpt;
   error: string | null;
-  /** The providers whose new address dropped the key saved for the old one, none saved since; absent when none. */
+  /** The providers whose key was saved for another address, so it goes nowhere; absent when none. */
   key_elsewhere?: string[];
 }
 

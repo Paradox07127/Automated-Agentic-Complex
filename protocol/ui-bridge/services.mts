@@ -6,7 +6,7 @@ export type ServiceProblem = 'urlEmpty' | 'scheme' | 'invalid' | 'parts' | 'http
 
 export const isLoopback = (u: URL): boolean => ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname);
 
-/** Why agentd's parse_args would exit on `url`: not http or https, a host or port that cannot be, or with user information, a query or a fragment. */
+/** What agentd's api_url_problem calls malformed in `url`: not http or https, a host or port that cannot be, or with user information, a query or a fragment. */
 export function urlProblem(url: string): 'scheme' | 'invalid' | 'parts' | null {
   // URL.parse drops the blanks around an address, which agentd would keep.
   if (!/^https?:/i.test(url) || url !== url.trim()) return 'scheme';
@@ -24,16 +24,16 @@ function isLocalNetwork(u: URL): boolean {
   return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
 }
 
-/** The field that keeps service `id`'s record from being saved or launched, and why; null when it holds. */
-export function serviceProblem(id: ServiceId, r: ServiceRecord): [field: 'url' | 'command', why: ServiceProblem] | null {
+/** The field that keeps a service's record from being saved or launched, and why; null when it holds. */
+export function serviceProblem(r: ServiceRecord): [field: 'url' | 'command', why: ServiceProblem] | null {
   if (r.mode === 'off' || r.mode === 'app') return null;
   if (r.url.trim() === '') return ['url', 'urlEmpty'];
   const bad = urlProblem(r.url);
   if (bad) return ['url', bad];
   const u = new URL(r.url);
   if (r.mode === 'url') {
-    // A model or voice key and the text travel in the clear over http.
-    return id !== 'motion' && id !== 'mocap' && u.protocol === 'http:' && !isLocalNetwork(u) ? ['url', 'https'] : null;
+    // A key or token and the words themselves travel in the clear over http.
+    return u.protocol === 'http:' && !isLocalNetwork(u) ? ['url', 'https'] : null;
   }
   if (!isLoopback(u) || u.port === '') return ['url', 'loopback'];
   return r.command[0] ? null : ['command', 'command'];

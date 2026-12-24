@@ -30,7 +30,7 @@ export function ApiKeyControl({ provider, label = 'API Key', disabled, pending, 
   const offReason = pending ? t('shared.pendingSave') : agentdOff ? t('shared.agentdOff') : t('shared.cantOperate');
   return (
     <KeyEditor label={label} name={(provider === 'pi_catalog' && catalogProvider) || (SVC.find((o) => o.value === provider)?.label ?? provider)}
-      saved={saved} locked={ro || pending === true} disabled={disabled} offReason={offReason} removeNote={t('apiKey.removeNote')} min={8} beside={address === undefined ? undefined : labelOf('apiBase')}
+      saved={saved} elsewhere={keyElsewhere(models, provider)} locked={ro || pending === true} disabled={disabled} offReason={offReason} removeNote={t('apiKey.removeNote')} min={8} beside={address === undefined ? undefined : labelOf('apiBase')}
       update={async (key) => {
         const r = await saveModels({ ...slot, ...(address !== undefined && { base_url: address }), ...(key === '' ? { clear_key: true } : key !== null && { api_key: key }) });
         keySaved();
@@ -43,8 +43,8 @@ export function ApiKeyControl({ provider, label = 'API Key', disabled, pending, 
 
 /** The field of a saved secret, never read back: 移除 asks first. `kind`: what its texts call it. `min`: fewer characters are refused as a slip.
  *  `beside`: the name of another field typed and not saved, which 保存 takes with the key or alone (`update(null)`). `update('')` removes;
- *  it resolves a notice in place of the usual one. `onType`: what the field holds, for a test before 保存. */
-export function KeyEditor({ kind = 'apiKey', label, name, saved, locked, disabled, offReason, removeNote, min = 1, beside, update, onEdit, onType }: {
+ *  it resolves a notice in place of the usual one. `elsewhere`: one is kept for another address, and goes nowhere. `onType`: what the field holds, for a test before 保存. */
+export function KeyEditor({ kind = 'apiKey', label, name, saved, locked, disabled, offReason, removeNote, min = 1, beside, elsewhere = false, update, onEdit, onType }: {
   kind?: 'apiKey' | 'token';
   label: string;
   name: string;
@@ -55,6 +55,7 @@ export function KeyEditor({ kind = 'apiKey', label, name, saved, locked, disable
   removeNote: string;
   min?: number;
   beside?: string;
+  elsewhere?: boolean;
   onEdit?: (editing: boolean) => void;
   onType?: (typed: string) => void;
   update(value: string | null): Promise<ToastSpec | void>;
@@ -84,7 +85,7 @@ export function KeyEditor({ kind = 'apiKey', label, name, saved, locked, disable
       title: t(`${kind}.removeTitle`, { name }),
       danger: true,
       alarm: t(`${kind}.removeWarning`),
-      note: removeNote,
+      note: saved ? removeNote : undefined,
       confirmLabel: t('common:actions.remove'),
       onConfirm: () =>
         update('').then(() => {
@@ -93,15 +94,18 @@ export function KeyEditor({ kind = 'apiKey', label, name, saved, locked, disable
         }, fail((error) => t(`${kind}.removeFailed`, { error }))),
     });
 
+  const removal = (
+    <Btn size="sm" variant="danger" tail="del" disabled={locked} disabledReason={offReason} onClick={remove}>
+      {t('common:actions.remove')}
+    </Btn>
+  );
   return saved && !replacing && !beside ? (
     <>
       <Masked>{t('common:status.saved')}</Masked>
       <Btn size="sm" disabled={locked} disabledReason={offReason} onClick={() => { setReplacing(true); onEdit?.(true); }}>
         {t('apiKey.replace')}
       </Btn>
-      <Btn size="sm" variant="danger" tail="del" disabled={locked} disabledReason={offReason} onClick={remove}>
-        {t('common:actions.remove')}
-      </Btn>
+      {removal}
     </>
   ) : (
     <>
@@ -109,6 +113,7 @@ export function KeyEditor({ kind = 'apiKey', label, name, saved, locked, disable
       <Btn size="sm" loading={saving} disabled={locked || (!key.trim() && !beside) || saving} disabledReason={locked ? offReason : undefined} onClick={save}>
         {t('common:actions.save')}
       </Btn>
+      {elsewhere && removal}
       {replacing && <Btn size="sm" disabled={saving} onClick={() => { setReplacing(false); setKey(''); onEdit?.(false); }}>{t('common:actions.cancel')}</Btn>}
     </>
   );

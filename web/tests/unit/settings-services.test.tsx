@@ -71,6 +71,8 @@ describe('what a service record may hold', () => {
       ['motion', { mode: 'local', url: 'http://gpu-box:7860', command: 'run' }],
       ['motion', { mode: 'local', url: 'http://127.0.0.1:7860', command: '"" run' }],
       ['llm', { url: 'http://llm.example:8000/v1' }],
+      ['motion', { url: 'http://gpu.example:48830' }],
+      ['mocap', { url: 'http://gpu.example:48840' }],
       ['tts_openai', { url: 'http://api.example.com' }],
       ['motion', { url: '' }],
     ] as Array<[ServiceId, Partial<ServiceDraft>]>)

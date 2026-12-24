@@ -28,7 +28,7 @@ The download size and the space it takes are shown when you install. The models 
 
 The component stays only in the app's own folder and doesn't change other software on your computer. If you don't want it anymore, click "Remove" on the same row. ARDY, the model that makes the motions, is from NVIDIA and is used under the NVIDIA Open Model Agreement; Qwen, the model that reads the text, is from Alibaba and is used under Apache 2.0.
 
-If you have deployed your own motion generation service, choose "Address" as the connection mode, fill it in, and click "Save"; then paste the service's token into [Motion Generation Service Token](app:features/motionToken) and click "Save". When you change the address, the old token is cleared and must be filled in again.
+If you have deployed your own motion generation service, choose "Address" as the connection mode, fill it in, and click "Save"; then paste the service's token into [Motion Generation Service Token](app:features/motionToken) and click "Save". When you change the address, the old token is not sent to the new one: enter a new token. It works again if you go back to the old address, or click "Remove" to delete it. `http://` works only for this computer, the local network, `.local` and Tailscale addresses; every other address must use `https://`.
 
 > [!NOTE]
 > Generating motions isn't billed per use and doesn't use your chat model's quota. With the built-in component, the descriptions you write are handled only on this computer; when the service runs on another computer, they are sent to that computer.

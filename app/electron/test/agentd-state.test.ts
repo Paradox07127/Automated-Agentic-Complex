@@ -20,7 +20,7 @@ test('an agentd that answers nothing for 15 s or is not ready within 90 s is kil
 });
 
 test('agentd uses the system proxy in place of the inherited one, and reaches loopback and the services\' hosts directly', () => {
-  const services = { motion: { mode: 'url', url: 'http://gpu-box:48830' }, tts_api: { mode: 'local', url: 'http://127.0.0.1:9888', command: ['/g.sh'] } };
+  const services = { motion: { mode: 'url', url: 'https://gpu-box:48830' }, tts_api: { mode: 'local', url: 'http://127.0.0.1:9888', command: ['/g.sh'] } };
   const inherited = { PATH: '/bin', http_proxy: 'http://old:1', no_proxy: '.corp', ALL_PROXY: 'socks5://old:3' };
   const env = agentdEnv(config({ services }), inherited, 'http://proxy:8080');
   assert.deepEqual([env.PATH, env.HTTP_PROXY, env.HTTPS_PROXY, env.http_proxy, env.ALL_PROXY], ['/bin', 'http://proxy:8080', 'http://proxy:8080', undefined, undefined]);

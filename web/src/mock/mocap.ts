@@ -3,7 +3,7 @@ import type { MocapHealth, MocapSource } from '../pages/settings/api';
 import { ok, tokenSettings } from './respond';
 import type { MockRoute } from './types';
 
-const settings: Omit<MocapSource, 'token_set'> = { include_hands: true, include_face: true };
+const settings: Omit<MocapSource, 'token_set' | 'token_elsewhere'> = { include_hands: true, include_face: true };
 const source = tokenSettings('/mocap/settings', settings);
 
 const health = (): MocapHealth => ({

@@ -122,7 +122,7 @@ function useServiceCard(id: ServiceId, record: ServiceRecord, { disabled, unreac
   const draft = typed?.id === id ? typed.draft : saved;
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   const locked = disabled || saving;
-  const why = problem(recordOf(draft), id);
+  const why = problem(recordOf(draft));
   // Shown once the draft differs, so an untouched card is not red.
   const bad = (key: string) => (dirty && why?.[0] === key ? why[1] : refused?.field === key ? refused.message : undefined);
   /** What the fields of `of` hold, null for its record. */

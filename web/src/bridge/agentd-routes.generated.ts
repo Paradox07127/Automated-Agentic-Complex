@@ -1049,6 +1049,7 @@ export interface ModelSettingsResponse {
 export interface MotionSettingsResponse {
   backend: 'game' | 'generated';
   token_set: boolean;
+  token_elsewhere: boolean;
   parameters: { steps?: number; text_weight?: number; path_weight?: number };
   ranges: {
     steps?: { min: number; max: number; default: number };
@@ -1076,13 +1077,14 @@ export interface MotionsLibraryResponse {
 }
 
 /** protocol/C6-agentd-api/schemas/mocap-settings.json */
-export interface MocapSettingsResponse { include_hands: boolean; include_face: boolean; token_set: boolean }
+export interface MocapSettingsResponse { include_hands: boolean; include_face: boolean; token_set: boolean; token_elsewhere: boolean }
 
 /** protocol/C6-agentd-api/schemas/mocap-health.json */
 export interface MocapHealthResponse {
   include_hands: boolean;
   include_face: boolean;
   token_set: boolean;
+  token_elsewhere: boolean;
   ok: boolean;
   configured: boolean;
   reason?: string;

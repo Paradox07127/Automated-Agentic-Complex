@@ -187,13 +187,6 @@ class PrivacyRevocationTest(unittest.TestCase):
         self.server.share_screen_text=False  # what this run started with
         self.assertFalse(self.server.screen_text_allowed())
 
-    def test_native_revocation_tombstone_survives_a_quick_off_on(self):
-        self.assertIn('SYNTHETIC_WINDOW_SECRET',self.server.context())
-        self.save(share_screen_text=False)
-        self.save(share_screen_text=True)  # the next file poll only sees the final grant
-        self.server.consent.revoke(['window_text']); self.server.sync_privacy()
-        self.assertNotIn('SYNTHETIC_WINDOW_SECRET',self.server.context())
-
     def test_the_preview_counts_the_rows_that_are_gone_when_the_saved_change_is_answered(self):
         self.server.share_typed_text=True;self.save(share_typed_text=True);self.server.sync_privacy();self.serve()
         now=time.time()

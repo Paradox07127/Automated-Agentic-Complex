@@ -42,7 +42,7 @@ function mocapTestNote(reason: string | undefined, app: boolean, unpublished: bo
 }
 
 /** A service's secrets read while its plug-in `on` runs, and its token saved through `write`. */
-function useServiceSecret<S extends { token_set: boolean }>(on: boolean, read: () => Promise<S>, write: (body: { token: string }) => Promise<S>) {
+function useServiceSecret<S extends { token_set: boolean; token_elsewhere: boolean }>(on: boolean, read: () => Promise<S>, write: (body: { token: string }) => Promise<S>) {
   const { agentdOff } = useSettings();
   const [src, setSrc] = useState<S | null>(null);
   const [token, setToken] = useState('');
@@ -66,7 +66,7 @@ function useServiceSecret<S extends { token_set: boolean }>(on: boolean, read: (
   }, [agentdOff, on]);
   const save = async (token: string | null) => {
     const r = await write({ token: token ?? '' });
-    setSrc((s) => s && { ...s, token_set: r.token_set });
+    setSrc((s) => s && { ...s, token_set: r.token_set, token_elsewhere: r.token_elsewhere });
     setSaves((n) => n + 1);
   };
   const notRead = readFailed ?? i18next.t('settingsGroups:shared.notReadBackend');
@@ -74,13 +74,13 @@ function useServiceSecret<S extends { token_set: boolean }>(on: boolean, read: (
 }
 
 /** `off`: the service's secrets are not read. The token goes to the saved address, so it waits while the card has a draft. */
-function TokenRow({ id, service, desc, info, label, saved, setToken, off, pending, save }: {
+function TokenRow({ id, service, desc, info, label, src, setToken, off, pending, save }: {
   id: string;
   service: 'motion' | 'mocap';
   desc: string;
   info?: string;
   label: string;
-  saved: boolean;
+  src: { token_set: boolean; token_elsewhere: boolean } | null;
   setToken: (v: string) => void;
   off: boolean;
   pending: boolean;
@@ -91,9 +91,9 @@ function TokenRow({ id, service, desc, info, label, saved, setToken, off, pendin
     <SetRow
       id={id}
       title={t('shared.token')}
-      desc={desc}
+      desc={src?.token_elsewhere ? t('secrets.tokenElsewhere') : desc}
       info={info}
-      control={<KeyEditor kind="token" label={label} name={serviceName(service)} saved={saved} locked={off || pending} offReason={pending ? t('shared.pendingSave') : t('shared.cantOperate')} removeNote={t('token.removeNote')} onType={setToken} update={save} />}
+      control={<KeyEditor kind="token" label={label} name={serviceName(service)} saved={src?.token_set === true} elsewhere={src?.token_elsewhere} locked={off || pending} offReason={pending ? t('shared.pendingSave') : t('shared.cantOperate')} removeNote={t('token.removeNote')} onType={setToken} update={save} />}
     />
   );
 }
@@ -236,7 +236,7 @@ export function MotionTokenRow({ pending, app, configured, up }: { pending: bool
           desc={src == null ? notRead : t('secrets.tokenStored')}
           info={t('secrets.motionTokenInfo')}
           label={t('secrets.motionTokenLabel')}
-          saved={src?.token_set === true}
+          src={src}
           setToken={setToken}
           off={off}
           pending={pending}
@@ -270,7 +270,7 @@ export function MocapTokenRow({ pending, app, unpublished = false }: { pending: 
           service="mocap"
           desc={src == null ? notRead : t('secrets.mocapTokenStored')}
           label={t('secrets.mocapTokenLabel')}
-          saved={src?.token_set === true}
+          src={src}
           setToken={setToken}
           off={off}
           pending={pending}

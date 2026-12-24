@@ -10,7 +10,7 @@ export const obj = (body: unknown): Record<string, unknown> => (body != null && 
 /** Reads and writes of a settings row whose `token` is write-only: a read says `token_set`. */
 export function tokenSettings<T extends object>(path: string, settings: T) {
   let token = '';
-  const read = () => ({ ...settings, token_set: token !== '' });
+  const read = () => ({ ...settings, token_set: token !== '', token_elsewhere: false });
   const routes: MockRoute[] = [
     { method: 'GET', path, handler: () => ok(read()) },
     {

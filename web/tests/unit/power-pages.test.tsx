@@ -33,8 +33,8 @@ const power = () => document.querySelector('[data-stub="PowerState"]');
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 
 describe('设置 · 未接入', () => {
-  it('says the compatible API key went with the old address once the backend that dropped it is back, though the page said 未接入 meanwhile', async () => {
-    // agentd holds the key until its next start, which drops it for the moved address.
+  it('says the compatible API key was saved for the old address, and offers to remove it, once the restarted backend is back, though the page said 未接入 meanwhile', async () => {
+    // agentd takes the moved address at its next start.
     let keyed = true;
     const models = () => ({ ...MODELS, provider: 'compatible', backends: { ...MODELS.backends, compatible: { ...MODELS.backends.compatible, has_key: keyed } }, ...(!keyed && { key_elsewhere: ['compatible'] }) });
     const fake = createFakeBridge({ surface: 'main', still: true, routes: [{ method: 'GET', path: '/model/settings', handler: () => ({ status: 200, body: models() }) }] });
@@ -65,5 +65,6 @@ describe('设置 · 未接入', () => {
     });
     await waitFor(() => expect(power()).toBeNull());
     await waitFor(() => expect(row('apikey')?.textContent).toContain('模型服务地址已更改，原来的 API Key 不会发到新地址，请在「API Key」一行填写新地址的 Key'));
+    expect(within(row('apikey') as HTMLElement).getByRole('button', { name: '移除' })).toBeTruthy();
   });
 });

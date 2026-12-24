@@ -52,11 +52,11 @@ export class ServiceRecordError extends Error {
   }
 }
 
-/** `storedServiceRecord`, and a model or voice address over http only to this machine or the local network: the rule for a
+/** `storedServiceRecord`, and an address over http only to this machine or the local network: the rule for a
  *  record saved or launched. Throws `ServiceRecordError`. */
 export function serviceRecord(id: ServiceId, v: unknown, warnings: string[] = []): ServiceRecord {
   const r = storedServiceRecord(id, v, warnings);
-  if (serviceProblem(id, r)) throw new ServiceRecordError('url', i18n.t('appCommon:config.service.https'));
+  if (serviceProblem(r)) throw new ServiceRecordError('url', i18n.t('appCommon:config.service.https'));
   return r;
 }
 
@@ -77,7 +77,7 @@ export function storedServiceRecord(id: ServiceId, v: unknown, warnings: string[
     url: field('url', isString),
     command: field('command', (x): x is string[] => Array.isArray(x) && x.every(isString)), cwd: field('cwd', isString),
   };
-  const problem = serviceProblem(id, r);
+  const problem = serviceProblem(r);
   if (problem && problem[1] !== 'https') throw new ServiceRecordError(problem[0], i18n.t(`appCommon:config.service.${problem[1]}`));
   return r;
 }

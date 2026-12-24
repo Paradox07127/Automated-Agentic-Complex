@@ -287,7 +287,7 @@ class SettingsRouteTest(MotionCase):
         self.performer()
 
     def test_put_never_echoes_the_token_and_persists(self):
-        rest = {"parameters": {}, "ranges": {"steps": {"min": 1, "max": 10, "default": 8}}}
+        rest = {"token_elsewhere": False, "parameters": {}, "ranges": {"steps": {"min": 1, "max": 10, "default": 8}}}
         self.assertEqual(self.request("GET", "/motion/settings"),
                          (200, {"backend": "generated", "token_set": False, **rest}))
         status, saved = self.request("PUT", "/motion/settings", SERVICE)

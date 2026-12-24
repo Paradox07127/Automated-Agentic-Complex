@@ -63,9 +63,9 @@ export function recordOf(d: ServiceDraft): ServiceRecord {
   return { mode: d.mode, url: d.url.trim(), command: splitCommand(d.command), cwd: d.cwd.trim() };
 }
 
-/** The field that keeps service `id`'s record from being saved, and why; null when it can be. */
-export function problem(d: ServiceRecord, id: ServiceId): ['url' | 'command', string] | null {
-  const p = serviceProblem(id, d);
+/** The field that keeps a service's record from being saved, and why; null when it can be. */
+export function problem(d: ServiceRecord): ['url' | 'command', string] | null {
+  const p = serviceProblem(d);
   return p && [p[0], i18next.t(`appCommon:config.service.${p[1]}`)];
 }
 
@@ -82,7 +82,7 @@ export async function applyService(id: ServiceId, draft: ServiceDraft): Promise<
   // agentd appends /v1/audio/speech to this address, so the /v1 a provider's base URL ends in would come twice.
   if (id === 'tts_openai') record.url = record.url.replace(/\/v1\/?$/, '');
   const fail = (why: string, rejected?: ServiceRejected): ServiceApplied => ({ ok: false, message: i18next.t('settings:services.notSaved', { name: serviceName(id), why }), rejected });
-  const bad = problem(record, id);
+  const bad = problem(record);
   if (bad) return fail(bad[1], { field: bad[0], message: bad[1] });
   let r: ServicesSaveResult;
   try {

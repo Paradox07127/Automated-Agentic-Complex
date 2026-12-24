@@ -9,24 +9,31 @@
     },
     "token_set": {
       "type": "boolean"
+    },
+    "token_elsewhere": {
+      "description": "A token is kept that was saved for another address; it is sent nowhere.",
+      "type": "boolean"
     }
   },
   "required": [
     "include_hands",
     "include_face",
-    "token_set"
+    "token_set",
+    "token_elsewhere"
   ],
   "additionalProperties": false,
   "examples": [
     {
       "include_hands": true,
       "include_face": true,
-      "token_set": false
+      "token_set": false,
+      "token_elsewhere": false
     },
     {
       "include_hands": true,
       "include_face": false,
-      "token_set": true
+      "token_set": true,
+      "token_elsewhere": false
     }
   ]
 }

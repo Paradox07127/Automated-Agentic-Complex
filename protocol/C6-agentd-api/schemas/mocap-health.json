@@ -26,7 +26,8 @@
       "reason": "no_service",
       "include_hands": true,
       "include_face": false,
-      "token_set": true
+      "token_set": true,
+      "token_elsewhere": false
     }
   ]
 }

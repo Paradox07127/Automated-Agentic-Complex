@@ -38,7 +38,7 @@ The models and software packages come from their publishers’ own addresses (Hu
 
 The component stays only in the app's own folder and doesn't change other software on your computer. It runs only while you use motion capture, and quits by itself after 5 minutes unused. If you don't want it anymore, click "Remove" on the same row. The pose model in it may only be used for non-commercial purposes.
 
-If you have deployed your own motion capture service, choose "Address" as the connection mode, fill it in, and click "Save". If the service has a token, paste it into [Motion Capture Service Token](app:features/mocapToken) and click "Save"; if not, leave it empty. When you change the address, fill it in again.
+If you have deployed your own motion capture service, choose "Address" as the connection mode, fill it in, and click "Save". If the service has a token, paste it into [Motion Capture Service Token](app:features/mocapToken) and click "Save"; if not, leave it empty. When you change the address, the old token is not sent to the new one: enter a new token. It works again if you go back to the old address, or click "Remove" to delete it. `http://` works only for this computer, the local network, `.local` and Tailscale addresses; every other address must use `https://`.
 
 Only Live Follow needs a system permission: on a Mac, grant "Screen Recording" in [Settings › Privacy & Data › System Permissions](app:settings/privacy/perms). Windows needs none.
 

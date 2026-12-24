@@ -127,7 +127,7 @@ class MocapRoutesTests(unittest.TestCase):
     def test_a_captured_motion_joins_her_motions_with_motion_generation_off(self):
         with patch.dict(plugins.resolved, motion_capture=True, motion_generation=False):
             code, raw = _req(self.server, "PUT", "/mocap/settings", {"include_hands": False, "token": self.token})
-            self.assertEqual((code, json.loads(raw)), (200, {"include_hands": False, "include_face": True, "token_set": True}))
+            self.assertEqual((code, json.loads(raw)), (200, {"include_hands": False, "include_face": True, "token_set": True, "token_elsewhere": False}))
             self.assertEqual(MocapSettings(self.state, self.secrets).include_hands, False)
 
             hcode, hraw = _req(self.server, "GET", "/mocap/health")
