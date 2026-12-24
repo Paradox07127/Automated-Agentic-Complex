@@ -2,13 +2,12 @@ import unittest
 from unittest.mock import patch
 
 import support
-import test_route_registry
 import test_server
 from daemon.agentd_server import AgentdServer
+from support import fetch
 
 
 class ScriptedLinesTest(unittest.TestCase):
-    request = test_route_registry.ProactiveRoutesTest.request
 
     def setUp(self):
         with patch.object(AgentdServer, "server_bind"), patch.object(AgentdServer, "server_activate"):
@@ -36,7 +35,7 @@ class ScriptedLinesTest(unittest.TestCase):
         return "".join(line["text_delta"] for line in lines)
 
     def tap(self):
-        status, response = self.request("POST", "/interaction/tap", {})
+        status, response = fetch(self.server, "POST", "/interaction/tap", {})
         self.assertEqual(status, 202, response)
         return self.delivered(response["line_id"])
 

@@ -40,7 +40,7 @@ def probe():
     from observation import summary
     from personal.memory import Memory
     from personal.timed import merge
-    from test_plugin_routes import request
+    from support import fetch
 
     state = Path(sys.argv[sys.argv.index("--state-dir") + 1])
     state.mkdir(exist_ok=True)
@@ -83,15 +83,15 @@ def probe():
         while server.startup_stage != "ready":
             time.sleep(.01)
         assert paths.ui_runtime(state).is_file()
-        code, caps = request(server, "GET", "/capabilities")
+        code, caps = fetch(server, "GET", "/capabilities")
         assert code == 200
         agent = server.character_agent
         today = time.strftime("%Y-%m-%d")
         snapshot = {"caps": caps, "degraded": server.degraded, "mute": server.muted, "sent": server.egress.without_keys("sk-ant-" + "a1B2" * 12),
-                    "brief": [request(server, "GET", f"/brief/{query}")[0] for query in (f"day?date={today}", f"range?from={today}&to={today}")]}
+                    "brief": [fetch(server, "GET", f"/brief/{query}")[0] for query in (f"day?date={today}", f"range?from={today}&to={today}")]}
         if os.environ.get("TEST_USER_COARSE"):
             for age in (2, 1):
-                assert request(server, "POST", "/user/coarse", {
+                assert fetch(server, "POST", "/user/coarse", {
                     "ts": time.time() - age, "idle_s": 0, "locked": False, "asleep": False,
                     "window": {"front": {"app": "Editor", "bundle_id": "x.Editor", "pid": 1, "window_id": 7, "title": "notes"},
                                "mouse": None, "secure_input": False}})[0] == 200
@@ -108,9 +108,9 @@ def probe():
 
             def now():
                 return {"runs": [i for i in plugins.LIVE if plugins.on(i)],
-                        "answers": {i: request(server, "GET", path)[0] for i, path in ways.items()},
+                        "answers": {i: fetch(server, "GET", path)[0] for i, path in ways.items()},
                         "outside": [json.loads(paths.integration_runtime(state).read_text(encoding="utf-8"))["integration_token"] is not None,
-                                    request(server, "GET", "/integration/motions", token=server.integration_token)[0]],
+                                    fetch(server, "GET", "/integration/motions", token=server.integration_token)[0]],
                         "reads": sorted(kind for kind, on in server.consent.snapshot()[0].items() if on),
                         "cards": len(server.broker.pending()),
                         "works": {"sessions": server.sessions is not None, "jobs": agent.jobs is not None,
@@ -127,18 +127,18 @@ def probe():
                 "command": str(config.parent / "bin/agentic-complex"), "args": ["mcp"]}}}), encoding="utf-8")
             for on in (True, False, True):
                 config.write_text(json.dumps({"share_screen_text": True, "plugins": dict.fromkeys(plugins.LIVE, on)}), encoding="utf-8")
-                assert request(server, "POST", "/settings/changed", {"ui_language": "en"}) == (200, {"ok": True})
+                assert fetch(server, "POST", "/settings/changed", {"ui_language": "en"}) == (200, {"ok": True})
                 snapshot["switched"].append(now())
                 assert ("agentic-complex" in pasted.read_text(encoding="utf-8")) == (on and len(snapshot["switched"]) == 2)
                 if on:
                     while agent.jobs.store.list(states=("queued", "running"), limit=1):  # the fixture, which fails; one switched off sooner is taken up again
                         time.sleep(.01)
                     reminder = {"text": "tea", "due_at": time.time() + 600}
-                    assert request(server, "POST", "/integration/reminders", reminder, token=server.integration_token)[0] == 202
+                    assert fetch(server, "POST", "/integration/reminders", reminder, token=server.integration_token)[0] == 202
         if os.environ.get("TEST_CONTEXT"):
             now = time.time()
             for i in range(121):
-                request(server, "POST", "/user/coarse", {
+                fetch(server, "POST", "/user/coarse", {
                     "ts": now - 130 + i, "idle_s": 0.0, "locked": False, "asleep": False,
                     "window": {"front": {"app": "Editor", "bundle_id": "x.Editor", "pid": 1, "window_id": 7, "title": "notes"},
                                "mouse": None, "secure_input": False}})
@@ -191,12 +191,12 @@ def probe():
             else:
                 snapshot["before"] = stored()
                 for path in ("/observation?range=15m", "/attention"):
-                    assert request(server, "DELETE", path)[0] == 200
+                    assert fetch(server, "DELETE", path)[0] == 200
                 snapshot["left"] = stored()
         if settle := os.environ.get("TEST_SETTLE"):
             summary.CHECK_EVERY = 0
             # As the shell does once agentd is ready: whether she is shown.
-            assert request(server, "PUT", "/avatar/visibility", {"visible": settle == "shown", "reason": "user"})[0] == 200
+            assert fetch(server, "PUT", "/avatar/visibility", {"visible": settle == "shown", "reason": "user"})[0] == 200
 
             now = time.time()
             if plugins.on("screen_awareness"):  # ten minutes that ended while she was hidden, due for their summary once she is shown
@@ -206,12 +206,12 @@ def probe():
             # The shell's screen intake for each screen plug-in that runs: heartbeats and a window's text.
             before, intake = stored(), []
             if plugins.on("screen_awareness"):
-                intake += [request(server, "POST", "/user/coarse", {
+                intake += [fetch(server, "POST", "/user/coarse", {
                     "ts": now - 3 + i, "idle_s": 0.0, "locked": False, "asleep": False,
                     "window": {"front": {"app": "Editor", "bundle_id": "x.Editor", "pid": 1, "window_id": 7, "title": "notes"},
                                "mouse": None, "secure_input": False}}) for i in range(3)]
             if plugins.on("screen_awareness") or plugins.on("screen_reading"):
-                intake.append(request(server, "POST", "/context/text", {"window_id": 7, "app": "Editor", "bundle_id": "x.Editor",
+                intake.append(fetch(server, "POST", "/context/text", {"window_id": 7, "app": "Editor", "bundle_id": "x.Editor",
                                                                        "title": "notes", "text": "tea at nine", "source": "ax"}))
             if settle == "shown" and plugins.on("screen_awareness"):
                 from support import wait_for

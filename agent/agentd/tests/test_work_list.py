@@ -28,8 +28,7 @@ from personal.brief_day import brief_day
 from sessions.own import OwnSession
 from support import HANG, old_delivery, old_task, until
 from test_character_agent_runtime import FakeSession, chat
-from test_plugin_routes import request
-import test_route_registry
+from support import fetch
 import test_work_tools
 
 SCHEMAS = Path(__file__).resolve().parents[3] / 'protocol' / 'C6-agentd-api' / 'schemas'
@@ -46,7 +45,7 @@ class WorkListCase(unittest.TestCase):
 
     def call(self, method, path, body=None, *, status=None, reply=None):
         """The answer, which fits the schema reply names."""
-        code, value = request(self.server, method, path, body)
+        code, value = fetch(self.server, method, path, body)
         self.assertEqual(code, status or (200 if method == 'GET' or path.endswith('/opened') else 202), value)
         if reply: self.assertEqual(list(problems(load(SCHEMAS / reply), value)), [])
         return value
@@ -475,7 +474,7 @@ class WorkWordsTest(WorkListCase):
         self.server.say(Message('写周报'))
         until(self, lambda: self.works() and self.works()[0]['state'] == 'waiting' and not self.server._live_lines, HANG)
         [before] = self.works()
-        sent, again = (test_route_registry.ProactiveRoutesTest.request(self, 'POST', f"/work/{before['id']}/send", {'text': '给老板看'}, 'ui',
+        sent, again = (fetch(self.server, 'POST', f"/work/{before['id']}/send", {'text': '给老板看'},
                                                                        headers={'Idempotency-Key': 'one'}) for _ in range(2))
         self.assertEqual(sent, again)  # though that row is gone
         sent = sent[1]
@@ -495,7 +494,7 @@ class WorkWordsTest(WorkListCase):
             return taken(*args, **values)
         with patch.object(self.controller.jobs, 'start'), patch.object(self.controller.job_runner, 'adopt_task', adopt), \
                 ThreadPoolExecutor() as pool:
-            sent = sorted(pool.map(lambda text: request(self.server, 'POST', f'/work/{ident}/send', {'text': text}), ('短一点', '再短一点')),
+            sent = sorted(pool.map(lambda text: fetch(self.server, 'POST', f'/work/{ident}/send', {'text': text}), ('短一点', '再短一点')),
                           key=lambda reply: reply[0])
         self.assertEqual([sent[0][0], sent[1]], [202, (409, {'error': 'job_not_resumable'})])
         self.assertEqual([row['id'] for row in self.works()], [sent[0][1]['id']])
@@ -654,7 +653,7 @@ class WorkWordsTest(WorkListCase):
 
     def test_work_is_created_once_for_one_key(self):
         with patch.object(self.controller.jobs, 'start'):
-            made, again = (test_route_registry.ProactiveRoutesTest.request(self, 'POST', '/work', {'title': '周报', 'text': '写周报'}, 'ui', headers={'Idempotency-Key': 'one'})
+            made, again = (fetch(self.server, 'POST', '/work', {'title': '周报', 'text': '写周报'}, headers={'Idempotency-Key': 'one'})
                            for _ in range(2))
         self.assertEqual((made, made[0], list(problems(load(SCHEMAS / 'work-created.json'), made[1]))), (again, 202, []))
         self.assertEqual(len(self.works()), 1)

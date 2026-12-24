@@ -1,7 +1,5 @@
 from importlib import import_module
 from pathlib import Path
-import io
-import json
 import re
 import sys
 import tempfile
@@ -58,19 +56,6 @@ def matches(route, path):
 
 
 class ProactiveRoutesTest(unittest.TestCase):
-    def request(self, method, path, body=None, token=support.UI, headers=None):
-        payload = b"" if body is None else json.dumps(body).encode()
-        auth = "" if token is None else f"Authorization: Bearer {token}\r\n"
-        auth += "".join(f"{name}: {value}\r\n" for name, value in (headers or {}).items())
-        raw = (f"{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:48810\r\n{auth}"
-               f"Content-Type: application/json\r\nContent-Length: {len(payload)}\r\n\r\n").encode() + payload
-        handler = Handler.__new__(Handler)
-        handler.server = self.server
-        handler.rfile, handler.wfile = io.BytesIO(raw), io.BytesIO()
-        handler.handle_one_request()
-        headers, response = handler.wfile.getvalue().split(b"\r\n\r\n", 1)
-        return int(headers.split()[1]), json.loads(response)
-
     def test_every_route_names_one_function_that_exists(self):
         """A missing one, or one a class before it hides, shows only when the route is asked."""
         missing = [f"{route.method} {route.path}" for route in REGISTRY
@@ -90,12 +75,12 @@ class ProactiveRoutesTest(unittest.TestCase):
             try:
                 ranges = [[22 * 60, 8 * 60], [12 * 60 + 30, 13 * 60]]
                 stored = {"quiet_enabled": True, "quiet_ranges": ranges}
-                self.assertEqual(self.request("PUT", "/proactive/settings", stored), (200, stored))
-                self.assertEqual(self.request("PUT", "/proactive/settings", {"quiet_ranges": [[1440, 1]]})[0], 400)
+                self.assertEqual(support.fetch(self.server, "PUT", "/proactive/settings", stored), (200, stored))
+                self.assertEqual(support.fetch(self.server, "PUT", "/proactive/settings", {"quiet_ranges": [[1440, 1]]})[0], 400)
                 for token in (None, "hook-token", "events-token"):
-                    self.assertEqual(self.request("GET", "/proactive/settings", token=token)[0], 401)
-                    self.assertEqual(self.request("PUT", "/proactive/settings", {"quiet_enabled": False}, token=token)[0], 401)
-                self.assertEqual(self.request("GET", "/proactive/settings"), (200, stored))
+                    self.assertEqual(support.fetch(self.server, "GET", "/proactive/settings", token=token)[0], 401)
+                    self.assertEqual(support.fetch(self.server, "PUT", "/proactive/settings", {"quiet_enabled": False}, token=token)[0], 401)
+                self.assertEqual(support.fetch(self.server, "GET", "/proactive/settings"), (200, stored))
                 self.assertEqual(Gate(db=db).quiet_settings, (True, ranges))
             finally:
                 self.server.server_close()

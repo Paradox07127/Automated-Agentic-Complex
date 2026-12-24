@@ -11,7 +11,7 @@ from play import blackjack as bj
 from play.table import Table
 from test_blackjack import Rigged
 from test_play_director import Timers, start
-from test_plugin_routes import request
+from support import fetch
 
 ROUTES = (("GET", "/play/blackjack"), ("POST", "/play/blackjack/start"), ("POST", "/play/blackjack/act"),
           ("POST", "/play/blackjack/shop"), ("POST", "/play/blackjack/leave"), ("POST", "/play/blackjack/receipts"))
@@ -29,7 +29,7 @@ class PlayRoutesTest(unittest.TestCase):
         play_api.director(server, timer=Timers())
 
     def call(self, method, path, body=None):
-        return request(self.server, method, path, body)
+        return fetch(self.server, method, path, body)
 
     def feed(self):
         """(cause, whether a game is on) of each step sent."""

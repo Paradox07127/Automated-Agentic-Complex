@@ -10,6 +10,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+import support
 from support import give_stores, kill, link_dir, old_task, until, HANG, dev_character, model_services, user
 from brain.egress import EgressPolicy
 from brain.provider import Mouth
@@ -33,7 +34,6 @@ from models.usage import NO_LIMITS
 from personal.history import PAGE_MAX, History
 from personal.timed import Timed
 from traces.trace_store import TraceStore
-import test_plugin_routes
 import test_server
 from test_character_agent_runtime import FakeSession, chat
 from test_sessions import fake_argv
@@ -45,7 +45,7 @@ def history_rows(history):
 
 
 class IntegrationFixture(test_server.FeedServerCase):
-    request = test_server.SayTest.request
+    request = support.request
     lines_until_final = test_server.SayTest.lines_until_final
 
     def setUp(self):
@@ -1627,7 +1627,7 @@ class ScopedCancelTests(unittest.TestCase):
         until(self, predicate, 3)
 
     def request(self, path, body, method='POST'):
-        return test_plugin_routes.request(self.server, method, path, body)
+        return support.fetch(self.server, method, path, body)
 
     def stored(self, ident):
         return JobStore(self.server.memory).get(ident, private=True)
@@ -2613,14 +2613,8 @@ class JobReportTests(IntegrationFixture):
         return conversation, job
 
     def test_a_resent_job_with_its_idempotency_key_is_the_first_job_even_after_a_restart(self):
-        import http.client
         def submit(key, title='整理'):
-            conn = http.client.HTTPConnection('127.0.0.1', self.server.server_port, timeout=5)
-            conn.request('POST', '/work', json.dumps({'title': title, 'text': '整理本周提交'}).encode(),
-                         {'Authorization': f'Bearer {test_server.UI}', 'Content-Type': 'application/json', 'Idempotency-Key': key})
-            response = conn.getresponse()
-            try: return response.status, json.loads(response.read())
-            finally: conn.close()
+            return self.request('POST', '/work', {'title': title, 'text': '整理本周提交'}, headers={'Idempotency-Key': key})
         self.server.load_receipts(self.db)
         first = submit('job-1')
         self.assertEqual(first[0], 202, first)

@@ -7,12 +7,11 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from api.handler import Handler  # noqa: E402
 from personal.episodes import Episodes  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from support import add_episode  # noqa: E402
+from support import add_episode, fetch, UI  # noqa: E402
 
 
 class MemoryTest(unittest.TestCase):
@@ -59,15 +58,6 @@ class MemoryTest(unittest.TestCase):
         self.db.commit()
         self.assertEqual({f["fact_id"] for f in memory.active()}, {kept, said})
 
-    def route(self, method, *args):
-        """(status, body) of the memory route handler method, over self.memory."""
-        replies = []
-        handler = Handler.__new__(Handler)
-        handler.server, handler.query = SimpleNamespace(memory=self.memory), {}
-        handler.json = lambda status, body: replies.append((status, body))
-        getattr(handler, method)(*args)
-        return replies[0]
-
     def test_no_fact_drawn_from_an_episode_the_lists_hide_or_cannot_read_goes_out(self):
         path = Path(self.tmp.name) / "blacklist.json"
         lists = Blacklist(path)
@@ -78,8 +68,10 @@ class MemoryTest(unittest.TestCase):
         fixed = memory.add("小说是科幻题材", "observed_context", evidence=[f"episode:{secret}@2026-10-22"])
         memory.correct(fixed, "小说是悬疑题材")
 
+        server = SimpleNamespace(memory=memory, ui_token=UI, startup_stage="ready", no_character=False)
+
         def texts():
-            return [fact["text"] for fact in self.route("_memory_get")[1]["facts"]]
+            return [fact["text"] for fact in fetch(server, "GET", "/memory")[1]["facts"]]
         shown = texts()
         self.assertEqual(shown, ["周末在写长篇小说", "小说是悬疑题材"])
         lists.add("app_names", "secret")

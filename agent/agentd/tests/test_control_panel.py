@@ -14,12 +14,13 @@ from personal.memory import Memory
 from sessions.own import OwnSession, SessionManager
 from infra.store import open_store
 from character_agent.services.store import RunStore
+import support
 from support import give_stores, old_delivery, old_task
 import test_server
 
 
 class ControlPanelTest(test_server.FeedServerCase):
-    request = test_server.ServerTest.request
+    request = support.request
 
     def setUp(self):
         super().setUp()

@@ -2,6 +2,7 @@
 import json
 import unittest
 
+import support
 import test_server
 from sessions.events import normalize_codex
 
@@ -9,7 +10,7 @@ from sessions.events import normalize_codex
 class DesktopPresenceTests(unittest.TestCase):
     setUp = test_server.ServerTest.setUp
     tearDown = test_server.ServerTest.tearDown
-    request = test_server.ServerTest.request
+    request = support.request
     hook = test_server.ServerTest.hook
     log = test_server.ServerTest.log
 

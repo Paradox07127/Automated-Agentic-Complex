@@ -9,8 +9,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from support import serve_in_thread  # noqa: E402
-from api.handler import Handler  # noqa: E402
+from support import fetch, serve_in_thread  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from test_openai_speech_engine import FakeService  # noqa: E402
 from test_speech import FakeTTS, ServiceEngine  # noqa: E402
@@ -31,15 +30,7 @@ class Case(unittest.TestCase):
         return service
 
     def request(self, body):
-        payload = json.dumps(body).encode()
-        raw = (f"POST /voice/test HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer ui-token\r\n"
-               f"Content-Type: application/json\r\nContent-Length: {len(payload)}\r\n\r\n").encode() + payload
-        handler = Handler.__new__(Handler)
-        handler.server = self.server
-        handler.rfile, handler.wfile = io.BytesIO(raw), io.BytesIO()
-        handler.handle_one_request()
-        headers, response = handler.wfile.getvalue().split(b"\r\n\r\n", 1)
-        return int(headers.split()[1]), json.loads(response)
+        return fetch(self.server, "POST", "/voice/test", body)
 
 
 class TypedTokenRouteTest(Case):

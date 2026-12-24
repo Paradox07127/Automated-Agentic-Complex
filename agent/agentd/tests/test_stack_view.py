@@ -1,6 +1,5 @@
 """The desktop stack's cards (daemon.stack_view, api.stack): no approval or reminder is lost, and nothing cleared stays in
 the stack or the feed."""
-import io
 import json
 from pathlib import Path
 import sys
@@ -12,7 +11,6 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from api.handler import Handler  # noqa: E402
 from api.stack import NOTIFY_KEYS, notify  # noqa: E402
 from character.feed import Feed  # noqa: E402
 from character.gate import Gate  # noqa: E402
@@ -251,16 +249,8 @@ class RoutesTest(unittest.TestCase):
         self.addCleanup(self.server._stopped.set)
 
     def request(self, method, path, body=None, schema=None, status=200, token=support.UI):
-        payload = b"" if body is None else json.dumps(body).encode()
-        raw = (f"{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:48811\r\nAuthorization: Bearer {token}\r\n"
-               f"Content-Type: application/json\r\nContent-Length: {len(payload)}\r\n\r\n").encode() + payload
-        handler = Handler.__new__(Handler)
-        handler.server = self.server
-        handler.rfile, handler.wfile = io.BytesIO(raw), io.BytesIO()
-        handler.handle_one_request()
-        headers, response = handler.wfile.getvalue().split(b"\r\n\r\n", 1)
-        reply = json.loads(response)
-        self.assertEqual(int(headers.split()[1]), status, reply)
+        code, reply = support.fetch(self.server, method, path, body, token)
+        self.assertEqual(code, status, reply)
         if schema is not None:
             self.assertEqual(list(problems(load(SCHEMAS / schema), reply)), [])
         return reply

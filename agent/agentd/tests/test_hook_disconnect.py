@@ -1,5 +1,4 @@
 """The settings-page disconnect edits only its selected, service-owned hooks."""
-import http.client
 import json
 from pathlib import Path
 import sys
@@ -8,6 +7,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from daemon.agentd_server import AgentdServer
+import support
 from support import enable_plugins, serve_in_thread
 
 
@@ -34,11 +34,7 @@ class HookDisconnectTest(unittest.TestCase):
         self.server.shutdown(); self.server.server_close(); self.worker.join(2)
 
     def request(self, body):
-        conn = http.client.HTTPConnection('127.0.0.1', self.server.server_port, timeout=3)
-        conn.request('POST', '/integrations/hooks/disconnect', json.dumps(body),
-                     {'Authorization': 'Bearer ui-secret', 'Content-Type': 'application/json'})
-        reply = conn.getresponse(); data = json.load(reply); status = reply.status; conn.close()
-        return status, data
+        return support.request(self, 'POST', '/integrations/hooks/disconnect', body, 'ui-secret')
 
     def test_claude_loses_the_approval_hook_and_keeps_the_rest_without_a_copy(self):
         path = self.server.hook_files['claude']

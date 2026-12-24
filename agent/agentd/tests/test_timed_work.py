@@ -18,8 +18,7 @@ from infra.store import open_store
 from personal.memory import Memory
 from personal.timed import Timed
 import support
-from support import enable_plugins
-import test_route_registry
+from support import enable_plugins, fetch
 
 DAILY = {'clock': '18:30', 'days': [1, 2, 3, 4, 5]}
 WORK = {'does': 'work', 'text': '日报', 'instruction': '总结今天的工作', **DAILY}
@@ -56,7 +55,6 @@ class TimedWorkTests(unittest.TestCase):
         stored('job-1')
         return {'job_id': 'job-1'}
 
-    request = test_route_registry.ProactiveRoutesTest.request
 
     def test_each_time_starts_its_work_once_and_a_failed_start_waits_for_the_next_time(self):
         item = self.timed.add(**WORK)
@@ -129,7 +127,7 @@ class TimedWorkTests(unittest.TestCase):
         turn.call('timed', {'action': 'change', 'id': ident, 'does': 'work', 'instruction': '总结今天的工作'})
         kept = self.timed.get(ident)
         self.assertEqual((kept['conversation_id'], kept['scope_id'], kept['days']), (here, 'scope-1', DAILY['days']))
-        self.request('PUT', f'/timed/{ident}', {'scope_id': None})
+        fetch(self.server, 'PUT', f'/timed/{ident}', {'scope_id': None})
         turn.call('timed', {'action': 'change', 'id': ident, 'does': 'work', 'text': '晚报'})
         self.assertIsNone(self.timed.get(ident)['scope_id'])
 
@@ -158,20 +156,20 @@ class TimedWorkTests(unittest.TestCase):
         self.now = item['at']
         self.server._timed_due()
         self.controller.submit_job.assert_not_called()
-        [kept] = self.request('GET', '/timed')[1]['timed']
+        [kept] = fetch(self.server, 'GET', '/timed')[1]['timed']
         self.assertEqual((kept['last_error'], kept['state']), ('scope_revoked', 'off'))
-        self.assertEqual(self.request('POST', f"/timed/{item['id']}/run"), (409, {'error': 'scope_revoked'}))
-        self.assertEqual(self.request('PUT', f"/timed/{item['id']}", {'scope_id': None})[0], 200)
-        self.assertEqual(self.request('POST', f"/timed/{item['id']}/run")[0], 202)
+        self.assertEqual(fetch(self.server, 'POST', f"/timed/{item['id']}/run"), (409, {'error': 'scope_revoked'}))
+        self.assertEqual(fetch(self.server, 'PUT', f"/timed/{item['id']}", {'scope_id': None})[0], 200)
+        self.assertEqual(fetch(self.server, 'POST', f"/timed/{item['id']}/run")[0], 202)
         self.assertIsNone(self.timed.get(item['id'])['last_error'])
 
     def test_deleting_an_entry_deletes_the_receipt_that_holds_its_text(self):
         self.server.load_receipts(self.db)
-        kept = self.request('POST', '/timed', WORK, headers={'Idempotency-Key': 'save-2'})[1]['entry']
-        created = self.request('POST', '/timed', WORK, headers={'Idempotency-Key': 'save-1'})[1]['entry']
-        self.assertEqual(self.request('DELETE', '/timed/' + created['id']), (200, {'deleted': True}))
+        kept = fetch(self.server, 'POST', '/timed', WORK, headers={'Idempotency-Key': 'save-2'})[1]['entry']
+        created = fetch(self.server, 'POST', '/timed', WORK, headers={'Idempotency-Key': 'save-1'})[1]['entry']
+        self.assertEqual(fetch(self.server, 'DELETE', '/timed/' + created['id']), (200, {'deleted': True}))
         self.assertEqual(self.db.execute('SELECT key FROM idempotency_receipts').fetchall(), [('save-2',)])
-        self.assertEqual(self.request('POST', '/timed', WORK, headers={'Idempotency-Key': 'save-1'})[0], 201)
+        self.assertEqual(fetch(self.server, 'POST', '/timed', WORK, headers={'Idempotency-Key': 'save-1'})[0], 201)
         self.assertEqual(len(self.timed.list()), 2)
         self.assertNotEqual(kept['id'], created['id'])
 

@@ -6,7 +6,7 @@ from support import HANG, until
 from daemon.line import Message
 import test_character_agent_semantic as fixture
 from test_character_agent_runtime import FakeSession, chat
-from test_plugin_routes import request
+from support import fetch
 
 
 class ChatRouteTests(unittest.TestCase):
@@ -28,7 +28,7 @@ class ChatRouteTests(unittest.TestCase):
         path = '/conversations/' + s.history.conversations.active + '/messages'
         ident = s.history.page()[0][0]['turn_id']
         for part, words in [('user', 'first question'), ('reply', 'Hello')]:
-            status, body = request(s, 'POST', path, {'text': 'why?', 'quote_turn': {'turn_id': ident, 'part': part}})
+            status, body = fetch(s, 'POST', path, {'text': 'why?', 'quote_turn': {'turn_id': ident, 'part': part}})
             self.assertEqual(status, 202, body)
             self.wait_settled()
             prompt = self.sessions[-1].calls[-1]['prompt']
@@ -37,7 +37,7 @@ class ChatRouteTests(unittest.TestCase):
             self.assertTrue(prompt.endswith('why?'))
             self.assertTrue(self.definitions[-1])
         topic = s.history.conversations.create()
-        self.assertEqual(request(s, 'POST', '/conversations/' + topic['id'] + '/messages',
+        self.assertEqual(fetch(s, 'POST', '/conversations/' + topic['id'] + '/messages',
                                 {'text': 'why?', 'quote_turn': {'turn_id': ident, 'part': 'reply'}}),
                          (400, {'error': 'invalid_quote_turn'}))
 
@@ -48,7 +48,7 @@ class ChatRouteTests(unittest.TestCase):
         def read_after(event, data):
             publish(event, data)
             if event == 'conversation' or event == 'line' and data['final']:
-                reads.append(request(s, 'GET', '/conversations')[1]['busy'])
+                reads.append(fetch(s, 'GET', '/conversations')[1]['busy'])
         s.feed.publish = read_after
         self.assertEqual(s.say(Message('first question'))[0], 202)
         self.wait_settled()
@@ -88,13 +88,13 @@ class ChatRouteTests(unittest.TestCase):
         self.assertTrue(going.wait(HANG))
         said = lambda: [i['data'] for i in s.feed.since(0) if i.get('event') == 'line' and i['data']['line_id'] == line]  # noqa: E731
         until(self, lambda: ''.join(d['text_delta'] for d in said()) == 'One, two', HANG)
-        page = request(s, 'GET', path)[1]
+        page = fetch(s, 'GET', path)[1]
         self.assertEqual([t['user_text'] for t in page['turns']], ['first question'])
         self.assertEqual([(r['turn_id'], r['user_text'], r['reply']) for r in page['running']], [(line, 'second question', 'One, two')])
         self.assertGreaterEqual(page['running'][0]['seq'], said()[-1]['seq'])
         s.cancel_turn('client_cancel')
         until(self, lambda: said()[-1]['final'], HANG)
-        self.assertEqual(request(s, 'GET', path)[1]['running'], [])
+        self.assertEqual(fetch(s, 'GET', path)[1]['running'], [])
         over.set()
 
     def wait_settled(self):

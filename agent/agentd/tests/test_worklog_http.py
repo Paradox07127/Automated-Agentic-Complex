@@ -1,5 +1,4 @@
 """Work-memory routes through Handler, without binding a socket."""
-import io
 import json
 from pathlib import Path
 import sys
@@ -9,9 +8,8 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from api.handler import Handler
 from daemon.agentd_server import AgentdServer
-from support import enable_plugins
+from support import enable_plugins, fetch
 from infra.store import open_store
 from personal.worklog import WorkLog
 
@@ -56,20 +54,8 @@ class WorklogHTTPTest(unittest.TestCase):
         seed_worklog(self.server, self.db)
         self.work = self.server.worklog
 
-    def request(self, method, path, body=None, token='ui-token'):
-        payload = b'' if body is None else json.dumps(body).encode()
-        auth = '' if token is None else f'Authorization: Bearer {token}\r\n'
-        raw = (f'{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:48810\r\n{auth}'
-               f'Content-Type: application/json\r\nContent-Length: {len(payload)}\r\n\r\n').encode() + payload
-        handler = Handler.__new__(Handler)
-        handler.server = self.server
-        handler.rfile, handler.wfile = io.BytesIO(raw), io.BytesIO()
-        handler.handle_one_request()
-        headers, response = handler.wfile.getvalue().split(b'\r\n\r\n', 1)
-        return int(headers.split()[1]), json.loads(response)
-
     def both(self):
-        return self.request('GET', '/memory/projects')[1]['projects'], self.request('GET', f'/memory/sessions?day={DAY}')[1]['sessions']
+        return fetch(self.server, 'GET', '/memory/projects')[1]['projects'], fetch(self.server, 'GET', f'/memory/sessions?day={DAY}')[1]['sessions']
 
     def test_the_users_own_page_shows_what_is_kept_whatever_may_be_read_now_and_a_pause_hides_it(self):
         for table in ('session_summaries', 'day_summaries'):
@@ -93,5 +79,5 @@ class WorklogHTTPTest(unittest.TestCase):
                          [('网站', [{'date': DAY, 'summary': '首页换了一半'}], 1, ['压缩图片']),
                           ('Endfield', [{'date': DAY, 'summary': '断线重连修好了'}], 1, fixture('sessions')['sessions'][0]['next_steps'])])
         self.assertEqual({s['project'] for s in sessions}, {'Endfield', '网站'})
-        [one] = self.request('GET', '/memory/sessions?project=%E7%BD%91%E7%AB%99')[1]['sessions']
+        [one] = fetch(self.server, 'GET', '/memory/sessions?project=%E7%BD%91%E7%AB%99')[1]['sessions']
         self.assertEqual(one['title'], '换首页图片')

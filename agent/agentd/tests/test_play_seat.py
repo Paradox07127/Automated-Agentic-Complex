@@ -10,7 +10,7 @@ from api import play as play_api
 from daemon.agentd_server import AgentdServer
 from play.table import Table
 from test_play_director import Timers
-from test_plugin_routes import request
+from support import fetch
 from test_server import KernelLines
 
 OPEN = {"open": True}
@@ -45,7 +45,7 @@ class SeatRouteTest(unittest.TestCase):
         play_api.seat(server, timer=self.opens)
 
     def call(self, method, path, body=None):
-        return request(self.server, method, path, body)
+        return fetch(self.server, method, path, body)
 
     def rooms(self):
         return [item["data"] for item in self.server.feed.since(0) if item["event"] == "room"]

@@ -10,7 +10,6 @@ from unittest.mock import patch
 
 import support
 from support import trace_events
-from api.handler import Handler
 from character.desk_log import DeskLog
 from character_agent.services.store import RunStore
 from infra import plugins
@@ -40,6 +39,7 @@ class BriefDayTest(unittest.TestCase):
         self.addCleanup(self.db.close)
         self.permissions = dict.fromkeys(('window_text', 'screenshots', 'background_screenshots', 'agent_sessions'), False)
         self.server = SimpleNamespace(
+            ui_token=support.UI, startup_stage='ready', no_character=False, errors=SimpleNamespace(record=lambda *_, **__: None),
             clock=lambda: self.now, character='aster', memory=Memory(self.db),
             consent=SimpleNamespace(snapshot=lambda: (self.permissions, 0)), muted=False,
             observation_paused=lambda: False, character_voice_enabled=True, speech=None, registry=Registry(),
@@ -62,9 +62,6 @@ class BriefDayTest(unittest.TestCase):
                                         clock=lambda: self.at)
         self.addCleanup(self.attention.close)
         self.server.attention = self.server.tally = self.attention
-        self.handler = Handler.__new__(Handler)
-        self.handler.server = self.server
-        self.handler.json = lambda code, body: (code, body)
 
     def brief(self):
         return brief_day(self.server, self.day, self.now)
@@ -220,9 +217,8 @@ class BriefDayTest(unittest.TestCase):
         for back, code in ((29, 200), (30, 400)):
             with self.subTest(back=back):
                 first = self.day - timedelta(days=back)
-                self.handler.query = {'date': [str(first)], 'from': [str(first)], 'to': [str(self.day)]}
-                self.assertEqual(self.handler._brief_day_get()[0], code)
-                self.assertEqual(self.handler._brief_range_get()[0], code)
+                self.assertEqual(support.fetch(self.server, 'GET', f'/brief/day?date={first}')[0], code)
+                self.assertEqual(support.fetch(self.server, 'GET', f'/brief/range?from={first}&to={self.day}')[0], code)
 
     def test_without_screen_awareness_the_day_keeps_her_stances_and_clips_and_no_screen_data(self):
         plugins.resolved.update(daily_brief=True)
@@ -233,7 +229,6 @@ class BriefDayTest(unittest.TestCase):
             if n % 60 == 0:
                 self.attention.her(self.clock(8) + n, 'sit')
         self.attention.clip(self.clock(8), 'wave', 2.0)
-        self.handler.query = dict.fromkeys(('from', 'to'), [str(self.day)])
         for attention in (self.attention, None):  # None: a start with it off
             with self.subTest(attention=attention):
                 self.server.attention = attention
@@ -241,6 +236,6 @@ class BriefDayTest(unittest.TestCase):
                 self.assertEqual((body['her']['states']['sit'], body['her']['state_hours']['sit'][8]), (10, 10))
                 self.assertEqual([(c['key'], c['plays']) for c in body['her']['clips']], [('wave', 1)])
                 self.assertFalse(body['focus']['enabled'])
-                _, week = self.handler._brief_range_get()
+                _, week = support.fetch(self.server, 'GET', f'/brief/range?from={self.day}&to={self.day}')
                 self.assertEqual((week['states']['sit'], week['apps'], week['days'][0]['recorded'],
                                   week['days'][0]['total']['active_min']), (10, [], True, 0))

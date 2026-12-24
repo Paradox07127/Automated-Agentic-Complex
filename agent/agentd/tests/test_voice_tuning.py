@@ -12,7 +12,6 @@ import wave
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from api.handler import Handler  # noqa: E402
 from api.speech import PREVIEW  # noqa: E402
 from character.binding import Bindings  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
@@ -20,7 +19,7 @@ from voice.providers.breeze_cpp import BreezeApiEngine, speech_fields  # noqa: E
 from voice.speech import SpeechRelay  # noqa: E402
 from voice.tuning import BREEZE_INSTRUCTIONS, EMPTY, EMPTY_BREEZE, VoiceTuning, request_fields, wav_reply  # noqa: E402
 import support  # noqa: E402
-from support import serve_in_thread, wait_for  # noqa: E402
+from support import fetch, serve_in_thread, wait_for  # noqa: E402
 import test_server as helpers  # noqa: E402
 import test_speech as speech_helpers  # noqa: E402
 
@@ -116,22 +115,11 @@ class RouteCase(unittest.TestCase):
         self.server.voice_tuning = VoiceTuning(self.state_dir)
         self.server.speech = SpeechRelay(None, epoch=1, character="voice_b", language="zh", engine=mock.Mock())
 
-    def request(self, method, path, body=None):
-        raw = b"" if body is None else json.dumps(body).encode()
-        head = (f"{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:9\r\nConnection: close\r\nAuthorization: Bearer {support.UI}\r\n"
-                f"Content-Type: application/json\r\nContent-Length: {len(raw)}\r\n\r\n").encode()
-        handler = Handler.__new__(Handler)
-        handler.server = self.server
-        handler.rfile, handler.wfile = io.BytesIO(head + raw), io.BytesIO()
-        handler.handle_one_request()
-        headers, response = handler.wfile.getvalue().split(b"\r\n\r\n", 1)
-        return int(headers.split()[1]), json.loads(response)
-
 
 class PreviewTest(RouteCase):
     def test_a_character_without_a_reference_clip_is_not_previewed(self):
         self.server.bindings = Bindings(self.state_dir, self.server.characters, lambda: "game", voice_provider="gsv_cpp")
-        self.assertEqual(self.request("POST", "/voice/preview", {"character": "aster", "text": "早", "tuning": EMPTY}),
+        self.assertEqual(fetch(self.server, "POST", "/voice/preview", {"character": "aster", "text": "早", "tuning": EMPTY}),
                          (200, {**dict.fromkeys(PREVIEW), "ok": False, "reason": "unsupported:no_reference"}))
         self.server.speech.engine.synthesize_clause.assert_not_called()
 
@@ -149,8 +137,8 @@ class PreviewTest(RouteCase):
             with mock.patch("api.speech.engine_preview", preview):
                 body = {"character": "aster", "text": "下午 3:20 见", "tuning": EMPTY}
                 for chosen in ({"emotion": "happy"}, {}):
-                    self.assertEqual(self.request("POST", "/voice/preview", body | chosen)[0], 200)
-                self.assertEqual(self.request("POST", "/voice/preview", {**body, "emotion": "bored"})[0], 400)
+                    self.assertEqual(fetch(self.server, "POST", "/voice/preview", body | chosen)[0], 200)
+                self.assertEqual(fetch(self.server, "POST", "/voice/preview", {**body, "emotion": "bored"})[0], 400)
         self.assertEqual((speaking, self.server.speaking()), ([True, True], False))
         happy, calm = asked
         said = [speech_fields({**EMPTY_BREEZE, "emotion_strength": strength}, happy) for strength in (1, 1.5, 3)]

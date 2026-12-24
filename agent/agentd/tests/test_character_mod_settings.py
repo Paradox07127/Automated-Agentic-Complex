@@ -7,6 +7,7 @@ from brain.characters import Repository
 from character_library import Library
 from test_character_binding import BindingCase
 from mod_settings_fixture import TABLE, modded
+from support import fetch
 
 SETTINGS = [{"id": "coat", "name": "外套", "category": "clothing", "default": 0, "values": [{"value": 0, "name": "穿"}, {"value": 1, "name": "脱"}]},
             {"id": "color", "name": "配色", "default": 0,
@@ -27,6 +28,6 @@ class ModSettingsRouteTest(BindingCase):
         table["appearances"]["mod_b"] = {"segments": []}
         table["appearances"]["mod_c"] = "bad"
         key = self.install(table).key_text
-        self.assertEqual(self.request("GET", "/characters/fixture/mod-settings"),
+        self.assertEqual(fetch(self.server, "GET", "/characters/fixture/mod-settings"),
                          (200, {"character": "fixture", "package_key": key, "schema": "endfield-mod-settings/v1",
                                 "appearances": {"mod_a": {"settings": SETTINGS}, "mod_b": {"settings": []}}}))

@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from support import give_stores, enable_plugins, model_services, until
+from support import enable_plugins, fetch, give_stores, model_services, until
 
 from brain.egress import EgressPolicy
 from character_agent.integration import CharacterAgentController
@@ -18,7 +18,6 @@ from character_agent.services.settings import DEFAULTS, RuntimeSettings, engine_
 from daemon.agentd_server import AgentdServer
 from daemon.line import Message
 import test_character_agent_semantic as semantic_fixture
-import test_route_registry
 from test_character_agent_runtime import FakeSession
 
 
@@ -52,7 +51,7 @@ class RuntimeRouteTests(unittest.TestCase):
         pi.start(); self.addCleanup(pi.stop)
 
     def request(self, method, body=None):
-        return test_route_registry.ProactiveRoutesTest.request(self, method, '/character/runtime', body)
+        return fetch(self.server, method, '/character/runtime', body)
 
     def put(self, change):
         code, reply = self.request('PUT', change)
@@ -154,7 +153,7 @@ class RuntimeRouteTests(unittest.TestCase):
                                 ({}, (None, 'kernel', None))):
             with self.subTest(saved):
                 config.write_text(json.dumps(saved), encoding='utf-8')
-                self.assertEqual(test_route_registry.ProactiveRoutesTest.request(self, 'POST', '/settings/changed', {'ui_language': 'zh-Hans'}), (200, {'ok': True}))
+                self.assertEqual(fetch(self.server, 'POST', '/settings/changed', {'ui_language': 'zh-Hans'}), (200, {'ok': True}))
                 self.assertEqual(said(), expected)
 
     def test_a_switch_that_names_only_the_engine_is_accepted_from_every_other_one(self):
@@ -190,7 +189,7 @@ class RuntimeRouteTests(unittest.TestCase):
         self.server.set_quiet_hours(True, [[(minute - 60) % 1440, (minute + 60) % 1440]])
         self.server.quiet_tick()
         self.assertTrue(self.server.observation_paused())
-        reset = lambda method: test_route_registry.ProactiveRoutesTest.request(self, method, '/settings/reset', None if method == 'GET' else {})  # noqa: E731
+        reset = lambda method: fetch(self.server, method, '/settings/reset', None if method == 'GET' else {})  # noqa: E731
         changed = {'rows': ['quiet_hours', 'approvalMode', 'brief_weekly', 'briefHour']}
         self.assertEqual(reset('GET'), (200, changed))
         before = self.controller.settings.snapshot()
@@ -208,8 +207,7 @@ class RuntimeRouteTests(unittest.TestCase):
                 with patch('character_agent.routes.http.revoke_deliveries') as revoked, \
                         patch.object(self.controller, 'cancel', side_effect=OSError('busy') if fails == 'cancel' else None) as cancel, \
                         patch.object(self.controller.settings, 'save', side_effect=OSError('disk full') if fails == 'save' else None):
-                    status, _ = test_route_registry.ProactiveRoutesTest.request(
-                        self, 'POST', '/agent/scopes/' + scope + '/revoke', {})
+                    status, _ = fetch(self.server, 'POST', '/agent/scopes/' + scope + '/revoke', {})
                 self.assertEqual(status == 200, not fails)
                 self.assertTrue(self.controller.workspace.get_scope(scope)['revoked'])
                 cancel.assert_called_once_with('scope_revoked', scope_id=scope)
@@ -316,7 +314,7 @@ class RuntimeRouteTests(unittest.TestCase):
         logins.signed_in = lambda *_: False
         def start(outcome):
             with patch.object(logins, '_codex', outcome):
-                code, reply = test_route_registry.ProactiveRoutesTest.request(self, 'POST', '/character/login/start', {})
+                code, reply = fetch(self.server, 'POST', '/character/login/start', {})
                 self.assertEqual(code, 200, reply)
                 if outcome is not hold_on: logins_done()
         def hold_on(_): hold.wait(5)

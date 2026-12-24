@@ -706,14 +706,7 @@ class SayTest(FeedServerCase):
     def say(self, text, token=UI):
         return self.request("POST", "/say", {"text": text, "source": "text"}, token)
 
-    def request(self, method, path, body=None, token=UI):
-        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
-        conn.request(method, path, body=None if body is None else json.dumps(body).encode(),
-                     headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
-        response = conn.getresponse()
-        data = json.loads(response.read() or b"null")
-        conn.close()
-        return response.status, data
+    request = support.request
 
     def lines_until_final(self, response, line_id=None):
         """The /feed's events of line_id, or of whichever line comes next, up to its final one."""
@@ -793,7 +786,7 @@ class ReceiptStoreTest(unittest.TestCase):
 
     def start(self):
         """A server on the shared store, as agentd after a restart."""
-        server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
+        server = self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
         support.give_stores(self, server)
         server.mouth = FakeMouth(["你来了，管理员。"])
         server.character_agent = KernelLines(server)
@@ -808,15 +801,8 @@ class ReceiptStoreTest(unittest.TestCase):
         self.addCleanup(stop)
         return server
 
-    def keyed(self, server, body, key):
-        conn = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
-        conn.request("POST", "/say", body=json.dumps(body).encode(),
-                     headers={"Authorization": f"Bearer {UI}", "Content-Type": "application/json",
-                              "Idempotency-Key": key})
-        response = conn.getresponse()
-        data = json.loads(response.read() or b"null")
-        conn.close()
-        return response.status, data
+    def say(self, text):
+        return support.request(self, "POST", "/say", {"text": text, "source": "text"}, headers={"Idempotency-Key": "k-say"})
 
     def rows(self):
         with contextlib.closing(sqlite3.connect(self.db)) as db:
@@ -824,8 +810,8 @@ class ReceiptStoreTest(unittest.TestCase):
 
     def test_a_finished_receipt_outlives_a_restart_without_the_request_text(self):
         first_server = self.start()
-        body = {"text": "我的银行卡密码是多少来着", "source": "text"}
-        first = self.keyed(first_server, body, "k-say")
+        text = "我的银行卡密码是多少来着"
+        first = self.say(text)
         self.assertEqual(first[0], 202)
         for _ in range(200):
             if not first_server._live_lines:
@@ -833,12 +819,12 @@ class ReceiptStoreTest(unittest.TestCase):
             time.sleep(0.01)
         self.assertEqual(len(first_server.mouth.calls), 1)
         again = self.start()
-        self.assertEqual(self.keyed(again, body, "k-say"), first)
+        self.assertEqual(self.say(text), first)
         self.assertEqual((again._live_lines, again.mouth.calls), (set(), []))
         [row] = self.rows()
         self.assertEqual(row[0], "k-say")
         self.assertNotIn("银行卡", str(row))
-        self.assertEqual(self.keyed(again, {**body, "text": "别的"}, "k-say"), (409, {"error": "idempotency_conflict"}))
+        self.assertEqual(self.say("别的"), (409, {"error": "idempotency_conflict"}))
 
 
 class FakeProcess:

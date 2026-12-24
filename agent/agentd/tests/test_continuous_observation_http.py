@@ -18,6 +18,7 @@ from observation.capture import CaptureManager
 from observation.blacklist import Blacklist
 from observation.summary import Summarizer, summarize
 from models.usage import UsageMeter
+import support
 from support import open_timeline, give_stores, HANG, add_episode, budget_store, wait_for, typed  # noqa: E402
 from test_character_agent_runtime import FakeSession
 
@@ -41,8 +42,7 @@ class ObservationHTTPTests(test_server.FeedServerCase):
         self.c.settings.save({'backend':'codex','runtime_source':'local'})
         self.server.character_agent=self.c
 
-    def request(self,method,path,body=None,token=test_server.UI,timeout=20):
-        return test_server.ServerTest.request(self,method,path,body,token,timeout)
+    request=support.request
 
     def ready(self):
         window={'app':'Fixture','bundle_id':'fixture.editor','window_id':7,'title':'Long log'}

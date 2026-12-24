@@ -1,5 +1,4 @@
 """Character bindings keep package defaults and change only the selected character's elements."""
-import io
 import json
 from pathlib import Path
 import tempfile
@@ -9,13 +8,13 @@ from unittest import mock
 import support
 
 from brain import persona
-from api.handler import Handler
 from character.binding import Bindings, bound, effective
 from daemon.agentd_server import AgentdServer
 from daemon.start_character import move_user_title
 from infra.store import open_store
 from personal.memory import Memory
 import test_server as helpers
+from support import fetch
 
 
 def bound_prompt(server):
@@ -38,20 +37,6 @@ class BindingCase(unittest.TestCase):
 
     def load(self):
         return Bindings(self.state_dir, self.server.characters, lambda: "game")
-
-    def request(self, method, path, body=None, token=support.UI):
-        raw = b"" if body is None else json.dumps(body).encode()
-        headers = (f"{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:9\r\nConnection: close\r\n"
-                   f"Content-Type: application/json\r\nContent-Length: {len(raw)}\r\n")
-        if token:
-            headers += f"Authorization: Bearer {token}\r\n"
-        output = io.BytesIO()
-        connection = mock.Mock()
-        connection.makefile.return_value = io.BytesIO(headers.encode() + b"\r\n" + raw)
-        connection.sendall.side_effect = output.write
-        Handler(connection, ("127.0.0.1", 1), self.server)
-        head, _, data = output.getvalue().partition(b"\r\n\r\n")
-        return int(head.split()[1]), json.loads(data)
 
 
 class BindingsTest(BindingCase):
@@ -150,14 +135,14 @@ class BindingRoutesTest(BindingCase):
     def test_put_saves_motion_and_persona_overrides_and_answers_the_effective_binding(self):
         path = "/characters/aster/binding"
         overrides = {"identity": "你是阿斯特，测试用的画师。", "tone_rules": ["短句"]}
-        status, reply = self.request("PUT", path,
+        status, reply = fetch(self.server, "PUT", path,
                                      {"motion": {"driver": "generated"}, "persona": {"overrides": overrides}})
         self.assertEqual((reply["revision"], reply["motion"], {k: reply["persona"][k] for k in ("overrides", "source")}),
                          (1, {"driver": "generated", "source": "user"}, {"overrides": overrides, "source": "user"}))
         self.assertIn("你是阿斯特，测试用的画师。", bound_prompt(self.server))
         loaded = self.load()
         self.assertEqual(loaded.effective("aster")["persona"]["overrides"], overrides)
-        status, reply = self.request("PUT", path, {"persona": None})
+        status, reply = fetch(self.server, "PUT", path, {"persona": None})
         self.assertEqual((status, reply["persona"]["overrides"], reply["persona"]["source"], reply["motion"]["source"]),
                          (200, {}, "package", "user"))
         self.assertEqual(bound_prompt(self.server), persona.render_persona(self.server.characters.load_card("aster"), "game"))
@@ -168,10 +153,10 @@ class BindingRoutesTest(BindingCase):
         path = "/characters/aster/binding"
 
         def title():
-            return self.request("GET", path)[1]["persona"]["user_title"], self.server.user_title()
+            return fetch(self.server, "GET", path)[1]["persona"]["user_title"], self.server.user_title()
         packaged = self.server.characters.load_card("aster")["user_title"]
         self.assertEqual(title(), ({"text": packaged, "fact_id": None}, packaged))
-        self.assertEqual(self.request("PUT", path, {"persona": {"overrides": {"user_title": "前辈"}}})[0], 400)
+        self.assertEqual(fetch(self.server, "PUT", path, {"persona": {"overrides": {"user_title": "前辈"}}})[0], 400)
         self.assertEqual(title(), ({"text": packaged, "fact_id": None}, packaged))
         fact = memory.add("小林", "confirmed_by_user", kind="name", manual=True)
         self.assertEqual(title(), ({"text": "小林", "fact_id": fact}, "小林"))

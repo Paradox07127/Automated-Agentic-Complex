@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from infra.schema import first_problem  # noqa: E402
 from route_registry import REGISTRY  # noqa: E402
 import test_c6_fixtures as c6  # noqa: E402  the module: its imported class would run its tests here too
+from support import fetch  # noqa: E402
 from test_route_registry import matches  # noqa: E402
 
 
@@ -68,7 +69,7 @@ class WriteBodiesTest(unittest.TestCase):
         route = next(r for r in REGISTRY if r.method == method and matches(r, path.split("?")[0]))
         if body is None and method not in ("GET", "DELETE"):
             body = {}
-        code, reply = self.fixture.send(method, path, token, body)
+        code, reply = fetch(self.server, method, path, body, token)
         self.assertEqual(code, status, (method, path, reply))
         if route.response:
             self.fixture.assert_schema(route.response, reply, nonempty=())

@@ -12,12 +12,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from daemon.line import Line
 from brain.egress import EgressPolicy
 from brain.provider import Mouth
-from character_agent.routes.http import run_items
 from character_agent.integration import CharacterAgentController
 from personal.history import PAGE_MAX
 from daemon.agentd_server import AgentdServer
-from api.handler import Handler
-from support import give_stores, enable_plugins, dev_character, model_services, wait_for
+from support import dev_character, enable_plugins, fetch, give_stores, model_services, wait_for
 from test_character_agent_runtime import FakeSession
 from test_run_items import item
 import test_server
@@ -155,12 +153,9 @@ class AgentItemStreamTests(unittest.TestCase):
         for run in ('run', 'older'):
             self.assertEqual(store.items(run), [{**row, 'text': '', 'summary': None} for row in before[run]])
         self.assertEqual(store.items('other'), before['other'])
-        replies, handler = [], Handler.__new__(Handler)
-        handler.server = self.server
-        handler.json = lambda status, data: replies.append((status, data))
-        run_items(handler, 'run')
-        self.assertEqual(replies[-1][0], 200)
-        self.assertNotIn('Private', json.dumps(replies[-1][1]))
+        status, reply = fetch(self.server, 'GET', '/agent/runs/run/items')
+        self.assertEqual(status, 200)
+        self.assertNotIn('Private', json.dumps(reply))
 
     def test_a_fact_gone_during_the_run_prevents_final_flush_restoring_item_content(self):
         fact = self.server.memory.add('Private preference', 'asserted_by_user', kind='preference')

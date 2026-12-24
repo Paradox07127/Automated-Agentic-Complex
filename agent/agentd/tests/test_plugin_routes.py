@@ -1,5 +1,4 @@
 """Plug-in checks at the HTTP boundary, including requests that stay available."""
-import io
 import json
 from pathlib import Path
 import re
@@ -10,7 +9,6 @@ from unittest.mock import patch
 from urllib.parse import quote
 
 import support
-from api.handler import Handler
 from daemon.agentd_server import AgentdServer
 from infra import plugins
 from infra.secrets import MemorySecrets
@@ -48,18 +46,6 @@ def concrete(route):
     path = re.sub(r":(\w+)", lambda m: VALUES.get(m[1], "0" * 32), key(route).split(" ", 1)[1])
     assert route.pattern is None or route.pattern.fullmatch(path), f"add a value its pattern takes for {key(route)}"
     return path, key(route)
-
-
-def request(server, method, path, body=None, token=None):
-    payload = json.dumps(body).encode() if body is not None else b""
-    raw = (f"{method} {path} HTTP/1.1\r\nHost: localhost:48810\r\nAuthorization: Bearer {token or server.ui_token}\r\n"
-           f"Content-Type: application/json\r\nContent-Length: {len(payload)}\r\n\r\n").encode() + payload
-    handler = Handler.__new__(Handler)
-    handler.server = server
-    handler.rfile, handler.wfile = io.BytesIO(raw), io.BytesIO()
-    handler.handle_one_request()
-    headers, response = handler.wfile.getvalue().split(b"\r\n\r\n", 1)
-    return int(headers.split()[1]), json.loads(response) if response else {}
 
 
 class PluginRoutesTest(unittest.TestCase):
@@ -103,7 +89,7 @@ class PluginRoutesTest(unittest.TestCase):
                     if name == "DELETE /memory/facts/:fact_id":
                         fact_id = server.memory.add("养了一只橘猫", "asserted_by_user", manual=True)
                         path = f"/memory/facts/{fact_id}"
-                    status, body = request(server, route.method, path + QUERIES.get(name, ""), BODIES.get(name))
+                    status, body = support.fetch(server, route.method, path + QUERIES.get(name, ""), BODIES.get(name))
                     # Answered by its own handler: done, or the item it names is not stored.
                     self.assertTrue(status < 300 or status == 404 and body.get("error") != "not_found", (status, body))
                     if name in ("GET /memory/export", "GET /memory"):
@@ -116,7 +102,7 @@ class PluginRoutesTest(unittest.TestCase):
                     elif name == "DELETE /memory":
                         self.assertEqual((server.memory.active(), history.page()[0]), ([], []))
                 elif route.plugins:
-                    status, body = request(server, route.method, path, token=getattr(server, route.tokens[0]))
+                    status, body = support.fetch(server, route.method, path, token=getattr(server, route.tokens[0]))
                     self.assertEqual((status, body["error"]), (409, "plugin_off"))
 
     def test_the_exclusion_list_is_written_with_screen_awareness_off_and_deletes_what_it_kept_before(self):
@@ -132,25 +118,25 @@ class PluginRoutesTest(unittest.TestCase):
                 db.execute("INSERT INTO coding_entries (character_id, at, agent, session, role, text) VALUES ('aster',1000,?,'s','stop','done')", (app,))
         self.enterContext(patch.dict(plugins.resolved, dict.fromkeys(plugins.DEFAULTS, False)))
         entry = {"field": "app_names", "value": "Bank"}
-        status, body = request(server, "POST", "/blacklist", {**entry, "delete_existing": True})
+        status, body = support.fetch(server, "POST", "/blacklist", {**entry, "delete_existing": True})
         self.assertEqual((status, body["added"], body["deleted"]["events"] > 0), (200, True, True))
         self.assertEqual([app for (app,) in server.activity_db.execute("SELECT json_extract(metadata,'$.app') FROM observation_frames")], ["Notes"])
         self.assertEqual(server.activity_db.execute("SELECT agent FROM coding_entries").fetchall(), [("Notes",)])
         self.assertEqual(attention.db.execute("SELECT COUNT(*) FROM events WHERE data LIKE '%Bank%'").fetchone(), (0,))
-        self.assertIn("Bank", request(server, "GET", "/blacklist")[1]["app_names"])
-        self.assertEqual(request(server, "DELETE", "/blacklist", entry), (200, {"removed": True}))
-        self.assertEqual(request(server, "POST", "/blacklist/defaults", {}), (200, {"added": 0}))
+        self.assertIn("Bank", support.fetch(server, "GET", "/blacklist")[1]["app_names"])
+        self.assertEqual(support.fetch(server, "DELETE", "/blacklist", entry), (200, {"removed": True}))
+        self.assertEqual(support.fetch(server, "POST", "/blacklist/defaults", {}), (200, {"added": 0}))
 
     def test_a_list_of_the_only_windows_to_read_is_shown_and_removed_as_an_entry(self):
         path = self.server.state_dir / "blacklist.json"
         path.write_text(json.dumps({"mode": "allow", "allow": {"app_names": ["Notes"]}}), encoding="utf-8")
-        self.assertEqual(request(self.server, "GET", "/blacklist")[1]["mode"], ["allow"])
-        self.assertEqual(request(self.server, "POST", "/blacklist", {"field": "app_names", "value": "Bank", "delete_existing": False})[0], 200)
-        self.assertEqual(request(self.server, "DELETE", "/blacklist", {"field": "mode", "value": "allow"}), (200, {"removed": True}))
-        self.assertEqual(request(self.server, "GET", "/blacklist")[1]["mode"], [])
+        self.assertEqual(support.fetch(self.server, "GET", "/blacklist")[1]["mode"], ["allow"])
+        self.assertEqual(support.fetch(self.server, "POST", "/blacklist", {"field": "app_names", "value": "Bank", "delete_existing": False})[0], 200)
+        self.assertEqual(support.fetch(self.server, "DELETE", "/blacklist", {"field": "mode", "value": "allow"}), (200, {"removed": True}))
+        self.assertEqual(support.fetch(self.server, "GET", "/blacklist")[1]["mode"], [])
 
     def test_screen_selection_cannot_enter_chat_while_reading_is_off(self):
-        self.assertEqual(request(self.server, "POST", "/say", {"text": "explain", "quote": {"text": "selection"}}),
+        self.assertEqual(support.fetch(self.server, "POST", "/say", {"text": "explain", "quote": {"text": "selection"}}),
                          (409, {"error": "plugin_off", "plugin": "screen_reading"}))
 
     def test_one_shot_reply_reaches_chat_without_background_capture(self):
@@ -161,7 +147,7 @@ class PluginRoutesTest(unittest.TestCase):
             status, opened = server.look({"window_id": 7})
             self.assertEqual(status, 202)
             body = {"window_id": 7, "app": "Editor", "text": "selected window", "source": "ax"}
-            self.assertFalse(request(server, "POST", "/context/text", body)[1]["accepted"])
-            status, reply = request(server, "POST", "/context/text", {**body, "request_id": opened["request_id"]})
+            self.assertFalse(support.fetch(server, "POST", "/context/text", body)[1]["accepted"])
+            status, reply = support.fetch(server, "POST", "/context/text", {**body, "request_id": opened["request_id"]})
             self.assertEqual((status, reply), (202, {"accepted": True}))
             self.assertIn("selected window", server._attention_context(look=opened["request_id"]))

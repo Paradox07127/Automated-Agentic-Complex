@@ -18,7 +18,7 @@ from daemon.agentd_server import AgentdServer
 from daemon.line import Message
 from plugins.manifest import MAX_BYTES, PluginError, load
 from plugins.store import UserPlugins
-from test_plugin_routes import request
+from support import fetch
 from test_plugin_state import running
 from tool_gateway.registry import BUILTIN, Offer
 
@@ -233,9 +233,9 @@ class RoutesTest(Scratch):
         self.server.say = lambda said: self.said.append(said) or (202, {"line_id": "l1"})
 
     def install(self, manifest=EXAMPLE):
-        status, body = request(self.server, "POST", "/plugins/install", {"path": str(package(self.tmp / "src", manifest))})
+        status, body = fetch(self.server, "POST", "/plugins/install", {"path": str(package(self.tmp / "src", manifest))})
         self.assertEqual(status, 200, body)
-        status, body = request(self.server, "POST", f"/plugins/install/{body['token']}", {"confirm": True})
+        status, body = fetch(self.server, "POST", f"/plugins/install/{body['token']}", {"confirm": True})
         self.assertEqual(status, 200, body)
         return body["plugin"]
 
@@ -248,24 +248,24 @@ class RoutesTest(Scratch):
         support.link_dir(package(self.tmp / "linked") / "outside", self.tmp / "elsewhere")
         for name, code in (("bad.zip", "plugin_not_archive"), ("big.acplugin", "plugin_too_large"), ("linked", "plugin_has_link")):
             with self.subTest(code=code):
-                self.assertEqual(request(self.server, "POST", "/plugins/install", {"path": str(self.tmp / name)}), (400, {"error": code}))
+                self.assertEqual(fetch(self.server, "POST", "/plugins/install", {"path": str(self.tmp / name)}), (400, {"error": code}))
 
     def test_an_action_of_a_plug_in_that_is_off(self):
         self.install()
         with running("light_ai"):
-            self.assertEqual(request(self.server, "POST", f"/plugins/{ID}/actions/translate", {}),
+            self.assertEqual(fetch(self.server, "POST", f"/plugins/{ID}/actions/translate", {}),
                              (409, {"error": "plugin_off", "plugin": ID}))
         self.assertEqual(self.said, [])
 
     def test_an_action_runs_as_one_turn_without_memory(self):
         self.install()
-        request(self.server, "PUT", f"/plugins/{ID}", {"settings": {"target": "en"}})
+        fetch(self.server, "PUT", f"/plugins/{ID}", {"settings": {"target": "en"}})
         window = {"window_id": 5, "pid": 7, "app": "TextEdit", "bundle_id": "com.apple.TextEdit", "title": "notes.txt"}
         with running("light_ai", "screen_reading"):
-            self.assertEqual(request(self.server, "POST", f"/plugins/{ID}/actions/translate", {}),
+            self.assertEqual(fetch(self.server, "POST", f"/plugins/{ID}/actions/translate", {}),
                              (400, {"error": "input_missing", "input": "screenshot"}))
             self.assertEqual(self.said, [])
-            self.assertEqual(request(self.server, "POST", f"/plugins/{ID}/actions/translate", {"look_window": window}),
+            self.assertEqual(fetch(self.server, "POST", f"/plugins/{ID}/actions/translate", {"look_window": window}),
                              (202, {"line_id": "l1"}))
         self.assertEqual(self.said, [Message("把截图里的字翻成en，用一两句话告诉我。", remember=False, look=True, look_window=window,
                                             surface=f"plugin:{ID}.translate", plugin=f"{ID}.translate")])
@@ -275,15 +275,15 @@ class RoutesTest(Scratch):
         quote = {"text": "这个需求今天必须给我。", "app": "备忘录"}
         for reads, sent in (("none", {}), ("selection", {"quote": quote}), ("screenshot", {"look_window": window})):
             with self.subTest(reads=reads), running("light_ai", "screen_reading"):
-                status, made = request(self.server, "POST", "/plugins", {"name": "问一句", "prompt": "用{一}句话说", "reads": reads})
+                status, made = fetch(self.server, "POST", "/plugins", {"name": "问一句", "prompt": "用{一}句话说", "reads": reads})
                 self.assertEqual((status, made["name"], made["prompt"], made["on"]), (200, "问一句", "用{一}句话说", True), made)
                 self.server.user_plugins = self.store()
                 self.assertEqual(self.server.user_plugins.entry(made["id"]), made)
                 path = f"/plugins/{made['id']}/actions/{made['actions'][0]['id']}"
                 if sent:
-                    self.assertEqual(request(self.server, "POST", path, {}), (400, {"error": "input_missing", "input": reads}))
+                    self.assertEqual(fetch(self.server, "POST", path, {}), (400, {"error": "input_missing", "input": reads}))
                 self.said.clear()
-                self.assertEqual(request(self.server, "POST", path, sent)[0], 202)
+                self.assertEqual(fetch(self.server, "POST", path, sent)[0], 202)
                 said, = self.said
                 self.assertEqual((said.text, said.remember, said.look, said.look_window, said.quote),
                                  ("用{一}句话说", False, reads == "screenshot", sent.get("look_window"), sent.get("quote")))
@@ -291,16 +291,16 @@ class RoutesTest(Scratch):
     def test_editing_one_made_in_the_app_keeps_it_off_and_touches_no_imported_one(self):
         self.install()
         body = {"name": "改写", "prompt": "改得客气些", "reads": "selection"}
-        made = request(self.server, "POST", "/plugins", body)[1]
-        request(self.server, "PUT", f"/plugins/{made['id']}", {"on": False})
-        status, edited = request(self.server, "POST", "/plugins", {"plugin_id": made["id"], "name": "解释", "prompt": "解释一下", "reads": "none"})
+        made = fetch(self.server, "POST", "/plugins", body)[1]
+        fetch(self.server, "PUT", f"/plugins/{made['id']}", {"on": False})
+        status, edited = fetch(self.server, "POST", "/plugins", {"plugin_id": made["id"], "name": "解释", "prompt": "解释一下", "reads": "none"})
         self.assertEqual((status, edited["id"], edited["name"], edited["prompt"], edited["actions"][0]["inputs"], edited["on"]),
                          (200, made["id"], "解释", "解释一下", [], False))
         self.assertEqual(self.store().entry(made["id"]), edited)
         for plugin_id in (ID, "mine.00000000"):
-            self.assertEqual(request(self.server, "POST", "/plugins", {**body, "plugin_id": plugin_id}), (404, {"error": "unknown_plugin"}))
+            self.assertEqual(fetch(self.server, "POST", "/plugins", {**body, "plugin_id": plugin_id}), (404, {"error": "unknown_plugin"}))
         self.assertEqual(self.server.user_plugins.entry(ID)["name"], EXAMPLE["name"])
-        self.assertEqual(request(self.server, "DELETE", f"/plugins/{made['id']}")[0], 200)
+        self.assertEqual(fetch(self.server, "DELETE", f"/plugins/{made['id']}")[0], 200)
         self.assertEqual([entry["id"] for entry in self.store().entries()], [ID])
 
 

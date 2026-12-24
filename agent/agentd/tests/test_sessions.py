@@ -1,4 +1,3 @@
-import http.client
 import json
 import os
 from pathlib import Path
@@ -10,6 +9,7 @@ import time
 import unittest
 import unittest.mock
 
+import support
 from support import enable_plugins, exists, kill, serve_in_thread, until
 
 from character_agent.harness.transport import without_own_env
@@ -164,15 +164,7 @@ class SessionsTest(unittest.TestCase):
         self.server.runs.close()
         self.tmp.cleanup()
 
-    def request(self, method, path, body=None, token=UI, key=None):
-        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
-        conn.request(method, path, body=None if body is None else json.dumps(body).encode(),
-                     headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json",
-                              **({"Idempotency-Key": key} if key else {})})
-        response = conn.getresponse()
-        data = json.loads(response.read() or b"null")
-        conn.close()
-        return response.status, data
+    request = support.request
 
     def wait(self, predicate, timeout=8.0):
         return until(self, predicate, timeout)
@@ -200,16 +192,16 @@ class SessionsTest(unittest.TestCase):
 
     def test_same_idempotency_key_runs_a_command_once(self):
         body = {"target": "claude", "cwd": self.tmp.name, "prompt": "第一问"}
-        first = self.request("POST", "/sessions", body, key="k-create")
+        first = self.request("POST", "/sessions", body, headers={"Idempotency-Key": "k-create"})
         self.assertEqual(first[0], 201)
         self.assertEqual(first[1]["state"], "accepted")  # accepted, not done: the turn is reported in /sessions
-        self.assertEqual(self.request("POST", "/sessions", body, key="k-create"), first)
+        self.assertEqual(self.request("POST", "/sessions", body, headers={"Idempotency-Key": "k-create"}), first)
         self.assertEqual(len(self.server.sessions.sessions), 1)
         sid = first[1]["session_id"]
         self.wait(lambda: self.server.sessions.sessions[sid].state == "done")
-        self.assertEqual(self.request("POST", "/sessions", {**body, "prompt": "别的"}, key="k-create"),
+        self.assertEqual(self.request("POST", "/sessions", {**body, "prompt": "别的"}, headers={"Idempotency-Key": "k-create"}),
                          (409, {"error": "idempotency_conflict"}))
-        self.assertEqual(self.request("POST", "/sessions", body, key="x" * 129)[0], 400)
+        self.assertEqual(self.request("POST", "/sessions", body, headers={"Idempotency-Key": "x" * 129})[0], 400)
         # Without a key every request runs.
         self.assertEqual(self.request("POST", "/sessions", body)[0], 201)
         self.assertEqual(len(self.server.sessions.sessions), 2)

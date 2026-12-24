@@ -1,6 +1,5 @@
 """Tests for the agentd mocap domain package and live HTTP roundtrip against mocap/server.py with a mock backend."""
 import contextlib
-import io
 import json
 import os
 from pathlib import Path
@@ -23,7 +22,6 @@ AGENTD = Path(__file__).resolve().parents[1]
 REPO = AGENTD.parents[1]
 
 import support  # noqa: E402
-from api.handler import Handler  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra import plugins  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
@@ -41,20 +39,6 @@ from agentic_complex_build.mocap_retarget import MocapRetarget  # noqa: E402
 from test_mocap_retarget import mocap_package, seed_secondary  # noqa: E402
 
 FRAME = struct.pack("<5d", 0.04, 0, 0, 1, 1) + b"\xff\xd8\xff\xe0fake-jpeg"  # as mocap/server.py takes it
-
-
-def _req(server, method, path, body=None):
-    payload = json.dumps(body).encode("utf-8") if body is not None else b""
-    raw = (
-        f"{method} {path} HTTP/1.1\r\nHost: localhost:48810\r\nAuthorization: Bearer {server.ui_token}\r\n"
-        f"Content-Type: application/json\r\nContent-Length: {len(payload)}\r\n\r\n"
-    ).encode("utf-8") + payload
-    handler = Handler.__new__(Handler)
-    handler.server = server
-    handler.rfile, handler.wfile = io.BytesIO(raw), io.BytesIO()
-    handler.handle_one_request()
-    head, resp_body = handler.wfile.getvalue().split(b"\r\n\r\n", 1)
-    return int(head.split()[1]), resp_body
 
 
 def her_motions(state, package):
@@ -126,33 +110,32 @@ class MocapRoutesTests(unittest.TestCase):
 
     def test_a_captured_motion_joins_her_motions_with_motion_generation_off(self):
         with patch.dict(plugins.resolved, motion_capture=True, motion_generation=False):
-            code, raw = _req(self.server, "PUT", "/mocap/settings", {"include_hands": False, "token": self.token})
-            self.assertEqual((code, json.loads(raw)), (200, {"include_hands": False, "include_face": True, "token_set": True, "token_elsewhere": False}))
+            code, raw = support.fetch(self.server, "PUT", "/mocap/settings", {"include_hands": False, "token": self.token})
+            self.assertEqual((code, raw), (200, {"include_hands": False, "include_face": True, "token_set": True, "token_elsewhere": False}))
             self.assertEqual(MocapSettings(self.state, self.secrets).include_hands, False)
 
-            hcode, hraw = _req(self.server, "GET", "/mocap/health")
+            hcode, hraw = support.fetch(self.server, "GET", "/mocap/health")
             self.assertEqual(hcode, 200)
-            self.assertTrue(json.loads(hraw)["ok"])
+            self.assertTrue(hraw["ok"])
 
             video = Path(self.tmp.name) / "Spin.mp4"
             video.write_bytes(b"\x00\x00\x00\x18ftypmp42test-video")
-            ccode, craw = _req(self.server, "POST", "/mocap/capture", {"video_path": str(video), "max_seconds": 1.0})
+            ccode, craw = support.fetch(self.server, "POST", "/mocap/capture", {"video_path": str(video), "max_seconds": 1.0})
             self.assertEqual(ccode, 200, craw)
-            motion = json.loads(craw)["motion"]
-            pcode, praw = _req(self.server, "GET", f"/motions/{motion['id']}/files")
+            motion = craw["motion"]
+            pcode, files = support.fetch(self.server, "GET", f"/motions/{motion['id']}/files")
             self.assertEqual(pcode, 200)
-            files = json.loads(praw)
             self.assertEqual(json.loads(Path(files["meta"]).read_bytes())["name"], motion["id"])
             self.assertTrue(Path(files["keys"]).read_bytes().startswith(keys_v2.MAGIC1))
 
-            code, raw = _req(self.server, "PUT", f"/motions/library/{motion['id']}", {"kept": True})
+            code, raw = support.fetch(self.server, "PUT", f"/motions/library/{motion['id']}", {"kept": True})
             self.assertEqual(code, 200, raw)
-            _, raw = _req(self.server, "GET", "/motions/library")
-            row, = json.loads(raw)["motions"]
+            _, raw = support.fetch(self.server, "GET", "/motions/library")
+            row, = raw["motions"]
             self.assertEqual((row["id"], row["prompt"], row["source"], row["kept"]), (motion["id"], "Spin", "capture", True))
             self.assertEqual(self.server.motion.library_prompts(), [])  # the name of a file is no motion she knows in words
 
-            bcode, _ = _req(self.server, "POST", "/mocap/capture", {"video_path": "/nonexistent/file.mp4"})
+            bcode, _ = support.fetch(self.server, "POST", "/mocap/capture", {"video_path": "/nonexistent/file.mp4"})
             self.assertEqual(bcode, 400)
 
     def test_a_video_without_a_person_is_refused_by_that_name(self):
@@ -160,8 +143,8 @@ class MocapRoutesTests(unittest.TestCase):
         video = Path(self.tmp.name) / "Empty.mp4"
         video.write_bytes(b"nobody")
         with patch.dict(plugins.resolved, motion_capture=True):
-            code, raw = _req(self.server, "POST", "/mocap/capture", {"video_path": str(video)})
-        self.assertEqual((code, json.loads(raw)), (400, {"error": "no_person"}))
+            code, raw = support.fetch(self.server, "POST", "/mocap/capture", {"video_path": str(video)})
+        self.assertEqual((code, raw), (400, {"error": "no_person"}))
 
     def _live(self):
         """A socket of the live route, agentd serving on a real port."""

@@ -1,7 +1,6 @@
 """The GET body of each route_registry entry with a `response` schema fits it as an in-process agentd answers, a body
 that breaks a route's `request` schema is answered 400, and one that fits it gets no 500 and a reply that fits."""
 import datetime
-import io
 import json
 import os
 from pathlib import Path
@@ -25,7 +24,7 @@ from infra.schema import load, problems
 from infra.secrets import MemorySecrets
 from mocap.service import MocapService
 from mocap.settings import MocapSettings
-from support import enable_plugins, dev_character
+from support import dev_character, enable_plugins, fetch
 from brain.egress import EgressPolicy  # noqa: E402
 from brain.provider import Mouth  # noqa: E402
 from character_agent.integration import CharacterAgentController  # noqa: E402
@@ -47,7 +46,6 @@ from test_character_agent_runtime import FakeSession  # noqa: E402
 from observation.user_now import UserNow  # noqa: E402
 from observation.timeline import SEGMENT_S, Timeline  # noqa: E402
 import test_integration_routes  # the module, not its TestCase, so unittest does not collect its tests here again
-from test_plugin_routes import request
 from test_route_registry import SAMPLES, concretise
 from test_user_plugins import EXAMPLE as PLUGIN_EXAMPLE, package
 from test_worklog_http import seed_worklog
@@ -63,7 +61,6 @@ from components.index import Index as ComponentIndex  # noqa: E402
 from components.store import Store as ComponentStore  # noqa: E402
 from infra.platform import COMPONENT_PLATFORM  # noqa: E402
 from infra.request_schemas_generated import REQUEST_SCHEMAS  # noqa: E402
-from api.handler import Handler  # noqa: E402
 
 FIXTURES = Path(__file__).resolve().parents[3] / "protocol" / "C6-agentd-api" / "fixtures"
 SCHEMAS = FIXTURES.parent / "schemas"
@@ -401,8 +398,8 @@ class C6SchemaTest(unittest.TestCase):
         for route in (r for r in REGISTRY if r.request in BAD_BODIES):
             body, path = BAD_BODIES[route.request]
             with self.subTest(route=f"{route.method} {route.path}"):
-                self.assertEqual(self.send(route.method, concretise(route.path),
-                                           TOKENS[route.tokens[0]], body),
+                self.assertEqual(fetch(self.server, route.method, concretise(route.path),
+                                           body, TOKENS[route.tokens[0]]),
                                  (400, {"error": "invalid_payload", "path": path}))
         self.wire_main_components()
         root = Path(self.tmp.name)
@@ -431,12 +428,12 @@ class C6SchemaTest(unittest.TestCase):
                 if json.dumps(body, sort_keys=True) in sent:  # a schema of a few constants draws the same body again
                     continue
                 sent.add(json.dumps(body, sort_keys=True))
-                status, reply = self.send(route.method, path, TOKENS[route.tokens[0]] if route.tokens else None, body)
+                status, reply = fetch(self.server, route.method, path, body, TOKENS[route.tokens[0]] if route.tokens else None)
                 where = f"{key} seed={seed} body={json.dumps(body, ensure_ascii=False)[:300]}: {status}"
                 if status == 500:
                     found.append(f"{where} {str(self.errors[-1] if self.errors else reply)[:300]}")
                 elif 200 <= status < 300 and route.response:
-                    if reply is None:
+                    if isinstance(reply, bytes):
                         found.append(f"{where} $: expected a JSON reply")
                     else:
                         found += [f"{where} {p or '$'}: {what}" for p, what in problems(schema(route.response), reply)]
@@ -480,29 +477,11 @@ class C6SchemaTest(unittest.TestCase):
                     controller.store.finish("wire-run", "cancelled")
                     self.server.registry.sessions.clear()
                 controller.refresh_presentation()
-                status, real = self.get("/desktop/presence", UI)
+                status, real = fetch(self.server, "GET", "/desktop/presence")
                 self.assertEqual(status, 200)
                 self.assertEqual(real["role"]["state"], "idle" if idle else "running_tool")
                 if not idle:
                     self.assert_schema("desktop-presence.json", real)
-
-    def get(self, path, token):
-        return self.send("GET", path, token)
-
-    def send(self, method, path, token, body=None):
-        """(status, JSON reply or None) of a request a client sends as the web does."""
-        auth = "" if token is None else f"Authorization: Bearer {token}\r\n"
-        payload = b"" if body is None else json.dumps(body).encode()
-        length = f"Content-Type: application/json\r\nContent-Length: {len(payload)}\r\n" if payload else ""
-        handler = Handler.__new__(Handler)
-        handler.server, handler.request, handler.client_address = self.server, None, ("127.0.0.1", 0)
-        handler.rfile = io.BytesIO(f"{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:48810\r\n{auth}{length}\r\n".encode()
-                                   + payload)
-        handler.wfile = io.BytesIO()
-        handler.handle_one_request()
-        headers, reply = handler.wfile.getvalue().split(b"\r\n\r\n", 1)
-        json_reply = b"Content-Type: application/json" in headers and reply
-        return int(headers.split()[1]), json.loads(reply) if json_reply else None
 
     def seed_reads(self):
         """Attention, a capture request, a timeline summary, a gesture table and a reminder proposal for the GET routes
@@ -535,7 +514,7 @@ class C6SchemaTest(unittest.TestCase):
         self.assertEqual(timeline.ingest([record]), 1)
         self.assertTrue(timeline.add_summary(int(record["ts"] // 600) * 600, "在 Code 里改 diagnostics.ts",
                                              timeline.revision))
-        status, proposal = self.send("POST", "/integration/reminders", INTEGRATION, {"text": "交周报", "due_at": now + 3600})
+        status, proposal = fetch(self.server, "POST", "/integration/reminders", {"text": "交周报", "due_at": now + 3600}, INTEGRATION)
         self.assertEqual(status, 202)
         self.paths = {"/integration/reminders/:request_id": f"/integration/reminders/{proposal['request_id']}",
                       "/integration/memory": "/integration/memory?q=" + quote("回答先给结论"),
@@ -555,15 +534,15 @@ class C6SchemaTest(unittest.TestCase):
                                ("invalid", (400, {"error": "invalid_payload", "path": "front"}))):
             with self.subTest(name=name):
                 beat = json.loads((FIXTURES / f"user-coarse-{name}.json").read_text(encoding="utf-8"))
-                self.assertEqual(request(self.server, "POST", "/user/coarse", beat), expected)
+                self.assertEqual(fetch(self.server, "POST", "/user/coarse", beat), expected)
         unread = {**json.loads((FIXTURES / "user-coarse-minimal.json").read_text(encoding="utf-8")), "idle_s": None}
-        self.assertEqual(request(self.server, "POST", "/user/coarse", unread)[0], 200)  # the helper read no input time
+        self.assertEqual(fetch(self.server, "POST", "/user/coarse", unread)[0], 200)  # the helper read no input time
         beat = {"ts": beat["ts"], "idle_s": 0, "window": {"front": {"app": "Code", "bundle_id": "com.microsoft.VSCode",
                                                                     "window_id": 2, "title": "server.py", "url_host": None}}}
         self.server.attention = AttentionStore(Path(self.tmp.name) / "attention.sqlite", Blacklist(Path(self.tmp.name) / "blacklist.json"))
         self.addCleanup(self.server.attention.close)
         with patch.object(self.server.attention, "ingest", side_effect=sqlite3.OperationalError("disk is full")) as ingest:
-            self.assertEqual(request(self.server, "POST", "/user/coarse", beat)[0], 200)
+            self.assertEqual(fetch(self.server, "POST", "/user/coarse", beat)[0], 200)
         ingest.assert_called_once()
 
     def test_get_bodies_match_schemas(self):
@@ -576,7 +555,7 @@ class C6SchemaTest(unittest.TestCase):
             name = route.response
             with self.subTest(method=route.method, path=path):
                 self.assertEqual(route.method, "GET")
-                status, real = self.get(path, TOKENS[route.tokens[0]] if route.tokens else None)
+                status, real = fetch(self.server, "GET", path, token=TOKENS[route.tokens[0]] if route.tokens else None)
                 self.assertEqual(status, 200)
                 self.assert_schema(name, real)
 

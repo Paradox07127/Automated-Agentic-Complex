@@ -4,6 +4,7 @@ from contextlib import closing, contextmanager
 import filecmp
 import hashlib
 import http.client
+import io
 import json
 import os
 from pathlib import Path
@@ -471,18 +472,38 @@ def user_beat(beat):
     return {**{k: v for k, v in beat.items() if k not in window}, "window": window}
 
 
-def request(self, method, path, body=None, token=UI, timeout=5):
+def _as_sent(body, token, headers):
+    """The bytes and the headers of a request as a client sends it."""
+    raw = b"" if body is None else json.dumps(body).encode()
+    return raw, {**({"Content-Type": "application/json"} if raw else {}), **({"Authorization": f"Bearer {token}"} if token else {}),
+                 **(headers or {})}
+
+
+def request(self, method, path, body=None, token=UI, headers=None):
     """A TestCase method: needs self.server, an AgentdServer serving on 127.0.0.1."""
-    conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=timeout)
-    headers = {"Content-Type": "application/json"}
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-    raw = None if body is None else json.dumps(body).encode()
-    conn.request(method, path, body=raw, headers=headers)
+    conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=HANG)
+    raw, headers = _as_sent(body, token, headers)
+    conn.request(method, path, body=raw or None, headers=headers)
     response = conn.getresponse()
     data = json.loads(response.read() or b"null")
     conn.close()
     return response.status, data
+
+
+def fetch(server, method, path, body=None, token=True, headers=None):
+    """(status, reply) of a request the server's Handler answers on this thread, without a socket; a reply that is no JSON
+    comes as its bytes. token True: the server's UI token, None: none."""
+    from api.handler import Handler
+    raw, headers = _as_sent(body, server.ui_token if token is True else token, headers)
+    headers = {"Host": "127.0.0.1", "Content-Length": len(raw), **headers}
+    handler = Handler.__new__(Handler)
+    handler.server, handler.request, handler.client_address = server, None, ("127.0.0.1", 0)
+    handler.rfile = io.BytesIO((f"{method} {path} HTTP/1.1\r\n" + "".join(f"{name}: {value}\r\n" for name, value in headers.items())
+                                + "\r\n").encode() + raw)
+    handler.wfile = io.BytesIO()
+    handler.handle_one_request()
+    head, reply = handler.wfile.getvalue().split(b"\r\n\r\n", 1)
+    return int(head.split()[1]), json.loads(reply) if b"Content-Type: application/json" in head else reply
 
 
 def trace_events(store):

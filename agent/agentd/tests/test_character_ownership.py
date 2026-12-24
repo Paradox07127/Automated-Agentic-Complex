@@ -4,7 +4,7 @@ import unittest
 import test_character_agent_semantic as semantic
 from daemon.line import Line
 from character_agent.services.memory_service import MemoryTurn
-from test_plugin_routes import request
+from support import fetch
 
 
 class OwnershipTest(unittest.TestCase):
@@ -14,19 +14,19 @@ class OwnershipTest(unittest.TestCase):
     findings = semantic.SemanticTests.findings
 
     def topics(self, character):
-        code, body = request(self.server, 'GET', '/conversations?character=' + character)
+        code, body = fetch(self.server, 'GET', '/conversations?character=' + character)
         self.assertEqual(code, 200)
         return body
 
     def test_each_character_keeps_her_own_active_topic(self):
-        a = request(self.server, 'POST', '/conversations', {'title': 'A'})[1]
+        a = fetch(self.server, 'POST', '/conversations', {'title': 'A'})[1]
         before = self.c._ensure_runtime()
         self.server._live_lines.add(Line(self.server))
-        code, b = request(self.server, 'POST', '/conversations', {'character_id': 'birch', 'title': 'B'})
+        code, b = fetch(self.server, 'POST', '/conversations', {'character_id': 'birch', 'title': 'B'})
         self.assertEqual(code, 201)
-        request(self.server, 'POST', '/conversations', {'character_id': 'birch', 'title': 'B2'})
+        fetch(self.server, 'POST', '/conversations', {'character_id': 'birch', 'title': 'B2'})
         generation = self.server.history_generation
-        self.assertEqual(request(self.server, 'POST', '/conversations/' + b['id'] + '/activate',
+        self.assertEqual(fetch(self.server, 'POST', '/conversations/' + b['id'] + '/activate',
                                  {'expected_version': b['revision']})[0], 200)
         for character, topic, other in [('aster', a, b), ('birch', b, a)]:
             body = self.topics(character)
@@ -34,14 +34,14 @@ class OwnershipTest(unittest.TestCase):
             self.assertEqual({r['character_id'] for r in body['conversations']}, {character})
             self.assertNotIn(other['id'], [r['id'] for r in body['conversations']])
             self.assertEqual([r['id'] for r in body['conversations'] if r['active']], [topic['id']])
-        self.assertEqual(request(self.server, 'GET', '/conversations?character=missing'),
+        self.assertEqual(fetch(self.server, 'GET', '/conversations?character=missing'),
                          (404, {'error': 'unknown_character'}))
         path = '/conversations/' + b['id']
-        code, archived = request(self.server, 'PUT', path, {'expected_version': b['revision'] + 1, 'archived': True})
+        code, archived = fetch(self.server, 'PUT', path, {'expected_version': b['revision'] + 1, 'archived': True})
         self.assertEqual(code, 200)
         self.assertFalse(archived['active'])
         self.assertIn(archived, self.topics('birch')['conversations'])
-        self.assertEqual(request(self.server, 'DELETE', path, {'expected_version': archived['revision']})[0], 200)
+        self.assertEqual(fetch(self.server, 'DELETE', path, {'expected_version': archived['revision']})[0], 200)
         self.assertEqual(self.server.history_generation, generation)
         self.assertIs(self.c._ensure_runtime(), before)
 
@@ -64,7 +64,7 @@ class OwnershipTest(unittest.TestCase):
         server.memory.character_came('aster')  # as the start of agentd notes it
         self.assertTrue(server.set_character('birch'))
         self.assertEqual([[server.memory.was_there(role)(at, at + 1) for at in (1, server.clock())] for role in ('aster', 'birch')], [[True, False], [False, True]])
-        self.assertEqual(request(server, 'DELETE', path, body), (200, {'deleted': True}))
+        self.assertEqual(fetch(server, 'DELETE', path, body), (200, {'deleted': True}))
         self.assertIsNone(self.c.store.get('aster'))
         self.assertNotIn('targetword', str(server.trace.turn(traces['aster'], with_text=True)))
         self.assertEqual(self.topics('birch')['conversations'][0]['id'], retained['id'])
@@ -99,6 +99,6 @@ class OwnershipTest(unittest.TestCase):
             self.assertEqual('tea is our secret nickname' in prompt, cid == 'aster')
         for route in ('/memory', '/memory/export'):
             for owner, expected in [('shared', shared), ('aster', private)]:
-                facts = request(self.server, 'GET', route + '?owner=' + owner)[1]['facts']
+                facts = fetch(self.server, 'GET', route + '?owner=' + owner)[1]['facts']
                 self.assertEqual([(r['fact_id'], r['owner']) for r in facts],
                                  [(expected['fact_id'], None if owner == 'shared' else owner)])

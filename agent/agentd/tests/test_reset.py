@@ -1,6 +1,5 @@
 """`--reset-local-data`, which the control panel runs while agentd is stopped: every user-data store is cleared and checked."""
 from contextlib import closing
-import http.client
 import json
 from pathlib import Path
 import sqlite3
@@ -90,8 +89,7 @@ class ResetTest(unittest.TestCase):
                                             self.server.capture.budget)), self.server.activity_db, self.server.runs):
             db.close()
 
-    def request(self, method, path, body=None, token=UI):
-        return support.request(self, method, path, body, token, timeout=10)
+    request = support.request
 
     def count(self, name, table):
         with closing(sqlite3.connect(self.state / name)) as db:
@@ -119,12 +117,7 @@ class ResetTest(unittest.TestCase):
         server.memory.set_paused(False)
         server.attention.ingest({"ts": now, "idle_s": 0, "front": {"app": "Xcode", "window_id": 7}})
         server.capture.budget.reserve("budget-1")
-        conn = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=10)
-        conn.request("POST", "/say", body=json.dumps({"text": ""}).encode(),
-                     headers={"Authorization": f"Bearer {UI}", "Content-Type": "application/json",
-                              "Idempotency-Key": "seed-key"})
-        conn.getresponse().read()
-        conn.close()
+        self.request("POST", "/say", {"text": ""}, headers={"Idempotency-Key": "seed-key"})
 
     def test_every_store_is_emptied_and_the_settings_are_kept(self):
         self.seed()

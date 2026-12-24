@@ -1,5 +1,4 @@
 """POST /settings/changed: what config.json says takes effect without a restart, a missing key as its table default."""
-import io
 import itertools
 import json
 from pathlib import Path
@@ -13,7 +12,6 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from api.handler import Handler  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from character.thoughts import Thoughts  # noqa: E402
@@ -60,15 +58,7 @@ class LiveSettingsTest(unittest.TestCase):
             self.addCleanup(enabled.stop)
 
     def notice(self, body):
-        payload = json.dumps(body).encode()
-        head = (f"POST /settings/changed HTTP/1.1\r\nHost: 127.0.0.1:48810\r\nAuthorization: Bearer {support.UI}\r\n"
-                f"Content-Type: application/json\r\nContent-Length: {len(payload)}\r\n\r\n").encode()
-        handler = Handler.__new__(Handler)
-        handler.server = self.server
-        handler.rfile, handler.wfile = io.BytesIO(head + payload), io.BytesIO()
-        handler.handle_one_request()
-        headers, response = handler.wfile.getvalue().split(b"\r\n\r\n", 1)
-        return int(headers.split()[1]), json.loads(response)
+        return support.fetch(self.server, "POST", "/settings/changed", body)
 
     def saved(self, text):
         path = self.tmp / "config.json"
