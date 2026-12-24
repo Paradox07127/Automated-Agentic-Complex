@@ -110,7 +110,7 @@ def fitting(materials, blob):
 def match_components(mod, source, palette, read_blob, values, components=None, switched=()):
     """(rows, mesh -> its drawn override, hidden meshes, component id -> mesh) of the mod's level-0 overrides."""
     components = mod.components if components is None else components
-    meshes = [m['mesh'] for m in palette['meshes'] if not m['mesh'].startswith('outfit:')]
+    meshes = [m['mesh'] for m in palette['meshes'] if not m['mesh'].startswith(('outfit:', 'stage:'))]
     regions, crcs, counts = {}, {}, {}
     for d in source['draws']:
         if d['mesh'] not in meshes or d['index_component_bytes'] != 2:continue
@@ -616,7 +616,7 @@ def blend_template(source, graph, mesh):
     forward = [(i, d) for i, d in enumerate(source['draws']) if i in scheduled and d['pass_name'] == 'ForwardLit']
     own = next((d for _, d in forward if d['mesh'] == mesh), None)
     if own is None:return None
-    def family(d):return {Path(s['source_spirv']).parent.name for s in d.get('stages', [])}
+    def family(d):return {Path(s['source_spirv']).parent.name for s in d.get('stages', []) if 'source_spirv' in s}
     def attributes(d):return sorted((a['source_channel'], a['format'], a['stride']) for a in d['attributes'])
     def names(d):return {r['names'][0] for r in d['resources'] if r['category'] == 'separate_images' and r.get('file')}
     found = [(len(names(d) & names(own)), -i, d['mesh']) for i, d in forward

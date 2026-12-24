@@ -57,10 +57,11 @@ class ImportOutfitTests(unittest.TestCase):
                '\n[ResourceIB]\ntype = Buffer\nformat = DXGI_FORMAT_R32_UINT\nfilename = body.ib\n'
                '\n[ResourcePosition]\ntype = Buffer\nstride = 12\nfilename = position.buf\n')
         moved = struct.pack('<9f', *range(1, 10))
-        source = dict(draws=[dict(mesh='Body', material='M', pass_name='ForwardLit', index_component_bytes=2, index_count=3, vertex_count=3,
-                                  indices=dict(file='indices'), resources=[],
-                                  attributes=[dict(source_channel=0, file='positions', stride=12, format='R32G32B32_SFLOAT')])])
-        palette = dict(meshes=[dict(mesh='Body', bones=[])])
+        body = dict(mesh='Body', material='M', pass_name='ForwardLit', index_component_bytes=2, index_count=3, vertex_count=3,
+                    indices=dict(file='indices'), resources=[], attributes=[dict(source_channel=0, file='positions', stride=12, format='R32G32B32_SFLOAT')])
+        # The renderer holds the stage's files, not the package.
+        source = dict(draws=[body, dict(body, mesh='stage:Floor', indices=dict(file='stage/floor.idx16'))])
+        palette = dict(meshes=[dict(mesh='Body', bones=[]), dict(mesh='stage:Floor', bones=[])])
         with tempfile.TemporaryDirectory() as folder:
             for name, data in (('mod.ini', ini.encode()), ('body.ib', struct.pack('<3I', 2, 1, 0)), ('position.buf', moved)):
                 (Path(folder)/name).write_bytes(data)
@@ -70,6 +71,12 @@ class ImportOutfitTests(unittest.TestCase):
         [replacement] = [r.replacement for r in results.values()]
         self.assertEqual((replacement.mesh, replacement.channels, [list(array('H', g.indices)) for g in replacement.groups]),
                          ('Body', {0: moved}, [[2, 1, 0]]))
+
+    def test_a_group_that_blends_takes_the_translucent_draw_of_its_shader_among_draws_of_the_package_s_own_programs(self):
+        def draw(mesh, stage, blend=1):
+            return dict(mesh=mesh, pass_name='ForwardLit', stages=[stage], attributes=[], resources=[], native_state=dict(blend=dict(rtBlend0=dict(destBlend=blend))))
+        source = dict(draws=[draw('Hair', dict(source_spirv='hair/e1.spv'), 0), draw('effect:Sparks', dict(program='a')), draw('HairTip', dict(source_spirv='hair/e2.spv'))])
+        self.assertEqual(import_outfit.blend_template(source, dict(passes=[dict(draws=[0, 1, 2])]), 'Hair'), 'HairTip')
 
 
 class ModSettingsTests(unittest.TestCase):
