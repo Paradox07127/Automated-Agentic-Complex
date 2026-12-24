@@ -12,6 +12,8 @@ export interface Schema {
   const?: unknown;
   anyOf?: Schema[];
   examples?: unknown[];
+  minimum?: number;
+  maximum?: number;
 }
 
 const KINDS: Record<string, (v: unknown) => boolean> = {
@@ -23,7 +25,7 @@ const KINDS: Record<string, (v: unknown) => boolean> = {
   boolean: (v) => typeof v === 'boolean',
   null: (v) => v === null,
 };
-const KEYWORDS = new Set(['type', 'properties', 'required', 'additionalProperties', 'items', 'prefixItems', 'minItems', 'enum', 'const', 'anyOf', 'examples', 'description']);
+const KEYWORDS = new Set(['type', 'properties', 'required', 'additionalProperties', 'items', 'prefixItems', 'minItems', 'enum', 'const', 'anyOf', 'examples', 'description', 'minimum', 'maximum']);
 
 const kind = (value: unknown) => ['null', 'boolean', 'integer', 'number', 'string', 'array', 'object'].find((k) => KINDS[k]?.(value)) ?? typeof value;
 
@@ -41,6 +43,10 @@ export function problems(schema: Schema, value: unknown, path = ''): string[] {
   if (schema.type !== undefined) {
     const kinds = typeof schema.type === 'string' ? [schema.type] : schema.type;
     if (!kinds.some((k) => KINDS[k]?.(value))) return [`${name}: expected ${kinds.join(' or ')}, got ${kind(value)}`];
+  }
+  if (typeof value === 'number') {
+    if (value < (schema.minimum ?? -Infinity)) return [`${name}: below ${schema.minimum}`];
+    if (value > (schema.maximum ?? Infinity)) return [`${name}: above ${schema.maximum}`];
   }
   if (KINDS.object?.(value)) {
     const record = value as Record<string, unknown>;

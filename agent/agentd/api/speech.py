@@ -14,7 +14,7 @@ from voice.reasons_generated import UNSUPPORTED_NO_OPENAI_VOICE
 from voice.references import USER_ID, References
 from voice.speech import endpoint
 from api.views import _incomplete
-from voice.tuning import EMOTION_STRENGTH, request_fields, valid, valid_breeze, wav_reply
+from voice.tuning import EMOTION_STRENGTH, request_fields, wav_reply
 from voice.voice_provider import ENGINE_INFO, SERVICES, EngineVoice, NoVoice, base_wire, unsupported
 from voice.voice_test import engine_preview, failed, header_token, hello, synthesized
 
@@ -283,8 +283,6 @@ class SpeechMixin:
 
     def _character_voice_breeze_put(self, cid):
         body = self.body()
-        if not valid_breeze(body["tuning"]):
-            return self.json(400, {"error": "invalid_payload"})
         if not self.server.bindings.repository.available(cid):
             return self.json(404, {"error": "unknown_character"})
         self.server.voice_tuning.put_breeze(cid, body["tuning"])
@@ -306,8 +304,7 @@ class SpeechMixin:
     def _character_voice_put(self, cid):
         bindings = self.server.bindings
         body = self.body()
-        if not valid(body["tuning"]) or any(body[key] is not None and interface_voice(key, body[key]) is None
-                                            for key in INTERFACE_FIELDS if key in body):
+        if any(body[key] is not None and interface_voice(key, body[key]) is None for key in INTERFACE_FIELDS if key in body):
             return self.json(400, {"error": "invalid_payload"})
         if body.get("openai_speech") is not None and not body["openai_speech"]["model"].strip():
             return self.json(400, {"error": "voice_model_missing", "field": "openai_speech"})
@@ -324,8 +321,6 @@ class SpeechMixin:
                          "openai_speech": bindings.interface(cid, "openai_speech")})
 
     def _voice_preview(self, body):
-        if not valid(body["tuning"]):
-            return self.json(400, {"error": "invalid_payload"})
         text, bindings, cid, relay = body["text"], self.server.bindings, body["character"], self.server.speech
         if relay is None:
             return self.json(503, {"error": "no_tts"})

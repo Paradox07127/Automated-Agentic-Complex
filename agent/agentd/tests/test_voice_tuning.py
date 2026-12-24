@@ -68,6 +68,15 @@ class TuningTest(unittest.TestCase):
             self.assertEqual((again.get("aster"), again.get("birch")), (FULL, FULL))
 
 
+    def test_a_saved_value_out_of_its_range_reads_as_unset(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "voice-tuning.json"
+            path.write_text(json.dumps({"characters": {"aster": {**FULL, "top_k": 101}}, "breeze": {"aster": {**BREEZE, "seed": -1}}}),
+                            encoding="utf-8")
+            store = VoiceTuning(tmp)
+            self.assertEqual((store.get("aster"), store.breeze("aster")), ({**FULL, "top_k": None}, {**BREEZE, "seed": None}))
+
+
 class BreezeTuningTest(unittest.TestCase):
     def test_breeze_tuning_is_stored_beside_the_gsv_tuning_and_neither_save_drops_the_other(self):
         with tempfile.TemporaryDirectory() as tmp:

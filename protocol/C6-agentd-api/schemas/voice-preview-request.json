@@ -42,8 +42,6 @@
       "character": "voice_a",
       "text": "你好",
       "tuning": {
-        "profile": null,
-        "postprocess": null,
         "reference_id": null,
         "temperature": null,
         "top_k": null,
