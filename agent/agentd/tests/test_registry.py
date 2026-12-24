@@ -80,7 +80,8 @@ class MultiSessionTest(unittest.TestCase):
     def test_a_long_title_ends_before_a_character_the_cut_would_split(self):
         family, china, japan = "\U0001f468\u200d\U0001f469\u200d\U0001f467", "\U0001f1e8\U0001f1f3", "\U0001f1ef\U0001f1f5"
         for text, title in (("a" * 59 + family, "a" * 59), ("a" * 57 + china + japan, "a" * 57 + china), ("a" * 59 + "e\u0301", "a" * 59),
-                            ("中" * 70, "中" * 60), ("中" * 57 + family, "中" * 57), (family + "中", family + "中")):
+                            ("中" * 70, "中" * 60), ("中" * 57 + family, "中" * 57), (family + "中", family + "中"),
+                            ("a" + "\u0301" * 70 + "b" * 5000, "a" + "\u0301" * 59)):
             with self.subTest(text):
                 self.assertEqual(clean(text), title)
 

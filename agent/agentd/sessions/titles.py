@@ -28,9 +28,7 @@ def clean(text):
     text = " ".join("".join(" " if c.isspace() else "" if _unreadable(c) else c for c in text).split())
     if not any(unicodedata.category(c)[0] in "LN" for c in TAG.sub("", text)):
         return None
-    end = TITLE_MAX if len(text) > TITLE_MAX else 0
-    while end and (_extends(text[end]) or text[end - 1] == JOINER):
-        end -= 1
-    if end:
+    if len(text) > TITLE_MAX:
+        end = next((end for end in range(TITLE_MAX, 0, -1) if not _extends(text[end]) and text[end - 1] != JOINER), TITLE_MAX)
         text = text[:end - len(FLAGS.search(text, 0, end).group()) % 2]  # two letters make a flag
     return text.strip()
