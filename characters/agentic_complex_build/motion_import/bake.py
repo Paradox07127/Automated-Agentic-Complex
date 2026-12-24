@@ -91,17 +91,19 @@ def resample_fingers(take, fps=FPS):
     return {name: (take.fingers[name][0], moved.R[:, k]) for k, name in enumerate(names)}
 
 
-def import_take(package, take, stage, *, title, bgm=None, bgm_start=None, foot_lock=True, progress=None):
+def import_take(package, take, stage, *, title, bgm=None, bgm_start=None, foot_lock=True, progress=None, identity=None, reserved=()):
     """Bake the take onto the package's rig into stage, the overlay package reads (package_copy.overlay_stage); the import
     result's parts. Its clip is imported_<format>_<name>, its action <format>_<name>: name the source's file name made a slug,
-    -2, -3 ... when package has those names. progress(stage, fraction) is told the stages retarget and write, each from 0 to 1."""
+    -2, -3 ... when package has those names; identity: the <name> it had before;
+    reserved: action ids it must leave free.
+    progress(stage, fraction) is told the stages retarget and write, each from 0 to 1."""
     progress = progress or (lambda stage, fraction: None)
     take.validate()
     progress('retarget', 0)
     source_rate = take.frame_rate; take = replace(resample(take, FPS), fingers=resample_fingers(take, FPS))
     if len(take.xyz) < 2: raise ValueError('no_animation')
-    taken = taken_names(package)
-    identity = unique(slug(take.source_name.rpartition('.')[0] or take.source_name, take.format),
+    taken = taken_names(package).union(reserved)
+    identity = unique(identity or slug(take.source_name.rpartition('.')[0] or take.source_name, take.format),
                       lambda s: f'imported_{take.format}_{s}'.casefold() in taken or f'{take.format}_{s}'.casefold() in taken)
     name = 'imported_'+take.format+'_'+identity; action = take.format+'_'+identity
     rig_doc, rig_package = package_rig(package); rig = NativeRig(rig_doc, package_humanoid(package))

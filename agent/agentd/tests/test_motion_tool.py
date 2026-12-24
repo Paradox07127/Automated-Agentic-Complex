@@ -140,6 +140,38 @@ class MotionToolTests(unittest.TestCase):
         self.assertEqual(titles(), [])
 
     @needs_numpy
+    def test_the_motions_of_a_file_keep_their_ids_in_a_new_version_when_one_before_them_is_deleted(self):
+        from test_vmd_import import VmdImportTests, authored_rig
+        library, motion = self.installed()
+        file = VmdImportTests.vrma(self, "moves.vrma", [], takes=3)
+        ids = [motion("import", "--source", file, "--take", index, "--title", str(index))["action"]["id"] for index in range(3)]
+        motion("remove", "--action", ids[0])
+        shown = lambda: [(row["id"], row["clip"], row["title"]) for row in motion("list")["motions"]]
+        before = shown()
+        library.install(self.newer(rig=authored_rig()), replace=True)
+        self.assertEqual((shown(), [row[0] for row in before]), (before, ids[1:]))
+
+    @needs_numpy
+    def test_a_motion_that_waits_keeps_its_id_from_a_new_one_and_never_takes_it_back_from_another(self):
+        from test_vmd_import import VmdImportTests, authored_rig
+        library, motion = self.installed(); index = library.import_index("fixture", "motion")
+        file = VmdImportTests.vrma(self, "moves.vrma", [], takes=3)
+        def wait(was):
+            doc = json.loads(index.read_bytes()); doc["imports"].insert(0, dict(first, action=None, clip=None, was=was))
+            index.write_text(json.dumps(doc), encoding="utf-8")
+        take = lambda n: motion("import", "--source", file, "--take", n, "--title", str(n))["action"]["id"]
+        doc = lambda: json.loads(index.read_bytes())
+        shown = lambda: {row["title"]: row["action"] for row in doc()["imports"]}
+        update = lambda: library.install(self.newer(rig=authored_rig()), replace=True)
+        self.assertEqual(take(0), "vrma_moves"); first = doc()["imports"][0]; motion("remove", "--action", "vrma_moves"); wait("vrma_moves")
+        self.assertEqual(take(1), "vrma_moves-2"); update()
+        self.assertEqual(shown(), {"0": "vrma_moves", "1": "vrma_moves-2"})
+        motion("remove", "--action", "vrma_moves"); wait("vrma_moves-2"); update()
+        self.assertEqual(shown(), {"0": "vrma_moves-2-2", "1": "vrma_moves-2"})
+
+    @needs_numpy
+
+    @needs_numpy
     def test_a_bvh_with_the_name_of_a_vmd_keeps_the_vmds_music_through_its_import_and_removal(self):
         import motion_tool
         from test_bvh_import import cmu_bvh_text

@@ -458,7 +458,7 @@ def run(args):
             sources.mkdir(parents=True, exist_ok=True)
             imports = library.read_imports(package.id, "motion", take.INDEX_SCHEMA) if fmt != "vmd" else None
             name = lambda path: path and kept_name(path, sources)
-            identity, music_source = None, bgm
+            identity, reserved, music_source = None, (), bgm
             present = {row["id"] for section in ("animation", "interaction")
                        for row in read_json(pack_folder(package)[1] / section / "actions.json")["actions"]}
             if fmt == "vmd":
@@ -485,11 +485,14 @@ def run(args):
                              bgm=(name(bgm), bgm_start) if bgm else None, foot_lock=True)
                 if any(e["removed_at"] is None and e["action"] in present and inputs_of(e, TAKE_INPUTS) == given for e in imports["imports"]):
                     fail("already_imported", "%s already has an import of %s" % (package.id, body.name))
+                waiting = {e["was"]: inputs_of(e, TAKE_INPUTS) == given for e in imports["imports"] if e["action"] is None and e.get("was")}
+                identity = next((was.removeprefix(fmt + "_") for was, mine in waiting.items() if mine), None)
+                reserved = [was for was, mine in waiting.items() if not mine]
             staged = on_stage(package, stage)
             try:
                 parts = motion_import(".pipeline").import_file(
                     staged, body, fmt, stage, take=args.take, title=title, bgm=music_source, bgm_start=bgm_start,
-                    camera=camera, morph=morph, progress=progress, identity=identity)
+                    camera=camera, morph=morph, progress=progress, identity=identity, reserved=reserved)
             except ValueError as error:
                 if "motion_already_imported" in str(error): fail("already_imported", error)
                 source_failure(error)

@@ -1216,7 +1216,8 @@ def carry(library, base, previous, progress):
     records["outfit"]["imports"] += unknown; known.update((e["appearance"], e) for e in unknown)
     actions = {row["id"] for row in read_json(motion_tool.pack_folder(base)[1] / "animation/actions.json")["actions"]} if live["motion"] and base.render_enabled else ()
     outfits = [e for a, e in known.items() if a not in held]
-    takes = [e for e in live["motion"] if e["format"] != "vmd" and e["action"] not in actions]
+    # One that has an id keeps it; one that waited gets the id it had when that is still free.
+    takes = sorted((e for e in live["motion"] if e["format"] != "vmd" and e["action"] not in actions), key=lambda e: (e["action"] is None, "was" not in e))
     for n, entry in enumerate(outfits):
         progress(n / len(outfits + takes))
         had = entry["appearance"] in made
@@ -1226,15 +1227,17 @@ def carry(library, base, previous, progress):
     for n, entry in enumerate(takes, len(outfits)):
         progress(n / len(outfits + takes))
         file = lambda key: sources / entry[key]["file"] if entry[key] else None  # noqa: E731
+        was = entry["action"] or entry.get("was")
         try:
             need(base.render_enabled, "text_only")
             with outfit_tool.undone(base.overlay):
                 action = motion_tool.motion_import(".pipeline").import_file(
                     base, file("source"), entry["format"], base.overlay, take=entry["take"], title=entry["title"], bgm=file("bgm"),
-                    bgm_start=entry["bgm"]["offset_s"] if entry["bgm"] else None, foot_lock=entry["foot_lock"])["action"]
+                    bgm_start=entry["bgm"]["offset_s"] if entry["bgm"] else None, foot_lock=entry["foot_lock"],
+                    identity=was and was.removeprefix(entry["format"] + "_"))["action"]
         except outfit_tool.IMPORT_ERRORS as error:
             leave(entry["title"], "motion " + entry["title"], error, entry["action"] is not None)
-            entry["action"] = entry["clip"] = None
+            entry.update(action=None, clip=None, was=was)
         else: entry["action"], entry["clip"] = action["id"], action["clip"]
     made_again = outfit_tool.imported(base)
 

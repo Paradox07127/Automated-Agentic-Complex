@@ -53,14 +53,15 @@ def samples(meta, keys, nodes):
     return q, t
 
 
-def import_file(package, path, stage, *, title):
+def import_file(package, path, stage, *, title, identity=None, reserved=()):
     """Install the clip into stage, the overlay package reads; the import result's parts. Its clip is
-    imported_generated_<name>, its action generated_<name>: name the file's stem made a slug, -2, -3 ... when package has those."""
+    imported_generated_<name>, its action generated_<name>: name the file's stem made a slug, -2, -3 ... when package has those;
+    identity: the <name> it had before."""
     meta, keys = _read(path)
     rig_doc, _ = package_rig(package)
     q, t = samples(meta, keys, rig_doc['nodes'])
-    taken = taken_names(package)
-    identity = unique(slug(Path(path).stem, 'generated'),
+    taken = taken_names(package).union(reserved)
+    identity = unique(identity or slug(Path(path).stem, 'generated'),
                       lambda s: f'imported_generated_{s}'.casefold() in taken or f'generated_{s}'.casefold() in taken)
     name, action = 'imported_generated_' + identity, 'generated_' + identity
     # The kind stays the generated one: 编排 reads a clip's origin from it.
