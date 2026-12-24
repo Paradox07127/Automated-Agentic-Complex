@@ -1,5 +1,4 @@
 import type {
-  AvatarDetails,
   AvatarStats,
   Capabilities,
   ComputerUseState,
@@ -25,7 +24,7 @@ import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
 import { fakeAnnotate, fakeCamera, fakeCards, fakeGrant, fakeResize, PHOTO_DEMO } from './overlays';
 import { mockRoutes } from '../../mock';
 import { MOTIONS } from '../../mock/character';
-import { CHARACTER_LOOKS, CHARACTERS, GENDERS, NO_VOICE, NOW, PACKAGE_FACTS, PIPELINE, RENDER_STATS, SWITCH_REJECT } from '../../mock/fixtures';
+import { CHARACTER_LOOKS, CHARACTERS, GENDERS, NO_VOICE, NOW, PACKAGE_FACTS, RENDER_STATS, SWITCH_REJECT } from '../../mock/fixtures';
 import { CAPABILITIES } from '../../mock/diag';
 import { onTableChange } from '../../mock/play';
 import { TABLE_EVENT } from '../../surfaces/desktop/cards/api';
@@ -127,30 +126,6 @@ const FAKE_STATS: AvatarStats[] = RENDER_STATS.flatMap((s) => {
   if (s.gpu_ms != null) stats.gpuMs = s.gpu_ms;
   return [stats];
 });
-
-function fakeDetails(): AvatarDetails {
-  return {
-    renderer: 'metal',
-    build: '3f9c2a71d0b4e8c5a6f1',
-    pipeline: {
-      character: 'voice_a',
-      appearance: 'default',
-      fallbackRequested: null,
-      ssaa: 2,
-      shadowResolution: 2048,
-      outline: 'on',
-      unsupported: [],
-      fpsRequested: PIPELINE.fps_target,
-      fpsTarget: PIPELINE.fps_target,
-      suspended: null,
-      gpuAllocatedMB: PIPELINE.gpu_allocated_mb,
-      framesSubmitted: 318_442,
-      clip: 'idle_breathe',
-      error: null,
-    },
-    placement: { x: 1520, y: 84, scale: 1 },
-  };
-}
 
 /** `update=found|downloading|ready` in the page address: what 关于 offers. */
 function fakeUpdate(): RuntimeSnapshot['update'] {
@@ -415,7 +390,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     onboarding: { finish: async () => null },
     guide: createFakeGuide(hashQuery),
     avatar: {
-      details: async () => fakeDetails(),
+      details: async () => ({ suspended: null }),
       setVisible: async (v) => {
         hidden = !v;
         publish();

@@ -28,8 +28,6 @@ export const RENDER_STATS: RenderSample[] = Array.from({ length: 60 }, (_, i) =>
   };
 });
 
-export const PIPELINE = { fps_target: 60, gpu_allocated_mb: 412 };
-
 /** Trace turns; tr6 was cut by push-to-talk. */
 const TURNS: TurnDot[] = ([
   ['tr0', at(14, 32, 4), '对话', 'running', 2600],

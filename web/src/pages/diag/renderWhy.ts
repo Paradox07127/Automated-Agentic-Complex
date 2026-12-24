@@ -8,7 +8,7 @@ const SUSPENDED = ['system_sleep', 'screen_sleep', 'session_inactive', 'switchin
 export function renderWhy(available: boolean, avatar: Health['avatar'] | null, details: AvatarDetails | null): string {
   if (!available) return i18next.t('diag:renderWhy.unavailable');
   if (avatar && !avatar.up) return i18next.t('diag:renderWhy.notRunning');
-  const suspended = details?.pipeline?.suspended;
+  const suspended = details?.suspended;
   if (suspended == null) return i18next.t('diag:renderWhy.noFrames');
   const known = SUSPENDED.find((code) => code === suspended);
   return known ? i18next.t('diag:renderWhy.pausedFor', { reason: i18next.t(`diag:renderWhy.suspend.${known}`) }) : i18next.t('diag:renderWhy.paused');

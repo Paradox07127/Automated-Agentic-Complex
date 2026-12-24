@@ -23,19 +23,8 @@ import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mt
 
 /** What the ops need of the host link. */
 export type AvatarHost = Pick<HostLink, 'hello' | 'hidden' | 'currentCharacter' | 'currentAppearance' | 'appearances'
-  | 'layers' | 'hiddenLayers' | 'lastStats' | 'lastPipeline' | 'lastPlacement' | 'stopSpeech' | 'actions' | 'playAction' | 'stopAction' | 'playListed'
+  | 'layers' | 'hiddenLayers' | 'lastStats' | 'lastPipeline' | 'stopSpeech' | 'actions' | 'playAction' | 'stopAction' | 'playListed'
   | 'saveMotionEdits' | 'saveSwitches' | 'playChain' | 'on' | 'controlAction' | 'actionProgress' | 'livePlays' | 'linked'>;
-
-/** From the hello's build and the last `pipeline` and `placement`. */
-function avatarDetails(host: AvatarHost): OpAnswer<'avatar.details'> {
-  const { hello, lastPipeline: p, lastPlacement: place } = host;
-  return { renderer: hello?.build?.renderer ?? null, build: hello?.build?.git ?? null,
-    pipeline: p && { character: p.character, appearance: p.appearance, fallbackRequested: p.appearance_fallback?.requested ?? null,
-      ssaa: p.render.ssaa, shadowResolution: p.render.shadow_resolution, outline: p.render.outline, unsupported: p.render.unsupported,
-      fpsRequested: p.fps.requested, fpsTarget: p.fps.target, suspended: p.suspended, gpuAllocatedMB: p.gpu.allocated_mb,
-      framesSubmitted: p.frames.submitted, clip: p.clip, error: p.error },
-    placement: place && { x: place.x, y: place.y, scale: place.scale } };
-}
 
 /** protocol.ts `AvatarStats`. */
 const avatarStats = (s: Stats): Record<string, unknown> => ({ fps: s.fps,
@@ -224,7 +213,7 @@ export function avatarOps(ctx: OpsContext): PageOps {
   };
 
   return {
-    'avatar.details': () => avatarDetails(link),
+    'avatar.details': () => ({ suspended: link.lastPipeline?.suspended ?? null }),
     'avatar.setVisible': ([visible]) => {
       if (typeof visible !== 'boolean') throw new BridgeFailure('invalid_args', 'visible');
       ctx.setAvatarHidden(!visible);

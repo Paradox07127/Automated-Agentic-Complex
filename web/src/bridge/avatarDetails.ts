@@ -1,34 +1,8 @@
 // `avatar.details()`, `avatar.actions()`, `avatar.setActionSwitches()` and playlist reply types, re-exported by protocol.ts.
 
-/** The avatar host's last C3 `pipeline`. */
-interface AvatarPipelineDetails {
-  character: string;
-  appearance: string;
-  /** The appearance asked for when the host fell back to another; else null. */
-  fallbackRequested: string | null;
-  ssaa: number;
-  shadowResolution: number;
-  outline: string;
-  /** Render settings the host could not apply, by key. */
-  unsupported: string[];
-  fpsRequested: number;
-  fpsTarget: number;
-  /** Why rendering is suspended (`system_sleep`, `screen_sleep`, `session_inactive`, `switching`); null while it runs. */
-  suspended: string | null;
-  gpuAllocatedMB: number;
-  framesSubmitted: number;
-  clip: string | null;
-  error: string | null;
-}
-
-/** `avatar.details()`: what the avatar host reported about itself; null where it reported nothing yet. */
+/** `avatar.details()`: why rendering is suspended (`system_sleep`, `screen_sleep`, `session_inactive`, `switching`); null while it runs or before the host said. */
 export interface AvatarDetails {
-  renderer: string | null;
-  /** The host build's git revision. */
-  build: string | null;
-  pipeline: AvatarPipelineDetails | null;
-  /** Window position in screen points and its scale. */
-  placement: { x: number; y: number; scale: number } | null;
+  suspended: string | null;
 }
 
 export interface AvatarAction {
