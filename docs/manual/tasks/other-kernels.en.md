@@ -68,8 +68,8 @@ For DeepSeek Harness, install its desktop app on a Mac; on Windows, the terminal
 | --- | --- |
 | [Account Source](app:settings/kernel/acct) | Codex and DeepSeek Harness only; the two choices here are Codex’s. “ChatGPT Account (Automatic)” uses whichever sign-in works, see below. “Use API Credentials” is pay as you go, and supports only official OpenAI keys |
 | [Sign In](app:settings/kernel/kernelLogin) | Sign in to Codex or Claude Code, or out of it, in the browser here. The sign-in in the terminal is not affected. If you do not finish signing in within 5 minutes, start again |
-| [Main Session Model](app:settings/kernel/mainModel) | If you choose none, the AI engine’s own default model is used (“Engine Default”). For newly released models, click “Refresh List” |
-| [Main Session Effort](app:settings/kernel/mainEffort) | Higher means she thinks longer, and uses more quota. **App Default**: your chats use the engine's own setting, and lines she starts herself use Low, which is faster and cheaper |
+| [Model for Chat](app:settings/kernel/mainModel) | If you choose none, the AI engine’s own default model is used (“Engine Default”). For newly released models, click “Refresh List” |
+| [Thinking Level for Chat](app:settings/kernel/mainEffort) | Higher means she thinks longer, and uses more quota. **App Default**: your chats use the engine's own setting, and lines she starts herself use Low, which is faster and cheaper |
 
 One ChatGPT account can be signed in at three places: Codex in the terminal, Codex in the app, and the built-in Pi. One of them is enough for her to answer:
 

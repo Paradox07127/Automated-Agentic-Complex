@@ -67,16 +67,16 @@ DeepSeek Harness 在 Mac 上装好它的桌面应用就行，在 Windows 上要�
 | 设置 | 怎么选 |
 | --- | --- |
 | [账号来源](app:settings/kernel/acct) | Codex 和 DeepSeek Harness 有；下面两个选项是 Codex 的。「ChatGPT 账号（自动选择）」用已登录的那一处，见下面；「使用 API 凭据」按用量付费，只支持 OpenAI 官方的 Key |
-| [登录](app:settings/kernel/kernelLogin) | Codex 和 Claude Code 可以在这里打开浏览器登录或登出，和终端里的登录互不影响。5 分钟内没登完要重来 |
-| [主会话模型](app:settings/kernel/mainModel) | 不选就用 AI 引擎自己的默认模型（「引擎默认」）。新出的模型点「刷新列表」 |
-| [主会话强度](app:settings/kernel/mainEffort) | 越高想得越久，也越费额度。「应用默认」：平时对话按 AI 引擎自己的设置，她主动开口时用低强度，更快、更省 |
+| [登录](app:settings/kernel/kernelLogin) | Codex 和 Claude Code 可以在这里打开浏览器登录或退出登录，和终端里的登录互不影响。5 分钟内没登完要重来 |
+| [对话用的模型](app:settings/kernel/mainModel) | 不选就用 AI 引擎自己的默认模型（「引擎默认」）。新出的模型点「刷新列表」 |
+| [对话思考强度](app:settings/kernel/mainEffort) | 越高想得越久，也越费额度。「应用默认」：平时对话按 AI 引擎自己的设置，她主动开口时用低强度，更快、更省 |
 
 同一个 ChatGPT 账号有三处可以登录：终端里的 Codex、应用内的 Codex、自带的 Pi。只要有一处登录了，她就能回答：
 
 - 你选的那一处登录着，就一直用它。
 - 它没有登录时，应用自动改用另一处，顶上的三步条会写明现在用的是哪个引擎、哪个账号。
 - 后台用的模型也一样，它自己那一行会写明现在用的是哪一处；用不了时，也写明原因和办法。
-- 不会自动改用按用量付费的 API Key，也不会替你登录、登出或搬动登录信息。
+- 不会自动改用按用量付费的 API Key，也不会替你登录、退出登录或搬动登录信息。
 
 自带的 Pi 会读你自己的 Pi 配置：`~/.pi/agent/models.json`（设了 `PI_CODING_AGENT_DIR` 就读那个文件夹）里直接写了密钥的服务商，会出现在「模型提供方」里，标着「用 Pi 配置里的密钥」。选中它以后，用 CC Switch 这类工具改了它的地址或密钥，下一句话就生效。应用里给同一个服务商存过密钥时，用应用里的。应用只读这个文件，不改它；里面对 Anthropic、OpenAI 等应用自带提供方的改动不生效。
 
