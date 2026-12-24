@@ -88,11 +88,12 @@ export function createChatActions(d: ChatDeps) {
     }
   };
 
-  const patch = (c: Conversation, change: Parameters<typeof conversationPatch>[1], failed: 'pinFailed' | 'unpinFailed' | 'renameFailed' | 'restoreFailed' | 'undoFailed', done: 'pinned' | 'unpinned' | 'renamed' | 'restored', title = c.title) =>
+  const patch = (c: Conversation, change: Parameters<typeof conversationPatch>[1], failed: 'pinFailed' | 'unpinFailed' | 'renameFailed' | 'restoreFailed' | 'undoFailed', said: 'pinned' | 'unpinned' | 'renamed' | 'restored', title = c.title, done?: () => void) =>
     attempt(i18next.t(`chat:actions.${failed}`), async () => {
       await put(`/conversations/${seg(c.id)}`, conversationPatch(c, change));
+      done?.();
       d.reload.list();
-      toast(i18next.t(`chat:actions.${done}`, { title }));
+      toast(i18next.t(`chat:actions.${said}`, { title }));
     });
 
   const deliver = createDeliver(d);
@@ -145,9 +146,10 @@ export function createChatActions(d: ChatDeps) {
     archive: (c: Conversation) =>
       attempt(i18next.t('chat:actions.archiveFailed'), async () => {
         const row = await put<WireConversation>(`/conversations/${seg(c.id)}`, conversationPatch(c, { archived: true }));
-        if (d.shown() === c.id) d.select(null);
+        const open = d.shown() === c.id;
+        if (open) d.select(null);
         d.reload.list();
-        const undo = () => void patch(fromConversation(row, appNow()), { archived: false }, 'undoFailed', 'restored', c.title);
+        const undo = () => void patch(fromConversation(row, appNow()), { archived: false }, 'undoFailed', 'restored', c.title, () => open && d.select(c.id));
         toast(i18next.t('chat:actions.archived', { title: c.title }), { action: { label: i18next.t('common:actions.undo'), onClick: undo } });
       }),
 

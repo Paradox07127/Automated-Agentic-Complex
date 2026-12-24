@@ -128,6 +128,28 @@ class HistoryTest(unittest.TestCase):
         return self.history.record(turn_id=turn_id, source="text", character_id="aster", persona_revision="abc",
                                    user_text=user_text, reply="", state="failed", started_at=self.now, unfinished=True)
 
+    def test_archiving_the_active_topic_and_taking_that_back_leaves_the_list_and_the_active_topic_as_before(self):
+        topics = self.history.conversations
+        self.add("你好", "在。")
+        work = topics.active
+        shown = lambda: [{k: v for k, v in row.items() if k != "revision"} for row in topics.list()]
+        put = lambda ident, on: topics.update(ident, {"expected_version": topics.get(ident)["revision"], "archived": on})
+        before = shown()
+        put(work, True)
+        self.assertNotEqual(topics.active, work)
+        put(work, False)
+        self.assertEqual((shown(), topics.active), (before, work))
+        # A topic used since, or one the user opened, stays.
+        put(work, True)
+        used = topics.active
+        self.add("新话题", "好。")
+        put(work, False)
+        self.assertEqual(topics.active, used)
+        own = topics.create()["id"]
+        put(work, True)
+        put(work, False)
+        self.assertEqual(topics.active, own)
+
     def test_a_running_turn_taken_back_stays_taken_back_when_it_ends(self):
         for blank in (True, False):
             with self.subTest(blank=blank):

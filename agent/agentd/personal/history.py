@@ -26,6 +26,7 @@ EXCHANGE = ("persona_revision IS NOT NULL AND source != 'tap'"
 RUNNING = "running:"
 QUOTE = "quote:"  # + event id -> {"text", "app"}: what the user had selected
 ASK_FIRST = "ask-first:"  # + conversation id
+OPENED_FOR = "opened-for:"  # + character id -> "<topic archived while active> <topic opened in its place>"
 SHOWED = "shown:"  # + event id -> what the button that sent user_text, which she wrote, showed of it
 QUOTED = f"(SELECT value FROM conversation_settings WHERE key = '{QUOTE}' || h.event_id)"
 TOKEN = re.compile("[\u3040-\u309f\u30a0-\u30ff\u30fc\u3400-\u9fff\uf900-\ufaff]+|[0-9a-z]+")
@@ -426,9 +427,15 @@ class Conversations:
                 for key, value in changes.items():
                     self.db.execute(f'UPDATE conversations SET {key}=? WHERE id=?', (value, ident))
             self.db.execute('UPDATE conversations SET revision=revision+1 WHERE id=?', (ident,))
-            if body.get('archived') and self.db.execute(
-                    "SELECT 1 FROM conversation_settings WHERE key=? AND value=?", (active_key, ident)).fetchone():
-                self._create('新对话', character_id)
+            active, opened_key = self._selected(character_id), OPENED_FOR + character_id
+            if body.get('archived') and active == ident:
+                self.db.execute("INSERT OR REPLACE INTO conversation_settings VALUES(?,?)",
+                                (opened_key, f"{ident} {self._create('新对话', character_id)}"))
+            elif body.get('archived') is False and not self.has_live_job(active) and self.db.execute(
+                    "DELETE FROM conversations WHERE id=? AND revision=1 AND id NOT IN (SELECT conversation_id FROM conversation_turns)"
+                    " AND EXISTS(SELECT 1 FROM conversation_settings WHERE key=? AND value=?)",
+                    (active, opened_key, f"{ident} {active}")).rowcount:
+                self.db.execute("INSERT OR REPLACE INTO conversation_settings VALUES(?,?)", (active_key, ident))
         return self.get(ident)
 
     def delete(self, ident, body, *, runs=None, traces=None, busy_character=None):

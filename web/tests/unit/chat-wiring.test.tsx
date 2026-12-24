@@ -61,6 +61,8 @@ describe('changes to a topic', () => {
       { expected_version: revision + 1, archived: true },
       { expected_version: revision + 2, archived: false },
     ]));
+    // The topic that was open when archived is open again.
+    expect(await screen.findByText(/超时阈值是 1.5 s/, { selector: 'div' })).toBeTruthy();
   });
 
   it('a topic is deleted only after its dialog', async () => {
