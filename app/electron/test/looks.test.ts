@@ -169,6 +169,7 @@ test('weapon switches clicked faster than the renderer answers are all applied',
   const s = await stack({ state: { hidden_layers: { aster: ['weapon'] } } });
   try {
     const a = await s.avatar();
+    assert.ok(await until(2, () => s.link.hiddenLayers.includes('weapon')), 'her remembered look');
     const replies = await Promise.all([true, false, true].map((shown) => s.call('avatar.setWeapon', 'aster', shown)));
     assert.deepEqual(replies.map((r) => r.ok), [true, true, true]);
     assert.deepEqual(a.hidden, []);
