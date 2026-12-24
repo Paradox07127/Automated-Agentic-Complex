@@ -22,13 +22,12 @@ def rkey(r):return '%s:%s:%s' % (r.get('category'), r.get('set'), r.get('binding
 
 # ---- formats ---------------------------------------------------------------------------------------------
 
-# Texture encodings: VkFormat, texels a block's side, bytes a block. BC1 without alpha takes the format with it.
-TEXTURES = {'R8_UNORM': (9, 1, 1), 'R8G8_UNORM': (16, 1, 2), 'R8G8B8A8_UNORM': (37, 1, 4), 'R8G8B8A8_SRGB': (43, 1, 4), 'B8G8R8A8_UNORM': (44, 1, 4),
-            'A2B10G10R10_UNORM_PACK32': (64, 1, 4), 'R16_UNORM': (70, 1, 2), 'R16_SFLOAT': (76, 1, 2), 'R16G16_SFLOAT': (83, 1, 4),
-            'R16G16B16A16_SFLOAT': (97, 1, 8), 'R32_SFLOAT': (100, 1, 4), 'R32G32B32A32_SFLOAT': (109, 1, 16), 'B10G11R11_UFLOAT_PACK32': (122, 1, 4),
-            'BC1_RGB_UNORM_BLOCK': (133, 4, 8), 'BC1_RGB_SRGB_BLOCK': (134, 4, 8), 'BC1_RGBA_UNORM_BLOCK': (133, 4, 8), 'BC1_RGBA_SRGB_BLOCK': (134, 4, 8),
-            'BC3_UNORM_BLOCK': (137, 4, 16), 'BC3_SRGB_BLOCK': (138, 4, 16), 'BC4_UNORM_BLOCK': (139, 4, 8), 'BC5_UNORM_BLOCK': (141, 4, 16),
-            'BC6H_UFLOAT_BLOCK': (143, 4, 16), 'BC6H_SFLOAT_BLOCK': (144, 4, 16), 'BC7_UNORM_BLOCK': (145, 4, 16), 'BC7_SRGB_BLOCK': (146, 4, 16)}
+# Texture encodings: VkFormat. BC1 without alpha takes the format with it.
+TEXTURES = dict(R8_UNORM=9, R8G8_UNORM=16, R8G8B8A8_UNORM=37, R8G8B8A8_SRGB=43, B8G8R8A8_UNORM=44, A2B10G10R10_UNORM_PACK32=64, R16_UNORM=70,
+                R16_SFLOAT=76, R16G16_SFLOAT=83, R16G16B16A16_SFLOAT=97, R32_SFLOAT=100, R32G32B32A32_SFLOAT=109, B10G11R11_UFLOAT_PACK32=122,
+                BC1_RGB_UNORM_BLOCK=133, BC1_RGB_SRGB_BLOCK=134, BC1_RGBA_UNORM_BLOCK=133, BC1_RGBA_SRGB_BLOCK=134, BC3_UNORM_BLOCK=137,
+                BC3_SRGB_BLOCK=138, BC4_UNORM_BLOCK=139, BC5_UNORM_BLOCK=141, BC6H_UFLOAT_BLOCK=143, BC6H_SFLOAT_BLOCK=144, BC7_UNORM_BLOCK=145,
+                BC7_SRGB_BLOCK=146)
 # Render target formats of a frame graph (MTLPixelFormat names): VkFormat.
 TARGETS = dict(r8Unorm=9, rg8Unorm=16, rgba8Unorm=37, rgba8Unorm_srgb=43, bgra8Unorm=44, rgb10a2Unorm=64, r16Unorm=70, r16Float=76, rg16Float=83,
                rgba16Float=97, r32Float=100, rgba32Float=109, rg11b10Float=122, depth16Unorm=124, depth32Float=126, depth32Float_stencil8=130)
@@ -158,7 +157,7 @@ def texture_layout(spec, data):
     faces = 6 if cube else (spec.get('array_length') or 0) if array else 1
     need(0 < faces <= 2048 and (spec.get('face_count') or (6 if cube else 1)) == (6 if cube else 1) and (not cube or w == h) and (not array or d == 1)
          and dimension in (None, 'Cube', '2D', '3D', '2DArray'), 'unsupported texture dimension')
-    need(encoding(spec) in TEXTURES, 'unsupported source texture encoding %s' % encoding(spec)); vk, bw, bb = TEXTURES[encoding(spec)]; need(bw == 1 or d == 1, 'compressed 3D texture unsupported')
+    need(encoding(spec) in TEXTURES, 'unsupported source texture encoding %s' % encoding(spec)); vk = TEXTURES[encoding(spec)]; bw, bb = fmt.TEXEL_BLOCKS[vk]; need(bw == 1 or d == 1, 'compressed 3D texture unsupported')
     need(mips <= max(w, h, d).bit_length(), 'mip count exceeds full chain')
     listed = spec.get('mips'); need(listed is None or len(listed) == mips, 'incomplete mip descriptors')
     out = []; offset = 0
@@ -173,7 +172,7 @@ def texture_layout(spec, data):
             out.append(dict(offset=offset, row_pitch=row, slice_pitch=image, byte_count=count)); offset += count
     need(offset == len(data), 'texture payload has trailing bytes')
     return dict(dimension='Cube' if cube else '2DArray' if array else '3D' if dimension == '3D' else '2D', faces=faces, subresources=out,
-                format=vk, block_texels=bw, block_bytes=bb)
+                format=vk)
 
 
 # ---- graph rewrites --------------------------------------------------------------------------------------
@@ -318,7 +317,7 @@ class VulkanBuilder:
             self.texture_keys[key] = self.pkg.add('textures', dict(
                 name=self.pkg.string(name or spec.get('name')), dimension=E['TextureDimension'][layout['dimension']], width=spec['width'], height=spec['height'],
                 depth=spec.get('depth') or 1 if layout['dimension'] == '3D' else 1, mip_count=spec['mip_count'], array_size=layout['faces'],
-                **{k: layout[k] for k in ('format', 'block_texels', 'block_bytes')}, blob=self.pkg.blob(data, resource['file']), first_subresource=first,
+                format=layout['format'], blob=self.pkg.blob(data, resource['file']), first_subresource=first,
                 subresource_count=len(layout['subresources'])))
         return self.texture_keys[key]
 

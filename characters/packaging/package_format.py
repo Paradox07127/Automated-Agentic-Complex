@@ -72,9 +72,8 @@ STRUCTS = {
     # `file` names the blob by its path in the character directory (blob_name_ok); C++ checks the size on load.
     'Blob': Struct('Blob', 'size:u64 file:u32'),
     'Target': Struct('Target', 'name:u32 width:u32 height:u32 format:u32 is_depth:u32 has_stencil:u32'),
-    # A texel block of the format is block_texels wide and high and block_bytes long.
-    'Texture': Struct('Texture', 'name:u32 dimension:u32 width:u32 height:u32 depth:u32 mip_count:u32 array_size:u32 format:u32 block_texels:u32 block_bytes:u32 '
-                      'blob:u32 first_subresource:u32 subresource_count:u32'),
+    'Texture': Struct('Texture', 'name:u32 dimension:u32 width:u32 height:u32 depth:u32 mip_count:u32 array_size:u32 format:u32 blob:u32 '
+                      'first_subresource:u32 subresource_count:u32'),
     # In the order mip + face * mip_count.
     'Subresource': Struct('Subresource', 'offset:u32 row_pitch:u32 slice_pitch:u32 byte_count:u32'),
     'InputLayout': Struct('InputLayout', 'program:u32 first_element:u32 element_count:u32'),
@@ -141,6 +140,12 @@ ENUMS = {
                      'charinfo_light_place': 15},
     'ToneMapping': {'aces_modified': 0},
 }
+
+
+# The VkFormats a texture may have: texels a block's side, bytes a block.
+TEXEL_BLOCKS = {9: (1, 1), 16: (1, 2), 37: (1, 4), 43: (1, 4), 44: (1, 4), 64: (1, 4), 70: (1, 2), 76: (1, 2), 83: (1, 4), 97: (1, 8), 100: (1, 4),
+                109: (1, 16), 122: (1, 4), 133: (4, 8), 134: (4, 8), 137: (4, 16), 138: (4, 16), 139: (4, 8), 141: (4, 16), 143: (4, 16),
+                144: (4, 16), 145: (4, 16), 146: (4, 16)}
 
 
 def table_struct(name):return STRUCTS[TABLE_STRUCTS[name]]
@@ -245,6 +250,8 @@ def header_text():
         out.append('enum class %s : uint32_t {' % enum)
         out += ['    %s = %d,' % (enumerator(k), v) for k, v in values.items()]
         out += ['};', '']
+    out += ['// The VkFormats a texture may have: texels a side and bytes of a block.', 'struct TexelBlock {', '    uint32_t format, texels, bytes;', '};',
+            'constexpr TexelBlock kTexelBlocks[] = {', *('    {%d, %d, %d},' % (f, *b) for f, b in TEXEL_BLOCKS.items()), '};', '']
     out += ['#pragma pack(push, 1)', '']
     for s in STRUCTS.values():
         out.append('struct %s {' % s.name)
