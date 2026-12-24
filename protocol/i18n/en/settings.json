@@ -968,7 +968,8 @@
       "light_ai": {
         "page": "Full chat page and topic list",
         "profile": "The $t(common:nav.profile) tab",
-        "keys": "The $t(common:nav.chat) button",
+        "reminders": "Your reminders in the $t(tasks:page.tabs.sched) tab",
+        "keys": "The $t(common:nav.chat) and $t(home:right.sched) buttons",
         "ring": "$t(surfaces:ring.goChat)",
         "palette": "$t(common:nav.chat)",
         "kernel": "Engine picker in Settings › AI Engine"
@@ -1006,9 +1007,8 @@
         "palette": "$t(common:nav.tasks)"
       },
       "personal_agent": {
-        "tasks": "The $t(tasks:page.tabs.sched) tab",
+        "tasks": "$t(tasks:page.newSchedule)",
         "attach": "Input + to add files, or drop files on the Operator",
-        "home": "The $t(home:right.sched) button",
         "palette": "$t(common:actions.assignTask) {{key}}"
       },
       "computer_use": {

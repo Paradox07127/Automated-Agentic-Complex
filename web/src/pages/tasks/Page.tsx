@@ -1,5 +1,5 @@
 // 任务页（游戏任务面板）：页签 进行中 / 定时 / 已完成，左列表右详情，底栏放对选中项的操作；地址里是 tab=、sel=。
-// 新任务在对话里交代；派发任务与定时任务开着时，「定时」的新建打开定时任务的编辑器。只开智能体会话时没有定时和新建。
+// 新任务在对话里交代；派发任务与定时任务开着时，「定时」的新建打开定时任务的编辑器。「定时」先列提醒，能对话就有；只开智能体会话时没有。
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { gameClips, type GameClip } from '../../design/gameClips.generated';
 import { useTranslation } from 'react-i18next';
@@ -57,11 +57,12 @@ function Col({ clip, className, g, label, children }: { clip: GameClip; classNam
 export function TasksPage() {
   const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell', 'overview']);
   const plugins = usePlugins();
-  // The route also opens for 智能体会话 alone: then no schedules, no editor and no 定时 tab.
+  // The route opens for AI 对话 alone, then 定时 holds the reminders and no schedules, and for 智能体会话 alone, then without 定时.
   const agentOn = plugins.personal_agent;
+  const remindersOn = plugins.light_ai;
   const tabList = [
     { id: 'run', label: t('common:status.inProgress'), icon: 'mission' as const },
-    ...(agentOn ? [{ id: 'sched', label: t('page.tabs.sched'), icon: 'ui_main_menu_date_btn' as const }] : []),
+    ...(remindersOn ? [{ id: 'sched', label: t('page.tabs.sched'), icon: 'ui_main_menu_date_btn' as const }] : []),
     { id: 'done', label: t('common:nav.history'), icon: 'narrate' as const },
   ];
   const dev = useDevMode();
@@ -96,7 +97,7 @@ export function TasksPage() {
   });
   const sched = useSchedules(agentOn);
   const writes = useScheduleWrites();
-  const rem = useReminders(agentOn);
+  const rem = useReminders(remindersOn);
   const remCancel = useReminderCancel();
   const scopes = useScopeChoices(agentOn, desk.now);
   const convs = useKeptError(useDeskConversations({ enabled: agentOn, staleTime: 30_000, select: convChoices }));
@@ -111,7 +112,8 @@ export function TasksPage() {
   // A task picked in 进行中 that has ended since (stopped, done, failed) goes on in 已完成.
   const endedSel = params.tab === 'run' && selEnded && !desk.runs.some((g) => g.rows.some((r) => r.id === params.sel || r.keys?.includes(params.sel!)));
   // A bare `sel` picks the tab it belongs to.
-  const tab: TasksTab = (params.tab === 'sched' && !agentOn ? undefined : endedSel ? 'done' : params.tab) ?? (scheds.some((s) => s.schedule_id === params.sel) ? 'sched' : selEnded ? 'done' : 'run');
+  const tab: TasksTab = (params.tab === 'sched' && !remindersOn ? undefined : endedSel ? 'done' : params.tab)
+    ?? (scheds.some((s) => s.schedule_id === params.sel) || (!params.sel && !agentOn && !plugins.coding_sessions) ? 'sched' : selEnded ? 'done' : 'run');
   const groups: RowGroup[] = useMemo(() => {
     if (tab === 'sched') return schedGroups(scheds, now);
     if (!view) return [];
@@ -160,7 +162,7 @@ export function TasksPage() {
   const listError = off ? null : readError;
   // A bare `sel` picks its tab only once the schedules and the rest of the list are read.
   const settling = !!params.sel && !params.tab && ((agentOn && sched.isPending) || !!desk.list.rest?.isPending);
-  const loading = !listError && (settling || (tab === 'sched' ? sched.isPending || rem.isPending : !desk.listReady));
+  const loading = !listError && (settling || (tab === 'sched' ? (agentOn && sched.isPending) || rem.isPending : !desk.listReady));
   // A failed approvals or questions read lists none of them, and a later page that failed leaves its rows out: the list says so.
   const halfRead = desk.pend.data?.failed;
   const pend = halfRead && !desk.pend.error ? { ...desk.pend, status: 'error' as const, error: halfRead } : desk.pend;
@@ -296,7 +298,7 @@ export function TasksPage() {
   // New tasks are told in the chat; with every chat plug-in off its key is locked and opens the first one's switch.
   const chatOff = routeOff(chatRoute, plugins);
   const chatPlugin = chatRoute.pluginsAny![0]!;
-  const emptyText = chatOff && tab !== 'done' ? t(`page.emptyChatOff.${tab}`, { who, name: t(`plugins:${chatPlugin}`) }) : t(`page.empty.${tab}`, { who });
+  const emptyText = tab === 'sched' && !agentOn ? t('page.emptyReminders', { who }) : chatOff && tab !== 'done' ? t(`page.emptyChatOff.${tab}`, { who, name: t(`plugins:${chatPlugin}`) }) : t(`page.empty.${tab}`, { who });
   // Coding sessions are one kind of row in 进行中 and 已完成; with 智能体会话 off that kind says 已关闭 over the list.
   const codeOff =
     plugins.personal_agent && !plugins.coding_sessions && tab !== 'sched' ? (
@@ -318,11 +320,12 @@ export function TasksPage() {
   ) : (
     <div className={styles.scroll} data-g="listBody">
       {codeOff}
-      {agentOff}
+      {tab !== 'sched' && agentOff}
+      {reminders.length > 0 && <ReminderGroup rows={reminders} start={0} now={now} busy={remCancel.busy} onCancel={(c) => void remCancel.cancel(c)} />}
       {groups.map((g, gi) => (
-        <Group key={g.key} group={g} start={groups.slice(0, gi).reduce((n, x) => n + x.rows.length, 0)} selected={draft ? null : sel} onSelect={pick} />
+        <Group key={g.key} group={g} start={groups.slice(0, gi).reduce((n, x) => n + x.rows.length, reminders.length)} selected={draft ? null : sel} onSelect={pick} />
       ))}
-      {reminders.length > 0 && <ReminderGroup rows={reminders} start={ids.length} now={now} busy={remCancel.busy} onCancel={(c) => void remCancel.cancel(c)} />}
+      {tab === 'sched' && agentOff}
       {tab === 'done' && q.trim() && ids.length === 0 && (
         <Empty
           inline
@@ -367,7 +370,7 @@ export function TasksPage() {
     />
   ) : (
     <div className={blank.empty} style={{ gridRow: '1 / -1' }}>
-      {!loading && !listError && <Empty size="compact" title={params.sel && !sel ? t('page.pick.notFound') : tab === 'sched' ? t('page.pick.sched') : t('page.pick.task')} />}
+      {!loading && !listError && (tab !== 'sched' || agentOn) && <Empty size="compact" title={params.sel && !sel ? t('page.pick.notFound') : tab === 'sched' ? t('page.pick.sched') : t('page.pick.task')} />}
     </div>
   );
 
@@ -399,10 +402,10 @@ export function TasksPage() {
           <span className={blank.big}>
             <TypeIcon kind={tab === 'sched' ? 'sched' : 'role'} />
           </span>
-          {(agentOn || tab === 'done') && <b>{emptyText}</b>}
-          {!agentOn && tab !== 'done' && <b>{t('page.emptyCode')}</b>}
+          {(agentOn || tab !== 'run') && <b>{emptyText}</b>}
+          {!agentOn && tab === 'run' && plugins.coding_sessions && <b>{t('page.emptyCode')}</b>}
           <span className={blank.shade} aria-hidden="true" />
-          {!off && agentOn && tab !== 'done' && (
+          {!off && (tab === 'sched' || (agentOn && tab === 'run')) && (
             <Btn variant="ghost" icon={chatOff ? 'lock' : 'send'} tip={chatOff} data-dormant={chatOff ? '' : undefined} onClick={() => (chatOff ? go(switchRoute(chatPlugin)) : openTaskChat())}>
               {t('page.openChat')}
             </Btn>

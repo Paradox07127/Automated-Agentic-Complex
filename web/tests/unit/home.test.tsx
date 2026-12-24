@@ -54,6 +54,16 @@ async function mountRead() {
   }
 }
 
+it('with the plug-ins a new install has, the banner names the next reminder and opens the list it can be cancelled in', async () => {
+  pluginsReset();
+  await mountRead();
+  fireEvent.click(await screen.findByRole('button', { name: /提醒.*喝水/ }));
+  expect(window.location.hash).toBe('#/tasks?tab=sched');
+  window.location.hash = '';
+  fireEvent.click(screen.getByRole('button', { name: '定时' }));
+  expect(window.location.hash).toBe('#/tasks?tab=sched');
+});
+
 describe('home disc', () => {
   it('mounts fresh buttons for a new first request, so a press begun on A never approves B', () => {
     const a = pick(APPROVALS, A2);
@@ -143,12 +153,11 @@ it('with the plug-ins off the home reads nothing of the user’s work', async ()
   expect(paths).not.toContain('/agent/snapshot');
 });
 
-it('with only 每日简报 and AI 对话 on, names the next reminder and keeps the 任务 key locked', async () => {
-  setPlugins(Object.fromEntries(PLUGINS.map((p) => [pluginKey(p.id), p.id === 'daily_brief' || p.id === 'light_ai'])));
+it('with only 每日简报 on, keeps the 任务 key locked', async () => {
+  setPlugins(Object.fromEntries(PLUGINS.map((p) => [pluginKey(p.id), p.id === 'daily_brief'])));
   await mountRead();
   const tasks = within(screen.getByRole('group', { name: '主要页面' })).getByRole('button', { name: /任务/ });
   expect(tasks.outerHTML).toContain('已关闭');
-  expect(document.querySelector('[data-page="home"]')!.textContent).toContain('提醒');
 });
 
 it('names the app in front within a minute of a change, and says the backend is lost with no plug-in on', async () => {

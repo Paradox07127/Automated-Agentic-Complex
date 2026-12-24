@@ -961,7 +961,8 @@
       "light_ai": {
         "page": "会話ページ全体とトピック一覧",
         "profile": "「$t(common:nav.profile)」タブ",
-        "keys": "「$t(common:nav.chat)」ボタン",
+        "reminders": "「$t(tasks:page.tabs.sched)」タブのリマインダー",
+        "keys": "「$t(common:nav.chat)」と「$t(home:right.sched)」ボタン",
         "ring": "「$t(surfaces:ring.goChat)」",
         "palette": "「$t(common:nav.chat)」",
         "kernel": "「設定 › AIエンジン」のエンジン選択"
@@ -999,9 +1000,8 @@
         "palette": "「$t(common:nav.tasks)」"
       },
       "personal_agent": {
-        "tasks": "「$t(tasks:page.tabs.sched)」タブ",
+        "tasks": "「$t(tasks:page.newSchedule)」",
         "attach": "入力欄の「＋」でファイル追加、またはドロップ",
-        "home": "「$t(home:right.sched)」ボタン",
         "palette": "「$t(common:actions.assignTask)」{{key}}"
       },
       "computer_use": {

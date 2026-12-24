@@ -38,7 +38,7 @@ export const PAGES = {
   memory: { name: 'memory', icon: 'data', en: 'Memory', order: 30, hotkey: '⌘3', pluginsAny: ['light_ai', 'daily_brief', 'screen_awareness'],
     look: 'path', glyph: 'narrate', underTop: true },
   character: { name: 'operator', icon: 'user', en: 'Character', order: 15, hotkey: '⌘4', look: 'stage', glyph: 'charinfo_icon', underTop: true, exit: 'charInfoOut' },
-  tasks: { name: 'tasks', icon: 'clock', en: 'Tasks', order: 40, hotkey: '⌘5', pluginsAny: ['personal_agent', 'coding_sessions'], underTop: true },
+  tasks: { name: 'tasks', icon: 'clock', en: 'Tasks', order: 40, hotkey: '⌘5', pluginsAny: ['light_ai', 'coding_sessions'], underTop: true },
   features: { name: 'features', icon: 'hand', en: 'Features', order: 75, hotkey: '⌘6', underTop: true },
   settings: { name: 'settings', icon: 'settings', en: 'Settings', order: 80, hotkey: '⌘,', underTop: true, lattice: false, exit: 'settingOut' },
   inbox: { name: 'inbox', icon: 'mail', en: 'Mailbox', order: 78, look: 'path', glyph: 'ui_main_menu_mail_btn', underTop: true, exit: 'mailOut' },

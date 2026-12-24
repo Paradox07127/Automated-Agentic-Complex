@@ -319,7 +319,7 @@ scripts/    i18n.mjs  route-contract.ts
 ### `pages/tasks/`（任务）
 
 - 作用：页签「进行中」「定时」「历史记录」。左边是列表，右边是详情，底栏放动作。URL 带 `tab=`、`sel=`。
-- 入口：`main.html#/tasks`；`order` 40，快捷键 `⌘5`。`pluginsAny` 是 `personal_agent`、`coding_sessions`，经 `Gate.tsx` 的 `TasksGate` 打开。
+- 入口：`main.html#/tasks`；`order` 40，快捷键 `⌘5`。`pluginsAny` 是 `light_ai`、`coding_sessions`，经 `Gate.tsx` 的 `TasksGate` 打开。
 - 数据：agentd `/sessions`、`/sessions/:id/lines`、`/desktop/sessions/seen`、`/agent/artifacts/revert`、`/agent/jobs`、`/commitments`、`/agent/scopes`、`/schedules`、`/feed`；每个任务读 `/agent/tasks/:id/detail`（`useTasksData.ts`）；动作发 `/tasks/:id/cancel|continue`、`/agent/jobs/:id/resume`、`/sessions/:id/messages`、`/agent/runs/:id/cancel`、`/agent/interactions/:id/dismiss`、`/agent/deliveries/:id/opened`（`actions.ts`）；`/character/runtime` 经 `data/runtime`；桥 `feed.subscribe`、`files.pickFolder`、`clipboard.writeText`、`open.artifact`、`open.jumpToSession`、`open.revealInFinder`、`capabilities.nativeFilePicker`、`capabilities.revealInFinder`；`data/conversations`、`data/runTools`、`data/runtime`、`data/tasksBase`。
 - 测试：单测 `tasks-drafts`、`tasks-load`、`tasks-model`、`tasks-wiring`、`task-detail`、`schedules`、`plugin-off`；e2e `task-detail`、`coding-task-done`；`e2e:smoke`。
 

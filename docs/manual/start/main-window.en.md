@@ -37,8 +37,6 @@ The banner near the disc takes turns showing the next reminder and today's lates
 
 A lock on a button means its feature is off. Clicking it takes you to that feature's switch; once the feature is on, the lock goes away.
 
-While Tasks & Schedules and Agent Sessions are both off and Daily Report is on, the **Tasks** button opens Daily Report.
-
 ## The small buttons on the right
 
 Only the features you use are here: turn a feature off on the [Features](app:features) page and its button disappears; turn it on and the button comes back. With many buttons, scroll, or drag while holding the mouse button, to see the ones below.
@@ -50,7 +48,7 @@ Only the features you use are here: turn a feature off on the [Features](app:fea
 | DND | Quiet for 30 minutes. While it is on, this button is **End DND** |
 | Appearance, Motions, Voice, Dance | The matching part of the [Operator](app:character/look) page |
 | Stop Voice | She stops talking at once |
-| Scheduled | The schedule list on the [Tasks](app:tasks/sched) page |
+| Scheduled | Your reminders and scheduled tasks on the [Tasks](app:tasks/sched) page |
 | Recap | The activity record on the [Memory](app:memory/activity) page |
 | Read My Screen | She takes one look at the window behind the main window; see [Read My Screen](../sense/screen-reading.en.md) |
 | Collaborate | Starts using the computer together with her. While it runs, the button ends it |

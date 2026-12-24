@@ -4,8 +4,12 @@ import type { AgentdResponse } from '../../src/bridge/protocol';
 import { refetchFailedWhenAgentdUp } from '../../src/data/agentdUp';
 import { NOW } from '../../src/mock/fixtures';
 import { C1 } from '../../src/mock/fixtures/ids';
+import { navRoute } from '../../src/shell/nav';
+import { getPlugins } from '../../src/shell/plugins';
+import { resolveWorkRoute } from '../../src/shell/resolveWorkRoute';
 import { pluginsOn, pluginsReset } from './plugins';
 import { installBridge, mountTasksPage } from './tasksPageMount';
+import { WIRE_WORK_APPROVAL } from './workApproval';
 
 beforeEach(() => {
   pluginsOn('personal_agent');
@@ -142,5 +146,33 @@ describe('reminders', () => {
     expect(writes().map((c) => c.path)).toEqual(['/commitments/c0a1b2c3d4e5/cancel']);
     await act(async () => fireEvent.click(reminders.getByRole('button', { name: '取消提醒「周会」' })));
     expect(await screen.findByText(/提醒「周会」没有取消/)).toBeTruthy();
+  });
+
+  it('with the plug-ins a new install has, the page opens on them and offers nothing of schedules', async () => {
+    pluginsReset();
+    const { calls, writes } = installBridge();
+    mountTasksPage();
+    const reminders = within(await screen.findByRole('group', { name: '提醒' }));
+    expect(screen.getByRole('tab', { name: /定时/ }).getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(reminders.getByRole('button', { name: '取消提醒「交报销单」' }));
+    await waitFor(() => expect(reminders.queryByText('交报销单')).toBeNull());
+    expect(writes().map((c) => c.path)).toEqual(['/commitments/c0a1b2c3d4e5/cancel']);
+    expect(screen.queryByRole('button', { name: '新建定时任务' })).toBeNull();
+    expect(calls.filter((c) => c.path.startsWith('/schedules'))).toEqual([]);
+  });
+
+  it('with the plug-ins a new install has, a jump to what waits for the user lands on the list that holds it', async () => {
+    pluginsReset();
+    installBridge((_, p) => (p === '/approvals' ? { status: 200, body: { approvals: [{ ...WIRE_WORK_APPROVAL, title: '记住这件事' }] } } : null));
+    const to = resolveWorkRoute(getPlugins(), { kind: 'pending' });
+    mountTasksPage(navRoute(to).replace('/tasks?', '&'));
+    expect(await screen.findAllByText(/记住这件事/)).not.toEqual([]);
+  });
+
+  it('with none set, 定时 says how to set one', async () => {
+    pluginsReset();
+    installBridge((_, p) => (p.startsWith('/commitments?') ? { status: 200, body: { commitments: [] } } : null));
+    mountTasksPage('&tab=sched');
+    expect(await screen.findByText(/十分钟后提醒我喝水/)).toBeTruthy();
   });
 });

@@ -6692,7 +6692,8 @@ export interface Resources {
         "light_ai": {
           "page": "整页对话与话题记录",
           "profile": "「$t(common:nav.profile)」页签",
-          "keys": "「$t(common:nav.chat)」键",
+          "reminders": "「$t(tasks:page.tabs.sched)」页签里的提醒",
+          "keys": "「$t(common:nav.chat)」和「$t(home:right.sched)」键",
           "ring": "「$t(surfaces:ring.goChat)」",
           "palette": "「$t(common:nav.chat)」",
           "kernel": "「设置 › AI 引擎」的 AI 引擎选择"
@@ -6730,9 +6731,8 @@ export interface Resources {
           "palette": "「$t(common:nav.tasks)」"
         },
         "personal_agent": {
-          "tasks": "「$t(tasks:page.tabs.sched)」页签",
+          "tasks": "「$t(tasks:page.newSchedule)」",
           "attach": "输入框「＋」添加文件，或直接拖文件给{{ta}}",
-          "home": "「$t(home:right.sched)」键",
           "palette": "「$t(common:actions.assignTask)」{{key}}"
         },
         "computer_use": {
@@ -8724,6 +8724,7 @@ export interface Resources {
         "sched": "请先在「功能」中开启「{{name}}」，即可在对话中向{{who}}提出定时需求，或点击下方「新建定时任务」直接创建"
       },
       "emptyCode": "尚无运行中的智能体会话。启动 Claude Code 或 Codex 会话后将自动显示于此",
+      "emptyReminders": "在对话中告诉{{who}}何时提醒（如「十分钟后提醒我喝水」），尚未到点的提醒将列于此处",
       "openChat": "打开对话",
       "codeOff": "智能体会话尚未开启。请在「功能 › 智能体会话」中开启，开启后将在此显示 Claude Code 与 Codex 会话。",
       "agentOff": "派发任务与定时任务尚未开启。请在「功能」中开启，开启后{{ta}}即可接收派发任务并自动执行定时任务。",
@@ -8753,7 +8754,7 @@ export interface Resources {
       }
     },
     "gate": {
-      "reason": "「{{agent}}」与「{{code}}」均尚未开启。请在「功能」中开启任意一项，开启后即可在此查看与管理任务或会话。"
+      "reason": "「{{chat}}」与「{{code}}」均尚未开启。请在「功能」中开启任意一项，开启后即可在此查看提醒、任务或会话。"
     },
     "actions": {
       "incomplete": "操作未完成，原因未知。可稍后重试，或复制诊断信息反馈",

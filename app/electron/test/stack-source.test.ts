@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import type { SystemNote } from '../src/common/notify.ts';
 import { i18n } from '../src/common/i18n.ts';
 import type { Cancel, EventSource, StreamEvent } from '../src/common/page.ts';
-import { remindersRoute } from '../src/common/stack-cards.ts';
 import { StackSource } from '../src/common/stack-source.ts';
 
 type Json = Record<string, unknown>;
@@ -40,7 +39,6 @@ class Harness {
   appHidden = false;
   granted = true;
   sounds = 0;
-  plugins = { personal_agent: false };
   counts: number[] = [];
   posted: SystemNote[] = [];
   withdrawn: string[][] = [];
@@ -48,7 +46,7 @@ class Harness {
   ids: string[][] = [];
   source = new StackSource({
     request: this.transport.request, avatarHidden: () => this.hidden, frontFullscreen: () => this.fullscreen, appHidden: () => this.appHidden,
-    systemNotes: () => this.systemNotes, remindersRoute: () => remindersRoute(this.plugins),
+    systemNotes: () => this.systemNotes,
     playSound: () => { this.sounds += 1; },
     notifier: { post: async (n) => { this.posted.push(n); return this.granted; }, withdraw: (ids) => { this.withdrawn.push(ids); } },
   });
@@ -182,7 +180,7 @@ test('a stack read answered after a newer stack event or a newer read is dropped
     h.transport.calls.push({ method, path, json });
     return new Promise((resolve) => { answers.push((cards) => resolve({ status: 200, body: JSON.stringify(view(cards)) })); });
   };
-  h.source = new StackSource({ request: h.transport.request, avatarHidden: () => false, frontFullscreen: () => false, appHidden: () => false, systemNotes: () => true, remindersRoute: () => '/home', playSound() {},
+  h.source = new StackSource({ request: h.transport.request, avatarHidden: () => false, frontFullscreen: () => false, appHidden: () => false, systemNotes: () => true, playSound() {},
     notifier: { post: async () => true, withdraw() {} } });
   h.source.start(h.feed);
   h.feed.push(view([approval('a1')]));
@@ -196,17 +194,6 @@ test('a stack read answered after a newer stack event or a newer read is dropped
   assert.deepEqual(h.cards.map((c) => c.id), ['a3']);
 });
 
-test("a reminder's notification opens the page that lists reminders with the plug-ins that run", async () => {
-  for (const [on, path] of [[{ personal_agent: true }, '/tasks?tab=sched'], [{}, '/overview?focus=reminders']] as const) {
-    const h = new Harness();
-    h.hidden = true;
-    Object.assign(h.plugins, on);
-    h.source.start(h.feed);
-    h.feed.push(view([reminder('rem-c1')]));
-    assert.equal(h.source.notificationPath('rem-c1'), path);
-  }
-});
-
 test('while she is hidden a card agentd lets go to a notification is posted once, reported, and taken back once agentd drops it', async () => {
   const h = new Harness();
   h.hidden = true;
@@ -215,7 +202,7 @@ test('while she is hidden a card agentd lets go to a notification is posted once
   await flush();
   assert.deepEqual(h.posted, [{ id: 'rem-c1', kind: 'reminder', text: '交周报', sound: false, sessionId: null, traceId: null, commitmentId: 'c1' }]);
   assert.deepEqual(h.transport.calls.at(-1), { method: 'POST', path: '/stack/cards/rem-c1/presented', json: { posted: true } });
-  assert.equal(h.source.notificationPath('rem-c1'), '/overview?focus=reminders');
+  assert.equal(h.source.notificationPath('rem-c1'), '/tasks?tab=sched');
   h.feed.push(view([reminder('rem-c1')]));
   h.feed.push(view([], { notes: ['rem-c1'] }));
   await flush();

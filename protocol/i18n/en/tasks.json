@@ -17,6 +17,7 @@
       "sched": "Turn on “{{name}}” in Features first to propose schedules in Chat with {{who}}, or click “New Scheduled Task” below."
     },
     "emptyCode": "No active agent sessions yet. Claude Code and Codex sessions will appear here once started.",
+    "emptyReminders": "Tell {{who}} in Chat when to remind you (for example, “Remind me to drink water in ten minutes”). Reminders still to come will appear here.",
     "openChat": "Open Chat",
     "codeOff": "Agent Sessions isn’t on yet. Turn it on in Features › Agent Sessions to view Claude Code and Codex sessions here.",
     "agentOff": "Tasks & Schedules isn’t on yet. Turn it on in Features so the Operator can accept assigned tasks and run scheduled ones.",
@@ -47,7 +48,7 @@
     }
   },
   "gate": {
-    "reason": "Both “{{agent}}” and “{{code}}” are off. Turn on either one in Features to view and manage tasks or sessions here."
+    "reason": "Both “{{chat}}” and “{{code}}” are off. Turn on either one in Features to view reminders, tasks or sessions here."
   },
   "actions": {
     "incomplete": "Couldn’t finish the action, and the cause is unknown. Try again later, or copy the diagnostics to report it",

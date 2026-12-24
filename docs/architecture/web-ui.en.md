@@ -319,7 +319,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 ### `pages/tasks/` (Tasks)
 
 - Does: the tabs “In Progress”, “Scheduled” and “History”. The list is on the left, the detail on the right, and the actions in the bottom bar. The URL holds `tab=` and `sel=`.
-- Entry: `main.html#/tasks`; `order` 40, hotkey `⌘5`. `pluginsAny` is `personal_agent`, `coding_sessions`; `TasksGate` in `Gate.tsx` opens it.
+- Entry: `main.html#/tasks`; `order` 40, hotkey `⌘5`. `pluginsAny` is `light_ai`, `coding_sessions`; `TasksGate` in `Gate.tsx` opens it.
 - Data: agentd `/sessions`, `/sessions/:id/lines`, `/desktop/sessions/seen`, `/agent/artifacts/revert`, `/agent/jobs`, `/commitments`, `/agent/scopes`, `/schedules`, `/feed`; per task it reads `/agent/tasks/:id/detail` (`useTasksData.ts`); the actions send `/tasks/:id/cancel|continue`, `/agent/jobs/:id/resume`, `/sessions/:id/messages`, `/agent/runs/:id/cancel`, `/agent/interactions/:id/dismiss`, `/agent/deliveries/:id/opened` (`actions.ts`); `/character/runtime` through `data/runtime`; bridge `feed.subscribe`, `files.pickFolder`, `clipboard.writeText`, `open.artifact`, `open.jumpToSession`, `open.revealInFinder`, `capabilities.nativeFilePicker`, `capabilities.revealInFinder`; `data/conversations`, `data/runTools`, `data/runtime`, `data/tasksBase`.
 - Tests: unit `tasks-drafts`, `tasks-load`, `tasks-model`, `tasks-wiring`, `task-detail`, `schedules`, `plugin-off`; e2e `task-detail`, `coding-task-done`; `e2e:smoke`.
 

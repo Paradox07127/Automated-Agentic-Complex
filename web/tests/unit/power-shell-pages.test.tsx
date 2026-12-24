@@ -35,7 +35,7 @@ async function open(Page: RouteComponent, name: string | RegExp, role = 'status'
 }
 
 it.each([
-  ['任务', TasksGate, '派发任务与定时任务', 'plugins.personal_agent'],
+  ['任务', TasksGate, 'AI 对话', 'plugins.light_ai'],
   ['对话', ChatGate, 'AI 对话', 'plugins.light_ai'],
 ])('%s', async (_, Gate, board, item) => {
   setPlugins({ 'plugins.light_ai': false });

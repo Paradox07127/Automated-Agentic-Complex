@@ -59,7 +59,6 @@ export interface DesktopOptions {
   avatarHidden(): boolean;
   frontFullscreen(): boolean;
   systemNotes(): boolean;
-  remindersRoute(): string;
   covers(): Rect[];
   reserved(): Rect[];
   bust(): Bust | null;
@@ -164,7 +163,7 @@ export class DesktopAssembly {
   constructor(options: DesktopOptions) {
     this.o = options;
     this.source = new StackSource({ request: options.request, avatarHidden: () => options.avatarHidden() || options.appHidden(),
-      frontFullscreen: options.frontFullscreen, appHidden: options.appHidden, systemNotes: options.systemNotes, remindersRoute: options.remindersRoute, playSound: options.playSound, notifier: options.notifier });
+      frontFullscreen: options.frontFullscreen, appHidden: options.appHidden, systemNotes: options.systemNotes, playSound: options.playSound, notifier: options.notifier });
     const panel = (kind: PanelKind) => {
       const url = options.url(`/${kind}`), shared = SHARED.has(kind);
       const p: DesktopPanel = new DesktopPanel({

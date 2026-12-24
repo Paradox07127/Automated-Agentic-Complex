@@ -9,6 +9,7 @@ export const PLUGINS = [
     "entries": [
       "chat.page",
       "memory.profile",
+      "tasks.reminders",
       "home.keys",
       "ring.ring",
       "settings.kernel",
@@ -111,7 +112,6 @@ export const PLUGINS = [
     "entries": [
       "tasks.tasks",
       "chat.attach",
-      "home.home",
       "palette.palette"
     ],
     "permissions": [],

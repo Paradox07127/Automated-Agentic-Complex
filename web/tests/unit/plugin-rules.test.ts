@@ -8,7 +8,7 @@ import { resolveWorkRoute } from '../../src/shell/resolveWorkRoute';
 import { PLUGIN_OPEN, pluginSaveChanges } from '../../src/shell/switches';
 
 it.each([true, false])('a pending item opens on the tasks page while that is open, with 每日简报 %s', (daily_brief) => {
-  const to = (coding_sessions: boolean) => resolveWorkRoute({ ...pluginState({}), personal_agent: false, coding_sessions, daily_brief }, { kind: 'item', id: 'a' });
+  const to = (coding_sessions: boolean) => resolveWorkRoute({ ...pluginState({}), light_ai: false, personal_agent: false, coding_sessions, daily_brief }, { kind: 'item', id: 'a' });
   expect([to(true).page, to(false).page]).toEqual(['tasks', 'overview']);
 });
 

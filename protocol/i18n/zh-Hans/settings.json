@@ -961,7 +961,8 @@
       "light_ai": {
         "page": "整页对话与话题记录",
         "profile": "「$t(common:nav.profile)」页签",
-        "keys": "「$t(common:nav.chat)」键",
+        "reminders": "「$t(tasks:page.tabs.sched)」页签里的提醒",
+        "keys": "「$t(common:nav.chat)」和「$t(home:right.sched)」键",
         "ring": "「$t(surfaces:ring.goChat)」",
         "palette": "「$t(common:nav.chat)」",
         "kernel": "「设置 › AI 引擎」的 AI 引擎选择"
@@ -999,9 +1000,8 @@
         "palette": "「$t(common:nav.tasks)」"
       },
       "personal_agent": {
-        "tasks": "「$t(tasks:page.tabs.sched)」页签",
+        "tasks": "「$t(tasks:page.newSchedule)」",
         "attach": "输入框「＋」添加文件，或直接拖文件给{{ta}}",
-        "home": "「$t(home:right.sched)」键",
         "palette": "「$t(common:actions.assignTask)」{{key}}"
       },
       "computer_use": {

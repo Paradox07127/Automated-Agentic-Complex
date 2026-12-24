@@ -36,7 +36,7 @@ Once assigned, the task appears under “In Progress”. At most two run at the 
 | Tab | What is in it |
 | --- | --- |
 | [In Progress](app:tasks/run) | “Waiting on you” at the top, then “The Operator is on it” |
-| [Scheduled](app:tasks/sched) | Scheduled tasks under “Suggested”, “On” and “Paused” |
+| [Scheduled](app:tasks/sched) | [Reminders](../talk/reminders.en.md) first, then scheduled tasks under “Suggested”, “On” and “Paused” |
 | [History](app:tasks/done) | Past tasks by day. You can search by title or result |
 
 A yellow mark on a tab means something is waiting for you. Click a task, and the right side shows which step it is on, the result and the delivered files. Claude Code and Codex sessions you start yourself in a terminal are not listed here. See [Agent Sessions](../sense/coding-sessions.en.md).
@@ -112,7 +112,9 @@ A scheduled task with “Folder Access” pauses by itself when the access expir
 
 ## Common questions
 
-**There is no “Scheduled” on the Tasks page**: “Tasks & Schedules” is not on.
+**“Scheduled” shows only reminders and no way to create a scheduled task**: “Tasks & Schedules” is not on.
+
+**There is no “Scheduled” on the Tasks page**: “AI Chat” is not on.
 
 **What happens when I revoke a folder**: click “Revoke” in [Folders with Access](app:features/scope). Tasks and chats that use that folder stop at once. Others are not affected. Work by Claude Code or Codex shows “Interrupted” and does not go on by itself: ask for it again in chat, and she asks you first. The titles of those tasks stay, and what they delivered is hidden. Quotes from it in memory records are removed too.
 

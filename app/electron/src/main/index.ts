@@ -18,7 +18,6 @@ import { i18n, setCharacterGender } from '../common/i18n.ts';
 import { type ActionPlayed, type Box, boxContains, type UserFps } from '../common/c3.ts';
 import { DesktopPlay, dictation, mainDesktopAction } from '../common/desktop-action.ts';
 import { avatarHovered } from '../common/desktop-hover.ts';
-import { remindersRoute } from '../common/stack-cards.ts';
 import type { KeepClearRect } from '../common/keepclear.ts';
 import { foldSettingRows } from '../common/looks.ts';
 import { type Point, WEAPON } from '../common/placement.ts';
@@ -1513,7 +1512,6 @@ function startDesktop(): void {
     avatarHidden: () => hostLink.hidden,
     frontFullscreen: () => attention?.frontFullscreen ?? false,
     systemNotes: () => readObject().system_notifications !== false,
-    remindersRoute: () => remindersRoute(pluginsNow()),
     covers: () => (hostLink.coveredBy ?? []).map((b) => space.rectFromC3(b)),
     reserved: () => collaborationAreas().map(area => area.frame),
     bust: () => {

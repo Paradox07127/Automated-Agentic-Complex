@@ -94,8 +94,6 @@ export function dayEvents({ day, pending, dev }: EventInput): DayEvent[] {
     out.push({ key: `away:${a}`, at: secToMs(a), kind: 'away', who: t('who.away'), title: t('away', { time: dur((b - a) / 60) }), note: '' });
   }
   out.sort((a, b) => a.at - b.at);
-  const first = out.find((e) => e.kind === 'rem');
-  if (first) first.land = 'reminders';
   return out;
 }
 

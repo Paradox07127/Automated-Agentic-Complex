@@ -8,7 +8,7 @@ target: {"page":"settings","group":"general","item":"n_remind"}
 related: ai-chat, quick-input, focus, dispatch-tasks
 ---
 
-She tells you when it is time. Just tell her; there is no separate reminders page.
+She tells you when it is time. Just tell her. The ones you set are listed in [Tasks › Scheduled](app:tasks/sched).
 
 ## Set a reminder
 
@@ -28,7 +28,9 @@ Reminders repeat only every day or on weekdays, and can be set up to one year ah
 
 ## See, change, cancel
 
-Ask her “What reminders do I have?” and she lists them. To cancel or change a time, just say so: “Move the meeting one to 10”, “Cancel the water reminder”.
+Reminders that have not gone off yet are at the top of [Tasks › Scheduled](app:tasks/sched), each with a cancel button. The next reminder on Home, and the system notification of a due one, open this list too.
+
+You can also ask her “What reminders do I have?” and she lists them. To cancel or change a time, just say so: “Move the meeting one to 10”, “Cancel the water reminder”.
 
 To put off a reminder that is due, click “Snooze 15 Min” in the bubble, or say “Snooze 10 minutes”.
 
@@ -57,10 +59,10 @@ To put off a reminder that is due, click “Snooze 15 Min” in the bubble, or s
 
 In “Notifications” under [Settings › General](app:settings/general/n_remind), the “Reminder” row can be set to “Card and Sound” or “Card Only”.
 
-Choose “No Alert” for complete silence: at the time there is no bubble, no sound and no system notification, and she says nothing. Only an entry is left under “Messages” in the Mailbox. The reminder itself still exists. If you do not want a reminder, just ask her to cancel it.
+Choose “No Alert” for complete silence: at the time there is no bubble, no sound and no system notification, and she says nothing. Only an entry is left under “Messages” in the Mailbox. The reminder itself still exists. If you do not want a reminder, cancel it in [Tasks › Scheduled](app:tasks/sched) or ask her to.
 
 ## Common questions
 
-**It did not go off**: ask her “What reminders do I have?” to see whether it was really set, then check whether the app was running at the time.
+**It did not go off**: look in [Tasks › Scheduled](app:tasks/sched) to see whether it was really set, then check whether the app was running at the time.
 
-**AI Chat is off**: reminders already set still go off, but you cannot set new ones.
+**AI Chat is off**: reminders already set still go off, but you cannot set new ones, and “Scheduled” is not shown.

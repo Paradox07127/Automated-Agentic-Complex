@@ -37,8 +37,6 @@ related: first-steps, menu-icon, settings-search, hotkeys, bubble
 
 键上有锁，表示对应的功能关着。点它会带你到那个功能的开关，打开后锁就消失。
 
-「派发任务与定时任务」和「智能体会话」都关着、「每日简报」开着时，「任务」键打开的是每日简报。
-
 ## 右边的小键
 
 这里只有正在用的功能：在[功能](app:features)页关掉一个功能，它的键就消失，打开后再出现。键多时用滚轮或按住拖动，能看到下面的「另有 N 项」。
@@ -50,7 +48,7 @@ related: first-steps, menu-icon, settings-search, hotkeys, bubble
 | 免打扰 | 安静 30 分钟。免打扰时这个键是「结束免打扰」 |
 | 外观、动作、语音、舞蹈 | [角色](app:character/look)页的对应部分 |
 | 停止语音 | 让她马上停下正在说的话 |
-| 定时 | [任务](app:tasks/sched)页的定时列表 |
+| 定时 | [任务](app:tasks/sched)页里的提醒和定时任务 |
 | 回顾 | [记忆](app:memory/activity)页里的活动记录 |
 | 屏幕识读 | 让她看一眼主窗口后面的那个窗口，见[屏幕识读](../sense/screen-reading.md) |
 | 协作 | 开始和她一起用电脑。协作时这个键是「结束协作」 |

@@ -127,8 +127,9 @@ export function HomePage() {
   const dev = useDevMode();
   // Each widget reads only from the plug-in(s) that own its data.
   const pendingOn = plugins.personal_agent || plugins.coding_sessions || plugins.external_access;
+  const remindersOn = plugins.light_ai;
   const deliveriesOn = plugins.personal_agent;
-  const snapshotOn = pendingOn || plugins.light_ai;
+  const snapshotOn = pendingOn || remindersOn;
   const { q, data: snap } = useOverview(snapshotOn);
   // The shell reads it again when quiet, 开会 or the pause changes.
   const nowQ = useDiagState({ refetchInterval: 60_000, select: doingOf });
@@ -216,7 +217,7 @@ export function HomePage() {
     });
   }, [routes, plugins, dev, quietOn, liveOn, t]);
   const rightKeys = useMemo(() => <RightList keys={right} scale={k} style={z(40)} />, [right, k]);
-  const next = snapshotOn && q.data ? nextReminder(snap.reminders, now) : null;
+  const next = remindersOn && q.data ? nextReminder(snap.reminders, now) : null;
   const t0 = localMidnight(now);
   const delivered = deliveriesOn && q.data ? snap.deliveries.filter((d) => !d.redacted && d.produced_at >= t0).sort((a, b) => b.produced_at - a.produced_at)[0] : undefined;
   // A key taking focus out of the window would scroll the page itself; the list scrolls it in.

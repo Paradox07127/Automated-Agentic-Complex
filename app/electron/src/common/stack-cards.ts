@@ -1,7 +1,6 @@
 import { baseName } from '../../../../protocol/ui-bridge/values.mts';
 import { i18n } from './i18n.ts';
 import { oneOf } from './json.ts';
-import type { Plugins } from './plugins.ts';
 import type { VoiceHint } from './push-to-talk.ts';
 
 type Json = Record<string, unknown>;
@@ -16,10 +15,6 @@ export function mainRoute(path: string, items: [string, string][]): string {
 }
 
 export const sessionsRoute = (id: string): string => mainRoute('/tasks', [['sel', id], ['focus', `task-${id}`]]);
-
-/** Where the reminders are listed with these plug-ins running. */
-export const remindersRoute = (on: Pick<Plugins, 'personal_agent'>): string =>
-  (on.personal_agent ? '/tasks?tab=sched' : '/overview?focus=reminders');
 
 export const VOICE_HINT_ID = 'voice-hint';
 

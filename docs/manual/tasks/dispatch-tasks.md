@@ -36,7 +36,7 @@ related: computer-use, coding-sessions, other-kernels, drop-file, usage-cap
 | 页签 | 里面有什么 |
 | --- | --- |
 | [进行中](app:tasks/run) | 「等你处理」排在前面，下面是「她在做」 |
-| [定时](app:tasks/sched) | 「她建议」「已启用」「已暂停」的定时任务 |
+| [定时](app:tasks/sched) | 最前面是[提醒](../talk/reminders.md)，下面是「她建议」「已启用」「已暂停」的定时任务 |
 | [历史记录](app:tasks/done) | 按天排的旧任务，可以按标题或结果搜索 |
 
 页签上有黄色标记，说明有事等你。点一条任务，右边写着做到第几步、结果和交付的文件。你自己在终端里开的 Claude Code 和 Codex 会话不列在这里，见[智能体会话](../sense/coding-sessions.md)。
@@ -112,7 +112,9 @@ related: computer-use, coding-sessions, other-kernels, drop-file, usage-cap
 
 ## 常见问题
 
-**任务页里没有「定时」**：「派发任务与定时任务」没有打开。
+**「定时」里只有提醒，不能新建定时任务**：「派发任务与定时任务」没有打开。
+
+**任务页里没有「定时」**：「AI 对话」没有打开。
 
 **撤销一个授权会怎样**：在[授权访问目录](app:features/scope)点「撤销授权」，会立刻中止用到这个文件夹的任务和对话，其他的不受影响。交给 Claude Code 或 Codex 的显示「已中断」，不会自己接着做；还想做，就在对话里重新交代一次，她会再问你。这些任务的标题还在，交付的内容会隐藏。记忆整理记录里引自它的原文也会移除。
 
