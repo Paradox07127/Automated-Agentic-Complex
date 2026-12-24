@@ -152,10 +152,7 @@ export interface LinkOptions {
   cursor?(): { x: number; y: number };
   /** A mouse button is held. */
   buttonsDown?(): boolean;
-  /** `trace_epoch`: the renderer sends `trace` only with one. The app gives none, as agentd makes those events itself. */
-  traceEpoch?(): number;
   /** Each receiver below gets its message without `v` and `type`. */
-  onTrace?(events: A2c['trace']['events']): void;
   onBehaviorReceipt?(receipt: Body<A2c['behavior_receipt']>): void;
   onMotionState?(state: Body<A2c['motion_state']>): void;
   onBodyState?(state: BodyState): void;
@@ -521,7 +518,6 @@ export class HostLink {
         if (m.phase === 'begin') o.onDragBegin?.();
         if (m.phase === 'end' && m.x !== undefined && m.y !== undefined) o.onDragRelease?.({ x: m.x, y: m.y }, [c.hello.pid, o.pid]);
         break;
-      case 'trace': o.onTrace?.(m.events); break;
       case 'behavior_receipt':
         if (TERMINAL_BEHAVIOR_PHASES.includes(m.phase)) c.openBehaviors.delete(m.behavior_id);
         else c.openBehaviors.set(m.behavior_id, m.turn_generation);
@@ -604,7 +600,7 @@ export class HostLink {
     c.hello = hello;
     c.watchdog = new Watchdog(now(), this.rendererStartedAt);
     const character = this.currentCharacter = hello.character || this.options.defaultCharacter?.() || null;
-    this.write(c, companionHello(this.options.pid, this.options.build, this.options.onSurfaceTrack !== undefined, this.options.traceEpoch?.()));
+    this.write(c, companionHello(this.options.pid, this.options.build, this.options.onSurfaceTrack !== undefined));
     if (this.hidden) this.command(c, { v: 1, type: 'set_visible', visible: false });
     else this.options.onAvatarShown?.();
     this.syncLinkTimers();

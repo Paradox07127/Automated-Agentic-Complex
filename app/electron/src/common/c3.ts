@@ -61,9 +61,9 @@ export function decodeLine(line: string): C3Message | null {
 }
 
 /** `surfaces`: the windows around her are read, and tracked for her. */
-export function companionHello(pid: number, build: CompanionBuild, surfaces: boolean, traceEpoch?: number): C2a['hello'] {
+export function companionHello(pid: number, build: CompanionBuild, surfaces: boolean): C2a['hello'] {
   return { v: 1, type: 'hello', role: 'companion', pid, protocol: PROTOCOL,
-    capabilities: surfaces ? ['motion_requests', 'surfaces'] : ['motion_requests'], build, trace_epoch: traceEpoch };
+    capabilities: surfaces ? ['motion_requests', 'surfaces'] : ['motion_requests'], build };
 }
 
 export type CompanionBuild = NonNullable<C2a['hello']['build']>;

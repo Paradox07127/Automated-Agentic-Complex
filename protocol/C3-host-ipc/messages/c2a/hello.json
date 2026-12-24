@@ -49,10 +49,6 @@
     },
     "role": {
       "const": "companion"
-    },
-    "trace_epoch": {
-      "type": "integer",
-      "minimum": 1
     }
   },
   "required": [

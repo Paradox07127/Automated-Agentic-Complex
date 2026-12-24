@@ -156,7 +156,7 @@ const row = (id: string, label: string, started_at: number, result: TurnResult, 
     source: sourceOf(label),
     head: head?.[0] ?? null,
     len: head?.[1] ?? null,
-    producers: result === 'ok' || result === 'interrupted' ? ['agentd', 'avatar'] : ['agentd'],
+    producers: ['agentd'],
     provider: 'openai', account_label: 'codex_login', model: 'gpt-5.5', error_code: result === 'failed' ? 'model_error' : null,
     started_at: isoWithOffset(started_at),
     result: WIRE_RESULT[result],
@@ -209,7 +209,6 @@ const event = (event_id: string, trace_id: string, turn_id: string | null, kind:
 
 const ev = (r: WireTraceTurn, i: number, kind: string, at: number, attrs: Record<string, unknown> = {}, status = 'ok', duration_ms?: number): TraceEvent => ({
   ...event(`${r.trace_id}-e${i}`, r.trace_id, r.turn_id, kind, at, attrs, status),
-  producer: kind.startsWith('playback.') ? 'avatar' : 'agentd',
   span_id: `${r.trace_id}-s${i}`.padEnd(16, '0').slice(0, 16),
   seq: i + 1,
   ...(duration_ms != null ? { duration_ms } : {}),
@@ -265,7 +264,7 @@ function turnEvents(id: string, withText = false): TraceTurnResponse | null {
   const r = TRACE_TURNS.find((x) => x.trace_id === id);
   const events = [...(r ? eventsOf(r, withText) : []), ...DECISIONS.filter((e) => e.trace_id === id)].sort((a, b) => isoToMs(a.t_wall) - isoToMs(b.t_wall));
   if (events.length === 0) return null;
-  return { trace_id: id, events, skew_ms: r?.producers.includes('avatar') ? { 'agentd/1': 0, 'avatar/1': 12 } : { 'agentd/1': 0 } };
+  return { trace_id: id, events, skew_ms: { 'agentd/1': 0 } };
 }
 
 const OFFLINE = { status: 0, body: null, error: { code: 'offline' } };
