@@ -103,7 +103,10 @@ export class Bar {
   private sending: { id: string; field: string } | null = null;
   /** The request whose answer the bar shows. */
   private submitted = '';
+  /** The request ended: a late notice of it changes nothing. */
   private finished = false;
+  /** The last step told of, by its token. */
+  private step = '';
   /** A text agentd may have taken: sent again unchanged, it goes under the same id. */
   private retry: { id: string; text: string; draft?: string } | null = null;
   private acting: { token: string; escapes: boolean } | null = null;
@@ -122,8 +125,11 @@ export class Bar {
   private present = -Infinity;
   private chain = Promise.resolve();
 
-  constructor(o: BarPorts, scope: CollaborationState['scope']) {
+  /** `text`: what the user had not sent when the last session ended by itself. */
+  constructor(o: BarPorts, scope: CollaborationState['scope'], text = '') {
     this.o = o;
+    this.text = text;
+    this.typed = text !== '';
     this.session = { scope, receiving: false, rest: 'awake', paused: false };
   }
 
@@ -148,9 +154,9 @@ export class Bar {
     this.o.show({
       text: this.text + (said ? this.joined(said.words) : ''), rev: this.rev, status: this.status.text, tone: this.status.tone,
       dot: this.words[this.ended ? this.ended === 'starting' ? 'connecting' : 'notSharing' : rest !== 'awake' ? rest : scope === 'display' ? 'onDisplay' : 'onWindow']!,
-      receiving: receiving && !this.ended, sending: !!this.sending,
+      receiving: receiving && !this.ended, sending: !!this.sending && !this.ended,
       take: said && { since: said.since, levels: [...said.levels] },
-      mic: !dictation ? 'none' : !always ? 'press' : this.muted ? 'muted' : take?.since != null ? 'open' : 'waits',
+      mic: !dictation ? 'none' : !always ? 'press' : this.muted ? 'muted' : take?.since != null && take.phase !== 'finishing' ? 'open' : 'waits',
       heard: !!this.draft, sendsIn: this.counting && SEND_MS, counts: this.counts, stops: !!acting, escapes: !!acting?.escapes, card: this.card, ended: this.ended,
       focus: this.focused,
     });
@@ -228,6 +234,10 @@ export class Bar {
     }
     if (code === 'responding' || RESPONDING_PHASES.includes(code)) {
       this.parked = null;
+      if (request?.token && request.token !== this.step) {
+        this.step = request.token;
+        this.finished = false;
+      }
       if (speaking || (this.draft && !this.sending) || this.card || this.finished) return;
       this.acting = request?.token ? { token: request.token, escapes: false } : null;
       return this.say(code, 'progress');
@@ -235,6 +245,7 @@ export class Bar {
     this.parked = null;
     const works = code === 'acting' || code === 'yielding', asks = (code === 'review' || code === 'manual') && !!request?.label;
     this.finished = !works && !asks && code !== 'ready';
+    if (works) this.step = request?.token ?? this.step;
     if (!refused) this.acting = works && request?.token ? { token: request.token, escapes: true } : null;
     if (asks && speaking) {
       this.parked = [code, request];
@@ -282,18 +293,20 @@ export class Bar {
     this.draw();
   }
 
-  /** The session ended by itself: the bar stays, to start another. */
+  /** The session ended by itself: the bar stays, to start another, which gets the words still `unsent`. */
   standby(): void {
     this.ended = 'offer';
+    if (this.take?.begun) this.text += this.joined(this.take.words);
     this.drop();
     this.stopCounting();
-    this.set('');
+    this.draft = null;
     this.inField = false;
-    this.sending = null;
     this.card = this.acting = this.parked = null;
     this.say('');
     this.draw();
   }
+
+  get unsent(): string { return this.text; }
 
   /** The window went. */
   close(): void {
@@ -682,11 +695,12 @@ export class Bar {
     if (gone()) return;
     if (acts && pauses !== this.pauses) return phase === 'text' ? this.sent('failed') : undefined;
     const r = await this.o.input({ mode: 'auto', ...fields, phase, ...(unbound && { unbound }), ...(target && { target }) });
+    // Also when the session ended meanwhile: what agentd took is not left as unsent.
+    if (phase === 'text' && r.status === 200) this.sent('accepted');
     if (gone() || phase === 'draft_discard' || (phase === 'interrupt' && r.status === 409 && r.body?.error === 'stale_turn')) return;
     this.o.log(phase + ' status=' + r.status);
     if (r.status === 200) {
-      if (phase === 'text') this.sent('accepted');
-      else if (begins && this.take?.asked && this.take.id === draft) void this.open(this.take);
+      if (begins && this.take?.asked && this.take.id === draft) void this.open(this.take);
       return;
     }
     this.refuse(phase, r.status ? String(r.body?.error ?? 'failed') : 'connectionError', r.status > 0 && r.status < 500 ? 'failed' : 'uncertain');

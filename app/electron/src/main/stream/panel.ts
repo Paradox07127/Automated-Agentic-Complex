@@ -127,7 +127,7 @@ export class CollaborationPanel {
       this.bar!.standby();
       return;
     }
-    const position = this.standby && old ? this.extent(old, REST) : null;
+    const position = this.standby && old ? this.extent(old, REST) : null, unsent = this.standby ? this.bar!.unsent : '';
     this.bar?.close();
     this.bar = this.win = this.handoff = this.view = this.placed = null;
     this.standby = this.ready = false;
@@ -162,7 +162,7 @@ export class CollaborationPanel {
       end: () => end(),
       after: (ms, fn) => afterSeconds(ms / 1000, fn), now: Date.now,
       draftTarget: this.o.draftTarget, dictation: this.o.dictation, listensOn: this.o.listensOn, mayListen: this.o.mayListen, check: this.o.check, log: this.o.log,
-    }, scope);
+    }, scope, unsent);
     const end = () => {
       if (this.win !== win) return;
       const { standby } = this;

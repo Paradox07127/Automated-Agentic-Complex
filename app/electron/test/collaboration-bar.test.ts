@@ -14,7 +14,7 @@ import { settle } from './wait.ts';
 const ON: CollaborationState = { on: true, scope: 'window', phase: 'sharing', receiving: true, pending: 0, ended: null };
 const said = (key: string) => i18n.t(`appMain:collaboration.${key}` as 'appMain:collaboration.sent');
 
-function setup(o: { helper?: Record<string, () => FakeAnswer | Promise<FakeAnswer>>; always?: boolean; downloading?: boolean } = {}) {
+function setup(o: { helper?: Record<string, () => FakeAnswer | Promise<FakeAnswer>>; always?: boolean; downloading?: boolean; text?: string } = {}) {
   let clock = 100_000;
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
   const posts: Record<string, unknown>[] = [], requests: { op: string; data: Record<string, unknown> }[] = [], offered: string[] = [];
@@ -75,7 +75,7 @@ function setup(o: { helper?: Record<string, () => FakeAnswer | Promise<FakeAnswe
       return () => { t.live = false; };
     },
     now: () => clock, log: () => {},
-  }, 'window');
+  }, 'window', o.text);
   bar.state(ON);
   return Object.assign(s, { bar, recorder });
 }
@@ -210,6 +210,66 @@ test('Esc twice within 2 s stops the step she is on by then, and never ends the 
   }
 });
 
+test('a request that waited can be stopped once it starts, and a late notice of the one before it cannot', async () => {
+  for (const result of ['app', 'website', 'interrupted']) {
+    const s = setup();
+    s.bar.notice('acting', { token: 'a', label: '打开计算器' });
+    s.bar.notice(result);
+    s.bar.notice('responding', { token: 'a', label: '' });
+    assert.deepEqual([s.view!.stops, s.view!.status], [false, said(result)], result);
+    s.bar.notice('responding', { token: 'b', label: '' });
+    assert.deepEqual([s.view!.stops, s.view!.status], [true, said('responding')], result);
+    s.bar.act('escape', {});
+    s.bar.act('escape', {});
+    await settle(5);
+    assert.deepEqual([s.posts, s.ends], [[{ mode: 'act', phase: 'interrupt', token: 'b' }], 0], result);
+  }
+});
+
+test('a late notice of a request that began while the user spoke brings no stop back', async () => {
+  const s = setup(), press = s.bar.press();
+  press('start');
+  await settle(5);
+  s.bar.notice('responding', { token: 'a', label: '' });
+  s.bar.notice('app');
+  press('stop');
+  await settle(5);
+  s.bar.act('undo', {});
+  s.bar.notice('responding', { token: 'a', label: '' });
+  assert.equal(s.view!.stops, false);
+});
+
+test('what the user was writing or saying when the session ended by itself is there after the restart and never goes out by itself', async () => {
+  const typed = setup();
+  typed.bar.act('edit', { text: '把合计' });
+  typed.bar.standby();
+  assert.equal(typed.bar.unsent, '把合计');
+  const heard = setup({ always: true });
+  await settle(5);
+  await heard.say('把合计');
+  await heard.tell('speech.started', { began_at: 0 });
+  await heard.tell('speech.partial', { text: '填上' });
+  heard.bar.standby();
+  await heard.advance(5000);
+  assert.deepEqual([heard.bar.unsent, heard.open(), heard.phases().includes('text')], ['把合计填上', 0, false]);
+  const answer = Promise.withResolvers<AgentdReply>(), late = setup();
+  late.reply = () => answer.promise;
+  late.bar.act('edit', { text: '发邮件' });
+  late.bar.act('send', {});
+  await settle(5);
+  late.bar.standby();
+  assert.deepEqual([late.bar.unsent, late.view!.sending], ['发邮件', false]);
+  answer.resolve({ status: 200, body: {} });
+  await settle(5);
+  assert.equal(late.bar.unsent, '');
+  const again = setup({ text: '把合计填上' });
+  await again.advance(5000);
+  assert.deepEqual([again.view!.text, again.view!.sendsIn, again.posts], ['把合计填上', null, []]);
+  again.bar.act('send', {});
+  await settle(5);
+  assert.deepEqual(again.posts.map((p) => p.text), ['把合计填上']);
+});
+
 test('words held back by Esc are not sent by the next sentence either', async () => {
   const s = setup({ always: true });
   await settle(5);
@@ -278,6 +338,16 @@ test('while she keeps listening, a sentence is told to agentd at its first word,
   await s.advance(2000);
   assert.deepEqual(s.posts.filter((p) => p.phase === 'text').map((p) => p.text), ['把合计填上']);
   assert.equal(s.open(), 1);
+});
+
+test('while she keeps listening the bar shows no open microphone once the sentence is only recognised', async () => {
+  const stop = Promise.withResolvers<FakeAnswer>();
+  const s = setup({ always: true, helper: { 'mic.stop': () => stop.promise } });
+  await settle(5);
+  await s.tell('speech.partial', { text: '把合计' });
+  assert.equal(s.view!.mic, 'open');
+  await s.tell('mic.silence', { heard: true });
+  assert.deepEqual([s.view!.mic, s.view!.status], ['waits', said('processing')]);
 });
 
 test('a noise or a silence without words leaves her work and her answer alone and the microphone opens again', async () => {

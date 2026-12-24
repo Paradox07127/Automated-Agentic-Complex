@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { BarBridge, BarView } from '../../../../protocol/ui-bridge/collaboration.mts';
 import type { PressPhase } from '../../../../protocol/ui-bridge/desktop.mts';
+import { unmasked } from '../../i18n/unmask';
 import { Btn } from '../../ui/Btn';
 import { Icon } from '../../ui/Icon';
 import { IconBtn } from '../../ui/IconBtn';
@@ -83,7 +84,7 @@ function Rows({ view }: { view: BarView }) {
       )}
       {card?.kind === 'review' && (
         <div id="review" className={styles.above} data-corrects={card.proposal !== undefined || undefined}>
-          <div id="summary" ref={summary} className={styles.words} role="alert" tabIndex={0}>{card.text}</div>
+          <div id="summary" ref={summary} className={styles.words} role="alert" tabIndex={0}>{unmasked(card.text)}</div>
           {card.proposal !== undefined && (
             <TextArea id="proposal" label={t('correct')} rows={1} value={proposal} onChange={setProposal} maxLength={4000}
               onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)} />
@@ -92,7 +93,7 @@ function Rows({ view }: { view: BarView }) {
           <Btn id="approve" size="sm" variant="primary" disabled={invalid} onClick={() => act('confirm', { text: proposal })}>{t('confirm')}</Btn>
         </div>
       )}
-      {view.tone === 'reply' && <div id="reply" className={`${styles.words} ${styles.reply}`} role="status" tabIndex={0}>{view.status}</div>}
+      {view.tone === 'reply' && <div id="reply" className={`${styles.words} ${styles.reply}`} role="status" tabIndex={0}>{unmasked(view.status)}</div>}
       <div className={styles.row}>
         <b className={styles.dot} role="img" aria-label={view.dot} title={view.dot} data-wait={waiting || undefined} />
         {view.tone !== 'reply' && status && (
@@ -179,7 +180,7 @@ function Mic({ view }: { view: BarView }) {
         tell('up');
       }}
     >
-      <IconBtn id="mic" shape="disc" icon="mic" label={t(label)} pressed={mic === 'open' || (!!take && !opening)} disabled={mic === 'press' && view.sending} />
+      <IconBtn id="mic" shape="disc" icon="mic" label={t(label)} pressed={mic === 'press' ? !!take && !opening : mic === 'open'} disabled={mic === 'press' && view.sending} />
     </span>
   );
 }

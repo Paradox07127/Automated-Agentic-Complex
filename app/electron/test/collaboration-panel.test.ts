@@ -69,6 +69,31 @@ test('a review card grows the bar, keeps its mask, and approve or decline return
   }
 });
 
+test('a card and an answer name a masked address in the language of the display, and the text to change keeps its mark', options, async () => {
+  const text = (selector: string) => page<string>(`(e => e?.value ?? e?.textContent ?? '')(document.querySelector('${selector}'))`);
+  assert.equal(await panel.send({ op: 'show', language: 'en' }), true);
+  await panel.send({ op: 'notice', code: 'review', request: { token: 'r1', label: 'Send to [已遮蔽:邮箱 1]', proposal: 'To [已遮蔽:邮箱]' } });
+  assert.ok(await until(3, async () => await text('#summary') === 'Send to [hidden: email 1]'), await text('#summary'));
+  assert.equal(await text('#proposal'), 'To [已遮蔽:邮箱]');
+  await click('#decline');
+  await type('who wrote it');
+  await click('#send');
+  await posted('text');
+  const { request_id } = (await panel.send<{ body?: { phase?: string; request_id?: string } }[]>({ op: 'posts' })).findLast(p => p.body?.phase === 'text')!.body!;
+  await panel.send({ op: 'notice', code: 'answer', request: { token: request_id!, label: 'From [已遮蔽:邮箱]' } });
+  assert.ok(await until(3, async () => await text('#reply') === 'From [hidden: email]'), await text('#reply'));
+});
+
+test('words not sent when the session ended by itself are in the bar again after the restart', options, async () => {
+  await open();
+  await type('把合计填上');
+  await panel.send({ op: 'show', standby: true });
+  assert.ok(await until(3, () => shown('#restart')));
+  await open();
+  assert.equal(await page(`document.querySelector('#request').value`), '把合计填上');
+  await type('');
+});
+
 test('a review or manual card that comes while the user records shows once the recording ends', options, async () => {
   for (const [code, selector] of [['review', '#review'], ['manual', '#manual']]) {
     await open();

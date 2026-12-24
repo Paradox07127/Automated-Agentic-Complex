@@ -93,7 +93,7 @@ In DND and in a meeting, the collaboration goes on: she does not come to you on 
 
 After a minute with nothing happening, she goes on standby: no more pictures are taken and the system’s screen recording mark goes off. Text you half typed stays. Typing, clicking the collaboration bar or holding to talk wakes her.
 
-If the network drops, she reconnects once by herself and goes on with unfinished work. What she has done is not done again. If she cannot reconnect, it shows “Ended automatically”. Click “Start again” or “Close”.
+If the network drops, she reconnects once by herself and goes on with unfinished work. What she has done is not done again. If she cannot reconnect, it shows “Ended automatically”. Click “Start again” or “Close”. Words you had not sent are still there after you start again.
 
 ## Settings you can change
 
