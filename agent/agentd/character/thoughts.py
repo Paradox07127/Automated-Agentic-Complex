@@ -301,7 +301,7 @@ class Thoughts:
         since = now - away_s
         news = self._news(self.sessions(), since)
         if news or now - self.log.last("back") >= WELCOME_EVERY:
-            self.tell(Trigger("back", ("return", round(since)), read=lambda: self._while_away(since, away_s), expires=now + BACK_HOLD,
+            self.tell(Trigger("back", ("return", round(since)), read=lambda: self._while_away(since), expires=now + BACK_HOLD,
                               also=tuple((session, at) for session, (_, at) in news.items()),
                               still=lambda: self._returns == returns))
 
@@ -313,11 +313,11 @@ class Thoughts:
                      for s in snapshot["sessions"] if s["effective_state"] in WAITING and s["since"] >= since})
         return {session: (state, at) for session, (state, at) in news.items() if (session, at) not in self._done}
 
-    def _while_away(self, since, away_s):
+    def _while_away(self, since):
         """(facts, material) of a return, as far as they may be told now."""
         snapshot, user, scene = self.sessions(), self.user(), self.scene()
         news = self._news(snapshot, since)
-        facts = [f"{user} was away for {round(away_s / 60)} minutes and just came back to the computer."]
+        facts = [f"{user} was away and just came back to the computer."]
         if news:
             names = session_names(snapshot["sessions"] + [o for o in snapshot["outcomes"] if o["display_session"] in news])
             facts.append("While away: " + "; ".join(f"{json.dumps(names[session][:NAME_MAX], ensure_ascii=False)} {state}"
