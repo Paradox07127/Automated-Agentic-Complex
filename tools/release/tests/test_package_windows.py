@@ -53,7 +53,7 @@ def check_downloads(test, output, resources):
     lock = {ref['id']: ref['version'] for ref in json.loads((resources / 'composition.lock.json').read_text(encoding='utf-8'))['components']}
     test.assertFalse(downloads & {*lock, *(path.name for path in (resources / 'components').iterdir())})
     index = output / 'index'; index.mkdir()
-    component_index.index(sorted((output / 'components').glob('*.json')), lambda id: 'https://example.invalid/', index)
+    component_index.index(sorted((output / 'components').glob('*.json')), 'https://example.invalid/', index)
     entries = {entry['id']: entry for entry in parse((index / component_index.INDEX).read_bytes())}
     test.assertEqual(entries.keys(), downloads)
     store = Store(output / 'store', opener=Archives(output / 'components'))

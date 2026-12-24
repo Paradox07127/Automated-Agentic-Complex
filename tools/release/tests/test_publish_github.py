@@ -22,11 +22,11 @@ ACCEPTS = {'provides': {}, 'oldest': {}}
 
 
 class GitHub:
-    """gh and vpk over releases in memory: {tag: {asset name: bytes}}, None for an asset whose upload was cut; in another
-    repository than `repo` the tag is <repository>:<tag>. `uploaded` lists (tag, asset name) in order. `cut`: the name of the next asset whose upload stops once gh has deleted the old one."""
+    """gh and vpk over releases in memory: {tag: {asset name: bytes}}, None for an asset whose upload was cut; `uploaded` lists
+    (tag, asset name) in order. `cut`: the name of the next asset whose upload stops once gh has deleted the old one."""
 
-    def __init__(self, repo=REPO):
-        self.repo, self.releases, self.uploaded, self.public, self.cut = repo, {}, [], [], None
+    def __init__(self):
+        self.releases, self.uploaded, self.public, self.cut = {}, [], [], None
 
     def index(self):
         return json.loads(self.releases[DOWNLOADS][INDEX])['components']
@@ -38,7 +38,6 @@ class GitHub:
             for path in Path(command[command.index('--outputDir') + 1]).iterdir(): self.add(tag, path)
             return subprocess.CompletedProcess(command, 0)
         verb, tag = command[2:4]
-        if (repo := command[command.index('--repo') + 1]) != self.repo.removeprefix('https://github.com/'): tag = f'{repo}:{tag}'
         if verb == 'create':
             if tag in self.releases: raise subprocess.CalledProcessError(1, command)
             self.releases[tag] = {}
@@ -89,9 +88,9 @@ class PublishGithubTests(unittest.TestCase):
         self.downloads(releases, platform)
         for id in ('service.mocap', 'service.motion'): self.component(releases.parent / 'components', id, platform)
 
-    def publish(self, github, releases, downloads=True, repo=REPO, **more):
+    def publish(self, github, releases, downloads=True, **more):
         with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
-            publish_github.publish(VERSION, releases, repo=repo, vpk=Path('/tools/vpk'), run=github, downloads=downloads, **more)
+            publish_github.publish(VERSION, releases, repo=REPO, vpk=Path('/tools/vpk'), run=github, downloads=downloads, **more)
 
     def test_each_platform_uploads_under_one_tag_into_one_merged_draft_and_not_a_prerelease(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -162,25 +161,6 @@ class PublishGithubTests(unittest.TestCase):
             self.assertEqual([(entry['id'], entry['version']) for entry in github.index() if entry['platform'] == 'windows-x64'],
                              [('props.cardtable', '1.0'), ('voice.gsv', '1.0'), ('voice.gsv', '1.1')])
             self.assertEqual(github.releases[DOWNLOADS]['props.cardtable-1.0-windows-x64.tar.gz'], b'x')
-
-    def test_a_component_with_a_project_of_its_own_is_downloaded_from_there(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            repo = publish_github.DEFAULT_REPO
-            github, owner = GitHub(repo), repo.rpartition('/')[0]
-            ids = {'service.motion': 'multilingual-kimodo', 'service.mocap': 'live-mocap', 'voice.gsv': 'local-tts-engines', 'props.cardtable': repo.rpartition('/')[2]}
-            for platform in ('macos-arm64', 'windows-x64'):
-                self.publish(github, [], repo=repo, components=[self.component(tmp, id, platform) for id in ids])
-            self.assertEqual({(entry['id'], entry['platform']): entry['url'] for entry in github.index()},
-                             {(id, platform): f'{owner}/{name}/releases/download/downloads/{id}-1.0-{platform}.tar.gz'
-                              for id, name in ids.items() for platform in ('macos-arm64', 'windows-x64')})
-            where = f"{owner.removeprefix('https://github.com/')}/live-mocap:{DOWNLOADS}"
-            self.assertEqual([*github.releases[where]], ['service.mocap-1.0-macos-arm64.tar.gz', 'service.mocap-1.0-windows-x64.tar.gz'])
-            self.assertEqual({name for name in github.releases[DOWNLOADS] if name.endswith('.gz')},
-                             {'props.cardtable-1.0-macos-arm64.tar.gz', 'props.cardtable-1.0-windows-x64.tar.gz'})
-            # A package that is there with other bytes is refused in its own repository too.
-            github.releases[where]['service.mocap-1.1-macos-arm64.tar.gz'] = b'other'
-            with self.assertRaisesRegex(ValueError, 'raise the version'):
-                self.publish(github, [], repo=repo, components=[self.component(tmp, version='1.1')])
 
     def test_packages_of_another_commit_than_the_draft_s_upload_nothing(self):
         with tempfile.TemporaryDirectory() as tmp:

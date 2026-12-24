@@ -69,12 +69,12 @@ def read(path):
 
 def index(entries, base_url, out, listed=None):
     """Write out/components-index.json: listed, as read() returns it, and the entry files, whose archives are published under
-    base_url(id); return it the same way. What is listed stays, other versions of the same components too: an older app may run
+    base_url; return it the same way. What is listed stays, other versions of the same components too: an older app may run
     with those alone."""
     docs = dict(listed or {})
     for entry in entries:
         doc = json.loads(Path(entry).read_bytes())
-        doc["url"] = base_url(doc["id"]) + archive_name(doc)
+        doc["url"] = base_url + archive_name(doc)
         if agentd_index.read_entry(doc) is None:
             raise ValueError(f"component_entry_unreadable: {entry}")
         docs[key(doc)] = doc
