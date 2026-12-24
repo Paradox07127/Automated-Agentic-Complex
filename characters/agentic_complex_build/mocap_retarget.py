@@ -160,7 +160,6 @@ class MocapRetarget:
 
         left, right = ids['leftUpperLeg'], ids['rightUpperLeg']
         self.rig_leg = _leg_length({name: rest[i] for name, i in ids.items()}, 'L')
-        self.hip_above_legs = 0.5 * float((rest[rig.hips, 1] - rest[left, 1]) + (rest[rig.hips, 1] - rest[right, 1]))
         self.neck = ids.get('neck', ids['head'])
         self.rig_hip_R = basis(unit(rest[right] - rest[left]), unit(rest[self.neck] - rest[rig.hips]))
         # Per side the rest basis of the index's and the little finger's directions, None where the rig lacks either.
@@ -179,7 +178,7 @@ class MocapRetarget:
         """The hips' height over the floor per frame: the hip-to-ankle extension on the rig, blended toward the lower foot's leg."""
         left, right = (np.linalg.norm(p[bone(side, 'UpperLeg')] - p[bone(side, 'Foot')], axis=-1) for side in 'LR')
         w = 1.0 / (1.0 + np.exp(np.clip((p['leftFoot'][:, 1] - p['rightFoot'][:, 1]) / 0.04, -20.0, 20.0)))
-        return (w * left + (1.0 - w) * right) * scale + self.rest_ankle_y + self.hip_above_legs * 0.1
+        return (w * left + (1.0 - w) * right) * scale + self.rest_ankle_y
 
     def _solve_frames(self, pts, joints, contacts, ankle_anchor, scale, hip_height, root0, include_hands):
         """(local rotations (F, N, 4), local positions (F, N, 3), whether any finger followed the source (F,)) of consecutive
