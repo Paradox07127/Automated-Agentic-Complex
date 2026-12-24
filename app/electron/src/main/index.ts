@@ -1217,7 +1217,6 @@ function opsContext(surface: Surface): OpsContext {
     mocapLive: mocap,
     helper,
     dropped: drops.dropped,
-    dockOpen: () => desktop?.holdsWalks ?? false,
     library: {
       catalog: config.characterCatalog, get launched() { return launched; },
       hookCommand: configError !== null ? '' : hookCommand(config.python, config.agentdDir, supportDir,

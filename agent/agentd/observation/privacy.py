@@ -66,9 +66,9 @@ def saved_settings(path, keys):
     return {key: setting(body, key) for key in keys}
 
 
-def saved_plugins(path):
-    """The plug-in switches saved in the file at path; empty for an absent one (path None)."""
-    saved = {} if path is None else _saved(path).get("plugins")
+def saved_table(path, key):
+    """The object under key (`plugins`, `services`) of the file at path; empty for an absent one (path None)."""
+    saved = {} if path is None else _saved(path).get(key)
     return saved if isinstance(saved, dict) else {}
 
 

@@ -12,12 +12,12 @@ import { labelOf } from '../registry';
 import type { ModelProvider, WireModelSettings } from '../wire';
 import { keySaved } from './useModelTest';
 
-/** agentd dropped this provider's key with its old address, and none is saved since. */
-const keyCleared = (models: WireModelSettings | null, provider: ModelProvider) =>
-  models?.key_cleared?.includes(provider) === true && !models.backends[provider]?.has_key;
+/** This provider's key was saved for another address, so agentd sends it nowhere. */
+const keyElsewhere = (models: WireModelSettings | null, provider: ModelProvider) =>
+  models?.key_elsewhere?.includes(provider) === true && !models.backends[provider]?.has_key;
 
 export const keyNote = (models: WireModelSettings | null, provider: ModelProvider) =>
-  models?.backends[provider]?.user_key ? i18next.t('settingsGroups:apiKey.fromPi') : models?.backends[provider]?.has_key ? i18next.t('settingsGroups:apiKey.stored') : keyCleared(models, provider) ? i18next.t('settings:model.keyCleared') : i18next.t('settingsGroups:apiKey.notSaved');
+  models?.backends[provider]?.user_key ? i18next.t('settingsGroups:apiKey.fromPi') : models?.backends[provider]?.has_key ? i18next.t('settingsGroups:apiKey.stored') : keyElsewhere(models, provider) ? i18next.t('settings:model.keyElsewhere') : i18next.t('settingsGroups:apiKey.notSaved');
 
 /** `address`: a new API address typed beside the key, saved with it. */
 export function ApiKeyControl({ provider, label = 'API Key', disabled, pending, address, onSaved }: { provider: ModelProvider; label?: string; disabled?: boolean; pending?: boolean; address?: string; onSaved?: (r: WireModelSettings) => void }) {
@@ -36,7 +36,7 @@ export function ApiKeyControl({ provider, label = 'API Key', disabled, pending, 
         keySaved();
         onSaved?.(r);
         reload('models');
-        return keyCleared(r, provider) && !keyCleared(models, provider) ? { message: t('settings:model.keyCleared'), severity: 'warning' } : undefined;
+        return keyElsewhere(r, provider) && !keyElsewhere(models, provider) ? { message: t('settings:model.keyElsewhere'), severity: 'warning' } : undefined;
       }} />
   );
 }

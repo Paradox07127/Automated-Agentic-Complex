@@ -48,7 +48,6 @@ CONTROL_PANEL = "control_panel"
 MOTION = "motion.routes"
 MOCAP = "mocap.routes"
 CHARACTER = "character.routes"
-CHARACTER_LOOKS = "character.looks"
 INTEGRATION_HTTP = "api.integration"
 COMPONENTS = "api.components"
 RELEASE_MAIL = "api.release_mail"
@@ -274,7 +273,7 @@ REGISTRY = (
     Route("GET", "/integration/timeline", INTEGRATION, (), owner=INTEGRATION_HTTP, action="timeline"),
     Route("POST", "/integrations/hooks/disconnect", UI, ("main",), action="_hooks_disconnect",
           request="hooks-disconnect-request.json", response="hooks-disconnect.json"),
-    Route("POST", "/context/privacy/sync", UI, (), action="_privacy_sync", request="privacy-sync.json"),
+    Route("POST", "/context/privacy/preview", UI, (), action="_privacy_preview", request="privacy-preview-request.json"),
     Route("POST", "/chat/prewarm", UI, ("main", "stack"), action="_chat_prewarm", response="chat-prewarm.json"),
     Route("POST", "/say", UI, ("main",), action="_say_post", request="say-request.json", response="say.json",
           needs_character=True),
@@ -379,8 +378,7 @@ REGISTRY = (
           request="behavior-window-scene-request.json", neutral=True),
     Route("POST", "/behavior/user_play", UI, (), action="_behavior_user_play",
           request="behavior-user-play.json"),
-    Route("POST", "/avatar/looks/receipts", UI, (), owner=CHARACTER_LOOKS, action="receipt",
-          request="avatar-looks-receipts-request.json", neutral=True),
+    Route("POST", "/shell/receipts", UI, (), action="_shell_receipt", request="shell-receipts-request.json", neutral=True),
     Route("POST", "/play/blackjack/receipts", UI, (), owner=PLAY, action="receipt",
           request="play-blackjack-receipts-request.json"),
     Route("POST", "/motions/generate", UI, (), owner=MOTION, action="generate",
@@ -474,14 +472,12 @@ REGISTRY = (
           request="behavior-capabilities-request.json"),
     Route("PUT", "/behavior/motion_edits", UI, (), action="_motion_edits_put",
           request="behavior-motion-edits-request.json", response="behavior-motion-edits.json"),
-    Route("PUT", "/behavior/switches", UI, (), action="_switches_put", request="behavior-switches.json"),
     Route("GET", "/settings/reset", UI, ("main",), action="_settings_reset_get", response="settings-reset.json"),
     Route("POST", "/settings/reset", UI, ("main",), action="_settings_reset_post", response="settings-reset.json"),
     Route("POST", "/settings/changed", UI, (), action="_settings_changed_post",
           request="settings-changed-request.json"),
     Route("POST", "/settings/undo", UI, ("main",), action="_settings_undo_post", request="settings-undo-request.json"),
     Route("GET", "/running", UI, (), action="_running_get"),
-    Route("POST", "/settings/saved", UI, (), action="_settings_saved_post", request="settings-saved-request.json"),
     Route("PUT", "/network/proxies", UI, (), action="_proxies_put", request="network-proxies-request.json"),
     Route("PUT", "/avatar/visibility", UI, (), action="_avatar_put",
           request="avatar-visibility-request.json"),

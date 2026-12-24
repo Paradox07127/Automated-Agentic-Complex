@@ -5873,7 +5873,7 @@ export interface Resources {
       "savedNeedsRestart": "已保存，{{list}}须重启 Agentic Complex 后生效",
       "changed": "已更改「{{label}}」",
       "changedAgain": "「{{label}}」已被再次修改，未执行撤销",
-      "keyCleared": "模型服务地址已更改，原来的 API Key 已清除，请在「API Key」一行重新填写",
+      "keyElsewhere": "模型服务地址已更改，原来的 API Key 不会发到新地址，请在「API Key」一行填写新地址的 Key",
       "defaults": "默认设置"
     },
     "services": {
@@ -7465,7 +7465,7 @@ export interface Resources {
       "parameterSaved": "已保存「{{name}}」",
       "parametersReset": "动作生成参数已恢复默认",
       "tokenStored": "令牌仅保存于后台服务，不予回显",
-      "motionTokenInfo": "令牌仅保存于后台服务；更改动作生成服务地址后将自动清除旧令牌。",
+      "motionTokenInfo": "令牌仅保存于后台服务，只发给保存时填写的动作生成服务地址；更换地址后须重新保存。",
       "motionTokenLabel": "动作生成服务令牌",
       "mocapTokenStored": "可不填；填了才会校验。令牌仅保存于后台服务，不予回显；更换地址后须重新保存",
       "mocapTokenLabel": "动捕服务令牌",

@@ -29,7 +29,7 @@ import codex_hook_forward  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
 from personal.episodes import Episodes  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
-from daemon import start_sessions  # noqa: E402
+from daemon import announce, start_sessions  # noqa: E402
 from daemon.arguments import parse_args  # noqa: E402
 from infra import schema  # noqa: E402
 from infra.tokens import read_token, write_secret  # noqa: E402
@@ -152,6 +152,31 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(stopped, ["live", "sessions", "agent", "log reader", "log thread", "spatial", "ticker",
                                    "attention", "summaries", "timeline", "voice", "mocap", "errors", "sign-in"])
         self.assertIn("sessions failed", logged.output[0])
+
+    def test_a_beat_runs_what_is_due_past_a_failure_but_nothing_before_the_permissions_are_read(self):
+        ran, fails = [], {"broken"}
+
+        def row(name, seconds):
+            def run(server):
+                ran.append(name)
+                if name in fails:
+                    raise RuntimeError("fixture")
+            return name, seconds, run
+        rows, due = (row("sync_privacy", 1.0), row("broken", 60.0), row("each beat", 0.0)), {}
+
+        def beat(now):
+            ran.clear()
+            self.server._beat(now, due)
+            return list(ran)
+        with unittest.mock.patch.object(announce, "ROWS", rows), self.assertLogs("daemon.announce", "ERROR"):
+            self.assertEqual(beat(100.0), ["sync_privacy", "broken", "each beat"])
+            self.assertEqual(beat(100.5), ["each beat"])
+            fails.add("sync_privacy")
+            self.assertEqual(beat(101.0), ["sync_privacy"])
+            self.assertEqual(beat(101.5), ["sync_privacy"])
+            fails.clear()
+            self.assertEqual(beat(102.0), ["sync_privacy", "each beat"])
+            self.assertEqual(beat(160.0), ["sync_privacy", "broken", "each beat"])
 
     def ask_in_background(self, command, suggestions):
         self.server.broker.window = 5.0
@@ -286,6 +311,34 @@ class ArgsTest(unittest.TestCase):
         self.assertTrue(args.redact)
         self.assertEqual((args.share_screen_text, args.share_screenshots, args.share_typed_text),
                          (False, False, False))
+
+    def test_the_services_the_voice_and_the_plug_ins_come_from_config_json(self):
+        away = "https://speech.example/v1"
+        services = {"tts_api": {"mode": "local", "url": "http://127.0.0.1:9880", "command": ["serve"]},
+                    "tts_openai": {"mode": "url", "url": away}, "tts_breeze": {"mode": "url", "url": "http://127.0.0.1:8090/"},
+                    "motion": {"mode": "ssh", "url": "http://127.0.0.1:9/", "ssh_host": "gpu"}, "llm": {"mode": "url", "url": away + "/"}}
+        voices = {"breeze_cpp": None, "gsv_api": ("tts_api", "http://127.0.0.1:9880"), "openai_speech": ("tts_openai", away),
+                  "breeze_api": ("tts_breeze", "http://127.0.0.1:8090")}
+        with tempfile.TemporaryDirectory() as directory:
+            read = lambda *flags, **saved: parse_args([*support.saved_config(directory, **saved), *flags])  # noqa: E731
+            for provider, active in voices.items():
+                args = read(voice_provider=provider, services=services)
+                # Her words go only to the service her voice speaks through.
+                self.assertEqual({service: url for service in ("tts_api", "tts_openai", "tts_breeze")
+                                  if (url := getattr(args, f"{service}_url"))}, dict([active] if active else []))
+                self.assertEqual((args.voice_provider, args.motion_url, args.motion_app, args.mocap_url, args.mocap_app, args.llm_url),
+                                 (provider, "http://127.0.0.1:9", False, None, True, away))
+            # One that does not hold is off, and agentd starts.
+            with self.assertLogs("daemon.arguments") as logs:
+                args = read(voice_provider="whisper", services={
+                    "llm": {"mode": "url", "url": "http://llm.example/v1"}, "motion": {"mode": "url", "url": "https://[gpu"}, "mocap": {"mode": "off"}})
+            self.assertEqual((args.voice_provider, args.llm_url, args.motion_url, args.motion_app, args.mocap_app, len(logs.output)),
+                             ("breeze_cpp", None, None, False, False, 2))
+            for broken in ([], {"llm": [], "motion": {"mode": 1}}):
+                args = read(services=broken)
+                self.assertEqual((args.llm_url, args.motion_app, args.mocap_app), (None, True, True))
+            args = read("--plugin-off", "voice", plugins={"voice": True, "dance": True, "light_ai": False})
+            self.assertEqual((args.plugin_on, args.plugin_off), ({"dance"}, {"voice", "light_ai"}))
 
 
 class FeedServerCase(unittest.TestCase):
@@ -1209,7 +1262,7 @@ class UserStateForgetTest(ObservedCase):
     def test_each_way_of_forgetting_drops_the_held_state(self):
         forget = {"observation": lambda: self.request("DELETE", "/observation?range=15m"),
                   "attention": lambda: self.request("DELETE", "/attention"),
-                  "typed_text": lambda: self.server.sync_privacy(["typed_text"]),
+                  "typed_text": lambda: (self.server.consent.revoke(["typed_text"]), self.server.sync_privacy()),
                   "blacklist": lambda: self.request("POST", "/blacklist",
                                                     {"field": "bundle_ids", "value": "x.Code", "delete_existing": True})}
         for name, call in forget.items():

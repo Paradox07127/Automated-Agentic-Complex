@@ -11,7 +11,7 @@ class ApiUrlTest(unittest.TestCase):
                 (None, ("https://api.example.com/v1", "http://127.0.0.1:8080/v1", "http://localhost/v1", "http://[::1]:1234",
                         "http://192.168.1.5:11434/v1", "http://172.31.255.255", "http://100.64.0.1", "http://gpu.local:8080/v1")),
                 ("malformed", ("ftp://api.example.com", "https://user:pw@api.example.com", "https://api.example.com/v1?k=1",
-                               "api.example.com/v1", "")),
+                               "api.example.com/v1", "", "https://[api/v1", "https://api.example.com:99999", "https://api.example com")),
                 ("insecure", ("http://api.example.com/v1", "http://172.32.0.1", "http://100.128.0.1", "http://256.168.1.1",
                               "http://gpu.local.example.com"))):
             for url in urls:

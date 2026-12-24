@@ -122,8 +122,7 @@ class MemoryPipeline:
     def start(self):
         if self.worker is not None: return
         def loop():
-            for _ in range(300):  # in slices, so close() still ends the thread at once
-                if self.server.avatar_reported.wait(.1) or self.stopped.is_set(): break
+            self.server.avatar_reported.wait(30)
             while not self.stopped.is_set():
                 for step in (self.run_once, self.run_day):
                     with FAILURES('memory.'+step.__name__):
@@ -135,6 +134,7 @@ class MemoryPipeline:
 
     def close(self):
         self.stopped.set()
+        self.server.avatar_reported.set()  # only the wait of loop() reads it
         if self.worker: self.worker.join(timeout=1)
 
     def candidates(self):

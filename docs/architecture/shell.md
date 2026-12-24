@@ -121,7 +121,7 @@ attention 采样（每秒一拍，读前台窗口、标题和输入计数）：
 
 - 黑名单（含自己的进程）、无痕、无痕状态未知的浏览器、安全输入时不读也不发。
 - 密码控件的节点不发。文字和标题原样发给 agentd，由它遮蔽后再存。
-- 用户收窄同意范围时经 `POST /context/privacy/sync` 撤回已发的内容。
+- 保存设置后外壳只发一次 `POST /settings/changed`；agentd 重读 config.json，用户收窄同意范围时撤回已发的内容。
 - 读选区时，剪贴板里标了保密或临时的内容不读。
 - 每次读窗口文字、OCR、截图前后和每次发送前再查一次暂停；期间暂停了就丢掉这次结果。用户主动发起的屏幕识读不受观察暂停影响。
 
@@ -189,7 +189,7 @@ TTS（`tts_api` GPT-SoVITS 接口、`tts_openai` OpenAI 兼容接口、`tts_bree
 - 崩溃后按 agentd 的退避重启。停止时先 SIGTERM，4 s 后 SIGKILL。
 - 外壳管理的服务（`local`）的输出写进 `logs/services.log`；`app` 模式由 agentd 运行，输出追加到状态目录的 `motion-run/logs/server.out`、`mocap-run/logs/server.out`。
 - bridge op（`protocol/ui-bridge/ops.json`，实现在 `src/main/ops/services.ts`）：`services.read` 读 config.json 里的各个记录，没写的取默认值；`services.save` 存一个记录，并重启这个服务和 agentd；`services.start`、`services.stop`、`services.restart` 启停一个服务。`app.runtime` 的 `services` 给出各服务的状态。
-- agentd 的参数：服务不是 `off` 时传 `--<id>-url`（C9）。
+- agentd 自己从 config.json 读服务、插件开关和 `voice_provider`，外壳不作为参数传（C9）。
 
 ## 单实例与页面守卫
 

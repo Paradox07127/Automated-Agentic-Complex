@@ -155,15 +155,15 @@ class LiveSettingsTest(unittest.TestCase):
 
     def test_of_two_notices_at_once_the_later_save_holds(self):
         reading, go = threading.Event(), threading.Event()
-        read = switches.saved_plugins
+        read = switches.saved_table
 
-        def slow(path):
-            saved = read(path)
+        def slow(*args):
+            saved = read(*args)
             if threading.current_thread() is older:
                 reading.set()
                 go.wait(5)
             return saved
-        with patch.dict(plugins.switches), patch.dict(plugins.resolved), patch.object(switches, "saved_plugins", slow):
+        with patch.dict(plugins.switches), patch.dict(plugins.resolved), patch.object(switches, "saved_table", slow):
             self.saved(json.dumps({"plugins": {"screen_live": True}}))
             older = threading.Thread(target=self.server.apply_saved_settings, args=("zh-Hans",))
             older.start()
@@ -175,6 +175,17 @@ class LiveSettingsTest(unittest.TestCase):
             go.set()
             older.join(5), newer.join(5)
             self.assertFalse(plugins.on("screen_live"))
+
+    def test_where_she_may_go_follows_the_file_and_not_what_the_shell_told_of_her_buttons(self):
+        on = lambda: {k for k, on in self.server.spatial.switches.items() if on}  # noqa: E731
+        self.server.spatial.set_switches({"hold_free_walks": True})
+        for saved, expected in (({}, {"sit_window_top", "hold_window_edge"}),
+                                ({"stay_mode": "stay"}, {"stay_in_place", "sit_window_top", "hold_window_edge"}),
+                                ({"framing": "bust", "sit_on_windows": False}, {"stay_in_place", "bust_framing", "hold_window_edge"}),
+                                ({"allow_window_push": True, "lean_on_edges": False}, {"sit_window_top", "window_push"})):
+            with self.subTest(saved):
+                self.put(**saved)
+                self.assertEqual(on(), expected | {"hold_free_walks"})
 
     def test_an_unreadable_config_or_a_wrong_body_changes_nothing(self):
         self.put(mute=True)

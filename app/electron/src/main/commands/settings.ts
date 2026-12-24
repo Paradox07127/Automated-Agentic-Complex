@@ -11,7 +11,7 @@ import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 const isLiveSwitch = (key: string) => key.startsWith('plugins.') && rowById(key)?.restart === 'none';
 
 /** agentd's `/feed` `settings_save`: config.json values by key that she changed in her turn `run_id`, saved as a settings page
- *  saves them; `POST /settings/saved` answers. A plug-in switched off and a restart can cut her off: agentd takes either only when
+ *  saves them; `POST /shell/receipts` answers. A plug-in switched off and a restart can cut her off: agentd takes either only when
  *  that turn has ended (`run_id` null: the user's undo, no turn) and she is silent. */
 export function settingsCommands(ctx: OpsContext, o: { speaking(): boolean; post(path: string, body: unknown): Promise<unknown>; log(line: string): void }):
 (e: StreamEvent) => void {
@@ -41,7 +41,7 @@ export function settingsCommands(ctx: OpsContext, o: { speaking(): boolean; post
     }
     const error = saved.message ?? saved.error;
     o.log(`FEED settings_save keys=${keys.join(',')} error=${error ?? 'none'}`);
-    await o.post('/settings/saved', { request_id: c.request_id, ...(error !== undefined && { error }) });
+    await o.post('/shell/receipts', { request_id: c.request_id, ok: error === undefined, ...(error !== undefined && { reason: error }) });
     if (c.run_id === null && rows.length > 0) await follow({ keys: [], rows });
   };
   return (e) => {

@@ -1,19 +1,18 @@
-from concurrent.futures import Future
 import contextlib
 import datetime
 import math
-import secrets
 import threading
 
 from character.interactions import preset
 from infra import plugins
 from infra.store import checkpoint
-from observation.privacy import read_consent, same_scope, saved_plugins, saved_settings, scope_signature, stored_grants
+from observation.privacy import read_consent, same_scope, saved_settings, saved_table, scope_signature, stored_grants
 from infra.localtime import wall
 from traces.trace_store import TURN_TRACE, new_trace_id
 
 SAVED_LIVE = ("mute", "proactive_speech", "interaction_preset", "redact_sensitive", "share_screen_text",
-              "share_typed_text", "share_agent_sessions", "share_screenshots", "share_background_screenshots", "voice_volume")
+              "share_typed_text", "share_agent_sessions", "share_screenshots", "share_background_screenshots", "voice_volume",
+              "stay_mode", "framing", "sit_on_windows", "lean_on_edges", "allow_window_push")
 SAVE_WAIT_S = 10.0
 
 
@@ -24,17 +23,8 @@ class SwitchesMixin:
 
     def save_settings(self, values, run_id=None):
         """The shell, config.json's only writer, saves `values` by key: None once it has, else why not."""
-        request_id, answer = secrets.token_hex(8), Future()
-        self._settings_saves[request_id] = answer
-        asked = self.feed.publish("settings_save", {"request_id": request_id, "run_id": run_id, "values": values})
-        try:
-            return answer.result(SAVE_WAIT_S)
-        except TimeoutError:
-            return "timeout"
-        finally:
-            self._settings_saves.pop(request_id, None)
-            # a shell that connects again later must not write what was answered as not saved
-            self.feed.redact(lambda item: None if item is asked else item)
+        receipt = self.shell.ask("settings_save", {"run_id": run_id, "values": values}, SAVE_WAIT_S)
+        return "timeout" if receipt is None else None if receipt["ok"] else receipt["reason"]
 
     def screen_text_allowed(self):
         """Whether what Screen Awareness reads may be used; the text of a window she is asked to read needs the switch alone."""
@@ -137,8 +127,7 @@ class SwitchesMixin:
             self.worklog.delete_permissions(kinds)
             self._forget_derived(self.episodes.delete_permissions(kinds), wait, revoked=kinds)
 
-    def sync_privacy(self, revoked=()):
-        self.consent.revoke(revoked)
+    def sync_privacy(self):
         permissions, epoch = self.consent.snapshot()
         if self.capture is not None:
             self.capture.consent = self.consent.snapshot
@@ -188,7 +177,7 @@ class SwitchesMixin:
     def apply_saved_settings(self, ui_language):
         with self._live_lock:
             saved = saved_settings(self.privacy_config, SAVED_LIVE)
-            changed = plugins.follow(saved_plugins(self.privacy_config))
+            changed = plugins.follow(saved_table(self.privacy_config, "plugins"))
             self.apply_live_settings({**saved, "ui_language": ui_language})
             for plugin, on in changed.items():
                 if (switched := self.on_switch.get(plugin)) is not None:
@@ -224,8 +213,13 @@ class SwitchesMixin:
                     from character_agent.services.semantic import SemanticVision
                     capture.vision = SemanticVision(self.character_agent.semantic)
         self.sync_privacy()
+        bust = settings["framing"] == "bust"
+        with self._switch_lock:
+            self.spatial.set_switches({"stay_in_place": bust or settings["stay_mode"] == "stay", "bust_framing": bust,
+                                       "sit_window_top": settings["sit_on_windows"], "hold_window_edge": settings["lean_on_edges"],
+                                       "window_push": settings["allow_window_push"]})
 
-    def privacy_preview(self, revoked=()):
+    def privacy_preview(self, revoked):
         self.consent.snapshot()
         revoked = set(revoked) | self.consent.pending()[0]
         counts = dict.fromkeys(("task_understanding", "typed_values", "episodes", "facts"), 0)

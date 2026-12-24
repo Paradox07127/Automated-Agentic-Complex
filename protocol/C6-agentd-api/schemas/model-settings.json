@@ -124,7 +124,7 @@
       "additionalProperties": false
     },
     "error": {},
-    "key_cleared": {
+    "key_elsewhere": {
       "type": "array",
       "items": {
         "type": "string"

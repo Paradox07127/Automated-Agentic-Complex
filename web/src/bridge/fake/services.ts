@@ -2,16 +2,10 @@
 // shell checks it), runs nothing, and reads a supervised service as running.
 import type { RuntimeSnapshot } from '../protocol';
 import type { ServicesOps } from '../services';
+import { SERVICES } from '../../../../protocol/settings/settings.generated.mts';
 import type { ServiceId, ServiceRecord } from '../../../../protocol/ui-bridge/shell.mts';
 
-const DEFAULTS: Record<ServiceId, ServiceRecord> = {
-  tts_api: { mode: 'off', url: 'http://127.0.0.1:9880', command: [], cwd: '' },
-  tts_openai: { mode: 'off', url: 'http://127.0.0.1:8880', command: [], cwd: '' },
-  tts_breeze: { mode: 'off', url: 'http://127.0.0.1:8090', command: [], cwd: '' },
-  motion: { mode: 'app', url: 'http://127.0.0.1:48830', command: [], cwd: '' },
-  mocap: { mode: 'app', url: 'http://127.0.0.1:48840', command: [], cwd: '' },
-  llm: { mode: 'off', url: 'http://127.0.0.1:11434/v1', command: [], cwd: '' },
-};
+const DEFAULTS = Object.fromEntries(SERVICES.map(({ id, mode, url }) => [id, { mode, url, command: [], cwd: '' }])) as unknown as Record<ServiceId, ServiceRecord>;
 
 const TTS_IDS: ReadonlySet<ServiceId> = new Set(['tts_api', 'tts_openai', 'tts_breeze']);
 const origin = (url: string) => URL.parse(url)?.origin ?? url;

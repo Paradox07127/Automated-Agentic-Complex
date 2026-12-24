@@ -327,11 +327,9 @@ export const isHotkeyRow = (id: string) => {
 
 /** What a save does beyond config.json that this shell runs. */
 type SaveEffect =
-  | { kind: 'revoke'; revoke: string; key: string }
   | { kind: 'loginItem'; on: boolean }
   /** A setting among her motions changed; `id` is its row there. */
   | { kind: 'actionSwitch'; id: string; on: boolean }
-  | { kind: 'behaviorSwitches'; keys: string[] }
   /** The renderer takes these settings only at launch. */
   | { kind: 'restartAvatar' }
   /** `render_fps` or `battery_low_fps` changed. */
@@ -391,15 +389,10 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
   // The rows a tier stood for, once it no longer does.
   if (write.render_quality === 'custom') for (const key of QUALITY_KEYS) if (saved[key] !== next[key]) write[key] = next[key]!;
   const effects: SaveEffect[] = [];
-  for (const { key, revoke } of ROWS) {
-    if (revoke && changed.includes(key) && next[key] === false) effects.push({ kind: 'revoke', revoke, key });
-  }
   if (changed.includes('launch_at_login')) effects.push({ kind: 'loginItem', on: next.launch_at_login as boolean });
   for (const [id, key] of Object.entries(SETTING_ROWS)) {
     if (changed.includes(key)) effects.push({ kind: 'actionSwitch', id, on: next[key] as boolean });
   }
-  const behavior = ['stay_mode', 'framing', 'sit_on_windows', 'lean_on_edges', 'allow_window_push'].filter((k) => changed.includes(k));
-  if (behavior.length > 0) effects.push({ kind: 'behaviorSwitches', keys: behavior });
   if (['render_fps', 'battery_low_fps'].some((k) => changed.includes(k))) effects.push({ kind: 'fps' });
   const hotkeysChanged = hotkeys.map((r) => r.key).filter((k) => changed.includes(k)).sort();
   if (hotkeysChanged.length > 0) {
@@ -426,22 +419,6 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
 
 /** 留在原地: config.json `stay_mode` is `stay` or `framing` is `bust`. */
 export const stayInPlace = (saved: Record<string, unknown>): boolean => saved.stay_mode === 'stay' || saved.framing === 'bust';
-
-/** `PUT /behavior/switches`'s body from config.json; dockOpen, her hover buttons are open: she starts no free walk;
- *  weaponHidden, her weapon's switch is off: she stands no guard. */
-export function behaviorSwitches(raw: Record<string, unknown>, platform: ShellPlatform, dockOpen: boolean, weaponHidden: boolean): Record<string, boolean> {
-  const values = current(settingValues(raw), null, platform).values, bust = values.framing === 'bust';
-  const body: Record<string, boolean> = {
-    stay_in_place: stayInPlace(values),
-    sit_window_top: values.sit_on_windows as boolean,
-    hold_window_edge: values.lean_on_edges as boolean,
-  };
-  if (bust) body.bust_framing = true;
-  if (dockOpen) body.hold_free_walks = true;
-  if (values.allow_window_push === true) body.window_push = true;
-  if (weaponHidden) body.weapon_hidden = true;
-  return body;
-}
 
 /** Config values as the pages hold them, by web id. */
 export const valuesById = (values: Record<string, SettingValue>): Record<string, SettingValue> =>

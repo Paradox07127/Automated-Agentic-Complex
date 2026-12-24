@@ -121,7 +121,7 @@ Screen context (reading the front window's text, OCR, screenshots):
 
 - Nothing is read or sent for the blacklist (which includes the shell's own processes), private windows, browsers whose private state is unknown, or secure input.
 - Password field nodes are never sent. Text and titles go to agentd as they are; it masks them before it keeps them.
-- When the user narrows consent, `POST /context/privacy/sync` withdraws what was sent.
+- After a settings save the shell sends one `POST /settings/changed`; agentd reads config.json again and, when the user narrowed consent, withdraws what was sent.
 - When reading the selection, clipboard items marked concealed or transient are not read.
 - The shell checks for a pause before and after each text, OCR or screenshot read and before each post; a pause in between drops that result. A Read My Screen the user asks for is not held back by paused observation.
 
@@ -189,7 +189,7 @@ TTS (`tts_api` the GPT-SoVITS interface, `tts_openai` the OpenAI-compatible inte
 - After a crash it restarts with agentd's backoff. Stopping sends SIGTERM, then SIGKILL after 4 s.
 - The output of the services the shell runs (`local`) goes to `logs/services.log`; under `app`, agentd runs the service and appends its output to `motion-run/logs/server.out` or `mocap-run/logs/server.out` in the state directory.
 - Bridge ops (`protocol/ui-bridge/ops.json`, implemented in `src/main/ops/services.ts`): `services.read` reads each record in config.json, a missing one at its default; `services.save` stores one record and restarts that service and agentd; `services.start`, `services.stop` and `services.restart` control one service. `services` in `app.runtime` reports each service's state.
-- agentd arguments: `--<id>-url` when the service is not `off` (C9).
+- agentd reads the services, the plug-in switches and `voice_provider` in config.json itself; the shell passes none of them as arguments (C9).
 
 ## Single instance and page guard
 

@@ -361,6 +361,10 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
     }
     const env = await this.env();
     if (gen !== this.generation) return;
+    try {
+      // agentd reads config.json itself: the shell goes by the same file, after a crash too.
+      this.config = this.options.reload?.() ?? this.config;
+    } catch { /* unreadable: agentd takes the defaults */ }
     this.proxies = JSON.stringify(proxyVariables(env));
     this.writeBinScripts();
     const child = this.launch(this.config.python, this.arguments(), { env }, traits().agentdStopsByStdin ? 'pipe' : 'ignore');

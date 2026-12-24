@@ -99,7 +99,7 @@ export const DIAG_STATE: WireDiagState = {
   ),
   behavior: stamp({
     running: [{ behavior_id: 'bh-1', type: 'sit', target: null, since: isoAt(14, 2) }],
-    switches: { stay_in_place: false, sit_window_top: true, hold_window_edge: true },
+    switches: { stay_in_place: false, sit_window_top: true, hold_window_edge: true, bust_framing: false, window_push: false, hold_free_walks: false, weapon_hidden: false },
     last_receipt: { behavior_id: 'bh-1', phase: 'running', reason: null, detail: null, at: isoAt(14, 2) },
     capability_character: CHARACTER,
     capabilities: { sit: true, idle: true, observe: true, hold_window_edge: false },

@@ -191,10 +191,10 @@ class PrivacyRevocationTest(unittest.TestCase):
         self.assertIn('SYNTHETIC_WINDOW_SECRET',self.server.context())
         self.save(share_screen_text=False)
         self.save(share_screen_text=True)  # the next file poll only sees the final grant
-        self.server.sync_privacy(['window_text'])
+        self.server.consent.revoke(['window_text']); self.server.sync_privacy()
         self.assertNotIn('SYNTHETIC_WINDOW_SECRET',self.server.context())
 
-    def test_dry_run_counts_equal_the_rows_the_real_sync_then_deletes(self):
+    def test_the_preview_counts_the_rows_that_are_gone_when_the_saved_change_is_answered(self):
         self.server.share_typed_text=True;self.save(share_typed_text=True);self.server.sync_privacy();self.serve()
         now=time.time()
         open_timeline(self,self.root/'timeline.sqlite',self.attention.blacklist,self.server).ingest([typed(now,'SYNTHETIC_TYPED')])
@@ -209,12 +209,12 @@ class PrivacyRevocationTest(unittest.TestCase):
                  "episodes":(s.episodes.db,"SELECT COUNT(*) FROM episodes"),
                  "facts":(s.memory.db,"SELECT COUNT(DISTINCT fact_id) FROM facts WHERE state = 'active'")}
         rows=lambda:{k:conn.execute(sql).fetchone()[0] for k,(conn,sql) in queries.items()}
-        sync=lambda **extra:request(self,'POST','/context/privacy/sync',{'revoke':['typed_text','window_text'],**extra},'ui')  # noqa: E731
         before=rows()
-        status,dry=sync(dry_run=True)
+        status,dry=request(self,'POST','/context/privacy/preview',{'revoke':['typed_text','window_text']},'ui')
         self.assertEqual(status,200,dry)
         self.assertEqual(rows(),before)
-        self.assertEqual(sync()[0],200)
+        self.save(share_typed_text=False,share_screen_text=False)
+        self.assertEqual(request(self,'POST','/settings/changed',{'ui_language':'en'},'ui')[0],200)
         after=rows()
         self.assertEqual({k:dry['counts'][k] for k in queries},{k:before[k]-after[k] for k in queries})
         self.assertEqual({k:dry['counts'][k] for k in queries},

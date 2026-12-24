@@ -31,7 +31,7 @@ python3 packaging/native_bundle.py verify DIRECTORY
 
 `motion/` provides reference implementations with NVIDIA ARDY (default, `ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60`) and Kimodo that generate SOMA-30 motion from a text description. agentd's Motion Generation feature can connect to any compatible service. See [External motion generation service](motion-provider.en.md).
 
-`services.motion` defaults to `app`: the shell passes agentd `--motion-app`, and agentd (`agent/agentd/motion/installed.py`) runs the app's own `motion/server.py` (in the agentd component's `payload/services/motion`) on ARDY, with the Python and models of the component `service.motion`. It starts at the first use, stops 15 minutes after the last one, listens on a free loopback port and gets a new token at each start. Without the component the reason is `no_service`; a start that fails gives `ensure_failed`. Its output is `motion-run/logs/server.out` in the state directory; it holds the motion descriptions, and clearing local data deletes it.
+`services.motion` defaults to `app`: agentd (`agent/agentd/motion/installed.py`) runs the app's own `motion/server.py` (in the agentd component's `payload/services/motion`) on ARDY, with the Python and models of the component `service.motion`. It starts at the first use, stops 15 minutes after the last one, listens on a free loopback port and gets a new token at each start. Without the component the reason is `no_service`; a start that fails gives `ensure_failed`. Its output is `motion-run/logs/server.out` in the state directory; it holds the motion descriptions, and clearing local data deletes it.
 
 | File | Contents |
 |---|---|
@@ -57,7 +57,7 @@ On an Apple Silicon Mac, run `motion/setup_mac.py <deploy dir>` once with Python
 
 ## Video motion capture service (optional add-on)
 
-`mocap/` is the video motion capture HTTP service; its plugin `motion_capture` is off by default. `services.mocap` defaults to `app`: the shell passes agentd `--mocap-app`, and agentd (`agent/agentd/mocap/installed.py`) runs the app's own `mocap/server.py` (in the agentd component's `payload/services/mocap`) with the Python and models of the component `service.mocap`. It starts at the first use, stops 5 minutes after the last one and listens on a free loopback port. Without the component the reason is `no_service`. The record can also name a service of your own by direct URL or local command, as `tts` and `motion` do. The character page's Dance → Video Motion Capture supports following a shared screen or window live, and motion capture from local video files.
+`mocap/` is the video motion capture HTTP service; its plugin `motion_capture` is off by default. `services.mocap` defaults to `app`: agentd (`agent/agentd/mocap/installed.py`) runs the app's own `mocap/server.py` (in the agentd component's `payload/services/mocap`) with the Python and models of the component `service.mocap`. It starts at the first use, stops 5 minutes after the last one and listens on a free loopback port. Without the component the reason is `no_service`. The record can also name a service of your own by direct URL or local command, as `tts` and `motion` do. The character page's Dance → Video Motion Capture supports following a shared screen or window live, and motion capture from local video files.
 
 | File | Contents |
 |---|---|

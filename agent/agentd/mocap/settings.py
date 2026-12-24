@@ -4,8 +4,8 @@ OPTIONS = ("include_hands", "include_face")
 
 
 class MocapSettings(TokenSettings):
-    def __init__(self, state_dir, secrets):
-        saved = self._open(state_dir, secrets, "mocap")
+    def __init__(self, state_dir, secrets, url=None, earlier_url=None):
+        saved = self._open(state_dir, secrets, "mocap", url, earlier_url)
         for key in OPTIONS:
             setattr(self, key, saved[key] if isinstance(saved.get(key), bool) else True)
 

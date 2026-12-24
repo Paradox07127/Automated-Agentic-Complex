@@ -1,5 +1,5 @@
-"""gsv_server's HTTP API over the resident MLX engine; agentd's gsv_api provider (--voice-provider
-gsv_api --tts_api-url) speaks through it: GET /health, GET /set_gpt_weights, POST /tts (stream = chunked 48 kHz s16le
+"""gsv_server's HTTP API over the resident MLX engine; agentd's gsv_api provider (the service
+tts_api) speaks through it: GET /health, GET /set_gpt_weights, POST /tts (stream = chunked 48 kHz s16le
 mono WAV, PCM per segment)."""
 import argparse
 import hmac

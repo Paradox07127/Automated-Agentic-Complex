@@ -71,14 +71,14 @@ async function withAgentd(run: (a: Agentd) => Promise<void>, o: { health?: unkno
   }
 }
 
-test('restarting agentd passes config.json as saved since launch; an unreadable one leaves agentd running', async () => {
+test('the shell goes by the config.json agentd last started with; a restart with an unreadable one leaves agentd running', async () => {
   await withAgentd(async ({ supervisor, launches, save, write, running }) => {
     supervisor.start();
     await running(1);
     save({ voice_provider: 'gsv_api' });
     await supervisor.restart();
     await running(2);
-    assert.match(launches()[1]!, / --voice-provider gsv_api /);
+    assert.equal(supervisor.running.voiceProvider, 'gsv_api');
     const { pid } = supervisor;
     write('{');
     assert.equal(await supervisor.restart(), false, 'the marks of the restart end');
@@ -177,11 +177,16 @@ test('<support>/bin holds the hook script only with coding sessions on, and the 
       assert.deepEqual(readdirSync(bin).sort(), ['native-host', ...scripts].sort());
       for (const name of scripts) assert.ok(readFileSync(join(bin, name), 'utf8').includes(process.execPath));
     }
-    // Switched without a restart: agentd goes on, and one that crashes comes back with the switch.
+    // Switched without a restart: agentd goes on.
     const pid = supervisor.pid!;
     supervisor.takeSwitches({ external_access: true, coding_sessions: true, screen_awareness: true });
     assert.deepEqual([readdirSync(bin).sort(), supervisor.pid], [['native-host', hook, cli].sort(), pid]);
     assert.deepEqual([supervisor.plugins.external_access, supervisor.plugins.screen_awareness], [true, false]);
+    // One that crashes reads config.json again, and the shell with it.
+    save({ voice_provider: 'gsv_api', plugins: { screen_awareness: true } });
+    supervisor.kill('test');
+    await running(++launch);
+    assert.deepEqual([supervisor.running.voiceProvider, supervisor.plugins.screen_awareness], ['gsv_api', true]);
   });
 });
 

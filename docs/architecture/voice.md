@@ -14,13 +14,13 @@
 cd voice/mlx && python -I gsv_mlx_server.py --models <gsv 底模目录> [--port 9880] [--sidecar 127.0.0.1:9882] [--token <令牌>] [--allow-path <目录>]
 ```
 
-`--models` 是 gsv 底模目录：里面是底模 GGUF（`gsv-bert-f16.gguf` 等），旁边 `voices/<名字>/manifest.json` 是各声线。`--sidecar` 指向已在运行的 gsv.cpp 文本 sidecar（`tools/text_sidecar.py`），本服务不启动它。`--token` 非空时除 `/health` 外都要带 `Authorization: Bearer <令牌>`，`--host` 不是本机地址时必须给令牌。`ref_audio_path` 必须在 `--allow-path` 给的某个目录下，没给时必须在启动目录或 `<系统临时目录>/gsv_refs` 下。只提供 manifest 里 `version` 为 `v5turbo` 的声线。agentd 以语音来源 `gsv_api` 连它：`--voice-provider gsv_api --tts_api-url http://127.0.0.1:9880`。
+`--models` 是 gsv 底模目录：里面是底模 GGUF（`gsv-bert-f16.gguf` 等），旁边 `voices/<名字>/manifest.json` 是各声线。`--sidecar` 指向已在运行的 gsv.cpp 文本 sidecar（`tools/text_sidecar.py`），本服务不启动它。`--token` 非空时除 `/health` 外都要带 `Authorization: Bearer <令牌>`，`--host` 不是本机地址时必须给令牌。`ref_audio_path` 必须在 `--allow-path` 给的某个目录下，没给时必须在启动目录或 `<系统临时目录>/gsv_refs` 下。只提供 manifest 里 `version` 为 `v5turbo` 的声线。agentd 以语音来源 `gsv_api` 连它：config.json 里 `voice_provider` 为 `gsv_api`，`services.tts_api` 的地址为 `http://127.0.0.1:9880`。
 
 ## 本机 Breeze 引擎
 
 agentd 在本机起 `breeze-server` 合成。它是 Breeze-TTS-2.cpp 打上 `voice/breeze/patches/` 里的补丁后编出的程序，由组件 `voice.breeze` 带（见[组件与安装](../components.md)），不带模型。代码在 `agent/agentd/voice/`：`providers/breeze_cpp_proc.py`（进程）、`providers/breeze_cpp.py`（合成）、`breeze_models.py`（模型库）、`references.py`（参考音）、`tuning.py`（角色参数）、`clauses.py`、`spoken.py`（分句和改写）。
 
-Breeze 也可以跑在用户自己运行的 Breeze 服务上（官方 Breeze-TTS-2.cpp 的 `breeze-server` 发行版，或别的产品自带的那一个）：`voice_provider` 为 `breeze_api` 时连服务记录 `tts_breeze`（默认关，`http://127.0.0.1:8090`），以 `--tts_breeze-url` 交给 agentd，带它自己保存的令牌；地址里的路径加在每个路由前。请求与内置引擎相同，参考音、角色的 Breeze 参数和 `default_for` 的 `breeze_cpp` 也共用，但不起进程、不载入也不卸载模型。服务的 `GET /health` 答 200 即算就绪，除非响应体写着 `"loaded": false`。服务重启后会忘掉它给过的声音 id：`/v1/audio/speech` 答 404 时重新登记参考音，再请求一次。没有 `--tts_breeze-url` 时原因是 `not_configured:breeze_api`。
+Breeze 也可以跑在用户自己运行的 Breeze 服务上（官方 Breeze-TTS-2.cpp 的 `breeze-server` 发行版，或别的产品自带的那一个）：`voice_provider` 为 `breeze_api` 时连服务记录 `tts_breeze`（默认关，`http://127.0.0.1:8090`），带它自己保存的令牌；地址里的路径加在每个路由前。请求与内置引擎相同，参考音、角色的 Breeze 参数和 `default_for` 的 `breeze_cpp` 也共用，但不起进程、不载入也不卸载模型。服务的 `GET /health` 答 200 即算就绪，除非响应体写着 `"loaded": false`。服务重启后会忘掉它给过的声音 id：`/v1/audio/speech` 答 404 时重新登记参考音，再请求一次。服务没开时原因是 `not_configured:breeze_api`。
 
 ### 进程
 
@@ -82,7 +82,7 @@ Breeze 只说 `zh` 和 `en`。声线语言是别的（如 `ja`）时，`unsuppor
 
 ### 与本机动作生成的显存交接
 
-Windows 上，同时满足以下条件时动作生成走 `daemon/start_motion.py` 的 `HandedOff`：`motion_generation` 插件开着，`--motion-url` 在回环地址，provider 是 `breeze_cpp`，且有 `--breeze-server`。没有 Breeze 声音时它不读设备也不卸载；`breeze-server --list-devices` 读一次，它用的卡（第一块独显，没有就第一块集显）总显存超过 8.5 GiB 时也直接生成。在这个端口上应答的程序是 SSH 客户端（`ssh.exe`、`plink.exe`、`putty.exe`）时，服务在另一台电脑上，也直接生成；别的转发工具认不出来，按本机处理。小卡上，她要念的一轮还没结束、声音还没放完或用户正在试听时，`generate` 以 `busy` 失败，她用现成的动作；被拒的描述最多留 4 个，她说完后由 `Performer` 逐个做进动作库，用户停止、切换角色或清除上下文时丢掉；其余时候先停 Breeze 的进程再生成，期间来的句子等到生成结束，或等到过期，以 `engine_not_ready` 失败。读设备失败时按小卡处理，下次再读。生成结束后由等着的或下一句话再起进程。macOS 不交接。`/diag/state` 的 `connections.tts.unloaded` 告诉是否让出了显存。
+Windows 上，同时满足以下条件时动作生成走 `daemon/start_motion.py` 的 `HandedOff`：`motion_generation` 插件开着，动作服务的地址是回环地址，provider 是 `breeze_cpp`，且有 `--breeze-server`。没有 Breeze 声音时它不读设备也不卸载；`breeze-server --list-devices` 读一次，它用的卡（第一块独显，没有就第一块集显）总显存超过 8.5 GiB 时也直接生成。在这个端口上应答的程序是 SSH 客户端（`ssh.exe`、`plink.exe`、`putty.exe`）时，服务在另一台电脑上，也直接生成；别的转发工具认不出来，按本机处理。小卡上，她要念的一轮还没结束、声音还没放完或用户正在试听时，`generate` 以 `busy` 失败，她用现成的动作；被拒的描述最多留 4 个，她说完后由 `Performer` 逐个做进动作库，用户停止、切换角色或清除上下文时丢掉；其余时候先停 Breeze 的进程再生成，期间来的句子等到生成结束，或等到过期，以 `engine_not_ready` 失败。读设备失败时按小卡处理，下次再读。生成结束后由等着的或下一句话再起进程。macOS 不交接。`/diag/state` 的 `connections.tts.unloaded` 告诉是否让出了显存。
 
 ### 请求冲突
 

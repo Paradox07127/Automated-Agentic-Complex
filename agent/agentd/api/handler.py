@@ -264,7 +264,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             return self.json(409, {"error": "plugin_off", "plugin": off})
         if self.server.no_character and route.needs_character:
             return self.json(409, {"error": "no_character"})
-        if self.command != "GET" and route.path not in ("/integrations/hooks/disconnect", "/context/privacy/sync"):
+        if self.command != "GET" and route.path not in ("/integrations/hooks/disconnect", "/context/privacy/preview"):
             self.server.sync_privacy()
         action = getattr(self, route.action) if route.owner == SERVER \
             else partial(getattr(import_module(route.owner), route.action), self)
@@ -390,11 +390,8 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             return self.json(500, {"error": "hook_settings_write_failed"})
         return self.json(200, {"target": target, "installed": False})
 
-    def _privacy_sync(self, body):
-        if body.get("dry_run"):
-            return self.json(200, {"counts": self.server.privacy_preview(body.get("revoke", []))})
-        permissions, epoch = self.server.sync_privacy(body.get("revoke", []))
-        return self.json(200, {"permissions": permissions, "consent_epoch": epoch})
+    def _privacy_preview(self, body):
+        return self.json(200, {"counts": self.server.privacy_preview(body["revoke"])})
 
     def _hook_post(self, body):
         try:

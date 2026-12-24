@@ -25,7 +25,7 @@ test('her changes in chat and the page\'s are all kept; agentd restarts for them
   feed('settings_save', { request_id: 'b', run_id: 'r1', values: { proactive_speech: false } });
   saveSettings(path, { voice_volume: 0.5 });
   assert.ok(await until(2, () => posted.length === 2));
-  assert.deepEqual(posted, [{ request_id: 'a' }, { request_id: 'b' }]);
+  assert.deepEqual(posted, [{ request_id: 'a', ok: true }, { request_id: 'b', ok: true }]);
   assert.deepEqual(config(), { python: '/usr/bin/python3', plugins: { voice: false, screen_awareness: true }, mute: true, proactive_speech: false, voice_volume: 0.5 });
   assert.deepEqual(told.sort(), ['mute', 'plugins.screen_awareness', 'proactive_speech']);
 
@@ -46,10 +46,10 @@ test('her changes in chat and the page\'s are all kept; agentd restarts for them
   feed('agent_run', { run_id: 'r3', phase: 'completed' });
   await new Promise((resolve) => { setTimeout(resolve, 50); });
   assert.deepEqual([(config() as { plugins: object }).plugins, posted, told],
-    [{ voice: false, screen_awareness: true, screen_reading: true }, [{ request_id: 'd' }], []]);
+    [{ voice: false, screen_awareness: true, screen_reading: true }, [{ request_id: 'd', ok: true }], []]);
   speaking = false;
   assert.ok(await until(2, () => told.length > 0));
-  assert.deepEqual([posted, told, restarts.length], [[{ request_id: 'd' }, { ui_language: 'zh-Hans' }], ['plugins.screen_reading'], 1]);
+  assert.deepEqual([posted, told, restarts.length], [[{ request_id: 'd', ok: true }, { ui_language: 'zh-Hans' }], ['plugins.screen_reading'], 1]);
   posted.length = 2;
 
   // An undo comes from no turn of hers: once it is answered, only her voice holds the restart.
@@ -69,5 +69,5 @@ test('her changes in chat and the page\'s are all kept; agentd restarts for them
   writeFileSync(path, 'not json');
   feed('settings_save', { request_id: 'c', run_id: 'r2', values: { mute: false } });
   assert.ok(await until(2, () => posted.length === 5));
-  assert.deepEqual([posted[4], readFileSync(path, 'utf8')], [{ request_id: 'c', error: 'config_unreadable' }, 'not json']);
+  assert.deepEqual([posted[4], readFileSync(path, 'utf8')], [{ request_id: 'c', ok: false, reason: 'config_unreadable' }, 'not json']);
 });

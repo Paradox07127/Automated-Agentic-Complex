@@ -93,7 +93,7 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
             config.write_text(json.dumps({key: event["values"][key] for key in ("mute", "proactive_speech")}), encoding="utf-8")
             # as the shell's save does before it answers, while her turn waits
             self.assertEqual(self.request("POST", "/settings/changed", {"ui_language": "zh-Hans"})[0], 200)
-            self.assertEqual(self.request("POST", "/settings/saved", {"request_id": event["request_id"]}), (204, None))
+            self.assertEqual(self.request("POST", "/shell/receipts", {"request_id": event["request_id"], "ok": True}), (200, {"applied": True}))
 
         def script(session, prompt, options):
             change = lambda args: options["tool_handler"]("app_config_change", args)  # noqa: E731

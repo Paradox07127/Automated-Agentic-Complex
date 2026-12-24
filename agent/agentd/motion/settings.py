@@ -12,8 +12,8 @@ def _parameters(value):
 
 
 class MotionSettings(TokenSettings):
-    def __init__(self, state_dir, secrets):
-        saved = self._open(state_dir, secrets, "motion")
+    def __init__(self, state_dir, secrets, url=None, earlier_url=None):
+        saved = self._open(state_dir, secrets, "motion", url, earlier_url)
         self.backend = saved.get("backend") if saved.get("backend") in BACKENDS else "generated"
         self.parameters = saved["parameters"] if _parameters(saved.get("parameters")) else {}
 

@@ -10,6 +10,14 @@
         "null"
       ],
       "maxBytes": 64
+    },
+    "dock_open": {
+      "type": "boolean",
+      "description": "Her hover buttons are open: she starts no free walk."
+    },
+    "weapon_hidden": {
+      "type": "boolean",
+      "description": "Her weapon's switch is off: she stands no guard."
     }
   },
   "required": [
@@ -19,7 +27,9 @@
   "examples": [
     {
       "visible": false,
-      "reason": "user_hide"
+      "reason": "user_hide",
+      "dock_open": false,
+      "weapon_hidden": false
     }
   ]
 }

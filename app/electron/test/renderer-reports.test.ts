@@ -53,7 +53,8 @@ test('agentd hears whether she is shown at each change while it runs, and when i
   reports.agentdReady();
   reports.visibility(false, 'capture_end');
   assert.ok(await until(1, () => posted('/avatar/visibility').length === 2));
-  assert.deepEqual(posted('/avatar/visibility'), [{ visible: false, reason: 'user' }, { visible: true, reason: 'capture_end' }]);
+  const rest = { dock_open: false, weapon_hidden: false };
+  assert.deepEqual(posted('/avatar/visibility'), [{ visible: false, reason: 'user', ...rest }, { visible: true, reason: 'capture_end', ...rest }]);
 });
 
 test('agentd hears that her weapon is hidden when the switch changes, and not again when it does not', async () => {
@@ -62,7 +63,7 @@ test('agentd hears that her weapon is hidden when the switch changes, and not ag
     state.hidden = hidden;
     reports.linkEvent({ kind: 'layers', event: { kind: 'changed', hidden } });
   };
-  const sent = () => posted('/behavior/switches').map((b) => (b as { weapon_hidden?: boolean }).weapon_hidden === true);
+  const sent = () => posted('/avatar/visibility').map((b) => (b as { weapon_hidden: boolean }).weapon_hidden);
   layers(['weapon']);
   assert.ok(await until(1, () => sent().length === 1));
   layers(['weapon']);

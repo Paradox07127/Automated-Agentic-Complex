@@ -12,18 +12,17 @@
           "agent_sessions"
         ]
       }
-    },
-    "dry_run": {
-      "type": "boolean"
     }
   },
+  "required": [
+    "revoke"
+  ],
   "additionalProperties": false,
   "examples": [
     {
       "revoke": [
         "window_text"
-      ],
-      "dry_run": true
+      ]
     }
   ]
 }

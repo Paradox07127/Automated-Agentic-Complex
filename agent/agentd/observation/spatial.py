@@ -34,7 +34,8 @@ KEPT = 64
 CLIPS_OPEN = 32
 ASKED_WAIT_MAX = 60  # seconds past its lifetime an asked offer waits for a walk or a clip over her seat
 STAY_WITHIN = 0.5  # metres to each side a motion may take her while stay_in_place holds
-DEFAULT_SWITCHES = {"stay_in_place": False, "sit_window_top": True, "hold_window_edge": True}
+DEFAULT_SWITCHES = {"stay_in_place": False, "sit_window_top": True, "hold_window_edge": True, "bust_framing": False,
+                    "window_push": False, "hold_free_walks": False, "weapon_hidden": False}
 OUTCOMES = {"completed": "done", "cancelled": "interrupted", "rejected": "rejected", "blocked": "blocked",
             "expired": "expired"}
 SEAT_COVERED = "covered"
@@ -442,11 +443,11 @@ class Spatial:
             self.director.set_interaction(interaction)
 
     def set_switches(self, switches):
+        """The others stay as they are: config.json gives some and what the shell shows now the rest."""
         with self._lock:
-            self.switches = dict(switches)
+            self.switches = {**self.switches, **switches}
             self._cancel_each(lambda r: self.forbidden(r["behavior"]["type"], r["behavior"]["target"]),
                               "switch_off", "set_switches")
-            return dict(self.switches)
 
     def cancel_all(self, reason):
         with self._lock:

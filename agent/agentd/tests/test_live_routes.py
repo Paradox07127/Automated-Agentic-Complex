@@ -267,7 +267,7 @@ class LiveRoutesTest(unittest.TestCase):
         self.server.avatar["visible"] = True
         asked = "斑马七十二号是什么"
         for name, ending in (("key", lambda: self.request("POST", "/live/key", {"api_key": "fixture-only-key"})),
-                             ("privacy", lambda: self.server.sync_privacy({"screenshots"})),
+                             ("privacy", lambda: (self.server.consent.revoke({"screenshots"}), self.server.sync_privacy())),
                              ("character", self.server._switch_cut),
                              ("hidden", lambda: self.server.set_avatar(False, "user")),
                              ("shutdown", self.server.shutdown_cleanly)):

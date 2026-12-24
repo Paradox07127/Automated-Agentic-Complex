@@ -337,7 +337,7 @@ class ScreenTasksTest(test_server.FeedServerCase):
         summarizer.thread.join()
         [made] = s.summaries.between(T0, T0 + 1)
         self.assertEqual((made["requires"], "Canvas" in made["text"]), (["background_screenshots"], True))
-        s.sync_privacy(["window_text"])
+        s.consent.revoke(["window_text"]); s.sync_privacy()
         self.assertEqual(s.summaries.summarized(), {T0}, "the other switches keep it")
         s.share_background_screenshots = False
         s.sync_privacy()

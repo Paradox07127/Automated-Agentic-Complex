@@ -843,9 +843,10 @@ export interface DiagStateResponse {
       stay_in_place: boolean;
       sit_window_top: boolean;
       hold_window_edge: boolean;
-      bust_framing?: boolean;
-      hold_free_walks?: boolean;
-      window_push?: boolean;
+      bust_framing: boolean;
+      hold_free_walks: boolean;
+      window_push: boolean;
+      weapon_hidden: boolean;
     };
     last_receipt: { behavior_id: string; phase: string; reason: string | null; detail: string | null; at: string } | null;
     capability_character: string | null;
@@ -1041,7 +1042,7 @@ export interface ModelSettingsResponse {
     profiles: Array<{ id: string; email: string; connected: boolean; sharing: boolean }>;
   };
   error: unknown;
-  key_cleared?: string[];
+  key_elsewhere?: string[];
 }
 
 /** protocol/C6-agentd-api/schemas/motion-settings.json */
@@ -2570,11 +2571,8 @@ export interface IntegrationMemoryRequestRequest { text: string; source?: string
 /** protocol/C6-agentd-api/schemas/hooks-disconnect-request.json */
 export interface HooksDisconnectRequestRequest { target: 'claude' }
 
-/** protocol/C6-agentd-api/schemas/privacy-sync.json */
-export interface PrivacySyncRequest {
-  revoke?: Array<'window_text' | 'screenshots' | 'background_screenshots' | 'typed_text' | 'agent_sessions'>;
-  dry_run?: boolean;
-}
+/** protocol/C6-agentd-api/schemas/privacy-preview-request.json */
+export interface PrivacyPreviewRequestRequest { revoke: Array<'window_text' | 'screenshots' | 'background_screenshots' | 'typed_text' | 'agent_sessions'> }
 
 /** protocol/C6-agentd-api/schemas/say-request.json */
 export interface SayRequestRequest {
@@ -2908,13 +2906,12 @@ export interface BehaviorWindowSceneRequestRequest {
 /** protocol/C6-agentd-api/schemas/behavior-user-play.json */
 export interface BehaviorUserPlayRequest { playing: boolean }
 
-/** protocol/C6-agentd-api/schemas/avatar-looks-receipts-request.json */
-export interface AvatarLooksReceiptsRequestRequest {
+/** protocol/C6-agentd-api/schemas/shell-receipts-request.json */
+export interface ShellReceiptsRequestRequest {
   request_id: string;
   ok: boolean;
   reason?: string;
-  appearance: string | null;
-  values: Record<string, number>;
+  result?: { appearance: string | null; values: Record<string, number> };
 }
 
 /** protocol/C6-agentd-api/schemas/play-blackjack-receipts-request.json */
@@ -3097,31 +3094,17 @@ export interface BehaviorMotionEditsRequestRequest {
   };
 }
 
-/** protocol/C6-agentd-api/schemas/behavior-switches.json */
-export interface BehaviorSwitchesRequest {
-  stay_in_place: boolean;
-  sit_window_top: boolean;
-  hold_window_edge: boolean;
-  bust_framing?: boolean;
-  hold_free_walks?: boolean;
-  window_push?: boolean;
-  weapon_hidden?: boolean;
-}
-
 /** protocol/C6-agentd-api/schemas/settings-changed-request.json */
 export interface SettingsChangedRequestRequest { ui_language: 'zh-Hans' | 'en' | 'ja' }
 
 /** protocol/C6-agentd-api/schemas/settings-undo-request.json */
 export interface SettingsUndoRequestRequest { turn_id: string }
 
-/** protocol/C6-agentd-api/schemas/settings-saved-request.json */
-export interface SettingsSavedRequestRequest { request_id: string; error?: string }
-
 /** protocol/C6-agentd-api/schemas/network-proxies-request.json */
 export type NetworkProxiesRequestRequest = Record<string, string>;
 
 /** protocol/C6-agentd-api/schemas/avatar-visibility-request.json */
-export interface AvatarVisibilityRequestRequest { visible: boolean; reason?: string | null }
+export interface AvatarVisibilityRequestRequest { visible: boolean; reason?: string | null; dock_open?: boolean; weapon_hidden?: boolean }
 
 /** protocol/C6-agentd-api/schemas/memory-paused.json */
 export interface MemoryPausedRequest { paused: boolean }
@@ -3234,7 +3217,7 @@ export interface AgentdRequests {
   'POST /integration/reminders': IntegrationRemindersRequestRequest;
   'POST /integration/memory': IntegrationMemoryRequestRequest;
   'POST /integrations/hooks/disconnect': HooksDisconnectRequestRequest;
-  'POST /context/privacy/sync': PrivacySyncRequest;
+  'POST /context/privacy/preview': PrivacyPreviewRequestRequest;
   'POST /say': SayRequestRequest;
   'POST /speech/cancel': SpeechCancelRequestRequest;
   'POST /speech/hold': SpeechHoldRequestRequest;
@@ -3280,7 +3263,7 @@ export interface AgentdRequests {
   'POST /behavior/body_action': BehaviorBodyActionRequestRequest;
   'POST /behavior/window_scene': BehaviorWindowSceneRequestRequest;
   'POST /behavior/user_play': BehaviorUserPlayRequest;
-  'POST /avatar/looks/receipts': AvatarLooksReceiptsRequestRequest;
+  'POST /shell/receipts': ShellReceiptsRequestRequest;
   'POST /play/blackjack/receipts': PlayBlackjackReceiptsRequestRequest;
   'POST /motions/generate': MotionsGenerateRequestRequest;
   'POST /motions/try': MotionsTryRequestRequest;
@@ -3326,10 +3309,8 @@ export interface AgentdRequests {
   'PUT /context/activity': ContextActivityRequestRequest;
   'PUT /behavior/capabilities': BehaviorCapabilitiesRequestRequest;
   'PUT /behavior/motion_edits': BehaviorMotionEditsRequestRequest;
-  'PUT /behavior/switches': BehaviorSwitchesRequest;
   'POST /settings/changed': SettingsChangedRequestRequest;
   'POST /settings/undo': SettingsUndoRequestRequest;
-  'POST /settings/saved': SettingsSavedRequestRequest;
   'PUT /network/proxies': NetworkProxiesRequestRequest;
   'PUT /avatar/visibility': AvatarVisibilityRequestRequest;
   'PUT /memory/paused': MemoryPausedRequest;

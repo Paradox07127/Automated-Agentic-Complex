@@ -129,7 +129,9 @@ class CharacterMixin:
 
     def _avatar_put(self):
         body = self.body()
-        self.json(200, self.server.set_avatar(body["visible"], body.get("reason")))
+        shown = self.server.set_avatar(body["visible"], body.get("reason"))
+        self.server.spatial.set_switches({"hold_free_walks": body.get("dock_open", False), "weapon_hidden": body.get("weapon_hidden", False)})
+        self.json(200, shown)
 
     def _behavior_receipt(self, body):
         phase, reason = body["phase"], body.get("reason")

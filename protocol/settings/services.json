@@ -1,0 +1,8 @@
+[
+  {"id": "tts_api", "mode": "off", "url": "http://127.0.0.1:9880"},
+  {"id": "tts_openai", "mode": "off", "url": "http://127.0.0.1:8880"},
+  {"id": "tts_breeze", "mode": "off", "url": "http://127.0.0.1:8090"},
+  {"id": "motion", "mode": "app", "url": "http://127.0.0.1:48830"},
+  {"id": "mocap", "mode": "app", "url": "http://127.0.0.1:48840"},
+  {"id": "llm", "mode": "off", "url": "http://127.0.0.1:11434/v1"}
+]

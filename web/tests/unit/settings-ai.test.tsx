@@ -65,7 +65,7 @@ it('sends a new API address and the key typed for it in one request, and says so
   type('apiBase', 'API 地址', 'https://other.example');
   await click(inRow('apikey').getByRole('button', { name: '保存' }));
   expect(writes.at(-1)).toEqual(['POST', '/model/settings', { provider: 'anthropic', base_url: 'https://other.example' }]);
-  expect(screen.getByText('模型服务地址已更改，原来的 API Key 已清除，请在「API Key」一行重新填写')).toBeTruthy();
+  expect(screen.getByText('模型服务地址已更改，原来的 API Key 不会发到新地址，请在「API Key」一行填写新地址的 Key')).toBeTruthy();
 });
 
 it("marks a provider that runs with the key in the user's Pi config, and offers no removal of that key", async () => {

@@ -20,7 +20,7 @@ from daemon.agentd_server import AgentdServer
 from daemon.arguments import carried_silence, carry_over_silence, parse_args
 from daemon.error_record import FILE as ERROR_FILE, ErrorLog, appender
 from daemon.optional import start_optional
-from daemon.remote_services import clear_moved_credentials, record_endpoint, service_endpoint
+from daemon.remote_services import earlier_addresses
 from daemon.split_store import move_out
 from traces.trace_store import TURN_TRACE
 from character.gate import Gate
@@ -136,7 +136,9 @@ def main(secret_store=None):
     memory = Memory(store_db, lock=store_lock)
     from models.model_backends import ModelSettings
     from brain.provider import Mouth
-    models = ModelSettings(state_dir, secret_store, llm_url=args.llm_url)
+    now = {service: getattr(args, f"{service}_url") for service in ("motion", "mocap", "llm")}
+    earlier = earlier_addresses(state_dir / "service-endpoints.json", now)
+    models = ModelSettings(state_dir, secret_store, args.llm_url, earlier["llm"])
     from motion.edits import MotionEdits
     from motion.settings import MotionSettings
     from mocap.settings import MocapSettings
@@ -144,15 +146,10 @@ def main(secret_store=None):
     if repository.catalog is not None:
         motion_edits.take_links(repository.library(),
                                 [repository.package(cid) for cid in repository.ids() if repository.available(cid)])
-    motion_settings = MotionSettings(state_dir, secret_store)
-    mocap_settings = MocapSettings(state_dir, secret_store)
-    moved = {
-        "motion": (service_endpoint(args, "motion"), motion_settings.clear_token),
-        "mocap": (service_endpoint(args, "mocap"), mocap_settings.clear_token),
-        "llm": (service_endpoint(args, "llm"), lambda: models.clear_key("compatible")),
-    }
-    clear_moved_credentials(state_dir, moved)
-    models.key_saved = lambda: record_endpoint(state_dir, "llm", service_endpoint(args, "llm"))
+    motion_settings, mocap_settings = (kind(state_dir, secret_store, now[service], earlier[service])
+                                       for kind, service in ((MotionSettings, "motion"), (MocapSettings, "mocap")))
+    if motion_settings.readable and mocap_settings.readable and models.readable:  # each credential has its address with it now
+        (state_dir / "service-endpoints.json").unlink(missing_ok=True)
     from brain.egress import EgressPolicy
     egress = EgressPolicy(redact=args.redact)
     from models.usage import UsageMeter

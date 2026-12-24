@@ -2,7 +2,6 @@
 import { type Body, type BodyState, behaviorCapabilities, touchSettings } from '../../common/c3.ts';
 import type { A2c } from '../../common/c3.generated.ts';
 import type { AgentdApi } from '../../common/c6.ts';
-import { behaviorSwitches } from '../../common/settings.ts';
 import { sleep } from '../../common/sleep.ts';
 import { parseJson } from '../../common/json.ts';
 import { shellPlatform } from '../platform/index.ts';
@@ -95,13 +94,14 @@ export function rendererReports(o: ReportPorts) {
 
   // Each put waits for the one before it.
   let shown = { visible: true, reason: null as string | null };
-  let visibilityTail: Promise<void> = Promise.resolve();
+  let visibilityTail: Promise<void> = Promise.resolve(), toldWeaponHidden = false;
   const putVisibility = () => {
     if (!o.agentdRunning()) return;
-    const { visible, reason } = shown;
+    toldWeaponHidden = o.weaponHidden();
+    const body = { ...shown, dock_open: o.dockOpen?.() ?? false, weapon_hidden: toldWeaponHidden };
     visibilityTail = visibilityTail.then(async () => {
-      const answer = await status('PUT', '/avatar/visibility', { visible, reason });
-      if (answer !== 200) o.companionLog(`avatar visibility put visible=${visible} status=${answer}`);
+      const answer = await status('PUT', '/avatar/visibility', body);
+      if (answer !== 200) o.companionLog(`avatar visibility put visible=${body.visible} status=${answer}`);
     });
   };
   // The link's own connection_lost receipt has no utterance_id: an open speech's comes from its started.
@@ -117,17 +117,6 @@ export function rendererReports(o: ReportPorts) {
     utterances.set(utterance, next);
     if (utterances.size > UTTERANCES) utterances.delete(utterances.keys().next().value!);
     o.playbackChanged?.();
-  };
-
-  let toldWeaponHidden = false;
-  const putSwitches = async () => {
-    toldWeaponHidden = o.weaponHidden();
-    const behavior = await status('PUT', '/behavior/switches', behaviorSwitches(o.settings(), shellPlatform(), o.dockOpen?.() ?? false, o.weaponHidden()));
-    if (behavior !== 200) o.log(`behavior switches put status=${behavior}`);
-  };
-  const switchesChanged = () => {
-    if (!o.agentdRunning()) return;
-    visibilityTail = visibilityTail.then(putSwitches);
   };
 
   return {
@@ -156,7 +145,7 @@ export function rendererReports(o: ReportPorts) {
         link += 1;
         return;
       }
-      if (e.kind === 'layers' && o.weaponHidden() !== toldWeaponHidden) switchesChanged();
+      if (e.kind === 'layers' && o.weaponHidden() !== toldWeaponHidden) putVisibility();
       if (e.kind === 'hello') dispatchesUnit = e.hello.capabilities.includes('dispatch_unit');
       if (e.kind !== 'message' || e.message.type !== 'actions') return;
       if (e.message.error === undefined) {
@@ -175,14 +164,12 @@ export function rendererReports(o: ReportPorts) {
     },
     agentdReady: () => {
       putVisibility();
-      // agentd keeps it in memory only.
-      visibilityTail = visibilityTail.then(putSwitches);
       run += 1;
       deliver();
       deliverMotion();
     },
     /** Her hover buttons opened or closed; while agentd is not running its next
      *  agentdReady sends them. */
-    dockChanged: switchesChanged,
+    dockChanged: putVisibility,
   };
 }

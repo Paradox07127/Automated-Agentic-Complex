@@ -322,7 +322,7 @@ class PluginStartupTest(unittest.TestCase):
         live = [entry["id"] for entry in PLUGINS if entry["restart"] == "none"]
         run = lambda way: self.snapshot(  # noqa: E731
             *[arg for i in live for arg in (way, i)], "--computer-control-socket", str(Path(tempfile.gettempdir()) / "none.sock"),
-            "--motion-url", "http://127.0.0.1:9", settings={"share_screen_text": True}, TEST_SWITCH="1")["switched"]
+            settings={"share_screen_text": True, "services": {"motion": {"mode": "url", "url": "http://127.0.0.1:9"}}}, TEST_SWITCH="1")["switched"]
         [off, begun, ended, again], [on, *_] = run("--plugin-off"), run("--plugin-on")
         self.assertEqual((off["runs"], on["runs"], off["counts"], on["counts"]), ([], live, ["visible"], ["visible"]))
         self.assertEqual((off["answers"], off["outside"], off["reads"], off["desktop"], off["generates"]),

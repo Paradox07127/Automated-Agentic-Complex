@@ -246,9 +246,8 @@ test('each saved switch reaches the running agentd and renderer, or the save say
     assert.equal(settingValues(configOf(dir))[row.key], value, row.id);
     status = 500;
     const { notApplied } = await save(now);
-    if (heard.some((h) => h.startsWith('/'))) assert.deepEqual(notApplied, [row.id]);
-    // Turned off, a sharing switch has agentd delete what it kept.
-    if (['web', 'wintext', 'typing', 'sessions', 'shot', 'bgshot'].includes(row.id) && now === true) assert.ok(heard.includes('/context/privacy/sync'));
+    // One save is one message, though a sharing switch turned off has agentd delete what it kept.
+    if (heard.some((h) => h.startsWith('/'))) assert.deepEqual([notApplied, heard.filter((h) => h.startsWith('/'))], [[row.id], ['/settings/changed']]);
   }
 });
 
@@ -423,7 +422,7 @@ test('the count shown before a sharing switch goes off deletes nothing', async (
   const sent: unknown[] = [];
   const call = caller(opsContext(scratch(t), { agentd: fakeAgentd((_m, _p, body) => { sent.push(body); return { status: 200, body: { counts: { a: 1, b: 2 } } }; }) }));
   assert.deepEqual(await call('settings.previewDestructive', 'wintext'), { total: 3, counts: { a: 1, b: 2 } });
-  assert.deepEqual(sent, [{ revoke: ['window_text'], dry_run: true }]);
+  assert.deepEqual(sent, [{ revoke: ['window_text'] }]);
 });
 
 test('a saved config is private to its owner', async (t) => {

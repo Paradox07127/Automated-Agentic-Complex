@@ -1,42 +1,12 @@
 import json
-import logging
-from pathlib import Path
-
-from fsutil import atomic_write_json
-
-LOG = logging.getLogger("daemon.main")
 
 
-def service_endpoint(args, service):
-    return {"url": getattr(args, f"{service}_url") or ""}
-
-
-def clear_moved_credentials(state_dir, services):
-    path = Path(state_dir) / "service-endpoints.json"
+def earlier_addresses(path, now):
+    """now, {service: address}, with those an earlier version kept in the file at path as where it last used each credential.
+    A file that does not read names none, so no credential goes out by it."""
     try:
-        recorded = json.loads(path.read_text(encoding="utf-8"))
+        return {**now, **{service: entry["url"] for service, entry in json.loads(path.read_text(encoding="utf-8")).items()}}
     except FileNotFoundError:
-        recorded = {}
+        return now
     except (OSError, ValueError):
-        recorded = None
-    if not isinstance(recorded, dict):
-        LOG.warning("service-endpoints.json unreadable; taken as absent")
-        recorded = {}
-    for service, (endpoint, clear) in services.items():
-        if service in recorded and recorded[service]["url"] != endpoint["url"]:
-            if not clear():
-                LOG.warning("%s endpoint changed; credential kept until its settings read", service)
-                continue
-            LOG.warning("%s endpoint changed; credential cleared", service)
-        recorded[service] = endpoint
-    atomic_write_json(path, recorded)
-
-
-def record_endpoint(state_dir, service, endpoint):
-    path = Path(state_dir) / "service-endpoints.json"
-    try:
-        recorded = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return
-    if isinstance(recorded, dict):
-        atomic_write_json(path, {**recorded, service: endpoint})
+        return dict.fromkeys(now, "unknown")

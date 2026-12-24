@@ -102,8 +102,6 @@ export interface OpsContext {
   helper: HelperPort;
   /** The files dropped on her by their card handles (DropHandover.dropped). */
   dropped: ReadonlyMap<string, string>;
-  /** Her hover buttons are open. */
-  dockOpen(): boolean;
   /** The programs `open.runInTerminal` runs; absent runs them for real. */
   commands?: Commands;
   /** The character library and agentd's tools. */

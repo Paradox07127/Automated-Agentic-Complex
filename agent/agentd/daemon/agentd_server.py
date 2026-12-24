@@ -43,6 +43,7 @@ from observation.user_state import BeforeAway
 from traces.motion_lane import MotionLane
 from traces.stage_times import StageTimes
 from infra.localtime import wall
+from infra.shell_requests import ShellRequests
 from voice.voice_provider import NoVoice
 
 PROACTIVE_LINES = 64
@@ -148,6 +149,7 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self.registry = Registry()
         self.broker = broker or ApprovalBroker()
         self.feed = Feed()
+        self.shell = ShellRequests(self.feed)
         self.inbox = Inbox(self.feed.publish)
         self.stack_view = StackView(self.feed, ServerSources(self), lambda: stack_notify(self), self.inbox)
         self.guide = Guide(self.feed.publish)
@@ -210,7 +212,6 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self.coarse_logged = None
         self.quiet_until = None  # clock time do not disturb ends, math.inf until it is ended, or None while it is off
         self._quiets = []  # [start, end] of each in the last RAW_PAST seconds, for events sent after it
-        self._settings_saves = {}  # request id -> Future of the shell's answer
         self._hides = []
         self.before_away = BeforeAway()
         self._state_lock = threading.Lock()

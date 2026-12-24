@@ -1,6 +1,7 @@
 """avatar_outfits_list and avatar_outfit: she changes her own worn appearance or mod switches through Companion,
-which answers each `/feed` `looks` event with POST /avatar/looks/receipts."""
+which answers each `/feed` `looks` event with POST /shell/receipts."""
 import threading
+from unittest.mock import patch
 
 import support
 from brain.characters import Repository
@@ -44,9 +45,18 @@ class AvatarOutfitToolTest(integration.IntegrationFixture):
         self.assertEqual(event, {"seq": event["seq"], "request_id": event["request_id"], "character": "fixture",
                                  "appearance": "mod_a",
                                  "mod_settings": {"appearance": "mod_a", "values": {"coat": 1}}})
-        receipt = {"request_id": event["request_id"], "ok": True, "appearance": "mod_a", "values": {"coat": 1, "color": 0}}
-        self.assertEqual(self.request("POST", "/avatar/looks/receipts", receipt), (200, {"applied": True}))
+        receipt = {"request_id": event["request_id"], "ok": True, "result": {"appearance": "mod_a", "values": {"coat": 1, "color": 0}}}
+        self.assertEqual(self.request("POST", "/shell/receipts", receipt), (200, {"applied": True}))
         self.assertEqual(joined(), {"ok": True, "appearance": "mod_a", "values": {"coat": 1, "color": 0}})
-        self.assertEqual(len(self.looks()), 1)
+        self.assertEqual(self.looks(), [])
         self.assertEqual(self.native("avatar_outfits_list", {})["current"], {"appearance": "mod_a", "values": {"coat": 1, "color": 0}})
-        self.assertEqual(self.request("POST", "/avatar/looks/receipts", receipt), (200, {"applied": False}))
+        self.assertEqual(self.request("POST", "/shell/receipts", receipt), (200, {"applied": False}))
+
+    def test_what_she_wears_follows_a_receipt_that_came_after_she_stopped_waiting(self):
+        with patch("character.looks.WAIT_S", 0.3):
+            event, joined = self.change({"appearance": "mod_a", "reason": "下雨了"})
+            self.assertEqual(joined(), {"ok": False, "reason": "timeout"})
+        self.assertEqual(self.looks(), [])
+        receipt = {"request_id": event["request_id"], "ok": True, "result": {"appearance": "mod_a", "values": {}}}
+        self.assertEqual(self.request("POST", "/shell/receipts", receipt), (200, {"applied": True}))
+        self.assertEqual(self.native("avatar_outfits_list", {})["current"], {"appearance": "mod_a", "values": {}})

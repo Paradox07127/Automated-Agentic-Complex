@@ -197,7 +197,7 @@ test('text request: consent revoked during the read drops the text; the settings
   assert.equal(textPosts(s.posts).length, 0);
   await s.request('text', 640, 'judge', 'r2');
   assert.ok(s.logs.includes('CAPTURE request_blocked id=r2 reason=local_policy'));
-  assert.ok(!s.posts.some(([p]) => p === '/context/privacy/sync'));
+  assert.ok(!s.posts.some(([p]) => p === '/settings/changed'));
 });
 
 // ---- image requests

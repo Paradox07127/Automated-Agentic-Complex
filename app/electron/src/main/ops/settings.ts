@@ -6,9 +6,8 @@ import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { GUIDE_SETTINGS } from '../../common/onboarding.ts';
 import type { OpAnswer } from '../../common/op-types.ts';
-import { WEAPON } from '../../common/placement.ts';
 import {
-  allowsRightOption, behaviorSwitches, idsOfKeys, isHotkeyRow, parseChanges, planSave, Rejection, ROWS, rowById, schema,
+  allowsRightOption, idsOfKeys, isHotkeyRow, parseChanges, planSave, Rejection, ROWS, rowById, schema,
   type SettingValue, settingValues, snapshot, validateHotkey, valuesById, withSettings,
 } from '../../common/settings.ts';
 import { configStore } from '../config-store.ts';
@@ -78,20 +77,16 @@ export function settingsOps(ctx: OpsContext, tells = true): PageOps {
   const wipeLocal = () => ctx.log(`settings wipe local data: files=${wipeLocalFiles(ctx.config.supportDir)}`);
   /** The config keys whose effect failed. */
   const run = async (effect: ReturnType<typeof planSave>['effects'][number]): Promise<string[]> => {
-    /** `keys` unless the running agentd took the change; one that does not run yet reads them once it is ready. */
-    const tell = async (keys: string[], method: string, route: string, body: object): Promise<string[]> => {
-      if (!tells) return [];
-      const runs = ctx.supervisor.state().kind === 'running';
-      const status = await ctx.agentd.request(method, route, body).then((r) => r.status, () => 0);
-      if (status === 200 || !runs) return [];
-      ctx.log(`settings save ${method} ${route} status=${status}`);
-      return keys;
-    };
     switch (effect.kind) {
-      case 'revoke': return tell([effect.key], 'POST', '/context/privacy/sync', { revoke: [effect.revoke] });
-      case 'agentdLive': return tell(effect.keys, 'POST', '/settings/changed', { ui_language: ctx.uiLanguage() });
-      case 'behaviorSwitches': return tell(effect.keys, 'PUT', '/behavior/switches',
-        behaviorSwitches(configStore.readStrict(path), platform, ctx.dockOpen(), ctx.avatar.hiddenLayers.includes(WEAPON)));
+      case 'agentdLive': {
+        if (!tells) return [];
+        const runs = ctx.supervisor.state().kind === 'running';
+        const status = await ctx.agentd.request('POST', '/settings/changed', { ui_language: ctx.uiLanguage() }).then((r) => r.status, () => 0);
+        // One that does not run yet reads them once it is ready.
+        if (status === 200 || !runs) return [];
+        ctx.log(`settings save not taken by agentd status=${status}`);
+        return effect.keys;
+      }
       case 'loginItem':
         if (ctx.loginItem.enabled() === null) return [];
         ctx.loginItem.set(effect.on);
@@ -191,11 +186,11 @@ export function settingsOps(ctx: OpsContext, tells = true): PageOps {
     'settings.previewDestructive': async ([id]) => {
       const kind = typeof id === 'string' ? rowById(id)?.revoke : undefined;
       if (kind === undefined) throw new BridgeFailure('unknown_setting', String(id));
-      const reply = await ctx.agentd.json('POST', '/context/privacy/sync', { revoke: [kind], dry_run: true })
+      const reply = await ctx.agentd.json('POST', '/context/privacy/preview', { revoke: [kind] })
         .catch(() => { throw new BridgeFailure('offline', 'agentd is unreachable'); });
       if (reply.status !== 200) {
         const e = agentdError(reply.status, reply.body);
-        throw new BridgeFailure(e.code, e.detail ?? `POST /context/privacy/sync status ${reply.status}`);
+        throw new BridgeFailure(e.code, e.detail ?? `POST /context/privacy/preview status ${reply.status}`);
       }
       const counts = reply.body!.counts as Record<string, number>;
       return { total: Object.values(counts).reduce((a, b) => a + b, 0), counts };

@@ -1,6 +1,7 @@
 """The command line: --describe and --reset-local-data answer here, and the saved settings join the arguments."""
 import argparse
 import json
+import logging
 from pathlib import Path
 import sys
 
@@ -10,17 +11,36 @@ from character_agent.harness.pi_transport import PROTOCOL_VERSION as C8_PROTOCOL
 from daemon.lifecycle import reset_local_data
 from daemon.switches import SAVED_LIVE
 from infra import paths, plugins
+from infra.settings_generated import SERVICES as SERVICE_DEFAULTS
 from infra.urls import api_url_problem
-from observation.privacy import SPECS, saved_settings
+from observation.privacy import saved_settings, saved_table
 from voice.voice_provider import SERVICES
 
 DESCRIBE = {"component": "agentd", "c1_contract": "v2.6", "c6_contract": C6_CONTRACT, "c8_protocol": C8_PROTOCOL,
             "c9_contract": "v1"}
 
-REMOTE = {"tts_api": "GPT-SoVITS /tts service",
-          "tts_openai": "OpenAI-compatible speech service", "tts_breeze": "Breeze server",
-          "motion": "motion generation service", "mocap": "video mocap service",
-          "llm": "OpenAI-compatible model API"}
+LOG = logging.getLogger(__name__)
+VOICES = SERVICES.values()  # of them only the one the voice's engine speaks through is in use
+
+
+def services(saved, voice_provider):
+    """{argument: value} of config.json's `services`: <id>_url, None while agentd does not use that service, and <id>_app,
+    whether the one installed in the app is it."""
+    found = {}
+    for default in SERVICE_DEFAULTS:
+        service, record = default["id"], saved.get(default["id"])
+        texts = {k: v for k, v in record.items() if isinstance(v, str)} if isinstance(record, dict) else {}
+        mode, url = texts.get("mode"), texts.get("url", default["url"])
+        if mode not in ("off", "url", "local", "ssh", default["mode"]):
+            mode = default["mode"]
+        if service in VOICES and service != SERVICES.get(voice_provider):
+            mode = "off"
+        problem = api_url_problem(url) if mode not in ("off", "app") else None
+        if problem is not None:  # over http:// a token or the words themselves would travel in the clear
+            LOG.warning("service %s is off: its address in config.json is %s", service, problem)
+        found[f"{service}_url"] = None if problem or mode in ("off", "app") else url.rstrip("/")
+        found[f"{service}_app"] = mode == "app"
+    return found
 
 
 def carried_silence(db):
@@ -42,7 +62,8 @@ def parse_args(argv=None):
     parser.add_argument("--state-dir", default=paths.STATE_DIR_DEFAULT,
                         help="holds hook.token and ui-runtime.json (both 0600)")
     parser.add_argument("--computer-control-socket", help="Companion native desktop JSONL socket; omitted disables MCP bridge")
-    parser.add_argument("--privacy-config", help="Native config.json: the saved settings, read at start and on POST /settings/changed; the table defaults without it")
+    parser.add_argument("--privacy-config", help="the shell's config.json: the saved settings, plug-in switches and services, read at start and, but for "
+                        "the services, on POST /settings/changed; the defaults without it")
     parser.add_argument("--settings-defaulted", action="store_true",
                         help="the shell put its defaults in place of an unreadable config.json at this launch: no switch "
                              "in it is the user's, and startup deletes nothing")
@@ -53,27 +74,16 @@ def parse_args(argv=None):
                         "none for a library without characters")
     parser.add_argument("--harness-site", dest="harness_sites", action="append", default=[], metavar="ID=DIR",
                         help="component site directory for harness.pi (node/bin/node and pi-runtime/)")
-    for service, name in REMOTE.items():
-        parser.add_argument(f"--{service}-url", help=f"{name} base URL; off without it")
     for service in SERVICES.values():
         parser.add_argument(f"--{service}-token-file",
                             help=f"credential reference basename; default {service}-token in the app support directory")
-    parser.add_argument("--voice-provider",
-                        choices=SPECS["voice_provider"]["options"], default=SPECS["voice_provider"]["default"],
-                        help="the TTS engine every character speaks through: breeze_cpp (default), the local Breeze "
-                        "engine at --breeze-server on the current Breeze model; breeze_api, the Breeze server at "
-                        "--tts_breeze-url; gsv_cpp, the local gsv.cpp engine; gsv_api, the GPT-SoVITS /tts service at --tts_api-url; or openai_speech, the "
-                        "OpenAI-compatible speech service at --tts_openai-url")
     parser.add_argument("--gsv-server", help="gsv.cpp's gsv_server program; gsv_cpp is text only without it, "
                         "--gsv-sidecar-python and --gsv-sidecar-script")
     parser.add_argument("--breeze-server", help="Breeze-TTS-2.cpp's breeze-server program, the local Breeze engine")
     parser.add_argument("--gsv-sidecar-python", help="the Python that runs gsv.cpp's text sidecar")
     parser.add_argument("--gsv-sidecar-script", help="gsv.cpp's tools/text_sidecar.py")
-    parser.add_argument("--mocap-app", action="store_true",
-                        help="use the mocap service installed as the component service.mocap, in place of --mocap-url")
-    parser.add_argument("--motion-app", action="store_true",
-                        help="use the motion service installed as the component service.motion, in place of --motion-url")
-    parser.add_argument("--plugin-on", action="append", choices=plugins.DEFAULTS, default=[], metavar="ID")
+    parser.add_argument("--plugin-on", action="append", choices=plugins.DEFAULTS, default=[], metavar="ID",
+                        help="for a run by hand: over the switch in --privacy-config")
     parser.add_argument("--plugin-off", action="append", choices=plugins.DEFAULTS, default=[], metavar="ID")
     parser.add_argument("--ui-language", choices=("zh-Hans", "en", "ja"), default="zh-Hans",
                         help="the app's display language, which her replies follow while reply_language is auto")
@@ -106,28 +116,19 @@ def parse_args(argv=None):
             parser.error(f"--harness-site: directory does not exist: {directory}")
         harness_sites[component] = directory
     args.harness_sites = harness_sites
-    # Over http:// a bearer token, a voice service key or the index that pins every download's sha256 travels in the clear.
-    for name in (*REMOTE, "component-index"):
-        option = name if name == "component-index" else f"{name}-url"
-        attribute = option.replace("-", "_")
-        url = getattr(args, attribute)
-        if url is None:
-            continue
-        problem = api_url_problem(url)
-        if problem == "malformed":
-            parser.error(f"--{option}: expected an http:// or https:// URL without user information")
-        if problem == "insecure":
-            parser.error(f"--{option}: http:// only to a local address; use https://")
-        if name in ("motion", "mocap", "llm"):
-            setattr(args, attribute, url.rstrip("/"))
-    args.settings_unread = args.settings_defaulted
+    # Over http:// the index that pins every download's sha256 travels in the clear.
+    if args.component_index is not None and (problem := api_url_problem(args.component_index)):
+        parser.error(f"--component-index: {problem}: expected an https:// URL, or http:// to a local address, without user information")
+    args.settings_unread, config = args.settings_defaulted, args.privacy_config
     try:
-        saved = saved_settings(args.privacy_config, SAVED_LIVE)
+        saved = saved_settings(config, (*SAVED_LIVE, "voice_provider"))
     except (OSError, ValueError):
         # no switch is known: this run shares nothing and startup_privacy deletes nothing
-        args.settings_unread = True
-        saved = saved_settings(None, SAVED_LIVE)
-    for key, value in saved.items():
+        args.settings_unread, config = True, None
+        saved = saved_settings(None, (*SAVED_LIVE, "voice_provider"))
+    switches = {**saved_table(config, "plugins"), **dict.fromkeys(args.plugin_on, True), **dict.fromkeys(args.plugin_off, False)}
+    args.plugin_on, args.plugin_off = ({key for key, on in switches.items() if on is way} for way in (True, False))
+    for key, value in (services(saved_table(config, "services"), saved["voice_provider"]) | saved).items():
         setattr(args, {"proactive_speech": "proactive", "redact_sensitive": "redact"}.get(key, key), value)
     if args.describe:
         print(json.dumps(DESCRIBE, sort_keys=True, separators=(",", ":")))

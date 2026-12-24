@@ -40,8 +40,8 @@ async function run(o: LooksCommandOptions, c: FeedLooks): Promise<void> {
   const now = o.link.currentCharacter, appearance = o.link.currentAppearance;
   const values = drawn !== null && drawn.appearance === appearance ? drawn.values
     : now !== null && appearance !== null ? o.looks.modSettings(now)[appearance] ?? {} : {};
-  const { status } = await o.post('/avatar/looks/receipts',
-    { request_id: c.request_id, ok: reason === null, ...(reason === null ? {} : { reason }), appearance, values });
+  const { status } = await o.post('/shell/receipts',
+    { request_id: c.request_id, ok: reason === null, ...(reason === null ? {} : { reason }), result: { appearance, values } });
   o.log(`FEED looks request=${c.request_id} ok=${reason === null}${reason === null ? '' : ` reason=${reason}`} receipt=${status}`);
 }
 

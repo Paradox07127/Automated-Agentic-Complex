@@ -1,12 +1,7 @@
-from collections import OrderedDict
-import secrets
-import threading
-
 from character.routes import mod_settings_of
 from character_library import PackageError
 
 WAIT_S = 10.0  # s agentd waits for a set_appearance reply
-KEPT = 32
 APPEARANCE_FIELDS = ("id", "name", "kind", "desc")
 
 OUTFITS_LIST_TOOL = {"name": "avatar_outfits_list", "description":
@@ -79,12 +74,7 @@ def _refusal(change, listed):
 
 class Looks:
     def __init__(self, server):
-        self.server = server
-        self._cv = threading.Condition()
-        self._sent = OrderedDict()
-        self._waiting = set()
-        self._answers = {}
-        self._current = None
+        self.server, self._current = server, None
 
     def outfits(self):
         server = self.server
@@ -95,8 +85,7 @@ class Looks:
             return {"error": {"code": str(error)}}
         except ValueError:
             return {"error": {"code": "unknown_character"}}
-        with self._cv:
-            current = self._current
+        current = self._current
         return {"character": package.id,
                 "appearances": [{k: a[k] for k in APPEARANCE_FIELDS if k in a} for a in (pack or {}).get("appearances", [])],
                 "mod_settings": table["appearances"],
@@ -113,34 +102,11 @@ class Looks:
         reason = _refusal(change, listed)
         if reason is not None:
             return {"ok": False, "reason": reason}
-        request_id = secrets.token_hex(8)
-        with self._cv:
-            self._sent[request_id] = listed["character"]
-            while len(self._sent) > KEPT:
-                self._sent.popitem(last=False)
-            self._waiting.add(request_id)
-        self.server.feed.publish("looks", {"request_id": request_id, "character": listed["character"], **change})
-        with self._cv:
-            self._cv.wait_for(lambda: request_id in self._answers, WAIT_S)
-            self._waiting.discard(request_id)
-            receipt = self._answers.pop(request_id, None)
+
+        def took(receipt):
+            if receipt["ok"]:
+                self._current = {"character": listed["character"], **receipt["result"]}
+        receipt = self.server.shell.ask("looks", {"character": listed["character"], **change}, WAIT_S, took)
         if receipt is None:
             return {"ok": False, "reason": "timeout"}
-        return {k: receipt[k] for k in ("ok", "reason", "appearance", "values") if k in receipt}
-
-    def receipt(self, body):
-        with self._cv:
-            character = self._sent.pop(body["request_id"], None)
-            if character is None:
-                return False
-            if body["ok"]:
-                self._current = {"character": character, "appearance": body["appearance"], "values": body["values"]}
-            if body["request_id"] in self._waiting:
-                self._answers[body["request_id"]] = body
-                self._cv.notify_all()
-            return True
-
-
-def receipt(h, body):
-    looks = getattr(h.server.character_agent, "looks", None)
-    h.json(200, {"applied": looks is not None and looks.receipt(body)})
+        return {"ok": receipt["ok"], **({"reason": receipt["reason"]} if "reason" in receipt else {}), **receipt["result"]}

@@ -14,7 +14,7 @@ from infra import plugins
 from infra.platform import OS_NAME
 from infra.plugins_generated import PLUGINS
 from models import capabilities, plugin_state
-from observation.privacy import QUIET_MAX, SPECS, saved_plugins, saved_value
+from observation.privacy import QUIET_MAX, SPECS, saved_table, saved_value
 from personal.history import terms
 from tool_gateway.registry import ToolSource, tool, tool_error
 
@@ -431,7 +431,7 @@ def validate_guide_actions(raw_actions):
 
 def _saved_switches(server):
     """The plug-in switches in config.json, ahead of agentd's own until it restarts."""
-    return {**plugins.DEFAULTS, **saved_plugins(server.privacy_config)}
+    return {**plugins.DEFAULTS, **saved_table(server.privacy_config, "plugins")}
 
 
 def _with_prerequisites(server, switches):

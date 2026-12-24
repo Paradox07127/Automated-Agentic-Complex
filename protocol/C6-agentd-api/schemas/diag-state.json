@@ -943,12 +943,19 @@
             },
             "window_push": {
               "type": "boolean"
+            },
+            "weapon_hidden": {
+              "type": "boolean"
             }
           },
           "required": [
             "stay_in_place",
             "sit_window_top",
-            "hold_window_edge"
+            "hold_window_edge",
+            "bust_framing",
+            "hold_free_walks",
+            "window_push",
+            "weapon_hidden"
           ],
           "additionalProperties": false
         },
@@ -1514,7 +1521,11 @@
         "switches": {
           "stay_in_place": false,
           "sit_window_top": true,
-          "hold_window_edge": true
+          "hold_window_edge": true,
+          "bust_framing": false,
+          "hold_free_walks": false,
+          "window_push": false,
+          "weapon_hidden": false
         },
         "last_receipt": {
           "behavior_id": "b-1793698356-1",

@@ -58,36 +58,6 @@ class ModelsTest(unittest.TestCase):
     def config(self, provider="openai", **values):
         return self.settings.save({"provider": provider, "model": "test-model", "api_key": "secret-key", **values})
 
-    def test_a_moved_llm_endpoint_clears_only_the_compatible_key(self):
-        from daemon.remote_services import clear_moved_credentials
-        local = {"url": "http://127.0.0.1:11434/v1"}
-        by_ssh = {**local, "ssh_host": "gpu"}  # an earlier version's record
-        direct = {"url": "https://llm.example/v1"}
-        off = {"url": ""}
-        endpoints = Path(self.tmp.name) / "service-endpoints.json"
-        clear = lambda: self.settings.clear_key("compatible")  # noqa: E731
-        # (endpoint at the last start or None for a first start, endpoint now, whether the key stays)
-        for last, now, kept in ((None, local, True), (local, local, True), (by_ssh, local, True),
-                                (local, direct, False), (local, off, False)):
-            with self.subTest(last=last, now=now):
-                endpoints.unlink(missing_ok=True)
-                self.config("compatible", api_key="compatible-key")
-                self.config("openai")
-                ref = self.settings.data["backends"]["compatible"]["key_refs"]["compatible"]
-                if last is not None:
-                    clear_moved_credentials(self.tmp.name, {"llm": (last, clear)})
-                with self.assertNoLogs("daemon.main") if kept else self.assertLogs("daemon.main") as logs:
-                    clear_moved_credentials(self.tmp.name, {"llm": (now, clear)})
-                self.assertEqual(self.settings.public().get("key_cleared"), None if kept else ["compatible"])
-                loaded = self.reload()
-                self.assertEqual(loaded.public()["backends"]["compatible"]["has_key"], kept)
-                self.assertEqual(self.settings.secrets.get(ref) is not None, kept)
-                provider, _, key = loaded.connection()
-                self.assertEqual((provider, key), ("openai", "secret-key"))
-                if not kept:
-                    self.assertEqual(logs.output, ["WARNING:daemon.main:llm endpoint changed; credential cleared"])
-                self.assertEqual(json.loads(endpoints.read_text(encoding="utf-8"))["llm"], now)
-
     def test_credentials_private_atomic_and_not_returned(self):
         self.config()
         assert_private(self, self.settings.path)
@@ -111,18 +81,20 @@ class ModelsTest(unittest.TestCase):
         self.config("compatible", api_key="")
         self.assertEqual(self.settings.connection()[2], "")
 
-    def test_base_url_host_change_drops_stored_key(self):
-        cleared = lambda **fields: self.settings.save({"provider": "openai", **fields}).get("key_cleared")  # noqa: E731
+    def test_a_key_goes_only_to_the_origin_it_was_saved_for(self):
+        elsewhere = lambda **fields: self.settings.save({"provider": "openai", **fields}).get("key_elsewhere")  # noqa: E731
         self.config()
-        self.assertIsNone(cleared(base_url="https://api.openai.com/v1/"))
-        self.assertTrue(self.settings.public()["backends"]["openai"]["has_key"])
+        self.assertIsNone(elsewhere(base_url="https://api.openai.com/v2/"))
+        self.assertEqual(self.settings.connection()[2], "secret-key")
         # The save says so, so the page can ask for the key again.
-        self.assertEqual(cleared(base_url="https://other.example/v1"), ["openai"])
-        self.assertFalse(self.settings.public()["backends"]["openai"]["has_key"])
-        with self.assertRaisesRegex(ModelError, "missing_api_key"):
-            self.settings.connection()
-        self.assertEqual(cleared(base_url="https://fourth.example/v1"), ["openai"])
-        self.assertIsNone(cleared(base_url="https://third.example/v1", api_key="new-key"))
+        for moved in ("https://other.example/v1", "https://api.openai.com:8443/v1"):
+            self.assertEqual(elsewhere(base_url=moved), ["openai"])
+            self.assertFalse(self.settings.public()["backends"]["openai"]["has_key"])
+            with self.assertRaisesRegex(ModelError, "missing_api_key"):
+                self.reload().connection()
+        self.assertIsNone(elsewhere(base_url="https://api.openai.com/v1"))
+        self.assertEqual(self.reload().connection()[2], "secret-key")
+        self.assertIsNone(elsewhere(base_url="https://third.example/v1", api_key="new-key"))
         self.assertEqual(self.settings.connection()[2], "new-key")
 
     def test_a_settings_file_of_the_wrong_shape_reads_as_unreadable_and_stays(self):
@@ -147,7 +119,7 @@ class ModelsTest(unittest.TestCase):
         entry = stored["backends"]["compatible"]
         atomic_write_json(self.settings.path, stored)
         loaded = self.reload()
-        for change in (lambda: loaded.save({"provider": "openai", "model": "other"}), lambda: loaded.clear_key("deepseek"),
+        for change in (lambda: loaded.save({"provider": "openai", "model": "other"}), lambda: loaded.save({"provider": "deepseek", "clear_key": True}),
                        lambda: loaded.save({"provider": "deepseek", "api_key": "deepseek-key"})):
             change()
             written = json.loads(self.settings.path.read_text(encoding="utf-8"))["backends"]
@@ -192,24 +164,26 @@ class ModelsTest(unittest.TestCase):
                 # The damaged file's key references stay in the copy only.
                 self.assertEqual([name for name, entry in reread.public()["backends"].items() if entry["has_key"]], ["openai"])
 
-    def test_a_compatible_key_goes_only_to_the_address_it_was_saved_for(self):
+    def test_a_compatible_key_goes_only_to_the_origin_it_was_saved_for(self):
         old, new = "http://127.0.0.1:11434/v1", "http://127.0.0.1:8000/v1"
         self.reload(llm_url=old).save({"provider": "compatible", "model": "m", "api_key": "old-address-key"})
-        at = lambda url: self.reload(llm_url=url)  # noqa: E731
-        # The settings file does not read at the start whose address moved, so the move cannot clear the key then.
-        with patch("models.model_backends.read_json", side_effect=ModelError("credential_permissions")):
-            moved = at(new)
-            moved.clear_key("compatible")
-        self.assertEqual(moved.connection()[2], "")
-        self.assertFalse(moved.public()["backends"]["compatible"]["has_key"])
-        self.assertEqual(at(old).connection()[2], "old-address-key")
-        # A key saved before keys named their address belongs to the address of the start that reads it.
-        stored = json.loads(self.settings.path.read_text(encoding="utf-8"))
-        del stored["backends"]["compatible"]["key_url"]
-        atomic_write_json(self.settings.path, stored)
-        self.assertEqual(at(new).connection()[2], "old-address-key")
-        moved.save({"provider": "compatible", "api_key": "new-address-key"})
-        self.assertEqual((at(new).connection()[2], at(old).connection()[2]), ("new-address-key", ""))
+        at = lambda url, **earlier: self.reload(llm_url=url, **earlier)  # noqa: E731
+        key = lambda url, **earlier: at(url, **earlier).connection()[2]  # noqa: E731
+        self.assertEqual((key(new), at(new).public()["key_elsewhere"], key("http://127.0.0.1:11434/v2")),
+                         ("", ["compatible"], "old-address-key"))
+
+        def unnamed():
+            """A key saved before keys named their address."""
+            stored = json.loads(self.settings.path.read_text(encoding="utf-8"))
+            del stored["backends"]["compatible"]["key_url"]
+            atomic_write_json(self.settings.path, stored)
+        unnamed()
+        self.assertEqual(key(new, earlier_url=old), "")
+        self.assertEqual((key(old), key(new)), ("old-address-key", ""))
+        unnamed()
+        self.assertEqual(key(new, earlier_url=new), "old-address-key")
+        at(new).save({"provider": "compatible", "api_key": "new-address-key"})
+        self.assertEqual((key(new), key(old)), ("new-address-key", ""))
         self.assertNotIn("key_url", json.dumps([at(new).public(), at(new).connection()[1]]))
 
     def test_fixed_addresses_and_key_names_hold_whatever_the_file_says(self):

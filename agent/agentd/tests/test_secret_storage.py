@@ -9,6 +9,8 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from daemon.remote_services import earlier_addresses
+from infra.urls import same_origin
 from voice.credential import TtsCredential
 from infra.secrets import MemorySecrets
 from api.speech import SpeechMixin
@@ -89,45 +91,33 @@ class CredentialStorageTest(unittest.TestCase):
         unreadable = (409, {"error": "settings_unreadable"})
         self.assertEqual(refused.update({"backend": "generated", "token": "dummy-private-motion"}), unreadable)
         self.assertEqual(refused_mocap.update({"include_hands": False, "token": "dummy-private-mocap"}), unreadable)
-        self.assertFalse(refused.clear_token())
-        self.assertFalse(refused_mocap.clear_token())
         self.assertEqual(path.read_text(encoding="utf-8"), kept)
         self.assertEqual(sorted(p.name for p in self.state.iterdir()), ["motion-settings.json", "motion-settings.json.unreadable"])
         self.assertFalse(self.store._values)
 
-    def test_a_service_token_goes_only_to_its_endpoint_and_one_moved_while_its_settings_cannot_be_opened_waits(self):
-        from daemon.remote_services import clear_moved_credentials
-        endpoints = self.state / "service-endpoints.json"
-        a = {"url": "http://127.0.0.1:9100"}
-        b = {"url": "http://127.0.0.1:9200"}
-        for name, settings, body in (("motion", MotionSettings, {"backend": "generated"}), ("mocap", MocapSettings, {})):
+    def test_a_service_token_goes_only_to_the_origin_it_was_saved_for(self):
+        a, b = "http://127.0.0.1:9100", "http://127.0.0.1:9200"
+        for name, settings in (("motion", MotionSettings), ("mocap", MocapSettings)):
             with self.subTest(service=name):
-                key = f"dummy-private-{name}"
-                saved = settings(self.state, self.store)
-                self.assertEqual(saved.update({**body, "token": key})[0], 200)
-                clear_moved_credentials(self.state, {name: (a, saved.clear_token)})
-                # The same endpoint: the token stays and goes out.
-                same = settings(self.state, self.store)
-                with self.assertNoLogs("daemon.main"):
-                    clear_moved_credentials(self.state, {name: (a, same.clear_token)})
-                self.assertEqual(same.token(), key)
-                # Moved while the settings file cannot be opened: the token is neither sent nor deleted.
+                token = lambda url, *earlier: settings(self.state, self.store, url, *earlier).token()  # noqa: E731
+                self.assertEqual(settings(self.state, self.store, a).update({"token": "dummy-private"})[0], 200)
+                self.assertEqual([token(url) for url in (a, a + "/v2", b, None, a)], ["dummy-private", "dummy-private", None, None, "dummy-private"])
                 with patch.object(Path, "read_bytes", side_effect=PermissionError(13, "in use")):
-                    refused = settings(self.state, self.store)
-                with self.assertLogs("daemon.main"):
-                    clear_moved_credentials(self.state, {name: (b, refused.clear_token)})
-                self.assertIsNone(refused.token())
-                self.assertEqual(settings(self.state, self.store).token(), key)
-                self.assertEqual(json.loads(endpoints.read_text(encoding="utf-8"))[name], a)
-                # The next start reads it: the move is seen and the token cleared.
-                opened = settings(self.state, self.store)
-                with self.assertLogs("daemon.main") as logs:
-                    clear_moved_credentials(self.state, {name: (b, opened.clear_token)})
-                self.assertEqual(logs.output, [f"WARNING:daemon.main:{name} endpoint changed; credential cleared"])
-                self.assertIsNone(opened.token())
-                self.assertIsNone(settings(self.state, self.store).token())
-                self.assertEqual(json.loads(endpoints.read_text(encoding="utf-8"))[name], b)
-        self.assertFalse(self.store._values)
+                    self.assertIsNone(token(b))
+                # A token from before they named their address: the one the earlier version last sent it to.
+                path = self.state / f"{name}-settings.json"
+                stored = json.loads(path.read_text(encoding="utf-8"))
+                del stored["token_url"]
+                path.write_text(json.dumps(stored), encoding="utf-8")
+                self.assertEqual((token(b, a), token(a), token(b)), (None, "dummy-private", None))
+
+    def test_the_addresses_an_earlier_version_kept_are_those_of_its_credentials(self):
+        path, now = self.state / "service-endpoints.json", {"motion": "http://127.0.0.1:9100", "llm": None}
+        self.assertEqual(earlier_addresses(path, now), now)
+        path.write_text(json.dumps({"llm": {"url": "https://llm.example/v1", "ssh_host": ""}}), encoding="utf-8")
+        self.assertEqual(earlier_addresses(path, now), {**now, "llm": "https://llm.example/v1"})
+        path.write_text("{", encoding="utf-8")
+        self.assertFalse(any(same_origin(kept, now["motion"]) for kept in earlier_addresses(path, now).values()))
 
     def test_tts_address_change_discards_the_stored_token(self):
         path = self.state / "tts-token"

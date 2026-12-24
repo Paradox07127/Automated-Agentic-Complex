@@ -1,0 +1,68 @@
+{
+  "type": "object",
+  "properties": {
+    "request_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "ok": {
+      "type": "boolean"
+    },
+    "reason": {
+      "type": "string"
+    },
+    "result": {
+      "type": "object",
+      "description": "What she wears after `looks`, changed or not.",
+      "properties": {
+        "appearance": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "values": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "maxProperties": 64,
+          "propertyNames": {
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      },
+      "required": [
+        "appearance",
+        "values"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "request_id",
+    "ok"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "request_id": "5f2a9c01d3e4b678",
+      "ok": true,
+      "result": {
+        "appearance": "mod_a",
+        "values": {
+          "coat": 1
+        }
+      }
+    },
+    {
+      "request_id": "5f2a9c01d3e4b679",
+      "ok": false,
+      "reason": "config_unreadable"
+    }
+  ]
+}

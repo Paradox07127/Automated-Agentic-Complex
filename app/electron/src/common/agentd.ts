@@ -4,10 +4,9 @@ import errors from '../../../../protocol/errors/errors.json' with { type: 'json'
 import type { FailureTable } from '../../../../protocol/errors/errors.generated.ts';
 import type { Failure } from './c3.ts';
 import type { AgentdApi } from './c6.ts';
-import { componentStoreDir, type Config, serviceInUse } from './config.ts';
+import { componentStoreDir, type Config } from './config.ts';
 import { i18n } from './i18n.ts';
 import { utf8Bytes } from './json.ts';
-import { PLUGIN_IDS } from './plugins.ts';
 import { firstVoice, type SettingValue, voiceUnset } from './settings.ts';
 import type { UiLanguage } from '../../../../protocol/i18n/language.mts';
 import { SERVICE_IDS, type ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
@@ -225,7 +224,8 @@ export function controlEndpoint(supportDir: string, platform: ShellPlatform, uid
   return runEndpoint(supportDir, 'computer-control', platform, uid);
 }
 
-/** `[<python flags>] <agentd dir>/server.py --parent-pid … <agentd arguments>` (C9 「启动」). */
+/** `[<python flags>] <agentd dir>/server.py --parent-pid … <agentd arguments>` (C9 「启动」). The services, the plug-ins and the voice's
+ *  engine agentd reads in config.json itself. */
 export function agentdArguments(config: Config, ctx: LaunchContext): string[] {
   const args = [...ctx.pythonFlags ?? [], ctx.serverScript ?? `${config.agentdDir}${ctx.platform === 'windows' ? '\\' : '/'}server.py`,
     '--parent-pid', String(ctx.parentPid), '--port', String(config.agentdPort), '--state-dir', config.agentdStateDir];
@@ -236,24 +236,13 @@ export function agentdArguments(config: Config, ctx: LaunchContext): string[] {
     args.push('--gsv-server', config.gsvServer, '--gsv-sidecar-python', config.python, '--gsv-sidecar-script', config.gsvSidecarScript);
   }
   if (config.breezeServer !== '') args.push('--breeze-server', config.breezeServer);
-  args.push('--voice-provider', config.voiceProvider);
   args.push('--component-store', componentStoreDir(config.agentdStateDir, ctx.platform));
   const index = config.componentsIndex ?? ctx.componentIndex;
   if (index !== undefined) args.push('--component-index', index);
   if (ctx.privacyConfigPath !== undefined) args.push('--privacy-config', ctx.privacyConfigPath);
   if (ctx.settingsDefaulted === true) args.push('--settings-defaulted');
   if (ctx.uiLanguage !== undefined) args.push('--ui-language', ctx.uiLanguage);
-  for (const id of PLUGIN_IDS) args.push(config.plugins[id] ? '--plugin-on' : '--plugin-off', id);
   args.push('--computer-control-socket', controlEndpoint(config.supportDir, ctx.platform, ctx.uid));
-  for (const id of SERVICE_IDS) {
-    const s = config.services[id];
-    if (s.mode === 'off' || !serviceInUse(id, config.voiceProvider)) continue;
-    if (s.mode === 'app') {
-      args.push(`--${id}-app`);
-      continue;
-    }
-    args.push(`--${id}-url`, s.url);
-  }
   // Pass the reference path even before a credential is configured (C10).
   for (const id of ['tts_api', 'tts_openai', 'tts_breeze'] as const) args.push(`--${id}-token-file`, serviceTokenFile(config.supportDir, id));
   return args;

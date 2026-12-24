@@ -3,7 +3,6 @@ import json
 from pathlib import Path
 import re
 import threading
-from urllib.parse import urlparse
 
 import httpx
 
@@ -16,7 +15,7 @@ from infra.secrets import ModelError, setting_secret
 from infra.paths import model_settings
 from infra.set_aside import set_aside
 from infra.tokens import ensure_state_dir
-from infra.urls import api_url_problem, is_loopback
+from infra.urls import api_url_problem, is_loopback, same_origin
 
 DEFAULTS = {
     "anthropic": {"model": "claude-haiku-5-5", "base_url": "https://api.anthropic.com", "reasoning_effort": ""},
@@ -96,20 +95,17 @@ def user_providers():
 
 
 class ModelSettings:
-    def __init__(self, directory, secrets, llm_url=None):
-        """llm_url: the compatible API's address, None when off."""
+    def __init__(self, directory, secrets, llm_url=None, earlier_url=None):
+        """llm_url: the compatible API's address, None when off. earlier_url: of its key where an earlier version kept that elsewhere."""
         self.secrets = secrets
-        self.llm_url = llm_url
+        self.llm_url, self.earlier_url = llm_url, earlier_url
         self.directory = Path(directory)
         self.path = model_settings(self.directory)
         self.lock = threading.RLock()
-        self.data, self.error, self.broken = self._load(start=True)
-        self._moved = set()  # providers clear_key could not clear: their saved key goes nowhere this run
-        self._cleared = set()
-        self.key_saved = None
+        self.data, self.error, self.broken = self._load()
         self.auth = ChatGPTAuth(directory, secrets)
 
-    def _load(self, start=False):
+    def _load(self):
         error, stored, broken = None, None, {}
         try:
             stored = _read(self.path)
@@ -133,14 +129,20 @@ class ModelSettings:
                     if "key_refs" in config:
                         config["key_refs"] = {slot: ref for slot, ref in config["key_refs"].items()
                                               if isinstance(ref, str) and ref.startswith("provider-")}
-                        if provider == "compatible" and start:
-                            config.setdefault("key_url", self.llm_url)
+                        if provider == "compatible" and config["key_refs"] and "key_url" not in config:
+                            config["key_url"] = self.earlier_url or ""
+                            atomic_write_json(self.path, {**stored, "backends": {**backends, provider: {**saved, "key_url": config["key_url"]}}},
+                                              ensure_ascii=False)
             if not isinstance(data["provider"], str) or data["provider"] not in DEFAULTS:
                 data["provider"], error = defaults["provider"], error or "settings_unreadable"
         # A key for these services only ever goes to the service's own address.
         data["backends"]["chatgpt"]["base_url"] = RESOURCE
         data["backends"]["deepseek"]["base_url"] = DEEPSEEK_BASE_URL
         return data, error, broken
+
+    @property
+    def readable(self):
+        return self.error is None and "compatible" not in self.broken
 
     def _recover(self):
         with self.lock:
@@ -156,11 +158,17 @@ class ModelSettings:
     def _unreadable(self):
         return self.error or ("settings_unreadable" if self.data["provider"] in self.broken else None)
 
+    def _address(self, provider, config):
+        return self.llm_url or "" if provider == "compatible" else config["base_url"]
+
+    def _elsewhere(self, provider, config):
+        """Whether the provider's key was saved for another address than the one it has now, so it goes nowhere."""
+        address = self._address(provider, config)
+        return bool(config.get("key_refs")) and not same_origin(config.get("key_url", address), address)
+
     def _key(self, provider, config):
-        if provider in self._moved:
+        if self._elsewhere(provider, config):
             return ""
-        if provider == "compatible" and config.get("key_url") != self.llm_url:
-            return ""  # a compatible key goes only to the address it was saved for
         ref = config.get("key_refs", {}).get(config.get("pi_provider", provider))
         value = self.secrets.get(ref) if ref else None
         return value.decode() if value else ""
@@ -214,9 +222,9 @@ class ModelSettings:
             pi["user_key"] = False
         pi["has_key"] = pi["has_key"] or pi["user_key"]
         with self.lock:
-            cleared = sorted(self._cleared | {slot for slot in self._moved if slot in self.data["backends"][slot].get("key_refs", {})})
+            elsewhere = sorted(provider for provider, config in self.data["backends"].items() if self._elsewhere(provider, config))
         return {**data, "chatgpt": self.auth.state(), "error": self._unreadable(),
-                **({"key_cleared": cleared} if cleared else {})}
+                **({"key_elsewhere": elsewhere} if elsewhere else {})}
 
     def save(self, body):
         provider = body["provider"]
@@ -234,7 +242,8 @@ class ModelSettings:
                     damaged = True
             updated = copy.deepcopy(self.data)
             config = updated["backends"][provider]
-            host = urlparse(config.get("base_url", "")).hostname
+            if config.get("key_refs"):
+                config.setdefault("key_url", self._address(provider, config))
             slot = config.get("pi_provider", provider)
             if provider == "pi_catalog" and "pi_provider" in body:
                 name = body["pi_provider"]
@@ -243,7 +252,7 @@ class ModelSettings:
                 slot = name
                 if name != config["pi_provider"] and not key_only:
                     config.update(pi_provider=name, model="")
-            key_value, moved = None, False
+            key_value = None
             if provider == "compatible" and "base_url" in body:
                 raise ModelError("invalid_base_url")
             for key in ("model", "base_url", "api_key"):
@@ -282,8 +291,6 @@ class ModelSettings:
             elif provider != "compatible":
                 if api_url_problem(config["base_url"]):
                     raise ModelError("invalid_base_url")
-                if urlparse(config["base_url"]).hostname != host and "api_key" not in body:
-                    key_value, moved = "", True  # a stored key never follows the URL to another host
                 config["base_url"] = config["base_url"].rstrip("/")
             if not key_only:
                 updated["provider"] = provider
@@ -297,37 +304,15 @@ class ModelSettings:
             with setting_secret(self.secrets, old_ref, "provider-", None if key_value is None else key_value.encode()) as ref:
                 if ref:
                     config.setdefault("key_refs", {})[slot] = ref
-                    if provider == "compatible" and key_value:
-                        config["key_url"] = self.llm_url
+                    if key_value:
+                        config["key_url"] = self._address(provider, config)
                 elif old_ref:
                     config["key_refs"].pop(slot)
                 broken = {name: entry for name, entry in self.broken.items() if name != provider}
                 atomic_write_json(self.path, self._with_broken(updated, broken), ensure_ascii=False)
             self.data = updated
             self.error, self.broken = None, broken
-            if moved and old_ref:
-                self._cleared.add(provider)
-            elif not moved and key_value is not None:
-                self._cleared.discard(provider)
-            if key_value is not None and provider in self._moved:
-                self._moved.discard(provider)
-                if provider == "compatible" and self.key_saved:
-                    self.key_saved()
         return self.public()
-
-    def clear_key(self, slot):
-        with self.lock:
-            if self.error or slot in self.broken:
-                self._moved.add(slot)
-                return False
-            updated = copy.deepcopy(self.data)
-            refs = updated["backends"][slot].get("key_refs", {})
-            if slot in refs:
-                with setting_secret(self.secrets, refs.pop(slot), "provider-", b""):
-                    atomic_write_json(self.path, self._with_broken(updated, self.broken), ensure_ascii=False)
-                self.data = updated
-                self._cleared.add(slot)
-            return True
 
     def connection(self):
         self._recover()

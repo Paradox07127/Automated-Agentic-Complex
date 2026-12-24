@@ -158,11 +158,11 @@ export const routes: MockRoute[] = [
       // agentd: a stored key never follows the address to another host, and a model belongs to its catalog provider.
       const cfg = now.backends[provider];
       const host = (url: unknown) => (typeof url === 'string' && URL.canParse(url) ? new URL(url).hostname : '');
-      const cleared = cfg.has_key && typeof b.base_url === 'string' && !('api_key' in b) && host(b.base_url) !== host(cfg.base_url);
+      const elsewhere = cfg.has_key && typeof b.base_url === 'string' && !('api_key' in b) && host(b.base_url) !== host(cfg.base_url);
       const moved = 'pi_provider' in fields && fields.pi_provider !== cfg.pi_provider ? { model: '' } : {};
-      const has_key = api_key !== undefined || (cfg.has_key && !clear_key && !cleared);
+      const has_key = api_key !== undefined || (cfg.has_key && !clear_key && !elsewhere);
       modelsPut = { provider: keyOnly ? now.provider : provider, backends: { ...now.backends, [provider]: { ...cfg, ...moved, ...fields, has_key } } };
-      return ok({ ...now, ...modelsPut, ...(cleared && { key_cleared: [provider] }) });
+      return ok({ ...now, ...modelsPut, ...(elsewhere && { key_elsewhere: [provider] }) });
     },
   },
   { method: 'POST', path: '/model/test', handler: () => ok(modelTest(savedRuntime(hashQuery().get('demo')).backend)) },

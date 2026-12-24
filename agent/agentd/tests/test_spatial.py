@@ -344,13 +344,20 @@ class SwitchServerTest(ServerCase):
         spatial = self.server.spatial
         spatial.chooser = SimpleNamespace(offers=lambda name: True)
         for hidden in (True, False):
-            self.assertEqual(self.request("PUT", "/behavior/switches", {**SWITCHES, "weapon_hidden": hidden})[0], 200)
+            self.assertEqual(self.request("PUT", "/avatar/visibility", {"visible": True, "reason": None, "weapon_hidden": hidden})[0], 200)
             self.assertEqual((spatial.offers("guard"), spatial.offers("fly")), (not hidden, True))
 
-    def test_put_switches_stores_and_echoes(self):
-        changed = {**SWITCHES, "stay_in_place": True}
-        self.assertEqual(self.request("PUT", "/behavior/switches", changed), (200, changed))
-        self.assertEqual(self.request("GET", "/diag/state")[1]["behavior"]["switches"], changed)
+    def test_her_open_buttons_and_her_hidden_weapon_leave_the_saved_switches_as_they_are(self):
+        shown = {"visible": True, "reason": None}
+        switches = lambda: {k for k, on in self.request("GET", "/diag/state")[1]["behavior"]["switches"].items() if on}  # noqa: E731
+        self.server.spatial.set_switches({"stay_in_place": True})
+        saved = {"stay_in_place", "sit_window_top", "hold_window_edge"}
+        self.assertEqual(self.request("PUT", "/avatar/visibility", {**shown, "dock_open": True, "weapon_hidden": True})[0], 200)
+        self.assertEqual(switches(), saved | {"hold_free_walks", "weapon_hidden"})
+        self.server.spatial.set_switches({"stay_in_place": False})
+        self.assertEqual(switches(), {"sit_window_top", "hold_window_edge", "hold_free_walks", "weapon_hidden"})
+        self.assertEqual(self.request("PUT", "/avatar/visibility", shown)[0], 200)
+        self.assertEqual(switches(), {"sit_window_top", "hold_window_edge"})
 
     def test_her_body_is_known_right_after_her_capabilities_and_unknown_when_the_renderer_has_not_said(self):
         body = {"character_id": self.server.character, "capabilities": {"sit": True}}

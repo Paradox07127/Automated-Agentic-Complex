@@ -135,7 +135,7 @@ class SessionLogTitleTest(unittest.TestCase):
         path = self.claude_dir / "f.jsonl"
         self.write(path, renamed("f", "Upload work"), claude("f", "Fix the flaky upload test"))
         self.assertEqual(self.titles(), {"claude:f": "Upload work"})
-        self.server.sync_privacy(["typed_text"])
+        self.server.consent.revoke(["typed_text"]); self.server.sync_privacy()
         self.assertEqual(self.titles(), {"claude:f": "Upload work"})
         self.server.share_agent_sessions = False
         self.server.sync_privacy()

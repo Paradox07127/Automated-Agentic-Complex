@@ -9,7 +9,7 @@ import { i18n } from './i18n.ts';
 import { isObject, oneOf } from './json.ts';
 import { DEFAULT_PLUGINS, isPluginId, type Plugins } from './plugins.ts';
 import { current } from './settings.ts';
-import { type SettingOption, SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
+import { SERVICES, type SettingOption, SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
 import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 
 /** Paths under the home directory. */
@@ -21,15 +21,8 @@ export const IDS = {
   webLogsDir: 'Library/Logs/AgenticComplex',
 } as const;
 
-const service = (url: string): ServiceRecord => ({ mode: 'off', url, command: [], cwd: '' });
-export const SERVICE_DEFAULTS: Readonly<Record<ServiceId, ServiceRecord>> = {
-  tts_api: service('http://127.0.0.1:9880'),
-  tts_openai: service('http://127.0.0.1:8880'),
-  tts_breeze: service('http://127.0.0.1:8090'),
-  motion: { ...service('http://127.0.0.1:48830'), mode: 'app' },
-  mocap: { ...service('http://127.0.0.1:48840'), mode: 'app' },
-  llm: service('http://127.0.0.1:11434/v1'),
-};
+export const SERVICE_DEFAULTS = Object.fromEntries(SERVICES.map(({ id, mode, url }) => [id, { mode, url, command: [], cwd: '' }])) as unknown as
+  Readonly<Record<ServiceId, ServiceRecord>>;
 
 export const isServiceId = (v: unknown): v is ServiceId => SERVICE_IDS.includes(v as ServiceId);
 
@@ -174,7 +167,7 @@ export interface Config extends ConfigPaths {
   /** `plugins`, each id it leaves out at the registry's default. */
   plugins: Plugins;
   shareScreenshots: boolean;
-  /** agentd's `--voice-provider`, the TTS engine every character speaks through. */
+  /** The TTS engine every character speaks through. */
   voiceProvider: VoiceProvider;
   agentdStateDir: string;
   /** `services`, each id it leaves out at its default. */

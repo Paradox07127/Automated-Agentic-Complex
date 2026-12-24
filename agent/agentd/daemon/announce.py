@@ -59,6 +59,40 @@ HEADLINES = {
            'missed_memory': '承認がないまま時間切れ：{agent} が覚えてほしいと提案した「{what}」。覚えていません'}}
 
 
+def _look_around(server):
+    if server.summarizer is not None and server.capture is not None and not server.screen_paused():
+        server.capture.tick(away=server.user_now.snapshot()["presence"] in ABSENT)
+
+
+# (name, seconds between runs, 0 for each beat, what it does), in the order they run in
+ROWS = (
+    # each second: a lost notification would leave a revoked permission in force
+    ("sync_privacy", 1.0, lambda s: s.sync_privacy()),
+    ("quiet", 1.0, lambda s: s.quiet_tick()),
+    ("answer_due", 1.0, lambda s: s._answer_due(time.monotonic())),
+    ("sessions.reap", 1.0, lambda s: s.sessions and s.sessions.reap()),
+    ("diag_check", 1.0, lambda s: s._diag_clients and s._diag_check()),
+    ("timed_due", 1.0, lambda s: s._timed_waiting() and s._timed_due()),
+    ("tell_results", 1.0, lambda s: (marker := s._results_waiting()) and s._tell_results(marker)),
+    ("greet_day", 1.0, lambda s: s.greet_day()),
+    ("thoughts.tick", 1.0, lambda s: s.thoughts and s.thoughts.tick()),
+    ("expire", EXPIRE_EVERY, lambda s: s._expire()),
+    ("errors.flush", WINDOW_S, lambda s: s.errors.flush()),
+    ("summaries.tick", 1.0, lambda s: s.summarizer and s.summarizer.tick()),
+    ("desk.tick", 1.0, lambda s: s.desk and s.desk.tick()),
+    ("motion_package", 1.0, lambda s: s._motion_package_due()),
+    ("focus", 1.0, lambda s: s._focus_due()),
+    ("presentation", 0.0, lambda s: s.character_agent.refresh_presentation() if s.character_agent
+        else s.registry.set_role_focus(None, generation=s.turn_generation)),
+    ("signals.tick", 0.0, lambda s: s.signals and s.signals.tick(s.clock())),
+    ("registry.tick", 0.0, lambda s: s.registry.tick()),
+    ("capture.tick", 0.0, _look_around),
+    ("gift", 0.0, lambda s: s._gift_pending and s._gift_due()),
+    ("announce", 0.0, lambda s: (s._announce_slots or s._ended) and s._announce_due()),
+    ("trace.flush", 0.0, lambda s: s.trace and s.trace.flush()),
+)
+
+
 class AnnounceMixin:
     _reports_marker = None
     _reports_retry_at = 0.0  # time.monotonic() when what is still untold is tried again; inf: nothing is
@@ -102,69 +136,30 @@ class AnnounceMixin:
                 if old.exists() and now - old.stat().st_mtime > BEFORE_UPDATE_KEEP:
                     old.unlink()
 
+    def _expire(self):
+        truncate_owed()
+        self.expire_stored(self.clock())
+
     def _tick_loop(self, interval):
-        second = expiry = errors = 0.0  # time.monotonic() when each is due
-        summaries = self.summarizer = Summarizer(self) if plugins.on("screen_awareness") else None
+        self.summarizer = Summarizer(self) if plugins.on("screen_awareness") else None
+        due = {}
         while not self._stopped.wait(interval if self.avatar["visible"] or self._announce_slots else 2 * interval):
-            now, controller = time.monotonic(), self.character_agent
-            if now >= second:
-                second = now + 1.0
-                self.quiet_tick()
-                with FAILURES("answer_due"):
-                    self._answer_due(now)
-                self.sync_privacy()  # each second: a lost notification would leave a revoked permission in force
-                if self.sessions is not None:
-                    self.sessions.reap()
-                if self._diag_clients:
-                    with FAILURES("diag_check"):
-                        self._diag_check()
-                with FAILURES("timed_due"):
-                    if self._timed_waiting():
-                        self._timed_due()
-                with FAILURES("tell_results"):
-                    marker = self._results_waiting()
-                    if marker is not None:
-                        self._tell_results(marker)
-                with FAILURES("greet_day"):
-                    self.greet_day()
-                if self.thoughts is not None:
-                    with FAILURES("thoughts.tick"):
-                        self.thoughts.tick()
-                if now >= expiry:
-                    expiry = now + EXPIRE_EVERY
-                    truncate_owed()
-                    self.expire_stored(self.clock())
-                if now >= errors:
-                    errors = now + WINDOW_S
-                    with FAILURES("errors.flush"):
-                        self.errors.flush()
-                if summaries is not None:
-                    with FAILURES("summaries.tick"):
-                        summaries.tick()
-                if self.desk is not None:
-                    with FAILURES("desk.tick"):
-                        self.desk.tick()
-                with FAILURES("motion_package"):
-                    self._motion_package_due()
-                self._focus_due()
-            if controller is not None:
-                controller.refresh_presentation()
-            else:
-                self.registry.set_role_focus(None, generation=self.turn_generation)
-            if self.signals is not None:
-                self.signals.tick(self.clock())
-            self.registry.tick()
-            if summaries is not None and self.capture is not None and not self.screen_paused():
-                self.capture.tick(away=self.user_now.snapshot()["presence"] in ABSENT)
-            if self._gift_pending is not None:
-                self._gift_due()
-            if self._announce_slots or self._ended:
-                self._announce_due()
-            if self.trace is not None:
-                with FAILURES("trace.flush"):
-                    self.trace.flush()
+            self._beat(time.monotonic(), due)
         if self.trace is not None:
             self.trace.store_at_once()
+
+    def _beat(self, now, due):
+        """Runs each row of ROWS that is due; due: name -> time.monotonic() of its next run."""
+        for name, seconds, run in ROWS:
+            if now < due.get(name, 0.0):
+                continue
+            due[name] = now + seconds
+            with FAILURES(name):
+                run(self)
+                continue
+            if name == "sync_privacy":  # the others would read and speak under permissions the user may have taken back
+                due[name] = 0.0
+                return
 
     def _results_waiting(self):
         """None when _tell_results has nothing to do, else the marker to pass it."""

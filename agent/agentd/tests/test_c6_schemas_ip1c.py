@@ -28,10 +28,6 @@ class LimitTest(unittest.TestCase):
             self.assertIsNotNone(first_problem(schema, {**body, **change}), (path, change))
 
     def test_the_last_value_each_limit_takes_and_the_first_it_refuses(self):
-        self.edges("/avatar/looks/receipts", {"request_id": "a", "ok": True, "appearance": None, "values": {}},
-                   [{"request_id": "a" * 64}, {"appearance": "a" * 64}, {"values": {"a" * 64: 1}}],
-                   [{"request_id": ""}, {"request_id": "a" * 65}, {"appearance": ""}, {"values": {"": 1}},
-                    {"values": {str(i): 1 for i in range(65)}}])
         self.edges("/play/blackjack/receipts", {"request_id": "0" * 16, "seq": 1, "ok": True}, [{}],
                    [{"request_id": "0" * 15}, {"request_id": "0" * 16 + "\n"}, {"seq": 0}, {"reason": "a" * 201}])
         self.edges("/motions/generate", {"request_id": "mr-" + "0" * 16, "behavior_id": "b", "kind": "turn", "seconds": 1,

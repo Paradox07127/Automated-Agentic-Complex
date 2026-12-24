@@ -333,7 +333,8 @@ class Run:
         if kind == "blacklist":
             return world.request("POST", "/blacklist", {"field": "app_names", "value": pick, "delete_existing": True})
         if kind == "revoke":
-            return world.request("POST", "/context/privacy/sync", {"revoke": [pick]})
+            world.server.consent.revoke([pick]); world.server.sync_privacy()
+            return 200, {}
         if kind == "conversation":
             found = world.server.history.conversations.get(target)
             self.revision = found["revision"] if found else self.revision

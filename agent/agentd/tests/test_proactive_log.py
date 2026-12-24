@@ -37,7 +37,7 @@ class ProactiveLoggingTest(unittest.TestCase):
         log.shown("t1", "thought", "turn_done", "claude:A", "SESSION SUMMARY", "OFFER", "REPLY", 1.0)
         log.shown("l1", "line", "morning", None, "一句话", None, None, 2.0)
         self.server.thoughts = Thoughts(Gate(enabled=True), lambda event, data: None, FakeSemantic(), egress=EgressPolicy(), log=log)
-        self.server.sync_privacy(revoked=("agent_sessions",))
+        self.server.consent.revoke(("agent_sessions",)); self.server.sync_privacy()
         self.assertEqual(log.recent(5), [("一句话", None)])
         self.assertEqual(log.db.execute("SELECT trigger, text, offer, reply FROM proactive_log WHERE id = 't1'").fetchone(),
                          ("turn_done", "", None, None))
@@ -62,7 +62,7 @@ class ProactiveLoggingTest(unittest.TestCase):
         log.shown("t1", "thought", "turn_done", "claude:A", "SESSION SUMMARY", "OFFER", "REPLY", 1.0)
         log.shown("l1", "line", "comment", None, "一句话", "LINE OFFER", "LINE REPLY", 2.0)
         self.server.memory = Memory(log.db)
-        self.server.sync_privacy(revoked=("agent_sessions",))
+        self.server.consent.revoke(("agent_sessions",)); self.server.sync_privacy()
         rows = log.db.execute("SELECT id, trigger, text, offer, reply FROM proactive_log ORDER BY id").fetchall()
         self.assertEqual(rows, [("l1", "comment", "一句话", "LINE OFFER", "LINE REPLY"), ("t1", "turn_done", "", None, None)])
 

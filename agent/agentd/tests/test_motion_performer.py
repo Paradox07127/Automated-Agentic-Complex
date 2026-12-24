@@ -26,7 +26,7 @@ from test_spatial import BODY  # noqa: E402
 from voice.providers.breeze_cpp_proc import Device  # noqa: E402
 
 UI, EVENTS = support.UI, "events-token"
-SERVICE_URL = "http://127.0.0.1:48830"  # --motion-url
+SERVICE_URL = "http://127.0.0.1:48830"
 SERVICE = {"backend": "generated", "token": "service-secret"}
 
 

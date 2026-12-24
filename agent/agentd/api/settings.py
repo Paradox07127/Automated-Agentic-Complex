@@ -146,11 +146,6 @@ class SettingsMixin:
                     self.server.spatial.body_report(body["body_state"])
         return self.json(200, {"character_id": character, "capabilities": caps})
 
-    def _switches_put(self):
-        with self.server._switch_lock:
-            switches = self.server.spatial.set_switches(self.body())
-        self.json(200, switches)
-
     def _running_get(self):
         """What a restart would cut off; not a download, which the next agentd goes on with."""
         server, agent, sessions = self.server, self.server.character_agent, self.server.sessions
@@ -173,11 +168,8 @@ class SettingsMixin:
             return self.json(409, {"error": "settings_unreadable"})
         self.json(200, {"ok": True})
 
-    def _settings_saved_post(self, body):
-        answer = self.server._settings_saves.pop(body["request_id"], None)
-        if answer is not None:
-            answer.set_result(body.get("error"))
-        self._no_content()
+    def _shell_receipt(self, body):
+        self.json(200, {"applied": self.server.shell.receipt(body)})
 
     def _settings_undo_post(self, body):
         """Puts back, once, what the reply `turn_id` changed (the undo_settings action below it)."""
