@@ -94,6 +94,9 @@ enum C12Ops {
     /// or digit next to it is a password control.
     static let secureWords = ["pin", "cvv", "cvc"]
 
+    /// ops.json "incognito_words": the word in brackets behind the name of a private window of Chrome.
+    static let incognitoWords = ["anonimni način", "anonimno", "anonym", "anonymní režim", "gizli mod", "hali fiche", "in incognito", "incognito", "incògnit", "incógnito", "inkognito", "inkognito režīms", "inkognitó mód", "modo anônimo", "navegação anónima", "navigation privée", "samaran", "ανώνυμη περιήγηση", "анонімний перегляд", "без архивирања", "инкогнито", "גלישה בסתר", "التصفح المتخفي", "ناشناس", "پوشیدگی", "गुप्त", "ছদ্মবেশী", "છૂપી", "மறைநிலை", "అజ్ఞాతంగా", "ಅದೃಶ್ಯ", "ആള്മാറാട്ടം", "โหมดไม่ระบุตัวตน", "ማንነትን የማያሳውቅ", "ẩn danh", "シークレット モード", "无痕", "無痕模式", "시크릿 모드"]
+
     /// ops.json "refused_keys" of macOS: control.act refuses a key whose modifiers hold all of one's and whose key is
     /// its key, or any key when it names none.
     static let refusedKeys = ["cmd+q", "cmd+tab", "cmd+space", "cmd+shift+q", "ctrl+cmd+q", "cmd+alt+escape"]

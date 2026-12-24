@@ -127,6 +127,12 @@ inline const std::vector<const wchar_t*>& secure_words() {
     return table;
 }
 
+// ops.json "incognito_words": the word in brackets behind the name of a private window of Chrome.
+inline const std::vector<const wchar_t*>& incognito_words() {
+    static const std::vector<const wchar_t*> table = {L"anonimni način", L"anonimno", L"anonym", L"anonymní režim", L"gizli mod", L"hali fiche", L"in incognito", L"incognito", L"incògnit", L"incógnito", L"inkognito", L"inkognito režīms", L"inkognitó mód", L"modo anônimo", L"navegação anónima", L"navigation privée", L"samaran", L"ανώνυμη περιήγηση", L"анонімний перегляд", L"без архивирања", L"инкогнито", L"גלישה בסתר", L"التصفح المتخفي", L"ناشناس", L"پوشیدگی", L"गुप्त", L"ছদ্মবেশী", L"છૂપી", L"மறைநிலை", L"అజ్ఞాతంగా", L"ಅದೃಶ್ಯ", L"ആള്മാറാട്ടം", L"โหมดไม่ระบุตัวตน", L"ማንነትን የማያሳውቅ", L"ẩn danh", L"シークレット モード", L"无痕", L"無痕模式", L"시크릿 모드"};
+    return table;
+}
+
 // ops.json "refused_keys" of Windows: control.act refuses a key whose modifiers hold all of one's and whose key is its
 // key, or any key when it names none.
 inline const std::vector<const char*>& refused_keys() {

@@ -1,9 +1,13 @@
 // What a browser's window says of its page: whether it is private, and its host.
 #pragma once
 
+#include <algorithm>
 #include <cwctype>
 #include <optional>
 #include <string>
+
+#include "ops_table.generated.h"
+#include "win32.h"
 
 namespace browser_private {
 
@@ -13,17 +17,34 @@ inline std::wstring visible(std::wstring text) {
     return text;
 }
 
-// What follows the browser's name where it ends text; nullopt when another part of text does.
+// What follows the browser's name where it is the last part of text; nullopt when another part is.
 inline std::optional<std::wstring> after(const std::wstring& text, const std::wstring& browser) {
     const size_t at = text.rfind(browser);
-    if (at == std::wstring::npos) return std::nullopt;
+    const std::wstring dashes = L"-\u2013\u2014";
+    if (at == std::wstring::npos || (at && (at < 2 || text[at - 1] != L' ' || dashes.find(text[at - 2]) == std::wstring::npos))) {
+        return std::nullopt;
+    }
     std::wstring rest = text.substr(at + browser.size());
-    return rest.find_first_of(L"-\u2013\u2014") == std::wstring::npos ? std::optional<std::wstring>(rest) : std::nullopt;
+    return rest.find_first_of(dashes) == std::wstring::npos ? std::optional<std::wstring>(rest) : std::nullopt;
+}
+
+// The word of "$1 (Incognito)" at the end of text, lower case; empty without one.
+inline std::wstring mark(const std::wstring& text) {
+    const size_t open = text.find_last_of(L"(（");
+    if (open == std::wstring::npos || (text.back() != L')' && text.back() != L'）')) return {};
+    return win32::lower(text.substr(open + 1, text.size() - open - 2));
+}
+
+// " (Private)" or " GX (Private)": a mark right after the browser's name, or after the one word of its edition.
+inline bool marked(const std::wstring& rest) {
+    std::wstring edition = rest.substr(0, rest.find_last_of(L"(（"));
+    if (!edition.empty() && edition.back() == L' ') edition.pop_back();
+    return !mark(rest).empty() && (edition.empty() || (edition[0] == L' ' && edition.find_first_of(L" (（", 1) == std::wstring::npos));
 }
 
 // A mark counts only where the browser itself writes it, for a page can be named like any of them. nullopt: unknown, not
-// normal. gecko: a window of Firefox or a browser made from it.
-inline std::optional<bool> decide(bool gecko, std::wstring title, std::wstring name) {
+// normal. gecko: a window of Firefox or a browser made from it; exe: the browser's file name, lower case.
+inline std::optional<bool> decide(bool gecko, const std::wstring& exe, std::wstring title, std::wstring name) {
     title = visible(title);
     name = visible(name);
     if (gecko) {
@@ -40,16 +61,23 @@ inline std::optional<bool> decide(bool gecko, std::wstring title, std::wstring n
     }
     const std::wstring edge = L"Microsoft Edge", bracket = L" - [InPrivate]";
     for (const std::wstring& text : {title, name}) {
-        const size_t at = text.rfind(bracket);
-        if (at != std::wstring::npos && (at + bracket.size() == text.size() || text.find(edge, at) != std::wstring::npos)) return true;
-        // "$1 (Incognito)": a word in brackets, whatever the language, right after the browser's name.
-        for (const std::wstring& browser : {edge, std::wstring(L"Google Chrome"), std::wstring(L"Chromium"), std::wstring(L"Brave"),
-                                            std::wstring(L"Vivaldi"), std::wstring(L"Opera")}) {
-            const std::optional<std::wstring> rest = after(text, browser);
-            if (rest && rest->find_first_of(L"(（") != std::wstring::npos && (rest->back() == L')' || rest->back() == L'）')) return true;
+        if (exe == L"msedge.exe") {
+            const size_t at = text.rfind(bracket);
+            if (at != std::wstring::npos && (at + bracket.size() == text.size() || text.find(edge, at) != std::wstring::npos)) return true;
+            if (after(text, edge) && mark(text) == L"inprivate") return true;
+        }
+        for (const auto& [program, browser] : {std::pair(L"brave.exe", L"Brave"), std::pair(L"vivaldi.exe", L"Vivaldi"),
+                                               std::pair(L"opera.exe", L"Opera")}) {
+            const auto rest = exe == program ? after(text, browser) : std::nullopt;
+            if (rest && marked(*rest)) return true;
         }
     }
-    if ((!name.empty() && name == title) || after(title, edge) || after(name, edge)) return false;
+    // The browser adds a mark only to the window's name, so words that the title has too are the page's.
+    if (!name.empty() && name == title) return false;
+    const auto& words = c12_generated::incognito_words();
+    const std::wstring word = mark(name);
+    if (word == L"inprivate" || std::find(words.begin(), words.end(), word) != words.end()) return true;
+    if (after(title, edge) || after(name, edge)) return false;
     return std::nullopt;
 }
 

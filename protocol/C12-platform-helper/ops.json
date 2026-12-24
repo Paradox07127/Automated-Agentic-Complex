@@ -7,6 +7,16 @@
     "substrings": ["secure", "password", "passcode", "passphrase", "密码", "密碼", "口令", "パスワード", "暗証番号", "비밀번호", "ｐａｓｓｗｏｒｄ", "ﾊﾟｽﾜｰﾄﾞ"],
     "words": ["pin", "cvv", "cvc"]
   },
+  "incognito_words": {
+    "description": "How both helpers tell a private window of a browser made from Chrome: the word in the brackets of \"$1 (Incognito)\", which the browser puts behind the window's name, in every language of Chrome's locale.pak, lower case and without joiners. Other words stand there too, such as a guest's.",
+    "words": [
+      "anonimni način", "anonimno", "anonym", "anonymní režim", "gizli mod", "hali fiche", "in incognito", "incognito",
+      "incògnit", "incógnito", "inkognito", "inkognito režīms", "inkognitó mód", "modo anônimo", "navegação anónima",
+      "navigation privée", "samaran", "ανώνυμη περιήγηση", "анонімний перегляд", "без архивирања", "инкогнито",
+      "גלישה בסתר", "التصفح المتخفي", "ناشناس", "پوشیدگی", "गुप्त", "ছদ্মবেশী", "છૂપી", "மறைநிலை", "అజ్ఞాతంగా",
+      "ಅದೃಶ್ಯ", "ആള്മാറാട്ടം", "โหมดไม่ระบุตัวตน", "ማንነትን የማያሳውቅ", "ẩn danh", "シークレット モード", "无痕", "無痕模式", "시크릿 모드"
+    ]
+  },
   "refused_keys": {
     "macos": ["cmd+q", "cmd+tab", "cmd+space", "cmd+shift+q", "ctrl+cmd+q", "cmd+alt+escape"],
     "windows": ["alt+f4", "alt+tab", "cmd", "ctrl+alt+delete", "ctrl+shift+escape"]

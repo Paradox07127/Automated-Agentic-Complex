@@ -464,15 +464,6 @@ enum Browser {
         return ["http", "https"].contains(url.scheme?.lowercased()) || host.contains(".") ? host : ""
     }
 
-    /// "$1 (Incognito)" in every language of Chrome's locale.pak: the word in the brackets, lower case, without joiners.
-    private static let incognito: Set<String> = [
-        "anonimni način", "anonimno", "anonym", "anonymní režim", "gizli mod", "hali fiche", "in incognito", "incognito",
-        "incògnit", "incógnito", "inkognito", "inkognito režīms", "inkognitó mód", "modo anônimo", "navegação anónima",
-        "navigation privée", "samaran", "ανώνυμη περιήγηση", "анонімний перегляд", "без архивирања", "инкогнито",
-        "גלישה בסתר", "التصفح المتخفي", "ناشناس", "پوشیدگی", "गुप्त", "ছদ্মবেশী", "છૂપી", "மறைநிலை", "అజ్ఞాతంగా", "ಅದೃಶ್ಯ",
-        "ആള്മാറാട്ടം", "โหมดไม่ระบุตัวตน", "ማንነትን የማያሳውቅ", "ẩn danh", "シークレット モード", "无痕", "無痕模式", "시크릿 모드"
-    ]
-
     /// The browsers that write their name after a normal window's title, and that name.
     private static func nameOf(_ appId: String) -> String? {
         [("com.google.Chrome", "Chrom"), ("org.chromium.Chromium", "Chrom"), ("com.microsoft.edgemac", "Microsoft Edge"), ("com.brave.Browser", "Brave")]
@@ -500,7 +491,7 @@ enum Browser {
         switch name {
         case "Chrom":
             if let mark = title.range(of: #"[(（][^()（）]+[)）]$"#, options: .regularExpression),
-               incognito.contains(title[mark].dropFirst().dropLast().lowercased()) { return true }
+               C12Ops.incognitoWords.contains(title[mark].dropFirst().dropLast().lowercased()) { return true }
         case "Brave": if has(#"[-–—] Brave( \w+)? ?[(（][^()（）]+[)）]$"#) { return true }
         default: if has(#" - \[InPrivate\]( [-–—] .*Microsoft Edge.*)?$|[(（]InPrivate[)）]$"#) { return true }
         }

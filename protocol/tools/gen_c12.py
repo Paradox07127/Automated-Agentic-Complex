@@ -46,6 +46,8 @@ def load():
     if (any(k != k.lower() for k in keywords["substrings"]) or
             not all(re.fullmatch("[a-z0-9]+", w) for w in keywords["words"])):
         raise SystemExit("secure_keywords: substrings are lower case, words lower-case ASCII letters and digits")
+    if any(w != w.lower() for w in spec["incognito_words"]["words"]):
+        raise SystemExit("incognito_words: lower case")
     return {**spec, "ops": ops, "events": events, "limits": limits}
 
 
@@ -122,6 +124,8 @@ def render_swift(spec):
             '    /// ops.json "secure_keywords" words: an editable node whose title or description holds one with no ASCII letter',
             "    /// or digit next to it is a password control.",
             f"    static let secureWords = [{quoted(spec['secure_keywords']['words'])}]", "",
+            '    /// ops.json "incognito_words": the word in brackets behind the name of a private window of Chrome.',
+            f"    static let incognitoWords = [{quoted(spec['incognito_words']['words'])}]", "",
             '    /// ops.json "refused_keys" of macOS: control.act refuses a key whose modifiers hold all of one\'s and whose key is',
             "    /// its key, or any key when it names none.",
             f"    static let refusedKeys = [{quoted(spec['refused_keys']['macos'])}]", "",
@@ -168,6 +172,8 @@ def render_cpp(spec):
             '// ops.json "secure_keywords" words: a typed-in control whose Name or HelpText holds one with no ASCII letter or',
             "// digit next to it is a password control.",
             *cpp_list("const wchar_t*", "secure_words", [f'L"{k}"' for k in spec["secure_keywords"]["words"]]),
+            '// ops.json "incognito_words": the word in brackets behind the name of a private window of Chrome.',
+            *cpp_list("const wchar_t*", "incognito_words", [f'L"{k}"' for k in spec["incognito_words"]["words"]]),
             '// ops.json "refused_keys" of Windows: control.act refuses a key whose modifiers hold all of one\'s and whose key is its',
             "// key, or any key when it names none.",
             *cpp_list("const char*", "refused_keys", [f'"{k}"' for k in spec["refused_keys"]["windows"]]),

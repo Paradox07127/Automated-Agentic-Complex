@@ -638,7 +638,8 @@ Outcome browser_front_tab(const json::Value& params) {
     result.set("window_id", win32::handle_id(hwnd));
     wchar_t type[32] = {};
     GetClassNameW(hwnd, type, 32);
-    std::optional<bool> known = browser_private::decide(std::wcscmp(type, L"MozillaWindowClass") == 0, title, tab->name);
+    const std::wstring exe = win32::lower(win32::base_name(win32::image_path(win32::open_process(pid).Get())));
+    std::optional<bool> known = browser_private::decide(std::wcscmp(type, L"MozillaWindowClass") == 0, exe, title, tab->name);
     if (tab->unnamed && !known) tab->host.reset();
     // Every normal window has an address bar: without a readable one the state is unknown.
     if (!tab->host && known == false) known.reset();
