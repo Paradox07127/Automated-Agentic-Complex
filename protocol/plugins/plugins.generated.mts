@@ -379,9 +379,7 @@ export const PLUGINS = [
     "outbound": [
       "kernel",
       "memory",
-      "activity",
-      "wintext",
-      "web"
+      "timeline"
     ],
     "agentd": {
       "routes": [

@@ -374,7 +374,6 @@
     "unread": "Not Read",
     "off": "Off",
     "chat": "Chat (voice and text; recent chats and your profile also go out as they are when memories are sorted)",
-    "memory": "Memories",
     "noAccessibility": "Can’t be read without the Accessibility permission; turn it on under System Permissions below",
     "agentSessions": "Agent session records",
     "tts": "Voice (text sent to be spoken)",

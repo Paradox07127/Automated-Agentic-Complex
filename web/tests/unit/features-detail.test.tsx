@@ -119,6 +119,12 @@ describe('what a feature sends out', () => {
     expect(sendsOf('screen_awareness', off)).toEqual([i18n.t('settings:feature.outbound.activity')]);
     expect(sendsOf('screen_awareness', (k) => (k === 'actions' ? true : off(k))))
       .toEqual([i18n.t('settings:feature.outbound.activity'), i18n.t('settings:feature.outbound.actions')]);
+    // An outside program reads the last day's timeline only while it is kept.
+    expect(sendsOf('external_access', off)).toEqual(['对话内容', '记忆']);
+    pluginsOn('external_access');
+    expect(sendsOf('external_access', () => true)).toEqual(['对话内容', '记忆']);
+    pluginsOn('external_access', 'screen_awareness');
+    expect(sendsOf('external_access', () => true)).toEqual(['对话内容', '记忆', i18n.t('settings:outbound.timeline')]);
   });
 });
 

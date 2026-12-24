@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { type PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import i18next from '../../i18n';
 import { Btn, InfoTip } from '../../ui';
-import { pluginKey, usePlugins } from '../../shell/plugins';
+import { getPlugins, pluginKey, usePlugins } from '../../shell/plugins';
 import { useControls } from './controls';
 import { useSettings } from './ctx';
 import type { Feature } from './featureState';
@@ -12,7 +12,7 @@ import band from './band.module.css';
 import styles from './rows.module.css';
 
 /** The outbound kinds a finer switch narrows: left out while it is off. */
-const NARROWED: ReadonlySet<string> = new Set(['wintext', 'web', 'typing', 'actions', 'shot', 'bgshot', 'agent_sessions']);
+const NARROWED: ReadonlySet<string> = new Set(['wintext', 'web', 'typing', 'actions', 'shot', 'bgshot', 'agent_sessions', 'timeline']);
 /** Outbound kinds the 外发总览 already names. */
 const OUTBOUND_LABEL: Readonly<Record<string, () => string>> = {
   shot: () => i18next.t('settings:outbound.shot'),
@@ -20,6 +20,7 @@ const OUTBOUND_LABEL: Readonly<Record<string, () => string>> = {
   wintext: () => i18next.t('settings:outbound.wintext'),
   web: () => i18next.t('settings:outbound.web'),
   typing: () => i18next.t('settings:outbound.typing'),
+  timeline: () => i18next.t('settings:outbound.timeline'),
   agent_sessions: () => i18next.t('plugins:coding_sessions'),
 };
 
@@ -34,8 +35,10 @@ export function sendsOf(plugin: PluginId, value: (id: string) => unknown): strin
   const narrowed = (k: string) => NARROWED.has(k) && (k !== 'wintext' || (p.web.settings as readonly string[]).includes('features.wintext'));
   return (p.outbound as readonly string[])
     // Window text at 仅应用状态 sends no text.
-    .filter((k) => !narrowed(k) || (value(k) !== false && (k !== 'wintext' || value('grain') !== 'status')))
-    .map((k) => OUTBOUND_LABEL[k]?.() ?? i18next.t(`settings:feature.outbound.${k as 'collaboration' | 'kernel' | 'tts' | 'motion' | 'mocap' | 'activity'}`));
+    // The timeline is Screen Awareness's.
+    .filter((k) => k !== 'timeline' || getPlugins().screen_awareness)
+    .filter((k) => !narrowed(k) || (value(k === 'timeline' ? 'actions' : k) !== false && (k !== 'wintext' || value('grain') !== 'status')))
+    .map((k) => OUTBOUND_LABEL[k]?.() ?? i18next.t(`settings:feature.outbound.${k as 'collaboration' | 'kernel' | 'tts' | 'motion' | 'mocap' | 'activity' | 'memory'}`));
 }
 
 /** Why the card cannot be used, with the way to fix it: the account on AI 引擎, or the service set up in this card. */

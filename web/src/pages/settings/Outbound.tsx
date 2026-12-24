@@ -14,9 +14,7 @@ type Kind = (typeof PLUGINS)[number]['outbound'][number];
 
 /** One reading that can leave the machine: on (null: a switch it depends on was not read), and the row its switch lives on. */
 interface Source {
-  kind: Kind | 'external';
-  /** The lane it is drawn in when its kind does not say. */
-  lane?: 'external';
+  kind: Kind;
   label: string;
   row: string;
   detail?: string;
@@ -31,7 +29,7 @@ interface Stop {
 }
 
 /** The outbound kinds that name a service, with the row that sets it up; the other kinds are readings the role kernel interprets. */
-const SERVICE: Partial<Record<Source['kind'], { readonly label: string; row: string }>> = {
+const SERVICE: Partial<Record<Kind | 'external', { readonly label: string; row: string }>> = {
   kernel: { get label() { return i18next.t('settings:outbound.modelService'); }, row: 'kcur' },
   tts: { get label() { return i18next.t('settings:outbound.ttsService'); }, row: 'voiceProvider' },
   motion: { get label() { return i18next.t('settings:outbound.motionService'); }, row: 'svc_motion' },
@@ -44,7 +42,7 @@ const SERVICE: Partial<Record<Source['kind'], { readonly label: string; row: str
 const LOCAL_VOICE: ReadonlySet<string> = new Set(['local-gsv', 'local-breeze']);
 const LOCAL_VOICE_PROVIDER: ReadonlySet<string> = new Set(['gsv_cpp', 'breeze_cpp']);
 
-const laneOf = (s: Source): Source['kind'] => s.lane ?? (SERVICE[s.kind] ? s.kind : 'kernel');
+const laneOf = ({ kind }: Source): Kind | 'external' => (kind === 'memory' || kind === 'timeline' ? 'external' : SERVICE[kind] ? kind : 'kernel');
 
 /** Whether the selected role kernel is a cloud model; null when the kernel was not read. Pi on a keyless local service is held to loopback by agentd. */
 function kernelCloud(kernel: unknown, acct: unknown): boolean | null {
@@ -58,8 +56,8 @@ function allowed(...states: Array<boolean | null>): boolean | null {
   return states.includes(null) ? null : true;
 }
 
-/** A kind goes to its service only while a plug-in listing it in plugins.json `outbound` runs; 外部智能体接入 has its own lane. */
-const sending = (k: Kind, plugins: PluginState) => PLUGINS.some((p) => p.id !== 'external_access' && plugins[p.id] && (p.outbound as readonly Kind[]).includes(k));
+/** A kind goes to its service only while a plug-in listing it in plugins.json `outbound` runs. */
+const sending = (k: Kind, plugins: PluginState) => PLUGINS.some((p) => plugins[p.id] && (p.outbound as readonly Kind[]).includes(k));
 
 /** Each reading and whether it is collected and sent under the switches now; the motion services' only while their feature runs. */
 function useSources(): Source[] {
@@ -97,9 +95,9 @@ function useSources(): Source[] {
     { kind: 'collaboration', label: i18next.t('settings:feature.outbound.collaboration'), row: 'plugins.screen_live', on: sending('collaboration', plugins) },
     ...(['motion', 'mocap'] as const).filter((k) => sending(k, plugins)).map((k) => ({ kind: k, label: label(k), row: k === 'motion' ? 'plugins.motion_generation' : 'plugins.motion_capture', on: true })),
     // An outside program reads her shared memories and /integration/timeline.
-    ...(plugins.external_access ? [
-      { kind: 'memory' as const, lane: 'external' as const, label: i18next.t('settings:outbound.memory'), row: 'plugins.external_access', on: true },
-      { kind: 'activity' as const, lane: 'external' as const, label: i18next.t('settings:outbound.timeline'), row: 'actions', on: allowed(plugins.screen_awareness, on('actions')) },
+    ...(sending('memory', plugins) ? [
+      { kind: 'memory' as const, label: i18next.t('settings:feature.outbound.memory'), row: 'plugins.external_access', on: true },
+      { kind: 'timeline' as const, label: i18next.t('settings:outbound.timeline'), row: 'actions', on: allowed(plugins.screen_awareness, on('actions')) },
     ] : []),
   ];
 }
