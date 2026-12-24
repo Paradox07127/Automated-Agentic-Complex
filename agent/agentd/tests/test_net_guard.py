@@ -1,6 +1,7 @@
 """Tests for tool_gateway/net_guard.py against local http.server instances."""
 import http.server
 import ipaddress
+import os
 import socket
 import sys
 import threading
@@ -12,6 +13,7 @@ AGENTD = Path(__file__).resolve().parents[1]
 if str(AGENTD) not in sys.path:
     sys.path.insert(0, str(AGENTD))
 
+from infra import proxies  # noqa: E402
 from tool_gateway import net_guard, web  # noqa: E402
 from tool_gateway.net_guard import NetGuardError  # noqa: E402
 
@@ -109,6 +111,12 @@ class NetGuardFetchTests(_LocalServers):
 
 
 class ProxyTests(unittest.TestCase):
+    def test_on_windows_a_new_value_under_a_lower_case_name_replaces_the_old_one(self):
+        environ = os._Environ({"HTTPS_PROXY": "http://old:1", "HTTP_PROXY": "http://old:1"}, str.upper, str, str, str)  # as os makes it there
+        with patch.object(os, "environ", environ), patch.object(os, "putenv"), patch.object(os, "unsetenv"):
+            proxies.replace({"https_proxy": "http://new:2"})
+            self.assertEqual(proxies.current(), {"HTTPS_PROXY": "http://new:2"})
+
     """A local proxy that answers for every name; nothing leaves the machine."""
 
     def setUp(self):

@@ -10,7 +10,8 @@ def current():
 
 def replace(proxies):
     # Written before the old ones go: a request on another thread always finds a proxy.
-    stale = current().keys() - proxies.keys()
     os.environ.update(proxies)
-    for key in stale:
-        os.environ.pop(key, None)
+    kept = set(map(os.environ.encodekey, proxies))  # Windows keeps every name in upper case
+    for key in current():
+        if os.environ.encodekey(key) not in kept:
+            os.environ.pop(key, None)
