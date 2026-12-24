@@ -1,10 +1,20 @@
 // `supervisor.*`: restarts of agentd and the avatar renderer, and the usage of every process the app runs.
 import { BridgeFailure } from '../../common/bridge.ts';
 import { type ChildState, stateText } from '../../common/agentd.ts';
+import type { AgentdApi } from '../../common/c6.ts';
 import { sleep } from '../../common/sleep.ts';
+import { TimedOutError } from '../agentd/client.ts';
 import type { PageOps, OpsContext } from './context.ts';
 import type { HelperResults } from '../../common/ops.generated.ts';
 import { RESTART_WAIT_MS, type RestartWait, SERVICE_IDS, type ServiceId } from '../../../../../protocol/ui-bridge/shell.mts';
+
+/** What a restart of agentd would cut off now: nothing when it is gone, `service` when it does not answer in time. */
+export const cutOff = (agentd: Pick<AgentdApi, 'json'>): Promise<RestartWait[]> =>
+  agentd.json('GET', '/running').then((r) => (r.body?.running ?? []) as RestartWait[],
+    (e: unknown) => (e instanceof TimedOutError ? ['service'] : []));
+
+/** Questions without an answer, 5 s each and 1 s apart, after which agentd hangs: about 30 s. */
+const UNANSWERED = 5;
 
 /** `restart` runs at once; `restartSoon` runs it once calls to `restartSoon` pause for 0.3 s and, unless `now`, nothing in agentd
  *  is left that it would cut off (`running`, asked again each second). A `restart` takes a pending `restartSoon` with it. One per
@@ -13,10 +23,11 @@ import { RESTART_WAIT_MS, type RestartWait, SERVICE_IDS, type ServiceId } from '
  *  what it waits for. */
 export function coalescedRestart(run: (full: boolean) => void, running: () => Promise<RestartWait[]>, shown: (what: string[], waits: RestartWait[]) => void):
 { restart(): void; restartSoon(what: string[], now?: boolean): void; over(kind: string): void } {
-  let timer: ReturnType<typeof setTimeout> | undefined, asked: string[] = [], waits: RestartWait[] = [];
+  let timer: ReturnType<typeof setTimeout> | undefined, asked: string[] = [], waits: RestartWait[] = [], unanswered = 0;
   const restart = (full: boolean) => {
     clearTimeout(timer);
     timer = undefined;
+    unanswered = 0;
     shown(asked, waits = []);
     run(full);
   };
@@ -24,7 +35,8 @@ export function coalescedRestart(run: (full: boolean) => void, running: () => Pr
     const mine = timer, found = await running();
     // Asked again or restarted meanwhile.
     if (mine !== timer) return;
-    if (found.length === 0) return restart(false);
+    unanswered = found.includes('service') ? unanswered + 1 : 0;
+    if (found.every((what) => what === 'service' && unanswered >= UNANSWERED)) return restart(false);
     shown(asked, waits = found);
     timer = setTimeout(due, 1000);
   };

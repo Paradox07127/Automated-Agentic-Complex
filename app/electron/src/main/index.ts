@@ -98,7 +98,7 @@ import { type OpsContext, registry, unloadedRegistry } from './ops/index.ts';
 import { ObservationControl } from './ops/observation.ts';
 import { helperStatus } from './ops/permissions.ts';
 import { saveSettings } from './ops/settings.ts';
-import { coalescedRestart, ProcessHistory } from './ops/supervisor.ts';
+import { coalescedRestart, cutOff, ProcessHistory } from './ops/supervisor.ts';
 import { runAgentdTool, stopTools as stopRunningTools } from './ops/tools.ts';
 import { HelperSupervisor } from './helper/supervisor.ts';
 import { WorkspaceWatch } from './helper/workspace.ts';
@@ -142,7 +142,7 @@ import { currentCharacterOf, handleNudge, handleSettingsChanged, pagesRoot } fro
 import { uiLanguage, type UiLanguage } from '../../../../protocol/i18n/language.mts';
 import type { PressPhase } from '../../../../protocol/ui-bridge/desktop.mts';
 import { asObject, errorText } from '../../../../protocol/ui-bridge/values.mts';
-import { type RestartWait, SERVICE_IDS, type ServiceId, UPDATE_MESSAGE } from '../../../../protocol/ui-bridge/shell.mts';
+import { SERVICE_IDS, type ServiceId, UPDATE_MESSAGE } from '../../../../protocol/ui-bridge/shell.mts';
 
 // Before any other startup code: a Velopack hook run (--veloapp-*) must exit without taking the lock, a window or a child.
 // Auto-apply is disabled here so a second launch never spawns Update.exe/UpdateMac over a running instance; it runs below
@@ -571,8 +571,7 @@ const agentdRestart = coalescedRestart((full) => {
   restartServices('backend', full ? undefined : 'changed');
 }, async () => {
   if (agentdState.kind !== 'running' || readsOn(supervisor.plugins, pluginsNow()) || leftService()) return [];
-  // An agentd that does not answer in time has nothing to lose.
-  const found = await runningClient.json('GET', '/running').then((r) => (r.body?.running ?? []) as RestartWait[], () => []);
+  const found = await cutOff(runningClient);
   // What the user is saying is lost with agentd too.
   return [...new Set(pushToTalk?.speaking ? [...found, 'reply' as const] : found)].filter((what) => what !== 'live' || pluginsNow().screen_live);
 }, (restarting, restartWaits) => runtime.set({ restarting, restartWaits }));

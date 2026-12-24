@@ -7,13 +7,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock, test } from 'node:test';
 import { cliScript, hookScript } from '../src/common/onboarding.ts';
+import { AgentdClient } from '../src/main/agentd/client.ts';
 import { AgentdSupervisor, type SupervisorOptions } from '../src/main/agentd/supervisor.ts';
 import { loadConfig } from '../src/main/config.ts';
 import { flushLogs, logPath } from '../src/main/log.ts';
 import { opsContext, supervisor as fakeSupervisor } from './ops-context.ts';
 import { settle, sleep, until } from './wait.ts';
 import type { RestartWait } from '../../../protocol/ui-bridge/shell.mts';
-import { coalescedRestart, supervisorOps } from '../src/main/ops/supervisor.ts';
+import { coalescedRestart, cutOff, supervisorOps } from '../src/main/ops/supervisor.ts';
 
 /** Appends its arguments to `launches`, answers /health with `health` on `--port`, and exits when its stdin ends (Windows' stop). */
 const fakeAgentd = (launches: string, health: unknown) => String.raw`
@@ -332,6 +333,34 @@ test('a restart for a saved switch waits for a task, says so, and comes once it 
   restart();
   await pass(1000);
   assert.deepEqual([runs, shown], [2, [['kernel'], []]]);
+});
+
+test('a restart waits for an agentd too busy to say what it does, for 5 questions, and not for one that is gone', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'agentd-')), runtime = join(dir, 'ui-runtime.json');
+  const server = createServer((socket) => { socket.on('error', () => {}).resume(); });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  writeFileSync(runtime, JSON.stringify({ base_url: `http://127.0.0.1:${(server.address() as { port: number }).port}`, ui_token: 'token' }));
+  t.after(() => { server.close(); rmSync(dir, { recursive: true }); });
+  const agentd = new AgentdClient(runtime, 0.05);
+  assert.deepEqual(await cutOff(agentd), ['service']);
+  await new Promise((resolve) => server.close(resolve));
+  assert.deepEqual(await cutOff(agentd), []);
+
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let found: RestartWait[] = ['service'], runs = 0, shown: unknown[] = [];
+  const { restartSoon } = coalescedRestart(() => { runs += 1; }, async () => found, (...now) => { shown = now; });
+  const pass = async (ms: number) => { t.mock.timers.tick(ms); await settle(); };
+  restartSoon(['plugins.voice']);
+  await pass(300);
+  for (let i = 0; i < 3; i++) await pass(1000);
+  assert.deepEqual([runs, shown], [0, [['plugins.voice'], ['service']]]);
+  found = ['task'];
+  await pass(1000);
+  found = ['service'];
+  for (let i = 0; i < 4; i++) await pass(1000);
+  assert.equal(runs, 0, 'it answered meanwhile');
+  await pass(1000);
+  assert.equal(runs, 1, 'it hangs');
 });
 
 test('a VPN switched on while agentd runs gives it the new proxy once, and a proxy that stays the same is never sent', async () => {

@@ -271,7 +271,8 @@
       "reply": "the conversation",
       "live": "the live desktop collaboration",
       "task": "a task",
-      "coding": "a coding session"
+      "coding": "a coding session",
+      "service": "the work that keeps the background service busy"
     },
     "note": " Switching it restarts the background service for a few seconds; a conversation, task or coding session in progress finishes first. A feature that reads or sends content stops as soon as you turn it off.",
     "restartNow": "Restart Now",
