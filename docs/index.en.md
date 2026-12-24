@@ -7,23 +7,22 @@ Agentic Complex puts a 3D character on your desktop: she chats with you, remembe
 ## First steps
 
 1. Install and open the app, then follow the first-time setup. You can skip any step.
-2. Import a character pack; the app comes without characters. To add more later, go to Operator › All Operators › Manage. See [importing a character pack](manual/character/import-pack.md) (in Chinese).
-3. In Settings › AI Engine, pick how she gets her answers: sign in to ChatGPT, enter an API key from a model provider, or use Ollama, Claude Code, or Codex on your computer. See [local models and external engines](guides/local-models.en.md).
+2. Import an Operator Pack; the app comes without any Operators. To add more later, go to Operator › All Operators › Manage. See [importing an Operator Pack](manual/character/import-pack.en.md).
+3. In Settings › AI Engine, pick how she gets her answers: sign in to ChatGPT, enter an API Key from a model provider, or use Ollama, Claude Code, or Codex on your computer. See [local models and external AI engines](guides/local-models.en.md).
 4. To hear her speak, download a voice model in Features › Voice (the default one is about 3.6 GB). Without it she shows text only.
 5. Press {key:hk_quick} to type, or hold {key:hk_ptt} to talk, and say your first line.
 
-Not sure what she can do? Ask her: "What else can you do?", "Help me turn on screen reading", "Why is there no voice?"
+Not sure what she can do? Ask her: "What else can you do?", "Turn on Read My Screen for me", "Why is there no voice?"
 
 ## Popular pages
 
-The [manual](manual/README.en.md) is in English for its First Steps group and in Chinese for the rest so far; the feature list, the guides, and troubleshooting are in English.
+The [manual](manual/README.en.md) explains what each feature does, where it is and how to turn it on.
 
 - [Getting started](manual/start/first-steps.en.md) and [the main window](manual/start/main-window.en.md)
-
 - [Features](features.en.md): what each of the 14 features does and needs
-- [AI chat](manual/talk/ai-chat.md) and [voice](manual/talk/voice.md)
-- [The quick wheel](manual/her/wheel.md): right-click her
-- [Reading the screen](manual/sense/screen-reading.md): she looks at your screen, then answers
-- [Dance](manual/character/mmd.md) and [card games](manual/her/card-game.md)
-- [Exclusions and redaction](manual/privacy/filters.md): apps and websites she must not see
-- When something is wrong: [troubleshooting](troubleshooting.en.md)
+- [AI Chat](manual/talk/ai-chat.en.md) and [voice](manual/talk/voice.en.md)
+- [Quick Wheel](manual/her/wheel.en.md): right-click her
+- [Read My Screen](manual/sense/screen-reading.en.md): she reads the frontmost window, then answers
+- [Dance](manual/character/mmd.en.md) and [card games](manual/her/card-game.en.md)
+- [Exclusion list and redaction](manual/privacy/filters.en.md): apps and websites she must not see
+- When something is wrong: [she doesn’t talk or has no sound](manual/trouble/no-voice.en.md), [the model won’t connect](manual/trouble/model-offline.en.md), [the Operator doesn’t appear](manual/trouble/avatar-missing.en.md)

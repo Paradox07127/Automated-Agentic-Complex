@@ -12,7 +12,7 @@ Press {key:hk_hide} to make the Operator disappear, and press it again to call h
 If you do not remember the key:
 
 - **Hide her**: Right-click her and choose **Hide**.
-- **Call her back**: Left-click the app icon in the menu bar (on Windows, at the bottom right of the taskbar) and click **Show** on her card. The right-click menu does not have this item.
+- **Call her back**: Left-click the app icon in the menu bar (on Windows, at the bottom right of the taskbar) and click **Show** on her card, or right-click the icon and choose **Show Operator**.
 
 ## While she is hidden
 
@@ -30,10 +30,10 @@ If you do not remember the key:
 | She disappears as soon as recording starts, and comes back by herself when it ends | You still see her, but she is not in the recording or the shared picture |
 
 > [!NOTE]
-> On Windows this hides only the picture; her voice is still recorded. Turn on [Do Not Disturb](../basics/notifications.md) before you record.
+> On Windows this hides only the picture; her voice is still recorded. Turn on [Do Not Disturb](../basics/notifications.en.md) before you record.
 
 To record her too, choose “Never”. On a Mac you can also press {key:hk_hide} while recording to call her out; she then stays.
 
-When a full-screen app is in front, she does not hide; she only goes quiet. See [Playing with windows](../look/window-play.md). If you do not want to see her, press {key:hk_hide}. On Windows, a game in exclusive full screen may cover her.
+When a full-screen app is in front, she does not hide; she only goes quiet. See [Playing with windows](../look/window-play.en.md). If you do not want to see her, press {key:hk_hide}. On Windows, a game in exclusive full screen may cover her.
 
-If you cannot find her, see [The Operator does not show](../trouble/avatar-missing.md).
+If you cannot find her, see [The Operator does not show](../trouble/avatar-missing.en.md).

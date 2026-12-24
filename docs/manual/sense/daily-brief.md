@@ -13,7 +13,7 @@ related: screen-awareness, coding-sessions, review, usage-cap
 ## 打开它
 
 1. 在[每日简报](app:overview)页右下角点「开启日报」，或在[功能 › 每日简报](app:features/plugins.daily_brief)点「开启」，等几秒。
-2. 点开卡片下方的「细项」，里面有「启用每周简报」和「简报生成时间」。把[简报生成时间](app:features/briefHour)改成你通常开着电脑的钟点。默认 09:00。
+2. 功能详情的「设置」里有「启用每周简报」和「简报生成时间」。把[简报生成时间](app:features/briefHour)改成你通常开着电脑的钟点。默认 09:00。
 3. 打开主窗口的[每日简报](app:overview)。右下角写着「将于 09:00 生成」这样的字，就设好了。
 
 > [!TIP]
@@ -79,7 +79,7 @@ related: screen-awareness, coding-sessions, review, usage-cap
 
 ## 关掉它
 
-在[功能 › 每日简报](app:features/plugins.daily_brief)关掉开关，马上生效。她不再写日报和周报，也不再记录自己在桌面的时长、姿态、动作和触碰；[项目](review.md)会停用。统计照样能看。
+在[功能 › 每日简报](app:features/plugins.daily_brief)点「关闭」，马上生效。她不再写日报和周报，也不再记录自己在桌面的时长、姿态、动作和触碰；[项目](review.md)会停用。统计照样能看。
 
 ## 常见问题
 
@@ -89,6 +89,6 @@ related: screen-awareness, coding-sessions, review, usage-cap
 
 **写着「生成失败」**：后面是原因。她每隔 10 分钟自动再试，一共 3 次，也可以点「重新生成本期」。
 
-**写着「已达用量上限」**：调高[每日上限](../basics/usage-cap.md)，或等到明天。前 7 天的会自动补写。
+**写着「今天的用量已到你设的上限」**：调高[每日上限](../basics/usage-cap.md)，或等到明天。前 7 天的会自动补写。
 
 **日报突然不见了**：你清除过它用到的观察记录、关掉过屏幕感知的某个选项，或改过排除名单。它用到的材料没了，日报也就撤掉。

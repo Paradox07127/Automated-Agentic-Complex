@@ -28,7 +28,7 @@ config.json 在应用数据目录里；它的 `support_dir`、`agentd_state_dir`
 | `agentd-error.jsonl` | 后台服务 | 后台服务见到的每条错误，格式同上 |
 | `crashes/` | 外壳 | 外壳和它的画面进程崩溃时的转储（`.dmp`），只留最新 3 份，不会上传；里面有崩溃时的部分内存，发出去之前要想清楚 |
 
-页面日志目录里是 `ui.log`（网页面板的日志）。后台服务状态目录里有 `agentd.sqlite`（对话、记忆、提醒）和 `activity.sqlite`（追踪事件、屏幕记录），本机语音引擎的输出在 `gsv_cpp/logs/server.out` 和 `gsv_cpp/logs/sidecar.out`，Breeze 的在 `breeze_cpp/logs/server.out`。日志超过 20 MiB 时改名为 `<文件名>.1`（替换上一份），再从新文件记起。
+页面日志目录里是 `ui.log`（网页面板的日志）。后台服务状态目录里有 `agentd.sqlite`（对话、记忆、提醒）和 `activity.sqlite`（追踪事件、屏幕记录），本机语音引擎的输出在 `gsv_cpp/logs/server.out` 和 `gsv_cpp/logs/sidecar.out`，Breeze 的在 `breeze_cpp/logs/server.out`。`<应用数据目录>/logs/` 里的日志超过 20 MiB 时改名为 `<文件名>.1`（替换上一份），再从新文件记起；`ui.log` 的上限是 1 MiB；语音引擎的输出超过 1 MiB 时，在引擎下次启动时清空。
 
 打开 **设置 › 关于 › 开发者模式** 后，「诊断」页的「日志」标签能直接看这些文件。
 
@@ -45,11 +45,11 @@ config.json 在应用数据目录里；它的 `support_dir`、`agentd_state_dir`
 | `t` | UTC 时间，ISO 8601，到毫秒 |
 | `component` | 写入的部分。`error.jsonl`：`shell`、`renderer-link`、`bridge`、`page`、`agentd`、`host`、`helper`、`tts`；`agentd-error.jsonl`：`agentd` |
 | `code` | 错误码，查本页末尾的表 |
-| `message` | 一行英文说明，最多 300 字符；各码的写法见 `app/electron/src/common/error-record.ts` 的 `ERROR_CODES` 和 `agent/agentd/daemon/error_record.py` 的模块说明 |
+| `message` | 一行英文说明，最多 300 字符；外壳各码的写法见 `app/electron/src/common/error-record.ts` 的 `ERROR_CODES`；后台服务主要的写法见 `agent/agentd/daemon/tracing.py`（`<来源> turn failed: …`）和 `agent/agentd/api/handler.py`（`<路由> <码>`） |
 | `detail` | 可选，原文细节（异常、退出原因、角色画面的 `error:` 行），最多 500 字符 |
 | `turn_id`、`trace_id` | 可选，出错的对话轮次，用来查 `trace_events` |
 | `req` | 可选，出错的 op 或路由（`<方法> <路径>`） |
-| `count` | 这一行代表几次。同一 `component`、`code`、`message` 在一分钟内重复时合成一行并计数 |
+| `count` | 这一行代表几次。同一 `component`、`code`、`message` 在一分钟内重复时合成一行并计数；后台服务带 `turn_id` 的记录不合并 |
 
 记录里不放提示词、对话正文、工具输入、文件内容、查询参数和密钥。外壳和后台服务各写各的文件。
 
@@ -72,7 +72,7 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 ### 角色包与画面
 
 - 角色没出现、只显示文字：从源码构建时没有角色画面，这是正常的（见[参与贡献](../CONTRIBUTING.md)）。发行版里先看 `avatar.log` 的最后一行 `error: <码>: <详情>`，再看 `error.jsonl` 里的 `host_exit`。
-- `pack_*`、`invalid_*`、`missing_*` 等码说明角色包本身不完整或格式不对：到「角色」页的导入重新导入这个包；仍失败时换一个完整的包。
+- `pack_*`、`invalid_*`、`missing_*` 等码说明角色包本身不完整或格式不对：到「角色」页用「导入角色…」重新导入这个包；仍失败时换一个完整的包。
 - `gpu_unavailable`：更新显卡驱动；Windows 上角色画面需要装了 Vulkan 的驱动。
 - 实时预览（`preview_*`）失败时先点重试；`preview_adapter_mismatch` 在系统的图形设置里给 app 指定同一块显卡。
 - 角色切换失败（`switch_failed`）的 `message` 是 `<原角色> -> <新角色> <码>`，按其中的码查下表。
@@ -81,22 +81,22 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 
 - 一轮对话失败时，`agentd-error.jsonl` 里有一行 `<来源> turn failed: …`，码是模型服务报错的类别（`quota_exhausted` 余额或额度不足、`rate_limited` 限流、`provider_overloaded` 服务过载、`provider_error` 服务内部出错、`auth_expired`、`access_denied`、`context_too_long`、`model_unavailable`、`request_rejected`、`refusal`），或 `timeout`、`network`、`cli_exit_<n>`、`unknown` 等。各家服务把同一类错误放在不同的 HTTP 状态码下（例如余额不足：DeepSeek 是 402，OpenAI、Kimi、智谱是 429），所以按报错原文分类，原文认不出时才看状态码。
 - 先到 **设置 › AI 引擎** 点「重新检测」，看停在哪一步；登录过期或没选模型都在这里改。Pi 引擎在「模型」区有「测试连接」。
-- `network`：检查网络和系统的代理设置（App 自动使用系统的代理设置）。`rate_limited`、`provider_overloaded`、`provider_error`：等一会儿再试；`quota_exhausted`：到模型服务充值或检查账号额度；app 自己的每日上限在 **设置 › AI 引擎 › 用量上限**。
+- `network`：检查网络和系统的代理设置（app 自动使用系统的代理设置）。`rate_limited`、`provider_overloaded`、`provider_error`：等一会儿再试；`quota_exhausted`：到模型服务充值或检查账号额度；app 自己的每日上限在 **设置 › AI 引擎 › 用量上限**。
 - 后台服务没有响应（界面显示「后台服务没有恢复」）：看 `agentd.log` 的最后几行和 `error.jsonl` 里的 `agentd_exit`。诊断页右下的「重启」里有「重启后台服务」。
 - 想知道这一轮里角色看到了什么、调了哪些工具，按上面的方法查 `trace_events`。
 
 ### 声音
 
 - `speech_failed`：这一句没合成出声音。到 **功能 › 语音** 看语音状态写的原因；用外部语音服务时，点「测试连接」看它能否连上。
-- 本机语音引擎的输出在后台服务状态目录的 `breeze_cpp/logs/server.out`（Breeze，超过 1 MiB 时下次启动清空）和 `gsv_cpp/logs/`（内置的 GPT-SoVITS）；外置语音服务的本机命令记在 `services.log`。
+- 本机语音引擎的输出在后台服务状态目录的 `breeze_cpp/logs/server.out`（Breeze）和 `gsv_cpp/logs/`（内置的 GPT-SoVITS），超过 1 MiB 时在下次启动时清空；外置语音服务的本机命令记在 `services.log`。
 - 用 Breeze 时，语音状态的原因码（`/diag/state` 的 `connections.tts.reason`，界面写成「不支持：…」或「启动失败：…」）和对应的办法：
-  - `not_configured:breeze_cpp`（Breeze 语音引擎没装好）：这个 app 里没有 `voice.breeze` 组件。
-  - `breeze_model_absent`（还没有 Breeze 语音模型）：到「功能 › 语音」下载或导入一个模型。模型不会自己下载。
+  - `not_configured:breeze_cpp`（Breeze 语音引擎未安装或文件不完整）：这个 app 里没有 `voice.breeze` 组件。
+  - `breeze_model_absent`（尚未安装 Breeze 语音模型）：到「功能 › 语音」下载或导入一个模型。模型不会自己下载。
   - 模型下载失败：失败原因显示在「功能 › 语音」，也不是语音原因码。`download` 是没下完整，再点下载会从已下的部分接着下；`disk_space` 是磁盘剩余空间不够；`io` 是读写文件失败；`error:<异常类型>` 是其他错误，冒号后是异常的类型名。
   - `sha256`：下载完成后算一次 sha256，和目录里的不符，文件已删除。重新下载；仍不符时在设置里把下载来源 `voice_model_source` 换成另一个。导入的 `.gguf` 不做这项检查。
-  - 内存不够：没有专门的原因码。模型装不进内存或显存时 `breeze-server` 退出，原因是 `engine_failed:server_exited: <退出码>`，连续崩 5 次后是 `engine_failed:crash_loop: …`（界面：语音引擎出错），详情看 `breeze_cpp/logs/server.out`。到「功能 › 语音」换更小的模型，每个模型旁有估计内存。Windows 上本机动作生成运行时，显存不超过 8.5 GiB 的卡会先卸下 Breeze 的模型，这段时间的句子要等到装回，等不到时是 `engine_not_ready`。
-  - `unsupported:no_reference`（这个角色还没有参考音频）：角色包里没有这个声线语言的参考音频，用户也没传过。用 Breeze 时到角色页「语音 › 声线」里上传一段；内置的 GPT-SoVITS 只用角色包里的，换成 Breeze。
-  - `unsupported:language_unsupported`（Breeze 还不会说这种语言）：Breeze 只会说 `zh` 和 `en`，日语声线不行。到「功能 › 语音」换成 GPT-SoVITS。
+  - 内存不够：没有专门的原因码。模型装不进内存或显存时 `breeze-server` 退出，原因是 `engine_failed:server_exited: <退出码>`，连续崩 5 次后是 `engine_failed:crash_loop: …`（界面：语音引擎异常），详情看 `breeze_cpp/logs/server.out`。到「功能 › 语音」换更小的模型，每个模型旁有估计内存。Windows 上本机动作生成运行时，显存不超过 8.5 GiB 的卡会先卸下 Breeze 的模型，这段时间的句子要等到装回，等不到时是 `engine_not_ready`。
+  - `unsupported:no_reference`（当前角色缺少参考音频）：角色包里没有这个声线语言的参考音频，用户也没传过。用 Breeze 时到角色页「语音 › 声线」里上传一段；内置的 GPT-SoVITS 只用角色包里的，换成 Breeze。
+  - `unsupported:language_unsupported`（Breeze 暂不支持当前语言）：Breeze 只会说 `zh` 和 `en`，日语声线不行。到「功能 › 语音」换成 GPT-SoVITS。
 
 ### 系统权限
 
@@ -123,10 +123,10 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `pack_rejected` | renderer | 角色包没有通过角色画面的检查 | 重新导入这个角色包 | 导入角色包 |
 | `pack_frame_missing` | renderer | 角色包缺少渲染数据文件 | 重新导入这个角色包 | 导入角色包 |
 | `pack_clip_missing` | renderer | 角色包缺少它要用的动作文件 | 重新导入这个角色包 | 导入角色包 |
-| `expression_mapping_unadaptable` | renderer | 角色包的表情设置与当前版本的 app 不兼容 | 更新 app，或重新导入这个角色包 | 导入角色包 |
-| `gpu_unavailable` | renderer | 这台电脑的显卡现在无法运行角色画面 | 更新系统和显卡驱动后重新打开 app；仍不行时复制诊断信息 | 复制诊断信息 |
-| `host_exit` | renderer | 角色画面意外退出 | 查看日志；app 会自动重启它 | 打开日志目录 |
-| `startup_timeout` | renderer | 角色画面没有在限定时间内完成启动 | 重新打开 app；仍失败时查看日志 | 打开日志目录 |
+| `expression_mapping_unadaptable` | renderer | 角色包的表情设置与当前版本的应用不兼容 | 更新应用，或重新导入这个角色包 | 导入角色包 |
+| `gpu_unavailable` | renderer | 这台电脑的显卡现在无法运行角色画面 | 更新系统和显卡驱动后重新打开应用；仍不行时复制诊断信息 | 复制诊断信息 |
+| `host_exit` | renderer | 角色画面意外退出 | 查看日志；应用会自动重启它 | 打开日志目录 |
+| `startup_timeout` | renderer | 角色画面没有在限定时间内完成启动 | 重新打开应用；仍失败时查看日志 | 打开日志目录 |
 | `unknown_character` | library | 角色库里没有这个角色 | 重新导入这个角色包 | 导入角色包 |
 | `catalog_character_identity_mismatch` | library | 角色库条目指向的是另一个角色的包 | 重新导入这个角色包 | 导入角色包 |
 | `missing_or_escaping_file` | library | 角色包缺少文件，或有文件指向包外 | 重新导入这个角色包 | 导入角色包 |
@@ -161,7 +161,7 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `plugin_manifest_missing` | import | 插件包里没有 plugin.json，或 plugin.json 读不出 | 确认文件夹里直接放着 plugin.json | — |
 | `plugin_invalid_id` | import | 插件的标识写法不对 | 联系插件作者修正 plugin.json 里的 id | — |
 | `plugin_invalid_manifest` | import | plugin.json 里有一项写法不对 | 联系插件作者修正 | — |
-| `preview_adapter_mismatch` | preview | 实时预览与本窗口不在同一块显卡上，画面无法共享 | 查看日志；在系统图形设置里给 app 指定同一块显卡后重试 | 打开日志目录 |
+| `preview_adapter_mismatch` | preview | 实时预览与本窗口不在同一块显卡上，画面无法共享 | 查看日志；在系统图形设置里给应用指定同一块显卡后重试 | 打开日志目录 |
 | `preview_first_frame_timeout` | preview | 实时预览没有按时送来第一帧画面 | 点击重试 | — |
 | `preview_pack_load_failed` | preview | 实时预览没能载入这个角色包 | 重新导入这个角色包 | 导入角色包 |
 | `preview_request_invalid` | preview | 实时预览收到了它不能执行的请求 | 重试；仍失败时查看日志 | 打开日志目录 |
@@ -170,16 +170,16 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `preview_failed` | preview | 实时预览没有显示出来 | 重新打开实时预览；反复出现时重新导入这个角色包，仍失败时查看日志 | 导入角色包、打开日志目录 |
 | `superseded` | shell | 这次请求已被之后的请求取代 | 无需处理 | — |
 | `not_connected` | shell | 角色还没在桌面上运行 | 先让角色出现在桌面上，再试一次 | — |
-| `connection_lost` | shell | app 与角色画面的连接中断了 | 稍后重试；app 会自动重连 | — |
+| `connection_lost` | shell | 应用与角色画面的连接中断了 | 稍后重试；应用会自动重连 | — |
 | `switch_timeout` | shell | 角色画面没有在限定时间内完成角色切换 | 重试；仍失败时查看日志 | 打开日志目录 |
 | `same_character` | shell | 当前已是这个角色 | 无需处理 | — |
 | `wrong_character` | shell | 桌面上载入的是另一个角色 | 查看日志里所请求角色的失败原因 | 打开日志目录 |
-| `pipe_in_use` | shell | 角色连接通道被另一个进程占用 | 退出其他正在运行的 app 后重新打开 | — |
-| `link_start_failed` | shell | app 没能建立与角色画面的连接通道 | 重新打开 app；仍失败时查看日志 | 打开日志目录 |
-| `crash_loop` | shell | 这个进程短时间内反复崩溃，现在隔一会儿自动再试一次 | 稍等它自己恢复；一直不好时查看日志或重新打开 app | 打开日志目录、复制诊断信息 |
+| `pipe_in_use` | shell | 角色连接通道被另一个进程占用 | 这个应用开了不止一个时，全部退出后重新打开 | — |
+| `link_start_failed` | shell | 应用没能建立与角色画面的连接通道 | 重新打开应用；仍失败时查看日志 | 打开日志目录 |
+| `crash_loop` | shell | 这个进程短时间内反复崩溃，现在隔一会儿自动再试一次 | 稍等它自己恢复；一直不好时查看日志或重新打开应用 | 打开日志目录、复制诊断信息 |
 | `op_failed` | shell | 界面要求的一项操作没有完成 | 再试一次；反复出现时复制诊断信息 | 复制诊断信息 |
-| `host_message_rejected` | shell | 角色画面送来的一项内容 app 认不出，已跳过 | 无需处理；反复出现时复制诊断信息 | 复制诊断信息 |
-| `shell_exception` | shell | 应用内部出错了，刚才的操作可能没有完成 | 再试一次；反复出现时重新打开 app 并复制诊断信息 | 复制诊断信息 |
+| `host_message_rejected` | shell | 角色画面送来的一项内容应用认不出，已跳过 | 无需处理；反复出现时复制诊断信息 | 复制诊断信息 |
+| `shell_exception` | shell | 应用内部出错了，刚才的操作可能没有完成 | 再试一次；反复出现时重新打开应用并复制诊断信息 | 复制诊断信息 |
 | `shell_process_gone` | shell | 应用的一个画面进程意外退出，已自动恢复 | 无需处理；反复出现时复制诊断信息 | 复制诊断信息 |
 | `page_exception` | shell | 页面出错了，部分内容可能没有显示 | 切到别的页面再回来；反复出现时复制诊断信息 | 复制诊断信息 |
 | `switch_failed` | shell | 角色没有切换成功 | 换回之前的角色，或重新导入这个角色包后再切换 | 打开日志目录 |
@@ -194,10 +194,10 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `unknown_switch` | agentd | 后台服务找不到这次切换的记录 | 重新发起切换 | — |
 | `commit_failed` | agentd | 后台服务没能完成角色切换 | 查看日志后重试 | 打开日志目录 |
 | `internal_error` | agentd | 后台服务处理这项请求时出错 | 查看日志 | 打开诊断、打开日志目录、复制诊断信息 |
-| `agentd_exit` | agentd | 后台服务意外退出 | 查看日志；app 通常会自动重启它，一直起不来时复制诊断信息 | 打开日志目录、复制诊断信息 |
-| `local_data_newer_version` | agentd | 本地数据来自更新版本的 app，当前版本无法读取 | 在「设置 › 隐私与数据」里「删除所有本地数据」，或装回更新版本的 app | 打开数据设置 |
+| `agentd_exit` | agentd | 后台服务意外退出 | 查看日志；应用通常会自动重启它，一直起不来时复制诊断信息 | 打开日志目录、复制诊断信息 |
+| `local_data_newer_version` | agentd | 本地数据来自更新版本的应用，当前版本无法读取 | 在「设置 › 隐私与数据」里「删除所有本地数据」，或装回更新版本的应用 | 打开数据设置 |
 | `no_disk_space` | agentd | 磁盘满了，后台服务启动不了 | 腾出一些空间，再重启后台服务 | 打开诊断 |
-| `delete_incomplete` | agentd | 模型文件没能全部删掉，可能有别的程序正打开着它 | 稍后再删一次；仍删不掉时重启 app 后再删 | — |
+| `delete_incomplete` | agentd | 模型文件没能全部删掉，可能有别的程序正打开着它 | 稍后再删一次；仍删不掉时重启应用后再删 | — |
 | `http_4xx` | agentd | 后台服务没有接受这项请求 | 检查填写的内容后重试；反复出现时复制诊断信息 | 复制诊断信息 |
 | `http_5xx` | agentd | 后台服务处理这项请求时出错 | 稍后重试；反复出现时重启后台服务 | 打开诊断、复制诊断信息 |
 | `speech_failed` | agentd | 这句回复没有合成出声音 | 重新测试语音服务；仍不行时到「功能」里检查「语音合成」 | 重新测试语音服务、打开语音合成设置 |
@@ -215,7 +215,7 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `provider_overloaded` | provider | 模型服务现在太忙，暂时接不了请求 | 过一会儿再试；一直这样可以在设置的「AI 引擎」页换个模型 | 打开 AI 引擎设置 |
 | `provider_error` | provider | 模型服务那边出了错，这次请求没有完成 | 再试一次；反复出现时等模型服务恢复后再用 | 重新测试模型连接 |
 | `access_denied` | provider | 当前模型账号没有权限用这个模型，或所在地区不受支持 | 在设置的「AI 引擎」页换个模型或账号 | 打开 AI 引擎设置 |
-| `context_too_long` | provider | 这次发给模型的内容太长，超过了模型能读的上限 | 开一个新对话再试，或在设置的「AI 引擎」页换个能读更长内容的模型 | 打开 AI 引擎设置 |
+| `context_too_long` | provider | 这次发给模型的内容太长，超过了模型能读的上限 | 开一个新话题再试，或在设置的「AI 引擎」页换个能读更长内容的模型 | 打开 AI 引擎设置 |
 | `model_unavailable` | provider | 模型服务找不到当前选的模型，它可能已经下线或改了名字 | 在设置的「AI 引擎」页重新选一个模型 | 打开 AI 引擎设置 |
 | `request_rejected` | provider | 模型服务不接受这次请求的内容或参数 | 再试一次；反复出现时在设置的「AI 引擎」页换个模型 | 打开 AI 引擎设置 |
 | `model_tools_unsupported` | provider | 当前选的模型不支持工具调用，角色没法用它 | 在设置的「AI 引擎」页换一个支持工具调用的模型 | 打开 AI 引擎设置 |
@@ -229,12 +229,12 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `restarted_mid_reply` | agentd | 回复写到一半时程序重新启动了，这条回复没有写完 | 点「重试」再发一次 | — |
 | `runner_not_running` | agentd | 负责对话的程序没有在运行 | 在设置的「AI 引擎」页重新检测；仍不行时重启后台服务 | 打开 AI 引擎设置、打开诊断 |
 | `sdk_startup_timeout` | agentd | 负责对话的程序没有按时启动 | 在设置的「AI 引擎」页重新检测后再试 | 打开 AI 引擎设置 |
-| `sdk_unavailable` | agentd | 负责对话的程序缺少需要的部分 | 在设置的「AI 引擎」页重新检测；仍不行时重新安装 | 打开 AI 引擎设置 |
+| `sdk_unavailable` | agentd | 负责对话的程序缺少需要的部分 | 在设置的「AI 引擎」页重新检测；仍不行时重新安装应用 | 打开 AI 引擎设置 |
 | `pi_runtime_unavailable` | agentd | 内置的对话程序没能启动 | 在设置的「AI 引擎」页重新检测后再试 | 打开 AI 引擎设置、打开日志目录 |
 | `unknown_tool` | agentd | 角色想用一个不存在的工具 | 再发一次；反复出现时复制诊断信息 | 复制诊断信息 |
 | `frame_too_large` | agentd | 这次要传给模型的内容太大，没能送出 | 缩短内容或少带几个文件后再试 | — |
 | `plugin_invalid_setting` | agentd | 这个设置值插件不接受 | 重新选择或输入 | — |
-| `helper_exit` | helper | 系统助手进程意外退出 | 查看日志；app 会自动重启它，一直不好时重新打开 app | 打开日志目录 |
-| `helper_protocol_mismatch` | helper | 系统助手与当前 app 的版本不一致 | 重新安装 app | — |
-| `permission_denied` | helper | 系统没有授予 app 这项操作所需的权限 | macOS：在系统设置里授权后重试。Windows：在系统设置里授权后重试；目标窗口以管理员身份运行时也会这样，请以管理员身份运行本应用，或换一个窗口 | 打开系统权限 |
+| `helper_exit` | helper | 系统助手进程意外退出 | 查看日志；应用会自动重启它，一直不好时重新打开应用 | 打开日志目录 |
+| `helper_protocol_mismatch` | helper | 系统助手与当前应用的版本不一致 | 重新安装应用 | — |
+| `permission_denied` | helper | 系统没有授予应用这项操作所需的权限 | macOS：在系统设置里授权后重试。Windows：在系统设置里授权后重试；目标窗口以管理员身份运行时也会这样，请以管理员身份运行应用，或换一个窗口 | 打开系统权限 |
 <!-- END:error-codes -->

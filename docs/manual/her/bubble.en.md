@@ -24,7 +24,7 @@ Move the mouse over a bubble to show its buttons:
 
 Sometimes her thought comes with a suggestion below it. Clicking it is the same as sending her that line.
 
-When an answer fails, the bubble shows **Error**, the reason and a button for the next step. For a line you sent from Quick Input, **Retry** shows when sending it again can work. When it cannot, the button takes you to the fix, such as **Check API Key**. Click **View Details** to read the full explanation on the Chat page.
+When an answer fails, the bubble shows **Error**, the reason and a button for the next step. For a line you sent from Quick Input, **Retry** shows when sending it again can work. When it cannot, the button takes you to the fix, such as **Check the API Key**. Click **View Details** to read the full explanation on the Chat page.
 
 ## Notices and cards
 
@@ -44,13 +44,13 @@ An approval card shows the action, where it runs and the time left. It does not 
 
 When she has a question for you during a task, an icon beside her shows that something waits for you. Open the main window and answer on the dial on the [Home](app:home) page.
 
-For approving tasks and their results, see [Dispatching tasks](../tasks/dispatch-tasks.md).
+For approving tasks and their results, see [Tasks & Schedules](../tasks/dispatch-tasks.en.md).
 
 ## The chat panel
 
 One short line shows in the small bubble. When her text does not fit there, or she says another line while the last one still shows, the bubble opens out in place into the chat panel. It keeps your last few lines, 12 at most; scroll up for the earlier ones. Drag it by its title bar.
 
-To go on, click **Reply** or press {key:hk_quick}: an input box takes the button's place. Click **End** or press Esc and the button comes back; the panel closes by itself a few seconds later. **End** also stops what she is saying, and the next chat panel starts empty.
+To go on, click **Reply** or press {key:hk_quick}: an input box takes the button's place. Press Esc and the button comes back; the panel closes by itself a few seconds later. Click **End** and it closes at once; this also stops what she is saying, and the next chat panel starts empty.
 
 Click ✕ to close it at once. While the input box is open and you are not typing or speaking, the mouse is not over it and she has finished answering, it closes by itself after 30 seconds. Closing it loses nothing: the whole conversation is on the [Chat](app:chat) page.
 
@@ -78,7 +78,7 @@ These always stay visible.
 | --- | --- | --- |
 | Microphone | Recording what you say | |
 | Eye | Observing the desktop. It flashes once right after she reads the screen | |
-| Spinner, microphone or eye (while collaborating) | [Live Desktop Collaboration](../sense/screen-live.md) is on: a spinner while she answers, a microphone while she listens to you, an eye while she watches your screen | Open the collaboration bar |
+| Spinner, microphone or eye (while collaborating) | [Live Desktop Collaboration](../sense/screen-live.en.md) is on: a spinner while she answers, a microphone while she listens to you, an eye while she watches your screen | Open the collaboration bar |
 
 ## Buttons on hover
 
@@ -87,20 +87,20 @@ Hold the mouse over her for a moment and three buttons appear. Her face moves as
 | Button | What it does |
 | --- | --- |
 | Say something to the Operator | Opens the input box |
-| Hold to talk | Hold it and speak, release to send. You can also click it once: it listens and sends when you stop talking for a moment. Click again to send right away, or press Esc to cancel. It is grey without microphone permission; click it to go and grant permission |
-| Let the Operator see the screen | She reads the window in front of you once. It is grey while [Read My Screen](../sense/screen-reading.md) is off; click it to go and turn it on |
+| Hold to Talk | Hold it and speak, release to send. You can also click it once: it listens and sends when you stop talking for a moment. Click again to send right away, or press Esc to cancel. It is grey without microphone permission; click it to go and grant permission |
+| Let the Operator see the screen | She reads the window in front of you once. It is grey while [Read My Screen](../sense/screen-reading.en.md) is off; click it to go and turn it on |
 
-These buttons do not appear while she is walking, while the Quick Wheel is open, or while [click-through](click-through.md) is on. During Live Desktop Collaboration, the third button becomes **Collaboration bar**.
+These buttons do not appear while she is walking, while the Quick Wheel is open, or while [click-through](click-through.en.md) is on. During Live Desktop Collaboration, the third button becomes **Collaboration Bar**.
 
 ## When she is not on the desktop
 
 When you hid her, or a full-screen app is in front, the icons hide too. Her answers to you become a line of captions at the top of the screen; when one is longer than five lines, click **Show All** to read all of it. Approval cards appear below the captions.
 
-Completed tasks, errors and reminders then use system notifications. See [Notification delivery and Do Not Disturb](../basics/notifications.md).
+Completed tasks, errors and reminders then use system notifications. See [Notification delivery and Do Not Disturb](../basics/notifications.en.md).
 
 ## Make it the way you like
 
-In **Desktop Overlays** in [Settings › Character & Desktop](app:settings/behavior/beh.rail):
+In **Desktop Overlays** in [Settings › Operator & Desktop](app:settings/behavior/beh.rail):
 
 | Setting | Default | What happens when you turn it off or change it |
 | --- | --- | --- |

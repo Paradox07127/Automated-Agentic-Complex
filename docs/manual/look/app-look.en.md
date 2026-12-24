@@ -9,7 +9,7 @@ related: picture, reply-language, settings-search, switch-character
 
 To switch between dark and light, make the text bigger or change the display language, go to [Settings › General](app:settings/general/appTheme). Changes take effect at once. You do not need to restart.
 
-These settings change the app's own windows. To set how finely she is drawn, see [Picture quality, frame rate, lighting and weather](picture.md).
+These settings change the app's own windows. To set how finely she is drawn, see [Picture quality, frame rate, lighting and weather](picture.en.md).
 
 ## Appearance
 
@@ -33,13 +33,13 @@ These settings change the app's own windows. To set how finely she is drawn, see
 | Setting | What it controls | Default |
 | --- | --- | --- |
 | [Display Language](app:settings/general/uiLang) | The text in the main window, bubbles and menus: 简体中文, English, 日本語 | System |
-| [Reply Language](app:settings/general/replyLang) | The language she replies and speaks in. See [Reply Language](../talk/reply-language.md) | Follow the Chat |
+| [Reply Language](app:settings/general/replyLang) | The language she replies and speaks in. See [Reply Language](../talk/reply-language.en.md) | Follow the Chat |
 
 **System** uses the first supported language in your system's preferred languages. If none is supported, it uses English.
 
 ## Name animation when you switch Operators
 
-[Title Animation on Operator Switch](app:settings/general/switchTitle) is on by default: when you [switch to another Operator](../character/switch-character.md), the new Operator's name appears in the middle of the screen and disappears once she shows up. Turn it off if you do not need it.
+[Title Animation on Operator Switch](app:settings/general/switchTitle) is on by default: when you [switch to another Operator](../character/switch-character.en.md), the new Operator's name appears in the middle of the screen and disappears once she shows up. Turn it off if you do not need it.
 
 ## Common questions
 

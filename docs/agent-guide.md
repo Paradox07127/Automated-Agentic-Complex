@@ -10,7 +10,7 @@ Agentic Complex 是一个跨平台的 3D 桌面角色陪伴应用和模块化个
 
 ## 进程地图
 
-网页 UI（`web/`，React）跑在 Electron 外壳（`app/electron/`）的窗口里，经 preload 的 `window.agenticComplex` 调主进程的 op；外壳启动并监督 `agentd`（`agent/agentd/`，只听 127.0.0.1）、平台 helper（`app/helpers/mac`、`app/helpers/windows`，协议 C12）和角色渲染器（协议 C3）。网页直连 agentd 只能走 `agentd.request`，按 `protocol/ui-bridge/routes.json` 放行。进程间的接口都在 `protocol/` 下，按编号分目录，各带校验器和样例。
+网页 UI（`web/`，React）跑在 Electron 外壳（`app/electron/`）的窗口里，经 preload 的 `window.agenticComplex` 调主进程的 op；外壳启动并监督 `agentd`（`agent/agentd/`，只听 127.0.0.1）、平台 helper（`app/helpers/mac`、`app/helpers/windows`，协议 C12）和角色渲染器（协议 C3）。网页直连 agentd 只能走 `agentd.request`，按 `protocol/ui-bridge/routes.json` 放行。进程间的接口定义在 `protocol/` 下：带编号的目录是各接口的定义、样例或校验器，网页桥的 op 和路由在 `protocol/ui-bridge/`。
 
 - 全貌和顶层目录：[architecture/overview.md](architecture/overview.md)
 - 外壳和 helper：[architecture/shell.md](architecture/shell.md)
@@ -39,7 +39,7 @@ Agentic Complex 是一个跨平台的 3D 桌面角色陪伴应用和模块化个
 登记表变更后用 `--write` 重新生成文件，`--check` 只比对结果。
 
 ```sh
-python3 -I protocol/tools/gen_all.py --write    # 路由、插件、C12、事件池、错误码，全部重写
+python3 -I protocol/tools/gen_all.py --write    # 插件、设置、路由、C12、事件池、错误码、语音原因码、消息定义，全部重写
 python3 -I protocol/tools/gen_all.py --check
 python3 -I protocol/tools/gen_errors.py --check # 只查错误码表
 agent/.venv/bin/python -I -m unittest discover -s protocol/tools/tests -p 'test_*.py'

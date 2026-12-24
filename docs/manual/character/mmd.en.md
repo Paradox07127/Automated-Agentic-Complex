@@ -48,7 +48,7 @@ After the import, she reloads once. When it says "Imported" and the dance is in 
 
 She can dance without this page open too: right-click her, choose "Motions › Dances", and pick one; or choose "Play Setlist". Up to 7 dances are listed there, with the ones in the setlist first.
 
-**To stop**: click "Stop on Desktop" on this page, or click "Stop Motion" in the [Quick Wheel](../her/wheel.md).
+**To stop**: click "Stop on Desktop" on this page, or click "Stop Motion" in the [Quick Wheel](../her/wheel.en.md).
 
 ## What's in the Dance Library
 
@@ -65,7 +65,7 @@ Open a dance to see its music offset, how she blinks, and three buttons ([Develo
 | Delete… | Deletes it from all Operators |
 
 > [!WARNING]
-> Deleting can't be undone. To dance it again, import it again from the original files.
+> You can undo a delete for 7 days, until the next change: click "···" of "Operator Pack" in [Overview](app:character). After that, to dance it again, import it again from the original files.
 
 ## The timeline
 
@@ -113,7 +113,7 @@ Gaze following, head turning, click reactions and everyday motions pause first, 
 | The current Operator’s bones don’t fit this MMD motion | Switch Operators, or pick another dance |
 | The archive can’t be read or has unsafe paths | Unpack it first, then import the folder |
 | This motion is already imported | It is already in the Dance Library. Search for its name |
-| The motion table is full (192) | Delete dances you don't use |
+| The motion library is full (192) | Delete dances you don't use |
 
 **Motion but no sound**: see whether this dance says "No Music". If so, click "Change Audio" to add it.
 

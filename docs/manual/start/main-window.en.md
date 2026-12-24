@@ -20,7 +20,7 @@ The disc says what she is doing and how she feels. When something is waiting for
 | Waiting for you | Buttons on the disc |
 | --- | --- |
 | Approve an action | **Details**, **Deny**, **Approve**. If it matches a dangerous rule, confirm it with one more press |
-| Answer her question | With a single question of at most three options, click an option; otherwise click **Go to Answer** |
+| Answer her question | With a single question of at most three options, click an option; otherwise click **Answer** |
 
 The pending count below it says how many items there are in all; click it to see them all.
 
@@ -37,7 +37,7 @@ The banner near the disc takes turns showing the next reminder and today's lates
 
 A lock on a button means its feature is off. Clicking it takes you to that feature's switch; once the feature is on, the lock goes away.
 
-While Tasks & Schedules is off and Daily Report is on, the **Tasks** button opens Daily Report.
+While Tasks & Schedules and Agent Sessions are both off and Daily Report is on, the **Tasks** button opens Daily Report.
 
 ## The small buttons on the right
 
@@ -52,24 +52,26 @@ Only the features you use are here: turn a feature off on the [Features](app:fea
 | Stop Voice | She stops talking at once |
 | Scheduled | The schedule list on the [Tasks](app:tasks/sched) page |
 | Recap | The activity record on the [Memory](app:memory/activity) page |
-| Read My Screen | She takes one look at the window behind the main window; see [Read My Screen](../sense/screen-reading.md) |
+| Read My Screen | She takes one look at the window behind the main window; see [Read My Screen](../sense/screen-reading.en.md) |
 | Collaborate | Starts using the computer together with her. While it runs, the button ends it |
 | Cards | Starts a card game on the desktop |
 
-With [Developer Mode](../basics/developer-mode.md) on, **Diagnostics** appears here as well.
+With [Developer Mode](../basics/developer-mode.en.md) on, **Diagnostics** appears here as well.
 
 ## The top row
 
-The three icons at the top left are **Settings**, **Notices** and **Mailbox**. A red dot means there is something you have not seen; see [Notices, manual, Mailbox and updates](../basics/news.md).
+The three icons at the top left are **Settings**, **Notices** and **Mailbox**. A red dot means there is something you have not seen; see [Notices, manual, Mailbox and updates](../basics/news.en.md).
 
 The labels in the middle tell you whether each part works:
 
 | Label | What it is | Clicking it |
 | --- | --- | --- |
+| AI Engine | Appears only when AI Chat is on but the engine cannot answer right now, and says why | Goes to [Settings › AI Engine](app:settings/kernel) |
 | Service | The Background Service; chats, memories and tasks all run on it | Opens Diagnostics: what runs, what was spent, recent errors |
 | Operator | Her on your desktop | The same |
 | Voice | Her voice | Goes to [Features › Voice](app:features/tts) |
-| Motion Generation, Video Motion Capture | Appear only when that feature is on | Goes to that feature's service settings |
+| Motion Generation, Video Motion Capture | Appear only when that feature is on; Video Motion Capture does not appear while it uses the app's built-in service | Goes to that feature's service settings |
+| Screen Awareness | Whether she is watching the window you use. It says **Off** when the feature is off, and pauses during Do Not Disturb | Goes to its switch |
 
 A check mark means it works. **Starting** or **Waiting to Restart** goes away in a few seconds. On **Error** or **Not Running**, open **Troubleshooting** in the **Notices** window to see why.
 
@@ -78,7 +80,7 @@ The time and date are at the top right.
 ## The bottom row
 
 - **Operator card**: shows her name, the current app and her appearance; click it to open her **Persona**.
-- **Quick Input**: opens the [input box](../her/quick-input.md) next to her.
+- **Quick Input**: opens the [input box](../her/quick-input.en.md) next to her.
 - **Daily Report**: today's summary.
 - **Red power button**: quits the whole app.
 
@@ -105,7 +107,7 @@ Press {key:hk_cmdk} anywhere in the main window.
 | Actions | Quick Input, Do Not Disturb for 30 Min (End DND while it is on), Assign Task, Stop Voice Output |
 | Ask her directly | Sends what you typed to her, or assigns it as a task |
 
-How to choose and run them, see [Search and restore defaults](../basics/settings-search.md).
+How to choose and run them, see [Search and restore defaults](../basics/settings-search.en.md).
 
 ## What closing the window does
 

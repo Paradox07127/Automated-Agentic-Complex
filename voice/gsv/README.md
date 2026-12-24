@@ -6,7 +6,7 @@
 
 `../engine_build.py` holds what this script and `../breeze/build.py` share. `tools/release/build_components.py` runs both and caches the results by the sha256 of `lock.json`, the two scripts and the patches.
 
-`lock.json` pins gsv.cpp v0.1.3 (5737e83f), llama.cpp f0c41e01, the sha256 of every patch, the Vulkan SDK version the Windows build expects and the VC++ runtime the Windows package ships.
+`lock.json` pins gsv.cpp v0.1.3 (5737e83f), llama.cpp f0c41e01, the sha256 of every C++ patch, the Vulkan SDK version the Windows build expects and the VC++ runtime the Windows package ships; `frontend.lock.json` pins the text sidecar's sources and patches.
 
 Patches, applied after gsv.cpp's own ggml patch:
 - `0001` (llama.cpp): Metal `supports_op` accepts IM2COL_FAST_1D under the stock IM2COL rule; the upstream patch already routes it to the stock im2col kernel, but without this entry Metal aborts with `unsupported op 'IM2COL_FAST_1D'`.

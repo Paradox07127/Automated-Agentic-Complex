@@ -5,8 +5,9 @@ Run this diagnostic from `agent/agentd/tests` to compare routing decisions again
 
     ../../.venv/bin/python3 -I live_route_eval/run.py --router local --out local.json
 
-The offline mode scores what happens when the router gives no answer: the stop and no-look phrases and written
-addresses still decide, and every other request is answered from the picture and never acts. It does not exercise
+The offline mode scores what happens when the router gives no answer: the stop, takeover and no-look
+phrases, written addresses and a fully dictated form (a field with its quoted value, named buttons and the quoted
+final text) still decide, and every other request is answered from the picture and never acts. It does not exercise
 capture, redaction, permission checks or real actions.
 
 ## Optional paid run

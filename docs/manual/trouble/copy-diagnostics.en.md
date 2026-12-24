@@ -1,7 +1,7 @@
 ---
 id: copy-diagnostics
 group: trouble
-title: Copy Diagnostic Info
+title: Copy Diagnostics
 order: 1
 target: {"page":"settings","group":"about","item":"copydiag"}
 related: no-voice, model-offline, avatar-missing
@@ -9,8 +9,8 @@ related: no-voice, model-offline, avatar-missing
 
 When you ask for help, add the diagnostic info. It lets others see faster what went wrong.
 
-1. Open [Settings › About](app:settings/about/copydiag) and click “Copy” next to “Copy Diagnostic Info”. The bottom of the Diagnostics page, behind “Service” at the top of Home, has it too.
-2. When you see “Diagnostics copied”, paste it into your description of the problem.
+1. Open [Settings › About](app:settings/about/copydiag) and click “Copy” next to “Copy Diagnostics”. The bottom of the Diagnostics page, behind “Service” at the top of Home, has it too.
+2. When you see “Diagnostics copied (no chat content)”, paste it into your description of the problem.
 
 Also write what you did, what you expected to see, and what you actually saw.
 
@@ -27,6 +27,6 @@ It only goes to the clipboard. It is never sent to anyone by itself.
 
 ## When logs are needed
 
-If someone asks you for logs, first turn on “Developer Mode” in [Settings › About](app:settings/about/dev) ([what it can see](../basics/developer-mode.md)), then click “Open” next to “Log Folder”. Logs may contain file names and the original error text. Read them before you send them.
+If someone asks you for logs, first turn on “Developer Mode” in [Settings › About](app:settings/about/dev) ([what it can see](../basics/developer-mode.en.md)), then click “Open” next to “Log Folder”. Logs may contain file names and the original error text. Read them before you send them.
 
-To look into it yourself, see all error codes in [Troubleshooting](../../troubleshooting.md#复制诊断信息).
+To look into it yourself, see all error codes in [Troubleshooting](../../troubleshooting.en.md#copying-diagnostics).

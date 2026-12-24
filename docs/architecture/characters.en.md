@@ -29,11 +29,11 @@ python3 packaging/native_bundle.py verify DIRECTORY
 
 ## Motion generation service
 
-`motion/` is the motion generation service. It keeps an NVIDIA ARDY (`ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60`, default) or Kimodo backend loaded and generates SOMA-30 motion from a text description. agentd's 模型生成 (Model-generated) motion source calls it.
+`motion/` provides reference implementations with NVIDIA ARDY (default, `ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60`) and Kimodo that generate SOMA-30 motion from a text description. agentd's Motion Generation feature can connect to any compatible service. See [External motion generation service](motion-provider.en.md).
 
 | File | Contents |
 |---|---|
-| `server.py` | HTTP service: `GET /v1/health`, `GET /v1/skeleton`, `POST /v1/generate`; every request must carry `Authorization: Bearer <token>`; defaults to `--backend ardy` (autoregressive diffusion) and also supports `--backend kimodo` and `--backend both` |
+| `server.py` | HTTP service: `GET /v1/health`, `GET /v1/skeleton`, `POST /v1/generate`, `POST /v1/warm`; every request must carry `Authorization: Bearer <token>`; defaults to `--backend ardy` (autoregressive diffusion) and also supports `--backend kimodo` and `--backend both` |
 | `backend_ardy.py` | Loading and generation for ARDY with a text encoder (`--text-encoder adapter` or `llama`; the latter uses Qwen3-8B) |
 | `backend_both.py` | `--backend both`: ARDY and Kimodo in one service sharing ARDY's text encoder; acts done on the spot and several acts in a row come from Kimodo, a single act that goes somewhere and routes from ARDY |
 | `text_encoder_llama.py` | The Qwen3-8B GGUF text encoder on llama.cpp's `llama-server` (Vulkan on Windows, Metal on macOS), used by `server.py --text-encoder llama` |
@@ -53,15 +53,15 @@ python3 -I -u motion/server.py --backend kimodo --token-file <token> --host 127.
 
 The environment variables Kimodo needs are at the top of `motion/backend_kimodo.py`; `server.py --help` lists its arguments.
 
-On an Apple Silicon Mac, run `motion/setup_mac.py <deploy dir>` once with Python 3.12: it makes `<deploy dir>/venv`, installs the hash-pinned `motion/requirements-mac.lock` and ARDY (the same commit as `setup_windows.py`), puts the ARDY weights, Qwen3-Embedding-0.6B, the kimodo-qwen3-0.6b adapter and Qwen3.5-2B converted to MLX in `<deploy dir>/models`, and prints the local command for `motion/run_mac.sh`. On Windows use `motion/setup_windows.py`, described in [External motion generation interface](motion-provider.md).
+On an Apple Silicon Mac, run `motion/setup_mac.py <deploy dir>` once with Python 3.12: it makes `<deploy dir>/venv`, installs the hash-pinned `motion/requirements-mac.lock` and ARDY (the same commit as `setup_windows.py`), puts the ARDY weights, Qwen3-Embedding-0.6B, the kimodo-qwen3-0.6b adapter and Qwen3.5-2B converted to MLX in `<deploy dir>/models`, and prints the local command for `motion/run_mac.sh`. On Windows use `motion/setup_windows.py`, described in [External motion generation service](motion-provider.en.md).
 
 ## Video motion capture service (optional add-on)
 
-`mocap/` is the video motion capture HTTP service; its plugin `motion_capture` is off by default. `services.mocap` defaults to `app`: the shell passes agentd `--mocap-app`, and agentd (`agent/agentd/mocap/installed.py`) runs the app's own `mocap/server.py` (in the agentd component's `payload/services/mocap`) with the Python and models of the component `service.mocap`. It starts at the first use, stops 5 minutes after the last one and listens on a free loopback port. Without the component the reason is `no_service`. The record can also name a service of your own by direct URL or local command, as `tts` and `motion` do. The character page's Dance → Video Motion Capture exposes live screen/window share imitation and local video capture under this add-on.
+`mocap/` is the video motion capture HTTP service; its plugin `motion_capture` is off by default. `services.mocap` defaults to `app`: the shell passes agentd `--mocap-app`, and agentd (`agent/agentd/mocap/installed.py`) runs the app's own `mocap/server.py` (in the agentd component's `payload/services/mocap`) with the Python and models of the component `service.mocap`. It starts at the first use, stops 5 minutes after the last one and listens on a free loopback port. Without the component the reason is `no_service`. The record can also name a service of your own by direct URL or local command, as `tts` and `motion` do. The character page's Dance → Video Motion Capture supports following a shared screen or window live, and motion capture from local video files.
 
 | File | Contents |
 |---|---|
-| `server.py` | HTTP service: `GET /health`, `POST /v1/analyze` (clip analysis), `GET /v1/stream` (WebSocket, causal live inference frame by frame); started with `--token-file`, all require `Authorization: Bearer <token>`, otherwise none is checked |
+| `server.py` | HTTP service: `GET /v1/health`, `POST /v1/analyze` (clip analysis), `GET /v1/stream` (WebSocket, causal live inference frame by frame); started with `--token-file`, all require `Authorization: Bearer <token>`, otherwise none is checked |
 | `backend_instant.py` | Causal streaming and clip InstantHMR (CoreML/CUDA/CPU) body and fingers plus MediaPipe face blendshapes |
 | `face_mapper.py` | Facial expression and gaze mapping onto semantic channels (gaze, blinks, vowels, emotions); agentd's retarget maps those onto the character's controls in `original-face-controls.json` |
 
@@ -85,7 +85,7 @@ Fingers come from the MHR-70 finger points of InstantHMR. Turning fingers off ke
 
 ## Tests
 
-The Python tests use the agentd environment with NumPy.
+The character tool tests use the agentd environment with NumPy installed.
 
 ```sh
 cd characters/Tests/Python && ../../../agent/.venv/bin/python -I -m unittest discover -s . -p 'test_*.py'

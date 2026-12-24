@@ -32,15 +32,15 @@ This row also shows the current frame rate and how long the GPU takes to draw on
 
 ## Which Graphics Quality to choose
 
-On first start, the app picks a level for your computer: **Low** on a base M1, **Medium** on other M1s, **High** on newer Apple chips; on Windows, **High** with a dedicated graphics card and **Medium** without one.
+A new install starts at **High** on every computer; the app does not pick a level for yours. On a weaker computer, lower it yourself with the table below.
 
 | Level | How it looks | Good for |
 | --- | --- | --- |
 | Very High (Supersampling) | Smoothest hair and edges | Very strong graphics cards |
-| High (Detailed shadows) | Original models and textures; shadows follow her pose | Dedicated graphics cards, newer Apple chips |
+| High (Detailed Shadows) | Original models and textures; shadows follow her pose | Dedicated graphics cards, newer Apple chips |
 | Medium (Balanced) | A little softer; only a small shadow under her feet | Most computers |
-| Low (Reduced load) | Simpler models and textures; no ground shadow, bloom or particles | Base M1 |
-| Light (Minimum load) | Draws at half resolution only; edges look jagged when zoomed in | When Low still stutters |
+| Low (Reduced Load) | Simpler models and textures; no ground shadow, bloom or particles | Base M1 |
+| Light (Minimum Load) | Draws at half resolution only; edges look jagged when zoomed in | When Low still stutters |
 
 After you change the level, the Operator reloads. It is normal for her to disappear for a few seconds.
 
@@ -49,7 +49,7 @@ After you change the level, the Operator reloads. It is normal for her to disapp
 | Setting | Effect | Default |
 | --- | --- | --- |
 | Operator Size | How big she is on the desktop, 50% to 200% | 100% |
-| [Graphics Quality](app:settings/render/rnd.quality) | Sets all rows of the next section at once, except **Texture Filtering** | Chosen for your computer |
+| [Graphics Quality](app:settings/render/rnd.quality) | Sets all rows of the next section at once, except **Texture Filtering** | High |
 | [FPS Limit](app:settings/render/rnd.fps) | The most frames drawn per second: 120, 60, 45 or 30. Never higher than your screen's refresh rate | 60 fps |
 | [Lower Frame Rate on Battery](app:settings/render/rnd.batt) | At most 30 fps on battery, and supersampling pauses too | On |
 
@@ -64,7 +64,7 @@ Each row under **Custom** can be changed on its own. Once you change one, **Grap
 | [Model Triangles](app:settings/render/rnd.detail) | Simplifies her body, hair and clothes; her face stays the same | GPU (small) |
 | [Texture Resolution](app:settings/render/rnd.texLimit) | The lower, the less memory; patterns blur up close | Memory |
 | [Bloom](app:settings/render/rnd.bloom) | Glowing parts get a soft halo | GPU (small) |
-| [Character Particles](app:settings/render/rnd.particles) | Particles that come with outfits and motions | GPU (with particles) |
+| [Operator Particles](app:settings/render/rnd.particles) | Particles that come with outfits and motions | GPU (with particles) |
 | [Ground Shadow](app:settings/render/rnd.ground) | **Contact** is a small patch under her feet; **Real-time** follows her pose; you can also turn it off | Memory |
 | [Extra Lights](app:settings/render/rnd.lights) | Adds light to her face and clothes | Looks |
 | [Self Shadows](app:settings/render/rnd.selfShadow) | Hair and clothes cast shadows on her | Looks |
@@ -82,12 +82,12 @@ Choose these rows as you like. Changing the quality level does not change them.
 
 | Setting | Effect | Default |
 | --- | --- | --- |
-| [Key Light Direction](app:settings/render/rnd.lightYaw) | Drag the dot to set which side the light comes from. Double-click to go back to the front | Front |
-| [Main Light Intensity](app:settings/render/rnd.lightStrength) | Below Key Light Direction, 25% to 200% | 100% |
+| [Main Light Direction](app:settings/render/rnd.lightYaw) | Drag the dot to set which side the light comes from. Double-click to go back to the front | Front |
+| [Main Light Intensity](app:settings/render/rnd.lightStrength) | Below Main Light Direction, 25% to 200% | 100% |
 | [Operator Outline](app:settings/render/rnd.outline) | **Soft Outline** and **Strong Outline** add a line around her, which makes her easier to see on a busy desktop | Original |
 | [Weather](app:settings/render/rnd.weather) | **Rain** makes her wet, **Snow** puts snow on her. It has nothing to do with the real weather | Clear |
 
-For the camera angle, distance and upper body, see [Full body, upper body and photos](camera.md).
+For the camera angle, distance and upper body, see [Full body, upper body and photos](camera.en.md).
 
 ## Common questions
 
@@ -97,4 +97,4 @@ For the camera angle, distance and upper body, see [Full body, upper body and ph
 
 **I chose 120 fps but it is still 60**: Check whether your screen's refresh rate is only 60, or whether you are on battery.
 
-**The Operator never comes back**: See [The Operator does not show](../trouble/avatar-missing.md).
+**The Operator never comes back**: See [The Operator does not show](../trouble/avatar-missing.en.md).

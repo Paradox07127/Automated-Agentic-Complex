@@ -9,7 +9,7 @@ related: voice, breeze-voice, model-offline, copy-diagnostics
 
 First tell which case it is, then read on:
 
-- **There is not even text**: the model is the problem. See [The Model Won’t Connect](model-offline.md).
+- **There is not even text**: the model is the problem. See [The Model Won’t Connect](model-offline.en.md).
 - **There is text, but no sound**: see the next section.
 - **She cannot hear you**: see the last section.
 
@@ -24,12 +24,12 @@ When she can’t say a line aloud, a red card beside her gives the reason. It st
 
 | Voice status says | What to do |
 | --- | --- |
-| Breeze voice model not installed yet | Click “Download”, about 3.6 GB |
-| This Operator has no reference audio yet | With Breeze, upload one under “Voice Style” on [Operator › Voice](app:character/voice). GPT-SoVITS uses only the Operator pack’s own; if it has none, switch back to Breeze |
+| No voice model yet | Click “Download (3.6 GB)” |
+| This Operator has no reference audio yet | With Breeze, upload one under “Voice Style” on [Operator › Voice](app:character/voice). GPT-SoVITS uses only the Operator Pack’s own; if it has none, switch back to Breeze |
 | Breeze doesn’t support this language yet | The voice style is Japanese. Switch [Voice interface](app:features/voiceProvider) to GPT-SoVITS |
 | Service unavailable, Connection lost, or Response timed out | The service you host yourself is not running. Check it, then click “Reconnect” |
 
-**It says it is fine, then fails a while later**: most likely there is not enough memory or graphics memory. The app has no message for this. Open [Voice model](app:features/voiceModelSource), find the “Compact” row above the list, click “Download”, and click “Use this” when it is done. Or close programs that use graphics memory.
+**It says “Ready”, then fails a while later**: most likely there is not enough memory or graphics memory. The app has no message for this. Open [Voice model](app:features/voiceModelSource), find the “Compact” row in the model list, click “Download”, and click “Use this” when it is done. Or close programs that use graphics memory.
 
 ## Sometimes there is sound, sometimes not
 
@@ -52,4 +52,4 @@ When only one Operator is too quiet, adjust “Loudness Adjustment” under “V
 
 When it says “No speech recognized”, it recorded something but could not make it out. Move closer to the microphone and try again.
 
-If it still does not work, [copy diagnostic info](copy-diagnostics.md). For more, see [Troubleshooting › Sound](../../troubleshooting.md#声音).
+If it still does not work, [copy the diagnostics](copy-diagnostics.en.md). For more, see [Troubleshooting › Voice](../../troubleshooting.en.md#voice).

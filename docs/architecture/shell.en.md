@@ -6,9 +6,9 @@
 
 ## What the shell does
 
-- Pages are served over the custom scheme `agentic-complex-ui://app/`; the CSP is in `src/common/ui.ts`. The main window loads `main.html` and the desktop panels load `stack.html`. When the page files are missing, the main window shows the 界面文件缺失 (UI files missing) page and the tray keeps working.
+- Pages are served over the custom scheme `agentic-complex-ui://app/`; the CSP is in `src/common/ui.ts`. The main window loads `main.html` and the desktop panels load `stack.html`. When the page files are missing, the main window shows the Startup Preparation Failed page in a packaged app and the Interface Files Missing page in a repo launch; the tray stays.
 - The main window is made on its first open. A close only hides it, and 2 minutes later it is released; while its page holds unsent text, an open dialog or a running import (`web/src/shell/pageInUse.ts`), it is asked again every 2 minutes.
-- The tray menu lists the state of each child process; the row texts are in [release components §3](../components.en.md#3-missing-components).
+- The console that opens from the menu bar icon lists the states of the background service, the Operator and voice, plus a System Access cell while the platform helper is in trouble; what the interface shows when a component is missing is in [release components §3](../components.en.md#3-missing-components).
 - `window.agenticComplex` in a page sends each op to the main process over IPC. The main process checks the surface and op name against `protocol/ui-bridge/ops.json` and hands the op to its handler in `src/main/ops/`. An op the surface may not use answers `op_not_allowed`; an op without a handler answers `not_implemented`. The page's bridge type (`web/src/bridge/protocol.ts`, through `src/common/op-types.ts`) says what each handler answers, and the compiler checks it.
 
 ## Source layout
@@ -19,9 +19,9 @@
 | `src/main/` | The main process: `index.ts` (windows, tray, scheme, IPC), plus agentd and renderer supervision, the C3 end, placement and component resolution |
 | `src/main/ops/` | One file per op namespace; handlers touch Electron only through `OpsContext` in `context.ts`, which tests replace with fakes |
 | `src/main/desktop/` | The desktop panel windows and their assembly |
-| `src/main/preview/` | The character page preview: session, clip choice and the window side |
+| `src/main/preview/` | The Operator page preview: session, clip choice and the window side |
 | `src/main/platform/` | Platform differences: default directories, overlay window options, coordinate maps, helper paths |
-| `native/mac/` | The macOS Node-API addon `preview.m`: the character page preview client and `setPreventsActivation` |
+| `native/mac/` | The macOS Node-API addon `preview.m`: the Operator page preview client and `setPreventsActivation` |
 | `src/preload/` | Installs the bridge in the page world; in the main window it also receives preview frames |
 | `test/` | `node --test` unit tests; `e2e-headless.test.ts` runs only with `AAC_ELECTRON_E2E=1` |
 
@@ -33,7 +33,7 @@
 
 `build.mjs` writes three values into `dist/main.mjs`: the checkout's commit (`git rev-parse --short HEAD`) and the release profile's `ui_art` and `game_ui` directories. C3 `hello.build.git` takes the first, or `unknown` without one. `agentic-complex-ui://app/art/` reads from the second. `agentic-complex-ui://app/game-ui/` reads the game's UI art (the parts' sprites, the card table's cards, shop icons and HUD pieces) from the third in a repo launch, and from the pages' `game-ui/` in the app; without it the parts are flat boxes and the card table shows no cards. The public profile has neither.
 
-The card table's 3D props that every character shares (the table, the chairs) are in one props package `cardtable.acchar`, which is in neither the character packages nor the installer. In a packaged app it is `cardtable.acchar` in the payload of the downloadable component `props.cardtable`; in a repo launch it is the file the `AAC_PROPS` environment variable names, else `<checkout>/.local/props/cardtable.acchar`. While that file is there, the shell launches the renderer with `--agentic-complex-props <absolute path>` each time, and the C3 `room` open for agentd's card table has `open` `<props package>/interaction/cardtable`. Without the file the argument is left out and the table's open is answered as failed.
+The card table's 3D props that every character shares (the table, the chairs) are in one props package `cardtable.acchar`, which is in neither the character packages nor the installer. In a packaged app it is `cardtable.acchar` in the payload of the downloadable component `props.cardtable`; in a repo launch it is the file the `AAC_PROPS` environment variable names, else `<checkout>/.local/props/cardtable.acchar`. While that file is there, the shell launches the renderer with `--agentic-complex-props <absolute path>` each time, and when agentd opens the card table, the `open` of the C3 `room` message is `<props package>/interaction/cardtable`. Without the file the argument is left out and the table's open is answered as failed.
 
 ## Development mode
 
@@ -45,7 +45,7 @@ The card table's 3D props that every character shares (the table, the chairs) ar
 - Vite's answers carry a dev CSP: scripts and styles allow `'unsafe-inline'`, and `connect-src` admits vite's HMR websocket. Start vite with `EF_DEV_HMR_PORT=<port>` (`web/vite.config.ts`), because the scheme URL has no port.
 - Each page document logs one line `DEV_WEB <page> <- <vite url> <status>` in `companion.log`.
 
-`--quit-after <seconds>` (1–600) logs a `QUIT_AFTER …` line when the time is up, then quits as the tray's 退出 (Quit) does. `--no-push-to-talk` builds no push-to-talk; `--no-attention` samples none of the user's windows, registers no global hot key and builds no computer control; with `--control` beside it computer control is still built (it reads only the window agentd names). The Dev Console passes both by default; see [development and releases](../development.en.md#local-development-dev-console).
+`--quit-after <seconds>` (1–600) logs a `QUIT_AFTER …` line when the time is up, then quits as the tray's **Quit Agentic Complex** does. `--no-push-to-talk` builds no push-to-talk; `--no-attention` samples none of the user's windows, registers no global hot key and builds no computer control; with `--control` beside it computer control is still built (it reads only the window agentd names). The Dev Console passes both by default; see [Development](../development.en.md#local-development-dev-console).
 
 ## Launch from the app bundle
 
@@ -64,24 +64,24 @@ The desktop layer is five transparent, frameless, shadowless panel windows, each
 |---|---|---|---|
 | Bubble | `#/bubble` | 1 | Her lines and quick input; a subtitle strip under the menu bar while she is hidden or covered by a full-screen app |
 | Hover buttons | `#/dock` | 2 | The buttons beside her while the pointer rests on her |
-| Command layer | `#/cmd` | Pop-up menu level | The command ring, or camera and motion, one layer at a time |
+| Command layer | `#/cmd` | Pop-up menu level | The Quick Wheel (command ring), or camera and motion, one layer at a time |
 | Console | `#/console` | Pop-up menu level | The card under the menu bar icon |
-| Status chip | `#/chip` | 1 | The dot beside the bubble; not built while she is hidden or 状态图标 is off |
+| Status chip | `#/chip` | 1 | The dot beside the bubble; not built while she is hidden or **Status Icon** is off |
 
 - On macOS the panels are `type: 'panel'` with `setPreventsActivation`, above every Space and full-screen app (`overlayOptions` and `makeOverlay` in `platform/index.ts`).
 - Panels pass clicks through by default (`setIgnoreMouseEvents(true, {forward: true})`). The main process checks the pointer every 1/30 s and takes clicks only inside the interactive regions the page reports. The page reports its regions and content size through `window.setInteractiveRegions` and `window.setContentSize`.
 - Panels follow her: her body box comes from C3 `hit_capsules` and `placement`, the rules are in `common/desktop-follow.ts` and `common/desktop-layout.ts`, and the resulting anchor goes to the page's `window.onAnchor`.
 - agentd makes the cards (`daemon/stack_view.py`: approvals, reminders and notices). A page reads `GET /stack` and then follows the feed's `stack` events; plain questions are only counted, as the task page handles them, and a newly finished result gives the shell its title for the sound and the system notification. The feed keeps only the newest `stack`. The shell's `common/stack-source.ts` reads `GET /stack` too, only for the menu bar count, the sound and system notifications, and raises a few cards of its own (push-to-talk hints, things dropped on her, notices). An answer that a `stack` event overtook is dropped.
 - Keyboard: panels do not take focus by default; opening the command layer makes its panel key at once. Becoming key uses the panel window's `focus()`, which does not activate this app, so the front app stays in front. The field of her question card takes the keyboard with `window.takeKey`, which does not count as an open quick input. `window.releaseKey` gives the keyboard back.
-- Dragging: a region the page reports with `drag: true` drags the panel. On release, a panel within 12 pt of its default position goes back to it; one more than 400 pt from her body box stays pinned there; otherwise the side and gap (at most 96 pt) relative to her are kept, and the panel keeps that offset as it follows her. Offsets persist across launches under `desktopPanelOffset.v3.<panel>` in `desktop-offsets.json` in the support directory.
+- Dragging: a region the page reports with `drag: true` drags the panel. On release, a panel within 12 pt of its default position goes back to it; one more than 400 pt from her body box stays pinned there; otherwise the side and gap (at most 240 pt) relative to her are kept, and the panel keeps that offset as it follows her. Offsets persist across launches under `desktopPanelOffset.v3.<panel>` in `desktop-offsets.json` in the support directory.
 
 ## Tray and menus
 
 On macOS a left click on the menu bar icon opens or closes the console; a right click or an Option left click closes the console and pops up the menu. Without the desktop panels a left click also pops up the menu (`desktop/tray.ts`). On Windows the tray menu is the right-click context menu.
 
-## Character page preview
+## Operator page preview
 
-On macOS the main window's character page preview is served by the desktop renderer process (`MacOS/AgenticComplexMetalAvatar`) over a Mach port rendezvous with the Electron main process. The main process checks in `<bundle id>.preview.<pid>`; the renderer gets the name in `--agentic-complex-preview-rendezvous` and looks it up. Frames are IOSurfaces. The renderer does not need to be placed inside Electron.app, so a shell started by the Dev Console takes the same path as the packaged app. When the renderer is not running or the connection drops, the character page preview reports 预览服务断开了 (preview service disconnected) and the page falls back to a still portrait.
+On macOS the main window's Operator page preview is served by the desktop renderer process (`MacOS/AgenticComplexMetalAvatar`) over a Mach port rendezvous with the Electron main process. The main process checks in `<bundle id>.preview.<pid>`; the renderer gets the name in `--agentic-complex-preview-rendezvous` and looks it up. Frames are IOSurfaces. The renderer does not need to be placed inside Electron.app, so a shell started by the Dev Console takes the same path as the packaged app. When the renderer is not running or the connection drops, the Operator page preview reports “The live preview service disconnected” and the page falls back to a still portrait.
 
 The main process imports each frame's IOSurface with `sharedTexture.importSharedTexture` and passes it to the main window through `sendSharedTexture`; the preload draws it into the rectangle the page reports. A hidden or minimized window, or a page that hides the preview, sends `pause`; coming back sends `resume`. On Windows the preview goes over the renderer's C3 link (`src/main/preview/pipe.ts`), and frames are NT handles.
 
@@ -93,7 +93,7 @@ The preview draws at the desktop's render scale. It releases the connection 20 s
 
 - macOS: AppKit's ops and the watches run on the main thread, whose run loop the helper keeps running; the other ops run on a concurrent queue.
 - Windows: each request other than `hello`, `cancel` and `shutdown` runs on its own thread. One lock guards stdout and the set of requests in flight, so every request gets exactly one answer: from its handler, from `cancel` (`cancelled`), or from `shutdown` (which answers every request in flight with `cancelled` before its own answer).
-- The Windows helper uses its own JSON parser of about 300 lines rather than a third-party single header: C12 must tell `1` from `1.0`, refuse NaN and deep nesting, and pass UTF-8 through, and no vendored code needs licence and update tracking.
+- The Windows helper uses its own JSON parser of about 400 lines rather than a third-party single header: C12 must tell `1` from `1.0`, refuse NaN and deep nesting, and pass UTF-8 through, and no vendored code needs licence and update tracking.
 
 ## Platform helper and permissions
 
@@ -123,7 +123,7 @@ Screen context (reading the front window's text, OCR, screenshots):
 - Password field nodes are never sent. With `redact_sensitive` on, text and titles are redacted first, and titles are cut to 512 code points.
 - When the user narrows consent, `POST /context/privacy/sync` withdraws what was sent.
 - When reading the selection, clipboard items marked concealed or transient are not read.
-- The shell checks for a pause before and after each text, OCR or screenshot read and before each post; a pause in between drops that result.
+- The shell checks for a pause before and after each text, OCR or screenshot read and before each post; a pause in between drops that result. A Read My Screen the user asks for is not held back by paused observation.
 
 With `--no-attention` none of these samplers is built, and the helper gets no window-reading requests.
 
@@ -131,11 +131,11 @@ With `--no-attention` none of these samplers is built, and the helper gets no wi
 
 `src/common/computer-control.ts` holds the pure rules for plug-in switches, snapshots, and request checks; `src/main/control/` calls the helper. The agentd-side lease and revocation are in the [tool gateway](tool-gateway.en.md). The shell-side rules:
 
-- Turning on 屏幕识读 (Screen Reading) or 电脑操作 (Computer Control) is the consent; no window or session is asked for again. With either on a request may read (observe, read values); only with 电脑操作 on may it act. A window picture also needs `share_screenshots` (附带截图, Attach Screenshots) on; while it is off `desktop_observe` answers the controls alone with `image_withheld: "screenshots_off"`. A window the user is sharing now uses the shared picture whatever this switch says. While the plug-in is off a request answers `disabled`, with text naming which item to turn on under 功能 (Features); with more than 4 requests executing at once it answers `bridge_busy`.
+- Turning on **Read My Screen** or **Computer Control** is the consent; no window or session is asked for again. With either on a request may read (observe, read values); only with Computer Control on may it act. A window picture also needs `share_screenshots` (**Attach Screenshots**) on; while it is off `desktop_observe` answers the controls alone with `image_withheld: "screenshots_off"`. A window the user is sharing now uses the shared picture whatever this switch says. While the plug-in is off a request answers `disabled`, with text naming which item to turn on under Features; with more than 4 requests executing at once it answers `bridge_busy`.
 - A snapshot expires after 60 s, at most 16 are kept, each is bound to its session and window, and every action voids all snapshots; two actions are at least 250 ms apart.
 - A browser window's page is asked for again before each read and each act, by `browser.front_tab` with `window_id`: a window known to be private answers `private_window`, a page whose address cannot be read `page_unreadable`, and one with a known address and an unknown private state goes on. The pictures of a desktop collaboration mask browser windows by the same rule. Blacklisted apps, sites and window titles answer `blacklisted`, also when the blacklist has title rules and the title cannot be read. The shell's own processes cannot be targets. A changed window answers `target_changed`.
 - The user's own key presses, clicks or scrolls stop the action at hand at once (`user_paused`) and void snapshots; the next action must observe again. Without input monitoring from the helper no action runs (`input_monitor_unavailable`). The helper judges password fields, secure input, the front window and occlusion.
-- 停止 (Stop) in the top bar of the main window, agentd's `desktop_cancel`, and user takeover interrupt at once: requests in flight answer `stopped`, and a `control.act` already sent to the helper gets a C12 `cancel`; a stopped session answers `stopped` until agentd releases it.
+- **Stop** in the top bar of the main window, agentd's `desktop_cancel`, and user takeover interrupt at once: requests in flight answer `stopped`, and a `control.act` already sent to the helper gets a C12 `cancel`; a stopped session answers `stopped` until agentd releases it.
 
 ## Global hot keys
 
@@ -147,7 +147,7 @@ The shell registers these hot keys with Electron's `globalShortcut` once the des
 | `hotkey_look` | `control+option+l` | Read My Screen: reads the front window and answers |
 | `hotkey_toggle_avatar` | `control+option+h` | Show or hide the character |
 | `hotkey_click_through` | `control+option+p` | Temporary click-through for everything |
-| `hotkey_radial_menu` | `control+option+r` | Open or close the command ring |
+| `hotkey_radial_menu` | `control+option+r` | Open or close the Quick Wheel |
 | `hotkey_selection` | `control+option+s` | Read the selected text and send it with quick input |
 | `hotkey_talk` | empty | Tap to talk: one press starts, another sends (registered only while push to talk is available) |
 | `voice_hotkey` | macOS `right_option`, Windows `right_control` | Push to talk (registered through the helper) |
@@ -163,29 +163,29 @@ An empty value registers nothing. Names that fail to register (taken by another 
 - The helper's `speech.started` (words recognized on macOS, a voice detected on Windows; with a `began_at` not before the `stop_speech` went out: earlier speech may be her own voice, which only stays in the recording), words recognized after the release, a short press (under 0.3 s) or Esc interrupts her: a C3 `stop_speech` and `POST /turn/cancel` (`reason: "barge_in"`), at most once a press. Any other end sends `on: false`, and she starts again from the sentence that was cut.
 - `mic.start` answers once the recognizer is ready, and the microphone already records before that. A release meanwhile sends `mic.pause`: no later sound is taken in, and what was recorded is still recognized; a press again before the answer goes on recording.
 - On release, a hold under 0.3 s or no recognized text sends nothing; otherwise it sends `POST /say` (`source: "voice"`). Each send carries a new `Idempotency-Key`, and a dropped connection is retried once with the same key.
-- At the press (for tap-to-talk, the first tap) it notes the front window and sends it as `look_window`. When the words are about the screen (agentd's `about_screen`, by Chinese, English and Japanese words), she reads that window's text and controls before she answers; otherwise nothing is read, and the turn's material only names the window's pid and id, so the model can call `desktop_observe` itself. Where the window comes from: while observation runs, the front window of the latest attention sample; while it is paused (Do Not Disturb, she is hidden, or agentd has not answered yet), one read of the helper at the press, used for that turn only. It sends none while 屏幕识读 (screen reading) is off, the front window is the shell's own, or no window id or pid comes back. The blacklist, private windows and secure input are refused by agentd and the screen-reading path; that turn is answered as usual, without screen content.
+- At the press (for tap-to-talk, the first tap) it notes the front window and sends it as `look_window`. When the words are about the screen (agentd's `about_screen`, by Chinese, English and Japanese words), she reads that window's text and controls before she answers; otherwise nothing is read, and the turn's material only names the window's pid and id, so the model can call `desktop_observe` itself. Where the window comes from: while observation runs, the front window of the latest attention sample; while it is paused (Do Not Disturb, she is hidden, or agentd has not answered yet), one read of the helper at the press, used for that turn only. It sends none while Read My Screen is off, the front window is the shell's own, or no window id or pid comes back. The blacklist, private windows and secure input are refused by agentd and the screen-reading path; that turn is answered as usual, without screen content.
 - The four microphone buttons on pages (the hover button, the chat page, quick input, the collaboration bar) only tell `down`, `up` and `end`; the rule is in `PushToTalk.button`: held for 0.3 s or longer, the release ends the take; let go sooner, it listens on until the helper's `mic.silence`, another press or Esc; no take is longer than 2 minutes.
 - While a collaboration runs, a take of the hot key or the hover button is written into the collaboration bar (`stream/bar.ts`) and posts no `/say`; the bar sends what it heard after 2 s. With `live_open_mic` on, the bar records by itself: agentd hears of a take at its first recognised word, and any other take has the microphone before it. The microphone is closed while she speaks and for 0.3 s after, and while muted, on standby, paused, with a card up, while the user writes in the field or left words there, with the screen locked, in a meeting, with the whole app hidden and while another program uses a microphone.
 - The microphone in the chat page and in quick input goes through bridge `desktop.dictate`: the same recording, but the words, or why there are none, go back to that input box only. It posts no `/say`, notes no front window and never goes to the collaboration bar; beside her only the cards with buttons show (the recognition model download, no microphone access).
 
 ## Read My Screen
 
-`hotkey_look`, the hover key 让她看屏幕, the home key and ⌘K all go through `ContextCapturer.look`. They need 屏幕识读 (screen reading) on, not 屏幕感知 (screen awareness):
+`hotkey_look`, the hover button “Let the Operator see the screen”, the Read My Screen key on Home and Search (⌘K) all go through `ContextCapturer.look`. They need Read My Screen on, not Screen Awareness:
 
 - It reads the front window from the helper at the press; with a window of the shell's own in front, it takes the first window behind it in `windows.list`.
-- `lookRefusal` first judges whether the window may be read. The blacklist and secure input always refuse. Controls go through `control.observe`, which needs the Accessibility grant and which this look does not use on a browser. Without controls it takes 附带截图 (attach screenshots) on, no private browser window (or one that cannot be told apart), and observation not paused. With Screen Awareness on, a browser window's address and private state come from a beat taken after the press, because a tab switch keeps the window number; another beat is taken after the text or the picture is read, and a change drops it. A refusal sends nothing: the desktop entries say why in the bubble, the main window in a toast.
+- `lookRefusal` first judges whether the window may be read. The blacklist and secure input always refuse. Controls go through `control.observe`, which needs the Accessibility grant and which this look does not use on a browser. Without controls it takes Attach Screenshots on and no private browser window (or one that cannot be told apart). Paused observation (Do Not Disturb, she is hidden) does not stop a read the user asks for; a locked screen or a sleeping display does. With Screen Awareness on, a browser window's address and private state come from a beat taken after the press, because a tab switch keeps the window number; another beat is taken after the text or the picture is read, and a change drops it. A refusal sends nothing: the desktop entries say why in the bubble, the main window in a toast.
 - Otherwise it sends `POST /say` with the text 请查看当前窗口 ("Please check this window"), `look: true`, and `look_window` with the window id, pid, app and title. agentd reads the controls first and asks for the window's screenshot when there are none; the app and title are only matched against the blacklist and stay out of the trace.
-- The chat page's 附带当前屏幕识读 and a plug-in action that reads the screen (「/」 in quick input, ⌘K) take the same window through `app.lookTarget` before sending and name it as the line's `look_window`. When the same rules refuse it, the line is not sent and the reason is shown. With a window attached to quick input, a plug-in action names that window instead, and agentd and the capture path judge whether it may be read.
+- The chat page's **Include Read My Screen** and a plug-in action that reads the screen (「/」 in quick input, ⌘K) take the same window through `app.lookTarget` before sending and name it as the line's `look_window`. When the same rules refuse it, the line is not sent and the reason is shown. With a window attached to quick input, a plug-in action names that window instead, and agentd and the capture path judge whether it may be read.
 
 ## External services
 
-TTS (`tts_api` the GPT-SoVITS interface, `tts_openai` the OpenAI-compatible interface, `tts_breeze` the Breeze service), the motion generation service ARDY/Kimodo (`motion`), the video motion capture service (`mocap`) and the OpenAI-compatible model API (`llm`) run outside the agent. Each service is described by `services.<id>` in config.json, which the Features and AI Engine groups in Settings edit.
+TTS (`tts_api` the GPT-SoVITS interface, `tts_openai` the OpenAI-compatible interface, `tts_breeze` the Breeze service), the motion generation service ARDY/Kimodo (`motion`), the video motion capture service (`mocap`) and the OpenAI-compatible model API (`llm`) run outside the agent. Each service is described by `services.<id>` in config.json, which the Features page and Settings › AI Engine edit.
 
 - Fields: `mode`, `url`, `command` (an argv array), `cwd`. A missing field takes its default; an unknown field or a field of the wrong type makes config.json fail validation (`serviceRecord` in `src/common/config.ts`). An `ssh` record an earlier version saved reads as `url` with the same address.
 - `mode` picks one of four ways to connect: `off` disables the service; `app`, for `mocap` only and its default, has agentd run the installed component `service.mocap` (see [Video motion capture service](characters.en.md#video-motion-capture-service-optional-add-on)); `url` connects straight to `url` and the shell starts no process; `local` has the shell run `command` on this machine.
 - Validation: `url` is an http, https, ws or wss address. Under `local`, `url` must be a loopback address with a port and `command` must not be empty. For `llm` over http, only a loopback address is allowed; another host needs https.
 - Process management (`ServiceSupervisor` in `src/main/services/supervisor.ts`, one per service): under `local`, the shell runs `app/Resources/parent_watch.py` with runtime.python, which runs `command` in `cwd`, and the service counts as running once its port listens. The process exits with the shell.
-- When the port is taken, the state is 端口 <port> 被占用 (port in use). A missing `cwd` gives the state 工作目录不存在 <cwd> (working directory missing).
+- When the port is taken, the state is `Port <port> is in use`. A missing `cwd` gives the state `Working folder doesn’t exist: <cwd>`.
 - After a crash it restarts with agentd's backoff. Stopping sends SIGTERM, then SIGKILL after 4 s.
 - The output of the services the shell runs (`local`) goes to `logs/services.log`; under `app`, agentd runs mocap and appends its output to `mocap-run/logs/server.out` in the state directory.
 - Bridge ops (`protocol/ui-bridge/ops.json`, implemented in `src/main/ops/services.ts`): `services.read` reads each record in config.json, a missing one at its default; `services.save` stores one record and restarts that service and agentd; `services.start`, `services.stop` and `services.restart` control one service. `services` in `app.runtime` reports each service's state.
@@ -216,26 +216,26 @@ TTS (`tts_api` the GPT-SoVITS interface, `tts_openai` the OpenAI-compatible inte
 | `agentd_exit` | agentd: agentd exited on its own | `status=<n>` or `signal=<name>`, `detail` its last traceback or `error:` line |
 | `helper_exit` | helper: the platform helper exited on its own | `status=<n>` or `signal=<name>`, `detail` the tail of its stderr |
 | `switch_failed` | shell: a character switch failed | `<from> -> <to> <code>`, the `code` from `protocol/errors/errors.json`, `detail` its detail |
-| `preview_failed` | shell: the character page's live preview failed | `<character> <code>`, the `code` as above |
+| `preview_failed` | shell: the Operator page's live preview failed | `<character> <code>`, the `code` as above |
 | `import_failed` | shell: a character package was not imported | `<code>`, the `code` as above |
 
-- Noise: on one connection, `rejected type=… why=…` and `heartbeat stale` go out at most once a minute each, the skipped count riding on the next one as `(+N more)`; a `heartbeat resumed` only follows a logged stale. `desk: <panel> frame` at most once a minute per panel (the latest frame); the character page preview's frame-rate line after each load's first at most once a minute.
-- 复制诊断信息 gives a structured summary only: version, build, platform, each child process's state code, the count and latest time of each error code in `error.jsonl` and `agentd-error.jsonl`, and the names of the crash dumps; no log text and no error detail.
-- Crash dumps (`src/main/crash.ts`): Electron's crashReporter writes the dumps of the main, page, GPU and utility processes to `logs/crashes`; nothing is uploaded, the newest 3 are kept, and deleting all local data deletes them too.
+- Noise: on one connection, `rejected type=… why=…` and `heartbeat stale` go out at most once a minute each, the skipped count riding on the next one as `(+N more)`; a `heartbeat resumed` only follows a logged stale. `desk: <panel> frame` at most once a minute per panel (the latest frame); the Operator page preview's frame-rate line after each load's first at most once a minute.
+- **Copy Diagnostics** gives a structured summary only: version, build, platform, each child process's state code, the count and latest time of each error code in `error.jsonl` and `agentd-error.jsonl`, and the names of the crash dumps; no log text and no error detail.
+- Crash dumps (`src/main/crash.ts`): Electron's crashReporter writes the dumps of the main, page, GPU and utility processes to `logs/crashes`; nothing is uploaded, the newest 3 are kept, and **Delete All Local Data** deletes them too.
 
 ## Quitting
 
-Each SIGTERM and SIGINT calls `app.quit()`, the same path as the tray's 退出 (Quit): `will-quit` first stops the renderer, agentd and the helper (`src/main/index.ts`). Electron's own handler takes only the first signal and then restores the default action, so a second signal while the children stop would kill the main process at once. Electron installs its handler after the main script's first run, so the shell installs its own after `app.whenReady()`. Windows has no SIGTERM to catch.
+Each SIGTERM and SIGINT calls `app.quit()`, the same path as the tray's **Quit Agentic Complex**: `will-quit` first stops the renderer, agentd and the helper (`src/main/index.ts`). Electron's own handler takes only the first signal and then restores the default action, so a second signal while the children stop would kill the main process at once. Electron installs its handler after the main script's first run, so the shell installs its own after `app.whenReady()`. Windows has no SIGTERM to catch.
 
 ## Windows differences
 
-- The renderer is `efw.exe`. Windows has no app bundle, so config.json must set `avatar_executable`. The shell connects to the named pipe the renderer creates and tells it the pipe name with `--agentic-complex-host-socket`.
+- The renderer is `efw.exe`. Windows has no app bundle, so a launch from the repository needs `avatar_executable` in config.json to draw characters. The shell connects to the named pipe the renderer creates and tells it the pipe name with `--agentic-complex-host-socket`.
 - With a character library (`character_catalog`) the shell starts from the `name`, `gender`, `render` and `vulkan_frame` of the `current.json` rows alone, and the renderer opens the packages; everything else about the characters comes from agentd's `GET /characters`, whose last answer stands while agentd restarts. A character whose `vulkan_frame` is false is not rendered on Windows, like a text-only character.
 - Switching characters: the shell passes the renderer `--character-catalog <library>/current.json`, which it reads again at each `set_character`, and it switches in process without a restart; switching to or from a text-only character restarts it. When the current character's package changed (a motion or an outfit imported or deleted, a new version), the shell sends `set_character` with `reload`: the old one is drawn until the new one is ready, then she fades out and in (0.2 s each); the renderer restarts only when that fails.
-- 屏幕录制或共享时隐藏 (Hide While Screen Recording or Sharing, `hide_on_screen_capture`) has two values: `always` (the default) and `never`. On Windows a change restarts the renderer.
+- **Hide While Screen Recording or Sharing** (`hide_on_screen_capture`) has two values: `always` (the default) and `never`. On Windows a change restarts the renderer.
 - Default directories without `--config`: support directory `%APPDATA%\local.agenticcomplex.companion`, agentd state directory `%LOCALAPPDATA%\Agentic Complex\agentd`, page logs `%LOCALAPPDATA%\Agentic Complex\Logs`.
 - The Windows helper implements every op family with Win32 and UI Automation, including push-to-talk (`ops_voice.cpp`), computer control (`ops_control.cpp`), accessibility reads (`ops_uia.cpp`) and OCR (`ops_ocr.cpp`).
-- The character page preview goes over C3 as `preview` messages; its frames are shared textures whose handles `native/win/preview.cpp` duplicates; Velopack (`vpk pack`) makes the installer and updates; nothing is signed.
+- The Operator page preview goes over C3 as `preview` messages; its frames are shared textures whose handles `native/win/preview.cpp` duplicates; Velopack (`vpk pack`) makes the installer and updates; nothing is signed.
 
 ## Adding a helper op
 

@@ -33,7 +33,7 @@ If this tab isn't there, the Operator has no weapon.
 
 The app reads mods in the EFMI format: a folder with a `mod.ini` in it, or a ZIP that holds one.
 
-1. First [switch](switch-character.md) to the Operator the mod is for. A mod works only on its own Operator.
+1. First [switch](switch-character.en.md) to the Operator the mod is for. A mod works only on its own Operator.
 2. Leave a ZIP as it is. Unpack a RAR, a 7z or an archive with a password first.
 3. Under "Outfits", click "Import Mod…" and choose the ZIP you downloaded, or the folder that has the `mod.ini` in it (on Windows, click "Import Folder…" beside it for a folder).
 4. Wait for it to finish. She reloads once, and you can't switch Operators during this time.
@@ -55,7 +55,7 @@ When she wears a mod with switches, there is a "Mod Switches" tab. The options a
 | --- | --- |
 | Show or hide a part | Click its switch |
 | Change a color or style | Click the one you want, or choose it from the list when there are many |
-| Reset a group | Click "Reset to default" on the right of that group |
+| Reset a group | Click "Reset to Default" on the right of that group |
 | Reset everything | Click "Reset All" at the bottom |
 
 There is no save button; changes are saved as you make them. When a change fails, the reason is shown and the old value comes back.
@@ -68,7 +68,7 @@ Built-in outfits can't be deleted. To delete an imported mod:
 2. In the bar below it, click "Delete…", then confirm.
 
 > [!WARNING]
-> The mod and the switches you set are deleted together. To get them back, undo it in the overview before the next change. The mod folder on your computer isn't affected, and you can import it again.
+> The mod and the switches you set are deleted together. You can undo this for 7 days, until the next change: click "···" of "Operator Pack" in [Overview](app:character). After that they can't be restored. The mod folder on your computer isn't affected, and you can import it again.
 
 If she is wearing it, she changes back to the default outfit.
 
@@ -78,10 +78,10 @@ If she is wearing it, she changes back to the default outfit.
 
 | Message | What to do |
 | --- | --- |
-| This mod isn't for the current Operator | Switch to its Operator, then import again |
+| This mod isn’t for the current Operator | Switch to its Operator, then import again |
 | This mod is already imported | A mod with exactly the same content is imported only once. One with other content (a new version, another color) stands beside it with a number after its name; delete the old one if you no longer need it |
 | Can’t tell which of the mod’s .ini files to use | Keep only the one you want to use |
-| Can’t recognize this mod, or this version doesn’t support it yet | This mod can't be used. Try another one |
+| Can’t recognize this mod | This mod can't be used. Try another one |
 | The mod’s model is over the import size limit | The model is too detailed. Try a simpler mod |
 | The mod files are over the import size limit | One file can be at most 256 MB, the whole mod at most 1 GB |
 

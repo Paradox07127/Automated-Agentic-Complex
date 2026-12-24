@@ -51,11 +51,11 @@ python3 -I tools/dev/dev_console.py --release-renderer
 
 - **web**：在所选工作树的 `web` 起 vite（`127.0.0.1:5190`，`EF_DEV_HMR_PORT=5190`），改网页即热更新。工作树没有 `node_modules` 时先在它的 `web` 里运行 `npm ci`。
 - **shell**：在所选工作树的 `app/electron` 里按需运行 `npm ci` 和 `node node_modules/electron/install.js`，再 `npm run build`；用 `swift build -c release` 建同一工作树的 `app/helpers/mac`；有渲染器源码时用 `swift build`（带 `--release-renderer` 时是 `-c release`）建渲染器；写 config.json；等 vite 起来后启动 `electron app/electron --config <config.json> --dev-web-server http://127.0.0.1:5190 --no-push-to-talk --no-attention [外壳参数…]`。主窗口和桌面浮层的页面都取自 vite，真桥不变（见 [Electron 外壳 · 开发模式](architecture/shell.md#开发模式)）。
-- **agentd**、**renderer**：在外壳里运行。开发控制台只选它们的工作树（写进 config.json 的 `agentd_dir`、`avatar_executable`），「应用」会重建并重启外壳。不重建、只重启 agentd 和渲染器时用外壳托盘的「重启后台服务与角色」，它会重读 config.json。
+- **agentd**、**renderer**：在外壳里运行。开发控制台只选它们的工作树（写进 config.json 的 `agentd_dir`、`avatar_executable`），「应用并重启外壳」会重建并重启外壳。不重建、只重启 agentd 和渲染器时用外壳托盘的「重启后台服务与角色」，它会重读 config.json。
 
 Ctrl-C 先停外壳（外壳按顺序停渲染器、agentd 和 helper），再停 vite。
 
-config.json 在主检出的 `.local/cache/dev-console/support/`（外壳的支持目录，跨次保留）。每次启动重算 `agentd_dir`、`python`（主检出的 `agent/.venv`）、`agentd_port`（`48790`）、`support_dir`、`agentd_state_dir`（`.local/cache/dev-console/agentd-state`）、`character_catalog`（开发控制台自己的角色库副本，见下）、`avatar_app` 和 `avatar_executable`，别的设置保留。没写的设置由外壳取默认值，和打包 app 一样。每次启动外壳前，开发控制台用 `tools/dev/voice_engine.py` 把内置语音引擎（`gsv_server` 和它的文本前端）放到 `.local/cache/dev-console/voice-engine/`，并写进 config.json 的 `gsv_server` 和 `gsv_sidecar_script`：带声线的角色用它出声，语音底模在「首次设置」或「设置」里下载。同一步把本机 Breeze 引擎的 `breeze-server` 放到 `voice-engine/breeze/`，写进 config.json 的 `breeze_server`（对应打包版的 `voice.breeze` 组件）：macOS 由 `voice/breeze/build_mac.sh`、Windows 由 `voice/breeze/build_windows.py` 按 `voice/breeze/lock.json` 钉住的源码和补丁编出，结果缓存在 `.local/cache/breeze-server/<平台>-<键>/`，键取自 `lock.json`、构建脚本和补丁，都不变就不重编，源码缓存在 `.local/cache/breeze-build/`；Breeze 的模型不随它来，在「功能 › 语音」下载或导入。文本前端用 config.json 的 `python` 运行，所以 `agent/.venv` 里要有发布版给它装的那份包（`app/packaging/requirements-voice-frontend.lock`；其中 jieba 和 pyopenjtalk 的 wheel 由 `tools/release/build_voice_wheels.py` 编进 `.local/cache/voice-frontend-wheels/<平台>`），在主检出根目录执行 `uv pip install --python agent/.venv/bin/python --require-hashes --only-binary=:all: --no-deps --find-links .local/cache/voice-frontend-wheels/darwin-arm64 -r app/packaging/requirements-voice-frontend.lock`；缺包时角色只出文字，语音的原因（`/diag`、`agentd.log`）是 `engine_failed:sidecar_not_ready: ModuleNotFoundError: …`。引擎编不出来时这两项不写，角色只出文字；`breeze-server` 编不出来时不写 `breeze_server`，Breeze 用不了；要用外置服务，在「功能」里选对应服务的接法并填地址，之后保留。端口是已装 app 的 `48800`、目录落在已装 app 的数据目录里，或外壳参数里有 `--config` 时，开发控制台报错退出。
+config.json 在主检出的 `.local/cache/dev-console/support/`（外壳的支持目录，跨次保留）。每次启动重算 `agentd_dir`、`python`（主检出的 `agent/.venv`）、`agentd_port`（`48790`）、`support_dir`、`agentd_state_dir`（`.local/cache/dev-console/agentd-state`）、`character_catalog`（开发控制台自己的角色库副本，见下）、`avatar_app` 和 `avatar_executable`，别的设置保留。没写的设置由外壳取默认值，和打包 app 一样。每次启动外壳前，开发控制台用 `tools/dev/voice_engine.py` 把内置语音引擎（`gsv_server` 和它的文本前端）放到 `.local/cache/dev-console/voice-engine/`，并写进 config.json 的 `gsv_server` 和 `gsv_sidecar_script`：带声线的角色用它出声，语音底模在「首次设置」或「功能 › 语音」里下载。同一步把本机 Breeze 引擎的 `breeze-server` 放到 `voice-engine/breeze/`，写进 config.json 的 `breeze_server`（对应打包版的 `voice.breeze` 组件）：macOS 由 `voice/breeze/build_mac.sh`、Windows 由 `voice/breeze/build_windows.py` 按 `voice/breeze/lock.json` 钉住的源码和补丁编出，结果缓存在 `.local/cache/breeze-server/<平台>-<键>/`，键取自 `lock.json`、构建脚本和补丁，都不变就不重编，源码缓存在 `.local/cache/breeze-build/`；Breeze 的模型不随它来，在「功能 › 语音」下载或导入。文本前端用 config.json 的 `python` 运行，所以 `agent/.venv` 里要有发布版给它装的那份包（`app/packaging/requirements-voice-frontend.lock`；其中 jieba 和 pyopenjtalk 的 wheel 由 `tools/release/build_voice_wheels.py` 编进 `.local/cache/voice-frontend-wheels/<平台>`），在主检出根目录执行 `uv pip install --python agent/.venv/bin/python --require-hashes --only-binary=:all: --no-deps --find-links .local/cache/voice-frontend-wheels/darwin-arm64 -r app/packaging/requirements-voice-frontend.lock`；缺包时角色只出文字，语音的原因（`/diag`、`agentd.log`）是 `engine_failed:sidecar_not_ready: ModuleNotFoundError: …`。引擎编不出来时这两项不写，角色只出文字；`breeze-server` 编不出来时不写 `breeze_server`，Breeze 用不了；要用外置服务，在「功能」里选对应服务的接法并填地址，之后保留。目录落在已装 app 的数据目录里，或外壳参数里有 `--config` 时，开发控制台报错退出。
 
 日志在主检出的 `.local/cache/dev-console/`：`web.log`、`shell.log`（构建步骤和 Electron 的输出），以及外壳支持目录下的 `support/logs/companion.log`（页面来源记作 `DEV_WEB …`）、`agentd.log`、`avatar.log`（渲染器）和 `helper.log`。开发控制台里都能看。
 
@@ -65,7 +65,7 @@ config.json 在主检出的 `.local/cache/dev-console/support/`（外壳的支�
 python3 -I tools/dev/dev_console.py --check [--catalog <current.json>] [外壳参数…]
 ```
 
-`--check` 不起开发控制台，用一个临时支持目录（日志也在里面）起 web 和外壳，依次等 vite 监听、外壳构建完并起来、agentd 的 `/health` 回 `ok`、渲染器的 hello（`companion.log` 里的 `HOSTLINK hello character=`），然后全部停下，打印一行 `DEV-CONSOLE-CHECK pass: …` 或 `DEV-CONSOLE-CHECK fail at <步骤> (…); passed …; logs in <临时目录>`，退出码 0 或 1。通过时删掉临时目录，失败时留着。它会开外壳和渲染器的窗口，要在有桌面的会话里跑。
+`--check` 不起开发控制台，用一个临时支持目录（日志也在里面）起 web 和外壳，依次等 vite 监听、外壳构建完并起来、agentd 的 `/health` 回 `ok`、渲染器的 hello（`companion.log` 里的 `HOSTLINK hello character=`；没有渲染器源码时不等这一步），然后全部停下，打印一行 `DEV-CONSOLE-CHECK pass: …` 或 `DEV-CONSOLE-CHECK fail at <步骤> (…); passed …; logs in <临时目录>`，退出码 0 或 1。通过时删掉临时目录，失败时留着。它会开外壳和渲染器的窗口，要在有桌面的会话里跑。
 
 若只需脱离外壳调试网页 UI 与样式，可直接在 `web/` 启动开发服务器（使用内置 Fake Bridge 与 Mock 数据）：
 
@@ -113,7 +113,7 @@ app/helpers/mac/.build/release/ac-helper
 bash app/helpers/mac/Tests/gate.sh                          # 构建、单测和 C12 回放
 ```
 
-`Tests/gate.sh` 构建 helper、跑包的单测和 `Tests/replay.py`。回放把 C12 的每个 `examples/ok-*.ndjson` 发给 helper，用 `validate.py` 检查整段会话。回放只开自己的测试面板 `ac-helper-testwindow`，不弹权限框、不激活别的 app；读私有剪贴板（`AC_HELPER_PASTEBOARD`），麦克风换成 440 Hz 的合成音（`AC_HELPER_MIC_SYNTHETIC`），点击和滚动事件只记录不发出，所以不需要任何系统授权。
+`Tests/gate.sh` 构建 helper、跑包的单测和 `Tests/replay.py`。回放把 C12 的每个 `examples/ok-*.ndjson` 发给 helper，用 `validate.py` 检查整段会话。回放只开自己的测试面板 `ac-helper-testwindow`，不弹权限框、不激活别的 app；读私有剪贴板（`AC_HELPER_PASTEBOARD`），麦克风换成 440 Hz 的合成音（`AC_HELPER_MIC_SYNTHETIC`），点击和滚动事件只记录不发出，所以没有系统授权也能跑；要「辅助功能」或「屏幕录制」授权的检查在没有授权时打印一行说明并跳过。
 
 
 ### 网页
@@ -158,7 +158,7 @@ app\helpers\windows\build.bat --test
 python -I app\helpers\windows\tests\replay.py
 ```
 
-`--test` 还会编译并运行浏览器隐私窗口识别测试。
+`--test` 还会编译并运行三个单元测试：浏览器隐私窗口识别、进程的父子关系、密码框名称识别。
 
 `build.bat` 用 `vswhere` 找到 Visual Studio，载入 `vcvars64.bat`，用静态 CRT 编 `src\*.cpp`，exe 不需要另装运行库；产物在 `<仓库>\.local\build\helper-windows\ac-helper.exe`，外壳在那里找它。`tests\replay.py`（只用标准库）回放 C12 的每个 `ok-*.ndjson` 并用 `validate.py` 检查，核对 helper 能触发的 `bad-*` 情形的错误码和退出码，并核对 helper 的 op 表和 `ops.json` 一致。会读或操作别的窗口的请求都对准脚本自己开的窗口；不发麦克风的 `permissions.request`，因为它会打开麦克风。
 
@@ -169,7 +169,7 @@ python -I app\helpers\windows\tests\replay.py
 - 停组件用 `taskkill /T /F /PID`，整棵进程树一起结束，外壳来不及按顺序停渲染器、agentd 和 helper。子进程在各自的进程组里，终端的 Ctrl-C 只到开发控制台，由开发控制台按顺序停外壳和 vite。
 - 「已装 app 的数据目录」检查看 `%APPDATA%\local.agenticcomplex.companion`、`%APPDATA%\Agentic Complex` 和 `%LOCALAPPDATA%\Agentic Complex`。
 
-手动运行外壳时，config.json 必须有 `agentd_dir`、`python`、`agentd_port` 和 `avatar_executable`；不写 `support_dir`、`agentd_state_dir` 时用 config.json 所在的目录和其中的 `agentd/`；要接着用已装 app 的数据，把这两个字段写成它的目录。Windows 外壳和 macOS 的其他差异见 [Electron 外壳 · Windows 差异](architecture/shell.md#windows-差异)。
+手动运行外壳时，config.json 必须有 `agentd_dir`、`python` 和 `agentd_port`；要显示角色画面，还要写 `avatar_app`（渲染器所在目录）和 `avatar_executable`（`efw.exe`）；不写 `support_dir`、`agentd_state_dir` 时用 config.json 所在的目录和其中的 `agentd/`；要接着用已装 app 的数据，把这两个字段写成它的目录。Windows 外壳和 macOS 的其他差异见 [Electron 外壳 · Windows 差异](architecture/shell.md#windows-差异)。
 
 ## 门禁
 
@@ -179,7 +179,7 @@ python -I app\helpers\windows\tests\replay.py
 
 `--only a,b` 运行指定套件及前置步骤。JSON 回执标明本次是否局部运行及复用了哪些结果。用 `--no-cache` 强制实跑。移动目录或修改链接后运行 `python3 -I tools/qa/check_paths.py`。`python3 -I tools/qa/line_budget.py` 列出各部分的行数和比上个版本的增减，不影响通过条件。
 
-只改文字（`suites.json` 的 `text` 列出的路径、README，以及键没有增减的 `protocol/i18n/` 文案）时，只跑 `repo-scan` 和 `text` 两个小套件。文案增删了键，按普通改动选套件。
+只改文字（`suites.json` 的 `text` 列出的路径、README，以及键没有增减的 `protocol/i18n/` 文案）时，只跑 `repo-scan` 和 `text` 两个小套件，以及 `text` 的前置步骤 `web-ci`。文案增删了键，按普通改动选套件。
 
 改动用 `python3 -I tools/qa/land.py` 合入 `main`：它把候选叠在 `main` 上跑开发档，失败的套件重跑一次，通过就快进。合入检查的 PASS 就是结论，不再验第二遍，`refs/endfield/green` 随 `main` 前移。
 

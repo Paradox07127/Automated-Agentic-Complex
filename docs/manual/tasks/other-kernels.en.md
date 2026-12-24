@@ -11,7 +11,7 @@ related: ai-chat, model-offline, coding-sessions, dispatch-tasks
 
 Use Claude Code, Codex or another agent already installed on your computer to answer and do the work, on its own account and quota. It is off by default, and the app’s built-in Pi is used.
 
-If this is the first time you connect a model, read [AI Chat](../talk/ai-chat.md) first. To connect a model you host yourself, the built-in Pi is enough. See [Connect a Local Model](../../guides/local-models.md).
+If this is the first time you connect a model, read [AI Chat](../talk/ai-chat.en.md) first. To connect a model you host yourself, the built-in Pi is enough. See [Connect a Local Model](../../guides/local-models.en.md).
 
 ## Which one to choose
 
@@ -52,7 +52,7 @@ For those marked “Direct Mode”, the app can connect to them directly. Click 
 
 | Setting | How to choose |
 | --- | --- |
-| [Account Source](app:settings/kernel/acct) | Codex only. “ChatGPT Account (Automatic)” uses whichever sign-in works, see below. “Use API Credentials” is pay as you go, and supports only official OpenAI keys |
+| [Account Source](app:settings/kernel/acct) | Codex and DeepSeek Harness only; the two choices here are Codex’s. “ChatGPT Account (Automatic)” uses whichever sign-in works, see below. “Use API Credentials” is pay as you go, and supports only official OpenAI keys |
 | [Sign In](app:settings/kernel/kernelLogin) | Sign in to Codex or Claude Code, or out of it, in the browser here. The sign-in in the terminal is not affected. If you do not finish signing in within 5 minutes, start again |
 | [Main Session Model](app:settings/kernel/mainModel) | If you choose none, the AI engine’s own default model is used (“Engine Default”). For newly released models, click “Refresh List” |
 | [Main Session Effort](app:settings/kernel/mainEffort) | Higher means she thinks longer, and uses more quota. **App Default**: your chats use the engine's own setting, and lines she starts herself use Low, which is faster and cheaper |
@@ -64,9 +64,9 @@ One ChatGPT account can be signed in at three places: Codex in the terminal, Cod
 - The same goes for the model for background work: its own row says which one is used now, or why it cannot run and what to do.
 - It never moves to a pay-as-you-go API key by itself, and never signs in, signs out or copies a sign-in for you.
 
-The built-in Pi reads your own Pi config: a provider whose key is written directly in `~/.pi/agent/models.json` (or in the folder `PI_CODING_AGENT_DIR` names) appears under the model providers, marked “key from your Pi config”. Once you pick it, a new address or key that a tool such as CC Switch writes there takes effect from your next message. If the app has a saved key for the same provider, that key is used. The app only reads this file and never changes it, and changes in it to the app's own providers, such as Anthropic and OpenAI, have no effect.
+The built-in Pi reads your own Pi config: a provider whose key is written directly in `~/.pi/agent/models.json` (or in the folder `PI_CODING_AGENT_DIR` names) appears under “Model Provider”, marked “key from your Pi config”. Once you pick it, a new address or key that a tool such as CC Switch writes there takes effect from your next message. If the app has a saved key for the same provider, that key is used. The app only reads this file and never changes it, and changes in it to the app's own providers, such as Anthropic and OpenAI, have no effect.
 
-ACP agents use their own sign-in, so there is no “Account Source” here. DeepSeek Harness can use a DeepSeek account, or the DeepSeek key saved in the app.
+ACP agents use their own sign-in and have no “Account Source”. DeepSeek Harness is the exception: its “Account Source” can use a DeepSeek account, or the DeepSeek key saved in the app.
 
 ## The model for background work
 
@@ -75,7 +75,7 @@ ACP agents use their own sign-in, so there is no “Account Source” here. Deep
 | Which one | What it does |
 | --- | --- |
 | The AI engine chosen above | Your chats with her, and what she does on your computer in a chat |
-| Model for Background Work | Tasks you assigned and scheduled tasks, deciding whether to speak up, understanding the screen, sorting memories, writing logs and briefs |
+| Model for Background Work | Tasks you assigned and scheduled tasks, deciding whether to speak up, understanding the screen, sorting memories, writing logs and reports |
 
 A common split: a smart model for chat, and a cheap one for the background.
 
@@ -84,7 +84,7 @@ A common split: a smart model for chat, and a cheap one for the background.
 > [!WARNING]
 > An external AI engine brings its own file and command tools into chat, and also uses the plug-ins and instructions you set up for it. When it wants to change files or run commands, an approval card appears. If nobody answers within 3 minutes, it counts as denied. Actions you already allowed in its own settings may not be asked again.
 
-Background work such as organizing memories and writing briefs goes only to an AI engine whose own tools can be turned off. If you pick an ACP agent that cannot do that, your chats still use it; background work uses the built-in Pi with a model you connected, or stops and tells you why when there is none.
+Background work such as organizing memories and writing reports goes only to an AI engine whose own tools can be turned off. If you pick an ACP agent that cannot do that, your chats still use it; background work uses the built-in Pi with a model you connected, or stops and tells you why when there is none.
 
 The built-in Pi has the same tools, but only after you turn on [Tasks & Schedules](app:features/plugins.personal_agent). These settings control it:
 
@@ -97,7 +97,7 @@ The built-in Pi has the same tools, but only after you turn on [Tasks & Schedule
 > [!WARNING]
 > With “Ask Before Writing Files or Running Commands” off, she no longer asks you before she changes files, runs commands, or reads files outside the workspace. A file deleted by mistake cannot be recovered. Keep it on.
 
-The [Daily Spending Limit](app:settings/kernel/capUsd) applies to all AI engines. See [Costs and the Daily Limit](../basics/usage-cap.md). For external AI engines, the amounts are estimates. For the real usage, check that engine’s own account.
+The [Daily Spending Limit](app:settings/kernel/capUsd) applies to all AI engines. See [Costs and the Daily Limit](../basics/usage-cap.en.md). For external AI engines, the amounts are estimates. For the real usage, check that engine’s own account.
 
 ## Settings in Developer Mode
 
@@ -124,10 +124,10 @@ To switch back: choose Pi under “Who Answers”.
 
 **I signed in in the terminal, but it still says not signed in here**: click “Check Again”. “Account Source” must not be “Use API Credentials”.
 
-**It says API credentials only work with OpenAI’s official URL**: Codex cannot connect to other providers’ compatible endpoints. Use Pi’s “Compatible API”.
+**You want Codex to use another provider’s compatible API**: the API key under “Account Source” is meant to be an official OpenAI key. For other providers, use Pi’s “Compatible API”.
 
-**The AI engine took too long to start**: click “Check Again”. If that does not help, run the program once by itself in a terminal and see what it reports.
+**The program that runs the chat didn’t start in time**: click “Check Again”. If that does not help, run the program once by itself in a terminal and see what it reports.
 
 **The quota is used up**: an external AI engine uses its own quota. Wait until it resets, or switch back to Pi for now.
 
-For more cases, see [The Model Won’t Connect](../trouble/model-offline.md).
+For more cases, see [The Model Won’t Connect](../trouble/model-offline.en.md).

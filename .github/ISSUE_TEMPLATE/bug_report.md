@@ -19,8 +19,8 @@ labels: bug
 - Commit / 提交号:
 - OS and hardware / 系统和机型:
 - How you run it (Dev Console or built app) / 运行方式（开发控制台或打包的 app）:
-- AI Engine and model service / 内核和模型服务:
+- AI Engine and model service / AI 引擎和模型服务:
 
 **Logs / 日志**
 
-<!-- 「诊断」「运行记录」页的相关内容，先去掉凭据和私人内容。Relevant lines from the Diagnostics and Runs pages, with credentials and private content removed. -->
+<!-- 「诊断」页「对话轮次」「日志」里的相关内容（先在「设置 › 关于」打开「开发者模式」），去掉凭据和私人内容。Relevant lines from Chat Turns and Logs on the Diagnostics page (turn on Developer Mode in Settings › About first), with credentials and private content removed. -->

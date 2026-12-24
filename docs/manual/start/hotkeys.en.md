@@ -57,7 +57,7 @@ A combination needs ⌃, ⌥ or ⌘ (on Windows, Ctrl or Alt; the Windows key ca
 > [!NOTE]
 > On a Mac, talking with the right Option key on its own needs the Input Monitoring permission. A regular combination does not.
 
-To change them all back, use [Restore Default Settings](app:settings/about/reset); it restores the other ordinary settings too, see [Search and restore defaults](../basics/settings-search.md).
+To change them all back, use [Restore Default Settings](app:settings/about/reset); it restores the other ordinary settings too, see [Search and restore defaults](../basics/settings-search.en.md).
 
 ## Common problems
 
@@ -68,4 +68,4 @@ To change them all back, use [Restore Default Settings](app:settings/about/reset
 | … could not be registered. Another app may be using it | Choose another combination, or free the key in that app |
 | No valid keys detected | You did not press anything within 15 seconds after **Change**. Try again |
 
-**A number key does nothing**: every feature of that page is off. Turn one on on the [Features](app:features) page.
+**A number key opens a page that says “Off”**: the features that page needs are off. Click **Turn On in Features** on the page, or go to the [Features](app:features) page and turn one on.

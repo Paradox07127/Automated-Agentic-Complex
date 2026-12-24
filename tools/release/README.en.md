@@ -1,6 +1,6 @@
 # Releases
 
-[中文](../../docs/README.md)
+[中文](README.md)
 
 The output of `build_app.sh` is in `app/build/releases/<timestamp>-<commit>/`. `release_dir` below is the name of this directory:
 
@@ -9,17 +9,18 @@ bash app/build_app.sh
 codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Complex.app"
 ```
 
-- `build_app.sh` is the sole macOS release entry point. It reads the public profile `app/packaging/release.json`. The final JSON line includes the app and DMG paths. `sign_bundle.sh` signs every binary in the app first; then Velopack's `vpk pack` (channel `osx-arm64-stable`, or `osx-arm64-beta` with `--channel beta`; no .pkg) packs `Agentic Complex.app` into `releases/`: the full `.nupkg`, `AgenticComplex-osx-arm64-stable-Portable.zip` and the update feed. vpk adds `UpdateMac` and `sq.version` to the app, so vpk signs the outer bundle with the Developer ID, notarizes it and staples it. The `Agentic Complex.app` in the output directory is the one unpacked from that Portable.zip; the first-install `Agentic Complex.dmg` is made from it too, and the DMG itself is signed, notarized and stapled. `components/` in the output directory holds the components the app does not carry. Besides these there are only JSON build receipts. `tools/release/publish_github.py` publishes both platforms' `releases/` with `vpk upload github` as one release tagged `v<version>` (a regular release on the stable channel, a prerelease on the beta channel; the app checks the channel picked in Settings › About › Update Channel: Stable reads regular releases only, Development prereleases too, and until one is picked the channel the build was packed with), then uploads the DMG. With `--downloads` a run also uploads the component archives of `components/` beside each `releases/` to the one fixed release `downloads`, which the app downloads them from. Release packaging does not make the motion capture component: add a new version of it with `--component <entry>`.
+- `build_app.sh` is the sole macOS release entry point. It reads the [release profile](#release-profile). The final JSON line includes the app and DMG paths. `sign_bundle.sh` signs every binary in the app first; then Velopack's `vpk pack` (channel `osx-arm64-stable`, or `osx-arm64-beta` with `--channel beta`; no .pkg) packs `Agentic Complex.app` into `releases/`: the full `.nupkg`, `AgenticComplex-osx-arm64-stable-Portable.zip` and the update feed. vpk adds `UpdateMac` and `sq.version` to the app, so vpk signs the outer bundle with the Developer ID, notarizes it and staples it. The `Agentic Complex.app` in the output directory is the one unpacked from that Portable.zip; the first-install `Agentic Complex.dmg` is made from it too, and the DMG itself is signed, notarized and stapled. `components/` in the output directory holds the components the app does not carry. Besides these there are only JSON build receipts. `tools/release/publish_github.py` publishes both platforms' `releases/` with `vpk upload github` as one release tagged `v<version>` (a regular release on the stable channel, a prerelease on the beta channel; the app checks the channel picked in Settings › About › Update Channel: Stable reads regular releases only, Development prereleases too, and until one is picked the channel the build was packed with), then uploads the DMG. With `--downloads` a run also uploads the component archives of `components/` beside each `releases/` to the one fixed release `downloads`, which the app downloads them from. Release packaging does not make the motion capture component: add a new version of it with `--component <entry>`.
 - See [release components](../../docs/components.en.md) for the components, installation, and what happens when components are missing.
-- **Windows (WIP)**: `tools/release/package_windows.py` builds the `Agentic Complex\` directory on Windows and `vpk pack` makes the installer and portable zip; see [release components · Windows portable directory](#windows-portable-directory).
+- **Windows (WIP)**: `tools/release/package_windows.py` builds the `Agentic Complex\` directory on Windows and `vpk pack` makes the installer and portable zip; see [Windows portable directory](#windows-portable-directory).
 - A package for your own use (`--skip-notarization`, or a profile without `notary_keychain_profile`) needs only a commit on `main` and no uncommitted shipping sources. A package for others (it is notarized) also needs that commit to have passed the commit, Mac and Windows profiles. `releasable` in `release.py` is the one rule; Windows packaging uses it too.
 - The build only produces artifacts. For installation, quit the running app and follow the [installation instructions](../../docs/components.en.md#2-install-and-run). Settings and data live in `~/Library/Application Support/`.
 - After installation, launch the app and run `python3 -I tools/qa/live_routes.py`. It makes GET requests to each UI-readable route against the real data store. A successful installation check reports zero failures in the summary.
-- See [release components · packaging internals](#packaging-internals) for the packaging tools and where each part of the app bundle comes from.
+- See [packaging internals](#packaging-internals) for the packaging tools and where each part of the app bundle comes from.
 
 ## Release profile
 
-- `python3 -I tools/release/release.py --print-profile` prints the path of the profile in use.
+- `python3 -I tools/release/release.py --print-profile` prints the path of the profile in use: the file `AAC_RELEASE_PROFILE` names, else the checkout's `private/release/release.json`, else the public `app/packaging/release.json`.
+- `output_root` is the parent of the default output directory. `character_catalog` names a character library's `current.json`, used only by the artifact smoke test (it opens the default character) and not packaged; it is `null` in the public profile.
 - The public profile ships no character library. Its `ui_art` is the app icon and emblem in the repository, `app/packaging/ui-art`: the sources are the SVGs in `app/packaging/ui-art-src/`; after an edit, run `python3 -I tools/release/render_ui_art.py` to remake the PNGs, `AppIcon.icns` and `AppIcon.ico`.
 - A profile's `game_ui` names the game's UI art directory, which the app ships as its pages' `game-ui/`; it is never in the repository, and the public profile has none. A profile that names a missing directory builds an app without that art.
 - A profile's `props` names the card table's props package file `cardtable.acchar`, which packaging writes as the downloadable component `props.cardtable` (entrypoint `package`, `cardtable.acchar` in its payload), on Windows too. Raise `PROPS_VERSION` in `build_components.py` whenever the file changes, or no installed copy updates. It is never in the repository, and the public profile has none. A profile that names a missing file makes a release without that component.
@@ -69,7 +70,7 @@ agent/.venv/bin/python -I tools/release/build_voice_wheels.py
 
 The release entry reads `.local/cache/personal-agent-runtime/<key>`, where the key is the first 16 hex digits of the sha256 of the lock files' hashes, so a change to any lock needs a runtime prepared under the new key.
 
-On Windows pass `--python` with a CPython 3.12 `python.exe`; the default is macOS's `agent/.venv/bin/python`. See [release components · harness runtime](#harness-runtime) for its contents.
+On Windows pass `--python` with a CPython 3.12 `python.exe`; the default is macOS's `agent/.venv/bin/python`. See [harness runtime](#harness-runtime) for its contents.
 
 ## Upgrading Electron
 
@@ -81,7 +82,7 @@ On Windows pass `--python` with a CPython 3.12 `python.exe`; the default is macO
 ## Build a release
 
 - The build needs a commit on `main` with clean shipping sources. The checked-out commit and its shipping sources must stay unchanged through the build.
-- Put Node.js 24.22.1 or later on PATH and prepare any UI art required by the release profile. The build stops when a required input is missing. The release reads the public profile `app/packaging/release.json`.
+- Put Node.js 24.22.1 or later on PATH and prepare any UI art required by the release profile. The build stops when a required input is missing. [Release profile](#release-profile) says which profile the release reads.
 
 ```sh
 bash app/build_app.sh                    # Build the app
@@ -97,7 +98,9 @@ The output directory contains the following.
 | File | Contents |
 |---|---|
 | `Agentic Complex.app` | The app and the components it carries |
-| `components/` | The archives and catalog entries of `voice.gsv` and `props.cardtable` |
+| `Agentic Complex.dmg` | The first-install disk image |
+| `releases/` | Velopack's `.nupkg`, portable zip and update feed |
+| `components/` | The archives and catalog entries of `voice.gsv` (and `props.cardtable` when the profile has `props`) |
 | `release-receipt.json` | Commit, layout, component references, entries of the downloadable components (`downloads`), source fingerprint, whether it may be published (`publish`), and smoke-test results |
 | `staging-manifest.json` | Layout, host, component references, and entries of the downloadable components |
 | `source-manifest.json` | Packaged source files and source fingerprint |
@@ -130,7 +133,7 @@ The release entry point is `bash app/build_app.sh`, which calls `tools/release/r
 | `product_name` | `"Agentic Complex"` | `productName` of `Resources/app/package.json`, plus `CFBundleName` and `CFBundleDisplayName`. The app directory stays `Agentic Complex.app` |
 | `app_version` | `"0.2.0"` | `version` of `Resources/app/package.json` and `CFBundleShortVersionString` |
 
-The character library and art keys are in [development and releases · release profile](#release-profile).
+The other keys are in [release profile](#release-profile).
 
 ### Electron runtime
 
@@ -154,15 +157,16 @@ The lock's top-level fields are the `darwin-arm64` entry; `platforms.win32-x64` 
 | `sha256` | SHA256 of the archive, copied from the release's `SHASUMS256.txt` |
 | `platforms` | `{"win32-x64": {"archive", "url", "sha256"}}`, with the same rules as the top-level fields |
 
-The upgrade steps are in [development and releases · upgrading Electron](#upgrading-electron).
+The upgrade steps are in [upgrading Electron](#upgrading-electron).
 
 ### Host assembly
 
 `stage_electron_host` in `package_app.py` takes `Electron.app/Contents` whole:
 
 - It renames `MacOS/Electron` to `MacOS/AgenticComplex` and removes `Resources/default_app.asar` and `Resources/electron.icns`.
+- It removes the `.lproj` folders of languages other than Chinese, English and Japanese, and writes the usage strings in the matching language into those it keeps as `InfoPlist.strings`.
 - The bundle ids of Electron's helper apps start with the distribution id instead.
-- It adds `Resources/app/` (`package.json`, `dist/main.mjs`, `dist/preload.cjs`, `dist/native/preview.node`, `tray/`) and `MacOS/ac-helper`.
+- It adds `Resources/app/` (`package.json`, `dist/main.mjs`, `dist/preload.cjs`, `dist/native/preview.node`, `tray/`), `Resources/parent_watch.py` and `MacOS/ac-helper`.
 - `Info.plist` keeps Electron's keys except `ElectronAsarIntegrity`, the icon and every `*UsageDescription`, then takes the distribution identity, the app's own usage strings and the build keys.
 
 ### Fuses

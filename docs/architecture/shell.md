@@ -6,9 +6,9 @@
 
 ## 外壳做什么
 
-- 页面经自定义协议 `agentic-complex-ui://app/` 提供，CSP 在 `src/common/ui.ts`。主窗口加载 `main.html`，桌面浮层加载 `stack.html`。找不到页面文件时主窗口显示「界面文件缺失」页，托盘照常工作。
+- 页面经自定义协议 `agentic-complex-ui://app/` 提供，CSP 在 `src/common/ui.ts`。主窗口加载 `main.html`，桌面浮层加载 `stack.html`。找不到页面文件时，打包的 app 在主窗口显示「启动准备失败」页，从仓库启动的显示「界面资源缺失」页；托盘仍在。
 - 主窗口第一次打开时才创建。关闭只是隐藏，2 分钟后释放；页面里有没发出的文字、打开的对话框或进行中的导入时（`web/src/shell/pageInUse.ts`），每 2 分钟再问一次。
-- 托盘菜单列出每个子进程的状态，各行的文字见[发行组件 §3](../components.md#3-缺组件时)。
+- 点菜单栏图标打开的控制台列出后台服务、角色和语音的状态，平台 helper 出问题时多一格「系统联动」；缺组件时界面上的文字见[发行组件 §3](../components.md#3-缺组件时)。
 - 页面里的 `window.agenticComplex` 把每个 op 经 IPC 送到主进程。主进程按 `protocol/ui-bridge/ops.json` 核对面板和 op 名，再交给 `src/main/ops/` 里的处理函数。不许这个面板用的 op 回 `op_not_allowed`，没有处理函数的回 `not_implemented`。处理函数回什么由页面的桥类型定（`web/src/bridge/protocol.ts`，经 `src/common/op-types.ts`），编译器核对。
 
 ## 源码布局
@@ -45,7 +45,7 @@
 - vite 的回答带开发 CSP：脚本和样式加 `'unsafe-inline'`，`connect-src` 放开 vite 的 HMR websocket。vite 要带 `EF_DEV_HMR_PORT=<端口>` 启动（`web/vite.config.ts`），因为协议 URL 里没有端口。
 - 每个页面文档在 `companion.log` 记一行 `DEV_WEB <页面> <- <vite 地址> <状态>`。
 
-`--quit-after <秒>`（1–600）到时记一行 `QUIT_AFTER …`，再像托盘的「退出」一样退出。`--no-push-to-talk` 不建按住说话；`--no-attention` 不采样用户的窗口、不注册全局热键，也不建电脑控制；同时带 `--control` 时仍建电脑控制（它只读 agentd 点名的那个窗口）。开发控制台默认带这两个参数，见[开发](../development.md#开发运行dev-console)。
+`--quit-after <秒>`（1–600）到时记一行 `QUIT_AFTER …`，再像托盘的「退出 Agentic Complex」一样退出。`--no-push-to-talk` 不建按住说话；`--no-attention` 不采样用户的窗口、不注册全局热键，也不建电脑控制；同时带 `--control` 时仍建电脑控制（它只读 agentd 点名的那个窗口）。开发控制台默认带这两个参数，见[开发](../development.md#开发运行dev-console)。
 
 ## 从 app 包启动
 
@@ -64,7 +64,7 @@
 |---|---|---|---|
 | 气泡 | `#/bubble` | 1 | 她的话、快速输入；她隐藏或被全屏挡住时改成菜单栏下的字幕条 |
 | 悬停按钮 | `#/dock` | 2 | 指针停在她身上时出现在她身侧的按钮 |
-| 命令层 | `#/cmd` | 弹出菜单一级 | 命令环、镜头与动作，一次一层 |
+| 命令层 | `#/cmd` | 弹出菜单一级 | 快捷轮盘、镜头与动作，一次一层 |
 | 控制台 | `#/console` | 弹出菜单一级 | 菜单栏图标下的卡片 |
 | 状态小图标 | `#/chip` | 1 | 气泡旁的圆点；她隐藏或「状态图标」关着时不建 |
 
@@ -73,7 +73,7 @@
 - 位置跟着她走：身体框来自 C3 的 `hit_capsules` 和 `placement`，规则在 `common/desktop-follow.ts` 和 `common/desktop-layout.ts`，算出的锚点推给页面的 `window.onAnchor`。
 - 卡片由 agentd 出（`daemon/stack_view.py`：审批、提醒和各类提示），页面读 `GET /stack`，之后跟 feed 的 `stack` 事件；普通问题只计数，在任务页处理，新完成的结果另给外壳一行标题，用于提示音和系统通知。feed 里只留最新一份 `stack`。外壳的 `common/stack-source.ts` 也读 `GET /stack`，只管菜单栏计数、提示音和系统通知，并自己发几种卡（按住说话的提示、拖给她的东西、通知）。读取期间来了 `stack` 事件时，读到的旧结果丢弃。
 - 键盘：面板平时不取焦点；打开命令层时面板直接成为 key。成为 key 用面板窗口的 `focus()`，不激活本 app，前台 app 不变。她的提问卡的输入框用 `window.takeKey` 取键盘，不算打开快速输入。`window.releaseKey` 交还键盘。
-- 拖动：页面报 `drag: true` 的交互区可以拖动面板。松手时离默认位置不到 12 pt 回到默认位置；离她的身体框超过 400 pt 就钉在那里；否则记下相对她的一侧和间距（最多 96 pt），之后跟着她走都保持这个偏移。偏移跨启动保留，按 `desktopPanelOffset.v3.<面板>` 存在支持目录的 `desktop-offsets.json`。
+- 拖动：页面报 `drag: true` 的交互区可以拖动面板。松手时离默认位置不到 12 pt 回到默认位置；离她的身体框超过 400 pt 就钉在那里；否则记下相对她的一侧和间距（最多 240 pt），之后跟着她走都保持这个偏移。偏移跨启动保留，按 `desktopPanelOffset.v3.<面板>` 存在支持目录的 `desktop-offsets.json`。
 
 ## 托盘与菜单
 
@@ -81,7 +81,7 @@ macOS 上左键点菜单栏图标开关控制台，右键或按住 Option 左键
 
 ## 角色页预览
 
-macOS 上主窗口的角色页的预览由桌面渲染器进程（`MacOS/AgenticComplexMetalAvatar`）提供，经 Mach port rendezvous 与 Electron 主进程连接：主进程用 `<bundle id>.preview.<pid>` 注册（check in）端口名，渲染器从 `--agentic-complex-preview-rendezvous` 参数取得这个名字并查找它；帧是 IOSurface。预览不需要把渲染器放进 Electron.app，开发控制台起的外壳与打包版走同一条路径。渲染器没起来或连接断开时，角色页预览报「预览服务断开了」，页面退回静态立绘。
+macOS 上主窗口的角色页的预览由桌面渲染器进程（`MacOS/AgenticComplexMetalAvatar`）提供，经 Mach port rendezvous 与 Electron 主进程连接：主进程用 `<bundle id>.preview.<pid>` 注册（check in）端口名，渲染器从 `--agentic-complex-preview-rendezvous` 参数取得这个名字并查找它；帧是 IOSurface。预览不需要把渲染器放进 Electron.app，开发控制台起的外壳与打包版走同一条路径。渲染器没起来或连接断开时，角色页预览报「实时预览服务断开了」，页面退回静态立绘。
 
 主进程把每帧的 IOSurface 用 `sharedTexture.importSharedTexture` 导入，经 `sendSharedTexture` 交给主窗口，preload 把它画进页面报的矩形。窗口隐藏、最小化或页面隐藏预览时发 `pause`，回来时发 `resume`。Windows 上预览走渲染器的 C3 连接（`src/main/preview/pipe.ts`），帧是 NT 句柄。
 
@@ -93,7 +93,7 @@ macOS 上主窗口的角色页的预览由桌面渲染器进程（`MacOS/Agentic
 
 - macOS：AppKit 的 op 和各种 watch 在主线程上跑，helper 一直跑着主线程的 run loop；其余 op 在并发队列上跑。
 - Windows：除 `hello`、`cancel`、`shutdown` 外，每个请求在自己的线程上跑。一把锁管 stdout 和在途请求的集合，所以每个请求恰好有一个回答：来自处理函数、`cancel`（`cancelled`）或 `shutdown`（先对所有在途请求回 `cancelled`，再回自己）。
-- Windows 版用自己写的约 300 行 JSON 解析器，不引第三方单头文件：C12 要分清 `1` 和 `1.0`、拒绝 NaN 和过深嵌套、原样传 UTF-8，也省去第三方代码的许可和更新管理。
+- Windows 版用自己写的约 400 行 JSON 解析器，不引第三方单头文件：C12 要分清 `1` 和 `1.0`、拒绝 NaN 和过深嵌套、原样传 UTF-8，也省去第三方代码的许可和更新管理。
 
 ## 平台 helper 与权限
 
@@ -123,7 +123,7 @@ attention 采样（每秒一拍，读前台窗口、标题和输入计数）：
 - 密码控件的节点不发。`redact_sensitive` 开着时文字和标题先脱敏，标题截到 512 个码点。
 - 用户收窄同意范围时经 `POST /context/privacy/sync` 撤回已发的内容。
 - 读选区时，剪贴板里标了保密或临时的内容不读。
-- 每次读窗口文字、OCR、截图前后和每次发送前再查一次暂停；期间暂停了就丢掉这次结果。
+- 每次读窗口文字、OCR、截图前后和每次发送前再查一次暂停；期间暂停了就丢掉这次结果。用户主动发起的屏幕识读不受观察暂停影响。
 
 带 `--no-attention` 启动时以上采样都不建，helper 收不到读窗口的请求。
 
@@ -147,7 +147,7 @@ attention 采样（每秒一拍，读前台窗口、标题和输入计数）：
 | `hotkey_look` | `control+option+l` | 屏幕识读：读前台窗口并回答 |
 | `hotkey_toggle_avatar` | `control+option+h` | 显示或隐藏角色 |
 | `hotkey_click_through` | `control+option+p` | 临时全部点穿 |
-| `hotkey_radial_menu` | `control+option+r` | 打开或收起命令环 |
+| `hotkey_radial_menu` | `control+option+r` | 打开或收起快捷轮盘 |
 | `hotkey_selection` | `control+option+s` | 读取选中文字，随快速输入发出 |
 | `hotkey_talk` | 空 | 点按语音输入：按一下开始，再按一下发送（按住说话可用时才注册） |
 | `voice_hotkey` | macOS `right_option`，Windows `right_control` | 按住说话（经 helper 注册） |
@@ -170,16 +170,16 @@ attention 采样（每秒一拍，读前台窗口、标题和输入计数）：
 
 ## 屏幕识读
 
-`hotkey_look`、悬停键「让她看屏幕」、首页键和 ⌘K 都走 `ContextCapturer.look`，只要「屏幕识读」开着，不需要「屏幕感知」：
+`hotkey_look`、悬停键「让她看屏幕」、主页上的「屏幕识读」键和 ⌘K 的「搜索」 都走 `ContextCapturer.look`，只要「屏幕识读」开着，不需要「屏幕感知」：
 
 - 当场向助手读一次前台窗口；前台是外壳自己的窗口时，取 `windows.list` 里它后面的第一个窗口。
-- `lookRefusal` 先判断能不能读：黑名单和安全输入一律拒绝；控件走 `control.observe`，要辅助功能权限，屏幕识读不用它读浏览器；控件读不了时要「附带截图」开着、不是无痕（或分不清是不是无痕的）浏览器窗口、观察没有暂停。「屏幕感知」开着时，浏览器窗口的网址和无痕状态取按下后新采的一拍，因为换标签页不换窗口号；读到文字或截到图之后再取一拍，变了就不发。拒绝时不发请求：桌面入口在气泡里写原因，主窗口用提示条写。
+- `lookRefusal` 先判断能不能读：黑名单和安全输入一律拒绝；控件走 `control.observe`，要辅助功能权限，屏幕识读不用它读浏览器；控件读不了时要「附带截图」开着、不是无痕（或分不清是不是无痕的）浏览器窗口。观察暂停（免打扰、她被隐藏）不挡用户主动发起的识读；锁屏或显示器睡眠时不读。「屏幕感知」开着时，浏览器窗口的网址和无痕状态取按下后新采的一拍，因为换标签页不换窗口号；读到文字或截到图之后再取一拍，变了就不发。拒绝时不发请求：桌面入口在气泡里写原因，主窗口用提示条写。
 - 能读就发 `POST /say`：`text` 是「请查看当前窗口」，`look: true`，`look_window` 带窗口号、pid、应用和标题。agentd 先读控件，读不到再要这个窗口的截图；应用和标题只用来对黑名单，不写进轨迹。
 - 对话页的「附带当前屏幕识读」和要屏幕的插件动作（快速输入的「/」和 ⌘K）发送前经 `app.lookTarget` 取同一个窗口，随这一句的 `look_window` 发出；同样的规则拒绝时这一句不发，写明原因。快速输入附着窗口时，插件动作带的是附着的那个窗口，由 agentd 和读屏路径判断能不能读。
 
 ## 外置服务
 
-TTS（`tts_api` GPT-SoVITS 接口、`tts_openai` OpenAI 兼容接口、`tts_breeze` Breeze 服务）、动作生成服务 ARDY/Kimodo（`motion`）、视频动捕服务（`mocap`）和兼容 OpenAI 的模型 API（`llm`）在 agent 之外运行。config.json 的 `services.<id>` 描述每个服务，设置页的「功能」和「AI 引擎」页改写它。
+TTS（`tts_api` GPT-SoVITS 接口、`tts_openai` OpenAI 兼容接口、`tts_breeze` Breeze 服务）、动作生成服务 ARDY/Kimodo（`motion`）、视频动捕服务（`mocap`）和兼容 OpenAI 的模型 API（`llm`）在 agent 之外运行。config.json 的 `services.<id>` 描述每个服务，「功能」页和「设置 › AI 引擎」改写它。
 
 - 字段：`mode`、`url`、`command`（argv 数组）、`cwd`。没写的字段取默认值，未知字段和类型不对的字段使 config.json 不通过校验（`src/common/config.ts` 的 `serviceRecord`）。旧版本存的 `ssh` 记录按 `url` 读，地址不变。
 - 四种接法由 `mode` 决定：`off` 关闭；`app` 只给 `mocap`（它的默认值），由 agentd 运行装好的组件 `service.mocap`，见[视频动捕服务](characters.md#视频动捕服务可选扩展)；`url` 直连 `url`，外壳不起进程；`local` 由外壳在本机运行 `command`。
@@ -220,19 +220,19 @@ TTS（`tts_api` GPT-SoVITS 接口、`tts_openai` OpenAI 兼容接口、`tts_bree
 | `import_failed` | shell：角色包没导入 | `<code>`，`code` 同上 |
 
 - 降噪：同一连接上的 `rejected type=… why=…` 和 `heartbeat stale` 每种每分钟至多一行，跳过的条数记在下一行的 `(+N more)`；只有记下的 stale 才记它的 `heartbeat resumed`。`desk: <面板> frame` 每个面板每分钟至多一行（最新的位置），角色页预览的帧率行每次加载第一条之后每分钟至多一行。
-- 复制诊断信息只给结构化摘要：版本、构建、平台、各子进程状态码、`error.jsonl` 和 `agentd-error.jsonl` 里每个错误码的次数和最近一次时间、崩溃转储的文件名；不含日志原文和错误 detail。
+- 「复制诊断信息」只给结构化摘要：版本、构建、平台、各子进程状态码、`error.jsonl` 和 `agentd-error.jsonl` 里每个错误码的次数和最近一次时间、崩溃转储的文件名；不含日志原文和错误 detail。
 - 崩溃转储（`src/main/crash.ts`）：Electron 的 crashReporter 把主进程、页面、GPU 和 utility 进程的转储写到 `logs/crashes`，不上传，只留最新 3 份；「删除所有本地数据」也删它们。
 
 ## 退出
 
-SIGTERM 和 SIGINT 每次收到都调 `app.quit()`，和托盘的「退出」走同一条路：`will-quit` 先停渲染器、agentd 和 helper（`src/main/index.ts`）。Electron 自己的处理器只接第一次信号，之后恢复默认动作，子进程还没停完时第二个信号会直接杀掉主进程。Electron 的处理器在主脚本第一次运行之后才装上，所以外壳在 `app.whenReady()` 之后再装自己的。Windows 上没有可接的 SIGTERM。
+SIGTERM 和 SIGINT 每次收到都调 `app.quit()`，和托盘的「退出 Agentic Complex」走同一条路：`will-quit` 先停渲染器、agentd 和 helper（`src/main/index.ts`）。Electron 自己的处理器只接第一次信号，之后恢复默认动作，子进程还没停完时第二个信号会直接杀掉主进程。Electron 的处理器在主脚本第一次运行之后才装上，所以外壳在 `app.whenReady()` 之后再装自己的。Windows 上没有可接的 SIGTERM。
 
 ## Windows 差异
 
-- 渲染器是 `efw.exe`。Windows 上没有 app 包，config.json 必须写 `avatar_executable`。外壳连渲染器建的命名管道，经 `--agentic-complex-host-socket` 告诉它管道名。
+- 渲染器是 `efw.exe`。Windows 上没有 app 包，从仓库启动时要显示角色画面，config.json 必须写 `avatar_executable`。外壳连渲染器建的命名管道，经 `--agentic-complex-host-socket` 告诉它管道名。
 - 用角色库（`character_catalog`）时，外壳启动只读 `current.json` 条目里的 `name`、`gender`、`render`、`vulkan_frame`，包由渲染器自己打开；其余角色资料由 agentd 的 `GET /characters` 给，agentd 重启时外壳沿用上一次的回答。`vulkan_frame` 为假的角色在 Windows 上不渲染，和纯文字角色一样。
 - 切角色：外壳给渲染器传 `--character-catalog <库>/current.json`，渲染器每次 `set_character` 时重读它，在进程内换角色，不重启；切到或切出纯文字角色时重启。当前角色的包变了（导入、删除动作或外观，换新版），外壳发带 `reload` 的 `set_character`：旧的一份画到新的一份就绪，再淡出淡入（各 0.2 秒）；载入失败才重启渲染器。
-- 「屏幕录制或共享时隐藏」（`hide_on_screen_capture`）有两档：`always`（默认）、`never`。Windows 上改它要重启渲染器。
+- 「录屏或共享屏幕时把她藏起来」（`hide_on_screen_capture`）有两档：`always`（默认）、`never`。Windows 上改它要重启渲染器。
 - 不带 `--config` 时的默认目录：支持目录 `%APPDATA%\local.agenticcomplex.companion`，agentd 状态目录 `%LOCALAPPDATA%\Agentic Complex\agentd`，页面日志 `%LOCALAPPDATA%\Agentic Complex\Logs`。
 - Windows helper 用 Win32/UI Automation 实现全部 op 类别，包括按住说话（`ops_voice.cpp`）、电脑控制（`ops_control.cpp`）、辅助功能读取（`ops_uia.cpp`）和 OCR（`ops_ocr.cpp`）。
 - 角色页预览走 C3 的 `preview` 消息，帧是共享纹理，句柄由 `native/win/preview.cpp` 复制过来；安装器和更新由 Velopack（`vpk pack`）生成，不签名。

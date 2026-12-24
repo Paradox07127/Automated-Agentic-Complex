@@ -19,11 +19,11 @@ Until the new Operator has loaded, the current one stays on the desktop, keeps t
 
 | Goes with the Operator | Stays the same |
 | --- | --- |
-| Model, [motions](motions.md), [appearance](look-and-motion.md) and [voice](profile.md) | AI Engine and account |
-| [Personality and way of speaking](profile.md) | Feature switches, shortcuts and other settings |
+| Model, [motions](motions.en.md), [appearance](look-and-motion.en.md) and [voice](profile.en.md) | AI Engine and account |
+| [Personality and way of speaking](profile.en.md) | Feature switches, shortcuts and other settings |
 | Your topics with her on the Chat page | Memories about you that all Operators share |
 | Memories only between you and her | Running tasks |
 
 When you switch, her name shows briefly in the middle of the screen. If you don't want it, turn off [Title Animation on Operator Switch](app:settings/general/switchTitle).
 
-**The switch didn't finish**: the old Operator is still on the desktop. Click "Retry". If the same Operator always fails, [import](import-pack.md) her Operator pack again.
+**The switch didn't finish**: the old Operator is still on the desktop. Click "Retry". If the same Operator always fails, [import](import-pack.en.md) her Operator pack again.

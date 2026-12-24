@@ -4,11 +4,11 @@
 
 ## Overview
 
-`web/` is the React + TypeScript UI that runs in the windows of the [Electron shell](shell.en.md). It has two entry points: the control panel `main.html` and the desktop panels `stack.html`. In the app, pages call the shell and agentd through the native bridge `window.agenticComplex` that the shell injects; opened in a browser, pages use the fake bridge and the data in `src/mock/`. The build output goes into the web-ui component. Build and test commands are in [development and releases](../development.en.md#web).
+`web/` is the React + TypeScript UI that runs in the windows of the [Electron shell](shell.en.md). It has two entry points: the main window `main.html` and the desktop panels `stack.html`. In the app, pages call the shell and agentd through the native bridge `window.agenticComplex` that the shell injects; opened in a browser, pages use the fake bridge and the data in `src/mock/`. The build output goes into the web-ui component. Build and test commands are in [Development](../development.en.md#web).
 
 ## Build constraints
 
-- The release build uses the `node` on PATH (major version 24 or later). It always runs `npm ci --ignore-scripts --prefer-offline` first (reinstalling `node_modules` from `package-lock.json`), then `vite build --mode app`, which writes `main.html`, `stack.html` and `assets/` (the page list is `release.py`'s `WEB_PAGES`, which the gate's web-build suite checks too) flat into the web-ui component's `payload/ui/`.
+- The release build uses the `node` on PATH (no older than `engines.node` in `web/package.json`, now 24.22.1). It always runs `npm ci --ignore-scripts --prefer-offline` first (reinstalling `node_modules` from `package-lock.json`), then `vite build --mode app`, which writes `main.html`, `stack.html` and `assets/` (the page list is `release.py`'s `WEB_PAGES`, which the gate's web-build suite checks too) flat into the web-ui component's `payload/ui/`.
 - The output must hold no `data:font`: the app's CSP allows fonts only from `agentic-complex-ui:`, so `vite.config.ts` sets `assetsInlineLimit: 0` and `tools/release/release.py` checks after the build.
 
 ## URL state
@@ -17,7 +17,7 @@ The main window uses hash routes: `main.html#/<page id>?state=loading|empty|erro
 
 - `useDemo()` (`src/shell/demo.ts`) reads `still` and `theme`; only the fake bridge and the mock data read `state` and `demo`: `PAGE_READS` in `src/bridge/fake/agentd.ts` lists the requests `state=loading` and `empty` hold back on each page. The app build reads none of them.
 - Reduced motion: `src/design/reduceMotion.ts` sets `data-reduce-motion` on `<body>` while the system asks for it, and the shell sets it on the main window's `<html>` while the setting is on; styles and scripts read only this attribute, never `prefers-reduced-motion`.
-- `still=1`: the page layout (`src/shell/Layout.tsx`) adds the `still` class to `<html>` to freeze animation; the fake bridge's feed sends no events.
+- `still=1`: `src/design/reduceMotion.ts` sets `data-reduce-motion` on `<body>`, so animations end at once (`base.css`); the fake bridge's feed sends no events.
 - The theme follows the system by default: `src/shell/useSystemTheme.ts` reads `prefers-color-scheme` (the app theme in Settings changes it through Electron's `nativeTheme`), and both the main window and the desktop panels write `<html data-theme>`. `theme=light|dark` is for screenshots and debugging only and wins over the system.
 
 ## Interface rules
@@ -32,16 +32,16 @@ The main window uses hash routes: `main.html#/<page id>?state=loading|empty|erro
 ## Copy
 
 - Explanatory text is at most one line per block and at most 30 characters, and only says what changes the user's decision; explanations of interface behaviour go into an InfoTip (ⓘ).
-- Never on screen: issue numbers, 未核实 (unverified), 需新增 (to be added), 需要后端 (needs backend), internal field names, bilingual labels. Missing data shows 「—」 with the tooltip 后台暂不提供 (not provided by the backend yet).
+- Never on screen: issue numbers, 未核实 (unverified), 需新增 (to be added), 需要后端 (needs backend), internal field names, bilingual labels. Missing data shows “—” with an ⓘ that reads “The background service doesn't provide this yet”.
 - An empty state is one line of reason plus one action; an empty chart draws no axes. A fact appears only once in a view.
-- Raw reports have three parts (`features/trace/RawFold`): a summary of at most three lines, then a chart or table, then the folded original (CodeBlock, preview of at most 20 lines, with 全部 N 行 (all N lines)). JSON renders as a key-value table; logs first show the count per level.
+- Raw reports have three parts (`features/trace/RawFold`): a summary of at most three lines, then a chart or table, then the folded original (CodeBlock, preview of at most 20 lines, with “Show All N Lines”). JSON renders as a key-value table; logs first show the count per level.
 
 ## Display language
 
 - The interface speaks Simplified Chinese, English or Japanese. Settings › General › Display Language (config.json `ui_language`) picks one or follows the system: the first system language the app has, any Chinese as Simplified Chinese, else English. While Reply Language is Follow the Chat, her replies start in it, and the background's fixed notices (reminders, the usage warning and others) use it.
 - All on-screen text, the shell's menus, dialogs and notifications included, lives in `protocol/i18n/<zh-Hans|en|ja>/<namespace>.json`, one namespace per area; zh-Hans is the source. `npm run i18n:types` writes `protocol/i18n/resources.d.ts`, so a wrong key or a missing `{{placeholder}}` fails `tsc`.
 - A page reads its text with `useTranslation('<namespace>')` or `i18next.t('<namespace>:<key>')`, never from a table filled when its module loads. A sentence is one key with placeholders, never joined from pieces. English plurals use `_one`/`_other` with `count`. Dates and numbers format with `intlLocale()` (`src/i18n.ts`).
-- The page starts in the URL's `lang=zh-Hans|en|ja` (screenshots and tests), else the shell's language. A change arrives as `<html lang>`, which the preload sets; `src/shell/LanguageRoot.tsx` then mounts the page anew and React Query reads the shell's and agentd's text again.
+- The page starts in the URL's `lang=zh-Hans|en|ja` (screenshots and tests), else the shell's language. A change arrives through the bridge's `onLanguage`: `src/i18n.ts` loads that language's text, switches and sets `<html lang>`; `src/shell/LanguageRoot.tsx` then mounts the page anew and React Query reads the shell's and agentd's text again.
 
 ## Checks
 
@@ -59,15 +59,15 @@ src/
   bridge/   protocol.ts (bridge interface and capability bits; every type is exported here) fake/ (fake bridge) index.ts (getBridge) agentd.ts (agentd requests)
   mock/     mock endpoint modules, usually one <id>.ts per page; endpoints that several pages call are in shared.ts; types.ts holds the types
   shell/    layout, command bar, router, ⌘K palette, useDemo, page registry
-  pages/    <id>/route.ts + Page.tsx: home overview chat tasks inbox memory character features diag settings onboarding (the mmd, observe and trace directories have no route.ts: they are modules used by Character, Overview, Memory and Diagnostics, not pages)
-  surfaces/ stack/ (panel card stack) desktop/ (root components of the desktop panels: bubble dock chip cmd console camera resize photo annotate title grant cards; the command wheel is cmd/ring)
+  pages/    <id>/route.ts + Page.tsx: home overview chat tasks inbox memory character features diag settings onboarding (the mmd and trace directories have no route.ts: they are modules used by Operator and Diagnostics, not pages)
+  surfaces/ desktop/ (root components of the desktop panels: bubble dock chip cmd console camera resize photo annotate title grant cards; the Quick Wheel is cmd/ring)
   guide/    page tours
   i18n.ts  i18n/  locales/  display language switching and the resource chunk of each language
   assets/   fonts/ (the bundled font)
   data/     agentd queries shared across pages
   ui/       base components
   charts/   charts
-  features/ composites shared across pages: approval character codex error fix help kernel message observe task trace usage
+  features/ composites shared across pages: approval character codex error fix help kernel markdown message observe task trace usage
   domain/   state unions, entity types, time formats and the like
   mock/fixtures/  shared mock data
 tests/      unit/ (vitest)  e2e/ (Playwright)
@@ -95,9 +95,9 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 ### `charts/`
 
 - Does: chart components `LineChart`, `NodeChain`. The internal parts are the scales (`scale.ts`) and `useWidth`.
-- Entry: library, imported from `charts/index.ts`. `useWidth` is not in `index.ts`; `pages/diag` imports it directly from `charts/useWidth`.
+- Entry: library, imported from `charts/index.ts`. `useWidth` is used only inside the module.
 - Data: props only.
-- Tests: unit `linechart-marks`.
+- Tests: none.
 
 ### `data/`
 
@@ -118,18 +118,18 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: the shared domain layer: state unions, entity types, wire adapters (`adapt/`, `wire/`), time and number formats, error and reply failure text, voice state, pending items and schedules.
 - Entry: library, imported from `domain/index.ts`.
 - Data: sends no requests. The adapters match agentd's reply shapes, such as `/attention/summary`, `/character/runtime`, `/trace/turns`, `/approvals` and `/agent/interactions`. `voiceReasons.generated.ts` is generated.
-- Tests: unit `domain`, `domain-adapt`, `markers`, `request-bodies`.
+- Tests: unit `domain`, `domain-adapt`, `request-bodies`.
 
 ### `features/approval/`
 
 - Does: approval and question cards: `ApprovalCard`, `DiffPreview`, `QuestionBox` and the text of the danger rules.
-- Entry: library, imported from `features/approval/index.ts`. `decide.ts` sends the requests; it is not in `index.ts`, so import it on its own; `pages/tasks/actions.ts` and `useOverviewActions.ts` import it. The desktop card stack, the bubble, the Tasks page, the Daily brief and `Disc.tsx` of Home use this block.
+- Entry: library, imported from `features/approval/index.ts`. `decide.ts` sends the requests; it is not in `index.ts`, so import it on its own; `pages/tasks/actions.ts` and `useOverviewActions.ts` import it. The desktop status column and bubble and the Chat, Tasks, Daily Report and Home pages use this block.
 - Data: `decide.ts` sends `POST /approvals/:id/decision` and `POST /agent/interactions/:id/answer`. agentd keeps an answer she cannot go on with: the question comes back `pending` with `answer.error`, and `QuestionBox` shows the reason and Continue, which sends the kept answer again.
 - Tests: unit `approval-view`, `approval-session`, `dangerous-approve`, `question-one-tap`, `features-decision`; e2e `today`, `task-detail`.
 
 ### `features/character/`
 
-- Does: character composites `ImportRun`, `MotionEditDialog`, `Transport`, `ViewCube`, and the hooks `useHostCharacter`, `useImportState`, `useMotionLibrary`, `usePreview`. The label tables are in `labels.ts` and `tables.ts`, the model conversion in `conversion.ts`.
+- Does: character composites `ImportRun`, `MotionEditDialog`, `Transport`, `ViewCube`, and the hooks `useHostCharacter`, `useImportState`, `useMotionLibrary`, `usePreview`. The label tables are in `labels.ts`, the model conversion in `conversion.ts`.
 - Entry: library with no `index.ts`. Pages import each file directly, for example `pages/mmd` and `pages/home`.
 - Data: bridge `character.import`, `character.listImportedMotions`, `character.removeMotion`, `character.renameMotion`, `avatar.controlAction`, `avatar.onActionProgress`, `avatar.preview.*`, `mmd.onSync`, `mmd.syncState`, `capabilities.avatar`; `data/runtimeSnapshot`.
 - Tests: unit `character-labels`, `character-preview`, `model-import`, `action-transport`, `character-page`.
@@ -137,7 +137,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 ### `features/codex/`
 
 - Does: the data and views of the in-app manual. It reads `docs/manual` (the troubleshooting entries are in `docs/manual/trouble/`), `docs/guides`, `docs/notices` and `protocol/plugins/plugins.generated.mts`. The view is `MarkdownView`; the website links are in `site.ts` and `links.ts`.
-- Entry: library, imported file by file (`data.ts`, `showcase.ts`, `MarkdownView.tsx`, `links.ts`, `site.ts`): `features/help`, `pages/features`, the settings group `Services.tsx`, `shell/CmdPalette.data.ts`, `data/releaseMail.ts`, `pages/inbox` and `pages/onboarding`.
+- Entry: library, imported file by file (`data.ts`, `showcase.ts`, `MarkdownView.tsx`, `links.ts`, `site.ts`): `features/help`, `pages/features`, the settings group `Services.tsx`, `shell/CmdPalette.data.ts`, `data/releaseMail.ts` and `pages/inbox`.
 - Data: imports `docs/` files at build time (Markdown with `?raw`, images from `docs/images`) and `protocol/ids.json`. It calls neither agentd nor the bridge.
 - Tests: unit `markdown-view`, `manual`, `help-panel`.
 
@@ -150,15 +150,15 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `features/fix/`
 
-- Does: fix buttons and their operations: the button row `FixActions` and the operation table `OPS` in `FixCard.tsx`, and `appOps`.
-- Entry: library. `features/fix/index.ts` exports only `FixCard.tsx`. Import `appOps` by path: `features/error/ErrorNotice.tsx` uses it.
+- Does: fix buttons and their operations: the button row `FixActions` and the operation table `OPS` in `FixCard.tsx`, and `APP_OPS` in `appOps.ts`; `PageReads.tsx` says above the page that agentd is away or what could not be read.
+- Entry: library. `features/fix/index.ts` exports `FixCard.tsx` and `PageReads.tsx`. Import `appOps.ts` by path: `features/error/ErrorNotice.tsx` uses it.
 - Data: agentd `POST /voice/test`, `POST /model/test`; the error table `protocol/errors/errors.json`; bridge `app.action`, `supervisor.restart`.
-- Tests: unit `fix-card`; e2e `fix-card`.
+- Tests: unit `fix-card`, `page-reads`.
 
 ### `features/help/`
 
-- Does: the 公告 (notices) window. It shows notices, the manual and what to do about errors, over the current page.
-- Entry: the shell's `CmdPalette.tsx`, the settings groups `Services.tsx` and `Model.tsx`, `pages/home/Page.tsx`, `pages/features/Detail.tsx` and `features/message/GuideActions.tsx` open it with `openHelp` from `help/open.ts`. The shell's `Layout.tsx` listens for the `OPEN_HELP` event and mounts the lazily loaded `HelpPanel`. The chat page and the Operator's voice pane open a failure's troubleshooting article with `TroubleLink`.
+- Does: the “Notices” window. It shows notices, the manual and what to do about errors, over the current page.
+- Entry: the shell's `CmdPalette.tsx`, the settings group `Services.tsx`, `pages/home/Page.tsx`, `pages/features/Detail.tsx` and `features/message/GuideActions.tsx` open it with `openHelp` from `help/open.ts`. The shell's `Layout.tsx` listens for the `OPEN_HELP` event and mounts the lazily loaded `HelpPanel`. The chat page and the Operator's voice pane open a failure's troubleshooting article with `TroubleLink`.
 - Data: agentd `/say` (`ManualTab.tsx`); bridge `logs.errors`, `open.url`; `data/releaseMail`.
 - Tests: unit `help-panel`; e2e `help-panel`.
 
@@ -172,14 +172,14 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 ### `features/labelTable.ts`
 
 - Does: `labelTable()` is a module-level label table. It reads each value at lookup time, so the labels follow the display language.
-- Entry: helper module. `pages/mmd/labels.ts` imports it.
+- Entry: helper module. The label tables of `features/approval`, `features/character`, `features/error` and the Operator, Diagnostics, MMD and Settings pages import it.
 - Data: none.
 - Tests: no unit test imports it directly.
 
 ### `features/markdown/`
 
 - Does: the app's only Markdown parser and its drawing. `parse.ts` turns text into data, and `Markdown.tsx` draws it in the look each place gives.
-- Entry: library, imported file by file: `features/message` (chat, bubble) and `features/codex/MarkdownView.tsx` (manual, notices, inbox).
+- Entry: library, imported file by file: `features/message` (chat, bubble) and `features/codex/MarkdownView.tsx` (manual, notices, mailbox).
 - Data: none.
 - Tests: unit `chat-messages-rich`, `markdown-view`.
 
@@ -227,23 +227,23 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `i18n.ts`, `i18n/`, `locales/`
 
-- Does: display language switching. The text is in `protocol/i18n/<zh-Hans|en|ja>/<namespace>.json`. `locales/<language>.ts` puts one language in one chunk. `i18n.ts` sets the start language (the URL's `lang=`), gives `intlLocale()`, and follows `<html lang>`. `i18n/unmask.ts` shows redaction markers in the display language.
+- Does: display language switching. The text is in `protocol/i18n/<zh-Hans|en|ja>/<namespace>.json`. `locales/<language>.ts` puts one language in one chunk. `i18n.ts` sets the start language (the URL's `lang=`), gives `intlLocale()`, and follows the shell's changes (the bridge's `onLanguage`). `i18n/unmask.ts` shows redaction markers in the display language.
 - Entry: `main.tsx` and `stack.tsx` import `i18n.ts`. On a change, `shell/LanguageRoot.tsx` mounts the page again.
 - Data: the setting `ui_language` comes through the shell. It does not call agentd.
 - Tests: unit `i18n-language`, `settings-i18n-keys`, `unmask`, `pronoun`; `npm run check`. `npm run i18n:types` writes `protocol/i18n/resources.d.ts` again.
 
 ### `mock/`
 
-- Does: demo data for the browser only. Most `mock/*.ts` files export `routes: MockRoute[]`, and `index.ts` collects them with `m.routes ?? []`. The files without `routes` (such as `types.ts`, `respond.ts`, `runtime.ts`, `plugins.ts` and `onboarding.ts`) hold helpers or shared data. `mock/fixtures/` holds the fixed `NOW`, `PENDING` and `pick()`.
+- Does: demo data for the browser only. Most `mock/*.ts` files export `routes: MockRoute[]`, and `index.ts` collects them with `m.routes ?? []`. The files without `routes` (such as `types.ts`, `respond.ts`, `runtime.ts` and `plugins.ts`) hold helpers or shared data. `mock/fixtures/` holds the fixed `NOW`, `PENDING` and `pick()`.
 - Entry: the fake bridge loads it when `window.agenticComplex` is absent. The demo boundary keeps it out of the `vite build --mode app` bundle.
 - Data: it is the data. Each route must be in `protocol/ui-bridge/routes.json`.
 - Tests: unit `wire-fixtures`; `npm run check:routes`.
 
-### `pages/character/` (Character)
+### `pages/character/` (Operator)
 
-- Does: the character roster, looks and outfits, package import, motions, voice, persona, settings and the MMD pane.
+- Does: the character roster, looks and outfits, Operator Pack import, motions, voice, persona, settings and the MMD pane.
 - Entry: `main.html#/character`; `order` 15, hotkey `⌘4`. The MMD pane mounts `MmdPage` from `pages/mmd`.
-- Data: agentd `/character/state/history`, `/agent/tasks`, `/motions/library` (`api.ts`), `/character/runtime` (`PackageImport.tsx`); per character `/characters/:id/binding` (`PersonaPane.tsx`), `/characters/:id/mod-settings` (`modSettingsTable.ts`), `/characters/:id/voice` (`VoicePane.tsx`), `/characters/:id/voice/breeze` and `/characters/:id/voice/references` (`BreezeVoice.tsx`), `/characters/:id/profile` (`Operator.tsx`), `/characters/:id/motion-graph` (`graph/graph.ts`); bridge `avatar.*`, `character.*`, `files.pickFile`, `settings.save`, `services.read`, `supervisor.restart`, `app.action`; `data/characterState`, `data/characterSwitch`, `data/roster`, `data/runtimeSnapshot`, `data/settings`.
+- Data: agentd `/agent/tasks`, `/motions/library` (`api.ts`), `/character/runtime` (`PackageImport.tsx`); per character `/characters/:id/binding` (`PersonaPane.tsx`), `/characters/:id/mod-settings` (`modSettingsTable.ts`), `/characters/:id/voice` (`VoicePane.tsx`), `/characters/:id/voice/breeze` and `/characters/:id/voice/references` (`BreezeVoice.tsx`), `/characters/:id/profile` (`Operator.tsx`), `/characters/:id/motion-graph` (`graph/graph.ts`); bridge `avatar.*`, `character.*`, `files.pickFile`, `settings.save`, `services.read`, `supervisor.restart`, `app.action`; `data/characterState`, `data/characterSwitch`, `data/roster`, `data/runtimeSnapshot`, `data/settings`.
 - Tests: unit `character-*` (except `character-labels` and `character-switch-reread`, which do not import this page), `char-*`, `motion-*`, `her-motions`, `head-strip`, `mod-settings`, `model-import`, `outfit-import`, `package-import`; e2e `character-chain`, `nav`; `e2e:smoke`.
 
 ### `pages/chat/` (Chat)
@@ -251,11 +251,11 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: the conversation list, the message stream, the composer and side replies.
 - Entry: `main.html#/chat`; `order` 20, hotkey `⌘2`. `pluginsAny` is `light_ai`; `ChatGate` in `Gate.tsx` opens it.
 - Data: agentd `/state`, `/chat/prewarm`, `/agent/jobs`, `/conversations`, `/agent/scopes`, `/agent/tasks`, `/agent/runs`, `/agent/interactions`, `/tasks`, `/trace/turns?turn_id=…` (`useTurnData.ts`, only to tell whether a reply with no words really ended), `/feed`, and `/model/settings` through `readModels` in `pages/settings/api.ts`; bridge `feed.subscribe`, `files.pickFile`, `files.release`, `character.switchTo`, `desktop.dictate`, `desktop.onState`, `app.onRuntime`, `logs.errors`; localStorage `ef.chat.seenTurns.<id>` (`useChatData.ts`).
-- Tests: unit `chat-*` (except `chat-messages-rich`, which tests `features/message`); e2e `chat`, `fix-card`, `guide`; `e2e:smoke`.
+- Tests: unit `chat-*` (except `chat-messages-rich`, which tests `features/message`); e2e `chat`, `guide`; `e2e:smoke`.
 
 ### `pages/diag/` (Diagnostics)
 
-- Does: the state of each part, what the models cost today, the last errors, copy and restart, for everyone; `?turn=` opens the reason that turn failed. Developer mode adds the tabs 总览 (overview), 对话轮次 (turns) and 日志 (logs) and the internal numbers.
+- Does: the state of each part, what the models cost today, the last errors, copying the diagnostic info and restarting, for everyone; `?turn=` opens the reason that turn failed. Developer mode adds the tabs “Overview”, “Chat Turns” and “Logs” and the internal numbers.
 - Entry: `main.html#/diag`; `order` 110, `devOnly`. It mounts `TraceView` from `pages/trace`.
 - Data: agentd `/diag/state`, `/proactive/stats`, `/trace/turns`, `/trace/turns/:id`, `/capabilities`, `POST /voice/reset`; bridge `diag.subscribe`, `supervisor.state`, `supervisor.restart`, `avatar.onStats`, `avatar.details`, `permissions.status`, `app.info`, `logs.errors`, `app.onRuntime`, `clipboard.writeText`; `data/runtimeSnapshot`, `data/diag`, `data/runtime`.
 - Tests: unit `diag-*`; e2e `light-text`; `e2e:smoke`.
@@ -274,58 +274,58 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Data: the first approval and the pending counts come from `data/overview` (`/agent/snapshot`), and `features/approval/useOverviewActions` decides the approval; the app in front, what she does and her mood come from `/diag/state` (`data/diag`), read once a minute; bridge `desktop.onState`, `capabilities.avatar`; `data/diag`, `data/memory`, `data/releaseMail`, `data/roster`, `data/runtimeSnapshot`, `data/settings`.
 - Tests: unit `home`, `home-list`, `home-onboarding-fixes`, `fx-idle`; e2e `home`, `today`, `inbox`; `e2e:smoke`.
 
-### `pages/inbox/` (Inbox)
+### `pages/inbox/` (Mailbox)
 
-- Does: the game-style mailbox, in two tabs. 消息 holds agentd's last 20 announcements; 更新 has one mail per app version, whose text comes from the GitHub release notes: `notes.ts` takes the part for the display language at the `<!-- lang:… -->` marks.
+- Does: the game-style mailbox, in two tabs. “Messages” holds agentd's last 20 notifications; “Updates” has one mail per app version, whose text comes from the GitHub release notes: `notes.ts` takes the part for the display language at the `<!-- lang:… -->` marks.
 - Entry: `main.html#/inbox`; `order` 78, no hotkey.
-- Data: agentd `/desktop/inbox`, `/desktop/inbox/read` and `feed.subscribe` through `data/messages.ts`, which the home page's envelope and the console use too; agentd `/release-mail`, `/release-mail/sync`, `/release-mail/read` through `useReleaseMail` in `data/releaseMail.ts`, which takes the running version from bridge `app.info`; bridge `app.action`, `clipboard.writeText`, `open.url`.
+- Data: agentd `/desktop/inbox`, `/desktop/inbox/read` and `feed.subscribe` through `data/messages.ts`, which the home page's envelope and the Agentic Complex Menu use too; agentd `/release-mail`, `/release-mail/sync`, `/release-mail/read` through `useReleaseMail` in `data/releaseMail.ts`, which takes the running version from bridge `app.info`; bridge `app.action`, `clipboard.writeText`, `open.url`.
 - Tests: unit `inbox-page`, `inbox-notes`, `home`, `release-mail-data`; e2e `inbox`; `e2e:smoke`.
 
 ### `pages/memory/` (Memory)
 
-- Does: the tabs 档案 (Profile, the default), 项目 (Projects) and 回顾 (Review).
+- Does: the tabs “Profile” (the default), “Projects” and “Recap”.
 - Entry: `main.html#/memory`; `order` 30, hotkey `⌘3`. `pluginsAny` is `light_ai`, `daily_brief`, `screen_awareness`.
 - Data: agentd `/memory`, `/memory/projects`, `/memory/sessions`, `/memory/paused`, `/memory/export`, `/memory/runs`, `/memory/facts`, `/episodes`, `/observation/sources`; bridge `feed.subscribe`, `files.saveAgentdExport`, `settings.onChange`; `data/accessReset`, `data/episodes`, `data/memory`, `data/roster`.
 - Tests: unit `memory-page`, `power-shell-pages`, `home-list`; e2e `light-text`, `guide`; `e2e:smoke`.
 
 ### `pages/mmd/`
 
-- Does: the MMD pane of the Character page: stage preview, timeline, desktop play bar, dance library and the video mocap tab.
+- Does: the MMD pane of the Operator page: stage preview, timeline, desktop play bar, dance library and the video mocap tab.
 - Entry: no `route.ts`. `pages/character/Page.tsx` mounts `MmdPage`; the URL is `main.html#/character?pane=mmd`.
 - Data: bridge `mmd.list`, `mmd.detail`, `mmd.dropScan`, `mmd.scan`, `mmd.importScan`, `mmd.setMedia`, `mmd.pickScanAudio`, `avatar.playAction`, `avatar.stopAction`, `avatar.playPlaylist`, `avatar.stopPlaylist`, `avatar.playlistState`, `avatar.onActionProgress`, `avatar.preview`, `avatar.actions`, `avatar.details`, `character.getPlaylist`, `character.setPlaylist`, `files.pickFile`, `mocap.startLive`, `mocap.stopLive`, `mocap.pushFrame`, `mocap.captureVideo`, `mocap.listSources`; agentd `/components` (`MocapTry.tsx`); `data/roster`.
-- Tests: unit `mmd-page`, `mmd-import`, `mocap`, `character-playlist`, `action-transport`; e2e that open it with `character?pane=mmd`: , `light-text`, `overflow-guard`.
+- Tests: unit `mmd-page`, `mmd-import`, `mocap`, `character-playlist`, `action-transport`; e2e that open it with `character?pane=mmd`: `light-text`, `overflow-guard`.
 
-### `pages/onboarding/` (First setup)
+### `pages/onboarding/` (First-Time Setup)
 
-- Does: the page that the native guide window opens. Each row saves the same value as the Settings page.
-- Entry: the native guide window opens `main.html#/onboarding`; `order` 90, `nav: false`.
+- Does: the page that the First-Time Setup window opens. Each row saves the same value as the Settings page.
+- Entry: the First-Time Setup window opens `main.html#/onboarding`; `order` 90, `nav: false`.
 - Data: agentd `/character/runtime`, `/character/local-kernels` (`useGuideSettings.ts`); through `pages/settings/api.ts` it reads `/model/settings`, saves with `PUT /character/runtime` and sends `POST /model/test`, and it uses `useSettingsModel` of the Settings page; bridge `onboarding.*`, `settings.read`, `settings.save`, `permissions.*`, `services.read`, `services.save`, `app.action`, `app.onRuntime`, `desktop.onState`; `data/diag`.
 - Tests: unit `onboarding-page`, `home-onboarding-fixes`; e2e `onboarding`; `e2e:smoke`.
 
-### `pages/overview/` (Daily brief)
+### `pages/overview/` (Daily Report)
 
 - Does: a stats page like Screen Time, for one day, 7 days or 30 days. The URL holds `range=` and `date=`. The page shows the daily report and the episode timeline.
 - Entry: `main.html#/overview`; `order` 10, hotkey `⌘1`. No plug-in owns it; `daily_brief` only owns the daily report's panel, which holds the key that turns it on while it is off.
 - Data: agentd `/brief/day`, `/brief/range`, `/memory/sessions`, `/agent/snapshot`, `/agent/runs`, `/sessions`, `/diag/state`, `/attention/summary`, `/observation/briefs`, `DELETE /observation/briefs/:id` (`useBriefs.ts`), `GET /episodes/:id/evidence`; bridge `feed.subscribe`; `data/conversations`, `data/diag`, `data/episodes`, `data/memory`, `data/roster`, `data/runTools`, `data/runtime`, `data/runtimeSnapshot`.
-- Tests: unit `overview-page`, `overview-wiring`, `briefs`, `episode-sheet`, `today`; e2e `overview`, `today`, `command-palette`, `computer-use-banner`, `nav`, `shell-appearance`; `e2e:smoke`.
+- Tests: unit `overview-page`, `overview-wiring`, `briefs`, `episode-sheet`, `today`; e2e `overview`, `today`, `command-palette`, `nav`, `shell-appearance`; `e2e:smoke`.
 
 ### `pages/settings/` (Settings)
 
 - Does: grouped settings rows; each group is one file in `groups/` (such as `General`, `Model`, `Kernel`, `Speak`, `Services`, `Keys`, `Components`, `Data`, `About`). The page has search, a foot bar and a game-style arrow-key cursor; each row is saved as it changes.
 - Entry: `main.html#/settings`; `order` 80, hotkey `⌘,`.
-- Data: most agentd requests go through `pages/settings/api.ts`, such as `/character/runtime`, `/live/*`, `/model/settings`, `/model/catalog`, `/motion/settings`, `/mocap/settings`; `groups/Components.tsx`, `groups/BreezeModels.tsx`, `groups/WebAccess.tsx`, `groups/SpeakService.tsx` and `useSettingsData.ts` send the rest themselves; the load readings come through `features/usage` (bridge `supervisor.usage`); bridge `services.read`, `services.save`, `components.*`, `files.pickFile`, `files.pickFolder`, `desktop.action`, `capabilities.*`; localStorage `ef.settings.pendingRestart` (`pendingRestart.ts`) and `ef.settings.voiceRunMode` (`groups/Services.tsx`); `data/accessReset`, `data/blacklist`, `data/diag`, `data/runtime`, `data/runtimeSnapshot`, `data/settings`.
-- Tests: unit `settings-*` (except `settings-controls`, which tests `ui/`), `char-settings-*`, `speak-when`, `kernel-routes`, `live-screen`, `model-hooks`; e2e `settings`; `e2e:smoke`.
+- Data: most agentd requests go through `pages/settings/api.ts`, such as `/character/runtime`, `/live/*`, `/model/settings`, `/model/catalog`, `/motion/settings`, `/mocap/settings`; `groups/Components.tsx`, `groups/BreezeModels.tsx`, `groups/WebAccess.tsx`, `groups/SpeakService.tsx`, `groups/General.tsx`, `firstUse.tsx` and `model.ts` send the rest themselves; the load readings come through `features/usage` (bridge `supervisor.usage`); bridge `services.read`, `services.save`, `components.*`, `files.pickFile`, `files.pickFolder`, `desktop.action`, `capabilities.*`; localStorage `ef.settings.voiceRunMode` (`groups/Services.tsx`); `data/accessReset`, `data/blacklist`, `data/diag`, `data/runtime`, `data/runtimeSnapshot`, `data/settings`.
+- Tests: unit `settings-*` (except `settings-controls`, which tests `ui/`), `char-settings-*`, `speak-when`, `kernel-background`, `live-screen`, `model-hooks`; e2e `settings`; `e2e:smoke`.
 
 ### `pages/tasks/` (Tasks)
 
-- Does: the tabs 进行中 (Running), 定时 (Scheduled) and 已完成 (Done). The list is on the left, the detail on the right, and the actions in the bottom bar. The URL holds `tab=` and `sel=`.
+- Does: the tabs “In Progress”, “Scheduled” and “History”. The list is on the left, the detail on the right, and the actions in the bottom bar. The URL holds `tab=` and `sel=`.
 - Entry: `main.html#/tasks`; `order` 40, hotkey `⌘5`. `pluginsAny` is `personal_agent`, `coding_sessions`; `TasksGate` in `Gate.tsx` opens it.
 - Data: agentd `/sessions`, `/sessions/:id/lines`, `/desktop/sessions/seen`, `/agent/artifacts/revert`, `/agent/jobs`, `/commitments`, `/agent/scopes`, `/schedules`, `/feed`; per task it reads `/agent/tasks/:id/detail` (`useTasksData.ts`); the actions send `/tasks/:id/cancel|continue`, `/agent/jobs/:id/resume`, `/sessions/:id/messages`, `/agent/runs/:id/cancel`, `/agent/interactions/:id/dismiss`, `/agent/deliveries/:id/opened` (`actions.ts`); `/character/runtime` through `data/runtime`; bridge `feed.subscribe`, `files.pickFolder`, `clipboard.writeText`, `open.artifact`, `open.jumpToSession`, `open.revealInFinder`, `capabilities.nativeFilePicker`, `capabilities.revealInFinder`; `data/conversations`, `data/runTools`, `data/runtime`, `data/tasksBase`.
 - Tests: unit `tasks-drafts`, `tasks-load`, `tasks-model`, `tasks-wiring`, `task-detail`, `schedules`, `plugin-off`; e2e `task-detail`, `coding-task-done`; `e2e:smoke`.
 
 ### `pages/trace/`
 
-- Does: the Diagnostics tabs 对话轮次 (turns) and 日志 (logs).
+- Does: the Diagnostics tabs “Chat Turns” and “Logs”.
 - Entry: no `route.ts`. `pages/diag/Page.tsx` mounts `TraceView`.
 - Data: agentd `/trace/turns`, `/trace/turns/:id?with_text=1`, `/agent/runs/:id/items` (`trace/data.ts`); it also uses `useDiagStream` from `pages/diag`; bridge `logs.sources`, `logs.read`, `app.info`, `app.action`, `clipboard.writeText`; `data/conversations`.
 - Tests: unit `log-poll`, `log-report`, `trace-page`; e2e that open it with `diag?tab=turns|logs`: `light-text`, `overflow-guard`.
@@ -334,8 +334,8 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: the main-window frame: layout, command bar, bottom bar, ⌘K palette, hash router (TanStack Router), page registry, navigation and page titles, the demo flags `useDemo`, toasts, hotkeys, plug-in gating, developer mode, system theme, `LanguageRoot`, `ErrorPage` and `ComputerUseBanner`.
 - Entry: `main.html` loads `main.tsx`, which calls `createAppRouter()` from `shell/router.ts`. `shell/registry.ts` collects `pages/*/route.ts` with `import.meta.glob`.
-- Data: agentd `/agent/tasks`, `/tasks`, `/sessions`, `/memory`, `/conversations` (⌘K search), `/observation/quiet`, `/character/runtime`, `/capabilities`, `/say`, `/agent/jobs`, `/agent/jobs/:id/cancel`, `/agent/runs/:id/cancel`, `/tasks/:id/cancel`, `POST /plugins/:id/actions/:action` (⌘K actions), `/capabilities` (`Layout.tsx`, which gives the result to `plugins.ts`; when mute or Do Not Disturb changes, it makes the home page read `/diag/state` again), `/plugins` (`pluginTable.ts`); bridge `window.onRoute`, `desktop.onState`, `app.look`, `app.lookTarget`, `app.openQuickInput`, `app.onRuntime`, `computerUse.stop`, `avatar.stopSpeech`, `clipboard.writeText`; the setting `dev_mode` (`shell/devMode.ts`); for the URL flags see "URL state".
-- Tests: unit `shell-chrome`, `shell-live-state`, `command-palette-shell`, `layout`, `error-page`, `native-route`, `computer-use-banner`; e2e `nav`, `command-palette`, `shell-appearance`, `computer-use-banner`.
+- Data: agentd `/agent/tasks`, `/tasks`, `/sessions`, `/memory`, `/conversations` (⌘K search), `/observation/quiet`, `/character/runtime`, `/capabilities`, `/say`, `/agent/jobs`, `/agent/jobs/:id/cancel`, `/agent/runs/:id/cancel`, `/tasks/:id/cancel`, `POST /plugins/:id/actions/:action` (⌘K actions), `/capabilities` (`Layout.tsx`, which gives the result to `plugins.ts`; when Do Not Disturb changes, it makes the home page read `/diag/state` again), `/plugins` (`pluginTable.ts`); bridge `window.onRoute`, `desktop.onState`, `app.look`, `app.lookTarget`, `app.openQuickInput`, `app.onRuntime`, `computerUse.stop`, `avatar.stopSpeech`, `clipboard.writeText`; the setting `dev_mode` (`shell/devMode.ts`); for the URL flags see "URL state".
+- Tests: unit `shell-chrome`, `shell-live-state`, `command-palette-shell`, `layout`, `error-page`, `native-route`, `computer-use-banner`; e2e `nav`, `command-palette`, `shell-appearance`.
 
 ### `surfaces/desktop/`: the panels
 
@@ -350,14 +350,14 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 #### `bubble`
 
-- Does: the bubble beside her head: the approval paper card, her line or thought, and the notice strip (reminder, failure, result, usage, voice hint). It shows one thing at a time, by rank. One component, `bubble/Talk.tsx`, draws what she says: a short line is the small bubble, and a passage, a second line or a reply opens the same element out into the chat panel; the talk's record is `bubble/useTalkLog.ts`, and the panel's parts are `ui/game/CommFloat`. Quick input opens in the same place.
+- Does: the bubble beside her head: the approval paper card, her line or thought, and the notice strip (reminder, failure, result, usage, voice hint). It shows one thing at a time, by rank. One component, `bubble/Talk.tsx`, draws what she says: a short line is the small bubble, and a passage, a second line or a reply opens the same element out into the chat panel; the talk's record is `bubble/useTalkLog.ts`, and the panel's parts are `ui/game/CommFloat`. Quick Input opens in the same place.
 - Entry: `stack.html#/bubble`, `BubbleRoot.tsx`; subdirectory `bubble/`.
 - Data: agentd `/desktop/inbox/unread`, `/feed`, `/turn/cancel`, `/feedback`, `/say`, `/agent/scopes`, `/character/runtime`, `POST /commitments/:id/seen` (when a reminder card shows); native pushes `/desktop/presence` through bridge `desktop.onPresence` (`hooks/usePresence`); bridge `desktop.onCommand`, `desktop.say`, `desktop.action`, `feed.subscribe`, `stack.collapse`, `window.takeKey`, `window.releaseKey`, `window.openMain`, `avatar.stopSpeech`, `character.list`; `data/reminders`.
 - Tests: unit `bubble`, `quick-input-voice`, `selection-actions`; e2e `bubble`, `command-ring`, `shell-appearance`, `desktop-panels`.
 
 #### `camera`
 
-- Does: camera adjustment. Drag, scroll or pinch over her; the panel has a view cube, presets, angle, pitch, distance, and 取消 (Cancel) and 完成 (Done).
+- Does: Adjust Camera. Drag, scroll or pinch over her; the panel has a view cube, presets, the “Yaw”, “Pitch” and “Zoom” sliders, and “Cancel” and “Finish”.
 - Entry: `stack.html#/camera`, `CameraRoot.tsx`.
 - Data: bridge `camera.*`, `camera.onState`. It does not call agentd.
 - Tests: unit `camera-overlay`.
@@ -371,28 +371,28 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 #### `chip`
 
-- Does: the status column beside her. On top is her face, whose tooltip tells do not disturb, mute, focus, background tasks, the name and step of the task at hand, and GPU load, and which opens Tasks when there is one; below it are the icons that wait for the user, and the marks for recording, watching and collaboration, which always show. When agentd is not connected, it shows a plug; a click on the plug restarts agentd.
+- Does: the status column beside her. On top is her face, whose tooltip tells Do Not Disturb, mute, focus, background tasks, the name and step of the task at hand, and GPU load, and which opens Tasks when there is one; below it are the icons that wait for the user, and the marks for recording, watching and collaboration, which always show. When agentd is not connected, it shows a plug; a click on the plug opens Diagnostics (not while agentd is recovering).
 - Entry: `stack.html#/chip`, `ChipRoot.tsx`.
-- Data: bridge `window.onPointer`, `window.setContentSize`, `window.openMain`, `desktop.action`, `desktop.notice`, `desktop.onState` (`useDesktopState`), `supervisor.restart`; `watchStack` (`bridge/stackWatch.ts`) reads agentd `/stack` and bridge `stack.onCards` and `feed.subscribe`, and gives the recording and look marks; `useComm`, `useRitual` and `usePlans` also use `feed.subscribe`; the shared hook `usePresence` takes bridge `desktop.onPresence`; the plug-in switches come from `usePlugins` in `shell/plugins`.
+- Data: bridge `window.onPointer`, `window.setContentSize`, `window.openMain`, `desktop.action`, `desktop.notice`, `desktop.onState` (`useDesktopState`); `watchStack` (`bridge/stackWatch.ts`) reads agentd `/stack` and bridge `stack.onCards` and `feed.subscribe`, and gives the recording and look marks; `useComm`, `useRitual` and `usePlans` also use `feed.subscribe`; the shared hook `usePresence` takes bridge `desktop.onPresence`; the plug-in switches come from `usePlugins` in `shell/plugins`.
 - Tests: unit `status-chip`, `mood-plan`; e2e `desktop-panels`.
 
 #### `cmd`
 
-- Does: her command wheel. Native commands open and close it. Subdirectories are `cmd/ring` (`RingSlot`, `QuietCustom`) and `cmd/input` (`QuickInput`, attachments, selection), plus `cmd/actions.ts`. The console is a different panel.
+- Does: her Quick Wheel. Native commands open and close it. Subdirectories are `cmd/ring` (`RingSlot`, `QuietCustom`) and `cmd/input` (`QuickInput`, attachments, selection), plus `cmd/actions.ts`. The Agentic Complex Menu is a different panel.
 - Entry: `stack.html#/cmd`, `CmdRoot.tsx`.
 - Data: agentd `/character/runtime`, `POST /plugins/:id/actions/:action` (`cmd/input/QuickInput.tsx`, which sends typed text through bridge `desktop.say`), `PUT /observation/quiet` (`cmd/ring/run.ts`); native pushes `/desktop/presence` through bridge `desktop.onPresence` (`hooks/usePresence`, called in `CmdRoot.tsx` and `cmd/input/QuickInput.tsx`); bridge `desktop.onCommand`, `desktop.action`, `desktop.say`, `desktop.dictate`, `desktop.notice`, `avatar.actions`, `avatar.playAction`, `avatar.playPlaylist`, `character.getPlaylist`, `window.close`, `window.onVisibility`, `window.openMain`.
 - Tests: unit `command-ring`, `quick-input-plugins`, `window-attachment`; e2e `command-ring`.
 
 #### `console`
 
-- Does: the 控制台 (console) under the menu bar item, in its own panel. Native commands open and close it. Its body is in `cmd/console` (`ConsoleSlot`, `Tiles`, `Parts`, `model`); its recent messages come from `data/messages.ts`.
+- Does: the Agentic Complex Menu under the menu bar item, in its own panel. Native commands open and close it. Its body is in `cmd/console` (`ConsoleSlot`, `Tiles`, `Parts`, `model`); its recent messages come from `data/messages.ts`.
 - Entry: `stack.html#/console`, `ConsoleRoot.tsx`.
 - Data: agentd `/desktop/inbox/read`, `/desktop/inbox`, `/stack`, `/sessions` (the name of a session that waits in its own app); native pushes `/desktop/presence` through bridge `desktop.onPresence` (`hooks/usePresence`); bridge `feed.subscribe`, `character.list`, `desktop.action`, `window.close`, `window.onVisibility`, `window.openMain`; `data/runtimeSnapshot`.
 - Tests: unit `console-nav`.
 
 #### `dock`
 
-- Does: the hover buttons beside her chest: 快速输入 (quick input), 说话 (speak; hold or tap to record) and 给她看 (show her). While live collaboration is on, the third button becomes 协作栏 (collaboration bar) (`desktop.action('collaborate', 'focus')`). Split mode draws two columns.
+- Does: the hover buttons beside her chest: “Say something to the Operator”, “Hold to Talk” (hold or tap to record) and “Let the Operator see the screen”. While live collaboration is on, the third button becomes “Collaboration Bar” (`desktop.action('collaborate', 'focus')`). When `dock.side` is `split`, the buttons form two columns, one on each side of her.
 - Entry: `stack.html#/dock`, `DockRoot.tsx`.
 - Data: bridge `desktop.action`, `desktop.notice`, `window.openMain`; hooks `useDesktopState`, `usePresence`, `useRegions`. The file does not call agentd directly.
 - Tests: unit `dock`; e2e `desktop-panels`.
@@ -413,14 +413,14 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 #### `photo`
 
-- Does: photo. One dark bar below her with the shutter, the last result (saved, with copy and show in the file manager; or why it failed) and 关闭 (Close).
+- Does: photo. One dark bar below her with the shutter, the last result (saved, with copy and show in the file manager; or why it failed) and “Close”.
 - Entry: `stack.html#/photo`, `PhotoRoot.tsx`.
 - Data: bridge `photo.onState`, `photo.capture`, `photo.copy`, `photo.reveal`, `photo.close`. It does not call agentd.
 - Tests: unit `photo-overlay`.
 
 #### `resize`
 
-- Does: size adjustment. Brackets around her, and a card with the 大小 (size) and 地面高度 (ground height) sliders and 恢复默认 (reset), 取消 (Cancel) and 完成 (Done).
+- Does: Resize. Brackets around her, and a card with the “Size” and “Ground” sliders and “Reset to Default”, “Cancel” and “Finish”.
 - Entry: `stack.html#/resize`, `ResizeRoot.tsx`.
 - Data: bridge `resize.*`, `resize.onState`; the layout is in `resizeLayout.ts`.
 - Tests: unit `resize-overlay`.
@@ -441,10 +441,10 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 ### `ui/`
 
-- Does: base components (`ui/index.ts`, such as `Btn`, `Dialog`, `Field`, `Menu`, `Select`, `Table`, `Tabs`, `Toast`). `ui/game` holds game-style parts; `ui/canvas` holds the canvas, nodes, wires, minimap and zoom bar; `ui/fx` holds motion; `ui/kit` holds the game sprites. It also has the hooks `useRegion`, `useCountdown` and the fold block `Fold`. A part only one page uses lives in that page's folder.
+- Does: base components (`ui/index.ts`, such as `Btn`, `Dialog`, `Field`, `Menu`, `Select`, `Table`, `Tabs`, `Toast`). `ui/game` holds game-style parts; `ui/canvas` holds the canvas, nodes, wires, minimap and zoom bar; `ui/fx` holds motion. It also has the hooks `useRegion`, `useCountdown` and the fold block `Fold`. A part only one page uses lives in that page's folder.
 - Entry: library, imported from `ui/index.ts`, `ui/game/index.ts`, `ui/canvas/index.ts` and `ui/fx/index.ts`.
 - Data: calls neither agentd nor the bridge. `Fold` keeps its open state in sessionStorage `ef.fold:<page><id>`.
-- Tests: unit `ui-controls`, `ui-overlays`, `region`, `orbit-pad`, `canvas-interaction`, `game-kit`, `kit-load`, `shared-frame`, `settings-controls`; e2e `light-text`; `npm run check`.
+- Tests: unit `ui-controls`, `ui-overlays`, `region`, `orbit-pad`, `canvas-interaction`, `game-kit`, `shared-frame`, `settings-controls`; e2e `light-text`; `npm run check`.
 
 ## Adding a page
 
@@ -466,7 +466,7 @@ export const routes: MockRoute[] = [
 Shared mock data (`src/mock/fixtures/`):
 
 - "Now" is fixed at 2026-10-29 14:32:10 local time (`NOW`). Times are local milliseconds, written with `at(h, m, s)`.
-- Each fact is written once and derived elsewhere: `PENDING` (approvals and questions) is the one source for the overview, pending tasks and the desktop card stack.
+- Each fact is written once and derived elsewhere: approvals and questions are `WIRE_APPROVALS` and `WIRE_INTERACTIONS` in `wire/work.ts`; the overview and task endpoints return them as they are, and the `PENDING` that the desktop card stack uses derives from them.
 - Pick single records with `pick(LIST, id)`, which throws when nothing matches.
 
 ## Bridge
@@ -480,7 +480,7 @@ Demo code is `src/mock/**`, `src/bridge/fake/**` and every file named `demo*` or
 
 ## Font licences
 
-The UI bundles one font: HarmonyOS Sans SC (a variable font, wght 40–900), its file unmodified in `src/assets/fonts/harmonyos-sans/` and loaded by the `@font-face` in `src/design/base.css`; the `--ef-font-*` in `src/design/tokens.css` name it first, then fall back to PingFang SC and the system fonts. `--ef-font-mono` (code, commands, diffs, logs, paths and ids) names the system's monospace first (Menlo, Consolas) and draws Chinese in HarmonyOS Sans SC. It is under the HarmonyOS Sans Fonts License Agreement, whose text is `public/licenses/HarmonyOS-Sans-LICENSE.txt` and ships with the build output. The font ships with the build and never loads from an online font service.
+The UI bundles one font: HarmonyOS Sans SC (a variable font, wght 40–900), its file unmodified in `src/assets/fonts/harmonyos-sans/` and loaded by the `@font-face` in `src/design/base.css`; the `--ef-font-*` in `src/design/tokens.css` name it first, then fall back to PingFang SC and the system fonts. `--ef-font-mono` (code, commands, diffs, logs, paths and ids) names the system's monospace first (Menlo, Consolas) and draws Chinese in HarmonyOS Sans SC. A Japanese UI is the exception: `base.css` puts the system's Japanese faces (Hiragino Sans, Yu Gothic UI, Meiryo, together named `EF Japanese`) first for kana, kanji and full-width marks. It is under the HarmonyOS Sans Fonts License Agreement, whose text is `public/licenses/HarmonyOS-Sans-LICENSE.txt` and ships with the build output. The font ships with the build and never loads from an online font service.
 
 ## Route contract
 

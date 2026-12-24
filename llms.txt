@@ -34,4 +34,4 @@ Start with the development guide for coding agents: it lists the build and test 
 
 ## Optional
 
-- [Motion provider interface](docs/architecture/motion-provider.md): the HTTP contract of an external motion generation service (Chinese only)
+- [Motion provider interface](docs/architecture/motion-provider.en.md): the HTTP contract of an external motion generation service

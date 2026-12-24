@@ -20,20 +20,21 @@ To have the Operator look at a file, a piece of text or a web page, drag it onto
 > [!WARNING]
 > Only **Ask the Operator…** opens the input box so you can write a line before sending. The others send as soon as you click them. If you do not want to send, click ✕ at the top right.
 
-Reading, analyzing and **Read Page** need [Tasks & Schedules](app:features/plugins.personal_agent) turned on first. It is off by default. Without it, there is only **Ask the Operator…**. When you drop several kinds of things together, the input box opens directly.
+Reading, analyzing and **Read Page** need [Tasks & Schedules](app:features/plugins.personal_agent) turned on first. It is off by default. **Read Page** also needs [Allow the Operator Online](app:settings/kernel/webAccess). Without Tasks & Schedules, files and links have only **Ask the Operator…**; text still has **Translate** and **Explain**. When you drop several kinds of things together, the input box opens directly.
 
 ## Which files she can read
 
 | Type | Size |
 | --- | --- |
 | Text, code, text tables (`.md`, `.txt`, `.csv`, `.json` and so on) | Up to 1 MB |
-| PDF, Word, Excel, PowerPoint | Up to 50 MB; at most 100,000 characters are taken |
+| PDF, Word, Excel, PowerPoint | Up to 50 MB; at most 32,000 characters per read. PDF, Excel and PowerPoint can be read in parts by page, sheet or slide; of a Word file, only the first 32,000 characters are read |
 | Images (`.png`, `.jpg`, `.gif`, `.webp`) | The model must support images |
 
-At most 16 at a time. A `.zip` cannot be read; she is only told where it is. Unzip it first, then drop it.
+At most 16 at a time. To have her read files in a zip, unzip it first, then drop them: a `.zip` counts as an Operator Pack, see the next section.
 
-## Motion and dance files
+## Operator, motion and dance files
 
+- `.acchar`, `.zip`, `.vrm`, `.pmx`, `.glb`, `.gltf` or `.fbx`: opens the [Operator](app:character) page to import it as an Operator; she does not read what is inside. See [Import and Manage Operator Packs](../character/import-pack.en.md).
 - `.vmd`, optionally with one audio file: opens [Operator › Dance](app:character/mmd) to import it into the dance library. Turn on the [Dance](app:features/plugins.dance) feature first.
 - `.bvh` or `.vrma`: imported directly as motions of the current Operator. Only the first one is imported at a time.
 
@@ -41,6 +42,6 @@ At most 16 at a time. A `.zip` cannot be read; she is only told where it is. Unz
 
 To ask about something in a window, drag her there: drag her over that window, hold Option (Alt on Windows) and let go. The input box opens with that window attached.
 
-This needs **Read Window Text** turned on first in [Features › Screen Awareness](app:features/wintext). On a Mac it also needs the Accessibility permission: go to [Settings › Privacy & Data › System Permissions](app:settings/privacy/perms), find **Accessibility**, click **Open System Settings**, allow Agentic Complex, then come back and click **Check Again**. On Windows, start dragging first, then press Alt; pressing Alt first turns the camera instead.
+This needs [Read My Screen](app:features/plugins.screen_reading) turned on, and **Read Window Text** turned on in [Features › Screen Awareness](app:features/wintext). Both are off by default. On a Mac it also needs the Accessibility permission: go to [Settings › Privacy & Data › System Permissions](app:settings/privacy/perms), find **Accessibility**, click **Open System Settings**, allow Agentic Complex, then come back and click **Check Again**. On Windows, start dragging first, then press Alt; pressing Alt first turns the camera instead.
 
-What you send her goes to the model you chose. The [Exclude List](../privacy/filters.md) covers what she looks at on the screen by herself, not files you hand to her.
+What you send her goes to the model you chose. The [Exclusion List](../privacy/filters.en.md) covers what she looks at on the screen by herself, not files you hand to her.

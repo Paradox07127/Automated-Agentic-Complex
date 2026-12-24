@@ -12,7 +12,7 @@ Set up a card table on the desktop and play twenty-one with the Operator. Each o
 
 ## Start a game
 
-1. In [Features › Cards with the Character](app:features/plugins.card_game), click **Turn On**. The first time, you are asked to download the card table art, and once it is installed the background service restarts once by itself, which takes a few seconds, and the feature is on. After that the switch takes effect at once.
+1. In [Features › Cards with the Operator](app:features/plugins.card_game), click **Turn On**. The first time, you are asked to download the card table art, and once it is installed the background service restarts once by itself, which takes a few seconds, and the feature is on. After that the switch takes effect at once.
 2. Right-click her and choose **Play › Cards**.
 
 The table is set, she sits down at it, and the first round starts. If a game is already running, choosing **Cards** again does not start a new one.
@@ -38,7 +38,7 @@ Each of you has 10 Carrot points. Each round, whoever gets closer to the point c
 
 **Draw** shows the chance that the next card makes you bust. Blessing effects are not counted in it.
 
-- Take as long as you like; she waits for you. If you do nothing for 10 minutes, she leaves the table and the game is gone.
+- No step has a countdown. If you do nothing for 10 minutes, she leaves the table and the game is gone.
 - If you hit the point cap exactly, you stand automatically.
 - At most 15 cards in hand, and at most 15 turns per round.
 - When you have stood and she is still drawing, click **Continue** to speed up. It also moves on by itself if you do not.
@@ -79,7 +79,7 @@ Click an item to select it, then click **Buy**.
 Gold you do not spend is kept for next time. She does not tell you what she bought; open her **Player info** to see it.
 
 > [!TIP]
-> If you buy a card pack or a card change and then click **Give up**, you do not get the gold back.
+> If you buy a card pack or a card change and then click **Skip**, you do not get the gold back.
 
 ## Blessings
 
@@ -133,6 +133,6 @@ She goes back to her usual place.
 
 **There is no Cards in the wheel**: The feature is not on yet, or was just turned on. Wait a few seconds and try again.
 
-**I chose Cards, but no table appeared**: Wait 10 seconds. When the table cannot open, the game cancels itself. Choose it again.
+**I chose Cards, but no table appeared**: Wait a moment. When the table cannot open, the game cancels itself after about 40 seconds at most. Then choose it again.
 
 **My cards show only text**: The app has no card face images. You can still play.

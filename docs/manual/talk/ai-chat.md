@@ -123,7 +123,7 @@ related: voice, reply-language, other-kernels, model-offline
 | [每日费用上限](app:settings/kernel/capUsd) | 到了以后，她自己发起的后台调用停下；**你和她聊天不会被拦** | 不限 |
 | [每日 Token 上限](app:settings/kernel/capTokens) | 同上，按 Token 算 | 不限 |
 | [允许她联网](app:settings/kernel/webAccess) | 她能不能搜索和读网页 | 仅搜索 |
-| [允许角色通过提问卡向用户提问](app:settings/kernel/k_ask) | 缺少关键信息时，她先出一张卡片问你。关掉前已经问出的问题仍可回答 | 开 |
+| [允许她通过提问卡向用户提问](app:settings/kernel/k_ask) | 缺少关键信息时，她先出一张卡片问你。关掉前已经问出的问题仍可回答 | 开 |
 | [她回复用的语言](app:settings/general/replyLang) | 见[回复语言](reply-language.md) | 跟随对话 |
 | [免打扰时段](app:features/quiet_hours) | 时段内自动打开免打扰 | 关 |
 
@@ -194,7 +194,7 @@ curl http://127.0.0.1:11434/v1/models
 
 ### 停用，或连接另一台电脑上的服务
 
-把「自建模型接口（兼容 API）」的地址清空并保存，就停用这个模型。旧版本里设了启动命令的，会一起停止；现在由你自己启动服务，应用只管连接。
+把「自建模型接口（OpenAI 兼容 API）」的地址清空并保存，就停用这个模型。服务由你自己启动和停止，应用只管连接。
 
 服务在另一台电脑上、又不想对外开放端口时，在终端里运行 `ssh -N -L <端口>:127.0.0.1:<端口> <那台电脑>` 并开着，地址填 `http://127.0.0.1:<端口>/v1`。
 

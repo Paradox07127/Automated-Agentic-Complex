@@ -19,10 +19,10 @@ Counting clockwise from the top:
 
 | Key | Slot | What is in it |
 | --- | --- | --- |
-| 1 | Motions › | Dances (pick one and she dances at once; the last slot opens the Dance page), the setlist, Poses. Becomes **Stop Motion** while she plays a motion |
+| 1 | Motions › | Dances (pick one and she dances at once; the last slot opens the Dance page), the setlist, Poses. With the Dance feature off, only Poses is there. Becomes **Stop Motion** while she plays a motion |
 | 2 | DND › | See below. Becomes **End DND** while it is on |
 | 3 | Display › | Upper Body, Adjust Camera, Take Photo |
-| 4 | Hide | Makes her disappear. For how to call her back, see [Show or hide her](hide.md). Becomes **Show** while she is hidden |
+| 4 | Hide | Makes her disappear. For how to call her back, see [Show or hide her](hide.en.md). Becomes **Show** while she is hidden |
 | 5 | Spot & Size › | Resize, Reset Spot, Free Roam. In upper-body framing it is **Reset Spot** directly |
 | 6 | Open Chat | Opens the Chat page in the main window. This slot is missing when **AI Chat** is off |
 | 7 | Give Gift | Plays her gift-receiving motion, then she says a line. Grey when the Operator has no such motion |
@@ -35,11 +35,11 @@ Counting clockwise from the top:
 | 30 min, 1 hour, Until 7 AM, Custom | She does not start talking, reminders show only as cards, and she does not observe the screen. She moves as usual. Ends by itself when the time is up |
 | Until I End It | The same, until you click **End DND** |
 
-For **Custom**, enter 1 to 1440 minutes. To have it turn on by itself every day, set [Do Not Disturb Hours](app:features/quiet_hours). For what each kind of notification does during Do Not Disturb, see [Notification delivery and Do Not Disturb](../basics/notifications.md).
+For **Custom**, enter 1 to 1440 minutes. To have it turn on by itself every day, set [Do Not Disturb Hours](app:features/quiet_hours). For what each kind of notification does during Do Not Disturb, see [Notification delivery and Do Not Disturb](../basics/notifications.en.md).
 
 ## Take a photo
 
-**Display › Take Photo** saves a PNG image with a transparent background in `Agentic Complex` inside your Pictures folder. Right after, you can **Copy** it, or open the folder it is in. For how to set the camera, see [Full body, upper body and photos](../look/camera.md).
+**Display › Take Photo** saves a PNG image with a transparent background in `Agentic Complex` inside your Pictures folder. Right after, you can **Copy** it, or open the folder it is in. For how to set the camera, see [Full body, upper body and photos](../look/camera.en.md).
 
 ## Tips
 

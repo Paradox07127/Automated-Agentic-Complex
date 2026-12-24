@@ -10,6 +10,7 @@
 - [功能一览](features.md)：14 项功能各做什么、需要什么、默认开不开。
 - [产品指南](product.md)：控制面板页面、14 项模块化插件、桌面互动、对话与 AI 引擎、记忆、语音、感知隐私与排障。
 - [组件与安装](components.md)：组件构成、安装与升级、缺失组件降级行为和可下载组件。
+- [本地模型与外部 AI 引擎快速接入](guides/local-models.md)：用 Ollama、LM Studio 接本地模型，或复用本机的 Claude Code、Codex、ACP，以及硬件建议。
 - [导入外部动作](guides/motion-import.md)：VMD、BVH、glTF、GLB、VRMA、FBX 导入与重定向限制、MMD 整包工程导入与桌面窗沿互动。
 - [排障](troubleshooting.md)：日志与错误记录的位置和格式、查一轮对话的追踪、复制诊断信息、按组件的排障步骤与全部错误码。
 

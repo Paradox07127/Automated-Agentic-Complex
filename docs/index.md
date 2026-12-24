@@ -16,6 +16,9 @@ Agentic Complex 把一个 3D 角色请到你的桌面上：她能和你聊天、
 
 ## 常看的页面
 
+[用户手册](manual/README.md)讲每项功能做什么、在哪、怎么开。
+
+- [第一次使用](manual/start/first-steps.md)和[认识主窗口](manual/start/main-window.md)
 - [功能一览](features.md)：全部 14 项功能各做什么、需要什么
 - [AI 对话](manual/talk/ai-chat.md)和[语音](manual/talk/voice.md)
 - [快捷轮盘](manual/her/wheel.md)：在她身上点右键

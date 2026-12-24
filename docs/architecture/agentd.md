@@ -7,8 +7,8 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 ## 概述
 
 - 依赖在 `agent/agentd/requirements.txt`（HTTP 客户端 `httpx`、OIDC 校验 `PyJWT`）。
-- agentd 读 Claude Code 和 Codex 的会话日志来看到用户自己的会话。唯一的 hook 是用户用 `tools/install_hooks.py` 自行安装的可选 Claude Code 审批 hook（见「hook 安装」）。除设置页的「解绑」外，agentd 不改 `~/.claude`、`~/.codex`。
-- 外壳经 `app/Resources/agentd_launcher.py` 启动它；单独运行时在仓库根目录执行 `agent/.venv/bin/python3 agent/agentd/server.py --port 48820 --state-dir /tmp/agentd-state --no-exit-with-parent`（不能带 `-I`，端口别用 外壳占着的 48800）。
+- agentd 读 Claude Code 和 Codex 的会话日志来看到用户自己的会话。唯一的 hook 是用户用 `tools/install_hooks.py` 自行安装的可选 Claude Code 审批 hook（见「hook 安装」）。除了功能页「Claude Code 桌面审批」的「卸载」，以及「智能体会话」关着时删掉这个 hook，agentd 不改 `~/.claude`、`~/.codex`。
+- 外壳经 `app/Resources/agentd_launcher.py` 启动它；单独运行时在仓库根目录执行 `agent/.venv/bin/python3 agent/agentd/server.py --port 48820 --state-dir /tmp/agentd-state --no-exit-with-parent`（不能带 `-I`，端口别用外壳占着的 48800）。
 
 ## 代码结构
 
@@ -20,14 +20,14 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 | `daemon/` | `main.py`（启动顺序、服务循环）、`arguments.py`（命令行参数），以及每个启动部分一个的 `start_*.py`；`agentd_server.py` 的 `AgentdServer` 和 `StateView`；按关注点分开的 mixin，例如 `announce`、`turns`、`speech_control`、`context`、`switches`、`ingest`、`character_switch`、`rituals_glue`、`memory_sync`、`tracing`、`diagnostics`、`lifecycle`；桌面的未读与最近消息（`inbox`）和卡片栈（`stack_view`）；`agentd-error.jsonl` 的写入（`error_record`）；共用常量 `constants.py` |
 | `infra/` | SQLite 存储、表结构与重置策略（`store`）、0600 令牌文件（`tokens`）、系统凭据存放（`secrets`）、状态路径（`paths`）、动作与动捕服务的 HTTP 请求（`service_http`）、提示里的本地时间（`localtime`）、平台差异（`platform/`） |
 | `sessions/` | 事件归一化、会话登记、审批与危险判定（`approvals`、`danger`）、自有会话与派活（`own`、`dispatch`、`tasks`）、会话摘要、harness 账本与日报 |
-| `observation/` | 注意力时间线与黑名单、截图与看图（`capture`）、隐私与授权（`privacy`）、用户此刻在做什么的唯一判断（`user_now`）和它所在的窗口与会话（`activity`）、桌面时间线（`timeline`）、桌面呈现、空间行为与朝向 |
+| `observation/` | 注意力时间线与黑名单、截图与看图（`capture`）、隐私与授权（`privacy`）、用户此刻在做什么的唯一判断，连同用户是否在场和角色舞台（`user_now`），它所在的窗口与会话（`activity`）、桌面时间线（`timeline`）、桌面呈现、空间行为与朝向 |
 | `personal/` | 事实记忆、个人时段、聊天记录与对话、提醒、定时任务、点按仪式、工作记忆 |
 | `character/` | 她自己的状态（`character_state`）、行为 tick（`behavior`）、此刻能不能说、响、看屏幕（`moment`，各处都问它）、主动说话的闸门与判断（`gate`、`judge`、`proactive`）、想法（`thoughts`）、互动档位（`interactions`）、给外壳的编号事件（`feed`）、角色绑定和动作图、mod 设置路由 |
 | `voice/` | C2 语音转发（`speech`）、按分句切回复（`clauses`）、声音来源、语音测试 |
 | `components/` | 可下载组件：目录（`index`）、已装组件的存放处与安装任务（`store`）；路由在 `api/components.py` |
 | `plugins/` | 用户自己的声明式插件：`plugin.json` 检查与 agentd 由它推出的字段（`manifest`）、已装的插件包及其开关、设置和导入暂存（`store`）、把一个动作当作她的一句来跑（`actions`）；路由在 `api/plugins.py`。内置插件的开关在 `infra/plugins.py` |
 | `models/` | ChatGPT 登录（`model_auth`）、模型设置（`model_backends`）、用量与费用（`usage`）、能力快照（`capabilities`） |
-| `motion/` | 动作目录、生成与导入（含 ZIP 导入）、动作设置和 `/motion*` 路由 |
+| `motion/` | 动作目录、生成与导入（含 ZIP 导入）、动作设置、`/motion*` 路由和选段器（`chooser.py`） |
 | `mocap/` | 视频动捕：服务客户端与捕捉编排（`service`）、本机组件 `service.mocap` 的启停（`installed`）、设置和 `/mocap/*` 路由，见[视频动捕服务](characters.md#视频动捕服务可选扩展) |
 | `live/` | 用户发起的桌面或窗口实时协作：会话（`session`）、实时模型连接（`realtime`、`provider`）、请求分派（`router`）和 `/live/*` 路由；普通对话和后台观察不经这里 |
 | `traces/` | T1 trace 格式校验（`trace_format`）和存储（`trace_store`）；外壳经 `POST /trace/events` 送来的事件一批最多 200 条（`trace_store.BATCH_MAX`），超过时整批回 413 `{"error": "too_many"}`，一条也不存 |
@@ -65,7 +65,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 
 - hook token 给 hook，拿不到提交审批决定的权限。
 - ui token 给外壳，可以调 UI 路由。
-- events token 给角色进程，只能读 `GET /events`、`GET /state`、`GET /speech` 和 `GET /character/state`。
+- events token 给角色进程，只能读 `GET /events`、`GET /state`、`GET /speech`、`GET /character/state`，以及生成动作的 `GET /motions/<id>/meta`、`/keys` 和 `/tracks`。
 
 同一用户的任意进程都能读这些文件，这不是沙箱。
 
@@ -112,11 +112,11 @@ agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会打开�
 ## 遮蔽
 
 - agentd 运行时不检查原作台词；构建角色包时的检查在构建工具里。
-- 发给模型前遮蔽（设置 `redact_sensitive`，默认开）：用户自己的话只遮 API key、令牌、私钥和写明的密码（含连接串里的）；屏幕内容、观察结果和重发的她的台词还遮邮箱和电话：电话只认带 + 号的国际号码和中国大陆手机号（可带 86），不带 + 号的其他号码（如座机）不遮。遮蔽次数按类累计，供诊断页读。
+- 发给模型前遮蔽（设置 `redact_sensitive`，默认开）：用户自己的话只遮 API key、令牌、私钥和写明的密码（含连接串里的）；屏幕内容、观察结果和重发的她的台词还遮邮箱、电话、银行卡号、身份证号和美国社会安全号。电话只认带 + 号的国际号码和中国大陆手机号（可带 86），不带 + 号的其他号码（如座机）不遮。遮蔽次数按类累计，供诊断页读。
 
 ## 角色与对话请求
 
-- `--character <id>` 选启动时的角色，不给时用角色库的 `default_character`；她的包加载不了时启动后没有角色，`GET /state` 的 `not_loaded` 写着是谁和原因，外壳随后换下一个能加载的角色重启。`damaged` 列出库里每个打不开的角色包和原因，一时读不了的不算。运行中用 `POST /character` 换角色；外壳等新角色显示后才调用。agentd 不存角色，重启时由 外壳 传 `--character`。
+- `--character <id>` 选启动时的角色，不给时用角色库的 `default_character`；她的包加载不了时启动后没有角色，`GET /state` 的 `not_loaded` 写着是谁和原因，外壳随后换下一个能加载的角色重启。`damaged` 列出库里每个打不开的角色包和原因，一时读不了的不算。运行中用 `POST /character` 换角色；外壳等新角色显示后才调用。agentd 不存角色，重启时由外壳传 `--character`。
 - 角色卡和设定只有一个来源：`--character-catalog` 传入的角色库。没有这个参数时读 `AGENTD_DEV_CATALOG`，再没有就没有角色库，启动后没有角色，和空角色库一样。卡、设定和默认角色读时不改写。
 - 角色卡（`<id>/persona.json`，10 节）渲染成 system。每轮另加：用户说过或确认过的记忆、关键词命中的设定条目（`<id>/lore.json`：world、relations、events，带 token 预算），以及现场情况。
 - 现场情况里的审批：每张待批卡写会话、工具、摘要和剩余时间；600 s 内结束的卡（最多 3 张）写结果。她自己的状态偏离平常时（很困、很投入、心情离基线较远）加一句摘要。
@@ -133,12 +133,12 @@ agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会打开�
 ### 本机 gsv.cpp 引擎
 
 - 角色包的声音组件带参考音频（`components.voice.model`，见 `protocol/character-library/README.md`）时，这个角色用本机的 gsv.cpp 引擎（`voice/providers/gsv_cpp.py`）。三个启动参数 `--gsv-server`（gsv.cpp 的 `gsv_server`）、`--gsv-sidecar-python` 和 `--gsv-sidecar-script`（gsv.cpp 的 `tools/text_sidecar.py`）都给了才有本机语音，否则这些角色只出文字。config.json 有 `gsv_server` 和 `gsv_sidecar_script` 时外壳传这三个参数；打包版由 `voice.gsv` 组件填这两项。
-- `voice/providers/gsv_cpp_proc.py` 在空闲的回环端口上先起文本 sidecar，等它的 `/health` 就绪，再起指向它的 `gsv_server`。任一进程退出，两个一起退避后重启；连续崩溃太多次、`/health` 一直不就绪或程序起不来时停在失败，直到下次启动。设备取 `gsv_server --list-devices` 里显存最大的独显，没有独显用第一块集显，都没有用 CPU。两个进程都带 agentd 的 `--parent-pid`，agentd 退出时它们也退出。
-- 声音提供者建好就起这两个进程。就绪后用当前声线说一句短句并丢掉音频（中文「你好。」，日文「こんにちは。」，其他语言用参考文本），第一句真话就不用再载入声线、编码参考音频和建 GPU 管线。本机引擎的状态不会因为空闲变成 `cold`。
+- `voice/providers/gsv_cpp_proc.py` 在空闲的回环端口上先起文本 sidecar，不等它就绪就接着起指向它的 `gsv_server`，再依次等两者的 `/health` 就绪。任一进程退出，两个一起退避后重启；连续崩溃太多次、`/health` 一直不就绪或程序起不来时停在失败，直到下次启动。设备取 `gsv_server --list-devices` 里显存最大的独显，没有独显用显存最大的集显，都没有用 CPU。两个进程都带 agentd 的 `--parent-pid`，agentd 退出时它们也退出。
+- 有话要说时才起这两个进程。这份引擎文件在本机还没出过声时（首次安装或更新后），底模就绪后先用当前声线说一句短句并丢掉音频（中文「你好。」，英文「Hello.」，日文「こんにちは。」），第一句真话就不用再等系统建 GPU 程序。空闲满设置 `voice_unload_after` 的时长（默认 5 分钟，可设为从不）后停掉进程，状态变为 `cold`。
 - 所有声线跑在 v5turbo 底模上，4 步、cfg 0；角色存过的步数和 cfg 只给 GPT-SoVITS 接口用。以前可选的 v5dev 的文件（`gsv-v5dev-*`，约 800 MB）在底模齐全后删掉。一句合成到一半失败时，`gsv_server` 不发最后一个分块就断开，agentd 把这句判为 `bad_stream`；0.1.6 以前的 `voice.gsv` 会当作正常结束，所以外壳不启用它们。
 - 底模只注册一条声线 `<底模目录>/voices/v5turbo/manifest.json`，全部模型用底模里的文件。所有角色共用它，每句 `/tts` 带的参考音频（角色包里的）和它的文字决定是谁的声音。
-- 共用底模按 `voice/gsv_base_manifest.json`（钉在 gsv.cpp 作者 Hugging Face 仓库的一个提交上）下载到 `<支持目录>/voice-base/<清单版本>/`。支持目录是 agentd 状态目录的上一级；app 的状态目录在 Windows 上在 `%LOCALAPPDATA%` 下。用别的状态目录启动的 agentd 不写 app 的支持目录。它不会自己开始下载，只接着下上次停在途中的（目录里的 `downloading` 标记，取消即删）：底模缺失时回复只出文字，`gsv_cpp` 的声音状态是 `base_absent`（带总大小和来源主机），桌面的语音提示卡和设置据此先问你；只有你点「下载」（`POST /voice/base/retry`）或选了文件夹导入（`POST /voice/base/import`）才开始，入口是这张卡、设置的语音合成卡和「管理模型」、首次设置的引导。下载断点续传，逐个文件校验 sha256，`tar.gz` 解到同一目录。Hugging Face 上的文件和 Breeze 模型一样按设置 `voice_model_source` 选主机（Hugging Face、hf-mirror.com，或自动），其余地址照清单。下载完成前回复只出文字，桌面卡片显示进度。
-- agentd 启动时建好底模对象（`voice_provider.gsv_base`，读校验记录；上次停在途中的下载在语音插件开着时接着下），`gsv_cpp` 的 provider 拿到的是同一个对象，所以不论选的是哪个引擎，`/voice/base` 的路由都能读写它（路由见[语音合成服务](voice.md)的「GPT-SoVITS 底模」）。`GET /voice/base` 返回 `{state, fraction, bytes_done, bytes_total, reason, version, in_use}`；`POST /voice/base/retry` 重新下载缺失或失败的文件；`POST /voice/base/import {folder}` 不联网，从该文件夹（最多往下 4 层）按文件名和大小找底模文件，复制后像下载一样核对 sha256，仍缺的文件让状态以 `import_missing:<个数>` 失败；`POST /voice/base/cancel` 停下正在进行的下载或复制，状态回到 `absent`，已下的部分留着，下次从断点续。`gsv_cpp` 在跑时它的 provider 把下载或复制的进度、失败或完成折进声音状态（`_follow_base`）；换角色重建的 provider 接着跟正在跑的那次。
+- 共用底模按 `voice/gsv_base_manifest.json`（钉在 gsv.cpp 作者 Hugging Face 仓库的一个提交上）下载到 `<支持目录>/voice-base/<清单版本>/`。支持目录是 agentd 状态目录的上一级；app 的状态目录在 Windows 上在 `%LOCALAPPDATA%` 下。用别的状态目录启动的 agentd 不写 app 的支持目录。它不会自己开始下载，只接着下上次停在途中的（目录里的 `downloading` 标记，取消即删）：底模缺失时回复只出文字，`gsv_cpp` 的声音状态是 `base_absent`（带总大小和来源主机），桌面的语音提示卡和设置据此先问你；只有你点「下载」（`POST /voice/base/retry`）或选了文件夹导入（`POST /voice/base/import`）才开始，两者都可以从这张卡或功能页的「语音合成」开始，首次设置里只能下载。下载断点续传，逐个文件校验 sha256，`tar.gz` 解到同一目录。Hugging Face 上的文件和 Breeze 模型一样按设置 `voice_model_source` 选主机（Hugging Face、hf-mirror.com，或自动），其余地址照清单。下载完成前回复只出文字，桌面卡片显示进度。
+- agentd 启动时建好底模对象（`voice_provider.gsv_base`，读校验记录；上次停在途中的下载在语音插件开着时接着下），`gsv_cpp` 的 provider 拿到的是同一个对象，所以不论选的是哪个引擎，`/voice/base` 的路由都能读写它（路由见[语音合成服务](voice.md)的「GPT-SoVITS 底模」）。`GET /voice/base` 返回 `{state, fraction, bytes_done, bytes_total, reason, version, in_use}`；`POST /voice/base/retry` 重新下载缺失或失败的文件；`POST /voice/base/import {folder}` 不联网，从该文件夹（最多往下 4 层）按文件名和大小找底模文件，复制后像下载一样核对 sha256，仍缺的文件让状态以 `import_missing:<个数>` 失败；`POST /voice/base/cancel` 停下正在进行的下载或复制，状态回到 `absent`，已下的部分留着，下次从断点续；`DELETE /voice/base` 删掉当前版本的底模，下载或复制在跑时回 409 `busy`。`gsv_cpp` 在跑时它的 provider 把下载或复制的进度、失败或完成折进声音状态（`_follow_base`）；换角色重建的 provider 接着跟正在跑的那次。
 
 ## 组件
 
@@ -148,7 +148,7 @@ agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会打开�
 - 目录地址回 404（还没发布）时失败原因是 `unpublished`，其他下载不到时是 `fetch`，文档格式不对是 `document`。读不懂的条目（比如新版 app 才认识的 `kind`）跳过，在日志里记一行，其余照常列出。agentd 只在 `POST /components/refresh` 时拉取目录（超时 30 秒），上一份有效目录只留在内存里，刷新失败时保留它。
 - 条目的平台是本机平台、没有撤下，而且这个 app 满足它的 `requires` 时才能安装（`installable`）；只差 `requires` 时 `needs_app` 为 true。app 提供什么、怎样算满足见[可下载组件](../components.md#5-可下载组件)。
 - 存放处是 `--component-store`，默认是本地支持目录下的 `components`。`<存放处>/<id>/<version>/` 是一个 C11 组件目录（`component.json` 和 `payload/`），`<存放处>/installed.json` 记每个已装 id 的版本。安装时用底模下载器（断点续传、重试、sha256、磁盘空间检查，要放得下压缩包和解开后的文件）把压缩包下到 `<存放处>/.staging/<id>/<sha256 前 12 位>/` 并解开，检查 `component.json` 在且是 JSON、`payload/` 是目录，再改名到位、写进 `installed.json`，删掉这个 id 的其他版本。失败原因：`disk_space`、`download`、`sha256`、`unpack`、`manifest:<字段>`、`tree`、`io`。删除时先从 `installed.json` 去掉 id，再删目录。下载中断时留着已下的部分，同一个包再装时接着下；取消时删掉。启动时删掉 7 天没动过的 `.staging/` 目录和 `installed.json` 没记的目录。每次改 `installed.json` 都持有 `<存放处>/.lock` 的文件锁。
-- `GET /components` 返回 `{"store": {"installed": [{id, version, bytes, files, platform, broken}]}, "index": {state, reason, at, url_set}, "available": [条目 + {installable, needs_app}], "jobs": [{id, version, op, state, fraction, reason}]}`。`broken` 为 null，或是目录里没有记下的那个组件的原因（`missing`、`manifest`、`manifest:<字段>`），这样的条目不会自动删掉。任务状态是 `downloading`、`verifying`、`installing`、`done` 或 `failed`，一直列着，直到这个 id 下次安装，或者移除这个 id 时取消了它。`POST /components/refresh` 重新拉取目录；`POST /components/install` `{id, version}` 回 202、404 `unknown_component`、409 `not_installable` 或 409 `busy`（这个 id 正在安装）；`POST /components/remove` `{id}` 回 200 或 404 `not_installed`。都返回 `GET` 的内容。
+- `GET /components` 返回 `{"store": {"installed": [{id, version, bytes, files, platform, broken}]}, "index": {state, reason, at, url_set}, "available": [条目 + {installable, needs_app}], "jobs": [{id, version, op, state, fraction, reason}]}`。`broken` 为 null，或是目录里没有记下的那个组件的原因（`missing`、`manifest`、`manifest:<字段>`），这样的条目不会自动删掉。任务状态是 `downloading`、`verifying`、`installing`、`done` 或 `failed`，一直列着，直到这个 id 下次安装；取消了的不再列出。`POST /components/refresh` 重新拉取目录；`POST /components/install` `{id, version}` 回 202、404 `unknown_component`、409 `not_installable` 或 409 `busy`（这个 id 正在安装）；`POST /components/cancel` `{id}` 停下正在进行的安装并删掉已下的部分，回 200 或 404 `not_running`；`POST /components/remove` `{id}` 删除已装的组件，也取消这个 id 正在进行的安装，回 200 或 404 `not_installed`。都返回 `GET` 的内容。
 
 ## 用户插件
 
@@ -169,22 +169,22 @@ agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会打开�
 
 焦点优先级：awaiting_approval > awaiting_input > error > running_tool > thinking > compacting > subagent > done > background > stale > idle；同优先级保持当前焦点。
 
-用户自己的 Claude Code 会话用自带电脑操作（`mcp__computer-use__*`，输入里的 `app` 是应用名或 bundle id）开始一次调用时，如果这个应用是最新心跳里的前台应用，它的窗口又在她这块屏幕的窗口场景里，她的眼睛和头看一眼那扇窗（`observe`，触发 `session` / `computer_use`，3 s），同一应用 10 s 内只看一次。她隐藏、屏幕识读关闭、勿扰或安静舞台、前台全屏、观察暂停、自有会话时都不看；不说话、不指、不画框、不派单位。Codex 的电脑操作只在它运行的 JavaScript 里写应用，没有可读的目标，不处理。
+用户自己的 Claude Code 会话用自带电脑操作（`mcp__computer-use__*`，输入里的 `app` 是应用名或 bundle id）开始一次调用时，如果这个应用是最新心跳里的前台应用，它的窗口又在她这块屏幕的窗口场景里，她的眼睛和头看一眼那扇窗（`observe`，触发 `session` / `computer_use`，3 s），同一应用换了窗口才再看。她隐藏、「屏幕识读」关着、免打扰或安静舞台、通话或共享屏幕、前台全屏、观察暂停、自有会话时都不看；不说话、不指、不画框、不派单位。Codex 的电脑操作只在它运行的 JavaScript 里写应用，没有可读的目标，不处理。
 
-她主动开口（`proactive` 线，经 AI 内核）时先看一眼最前面的窗口（最新心跳里的，排除名单里的不看；没有「屏幕感知」时取窗口场景里的）：眼睛和头看那扇窗（`observe`，触发 `speech` / `glance`），身体朝窗口那一侧转 15°–30°（`face`，窗口越远转得越多；窗口在她身后时朝屏幕中间转），两者租期都是 6 s。模型吐出第一个字、或这条线没出字就结束时，两者一起取消，眼睛回到用户，没有 `face` 的身体由渲染器自己转回正面；agentd 没做到时，租期一到渲染器自己结束它们。这个窗口不在她的窗口场景里、没有 `body_state`、或她处在指引、让路、安静舞台等级别时不看。每次开始、结束、跳过在这条线的 trace 里记一条 `glance`。模型的 `avatar_face` 没有参数，走同一条路看一眼最前面的窗口，租期到了自动转回。
+她主动开口（`proactive` 线，经 AI 内核）时先看一眼最前面的窗口（最新心跳里的，排除名单里的不看；没有「屏幕感知」时取窗口场景里的；「屏幕感知」和「屏幕识读」都关着时不看）：眼睛和头看那扇窗（`observe`，触发 `speech` / `glance`），身体朝窗口那一侧转 15°–30°（`face`，窗口越远转得越多；窗口在她身后时朝屏幕中间转），两者租期都是 6 s。模型吐出第一个字、或这条线没出字就结束时，两者一起取消，眼睛回到用户，没有 `face` 的身体由渲染器自己转回正面；agentd 没做到时，租期一到渲染器自己结束它们。这个窗口不在她的窗口场景里、没有 `body_state`、或她处在指引、让路、安静舞台等级别时不看。每次开始、结束、跳过在这条线的 trace 里记一条 `glance`。模型的 `avatar_face` 没有参数，走同一条路看一眼最前面的窗口，租期到了自动转回。
 
 ## 自有会话
 
 agentd 自己开的 Claude、Codex 会话（`POST /sessions` 和派活）：
 
-- Claude：常驻 `claude -p --input-format stream-json --output-format stream-json --verbose --permission-mode <模式> --settings <state-dir>/own-claude-settings.json`。settings 由 agentd 写（0600），所有 hook 指向本 agentd，PermissionRequest 的 timeout 等于 `--hook-timeout`，所以写文件、跑命令会出普通审批卡，卡的 `display_session` 是 `own:<hex>`。打断写 `control_request` `interrupt`；被打断的轮靠 `result.terminal_reason == "aborted_streaming"` 识别。
-- Codex：`codex app-server`，`thread/start` 按模式带 sandbox（`read-only` 或 `workspace-write`），审批策略和审查方照用户 `config.toml`。`item/commandExecution/requestApproval` 和 `item/fileChange/requestApproval` 开审批卡，允许回 `accept`，拒绝或超时回 `decline`；其他服务端请求回错误。打断用 `turn/interrupt`。
-- 子进程环境去掉 `ANTHROPIC_API_KEY` 和 `AGENTD_HOOK_TOKEN`，用用户自己的 CLI 登录。
+- Claude：常驻 `claude -p --input-format stream-json --output-format stream-json --verbose --permission-mode <模式> --settings <state-dir>/own-claude-settings-<read_only|workspace_write>.json`。settings 由 agentd 写（0600），每种模式一份，所有 hook 指向本 agentd，PermissionRequest 的 timeout 是 60 s，权限请求出普通审批卡，卡的 `display_session` 是 `own:<hex>`。只读模式（`default`）下跑命令和改文件每次都问；工作区写入模式（`acceptEdits`）下改工作区里的文件不出卡。打断写 `control_request` `interrupt`；被打断的轮靠 `result.terminal_reason == "aborted_streaming"` 识别。
+- Codex：`codex app-server`，`thread/start` 按模式带 sandbox（`read-only` 或 `workspace-write`），审批策略和审查方照用户 `config.toml`。`item/commandExecution/requestApproval` 和 `item/fileChange/requestApproval` 开审批卡，允许回 `accept`，本会话允许回 `acceptForSession`，拒绝或超时回 `decline`；`item/permissions/requestApproval` 和 `mcpServer/elicitation/request` 也开审批卡，卡上放不下或要填表单的直接拒绝；其他服务端请求回错误。打断用 `turn/interrupt`。
+- 子进程环境去掉 `AGENTD_`、`AAC_` 开头的变量，其余沿用 agentd 的（包括 `ANTHROPIC_API_KEY`）；用哪种登录由用户自己的 CLI 决定。
 - 空闲 10 分钟回收进程；下一条消息用 `--resume <session_id>` 或 `thread/resume` 接上。
 
 ## hook 安装
 
-`tools/install_hooks.py`（只用标准库）往用户级 Claude Code 设置里加一个 hook：同步的 PermissionRequest hook，让 Claude 的权限请求变成桌面审批卡。用户运行它就是打开桌面审批，没有设置开关。Codex 没有 hook，审批留在它自己的界面里。agentd 通过两边的会话日志看到会话，不靠 hook。
+`tools/install_hooks.py`（只用标准库）往用户级 Claude Code 设置里加一个 hook：同步的 PermissionRequest hook，让 Claude 的权限请求变成桌面审批卡。审批卡还要「智能体会话」（`coding_sessions`，默认关）开着：关着时 `/hook/claude` 对用户自己的会话回 `{}`，agentd 启动时和关掉它时都删掉这个 hook。Codex 没有 hook，审批留在它自己的界面里。agentd 通过两边的会话日志看到会话，不靠 hook。
 
 ```sh
 python3 agent/agentd/tools/install_hooks.py --dry-run     # 只打印要改的，什么都不写
@@ -195,11 +195,11 @@ python3 agent/agentd/tools/install_hooks.py --uninstall   # 只拿掉它加的�
 - 这一组：`{"hooks": [{"type": "command", "command": <一行命令>, "onFailure": "continue", "timeout": 65}]}`，追加到 `PermissionRequest`。Claude 等审批卡；agentd 在 60 s 审批等待内回话，hook 失败时 Claude 弹它自己的权限对话框。
 - `/hook/claude` 只把 PermissionRequest 做成审批卡。agentd 自己跑的会话的其余 hook 记进会话登记；别的会话的非审批 hook 回 `{}`，不记录。
 - 命令：`<Python> <agentd>/codex_hook_forward.py --endpoint /hook/claude --timeout 62 --url http://127.0.0.1:48800 --token-file <hook.token 的绝对路径>`；转发器把 agentd 的回复（审批卡的决定）打印出来。Python 默认是运行安装器的那个；token 默认在 macOS 的 `~/Library/Application Support/AgenticComplex/agentd/`、Windows 的 `%LOCALAPPDATA%\Agentic Complex\agentd\`。`--claude-settings`、`--url`、`--token-file`、`--python`、`--forwarder` 可以换。
-- 给了 `--hook-script <路径>`（文件名必须是 macOS 的 `agentic-complex-hook`、Windows 的 `agentic-complex-hook.cmd`）时，命令只有这个脚本。外壳给用户的安装命令都这样装，指向 `<支持目录>/bin/` 下的脚本，并在每次启动 agentd 前把脚本改写成调用当前 agentd 的转发器，所以 agentd 换了位置 hook 照样能用。
+- 给了 `--hook-script <路径>`（文件名必须是 macOS 的 `agentic-complex-hook`、Windows 的 `agentic-complex-hook.cmd`）时，命令用这个脚本代替 Python 和转发器，参数不变。外壳给用户的安装命令都这样装，指向 `<支持目录>/bin/` 下的脚本，并在每次启动 agentd 前把脚本改写成调用当前 agentd 的转发器，所以 agentd 换了位置 hook 照样能用。
 - macOS 上 Claude 用 `sh -c` 跑命令，按 `shlex` 转义；Windows 上这一组加 `"shell": "powershell"`。
 - 只认自己的组：在 `PermissionRequest` 上，组里只有一个命令型 hook，用这次的 `--url` 和 `--endpoint /hook/claude` 跑转发器（或 `agentic-complex-hook` 脚本）。用户自己的键、组和 hook 都不动、不换顺序；自己更早的审批组原地换新。`--uninstall` 删掉这一组。
 - 写法：经同目录临时文件改名替换，保留原权限；新建的文件为 0600。JSON 读不出或形状不对时退出 2，哪个文件都不改。`--dry-run` 打印自己的组的 diff，每加一组一行 `+ <事件>`、每删一组一行 `- <事件>`，再加上数目。
-- 设置页的「解绑」走 `POST /integrations/hooks/disconnect`，`target` 只收 `"claude"`，回 `{"target", "installed": false}`；`/diag/state` 的 `hooks.claude.installed` 表示 Claude Code 设置里有没有审批 hook。外壳经 `app.info` 的 `hookInstallSteps` 把安装命令交给网页设置页，命令用宿主解析出的 Python 和 agentd 组件里的 `tools/install_hooks.py`。
+- 功能页「Claude Code 桌面审批」的「卸载」走 `POST /integrations/hooks/disconnect`，`target` 只收 `"claude"`，回 `{"target", "installed": false}`；`/diag/state` 的 `hooks.claude.installed` 表示 Claude Code 设置里有没有审批 hook。外壳经 `app.info` 的 `hookInstallSteps` 把安装命令交给网页功能页，命令用宿主解析出的 Python 和 agentd 组件里的 `tools/install_hooks.py`。
 
 ### 手动接 hook 测试
 
@@ -220,15 +220,15 @@ curl -s -H "Authorization: Bearer $UI" http://127.0.0.1:48800/state
 curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 ```
 
-这里假设 agentd 以 `--port 48800 --state-dir /tmp/agentd-test/state` 运行。
+这里假设 agentd 以 `--port 48800 --state-dir /tmp/agentd-test/state --plugin-on coding_sessions` 运行。
 
 ## 注意力时间线
 
-存储在 `<state-dir>/attention.sqlite`，保留 7 天；其中原始事件表 `events_raw`（AX 事件和 hook 提示词）只保留 48 小时。合并规则照 ActivityWatch：
+存储在 `<state-dir>/attention.sqlite`。时间线区间保留 7 天，原始事件表 `events_raw`（AX 事件和 hook 提示词）只保留 48 小时，按天汇总的表（`rollup`、`clips`）保留 30 天（设置 `history_retention` 更短时按它）。合并规则照 ActivityWatch：
 
 - 同一 bucket 里数据相同、时间落在上一段末尾 5 s 内的心跳并进上一段；超过 5 s 的空档算 unknown，不用上一个状态补。窗口变了时，上一段延到切换时刻。
 - AFK：`idle_s` ≥ 180、锁屏或睡眠。
-- 注视：键盘 5 s 内有输入时看前台窗口，否则看鼠标所在窗口；同一窗口 ≥ 5 s 算注视。
+- 注视：默认算前台窗口；5 s 内在另一扇窗上滚动或点击过、之后没有按键时，算鼠标所在窗口；同一窗口 ≥ 5 s 算注视。
 - 窗口标题、网址和选中的文字只在 `share_page_text` 开着时给「嘴」、进活动摘要。
 
 黑名单文件 `blacklist.json` 由 `observation/blacklist.py` 的 `Blacklist` 读写，默认内容是其中的 `DEFAULTS`。标题规则是纯文字，折叠大小写后标题包含它就挡住。`title_patterns` 只放以前版本留下的正则写法；还有一条时，窗口全挡。`mode` 是 `allow`（以前版本只读列出的窗口）时全部挡住，直到外壳告诉过用户，或用户在名单里移除它。`/blacklist` 不属于哪个插件，屏幕感知关着时也能读写。
@@ -239,7 +239,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 开启窗口文字并授权后，外壳在切 app、焦点变化、停止打字、停止滚动、空闲时按需发 `POST /context/text`。
 - `screen_context_level` 为 `status`（不读正文）、`focused`（默认，只读焦点控件和选区）或 `window`（读可见文字摘要）。OCR 只要文字分享开着，在本机 helper 里跑，agentd 只收结果文字。
 - 外壳发文字或截图前先查黑名单、`secure_input` 和无痕窗口，命中就不发；agentd 的丢弃是第二道检查。一个窗口被判为黑名单、无痕或 `secure_input` 后，agentd 不再给它发请求。
-- 窗口事件触发文本更新，显式识读按需查询。文本变化、窗口得到焦点后，agentd 按固定规则（`need_image`）判断是否需要图像：AX 和 OCR 的可读文字都少于 200 字时升级，每个窗口的每个文档先要一张；之后这个窗口仍在最前面、仍需要图像且用户在场时，每 5 分钟再要一张，留给那段时间的十分钟小结看。外壳读完整窗（`window` 级）后，按 16 单位的格子算出有文字的叶子节点（有 label 或 value 的无子节点）盖住窗口面积的比例，和窗口面积一起作为 `text_area_ratio`（0–1）、`window_area` 随 `/context/text` 发来（两个都给或都不给；OCR 不给）；比例低于 0.35 且窗口面积不小于 640×480（macOS 为点，Windows 为物理像素）时也升级，字再多也一样，用于边栏字多、主体是画布、图片、视频或地图的窗口。
+- 窗口事件触发文本更新，显式识读按需查询。文本变化、窗口得到焦点后，agentd 按固定规则（`need_image`）判断是否需要图像：AX 和 OCR 的可读文字都少于 200 字时升级，画布、视频、远程桌面、游戏和图形设计类窗口不论文字多少都升级，每个窗口的每个文档先要一张；之后这个窗口仍在最前面、仍需要图像且用户在场时，每 5 分钟再要一张，留给那段时间的十分钟小结看。外壳读完整窗（`window` 级）后，按 16 单位的格子算出有文字的叶子节点（有 label 或 value 的无子节点）盖住窗口面积的比例，和窗口面积一起作为 `text_area_ratio`（0–1）、`window_area` 随 `/context/text` 发来（两个都给或都不给；OCR 不给）；比例低于 0.35 且窗口面积不小于 640×480（macOS 为点，Windows 为物理像素）时也升级，字再多也一样，用于边栏字多、主体是画布、图片、视频或地图的窗口。
 - 截图上限：滚动 24 小时内用户要看的和后台的合计 ≤ 1500 张；后台的另外要求和上一张间隔 ≥ 5 s。
 - 持续观察把窗口文字、截图和会话 hook 载荷存进共享库，分层保留：截图保留 2 小时，文字和完整元数据保留 24 小时，之后元数据只留少数键，帧的哈希行保留 30 天；hook 载荷里超过 4096 字的字符串只留头尾各 2048 字；每 10 分钟的一次小结（`observation/summary.py`，用途 `observation_summary`）读时间线的记录、这段时间最多 4 张截图和她手上的任务列表，写出小结，同时返回有变化的任务（标题、状态 `working|blocked|waiting|result`、进展、下一步）；不为任务另外调用模型。
 - 任务存在 `observation_analyses`，按角色分开，每条记着写出它的十分钟小结；其中任何一份小结没了，任务就不再读出。任务最后一次有进展后 8 小时不再给出。用户改过的标题以后的小结不改（任务停下 24 小时后不再记着），否认过的任务 24 小时内不再出现。小结晚于那段时间结束 5 分钟才写成时，只更新列表，不通知主动开口。
@@ -249,15 +249,12 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 ## 交互档位
 
-设置 `interaction_preset`（`balanced|active`，默认 `balanced`）控制后台分析、主动发言和自主动作的节奏。它不延迟用户的直接请求、停止和拖拽，不增加单次输出 token。`GET /diag/state` 的 `interaction` 返回实际参数。
+设置 `interaction_preset`（`balanced|active`，默认 `balanced`）控制她主动开口的门槛、日常需求累积的快慢，以及焦点换窗口后走过去的概率。它不延迟用户的直接请求、停止和拖拽，不增加单次输出 token。`GET /diag/state` 的 `interaction` 返回实际参数。
 
-| 档位 | 行为判断最短间隔 / 无变化刷新 | 主动发言同类冷却 | 随机动作间隔倍率 |
+| 档位 | 主动开口门槛 `threshold` | 需求累积倍率 `need_rate` | 走向焦点窗口的概率 `focus_walk_probability` |
 |---|---|---|---|
-| `quiet` | 600 / 1800 s | 关闭主动发言 | 2 |
-| `balanced` | 180 / 900 s | 600 s | 1 |
-| `active` | 120 / 600 s | 300 s | 0.75 |
-
-这些是各模块的节流，不是统一的 token 或费用上限。
+| `balanced` | 0.5 | 1.0 | 0.5 |
+| `active` | 0.3 | 1.33 | 0.65 |
 
 ## 身体动作的抢占
 
@@ -298,21 +295,21 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 ### 数据与执行边界
 
 - `integration.py` 把当前角色卡、设定、记忆、历史、时段、提醒、行为观察、文件范围和桌面权限接入运行时。`engine.py` 选择 AI 引擎、给出它是否可用和登录状态，并打开它的会话；`job_runner.py` 运行、继续和恢复后台任务。
-- `runtime.py` 管理角色执行的生命周期、任务与检查点；Codex、Claude Code 和 ACP 智能体的命令行程序由 agentd 直接起，经标准输入输出说各自的协议，都在一个 asyncio 线程上（`harness/stdio.py`；一个引擎出错只结束它自己的会话）：`codex_client.py` 是 Codex 唯一的客户端，对话、编程会话、登录和模型列表共用，`granted` 一处决定 Codex 的哪些请求出批准卡，用户允许 MCP 服务的网页请求后由它在浏览器里打开网页，打不开就回拒绝；`claude_runner.py` 的 `ClaudeCli` 同样由对话和编程会话共用，她的工具由 agentd 在同一条管道里提供。ACP 智能体经 `tool_bridge.py` 进程调用她的工具；Pi 跑在自己的 Node 进程 `pi_runner.mjs` 里，经 C8 帧（`pi_transport.py`）通信。agentd 无论怎么退出，这些程序连同它们起的进程都会结束：macOS 上由一个 `/bin/sh` 守护进程、Windows 上由作业对象负责。设了环境变量 `AGENTD_FRAME_LOG` 时，`harness/transport.py` 把 agentd 和引擎之间收发的每条消息追加到这个 JSONL 文件（`api_key`、`token` 等键的值和 Codex 回的整份用户配置换成 `[redacted]`，超过 256 KiB 的字符串截断；文件超过 64 MiB 时改名为 `.1` 再记新文件），写失败只丢这一条记录；只有开发控制台设它，安装版不设。
+- `runtime.py` 管理角色执行的生命周期、任务与检查点；Codex、Claude Code 和 ACP 智能体的命令行程序由 agentd 直接起，经标准输入输出说各自的协议，都在一个 asyncio 线程上（`harness/stdio.py`；一个引擎出错只结束它自己的会话）：`codex_client.py` 是 Codex 唯一的客户端，对话、编程会话、登录和模型列表共用，`granted` 一处决定 Codex 的哪些请求出批准卡，用户允许 MCP 服务的网页请求后由它在浏览器里打开网页，打不开就回拒绝；`claude_runner.py` 的 `ClaudeCli` 同样由对话和编程会话共用，她的工具由 agentd 在同一条管道里提供。ACP 智能体经 `tool_bridge.py` 进程调用她的工具；Pi 跑在自己的 Node 进程 `pi_runner.mjs` 里，经 C8 帧（`pi_transport.py`）通信。agentd 无论怎么退出，这些程序连同它们起的进程都会结束：macOS 上由一个 `/bin/sh` 守护进程、Windows 上由作业对象负责。设了环境变量 `AGENTD_FRAME_LOG` 时，`harness/transport.py` 把 agentd 和引擎之间收发的每条消息追加到这个 JSONL 文件（`api_key`、`token` 等键的值和 Codex 回的整份用户配置换成 `[redacted]`，超过 262144 个字符的字符串截断；文件超过 64 MiB 时改名为 `.1` 再记新文件），写失败只丢这一条记录；只有开发控制台设它，安装版不设。
 - `services/knowledge.py` 按来源与权限检索个人档案和历史知识。依赖带版本，读过的内容被删除、撤权或隐藏后，旧上下文失效。
-- `services/workspace.py` 只访问用户在设置里选的输入目录和输出目录；输入目录里只收 `READ_SUFFIXES` 列出的文件（UTF-8 文本、docx、xlsx、pptx 和图片），由内核用自己的工具读；`artifact_write` 只写 `TEXT_SUFFIXES` 里的 UTF-8 文本格式，拒绝目录逃逸、符号链接和覆盖原文件。run 成功后，内核用自己的工具写进这次 run 目录的文件（每个不超过 1 MiB，一次最多 12 个，格式不限）也记为产物。产物归属某次 run，记录校验结果。
+- `services/workspace.py` 只访问用户在设置里选的输入目录和输出目录；输入目录里只收 `READ_SUFFIXES` 列出的文件（UTF-8 文本、PDF、docx、xlsx、pptx 和图片），由内核用自己的工具读；`artifact_write` 只写 `TEXT_SUFFIXES` 里的 UTF-8 文本格式，拒绝目录逃逸、符号链接和覆盖原文件。run 成功后，内核用自己的工具写进这次 run 目录的文件（格式和大小不限，空文件、隐藏文件和符号链接除外）也记为产物，一次 run 的产物最多 100 个。产物归属某次 run，记录校验结果。
 - `services/store.py` 保存独立的 Run、Event、Effect、Checkpoint。角色、产品历史、长期记忆和任务 ID 不属于任何厂商 transcript；厂商原生会话不跨内核迁移。
 - 角色的最终回答复用现有文字、意图标记、语音、播放结算和历史管线；前台执行先检查结果，再交付回答。
 
 ### 内核选择与发现
 
-- 在「设置 › AI 引擎」选内核、登录来源、模型和资料范围。没保存过设置时用 Pi；只有 Pi 不可用时才自动改用已登录的本机 Codex。
+- 在「设置 › AI 引擎」选内核、登录来源、模型和资料范围。没保存过设置时用 Pi；只有 Pi 不可用时才自动改用已登录的本机 Codex。保存过的选择在它的账号未登录时，改用同一账号下另一个已登录的方式（Codex 与 Pi 的 ChatGPT 连接之间，或应用内登录与 CLI 自身登录之间），不会改用按量计费的 API Key。
 - Pi 随应用内置，打包版从 `--harness-site harness.pi=DIR` 找 `node/bin/node` 和 `pi-runtime/`；Codex 和 Claude Code 只用本机安装。
 - ACP 内核驱动一个本机 ACP v1 agent（stdio）：可选的 agent 列在 `harness/acp_registry.json`，本机已装的按 `harness/acp_agents.py` 的 `LOCAL_COMMANDS` 找，没装的可以经 npx 或 uvx 运行；agent 自己管登录和模型连接，Agentic Complex 的工具经 stdio MCP 提供给它。
 - Codex 用 App Server stdio 适配器和产品 dynamic tools；本机登录由 Codex 自己管理，Agentic Complex 不复制 token。
 - 自动发现只查已知 CLI 入口，或用户明确选的可执行文件。版本号只作诊断；启动时核对 SDK 接口、隔离选项、有效配置和实际工具，缺少本轮必需的能力时返回具体错误，不放宽工具边界。
 - 发现结果存在文件里，读取时立即返回；超过 10 分钟，或可执行文件的真实路径、inode、大小、修改时间变了，就在后台重新检测。登录状态 30 秒内不重复查询。
-- Codex 禁用内置执行工具、全局 MCP 和扩展、自动审批，并复核有效配置与工具目录。
+- 引擎自有工具关着的 Codex 会话禁用内置执行工具、全局 MCP、扩展和 Skills，审批只交给用户，并复核有效配置与工具目录；`project_doc_max_bytes` 设为 0，不读项目文件夹里的 `AGENTS.md`，但这个设置不管 Codex 全局的 `AGENTS.md`。引擎自有工具开着时沿用用户的 Codex 配置。
 
 ### 工具、MCP、Skills 与问题
 
@@ -338,7 +335,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 送话：正在做的由 `steer` 并进当前这一轮；引擎不收，或这一轮没读到就结束，做完后带着这句再跑一轮，跑完才算完成。Claude Code、Codex 会话总是在当前这一轮之后接着做；没送出的话存在它的任务里，和说它的那一轮一起删。等用户回答的，这句就是答案；完成、失败、停下的，带着这句接着做。批准卡只能由用户点。
 - 文件夹第一次用时出一张卡，允许后记在工作区授权里（`WorkspaceService.allow_folder`），连同「只看」还是「可以改」；之后同一文件夹和它里面的文件夹直接开始，直到用户在功能页撤销。撤销时中断在里面做的 Claude Code、Codex 会话；会话每一轮开始前都再查一次授权，没有就不送（`scope_revoked`）。只批准那一件活的，那件活可以做完。
 - 关掉 `personal_agent` 时先关 `TaskLedger.open`，再撤派活卡、停会话和后台任务；开始一件活的每个入口都读它，关着就回 `plugin_off`。再打开时，因此暂停的接着做。
-- 屏幕协作交出去的活挂在当前对话上，做完在那里汇报。`schedule_create` 和 `schedule_update` 立即生效，不出卡。
+- 屏幕协作交出去的活挂在当前话题上，做完在那里汇报。`schedule_create` 和 `schedule_update` 立即生效，不出卡。
 
 ### 日报和周报
 
@@ -351,7 +348,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 - 主会话用 `memory_propose`；明确请求、逐字证据和当前版本由产品核验。自动提炼、十分钟小结、图片理解和主动沟通判断都经 `SemanticService` 跑在所选内核上，不回退到独立模型 API。每种工作给出它答案的 JSON Schema：Claude Code（`--json-schema`）和 Codex（`outputSchema`）自己按它输出，其他内核把它写进提示；格式不对时只重来一次。限制它们用量的只有用户设的每日上限和每种后台工作每天的份额。
 - 整条用户原话或明确记忆请求里的原文可以成为用户断言，她推断的标为推断；两种都直接生效。白天逐批的一遍只写事项，不写记忆。称呼由 `memory_propose` 的 `name` 记下，引文必须是当前这句话里含有称呼的原文。
-- 每天 04:00 后，`MemoryPipeline.run_day` 把前一个自然日的十分钟小结和与当前角色的文字、语音对话连同已有记忆交给模型，一次提炼值得记住的用户信息，并从小结里挑出一两件写成事项：只说过或看到一次也可以记，记下的直接生效。每条记忆记下它所依据的事项、权限和窗口，遗忘该事项、撤回权限或排除窗口时一并删除。每天只读一次，只补最近一天。
+- 每天 04:00 后，`MemoryPipeline.run_day` 把前一个自然日的十分钟小结和与当前角色的文字、语音对话连同已有记忆交给模型，一次提炼值得记住的用户信息，并从小结里挑出一两件写成事项：只说过或看到一次也可以记，记下的直接生效。每条记忆记下它所依据的事项、权限和窗口，遗忘该事项、撤回权限或排除窗口时一并删除。每一天只读一次；应用没运行而漏掉的日子会补读，最多往前 7 天。
 - `MemoryPipeline.commit` 在持有记忆锁的同一事务里提交事项、事实和来源游标；材料已清除或失效时全部回滚。
 
 ### 连续观察
@@ -385,7 +382,7 @@ python3 agent/agentd/character_agent/harness/pi_install_runtime.py \
 
 `dist/index.js` 只导出 `pi_runner.mjs` 用到的名字；新用到 Pi 的哪个名字，就加进 `pi_install_runtime.py` 的 `EXPORTS`，再重装运行时。Pi 的命令行、交互界面和 TypeScript 扩展文件的载入不在包里。
 
-发行版把独立的 Node 发行包和用 esbuild 打好的 Pi 装进 `harness.pi` 组件（`node/bin/node`、`pi-runtime/node_modules/@earendil-works/pi-coding-agent/dist/`，第三方许可合并在 `pi-runtime/THIRD-PARTY-LICENSES.txt`）；发行打包要锁定 Node 的版本和归档 SHA256，保留 Node 原有的 LICENSE，并检查它的动态库。显式给了运行时根目录时，解析器不回退到开发路径。Claude 和 Codex 用用户本机安装的 CLI。
+发行版把独立的 Node 发行包和从锁定的 npm 依赖树用 esbuild 打好的 Pi 装进 `harness.pi` 组件（`node/bin/node`、`pi-runtime/node_modules/@earendil-works/pi-coding-agent/dist/`，第三方许可合并在 `pi-runtime/THIRD-PARTY-LICENSES.txt`）；发行打包要锁定 Node 的版本和归档 SHA256，保留 Node 原有的 LICENSE，并检查它的动态库。显式给了运行时根目录时，解析器不回退到开发路径。Claude 和 Codex 用用户本机安装的 CLI。
 
 ## 测试
 

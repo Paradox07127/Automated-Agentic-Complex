@@ -12,7 +12,7 @@ App 用 `agent/agentd/motion_tool.py import` 把 VMD、BVH、glTF/GLB、VRMA、F
 
 角色自己走过普通窗口的左右竖边时会进到窗后一小段，重叠部分被前窗挡住，该处的鼠标交给前窗；再往里走她会自行退回。拖到或抬到她身上的窗口不会挡住她。抓起角色并放到窗口前可改变她所处的层次。把角色沿露出的竖边上下拖动，可看到双手和腿交替攀扶。开启「允许坐在窗口顶部」后，角色自由活动会尝试坐到正在遮挡她的窗口顶上：在原地淡出，再以坐姿在窗顶淡入，中间没有位移。角色包需要移动和窗沿坐姿配置，窗口需要露出的顶边，上方要容得下她。坐稳后她随窗移动，窗顶提供支撑，坐姿原配的家具道具会隐藏。她离开窗顶，或窗口关闭、最小化时，按重力落到地面。输入、拖动角色或切换窗口场景时让出这次机会。
 
-「允许角色轻推窗口」默认为关闭。开启后，将角色拖到一扇普通窗口的露出侧边并松手，可触发一次短推；她会先蓄力。macOS 需要辅助功能授权。窗口发生移动、身份改变或已经到达工作区边缘，助手会放弃过期的推窗操作。缩小动态效果会保留遮挡并抑制额外的接触手势。
+「允许角色轻推窗口」默认为关闭。开启后，将角色拖到一扇普通窗口的露出侧边并松手，可触发一次短推；她会先蓄力。macOS 需要辅助功能授权。窗口发生移动、身份改变或已经到达工作区边缘，助手会放弃过期的推窗操作。打开「减弱动态效果」（应用里或系统里）后，她不再自己坐到窗口上、走到窗后或推窗口，也不做扶靠窗沿等接触手势。
 
 制作角色专属表演时，可以共用躯干、头、上下臂和腿的标准骨骼槽位。保留每个角色自己的待机和坐姿，动作片段依次标记预备、接触、发力、停留和收势。用角色实际身高和臂展校验接触帧，再在短臂、长袖和带装备的角色上分别预览。原版有完整起、循环、收尾的动作适合制作专属版本。缺失的部分可用下面的离线导入流程，或从动作生成服务建立已审阅的候选库。窗口位置、遮挡和鼠标归属在运行时更新。
 
@@ -30,7 +30,7 @@ App 用 `agent/agentd/motion_tool.py import` 把 VMD、BVH、glTF/GLB、VRMA、F
 
 ## App 里的 MMD 工程导入
 
-一首 MMD 曲子的整包（文件夹、ZIP 或多选的文件）可以一次导入共享舞曲库，包里可以有多条身体动作、口型 VMD、多条镜头和多段音源：
+一首 MMD 曲子的整包（文件夹、ZIP 或多选的文件）可以一次导入共享舞蹈库，包里可以有多条身体动作、口型 VMD、多条镜头和多段音源：
 
 - `motion_tool.py mmd-scan` 先把文件分好类：有骨骼关键帧的 VMD 是身体，只有相机关键帧的是镜头，只有表情关键帧的是口型（表情）VMD，音频按后缀，其余列为忽略。文件夹递归走，跳过隐藏项和 `__MACOSX`；ZIP 展开到临时目录。
 - 每条身体按文件名里和别的身体不同的那段起名（如 `…_SampleDancerA_v1.1[f-19].vmd` 和 `…_SampleDancerB_v1.1[f-19].vmd` 分别是 `SampleDancerA`、`SampleDancerB`）。
@@ -42,7 +42,7 @@ App 用 `agent/agentd/motion_tool.py import` 把 VMD、BVH、glTF/GLB、VRMA、F
 
 ## 格式
 
-`--format auto`（缺省）时，`motion_import/formats.py` 的 `detect` 先看内容、最后看后缀：
+格式由 `motion_import/formats.py` 的 `detect` 判断，先看内容、最后看后缀：
 
 1. `Vocaloid Motion Data` 文件头 → `vmd`；`EFGEN001` 文件头 → `generated`；
 2. `glTF` 文件头的 GLB 2 → 用了 `VRMC_vrm_animation` 扩展为 `vrma`，否则 `gltf`；
@@ -54,7 +54,7 @@ App 用 `agent/agentd/motion_tool.py import` 把 VMD、BVH、glTF/GLB、VRMA、F
 - 能导入的是 `vmd`、`bvh`、`gltf`、`vrma`、`fbx`、`generated`。
 - `fbx` 由 `fbx-tool` 读。App 自带这个工具；在源码目录里第一次用到时，由 `characters/agentic_complex_build/motion_import/native/` 的 `build.sh` 或 `build.bat` 编出来（macOS 要有 clang，Windows 要有带 C++ x64 工具的 Visual Studio）。
 - `zip` 只认出、不导入（报 `unsupported_format: zip`）。App 侧由 `agent/agentd/motion/zip_import.py` 展开 ZIP。
-- `generated` 是角色自己生成并播放过的一段动作：`EFGEN001`、u32 小端长度 n、n 字节的 UTF-8 clip 文档（`metal-actor-clip-v1`），后接它的 EFKEY001 关键帧。曲线已在角色原生骨架上，原样装进动作表（`retarget: "generated"`），clip 的 `curve_provenance.kind` 保持生成动作的种类，编排按它认作「生成」。「角色 › 动作 › 生成」收藏的动作由 agentd 的 `POST /motions/library/<id>/table` 写成这种文件再导入。
+- `generated` 是角色自己生成并播放过的一段动作：`EFGEN001`、u32 小端长度 n、n 字节的 UTF-8 clip 文档（`metal-actor-clip-v1`），后接它的 EFKEY001 关键帧。曲线已在角色原生骨架上，原样装进动作表（`retarget: "generated"`），clip 的 `curve_provenance.kind` 保持生成动作的种类，编排按它认作「生成」。在「角色 › 动作 › 生成」里对已收藏的动作点「加入动作库」时，agentd 的 `POST /motions/library/<id>/table` 把它写成这种文件再导入。
 - VMD 由 `import_vmd.import_motion` 重定向（`retarget: "mmd-vmd"`）。其他格式先读成规范关节上的 `MotionTake`，重采样到 30 fps，再由 `motion_import/bake.py` 按骨骼方向烘到角色原生骨架（`retarget: "humanoid-bone-direction"`）。
 
 ## 重定向
@@ -63,7 +63,7 @@ App 用 `agent/agentd/motion_tool.py import` 把 VMD、BVH、glTF/GLB、VRMA、F
 - 中性姿势：BVH 是全部通道为 0 时的 OFFSET 层级（全局旋转为单位阵）；glTF、VRMA 是每个节点的缺省 TRS（VRMA 扩展要求它是 VRM T-pose）。旋转都取相对中性姿势的全局旋转。
 - 不猜单位、不转轴：源文件的长度单位和上方向原样保留。烘焙只用骨骼方向和相对旋转，所以厘米/米、Y 上/Z 上的同一段动作烘出同样的姿势。
 - 缺的关节按中性姿势合成，与单位无关：缺 `Shoulder` 取 `Chest` 与 `Arm` 的中点；缺 `HandTip` 取 `Hand + 0.4×(Hand − ForeArm)`；缺 `ToeBase` 沿面朝方向前伸腿长的 0.12。缺 `Neck1`、VRM 缺 `chest`、Hips 直连脖子时，按 `humanoid_map.SPINE_HEIGHTS` 在 Hips→Head 的连线上补出脊柱和脖子，旋转取下方那根真实骨。缺四肢、Hips 或 Head 仍报 `unmapped_skeleton`。
-- 触地在目标骨架空间（米、Y 上）判定，再锁脚；`--no-foot-lock` 关闭。
+- 触地在目标骨架空间（米、Y 上）判定，再锁脚。
 - glTF 里的镜像节点（行列式小于 0）报 `bad_source: mirrored_node`。
 
 ## 上限与覆盖

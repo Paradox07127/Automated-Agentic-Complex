@@ -52,7 +52,7 @@ ACP 是智能体之间通用的接法，Cursor、GitHub Copilot、Kimi Code、Qw
 
 | 设置 | 怎么选 |
 | --- | --- |
-| [账号来源](app:settings/kernel/acct) | 只有 Codex 有。「ChatGPT 账号（自动选择）」用已登录的那一处，见下面；「使用 API 凭据」按用量付费，只支持 OpenAI 官方的 Key |
+| [账号来源](app:settings/kernel/acct) | Codex 和 DeepSeek Harness 有；下面两个选项是 Codex 的。「ChatGPT 账号（自动选择）」用已登录的那一处，见下面；「使用 API 凭据」按用量付费，只支持 OpenAI 官方的 Key |
 | [登录](app:settings/kernel/kernelLogin) | Codex 和 Claude Code 可以在这里打开浏览器登录或登出，和终端里的登录互不影响。5 分钟内没登完要重来 |
 | [主会话模型](app:settings/kernel/mainModel) | 不选就用 AI 引擎自己的默认模型（「引擎默认」）。新出的模型点「刷新列表」 |
 | [主会话强度](app:settings/kernel/mainEffort) | 越高想得越久，也越费额度。「应用默认」：平时对话按 AI 引擎自己的设置，她主动开口时用低强度，更快、更省 |
@@ -66,7 +66,7 @@ ACP 是智能体之间通用的接法，Cursor、GitHub Copilot、Kimi Code、Qw
 
 自带的 Pi 会读你自己的 Pi 配置：`~/.pi/agent/models.json`（设了 `PI_CODING_AGENT_DIR` 就读那个文件夹）里直接写了密钥的服务商，会出现在「模型提供方」里，标着「用 Pi 配置里的密钥」。选中它以后，用 CC Switch 这类工具改了它的地址或密钥，下一句话就生效。应用里给同一个服务商存过密钥时，用应用里的。应用只读这个文件，不改它；里面对 Anthropic、OpenAI 等应用自带提供方的改动不生效。
 
-ACP 智能体用它自己的登录，这里没有「账号来源」。DeepSeek Harness 可以选用 DeepSeek 账号，或用应用里存的 DeepSeek Key。
+ACP 智能体用它自己的登录，没有「账号来源」。DeepSeek Harness 例外：它的「账号来源」可以选用 DeepSeek 账号，或用应用里存的 DeepSeek Key。
 
 ## 后台用的模型
 
@@ -124,9 +124,9 @@ ACP 智能体用它自己的登录，这里没有「账号来源」。DeepSeek H
 
 **终端里登录了，这里还写未登录**：点「重新检测」。「账号来源」不要选「使用 API 凭据」。
 
-**提示 API 凭据仅支持 OpenAI 官方地址**：Codex 不能接别家的兼容接口。用 Pi 的「兼容 API」。
+**想让 Codex 用别家的兼容接口**：「账号来源」里的 API Key 按 OpenAI 官方的 Key 使用。别家的接口，用 Pi 的「兼容 API」。
 
-**AI 引擎启动超时**：点「重新检测」。还不行，就在终端里单独运行一次那个程序，看它报什么。
+**负责对话的程序没有按时启动**：点「重新检测」。还不行，就在终端里单独运行一次那个程序，看它报什么。
 
 **额度用完了**：外部 AI 引擎用的是它自己的额度，等它恢复，或先换回 Pi。
 

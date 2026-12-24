@@ -14,10 +14,10 @@ See how much you've used today, and put a cap on the background work she starts 
 | Uses the model (costs money) | Free |
 | --- | --- |
 | Chatting with her, clicking her to make her talk | Speech and dictation (the app's built-in ones) |
-| Her starting a conversation, organizing memories, writing briefs | Walking, dancing, changing looks |
-| Tasks you assign her, computer use | Features that are off |
+| Her starting a conversation, organizing memories, writing reports | Walking, dancing, changing looks |
+| Tasks you assign her, Computer Control | Features that are off |
 
-With an API key, the provider charges by usage. When you sign in with Claude Code, Codex or ChatGPT, that account's own quota is used. Ollama on your computer is free.
+With an API Key, the provider charges by usage. When you sign in with Claude Code, Codex or ChatGPT, that account's own quota is used. Ollama on your computer is free.
 
 ## Set a limit
 
@@ -28,7 +28,7 @@ It takes effect at once. "Spent today" at the top of this page shows how much yo
 
 ## What happens at the limit
 
-**Stops**: background work she starts by herself, such as organizing memories, deciding whether to start a conversation, and writing briefs.
+**Stops**: background work she starts by herself, such as organizing memories, deciding whether to start a conversation, and writing reports.
 
 **Does not stop**: your chats with her. So the limit is not a hard cap on total spending. If you chat a lot, you can still go over it.
 
@@ -40,11 +40,11 @@ Even without a limit, each kind of background work has a fixed number of runs a 
 
 The amounts here are estimates. Your provider's bill is what counts.
 
-- Models without a public price are estimated at 3 US dollars per million input tokens and 15 US dollars per million output tokens. You can change this estimate in [Developer Mode](developer-mode.md).
+- Models without a public price are estimated at 3 US dollars per million input tokens and 15 US dollars per million output tokens.
 - Local models and Codex are also counted at this estimate, so an amount shows even when you spent nothing. When you use them, a token limit works better.
 
 ## Common problems
 
 **A message says the account balance is too low**: your provider has no quota left. Raising the limit here won't help. Top up with the provider, or switch to another account.
 
-**I want to spend less**: set [Proactive Interaction](app:features/speakWhen) to "Only When Asked", turn off features you don't use, or give her a cheaper model. See [AI Chat](../talk/ai-chat.md).
+**I want to spend less**: set [Proactive Interaction](app:features/speakWhen) to "Only When Asked", turn off features you don't use, or give her a cheaper model. See [AI Chat](../talk/ai-chat.en.md).

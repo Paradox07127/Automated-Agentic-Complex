@@ -44,8 +44,8 @@ Press Space to pause updates so you can read the numbers.
 
 | Longest or failed step | Usually means |
 | --- | --- |
-| Model | The model or the network is slow. Switch to a faster model, or see [Model Won't Connect](../trouble/model-offline.md) |
-| Voice | Speech synthesis is slow; see [Voice](../talk/voice.md) |
+| Model | The model or the network is slow. Switch to a faster model, or see [Model Won't Connect](../trouble/model-offline.en.md) |
+| Voice | Speech synthesis is slow; see [Voice](../talk/voice.en.md) |
 | Tool | She is looking something up or working with something else |
 
 It also shows how long this answer took, what it cost and which model it used. The list only covers the last 24 hours.
@@ -83,7 +83,7 @@ Some rows only appear when the matching AI Engine is selected.
 - "Diagnostics" on the right of Home, and "Chat Turns" and "Logs" in search.
 - The frame rate on the Operator card.
 - The menu of each chat message gets "View This Turn in Diagnostics".
-- "Chat Turns" and "Assign Again" in task details.
+- "Chat Turns" in task details.
 - The view cube on the Operator page, and the time taken by voice previews.
 - A dance's expression count, camera cuts and field of view; the frame rate and latency of motion capture; the AI Engine, model and time in an episode's source.
 - "Logs" next to each service on the Features page.
@@ -99,4 +99,4 @@ The most complete view is the "Logs" tab on the Diagnostics page. If you want th
 | Windows | `%APPDATA%\local.agenticcomplex.companion\logs\` |
 
 > [!WARNING]
-> Logs may contain file names and the original error text. Look through them before you send them to anyone. When asking for help, [Copy Diagnostics](../trouble/copy-diagnostics.md) is usually all that's needed.
+> Logs may contain file names and the original error text. Look through them before you send them to anyone. When asking for help, [Copy Diagnostics](../trouble/copy-diagnostics.en.md) is usually all that's needed.

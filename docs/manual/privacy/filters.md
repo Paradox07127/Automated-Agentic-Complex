@@ -67,4 +67,4 @@ related: screen-awareness, screen-reading, local-data, permissions
 
 ![「外部数据流向」：左列是读取的内容，中列是脱敏和名单，右列是模型服务、语音合成服务，以及开启后的动作生成和动捕服务](../../images/data-flow.webp)
 
-图里没有画的还有三样：实时桌面协作的画面交给 OpenAI，电脑操作时的窗口截图发给模型，联网搜索的词发给搜索服务。前两项功能默认关着；联网搜索默认允许，可以在[允许她联网](app:settings/kernel/webAccess)里关掉。
+应用里的图没有画的还有两样：电脑操作时的窗口截图发给模型，联网搜索的词发给搜索服务。电脑操作默认关着；联网搜索默认允许，可以在[允许她联网](app:settings/kernel/webAccess)里关掉。实时桌面协作的画面交给 OpenAI，这项功能也默认关着。

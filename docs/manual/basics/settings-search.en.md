@@ -30,18 +30,18 @@ Settings of a feature that is off don't show up. Turn the feature on first on th
 
 There are two ways, and they cover different things.
 
-**Restore This Page’s Defaults**: at the bottom left of [Character & Desktop](app:settings/behavior) and [Graphics](app:settings/render) only. It changes just the page in front of you: it first lists what will change and runs only after you click “Reset to default”.
+**Restore This Page’s Defaults**: at the bottom left of [Operator & Desktop](app:settings/behavior) and [Graphics](app:settings/render) only. It changes just the page in front of you: it first lists what will change and runs only after you click “Reset to default”.
 
 **Restore Default Settings**: in [Settings › About](app:settings/about/reset). It first lists what will change and runs only after you confirm. All ordinary settings are restored; those on the right stay:
 
 | Restored | Not touched |
 | --- | --- |
 | On/off switches of all features, all 8 global shortcuts | Operators, chats and memories |
-| Voice service choice, volume, Proactive Interaction, Do Not Disturb Hours | Character & Desktop, Graphics |
-| Privacy options such as screenshots and masking, except the exclude list | AI Engine, accounts, API keys and usage limits |
-| Notifications, briefs, updates | Service addresses, folders with access, exclude list |
+| Voice service choice, volume, Proactive Interaction, Do Not Disturb Hours | Operator & Desktop, Graphics |
+| Privacy options such as screenshots and masking, except the Exclusion List | AI Engine, accounts, API Keys and usage limits |
+| Notifications, reports, updates | Service addresses, folders with access, Exclusion List |
 | Appearance, Interface Scale, her reply language | Interface language, Open at Login, desktop shortcut |
 
-While the background service is not running, Proactive Interaction, Do Not Disturb Hours, her reply language, web access, questions and approvals, how long history is kept and briefs are not restored; the confirmation says so.
+While the background service is not running, Proactive Interaction, Do Not Disturb Hours, her reply language, web access, questions and approvals, how long history is kept and reports are not restored; the confirmation says so.
 
 If turning off a feature would also delete what it collected, you are warned first.

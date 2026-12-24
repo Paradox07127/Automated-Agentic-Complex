@@ -92,7 +92,7 @@ When it's done, the last line prints a start command. Note it down, and replace 
 | Mac | `"<repository>/motion/run_mac.sh" "<deploy folder>/venv/bin/python3" "<deploy folder>/models" "<token file>" 48830` |
 | Windows | `"<repository>\motion\run_windows.bat" "<deploy folder>\venv\Scripts\python.exe" "<deploy folder>\models" "<token file>" 48830` |
 
-After the app starts it, it waits up to 90 seconds for the port to open; after that it says "Failed to start".
+After the app starts it, it waits up to 90 seconds for the port to open; after that it says "Failed to Start".
 
 **Start it yourself**: run the same command in a terminal, choose "Address" as the connection mode, and fill in `http://127.0.0.1:48830`. To check that it's running:
 
@@ -167,12 +167,12 @@ While idle, she makes at most one motion every 10 minutes, and stops while 4 of 
 | The motion generation service is starting up or busy | Wait a moment and try again. The first use must load first |
 | The motion generation service encountered an error | Say it another way and try again |
 | The generated motion could not be adapted to this Operator | Say it another way, with a simpler motion |
-| Favorites are full | Remove some favorites you don't use |
+| Favorites are full; remove some favorites and try again | Remove some favorites you don't use (up to 200 are kept) |
 
 **She only does her existing motions while chatting**: see whether "Live Motion Generation in Chat" is on. If it is, there are two possible reasons:
 
 - The service is too slow and took over 4 seconds.
-- A Windows computer with about 8 GB of video memory can't hold both the built-in Breeze voice and motion generation on this computer. While she speaks she uses only the motions she has. When she is done, the new ones she wanted are made and put in her library, ready for the next time.
+- A Windows computer with about 8 GB of video memory can't hold both the built-in Breeze voice and motion generation on this computer. While she speaks she uses only the motions she has. When she is done, the new ones she wanted are made and saved in "Operator’s Motions", ready for the next time.
 
 **Her next line comes a little later after a motion was generated (Windows)**: on a graphics card with about 8 GB of video memory, the voice gives up its video memory while this computer generates a motion, and loads again when she next speaks. This doesn't happen when the motion generation service runs on another computer.
 
@@ -180,4 +180,4 @@ While idle, she makes at most one motion every 10 minutes, and stops while 4 of 
 
 ## Connect another motion model
 
-Any service that answers in the same format works; see [External Motion Generation Service](../../architecture/motion-provider.md) for the format. The service in the repository uses ARDY by default and also supports Kimodo.
+Any service that answers in the same format works; see [External Motion Generation Service](../../architecture/motion-provider.en.md) for the format. The service in the repository uses ARDY by default and also supports Kimodo.

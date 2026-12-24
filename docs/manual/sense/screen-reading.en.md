@@ -13,11 +13,11 @@ Point at something on your screen and ask the Operator about it: what a button d
 The quickest way: bring the window to the front and press {key:hk_look} once. She reads it and tells you what is in the window. To ask something specific, hold {key:hk_ptt} and ask.
 
 > [!WARNING]
-> What she reads is sent to the model you chose in [AI Chat](../talk/ai-chat.md). Add apps you do not want her to see to the [Exclude List](../privacy/filters.md) first.
+> The text she reads is sent to the model you chose in [AI Chat](../talk/ai-chat.en.md). Screenshots from Read My Screen are looked at by the [Model for Background Work](app:settings/kernel/background), which by default is the same one. When you ask her in chat to look at a window or control the computer, screenshots go to the model you chose. Add apps you do not want her to see to the [Exclusion List](../privacy/filters.en.md) first.
 
 ## Before you start
 
-- She must be able to reply to you first. See [AI Chat](../talk/ai-chat.md). To ask by voice, also set up [Voice](../talk/voice.md).
+- She must be able to reply to you first. See [AI Chat](../talk/ai-chat.en.md). To ask by voice, also set up [Voice](../talk/voice.en.md).
 - A Mac needs system permissions. Windows does not:
 
 | Permission (macOS only) | What it is for | Needed? |
@@ -65,7 +65,7 @@ Name the app in the chat, for example “Look at my Notes window and make me an 
 
 ### Let her guide you step by step
 
-Say “Walk me through changing the font size to 24”. She boxes the place to click and waits for **you to click it yourself**. When you get it right, she points to the next step. She does not click for you. To have her do it, use [Computer Control](../tasks/computer-use.md).
+Say “Walk me through changing the font size to 24”. She boxes the place to click and waits for **you to click it yourself**. When you get it right, she points to the next step. She does not click for you. To have her do it, use [Computer Control](../tasks/computer-use.en.md).
 
 To stop, say or type “stop”.
 
@@ -80,22 +80,22 @@ Then press {key:hk_look} as usual. When there is no text to read, she looks at a
 
 To ask while she looks, press {key:hk_quick}, turn on “Attach Current Window” and ask. She reads the same window as with {key:hk_look}. When the window cannot be read, the message is not sent, the reason appears below the input box, and what you typed stays.
 
-This switch covers every time you ask her to look: the hotkeys, asking her in chat to look at a window, and having her [control the computer](../tasks/computer-use.md). When it is off, she reads only text and buttons. Screenshots she takes by herself in the background are a separate switch, in [Screen Awareness](screen-awareness.md).
+This switch covers every time you ask her to look: the hotkeys, asking her in chat to look at a window, and having her [control the computer](../tasks/computer-use.en.md). When it is off, she reads only text and buttons. Screenshots she takes by herself in the background are a separate switch, in [Screen Awareness](screen-awareness.en.md).
 
 > [!WARNING]
 > Turning off “Attach Screenshots” asks you first. Once you confirm, the activity summaries and memories made from screenshots are deleted, and all screen observation records and the daily and weekly reports that used them are deleted too. This cannot be undone.
 
 A screenshot holds one window, not the whole screen. The limit is 1500 screenshots in 24 hours. With Screen Awareness on, its background screenshots count too. When text can be read, no screenshot is taken and nothing is counted. Screenshots for looking at a window in chat and for controlling the computer do not count.
 
-The model you chose must be able to see pictures. With a compatible API, also turn on “Image Input” under “Model › More” in [Settings › AI Engine](app:settings/kernel).
+The model that looks at screenshots must be able to see pictures. By default it is the model you chose; if you set a separate “Model for Background Work”, that one must see pictures too. With a compatible API, also turn on “Image Input” under “Model › More” in [Settings › AI Engine](app:settings/kernel).
 
 ## What she cannot read
 
 | Case | Can she use it? |
 | --- | --- |
 | Buttons and page structure in a browser | No, and she cannot draw boxes there |
-| Selected text and page screenshots in a browser | Only in Chrome (and Edge on Windows), and only with Screen Awareness on. From other browsers, copy the text and paste it to her |
-| Chat apps such as WeChat, QQ and Telegram, password managers, some banking and payment sites | On the Exclude List by default |
+| Selected text and page screenshots in a browser | Only in Chrome (and Edge on Windows). Selected text needs Screen Awareness on; page screenshots need “Attach Screenshots” on. From other browsers, copy the text and paste it to her |
+| Chat apps such as WeChat, QQ and Telegram, password managers, some banking and payment sites | On the Exclusion List by default |
 | Private windows, password fields | Never read |
 
 ## When she looks
@@ -111,9 +111,9 @@ How it differs from the other features:
 | Feature | When she looks | Does she act? |
 | --- | --- | --- |
 | **Read My Screen** | The one time you ask | No, she only draws boxes |
-| [Screen Awareness](screen-awareness.md) | All the time, in the background | No |
-| [Live Desktop Collaboration](screen-live.md) | From when you start sharing until you end it | Can |
-| [Computer Control](../tasks/computer-use.md) | When you ask her to act | Yes |
+| [Screen Awareness](screen-awareness.en.md) | All the time, in the background | No |
+| [Live Desktop Collaboration](screen-live.en.md) | From when you start sharing until you end it | Can |
+| [Computer Control](../tasks/computer-use.en.md) | When you ask her to act | Yes |
 
 ## Common questions
 
@@ -126,9 +126,9 @@ How it differs from the other features:
 | No usable front window found | The front app has no open window. Click the window you want her to see and try again |
 | Allow Accessibility, or turn on “Attach Screenshots” | Grant “Accessibility” as in step 3 of “Turn it on” above, or turn on [Attach Screenshots](app:features/shot) |
 | A browser window needs “Attach Screenshots” on | Turn on [Attach Screenshots](app:features/shot) |
-| The front window is on the exclusion list | This app is on the [Exclude List](../privacy/filters.md) |
+| The front window is on the exclusion list | This app is on the [Exclusion List](../privacy/filters.en.md) |
 | The front window is a private browser window | Private windows are never read |
-| Screen watching is paused | The screen is locked or asleep, or Screen Reading is off. While she is hidden, or in DND, the window you ask about is still read but not added to the screen records |
+| The screen is locked or asleep, Read My Screen is off, or its settings just changed | Unlock the screen and turn on Read My Screen. If you just changed a setting, wait a few seconds and try again. While she is hidden, or in DND, the window you ask about is still read but not added to the screen records |
 | Secure input is on | You are typing a password. Leave the password field and try again |
 | Couldn’t tell whether this browser window is private | In Chrome (and Edge on Windows): on the Mac allow “Automation (Browser)” first, then bring the window you want read to the front, or right behind this app’s window, and try again. In other browsers, copy the text and paste it to her |
 
@@ -140,9 +140,9 @@ How it differs from the other features:
 
 ## Next
 
-- [Quick Input](../her/quick-input.md): type a question to her and attach the window.
-- [Exclude List and Redaction](../privacy/filters.md): which apps she may not see.
-- [Computer Control](../tasks/computer-use.md): let her click for you.
+- [Quick Input](../her/quick-input.en.md): type a question to her and attach the window.
+- [Exclusion List and Redaction](../privacy/filters.en.md): which apps she may not see.
+- [Computer Control](../tasks/computer-use.en.md): let her click for you.
 
 <!-- web -->
 
@@ -151,6 +151,6 @@ How it differs from the other features:
 Read My Screen needs no separate service. Reading text, drawing boxes and guiding step by step use the same model as chat. Screenshots are described by the [Model for Background Work](app:settings/kernel/background), which by default is the same as the AI engine.
 
 - Reading text, drawing boxes and guiding step by step: a text model that supports tool calls is enough.
-- Looking at screenshots: the Screen Understanding model must see pictures, and “Image Input” must be on.
+- Looking at screenshots: the model for background work must be able to see pictures, and “Image Input” must be on.
 
-For how to connect a local model, see [AI Chat › Host your own model service](../talk/ai-chat.md). To keep content on your computer, connect the AI engine to Ollama or LM Studio on this machine, and make sure “Model for Background Work” is “Same as AI Engine” or also points to this machine: window text and screenshots are then processed only here.
+For how to connect a local model, see [AI Chat › Host your own model service](../talk/ai-chat.en.md). To keep content on your computer, connect the AI engine to Ollama or LM Studio on this machine, and make sure “Model for Background Work” is “Same as AI Engine” or also points to this machine: window text and screenshots are then processed only here.

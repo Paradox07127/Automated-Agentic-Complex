@@ -4,29 +4,29 @@
 
 ## Overview
 
-The app imports VMD, BVH, glTF/GLB, VRMA and FBX motion into the current character with `agent/agentd/motion_tool.py import`. Every format goes through `motion_import.pipeline.import_file`, and the result is `endfield-motion-import/v1`.
+The app imports VMD, BVH, glTF/GLB, VRMA and FBX motion into the current Operator with `agent/agentd/motion_tool.py import`. Every format goes through `motion_import.pipeline.import_file`, and the result is `endfield-motion-import/v1`.
 
-In the app, import motion from Character › Motions, or drop a `.vmd` (into the dance library) or a `.bvh` / `.vrma` (into the current character's motions) directly onto the desktop character.
+In the app, import motion from Operator › Motions, or drop a `.vmd` (into the dance library) or a `.bvh` / `.vrma` (into the current Operator's motions) directly onto the desktop Operator.
 
 ## Desktop window motion
 
-When the character walks on her own across the left or right edge of a regular window, she goes a short way behind it: the window hides the overlapping part and takes the pointer there, and if she goes further in she backs out by herself. A window dragged or lifted onto her does not cover her. Picking up the character and placing her in front of a window changes her depth. Dragging the character up and down along an exposed side edge shows her hands and legs climbing in turn. With **Allow Sitting on Window Tops** on, the character on her own tries to sit on top of the window that covers her: she fades out where she stands and fades in seated on its top, with no movement between. This needs locomotion and a window-top seat in the character pack, an exposed top edge and room above it. Once seated she moves with the window, the window top holds her up, and the furniture prop of the seated pose is hidden. When she leaves the top, or the window closes or is minimized, she falls to the ground. Typing, dragging the character or a change of window scene gives up the chance.
+When the Operator walks on her own across the left or right edge of a regular window, she goes a short way behind it: the window hides the overlapping part and takes the pointer there, and if she goes further in she backs out by herself. A window dragged or lifted onto her does not cover her. Picking up the Operator and placing her in front of a window changes her depth. Dragging the Operator up and down along an exposed side edge shows her hands and legs climbing in turn. With **Allow Sitting on Window Tops** on, the Operator on her own tries to sit on top of the window that covers her: she fades out where she stands and fades in seated on its top, with no movement between. This needs locomotion and a window-top seat in the Operator pack, an exposed top edge and room above it. Once seated she moves with the window, the window top holds her up, and the furniture prop of the seated pose is hidden. When she leaves the top, or the window closes or is minimized, she falls to the ground. Typing, dragging the Operator or a change of window scene gives up the chance.
 
-**Allow Operator to Nudge Windows** is off by default. When it is on, drop the character at an exposed side of a regular window to trigger a short push; she winds up first. macOS requires Accessibility access. When the window has moved, changed identity or already reached the edge of the work area, the helper drops the stale push. Reducing motion preserves occlusion and suppresses the additional contact gestures.
+**Allow Operator to Nudge Windows** is off by default. When it is on, drop the Operator at an exposed side of a regular window to trigger a short push; she winds up first. macOS requires Accessibility access. When the window has moved, changed identity or already reached the edge of the work area, the helper drops the stale push. With **Reduce Motion** on (in the app or in your system), she no longer sits on windows, goes behind them or pushes them by herself, and makes no contact gestures such as resting a hand on an edge.
 
-For character-specific performances, share semantic torso, head, arm and leg slots across rigs. Keep each character's idle and seated poses. Mark preparation, contact, exertion, hold and recovery in an authored take. Check the contact frames against actual height and reach, then preview on characters with short arms, long sleeves and bulky equipment. An existing clip with an entry, loop and exit can supply a character-specific version. Imported or generated takes can fill gaps after review. Window geometry and pointer ownership are resolved at runtime.
+For Operator-specific performances, share semantic torso, head, arm and leg slots across rigs. Keep each Operator's idle and seated poses. Mark preparation, contact, exertion, hold and recovery in an authored take. Check the contact frames against actual height and reach, then preview on Operators with short arms, long sleeves and bulky equipment. An existing clip with an entry, loop and exit can supply an Operator-specific version. Imported or generated takes can fill gaps after review. Window geometry and pointer ownership are resolved at runtime.
 
 ### Falling and landing
 
-A drop after a drag and leaving a window top share one set of clips. The character pack names them in `roles` of `animation/motion-bindings.json`: `lift_start` is the loop while she hangs and falls, `land_start` is the landing; `lift_end` must be given with `lift_start` and closes the drop when there is no `land_start`. The landing starts in the frame she touches the ground, without waiting for the loop to end, and blends in over its own time. A character without a landing goes straight back to idle. Neither clip is a candidate for idle motion or conversation gestures.
+A drop after a drag and leaving a window top share one set of clips. The Operator pack names them in `roles` of `animation/motion-bindings.json`: `lift_start` is the loop while she hangs and falls, `land_start` is the landing; `lift_end` must be given with `lift_start` and closes the drop when there is no `land_start`. The landing starts in the frame she touches the ground, without waiting for the loop to end, and blends in over its own time. An Operator without a landing goes straight back to idle. Neither clip is a candidate for idle motion or conversation gestures.
 
-### Giving characters distinct window interactions
+### Giving Operators distinct window interactions
 
-For a peek, establish which side of the window is exposed and how much of the body should appear. Dedicated start, loop, and end peek clips inside a character package preserve individual character personality as a reference. The shared procedural pose leans the spine and head toward the exposed side while the feet stay planted. A character can glance first or hesitate before pulling back. The timing of the shoulders, neck and hold gives each performance a different feel.
+For a peek, establish which side of the window is exposed and how much of the body should appear. Dedicated start, loop and end peek clips in an Operator pack keep the Operator's personality and can serve as a reference for custom performances. The shared procedural pose leans the spine and head toward the exposed side while the feet stay planted. An Operator can glance first or hesitate before pulling back. The timing of the shoulders, neck and hold gives each performance a different feel.
 
-For holding an edge and pushing, block the rhythm on a reference humanoid, then retarget to each character. Mark which hand touches the rim, which foot bears weight and when each contact releases. Check a short-armed character and characters with long sleeves or weapons against the same rim. External clips can supply reference for weight transfer and exertion. Check their terms before distributing them in a product.
+For holding an edge and pushing, block the rhythm on a reference humanoid, then retarget to each Operator. Mark which hand touches the rim, which foot bears weight and when each contact releases. Check a short-armed Operator and Operators with long sleeves or weapons against the same rim. External clips can supply reference for weight transfer and exertion. Check their terms before distributing them in a product.
 
-The existing Kimodo service accepts timed ground-plane root paths and end-effector targets. It can generate offline variants for reaching, exertion and release. Precise palm and finger contact requires authored grips, wrist constraints and a check on each character. [Kimodo motion constraints](https://research.nvidia.com/labs/sil/projects/kimodo/docs/key_concepts/constraints.html)
+The existing Kimodo service accepts timed ground-plane root paths and end-effector targets. It can generate offline variants for reaching, exertion and release. Precise palm and finger contact requires authored grips, wrist constraints and a check on each Operator. [Kimodo motion constraints](https://research.nvidia.com/labs/sil/projects/kimodo/docs/key_concepts/constraints.html)
 
 ## MMD project import in the app
 
@@ -37,12 +37,12 @@ The whole package of an MMD song (a folder, a ZIP or several selected files) can
 - A trailing `[fN]` on a body VMD's stem (such as `[f-19]` or `[f4930]`) places the motion at frame N of the song (30 fps), so the music offset defaults to N / 30 seconds. It may be negative: the music then starts after that many seconds of silence.
 - By default the longest body, the longest camera, the first audio track and the lip-sync VMD whose name contains the chosen body's label (or the only one) are chosen; the page lets you change each.
 - `motion_tool.py import` takes the lip-sync VMD as `--morph` and the camera VMD as `--camera`, both only with a VMD body; `--project` and `--role` record the song title and this body's role. Several dropped files or a ZIP are sorted the same way and take the same default choices; files left out become `ignored_file` warnings instead of failing for "more than one".
-- `motion_tool.py mmd-media` gives a library song other music or another offset: it swaps only the music, without baking it again, and keeps its id; the current character's row gets it at once, the other characters on their next `mmd-sync`, which swaps only the music.
+- `motion_tool.py mmd-media` gives a library song other music or another offset: it swaps only the music, without baking it again, and keeps its id; the current Operator's row gets it at once, the other Operators on their next `mmd-sync`, which swaps only the music.
 - Limits: a ZIP file is at most 512 MiB; one ZIP or folder holds at most 256 files and 1 GiB in all.
 
 ## Formats
 
-With `--format auto` (the default), `detect` in `motion_import/formats.py` checks the content first and the suffix last:
+`detect` in `motion_import/formats.py` decides the format, checking the content first and the suffix last:
 
 1. A `Vocaloid Motion Data` header → `vmd`; an `EFGEN001` header → `generated`;
 2. A GLB 2 with the `glTF` header → `vrma` when it uses the `VRMC_vrm_animation` extension, else `gltf`;
@@ -54,8 +54,8 @@ With `--format auto` (the default), `detect` in `motion_import/formats.py` check
 - `vmd`, `bvh`, `gltf`, `vrma`, `fbx` and `generated` can be imported.
 - `fbx` is read by `fbx-tool`. The app ships this tool; in a source checkout, `build.sh` or `build.bat` in `characters/agentic_complex_build/motion_import/native/` builds it at first use (macOS needs clang, Windows a Visual Studio with the C++ x64 tools).
 - `zip` is recognized but not imported (`unsupported_format: zip`). On the app side, `agent/agentd/motion/zip_import.py` unpacks ZIP files.
-- `generated` is a motion the character generated and played: `EFGEN001`, a u32 little-endian length n, n bytes of the UTF-8 clip document (`metal-actor-clip-v1`), then its EFKEY001 keys. Its curves already drive the character's native skeleton, so it is installed as it is (`retarget: "generated"`); the clip keeps the generated `curve_provenance.kind`, which the motion graph reads as a generated clip. A motion kept under Character › Motions › Generate is written to such a file and imported by agentd's `POST /motions/library/<id>/table`.
-- VMD is retargeted by `import_vmd.import_motion` (`retarget: "mmd-vmd"`). Other formats are first read into a `MotionTake` on the canonical joints, resampled to 30 fps, then baked by `motion_import/bake.py` onto the character's native skeleton by bone direction (`retarget: "humanoid-bone-direction"`).
+- `generated` is a motion the Operator generated and played: `EFGEN001`, a u32 little-endian length n, n bytes of the UTF-8 clip document (`metal-actor-clip-v1`), then its EFKEY001 keys. Its curves already drive the Operator's native skeleton, so it is installed as it is (`retarget: "generated"`); the clip keeps the generated `curve_provenance.kind`, which the motion graph reads as a generated clip. When you click **Add to Library** on a favorited motion under Operator › Motions › Generate, agentd's `POST /motions/library/<id>/table` writes it to such a file and imports it.
+- VMD is retargeted by `import_vmd.import_motion` (`retarget: "mmd-vmd"`). Other formats are first read into a `MotionTake` on the canonical joints, resampled to 30 fps, then baked by `motion_import/bake.py` onto the Operator's native skeleton by bone direction (`retarget: "humanoid-bone-direction"`).
 
 ## Retargeting
 
@@ -63,7 +63,7 @@ With `--format auto` (the default), `detect` in `motion_import/formats.py` check
 - Neutral pose: for BVH, the OFFSET hierarchy with all channels at 0 (identity global rotations); for glTF and VRMA, each node's default TRS (the VRMA extension requires it to be the VRM T-pose). Rotations are global rotations relative to the neutral pose.
 - No unit guessing and no axis conversion: the source's length unit and up axis are kept as they are. Baking uses only bone directions and relative rotations, so the same motion in centimetres or metres, Y-up or Z-up, bakes to the same pose.
 - Missing joints are synthesized from the neutral pose, independent of units: a missing `Shoulder` is the midpoint of `Chest` and `Arm`; a missing `HandTip` is `Hand + 0.4×(Hand − ForeArm)`; a missing `ToeBase` extends 0.12 of the leg length forward along the facing direction. When `Neck1` is missing, VRM lacks `chest`, or Hips connects straight to the neck, the spine and neck are filled in on the Hips→Head line by `humanoid_map.SPINE_HEIGHTS`, taking the rotation of the real bone below. Missing limbs, Hips or Head still fail with `unmapped_skeleton`.
-- Ground contact is judged in the target skeleton's space (metres, Y up), then the feet are locked; `--no-foot-lock` turns this off.
+- Ground contact is judged in the target skeleton's space (metres, Y up), then the feet are locked.
 - A mirrored node in glTF (negative determinant) fails with `bad_source: mirrored_node`.
 
 ## Limits and coverage
@@ -79,7 +79,7 @@ Coverage:
 
 - Body and root motion: imported for every importable format.
 - Fingers: VMD fingers are retargeted (`fingers: "retargeted"`). Other formats retarget fingers too when the finger bones map; otherwise they stay at rest (`fingers: "rest"`, warning `fingers_rest`).
-- Expressions: VMD expressions (the body VMD's own, or a lip-sync VMD given as `--morph`) go into `tracks.face`. VRMA expressions and glTF morph weights go there too: `mmd/expression-names.json` maps VRM's preset expressions (happy, angry, sad, relaxed, surprised, aa/ih/ou/ee/oh, blink) and the morph names of VRoid and ARKit onto the character's face, and MMD morph names are known as well. `source.expressions` lists every name in the file; those that match nothing are in `tracks.face.unmapped`, with the warning `expressions_not_applied`; so are lookLeft/Right/Up/Down, because her own gaze decides where the eyes look.
+- Expressions: VMD expressions (the body VMD's own, or a lip-sync VMD given as `--morph`) go into `tracks.face`. VRMA expressions and glTF morph weights go there too: `mmd/expression-names.json` maps VRM's preset expressions (happy, angry, sad, relaxed, surprised, aa/ih/ou/ee/oh, blink) and the morph names of VRoid and ARKit onto the Operator's face, and MMD morph names are known as well. `source.expressions` lists every name in the file; those that match nothing are in `tracks.face.unmapped`, with the warning `expressions_not_applied`; so are lookLeft/Right/Up/Down, because her own gaze decides where the eyes look.
 - Camera: a VMD camera goes into `tracks.camera`; other formats import no camera.
 - VRMA `lookAt` is ignored; VRMA translation channels other than hips, and all scale channels, are ignored (`translation_ignored`, `scale_ignored`).
 
@@ -94,10 +94,10 @@ Coverage:
 ### Coverage and limits
 
 - Supported: VMD 0002 body, root motion, Bezier interpolation, fingers, twist and standard foot/toe IK. Retargeting reads the project's own standard MMD control skeleton as the source, so a motion made for a model of other proportions can look off.
-- Expressions: when the VMD has morphs and the character package has `original-face-controls.json` (`endfield-original-face-controls-v2`) and `emotion-lipsync.json`, `import_vmd.py` uses `mmd/morph.py` to write the mappable morphs to `animation/face/<clip>.json` and registers it in the expression library `facial-animations.json`; the host plays it with the motion. A `mmd-morph-map.json` in the package overrides the default mapping.
+- Expressions: when the VMD has morphs and the Operator pack has `original-face-controls.json` (`endfield-original-face-controls-v2`) and `emotion-lipsync.json`, `import_vmd.py` uses `mmd/morph.py` to write the mappable morphs to `animation/face/<clip>.json` and registers it in the expression library `facial-animations.json`; the host plays it with the motion. A `mmd-morph-map.json` in the package overrides the default mapping.
 - Camera: when `motion_tool.py`'s import recognizes a camera VMD among the input files, `import_vmd.py` writes `animation/camera/<clip>.json`; the host frames by it in the stage box only with `set_render.camera.track` set to `stage`.
 - Lights and PMX models are not imported, and there is no full MMD physics.
-- Portrait framing keeps the character's original composition; large sideways moves or stretches can leave the frame.
+- Portrait framing keeps the Operator's original composition; large sideways moves or stretches can leave the frame.
 
 ## Structures
 

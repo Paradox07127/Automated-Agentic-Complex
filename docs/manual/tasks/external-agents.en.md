@@ -10,7 +10,7 @@ related: other-kernels, screen-awareness, memory, reminders
 
 Let other agents on your computer, such as Claude Code and Codex, talk to the Operator and ask her to remind you. It is off by default.
 
-For example, when Claude Code finishes a long task, it can have her come over and tell you. This is the reverse of [External AI Engines](other-kernels.md): there, Claude Code is her brain; here, other programs come to her.
+For example, when Claude Code finishes a long task, it can have her come over and tell you. This is the reverse of [External AI Engines](other-kernels.en.md): there, Claude Code is her brain; here, other programs come to her.
 
 ## What they can do
 
@@ -22,12 +22,12 @@ For example, when Claude Code finishes a long task, it can have her come over an
 | Suggest a reminder | A card appears, and the reminder is saved only if you allow it. If nobody answers within 10 minutes, it is dropped | Yes |
 | Check whether a reminder was accepted | Only for reminders it suggested itself | No |
 | Search what she remembers about you | At most 10 results at a time | No |
-| Suggest something to remember | It goes to “To Confirm” on the [Memory](../talk/memory.md) page first | Yes |
+| Suggest something to remember | It goes to “To Confirm” on the [Memory](../talk/memory.en.md) page first | Yes |
 | Look up which apps you used recently | See below | No |
 
 They cannot read your chats with her, control your computer, or change settings.
 
-When she is in DND, muted, or hidden by you, and while you type, are in a meeting or use an app in full screen, messages passed on are not spoken. They become a card instead.
+When she is in DND, muted, hidden by you or keeping you company in a focus session, while you type, are in a meeting or use an app in full screen, and when Proactive Interaction is set to “Only When Asked” or no voice is available, messages passed on are not spoken. They become a card instead.
 
 > [!WARNING]
 > Once it is on, connected programs can look up two things **directly**, without asking you again:
@@ -37,7 +37,7 @@ When she is in DND, muted, or hidden by you, and while you type, are in a meetin
 >
 > Window titles can contain file names, email subjects or chat contacts. Once read, they go with that program to its own model.
 
-What is never given out: what you type, the keys you press, and the body text of windows and web pages. Apps and websites on the [Exclude List](../privacy/filters.md) and private windows do not appear either. While DND is on, nothing can be looked up.
+What is never given out: what you type, the keys you press, and the body text of windows and web pages. Apps and websites on the [Exclusion List](../privacy/filters.en.md) and private windows do not appear either. While DND is on, nothing can be looked up.
 
 If you do not want them to see window titles, turn off [Record Action Timeline](app:features/actions). Everything else still works.
 
@@ -63,11 +63,11 @@ Turn off [External Agent Access](app:features/plugins.external_access). A few se
 
 **It says it cannot connect**: the app must be running, and this switch must be on. Right after you turn it on, wait a few seconds, then restart that agent.
 
-**It says the motion was not done**: she does no motions while she is hidden, or while you are in a meeting or watching something full screen.
+**It says the motion was not done**: she does no motions while she is hidden or a focus session is running, or while you are in a meeting or watching something full screen.
 
 **It says app usage cannot be found**: “Screen Awareness” or “Record Action Timeline” is not on, or DND is on.
 
-**A suggested memory does not show up**: if you rejected the same content before, it is turned down at once. When “Auto Record” is off, no new ones are taken either.
+**A suggested memory does not show up**: if you rejected or deleted the same content before, it is turned down at once. When “Auto Record” is off, no new ones are taken either.
 
 **Can I trust the source on the card**: the source name is what that program says about itself. Take it only as a hint. Read reminders and memories before you agree.
 

@@ -15,7 +15,7 @@ Once it is connected, press {key:hk_quick} and type to talk to her.
 
 ## Before you start
 
-- **Import an Operator**: without an Operator, the AI Engine stays not ready. See [Import an Operator Pack](../character/import-pack.md).
+- **Import an Operator**: without an Operator, the AI Engine stays not ready. See [Import an Operator Pack](../character/import-pack.en.md).
 - **“AI Chat” is on**: the switch is in [Features › AI Chat](app:features/plugins.light_ai). It is on by default.
 - **Choose which model to use**:
 
@@ -72,10 +72,9 @@ First check that your computer is up to it. 7B–9B models need 16 GB of memory 
 ### Use Claude Code or Codex
 
 1. Sign in from a terminal first: `claude auth login` for Claude Code, `codex login` for Codex.
-2. Under “Who Answers”, choose it.
-3. The first time you switch, the background service restarts by itself. Wait a few seconds.
+2. Under “Who Answers”, choose it, then wait a few seconds.
 
-They have no “Test Connection”. Say something to her and you will know whether it works. For more, see [External AI Engines](../tasks/other-kernels.md).
+They have no “Test Connection”. Say something to her and you will know whether it works. For more, see [External AI Engines](../tasks/other-kernels.en.md).
 
 ### How to tell it is connected
 
@@ -87,7 +86,7 @@ All three steps say “Done”, the test row says “Connected” with the time 
 | --- | --- |
 | Say something quickly | Press {key:hk_quick}. Enter sends, Shift+Enter starts a new line, Esc closes (your draft is kept) |
 | Open the input box with the mouse | Hold the pointer over her for 0.3 seconds and click “Say something to the Operator” |
-| Talk out loud | Hold {key:hk_ptt}. See [Voice](voice.md) |
+| Talk out loud | Hold {key:hk_ptt}. See [Voice](voice.en.md) |
 | Long messages, or past chats | Open the “Chat” page in the main window |
 
 A message can be at most 8000 characters.
@@ -125,7 +124,7 @@ To notice these moments, she needs [Screen Awareness](app:features/plugins.scree
 | [Daily Token Limit](app:settings/kernel/capTokens) | The same, counted in tokens | No limit |
 | [Allow the Operator Online](app:settings/kernel/webAccess) | Whether she can search the web and read pages | Search Only |
 | [Allow the Operator to Ask You via Question Cards](app:settings/kernel/k_ask) | When key information is missing, she first asks you with a card. After you turn it off, you can still answer the questions already asked | On |
-| [Reply Language](app:settings/general/replyLang) | See [Reply Language](reply-language.md) | Follow the Chat |
+| [Reply Language](app:settings/general/replyLang) | See [Reply Language](reply-language.en.md) | Follow the Chat |
 | [Do Not Disturb Hours](app:features/quiet_hours) | Do Not Disturb turns on by itself during these hours | Off |
 
 With the app’s built-in Pi engine, web search also needs a search service (Brave, Tavily, Exa or SearXNG) set up under “Allow the Operator Online”. Claude Code and Codex have their own search.
@@ -143,7 +142,7 @@ With the app’s built-in Pi engine, web search also needs a search service (Bra
 
 **No model selected**: except for Anthropic and DeepSeek, you must choose a model yourself.
 
-**“Local, No Key Needed” works only with Compatible API**: this happens when the sign-in method is still “Local, No Key Needed” but the provider is not “Compatible API”. Choose “Compatible API” again first, then choose the provider you want. When you change the provider, the method switches back to “API Key” by itself.
+**“Local, No Key Needed” only works with a compatible API**: this happens when the sign-in method is still “Local, No Key Needed” but the provider is not “Compatible API”. Choose “Compatible API” again first, then choose the provider you want. When you change the provider, the method switches back to “API Key” by itself.
 
 **Unable to connect to the required network service**: check your network. With a local model, check that Ollama or LM Studio is running. Right after you change the system proxy, wait half a minute and send again.
 
@@ -155,13 +154,13 @@ With the app’s built-in Pi engine, web search also needs a search service (Bra
 
 **An external AI Engine says “Not signed in”**: sign in from a terminal, then click “Check Again”.
 
-For other cases, see [The Model Won’t Connect](../trouble/model-offline.md).
+For other cases, see [The Model Won’t Connect](../trouble/model-offline.en.md).
 
 ## Next
 
-- [Voice](voice.md): hear her talk, and talk to her.
-- [Read My Screen](../sense/screen-reading.md): point at something on the screen and ask her.
-- [Memory page](memory.md): see what she remembers, and change or delete it.
+- [Voice](voice.en.md): hear her talk, and talk to her.
+- [Read My Screen](../sense/screen-reading.en.md): point at something on the screen and ask her.
+- [Memory page](memory.en.md): see what she remembers, and change or delete it.
 
 ## Host your own model service
 
@@ -195,7 +194,7 @@ curl http://127.0.0.1:11434/v1/models
 
 ### Turn it off, or connect to a service on another computer
 
-To stop using the model, clear the address in “Self-Hosted Model API (Compatible API)” and save. A start command set in an older version stops with it; you now start the service yourself and the app only connects.
+To stop using the model, clear the address in “Self-Hosted Model API (OpenAI-Compatible)” and save. You start and stop the service yourself; the app only connects.
 
 When the service runs on another computer and you do not want to open a port, run `ssh -N -L <port>:127.0.0.1:<port> <that computer>` in a terminal, keep it open, and set the address to `http://127.0.0.1:<port>/v1`.
 

@@ -31,13 +31,13 @@ The three options:
 | Card Only | Only the card, no sound. While you are in a meeting, share the screen, or watch a video or play a game in full screen, she does not say Completed, Error and Reminder; they sound once instead |
 | No Alert | Completed, Error and Usage Alerts show no card and make no sound. Awaiting Approval makes no sound, but its card still shows, so nothing gets stuck |
 
-When she finishes a task by herself in the background, she mentions it in the chat and leaves a card: whether it makes a sound follows the "Completed" row, and with "No Alert" the card still shows. A failed one follows the "Error" row. All results are on the [Tasks](app:tasks/done) page, so nothing is lost. Reminders have their own delivery rules; see [Reminders](../talk/reminders.md).
+When she finishes a task by herself in the background, she mentions it in the chat and leaves a card: whether it makes a sound follows the "Completed" row, and with "No Alert" the card still shows. A failed one follows the "Error" row. All results are on the [Tasks](app:tasks/done) page, so nothing is lost. Reminders have their own delivery rules; see [Reminders](../talk/reminders.en.md).
 
 ## Use System Notifications
 
 "Use System Notifications" is on by default. When you have hidden her, or a full-screen app is in front, Completed, Error and Reminder are delivered as Mac or Windows notifications instead. Clicking a notification opens what it is about. Something you ask her on the desktop that then fails is told the same way.
 
-On a Mac, the first time you turn this switch on, the system asks whether to allow notifications. If you choose not to allow them, you have to turn them on again in System Settings; see [Permissions](../start/permissions.md).
+On a Mac, the first time you turn this switch on, the system asks whether to allow notifications. If you choose not to allow them, you have to turn them on again in System Settings; see [Permissions](../start/permissions.en.md).
 
 Windows doesn't ask; notifications are allowed by default. To turn them off or on again, find Agentic Complex in Windows "Settings › System › Notifications".
 
@@ -64,7 +64,7 @@ To end it early, click "End DND" on the wheel, or press {key:hk_cmdk} in the mai
 
 After the app restarts, Do Not Disturb continues until its planned end, or until you end it.
 
-To stop her watching the screen while she still talks, turn off [Screen Awareness](../sense/screen-awareness.md).
+To stop her watching the screen while she still talks, turn off [Screen Awareness](../sense/screen-awareness.en.md).
 
 Do Not Disturb only covers her coming to you. When you ask her something, she answers as usual.
 
@@ -81,7 +81,7 @@ When a range starts, Do Not Disturb turns on by itself: she doesn't start conver
 - If you change the times during a range, the end moves with them. If you turn the switch off, the Do Not Disturb that a range turned on ends at once.
 - During screen collaboration it waits, and turns on when the collaboration ends.
 
-How often she starts a conversation is set in [AI Chat](../talk/ai-chat.md).
+How often she starts a conversation is set in [AI Chat](../talk/ai-chat.en.md).
 
 ## What happens in each case
 

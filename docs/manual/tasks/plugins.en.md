@@ -34,7 +34,7 @@ Once installed, it works at once, with no restart. It appears under “Custom Pl
 | Row | Meaning |
 | --- | --- |
 | From | A local file, plus the author and version the plug-in gives |
-| Needs on | Which features must be on first. Those marked “!” are not on yet. Clicking “Install and turn on with …” turns them on for you |
+| Needs | Which features must be on first. Those marked “!” are not on yet. Clicking “Install and turn on with …” turns them on for you |
 | Permissions | A plug-in that looks at the screen needs Screen Recording on a Mac |
 | Sends out | What is sent to the model when you use it |
 | Cost | Each use takes one use of your model quota |
@@ -45,7 +45,7 @@ The app works out “Sends out” from what the plug-in really uses. The plug-in
 | It says | When it is sent |
 | --- | --- |
 | Conversation | Each time you use it. When one of the two rows below is shown, this row is not listed on its own, but the question is still sent |
-| A screenshot of the screen when you press it | At the moment you use the action. Only the front-most window is looked at: text and buttons are read first, and a screenshot is taken only when they cannot be read |
+| The front window’s text when you use it (a screenshot if no text can be read) | At the moment you use the action. Only the front-most window is looked at: text and buttons are read first, and a screenshot is taken only when they cannot be read |
 | Selected text | Same as above, but only the text you selected is sent |
 
 > [!NOTE]
@@ -99,10 +99,10 @@ For a plug-in from someone you do not know, read the “Sends out” row careful
 | --- | --- |
 | No plug-in action is on | Make or import one first, or turn it on on the Features page |
 | “…” needs a line typed after it | Write the content after the action name, then press Enter |
-| “…” needs selected text: select some, then open quick input | Close the input box, select the text, and press {key:hk_sel}. |
+| “…” needs selected text | Close the input box, select the text, and press {key:hk_sel}. |
 | The attached text is marked “Too long; only the beginning is kept” | At most 7900 characters are read at once. The rest is not sent to her. Select it in several parts and use the action on each |
 | She says she cannot see the window | That window has no readable text. Turn on [Attach Screenshots](app:features/shot) and try again |
-| The AI engine is not ready yet | Connect a model first. See [AI Chat](../talk/ai-chat.md) |
+| The AI engine is not ready yet | Connect a model first. See [AI Chat](../talk/ai-chat.en.md) |
 | Unreadable | The plug-in’s files are broken or missing. Import it again, or remove one you made and make it anew |
 
 **Import failed**: most likely the plug-in’s manifest has an error, or the package is incomplete or too large. Ask the plug-in author to check it against the format in the second half of this page on the documentation site.

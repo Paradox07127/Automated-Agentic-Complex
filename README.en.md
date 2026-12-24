@@ -32,20 +32,20 @@
 > **Experimental Project · Early Development**
 >
 > This is an **unofficial, experimental fan project for development and learning**, not finished consumer software. You may encounter rendering glitches, unexpected API/token costs, or incomplete features.
-> - Background awareness, daily briefs, proactive speech, and background tasks make ongoing LLM requests. Configure usage caps under **Settings › AI Engine** and disable unused plug-ins; an AI coding assistant plus the in-app **Diagnostics** page (shown after enabling **Developer mode** under **Settings › About**) is recommended for troubleshooting.
-> - **Assets & open-source boundary**: Neither this repository nor official releases include **any game assets, character packages, personas, or voice weights**. The 3D renderer is closed source and ships only as prebuilt binaries in official releases; building from this public repo runs characters in text-only mode.
+> - Background awareness, daily reports, proactive speech, and background tasks make ongoing LLM requests. Configure usage caps under **Settings › AI Engine** and disable unused plug-ins; an AI coding assistant plus the in-app **Diagnostics** page (shown after enabling **Developer Mode** under **Settings › About**) is recommended for troubleshooting.
+> - **Assets & open-source boundary**: Neither this repository nor official releases include **any game assets, Operator packs, personas, or voice weights**. The 3D renderer is closed source and ships only as prebuilt binaries in official releases; building from this public repo runs characters in text-only mode.
 
 ---
 
 ## Features
 
-**Agentic Complex** is built first as a **lightweight desktop character companion for everyday users**, paired with an **opt-in modular personal agent framework**. macOS and Windows share one Electron shell, React UI, Python `agentd` daemon, and cross-platform character package format, each with a native OS helper and native GPU renderer (prebuilt in official releases).
+**Agentic Complex** is built first as a **lightweight desktop character companion for everyday users**, paired with an **opt-in modular personal agent framework**. macOS and Windows share one Electron shell, React UI, Python `agentd` daemon, and cross-platform Operator pack format, each with a native OS helper and native GPU renderer (prebuilt in official releases).
 
-- **Desktop Companionship & 3D Presentation**: Borderless transparent overlay (full-body or bust framing) with pats, pinches, gifts, mouse gaze tracking, and idle routines; window occlusion & peeking, climbing/sitting on window tops, edge leaning, automatic step-aside, fullscreen & screen-recording protection, transparent-background Photo Mode, and live quality/AA/lighting/DOF/camera/weather tuning.
-- **Characters, Appearances, Motion & MMD**: Self-contained character packages with import, export, and batch management; EFMI appearance mods with live part/color switches; **VMD, BVH, glTF, GLB, VRMA, FBX**, and complete **MMD project** import (body/facial/camera/audio with `[fN]` sync) into a shared dance library; optional text-to-motion generation and video motion capture.
-- **Local-First Voice**: Local push-to-talk (Apple Speech on macOS / local SenseVoice on Windows) with barge-in; built-in local **Breeze** synthesis by default, cloning the voice from the character's reference clip (downloads a speech model in Features › Voice on first use, or imports one from a local folder); the built-in local **GPT-SoVITS (`gsv.cpp`)** engine is a choice, synthesizing from package voice models (downloads the shared base model on first use after consent, or imports from a local folder); plus standard GPT-SoVITS and OpenAI TTS services. Never falls back silently to OS speech.
+- **Desktop Companionship & 3D Presentation**: Borderless transparent overlay (full-body or bust framing) with pats, pinches, gifts, mouse gaze tracking, and idle routines; window occlusion & peeking, climbing/sitting on window tops, edge leaning, automatic step-aside, fullscreen & screen-recording protection, transparent-background Photo Mode, and live quality/anti-aliasing/lighting/camera/weather tuning.
+- **Characters, Appearances, Motion & MMD**: Self-contained Operator packs with import, export, and batch management; EFMI appearance mods with live part/color switches; **VMD, BVH, glTF, GLB, VRMA, FBX**, and complete **MMD project** import (body/facial/camera/audio with `[fN]` sync) into a shared dance library; optional text-to-motion generation and video motion capture.
+- **Local-First Voice**: Local push-to-talk (Apple Speech on macOS / local SenseVoice on Windows) with barge-in; built-in local **Breeze** synthesis by default, cloning the voice from the character's reference clip (downloads a speech model in Features › Voice on first use, or imports one from a local folder); the built-in local **GPT-SoVITS (`gsv.cpp`)** engine is a choice, synthesizing from the reference clips in the Operator pack (the engine and the shared base model download on first use after consent; the base model can also be imported from a local folder); plus standard GPT-SoVITS and OpenAI TTS services. When voice is unavailable, replies are shown as text only with the reason; it never falls back silently to OS speech.
 - **Personal Agent with Switchable AI Engines**: 3D watch-face Home and full control panel; bundled **Pi** AI Engine (Anthropic, OpenAI, DeepSeek, Grok/xAI, ChatGPT subscription, compatible/local loopback APIs) plus optional local **Claude Code / Codex / ACP** bridge and per-purpose routing; web search/fetch, user-confirmed memory, reminders, scoped background tasks & schedules, and per-run/daily usage caps.
-- **Opt-In Awareness, Collaboration & Privacy**: Optional screen awareness & daily/weekly briefs, on-demand screen/selection reading, Claude Code/Codex session tracking & desktop approvals, per-window authorized computer use, and MCP/CLI external access. Nothing on the exclusion list is ever read (password managers, chat and banking apps and sites built in); incognito windows and secure inputs are never read; secrets live in macOS Keychain / Windows DPAPI.
+- **Opt-In Awareness, Collaboration & Privacy**: Optional screen awareness & daily/weekly reports, on-demand screen/selection reading, Claude Code/Codex session tracking & desktop approvals, per-window authorized computer control, and MCP/CLI external access. Nothing on the exclusion list is ever read (password managers, chat and banking apps and sites built in); incognito windows and secure inputs are never read; secrets live in macOS Keychain / Windows DPAPI.
 
 ---
 
@@ -55,21 +55,22 @@ All capabilities are declared in [`protocol/plugins/plugins.json`](protocol/plug
 
 | Plug-in | Default | Settings Group | Purpose |
 | --- | :---: | --- | --- |
-| **Light AI (Chat & Memory)** | On | AI Engine | Character chat, long-term memory & proactive speech |
+| **AI Chat** | On | Features (account and model in Settings › AI Engine) | Character chat, long-term memory & proactive speech |
 | **Voice** | On | Features | Spoken replies & push-to-talk voice input |
 | **Screen Awareness** | Off | Features | Local foreground window & activity summaries |
-| **Screen Reading** | Off | Features | On-demand screen, selection, or clipboard reading |
+| **Read My Screen** | Off | Features | On-demand screen, selection, or clipboard reading |
 | **Agent Sessions** | Off | Features | Local Claude Code / Codex log tracking & desktop approvals |
-| **Daily Brief** | Off | Features | Scheduled daily & weekly briefings, with a tally of the character’s day |
-| **External AI Engines** | Off | AI Engine | Switch execution to local Claude Code, Codex, or ACP |
+| **Daily Report** | Off | Features | Scheduled daily & weekly reports, with a tally of the character’s day |
 | **Tasks & Schedules** | Off | Features | Background tasks & recurring schedules in scoped folders |
-| **Computer Use** | Off | Features | Per-window authorized inspection & native UI actions |
-| **External Access** | Off | Features | Let other local agents talk to the character via MCP/CLI |
+| **Computer Control** | Off | Features | Per-window authorized inspection & native UI actions |
+| **External Agent Access** | Off | Features | Let other local agents talk to the character via MCP/CLI |
 | **Motion Generation** | Off | Features | Synthesize & retarget motions from text prompts |
-| **Motion Capture** | Off | Features | Extract body, 3D fingers, face & gaze motion from video |
+| **Video Motion Capture** | Off | Features | Extract body, 3D fingers, face & gaze motion from video, with a separately installed component or your own service |
 | **Dance** | On | Features | Drop MMD dance files or play them from Operator › Dance |
-| **Cards with the Character** | Off | Features | Play twenty-one with the character from Play › Cards |
+| **Cards with the Operator** | Off | Features | Play twenty-one with the Operator from Play › Cards on the Quick Wheel |
 | **Live Desktop Collaboration** | Off | Features | Share the screen live to have the Operator explain, guide, or act |
+
+Local Claude Code, Codex and ACP agents are not a plug-in; switch to them under **Settings › AI Engine**.
 
 ---
 
@@ -79,9 +80,9 @@ All capabilities are declared in [`protocol/plugins/plugins.json`](protocol/plug
 | --- | :---: | :---: | --- |
 | Shell, Web UI, `agentd`, OS helpers, protocols & tooling | Full source | Prebuilt components | Core framework is fully open source |
 | 3D character renderer (macOS Metal / Windows Vulkan) | Source not included | Prebuilt binaries | Closed source; public builds run text-only |
-| Game assets, character packages, personas & voice weights | Not included | Not included | Zero bundled characters; import packages in-app |
+| Game assets, Operator packs, personas & voice weights | Not included | Not included | Zero bundled characters; import compatible Operator packs in-app |
 | Breeze speech model (~2.5–6.3 GB), voice base model (`gsv.cpp` ~2.6 GB) & Windows ASR model | Not included | On-demand download | Downloaded on first use (the base model and ASR model after consent); local import supported for the Breeze model and base model |
-| Optional external services (TTS / Motion / Mocap) | Full source | Not bundled | Self-host or install separately under **Features** |
+| Optional external services (TTS / Motion / Mocap) | Full source | Not bundled | Self-host or install separately, then connect it on the **Features** page |
 
 ---
 
@@ -92,8 +93,8 @@ All capabilities are declared in [`protocol/plugins/plugins.json`](protocol/plug
 
 **Quick Start**:
 1. Download the installer for your OS from [GitHub Releases](https://github.com/Paradox07127/Automated-Agentic-Complex/releases).
-2. Complete or skip the first-run setup assistant, then import compatible character packages under **Character › 角色管理 (Manage)**.
-3. Configure a model API key or sign-in under **Settings › AI Engine** (bundled Pi works out of the box); enable optional plug-ins as needed.
+2. Complete or skip the first-run setup assistant, then import compatible Operator packs under **Operator › Manage Operators**.
+3. Enter a model API Key or sign in under **Settings › AI Engine** (bundled Pi works out of the box); enable optional plug-ins as needed.
 
 See the [Product guide](docs/product.en.md) for full usage details and shortcuts, and [Release components](docs/components.en.md) for installation and upgrades.
 

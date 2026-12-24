@@ -8,7 +8,7 @@ tour: teach-import
 related: switch-character, avatar-missing, look-and-motion
 ---
 
-There are two ways to add an Operator: install an "Operator pack" someone else made (file extension `.acchar`), or make one from your own model. The app comes with no Operators and has no built-in download place.
+There are two ways to add an Operator: install an "Operator Pack" someone else made (file extension `.acchar`), or make one from your own model. The app comes with no Operators and has no built-in download place.
 
 ## Import
 
@@ -22,9 +22,9 @@ The app finds out by itself what each file is:
 | --- | --- |
 | `.acchar` | An Operator pack. Shows its looks, motions, voice and dossier |
 | `.vrm`, `.pmx`, `.glb`, `.gltf`, `.fbx`, or a ZIP or folder holding them | Your own model. Shows the name, author and license written in the file; what isn't written there isn't shown |
-| `.bvh`, `.vrma`, and `.glb` or `.fbx` with only motions | [Motions](motions.md) for the current Operator |
-| `.vmd` and songs | [Dances](mmd.md) |
-| A folder or ZIP with an appearance mod | An [appearance](look-and-motion.md) for the current Operator |
+| `.bvh`, `.vrma`, and `.glb` or `.fbx` with only motions | [Motions](motions.en.md) for the current Operator |
+| `.vmd` and songs | [Dances](mmd.en.md) |
+| A folder or ZIP with an appearance mod | An [appearance](look-and-motion.en.md) for the current Operator |
 
 Once the first Operator is installed, she appears on the desktop by herself. For the ones you install later, switch to them on the [Operator](app:character) page.
 
@@ -57,20 +57,20 @@ Replacing doesn't touch her memories or your chats.
 
 Both are in [Manage Operators](app:character/manage).
 
-- **Export**: saves her as an Operator pack. Imported [appearances](look-and-motion.md), motions, dances and music are listed first, all included; clear the ones you want to leave out. Her voice isn't exported.
+- **Export**: saves her as an Operator pack. Imported [appearances](look-and-motion.en.md), motions, dances and music are listed first, all included; clear the ones you want to leave out. Her voice isn't exported.
 - **Uninstall**: deletes the Operator pack. Her memories, her settings and the appearances and motions you imported are kept by default; when you confirm, you can choose to delete them too. Click "Select" to uninstall several at once.
-- **Undo**: after an import, an update, an uninstall, or a change to appearances or motions, click "···" of the Operator Package in the overview to take the last change back. The pack, appearances, motions and switches are as they were; motions she generated or you kept do not come back once deleted. Only the last change can be undone, until the next one and for 7 days at most; the old pack takes disk space until then, and the menu says how much. Memories you deleted with her do not come back.
+- **Undo**: after an import, an update, an uninstall, or a change to appearances or motions, click "···" of the Operator Pack in the overview to take the last change back. The pack, appearances, motions and switches are as they were; motions she generated or you kept do not come back once deleted. Only the last change can be undone, until the next one and for 7 days at most; the old pack takes disk space until then, and the menu says how much. Memories you deleted with her do not come back.
 
 ## Common problems
 
 | Message | What to do |
 | --- | --- |
-| No Operator Pack at the chosen location | You chose the wrong place. Find the `.acchar` file and choose it |
-| The Operator pack is damaged or in the wrong format | Download it again |
-| The Operator pack is missing files | The pack itself is incomplete. Ask the person who made it |
+| No file that can be imported was found | You chose the wrong place. Find the `.acchar` file or the model file and choose it |
+| The Operator Pack is damaged or in the wrong format | Download it again |
+| The Operator Pack is missing files | The pack itself is incomplete. Ask the person who made it |
 | The selection has several packs of the same Operator | Keep only one, then import |
 | The Operator is switching, or another import is still running | Wait for it to finish, then try again |
 | This file holds only motions and no model | Choose a file with a model in it. To import motions, choose only that motion file |
 | No installed Operator can lend this model its motions | Install an Operator pack first |
 
-If the import worked but she isn't on the desktop, see [Operator Not Showing](../trouble/avatar-missing.md).
+If the import worked but she isn't on the desktop, see [Operator Not Showing](../trouble/avatar-missing.en.md).

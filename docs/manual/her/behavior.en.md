@@ -11,7 +11,7 @@ When nobody pays attention to her, the Operator still has things to do: she drin
 
 ## An ordinary day
 
-She picks something to do by the time of day, how tired she is and what you are doing. She does it for one or two minutes up to a few minutes, then changes. Some actions depend on whether the Operator has them.
+She picks something to do by the time of day, how tired she is and what you are doing. She does it for one or two minutes up to a few minutes, then changes. Some motions depend on whether the Operator has them.
 
 | When | What she is more likely to do |
 | --- | --- |
@@ -24,7 +24,7 @@ She picks something to do by the time of day, how tired she is and what you are 
 
 When [Screen Awareness](app:features/plugins.screen_awareness) is on, she also matches what you are doing: you read an article, she picks up a book; you write code, she sits quietly or looks at your window.
 
-When you are away for a long time, she falls asleep. See [When she sleeps](sleep.md).
+When you are away for a long time, she falls asleep. See [When she sleeps](sleep.en.md).
 
 ## When you are busy
 
@@ -33,11 +33,11 @@ When you are away for a long time, she falls asleep. See [When she sleeps](sleep
 | Typing | She does not walk. What she wants to say shows as text only, without her voice |
 | Camera or microphone on, for example in a meeting | She walks to the edge of the screen and stays there, and does not start a conversation. If she is sitting, or you chose **Stay in Place**, she stays where she is |
 | Watching a video, playing a full-screen game | Same as above |
-| A [focus session](../talk/focus.md) is running | She does not start small talk |
-| You turned on **DND** | She does not start a conversation or look at the screen; she still sits, reads and walks as usual. See [Quick Wheel](wheel.md) |
-| Recording or sharing the screen | See [Show or hide her](hide.md) |
+| A [focus session](../talk/focus.en.md) is running | She does not start small talk |
+| You turned on **DND** | She does not start a conversation or look at the screen; she still sits, reads and walks as usual. See [Quick Wheel](wheel.en.md) |
+| Recording or sharing the screen | See [Show or hide her](hide.en.md) |
 
-For how she gets out of your way when she covers something, see [Playing with windows](../look/window-play.md). To change how often she starts talking, see [AI Chat](../talk/ai-chat.md).
+For how she gets out of your way when she covers something, see [Playing with windows](../look/window-play.en.md). To change how often she starts talking, see [AI Chat](../talk/ai-chat.en.md).
 
 ## Stop her from walking around
 
@@ -45,7 +45,7 @@ Set [Movement Mode](app:settings/behavior/beh.stay) to **Stay in Place**. She th
 
 ## Expressions, gaze and clothing
 
-All in [Settings › Character & Desktop](app:settings/behavior/beh.mouse). They apply to every Operator.
+All in [Settings › Operator & Desktop](app:settings/behavior/beh.mouse). They apply to every Operator.
 
 | Setting | Effect | Default |
 | --- | --- | --- |
@@ -67,9 +67,9 @@ When [Operator State Affects Behavior](app:settings/behavior/beh.mood) is on, sh
 
 ## Where the other settings are
 
-- What happens when you pat her head, pinch her cheek or click her: [Clicking, head pats and other touches](touch.md).
-- Sitting on, holding and pushing windows: [Playing with windows](../look/window-play.md).
-- Which way she faces, full body and upper body: [Full body, upper body and photos](../look/camera.md).
+- What happens when you pat her head, pinch her cheek or click her: [Clicking, head pats and other touches](touch.en.md).
+- Sitting on, holding and pushing windows: [Playing with windows](../look/window-play.en.md).
+- Which way she faces, full body and upper body: [Full body, upper body and photos](../look/camera.en.md).
 
 ## Common questions
 

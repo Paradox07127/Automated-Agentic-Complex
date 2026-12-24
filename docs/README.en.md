@@ -8,8 +8,9 @@ This directory holds public, current-state documentation organized into end-user
 
 - [User manual](manual/README.en.md): grouped by what you want to do; what each feature does, where it is, how to turn it on, what happens then, and the first steps for common problems.
 - [Features](features.en.md): what each of the 14 features does, what it needs, and whether it is on by default.
-- [Product guide](product.en.md): control panel pages, all 15 modular plug-ins, desktop interaction, AI Engines, memory, voice, privacy, and troubleshooting.
+- [Product guide](product.en.md): control panel pages, all 14 modular plug-ins, desktop interaction, AI Engines, memory, voice, privacy, and troubleshooting.
 - [Components and installation](components.en.md): bundle components, installation and upgrades, missing-component behavior, and downloadable components.
+- [Local models and external AI Engines](guides/local-models.en.md): connect a local model with Ollama or LM Studio, or reuse Claude Code, Codex, or ACP on your computer, with hardware guidance.
 - [Importing external motion](guides/motion-import.en.md): VMD, BVH, glTF, GLB, VRMA, and FBX import and retargeting limits, MMD project import, and desktop window-edge interactions.
 - [Troubleshooting](troubleshooting.en.md): where the logs and error records are and their format, reading a turn's trace, copying diagnostics, steps by component, and every error code.
 
@@ -17,7 +18,7 @@ This directory holds public, current-state documentation organized into end-user
 
 - [Repository and runtime architecture](architecture/overview.en.md): public directory layout, process topology, external services, and release structure.
 - [Electron shell and platform helper](architecture/shell.en.md): main process, transparent desktop overlays, `ac-helper`, privacy and computer-use rules, hotkeys, and Windows specifics (the 3D renderer is a closed-source component not included in the public repository).
-- [agentd daemon](architecture/agentd.en.md): Python package layering, character sessions, swappable AI Engines, built-in `gsv.cpp` voice engine, downloadable components, and daily reports.
+- [agentd daemon](architecture/agentd.en.md): Python package layering, the characters' main sessions, swappable AI Engines, built-in `gsv.cpp` voice engine, downloadable components, and daily reports.
 - [Web UI](architecture/web-ui.en.md): React frontend layout, visual guidelines, URL demo states, fake bridge, and automated checks.
 - [Tool gateway and authorization](architecture/tool-gateway.en.md): approval policies, computer-use execution rules, leases, and revocation.
 - [Character packages, motion generation & mocap](architecture/characters.en.md): character package tooling, native bundle format, text-to-motion generation service, and video motion capture service.

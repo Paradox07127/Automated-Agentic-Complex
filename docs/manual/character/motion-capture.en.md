@@ -10,7 +10,7 @@ related: mmd, motion-generation, filters
 
 Have her move like the person in a video. She can follow along while a video plays, or you can choose a video and extract the motion from it to watch. This feature is off by default, and works on macOS and Windows.
 
-It needs a motion capture component, which you install with one click in the settings. To run it on another computer, deploy the mocap service yourself; the steps are in the second half of this page on the website.
+It needs a motion capture component, which you install with one click in the settings. To run it on another computer, deploy the motion capture service yourself; the steps are in the second half of this page on the website.
 
 ## Two ways to use it
 
@@ -20,12 +20,12 @@ It needs a motion capture component, which you install with one click in the set
 | Local Video | The first 15 seconds of a video file | A motion you can favorite and play again, without expressions |
 
 > [!NOTE]
-> An extracted motion is at most 15 seconds long, without music or expressions. For a whole dance with music, [import a dance](mmd.md) from MMD files.
+> An extracted motion is at most 15 seconds long, without music or expressions. For a whole dance with music, [import a dance](mmd.en.md) from MMD files.
 
 ## Turn it on and install
 
 1. In [Features › Video Motion Capture](app:features/plugins.motion_capture), click "Turn On". It takes effect at once.
-2. In [Motion Capture Service](app:features/svc_mocap), the connection mode is "Built In" by default. On the "Motion Capture Component" row, click "Install".
+2. In [Motion Capture Service](app:features/svc_mocap), the connection mode is "Built-In" by default. On the "Motion Capture Component" row, click "Install".
 3. Read the notes that pop up, and click "Download and Install".
 4. When it's installed, click "Test" on the "Test Connection" row. When it says "Connected", you're done.
 
@@ -36,21 +36,21 @@ It needs a motion capture component, which you install with one click in the set
 
 The component stays only in the app's own folder and doesn't change other software on your computer. It runs only while you use motion capture, and quits by itself after 5 minutes unused. If you don't want it anymore, click "Remove" on the same row. The pose model in it may only be used for non-commercial purposes.
 
-If you have deployed your own mocap service, choose "Address" as the connection mode, fill it in, and click "Save". If the service has a token, paste it into [Motion Capture Service Token](app:features/mocapToken) and click "Save"; if not, leave it empty. When you change the address, fill it in again.
+If you have deployed your own motion capture service, choose "Address" as the connection mode, fill it in, and click "Save". If the service has a token, paste it into [Motion Capture Service Token](app:features/mocapToken) and click "Save"; if not, leave it empty. When you change the address, fill it in again.
 
 Only Live Follow needs a system permission: on a Mac, grant "Screen Recording" in [Settings › Privacy & Data › System Permissions](app:settings/privacy/perms). Windows needs none.
 
 ## Live Follow
 
 > [!WARNING]
-> Live Follow ignores the [Exclude List](../privacy/filters.md), and doesn't skip private windows or password fields. It keeps reading whatever window or screen you chose; this is by design. Don't open private content while she follows, and choose a window rather than a whole screen when you can. When the mocap service is on another computer, these images are sent to that computer.
+> Live Follow ignores the [Exclusion List](../privacy/filters.en.md), and doesn't skip private windows or password fields. It keeps reading whatever window or screen you chose; this is by design. Don't open private content while she follows, and choose a window rather than a whole screen when you can. When the motion capture service is on another computer, these images are sent to that computer.
 
 1. First play the video, with the person's whole body in the picture.
 2. Open [Operator › Dance](app:character/mmd), click the "Video Motion Capture" tab, and choose "Live Follow" as the "Source".
 3. Choose a window or screen under "Shared Screen". If the one you want isn't there, click "Refresh".
-4. Click "Start Live Follow". Each start takes a few seconds to load the model; the first time after installing, it may take about a minute.
+4. Click "Start Live Follow". Each start takes a few seconds to load the model; the first time after installing, it may take about three minutes.
 
-When it says "Body locked" and "Syncing to desktop", she is following. Next to them are the frames per second and the delay.
+When it says "Person found" and "Syncing to desktop", she is following. With [Developer Mode](app:settings/about/dev) on, it also shows the frames per second and the delay.
 
 When there are several people in the picture, she follows the one who moves the most. She switches to someone else only when that person leaves, the camera cuts away, or that person stops while someone else keeps dancing big.
 
@@ -60,6 +60,7 @@ When there are several people in the picture, she follows the one who moves the 
 She goes on following while the main window is minimized or covered. Click "Stop Following" to end. It also stops by itself when:
 
 - You switch to "Dance Library", leave this page, or close the main window.
+- The main window is minimized, or completely covered by other windows.
 - You switch Operators, or hide her.
 - You turn on DND, or the computer locks or sleeps.
 
@@ -88,19 +89,19 @@ Both are saved as soon as you change them, and a change during Live Follow appli
 
 Motion capture uses no chat model and isn't billed per use. It only uses the computer that runs the service.
 
-When extracting, the **whole video file** is sent to the mocap service; when following, the images of the window or screen you chose are sent. When the service is on another computer, they go to that computer. When you are neither extracting nor following, nothing is sent.
+When extracting, the **whole video file** is sent to the motion capture service; when following, the images of the window or screen you chose are sent. When the service is on another computer, they go to that computer. When you are neither extracting nor following, nothing is sent.
 
 ## Common problems
 
 | Message | What to do |
 | --- | --- |
-| The background service isn’t connected to the mocap service | Click "Connect", and install the motion capture component, or choose another connection mode and click "Save" |
+| No motion capture service is connected | Click "Connect", and install the motion capture component, or choose another connection mode and click "Save" |
 | No version of the built-in component is published for this computer yet | Click "Refresh" and try again. If there is still none, deploy the service yourself as on this page on the website, then choose "Address" to connect it |
-| Can’t reach the mocap service | See whether the service is running and the address is right |
-| The mocap service timed out | Use a shorter video |
-| The mocap service reports an error | The token is wrong, or the service itself failed. Check the token, then click "Test" |
+| Can’t reach the motion capture service | See whether the service is running and whether the address and token are right |
+| The motion capture service timed out | Use a shorter video |
+| Unknown cause. Try again later; if it keeps failing, copy diagnostic info from Settings › About | The token may be wrong, or the service itself failed. Check the token, then click "Test" |
 | Couldn’t capture the screen or window | On a Mac, see whether "Screen Recording" is granted. If the window was closed or changed, click "Refresh" and choose again |
-| Looking for a body | No person was found in the picture. Make the person bigger and fully visible, and don't cover the window playing the video completely |
+| Looking for a person | No person was found in the picture. Make the person bigger and fully visible, and don't cover the window playing the video completely |
 | No shareable screens or windows found | Show her first, end DND, then click "Refresh" |
 | Analysis only | The motion is recognized but didn't reach her on the desktop. See whether she is shown |
 
@@ -108,7 +109,7 @@ When extracting, the **whole video file** is sent to the mocap service; when fol
 
 <!-- web -->
 
-## Deploy the mocap service
+## Deploy the motion capture service
 
 The service's code is in the `mocap` folder of [this project's repository](https://github.com/Paradox07127/Automated-Agentic-Complex). One command installs it; the models it needs download automatically, with no login. It needs a Mac with Apple silicon, or Windows with an NVIDIA graphics card. If you use it on this computer only, you don't need to deploy anything: install the built-in motion capture component.
 

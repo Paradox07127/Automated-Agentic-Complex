@@ -12,8 +12,8 @@ Hand the Operator work that takes time. She does it in the background and tells 
 
 ## Before you start
 
-1. **Connect a model**: every step in [Settings › AI Engine](app:settings/kernel) shows “Done”. If you have not connected one yet, see [AI Chat](../talk/ai-chat.md).
-2. **Turn on the switch**: [Features › Tasks & Schedules](app:features/plugins.personal_agent). Wait a few seconds. Then you can assign tasks in [Chat](app:chat).
+1. **Connect a model**: every step in [Settings › AI Engine](app:settings/kernel) shows “Done”. If you have not connected one yet, see [AI Chat](../talk/ai-chat.en.md).
+2. **Turn on the feature**: in [Features › Tasks & Schedules](app:features/plugins.personal_agent), click “Turn On”. Wait a few seconds. Then you can assign tasks in [Chat](app:chat).
 3. **Give her material** (optional): drag files or folders onto her, or click “＋” on the Chat page. This access expires after 24 hours.
 
 Without material, files written in chat or by a task go into the app’s own folder, and no card appears. She tells you the file name and the folder. A task that does not deliver files gives you back some text. She can still read the files in the [Workspace](app:settings/kernel/workspace) folder. To change your other files, run commands, or read files elsewhere, she first shows a card and waits for your approval. If you turned off [Ask Before Writing Files or Running Commands](app:settings/kernel/piApproval), she no longer asks.
@@ -25,7 +25,7 @@ Without material, files written in chat or by a task go into the app’s own fol
 | Chat | Just say: “Turn these three meeting notes into a one-page summary, take your time”. Work that takes a while she moves to the background |
 | Any page of the main window | Press ⌘N (Ctrl+N on Windows), or click “Assign Task” on the Tasks page. Chat opens, ready for you to type |
 | Search | Press {key:hk_cmdk}, write what needs doing, and choose “Assign a task: …” |
-| Drag files | Drag them onto her and choose “Analyze File” or “Ask the Operator…”. See [Drop Files on Her](../her/drop-file.md) |
+| Drag files | Drag them onto her and choose “Analyze File” (“Analyze Folder” for a folder) or “Ask the Operator…”. See [Drop Files on Her](../her/drop-file.en.md) |
 
 Name a folder, or give its path, and she works there. Say “let Codex fix it” or “give it to Claude Code”, and they do the work. The first time a folder is used, she shows a card to ask you. For work by Claude Code or Codex you also choose whether it may only read or also change files. After you allow it, later work in that folder starts at once. If you chose read only, she asks again when the work has to change files. You approve this card on the [Tasks](app:tasks) page: on Home or beside her, click “Details” to get there. If nobody answers the card, it is dropped and the work does not start. To be asked again, revoke the folder in [Folders with Access](app:features/scope). If you also allowed a folder around it, your choice for that one applies from then on: to be asked again, revoke that one too.
 
@@ -39,7 +39,7 @@ Once assigned, the task appears under “In Progress”. At most two run at the 
 | [Scheduled](app:tasks/sched) | Scheduled tasks under “Suggested”, “On” and “Paused” |
 | [History](app:tasks/done) | Past tasks by day. You can search by title or result |
 
-A yellow mark on a tab means something is waiting for you. Click a task, and the right side shows which step it is on, the result and the delivered files. Claude Code and Codex sessions you start yourself in a terminal are not listed here. See [Agent Sessions](../sense/coding-sessions.md).
+A yellow mark on a tab means something is waiting for you. Click a task, and the right side shows which step it is on, the result and the delivered files. Claude Code and Codex sessions you start yourself in a terminal are not listed here. See [Agent Sessions](../sense/coding-sessions.en.md).
 
 ![The Tasks page: “Waiting on you” and “The Operator is on it” on the left; the steps, questions for you and delivered files of the selected task on the right](../../images/tasks-running.webp)
 
@@ -105,7 +105,7 @@ A scheduled task with “Folder Access” pauses by itself when the access expir
 ## Cost and limits
 
 > [!WARNING]
-> Tasks are billed by model usage. With an external AI engine, they use that engine’s own account. The [Daily Spending Limit](app:settings/kernel/capUsd) does not stop tasks you assigned or scheduled tasks. Before you set it, read [Costs and the Daily Limit](../basics/usage-cap.md).
+> Tasks are billed by model usage. With an external AI engine, they use that engine’s own account. The [Daily Spending Limit](app:settings/kernel/capUsd) does not stop tasks you assigned or scheduled tasks. Before you set it, read [Costs and the Daily Limit](../basics/usage-cap.en.md).
 
 - With the built-in Pi engine, [Spending Limit per Run](app:settings/kernel/maxCost) covers each run. The default is 10 US dollars. When a run reaches it, the run stops.
 - Turn off scheduled tasks you do not use. Each time one is due, it costs money.
@@ -118,6 +118,6 @@ A scheduled task with “Folder Access” pauses by itself when the access expir
 
 **A scheduled task stopped by itself**: most likely its “Folder Access” expired, or its linked chat is gone. Click “Edit”, choose again, and turn the switch back on.
 
-**Can she click buttons on my computer for me**: not in tasks she runs by herself in the background. Ask her in chat instead. Tasks handed to Claude Code or Codex can, with Computer Control on. See [Computer Control](computer-use.md).
+**Can she click buttons on my computer for me**: not in tasks she runs by herself in the background. Ask her in chat instead. Tasks handed to Claude Code or Codex can, with Computer Control on. See [Computer Control](computer-use.en.md).
 
 **I stopped it but still want it done**: tell her “carry on” in chat, and what to change.

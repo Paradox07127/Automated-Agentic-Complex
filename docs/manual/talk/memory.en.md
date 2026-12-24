@@ -32,7 +32,7 @@ Sorting this out uses the model and costs a little of your quota.
 
 ## To Confirm
 
-This holds memories from earlier that were never confirmed; new ones no longer pass through here. Each one says where she learned it.
+This holds memories from earlier that were never confirmed, and those suggested by [external agents](../tasks/external-agents.en.md); what she remembers herself does not pass through here. Each one says where she learned it.
 
 ![“To Confirm”: categories on the left, three memories waiting in the middle, on the right the line she learned it from, and below “Don’t Keep” and “Confirm & Remember”](../../images/memory-confirm.webp)
 
@@ -41,7 +41,7 @@ This holds memories from earlier that were never confirmed; new ones no longer p
 
 ## Edit, delete, don’t mention
 
-When there are many entries, use “Search memories” at the top, or sort by Newest, Most Used or Unused Longest.
+When there are many entries, use “Search memories” at the top, or sort by “Newest”, “Most Used” or “Unused Longest”.
 
 Open a memory and click “Edit”, or choose under “More”:
 
@@ -68,7 +68,7 @@ When you chat, the app sends your name, up to 12 memories about you, and a few m
 - **Projects**: sorts what you are working on into projects. It needs [Daily Report](app:features/plugins.daily_brief), [Screen Awareness](app:features/plugins.screen_awareness) and [Agent Sessions](app:features/plugins.coding_sessions) on, and “Auto Record” on.
 - **Recap**: view the moments Screen Awareness recorded. View only. Screen Awareness must be on.
 
-For how to view them, how long they are kept and how to delete them, see [Recap and Projects](../sense/review.md).
+For how to view them, how long they are kept and how to delete them, see [Recap and Projects](../sense/review.en.md).
 
 ## Export and clear
 
@@ -85,8 +85,8 @@ If you just do not want one message remembered, say “don’t remember this” 
 
 ## Common questions
 
-**I said “remember” but it is not there**: check “To Confirm” first. If it is not there either, check that “Auto Record” is on, and whether you were in a temporary chat.
+**I said “remember” but it is not there**: check “Profile” first. If it is not there, check that “Auto Record” is on.
 
-**It says “Paused by usage limit”**: today’s [daily limit](../basics/usage-cap.md) was reached. Raise it, or wait until tomorrow.
+**It says “Paused by usage limit”**: today’s [daily limit](../basics/usage-cap.en.md) was reached. Raise it, or wait until tomorrow.
 
 **She remembered something wrong**: correct it yourself.

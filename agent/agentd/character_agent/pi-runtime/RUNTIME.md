@@ -29,7 +29,8 @@ The adapter uses the official `createAgentSession`, `ModelRuntime`,
 `SessionManager.inMemory`, `SettingsManager.inMemory`, and custom tool APIs.
 Pi's own credential store (`AuthStorage`) and a few other names come from its internal
 modules, because the pinned SDK's root entry does not export them.
-The app passes the provider's key itself; no login file of Pi, Claude or Codex is read.
+The app passes the provider's key itself (for a provider of the user's own `models.json`, the
+key in that file is used); no login file of Pi, Claude or Codex is read.
 
 Global and project extensions, context files and prompt templates are absent from
 the resource loader. Without Pi's own tools (semantic work) only Endfield's exact
@@ -42,12 +43,14 @@ the user's own Pi configuration: `mcp.json` in the user's Pi agent directory
 for an approval card like bash, powershell, write and edit. Settings and native
 transcripts stay in memory.
 
-Cache warming and automatic compaction are disabled, so no automatic hidden model
-work runs; model retries keep the SDK defaults. Product history and checkpoints rebuild the
-conversation after invalidation; raw Pi transcripts are not migrated. Context
-overflow is reported as a failure, not silently truncated.
+Cache warming is off. Automatic compaction is on: when the context nears the model's window,
+Pi makes a model call that summarizes earlier turns, and its cost counts toward the budget.
+Without a network a model call is retried until the network is back or the user stops; other
+failures are retried at most three times. Product history and checkpoints rebuild the
+conversation after invalidation; raw Pi transcripts are not migrated. A context
+that still overflows after compaction is reported as a failure, not silently truncated.
 
-Turn and budget limits are enforced; background tasks also have a deadline, while
+The budget limit is enforced; there is no turn limit. Background tasks also have a deadline, while
 conversation turns end at their result or a cancel. Provider catalog cost is an estimate
 checked after each response. A model without catalog prices returns `cost_usd: null`;
 the USD limit counts its tokens at the estimated rates of the settings, and a model on

@@ -11,7 +11,7 @@ She treats your windows as furniture on the desktop: she sits on them, holds on 
 
 ## What she does
 
-The switches are under **Window Interaction** in [Settings › Character & Desktop](app:settings/behavior/beh.sit). They apply to all Operators.
+The switches are under **Window Interaction** in [Settings › Operator & Desktop](app:settings/behavior/beh.sit). They apply to all Operators.
 
 | What she does | Set by | Default |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ When [Movement Mode](app:settings/behavior/beh.stay) is **Free Roam**, she gets 
 
 On a Mac, she only knows where input fields and buttons are if you allow **Accessibility**.
 
-With **Stay in Place** or [Upper Body](camera.md), she does not get out of the way. To click something behind her for a moment, press {key:hk_pass} to turn on [Click-through](../her/click-through.md), or just drag her away.
+With **Stay in Place** or [Upper Body](camera.en.md), she does not get out of the way. To click something behind her for a moment, press {key:hk_pass} to turn on [Click-through](../her/click-through.en.md), or just drag her away.
 
 ## Full screen, videos and meetings
 
@@ -59,13 +59,13 @@ With **Stay in Place** or [Upper Body](camera.md), she does not get out of the w
 | The app in front is full screen | Does not sit or wander around, and does not start conversations |
 | You watch a video, or play a game in full screen | Goes to the edge of the screen and stays there, and does not start talking to you |
 | The camera or microphone is on, for example in a meeting | The same; back to normal once both the camera and the microphone are off |
-| You record or share the screen | See [Show or hide her](../her/hide.md) |
+| You record or share the screen | See [Show or hide her](../her/hide.en.md) |
 
 All of this is automatic; there is no switch. Reminders during full screen use system notifications instead. This needs [Use System Notifications](app:settings/general/sysnotify) turned on.
 
 ## More than one screen
 
-- To send her to another screen, just drag her there. See [Move her and change her size](../her/move.md).
+- To send her to another screen, just drag her there. See [Move her and change her size](../her/move.en.md).
 - When the app in front goes full screen on any screen, she goes quiet, even if she stands on another screen.
 
 ## Common questions

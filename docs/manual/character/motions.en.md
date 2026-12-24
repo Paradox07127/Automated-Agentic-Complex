@@ -14,11 +14,11 @@ See which motions and expressions she has, turn off the ones you don't like, and
 | Library | Preview, import, rename, delete |
 | On / Off | Decides whether she does a motion on her own |
 | Expressions | Preview her expressions |
-| Generate | Make a new motion from one sentence. See [Motion Generation](motion-generation.md) |
+| Generate | Make a new motion from one sentence. See [Motion Generation](motion-generation.en.md) |
 
 When the window isn't wide enough, the tabs that don't fit go into a button such as "+1" on the far right. Click it, then choose.
 
-The "Motion editor" on the right is an advanced feature; see [Motion Editor](motion-graph.md). Dance motions aren't here; they are in [Dance](mmd.md).
+The "Motion editor" on the right is an advanced feature; see [Motion Editor](motion-graph.en.md). Dance motions aren't here; they are in [Dance](mmd.en.md).
 
 ## Preview a motion
 
@@ -44,7 +44,7 @@ She won't do this motion on her own anymore. Turn it on again to undo.
 
 Motions marked "Required" can't be turned off: they are her base motions. You can turn off every other motion in a group.
 
-"Motion switches" in the [Motion Editor](motion-graph.md) is the same switch: flip it in either place, and both change at once.
+"Motion switches" in the [Motion Editor](motion-graph.en.md) is the same switch: flip it in either place, and both change at once.
 
 ## Look at expressions
 
@@ -54,7 +54,7 @@ This is only a preview. It doesn't change her usual expressions, and there are n
 
 ## Import motion files
 
-You can import BVH, glTF, GLB, VRMA and FBX. MMD's VMD files are dances; import them in [Dance](mmd.md). When a file holds several motions, the window lists each with its name and length, all ticked; untick the ones you don't want.
+You can import BVH, glTF, GLB, VRMA and FBX. MMD's VMD files are dances; import them in [Dance](mmd.en.md). When a file holds several motions, the window lists each with its name and length, all ticked; untick the ones you don't want.
 
 1. In "Library", click "Import…".
 2. Choose a motion file. The window shows who it is imported for.
@@ -66,7 +66,7 @@ When it says "Imported", you're done. Back in "Library", the new motion has the 
 > [!TIP]
 > You can also drag a `.bvh` or `.vrma` file onto her on the desktop. Drag it together with an audio file to add music. Every motion in the file is imported, and one undo takes them all back. For other formats, use the steps above.
 
-Imported motions play only when you click them; she won't do them on her own. To have her do one on her own, add it to a trigger in the [Motion Editor](motion-graph.md).
+Imported motions play only when you click them; she won't do them on her own. To have her do one on her own, add it to a trigger in the [Motion Editor](motion-graph.en.md).
 
 | Limit | How much |
 | --- | --- |
@@ -86,7 +86,7 @@ You can only change motions you imported and motions she made.
 3. To delete, click "Delete selected", then confirm.
 
 > [!WARNING]
-> Deleted motions can't be restored. Imported ones must be imported again, and ones she made must be generated again: the one under "Generate" is deleted too, and a new name changes both. She reloads once for each delete; renaming doesn't reload her.
+> You can undo deleting an imported motion for 7 days, until the next change: click "···" of "Operator Pack" in [Overview](app:character). After that you must import it again. Ones she made can't be restored and must be generated again: the one under "Generate" is deleted too, and a new name changes both. She reloads once for each delete; renaming doesn't reload her.
 
 ## Common problems
 
@@ -99,14 +99,14 @@ You can only change motions you imported and motions she made.
 | Can’t recognize a standard humanoid bone mapping | The bone names don't match. Try another humanoid motion file |
 | The file has no usable motion data | The file has only a model, no motion |
 | Motion is longer than the 360-second limit | Cut it shorter first |
-| The motion table is full (192) | Delete some motions you don't use |
+| The motion library is full (192) | Delete some motions you don't use |
 | This motion is already imported | Find it in "Library" |
 | Switching Operators or another import is running | Wait for it to finish, then try again |
 
-**Delete failed, and it says other motions link to this one**: this motion is part of another motion chain and can't be deleted.
+**Delete failed, and it says "Other motions link to or reference this one; it can’t be deleted"**: this motion is part of another motion chain and can't be deleted.
 
 <!-- web -->
 
 ## Format details
 
-The steps above import one motion at a time. To learn what each format supports, see [Import External Motions](../../guides/motion-import.md).
+The steps above import one motion at a time. To learn what each format supports, see [Import External Motions](../../guides/motion-import.en.md).

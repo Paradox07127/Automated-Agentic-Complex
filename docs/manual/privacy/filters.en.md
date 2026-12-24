@@ -1,7 +1,7 @@
 ---
 id: filters
 group: privacy
-title: Exclude list and redaction
+title: Exclusion List and Redaction
 order: 1
 target: {"page":"features","item":"exclude"}
 related: screen-awareness, screen-reading, local-data, permissions
@@ -39,7 +39,7 @@ A window title marked "old form, write it again" was kept from an earlier versio
 | Password fields | Not read |
 
 > [!WARNING]
-> Live following in [Video Motion Capture](../character/motion-capture.md) is the exception: it watches whichever window or screen you picked, and ignores the lists, private windows and password fields. Do not open private content while she follows along.
+> **Live Follow** in [Video Motion Capture](../character/motion-capture.en.md) is the exception: it watches whichever window or screen you picked, and ignores the lists, private windows and password fields. Do not open private content while she follows along.
 
 ## What is covered before sending
 
@@ -67,4 +67,4 @@ So do not send her passwords.
 
 ![Where Data Goes: the left column is what is read, the middle column is redaction and the lists, the right column is the model service, the speech synthesis service, and, once turned on, the motion generation and motion capture services](../../images/data-flow.webp)
 
-Three things are not in the diagram: the view in Live Desktop Collaboration goes to OpenAI, window screenshots during Computer Control go to the model, and web search terms go to the search service. The first two features are off by default. Web search is allowed by default; you can turn it off in [Allow the Operator Online](app:settings/kernel/webAccess).
+Two things are not in the app's diagram: window screenshots during Computer Control go to the model, and web search terms go to the search service. Computer Control is off by default. Web search is allowed by default; you can turn it off in [Allow the Operator Online](app:settings/kernel/webAccess). The view in Live Desktop Collaboration goes to OpenAI; that feature is off by default too.

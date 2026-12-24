@@ -28,9 +28,9 @@ The character renderer (the macOS Metal host and the Windows `efw.exe`) is not i
 
 ## 提交之前 / Before you open a pull request
 
-环境准备见[开发与发行](docs/development.md)。然后在仓库根目录运行：
+环境准备见[开发](docs/development.md)。然后在仓库根目录运行：
 
-Set up the environment as [Development and release](docs/development.en.md) describes, then run from the repository root:
+Set up the environment as [Development](docs/development.en.md) describes, then run from the repository root:
 
 ```sh
 python3 -I tools/qa/gate.py --profile public

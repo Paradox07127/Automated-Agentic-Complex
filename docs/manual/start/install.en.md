@@ -62,10 +62,10 @@ Updates do not touch your Operators, chats, memories or settings.
 Uninstalling the app does not delete your data; after you install it again, you can carry on. To remove everything, do this in order:
 
 1. Under [Delete All Local Data](app:settings/privacy/delall), click **Delete All** to delete chats and memories.
-2. Turn off [Claude Code Desktop Approval](app:features/hooks) and [External Agent Access](app:features/plugins.external_access); only then are the entries they wrote into the settings of Claude Code, Codex and other programs removed.
+2. Turn off [Claude Code Desktop Approvals](app:features/hooks) and [External Agent Access](app:features/plugins.external_access); only then are the entries they wrote into the settings of Claude Code, Codex and other programs removed.
 3. Turn off [Open at Login](app:settings/general/login), then quit the app.
 4. On a Mac, move the app to the Trash; on Windows, uninstall it from the app list in system settings.
-5. Delete the folders and keys that are left; where they are is in [Local data](../privacy/local-data.md).
+5. Delete the folders and keys that are left; where they are is in [Local data](../privacy/local-data.en.md).
 
 ## Common problems
 

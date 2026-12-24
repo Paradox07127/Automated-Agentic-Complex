@@ -13,11 +13,11 @@ The Operator writes a daily report every day and a weekly report every week. The
 ## Turn it on
 
 1. Click “Turn On Reports” at the lower right of the [Daily Report](app:overview) page, or “Turn On” in [Features › Daily Report](app:features/plugins.daily_brief), and wait a few seconds.
-2. Open “Details” below the card. It holds “Enable Weekly Report” and “Report Time”. Set [Report Time](app:features/briefHour) to an hour when your computer is usually on. The default is 09:00.
-3. Open [Daily Report](app:overview) in the main window. When the lower right says something like “Written at 09:00”, you are set.
+2. Under “Settings” in the feature’s details are “Enable Weekly Report” and “Report Time”. Set [Report Time](app:features/briefHour) to an hour when your computer is usually on. The default is 09:00.
+3. Open [Daily Report](app:overview) in the main window. When the lower right says something like “Will be written at 09:00”, you are set.
 
 > [!TIP]
-> The daily report covers your conversations, background tasks and [agent sessions](coding-sessions.md). For it to also cover what you do on the computer, turn on [Screen Awareness](app:features/plugins.screen_awareness) as well, and any of the reading options under it, such as [Read Window Text](app:features/wintext). This content is sent to the model you chose. See [Screen Awareness](screen-awareness.md).
+> The daily report covers your conversations, background tasks and [agent sessions](coding-sessions.en.md). For it to also cover what you do on the computer, turn on [Screen Awareness](app:features/plugins.screen_awareness) as well, and any of the reading options under it, such as [Read Window Text](app:features/wintext). This content is sent to the model you chose. See [Screen Awareness](screen-awareness.en.md).
 
 ## When it writes
 
@@ -61,34 +61,34 @@ At the top, choose “Day”, “7 Days” or “30 Days”. The arrows next to 
 | Area | What it shows |
 | --- | --- |
 | Numbers at the top | On Desktop time, how many things she said, tasks completed, errors, new memories, model cost. Some can be opened |
-| By Hour | How long you used the computer each hour, split into Work, Talk, Fun and Other. The dashed line is the average of the same hour over the previous 7 days. With Screen Awareness off, it shows how long she sat, stood and walked each hour instead |
+| By Hour | How long you used the computer each hour, split into Work, Communication, Fun and Other. The dashed line is the average of the same hour over the previous 7 days. With Screen Awareness off, it shows how long she sat, stood and walked each hour instead |
 | Operator | How long she sat, stood and walked, how many things she said, how many times she was clicked |
 | Motions | Which motions she played |
 | Apps | Which apps you used. Needs [Screen Awareness](app:features/plugins.screen_awareness) on. To see websites, also turn on [Read My Screen](app:features/plugins.screen_reading) and [Use Window Titles and Sites](app:features/web) |
 | What Happened | Tasks, reminders, conversations, errors and more, in time order. Click one to open it |
 
-When you choose “7 Days” or “30 Days”, the middle shows the “Talk Calendar” instead. The darker the color, the more you talked that day. Click a cell to open that day. Hatching means no record.
+When you choose “7 Days” or “30 Days”, the middle shows the “Chat Calendar” instead. The darker the color, the more you talked that day. Click a cell to open that day. Hatching means no record.
 
 App use records are kept only 7 days, so a 30-day view has app data only for the last 7 days.
 
 ## Cost and retention
 
-Each report calls the model once. On a busy day she also writes a short summary of today a few times, for use in chat. All of this counts toward the [daily limit](../basics/usage-cap.md). With no material, the model is not called.
+Each report calls the model once. On a busy day she also writes a short summary of today a few times, for use in chat. All of this counts toward the [daily limit](../basics/usage-cap.en.md). With no material, the model is not called.
 
-Daily and weekly reports are kept at most 30 days, or shorter when [History Retention](app:settings/privacy/archive) is set shorter. When you [clear observation records](screen-awareness.md), the daily and weekly reports that used those records are withdrawn, and you can write them again.
+Daily and weekly reports are kept at most 30 days, or shorter when [History Retention](app:settings/privacy/archive) is set shorter. When you [clear observation records](screen-awareness.en.md), the daily and weekly reports that used those records are withdrawn, and you can write them again.
 
 ## Turn it off
 
-In [Features › Daily Report](app:features/plugins.daily_brief), turn the switch off. It takes effect at once. She writes no more reports, and no longer records her time on the desktop, stances, motions and touches; [Projects](review.md) stops working. The statistics still show.
+In [Features › Daily Report](app:features/plugins.daily_brief), click “Turn Off”. It takes effect at once. She writes no more reports, and no longer records her time on the desktop, stances, motions and touches; [Projects](review.en.md) stops working. The statistics still show.
 
 ## Common questions
 
-**It says “No daily report for this day”**: that day had no material such as chats and tasks, or the app was not open. See “When it writes” above. A change of character does this too: each character writes only about the time she was there, and her reports show again when you change back.
+**It says “No daily report for this day”**: that day had no material such as chats and tasks, or the app was not open. See “When it writes” above. Switching Operators does this too: each Operator writes only about the time she was there, and her reports show again when you change back.
 
 **It says “Nothing to report for this period”**: she did not record enough to write a report. Talk with her a bit more, or turn on Screen Awareness.
 
 **It says “Failed to write”**: the reason follows. She tries again by herself every 10 minutes, 3 times in all, or you can click “Retry This One”.
 
-**It says “Usage limit reached”**: raise the [daily limit](../basics/usage-cap.md), or wait until tomorrow. Reports of the last 7 days are written later by themselves.
+**It says “Today’s use reached the limit you set”**: raise the [daily limit](../basics/usage-cap.en.md), or wait until tomorrow. Reports of the last 7 days are written later by themselves.
 
-**A daily report suddenly disappeared**: you cleared observation records it used, turned off an option of Screen Awareness, or changed the Exclude List. Once the material it used is gone, the report is withdrawn too.
+**A daily report suddenly disappeared**: you cleared observation records it used, turned off an option of Screen Awareness, or changed the Exclusion List. Once the material it used is gone, the report is withdrawn too.

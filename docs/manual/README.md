@@ -132,7 +132,7 @@
 | --- | --- |
 | 她（桌面上的角色） | she / her |
 | 角色 | Operator |
-| 角色包、导入角色包 | Operator pack、Import Operator Pack |
+| 角色包、导入角色包 | Operator Pack、Import Operator Pack |
 | AI 引擎 | AI Engine |
 | 后台服务 | Background Service |
 | 主窗口、打开主窗口 | main window、Open App |

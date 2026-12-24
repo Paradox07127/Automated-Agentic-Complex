@@ -11,7 +11,7 @@ related: dispatch-tasks, screen-reading, screen-live, filters, permissions
 Let the Operator click, type and scroll in app windows for you. The switch is in [Features › Computer Control](app:features/plugins.computer_use). It is off by default.
 
 > [!WARNING]
-> Turning on this switch counts as your consent. After that, when you ask her in chat to do something, she reads windows, clicks and types right away. She does not ask you for each window or each step. Add apps you do not want her to touch to the [Exclude List](../privacy/filters.md) first.
+> Turning on this switch counts as your consent. After that, when you ask her in chat to do something, she reads windows, clicks and types right away. She does not ask you for each window or each step. Add apps you do not want her to touch to the [Exclusion List](../privacy/filters.en.md) first.
 
 **How to stop her**: click “Stop” on the “Computer Control in Progress” banner, and this run is dropped. If you use the keyboard or mouse yourself, she also stops what she is doing.
 
@@ -19,7 +19,7 @@ Let the Operator click, type and scroll in app windows for you. The switch is in
 
 1. First turn on either of these two: [AI Chat](app:features/plugins.light_ai) or [Live Desktop Collaboration](app:features/plugins.screen_live).
 2. In [Features › Computer Control](app:features/plugins.computer_use), click “Turn On” and wait a few seconds.
-3. On a Mac, go to [System Permissions](app:settings/privacy/perms) and grant two permissions. For the steps, see [Features and System Permissions](../start/permissions.md). Windows does not need them.
+3. On a Mac, go to [System Permissions](app:settings/privacy/perms) and grant two permissions. For the steps, see [Features and System Permissions](../start/permissions.en.md). Windows does not need them.
 
 | Permission | What it is for |
 | --- | --- |
@@ -55,8 +55,8 @@ For sign-in, payment, delete and send steps that you did not ask for clearly, sh
 
 | Not touched | Details |
 | --- | --- |
-| Browsers | She does not touch private windows, sites on the Exclude List or pages whose address she cannot read |
-| Apps and titles on the Exclude List | See [Exclude List and Redaction](../privacy/filters.md) |
+| Browsers | She does not touch private windows, sites on the Exclusion List or pages whose address she cannot read |
+| Apps and titles on the Exclusion List | See [Exclusion List and Redaction](../privacy/filters.en.md) |
 | Password fields | Not read and not filled in. While you are typing a password, she stops completely |
 | System permission, sign-in and password dialogs | You handle these yourself |
 | Her own windows | Including the main window and settings |
@@ -74,10 +74,10 @@ Some actions give no sign of whether they worked, such as clicking save on a slo
 
 | What you want | What to use |
 | --- | --- |
-| Let her look at a window without acting | [Read My Screen](../sense/screen-reading.md) |
+| Let her look at a window without acting | [Read My Screen](../sense/screen-reading.en.md) |
 | Let her click for you in chat | Computer Control |
-| Talk while she watches the screen, and do a series of steps | [Live Desktop Collaboration](../sense/screen-live.md), billed by usage to an OpenAI API key. For her to act there, this switch must also be on |
-| Sort files or write a report in the background | [Tasks & Schedules](dispatch-tasks.md). Tasks she runs by herself in the background cannot control your desktop. Tasks handed to Claude Code or Codex can, with Computer Control on |
+| Talk while she watches the screen, and do a series of steps | [Live Desktop Collaboration](../sense/screen-live.en.md), billed by usage to an OpenAI API key. For her to act there, this switch must also be on |
+| Sort files or write a report in the background | [Tasks & Schedules](dispatch-tasks.en.md). Tasks she runs by herself in the background cannot control your desktop. Tasks handed to Claude Code or Codex can, with Computer Control on |
 
 ## Data and cost
 
@@ -91,10 +91,10 @@ Each step asks the model once, and screenshots cost more than text, so this cost
 | Message | What to do |
 | --- | --- |
 | Computer Control is off, so nothing can be done for you | Turn on the switch, wait a few seconds and ask again |
-| Accessibility permission is not granted | Allow it in System Settings. See [Features and System Permissions](../start/permissions.md) |
+| Accessibility permission is not granted | Allow it in System Settings. See [Features and System Permissions](../start/permissions.en.md) |
 | Input monitoring is not ready, so nothing was done | Check the Accessibility or Input Monitoring permission. She acts only when she can notice that you use the keyboard or mouse |
 | More than one app matches, or it is not running | Open that app first, and say its full name |
-| This app is excluded | Remove it from the Exclude List, or use another app |
+| This app is excluded | Remove it from the Exclusion List, or use another app |
 | Another window covers the target, or it cannot be checked | Move the window that covers it |
 | The screen is locked; windows are not read or acted on | Unlock, then ask again |
 | Finish composing your text first | Finish choosing in the input method, or press Esc to cancel |

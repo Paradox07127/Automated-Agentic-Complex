@@ -12,18 +12,18 @@ See her details, change her personality and way of speaking, and listen to her v
 | Side bar | What you see or change |
 | --- | --- |
 | [Overview](app:character) | Her details. View only |
-| [Appearance](app:character/look) | Outfits and mods. See [Appearance and Appearance Mods](look-and-motion.md) |
-| [Motions](app:character/motion) | Motions and expressions. See [Motions and Expressions](motions.md) |
+| [Appearance](app:character/look) | Outfits and mods. See [Appearance and Appearance Mods](look-and-motion.en.md) |
+| [Motions](app:character/motion) | Motions and expressions. See [Motions and Expressions](motions.en.md) |
 | [Voice](app:character/voice) | Preview her voice, adjust the voice style |
 | [Persona](app:character/persona) | Personality, way of speaking, catchphrases |
-| [Dance](app:character/mmd) | See [Dance](mmd.md) |
+| [Dance](app:character/mmd) | See [Dance](mmd.en.md) |
 
 ## Overview
 
 The Operator page opens on the Overview. On the left it shows:
 
 - **What she is doing**: "On the desktop", and next to it her current state, such as Idle or Resting.
-- **Operator Package**: the outfit she wears now, her voice, the version and the space used. Click "···" to export, uninstall, undo the last change, or open [Manage Operators](import-pack.md).
+- **Operator Pack**: the outfit she wears now, her voice style, the version and the space used. Click "···" to export, uninstall, undo the last change, or open [Manage Operators](import-pack.en.md).
 - **Dossier**: gender, birthday, race and so on. What the Operator pack doesn't have isn't shown.
 
 In the middle is a live view of her. Drag to turn the camera, right-drag to pan, scroll to zoom; after you turn it, "Reset Camera" appears. The magnifier at the bottom left is "Hide Interface": it leaves only her. Press Esc to come back. This camera doesn't affect her on the desktop.
@@ -44,20 +44,20 @@ In [Persona](app:character/persona), click an item to change it:
 2. Click somewhere else in the right pane, such as the pane title. "Persona saved" shows briefly and the item is marked "Changed": that's it. Clicking her view on the left doesn't count and doesn't save. To give up the change, press Esc.
 3. Say something to her to try it. It takes effect from her next reply.
 
-Changed items are marked "Changed". To undo one, click its "···" and choose "Restore package text".
+Changed items are marked "Changed". To undo one, click its "···" and choose "Restore Operator Pack text".
 
-**Catchphrases**: click "Add a catchphrase". Write the line in the first box, and when to say it in the second. To change or delete one, click that line's "···". She says them only on the occasions you wrote, and most replies won't use them. Catchphrases can only be restored as a whole: "Restore package text" removes all the ones you added and changed.
+**Catchphrases**: click "Add a catchphrase". Write the line in the first box, and when to say it in the second. To change or delete one, click that line's "···". She says them only on the occasions you wrote, and most replies won't use them. Catchphrases can only be restored as a whole: "Restore Operator Pack text" removes all the ones you added and changed.
 
 > [!NOTE]
-> The persona is sent, along with your messages, to the model you chose in [AI Chat](../talk/ai-chat.md). Don't write passwords or the like in it.
+> The persona is sent, along with your messages, to the model you chose in [AI Chat](../talk/ai-chat.en.md). Don't write passwords or the like in it.
 
 "Addresses you as" at the top only shows what she calls you now. Click it to go to [Memory](app:memory) and change it there; when no name is kept yet, click "Add" and write one.
 
-Changing the persona doesn't touch her [memories](../talk/memory.md) of you.
+Changing the persona doesn't touch her [memories](../talk/memory.en.md) of you.
 
 ## Listen to her voice
 
-[Voice](app:character/voice) has two tabs. First turn on the [Voice](app:features/plugins.voice) feature and set up a voice interface; see [Voice](../talk/voice.md).
+[Voice](app:character/voice) has two tabs. First turn on the [Voice](app:features/plugins.voice) feature and set up a voice interface; see [Voice](../talk/voice.en.md).
 
 **Audio Log**: click a ready-made line, such as "Morning" or "Done", to hear how she says it. You can also write your own line in the box at the top, up to 200 characters, and click "Preview". Click again while it plays to stop.
 
@@ -65,8 +65,8 @@ Lines marked "Cached" don't need to be synthesized again. When you use an outsid
 
 **Voice Style**: adjust the voice she uses. Which options are here depends on the voice interface you chose:
 
-- With the default Breeze, change the reference audio and the emotion strength; see [Breeze Voice](../talk/breeze-voice.md).
-- With another interface, see [Voice](../talk/voice.md) for what to fill in.
+- With the default Breeze, change the reference audio and the emotion strength; see [Breeze Voice](../talk/breeze-voice.en.md).
+- With another interface, see [Voice](../talk/voice.en.md) for what to fill in.
 - **Loudness Adjustment** is there for every interface. Use it when she is quieter or louder than other Operators.
 
 Changes are saved as you make them; click a line in "Audio Log" to hear the result. To go back, click "Reset to Default" for that group.
@@ -75,6 +75,6 @@ Changes are saved as you make them; click a line in "Audio Log" to hear the resu
 
 **I want her to call me something else**: change it in [Memory](app:memory), or tell her "call me Lin". Every Operator uses the name in memory; without one, the name in her package.
 
-**It says "Cannot be empty"**: every item needs content. If you don't want your own text, use "Restore package text".
+**It says "Cannot be empty"**: every item needs content. If you don't want your own text, use "Restore Operator Pack text".
 
-**It says "The current Operator has no voice"**: the Operator pack has no voice. To add one, see [Voice](../talk/voice.md).
+**It says "The current Operator has no voice style"**: the Operator pack has no voice. To add one, see [Voice](../talk/voice.en.md).

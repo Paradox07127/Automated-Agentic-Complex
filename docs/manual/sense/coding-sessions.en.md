@@ -26,22 +26,22 @@ You do not need to change the settings of these two tools. She reads the session
 | The mark next to her | A session is waiting for your approval, or hit an error |
 | “In Progress” on the [Tasks](app:tasks) page | Claude Code requests waiting for your approval |
 | [Daily Report](app:overview) | Sessions that hit an error or waited for you that day |
-| [Memory › Projects](app:memory/projects) | Sessions organized into projects. See [Recap and Projects](review.md) |
+| [Memory › Projects](app:memory/projects) | Sessions organized into projects. See [Recap and Projects](review.en.md) |
 | [Tasks › Scheduled](app:tasks/sched) | When you create a scheduled task, you can choose “After Agent Session” as its start |
 
 The last three need their own features turned on.
 
-Tasks you have her send to Claude Code or Codex are also on the Tasks page. See [Tasks & Schedules](../tasks/dispatch-tasks.md).
+Tasks you have her send to Claude Code or Codex are also on the Tasks page. See [Tasks & Schedules](../tasks/dispatch-tasks.en.md).
 
 ## Approve Claude Code on the desktop
 
-Claude Code asks you before it runs a command or changes a file. Once “Claude Code Desktop Approval” is installed, this question becomes a card on the desktop, so you do not have to switch back to the terminal. Codex is not supported. You still approve it in its own interface.
+Claude Code asks you before it runs a command or changes a file. Once “Claude Code Desktop Approvals” is installed, this question becomes a card on the desktop, so you do not have to switch back to the terminal. Codex is not supported. You still approve it in its own interface.
 
 ### Install
 
-1. Open [Claude Code Desktop Approval](app:features/hooks).
+1. Open [Claude Code Desktop Approvals](app:features/hooks).
 2. Next to “Preview Changes”, click “Run in Terminal” to see what would change. This step writes nothing.
-3. Next to “Confirm and Install”, click “Run in Terminal”, read the command shown, and click “OK”. It runs directly in the terminal, on Mac and Windows alike, with no pasting. Only when it says “Command copied” do you open a terminal and paste it yourself.
+3. Next to “Confirm and Install”, click “Run in Terminal”, read the command shown, and click “OK”. It runs directly in the terminal, on Mac and Windows alike, with no pasting.
 4. Come back and click “Check Again”. When it shows “Installed”, you are done.
 
 > [!NOTE]
@@ -64,21 +64,21 @@ If you do nothing for about 55 seconds, the request goes back to the terminal an
 
 ### Undo the installation
 
-In [Claude Code Desktop Approval](app:features/hooks), click “Uninstall” and confirm once more. Only the added rule is removed. The session records stay.
+In [Claude Code Desktop Approvals](app:features/hooks), click “Uninstall” and confirm once more. Only the added rule is removed. The session records stay.
 
 ## Turn it off
 
-In [Features › Agent Sessions](app:features/plugins.coding_sessions), turn the switch off.
+In [Features › Agent Sessions](app:features/plugins.coding_sessions), click “Turn Off”.
 
 > [!WARNING]
-> Turning it off asks you first. It turns off only when you click “Turn Off and Delete”. The session content she recorded and the projects organized from it are deleted. All segments in [Recap](review.md) and the daily and weekly reports that used them are deleted too. This cannot be undone. An installed desktop approval is uninstalled by itself, and requests still waiting for approval are denied. Claude Code’s and Codex’s own records are not affected.
+> Turning it off asks you first. It turns off only when you click “Turn Off and Delete”. The session content she recorded and the projects organized from it are deleted. All segments in [Recap](review.en.md) and the daily and weekly reports that used them are deleted too. This cannot be undone. An installed desktop approval is uninstalled by itself, and requests still waiting for approval are denied. Claude Code’s and Codex’s own records are not affected.
 
 ## Privacy
 
 - What she reads is stored on your computer. The full text of what you send, tool input and output, and replies stays 24 hours. Activity records stay 48 hours. They hold the first 500 characters of each thing you send, and the first 200 characters of each reply and of each tool call’s command or file path. Session titles, project folders and the names of tools used stay 30 days. Projects organized from them stay until you delete them.
 - The feature itself uses no model usage. But when you chat with her, or when she writes reports or organizes projects, session content is sent to the model you chose.
 - What you type to a coding tool is session content, and only this switch governs it. [Allow Reading Text Being Typed](app:features/typing) covers the text in input fields; turning it off leaves session records, projects and reports as they are.
-- Exclude by window title in the [Exclude List](../privacy/filters.md), and sessions whose titles match are not recorded.
+- Exclude by window title in the [Exclusion List](../privacy/filters.en.md), and sessions whose titles match are not recorded.
 - While DND is on, she does not read sessions either.
 
 ## Common questions

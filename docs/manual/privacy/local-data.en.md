@@ -10,7 +10,7 @@ related: filters, memory, copy-diagnostics, install
 Your chats with her, her memories and her activity records are all kept on your own computer. There is no copy in the cloud.
 
 > [!NOTE]
-> For her to answer, what you say to her has to be sent to the model service you chose. What is sent there is kept under that provider's rules and cannot be deleted from here. With a local model, nothing is sent out.
+> For her to answer, what you say to her has to be sent to the model service you chose. What is sent there is kept under that provider's rules and cannot be deleted from here. With a local model, your chats are not sent to a model provider. But if you connected a web search service, use an online voice service or turned on Live Desktop Collaboration, the search terms, the text to be spoken and the shared view still go to that service. See [Exclusion List and Redaction](filters.en.md).
 
 ## How long things are kept
 
@@ -33,7 +33,7 @@ Run records and logs are kept forever by default. You can change this to 7 or 30
 | What to delete | Where |
 | --- | --- |
 | Screen content she saw recently | [Features › Screen Awareness › Clear Recent Observations](app:features/delrecent). Choose 15 min, 1 hour or Today |
-| All activity records | [Features › Screen Awareness › Clear Activity Records](app:features/delact). Sorted projects are not deleted. See [Recap and projects](../sense/review.md) |
+| All activity records | [Features › Screen Awareness › Clear Activity Records](app:features/delact). Sorted projects are not deleted. See [Recap and projects](../sense/review.en.md) |
 | One memory, or all memories | The [Memory](app:memory) page |
 | Everything | [Delete All Local Data](app:settings/privacy/delall) |
 
@@ -44,7 +44,7 @@ The first two rows can only be clicked while [Screen Awareness](app:features/plu
 | Deleted | Kept |
 | --- | --- |
 | All chats and memories | Settings, lists, API Keys and sign-ins |
-| Tasks, reminders, daily reports and activity records; cards on the desktop, unread and recent messages | Characters, appearance and dances |
+| Tasks, reminders, daily reports and activity records; cards on the desktop, unread and recent messages | Operators, appearance and dances |
 | Generated and captured motions | Downloaded voice models |
 | Folders you gave access to; you have to give access again | Files she already finished and handed to you |
 | Run records and logs | |
@@ -59,7 +59,7 @@ Tasks that are running stop, and the background service restarts by itself.
 | Content | Mac | Windows |
 | --- | --- | --- |
 | Chats, memories, activity records | `~/Library/Application Support/AgenticComplex/agentd/` | `%LOCALAPPDATA%\Agentic Complex\agentd\` |
-| Settings, logs, characters and dances | `~/Library/Application Support/local.agenticcomplex.companion/` | `%APPDATA%\local.agenticcomplex.companion\` |
+| Settings, logs, Operators and dances | `~/Library/Application Support/local.agenticcomplex.companion/` | `%APPDATA%\local.agenticcomplex.companion\` |
 | Page logs | `~/Library/Logs/AgenticComplex/` | `%LOCALAPPDATA%\Agentic Complex\Logs\` |
 | Voice models | `~/Library/Application Support/AgenticComplex/` | `%LOCALAPPDATA%\Agentic Complex\` |
 | API Keys and sign-ins | The system Keychain, under the name Agentic Complex | Stored encrypted; only your Windows account can read them |
@@ -77,8 +77,8 @@ Apart from API Keys and sign-ins, the files are not encrypted. Anyone and any pr
 
 None of these carry your account or your content. The app has no usage statistics and does not report crashes.
 
-When you switch the AI Engine to [Codex](../tasks/other-kernels.md), Codex makes its own connections, which do not go through this app: Codex uses your sign-in (a ChatGPT account or an OpenAI API Key) to connect to OpenAI, and also connects to GitHub to check for new versions.
+When you switch the AI Engine to [Codex](../tasks/other-kernels.en.md), Codex makes its own connections, which do not go through this app: Codex uses your sign-in (a ChatGPT account or an OpenAI API Key) to connect to OpenAI, and also connects to GitHub to check for new versions.
 
 ## Removing everything
 
-Uninstalling the app does not delete the data. First use **Delete All Local Data**, then [uninstall](../start/install.md), then delete the folders in the table above. On a Mac, search for Agentic Complex in Keychain Access and delete the entries it finds.
+Uninstalling the app does not delete the data. First use **Delete All Local Data**, then [uninstall](../start/install.en.md), then delete the folders in the table above. On a Mac, search for Agentic Complex in Keychain Access and delete the entries it finds.

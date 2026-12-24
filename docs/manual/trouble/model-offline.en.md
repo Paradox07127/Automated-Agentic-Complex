@@ -21,7 +21,7 @@ A change of the account or the model takes effect at once.
 
 | Message | What to do |
 | --- | --- |
-| API key not entered, or the model service doesn’t accept the current API Key | Paste it again under “Account” and click “Save” |
+| API Key not entered, or the model service doesn’t accept the current API Key | Paste it again under “Account” and click “Save” |
 | Sign-in expired | Sign in again |
 | No model selected, or the model service can’t find the selected model | Click “Refresh List”, then choose a model again |
 | The model account is out of balance or has used up its quota | Top up with the provider, or switch to another account |
@@ -33,7 +33,7 @@ A change of the account or the model takes effect at once.
 
 ## Special cases
 
-**The test passes, but chat shows an error**: “Test Connection” does not check tool calls, and chat needs them. Switch to a model that supports tool calls. See [AI Chat](../talk/ai-chat.md).
+**The test passes, but chat shows an error**: “Test Connection” does not check tool calls, and chat needs them. Switch to a model that supports tool calls. See [AI Chat](../talk/ai-chat.en.md).
 
 **You changed the system proxy or turned a VPN on or off**: the app takes the new proxy within half a minute, without a restart. Wait a moment and send again.
 
@@ -41,6 +41,6 @@ A change of the account or the model takes effect at once.
 
 **It says “Background service is coming back”**: wait a few seconds; it comes back by itself. If it changes to “Background service didn’t come back”, right-click the app icon and choose “Restart Background Service and Operator”. If that doesn’t help, open the app again.
 
-**She just does not speak up by herself**: this is not a fault. Check which level [Proactive Interaction](app:features/speakWhen) is set to, and whether today’s [daily limit](../basics/usage-cap.md) has been reached.
+**She just does not speak up by herself**: this is not a fault. Check which level [Proactive Interaction](app:features/speakWhen) is set to, and whether today’s [daily limit](../basics/usage-cap.en.md) has been reached.
 
-If it still does not work, [copy diagnostic info](copy-diagnostics.md). For all error descriptions, see [Troubleshooting › Chat and Models](../../troubleshooting.md#对话与模型).
+If it still does not work, [copy the diagnostics](copy-diagnostics.en.md). For all error descriptions, see [Troubleshooting › Conversation and models](../../troubleshooting.en.md#conversation-and-models).

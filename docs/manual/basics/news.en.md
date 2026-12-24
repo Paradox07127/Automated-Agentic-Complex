@@ -44,7 +44,7 @@ The whole manual is also on the [docs website](https://paradox07127.github.io/Au
 
 - What went wrong, and what to do next.
 - A fix button, for problems that can be fixed directly.
-- "Ask the Operator" opens Chat with the error already written; send it and she answers. "Copy Diagnostics" is for [ask for help](../trouble/copy-diagnostics.md).
+- "Ask the Operator" opens Chat with the error already written; send it and she answers. Use "Copy Diagnostics" when you [ask for help](../trouble/copy-diagnostics.en.md).
 
 "No recent errors" means everything is fine. Below it, "Common problems" has fixes sorted by symptom, such as no sound or her disappearing.
 
@@ -60,7 +60,7 @@ Click the envelope icon at the top left of Home, or open the [Mailbox](app:inbox
 2. Its content is on the right. Opening it marks it as read.
 3. Versions newer than yours have "Download Update". Click it to start downloading.
 
-"Current version" on a letter is the one you are using; a newer version you can install says so on its letter. To clear all red dots of the tab at once, click "All read".
+"Current version" on a letter is the one you are using; a newer one says "Newer than yours; updating installs the latest version". To clear all red dots of the tab at once, click "Mark All as Read".
 
 The letters come from the release notes on GitHub, fetched at most once an hour. Letters you've read are saved on your computer, so you can read them offline; then the top says GitHub can't be reached. To fetch again right away, click "Check for Updates".
 
@@ -78,7 +78,7 @@ To check yourself, click "Check now" in [Settings › About](app:settings/about/
 
 "Update Channel" is "Stable" by default. If you installed from a development installer, it is "Development" by default. "Development" gets new features sooner and is more likely to have problems. This row is hidden when automatic checks are off.
 
-For first-time and manual installation steps, see [Install, Update and Uninstall](../start/install.md).
+For first-time and manual installation steps, see [Install, Update and Uninstall](../start/install.en.md).
 
 ## Common problems
 

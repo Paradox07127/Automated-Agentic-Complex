@@ -25,7 +25,7 @@ The two do not depend on each other. You can use just one.
 | Permissions | Microphone; with the default talk key, also “Input Monitoring” | Allow desktop apps to use the microphone in the system settings |
 
 - The “Voice” switch is in [Features › Voice](app:features/plugins.voice). It is on by default. On a computer with neither Apple silicon nor a separate NVIDIA graphics card, her speech is very slow: the first time it starts, the app turns [Operator Voice Output](app:features/mute) off, so she only shows text, and you can still hold to talk. To hear her, turn it on; the app first tells you that this computer will be slow.
-- She must be able to reply to you before she has anything to say. If you have not connected a model yet, see [AI Chat](ai-chat.md) first.
+- She must be able to reply to you before she has anything to say. If you have not connected a model yet, see [AI Chat](ai-chat.en.md) first.
 
 ## Hear her talk
 
@@ -35,10 +35,10 @@ The two do not depend on each other. You can use just one.
 
 When “Ready” shows under “Voice interface” and you hear her, you are done. No restart is needed. The first line is a little slower, because the model has to load first.
 
-![“Voice interface” set to Breeze with “Ready” below it; the run mode is “Built In”](../../images/voice-settings.webp)
+![“Voice interface” set to Breeze with “Ready” below it; the run mode is “Built-In”](../../images/voice-settings.webp)
 
 > [!TIP]
-> When memory or graphics memory is tight, switch to “Compact” in [Voice model](app:features/voiceModelSource). For how to choose among the three models, see [Breeze Voice](breeze-voice.md).
+> When memory or graphics memory is tight, switch to “Compact” in [Voice model](app:features/voiceModelSource). For how to choose among the three models, see [Breeze Voice](breeze-voice.en.md).
 
 ## Talk to her
 
@@ -52,21 +52,21 @@ After that, you can talk with the keyboard or with a button on the screen:
 
 | Way | How |
 | --- | --- |
-| Hold to talk | Hold {key:hk_ptt}, speak once “Recording” appears, and let go to send |
-| Tap to talk | First set a shortcut in [Tap to Talk](app:features/hk_talk). Press once to start; when you stop talking for a moment it sends by itself. Press again to send right away, or press Esc to cancel |
+| Hold to Talk | Hold {key:hk_ptt}, speak once “Recording” appears, and let go to send |
+| Tap to Talk | First set a shortcut in [Tap to Talk](app:features/hk_talk). Press once to start; when you stop talking for a moment it sends by itself. Press again to send right away, or press Esc to cancel |
 | A button on the screen | Hold it while you speak and let go to finish. Or click it once: it listens, and finishes when you stop talking for a moment. Click again to finish right away, or press Esc to cancel. One recording lasts up to 2 minutes; what was heard by then is used |
 
 There are four such buttons. They all work the same way; only where your words go differs:
 
-- “Hold to talk”, which appears when you keep the pointer over her for 0.3 seconds: straight to her.
-- The microphone on the Chat page, in [Quick Input](../her/quick-input.md) and in the [collaboration bar](../sense/screen-live.md): into that input box. The first two write at the cursor, keep the text, quote and attachments already there, and send nothing until you press Return. The collaboration bar sends after 2 seconds; press Esc to keep the text.
+- “Hold to Talk”, which appears when you keep the pointer over her for 0.3 seconds: straight to her.
+- The microphone on the Chat page, in [Quick Input](../her/quick-input.en.md) and in the [collaboration bar](../sense/screen-live.en.md): into that input box. The first two write at the cursor, keep the text, quote and attachments already there, and send nothing until you press Return. The collaboration bar sends after 2 seconds; press Esc to keep the text.
 
 If you hold while she is speaking, she goes quiet; once you speak, she drops that answer and listens. If you say nothing, or only used the key for another shortcut, she says the cut sentence again and goes on. A short press alone (under 0.3 seconds) is not speech: it only stops her. While the microphone cannot be used, holding does not interrupt her.
 
-Speech recognition understands Chinese, English and Japanese. On a Mac it listens for one language at a time: the language she replies in, or the Display Language if that is not decided yet. To speak another language, switch to it in [Reply Language](reply-language.md) first. The first switch downloads the recognition model for that language. On Windows you can mix all three.
+Speech recognition understands Chinese, English and Japanese. On a Mac it listens for one language at a time: with a fixed Reply Language, that one; with “Follow the Chat”, it switches only after two typed messages in a row in the same language, and uses the Display Language until then; with “Per AI Engine Settings”, the Display Language. To speak another language, switch to it in [Reply Language](reply-language.en.md) first. The first switch downloads the recognition model for that language. On Windows you can mix all three.
 
 > [!NOTE]
-> When [Read My Screen](../sense/screen-reading.md) is on, and what you say with the two shortcuts or the “Hold to talk” button is about the screen, she first reads the window that was in front at that moment, so you can simply ask “What does this button do?”. For something like “What time is it?” she reads no window.
+> When [Read My Screen](../sense/screen-reading.en.md) is on, and what you say with the two shortcuts or the “Hold to Talk” button is about the screen, she first reads the window that was in front at that moment, so you can simply ask “What does this button do?”. For something like “What time is it?” she reads no window.
 
 ## Which voice to use
 
@@ -75,10 +75,10 @@ Choose in [Features › Voice › Voice interface](app:features/voiceProvider). 
 | Voice interface | Good for | Languages |
 | --- | --- | --- |
 | **Breeze** (default) | Most people | Chinese, English |
-| **GPT-SoVITS API** | Hearing Japanese, or a voice you trained yourself | Chinese, Japanese |
+| **GPT-SoVITS API** | Hearing Japanese, or a voice you trained yourself | Built-In: Chinese, English, Japanese; hosted yourself: Chinese, Japanese |
 | **OpenAI-Compatible API** | Using an online voice service, or one you already have | Depends on the service |
 
-The first two can use “Built In”, with nothing to host yourself. When you change the interface, the background service restarts by itself after about a second, and the new interface is ready.
+The first two can use “Built-In”, with nothing to host yourself. When you change the interface, the background service restarts by itself after about a second, and the new interface is ready.
 
 ### Use an online voice service
 
@@ -92,7 +92,7 @@ Before a voice is chosen, “Test” checks only that the address can be reached
 
 Every line she says is sent to that provider, and you pay by its price list.
 
-To hear Japanese, choose the GPT-SoVITS API with “Built In”. The voice engine (a few dozen MB) does not come with the app: the first time, you are asked to download it, and the switch happens by itself once it is installed. Then download the base model of about 2.6 GB. The Operator pack must include reference audio in that language. Without it, it says “This Operator has no reference audio yet”. Reference audio you upload yourself is used only by Breeze.
+To hear Japanese, choose the GPT-SoVITS API with “Built-In”. The voice engine (a few dozen MB) does not come with the app: the first time, you are asked to download it, and the switch happens by itself once it is installed. Then download the base model of about 2.6 GB. The Operator pack must include reference audio in that language. Without it, it says “This Operator has no reference audio yet”. Reference audio you upload yourself is used only by Breeze.
 
 ## Common settings
 
@@ -110,7 +110,7 @@ When you change the main “Voice” switch or the interface, the background ser
 
 ## Things to know
 
-- **Which language she speaks**: when Reply Language is “Follow the Chat”, she answers and speaks in the language you use. To fix one language, see [Reply Language](reply-language.md).
+- **Which language she speaks**: when Reply Language is “Follow the Chat”, she answers and speaks in the language you use. To fix one language, see [Reply Language](reply-language.en.md).
 - **After you hide her**: when you ask her something, she still speaks. What she says on her own, and reminders, appear only as text.
 - **No load while she is quiet**: the voice model loads when she is about to speak, and after 5 minutes without speech its memory is given back. The first line after that is a second or two slower. Change the time in [Free the Voice Model When Idle](app:features/voiceUnload).
 - **If speech cannot be made, there is only text**: she does not switch to the system’s own reading voice.
@@ -127,23 +127,23 @@ When you change the main “Voice” switch or the interface, the background ser
 | Breeze doesn’t support this language yet | This voice style is Japanese. Switch to the GPT-SoVITS API |
 | Service unavailable, Connection lost, or Response timed out | The service you host is not running or too busy. Check the service, then click “Reconnect” |
 | Invalid token | Enter the token again. When you change the address, the old token is cleared |
-| No voice chosen for the OpenAI-compatible interface yet | Click “Choose a Voice” and enter the model and voice in “Voice Style” |
+| No voice chosen for the OpenAI-compatible API yet | Click “Choose a Voice” and enter the model and voice in “Voice Style” |
 
 **It keeps failing and gives no reason**: most likely there is not enough memory or graphics memory. Switch to the “Compact” model, or close other programs that use graphics memory.
 
-**Nothing happens when I hold to talk**: on a Mac, first check that the system is macOS 26 or later, then check that “Input Monitoring” is granted. If it says the shortcut could not be registered, choose a different key.
+**Nothing happens when I hold to talk**: on a Mac, first check that the system is macOS 26 or later, then check that “Input Monitoring” is granted. If it says “Hold to Talk Shortcut Not Registered”, choose a different key.
 
 **No speech recognized**: check in [Microphone](app:features/micDevice) that the right one is chosen.
 
 **The model download failed**: in [Model Download Source](app:features/voiceModelSource), switch to the mirror, then click “Retry”.
 
-If it still does not work, see [She Doesn’t Talk or Has No Sound](../trouble/no-voice.md).
+If it still does not work, see [She Doesn’t Talk or Has No Sound](../trouble/no-voice.en.md).
 
 ## Next
 
-- [Breeze Voice](breeze-voice.md): change her voice style, tune emotion, choose a model.
-- [Read My Screen](../sense/screen-reading.md): talk and point at the screen at the same time.
-- [Reply Language](reply-language.md): fix the language she answers in.
+- [Breeze Voice](breeze-voice.en.md): change her voice style, tune emotion, choose a model.
+- [Read My Screen](../sense/screen-reading.en.md): talk and point at the screen at the same time.
+- [Reply Language](reply-language.en.md): fix the language she answers in.
 
 <!-- web -->
 

@@ -7,7 +7,7 @@ target: {"page":"settings","group":"privacy","item":"perms"}
 related: first-steps, filters, screen-reading, voice
 ---
 
-When a feature needs a system permission, the system asks you the moment you turn that feature on. Leave it off and you never have to allow anything.
+When a feature needs a system permission, the system asks you when you turn that feature on or first use it. You never have to allow what you do not use.
 
 ## Which feature needs which permission
 
@@ -15,8 +15,8 @@ When a feature needs a system permission, the system asks you the moment you tur
 | --- | --- | --- |
 | Microphone & Speech Recognition | Voice, Live Desktop Collaboration | Recording what you say and turning it into text on this computer |
 | Input Monitoring | Voice | Needed only when you talk with the right Option key on its own |
-| Screen Recording | Read My Screen, Screen Awareness, Computer Control, Live Desktop Collaboration, live dancing along in Video Motion Capture | Seeing what a window shows |
-| Accessibility | Read My Screen, Screen Awareness, Computer Control | Reading the text in a window, clicking and typing for you |
+| Screen Recording | Read My Screen, Screen Awareness, Computer Control, Live Desktop Collaboration, Live Follow in Video Motion Capture | Seeing what a window shows |
+| Accessibility | Read My Screen, Screen Awareness, Computer Control, Live Desktop Collaboration | Reading the text in a window, clicking and typing for you |
 | Automation (Browser) | Screen Awareness | Knowing which website Chrome is showing |
 | Automation (Terminal) | Agent Sessions, AI Chat | Running commands you confirmed in Terminal |
 | Notifications | All features | Reminding you with a system notification while she is hidden or you use a full-screen app |

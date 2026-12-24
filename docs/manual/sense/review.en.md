@@ -8,7 +8,7 @@ target: {"page":"memory"}
 related: memory, screen-awareness, daily-brief, coding-sessions, local-data
 ---
 
-Besides “Profile”, the [Memory](app:memory) page has two more tabs. “Recap” holds the segments the Operator organized from what she saw on your screen. “Projects” holds your work, sorted by her. Both stay empty until you turn on the features they need. For “Profile”, see [Memory](../talk/memory.md).
+Besides “Profile”, the [Memory](app:memory) page has two more tabs. “Recap” holds the segments the Operator organized from what she saw on your screen. “Projects” holds your work, sorted by her. Both stay empty until you turn on the features they need. For “Profile”, see [Memory](../talk/memory.en.md).
 
 ## Which features to turn on
 
@@ -19,7 +19,7 @@ Besides “Profile”, the [Memory](app:memory) page has two more tabs. “Recap
 
 “Auto Record” at the top of the Memory page must be on too. While it is off, she organizes no new segments or projects.
 
-Organizing uses the model you chose. It costs a little usage and is subject to the [daily limit](../basics/usage-cap.md).
+Organizing uses the model you chose. It costs a little usage and is subject to the [daily limit](../basics/usage-cap.en.md).
 
 ## Recap
 
@@ -50,7 +50,7 @@ Click a segment to read all of it on the right. To see the text or screenshots s
 
 The left side lists your work by project, the latest first, and you can search it. It comes from your Claude Code and Codex sessions and from the daily reports.
 
-Open a project to see how far each day got, the next step and every related session. Click “View in Report ›” to see that session in the [Daily Report](app:overview).
+Open a project to see how far each day got, the next step and every related session. Click “View in Daily Report ›” to see that session in the [Daily Report](app:overview).
 
 This page can only be viewed. It cannot be edited, and a single project cannot be deleted.
 
@@ -58,13 +58,13 @@ This page can only be viewed. It cannot be edited, and a single project cannot b
 
 | Content | Kept for |
 | --- | --- |
-| Segments | 30 days |
+| Segments | Up to 30 days, or shorter when [History Retention](app:settings/privacy/archive) is set shorter |
 | Text in observations | 24 hours |
 | Screenshots | 2 hours |
 | Sessions in Projects | Until you delete them |
-| Daily progress in Projects | 30 days |
+| Daily progress in Projects | The same as segments |
 
-For how long other records are kept, see [Local Data](../privacy/local-data.md).
+For how long other records are kept, see [Local Data](../privacy/local-data.en.md).
 
 ## Delete
 
@@ -74,22 +74,22 @@ For how long other records are kept, see [Local Data](../privacy/local-data.md).
 | Where | What is deleted | Projects |
 | --- | --- | --- |
 | [Clear Recent Observations](app:features/delrecent), choosing 15 minutes, 1 hour or today | Segments and observations of that period, memories taken from them, and the daily and weekly reports that used them. Other daily and weekly reports stay | Sessions are kept; the daily progress goes with its reports |
-| [Clear Activity Records](app:features/delact) | All segments and observations, memories taken from them, and every daily and weekly report | Sessions are kept; the daily progress is deleted |
+| [Clear Activity Records](app:features/delact) | All segments and observations, memories taken from them, every daily and weekly report, and the steps of all chat turns | Sessions are kept; the daily progress is deleted |
 | Turning off [Agent Sessions](app:features/plugins.coding_sessions) | Session content, all segments and observations, and the daily and weekly reports that used them | Sessions and the progress that used them are deleted |
 | Turning off a reading option of Screen Awareness, such as [Read Window Text](app:features/wintext) | All segments and observations, and the daily and weekly reports that used that content | Sessions are kept; the progress that used that content is deleted |
 | [Delete All Local Data](app:settings/privacy/delall) | Everything, conversations and memories included | Deleted |
 
-Clearing activity records also takes back the replies that read observations. The words in the chat bubbles stay. But their step text on the Tasks and diagnostics pages, and the titles, instructions and results of the background tasks they sent, are emptied. Unfinished tasks stop, and what they delivered is marked “withdrawn”. Clearing recent observations takes back only replies of that period that are still running and read observations.
+Clearing activity records also takes back the replies that read observations. The words in the chat bubbles stay. But their step text on the Tasks and diagnostics pages, and the titles, instructions and results of the background tasks they sent, are emptied. Unfinished tasks stop, and what they delivered is hidden and says “This version was withdrawn”. Clearing recent observations takes back only replies of that period that are still running and read observations.
 
 The left side of “Recap” shows what she takes you to be doing. Click “Correct” in the “Guess” row to set what you are really doing in the window you used before this app, for one hour; click “Deny” in the “Task” row to drop a task she guessed wrong; click “Clear” in the “Context” row to clear the window, window text, web page and selected text she holds. None of them deletes observation records or daily reports.
 
-To stop her from recording an app, add it to the [Exclude List](../privacy/filters.md).
+To stop her from recording an app, add it to the [Exclusion List](../privacy/filters.en.md).
 
 ## Common questions
 
 **It says “No work segments organized yet”**: first look in “Observations” for content. If there is some, wait a little longer. If there is none, check the options under Screen Awareness. With only Screen Awareness on and everything else off, this stays empty.
 
-**It says “No readable screen observations right now”**: nothing was read in the last 24 hours. Check whether she is hidden or in DND, or whether the app is on the Exclude List.
+**It says “No readable screen observations right now”**: nothing was read in the last 24 hours. Check whether she is hidden or in DND, or whether the app is on the Exclusion List.
 
 **Projects is empty**: after all three features are on, do some work with Claude Code or Codex, then stop and wait for her to organize it. Work done only in ordinary apps appears once that day’s report is written.
 

@@ -1,6 +1,6 @@
 # 发行
 
-[English](../../docs/README.en.md)
+[English](README.en.md)
 
 `build_app.sh` 的产物在 `app/build/releases/<时间-提交>/`。下面的 `release_dir` 是这个目录名：
 
@@ -9,17 +9,18 @@ bash app/build_app.sh
 codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Complex.app"
 ```
 
-- `build_app.sh` 是唯一的 macOS 发行入口，读公开 profile `app/packaging/release.json`，最后一行 JSON 给出 app 和 DMG 的路径。`sign_bundle.sh` 先签好 app 里的每个二进制，再由 Velopack 的 `vpk pack`（通道 `osx-arm64-stable`，`--channel beta` 时为 `osx-arm64-beta`；不出 .pkg）把 `Agentic Complex.app` 打进 `releases/`：完整 `.nupkg`、`AgenticComplex-osx-arm64-stable-Portable.zip` 和更新 feed。vpk 往 app 里加 `UpdateMac` 和 `sq.version`，所以外层由 vpk 用 Developer ID 签名、公证并装订。输出目录里的 `Agentic Complex.app` 是从这个 Portable.zip 解出来的；首次安装用的 `Agentic Complex.dmg` 也由它做成，DMG 自己再签名、公证、装订。输出目录的 `components/` 里是不随 app 带的组件。此外只有 JSON 构建回执。`tools/release/publish_github.py` 用 `vpk upload github` 把两个平台的 `releases/` 发到同一个 tag `v<版本>` 的 release（stable 通道是正式 release，beta 通道是预发布；app 按设置「关于 › 更新渠道」检查：稳定版只看正式 release，开发版也看预发布，没选过时跟随打包时的通道），再上传 DMG。加 `--downloads` 时还把各 `releases/` 旁边 `components/` 里的组件压缩包传到固定的 `downloads` release，应用从那里下载。动捕组件不由发行打包产出，有新版本时用 `--component <条目>` 另加。
+- `build_app.sh` 是唯一的 macOS 发行入口，读[发行 profile](#发行配置)，最后一行 JSON 给出 app 和 DMG 的路径。`sign_bundle.sh` 先签好 app 里的每个二进制，再由 Velopack 的 `vpk pack`（通道 `osx-arm64-stable`，`--channel beta` 时为 `osx-arm64-beta`；不出 .pkg）把 `Agentic Complex.app` 打进 `releases/`：完整 `.nupkg`、`AgenticComplex-osx-arm64-stable-Portable.zip` 和更新 feed。vpk 往 app 里加 `UpdateMac` 和 `sq.version`，所以外层由 vpk 用 Developer ID 签名、公证并装订。输出目录里的 `Agentic Complex.app` 是从这个 Portable.zip 解出来的；首次安装用的 `Agentic Complex.dmg` 也由它做成，DMG 自己再签名、公证、装订。输出目录的 `components/` 里是不随 app 带的组件。此外只有 JSON 构建回执。`tools/release/publish_github.py` 用 `vpk upload github` 把两个平台的 `releases/` 发到同一个 tag `v<版本>` 的 release（stable 通道是正式 release，beta 通道是预发布；app 按设置「关于 › 更新渠道」检查：稳定版只看正式 release，开发版也看预发布，没选过时跟随打包时的通道），再上传 DMG。加 `--downloads` 时还把各 `releases/` 旁边 `components/` 里的组件压缩包传到固定的 `downloads` release，应用从那里下载。动捕组件不由发行打包产出，有新版本时用 `--component <条目>` 另加。
 - 组件、安装和缺组件时的表现见 [components.md](../../docs/components.md)。
-- **Windows（开发中）**：`tools/release/package_windows.py` 在 Windows 上生成 `Agentic Complex\` 目录并用 `vpk pack` 出安装包与便携 zip，细节见[发行组件 · Windows 便携版](#windows-便携版)。
+- **Windows（开发中）**：`tools/release/package_windows.py` 在 Windows 上生成 `Agentic Complex\` 目录并用 `vpk pack` 出安装包与便携 zip，细节见[Windows 便携版](#windows-便携版)。
 - 自己用的包（`--skip-notarization`，或 profile 没有 `notary_keychain_profile`）只要求提交在 `main` 上、发行源码没有未提交的改动。给别人用的包（会公证）还要求这个提交通过了提交档、Mac 档和 Windows 档；`release.py` 的 `releasable` 是唯一的判断，Windows 打包也用它。
 - 构建仅生成产物。安装时先退出正在运行的 app，再按[安装说明](../../docs/components.md#2-安装和运行)替换。配置和数据保存在 `~/Library/Application Support/`。
 - 装完启动 App 后先跑 `python3 -I tools/qa/live_routes.py`（只发 GET，用真实库逐个请求界面能读的接口），汇总行失败数为 0 才算装好。
-- 打包工具和 app 包里各部分的来历见[发行组件 · 打包内部](#打包内部)。
+- 打包工具和 app 包里各部分的来历见[打包内部](#打包内部)。
 
 ## 发行配置
 
-- `python3 -I tools/release/release.py --print-profile` 打印实际用的发行配置路径。
+- `python3 -I tools/release/release.py --print-profile` 打印实际用的发行配置路径：`AAC_RELEASE_PROFILE` 指定的文件；没有设置时是检出里的 `private/release/release.json`，再没有时是公开的 `app/packaging/release.json`。
+- `output_root` 是默认输出目录的上级。`character_catalog` 指一个角色库的 `current.json`，只用于产物冒烟（打开它的默认角色），不打进 app，公开 profile 为 `null`。
 - 公开 profile 不带角色库。`ui_art` 是仓库里的 app 图标和标志 `app/packaging/ui-art`：源是 `app/packaging/ui-art-src/` 的 SVG，改完跑 `python3 -I tools/release/render_ui_art.py` 重出 PNG、`AppIcon.icns` 和 `AppIcon.ico`。
 - profile 的 `game_ui` 指游戏界面贴图目录，app 把它作为页面的 `game-ui/` 带上；它不进仓库，公开 profile 没有。profile 指的目录不存在时，出的 app 不带这部分贴图。
 - profile 的 `props` 指牌桌道具包文件 `cardtable.acchar`，打包时写成可下载组件 `props.cardtable`（入口 `package`，载荷里的 `cardtable.acchar`），Windows 同样。这个文件变了就把 `build_components.py` 的 `PROPS_VERSION` 加一，否则装过的人收不到。它不进仓库，公开 profile 没有。profile 指的文件不存在时，这次发行没有这个组件。
@@ -69,7 +70,7 @@ agent/.venv/bin/python -I tools/release/build_voice_wheels.py
 
 发行入口读 `.local/cache/personal-agent-runtime/<键>`，键是各锁文件哈希的 sha256 前 16 位，所以改了任何一个锁都要按新键重新准备。
 
-Windows 上用 `--python` 传一个 CPython 3.12 的 `python.exe`；默认是 macOS 的 `agent/.venv/bin/python`。内容见[发行组件 · 内核运行时](#内核运行时)。
+Windows 上用 `--python` 传一个 CPython 3.12 的 `python.exe`；默认是 macOS 的 `agent/.venv/bin/python`。内容见[内核运行时](#内核运行时)。
 
 ## 升级 Electron
 
@@ -83,7 +84,7 @@ Windows 上用 `--python` 传一个 CPython 3.12 的 `python.exe`；默认是 ma
 前提：
 
 - 构建使用 `main` 上发行源码干净的提交。构建期间保持当前检出提交和发行源码不变。
-- PATH 上有 Node.js 24.22.1 或更新版本。先准备配置所需的 UI 美术，缺少必需输入时构建会报错退出。发行配置读公开 profile `app/packaging/release.json`。
+- PATH 上有 Node.js 24.22.1 或更新版本。先准备配置所需的 UI 美术，缺少必需输入时构建会报错退出。用哪个发行配置见[发行配置](#发行配置)。
 
 ```sh
 bash app/build_app.sh                    # 出包
@@ -99,7 +100,9 @@ bash app/build_app.sh --check            # 只检查前提，不构建
 | 文件 | 内容 |
 |---|---|
 | `Agentic Complex.app` | app 和它带的组件 |
-| `components/` | `voice.gsv`、`props.cardtable` 的压缩包和目录条目 |
+| `Agentic Complex.dmg` | 首次安装用的磁盘映像 |
+| `releases/` | Velopack 的 `.nupkg`、便携 zip 和更新 feed |
+| `components/` | `voice.gsv`（profile 有 `props` 时另有 `props.cardtable`）的压缩包和目录条目 |
 | `release-receipt.json` | 发行回执：提交、layout、组件引用、可下载组件的条目（`downloads`）、源码指纹、是否能公开（`publish`）、冒烟结果 |
 | `staging-manifest.json` | 组装清单：layout、host、组件引用和可下载组件的条目 |
 | `source-manifest.json` | 打包的源码文件和源码指纹 |
@@ -132,7 +135,7 @@ bash app/build_app.sh --check            # 只检查前提，不构建
 | `product_name` | `"Agentic Complex"` | `Resources/app/package.json` 的 `productName`，以及 `CFBundleName`、`CFBundleDisplayName`。app 目录名仍是 `Agentic Complex.app` |
 | `app_version` | `"0.2.0"` | `Resources/app/package.json` 的 `version` 和 `CFBundleShortVersionString` |
 
-角色库和美术这些键见[开发与发行 · 发行配置](#发行配置)。
+其余键见[发行配置](#发行配置)。
 
 ### Electron 运行时
 
@@ -156,15 +159,16 @@ python3 -I tools/release/electron_runtime.py
 | `sha256` | 包的 SHA256，抄自该版本的 `SHASUMS256.txt` |
 | `platforms` | `{"win32-x64": {"archive", "url", "sha256"}}`，规则同顶层字段 |
 
-升级 Electron 的步骤见[开发与发行 · 升级 Electron](#升级-electron)。
+升级 Electron 的步骤见[升级 Electron](#升级-electron)。
 
 ### 外壳装配
 
 `package_app.py` 的 `stage_electron_host` 整份拿 `Electron.app/Contents`：
 
 - 把 `MacOS/Electron` 改名为 `MacOS/AgenticComplex`，删掉 `Resources/default_app.asar` 和 `Resources/electron.icns`。
+- 删掉中文、英文、日文以外的 `.lproj`，在留下的里面写入对应语言的权限用途说明 `InfoPlist.strings`。
 - Electron 各 helper app 的 bundle id 换成发行 id 开头。
-- 加上 `Resources/app/`（`package.json`、`dist/main.mjs`、`dist/preload.cjs`、`dist/native/preview.node`、`tray/`）和 `MacOS/ac-helper`。
+- 加上 `Resources/app/`（`package.json`、`dist/main.mjs`、`dist/preload.cjs`、`dist/native/preview.node`、`tray/`）、`Resources/parent_watch.py` 和 `MacOS/ac-helper`。
 - `Info.plist` 保留 Electron 的键，去掉 `ElectronAsarIntegrity`、图标和所有 `*UsageDescription`，再写入发行身份、app 自己的权限用途说明和构建键。
 
 ### 熔丝

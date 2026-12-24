@@ -8,7 +8,7 @@ target: {"page":"features","item":"voiceProvider"}
 related: voice, no-voice, reply-language
 ---
 
-Breeze is the default voice. It listens to a short reference audio, learns the Operator’s voice, and speaks with it on your computer. If you have not got her talking yet, see [Voice](voice.md) first.
+Breeze is the default voice. It listens to a short reference audio, learns the Operator’s voice, and speaks with it on your computer. If you have not got her talking yet, see [Voice](voice.en.md) first.
 
 ## Choose a model
 
@@ -64,4 +64,4 @@ Now and then she adds a laugh, a sigh, a cough or a throat-clear to what she say
 
 **The emotion is too strong**: turn Emotion Strength down toward 1.
 
-**Only text is shown**: when the voice style is Japanese, Breeze cannot speak it. Switch [Voice interface](app:features/voiceProvider) to GPT-SoVITS. For other causes, see [She Doesn’t Talk or Has No Sound](../trouble/no-voice.md).
+**Only text is shown**: when the voice style is Japanese, Breeze cannot speak it. Switch [Voice interface](app:features/voiceProvider) to GPT-SoVITS. For other causes, see [She Doesn’t Talk or Has No Sound](../trouble/no-voice.en.md).

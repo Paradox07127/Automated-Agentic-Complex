@@ -13,7 +13,7 @@ She tells you when it is time. Just tell her; there is no separate reminders pag
 ## Set a reminder
 
 1. In chat or Quick Input, say “Remind me to drink water in 25 minutes”.
-2. She turns it into a clock time, confirms it in her reply, and reminds you at that minute. So “in N minutes” can be off from exactly N minutes by less than a minute. When it is not clear, she asks you first.
+2. She notes the time, confirms it in her reply, and reminds you then. When it is not clear, she asks you first.
 
 Other ways to say it:
 
@@ -24,7 +24,7 @@ Other ways to say it:
 
 Select some text, press {key:hk_sel} and click “Remind”. You can choose in 10 minutes, in 1 hour, or 9 tomorrow.
 
-Reminders repeat only every day or on weekdays, and can be set up to one year ahead. For weekly things, use [scheduled tasks](../tasks/dispatch-tasks.md). Monthly repeats are not supported; ask for a one-time reminder on that day instead (up to a year ahead).
+Reminders repeat only every day or on weekdays, and can be set up to one year ahead. For weekly things, use [scheduled tasks](../tasks/dispatch-tasks.en.md). Monthly repeats are not supported yet; ask her to remind you once on that day next month (up to a year ahead).
 
 ## See, change, cancel
 
@@ -33,7 +33,7 @@ Ask her “What reminders do I have?” and she lists them. To cancel or change 
 To put off a reminder that is due, click “Snooze 15 Min” in the bubble, or say “Snooze 10 minutes”.
 
 > [!NOTE]
-> For a reminder that repeats every day, this changes only this time. Every other day keeps the original time. To change the time for every day, say “From now on, make it 9”.
+> For a reminder that repeats every day, this changes only this time. Later days keep the original time. To change the time for every day, say “From now on, make it 9”.
 
 ## When it is time
 
@@ -43,12 +43,12 @@ To put off a reminder that is due, click “Snooze 15 Min” in the bubble, or s
 | DND is on, also during Do Not Disturb hours | Bubble only |
 | You are in a meeting or sharing the screen | Bubble with a sound; she does not say it |
 | You watch a video or play a game in full screen | A system notification with a sound; she does not say it. [Use System Notifications](app:settings/general/sysnotify) must be on |
-| Another app is full screen | A system notification; she says it as usual |
-| She is hidden | A system notification |
+| Another app is full screen | A system notification (“Use System Notifications” must be on); she says it as usual |
+| She is hidden | A system notification (“Use System Notifications” must be on; otherwise you only find it later in the Mailbox) |
 | The screen is locked | She does not say it. The sound follows your “Notifications” settings. The bubble and “Messages” in the Mailbox show it as usual, and you see it after you unlock |
-| She is dancing | She reminds you when the dance ends |
+| She is dancing | Bubble with a sound; she says it when the dance ends |
 | You are talking to her by voice | Bubble with a sound; she says it when you have finished |
-| The computer is asleep | Less than 10 minutes late: it wakes and reminds you at once. More than 10 minutes: it counts as missed, and after waking the bubble shows “Missed reminder” and the time it was set for |
+| The computer is asleep | The app does not wake it. If it wakes within 10 minutes after the time, she reminds you at once. More than 10 minutes late counts as missed, and after waking the bubble shows “Missed reminder” and the time it was set for |
 
 > [!WARNING]
 > When the app is not running, reminders do not go off. More than 10 minutes late counts as missed. The next time you open the app, the bubble shows “Missed reminder” and the time it was set for. You can also see it under “Messages” in the [Mailbox](app:inbox). For anything important, also set a system alarm.

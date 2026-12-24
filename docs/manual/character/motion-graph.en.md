@@ -9,7 +9,7 @@ related: motions, motion-generation, import-pack
 
 Decide when she does which motion, and how motions connect. This is for people who want to fine-tune: **it's fine to never change anything here**, because the Operator pack has already set it up.
 
-The most common use is to have her do [motions you imported](motions.md) on her own.
+The most common use is to have her do [motions you imported](motions.en.md) on her own.
 
 ## Open it
 
@@ -56,7 +56,7 @@ Click a motion box, and its settings appear on the right:
 | Replace, Insert before | Swap out this clip, or add one before it. Not for the first clip | All clips |
 | Insert After | Add a clip with a similar pose after it | All clips |
 | What starts this chain | Change how often it comes in each trigger | Triggers you can change |
-| Motion switches | When off, no trigger draws it. Takes effect at once. For a motion that is also under "On / Off" in [Motions](motions.md), it is the same switch | Except the ones marked "Required" |
+| Motion switches | When off, no trigger draws it. Takes effect at once. For a motion that is also under "On / Off" in [Motions](motions.en.md), it is the same switch | Except the ones marked "Base motion, can’t be turned off" |
 | Remove from graph | Takes this chain out of the triggers you can change. The motion itself stays | |
 
 **Fill a missing transition**: click the red "Missing transition", choose one under "Matching transition clips", and click "Insert". When the gap is at the very start of a chain, you can't insert there; you can only take the chain out of the trigger, or use a trigger whose pose fits.
@@ -73,7 +73,7 @@ Click the line between two boxes to see how many centimeters the poses differ: u
 
 Use "Undo" and "Redo" at the top, step by step; each step takes effect at once. You can't undo after leaving this page, but you can still:
 
-- For triggers and Blend in, click "Reset to default" in their settings.
+- For triggers and Blend in, click "Reset to Default" in their settings.
 - For switches, flip them back.
 
 **To undo all connections**: click "Restore" at the top. It undoes all replace, insert and hold changes at once; how often motions come, triggers, Blend in and switches stay as they are, and imported motions are kept too. The button appears only after one of these three was changed.
@@ -91,7 +91,7 @@ The app checks each change first. If it can't work, nothing is changed, and the 
 | …can’t get back to its starting stance at the end | The last clip ends in another pose. Add a clip after it that brings her back |
 | …would loop back on itself | The chain goes back to itself. Remove the repeated clip |
 | Game clips keep the game’s timing | Built-in clips can't change how long they hold |
-| Something else just changed the Operator pack | Motions were imported or deleted in the meantime. Make the change once more |
+| Something else just changed the Operator Pack | Motions were imported or deleted in the meantime. Make the change once more |
 
 "Check" at the top lists missing transitions and hard cuts. The Operator pack's own ones show up too.
 

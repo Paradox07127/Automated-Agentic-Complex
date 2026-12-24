@@ -29,11 +29,11 @@ python3 packaging/native_bundle.py verify DIRECTORY
 
 ## 动作生成服务
 
-`motion/` 提供 NVIDIA ARDY（默认，`ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60`）与 Kimodo 的参考实现，按文字描述生成 SOMA-30 动作。agentd 的「模型生成」动作来源可接入兼容服务。[外接动作生成接口](motion-provider.md)
+`motion/` 提供 NVIDIA ARDY（默认，`ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60`）与 Kimodo 的参考实现，按文字描述生成 SOMA-30 动作。agentd 的「动作生成」功能可接入兼容服务。[外接动作生成接口](motion-provider.md)
 
 | 文件 | 内容 |
 |---|---|
-| `server.py` | HTTP 服务：`GET /v1/health`、`GET /v1/skeleton`、`POST /v1/generate`，每个请求都要带 `Authorization: Bearer <token>`；默认 `--backend ardy`（自回归扩散），也支持 `--backend kimodo` 和 `--backend both` |
+| `server.py` | HTTP 服务：`GET /v1/health`、`GET /v1/skeleton`、`POST /v1/generate`、`POST /v1/warm`，每个请求都要带 `Authorization: Bearer <token>`；默认 `--backend ardy`（自回归扩散），也支持 `--backend kimodo` 和 `--backend both` |
 | `backend_ardy.py` | ARDY 与文本编码（`--text-encoder adapter` 或 `llama`；后者用 Qwen3-8B）的加载和生成 |
 | `backend_both.py` | `--backend both`：ARDY 与 Kimodo 在同一服务里共用 ARDY 的文本编码，原地动作和连续几个动作由 Kimodo 生成，走向某处的单个动作和路线由 ARDY 生成 |
 | `text_encoder_llama.py` | 跑在 llama.cpp `llama-server` 上的 Qwen3-8B GGUF 文本编码（Windows 用 Vulkan，macOS 用 Metal），由 `server.py --text-encoder llama` 使用 |
@@ -61,7 +61,7 @@ Apple Silicon Mac 上用 Python 3.12 运行一次 `motion/setup_mac.py <部署�
 
 | 文件 | 内容 |
 |---|---|
-| `server.py` | HTTP 服务：`GET /health`、`POST /v1/analyze`（整段视频/URL 分析）、`GET /v1/stream`（WebSocket，实时逐帧因果推理）；带 `--token-file` 启动时均校验 `Authorization: Bearer <token>`，不带则不校验 |
+| `server.py` | HTTP 服务：`GET /v1/health`、`POST /v1/analyze`（整段视频/URL 分析）、`GET /v1/stream`（WebSocket，实时逐帧因果推理）；带 `--token-file` 启动时均校验 `Authorization: Bearer <token>`，不带则不校验 |
 | `backend_instant.py` | 因果单帧与整段 InstantHMR（CoreML/CUDA/CPU）身体与手指 + MediaPipe 面部表情 |
 | `face_mapper.py` | 混合表情与视线到语义通道（视线、眨眼、元音、情绪）的映射；agentd 的重定向再按角色的 `original-face-controls.json` 映射到原生控制量 |
 

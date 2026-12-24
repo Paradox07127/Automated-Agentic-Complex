@@ -22,10 +22,10 @@ When you start a collaboration, the Operator can watch your screen while she ans
 2. If the “OpenAI API Key” row says it uses the key from AI Engine, skip this step. Otherwise enter your key and click “Save”.
 3. Click “Test Connection”. When you see “Connected successfully. Collaboration not started.”, it is ready. The test sends no picture or sound.
 4. Put away anything on the screen you do not want her to see, and click “Start collaborating”.
-5. The first time, it explains what she sees and how you are charged. Click “Start collaborating” again.
+5. The first time, it explains what she sees and how you are charged. Click “Start Collaborating” again.
 6. A collaboration bar appears at the bottom of the screen. Type “Sum up the current screen in one sentence” in it and press Return. When she answers, you are set.
 
-From then on, right-click her and choose “Play › Collaborate” to start; while it runs, the same slot is “Stop collaborating”.
+From then on, right-click her and choose “Play › Collaborate” to start; while it runs, the same slot is “Stop Collaborating”.
 
 ## How to ask, and how to have her act
 
@@ -57,12 +57,12 @@ A confirmation covers only that one step. You can edit the text on the card. Aft
 | --- | --- |
 | Dot | Yellow means a collaboration is running. Hold the pointer over it to see the scope or “Standing by” |
 | Input box | Return sends. Shift+Return starts a new line |
-| Microphone | Hold to talk and release to finish, or click once and it finishes when you stop talking for a moment. Click again to finish right away, or press Esc to cancel. Up to 2 minutes. While a collaboration runs, what you say with {key:hk_ptt} also goes to the bar. The recognized text goes into the input box first and is sent after 2 seconds, while the yellow line at the bottom gets shorter. Type, click the box or press Esc in that time to keep the text, edit it and press Return. If you go on talking, the new words are added |
+| Microphone | Hold it to talk and release to finish, or click once and it finishes when you stop talking for a moment. Click again to finish right away, or press Esc to cancel. Up to 2 minutes. While a collaboration runs, what you say with {key:hk_ptt} also goes to the bar. The recognized text goes into the input box first and is sent after 2 seconds, while the yellow line at the bottom gets shorter. Type, click the box or press Esc in that time to keep the text, edit it and press Return. If you go on talking, the new words are added |
 | “Cancel”, “Undo” | Drop this recording, or clear the text just recognized |
 | “Stop” | Stops what she is doing. The collaboration goes on |
 | “End” | Ends the whole collaboration |
 
-You can drag the collaboration bar away. It never appears in the picture she sees. If you cannot find it, hold the pointer over her and click “Collaboration bar”.
+You can drag the collaboration bar away. It never appears in the picture she sees. If you cannot find it, hold the pointer over her and click “Collaboration Bar”.
 
 ## Talk without pressing a key
 
@@ -79,12 +79,12 @@ Turn on [Keep Listening While Collaborating](app:features/liveOpenMic) and you n
 
 - **Stop just this step**: click “Stop”. While she is acting, you can also press Esc twice in any app. What she has done is not undone.
 - **Take over**: move the mouse or type. She steps aside first, and continues once you have stopped for a second or two. If you keep working for more than 20 seconds, the task is yours. You can also say “I’ll do it myself”.
-- **End everything**: click “End”, or right-click her and choose “Stop collaborating”.
+- **End everything**: click “End”, or right-click her and choose “Stop Collaborating”.
 
 > [!NOTE]
 > While the cursor is in the collaboration bar, Esc first cancels the card or recording in front of you. With nothing to cancel, it takes two presses within 2 seconds. While she is acting, the first shows “Esc again to stop” and the second stops just this step. When she is not, the first shows “Esc again to end” and the second ends the collaboration.
 
-Hiding her, switching characters, and connecting or unplugging a display also end the collaboration.
+Hiding her, switching Operators, and connecting or unplugging a display also end the collaboration.
 
 In DND and in a meeting, the collaboration goes on: she does not come to you on her own, but she answers what you ask aloud. If others in the meeting should not hear her, turn off [Operator Voice Output](app:features/mute) first.
 
@@ -98,28 +98,28 @@ If the network drops, she reconnects once by herself and goes on with unfinished
 
 | Setting | Options |
 | --- | --- |
-| [Collaboration Scope](app:features/liveScope) | “Whole screen” (default); “Current window” sees only the front window. Takes effect the next time you start |
+| [Collaboration Scope](app:features/liveScope) | “Whole Screen” (default); “Current Window” sees only the front window. Takes effect the next time you start |
 | [Collaboration Model](app:features/liveModel) | “Realtime 2.1” (default); “Realtime 2.1 Mini” costs less |
 | [Keep Listening While Collaborating](app:features/liveOpenMic) | Off (default). When on, she listens again after she speaks, without a key |
-| [Desktop Annotation Style](app:features/liveAppearance) | “Match page” (default) makes the font and colors close to the content around them; “Game” uses the look of the game. Choose before you start |
+| [Desktop Annotation Style](app:features/liveAppearance) | “Match Page” (default) makes the font and colors close to the content around them; “Game” uses the look of the game. Choose before you start |
 
 ## Privacy and cost
 
 > [!WARNING]
-> The text you send and the screen pictures needed are sent to OpenAI and charged by API usage. Text in the pictures is **not masked**. The [daily limit](../basics/usage-cap.md) cannot stop a collaboration, so end it when you are done.
+> The text you send and the screen pictures needed are sent to OpenAI and charged by API usage. Text in the pictures is **not masked**. The [daily limit](../basics/usage-cap.en.md) cannot stop a collaboration, so end it when you are done.
 
 - While a collaboration runs, your computer keeps one picture ready and the system’s screen recording mark stays on until standby. If you ask nothing, or your question does not need the screen, no picture is uploaded.
 - What you say is turned into text on your computer. Sound is not uploaded.
-- Apps on the [Exclude List](../privacy/filters.md) and private windows are blacked out. Capture stops while you type a password.
+- Apps on the [Exclusion List](../privacy/filters.en.md) and private windows are blacked out. Capture stops while you type a password.
 - Changing or removing the key in use ends a running collaboration.
 
 ## Common questions
 
 **I clicked start and nothing happened**: read the message. If a permission is missing, grant it in [System Permissions](app:settings/privacy/perms). If she is hidden, show her first.
 
-**She will not click buttons on a web page**: check whether it is a private window, or a site on the Exclude List. She touches neither. If it is not, wait until the page has loaded and ask again.
+**She will not click buttons on a web page**: check whether it is a private window, or a site on the Exclusion List. She touches neither. If it is not, wait until the page has loaded and ask again.
 
-**It says “Blocked by privacy settings”**: this window or site is on the Exclude List, or this is a private window.
+**It says “Blocked by privacy settings”**: this window or site is on the Exclusion List, or this is a private window.
 
 **It says “Target changed. Undo and retry.”**: you switched windows or selection while talking. Click “Undo”, select again and say it again.
 
@@ -145,7 +145,7 @@ When she can recognize these fields and buttons, the quoted values stay on your 
 
 ### Fill in a field across windows
 
-1. Set “Collaboration Scope” to “Whole screen”, and keep both windows fully visible on the same display.
+1. Set “Collaboration Scope” to “Whole Screen”, and keep both windows fully visible on the same display.
 2. Bring the window you want filled in to the front.
 3. Say “Copy the title from the left window into the right one”, or “Put the left window’s title into the right window’s draft. Don’t send it”.
 
@@ -159,7 +159,7 @@ In VS Code, VSCodium and Cursor, the editor easily changes text that has bracket
 
 - She finds apps by their installed name, and knows common names such as “Calculator”, “Notes” and “Calendar”.
 - Say an address and it opens in your default browser.
-- If you only name an official website, she searches first and then opens the site. The collaboration bar shows the address with the note “Search result, not verified as official”.
+- If you only name an official website: with a search service set up, she searches first and then opens the site, and the collaboration bar shows the address with the note “Search result, not verified as official”. Without one, she opens the Google results page.
 - Search words are sent to the search service or Google.
 
 ### Work in a web page
@@ -167,12 +167,12 @@ In VS Code, VSCodium and Cursor, the editor easily changes text that has bracket
 In a normal window of Chrome, Safari, Edge and other browsers she can click, fill in, scroll, go back and reload, as in any other app. For example, “Fill in this form, but don’t submit it yet” or “Go back a page”.
 
 - Just say what you want. She does not ask before she types or clicks. She asks only before a step that cannot be taken back and that you did not ask for, such as send, pay or delete.
-- She does not touch private windows, sites on the Exclude List or password fields.
+- She does not touch private windows, sites on the Exclusion List or password fields.
 - She steps aside when you move the mouse, and stops when you press Esc twice.
 
 ### Hand work to the background
 
-Say “Please organize these meeting notes in the background” and add the material. She hands it over at once and says what she handed over: only this text, without the screen picture. To check first, add “ask me first” to the request. It needs [Tasks & Schedules](app:features/plugins.personal_agent) and Computer Control turned on. When it is done, she tells you the result in the open chat, as soon as the collaboration ends. Follow the progress on the [Tasks](app:tasks) page. The cost is that of the model used in the background.
+Say “Please organize these meeting notes in the background” and add the material. She hands it over at once and says what she handed over: only this text, without the screen picture. To check first, add “ask me first” to the request. It needs [Tasks & Schedules](app:features/plugins.personal_agent) and Computer Control turned on. When it is done, she tells you the result in the current topic, as soon as the collaboration ends. Follow the progress on the [Tasks](app:tasks) page. The cost is that of the model used in the background.
 
 ## Read tables and charts
 
@@ -186,7 +186,7 @@ The text is recognized on your computer. Maximum, minimum, total and average are
 
 ## Look up current information
 
-For example, “Check today’s weather in Shanghai”. If a search service is set up, she uses it. If not, she opens a browser or an app to look it up, and the collaboration bar shows what she searches for or which app she opens. If you chose a search service but its key or address is missing, she tells you that search is unavailable and does not use the browser instead.
+For example, “Check today’s weather in Shanghai”. If a search service is set up, she uses it. If not, and Computer Control is on, she opens a browser or an app to look it up, and the collaboration bar shows what she searches for or which app she opens. If you chose a search service but its key or address is missing, she tells you that search is unavailable and does not use the browser instead.
 
 ## Notes and marks
 
@@ -199,9 +199,9 @@ For example, “Check today’s weather in Shanghai”. If a search service is s
 
 | Scope | What she sees | Where she acts |
 | --- | --- | --- |
-| Whole screen | The display with the pointer as a large picture, the others as small ones beside it. When your question is about another display, she turns that one into the large picture herself | The front window on the display shown large. After she turns to another display, she first brings the window there to the front |
-| Current window | Only the front window; the rest of the screen is black | That same window |
+| Whole Screen | The display with the pointer as a large picture, the others as small ones beside it. When your question is about another display, she turns that one into the large picture herself | The front window on the display shown large. After she turns to another display, she first brings the window there to the front |
+| Current Window | Only the front window; the rest of the screen is black | That same window |
 
 If you move the pointer to another display while she answers or acts, she stays with the one she was looking at.
 
-When she sees the whole screen, private windows, sites on the Exclude List and browser windows whose address cannot be read are blacked out. On Windows she can read the address only of the front Chrome or Edge window. Other browser windows are blacked out, and she does not act in them.
+When she sees the whole screen, private windows, sites on the Exclusion List and browser windows whose address cannot be read are blacked out. On Windows she can read the address only of the front Chrome or Edge window. Other browser windows are blacked out, and she does not act in them.
