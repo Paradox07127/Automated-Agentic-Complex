@@ -1,5 +1,6 @@
 """The kernel session and desktop bridge are scripted fakes; no model or desktop input is used."""
 import base64
+import itertools
 import json
 from pathlib import Path
 import sys
@@ -43,9 +44,9 @@ class Bridge:
 
 
 class Session:
-    """A scripted kernel: calls its tools in order, then ends with text; loop repeats the last call forever."""
-    def __init__(self, script, text='', loop=False, after=None):
-        self.script, self.text, self.loop, self.after = list(script), text, loop, after
+    """A scripted kernel: calls its tools in order, then ends with text."""
+    def __init__(self, script, text='', after=None):
+        self.script, self.text, self.after = list(script), text, after
         self.results, self.closed, self.cancelled_seen = [], False, False
 
     def stream(self, prompt, *, system_prompt, history, cancelled, tool_handler, run_id=None):
@@ -57,12 +58,12 @@ class Session:
                 self.cancelled_seen = True
                 yield {'type': 'result', 'success': False, 'subtype': 'cancelled'}
                 return
-            if index >= len(self.script) and not self.loop:
+            if index >= len(self.script):
                 if self.text:
                     yield {'type': 'text_delta', 'text': self.text}
                 yield {'type': 'result', 'success': True}
                 return
-            name, args = self.script[min(index, len(self.script) - 1)]
+            name, args = self.script[index]
             index += 1
             result = tool_handler(name, args)
             self.results.append((name, result))
@@ -76,9 +77,9 @@ class Session:
 
 class DesktopTaskTests(unittest.TestCase):
 
-    def run_task(self, *script, args=None, bridge=None, current=lambda: True, text='', loop=False, after=None, kernel=Session):
+    def run_task(self, *script, args=None, bridge=None, current=lambda: True, text='', after=None):
         self.bridge = bridge or Bridge()
-        self.session = kernel(script, text, loop, after)
+        self.session = Session(script, text, after)
         self.trace, self.factory_calls = [], []
         def factory(definitions, config):
             self.factory_calls.append((definitions, config))
@@ -131,13 +132,14 @@ class DesktopTaskTests(unittest.TestCase):
         self.assertEqual((result['code'], result['actions']), ('stopped', 2))
         self.assertEqual([c[0] for c in self.bridge.calls], ['desktop_observe', 'desktop_observe', 'desktop_act'])
 
-    def test_step_limit_stops_a_looping_kernel(self):
-        result = self.run_task(('screenshot', {}), loop=True)
-        self.assertEqual((result['code'], result['actions']), ('action_limit', computer_toolset.MAX_STEPS))
-        self.assertEqual(len(self.bridge.calls), 1 + computer_toolset.MAX_STEPS, 'the read before the kernel starts is no step')
-        self.assertTrue(self.session.cancelled_seen)
-        result = self.run_task(('screenshot', {}), loop=True, args={'target': TARGET, 'goal': 'look', 'max_actions': 2})
-        self.assertEqual((result['code'], result['actions'], len(self.bridge.calls)), ('action_limit', 2, 3))
+    def test_a_task_of_many_steps_goes_on_to_its_end(self):
+        for mode, step in (('act', 'press'), ('guide', 'desktop_show')):
+            minutes = itertools.count(step=60)
+            steps = [(step, {'element_id': 'e0', **({'text': 'Here'} if mode == 'guide' else {})})] * 40
+            with self.subTest(mode=mode), patch.object(computer_toolset.time, 'monotonic', lambda: next(minutes)):
+                result = self.run_task(*steps, ('done', {'result': 'All filled in.'}),
+                                       args={'target': TARGET, 'goal': 'Fill in the form', 'mode': mode})
+            self.assertEqual((result['code'], result['actions'], result['result']), ('completed', 40, 'All filled in.'))
 
     def test_run_going_stale_cancels_before_the_next_action(self):
         state = {'current': True}

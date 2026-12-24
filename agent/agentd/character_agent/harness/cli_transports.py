@@ -50,7 +50,6 @@ class CodexConfig(LocalConfig):
 
 
 class ManagedCodexSession(ManagedRunnerSession):
-    IDLE_SECONDS = 900
     RUNNER = Path(__file__).with_name("codex_runner.py")
 
 

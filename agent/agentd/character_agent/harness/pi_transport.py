@@ -83,7 +83,7 @@ class ManagedPiSession(ManagedRunnerSession):
             self._user_entry, self._sent_key = entry, entry and entry["apiKey"]
         return super()._ensure(system_prompt, cancelled)
 
-    def _queue(self, event, events, proc):
+    def _queue(self, event, events):
         # The provider's error text is classified here and goes on as the failure's detail, without credentials.
         if event.get("type") == "result" and "error_message" in event:
             event = dict(event)
@@ -105,7 +105,7 @@ class ManagedPiSession(ManagedRunnerSession):
                 where = self.config.base_url or "Pi catalog"
                 failure["detail"] = failure_detail(f"{self.config.provider}/{self.config.model} via {where}: {text}", keys)
                 event.update(error=event.get("subtype"), failure=failure)
-        super()._queue(event, events, proc)
+        super()._queue(event, events)
 
     def _address(self):
         """Where the model answers: the user's models.json names it for a provider of their own Pi."""

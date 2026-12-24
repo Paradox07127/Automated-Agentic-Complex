@@ -18,6 +18,8 @@ INITIALIZE = {"protocolVersion": 1, "clientInfo": CLIENT_INFO, "clientCapabiliti
 SERVER = "agentic_complex"
 TOOL_PREFIX = f"mcp__{SERVER}__"
 WEB_DISALLOWED = {"off": ("WebSearch", "WebFetch"), "search": ("WebFetch",), "search_and_fetch": ()}
+# Claude Code ends a tool call that is silent for 30 minutes; a computer task is silent until it is done.
+CLAUDE_TOOL_ENV = {"CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT": "0"}
 
 
 def full_prompt(message):

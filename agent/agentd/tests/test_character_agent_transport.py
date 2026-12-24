@@ -9,7 +9,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from support import assert_private
+from support import HANG, assert_private, until
 from character_agent.harness.cli_transports import AcpConfig, CodexConfig, ManagedAcpSession
 from character_agent.harness.transport import HarnessError, join_reapers, ManagedRunnerSession, runner_environment
 from infra.platform import make_private_dir
@@ -46,6 +46,12 @@ for raw in sys.stdin:
   elif m['prompt']=='permission':
    pending=rid
    ask(rid)
+  elif m['prompt']=='history':
+   send(dict(type='text_delta',run_id=rid,text=json.dumps(m['history'])))
+   send(dict(type='result',run_id=rid,success=True,subtype='success',session_id='session'))
+  elif m['prompt']=='burst':
+   for i in range(600): send(dict(type='text_delta',run_id=rid,text=str(i)))
+   send(dict(type='result',run_id=rid,success=True,subtype='success',session_id='session'))
   elif m['prompt']=='surrogate':
    send(dict(type='text_delta',run_id=rid,text='\ud800'))
    send(dict(type='result',run_id=rid,success=False,subtype='model_error',session_id='session',
@@ -101,6 +107,56 @@ class ManagedTransportTests(unittest.TestCase):
         self.assertEqual([e["result"] for e in first if e["type"] == "tool_finished"], [{"scope": "one"}])
         self.assertEqual([e["result"] for e in second if e["type"] == "tool_finished"], [{"scope": "two"}])
         self.assertTrue(second[-1]["success"])
+
+    def test_an_engine_left_alone_ends_and_the_next_turn_starts_it_with_the_history(self):
+        timers = []
+        class Timer:
+            def __init__(self, seconds, end):
+                self.end = end
+            def start(self):
+                timers.append(self)
+            def cancel(self):
+                pass
+        history = [[{"role": "user", "content": "My cat is Momo."}]]
+        for frame in (True, False):  # with a prewarm frame, as Claude, Codex and ACP; without one, as Pi
+            with self.subTest(frame=frame), patch("character_agent.harness.transport.threading.Timer", Timer):
+                session = self.session()
+                session.PREWARM_FRAME = frame
+                def left_alone():
+                    proc = session._proc
+                    timers[-1].end()
+                    self.assertIsNotNone(proc.wait(HANG))
+                def told():
+                    events = list(session.stream("history", system_prompt="persona", history=history))
+                    return json.loads(next(e["text"] for e in events if e["type"] == "text_delta"))
+                session.prewarm()
+                left_alone()
+                self.assertEqual(told(), history)
+                self.assertIsNone(told())
+                early = timers[-1]
+                session.prewarm()  # the user opened the chat again
+                early.end()
+                self.assertIsNone(told(), "it is still the same process")
+                left_alone()
+                self.assertEqual(told(), history)
+
+    def test_a_slow_reader_gets_every_event_and_its_engine_lives(self):
+        session = self.session()
+        events = session.stream("burst", system_prompt="persona")
+        self.assertEqual(next(events)["type"], "ready")
+        first = next(events)
+        time.sleep(1)
+        rest = list(events)
+        self.assertEqual([e["text"] for e in (first, *rest[:-1])], [str(i) for i in range(600)])
+        self.assertTrue(rest[-1]["success"] and session.running)
+
+    def test_a_reply_closed_early_leaves_no_reader(self):
+        events = self.session().stream("burst", system_prompt="persona")
+        for _ in range(3):
+            next(events)
+        events.close()
+        join_reapers()
+        until(self, lambda: not any(t.name == "character-runner-reader" for t in threading.enumerate()), timeout=HANG)
 
     PERMISSION = {"run_id": "run-p", "request_id": "perm-1", "title": "Edit notes", "kind": "edit",
                   "locations": ["/work/notes.txt"], "raw_input": {"path": "/work/notes.txt"},

@@ -48,7 +48,7 @@ class PiTransportFailureTests(unittest.TestCase):
             session._write({'type': 'query', 'run_id': 'run-1'})
         session._queue({'type': 'result', 'run_id': 'run-1', 'success': False, 'subtype': 'model_error',
                         'stop_reason': 'error', 'error_message': '401: key refreshed-opaque-credential is not valid'},
-                       session._events, None)
+                       session._events)
         detail = session._events.get_nowait()['failure']['detail']
         self.assertIn('[redacted]', detail)
         self.assertNotIn('refreshed-opaque-credential', detail)

@@ -126,7 +126,7 @@
   {"method": "GET", "path": "/integration/timeline", "surfaces": [], "plugin": "external_access", "response": "integration-timeline.json"},
   {"method": "POST", "path": "/integrations/hooks/disconnect", "surfaces": ["main"], "plugin": "coding_sessions", "response": "hooks-disconnect.json"},
   {"method": "POST", "path": "/context/privacy/sync", "surfaces": [], "response": "privacy-sync-result.json"},
-  {"method": "POST", "path": "/chat/prewarm", "surfaces": ["main"], "response": "chat-prewarm.json"},
+  {"method": "POST", "path": "/chat/prewarm", "surfaces": ["main", "stack"], "response": "chat-prewarm.json"},
   {"method": "POST", "path": "/say", "surfaces": ["main"], "plugins": ["light_ai", "harness_bridge"], "response": "say.json"},
   {"method": "POST", "path": "/speech/cancel", "surfaces": [], "plugin": "voice", "response": "ok.json"},
   {"method": "POST", "path": "/speech/hold", "surfaces": [], "plugin": "voice", "response": "ok.json"},

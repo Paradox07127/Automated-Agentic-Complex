@@ -134,8 +134,8 @@ const NO_MODEL = new Set(['no_llm', 'missing_api_key', 'native_login_required', 
 
 const IMAGE = new RegExp(`\\.(${IMAGE_FILE_TYPES.join('|')})$`, 'i');
 
-/** A typing pause this long warms the quick session before 发送. */
-const PREWARM_PAUSE_MS = 600;
+/** Least time between two warm-ups. */
+const PREWARM_COOLDOWN_MS = 30_000;
 
 /** The draft's files other than those the line took. */
 const unsent = (cur: Draft, sent: Draft) => cur.files.filter((f) => !sent.files.some((s) => s.handle === f.handle));
@@ -211,10 +211,7 @@ export function Composer(p: ComposerProps) {
     field.current = el;
     el?.setSelectionRange(el.value.length, el.value.length);
   }, []);
-  const [turnSeq, setTurnSeq] = useState(0);
-  /** The topic and turn last warmed up for. */
-  const prewarmed = useRef<string | null>(null);
-  const warmKey = `${key}:${turnSeq}`;
+  const warmedAt = useRef(-Infinity);
   const onScreen = (k: string) => at(k) === at(now.current.key);
   /** Changes the draft of topic `k`, on screen or not; with the composer gone it stays in `drafts`. */
   const update = (k: string, change: (cur: Draft) => Draft) => {
@@ -232,17 +229,19 @@ export function Composer(p: ComposerProps) {
     else update(key, (cur) => ({ ...cur, text: append(cur.text, words) }));
   }, (e) => micFailed(e, noMic, t));
   const edit = (next: Partial<Draft>) => update(key, (cur) => ({ ...cur, ...next }));
+  // Her engine ends while nobody talks to her: opening the page, coming back to it and typing start it before the first line.
   useEffect(() => {
-    if (p.history || d.text.trim() === '' || prewarmed.current === warmKey) return;
-    // A failed warm-up changes nothing: the send that follows reports the same error.
-    const t = setTimeout(() => {
-      prewarmed.current = warmKey;
-      void post('/chat/prewarm', {}).catch(() => {
-        if (prewarmed.current === warmKey) prewarmed.current = null;
-      });
-    }, PREWARM_PAUSE_MS);
-    return () => clearTimeout(t);
-  }, [p.history, d.text, warmKey]);
+    if (p.history) return;
+    const warm = () => {
+      if (Date.now() - warmedAt.current < PREWARM_COOLDOWN_MS) return;
+      warmedAt.current = Date.now();
+      // A failed warm-up changes nothing: the send that follows reports the same error.
+      void post('/chat/prewarm', {}).catch(() => {});
+    };
+    warm();
+    window.addEventListener('focus', warm);
+    return () => window.removeEventListener('focus', warm);
+  }, [p.history, d.text]);
   useEffect(() => {
     if (!p.draft || p.draft.topic !== key) return;
     // An example never replaces what the user typed.
@@ -301,7 +300,6 @@ export function Composer(p: ComposerProps) {
       if (typeof result === 'object') return update(k, (cur) => ({ ...cur, scope: from.scope ?? { id: result.scope_id, names: from.files.map((f) => f.displayName) }, files: unsent(cur, from) }));
       update(k, (cur) => (result === 'sent' ? without(cur, from) : { ...cur, files: unsent(cur, from) }));
       if (result === 'sent') {
-        setTurnSeq((n) => n + 1);
         if (onScreen(k)) {
           setNote(withheld ? noAttach : waiting > 0 ? t('composer.filesWait', { count: waiting }) : null);
           const q = quoteNow.current;

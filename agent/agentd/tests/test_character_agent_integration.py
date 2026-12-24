@@ -681,17 +681,33 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(len(history_rows(self.server.history)), 2)
         self.assertEqual(len(self.server.window()), 2)
 
-    def test_a_character_switch_keeps_the_side_spare_and_its_line_speaks_as_the_new_character(self):
-        self.controller._fill_side_spare()
-        spare = self.sessions[-1]
-        self.server.character, self.server.mouth = 'birch', Mouth(**dev_character('birch'))
-        self.controller.restart_lines()
-        self.assertEqual(spare.closed, 0)
-        conn, response = self.open_feed(); self.addCleanup(conn.close)
-        self.busy_foreground()
-        _, side = self.request('POST', '/say', {'text': '顺便问一下今天几号'})
-        self.assertEqual(self.reply_of(response, side['line_id'])[0], 'Hello')
-        self.assertIn(self.server.characters.load_card('birch')['name'], spare.calls[0]['system_prompt'])
+    def test_a_second_engine_runs_only_while_she_works(self):
+        self.controller.prewarm()
+        self.line()
+        until(self, lambda: not self.server._live_lines)
+        self.assertEqual([s.prewarmed for s in self.sessions], [1], 'one engine for a chat')
+        step = {'type': 'item', 'item_id': 'one', 'kind': 'tool_call', 'name': 'shell'}
+        def script(session, prompt, options):
+            if prompt.endswith('TASK'):
+                yield {**step, 'status': 'started'}
+                self.assertTrue(gate.wait(HANG))
+            yield from chat(session, prompt, options)
+        self.script = script
+        for asked in (False, True):
+            with self.subTest(asked=asked):
+                gate, before = threading.Event(), len(self.sessions)
+                self.addCleanup(gate.set)
+                conn, response = self.open_feed(); self.addCleanup(conn.close)
+                self.request('POST', '/say', {'text': '整理资料 TASK'})
+                spare = until(self, lambda: len(self.sessions) > before and self.sessions[before], timeout=HANG)
+                until(self, lambda: spare.prewarmed, timeout=HANG)
+                if asked:
+                    _, side = self.request('POST', '/say', {'text': '顺便问一下今天几号'})
+                    self.assertEqual(self.reply_of(response, side['line_id'])[0], 'Hello')
+                self.assertEqual((len(spare.calls), bool(spare.closed)), (asked, asked))
+                gate.set()
+                until(self, lambda: not self.server._live_lines and spare.closed, timeout=HANG)
+                self.assertEqual(self.sessions[0].closed, 0, 'the engine of the chat stays')
 
     def test_a_side_reply_is_told_which_step_failed_and_how_many_are_done(self):
         for remember in (True, False):

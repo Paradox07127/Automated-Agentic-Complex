@@ -7,12 +7,13 @@ import sys
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from character_agent.harness.acp_runner import SERVER, TOOL_PREFIX, WEB_DISALLOWED, BridgedRunner, full_prompt
+from character_agent.harness.acp_runner import (CLAUDE_TOOL_ENV, SERVER, TOOL_PREFIX, WEB_DISALLOWED, BridgedRunner,
+                                                full_prompt)
 from character_agent.harness.codex_runner import RunnerFailure, StdioChild, run_main
 from character_agent.harness.tool_bridge import error_result
 from character_agent.harness.transport import classify_failure
 
-CLI_ENV = {"CLAUDE_CODE_SKIP_PROMPT_HISTORY": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
+CLI_ENV = {**CLAUDE_TOOL_ENV, "CLAUDE_CODE_SKIP_PROMPT_HISTORY": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
            # A request without a network is retried 300 times instead of 10. The two waits (ms) keep a busy service or a
            # used-up plan ending the turn as it does without the watchdog.
            "CLAUDE_CODE_RETRY_WATCHDOG": "1", "CLAUDE_CODE_RETRY_WATCHDOG_MAX_WAIT_MS": "160000",

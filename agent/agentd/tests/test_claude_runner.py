@@ -303,7 +303,7 @@ class RestrictedToolInventoryTest(unittest.IsolatedAsyncioTestCase):
 
 
 class ClaudeIsolationAndProcessGroupTest(unittest.IsolatedAsyncioTestCase):
-    async def test_auto_memory_is_disabled_in_both_native_and_restricted_sessions(self):
+    async def test_native_and_restricted_sessions_keep_no_memory_and_let_a_tool_run_on(self):
         sys.path.insert(0, str(AGENTD))
         from unittest import mock
         from character_agent.harness import claude_runner
@@ -330,6 +330,7 @@ class ClaudeIsolationAndProcessGroupTest(unittest.IsolatedAsyncioTestCase):
                     _, env, _ = captured[0]
                     self.assertEqual(env.get("CLAUDE_CODE_SKIP_PROMPT_HISTORY"), "1")
                     self.assertEqual(env.get("CLAUDE_CODE_DISABLE_AUTO_MEMORY"), "1")
+                    self.assertEqual(env.get("CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT"), "0", "a long computer task is not cut off")
                     if native:
                         self.assertNotIn("ENABLE_TOOL_SEARCH", env)
                     else:

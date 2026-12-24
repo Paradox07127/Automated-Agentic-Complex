@@ -120,6 +120,8 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
   const matches = slash && table && !folded ? slashed(onActions, text) : null;
   const picked = matches ? Math.min(pick, matches.length - 1) : -1;
   const { why: noModel, recheck: recheckRuntime } = useNoModel();
+  // Starts her engine before the first line, as it ends while nobody talks to her; the send that follows reports a failure.
+  useEffect(() => void post('/chat/prewarm', {}).catch(() => {}), []);
 
   // AI 对话 turned on while the box is open: its off notice and a send refused for it no longer hold.
   const aiOn = usePlugins().light_ai;

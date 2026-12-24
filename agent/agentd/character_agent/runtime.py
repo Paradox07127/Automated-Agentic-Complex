@@ -533,25 +533,28 @@ class PersonalAgentRuntime:
             with steer["lock"]:
                 steer["settled"](False, "steer_dropped")
 
-    def warm_session(self, harness_tools=True):
-        """None while a run holds the runtime. harness_tools: what the next run passes to run()."""
+    def prewarm(self, harness_tools=True):
+        """Starts the engine the next run uses, unless a run holds the runtime. harness_tools: what that run passes to run()."""
         if not self._serial.acquire(blocking=False):
-            return None
+            return
         try:
             with self._lock:
                 if self._closed:
                     raise ValueError("runtime_changed")
-                if self._session is not None:
-                    if self._warm is not None or self._session_key is not None and self._session.running:
-                        return self._session
-                    self._session.close()
-            session = self.session_factory([], harness_tools)
-            with self._lock:
-                if self._closed:
+                session = self._session
+                if session is not None and self._warm is None and (self._session_key is None or not session.running):
                     session.close()
-                    raise ValueError("runtime_changed")
-                self._session, self._session_key, self._warm = session, None, harness_tools
-            return session
+                    session = None
+            if session is None:
+                session = self.session_factory([], harness_tools)
+                with self._lock:
+                    self._session, self._session_key, self._warm = session, None, harness_tools
+            session.prewarm()
+            with self._lock:
+                dropped = self._closed or self._session is not session
+            if dropped:  # closed before its process started
+                session.close()
+                raise ValueError("runtime_changed")
         finally:
             self._serial.release()
 
