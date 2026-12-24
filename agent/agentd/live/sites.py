@@ -49,9 +49,11 @@ def candidates(rows, blacklist, egress):
 
 
 def search_backend(controller):
-    """None without a controller, with search off or with no provider chosen."""
-    if controller is None or controller.settings.snapshot().get("web_access") not in SEARCHING:
+    """None when no search service was chosen."""
+    if controller is None:
         return None
+    if controller.settings.snapshot().get("web_access") not in SEARCHING:
+        raise Refused("search_disabled")
     try:
         provider = controller.web_search.public()["provider"]
         backend = controller.web_search.backend()
@@ -63,15 +65,24 @@ def search_backend(controller):
     return backend
 
 
-def lookup(controller, query, blacklist, egress):
-    if controller is None:
+def results(controller, query, blacklist, egress):
+    """[{title, host, excerpt}] of a web search, as masked as a chat's; None when no search service was chosen."""
+    backend = search_backend(controller)
+    if backend is None:
         return None
-    if controller.settings.snapshot().get("web_access") not in SEARCHING:
-        raise Refused("search_disabled")
+    try:
+        found = search(backend, egress.observed(query), count=5)
+    except (WebError, OSError, ValueError, ModelError):
+        raise Refused("search_failed") from None
+    rows = [(result_row(row, blacklist, egress), row["snippet"].strip()) for row in found]
+    return [{"title": row[1], "host": row[0].hostname, "excerpt": egress.observed(excerpt)} for row, excerpt in rows if row and excerpt]
+
+
+def lookup(controller, query, blacklist, egress):
     backend = search_backend(controller)
     if backend is None:
         return None
     try:
         return candidates(search(backend, query, count=6), blacklist, egress)
     except (WebError, OSError, ValueError, ModelError):
-        raise Refused("search_unavailable") from None
+        raise Refused("search_failed") from None

@@ -47,9 +47,6 @@
     "capture_id": {
       "type": "string"
     },
-    "capture_source": {
-      "type": "string"
-    },
     "display": {
       "$ref": "live-rect.json"
     },

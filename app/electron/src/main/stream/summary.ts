@@ -5,7 +5,7 @@ import { RESPONDING_PHASES } from '../../common/capture.ts';
 const phases: CollaborationState['phase'][] = ['review', 'manual', 'acting', 'listening', 'transcribing', 'responding',
   'dormant', 'waking', 'reconnecting'];
 const reasons = new Set(['stopped', 'paused','permission_denied', 'capture_failed', 'connection_failed',
-  'missing_api_key', 'invalid_key', 'rate_limit', 'quota', 'model_denied', 'plugin_off', 'secret_store_unavailable']);
+  'missing_api_key', 'chat_unavailable', 'invalid_key', 'rate_limit', 'quota', 'model_denied', 'plugin_off', 'secret_store_unavailable']);
 
 export function collaborationState(s: Record<string, unknown>): CollaborationState {
   const on = s.on === true && typeof s.session_id === 'string' && !!s.session_id;

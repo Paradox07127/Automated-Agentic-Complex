@@ -1,5 +1,6 @@
 import json
 import time
+import uuid
 
 
 class Effect:
@@ -21,6 +22,9 @@ class Effect:
         if kind is not None and issubclass(kind, Exception) and not self.settled:
             self.settle("unknown", {"effect": "unknown"})
         return False
+
+
+ACT = "desktop_act.said"  # the tool of a row that holds an act the user had to say or allow; its state is what became of it
 
 
 class EffectLedger:
@@ -52,8 +56,35 @@ class EffectLedger:
 
     def effects(self, run_id):
         with self.lock:
-            rows = self.db.execute("SELECT * FROM character_effects WHERE run_id=? ORDER BY at", (run_id,)).fetchall()
+            rows = self.db.execute("SELECT * FROM character_effects WHERE run_id=? AND tool!=? ORDER BY at", (run_id, ACT)).fetchall()
         return [{**dict(row), "receipt": json.loads(row["receipt"]) if row["receipt"] else None} for row in rows]
+
+    def note(self, run_id, state, act):
+        """Keeps what became of an act of a run, for the whole conversation; the row's id, for became."""
+        ident = f"{run_id}:act:{uuid.uuid4()}"
+        with self.lock:
+            self.db.execute("INSERT INTO character_effects VALUES(?,?,?,'',?,?,?)",
+                            (ident, run_id, ACT, state, json.dumps(act, ensure_ascii=False), time.time()))
+            self.db.commit()
+        return ident
+
+    def became(self, ident, state):
+        """state: None for an act that was not sent. What the row says of the act is left as it is: it may have been deleted since."""
+        with self.lock:
+            if state is None:
+                self.db.execute("DELETE FROM character_effects WHERE effect_id=?", (ident,))
+            else:
+                self.db.execute("UPDATE character_effects SET state=? WHERE effect_id=?", (state, ident))
+            self.db.commit()
+
+    def noted(self, run_id):
+        """[(run id, state, act, Unix seconds)] of the acts noted in the conversation of a run, oldest first; of those done the last 40."""
+        with self.lock:
+            rows = self.db.execute("SELECT e.run_id, e.state, e.receipt, e.at FROM character_effects e JOIN character_runs r USING (run_id)"
+                                   " WHERE e.tool=? AND r.conversation_id=(SELECT conversation_id FROM character_runs WHERE run_id=?)"
+                                   " ORDER BY e.at", (ACT, run_id)).fetchall()
+        old = [n for n, row in enumerate(rows) if row[1] == "done"][:-40]
+        return [(run, state, json.loads(act), at) for n, (run, state, act, at) in enumerate(rows) if n not in old]
 
     def acknowledge(self, run_id):
         """The tools whose effect in that run was never confirmed. The user's going on settles them: no later run is told again."""

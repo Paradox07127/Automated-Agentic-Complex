@@ -4,6 +4,7 @@ import time
 import uuid
 from character_agent.services.jobs import WORD
 from infra.store import open_private_db
+from tool_gateway.ledger import ACT
 
 RUN_STORE_SCHEMA = """
     CREATE TABLE IF NOT EXISTS character_runs (
@@ -126,14 +127,17 @@ class RunStore:
                  text, value.get('parent_item_id'), now, now, steps))
             self.db.commit()
 
-    def redact_items(self, run_ids, *, checkpoints=True):
-        """checkpoints: theirs go too, so that no run goes on from them."""
+    def redact_items(self, run_ids, *, checkpoints=True, screen=False):
+        """checkpoints: theirs go too, so that no run goes on from them. screen: what every run kept of a window goes."""
         with self.lock:
             for run_id in run_ids:
                 self._redacted_runs.add(run_id)
                 self.db.execute("UPDATE character_runs SET delivery_eligible=0,delivery_revoked=1 WHERE run_id=?", (run_id,))
                 self.db.execute("UPDATE character_run_items SET text='',summary=NULL,steps=NULL WHERE run_id=?", (run_id,))
                 if checkpoints: self.db.execute('DELETE FROM character_checkpoints WHERE run_id=?', (run_id,))
+            # Of an act the user had to allow only what it did stays: what is like it still waits for their word.
+            self.db.execute("UPDATE character_effects SET receipt=json_object('way','','effect',json_extract(receipt,'$.effect')) WHERE tool=? AND "
+                            "(? OR run_id IN (SELECT run_id FROM character_runs WHERE delivery_revoked=1))", (ACT, screen))
             self.db.commit()
             self.db.truncate_wal()
 

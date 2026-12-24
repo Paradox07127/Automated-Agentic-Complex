@@ -643,25 +643,6 @@
                 "reason"
               ],
               "additionalProperties": false
-            },
-            "native_computer_use": {
-              "type": "object",
-              "properties": {
-                "implemented": {
-                  "type": "boolean"
-                },
-                "reason": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                }
-              },
-              "required": [
-                "implemented",
-                "reason"
-              ],
-              "additionalProperties": false
             }
           },
           "required": [
@@ -673,8 +654,7 @@
             "native_shell",
             "clarification_and_approval",
             "native_resume",
-            "parallel_background_tasks",
-            "native_computer_use"
+            "parallel_background_tasks"
           ],
           "additionalProperties": false
         }
@@ -944,10 +924,6 @@
           "parallel_background_tasks": {
             "implemented": true,
             "reason": null
-          },
-          "native_computer_use": {
-            "implemented": false,
-            "reason": "computer_route_unavailable"
           }
         }
       },

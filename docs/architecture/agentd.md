@@ -29,7 +29,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 | `models/` | ChatGPT 登录（`model_auth`）、模型设置（`model_backends`）、用量与费用（`usage`）、能力快照（`capabilities`） |
 | `motion/` | 动作目录、生成与导入（含 ZIP 导入）、动作设置、`/motion*` 路由和选段器（`chooser.py`） |
 | `mocap/` | 视频动捕：服务客户端与捕捉编排（`service`）、本机组件 `service.mocap` 的启停（`installed`）、设置和 `/mocap/*` 路由，见[视频动捕服务](characters.md#视频动捕服务可选扩展) |
-| `live/` | 用户发起的桌面或窗口实时协作：会话（`session`）、实时模型连接（`realtime`、`provider`）、请求分派（`router`）和 `/live/*` 路由；普通对话和后台观察不经这里 |
+| `live/` | 用户发起的桌面或窗口实时协作：会话（`session`）、实时模型连接（`realtime`、`provider`）、没有 OpenAI 密钥时代替它的对话模型（`chat`：每个请求单独跑一次，画面只经工具给出，用量记在 `live_voice`）、请求分派（`router`）和 `/live/*` 路由；普通对话和后台观察不经这里 |
 | `traces/` | T1 trace 的格式常量（`trace_format`）和存储（`trace_store`）；事件都由 agentd 自己记，`playback.*` 来自渲染器的播放回执（`SpeechControlMixin.playback`） |
 | `play/` | 用户和角色一起玩的小游戏：21 点规则、对局状态机和她的出牌（`blackjack`），纯逻辑；当前唯一一局对局，只在内存里（`table`），`card_game` 插件开着时由 `api/play.py` 在 `/play/blackjack` 上提供 |
 | `tool_gateway/` | 工具网关，见[工具网关](tool-gateway.md) |
@@ -352,7 +352,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 ### 后台任务
 
 - 稳定的 `job_id` 标识工作，每次续接建新的 `run_id`。异步结果按 `expected_run_id` 比较后提交，旧执行不能覆盖新执行。
-- 前台一轮、两个后台执行槽和一个安静语义槽分开管理。普通聊天取消不取消其他工作；撤权和关闭走统一的失效处理。
+- 前台一轮、两个后台执行槽和一个安静语义槽分开管理；用户正等着的小模型问题不占这个槽，也不排队。普通聊天取消不取消其他工作；撤权和关闭走统一的失效处理。
 - 原用户要求作为用户输入，模型生成的分工作为观察资料。后台不能递归扇出，不能扩大原范围。
 - 对话用两个工具管她手上的活（`services/work.py`）：`work_start` 交出一件，由她自己在后台做，或由用户的 Claude Code、Codex 做（`engine`）；`work_manage` 读、送一句话、停。每轮的材料里列出最近的活和 `work_id`；没给 `work_id` 时，只有一件可能才动，否则返回候选让她问用户。
 - 送话：正在做的由 `steer` 并进当前这一轮；引擎不收，或这一轮没读到就结束，做完后带着这句再跑一轮，跑完才算完成。Claude Code、Codex 会话总是在当前这一轮之后接着做；没送出的话存在它的任务里，和说它的那一轮一起删。等用户回答的，这句就是答案；完成、失败、停下的，带着这句接着做。批准卡只能由用户点。
@@ -389,7 +389,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 - 文件交付只支持 `services/workspace.py` 的 `TEXT_SUFFIXES` 里的 UTF-8 文本格式（文档、数据、配置、日志、源代码和脚本）；不写 Office 文件和图片。
 - 内部图片理解经本轮授权的 `observation_image` 交给所选内核；日志只留读取事件和 hash。
-- 产品桌面工具是自有的文字与 AX 桥，不是 Claude 或 Codex 的 Computer Use；`desktop_task` 见[工具网关](tool-gateway.md)。
+- 产品桌面工具是自有的文字与 AX 桥，不是 Claude 或 Codex 的 Computer Use，见[工具网关](tool-gateway.md)。
 - Codex 不支持美元硬预算。
 - 设置页显示 `capabilities.features`；实现标记不代替版本、账号和真实任务的核验。
 

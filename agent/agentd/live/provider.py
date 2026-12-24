@@ -15,6 +15,7 @@ class Config:
     api_key: str = field(default="", repr=False)
     timings: Timings = field(default_factory=Timings)
     page_text: bool = False
+    chat: object = None  # the ChatModel that answers when there is no key
 
 
 @dataclass(frozen=True)
@@ -54,7 +55,7 @@ class Ended:
 REALTIME = "gpt-realtime-2.1"
 MINI = "gpt-realtime-2.1-mini"
 CLOUD = (REALTIME, MINI)
-FATAL = ("invalid_key", "model_denied", "quota")  # what a new connection or another question cannot get past
+FATAL = ("invalid_key", "model_denied", "quota", "chat_unavailable")  # what a new connection or another question cannot get past
 
 
 def _realtime(model):
@@ -68,6 +69,8 @@ PROVIDERS = {name: _realtime(name) for name in CLOUD}
 
 
 def open_session(name, config):
+    if config.chat:
+        return _realtime(name)(config)
     if name not in PROVIDERS:
         raise ProviderError("no_model")
     return PROVIDERS[name](config)

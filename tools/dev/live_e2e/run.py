@@ -1043,7 +1043,7 @@ class WindowsHarness(Harness):
         if self.wait_for_key and wait(lambda: (self.live_key()[1] or {}).get('has_key') is True, self.wait_for_key, 2):
             log('model key saved')
             return
-        raise NotRun(f'没有实时模型密钥（GET /live/key has_key=false，选「协作」会以 missing_api_key 停在「{ENTRY["key"]}」）；{hint}')
+        raise NotRun(f'没有实时模型密钥（GET /live/key has_key=false），本工具只量实时模型；{hint}')
 
     def keep_logs(self, texts):
         folder = self.out / 'logs'

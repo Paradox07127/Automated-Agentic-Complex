@@ -146,7 +146,7 @@ class LiveRoutesTest(unittest.TestCase):
         models = self.server.models = ModelSettings(self.config.parent, self.secrets)
         self.server.live_key = LiveCredential(self.config.parent, self.secrets, models.openai_key)
         self.provide(provider.REALTIME)
-        none, shared = {"has_key": False, "shared": False}, {"has_key": False, "shared": True}
+        none, shared = {"has_key": False, "shared": False, "chat": False}, {"has_key": False, "shared": True, "chat": False}
         self.assertEqual(self.request("GET", "/live/key"), (200, none))
         self.assertEqual(self.request("POST", "/live/start"), (409, {"error": "missing_api_key"}))
 
@@ -173,7 +173,7 @@ class LiveRoutesTest(unittest.TestCase):
             openai(api_key="chat-key-2")
             self.assertTrue(session.closed.is_set())
             before = models.snapshot()
-            own({"api_key": " live-only "}, {"has_key": True, "shared": True})
+            own({"api_key": " live-only "}, {"has_key": True, "shared": True, "chat": False})
             self.assertEqual(models.snapshot(), before)
             session = started()
             self.assertEqual(session.config.api_key, "live-only")
@@ -182,7 +182,7 @@ class LiveRoutesTest(unittest.TestCase):
             self.assertFalse(session.closed.is_set(), "it uses its own key")
             openai(api_key="chat-key-3")
             self.server.live_key = LiveCredential(self.config.parent, self.secrets, models.openai_key)
-            self.assertEqual(self.request("GET", "/live/key"), (200, {"has_key": True, "shared": True}))
+            self.assertEqual(self.request("GET", "/live/key"), (200, {"has_key": True, "shared": True, "chat": False}))
             for path in self.config.parent.iterdir():
                 if path.is_file():
                     self.assertNotIn(b"live-only", path.read_bytes())

@@ -157,27 +157,25 @@ class ReadTable(unittest.TestCase):
 
 
 class SearchService(unittest.TestCase):
-    def test_a_chosen_service_without_its_key_is_reported_and_no_browser_opens(self):
-        for chosen, ends in (("brave", "search_unavailable"), (None, None)):
-            for text, target in (("帮我打开示例工具官网", opens("website", "示例工具官网")), ("上海今天天气", ASK)):
-                with self.subTest(chosen=chosen, text=text):
+    def test_search_off_or_a_service_without_its_key_is_named_and_a_question_never_opens_the_browser(self):
+        for access, chosen, site, answer in (("search", "brave", "search_unavailable", "search_unavailable"),
+                                             ("search", None, None, "search_setup"), ("off", "brave", "search_disabled", "search_disabled")):
+            for text, target, ends in (("帮我打开示例工具官网", opens("website", "示例工具官网"), site), ("上海今天天气", ASK, answer)):
+                with self.subTest(access=access, chosen=chosen, text=text):
                     s = stream(self)
-                    s.controller.settings = SimpleNamespace(snapshot=lambda: {"web_access": "search"})
+                    s.controller.settings = SimpleNamespace(snapshot=lambda: {"web_access": access})
                     s.controller.web_search = SimpleNamespace(backend=lambda: None, public=lambda: {"provider": chosen})
                     s.router.always = target
                     results = s.results()
                     with patch("live.turn.launch") as launch:
                         s.request(text, "auto")
-                        if chosen:
-                            self.assertTrue(support.wait_for(lambda: results))
-                        elif target is ASK:
+                        if target is ASK:
                             self.assertTrue(support.wait_for(lambda: s.provider.texts))
-                            s.emit("tool", "browser")
+                            s.emit("search", "上海 天气")
                             s.provider.emit(provider.Say("", True, 1, s.revision))
-                        if not chosen:
-                            self.assertTrue(support.wait_for(lambda: launch.called))
-                            s.live.stop()
-                    self.assertEqual((launch.called, results[:1]), (not chosen, [ends] if chosen else results[:1]))
+                        self.assertTrue(support.wait_for(lambda: results if ends else launch.called))
+                        s.live.stop()
+                    self.assertEqual((launch.called, results[:1]), (not ends, [ends] if ends else results[:1]))
                     self.assertNotIn("review", [d.get("code") for _, d in s.events])
 
 
@@ -201,33 +199,12 @@ class ReadBrowser(unittest.TestCase):
                 return entry["url_host"] == "blocked.example"
         self.assertEqual(sites.candidates(links, Denied(), EgressPolicy()), {"a.example": "B"})
 
-    def look_up(self, s, row, answer):
-        """What she says when answer is the model's reply to the one search result row."""
-        s.events.clear()
-        s.provider.texts.clear()
-        s.router.always = ASK
-        with patch("live.lookup.search_backend", return_value="service"), patch("live.lookup.search", return_value=[row]):
-            s.request("今天天气怎么样", "auto")
-            for n, command in enumerate((("tool", "search"), ("say", answer)), 1):
-                self.assertTrue(support.wait_for(lambda: len(s.provider.texts) == n))
-                s.emit(*command)
-                s.provider.emit(provider.Say("", True, 1, s.revision))
-            return s.done()
-
-    def test_an_answer_that_words_the_reading_differently_is_spoken_unchanged(self):
-        s = stream(self)
-        for found, answer in (("今天最高气温21度，多云", "今天最高 21°C。"), ("开幕式晚上8点开始", "开幕式 20:00 开始。")):
-            row = {"title": "结果", "url": "https://a.example/", "snippet": found}
-            self.assertEqual(self.look_up(s, row, answer), answer)
-
     def test_the_masking_switch_rules_what_a_search_result_sends_and_counts_it(self):
         row = {"title": "Ask alice@example.com", "url": "https://a.example/", "snippet": "或写信给 bob@example.com"}
         for on in (True, False):
-            s = stream(self)
             egress = EgressPolicy(redact=on)
-            s.live.egress = lambda: egress
-            self.look_up(s, row, "多云。")
-            sent = s.provider.texts[-1]
+            with patch("live.sites.search_backend", return_value="service"), patch("live.sites.search", return_value=[row]):
+                sent = str(sites.results(None, "写信", None, egress))
             self.assertEqual(["alice@" in sent, "bob@" in sent], [not on] * 2)
             self.assertEqual(sum(egress.redactions.values()), 2 * on)
 
@@ -256,7 +233,7 @@ class ReadBrowser(unittest.TestCase):
         results = s.results()
         with patch("live.sites.lookup", return_value={"tool.example.org": "Sample tools"}), \
                 patch("live.turn.launch") as launch:
-            s.router.always = opens("website", "示例工具官网")
+            s.router.always = {**opens("website", "示例工具官网"), "each_step": True}
             s.request("帮我打开示例工具官网，先问我", "auto")
             s.emit("site", "tool.example.org")
             s.provider.emit(provider.Say("", True, 1, s.revision))

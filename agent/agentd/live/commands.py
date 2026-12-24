@@ -3,10 +3,12 @@ import json
 import math
 import re
 
+from live.desktop import EFFECTS
 from tool_gateway.computer_use import KEYS, MODIFIERS, MAX_SCROLL, MAX_TEXT_BYTES
 
 # Newlines in a string are JSON escapes. Never interpret screen text, a partial line or speech as instructions.
 ACTIONS = frozenset(("click", "double", "right", "scroll", "drag", "fill", "insert", "key", "format"))
+LASTING = frozenset(("click", "double", "key", "drag"))  # end in one of EFFECTS
 SHAPES = frozenset(("box", "ring", "arrow", "line", "arc", "path", "ink", "highlight", "label", "hand", "note", "sketch"))
 MAX_LINES = 64
 MAX_LINE = 8192
@@ -30,8 +32,8 @@ Coordinates are in the current picture, origin top left. ["point",x,y,width,heig
 For a doodle or diagram use ["sketch",id,speed,[[[x,y],[x,y]],[[x,y],[x,y],[x,y]]]].
 Each inner path is a separate stroke, up to 32 strokes and 128 total points. Prefer short strokes. Use highlight to emphasize text.
 At most {marks} marks stay on screen, one sketch counts as one. For more, combine strokes into one sketch or number the items.
-In ask mode, for a question requiring current external information, output only ["lookup"] to request
-source selection instead of guessing, drawing an answer or saying you cannot access the internet.
+In ask mode, for a question that needs current information from the web, output only ["search","query"] instead of guessing
+or saying you cannot access the internet, unless the user says not to go online.
 In ask and guide draw what was requested before its short spoken explanation. Do not type into the app.
 IDs are short ASCII names. Reuse to replace, ["erase",id] to remove. Speed is pixels/second.
 ["look",x,y] glances, ["walk",x,y] approaches, ["unit",x,y] requests the character's own helper if available.
@@ -45,19 +47,22 @@ did not name when it is needed to get there, such as closing a popup that is in 
 Ask with ["say","question"] only when you cannot tell what the user wants.
 Do what the user said not to do in no case. The local client asks the user before a step that cannot be taken back
 (send, pay, delete, grant access) and that they did not ask for: do not ask about it yourself, and never avoid the card.
+Every click, double, key and drag line ends in what that step does in this app that cannot be taken back, whatever does it, a button,
+an icon, a menu item or a key: "send" (send, post, publish, submit, reply), "pay" (pay, order, subscribe), "delete" (delete, empty,
+uninstall, discard, replace, cancel an order or account), "allow" (grant, share, invite), or "none" for nothing lasting (open, select, save, next).
 If explicitly asked to work in the background, emit only ["handoff"].
-For a visible button use ["click","exact title"], copied verbatim. For a counted repeat emit one click line per press.
-For a switch or check box give the state the user wants: ["click","exact title",true] for on, false for off.
+For a visible button use ["click","exact title","none"], copied verbatim. For a counted repeat emit one click line per press.
+For a switch or check box give the state the user wants: ["click","exact title",true,"none"] for on, false for off.
 For selected text formatting use ["format","bold",true]. Formats: bold, italic, underline, center, left, right. Use false to remove.
 The local accessibility service resolves titles, finds the field and checks each step. No coordinates needed. Example:
 ["fill","AB-91"]
-["click","Continue"]
-["click","Finish"]
+["click","Continue","none"]
+["click","Submit","send"]
 ["check","Ready"]
 When there is more than one text field supply its position: ["fill",x,y,"exact value"]. For a selected range or at the caret use
-["insert","new text"]. Save with ["key","cmd+s"] on a Mac or ["key","ctrl+s"] on Windows, only if requested.
-For an unlabeled surface use ["click",x,y,"what is there"], also double, right, ["scroll",x,y,deltaY], ["drag",x1,y1,x2,y2],
-["key","modifier+key"] for a key or shortcut. Never invent coordinates off the image.
+["insert","new text"]. Save with ["key","cmd+s","none"] on a Mac or ["key","ctrl+s","none"] on Windows, only if requested.
+For an unlabeled surface use ["click",x,y,"what is there","none"], also double, ["right",x,y,"what is there"], ["scroll",x,y,deltaY], ["drag",x1,y1,x2,y2,"none"],
+["key","modifier+key","none"] for a key or shortcut. Never invent coordinates off the image.
 When the user wants something pointed out before a click, put ["point",x,y,width,height,"title"] or ["move",x,y] before that click line.
 Emit the requested steps visible now as separate lines in ONE reply. Never a step whose target is not on this view.
 End the reply with ["more"] when its steps only cleared the way or the request needs steps on the next view.
@@ -99,6 +104,7 @@ class Command:
     args: tuple
     seq: int
     revision: int
+    effect: str = "none"  # one of EFFECTS: what the model says the step does
     failure: str = field(default="", compare=False)
     line: int = field(default=0, compare=False)
 
@@ -127,17 +133,14 @@ def _box(args, size):
 
 def _valid(op, a, size):
     n = len(a)
-    if op == "tool":
-        return (n == 1 and a[0] in ("search", "browser", "location") or
-                n == 2 and a[0] == "app" and _text(a[1], 64))
-    if op in ("uncertain", "lookup", "handoff", "more"):
+    if op in ("handoff", "more"):
         return n == 0
     if op == "table":
         return 2 <= n <= 17 and a[0] in ("select", "max", "min", "sum", "average") and all(_text(x, 64) for x in a[1:])
     if op == "site":
         return n == 1 and isinstance(a[0], str) and len(a[0]) <= 253
-    if op in ("say", "insert", "check"):
-        return n == 1 and _text(a[0], {"insert": 4000, "say": 600}.get(op, 100))
+    if op in ("say", "insert", "check", "search"):
+        return n == 1 and _text(a[0], {"insert": 4000, "say": 600, "search": 200}.get(op, 100))
     if op == "display":
         return n == 1 and type(a[0]) is int and a[0] > 1
     if op == "look" and not n:
@@ -276,28 +279,34 @@ class Lines:
                             raise ValueError
                         commands.extend(Command(op, (chunk,), self.seq, self.revision, line=self.line) for chunk in chunks)
                         continue
+                    effect = "none"
+                    if op in LASTING and not self.read_only:
+                        cause = "effect"
+                        if not args or args[-1] not in EFFECTS:
+                            raise ValueError
+                        effect, cause = args.pop(), "invalid_arguments"
                     if not _valid(op, args, self.size):
                         if self.read_only and op == "point" and not first and not commands and not prefixed and \
                                 3 <= len(args) <= 5 and all(_number(v) for v in args[:-1]) and _text(args[-1]):
                             # Drop an invalid rectangle. Look up a unique native title, never reuse its pixels.
-                            commands.append(Command("locate", (args[-1],), self.seq, self.revision, "invalid_geometry", self.line))
+                            commands.append(Command("locate", (args[-1],), self.seq, self.revision, failure="invalid_geometry", line=self.line))
                             break
                         if op == "key":
                             cause = "invalid_key"
                         elif op not in ACTIONS and op not in SHAPES and op not in PAGE_LAYOUTS and op not in (
-                                "say", "site", "tool", "uncertain", "lookup", "table", "check", "handoff", "more",
+                                "say", "site", "search", "table", "check", "handoff", "more",
                                 "look", "display", "walk", "unit", "move", "point", "erase"):
                             cause = "unknown_command"
                         if self.read_only and not commands and not first and not prefixed and (op in SHAPES or op in PAGE_LAYOUTS):
-                            commands.append(Command("skipped", (), self.seq, self.revision, cause, self.line))
+                            commands.append(Command("skipped", (), self.seq, self.revision, failure=cause, line=self.line))
                             break
                         raise ValueError
-                    commands.append(Command(op, tuple(args), self.seq, self.revision, line=self.line))
+                    commands.append(Command(op, tuple(args), self.seq, self.revision, effect, line=self.line))
             except (ValueError, RecursionError, OverflowError):
                 self.failed = True
-                yield Command("invalid", (), self.seq, self.revision, cause, self.line)
+                yield Command("invalid", (), self.seq, self.revision, failure=cause, line=self.line)
                 return
             yield from commands
         if len(self.pending) > MAX_LINE or final and not self.count:
             self.failed = True
-            yield Command("invalid", (), self.seq, self.revision, "line_size" if self.pending else "empty", self.line)
+            yield Command("invalid", (), self.seq, self.revision, failure="line_size" if self.pending else "empty", line=self.line)

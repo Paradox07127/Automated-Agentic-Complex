@@ -168,7 +168,7 @@ class ComputerUseTest(unittest.TestCase):
             seen = self.client.call("desktop_observe", OBSERVE)["snapshot_id"]
             self.native.reply = lambda r, answer=answer: {"id": r["id"], **(answer if r["method"] == "desktop_act" else
                                                                             {"error": {"code": "user_paused", "message": ""}})}
-            self.assertEqual(self.client.call("desktop_act", {"snapshot_id": seen, "action": "press", "element_id": "2"}),
+            self.assertEqual(self.client.call("desktop_act", {"snapshot_id": seen, "action": "press", "consequence": "none", "element_id": "2"}),
                              {**facts, "user_acted": True})
 
     def test_an_app_asked_for_by_name_is_taken_only_when_the_name_is_that_app_s_id_exe_or_name(self):
@@ -192,7 +192,7 @@ class ComputerUseTest(unittest.TestCase):
         readonly = ComputerControlClient(self.native.config, "own:read")
         for client, code in ((readonly, "task_read_only"), (self.client, "unknown_snapshot")):
             with self.assertRaises(ComputerUseError) as error:
-                client.call("desktop_act", {"snapshot_id": "guessed", "action": "press", "element_id": "2"})
+                client.call("desktop_act", {"snapshot_id": "guessed", "action": "press", "consequence": "none", "element_id": "2"})
             self.assertEqual(error.exception.code, code)
         self.assertEqual(self.native.requests, [])
 
@@ -308,7 +308,7 @@ for line in sys.stdin:
         assert approval["id"] == 100 and approval["result"]["action"] == "accept", approval
         calls = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}}]
         for name, arguments in [("desktop_status", {}), ("desktop_observe", {"target": {"pid": 1234, "window_id": 7}}),
-                                ("desktop_act", {"snapshot_id": "snap-1", "action": "set_value", "element_id": "2", "text": "done"}),
+                                ("desktop_act", {"snapshot_id": "snap-1", "action": "set_value", "consequence": "none", "element_id": "2", "text": "done"}),
                                 ("desktop_observe", {"target": {"pid": 1234, "window_id": 7}})]:
             calls.append({"jsonrpc": "2.0", "id": len(calls) + 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}})
         tool = subprocess.run([config["command"], *config["args"]], input="".join(json.dumps(c) + "\n" for c in calls),

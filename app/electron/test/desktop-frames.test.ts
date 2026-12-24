@@ -57,7 +57,7 @@ function fixture(panelBounds: () => typeof target | null = () => null) {
   });
   /** Shares until its `stop`; pictures come at a request's pace. */
   const share = (send: (frame: DesktopFrame) => Promise<void>, failed: (reason: string) => void, over: Partial<ShareOptions> = {}) =>
-    hub.share({ side: 2560, only: null, chosen: () => null, busy: () => true, ...over }, send, failed).stop;
+    hub.share({ side: 2560, only: false, chosen: () => null, busy: () => true, ...over }, send, failed).stop;
   return { hub, h, share, tracks, requests, motions };
 }
 
@@ -208,35 +208,12 @@ test('the window in front alone shows, on its own display: what is over it is ma
     events.push([frame.screens, frame.target?.windowId]);
     if (events.length === 1) h.windows = [over, menu, foreground, elsewhere, privateWindow];
     else done.resolve();
-  }, reason => events.push(reason), { only: () => true });
+  }, reason => events.push(reason), { only: true });
   try {
     await done.promise;
     assert.deepEqual(events, [[[right], 42], [[right], 42]]);
     assert.deepEqual(tracks, [['one'], ['two']]);
     assert.deepEqual(requests.map(r => [r.allowed, r.masks]), [[[target], [over.bounds]], [[menu.bounds, target], [over.bounds]]]);
-  } finally { stop(); }
-});
-
-test('a lookup shows nothing until its app or its site is in front, and drops it when another one comes', async () => {
-  const { h, share, requests } = fixture();
-  const chrome = { ...foreground, pid: 12, window_id: 55, app_id: 'com.google.Chrome', app_name: 'Google Chrome' };
-  const events: unknown[] = [], done = Promise.withResolvers<void>();
-  let lists = 0;
-  h.windows = [chrome, foreground];
-  h.browserTab = { ok: true, result: { url_host: 'other.example', incognito: false, window_id: 55 } };
-  h.onList = () => {
-    lists++;
-    if (lists === 3) h.front = { front: { windowId: 55, pid: 12, bundleId: 'com.google.Chrome' } } as AttentionSample;
-    if (lists === 6) h.browserTab = { ok: true, result: { url_host: 'www.google.com', incognito: false, window_id: 55 } };
-  };
-  const stop = share(async frame => {
-    events.push(frame.target?.windowId);
-    h.front = { front: { windowId: 42, pid: 10, bundleId: 'editor' } } as AttentionSample;
-  }, reason => { events.push(reason); done.resolve(); }, { only: w => w.urlHost === 'www.google.com' });
-  try {
-    await done.promise;
-    assert.deepEqual(events, [55, 'view_changed']);
-    assert.equal(requests.length, 1);
   } finally { stop(); }
 });
 
@@ -246,7 +223,7 @@ test('a window that may not be shared is reported once and the share goes on wit
   const events: unknown[] = [], done = Promise.withResolvers<void>();
   let lists = 0;
   h.onList = () => { if (++lists === 3) h.front = { front: { windowId: 42, pid: 10, bundleId: 'editor' } } as AttentionSample; };
-  const stop = share(async frame => { events.push(frame.target?.windowId); done.resolve(); }, reason => events.push(reason), { only: () => true });
+  const stop = share(async frame => { events.push(frame.target?.windowId); done.resolve(); }, reason => events.push(reason), { only: true });
   try {
     await done.promise;
     assert.deepEqual(events, ['blocked:blacklisted', 42]);
@@ -455,7 +432,7 @@ test('every browser window on the desktop shows by its own page: only a private,
 test('a picture waits for no browser behind the window worked on, and one that cannot show is not asked', async () => {
   const chrome = (id: number, bounds: typeof target) => ({ ...foreground, pid: 12, window_id: id, app_id: 'com.google.Chrome', app_name: 'Google Chrome', title: 'Page', bounds });
   const beside = { x: 1100, y: 20, width: 500, height: 400 };
-  for (const [only, asks] of [[() => true, []], [null, [56]]] as const) {
+  for (const [only, asks] of [[true, []], [false, [56]]] as const) {
     const { h, share, requests } = fixture(), asked: unknown[] = [];
     h.windows = [foreground, chrome(55, { x: 20, y: 30, width: 400, height: 300 }), chrome(56, beside)];
     h.browserTab = id => { asked.push(id); return new Promise(() => {}); };

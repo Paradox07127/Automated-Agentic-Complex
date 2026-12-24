@@ -29,7 +29,7 @@ A new module goes into the domain package it belongs to; the root holds only fil
 | `models/` | ChatGPT sign-in (`model_auth`), model settings (`model_backends`), usage and cost (`usage`), the capability snapshot (`capabilities`) |
 | `motion/` | Motion catalog, generation and import (including ZIP import), motion settings, the `/motion*` routes, and the clip chooser (`chooser.py`) |
 | `mocap/` | Video motion capture: the service client and capture orchestration (`service`), starting and stopping the local component `service.mocap` (`installed`), settings and the `/mocap/*` routes; see [Video motion capture service](characters.en.md#video-motion-capture-service-optional-add-on) |
-| `live/` | Desktop or window collaboration the user starts: the session (`session`), the realtime model connection (`realtime`, `provider`), request dispatch (`router`) and the `/live/*` routes; ordinary chat and background observation never pass through it |
+| `live/` | Desktop or window collaboration the user starts: the session (`session`), the realtime model connection (`realtime`, `provider`), the chat's own model in its place when there is no OpenAI key (`chat`: each request is a run of its own, the picture goes only through a tool, the use is counted as `live_voice`), request dispatch (`router`) and the `/live/*` routes; ordinary chat and background observation never pass through it |
 | `traces/` | T1 trace format constants (`trace_format`) and storage (`trace_store`); agentd records every event itself, `playback.*` from the renderer's playback receipts (`SpeechControlMixin.playback`) |
 | `play/` | Games the user plays with the character: twenty-one rules, the game state machine and her play (`blackjack`), pure logic; the one game in progress, in memory only (`table`), which `api/play.py` serves on `/play/blackjack` while the `card_game` plug-in is on |
 | `tool_gateway/` | The tool gateway; see the [tool gateway](tool-gateway.en.md) |
@@ -352,7 +352,7 @@ Her body's motions come from the chooser (idle layer, small motions, transitions
 ### Background jobs
 
 - A stable `job_id` identifies the work; each resumption creates a new `run_id`. Asynchronous results are committed after comparison with `expected_run_id`, so an old run cannot overwrite a newer one.
-- One foreground turn, two background execution slots, and one quiet semantic slot are managed separately. Cancelling ordinary chat cancels no other work; revocation and shutdown share one invalidation path.
+- One foreground turn, two background execution slots, and one quiet semantic slot are managed separately; a question to the small model that the user waits for neither takes that slot nor queues for it. Cancelling ordinary chat cancels no other work; revocation and shutdown share one invalidation path.
 - The user's original request is user input; work splits the model generated are observation material. Background work cannot fan out recursively or widen the original scope.
 - A chat handles her work with two tools (`services/work.py`). `work_start` hands a piece over, to herself in the background or to the user's Claude Code or Codex (`engine`); `work_manage` reads it, passes a word into it, or stops it. The material of each turn lists recent work with its `work_id`; without one, the tool acts only when a single piece can be meant, and otherwise returns the candidates for her to ask about.
 - A word for running work joins the current run through `steer`. When the engine takes none, or the run ends before it read the word, the job runs once more with it and is done only after that. A Claude Code or Codex session always goes on with it after its current turn; a word not sent yet is kept in its task and is deleted with the turn that said it. For work that waits for the user's answer, the word is the answer; done, failed and stopped work goes on with it. Only the user can press an approval card.
@@ -389,7 +389,7 @@ A new adapter also states its model and provider range, entry version, credentia
 
 - File deliveries support only the UTF-8 text formats in `TEXT_SUFFIXES` of `services/workspace.py` (documents, data, config, logs, source code, and scripts); no Office files or images.
 - Internal image understanding hands images to the selected AI Engine through `observation_image`, granted per turn; logs keep only the read event and a hash.
-- The product desktop tools are Agentic Complex's own text and AX bridge, not Claude's or Codex's Computer Use; `desktop_task` is described in the [tool gateway](tool-gateway.en.md).
+- The product desktop tools are Agentic Complex's own text and AX bridge, not Claude's or Codex's Computer Use; see the [tool gateway](tool-gateway.en.md).
 - Codex supports no hard dollar budget.
 - Settings show `capabilities.features`; an implementation flag does not replace checking versions, accounts, and real tasks.
 

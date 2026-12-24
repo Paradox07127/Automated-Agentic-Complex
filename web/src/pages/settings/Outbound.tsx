@@ -1,8 +1,10 @@
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { VOICE_PROVIDERS, voiceSource } from '../../domain/voiceState';
 import i18next from '../../i18n';
 import { usePlugins, type PluginState } from '../../shell/plugins';
+import { liveKey } from './api';
 import { useSettings } from './ctx';
 import { KERNEL_LABEL, SVC } from './fields';
 import { optionsOf } from './native';
@@ -105,6 +107,7 @@ function useSources(): Source[] {
 export function OutboundPlate() {
   const { diag, model, native, blacklist, goRow } = useSettings();
   const { t } = useTranslation(['settings', 'common']);
+  const key = useQuery({ queryKey: ['settings', 'live-key'], queryFn: liveKey, enabled: usePlugins().screen_live, retry: false }).data;
   const sources = useSources();
   const lanes = [...new Set(sources.map(laneOf))];
 
@@ -123,7 +126,7 @@ export function OutboundPlate() {
     mocap: t('common:status.on'),
     external: t('common:status.on'),
     handoff: t('common:status.on'),
-    collaboration: optionsOf(native?.rows.liveModel).find((o) => o.value === live)?.label ?? null,
+    collaboration: key?.chat && !key.has_key && !key.shared ? kernelName : optionsOf(native?.rows.liveModel).find((o) => o.value === live)?.label ?? null,
   };
 
   const mask = model.value('mask');

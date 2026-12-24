@@ -5,7 +5,7 @@ import { collaborationState } from './summary.ts';
 import { FrameReader } from './frame-reader.ts';
 import { FrameChanges, type DecodePixels } from './changes.ts';
 import type { PageAnchor, PageFit, PageSurface } from './page-surface.ts';
-import { barFocusSafe, focusClear, type FrameHub, type DesktopFrame, type OnlyWindow, type Share } from './frames.ts';
+import { barFocusSafe, focusClear, type FrameHub, type DesktopFrame, type Share } from './frames.ts';
 import { type AttentionSample, type AttentionWindow, type BlacklistRules, decodeRect, mayBePrivate, type Rect, type Tab, windowTab } from '../../common/attention.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import { type PanelRequest, RESPONDING_PHASES, sameBounds } from '../../common/capture.ts';
@@ -63,7 +63,6 @@ export class LiveStream {
   /** agentd's live session; null while none is on. */
   private sessionId: string | null = null;
   private captureId: string | null = null;
-  private captureSource: string | null = null;
   /** The capture failed under this id: agentd gives another one when it wants the next. */
   private brokenCapture: string | null = null;
   private awaitingFirstFrame = false;
@@ -201,7 +200,7 @@ export class LiveStream {
     this.unsubscribe = null;
     if (this.sessionId) this.logEnded(this.withdrawn ?? 'agentd_stopped');
     this.states += 1;
-    this.captureSource = this.captureId = this.sessionId = this.inputToken = this.panelPhase = null;
+    this.captureId = this.sessionId = this.inputToken = this.panelPhase = null;
     this.watch(false);
     this.ports.panel(null, this.scope);
     this.stopShare();
@@ -429,7 +428,6 @@ export class LiveStream {
       this.stopShare();
       if (capture) this.layouts.clear();
       this.captureId = capture;
-      this.captureSource = capture && typeof s.capture_source === 'string' ? s.capture_source : null;
     }
     if (s.scope === 'display' || s.scope === 'window') this.scope = s.scope;
     const display = decodeRect(s.display), turned = JSON.stringify(display) !== JSON.stringify(this.display);
@@ -491,20 +489,12 @@ export class LiveStream {
     const capture = this.captureId!;
     // The system shows our capture as recording from its start.
     this.own.note(1, this.ports.now());
-    this.ports.log('LIVE share on scope=' + (this.captureSource === null ? this.scope : 'lookup'));
-    this.share = frames.share({ side: this.frameSide ?? 2560, only: this.only(capture), chosen: () => this.display,
+    this.ports.log('LIVE share on scope=' + this.scope);
+    this.share = frames.share({ side: this.frameSide ?? 2560, only: this.scope === 'window', chosen: () => this.display,
       busy: () => this.panelPhase !== null },
     async frame => { if (capture === this.captureId) await this.send(frame); }, reason => {
       if (capture === this.captureId) this.lost(reason);
     });
-  }
-
-  /** The front window alone in the window scope; a reviewed lookup shows its app or site and nothing else, whatever the scope. */
-  private only(capture: string): OnlyWindow | null {
-    const source = this.captureSource;
-    if (source === null) return this.scope === 'window' ? () => true : null;
-    return ({ bundleId, urlHost }) => [bundleId && 'app:' + bundleId.toLowerCase(), urlHost && 'host:' + urlHost.toLowerCase()]
-      .some(key => key && createHash('sha256').update(capture + key).digest('hex') === source);
   }
 
   private lost(reason: string) {

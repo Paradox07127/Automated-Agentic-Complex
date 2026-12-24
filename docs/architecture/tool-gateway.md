@@ -7,10 +7,9 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 | 模块 | 内容 |
 |---|---|
 | [policy.py](../../agent/agentd/tool_gateway/policy.py) | `ApprovalPolicy`（单例 `POLICY`）、`Verdict`、`UNTIL_ANSWERED`；唯一调用 `danger.classify` 的模块 |
-| [registry.py](../../agent/agentd/tool_gateway/registry.py) | `ToolSpec`、`BUILTIN`（每个内置工具的族与模式）、`STARTS`、`EFFECT_TOOLS`、`ToolSource`、`check()`、`Offer` |
+| [registry.py](../../agent/agentd/tool_gateway/registry.py) | `ToolSpec`、`BUILTIN`（每个内置工具的族与模式）、`STARTS`、`ToolSource`、`check()`、`Offer` |
 | [ledger.py](../../agent/agentd/tool_gateway/ledger.py) | `EffectLedger`：`runs.sqlite`（`infra.paths.runs_db()`）里 `character_effects` 表的记账入口：效果只经它准备和结清 |
 | [desktop.py](../../agent/agentd/tool_gateway/desktop.py) | `DesktopLeases`（角色 run 的桌面租约）；own 会话用的 `release_session` / `status`；唯一构造 `ComputerControlClient` 的地方 |
-| [computer_toolset.py](../../agent/agentd/tool_gateway/computer_toolset.py) | `available()`、`run_desktop_task()`：`desktop_task` 在 `computer` 路由内核上开的一次受限子运行，动作经过同一租约；不使用 CLI 自带 computer-use |
 | [gateway.py](../../agent/agentd/tool_gateway/gateway.py) | `ToolGateway`（每个 `CharacterAgentController` 一个，即 `self.tools`） |
 
 规则本身是 [danger.py](../../agent/agentd/sessions/danger.py) 里的一张表：每行一个规则名和一个正则，在整条命令里找，引号里碰巧出现也算；文件看路径。它只把卡片标红，并告诉自动模式哪些调用要多看一眼，不拦任何命令。每张审批卡都由 [approvals.py](../../agent/agentd/sessions/approvals.py) 的 `ApprovalBroker` 持有；她自己工作的审批经 [services/approvals.py](../../agent/agentd/character_agent/services/approvals.py) 交给它。网页卡片是 [ApprovalCard.tsx](../../web/src/features/approval/ApprovalCard.tsx)。
@@ -23,7 +22,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 | Codex 命令 / 文件改动审批 | `own.py` `ask` → `broker.open` | `POLICY.card` | `card` | broker 卡片 | `approval.*`、`tool.verdict` |
 | 派活（dispatch） | `sessions/dispatch.py` → `broker.open(kind="dispatch")` | 无；提示词不判危险 | `card` | broker 卡片 | `dispatch.*` |
 | Codex 的 `desktop_act` 审批表单（own 会话） | `own.py` 的 `mcpServer/elicitation/request` | `POLICY.desktop_elicitation` | `native_panel`, `card` | Companion 报告电脑操作已开启时直接接受、由 Companion 把关；否则 broker 卡片 | `tool.verdict` |
-| 角色的 `desktop_*` | `integration.py` 的原生处理 → `tools.desktop.call` | — | `none`, `native_panel` | Companion 执行端 | `desktop.lease_*`；`desktop_act` / `desktop_task` 进账本 |
+| 角色的 `desktop_*` | `integration.py` 的原生处理 → `tools.desktop.call` | — | `none`, `native_panel` | Companion 执行端 | `desktop.lease_*`；`desktop_act` 进账本，收不回来的动作先发卡 |
 | 角色的 `app_config_change`（插件开关、主动发言、静音的主动类型、免打扰和时段、她的声音开关、语音引擎、回复语言；密钥、密码和其他设置不在其中） | `product_guide.py` `ProductGuideTurn._change` | 无；只在用户自己的一轮里能用，直接生效，不发卡，回复下面给一个「撤销」（`POST /settings/undo`） | `none` | 无 | 无 |
 | 内核自带工具（含用户自己的 MCP 服务）的审批 | 内核 runner 的权限请求 → `integration.py` `_harness_permission` → `approvals.ask` | 设置 `approval_mode`，见[动手前要不要问](#动手前要不要问) | `card` | broker 卡片 | `approval.*` |
 | own 会话的 `desktop_*`（MCP facade） | `tools/computer_use_mcp.py` | 无；Companion 决定 | `native_panel` | Companion 执行端 | — |
@@ -40,7 +39,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 |---|---|---|---|
 | Claude Code | `--permission-mode default` | `auto` | `bypassPermissions` |
 | Codex | `on-request`、`user`、`workspace-write` | `on-request`、`auto_review`、`workspace-write` | `never`、`danger-full-access` |
-| Pi、ACP agent | 每次发卡 | 直接做；危险、删除、对外发送、碰密钥的调用、名字看不出只是读取的外部工具，以及 Pi 越出工作区的，先由后台小模型（用途 `approval_check`）看用户自己的话里有没有点名要做（定时任务的指令不算用户的话；她写的按钮发出去的话，只算按钮上显示的字，即 `/say` 的 `shown`），没有、说不准、失败或超过 20 秒就发卡 | 直接做 |
+| Pi、ACP agent | 每次发卡 | 直接做；危险、删除、对外发送、碰密钥的调用、名字看不出只是读取的外部工具，以及 Pi 越出工作区的，先由后台小模型（用途 `approval_check`）看用户自己的话里有没有点名要做（定时任务的指令不算用户的话；她写的按钮发出去的话，只算按钮上显示的字，即 `/say` 的 `shown`），没有、说不准、失败或超过 6 秒就发卡 | 直接做 |
 
 - 引擎自己的审查在 `auto` 里拒掉的调用（Claude 结果里的 `permission_denials`，Codex 的 `item/autoApprovalReview/completed`），一轮结束时每个发一张卡；用户允许后，应用以用户的身份说「允许这一次」，同一个 run 接着做。
 - Claude 自己的审查没有运行时（例如网关不转发它），`auto` 会拒掉每个要审的调用（`permission_denials` 里带 `auto_mode_unchecked`）。应用随即把这个进程改成 `default`，让它把被拒的调用重做一遍，每个按普通卡片问。
@@ -87,8 +86,8 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 | `own_idle` | `desktop_release` | own 会话空闲回收 |
 | `turn_cancelled` | `desktop_cancel` | 取消角色回合 |
 | `user_cancelled_task` | `desktop_cancel` | 用户取消角色任务 |
-| `user_spoke` | `desktop_cancel` | 角色的 run 还在跑时用户发起新一轮（打字或说话，成为旁路回合）：此刻正在 `desktop_task` 里的 run 被停止，同 `stop_keep` |
-| `plugin_off` | `desktop_cancel` | 关掉「电脑操作」：own 会话，以及此刻正在 `desktop_task` 里的角色 run |
+| `user_spoke` | `desktop_cancel` | 角色的 run 还在跑时用户发起新一轮（打字或说话，成为旁路回合）：用过窗口（`desktop_status` 以外的任何桌面工具）的 run 都被停止（`DesktopLeases.stop_working`），两步之间和等确认卡时也算，卡片随之关掉；同 `stop_keep` |
+| `plugin_off` | `desktop_cancel` | 关掉「电脑操作」：own 会话，以及用过窗口的角色 run |
 | `context_changed`, `scope_revoked`, `memory_changed`, `history_cleared`, `runtime_changed` | `desktop_cancel` | 失效角色 run 的变更（`close_all` 或逐个 `close`） |
 | `own_delete`, `own_interrupt`, `own_stop` | `desktop_cancel` | 删除、打断、停止 own 会话 |
 
@@ -97,11 +96,14 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 - 一个 run 一份租约，由它第一次 `desktop_*` 调用打开，原生会话 id 为 `character:<run_id>`；桌面协作的一次请求从头到尾是一个 run。run 结束时释放；没有开始、已经结束或被取消的 run 一律得到 `stopped`。
 - 每个请求带 `started_at`（run 开始的 Unix 毫秒；own 会话没有）。外壳对每个会话记一份：是否被停止、是否动过手、动过的窗口、输入监听。用户按停止时，在那之前开始的 run 全部被停止，之后才第一次碰桌面的也算；用户的下一句话是新的 run，不受影响，不需要解除什么。
 - 桌面协作的请求动手前（打开应用或网页前也是）先发 `desktop_watch`：外壳开始替它看用户的键鼠，开不了回 `input_monitor_unavailable`，等用户静止后才回答。此后用户在别处动手，外壳立即经 `POST /live/input` 的 `aside` 告诉 agentd，这个 run 的读取和动作都回 `user_paused`；agentd 用 `desktop_watch {aside: true}` 等：鼠标移动后 1 s、按键点击滚动拖动后 1.5 s（`ASIDE_MS`）回答，连续超过 20 s 回 `user_paused`，这件事归用户。Esc 连按两次（1 s 内）由 `live.ts` 当作停止。
-- 普通桌面工具的结果里的文字经出口过滤，嵌套的图像字段被丢弃。`desktop_observe` 的结果交给模型时是一段文字（`computer_use.observation_text`，见下文「观察与动作」），带图（`include_image`）时再加一个 PNG 图像块；其它结果顶层带图时，返回一段 JSON 文字加一个图像块（`computer_use.mcp_result`），图不进提示词文字。`desktop_task` 内部带 `timeout` 的 `desktop.call` 通过同一租约拿到完整结果（含 `elements`）并传递图片，图片只留内存，不进 trace。
+- 普通桌面工具的结果里的文字经出口过滤，嵌套的图像字段被丢弃。`desktop_observe` 的结果交给模型时是一段文字（`computer_use.observation_text`，见下文「观察与动作」），带图（`include_image`）时再加一个 PNG 图像块；其它结果顶层带图时，返回一段 JSON 文字加一个图像块（`computer_use.mcp_result`），图不进提示词文字。实时桌面协作带 `timeout` 的 `desktop.call` 通过同一租约拿到完整结果（含 `elements`）；图片只留内存，不进 trace。
 - `desktop_live` 仅在用户已开始协作且视图空闲时提供给普通前台对话。工具不接收模型改写的指令，用户在协作面板确认本轮消息后才进入实时请求流程。换窗、结束协作或开始新的协作请求会撤销旧确认。与同轮普通桌面执行互斥。
-- `desktop_task` 的 `act` 需要桥报告电脑操作开启。Pi 根据会话模型的实际输入类型提供截图能力，纯文本模型可用 `desktop_observe` 刷新控件树并按编号操作。Codex 和 Claude 支持图像工具结果，ACP 的探测结果须含 `promptCapabilities.image`。点击、滚动和拖动的起点给 `element_id` 时取最新快照里该控件的中心，否则用最新截图的像素坐标。内核启动前子运行自己读一次窗口（带名字的文字树，不要图；带 `fresh`，主回合刚读过同一窗口时也是整棵树），放在第一条消息里目标之后的 `<window>` 中；这次读就是最新快照，所以第一步可以直接按 `element_id` 动手。每次观察都带名字和文字（agentd 传 `include_text`）；在 `x`、`y` 上的动作之前须有截图，否则返回 `screenshot_required`。「附带截图」关着时 `screenshot` 回控件树和一句说明（`computer_use.SCREENSHOTS_OFF`），`x`、`y` 上的动作返回 `element_required`。每个动作把外壳返回的稳定后的窗口（差异文字树，见下文「观察与动作」）交给模型，它就是最新快照，下一个动作直接用它，不再多调一次观察；要看图时模型自己再截图。动作返回 `user_acted` 时模型拿到的是重新读到的窗口，提示词要它对照目标：用户已经做了这一步就继续，偏离了或看不出来就结束并用一句话问用户；连续 `USER_ACTED_MAX`（3）次就以 `user_acted` 结束。步数和总时长都没有上限，用户停止、连续动鼠标键盘或内核自己结束时才停。主机拒绝时立即结束，不等待或重试。截图图片只在内存里交给内核，每次调用记一条 `desktop.task_member` 事件，只有成员名、步数和结果码（`{member, count, code}`）。
-- `desktop_task` 带 `mode`：`act`（默认，上面那样替用户动手）或 `guide`（教用户做）。`available()` 返回此刻可用的方式：`act` 要上面的条件，`guide` 只要桥报告 `reading`（屏幕识读或电脑操作开着），不要求内核能看图。只有 `guide` 可用时工具定义的 `mode` 只列 `guide` 且必填。`guide` 子运行只提供 desktop_observe（只要文字树、不要图）、desktop_show（框出最新快照的一行并写一句，最多 40 字）、desktop_wait_user、done，没有任何动手工具；它也先读一次窗口放进第一条消息，第一步就可以 desktop_show，不会因为还没观察而白费调用；之后用最近一次 desktop_wait_user 带回的树，只在要重读时才 desktop_observe；结束时 `guide.clear("guide_end")` 收起标注。用户发起新一轮时（`say`；她自己开口的回合不算），正在跑的 `desktop_task`（两种方式）所在的 run 被 `DesktopLeases.end_tasks` 停止：`desktop_wait_user` 立即返回 `stopped`，之后的框和动作都返回 `stopped`，子运行随之结束并收起标注；新的一轮照常开始。
-- 角色的 `desktop_show(snapshot_id, element_id, text)` 和 `desktop_wait_user(snapshot_id, element_id, timeout_s)` 由 agentd 自己执行，不发给外壳：`desktop_show` 在本租约的快照表里查这一行，交给指引服务画框（`text` 截到 40 字），查不到返回 `stale_snapshot`。`desktop_wait_user`（默认 30 秒，1–120）每 0.7 秒经本租约重读一次同一窗口（外壳按 `previous` 给差异），并听指引服务转来的按下（`POST /annotations/pressed`）；按下后等 0.4 秒再读。用户没碰键鼠时窗口自己的变化（例如系统改未命名文稿的标题）不算用户的一步：每次重读都带 `watch_input`，外壳回 `user_inputs`（用户的按键、点击、滚动的累计数，鼠标移动不算），两次读之间它没变大，这期间的变化就是窗口自己的；它变大了，0.4 秒后再读一次，两次读到的变化合起来判定。外壳给不出数（`user_inputs` 为 null，输入监听开不了）时退回 `user_now` 的 `input_active`（外壳每 2 秒一次的 `POST /user/coarse` 里 HID 空闲不超过 2 秒，鼠标移动也算；`desktop.recent_input`），为 false 时跳过这次读；没有心跳（`presence` 为 `unknown`）或观察暂停时信号不算数，照旧每 0.7 秒读。跳过过读时，超时前再读一次，超时结果带上这次读到的窗口。目标行消失时不论谁引起都结束等待。`target`：按在这条标注里，或目标行在差异里是 `~`（值、选中、展开变了）或 `-`（消失而窗口还在）；`elsewhere`：别的行变了（只在上述读里），或按在本窗口另一条框里；`timeout`；`stopped`：外壳回 `stopped`、本 run 不再是当前的，或本 run 被停止（用户的停止，或它在 `desktop_task` 里时用户发起了新一轮）；`window_gone`：外壳回 `target_ambiguous` 或 `target_changed`。行号随差异里上方的 `+`、`-` 平移；外壳给整棵树（窗口被截断）时与上一棵整树逐行比较。返回 `{outcome, element_id, snapshot_id, target, mode, tree, lines, truncated, focused, pointer, selected_text}`，不含 `elements`。等待时不持有租约锁。
+- 角色的 `desktop_act` 用 `consequence` 说它认为这一步会留下什么：`none`、`send`、`pay`、`delete` 或 `allow`。这只是证据，不是结论。发出前由 `DesktopLeases._consent` 看一眼。`live/desktop.py` 的 `described` 把动作写成一份 `Act`：落到哪个控件，同一行和最近一层里的文字（`part`），拖到哪里，要输入什么，控件周围的几行。小模型、卡片和点头后的核对都用这一份，实时桌面协作也走它。代码只认出明显无害的动作（`Act.harmless`，见 `_harmless`）：滚动、选中、移动焦点、在回车不会发送的地方打字、编辑键、选标签页或行，以及全名在短表里的「搜索」「更多」这类按钮；「返回」「关闭窗口」只在工具栏里才算。判断看动作是什么，不看页面上的词。其他动作都问小模型，所以没认出来只是多问一次，不会漏掉。回车、空格和含空白的输入找不到焦点时不发，回 `focus_unknown`。
+- `settled` 走完一个动作的询问，对话和实时桌面协作共用。`CharacterAgentController.judge_act` 问后台小模型（`approval_check`），它一起回答两件事：`effect`，这一步马上会做成哪件收不回来的事；`stated`，用户自己的话有没有要这一步。有 `effect` 又没有 `stated` 就发审批卡；`LOOK_SECONDS`（6 秒）内没有回答也发，卡上写明她现在判断不了能不能收回。判为没有后果的动作在这个 run 里记住，同一个动作、同一个控件、周围文字相同时不再问。`evidence` 把屏幕上的文字作为不可信内容单独给它，附上这段对话里做过的动作，和每个动作发生前用户说过几句。被遮蔽的邮箱、电话和卡号在 agentd 里带着原文的哈希（`brain/egress.py` 的 `tagged`，密钥只在本进程里）：核对时比哈希，小模型和卡片只看到编了号的遮蔽字；每个是不是用户说的那个，由代码另外列出，不写进屏幕的文字里。点头或判定之后 agentd 重读窗口（点头的先等 `ANSWERED`，1 秒），行号变了就按控件重新找（`found_again`）。动作、控件、输入的文字、拖动的终点和遮蔽字的哈希由代码比较（`Act.still`），有不同就不发，把新窗口交给模型。只是周围变了，就再问一次小模型，附上用户同意的那张卡（`agreed:`）和卡片之后变了的行（`since_card`）：还是同一件事就发，否则出新卡。钟表这类它放过一次的行可以接着变；没有小模型回答时，只有时间和秒数可以变。窗口没有控件信息时，还比较落点周围 `BESIDE`（32 点）内的画面。
+- 有后果的动作做过、回执丢了或被拒绝，都记在账本里，跟着这段对话：文字是遮蔽过的，输入的内容只留长度和开头几个字。同一次请求里，拒绝过的动作不再发也不再判；回执丢了的回 `unknown_result`。之后的请求里，用户在那之前说的话不再算数，同类动作由新说的话决定；回执丢了的同一个动作一定先发卡，卡上写明可能已经做过。删除看到的内容、排除应用时一起删除、清空历史或全部，都会抹掉这些文字（`redact_items` 的 `screen`），只留下它做成了什么。
+- 用户想每一步都先被问时，每个动作都发卡。同一个小模型对用户的每句新话读一次，在她干活的同时进行，无害的动作不等它；这个意愿存在 `conversation_settings` 里，到用户收回为止；只点名某一步要先问的，只管这一个 run。小模型没有回答，算没有这个意愿。
+- 动作连续 `USER_ACTED_MAX`（3）次撞上用户自己的键鼠，这个 run 就不再操作桌面。教用户自己做时（`turn_context.TEACHING`）她用 `desktop_show` 和 `desktop_wait_user` 一步步带到做完。
+- 角色的 `desktop_show(snapshot_id, element_id, text)` 和 `desktop_wait_user(snapshot_id, element_id, timeout_s)` 由 agentd 自己执行，不发给外壳：`desktop_show` 在本租约的快照表里查这一行，交给指引服务画框（`text` 截到 40 字），查不到返回 `stale_snapshot`。`desktop_wait_user`（默认 30 秒，1–120）每 0.7 秒经本租约重读一次同一窗口（外壳按 `previous` 给差异），并听指引服务转来的按下（`POST /annotations/pressed`）；按下后等 0.4 秒再读。用户没碰键鼠时窗口自己的变化（例如系统改未命名文稿的标题）不算用户的一步：每次重读都带 `watch_input`，外壳回 `user_inputs`（用户的按键、点击、滚动的累计数，鼠标移动不算），两次读之间它没变大，这期间的变化就是窗口自己的；它变大了，0.4 秒后再读一次，两次读到的变化合起来判定。外壳给不出数（`user_inputs` 为 null，输入监听开不了）时退回 `user_now` 的 `input_active`（外壳每 2 秒一次的 `POST /user/coarse` 里 HID 空闲不超过 2 秒，鼠标移动也算；`desktop.recent_input`），为 false 时跳过这次读；没有心跳（`presence` 为 `unknown`）或观察暂停时信号不算数，照旧每 0.7 秒读。跳过过读时，超时前再读一次，超时结果带上这次读到的窗口。目标行消失时不论谁引起都结束等待。`target`：按在这条标注里，或目标行在差异里是 `~`（值、选中、展开变了）或 `-`（消失而窗口还在）；`elsewhere`：别的行变了（只在上述读里），或按在本窗口另一条框里；`timeout`；`stopped`：外壳回 `stopped`、本 run 不再是当前的，或本 run 被停止（用户的停止，或等待时用户发起了新一轮）；`window_gone`：外壳回 `target_ambiguous` 或 `target_changed`。行号随差异里上方的 `+`、`-` 平移；外壳给整棵树（窗口被截断）时与上一棵整树逐行比较。返回 `{outcome, element_id, snapshot_id, target, mode, tree, lines, truncated, focused, pointer, selected_text}`，不含 `elements`。等待时不持有租约锁。
 
 ### own 会话的桌面会话
 
@@ -109,11 +111,12 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 
 ## 账本
 
-`EffectLedger` 是 `<state_dir>/character-agent/runs.sqlite` 里 `character_effects` 表的记账 API（`prepare` / `settle` / `effect` / `effects` / `unsettled` / `acknowledge`）：效果只经它准备和结清。`RunStore` 另外直接改这张表两处：打开时把未结清的 `prepared` 标为 `unknown`，删除运行时连同它的效果一起删。
+`EffectLedger` 是 `<state_dir>/character-agent/runs.sqlite` 里 `character_effects` 表的记账 API（`prepare` / `settle` / `effect` / `effects` / `acknowledge`；同意用的 `note` / `became` / `noted`）：效果只经它准备和结清。`RunStore` 另外直接改这张表两处：打开时把未结清的 `prepared` 标为 `unknown`，删除运行时连同它的效果一起删。
 
 | 写入方 | 工具 | `run_id` | 回执 |
 |---|---|---|---|
-| 角色 run（`runtime.py`） | `desktop_act`, `desktop_task` | 角色 run id | `{"effect", "tool"}`，`desktop_task` 另有 `code`；`desktop_act` 的 `effect` 为 `confirmed` 或 `not_executed`、`desktop_task` 的 `code` 为 `completed` 或 `effect` 为 `not_executed` 时 `committed`，否则 `unknown` |
+| 角色 run（`runtime.py`） | `desktop_act` | 角色 run id | `{"effect", "tool"}`；`effect` 为 `confirmed` 或 `not_executed` 时 `committed`，否则 `unknown` |
+| 角色 run（`tool_gateway/desktop.py`） | `desktop_act.said` | 角色 run id | 有后果或被拒绝的 `Act`，不含周围的几行；状态 `lost`（发出前写下）、`done`、`refused`、`stop`。`effects` 不返回它；那一轮的文字或看到的屏幕内容删掉时只留种类 |
 
 - 同一 effect id 再次调用时，`committed` 返回原回执，其它状态返回 `effect_unknown`；输入或 run 不同则 `effect_conflict`。
 - 处理器抛异常时记为 `unknown`；进程退出则留在 `prepared`，由重启清扫处理。续跑一个角色 run 时，`acknowledge` 结清它没确认到结果的效果，并把工具名交给提示：那一步可能已经做过，先看屏幕。
@@ -127,8 +130,7 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 | 族 | 工具 | 方法 | 调用者 | 模式 |
 |---|---|---|---|---|
 | `knowledge` | `knowledge_search`, `knowledge_read`, `lore_read`, `observation_changes`, `observation_image`, `observation_refresh` | `none` | `character`, `character_side`, `character_background` | `actions`, `read_only`, `background` |
-| `desktop` | `desktop_status`, `desktop_observe`, `desktop_act` | `none`, `native_panel` | `character`, `own_session` | `actions` |
-| `desktop` | `desktop_task` | `native_panel` | `character` | `actions` |
+| `desktop` | `desktop_status`, `desktop_observe`, `desktop_act` | `none`, `native_panel`, `card` | `character`, `own_session` | `actions` |
 | `desktop` | `desktop_show`, `desktop_wait_user` | `none`, `native_panel` | `character` | `actions`, `read_only`, `side` |
 | `embodied` | `avatar_face`, `avatar_move`, `avatar_outfits_list`, `avatar_outfit` | `none` | `character` | `actions`, `embodied_only`；`avatar_outfit` 只在 `actions` |
 | `workspace` | `artifact_write`, `artifact_read`, `document_read` | `scope` | `character`, `character_background` | `actions`, `background` |
@@ -141,7 +143,7 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 | `product_guide` | `app_capabilities_read`, `app_docs_search`, `app_docs_read`, `app_diagnostics_read`, `app_guide_action` | `none` | `character`, `character_side` | `actions`, `read_only` |
 | `product_guide` | `app_config_change` | `none` | `character` | `actions` |
 
-`desktop_task` 只提供给 `character`，不会进入 own 会话的 MCP 工具清单。`desktop_act`、`desktop_task`（`EFFECT_TOOLS`）进账本；循环结束并不确认 UI 效果，`desktop_task` 的聚合回执保留为 `unverifiable`。
+角色的 `desktop_act` 进账本。
 
 ## 电脑操作
 
@@ -152,7 +154,7 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 1. 在「功能」里打开「屏幕识读」（`plugins.screen_reading`）或「电脑操作」（`plugins.computer_use`，默认都是 `false`）。打开就是同意：不再逐窗口或逐会话弹授权。任一项开着就能观察、读值；窗口图片另要「附带截图」（`share_screenshots`）开着；只有「电脑操作」开着才能动手（按、填、选、插入文字、按键、点、拖、滚）。开关即时生效，不用重启：任一项开着，角色的 run 就有桌面工具，其中 `desktop_act` 只在「电脑操作」开着时提供；own 会话只在「电脑操作」开着时注入桌面 MCP，从之后启动的会话进程起生效。执行端在每次请求和动作前回读两个开关，关着时返回 `disabled`，说明去设置的哪里打开。
 2. 会话要指定目标应用的 bundle ID（Windows 上是 exe 名；不分大小写，也可以写用户看到的应用名）或 PID；多窗口时还要 `window_id`。`desktop_status(target)` 只列这个应用的窗口号与几何，不带标题；应用和标题都与另一个窗口相同的标 `same_title`；有这样的窗口时，不写 `window_id` 的观察会被拒绝（`target_ambiguous`），写明了哪一个就能观察和动手；回答里的应用是它自己的标识，`app_names` 另给 exe 名和显示名，供 agentd 核对它请求的名字；排除名单对应用的标识、exe 名和显示名都查；它还报告 `enabled`（能否动手）、`reading`（能否观察）、系统的辅助功能与屏幕录制授权和本会话是否被停止。
 3. 系统权限（辅助功能、屏幕录制）由系统授予，绕不过；缺辅助功能时返回 `ax_permission_required`，并说明去系统设置哪里允许。执行端不自己弹系统授权。
-4. 观察返回快照号和带行号的控件文字树；动作必须指向本会话一张未过期的快照，窗口没换、坐标动作时窗口没移动；动作返回稳定后的窗口和新快照。`effect` 为 `confirmed`：助手读回了设的值或选区，或者动作后稳定下来的窗口相对动作前那张快照有差异；两样都没有才是 `unverifiable`，它只说明动作发出了，不能当作完成。角色的任务按账本判：`desktop_act` 的回执是 `confirmed`、`unverifiable` 或 `not_executed`（发出前就被拒，`dispatched: false`）都不妨碍任务完成；有结果不明的动作，或动过手而没有正常结束的 `desktop_task`，任务为失败，之后仍可续做。
+4. 观察返回快照号和带行号的控件文字树；动作必须指向本会话一张未过期的快照，窗口没换、坐标动作时窗口没移动；动作返回稳定后的窗口和新快照。`effect` 为 `confirmed`：助手读回了设的值或选区，或者动作后稳定下来的窗口相对动作前那张快照有差异；两样都没有才是 `unverifiable`，它只说明动作发出了，不能当作完成。角色的任务按账本判：`desktop_act` 的回执是 `confirmed`、`unverifiable` 或 `not_executed`（发出前就被拒，`dispatched: false`）都不妨碍任务完成；有结果不明的动作时任务为失败，之后仍可续做。
 5. 用户介入分两种。停止（顶栏「电脑操作进行中」的「停止」，即 `computerUse.stop`）立即中止手上的动作或它的等稳定，在那之前开始的角色 run 到结束为止、own 会话到这一回合结束为止，观察和动作都返回 `stopped`，整个任务作废；用户的下一句话是新的 run，照常；这个提示从任务的第一个动作起一直在，到 run 结束或停止为止；`desktop_cancel` 中止该会话手上的动作。接手：打开了「电脑操作」时，执行端从会话第一次读窗口起监听用户的按键、点击和滚动（只开「屏幕识读」的会话在 agentd 的读带 `watch_input` 时也监听，用于 `desktop_wait_user`；会话释放后没有会话要监听时关），用户一动，手上的动作立即中止（`user_paused`），旧观察全部作废；下一个动作要在用户静止 `USER_QUIET_MS` 之后（鼠标移动后 180 ms、按键后 600 ms、点击或滚动后 800 ms；几次输入取最晚的截止，后来的移动不缩短点击的等待），否则仍是 `user_paused`；用户在两次动作之间动的，该会话的下一个动作（即使先重新观察过）也返回一次 `user_paused`，不会漏掉；还没有会话动过手时的输入同样算数：动作所用的快照读取之后用户动过，或离用户上次动不到 `USER_QUIET_MS`，会话的第一个动作也返回 `user_paused`。agentd 收到 `user_paused` 不把它当失败交给模型，而是按动作前那张快照的读法（`include_image`）把窗口重读一遍，连同 `user_acted: true` 作为这次 `desktop_act` 的结果，由模型对照目标决定继续还是问用户。指引框过这个动作的位置时，动作没做成（出错、被拒、`user_acted`）指引就在动作返回时结束这处指引（`Guide.after_act(ran=False)`），她派去「按」的浮游单位当即被叫回，不演完这一下。系统指针不动；需要前台的动作先把目标窗口带到最前（见下表）。
 
 `read_only` 会话没有 `desktop_act`；要用 `workspace_write` 会话。`set_value` 替换整个值，不追加按键。不碰剪贴板，不做文件操作。动作（`control.act` 的 `action`，两端同名同参数；表里「前台」指动作前助手激活目标应用、只提起目标窗口，确认它成了最前应用的主窗口才发，提不上来返回 `foreground_required`；「指针」指是否移动用户的系统指针）：
@@ -172,7 +174,7 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 
 ### 观察与动作
 
-- `desktop_observe`：外壳调助手的 `control.observe`，本会话对同一窗口还有未过期的上一张快照时把它的 id 作为 `previous` 传过去（请求带 `fresh: true` 时不传，回整棵树）；回给 agentd `{snapshot_id, target, tree, mode, lines, truncated, elements, focused, selected_text, pointer, expires_in_s, user_inputs}`，有图时加 `image`，要了图而「附带截图」关着时加 `image_withheld: "screenshots_off"`，窗口里可能有密码控件（或没读完）时加 `image_withheld: "secure_input"`，都只给控件。`tree` 和 `selected_text` 由 agentd 遮蔽，`selected_text` 只在读取文字时给出。`user_inputs`：输入监听开着时是读之前外壳累计的用户按键、点击、滚动数，没开时是 null；请求带 `watch_input: true` 时只开读屏的会话也打开监听，开不了时照常读、`user_inputs` 为 null。`fresh` 和 `watch_input` 是 agentd 自己用的（`computer_use.OWN_OBSERVE_FLAGS`），不在给模型的 schema 里；agentd 把每张快照的 `user_inputs` 记进快照表。主回合和每个 `desktop_task` 子运行各自记下自己读到过的快照（主回合的在 `DesktopLeases` 里按 run 记，子运行的是 `_Window.seen`）；本会话对这扇窗的上一次读取不是这次调用方读到过的那张时（例如子运行刚读过，主回合再读），agentd 给这次读带上 `fresh`（`ComputerControlClient.call` 的 `seen`），调用方拿到整棵树，而不是相对一张它没见过的快照的差异。缺参数或多了参数时 `invalid_arguments` 带一句 `message` 说缺什么、多了什么（例如 `desktop_observe needs target (…)`）。
+- `desktop_observe`：外壳调助手的 `control.observe`，本会话对同一窗口还有未过期的上一张快照时把它的 id 作为 `previous` 传过去（请求带 `fresh: true` 时不传，回整棵树）；回给 agentd `{snapshot_id, target, tree, mode, lines, truncated, elements, focused, selected_text, pointer, expires_in_s, user_inputs}`，有图时加 `image`，要了图而「附带截图」关着时加 `image_withheld: "screenshots_off"`，窗口里可能有密码控件（或没读完）时加 `image_withheld: "secure_input"`，都只给控件。`tree` 和 `selected_text` 由 agentd 遮蔽，`selected_text` 只在读取文字时给出。`user_inputs`：输入监听开着时是读之前外壳累计的用户按键、点击、滚动数，没开时是 null；请求带 `watch_input: true` 时只开读屏的会话也打开监听，开不了时照常读、`user_inputs` 为 null。`fresh` 和 `watch_input` 是 agentd 自己用的（`computer_use.OWN_OBSERVE_FLAGS`），不在给模型的 schema 里；agentd 把每张快照的 `user_inputs` 记进快照表。`DesktopLeases` 按 run 记下模型读到过的快照；本会话对这扇窗的上一次读取不是模型读到过的那张时，agentd 给这次读带上 `fresh`（`ComputerControlClient.call` 的 `seen`），调用方拿到整棵树，而不是相对一张它没见过的快照的差异。缺参数或多了参数时 `invalid_arguments` 带一句 `message` 说缺什么、多了什么（例如 `desktop_observe needs target (…)`）。
 - 助手拒绝时（`control.*` 的错误），给 agentd 的 `message` 是外壳的固定中文文案，助手的错误带说明时后面接 `（helper: <说明>）`（助手自己写的固定英文句子，如组合框要先点再填、控件没拿到焦点）；顶栏卡片上给用户看的仍只是固定文案。
 - 模型看到的是一段文字：第一行是应用标识、窗口号、快照号、焦点行号（`focused`）、用户指针下的行号（`pointer`）、是否截断、是否差异；接着是 `tree` 原文，一行一个控件、Tab 缩进，行首数字就是 `element_id`；`mode` 为 `diff` 时行前 `~` 表示变了、`+` 新出现、`-` 消失；有选中文字时最后一行写出。`elements` 和所有位置（含窗口的屏幕矩形）不给模型。
 - agentd 的 `ComputerControlClient.snapshots` 按 `snapshot_id` 留最近 16 张快照的 `target` 和 `element_id → {bounds, actions, role, enabled}`，`bounds` 是窗口内坐标；`element_rect(snapshot_id, element_id)` 给 agentd 内部查控件的窗口内矩形和 `target`，查不到返回 None。任一 `desktop_act` 都清空这张表，它返回的新快照（或 `user_acted` 时重读的那张）再记进去，读法沿用动作前那张。

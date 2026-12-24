@@ -775,8 +775,8 @@
     },
     "computer_use": {
       "desc": "Ask in Chat or Live Desktop Collaboration to have the Operator click and type for you; once on, this works in app windows and web pages not on the exclusion list, but not in private windows.",
-      "tip": "Computer Control needs Accessibility and Screen Recording. With “Attach Screenshots” on, a screenshot of the window is sent to the model that controls the computer; with it off, only text and buttons are used, so a window without readable controls can’t be operated. Live Desktop Collaboration uses its own key and checks controls and selections locally. Turning it off stops actions at once.",
-      "tipWindows": "With “Attach Screenshots” on, a screenshot of the window is sent to the model that controls the computer; with it off, only text and buttons are used, so a window without readable controls can’t be operated. Live Desktop Collaboration uses its own key and checks controls and selections locally. Turning it off stops actions at once."
+      "tip": "Computer Control needs Accessibility and Screen Recording. With “Attach Screenshots” on, a screenshot of the window is sent to the model that controls the computer; with it off, only text and buttons are used, so a window without readable controls can’t be operated. Live Desktop Collaboration uses a model of its own and checks controls and selections locally. Turning it off stops actions at once.",
+      "tipWindows": "With “Attach Screenshots” on, a screenshot of the window is sent to the model that controls the computer; with it off, only text and buttons are used, so a window without readable controls can’t be operated. Live Desktop Collaboration uses a model of its own and checks controls and selections locally. Turning it off stops actions at once."
     },
     "personal_agent": {
       "desc": "Ask in Chat or create scheduled tasks on Tasks to have the Operator run longer work in the background or on a schedule.",
@@ -800,7 +800,7 @@
     },
     "screen_live": {
       "desc": "Start sharing from Play › Collaborate on the Quick Wheel, then ask the Operator by voice or text to explain, guide or act live.",
-      "tip": "The views you share and the text you send go to OpenAI and are billed by usage. Speech is transcribed on this computer; only the text is sent, after you confirm it. Text on screen is not automatically redacted. Acting for you also requires Computer Control."
+      "tip": "The views you share and the text you send go to OpenAI, or to the chat model when there is no OpenAI key, and are billed by usage. Speech is transcribed on this computer; only the text is sent, after you confirm it. Text on screen is not automatically redacted. Acting for you also requires Computer Control."
     },
     "motion_capture": {
       "desc": "Import a video in Operator › Dance › Video Motion Capture to apply its body, hand, and face motion; Play › Video Motion Capture on the Quick Wheel opens it.",

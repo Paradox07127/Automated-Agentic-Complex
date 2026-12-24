@@ -53,7 +53,7 @@ def start(server, args, store_db, hook_token):
 
     def switch_control(on):
         if not on:
-            server.character_agent.tools.desktop.end_tasks("plugin_off")
+            server.character_agent.tools.desktop.stop_working("plugin_off")
         give_desktop()
 
     def go_on(session_id, words):

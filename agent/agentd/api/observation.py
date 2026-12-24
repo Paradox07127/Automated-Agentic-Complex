@@ -141,6 +141,7 @@ class ObservationMixin:
             self.server.coding.delete_hidden(hides)
             self.server.forget_user_state()
             self.server.memory.forget_prompts("observations_deleted")
+            self.server.runs.redact_items((), screen=True)
             self.server.worklog.delete_matching(hides)
             self.server.worklog.forget_days(set(summaries).__contains__)
             self.server._forget_derived(self.server.episodes.delete_matching(hides, summaries), hides=hides)

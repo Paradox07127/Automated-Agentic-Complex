@@ -3,11 +3,13 @@ import base64
 from functools import wraps
 
 from infra.secrets import ModelError
+from live.chat import usable
 from live.provider import ProviderError
 from observation.capture import image_size
 
-def _keys(credential):
-    return {"has_key": bool(credential.own()), "shared": bool(credential.shared())}
+def _keys(server):
+    credential, agent = server.live_key, server.character_agent
+    return {"has_key": bool(credential.own()), "shared": bool(credential.shared()), "chat": agent is not None and usable(agent.engine)}
 
 
 def _secrets(action):
@@ -24,7 +26,7 @@ def _secrets(action):
 
 @_secrets
 def key(h):
-    return 200, _keys(h.server.live_key)
+    return 200, _keys(h.server)
 
 
 @_secrets
@@ -35,7 +37,7 @@ def change_key(h, body):
     h.server.live_key.save(saved)
     # Revoke the session and any outstanding handshake only after successful persistence.
     h.server.live.stop("key_changed")
-    return 200, _keys(h.server.live_key)
+    return 200, _keys(h.server)
 
 
 @_secrets

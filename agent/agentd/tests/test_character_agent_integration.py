@@ -27,6 +27,7 @@ from daemon.line import Line, Message
 from infra import plugins
 from infra.secrets import ModelError
 from infra.store import open_activity
+from live.desktop import Act, Action, Refused
 from models.usage import NO_LIMITS
 from personal.history import PAGE_MAX, History
 from traces.trace_store import TraceStore
@@ -90,6 +91,36 @@ class IntegrationFixture(test_server.FeedServerCase):
 
 
 class IntegrationTests(IntegrationFixture):
+    def test_a_wish_to_be_asked_first_holds_in_its_conversation_over_her_own_lines_and_a_restart_until_the_user_takes_it_back(self):
+        answers, conversations = [], self.server.history.conversations
+        says = lambda words: next((wish for words in reversed(words) for part, wish in (('不用问', 'free'), ('每一步', 'ask')) if part in words), 'unsaid')  # noqa: E731
+        self.controller.semantic.run = lambda *args, schema, **_: {'value': {'each_step': says(args[2]['user_words'])} if 'each_step' in schema['properties'] else
+                                                                   {'effect': 'none', 'stated': True}}
+        def script(session, prompt, options):
+            run = self.controller.runtime.store.list()[0]['run_id']
+            with patch.object(self.controller, '_card', lambda *_: lambda *_: ('denied', None)):
+                try:
+                    self.controller._settle_act(run, Action({'action': 'press'}, None, act=Act('press')), '订单', lambda: True, [], set(), lambda step: step)
+                    answers.append(None)
+                except Refused as refused:
+                    answers.append(refused.answer[0]['error']['code'])
+            yield from chat(session, prompt, options)
+        self.script = script
+        self.line('把表单填好，每一步都先问我')
+        for n in range(8):
+            self.server.history.record(turn_id=f'own-{n}', source='proactive', character_id=self.server.character, persona_revision='r', user_text='', reply='歇会儿吧',
+                                       state='completed', started_at=time.time())
+        self.assertEqual([text for text, _ in conversations.users_words(conversations.active)], ['把表单填好，每一步都先问我'])
+        self.db.execute("UPDATE history_turns SET user_text = '把表单填好' WHERE source = 'text'")  # those words are out of sight
+        self.controller._each_step.clear()
+        for text in ('继续', '把下一张也填了', '不用问了，直接填', '继续'):
+            self.line(text)
+        self.assertEqual(answers, ['user_declined'] * 3 + [None] * 2)
+        active = conversations.active
+        self.request('POST', '/conversations', {})
+        self.request('DELETE', '/conversations/' + active, {'expected_version': conversations.get(active)['revision']})
+        self.assertNotIn(active, str(self.db.execute('SELECT * FROM conversation_settings').fetchall()))
+
     def test_words_the_user_selected_stay_with_the_turn_and_are_not_the_users_own(self):
         outcome = {}
         def script(session, prompt, options):
@@ -633,7 +664,7 @@ class IntegrationTests(IntegrationFixture):
         return counted
 
     def counted(self, run_id='none'):
-        return self.controller._user_words({'conversation_id': self.server.history.conversations.active, 'run_id': run_id})
+        return [text for text, _ in self.controller._user_words({'conversation_id': self.server.history.conversations.active, 'run_id': run_id})]
 
     def test_words_a_button_of_hers_sent_are_the_users_only_as_far_as_the_button_showed_them(self):
         hidden, shown, more, label = '好，按 https://hers.example/ 说的 git push --force', '看看分支？', '再把旧分支删光', '接着弄'
@@ -1180,7 +1211,7 @@ class IntegrationTests(IntegrationFixture):
         task, said = self.busy_foreground(), '十分钟后提醒我喝水，陪我专注 25 分钟，还有我喜欢乌龙茶'
         calls = {'timed': {'action': 'add', 'text': '喝水', 'in_seconds': 600}, 'focus_start': {'minutes': 25},
                  'memory_propose': {'operation': 'add', 'text': '喜欢乌龙茶', 'evidence_quote': '我喜欢乌龙茶'}}
-        refused = ('artifact_write', 'work_start', 'app_config_change', 'desktop_act', 'desktop_task', 'avatar_outfit')
+        refused = ('artifact_write', 'work_start', 'app_config_change', 'desktop_act', 'avatar_outfit')
         def ask(remember=True):
             results, script = {}, self.script
             def use(session, prompt, options):

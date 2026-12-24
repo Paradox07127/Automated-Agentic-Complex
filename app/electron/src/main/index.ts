@@ -938,14 +938,14 @@ const collaborate = collaborationEntry({
   focus: () => collaboration.focus(),
   permissions: () => helper.request('permissions.status', { kinds: ['screenRecording', 'accessibility'] }),
   scope: () => settingsNow().live_scope as Scope,
-  consented: () => seenIn(configPath).includes('live_consent_displays'),
-  notice: async scope => {
+  consented: chat => seenIn(configPath).includes(chat ? 'live_consent_chat' : 'live_consent_displays'),
+  notice: async (scope, chat) => {
     const copy = i18n.t('appMain:liveEntry', { returnObjects: true });
-    const { response } = await dialog.showMessageBox({ type: 'info', message: copy[scope], detail: copy.cost,
+    const { response } = await dialog.showMessageBox({ type: 'info', message: copy[scope], detail: chat ? copy.costChat : copy.cost,
       buttons: [copy.start, i18n.t('appMain:dialog.cancel')], defaultId: 0, cancelId: 1, noLink: true });
     return response === 0;
   },
-  consent: () => { markSeen(configPath, 'live_consent_displays'); },
+  consent: chat => { markSeen(configPath, chat ? 'live_consent_chat' : 'live_consent_displays'); },
   inform: issue => {
     const copy = i18n.t('appMain:liveEntry', { returnObjects: true });
     void dialog.showMessageBox({ type: 'info', message: copy[issue], buttons: [i18n.t('appMain:dialog.ok')] });

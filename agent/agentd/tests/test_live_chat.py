@@ -1,0 +1,230 @@
+"""Collaboration without an OpenAI key (live/chat.py): the chat's model answers and routes, sees a picture only through its
+tool, stops with the user, and its use is counted."""
+import base64
+from pathlib import Path
+import queue
+import sys
+import threading
+import time
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import support  # noqa: E402
+from character.guide import Guide  # noqa: E402
+from live import provider  # noqa: E402
+from live.chat import ChatModel, usable  # noqa: E402
+from live.session import LiveSessions  # noqa: E402
+from test_character_agent_runtime import FakeSession  # noqa: E402
+from test_live_session import watched, window_view  # noqa: E402
+
+BOUNDS = dict(x=0, y=20, width=1280, height=720)
+ROUTE = '```json\n{"route": "%s", "view": %s, "steps": "one", "when": "now"}\n```'
+USAGE = {"input_tokens": 40, "cache_read_input_tokens": 60, "cache_creation_input_tokens": 0, "output_tokens": 7}
+
+
+def done(text="", **fields):
+    return {"type": "result", "success": True, "text": text, "model": "chat-model", "usage": USAGE, "cost_usd": .001, **fields}
+
+
+class Engine:
+    """The chat's engine: a session without tools is the router's, the others give answer(session, prompt, options)."""
+
+    def __init__(self, route, answer):
+        self.route, self.answer = route, answer
+        self.state, self.picked = "configured", {"backend": "claude", "model": "chat-model"}
+        self.opened, self.metered = [], []
+
+    def config(self):
+        return dict(self.picked)
+
+    def capability(self):
+        return {"state": self.state, "reason": None}
+
+    def _model(self, config):
+        return config["model"]
+
+    def _session_factory(self, definitions, config, actor_id=None, native_tools=True):
+        assert native_tools is False
+        session = FakeSession(self.answer if definitions else self.routed)
+        self.opened.append(session)
+        return session
+
+    def routed(self, session, prompt, options):
+        yield done(self.route)
+
+    def meter(self, *row):
+        self.metered.append(row)
+
+    def check_login(self):
+        self.checked = True
+
+
+class LiveChatTest(unittest.TestCase):
+    def start(self, route, answer, status=200, key=""):
+        self.engine, self.events = Engine(route, answer), queue.Queue()
+        emit = lambda name, event: self.events.put((name, event))  # noqa: E731
+        self.live = LiveSessions(Guide(emit), emit, lambda: False, lambda: provider.REALTIME, lambda: "zh-Hans", lambda: None,
+                                 api_key=lambda: key, character=lambda: "Aster", controller=watched,
+                                 chat=lambda: ChatModel(self.engine) if usable(self.engine) else None)
+        self.addCleanup(self.live.stop)
+        got, body = self.live.start()
+        self.assertEqual(got, status)
+        return body
+
+    def ask(self, text, mode="auto"):
+        self.assertEqual(self.live.input(dict(session_id=self.live.state()["session_id"], phase="text", mode=mode, text=text))[0], 200)
+
+    def told(self):
+        """The text of every line she has shown."""
+        return [event["text_delta"] for name, event in list(self.events.queue) if name == "line"]
+
+    def test_a_question_about_the_screen_reads_the_picture_through_the_tool_only(self):
+        picture = b"\xff\xd8shared"
+        seen = []
+
+        def answer(session, prompt, options):
+            yield {"type": "ready"}
+            yield {"type": "text_delta", "text": "I will look first."}
+            yield from session.use(options, "observation_image", {})
+            seen.append((prompt, session.responses[-1][2]))
+            yield {"type": "text_delta", "text": '```json\n["say","这是'}
+            yield {"type": "text_delta", "text": '一张报表"]\n```'}
+            yield done("whole text")
+        self.start(ROUTE % ("ask", "true"), answer)
+        self.assertEqual((self.live.state()["on"], self.live.state()["frame_side"]), (True, 1568))
+        self.ask("这是什么")
+        self.assertTrue(support.wait_for(lambda: self.live.state()["phase"] == "readingView"))
+        self.live.frame(1, base64.b64encode(picture).decode(), 640, 360, 17, 1.0, **window_view(BOUNDS, 640, 360))
+        self.assertTrue(support.wait_for(lambda: "这是一张报表" in self.told()), self.told())
+        prompt, result = seen[0]
+        self.assertEqual(base64.b64decode(result["content"][0]["data"]), picture)
+        self.assertNotIn(base64.b64encode(picture).decode(), prompt)
+        self.assertNotIn("look first", str(self.told()))
+        self.assertTrue(support.wait_for(lambda: len(self.engine.metered) == 2))
+        self.assertEqual({row[0] for row in self.engine.metered}, {"live_voice"})
+        self.assertTrue(support.wait_for(lambda: self.live.state()["usage"]["input_tokens"] == 100))
+        self.live.stop()
+        self.assertTrue(support.wait_for(lambda: all(session.closed for session in self.engine.opened)))
+
+    def test_an_answer_that_never_looked_at_the_picture_is_not_shown(self):
+        def answer(session, prompt, options):
+            yield {"type": "text_delta", "text": '["say","我猜是报表"]\n'}
+            yield done()
+        self.start(ROUTE % ("ask", "true"), answer)
+        self.ask("这是什么")
+        self.assertTrue(support.wait_for(lambda: self.live.state()["phase"] == "readingView"))
+        self.live.frame(1, base64.b64encode(b"\xff\xd8").decode(), 640, 360, 17, 1.0, **window_view(BOUNDS, 640, 360))
+        self.assertTrue(support.wait_for(lambda: len(self.engine.metered) == 2))
+        self.assertTrue(support.wait_for(lambda: "response_failed" in str(list(self.events.queue))))
+        self.assertNotIn("我猜是报表", str(self.told()))
+
+    def test_stop_ends_a_running_answer_at_once_and_still_counts_it(self):
+        running, stopped = threading.Event(), threading.Event()
+
+        def answer(session, prompt, options):
+            running.set()
+            while not options["cancelled"]():
+                time.sleep(.01)
+            stopped.set()
+            yield {"type": "result", "success": False, "subtype": "cancelled"}
+        self.start(ROUTE % ("ask", "false"), answer)
+        self.ask("讲个笑话")
+        self.assertTrue(running.wait(3))
+        self.live.stop()
+        self.assertTrue(stopped.wait(3))
+        self.assertTrue(support.wait_for(lambda: ["cancelled"] == [row[3] for row in self.engine.metered][1:]))
+
+    def test_a_signed_out_or_blind_chat_model_ends_the_session_with_its_reason(self):
+        def signed_out(session, prompt, options):
+            yield {"type": "result", "success": False, "failure": {"code": "auth_expired"}}
+        self.start(ROUTE % ("ask", "false"), signed_out)
+        self.ask("讲个笑话")
+        self.assertTrue(support.wait_for(lambda: self.live.state()["ended"] == "chat_unavailable"))
+        self.assertTrue(self.engine.checked)
+
+        def text_only(session, prompt, options):
+            yield {"type": "ready", "modalities": ["text"]}
+            self.fail("a picture went to a model that takes none")
+        self.start(ROUTE % ("ask", "true"), text_only)
+        self.ask("这是什么")
+        self.assertTrue(support.wait_for(lambda: self.live.state()["phase"] == "readingView"))
+        self.live.frame(1, base64.b64encode(b"\xff\xd8").decode(), 640, 360, 17, 1.0, **window_view(BOUNDS, 640, 360))
+        self.assertTrue(support.wait_for(lambda: self.live.state()["ended"] == "chat_unavailable"))
+
+    def test_an_engine_that_cannot_serve_picked_during_the_session_gets_no_request_and_ends_it(self):
+        self.start(ROUTE % ("ask", "false"), lambda *_: iter([done('["say","好"]')]))
+        self.ask("讲个笑话")
+        self.assertTrue(support.wait_for(lambda: "好" in self.told()))
+        asked = len(self.engine.metered)
+        self.engine.picked = {"backend": "acp", "acp_agent": "unknown-agent", "model": "m"}
+        self.ask("这是什么")
+        self.assertTrue(support.wait_for(lambda: self.live.state()["phase"] == "readingView"))
+        self.live.frame(1, base64.b64encode(b"\xff\xd8").decode(), 640, 360, 17, 1.0, **window_view(BOUNDS, 640, 360))
+        self.assertTrue(support.wait_for(lambda: self.live.state()["ended"] == "chat_unavailable"))
+        self.assertEqual(len(self.engine.metered), asked)
+
+    def test_a_picture_goes_to_no_connection_that_was_changed_after_it_was_checked(self):
+        pictures, connection = [], {"provider": "compatible", "base_url": "https://old", "supports_images": True}
+
+        def answer(session, prompt, options):
+            yield {"type": "ready"}
+            yield from session.use(options, "observation_image", {})
+            pictures.append(session.address)
+            yield done('["say","好"]')
+        opened = Engine._session_factory
+
+        def session(engine, *args, **options):
+            made = opened(engine, *args, **options)
+            made.address = connection["base_url"]
+            return made
+        with patch.object(Engine, "_session_factory", session), \
+                patch.object(Engine, "_pi_connection", lambda engine, config: dict(connection), create=True), \
+                patch.object(Engine, "config", lambda engine: {"backend": "pi", "model": "m"}):
+            for change, seen in (({"base_url": "https://new"}, ["https://new"]), ({"base_url": "https://text", "supports_images": False}, [])):
+                with self.subTest(change):
+                    pictures.clear()
+                    connection.update(base_url="https://old", supports_images=True)
+                    self.start(ROUTE % ("ask", "true"), answer)
+                    connection.update(change)
+                    self.ask("这是什么", "ask")
+                    self.live.frame(1, base64.b64encode(b"\xff\xd8").decode(), 640, 360, 17, 1.0, **window_view(BOUNDS, 640, 360))
+                    self.assertTrue(support.wait_for(lambda: pictures or self.live.state()["ended"] == "chat_unavailable"))
+                    self.assertEqual(pictures, seen)
+                    self.live.stop()
+
+    def test_the_connection_test_asks_the_model_and_a_model_that_cannot_serve_is_no_way_in(self):
+        self.start(ROUTE % ("ask", "false"), lambda *_: iter([done("ok")]))
+        self.live.stop()
+        self.assertEqual(self.live.test_connection(), (200, {"ok": True}))
+        self.engine.answer = lambda *_: iter([{"type": "result", "success": False, "failure": {"code": "access_denied"}}])
+        self.assertEqual(self.live.test_connection(), (502, {"error": "chat_unavailable"}))
+        for change in ({"backend": "acp", "acp_agent": "unknown-agent"}, {"backend": "acp", "acp_agent": "deepseek-harness"}):
+            self.engine.picked = {**change, "model": "m"}
+            self.assertEqual(self.live.start(), (409, {"error": "missing_api_key"}))
+        self.engine.picked = {"backend": "pi", "model": "m"}
+        for connection, able in (({"provider": "compatible", "supports_images": False}, False), ({"provider": "deepseek"}, False),
+                                 ({"provider": "compatible", "supports_images": True}, True), ({"provider": "anthropic"}, True)):
+            self.engine._pi_connection = lambda config: connection
+            self.assertEqual(usable(self.engine), able)
+        self.engine.state = "unavailable"
+        self.assertFalse(usable(self.engine))
+
+    def test_the_real_engine_carries_it_and_the_bill_is_its_own(self):
+        from test_character_agent_semantic import SemanticTests
+        fixture = SemanticTests()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        self.addCleanup(fixture.tearDown)
+        engine, usage = fixture.c.engine, fixture.c.semantic.usage
+        engine.session_factory_override = lambda definitions: FakeSession(lambda *_: iter([done("ok")]))
+        engine.public()
+        self.assertTrue(usable(engine), engine.capability())
+        ChatModel(engine).test()
+        [row] = usage.today()["by_call"].items()
+        self.assertEqual((row[0], row[1]["calls"], row[1]["output_tokens"], row[1]["cost_usd"]), ("live_voice", 1, 7, .001))
+
+
+if __name__ == "__main__":
+    unittest.main()

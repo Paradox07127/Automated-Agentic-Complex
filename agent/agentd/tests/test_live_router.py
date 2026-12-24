@@ -134,17 +134,18 @@ class SessionRoutingTest(unittest.TestCase):
             self.assertIsNone(router.parse('{"route":"act","view":false,"target":' + target + '}'), target)
 
     def test_the_limits_the_user_named_reach_her_work_and_hold_for_a_correction(self):
-        self.assertEqual(router.parse('{"route":"act","view":true,"asks":["send"],"bans":["save"]}')["asks"], ["send"])
-        for limits in ('"asks":["save"]', '"asks":"send"', '"bans":["click"]'):
+        self.assertEqual(router.parse('{"route":"act","view":true,"each_step":true,"bans":["save"]}')["bans"], ["save"])
+        for limits in ('"each_step":"yes"', '"bans":"send"', '"bans":["click"]'):
             self.assertIsNone(router.parse('{"route":"act","view":true,' + limits + "}"), limits)
         s = self.stream(FakeRouter({"route": "act", "view": True, "bans": ["send", "delete"]}))
         s.request("把回复写好，先别发，也别删草稿", "auto")
         self.assertTrue(support.wait_for(lambda: s.live._live.turn), s.events)
         first = s.live._live.turn
-        s.router.always = {"route": "act", "view": True, "asks": ["delete"]}
+        s.router.always = {"route": "act", "view": True, "bans": ["save"]}
         s.request("语气再客气点，草稿删掉吧", "auto")
         self.assertTrue(support.wait_for(lambda: s.live._live.turn not in (None, first)), s.events)
-        self.assertEqual((s.live._live.turn.asks, s.live._live.turn.bans), ({"delete"}, {"send"}))
+        self.assertEqual(([text for text, _ in s.live._live.turn.words], s.live._live.turn.bans),
+                         (["把回复写好，先别发，也别删草稿", "语气再客气点，草稿删掉吧"], {"send", "delete", "save"}))
 
     def test_a_stop_typed_while_the_router_decides_starts_no_turn(self):
         fake = FakeRouter({"route": "act", "view": True})

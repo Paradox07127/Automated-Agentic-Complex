@@ -88,7 +88,7 @@ export function ConfirmCard({ card, more, tail, act, note }: ConfirmCardProps) {
         }
       >
         {v.source}
-        {v.cmd && <q className={styles.cmd}>{v.cmd}</q>}
+        {v.cmd && <q className={styles.cmd}>{unmasked(v.cmd)}</q>}
         {v.summary_truncated && (
           <span className={styles.note}>
             <Trans t={t} i18nKey="features:approval.cmdTruncated" values={{ length: v.orig_len ?? '—' }} components={{ num: <span className="num" /> }} />

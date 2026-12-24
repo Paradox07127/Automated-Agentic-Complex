@@ -2,7 +2,6 @@
 // live session; pictures go to POST /live/frame; our share is our own capture. Nothing here captures the real screen.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createHash } from 'node:crypto';
 import { type AttentionSample, type BlacklistRules, parseBlacklist } from '../src/common/attention.ts';
 import { attentionSample, type FakeAnswer } from './fake-helper.ts';
 import { LiveStream, type LiveStreamPorts } from '../src/main/stream/live.ts';
@@ -282,22 +281,12 @@ test('a protected first view rejects this request at once and the share waits fo
   stream.agentd(false);
 });
 
-test('a reviewed lookup shows only its app or site, whatever the scope; the window scope shows only the window in front', async () => {
+test('the window scope shows only the window in front, the display scope whole displays', async () => {
   const idle = { ...ON, scope: 'display', capture_id: undefined };
   const { h, stream } = await streaming({ state: idle });
-  const source = (key: string) => createHash('sha256').update('query' + key).digest('hex');
-  h.live({ ...idle, capture_id: 'query', capture_source: source('host:www.google.com') });
-  h.live({ ...idle, capture_id: 'query2', capture_source: createHash('sha256').update('query2app:com.apple.calculator').digest('hex') });
   h.live({ ...idle, scope: 'window', capture_id: 'work' });
   h.live({ ...idle, capture_id: 'whole' });
-  const [site, app, front, whole] = h.shares.map(share => share.options.only);
-  const chrome = 'com.google.Chrome';
-  assert.deepEqual([site!({ bundleId: chrome, urlHost: 'other.example' }), site!({ bundleId: chrome, urlHost: null }), site!({ bundleId: chrome, urlHost: 'www.google.com' })],
-    [false, false, true]);
-  assert.deepEqual([app!({ bundleId: 'com.apple.TextEdit', urlHost: null }), app!({ bundleId: 'com.apple.Calculator', urlHost: null })], [false, true]);
-  assert.equal(front!({ bundleId: 'com.apple.TextEdit', urlHost: null }), true);
-  assert.equal(whole, null);
-  assert.deepEqual(h.shares.map(share => share.stopped), [true, true, true, false]);
+  assert.deepEqual(h.shares.map(share => [share.options.only, share.stopped]), [[true, true], [false, false]]);
   stream.agentd(false);
 });
 

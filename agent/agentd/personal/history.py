@@ -26,6 +26,7 @@ EXCHANGE = ("persona_revision IS NOT NULL AND source != 'tap'"
             """ AND (source != 'ritual' OR user_text LIKE '<event kind="report"%')""")
 RUNNING = "running:"
 QUOTE = "quote:"  # + event id -> {"text", "app"}: what the user had selected
+ASK_FIRST = "ask-first:"  # + conversation id
 SHOWED = "shown:"  # + event id -> what the button that sent user_text, which she wrote, showed of it
 QUOTED = f"(SELECT value FROM conversation_settings WHERE key = '{QUOTE}' || h.event_id)"
 TOKEN = re.compile("[\u3040-\u309f\u30a0-\u30ff\u30fc\u3400-\u9fff\uf900-\ufaff]+|[0-9a-z]+")
@@ -363,14 +364,21 @@ class Conversations:
         return {'turns': list(reversed(rows[:limit])), 'before': rows[limit - 1]['id'] if len(rows) > limit else None}
 
     def users_words(self, ident):
-        """What the user typed, said or read on the button that sent it in the last turns of a conversation, the running ones too, oldest first."""
+        """[(text, Unix seconds)] of what the user last typed, said or read on the button that sent it in a conversation, the running turns too, oldest first."""
         with self.lock:
             rows = self.db.execute(
-                "SELECT h.source, CASE WHEN h.resume_run_id IS NULL THEN COALESCE((SELECT value FROM conversation_settings"
-                " WHERE key = ? || h.event_id), h.user_text) ELSE '' END FROM history_turns h JOIN conversation_turns t USING (event_id)"
-                " WHERE t.conversation_id = ? ORDER BY h.id DESC LIMIT 6",
-                (SHOWED, ident)).fetchall()
-        return [words for source, words in reversed(rows) if source in ("text", "voice") and words]
+                "SELECT COALESCE((SELECT value FROM conversation_settings WHERE key = ? || h.event_id), h.user_text) AS words, h.started_at"
+                " FROM history_turns h JOIN conversation_turns t USING (event_id) WHERE t.conversation_id = ? AND h.source IN ('text', 'voice')"
+                " AND h.resume_run_id IS NULL AND words != '' ORDER BY h.id DESC LIMIT 6", (SHOWED, ident)).fetchall()
+        return rows[::-1]
+
+    def asked_first(self, ident, wish=None):
+        """Whether the user wants to be asked before each step she does for them in this conversation. wish: what they say of it now."""
+        with self.lock, self.db:
+            if wish is not None:
+                self.db.execute("INSERT OR REPLACE INTO conversation_settings VALUES(?,?)", (ASK_FIRST + ident, "1" if wish else ""))
+            row = self.db.execute("SELECT value FROM conversation_settings WHERE key = ?", (ASK_FIRST + ident,)).fetchone()
+        return row is not None and row[0] == "1"
 
     def turn(self, ident, turn_id, states=None, model=False):
         among = "" if states is None else " AND h.state IN (" + ",".join("?" * len(states)) + ")"
@@ -433,6 +441,7 @@ class Conversations:
                 self.db.execute('DELETE FROM history_turns WHERE event_id IN (SELECT event_id FROM conversation_turns WHERE conversation_id=?)', (ident,))
                 self.db.execute('DELETE FROM conversation_turns WHERE conversation_id=?', (ident,))
                 self.db.execute('DELETE FROM conversations WHERE id=?', (ident,))
+                self.db.execute('DELETE FROM conversation_settings WHERE key=?', (ASK_FIRST + ident,))
                 forget_index(self.db, run_ids, conversation_id=ident)
                 if self.db.execute('SELECT 1 FROM conversation_settings WHERE key=? AND value=?',
                                    ('active:' + character, ident)).fetchone():

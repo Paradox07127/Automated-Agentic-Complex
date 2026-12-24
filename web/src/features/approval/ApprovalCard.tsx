@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AGENT_NAME, formatRemaining, isUrgent, type Approval, type ApprovalDispatch } from '../../domain';
 import i18next from '../../i18n';
+import { unmasked } from '../../i18n/unmask';
 import { Btn, Fraction, StatusTag, useCountdown } from '../../ui';
 import type { Verdict } from './approvalView';
 import { CmdBlock } from './CmdBlock';
@@ -137,7 +138,7 @@ export function ApprovalCard({ approval, position, sessionReason, onDecide, onOp
           <h3 className={styles.title}>
             {danger && <span className={styles.dsq} aria-hidden="true">■{' '}</span>}
             {/* The command box shows the command the title repeats. */}
-            {approval.asks ?? ((approval.cmd && approval.tool) || approval.title)}
+            {unmasked(approval.asks ?? ((approval.cmd && approval.tool) || approval.title))}
             {danger && <span className={styles.vh}>{t('approval.dangerSuffix')}</span>}
           </h3>
           {position && <Fraction value={position.index} total={position.total} />}
@@ -151,7 +152,7 @@ export function ApprovalCard({ approval, position, sessionReason, onDecide, onOp
             {dangerRuleText(rule) === dangerRuleText('') ? dangerRuleText('') : t('approval.ruleLine', { rule: dangerRuleText(rule) })}
           </p>
         )}
-        {approval.cmd && <CmdBlock cmd={approval.cmd} truncated={approval.summary_truncated} origLen={approval.orig_len} />}
+        {approval.cmd && <CmdBlock cmd={unmasked(approval.cmd)} truncated={approval.summary_truncated} origLen={approval.orig_len} />}
         {approval.content_preview && <DiffPreview preview={approval.content_preview} truncated={approval.content_truncated} origLen={approval.content_len} />}
         {dispatch && (
           <>

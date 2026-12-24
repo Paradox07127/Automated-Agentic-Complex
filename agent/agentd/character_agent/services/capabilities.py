@@ -5,7 +5,7 @@ def own_tools_in_chat(backend):
     return backend != "pi" or plugins.on("personal_agent")
 
 
-def describe(config, selected=None, *, computer_use_ready=False, kernel_web=frozenset(), search_ready=False):
+def describe(config, selected=None, *, kernel_web=frozenset(), search_ready=False):
     backend = config["backend"]
     mode = config["web_access"]
     search_via = None if mode == "off" else "kernel" if "search" in kernel_web else "agentd"
@@ -27,8 +27,6 @@ def describe(config, selected=None, *, computer_use_ready=False, kernel_web=froz
             "clarification_and_approval": {"implemented": True, "enabled": config["interactive_tools"], "reason": "product_request_inbox"},
             "native_resume": {"implemented": False, "reason": "product_checkpoints_only"},
             "parallel_background_tasks": {"implemented": True, "reason": None},
-            "native_computer_use": {"implemented": True, "via": "kernel_sub_run"} if computer_use_ready
-                else {"implemented": False, "reason": "computer_route_unavailable"},
         },
     }
     if backend == "acp":

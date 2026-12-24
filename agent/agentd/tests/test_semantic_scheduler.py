@@ -33,20 +33,22 @@ class SemanticAdmissionTests(unittest.TestCase):
 
 
 class SchedulerTests(unittest.TestCase):
-    def test_requests_that_wait_run_in_order_the_urgent_purpose_first_and_none_ends_another(self):
+    def test_what_the_user_waits_for_runs_at_once_and_the_rest_in_order_the_urgent_purpose_first(self):
         scheduler, ran = SemanticScheduler(), []
 
         def run(purpose, name):
             scheduler.acquire(purpose, lambda: True)
             ran.append(name)
-            scheduler.release()
+            scheduler.release(purpose)
         scheduler.acquire('repeat', lambda: True)
         threads = []
-        for count, (purpose, name) in enumerate((('repeat', 1), ('repeat', 2), ('user_vision', 3)), 1):
+        for count, (purpose, name) in enumerate((('repeat', 1), ('repeat', 2), ('thought', 3)), 1):
             threads.append(threading.Thread(target=run, args=(purpose, name), daemon=True))
             threads[-1].start()
             self.assertTrue(wait_for(lambda: len(scheduler.waiting) == count))
-        scheduler.release()
+        run('approval_check', 0)
+        self.assertEqual(ran, [0])
+        scheduler.release('repeat')
         for thread in threads:
             thread.join(5)
-        self.assertEqual(ran, [3, 1, 2])
+        self.assertEqual(ran, [0, 3, 1, 2])

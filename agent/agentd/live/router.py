@@ -4,12 +4,13 @@ import threading
 import time
 
 from live import provider, realtime
+from live.desktop import KINDS
 from live.realtime import receive, send
 
 ROUTES = ("ask", "guide", "act", "handoff", "stop")
 WHEN = ("now", "instead", "after")
 TARGETS = ("app", "website", "search")
-GRAVE = ("send", "pay", "delete", "allow")  # what cannot be taken back
+BANS = (*KINDS, "save")
 BUDGET = 1.2  # seconds a request waits for the router before she only looks and answers
 
 # A forced function call: the realtime models do not keep to "the first line is one JSON object" in plain text.
@@ -21,12 +22,11 @@ TOOL = {"type": "function", "name": "route", "description": "Say where this requ
             "steps": {"type": "string", "enum": ["one", "many"],
                       "description": "many: an act that goes on over several screens until its goal is reached"},
             "target": {"type": "object", "additionalProperties": False, "required": ["kind", "value"],
-                       "description": "only for an act that is nothing but opening one app or website or searching the web",
+                       "description": "only for an act that is nothing but opening one app or website, or a search the user wants in the browser",
                        "properties": {"kind": {"type": "string", "enum": list(TARGETS)},
                                       "value": {"type": "string", "description": "copied from the request, word for word"}}},
-            "asks": {"type": "array", "items": {"type": "string", "enum": list(GRAVE)},
-                     "description": "only for an act: what cannot be taken back and the user told you to do"},
-            "bans": {"type": "array", "items": {"type": "string", "enum": [*GRAVE, "save"]},
+            "each_step": {"type": "boolean", "description": "only when the user speaks of it: true when they want you to ask them before you act, false when they take that back"},
+            "bans": {"type": "array", "items": {"type": "string", "enum": list(BANS)},
                      "description": "only for an act: what the user told you not to do while you carry it out"},
             "when": {"type": "string", "enum": list(WHEN),
                      "description": "instead: drop the operation in progress for another task; after: wait until it is done; always now when idle"}}}}
@@ -35,19 +35,20 @@ INSTRUCTIONS = """You are a desktop companion in a live session: you can see the
 route:
 - "act": the user tells you to do something on the computer — any instruction or imperative, however short or casual: click, press, open, close, scroll, type, fill in, fix, change, format, continue, next, "do it", "handle this for me". Also a correction of what you are doing ("not that one, the left one").
 - "guide": the user wants to do it themselves and asks you to show them: where is X, how do I X, teach me, show me, point to it.
-- "ask": a question, a request for an explanation, a description or an opinion, small talk, or writing something for them to read. Asking what would happen, whether something is possible or what a control does is "ask", even when it names a risky action.
+- "ask": a question, a request for an explanation, a description or an opinion, small talk, looking something up on the web, or writing something for them to read. Asking what would happen, whether something is possible or what a control does is "ask", even when it names a risky action.
 - "handoff": the user says to do a long task in the background, slowly, or to tell them when it is done.
 - "stop": the user wants you to stop, wait or leave it, or refuses what you are doing ("don't delete anything").
 If the user forbids acting ("don't click", "only tell me", "I'll do it myself"), never choose "act". A limit on part of a task ("fill it in but don't send it") is still "act", with bans.
 view: true when the request is about something on the screen or needs the screen to carry out. false for general knowledge, chat, and whenever the user forbids looking at the screen.
 steps: "many" for an act of two or more steps: several things to do in order, a count above one, "until X", or a whole task over several screens or fields (finish this setup, fill in this form). "one" for a single action however it is worded (next, continue, close this, click X, scroll down) and for every other route.
-asks: for an act, every kind below that the user told you to do in their own words. Leave out what they did not say, even when the task may lead to it: "handle this email" does not say send, "finish this order page" does not say pay. When they ask to be asked first, still list it.
-- "send": send, post, publish, submit or hand in something; also when they tell you to press Return or Enter.
+each_step: true when the user wants to be asked, in whatever words, before every step or every click, or before the ordinary step they name. false when they take that back or say to go on without asking. Left out for every other request, when they want it only before something is sent, paid, deleted or given access (that is asked anyway), and when such words are only quoted.
+bans: for an act, every kind the user told you not to do:
+- "send": send, post, publish, submit or hand in something.
 - "pay": pay, buy, order, subscribe or transfer money.
-- "delete": delete, empty, uninstall, format, discard changes, or cancel an order, a subscription or an account; also when they tell you to press the Delete key.
-- "allow": grant a permission or access; also when they tell you to press Allow.
-bans: for an act, every kind the user told you not to do, with "save" for not saving.
-target: only for an "act" that is nothing but opening one app, opening one website or searching the web; otherwise leave it out, also when anything is to be done after opening. value is copied word for word from the request: the app's name, the address or the site's name, or the words to search for.
+- "delete": delete, empty, uninstall, format, discard changes, or cancel an order, a subscription or an account.
+- "allow": grant a permission or access.
+- "save": save.
+target: only for an "act" that is nothing but opening one app, opening one website or a search the user wants in the browser; otherwise leave it out, also when anything is to be done after opening. value is copied word for word from the request: the app's name, the address or the site's name, or the words to search for.
 when: the State line says "idle", or "operating: " and the start of the request you are carrying out right now. When idle, always "now". When operating:
 - "now": a correction, change or addition to what you are doing ("not that one, the left one", "use my work address instead", "make the title bold too").
 - "instead": the user wants you to drop what you are doing at once and do another task ("forget that, open my calendar instead").
@@ -60,11 +61,14 @@ User: 接着来 -> act, view true, steps one, when now
 User: 帮我把这个安装程序一路装完 -> act, view true, steps many, when now
 User: 打开计算器 -> act, view false, steps one, when now, target app 计算器
 User: open the Blender website -> act, view false, steps one, when now, target website Blender
-User: 帮我搜一下手冲咖啡比例 -> act, view false, steps one, when now, target search 手冲咖啡比例
+User: 帮我查一下手冲咖啡比例 -> ask, view false, steps one, when now
+User: 在浏览器里搜手冲咖啡比例 -> act, view false, steps one, when now, target search 手冲咖啡比例
 User: 打开设置把深色模式关掉 -> act, view true, steps many, when now
-User: 把这封回复写好发出去 -> act, view true, steps many, when now, asks send
+User: 把这封回复写好发出去 -> act, view true, steps many, when now
+User: 把这个表填了，每一步都先问我 -> act, view true, steps many, when now, each_step true
+User: 不用每步都问我，接着填 -> act, view true, steps many, when now, each_step false
 User: 帮我把这封邮件写完，先别发，也别存 -> act, view true, steps many, when now, bans send save
-User: hit the button that empties the trash -> act, view true, steps one, when now, asks delete
+User: hit the button that empties the trash -> act, view true, steps one, when now
 User: 点一下确定 -> act, view true, steps one, when now
 User: Where do I change the font size? -> guide, view true, steps one, when now
 User: 这个选项是什么意思 -> ask, view true, steps one, when now
@@ -87,16 +91,13 @@ def parse(arguments):
         value = json.loads(arguments)
     except ValueError:
         return None
-    if not isinstance(value, dict) or set(value) - {"steps", "when", "target", "asks", "bans"} != {"route", "view"} or \
+    if not isinstance(value, dict) or set(value) - {"steps", "when", "target", "each_step", "bans"} != {"route", "view"} or \
             value["route"] not in ROUTES or not isinstance(value["view"], bool) or value.get("steps", "one") not in ("one", "many") or \
             value.get("when", "now") not in WHEN or not _target(value.get("target")) or \
-            not _kinds(value.get("asks", []), GRAVE) or not _kinds(value.get("bans", []), (*GRAVE, "save")):
+            not isinstance(value.get("each_step", False), bool) or \
+            not isinstance(value.get("bans", []), list) or any(kind not in BANS for kind in value.get("bans", [])):
         return None
     return value
-
-
-def _kinds(value, known):
-    return isinstance(value, list) and all(kind in known for kind in value)
 
 
 def _target(value):
@@ -105,8 +106,8 @@ def _target(value):
 
 
 class Router:
-    def __init__(self, key, model=provider.MINI, connect=realtime._connect):
-        self._key, self._model, self._connect = key, model, connect
+    def __init__(self, key, model=provider.MINI, connect=realtime._connect, budget=BUDGET):
+        self._key, self._model, self._connect, self.budget = key, model, connect, budget
         self._calls = threading.Lock()  # one response at a time on the connection
         self._state = threading.Condition()
         self._ws = None

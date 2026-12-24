@@ -105,7 +105,7 @@ class TurnsMixin:
             with self._turn_lock:  # a cancel of the old generation cannot cut the new line
                 if side:
                     generation = self.turn_generation
-                    self.character_agent.tools.desktop.end_tasks("user_spoke")
+                    self.character_agent.tools.desktop.stop_working("user_spoke")
                     self._end_sides(self._ending_sides("supersede"), "superseded")
                 else:
                     words, shown = self._with_unread(said)

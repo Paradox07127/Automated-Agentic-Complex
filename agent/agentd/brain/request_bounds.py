@@ -1,5 +1,5 @@
-"""The few phrases of a request that are read on this computer: what it quotes, what it asks to be spared or asked, and
-whether it is about the screen."""
+"""The few phrases of a request that are read on this computer: what it quotes, what it asks to be spared, and whether it is
+about the screen."""
 import re
 
 # Literal text is data. Its verbs, question marks and takeover phrases grant no authority.
@@ -19,15 +19,6 @@ _NO_LIVE = re.compile(
 
 def forbids_live(text):
     return bool(_NO_LIVE.search(outside(text)))
-
-
-_ASK_FIRST = re.compile(r"先(?:问|跟|和|让)(?:一?下|过|问)?我|问过我|问我一下再|(?:经|等)(?:过)?我(?:确认|同意)|我确认了再|(?<![点按击])确认后再|"
-                        r"\bask me first\b|\bask (?:me )?before\b|\b(?:check|confirm) with me\b|\bafter i confirm\b|"
-                        r"先に(?:聞い|確認)|確認してから", re.I)
-
-
-def wants_confirmation(text):
-    return bool(_ASK_FIRST.search(outside(text)))
 
 
 _SCREEN = re.compile(

@@ -1731,7 +1731,6 @@ export interface CharacterRuntimeResponse {
       clarification_and_approval: { implemented: boolean; enabled: boolean; reason: string | null };
       native_resume: { implemented: boolean; reason: string | null };
       parallel_background_tasks: { implemented: boolean; reason: unknown };
-      native_computer_use: { implemented: boolean; reason: string | null };
     };
   };
   provider_profiles: Array<{ id: string; title: string; base_url: string; docs: string; harness: string; auth_source: string }>;
@@ -2103,7 +2102,7 @@ export interface VoiceReferenceResponse {
 export interface TurnCancelResponse { generation: number; cancelled: { line: boolean; speech: boolean; observation: boolean } }
 
 /** protocol/C6-agentd-api/schemas/live-key.json */
-export interface LiveKeyResponse { has_key: boolean; shared: boolean }
+export interface LiveKeyResponse { has_key: boolean; shared: boolean; chat: boolean }
 
 /** protocol/C6-agentd-api/schemas/live-test.json */
 export interface LiveTestResponse { ok: boolean }
@@ -2122,7 +2121,6 @@ export interface LiveStateResponse {
   session_id?: string;
   dormant?: true;
   capture_id?: string;
-  capture_source?: string;
   display?: { x: number; y: number; width: number; height: number };
   capture_error?: string;
   watch_input?: true;

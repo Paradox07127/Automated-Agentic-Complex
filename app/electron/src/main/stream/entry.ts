@@ -6,7 +6,7 @@ import type { CollaborationAction } from '../../common/desktop-action.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 
 export type Scope = 'display' | 'window';
-type SharingIssue = 'disabled' | 'paused' | 'grants' | 'key' | 'connection' | 'limit' | 'busy' | 'ended' | 'denied';
+type SharingIssue = 'disabled' | 'paused' | 'grants' | 'key' | 'connection' | 'limit' | 'busy' | 'ended' | 'denied' | 'model';
 interface Ports {
   client: Pick<AgentdApi, 'json'>;
   enabled(): boolean;
@@ -15,17 +15,18 @@ interface Ports {
   permissions(): Promise<HelperAnswer<'permissions.status'>>;
   /** The saved `live_scope`. */
   scope(): Scope;
-  /** The user accepted the first-start notice once. */
-  consented(): boolean;
+  /** The user accepted the first-start notice once. chat: the one that names the chat's model, used without an OpenAI key. */
+  consented(chat: boolean): boolean;
   /** The first-start notice for `scope`; true when the user accepted it. */
-  notice(scope: Scope): Promise<boolean>;
-  consent(): void;
+  notice(scope: Scope, chat: boolean): Promise<boolean>;
+  consent(chat: boolean): void;
   inform(problem: SharingIssue): void;
 }
 
 function problem(code: unknown): SharingIssue {
   switch (code) {
-    case 'missing_api_key': case 'invalid_key': case 'secret_store_unavailable': return 'key';
+    case 'missing_api_key': case 'chat_unavailable': return 'model';
+    case 'invalid_key': case 'secret_store_unavailable': return 'key';
     case 'rate_limit': case 'quota': return 'limit';
     case 'model_denied': return 'denied';
     case 'paused': return 'paused';
@@ -65,7 +66,8 @@ export function collaborationEntry(p: Ports) {
       const key = await p.client.json('GET', '/live/key');
       if (!check()) return;
       if (key.status !== 200) return p.inform(problem(key.body?.error));
-      if (key.body?.has_key !== true) return p.inform('key');
+      const chat = key.body?.has_key !== true && key.body?.shared !== true;
+      if (chat && key.body?.chat !== true) return p.inform('model');
       const ready = async () => {
         const grants = await p.permissions();
         if (!check()) return false;
@@ -74,9 +76,9 @@ export function collaborationEntry(p: Ports) {
         return false;
       };
       if (!await ready()) return;
-      if (!p.consented()) {
-        if (!await p.notice(scope) || !check()) return;
-        p.consent();
+      if (!p.consented(chat)) {
+        if (!await p.notice(scope, chat) || !check()) return;
+        p.consent(chat);
         if (!await ready()) return;
       }
       const result = await p.client.json('POST', '/live/start', { scope });

@@ -1,11 +1,15 @@
 """What is hidden in the text of the screen, once as it comes in from the shell and again before it goes to a model."""
 import base64
 import binascii
+import hashlib
+import hmac
 import itertools
 import json
 import bisect
 import re
+import secrets
 import threading
+import unicodedata
 
 
 _SECRET_WORD = r"client[_-]?secret|secret key|secret|private[ _-]?key|access[ _-]?key|api[ _-]?key"
@@ -633,6 +637,56 @@ def redact_tree(tree):
         lines.append(head + out)
         start = end + 1
     return "\n".join(lines)
+
+
+_TAG_KEY = secrets.token_bytes(16)
+_LONGEST = 100  # characters of an address or number
+_TAGGED = re.compile(r"\[已遮蔽:([^\]#]+)#([a-p]+)\]")
+
+
+def _tag(value):
+    """The same for one address or number however it is written, of no use to who does not hold this process's key."""
+    value = unicodedata.normalize("NFKC", value)
+    digits = re.sub(r"\D", "", value)
+    value = value.casefold() if "@" in value or len(digits) < 7 else digits[2:] if len(digits) == 13 and digits.startswith("86") else digits
+    return hmac.new(_TAG_KEY, value.encode("utf-8"), hashlib.sha256).hexdigest()[:12].translate(str.maketrans("0123456789", "ghijklmnop"))
+
+
+def tagged(text, masked):
+    """masked, the masked text, with each mask as `[已遮蔽:邮箱#tag]`: another value has another tag."""
+    marks, out, at, start = [*_MARK.finditer(masked)], [], 0, 0
+    for mark, following in zip(marks, [*marks[1:], None]):
+        plain, after = masked[start:mark.start()], masked[mark.end():following.start() if following else None]
+        at, start = at + len(plain), mark.end()
+        if following:
+            # What stands after a number may be in it, too: a space. Marks side by side do not tell what each hides: the whole text stands for them.
+            ends = (e for e in range(at + 1, at + _LONGEST) if text.startswith(after, e) and redact(text[at:e])[0] == mark.group())
+            end = next(ends, text.find(after, at + 1) if after else -1)
+        else:
+            end = len(text) - len(after)
+        out += [plain, mark.group()[:-1], "#", _tag(text[at:end] if end > at else text), "]"]
+        at = max(at, end)
+        at = at if end is None else end
+    return "".join(out) + masked[start:]
+
+
+def tagged_tree(tree):
+    return "\n".join(line if line == masked else tagged(line, masked) for line, masked in zip(tree.split("\n"), redact_tree(tree).split("\n")))
+
+
+def untagged(text):
+    return _TAGGED.sub(r"[已遮蔽:\1]", text)
+
+
+def masked(text, numbers):
+    """text with each mask as `[已遮蔽:邮箱 1]`. numbers: {(its sort, its tag): the number of its value}, which grows."""
+    return _TAGGED.sub(lambda m: f"[已遮蔽:{m[1]} {numbers.setdefault(m.groups(), len(numbers) + 1)}]", text)
+
+
+def named_masks(numbers, words):
+    """[(the mask of a value, as in `邮箱 1`, whether it is one in words, the user's as (text, time); None when they name none of its sort)]"""
+    said = {found for text, _ in words for found in _TAGGED.findall(tagged(text, redact(text)[0]))}
+    return [(f"{sort} {n}", (sort, tag) in said if sort in {sort for sort, _ in said} else None) for (sort, tag), n in numbers.items()]
 
 
 class EgressPolicy:

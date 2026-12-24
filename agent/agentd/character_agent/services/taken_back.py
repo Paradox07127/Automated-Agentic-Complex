@@ -29,9 +29,9 @@ def seen_runs(server, kinds, since):
     return server.runs.readers(DERIVED, since=since) | given - earlier
 
 
-def blank_runs(server, run_ids, reason, *, jobs=None, interrupted=False):
+def blank_runs(server, run_ids, reason, *, jobs=None, interrupted=False, screen=False):
     """The words of these runs and of those that go on from them go, from the jobs, tasks and reports they made too. jobs: the
-    coordinator, None while no background work runs. Returns all those runs, with the runs of jobs they sent."""
+    coordinator, None while no background work runs. screen: as in redact_items(). Returns all those runs, with the runs of jobs they sent."""
     run_ids, quoted, dispatched = run_ids | server.runs.continuations(run_ids), [], set()
     memory, tasks = server.memory, server.tasks
     store = jobs.store if jobs else JobStore(memory)
@@ -83,5 +83,5 @@ def blank_runs(server, run_ids, reason, *, jobs=None, interrupted=False):
     for task_id in task_ids:
         task = tasks.get(task_id)
         server.feed.publish('task', {'task_id': task_id, 'state': task['state'] if task else None})
-    server.runs.redact_items(run_ids | dispatched)
+    server.runs.redact_items(run_ids | dispatched, screen=screen)
     return run_ids | dispatched

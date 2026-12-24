@@ -8,17 +8,23 @@
     "shared": {
       "type": "boolean",
       "description": "The AI engine has an OpenAI key, which a session without its own uses."
+    },
+    "chat": {
+      "type": "boolean",
+      "description": "The AI engine's chat model can carry a session that has no key."
     }
   },
   "required": [
     "has_key",
-    "shared"
+    "shared",
+    "chat"
   ],
   "additionalProperties": false,
   "examples": [
     {
       "has_key": false,
-      "shared": true
+      "shared": true,
+      "chat": true
     }
   ]
 }

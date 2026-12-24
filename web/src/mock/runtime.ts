@@ -21,7 +21,6 @@ const CAPABILITIES = {
     clarification_and_approval: feature(true, 'product_request_inbox', WIRE_RUNTIME.interactive_tools),
     native_resume: feature(false, 'product_checkpoints_only'),
     parallel_background_tasks: feature(true),
-    native_computer_use: feature(false, 'computer_route_unavailable'),
     // Codex searches with its own web_search; agentd's web_fetch reads pages.
     web_access: { implemented: true, enabled: WIRE_RUNTIME.web_access !== 'off', mode: WIRE_RUNTIME.web_access, reason: null,
       search_via: WIRE_RUNTIME.web_access === 'off' ? null : 'kernel',

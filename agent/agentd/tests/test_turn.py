@@ -453,20 +453,20 @@ class TurnTest(test_server.FeedServerCase):
         self.assertEqual(self.say("拒绝"), (409, {"error": "ambiguous_approval"}))
 
     def tasking(self):
-        """Her run run-1 works (each new input is a side line) with real leases over test_desktop_guide's client."""
+        """Her run run-1 works (each new input is a side line) with real leases over test_tool_gateway_desktop's client."""
         from unittest.mock import patch
         from tool_gateway.desktop import DesktopLeases
-        import test_desktop_guide
-        test_desktop_guide.Logged.log = []
-        patcher = patch("tool_gateway.desktop.ComputerControlClient", side_effect=test_desktop_guide.Logged)
+        import test_tool_gateway_desktop
+        test_tool_gateway_desktop.Logged.log = []
+        patcher = patch("tool_gateway.desktop.ComputerControlClient", side_effect=test_tool_gateway_desktop.Logged)
         patcher.start()
         self.addCleanup(patcher.stop)
-        leases = DesktopLeases(lambda: object(), lambda: None, lambda *args: None)
+        leases = DesktopLeases(lambda: object(), lambda: None, lambda *args: None, SimpleNamespace(noted=lambda _: []))
         self.server.character_agent.tools = SimpleNamespace(desktop=leases)
         self.server.character_agent.busy = lambda: True
         key = "run-1"
         leases.enter(key)
-        return leases, key, test_desktop_guide.Logged
+        return leases, key, test_tool_gateway_desktop.Logged
 
     def test_the_users_next_turn_ends_her_own_wait_for_their_step_and_the_act_she_is_about_to_send(self):
         from character.guide import Guide
@@ -492,7 +492,7 @@ class TurnTest(test_server.FeedServerCase):
 
             def after_act(self, ran=True):
                 pass
-        act = {"snapshot_id": "s0", "action": "press", "element_id": "3"}
+        act = {"snapshot_id": "s0", "action": "press", "consequence": "none", "element_id": "3"}
         acting = threading.Thread(target=lambda: done.append(leases.call(key, "desktop_act", act, guide=Going())),
                                   daemon=True)
         acting.start()
@@ -504,14 +504,15 @@ class TurnTest(test_server.FeedServerCase):
         self.assertEqual(done[-1]["error"]["code"], "stopped")
         self.assertNotIn("desktop_act", shell.log)
 
-    def test_the_users_next_turn_refuses_the_next_act_of_her_desktop_task(self):
+    def test_the_users_next_turn_refuses_the_next_act_of_a_run_that_has_looked_at_a_window_and_leaves_one_that_has_not(self):
         leases, key, shell = self.tasking()
-        act = {"snapshot_id": "s0", "action": "press", "element_id": "3"}
-        with leases.task("run-1"):
-            self.assertNotIn("error", leases.call(key, "desktop_act", act, timeout=60))
-            self.assertEqual(self.say("等一下，我自己来")[0], 202)
-            self.assertEqual(leases.call(key, "desktop_act", act, timeout=60)["error"]["code"], "stopped")
-        self.assertEqual([method for method in shell.log if method != "desktop_cancel"], ["desktop_act"])
+        leases.enter("run-2")
+        act = {"snapshot_id": "s0", "action": "press", "consequence": "none", "element_id": "3"}
+        self.assertNotIn("error", leases.call(key, "desktop_observe", {"target": {"pid": 7}}))
+        self.assertEqual(self.say("等一下，我自己来")[0], 202)
+        self.assertEqual(leases.call(key, "desktop_act", act)["error"]["code"], "stopped")
+        self.assertEqual(shell.log.count("desktop_act"), 0)
+        self.assertNotIn("error", leases.call("run-2", "desktop_act", act))
 
     def test_a_line_whose_cleanup_fails_still_frees_the_mouth(self):
         self.server.speech = None

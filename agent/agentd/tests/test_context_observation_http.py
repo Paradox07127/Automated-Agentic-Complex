@@ -93,6 +93,26 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
                 timeline.expire(clock());server.coding.expire(clock())
                 self.assertEqual(self.controller.knowledge().valid(waiting),goes_on)
 
+    def test_the_words_of_what_she_did_in_a_window_go_with_what_was_seen_and_with_the_history(self):
+        enable_plugins(self,'screen_awareness');self.share()
+        server,store=self.server,self.controller.store
+        open_timeline(self,self.root/'timeline.sqlite',server.attention.blacklist,server)
+        server.capture=CaptureManager(server.feed,server.attention.blacklist,lambda:None,budget_store(self),vision=object())
+        exclude=lambda field,value:('POST','/blacklist',{'field':field,'value':value,'delete_existing':True})  # noqa: E731
+        for controller in (self.controller,None):
+            for n,(method,path,*body) in enumerate((exclude('app_names','Mail'),exclude('titles','工资'),('DELETE','/observation?range=today'),('DELETE','/observation?range=15m'),
+                    ('DELETE','/attention'),('DELETE','/memory?scope=history'),('DELETE','/memory?scope=all'))):
+                with self.subTest(path,body=body,character_agent=controller is not None):
+                    server.character_agent=controller
+                    for state in ('done','lost','refused'):
+                        run=f'{state} {n} {controller is None}'
+                        store.begin(run,server.history.conversations.active,'birch',1,None);store.finish(run,'completed')
+                        self.controller.tools.ledger.note(run,state,{'way':'press','effect':'send','window':'工资 - 邮件','name':'发送','part':'给老板','typed':4,'at':1.0})
+                    self.assertEqual(self.request(method,path,*body)[0],200)
+                    kept=store.db.execute('SELECT receipt FROM character_effects').fetchall()
+                    said=[json.loads(act) for act, in kept]
+                    self.assertFalse([word for word in ('工资','发送','老板') if word in str(said)],said)
+
     def test_observation_delete_takes_the_pictures_and_session_steps_of_that_time_alone_with_awareness_on_or_off(self):
         db=self.server.activity_db
         for awareness,controller in (('on',self.controller),('off',None)):

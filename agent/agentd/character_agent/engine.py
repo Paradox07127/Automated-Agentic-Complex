@@ -286,7 +286,7 @@ class Engine:
                     != config["approval_mode"] else None,
                 "pi_session": self._pi_facts, "product_login": self.logins.public()}
         self._last_public = value
-        value["capabilities"] = describe_capabilities(config, selected, computer_use_ready='act' in self._desktop_task_modes(config),
+        value["capabilities"] = describe_capabilities(config, selected,
             kernel_web=native_web(config), search_ready=self.web_search.backend() is not None)
         value['provider_profiles'] = catalog()
         return value
@@ -484,17 +484,6 @@ class Engine:
         if status is None:
             return {"state": "unknown", "reason": "runtime_not_scanned"}
         return {"state": "configured" if status["ready"] else "unavailable", "reason": status["error"]}
-
-    def _desktop_task_modes(self, config):
-        bridge = self.server.computer_control
-        return self._can_run_desktop_task(config, bridge) if bridge else ()
-
-    def _can_run_desktop_task(self, config, bridge):
-        from tool_gateway.computer_toolset import available
-        if config['backend'] == 'acp' and self._acp_error(config, False):
-            return ()
-        probe = self._acp_probes.get(config['acp_agent']) if config['backend'] == 'acp' else None
-        return available(config, bridge, probe and probe['capabilities'])
 
     def _model(self, config):
         h = HARNESSES[config["backend"]]

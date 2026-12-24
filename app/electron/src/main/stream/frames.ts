@@ -16,14 +16,11 @@ export interface DesktopFrame {
   chosen: boolean;
 }
 
-/** The front window's app and, of a browser, its tab's host. */
-export type OnlyWindow = (front: { bundleId: string | null; urlHost: string | null }) => boolean;
-
 export interface ShareOptions {
   /** Pixels of a picture's long side at most. */
   side: number;
-  /** Only the front window shows, once this allows it; null shows whole displays. */
-  only: OnlyWindow | null;
+  /** Only the front window shows, not whole displays. */
+  only: boolean;
   /** The bounds of the display the model chose as the large view; null: the one under the pointer. */
   chosen(): Rect | null;
   /** A request runs: pictures come faster and the large view stays. */
@@ -218,7 +215,7 @@ interface Look {
   pages: Pages;
   /** The browser windows a picture just taken shows: each is read anew, and no other one is read or shown. */
   shown?: ReadonlySet<number>;
-  only?: OnlyWindow | null;
+  only?: boolean;
   /** The display the target is on; without it the target is the front window. */
   on?: Rect | null;
 }
@@ -288,7 +285,7 @@ async function snapshot(p: Ports, look: Look, retryCanvas = true): Promise<Snaps
       const kept = retained?.pid === w.pid && retained.windowId === w.windowId;
       // On the chosen display: the front window, else the one worked on, else the topmost.
       if (on ? most(w) && (!target || focused || kept && target.windowId !== front?.windowId)
-        : focused && (!only || only({ bundleId: w.appId, urlHost: tab.host })) || kept && p.panelFocused()) {
+        : focused || kept && p.panelFocused()) {
         target = { pid: w.pid, windowId: w.windowId, bounds: w.bounds };
         page = mayBePrivate(w.appId, w.exe) ? JSON.stringify([tab.host, w.title]) : null;
       }
@@ -349,7 +346,7 @@ export class FrameHub {
   private opening = Promise.resolve();
   private command = 0;
   private focus: DesktopFrame['target'] = null;
-  private only: OnlyWindow | null = null;
+  private only = false;
   /** The display the model chose. */
   private aside: Rect | null = null;
 
@@ -383,7 +380,8 @@ export class FrameHub {
       this.epoch++;
       this.p.sharing(false);
       clearTimeout(timer);
-      this.focus = this.only = this.aside = null;
+      this.focus = this.aside = null;
+      this.only = false;
       this.desktop = null;
       void this.sync().catch(() => {});
     };

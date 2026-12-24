@@ -8,19 +8,19 @@ target: {"page":"features","item":"plugins.screen_live"}
 related: screen-reading, computer-use
 ---
 
-When you start a collaboration, the Operator can watch your screen while she answers questions, show you the way on the screen, and click and fill in fields for you, until you end it. It is off by default. It needs an OpenAI API key and is charged by usage.
+When you start a collaboration, the Operator can watch your screen while she answers questions, show you the way on the screen, and click and fill in fields for you, until you end it. It is off by default. It needs a model that can view images and is charged by usage.
 
 ## Before you start
 
-- An OpenAI API key. If you saved a key for OpenAI’s own service in [Settings › AI Engine](app:settings/kernel), collaboration uses it by default. You can also enter a separate one. A subscription account does not work.
+- A model that can view images. With an OpenAI API key, collaboration uses OpenAI’s real-time model, which answers fastest: a key for OpenAI’s own service saved in [Settings › AI Engine](app:settings/kernel) is used by default, and you can also enter a separate one. Without a key, it uses the model she chats with, and a subscription account works too; each step takes a few seconds longer. A model that reads text only does not work. Of the ACP agents, only OpenCode works.
 - On a Mac, **both** “Screen Recording” and “Accessibility” must be allowed. Grant them in [Settings › Privacy & Data › System Permissions](app:settings/privacy/perms). Windows needs neither.
 - To let her act, also turn on [Computer Control](app:features/plugins.computer_use). To only ask questions and let her show you the way, you do not need it.
 
 ## The first time
 
 1. In [Features › Live Desktop Collaboration](app:features/plugins.screen_live), click “Turn On” and wait a few seconds.
-2. If the “OpenAI API Key” row says it uses the key from AI Engine, skip this step. Otherwise enter your key and click “Save”.
-3. Click “Test Connection”. When you see “Connected successfully. Collaboration not started.”, it is ready. The test sends no picture or sound.
+2. If the “OpenAI API Key” row says it uses the key from AI Engine or the chat model, skip this step. Otherwise enter your key and click “Save”.
+3. Click “Test Connection”. When you see “Connected successfully. Collaboration not started.”, it is ready. The test sends no picture or sound; with the chat model, it sends one very short sentence.
 4. Put away anything on the screen you do not want her to see, and click “Start collaborating”.
 5. The first time, it explains what she sees and how you are charged. Click “Start Collaborating” again.
 6. A collaboration bar appears at the bottom of the screen. Type “Sum up the current screen in one sentence” in it and press Return. When she answers, you are set.
@@ -43,11 +43,11 @@ You can keep talking while she works. “Not that one, the one on the left” ma
 > [!WARNING]
 > Clicks, typing, formatting, saving, drags and shortcuts **do not ask you first**. Typing replaces what was in a single-line field. In a multi-line text area that already has text, she stops and does not overwrite it.
 
-She shows a card first only for a step that cannot be taken back and that you did not ask for: send, submit, publish, pay, delete, authorize, and “OK” in a dialog about one of these. If you say “send it”, she sends it. If you only say “answer this email”, she writes the answer and then asks whether to send it. If you say “don’t send it yet”, she does not send it. Before she presses the same payment button a second time, she always asks.
+She shows a card first only for a step that cannot be taken back and that you did not ask for: send, submit, publish, pay, delete, authorize, share, and “Yes” or “OK” in a dialog that asks about one of these. If you say “send it”, she sends it. If you only say “answer this email”, she writes the answer and then asks whether to send it. If you say “don’t send it yet”, she does not send it. What you say covers only what it names: after one send or payment she asks before the next one, unless you asked for more than one. She also asks before she repeats a step whose result never came back, and when she cannot tell right now whether a step can be taken back; the card says so.
 
-The card says what she will do. She does it only if you click “Confirm”. Clicking “Cancel” stops it, and no click within 45 seconds also counts as Cancel.
+The card says what she will do and to what: which file, to whom, dropped where. Addresses and numbers are masked, with a note that says whether it is the one you named. She does it only if you click “Confirm”. Clicking “Cancel” stops it, and no click within 45 seconds also counts as Cancel.
 
-To check every step first, add “ask me first” to your request.
+To check every step first, say “ask me before each step”. This holds for the whole collaboration, until you say she need not ask.
 
 A confirmation covers only that one step. You can edit the text on the card. After you edit it, she types it only this once and pauses the steps that follow.
 
@@ -100,14 +100,14 @@ If the network drops, she reconnects once by herself and goes on with unfinished
 | Setting | Options |
 | --- | --- |
 | [Collaboration Scope](app:features/liveScope) | “Whole Screen” (default); “Current Window” sees only the front window. Takes effect the next time you start |
-| [Collaboration Model](app:features/liveModel) | “Realtime 2.1” (default); “Realtime 2.1 Mini” costs less |
+| [Collaboration Model](app:features/liveModel) | “Realtime 2.1” (default); “Realtime 2.1 Mini” costs less. You can choose only with an OpenAI key |
 | [Keep Listening While Collaborating](app:features/liveOpenMic) | Off (default). When on, she listens again after she speaks, without a key |
 | [Desktop Annotation Style](app:features/liveAppearance) | “Match Page” (default) makes the font and colors close to the content around them; “Game” uses the look of the game. Choose before you start |
 
 ## Privacy and cost
 
 > [!WARNING]
-> The text you send and the screen pictures needed are sent to OpenAI and charged by API usage. Text in the pictures is **not masked**. The [daily limit](../basics/usage-cap.en.md) cannot stop a collaboration, so end it when you are done.
+> The text you send and the screen pictures needed are sent to OpenAI, or to the chat model when there is no OpenAI key, and charged by usage. Text in the pictures is **not masked**. The [daily limit](../basics/usage-cap.en.md) cannot stop a collaboration, so end it when you are done.
 
 - While a collaboration runs, your computer keeps one picture ready and the system’s screen recording mark stays on until standby. If you ask nothing, or your question does not need the screen, no picture is uploaded.
 - She is not in the picture she sees, so nothing is hidden behind her. On Windows, your own recordings do not show her during this time either; see [Show or hide her](../her/hide.en.md).
@@ -125,7 +125,7 @@ If the network drops, she reconnects once by herself and goes on with unfinished
 
 **It says “Target changed. Undo and retry.”**: you switched windows or selection while talking. Click “Undo”, select again and say it again.
 
-**Out of credit or invalid key**: check your balance and key on the OpenAI website, then click “Test Connection”.
+**Out of credit or invalid key**: check your balance and key with OpenAI or the provider of the chat model, then click “Test Connection”.
 
 <!-- web -->
 
@@ -188,7 +188,9 @@ The text is recognized on your computer. Maximum, minimum, total and average are
 
 ## Look up current information
 
-For example, “Check today’s weather in Shanghai”. If a search service is set up, she uses it. If not, and Computer Control is on, she opens a browser or an app to look it up, and the collaboration bar shows what she searches for or which app she opens. If you chose a search service but its key or address is missing, she tells you that search is unavailable and does not use the browser instead.
+For example, “Check today’s weather in Shanghai”. She uses the same web search as in chat, answers in the collaboration bar with the source, and opens no browser. Sites on the Exclusion List are not used.
+
+If web access is off, or the search service is missing or has no key, she tells you where to change it: turn on web access in [Settings › AI Engine](app:settings/kernel/webAccess), then choose a search service. To see the results yourself, say “search for … in the browser”, and she opens the browser.
 
 ## Notes and marks
 

@@ -85,7 +85,8 @@ def structured(text):
 
 
 class SemanticScheduler:
-    """One request runs at a time; of those that wait, the first of the most urgent purpose is next."""
+    """One request runs at a time; of those that wait, the first of the most urgent purpose is next. A request of priority 0, which the
+    user waits for, runs beside the others."""
 
     def __init__(self):
         self.slot = threading.Lock()
@@ -94,6 +95,8 @@ class SemanticScheduler:
         self.numbers = itertools.count()
 
     def acquire(self, purpose, valid):
+        if not PURPOSES[purpose].priority:
+            return
         with self.condition:
             request = PURPOSES[purpose].priority, next(self.numbers)
             self.waiting.append(request)
@@ -107,9 +110,10 @@ class SemanticScheduler:
                 self.waiting.remove(request)
                 self.condition.notify_all()
 
-    def release(self):
+    def release(self, purpose):
         with self.condition:
-            self.slot.release()
+            if PURPOSES[purpose].priority:
+                self.slot.release()
             self.condition.notify_all()
 
 
@@ -150,7 +154,7 @@ class SemanticService:
         queued_at = time.monotonic()
         self.scheduler.acquire(purpose,queued_current)
         if meter and (cap := meter.start(purpose)):
-            self.scheduler.release()
+            self.scheduler.release(purpose)
             paused()
             raise ValueError(cap)
         ident = 'semantic-' + uuid.uuid4().hex
@@ -301,7 +305,7 @@ class SemanticService:
                     finally:
                         with self.lock: self.sessions.pop(ident, None)
                         if meter: meter.done(purpose)
-                        self.scheduler.release()
+                        self.scheduler.release(purpose)
 
 
 class SemanticVision:

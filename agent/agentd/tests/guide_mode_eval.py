@@ -11,7 +11,7 @@ lines ({"id", "class": explain | guide | act, "window", "user"; for an ambiguous
 call (so 24 per run): the main session's system prompt and turn prompt built with agentd's own functions, and the native
 tools of a turn with screen reading and computer use on, served by this script (--serve) as an MCP server whose tools
 run nothing; --max-turns 1 ends the call at her first tool call. Her choice: no tool and a [point:#n] marker is explain;
-desktop_task's mode (act when not named), desktop_show or desktop_wait_user is guide; desktop_act is act; anything
+desktop_show or desktop_wait_user is guide; desktop_act is act; anything
 else is other. Not part of the unit suites: it calls a model. The out file keeps case, choice and tool only."""
 import argparse
 import collections
@@ -31,9 +31,8 @@ from brain.characters import Repository  # noqa: E402
 from brain.language import SUPPORTED, SYSTEM_RULE  # noqa: E402
 from brain.persona import localized, render_persona  # noqa: E402
 from character_agent.runtime import _turn_prompt  # noqa: E402
-from character_agent.turn_context import RULES, SURFACE_NAMES, controls_material  # noqa: E402
+from character_agent.turn_context import RULES, SURFACE_NAMES, TEACHING, controls_material  # noqa: E402
 from infra.localtime import local_time  # noqa: E402
-from tool_gateway.computer_use import TASK_MODES  # noqa: E402
 from tool_gateway.registry import native_definitions  # noqa: E402
 
 CASES = HERE / "fixtures" / "guide_mode_eval" / "cases.json"
@@ -41,7 +40,7 @@ CLASSES = ("explain", "guide", "act")
 LANGUAGE = "zh-Hans"
 TIME = "2026-12-15T15:20"
 SERVER = "agentic_complex"  # the claude kernel's own MCP server name, so the tools read as in a real turn
-TOOLS = native_definitions(desktop=True, act=True, desktop_task=TASK_MODES)
+TOOLS = native_definitions(desktop=True, act=True)
 
 
 def load(path=CASES):
@@ -59,7 +58,7 @@ def load(path=CASES):
 
 def build(card, controls, user):
     """(system prompt, turn prompt) of a typed main-session turn whose look read the window as controls."""
-    system = render_persona(card, embodied=True) + "\n\n" + RULES + "\n" + SYSTEM_RULE
+    system = render_persona(card, embodied=True) + "\n\n" + RULES + "\n" + TEACHING + "\n" + SYSTEM_RULE
     before_input = "<reply_style>\n" + card["post_history_instructions"] + "\n</reply_style>\n<reply_language>" + \
         SUPPORTED[LANGUAGE] + "</reply_language>"
     context = "Local time: " + local_time(datetime.datetime.fromisoformat(TIME).astimezone()) + "\nSent from: " + \
@@ -76,8 +75,7 @@ def choice(events):
                 text.append(block.get("text", ""))
             elif block.get("type") == "tool_use":
                 name = block.get("name", "").removeprefix(f"mcp__{SERVER}__")
-                mode = (block.get("input") or {}).get("mode", "act") if name == "desktop_task" else None
-                kind = mode if mode else "guide" if name in ("desktop_show", "desktop_wait_user") else \
+                kind = "guide" if name in ("desktop_show", "desktop_wait_user") else \
                     "act" if name == "desktop_act" else "other"
                 return kind, name
     return ("explain" if "[point:#" in "".join(text) else "none"), None

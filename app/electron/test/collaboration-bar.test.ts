@@ -185,8 +185,8 @@ test('typing, a click in the field or Esc within the 2 s keeps the words and sen
 });
 
 test('Esc twice within 2 s stops the step she is on by then, and never ends the collaboration', async () => {
-  for (const next of ['acting', 'yielding', 'responding', 'choosing']) {
-    const s = setup(), hint = said('escapeAgainStop'), text = next === 'acting' ? '填写合计' : said(next === 'choosing' ? 'choosing' : next);
+  for (const next of ['acting', 'yielding', 'responding', 'lookingUp']) {
+    const s = setup(), hint = said('escapeAgainStop'), text = next === 'acting' ? '填写合计' : said(next);
     s.bar.notice('acting', { token: 'a', label: '打开表格' });
     s.bar.act('escape', {});
     await s.advance(900);

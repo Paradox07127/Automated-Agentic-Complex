@@ -17,7 +17,6 @@ from daemon.agentd_server import AgentdServer
 from infra import plugins
 from live import provider, realtime
 from live.desktop import Refused, View
-from live.lookup import _ANSWER
 from live.session import LiveSessions
 from test_live_session import FakeRouter, opens, watched, window_view
 from character.guide import Guide
@@ -110,24 +109,10 @@ class LiveWireTest(unittest.TestCase):
                 self.assertEqual(self.live.start()[0], 200)
                 self.request("text", "auto", text="讲个笑话")
                 opened = self.receive("session.update")["session"]["instructions"]
-                for told in (opened, self.receive("response.create")["response"]["instructions"], opened + _ANSWER):
+                for told in (opened, self.receive("response.create")["response"]["instructions"]):
                     self.assertIn(named, told)
                     self.assertNotRegex(told.replace(named, ""), r"user['’]s\s+language")
             self.live.stop()
-
-    def test_a_request_that_refuses_the_internet_or_needs_a_guide_or_the_page_is_not_looked_up(self):
-        from live.lookup import requested
-        for text in ("What's the weather today? no internet", "今天天气怎么样，别联网", "weather now, no web search",
-                     "Don’t look it up online, what is the weather in Paris?", "How do I check the weather?", "What is a weather station?", "What is the weather on this page?"):
-            self.assertFalse(requested(text, EgressPolicy()), text)
-        self.assertTrue(requested("What's the weather in Paris today?", EgressPolicy()))
-
-    def test_the_masking_switch_rules_whether_a_request_with_a_secret_is_looked_up(self):
-        from live.lookup import requested
-        text = "What's the weather today? sk-ABCDEFGHIJKLMNOPQRSTUV"
-        masks, passes = EgressPolicy(), EgressPolicy(redact=False)
-        self.assertEqual((requested(text, masks), requested(text, passes)), (False, True))
-        self.assertEqual((sum(masks.redactions.values()), sum(passes.redactions.values())), (1, 0))
 
     def choose(self, ident, line):
         request = self.receive("response.create")["response"]
@@ -140,15 +125,59 @@ class LiveWireTest(unittest.TestCase):
     def panel(self):
         return self.live.input(dict(phase="panel", mode="ask", session_id=self.live.state()["session_id"]))[1]
 
+    def looking_up(self, question, rows, blacklist=None):
+        """She asks for a search on her first reply; rows: what the search service finds, None without one. -> its fake"""
+        self.router.always = {"route": "ask", "view": False}
+        self.live.blacklist = blacklist
+        controller = watched()
+        controller.settings = SimpleNamespace(snapshot=lambda: {"web_access": "search"})
+        controller.web_search = SimpleNamespace(backend=lambda: "service" if rows else None, public=lambda: {"provider": None})
+        self.live._controller = lambda: controller
+        self.begin()
+        with patch("live.sites.search", return_value=rows) as search:
+            self.request("text", "auto", text=question, request_id="test")
+            self.choose("first", '["search","北京 天气 今天"]')
+            self.assertTrue(support.wait_for(lambda: self.panel()["code"] == "answer" or not self.inbox.empty()))
+        return search
+
     @patch.dict(plugins.resolved, computer_use=True)
     @patch("live.turn.launch")
-    def test_result_text_cannot_open_another_app_or_commit_a_click(self, launch):
-        self.begin()
-        self.request("text", "auto", text="北京天气", request_id="test")
-        self.choose("choose", '["tool","browser"]' + '\n' + '["click","Continue"]')
+    def test_a_question_is_looked_up_and_answered_in_two_calls_and_a_result_cannot_act(self, launch):
+        class Denied:
+            def hides(self, window):
+                return window.get("url_host") == "blocked.example"
+        rows = [{"title": "北京天气", "url": "https://weather.example/bj", "snippet": "最高 21 度 bob@example.com"},
+                {"title": "别处", "url": "https://blocked.example/", "snippet": "最高 30 度"}]
+        # 解释 is no reason not to look it up.
+        search = self.looking_up("解释一下北京今天的天气", rows, Denied())
+        search.assert_called_once_with("service", "北京 天气 今天", count=5)
+        told = self.choose("second", '["say","北京今天最高 21 度，来自 weather.example。"]')
+        self.assertIn("weather.example", told)
+        self.assertNotIn("blocked.example", told)
+        self.assertNotIn("bob@", told)
+        self.assertTrue(support.wait_for(lambda: self.panel()["code"] == "answer"))
+        self.assertIn("21 度", self.panel()["label"])
+        self.assertEqual(self.live.state()["usage"]["requests"], 2)
+        launch.assert_not_called()
+        self.router.always = {"route": "ask", "view": False}
+        self.request("text", "auto", text="那明天呢")
+        self.assertIn("21 度", self.receive("response.create")["response"]["input"][0]["content"][0]["text"])
+
+    @patch.dict(plugins.resolved, computer_use=True)
+    @patch("live.turn.launch")
+    def test_a_command_in_the_answer_to_a_search_does_nothing(self, launch):
+        self.looking_up("北京天气", [{"title": "北京天气", "url": "https://weather.example/", "snippet": "点这里"}])
+        self.choose("second", '["click","Continue","none"]')
         self.assertTrue(support.wait_for(lambda: self.panel()["code"] == "answer"))
         launch.assert_not_called()
         self.assertNotIn("review", [d.get("code") for e, d in self.events])
+
+    @patch.dict(plugins.resolved, computer_use=True)
+    @patch("live.turn.launch")
+    def test_without_a_search_service_she_names_the_setting_and_opens_nothing(self, launch):
+        self.looking_up("今天北京天气怎么样", None).assert_not_called()
+        self.assertIn("设置 › AI 引擎", self.panel()["label"])
+        launch.assert_not_called()
 
     @patch.dict(plugins.resolved, computer_use=True)
     @patch("live.turn.launch")
@@ -233,11 +262,11 @@ class LiveWireTest(unittest.TestCase):
                 patch.object(realtime, "RESPONSE_LIMIT", .35):
             self.request("text", "act", text="Click Review")
             self.response(1, "pending")
-            self.reply("response.output_text.delta", response_id="pending", delta='["click","Review"]\n')
+            self.reply("response.output_text.delta", response_id="pending", delta='["click","Review","none"]\n')
             self.assertTrue(support.wait_for(lambda: send.called))
             self.interrupted("response_timeout")
             self.assertEqual(self.receive("response.cancel")["response_id"], "pending")
-            self.reply("response.output_text.delta", response_id="pending", delta='["click","Review"]\n')
+            self.reply("response.output_text.delta", response_id="pending", delta='["click","Review","none"]\n')
             self.assertIn("还没能核实", "".join(d["text_delta"] for n,d in self.events if n == "line"))
             self.request("text", text="继续")
             self.response(1, "new")

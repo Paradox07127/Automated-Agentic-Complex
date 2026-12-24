@@ -2,7 +2,7 @@
 import uuid
 
 from infra.canonical_json import digest
-from tool_gateway.registry import EFFECT_TOOLS, ToolSource, tool
+from tool_gateway.registry import ToolSource, tool
 
 NOTHING_ATTACHED = {"error": {"code": "scope_required", "message":
     "The user has given this chat no file or folder to read. Ask them to attach it with ＋ beside the chat input."}}
@@ -50,7 +50,7 @@ class NativeTools(ToolSource):
 
     def call(self, name, args, call_id=None):
         run = self.current
-        if name not in EFFECT_TOOLS:
+        if name != "desktop_act":
             return self.handler(name, args, run_id=run.run_id, is_current=run)
         run.begin_task()
         with run.lock:
@@ -63,13 +63,8 @@ class NativeTools(ToolSource):
             value = self.handler(name, args, run_id=run.run_id, is_current=run)
         receipt = {"effect": value.get("effect", "unknown"), "tool": name}
         error = value.get("error")
-        if name == "desktop_task":
-            receipt["code"] = value.get("code")
-            if error:
-                receipt["effect"] = "not_executed"
-        elif value.get("dispatched") is False or isinstance(error, dict) and error.get("dispatched") is False:
+        if value.get("dispatched") is False or isinstance(error, dict) and error.get("dispatched") is False:
             receipt["effect"] = "not_executed"
-        settled = receipt["effect"] in ("confirmed", "not_executed") if name == "desktop_act" else \
-            receipt["effect"] == "not_executed" or receipt["code"] == "completed"
+        settled = receipt["effect"] in ("confirmed", "not_executed")
         effect.settle("committed" if settled else "unknown", receipt)
         return value

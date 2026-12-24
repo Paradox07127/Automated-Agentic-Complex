@@ -131,6 +131,8 @@ def opens(kind, value):
 class FakeRouter:
     """Answers each route() with the next of answers once `go` is set, then with always; records the calls."""
 
+    budget = 1.2
+
     def __init__(self, *answers, always=None):
         self.answers, self.always, self.calls = list(answers), always, []
         self.go, self.answered = threading.Event(), threading.Event()
@@ -161,6 +163,7 @@ def watched(watch=lambda: {}):
         return watch() if method == "desktop_watch" else {"error": {"code": "desktop_unavailable"}}
     desktop = SimpleNamespace(enter=lambda *_: None, release=lambda *_: None, call=call)
     return SimpleNamespace(tools=SimpleNamespace(desktop=desktop), busy=lambda: False, jobs=None, server=SimpleNamespace(usage=None),
+                           judge_act=lambda *_: ("none", True),
                            settings=SimpleNamespace(snapshot=lambda: {"web_access": "off"}))
 
 
@@ -663,13 +666,13 @@ class QueuedRequestTest(unittest.TestCase):
         self.assertTrue(turn.cancelled.is_set())
         self.assertEqual((s.live._live.turn, s.live.state()["on"]), (None, True))
 
-    def test_a_correction_keeps_what_the_user_told_her_to_do_and_not_to_do(self):
-        for first, then, card in ((dict(asks=["send"]), {}, False), (dict(asks=["send"]), dict(bans=["send"]), None),
-                                  (dict(bans=["send"]), {}, None), (dict(bans=["send"]), dict(asks=["send"]), False), ({}, {}, True),
-                                  (dict(asks=["send"]), dict(when="instead"), True), (dict(bans=["send"]), dict(when="instead"), True)):
-            with self.subTest(first=first, then=then):
+    def test_a_correction_keeps_what_the_user_told_her_not_to_do_until_their_later_words_ask_for_it(self):
+        for first, then, asked, card in (({}, {}, {"send"}, False), ({}, dict(bans=["send"]), set(), None), (dict(bans=["send"]), {}, set(), None),
+                                         (dict(bans=["send"]), {}, {"send"}, False), ({}, {}, set(), True),
+                                         (dict(bans=["send"]), dict(when="instead"), set(), True)):
+            with self.subTest(first=first, then=then, asked=asked):
                 s = self.stream()
-                s.after = lambda _: dict(verified=True)
+                s.after, s.asked_for = lambda _: dict(verified=True), asked
                 s.router.always = dict(ACT, **first)
                 turn = self.acting(s)
                 s.router.always, results = dict(ACT, **then), s.results()
@@ -687,7 +690,7 @@ class QueuedRequestTest(unittest.TestCase):
     def test_a_payment_that_went_out_is_not_told_again_by_a_correction(self):
         s = self.stream()
         s.actions, s.after = {"1": "付款", "2": "保存"}, lambda _: dict(verified=True)
-        s.router.always = dict(ACT, asks=["pay"], steps="many")
+        s.router.always, s.asked_for, s.times = dict(ACT, steps="many"), {"pay"}, 1
         turn = self.acting(s)
         s.provider.emit(Command("click", ("付款",), 1, s.live._live.revision))
         self.assertTrue(support.wait_for(lambda: any(r.get("verified") for r in getattr(s.provider, "receipts", []))))
@@ -697,6 +700,7 @@ class QueuedRequestTest(unittest.TestCase):
         s.provider.emit(Command("click", ("付款",), 1, s.live._live.revision))
         s.notice("review")
         self.assertEqual(s.dispatches, ["1"])
+        self.assertEqual((len(s.judged[-1]["user_words"]), [one["became"] for one in s.judged[-1]["before"]]), (2, ["done"]))
 
     def test_a_spoken_correction_follows_her_own_step_but_not_the_users_move(self):
         for text, op, value, sent in (("click Review instead", "click", "Review", "2"), ('Fill Name with "Bob"', "fill", "Bob", "1")):

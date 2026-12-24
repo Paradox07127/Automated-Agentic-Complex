@@ -51,11 +51,14 @@ class PluginStateTest(unittest.TestCase):
         with running("screen_reading", "light_ai"):
             self.assertEqual(collect(server())["screen_reading"]["state"], "usable")
 
-    def test_live_needs_a_key_whatever_the_chat_account(self):
+    def test_live_needs_a_key_or_a_chat_model_that_can_carry_it(self):
         with running("screen_live"):
-            absent = collect(server(live_key=NS(read=lambda: "")))["screen_live"]
+            absent = collect(server(live_key=NS(read=lambda: ""), character_agent=None))["screen_live"]
             self.assertEqual(absent["state"], "missing_account")
             self.assertEqual(absent["account"]["error"], "missing_api_key")
             ready = collect(server(live_key=NS(read=lambda: "live-only"), character_agent=None))["screen_live"]
             self.assertEqual(ready["state"], "usable")
             self.assertNotIn("live-only", str(ready))
+            engine = NS(capability=lambda: {"state": "configured", "reason": None}, config=lambda: {"backend": "claude"})
+            chat = collect(server(live_key=NS(read=lambda: ""), character_agent=NS(engine=engine)))["screen_live"]
+            self.assertEqual(chat["state"], "usable")

@@ -71,7 +71,7 @@ export function useFeature(plugin: PluginId): Feature {
   if (unmet.length) return state('missing_prerequisite', unmet, prerequisiteReason(unmet));
   if (agentd.state === 'missing_account' && (plugin === 'screen_live' || agentd.account?.source === 'screen_live')) {
     return state('missing_account', agentd.account?.source === 'screen_live' ? ['screen_live'] : [], agentd.account?.error === 'secret_store_unavailable'
-      ? i18next.t('settingsGroups:liveScreen.storageError') : i18next.t('settingsGroups:liveScreen.key'));
+      ? i18next.t('settingsGroups:liveScreen.storageError') : i18next.t('settingsGroups:liveScreen.needKey'));
   }
   if (agentd.state === 'missing_account') return state('missing_account', [], codeText(agentd.account?.error) ?? i18next.t('settings:feature.why.account'));
   const gone = Object.entries(agentd.services)

@@ -31,6 +31,7 @@ export function LiveScreen() {
   const credential = useQuery({ queryKey: keyQuery, queryFn: liveKey, enabled, retry: false });
   const saved = enabled && credential.data?.has_key === true;
   const shared = enabled && credential.data?.shared === true;
+  const chat = enabled && !saved && !shared && credential.data?.chat === true;
   const [editing, setEditing] = useState(false);
   const [writing, setWriting] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -136,27 +137,28 @@ export function LiveScreen() {
       }} />
   );
 
-  const needsKey = !(saved || shared) || editing;
+  const needsKey = !(saved || shared || chat) || editing;
   const offReason = agentdOff ? t('shared.agentdOff') : !enabled ? t('liveScreen.off') : needsKey ? t('liveScreen.needKey') : t('shared.cantOperate');
   const status = agentdOff ? t('shared.agentdOff') : !enabled ? t('liveScreen.off') : credential.isError ? failure(credential.error).text
     : credential.isPending ? t('liveScreen.reading') : needsKey && !active ? t('liveScreen.needKey')
     : error === 'paused' ? t('liveScreen.paused')
     : error === 'idle' || error === 'expired' ? t('liveScreen.ended')
-    : error === 'missing_api_key' || error === 'invalid_key' ? t('liveScreen.key')
+    : error === 'missing_api_key' || error === 'chat_unavailable' ? t('liveScreen.needKey')
+    : error === 'invalid_key' ? t('liveScreen.key')
     : error === 'rate_limit' || error === 'quota' ? t('liveScreen.limit')
     : error === 'model_denied' ? t('liveScreen.denied')
     : error === 'permission_denied' || error === 'capture_failed' ? t('liveScreen.capture')
     : error === 'secret_store_unavailable' ? t('liveScreen.storageError')
-    : error ? t('liveScreen.failed') : phase === 'idle' ? t(scope === 'window' ? 'liveScreen.windowCost' : 'liveScreen.displayCost')
+    : error ? t('liveScreen.failed') : phase === 'idle' ? t(scope === 'window' ? 'liveScreen.windowCost' : 'liveScreen.displayCost', { to: chat ? t('liveScreen.chatModel') : 'OpenAI' })
     : t(`liveScreen.${phase}`);
   return (
     <>
-      <SRow data-keep-description id="live-key" indent wrap title="OpenAI API Key" desc={t(saved ? 'liveScreen.keyOwn' : shared ? 'liveScreen.keyShared' : 'liveScreen.keyDesc')} tip={t('liveScreen.keyTip')}
+      <SRow data-keep-description id="live-key" indent wrap title="OpenAI API Key" desc={t(saved ? 'liveScreen.keyOwn' : shared ? 'liveScreen.keyShared' : chat ? 'liveScreen.keyChat' : 'liveScreen.keyDesc')} tip={t('liveScreen.keyTip')}
         control={<KeyEditor key={String(enabled)} label="OpenAI API Key" onEdit={setEditing} name={t('liveScreen.keyName')} saved={saved}
           locked={!enabled || ro || writing || testing || credential.isPending || phase === 'starting' || phase === 'stopping'}
           offReason={phase === 'starting' || phase === 'stopping' ? status : offReason} removeNote={t('liveScreen.removeNote')} min={8} update={updateKey} />} />
-      <SRow data-keep-description id="liveModel" indent title={labelOf('liveModel')} marks={<SavedMark id="liveModel" />} desc={t('liveScreen.modelDesc')} tip={t('liveScreen.modelTip')}
-        control={seg('liveModel', selected, active || testing)} />
+      <SRow data-keep-description id="liveModel" indent title={labelOf('liveModel')} marks={<SavedMark id="liveModel" />} desc={t(chat ? 'liveScreen.modelNeedsKey' : 'liveScreen.modelDesc')} tip={t('liveScreen.modelTip')}
+        control={seg('liveModel', selected, active || testing || chat)} />
       <SRow data-keep-description id="liveAppearance" indent title={labelOf('liveAppearance')} marks={<SavedMark id="liveAppearance" />}
         desc={t('liveScreen.appearanceDesc')} tip={t('liveScreen.appearanceTip')}
         control={seg('liveAppearance', appearance, active)} />

@@ -34,7 +34,7 @@ Each capability is a plug-in with its own switch, managed on the separate **Feat
   - **Motion Generation**: calls an external motion generation service to synthesize Operator animations from text prompts.
   - **Video Motion Capture**: calls an external video motion capture service to extract body, 3D fingers, face, and gaze onto the Operator.
   - **Cards with the Operator**: pick Play › Cards from the Quick Wheel to open the table and play twenty-one with the Operator.
-  - **Live Desktop Collaboration**: start from Play › Collaborate on the Quick Wheel to ask the Operator to explain, guide, or act live; shared views and text go to OpenAI, billed by usage.
+  - **Live Desktop Collaboration**: start from Play › Collaborate on the Quick Wheel to ask the Operator to explain, guide, or act live; shared views and text go to OpenAI, or to the chat model without an OpenAI key, billed by usage.
 - **Custom plug-ins**: on the Features page, click **New plug-in…** to make one from a name and a question, or **Import plug-in…** to import a local plug-in package or folder; then call its actions by typing `/` in quick input or from `⌘K`.
 
 ### Settings Groups Overview (8 groups; plug-ins live on the Features page)

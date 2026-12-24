@@ -53,6 +53,16 @@ it('starts on the AI engine\'s OpenAI key, says so, and still takes a key of its
   expect(isDisabled(screen.getByLabelText('OpenAI API Key', { selector: 'input' }))).toBe(false);
 });
 
+it('runs on the chat\'s model without a key, names it where the picture goes, and leaves the realtime model alone', async () => {
+  request.mockImplementation(async (_, path) => ({ status: 200, body: path === '/live/key' ? { has_key: false, shared: false, chat: true } : { on: false, receiving: false, ended: null } }));
+  draw();
+  await screen.findByText(/正在使用对话用的模型/);
+  expect(isDisabled(button('开始协作'))).toBe(false);
+  expect(screen.getByText(/画面发给 对话用的模型/)).toBeTruthy();
+  expect(screen.queryByText(/发给 OpenAI/)).toBeNull();
+  expect(screen.getByText('填写 OpenAI 密钥后才能选。')).toBeTruthy();
+});
+
 it('starts and stops through the host, and a start stopped while pending does not show as sharing when it returns', async () => {
   let on = false;
   let release = () => {};

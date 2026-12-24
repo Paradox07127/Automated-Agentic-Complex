@@ -11,9 +11,9 @@ related: dispatch-tasks, screen-reading, screen-live, filters, permissions
 Let the Operator click, type and scroll in app windows for you. The switch is in [Features › Computer Control](app:features/plugins.computer_use). It is off by default.
 
 > [!WARNING]
-> Turning on this switch counts as your consent. After that, when you ask her in chat to do something, she reads windows, clicks and types right away. She does not ask you for each window or each step. Add apps you do not want her to touch to the [Exclusion List](../privacy/filters.en.md) first.
+> Turning on this switch counts as your consent. After that, when you ask her in chat to do something, she reads windows, clicks and types right away. She does not ask you for each window. A card asks first only for a step that cannot be undone and that you did not ask for. Add apps you do not want her to touch to the [Exclusion List](../privacy/filters.en.md) first.
 
-**How to stop her**: click “Stop” on the “Computer Control in Progress” banner, and this run is dropped. If you use the keyboard or mouse yourself, she also stops what she is doing.
+**How to stop her**: click “Stop” on the “Computer Control in Progress” banner, and this run is dropped. If you send her a message while she is at work in a window, she also stops there and answers you first. If you use the keyboard or mouse yourself, she also stops what she is doing.
 
 ## Turn it on
 
@@ -49,7 +49,14 @@ Once she starts, “Computer Control in Progress” appears at the top of the ma
 
 She can press buttons, fill in text, select text, click, right-click, double-click, drag, scroll and press shortcuts. There is no limit on steps or time: she goes on until the job is done. To end it early, click “Stop”. Only one job at a time can control the computer.
 
-For sign-in, payment, delete and send steps that you did not ask for clearly, she stops and asks. She judges this by understanding, not by a hard block. For important actions, make the last click yourself.
+Before a step that sends, pays, deletes or gives someone access, when you did not ask for it, a card shows the app and the button. She goes on only if you allow it. If you already asked for it, such as “fill it in and click Send”, she does not ask again. That covers one time: if you say “go on” after she sent it, she asks before she sends once more. She also asks before she repeats a step whose result never came back. If the amount, the recipient or the text to send changes after you allowed a step, she does not do it and asks you again. Things that change by themselves, such as a clock or an unread count, do not matter. When she cannot tell right now whether a step can be taken back, she also asks first, and the card says so.
+
+The card says what it is done to: which file, to whom, dropped where. Addresses and numbers are masked, with a note that says whether it is the one you named.
+
+To check every step, say “ask me before each step”. In this conversation, every click and every field then waits for your yes, and one no stops that job. She remembers it after a restart, until you say she need not ask.
+
+> [!NOTE]
+> She scrolls, types and selects right away. Before she clicks another button, she judges from it and the words around it what it will do, which takes a second or two more the first time. She may not recognize a button that is only a picture, so make the last click yourself when it matters.
 
 ## What she does not touch
 
@@ -76,7 +83,7 @@ Some actions give no sign of whether they worked, such as clicking save on a slo
 | --- | --- |
 | Let her look at a window without acting | [Read My Screen](../sense/screen-reading.en.md) |
 | Let her click for you in chat | Computer Control |
-| Talk while she watches the screen, and do a series of steps | [Live Desktop Collaboration](../sense/screen-live.en.md), billed by usage to an OpenAI API key. For her to act there, this switch must also be on |
+| Talk while she watches the screen, and do a series of steps | [Live Desktop Collaboration](../sense/screen-live.en.md), with OpenAI’s real-time model or the chat model, billed by usage. For her to act there, this switch must also be on |
 | Sort files or write a report in the background | [Tasks & Schedules](dispatch-tasks.en.md). Tasks she runs by herself in the background cannot control your desktop. Tasks handed to Claude Code or Codex can, with Computer Control on |
 
 ## Data and cost
@@ -104,4 +111,4 @@ Each step asks the model once, and screenshots cost more than text, so this cost
 
 **She says it is done, but it is not**: tell her what is wrong. When the app gives no result, she can also misread it.
 
-**Using an external AI engine**: Claude Code and Codex can both act step after step. An ACP agent must support images.
+**Using an external AI engine**: Claude Code, Codex and ACP agents can all act. One that cannot see images works from the buttons and text only.

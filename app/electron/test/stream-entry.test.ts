@@ -9,11 +9,11 @@ import type { FakeAnswer } from './fake-helper.ts';
 
 function setup(f: { consented?: boolean; accept?: boolean } = {}) {
   const calls: unknown[] = [];
-  const s = { grant: true, saved: true, enabled: true, consented: f.consented ?? true, accept: f.accept ?? true,
+  const s = { grant: true, saved: true, shared: false, chat: false, enabled: true, consented: f.consented ?? true, accept: f.accept ?? true,
     scope: 'display' as 'display' | 'window', hold: Promise.resolve(), asked: Promise.resolve() };
   const entry = collaborationEntry({
     client: { json: async (_, path, body) => {
-      if (path === '/live/key') return { status: 200, body: { has_key: s.saved } };
+      if (path === '/live/key') return { status: 200, body: { has_key: s.saved, shared: s.shared, chat: s.chat } };
       calls.push([path, body]);
       return { status: 200, body: {} };
     } },
@@ -23,8 +23,8 @@ function setup(f: { consented?: boolean; accept?: boolean } = {}) {
       return { ok: true, result: { accessibility: 'notApplicable', screenRecording: s.grant ? 'granted' : 'denied' } };
     },
     scope: () => s.scope,
-    consented: () => s.consented,
-    notice: async scope => { calls.push('notice:' + scope); await s.asked; return s.accept; },
+    consented: chat => s.consented && !chat,
+    notice: async (scope, chat) => { calls.push('notice:' + scope + (chat ? ':chat' : '')); await s.asked; return s.accept; },
     consent: () => { calls.push('consent'); s.consented = true; },
     inform: reason => calls.push(reason),
   });
@@ -41,7 +41,7 @@ test('a start sends the saved scope without a question; revoked grants or a conc
   s.saved = true;
   await entry('focus');
   await entry('start');
-  assert.deepEqual(calls, ['disabled', 'key', 'focus', ['/live/start', { scope: 'display' }]]);
+  assert.deepEqual(calls, ['disabled', 'model', 'focus', ['/live/start', { scope: 'display' }]]);
   calls.length = 0;
   s.grant = false;
   await entry('start');
@@ -70,6 +70,21 @@ test('the first start shows one notice for the saved scope; declining starts not
   await entry('start');
   assert.deepEqual(calls, ['notice:display', 'notice:window', 'consent', ['/live/start', { scope: 'window' }],
     ['/live/start', { scope: 'window' }]]);
+});
+
+test("a session starts on the AI engine's key, and on the chat's model only after its own notice", async () => {
+  const { entry, calls, s } = setup();
+  s.saved = false;
+  s.shared = s.chat = true;
+  await entry('start');
+  assert.deepEqual(calls, [['/live/start', { scope: 'display' }]]);
+  calls.length = 0;
+  s.shared = s.accept = false;
+  await entry('start');
+  assert.deepEqual(calls, ['notice:display:chat'], 'the accepted notice named OpenAI');
+  s.accept = true;
+  await entry('start');
+  assert.deepEqual(calls.slice(1), ['notice:display:chat', 'consent', ['/live/start', { scope: 'display' }]]);
 });
 
 test("the main window's stop while the first notice is open cancels that start, even when the notice is then accepted", async () => {

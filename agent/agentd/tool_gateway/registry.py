@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 from infra.mcp_stdio import schema
 from infra.schema import problems
-from tool_gateway.computer_use import GUIDE_TOOLS, TOOLS as DESKTOP_TOOLS, desktop_task_tool
+from tool_gateway.computer_use import GUIDE_TOOLS, TOOLS as DESKTOP_TOOLS
 
 
 def tool_error(code, **detail):
@@ -40,14 +40,13 @@ def _family(family, modes, names):
     return {name: ToolSpec(family, modes, tuple(mode for mode in modes if name in STARTS.get(mode, (name,)))) for name in names}
 
 
-EFFECT_TOOLS = ("desktop_act", "desktop_task")
 BUILTIN = {
     # Her own lines (embodied_only) carry no knowledge tool: the turn's material is all they draw on.
     **_family("knowledge", ("actions", "read_only", "side", "background"), (
         "knowledge_search", "knowledge_read", "observation_changes", "observation_image", "observation_refresh",
         "lore_read")),
     **_family("desktop", ("actions",), (
-        "desktop_status", "desktop_observe", "desktop_act", "desktop_task")),
+        "desktop_status", "desktop_observe", "desktop_act")),
     **_family("desktop", ("actions", "read_only", "side"), ("desktop_show", "desktop_wait_user")),
     **_family("embodied", ("actions", "embodied_only"), (
         "avatar_face", "avatar_move", "avatar_outfits_list")),
@@ -113,11 +112,14 @@ class Offer:
         return source, args, None if spec.family == "desktop" else check(definition, args)
 
 
-def native_definitions(*, desktop, act=False, desktop_task=()):
+ASKED = (" Before an act with a consequence a card asks the user, unless they told you to do that very act: so act, do not ask them in "
+         "words, and after a no leave it.")
+
+
+def native_definitions(*, desktop, act=False):
     from observation.facing_decisions import FACING_TOOL
     from motion.performer import MOVE_TOOL
     from character.looks import OUTFIT_TOOL, OUTFITS_LIST_TOOL
-    tools = [{"name": t["name"], "description": t["description"], "input_schema": t["inputSchema"]}
+    tools = [{"name": t["name"], "description": t["description"] + (ASKED if t["name"] == "desktop_act" else ""), "input_schema": t["inputSchema"]}
              for t in DESKTOP_TOOLS + GUIDE_TOOLS if act or t["name"] != "desktop_act"] if desktop else []
-    return [*tools, *([desktop_task_tool(desktop_task)] if desktop and desktop_task else []), FACING_TOOL,
-            MOVE_TOOL, OUTFITS_LIST_TOOL, OUTFIT_TOOL]
+    return [*tools, FACING_TOOL, MOVE_TOOL, OUTFITS_LIST_TOOL, OUTFIT_TOOL]

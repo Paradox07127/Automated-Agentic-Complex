@@ -5,10 +5,43 @@ import unittest
 from unittest.mock import Mock, patch
 
 from support import until
-from tool_gateway.computer_use import ComputerUseError
+from tool_gateway.computer_use import ComputerUseError, snapshot_elements
 from tool_gateway import desktop
 from tool_gateway.gateway import ToolGateway
 from tool_gateway.registry import tool_error
+
+
+TARGET = {"bundle_id": "com.example.sheet", "pid": 7, "window_id": 42}
+TREE = "0 window Budget\n\t1 menu bar\n\t2 button File\n\t3 button Export\n\t4 text field Name\n\t5 button Save"
+
+
+def observed(snapshot_id, tree=TREE, mode="full"):
+    """The shell's desktop_observe result of the window, a control per line each 30 points below the last."""
+    return {"snapshot_id": snapshot_id, "target": {**TARGET, "bounds": {"x": 0, "y": 0, "width": 800, "height": 600}},
+            "tree": tree, "mode": mode, "lines": 6, "truncated": False, "focused": None, "pointer": None,
+            "selected_text": None, "elements": [{"element_id": str(n), "role": "AXButton", "enabled": True, "actions": [],
+                                                 "bounds": {"x": 10, "y": 30 * n, "width": 80, "height": 24}}
+                                                for n in range(6)]}
+
+
+class Logged:
+    """The lease's ComputerControlClient: the s0 snapshot, then empty diffs, each method sent to the shell in the shared
+    log."""
+    log = []
+
+    def __init__(self, config, session_id, **kwargs):
+        self.config, self.session_id, self.timeout = config, session_id, 195
+        self.snapshots = {"s0": {"target": observed("s0")["target"], "elements": snapshot_elements(observed("s0")["elements"]),
+                                  "names": [], "tree": TREE, "tagged": TREE, "at": 0, "image": None, "focused": None, "flags": {}}}
+        self.reads = 0
+
+    def snapshot(self, snapshot_id):
+        return self.snapshots.get(snapshot_id)
+
+    def call(self, method, params, *, timeout=None, seen=None, internal=False):
+        Logged.log.append(method)
+        self.reads += 1
+        return observed(f"r{self.reads}", "", "diff")
 
 
 def fake_bridge(test, *, refuse=()):
@@ -69,6 +102,26 @@ class LeaseTests(unittest.TestCase):
                 until(self, lambda: calls[-1] == ('character:run-a', method), timeout=3)
                 self.assertEqual(self.leases.call('run-a', 'desktop_status', {}), tool_error('stopped'))
         self.assertEqual(len(calls), 3)
+
+
+class UserAtWork(unittest.TestCase):
+    def test_an_act_the_user_s_own_input_came_into_three_times_in_a_row_ends_her_work_on_the_desktop(self):
+        acts, busy = [], [True, True, False, True, True, True, False]
+
+        class Client(Logged):
+            def call(self, method, params, **options):
+                if method == "desktop_act":
+                    acts.append(params)
+                    return {**observed("s0", "", "diff"), **({"user_acted": True} if busy.pop(0) else {"effect": "confirmed"})}
+                return super().call(method, params, **options)
+        with patch("tool_gateway.desktop.ComputerControlClient", side_effect=Client):
+            leases = desktop.DesktopLeases(object, lambda: None, lambda *args: None, SimpleNamespace(noted=lambda _: []))
+            leases.enter("run")
+            act = lambda: leases.call("run", "desktop_act", {"snapshot_id": "s0", "action": "press", "consequence": "none", "element_id": "3"})  # noqa: E731
+            told = [act() for _ in range(7)]
+        self.assertEqual([entry.get("error", {}).get("code") for entry in told], [None] * 5 + ["stopped"] * 2)
+        self.assertIn("window is theirs", told[5]["error"]["message"])
+        self.assertEqual(len(acts), 6)
 
 
 if __name__ == '__main__':

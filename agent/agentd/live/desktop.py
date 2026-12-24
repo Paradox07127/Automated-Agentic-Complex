@@ -1,18 +1,21 @@
-"""Resolve model intent against a pinned native window. No screen text is sent to another model."""
-from dataclasses import dataclass, replace
+"""Resolve model intent against a pinned native window. An act that is not plainly harmless is told to another model: the one that
+judges what it does and whether the user asked for it."""
+from collections import Counter
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 import re
 import time
 import unicodedata
 
+from brain.egress import masked, named_masks, redact, tagged, untagged
 from infra import plugins
 from infra.platform import SHORTCUT_MODIFIER
-from live.geometry import contains, overlaps, projection
+from live.geometry import contains, projection
 
 _FIELDS = {"AXTextField", "AXTextArea", "AXComboBox"}
+_TYPED = _FIELDS | {"AXSearchField"}
 _TOGGLES = {"AXCheckBox", "AXRadioButton", "AXSwitch"}
 _PRESS = _TOGGLES | {"AXButton", "AXMenuButton", "AXPopUpButton", "AXLink", "AXMenuItem"}
-_ACCESS_KEY = re.compile(r"\s*[(（]&?[a-z][)）]|&&|&(?=\S)", re.I)
 _ROLES = _PRESS | {
     "AXTab", "AXDisclosureTriangle", "AXIncrementor", "AXComboBox", "AXTextField", "AXSearchField", "AXTextArea", "AXSlider",
     "AXStaticText", "AXImage", "AXHeading", "AXOutlineRow",
@@ -30,25 +33,16 @@ _ROW = re.compile(r"^(\t*)(\d+) (.*)$")
 
 
 class Refused(Exception):
-    def __init__(self, code, dispatched=None):
+    def __init__(self, code, dispatched=None, answer=None):
         super().__init__(code)
         self.code = code
+        self.answer = answer  # of a card that was not allowed: (the error for the model that acts, the Act)
         # False only when the shell refused before any native input began.
         self.dispatched = dispatched
 
 
 def canonical(s):
     return "".join(unicodedata.normalize("NFKC", s).casefold().split())
-
-
-def readings(text):
-    spaced = re.sub(r"(?:\\n|\s)+", " ", text)
-    return [t for s in (spaced, re.sub(r"(?<=[\u3040-\u9fff]) (?=[\u3040-\u9fff])", "", spaced))
-            for t in (_ACCESS_KEY.sub(lambda m: " " if m[0] == "&&" else "", s), re.sub("&&?", " ", s))]
-
-
-def heavy(pattern, text):
-    return any(pattern.search(t) for t in {t for s in (text, unicodedata.normalize("NFKC", text)) for t in readings(s)})
 
 
 def _local(frame, x, y):
@@ -95,12 +89,12 @@ def fields(line, role):
     return label, description, value[1] if value else ""
 
 
-def says(c):
-    return c.label, c.description, c.value
-
-
 class View(dict):
-    """One reply of the desktop tool, parsed once."""
+    """One reply of the desktop tool, parsed once. at: Unix seconds of the read; tagged: its tree with the tags of its masks."""
+
+    def __init__(self, *args, **more):
+        super().__init__(*args, **more)
+        self.setdefault("at", time.time())
 
     @cached_property
     def controls(self):
@@ -115,12 +109,17 @@ class View(dict):
         """Every numbered line of the tree in order, those without an element too."""
         roles = {e["element_id"]: e["role"] for e in self["elements"]}
         found = []
-        for line in self["tree"].split("\n"):
+        for line in self.get("tagged", self["tree"]).split("\n"):
             if m := _ROW.match(line):
                 words = role_words(roles[m[2]]) if m[2] in roles else max(
                     (w for w in _ROLE_NAMES if re.match(re.escape(w) + "(?=[ ,]|$)", m[3])), key=len, default="")
-                found.append(Row(m[2], len(m[1]), roles.get(m[2]) or _ROLE_NAMES.get(words), *fields(m[3], words)))
+                found.append(Row(m[2], len(m[1]), roles.get(m[2]) or _ROLE_NAMES.get(words), *fields(m[3], words), m[3]))
         return tuple(found)
+
+    @cached_property
+    def pressable(self):
+        """The ids of the controls a press, a click or a Return on them sets off."""
+        return {c.id for c in self.controls if c.role in _PRESS or c.pressable and c.role not in _FIELDS}
 
 
 @dataclass(frozen=True)
@@ -131,68 +130,43 @@ class Row:
     label: str
     description: str
     value: str
+    text: str  # its whole line
 
 
-# What cannot be taken back, by kind: the one list of such words in the app. A control's label, then the words of a dialog.
-_NOT_YET = r"(?<!已)(?<!最近)(?<!不)(?<!不再)"
-_CANCELS = r"(?:order|subscription|plan|membership|account|booking|reservation|appointment|renewal)"
-_WORDS = {
-    "send": (rf"{_NOT_YET}(?:发送|发出|发表|发布|提交|群发)|(?:送信|送る|投稿|提出|(?<!非)公開)(?!済|しない|履歴)",
-             r"(?:re)?send(?!\s+(?:to\s+)?back)|(?:re)?submit|post|publish",
-             r"sending|submitting|publishing|will be (?:sent|submitted|posted|published)"),
-    "pay": (rf"{_NOT_YET}(?:(?:付款|支付)(?!方式|记录|设置)|付费|充值|续费|转账|购买|下单|订购|订阅(?!源)|扣款)|"
-            r"(?:支払う|支払い|購入|注文|決済|課金|購読|振込)(?!済|しない|履歴|方法)",
-            r"pay|buy|purchase|subscribe|donate|transfer|(?:place|complete|confirm) (?:an |your |the |my )?order|order now|"
-            r"^\W*order\W*$|"
-            r"(?:complete|confirm|make) (?:a |the |my |your )?payment",
-            r"paying|purchasing|will be charged|charge your"),
-    "delete": (rf"{_NOT_YET}(?:删除|删掉|清空|卸载|抹掉|抹除|销毁|格式化(?!单元格|文档|代码|文本|选)|恢复出厂|"
-               r"清除(?:所有|全部|浏览)?(?:数据|历史|记录)|放弃(?:更改|修改)|退订|取消(?:订单|预订|预约|会员|套餐|订阅))|不保存|"
-               r"移[到至入](?:废纸篓|回收站)|(?:削除|消去|空にする|アンインストール|初期化|破棄|解約)(?!済|しない)|保存しない|ゴミ箱に入れる|"
-               r"^\W*(?:移除|remove|覆盖|overwrite|empty)\W*$",
-               r"delete|erase|uninstall|wipe|destroy|purge|discard|don['’]?t save|factory reset|"
-               r"(?:empty|move to) (?:the )?(?:trash|bin|recycle bin)|clear (?:all |browsing |search )?(?:history|data)|"
-               rf"cancel (?:an? |the |my |your |this )?{_CANCELS}s?",
-               r"delet(?:es|ing|ion)|will be (?:\w+ )?(?:deleted|erased|removed|lost)|permanently|can(?:not|['’]?t) be undone|"
-               r"already exists|replace it"),
-    "allow": (rf"{_NOT_YET}(?:授权|允许|批准)|(?:許可|承認)(?!済|しない)", r"allow|approve|authori[sz]e|grant", r"allowing|authorizing"),
-}
-_FINAL_TEXT = r"无法撤销|不[可能](?:撤销|恢复)|无法恢复|永久|已(?:经)?存在|元に戻せません|完全に|すでに存在"
-KINDS = tuple(_WORDS)
+KINDS = ("send", "pay", "delete", "allow")
+EFFECTS = ("none", *KINDS)  # what the acting model says of an act
+MOVES = ("tab", "up", "down", "left", "right", "pageup", "pagedown", "home", "end")
+# What is plainly harmless, by what it is. Nothing is added here for a word a page may show: another model is asked about all the rest.
+_EDITS = frozenset("acvxzbiusfg0")  # with the shortcut modifier: select all, copy, paste, cut, undo, three styles, save, find, find next, zoom
+_CHOICES = {"AXTab", "AXRow", "AXOutlineRow", "AXCell", "AXDisclosureTriangle", "AXMenuBarItem"}
+# The whole names of buttons and links that only look, and of those that only leave.
+_LOOKS = frozenset("""搜索 搜尋 查找 展开 展開 收起 更多 查看更多 加载更多 上一页 上一頁 下一页 下一頁 search find expand collapse more showmore showless
+seemore readmore loadmore previouspage nextpage 検索 展開する 折りたたむ もっと見る さらに表示 前のページ 次のページ""".split())
+_LEAVES = frozenset("""返回 后退 前进 关闭窗口 關閉視窗 关闭标签页 關閉分頁 back goback goforward closewindow closetab
+戻る 前に戻る ウインドウを閉じる ウィンドウを閉じる タブを閉じる""".split())
+DIALOGS = {"AXSheet", "AXDialog", "AXSystemDialog"}
+_BUTTONS = {"AXButton", "AXMenuButton", "AXMenuItem"}
+_PART, _AROUND = 240, 3000  # characters: telling an object from others, given to the model that judges
+_LINE_LENGTH, _KEPT = 300, 80
+_STARTED = time.time()  # the tags of a mask from before are of another process
+_COUNT = re.compile(r"(?<![\d:])(?:(\d{1,2}):)?(\d{1,2}):(\d\d)(?![\d:])|(\d{1,5})(?=\s*(?:秒|(?:seconds?|secs?|s)(?![a-z])))", re.I)
 
 
-def _pattern(cjk, latin):
-    # Letter boundaries rather than \b, so that an English word right after CJK text still matches.
-    return re.compile(rf"{cjk}|(?<![a-z])(?<!don't )(?<!don’t )(?<!not )(?:{latin})(?![a-z])", re.I)
+def same_but_for_countdown(old, new, elapsed):
+    """Whether only counts of seconds went down from old to new, by no more than the elapsed seconds between the two reads and 2."""
+    if _COUNT.sub("\0", old) != _COUNT.sub("\0", new):
+        return False
+    before, after = ([int(m[4]) if m[4] else (int(m[1] or 0) * 60 + int(m[2])) * 60 + int(m[3]) for m in _COUNT.finditer(text)] for text in (old, new))
+    return all(0 <= a - b <= elapsed + 2 for a, b in zip(before, after))
 
 
-_LABELS = {kind: _pattern(cjk, latin) for kind, (cjk, latin, _) in _WORDS.items()}
-_ACK = re.compile(r"^\W*(?:是|好|はい|确认|确定|继续|確認|続行|完成|完了|同意|接受|替换|実行|执行|了解|承諾|置き換え)|"
-                  r"(?<![a-z])(?:ok|okay|confirm|yes|continue|proceed|finish|done|accept|agree|replace)(?![a-z])", re.I)
-_LABELS["save"] = re.compile(r"(?<!不)(?<!已)(?<!自动)(?:保存|存储|存盘)(?!しない|しました|した|済|[为到])|(?<![a-z])(?<!don't )(?<!don’t )(?<!auto)(?<!auto-)save(?![a-z]|\s+as)", re.I)
-_TEXTS = {**_LABELS, **{kind: _pattern(cjk + ("|" + _FINAL_TEXT if kind == "delete" else ""), latin + "|" + more)
-                        for kind, (cjk, latin, more) in _WORDS.items()}}
-_ASKS = re.compile(r"[?？]\s*$|[吗か][。.]?\s*$|" + _FINAL_TEXT + r"|permanently|can(?:not|['’]?t) be undone", re.I)
-_SEARCH = re.compile(r"搜索|查找|検索|(?<![a-z])search|^\W*find\W*$", re.I)  # a browser's address bar says search too
-_COMPOSE = re.compile(r"消息|信息|讯息|私信|聊天|回复|评论|弹幕|メッセージ|返信|コメント|チャット|message|chat|reply|comment|compose", re.I)
-_BIN = re.compile(r"废纸篓|回收站|ゴミ箱|trash|recycle bin", re.I)
-_DIALOGS = {"AXSheet", "AXDialog", "AXSystemDialog"}
-_CAPTION_LENGTH = 60  # characters; a longer text in a row or a link is a title or a sentence, not a button's name
-_TEXT_LENGTH = 24  # the same for a text that is no part of a button
-
-
-def _said(table, texts):
-    return {kind for kind, pattern in table.items() if any(heavy(pattern, t) for t in texts if t)}
-
-
-def asked(names):
-    """The kinds the names of buttons the user told her to press carry themselves."""
-    return tuple(_said(_LABELS, names))
+def _cut(text, length):
+    return re.sub(r"\[已遮蔽:[^\]]*$", "", text[:length])
 
 
 def _inside(rows, i):
     end = next((j for j in range(i + 1, len(rows)) if rows[j].depth <= rows[i].depth), len(rows))
-    return rows[i + 1:end]
+    return range(i + 1, end)
 
 
 def _above(rows, i):
@@ -203,70 +177,264 @@ def _above(rows, i):
             yield j
 
 
-def _texts(rows):
-    return [t for r in rows for t in (r.label, r.description, r.value)]
+def _nearest(texts, i, limit, first=0):
+    """texts: (row, text). The first of them and those nearest to row i until they hold limit characters, in their order."""
+    kept, size = set(range(min(first, len(texts)))), 0
+    for at in sorted(range(len(texts)), key=lambda n: abs(texts[n][0] - i)):
+        if size >= limit:
+            break
+        kept.add(at)
+        size += len(texts[at][1])
+    return [texts[at][1] for at in sorted(kept)]
 
 
-def _captions(role, texts):
-    return [t for t in texts if role == "AXButton" or len(t) <= _CAPTION_LENGTH]
+def _at(view, x, y):
+    """The indexes in view.rows of the smallest control at a point."""
+    hits = {c.id: c.rect["width"] * c.rect["height"] for c in view.controls if c.rect and contains(c.rect, x, y)}
+    return [i for i, r in enumerate(view.rows) if r.id in hits and hits[r.id] == min(hits.values())]
 
 
-def _named(rows, i):
-    own = [t for t in (rows[i].label, rows[i].description) if t.strip()]
-    if rows[i].role == "AXStaticText" and len(rows[i].value) <= _TEXT_LENGTH:
-        own.append(rows[i].value)
-    if not any(re.search(r"\w", t) for t in own):
-        own += _captions(rows[i].role, _texts(_inside(rows, i)))
-    return own
+def _reached(view, params):
+    """The indexes in view.rows of what an act reaches: the focus for a key or text, else what lies on top at its point."""
+    rows, key = view.rows, params.get("element_id")
+    at = [i for i, r in enumerate(rows) if r.id == key]
+    if params["action"] in ("key", "insert_text"):
+        focus = [i for i, r in enumerate(rows) if r.id == view.get("focused")]
+        # The helper moves the focus to the control the act names, unless it is inside that already.
+        return focus if key is None or at and focus and focus[0] in _inside(rows, at[0]) else at
+    if params["action"] in ("click", "double_click", "right_click", "drag"):
+        box = next((c.rect for c in view.controls if key is not None and c.id == key and c.rect), None)
+        point = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2) if box else (params.get("x"), params.get("y"))
+        return None not in point and _at(view, *point) or at
+    return at
 
 
-def _warned(rows, i):
-    """What the dialog around row i, or for None the one in the window, is about; without one, what the window asks or warns of."""
-    at = next((j for j in (range(len(rows)) if i is None else (i, *_above(rows, i))) if rows[j].role in _DIALOGS), None)
-    if at is not None:
-        said = [t for r in (rows[at], *_inside(rows, at)) if r.role not in _PRESS for t in (r.label, r.description, r.value)]
-        return at, _said(_TEXTS, said)
-    return None, _said(_TEXTS, [t for t in _texts(r for r in rows if r.role not in _FIELDS) if _ASKS.search(t)])
+def _tells(r, buttons):
+    """What of a row tells one object from another: no title of the window, and of a button its name only where buttons are told apart."""
+    if r.role in ("AXWindow", "AXPopUpButton") or r.role in _TYPED and not r.value or r.role in _BUTTONS and not buttons:
+        return ""
+    return _cut(": ".join(filter(str.strip, (r.label, r.description, "" if r.role in _TOGGLES else r.value))), _PART // 2)
 
 
-def _pressed(c):
-    """Return and Space press control c when it has the focus."""
-    return c.role in _PRESS or c.pressable and c.role not in _FIELDS
+def _object(view, i):
+    """What tells the thing row i acts on from others of the window: (its texts, the lines around it, which of them is row i's, whether
+    other controls have its name). Of several controls of one name each has the lines of its group and visual line, or without them those
+    from the control before it on, else they are those of the window. A row, group or text that says what it is needs only the texts of its visual line."""
+    rows, rect = view.rows, {c.id: c.rect for c in view.controls}
+    me, above, own = {i, *_inside(rows, i)}, list(_above(rows, i)), rect.get(rows[i].id)
+    names = [(r.role, r.label, r.description) for r in rows]
+    twins = [k for k, name in enumerate(names) if k not in me and any(name[1:]) and name == names[i]]
+    # In a list of things with the same buttons, a button of another name is the name of the thing.
+    count = Counter(names)
+    tells = [_tells(r, twins and count[name] == 1) for r, name in zip(rows, names)]
+
+    def level(box):
+        return own and box and (0 <= box["y"] + box["height"] / 2 - own["y"] < own["height"] or 0 <= own["y"] + own["height"] / 2 - box["y"] < box["height"])
+    line = {k for k, r in enumerate(rows) if k not in me and k not in above and level(rect.get(r.id)) and tells[k]}
+    itself = tells[i] and rows[i].role not in _FIELDS | _PRESS and not twins
+    item = next((j for j in reversed(above) if not any(k in _inside(rows, j) for k in twins)), i)
+    start = item if line or item != i else max((k for k in twins if k < i), default=-1) + 1
+    lines = sorted({*range(start, _inside(rows, item).stop), *line}) if twins else list(range(len(rows)))
+    holder = None if itself else next((j for j in above if any(tells[k] for k in (j, *_inside(rows, j)) if k not in me)), None)
+    near = () if holder is None or line and any(k in _inside(rows, holder) for k in twins) else (holder, *_inside(rows, holder))
+    texts = [(k, tells[k]) for k in sorted({*line, *(k for k in near if k in lines and k not in me)}) if tells[k]]
+    return " · ".join(dict.fromkeys(_nearest(texts, i, _PART // 2, 1))), tuple(rows[k].text for k in lines), lines.index(i), bool(twins)
 
 
-def weighs(view, key, *names):
-    """The kinds of what cannot be taken back that a press on control key does, and "save"."""
-    rows = view.rows
-    i = next((n for n, r in enumerate(rows) if r.id == key), None)
-    own = [n for n in names if n]
-    if i is not None and rows[i].role not in _FIELDS:
-        pressable = {c.id for c in view.controls if c.pressable or c.role in _PRESS}
-        around = next((j for j in _above(rows, i) if rows[j].id in pressable), None) if key not in pressable else None
-        own += _named(rows, i) + (_named(rows, around) if around is not None else [])
-    found = _said(_LABELS, own)
-    if any(heavy(_ACK, t) for t in own):
-        found |= _warned(rows, i)[1]
-    return frozenset(found)
+@dataclass(frozen=True)
+class Act:
+    """An act and what it is done to, as the window shows it: the one description that the judge, a card and the check after a yes
+    use. All but way, effect and harmless is untrusted text of the screen, its masks with their tags (brain.egress.tagged)."""
+    way: str  # "press" for all that presses a control, else the action, with its key
+    effect: str = "none"  # one of KINDS, "save", or "unsure" when nobody could tell; at first what the acting model says of it
+    window: str = ""
+    control: str = ""  # its line; one without a name has its place in it
+    name: str = ""  # the control's own words
+    part: str = ""  # what tells its object from others: the texts beside it and of the group, row or dialog around it
+    to: str = ""  # the same of where a drag ends
+    text: str = ""  # what it types; not in an act read back from the ledger
+    typed: int = 0  # the characters of that
+    drawn: bool = False  # a point where the window lists no control
+    at: float = field(default=0, compare=False)  # Unix seconds of the read
+    harmless: bool = False  # by what it is, so nobody is asked what it does
+    twin: bool = False  # other controls of the window have its name, so part says which one it is
+    around: tuple = field(default=(), repr=False)  # the lines around the control; none in an act read back from the ledger
+    place: int = field(default=0, repr=False)  # which of around is the control's
+
+    def kept(self):
+        """As the ledger holds it: of what was typed, now or before, only the length and first words, masked."""
+        return {k: v for k, v in vars(self).items() if k not in ("text", "harmless", "twin", "around", "place")} | {k: _cut(getattr(self, k), _KEPT) for k in ("control", "part")}
+
+    def was(self, before):
+        """Whether before, an act read back from the ledger, is this very one, whatever each is said to do."""
+        plain = untagged if before.at < _STARTED else str
+        old, new = ({k: plain(v) if isinstance(v, str) else v for k, v in act.kept().items() if k not in ("effect", "at")} for act in (before, self))
+        return old == new
+
+    def still(self, now):
+        """Whether now, read later, does the same with the same thing; what is around that may have changed."""
+        def fixed(act):
+            hidden = {}
+            masked("".join((act.control, act.part, act.to, act.text)), hidden)
+            return act.way, act.to, act.text, act.typed, act.drawn, self.twin and act.part, set(hidden)
+        # A button may count down in its name, as in OK (3s): it is no other button.
+        return fixed(self) == fixed(now) and same_but_for_countdown(self.control, now.control, now.at - self.at)
+
+    def lines(self):
+        return [self.window, *self.around] if self.twin else self.around
+
+    def changes(self, now):
+        """The lines that are other ones in now, each without its digits."""
+        old, new = Counter(self.lines()), Counter(now.lines())
+        return {re.sub(r"\d+", "#", line) for line in (old - new) + (new - old)}
 
 
-def _return_weighs(view, field=None):
-    """What Return does: a dialog's default button, a focused button, or a form or message sent from the field in focus."""
-    rows, focus = view.rows, field or next((c for c in view.controls if c.id == view.get("focused")), None)
-    i = next((n for n, r in enumerate(rows) if focus and r.id == focus.id), None)
-    at, said = _warned(rows, i if focus and (focus.role in _FIELDS or _pressed(focus)) else None)
-    if at is not None:
-        buttons = [t for n, r in enumerate(_inside(rows, at), at + 1) if r.role in _PRESS for t in _named(rows, n)]
-        return frozenset(said | _said(_LABELS, [t for t in buttons if not heavy(re.compile("不保存|保存しない|don['’]?t save", re.I), t)]))
-    if focus is None or _pressed(focus):
-        return frozenset(said) if focus is None else weighs(view, focus.id)
-    if focus.role == "AXSearchField" or any(_SEARCH.search(t) for t in (focus.label, focus.description)):
-        return frozenset()
-    enabled = {c.id for c in view.controls if c.role in _PRESS and c.enabled}
-    found = _said(_LABELS, [t for n, r in enumerate(rows) if r.id in enabled for t in _captions(r.role, _named(rows, n))]) & \
-        {"send", "pay"}
-    # In a multi-line text Return is a line break, unless it sends.
-    return frozenset(found | (said if focus.role != "AXTextArea" else set()) |
-                     ({"send"} if any(_COMPOSE.search(t) for t in (focus.label, focus.description)) else set()))
+@dataclass(frozen=True)
+class Past:
+    """What became of an act before."""
+    act: Act
+    outcome: str  # "done", "lost" (it went out and its answer was lost), "refused" by the user, "stop": refused, and all after it
+    at: float  # Unix seconds
+    run: str = ""
+
+
+def unsettled(act, past):
+    """The act before that the user refused, or whose answer was lost, and that makes this one theirs to decide, None without one."""
+    same = next((p for p in reversed(past) if act.was(p.act)), None)
+    if same and same.outcome in ("done", "lost"):
+        return same if same.outcome == "lost" else None
+    return same or next((p for p in reversed(past) if p.outcome != "done" and (
+        p.act.effect == act.effect != "none" or p.act.drawn and act.drawn and p.act.window == act.window)), None)
+
+
+def evidence(act, words, past, numbers, agreed=None, told_not_to=()):
+    """What the model that judges an act gets of it. words: the user's, as (text, Unix seconds), oldest first; agreed: (the text of a card
+    they said yes to, its Act), the masks of the card in numbers, as brain.egress.masked takes them."""
+    allowed, numbers = set(numbers) if agreed else (), dict(numbers)
+
+    def told(one, **more):
+        shown = dict(window=one.window, control=one.control, beside=one.part, ends_on=one.to, types=one.text, **more)
+        return {"act": one.way, "screen": {k: masked(v, numbers) if one.at >= _STARTED else untagged(v) for k, v in shown.items() if v}}
+    lines = [(n, ("▶ " if n == act.place else "") + _cut(line, _LINE_LENGTH)) for n, line in enumerate(act.around)]
+    now = {**told(act, around="\n".join(_nearest(lines, act.place, _AROUND, 4))), "she_says": act.effect}
+    since = min((at for _, at in words), default=0)
+    before = [{**told(p.act), "effect": p.act.effect, "became": "refused" if p.outcome == "stop" else p.outcome,
+               "said_before": sum(at <= p.at for _, at in words)} for p in past if p.at >= since][-10:]
+    since_card = {}
+    if agreed:
+        old, new = (Counter(one.lines()) for one in (agreed[1], act))
+        since_card = {"since_card": {key: [masked(_cut(line, _LINE_LENGTH), numbers) for line in lines][:40] for key, lines in (("gone", old - new), ("new", new - old))}}
+    return {"user_words": [*(text for text, _ in words), *(["agreed: " + agreed[0]] if agreed else ())], **now, **since_card, "before": before,
+            **({"told_not_to": sorted(told_not_to)} if told_not_to else {}),
+            "masked": [{"mask": n, "user_named_it": tag in allowed or named} for tag, (n, named) in zip(numbers, named_masks(numbers, words))]}
+
+
+def _harmless(view, params, takes, chosen, names):
+    """Whether an act plainly leaves nothing behind, by what it is. takes: the row of the field or pressable control that gets it; chosen:
+    the role of the control it names or, without one, of what lies at its point; names: every text of the control."""
+    rows, action, key, mods = view.rows, params["action"], params.get("key", ""), set(params.get("modifiers", ()))
+    role = None if takes is None else rows[takes].role
+    if action in ("scroll", "select", "right_click"):
+        return True
+    if role in _TYPED:
+        if key == "return" or action == "press":  # a press submits a text field on a Mac
+            return role == "AXSearchField" and not mods
+        if action in ("click", "double_click", "set_value", "insert_text"):
+            return not {"\n", "\r"} & set(params.get("text", ""))
+        if key in ("backspace", "delete") or (key == "space" or len(key) == 1) and not mods - {"shift"}:
+            return True
+    if action == "key" and key not in ("return", "space"):
+        return key in MOVES and (role != "AXPopUpButton" or key == "tab") or mods == {SHORTCUT_MODIFIER} and key in _EDITS
+    if action == "set_value":
+        return chosen == "AXSlider"
+    if mods or action in ("double_click", "drag"):
+        return False
+    if chosen in _CHOICES and (takes is None or role in _CHOICES):
+        return action in ("press", "click")
+    said = {"".join(filter(str.isalnum, canonical(name))) for name in names}
+    if takes is None or not said:
+        return False
+    if said <= _LOOKS or role == "AXPopUpButton" and rows[takes].value:  # a chooser that shows its choice opens the others
+        return True
+    # Leaving may lose something, but not by a button of a toolbar.
+    return said <= _LEAVES and any(rows[j].role == "AXToolbar" for j in _above(rows, takes))
+
+
+def described(view, params, effect="none", title=""):
+    """The Act of a desktop_act's params. effect: what the acting model says it does; title: its words for what it clicks.
+    Refused when a Return or a space would go to a focus the window does not tell."""
+    rows, action, key, mods = view.rows, params["action"], params.get("key", ""), params.get("modifiers", [])
+    at, to = _reached(view, params), next(iter(_at(view, params["to_x"], params["to_y"])), None) if "to_x" in params else None
+    # A button in focus takes these for a press, a field takes them for text.
+    strikes = key in ("return", "space") or action == "insert_text" and any(map(str.isspace, params["text"]))
+    if strikes and not at:
+        raise Refused("focus_unknown", False)
+    takes = next((j for i in at for j in (i, *_above(rows, i)) if rows[j].role in _TYPED or rows[j].id in view.pressable), None)
+    in_field = takes is not None and rows[takes].role in _TYPED
+    i = next((j for j in (takes, *at) if j is not None and rows[j].role != "AXWindow"), None)
+    presses = not in_field and (strikes or action in ("press", "click", "double_click"))
+    inside = [t for j in (() if i is None else (i, *_inside(rows, i))) for t in (rows[j].label, rows[j].description, rows[j].value) if t.strip()]
+    own = [t for t in (() if i is None else (rows[i].label, rows[i].description, rows[i].value if rows[i].role == "AXStaticText" else "")) if t.strip()] or \
+        (inside[:1] if i == takes and not in_field else [])
+    chosen = next((r.role for r in rows if r.id == params.get("element_id")), None if i is None else rows[i].role)
+    other = presses and action != "key" and title and canonical(title) not in map(canonical, own)  # she reads another thing there than the window lists
+    part, around, place, twin = ("", tuple(r.text for r in rows), 0, False) if i is None else _object(view, i)
+    spot = params if "x" in params and (i is None or i != takes) else \
+        next((c.rect for c in view.controls if i is not None and not own and c.id == rows[i].id and c.rect), {})
+    ends = "" if "to_x" not in params else f"{params['to_x']:.0f}, {params['to_y']:.0f}" if to is None or rows[to].role == "AXWindow" else \
+        " · ".join(filter(None, (_cut(rows[to].text, _LINE_LENGTH), _object(view, to)[0])))
+    text = params.get("text", "")
+    return Act("press" if presses and not mods and not (strikes and takes is None) else "+".join((action, *mods, key)).rstrip("+"), effect, window_title(view),
+               ("" if i is None else _cut(rows[i].text, _LINE_LENGTH)) + (f" at {spot['x']:.0f}, {spot['y']:.0f}" if spot else ""),
+               _cut(next(iter(own), ""), _LINE_LENGTH), part, ends, _cut(tagged(text, redact(text)[0]), _LINE_LENGTH), len(text),
+               "x" in params and not own and (i is None or not _tells(rows[i], True)), view["at"],
+               effect == "none" and not other and _harmless(view, params, takes, chosen, inside), twin, around, place)
+
+
+def found_again(step, old, view):
+    """step, an Action on a control of the window old by its id, on view, a later read whose lines may have other numbers. Refused when
+    the control is not there, or more than one could be it."""
+    def on(ident):
+        params = {**step.params, "element_id": ident} if ident else step.params
+        return replace(step, params=params, act=described(view, params, step.act.effect))
+
+    ident = step.params.get("element_id")
+    plain = {r.id: re.sub(r"\d+", "#", r.text) for r in old.rows}.get(ident)
+    if ident is None or any(r.id == ident for r in view.rows):
+        same = on(ident)
+        if step.act.still(same.act) and (ident is None or not step.act.changes(same.act)):
+            return same
+    found = [one for r in view.rows if plain is not None and re.sub(r"\d+", "#", r.text) == plain for one in (on(r.id),) if step.act.still(one.act)]
+    if len(found) != 1:
+        raise Refused("target_changed")
+    return found[0]
+
+
+def settled(step, known, each_step, judge, ask, look):
+    """step, an Action, as it may go: plainly harmless, judged free or allowed on a card, and still the same in the window read after that.
+    known: the acts found harmless before; each_step(wait): whether the user wants a card for every act, wait: another question holds
+    this one up anyway; judge(act, agreed): (the effect it was found to have, whether it may go, None without an answer), agreed: the text
+    of the card they said yes to and its Act; ask(step): that text; look(step): the same step in the window as it is now."""
+    agreed, going = None, set()
+    for _ in range(4):
+        said, plain = step.act, step.act.harmless or step.act in known
+        effect, free = ("none", True) if plain else judge(said, agreed)
+        if effect == "none" and not said.drawn:
+            known.add(said)
+        if free and not agreed and each_step(not plain):
+            free = False
+        if plain and free and not agreed:
+            return step
+        if not free:
+            agreed, going = (ask(replace(step, act=replace(said, effect=effect))), said), set()
+        now = look(step)
+        changed = said.changes(now.act)
+        # A clock goes on while the judge looks: what it let change once may change again. Without a judge only a clock may.
+        if changed <= going or free is None and [_COUNT.sub("", line) for line in said.lines()] == [_COUNT.sub("", line) for line in now.act.lines()]:
+            return replace(now, act=replace(now.act, effect=effect))
+        going |= changed
+        step = now
+    raise Refused("target_changed")
 
 
 def named(view, title):
@@ -286,8 +454,7 @@ class Action:
     rect: dict | None
     title: str = ""
     already: bool = False
-    review: bool = False
-    kinds: frozenset = frozenset()  # of KINDS and "save"
+    act: Act | None = field(default=None, compare=False)  # None of one there is no need for
     toggle: tuple | None = None
     switch: bool | None = None
 
@@ -364,43 +531,14 @@ def edit_anchor(view):
 
 def edit_changes(before, now):
     names = ("target", "title", "focus", "field", "selection", "start", "length")
-    return [key for key, a, b in zip(names, edit_anchor(before), edit_anchor(now)) if a != b]
+    return [key for key, a, b in zip(names, edit_anchor(before), edit_anchor(now))
+            if a != b and not (key == "title" and same_but_for_countdown(a, b, now["at"] - before["at"]))]
 
 
-_CLOCK = re.compile(r"(?:[01]?\d|2[0-3]):[0-5]\d:[0-5]\d(?:[.,]\d{1,6})?(?: [AP]M)?", re.I)
-
-
-def same_review(before, after, action):
-    return not edit_changes(before, after) and _same_controls(before, after, action)
-
-
-def _same_controls(before, after, action):
-    if before.get("truncated") or after.get("truncated"):
-        return False
-    old = {c.id: c for c in before.controls}
-    new = {c.id: c for c in after.controls}
-    if old.keys() != new.keys() or any(old[k] != new[k] for k in old
-                                        if old[k].pressable or new[k].pressable or
-                                        old[k].role in _FIELDS or new[k].role in _FIELDS):
-        return False
-    if before["tree"] == after["tree"]:
-        return True
-    if not action.rect or action.params["action"] not in ("click", "press"):
-        return False
-    first, second = before["tree"].splitlines(), after["tree"].splitlines()
-    if len(first) != len(second):
-        return False
-    for a, b in zip(first, second):
-        if a == b:
-            continue
-        m, n = _LINE.match(a), _LINE.match(b)
-        if not m or not n or m[1] != n[1] or m[1] not in old or m.start(1) != n.start(1):
-            return False
-        for c in (old[m[1]], new[m[1]]):
-            if c.role != "AXStaticText" or c.pressable or c.label or not c.rect or overlaps(action.rect, c.rect) or \
-                    not _CLOCK.fullmatch(c.value):
-                return False
-    return True
+def same_review(before, after):
+    """Nothing of the fields and controls changed."""
+    old, new = ([c for c in v.controls if c.pressable or c.role in _FIELDS] for v in (before, after))
+    return not edit_changes(before, after) and not before.get("truncated") and not after.get("truncated") and old == new
 
 
 def same_document_after_edit(before, now):
@@ -446,24 +584,6 @@ def format_action(view, kind, desired):
                   already=toggled(target) == desired, toggle=(kind, desired))
 
 
-def _hits(view, point):
-    return [c for c in view.controls if c.rect and contains(c.rect, *point)]
-
-
-def _smallest(view, point):
-    def area(c):
-        return c.rect["width"] * c.rect["height"]
-    hits = _hits(view, point)
-    least = min(map(area, hits), default=0)
-    return [c for c in hits if area(c) == least]
-
-
-def under(view, point):
-    """The one smallest control at point, None without it."""
-    smallest = _smallest(view, point)
-    return smallest[0] if len(smallest) == 1 else None
-
-
 def resolve(command, frame, view):
     op, args = command.op, command.args
     if op == "format":
@@ -472,12 +592,7 @@ def resolve(command, frame, view):
         *mods, key = args[0].split("+")
         if mods in (["cmd"], ["ctrl"]) and key in ("a", "s", "b", "i", "u") and mods[0] != SHORTCUT_MODIFIER:
             raise Refused("unsupported")
-        focus = next((c for c in view.controls if c.id == view.get("focused")), None)
-        kinds = _return_weighs(view) if key == "return" else \
-            weighs(view, focus.id) if key == "space" and focus and _pressed(focus) else \
-            frozenset(("delete",)) if key in ("delete", "backspace") and not (focus and focus.role in _FIELDS) else \
-            frozenset(("save",)) if mods == [SHORTCUT_MODIFIER] and key == "s" else frozenset()
-        return Action({"action": "key", "key": key, "modifiers": mods}, None, args[0], kinds=kinds)
+        return Action({"action": "key", "key": key, "modifiers": mods}, None, args[0])
     if op == "insert":
         focus = focused_field(view)
         if not focus or not focus.enabled:
@@ -495,31 +610,24 @@ def resolve(command, frame, view):
         return fill_action(view, fields[0], text)
     if op in ("click", "right", "double"):
         button = _button(view, text, point)
-        # A right click only opens a menu.
-        kinds = frozenset() if op == "right" else \
-            weighs(view, button.id) if button else \
-            frozenset().union(*(weighs(view, key, text) for key in [c.id for c in _smallest(view, point)] or [None]))
         desired = None
         if op == "click" and button and button.role in _TOGGLES and (state := toggled(button)) is not None:
             desired = wanted if wanted is not None else button.role == "AXRadioButton" or not state
         satisfied = desired is not None and toggled(button) == desired
         if op == "click" and button and button.pressable:
-            return Action({"action": "press", "element_id": button.id}, button.rect, text, satisfied, kinds=kinds, switch=desired)
+            return Action({"action": "press", "element_id": button.id}, button.rect, text, satisfied, switch=desired)
         if button:
             box = button.rect
             point = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
         action = {"click": "click", "double": "double_click", "right": "right_click"}[op]
         x, y = point
-        return Action({"action": action, "x": x, "y": y}, button.rect if button else spot(x, y), text, satisfied,
-                      kinds=kinds, switch=desired)
+        return Action({"action": action, "x": x, "y": y}, button.rect if button else spot(x, y), text, satisfied, switch=desired)
     x, y = point
     if op == "scroll":
         return Action({"action": "scroll", "x": x, "y": y, "delta_y": args[2]}, spot(x, y))
     if op == "drag":
         to_x, to_y = _local(frame, *args[2:])
-        ends = [t for c in _hits(view, (to_x, to_y)) for t in (c.label, c.description, c.value if c.role == "AXStaticText" else "")]
-        return Action({"action": "drag", "x": x, "y": y, "to_x": to_x, "to_y": to_y}, spot(to_x, to_y),
-                      kinds=frozenset(("delete",)) if any(map(_BIN.search, ends)) else frozenset())
+        return Action({"action": "drag", "x": x, "y": y, "to_x": to_x, "to_y": to_y}, spot(to_x, to_y))
     raise Refused("unsupported")
 
 
@@ -534,9 +642,7 @@ def fill_action(view, field, text):
     at = next((i for i, r in enumerate(rows) if r.id == field.id), None)
     # The rich-text editors of pages keep what is typed into them.
     typed = field.role == "AXTextArea" and at is not None and any(rows[j].role == "AXWebArea" for j in _above(rows, at))
-    # The helper confirms a combo box once it is set, as Return does.
-    return Action({"action": "insert_text" if typed else "set_value", "element_id": field.id, "text": text}, field.rect, already=held(field.value, text),
-                  kinds=_return_weighs(view, field) if field.role == "AXComboBox" else frozenset())
+    return Action({"action": "insert_text" if typed else "set_value", "element_id": field.id, "text": text}, field.rect, already=held(field.value, text))
 
 
 def held(value, text):
