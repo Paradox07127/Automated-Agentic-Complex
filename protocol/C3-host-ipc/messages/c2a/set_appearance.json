@@ -7,6 +7,9 @@
     "type": {
       "const": "set_appearance"
     },
+    "req": {
+      "$ref": "../req.json"
+    },
     "id": {
       "type": "string",
       "minLength": 1,
@@ -16,12 +19,14 @@
   "required": [
     "v",
     "type",
+    "req",
     "id"
   ],
   "examples": [
     {
       "v": 1,
       "type": "set_appearance",
+      "req": 1,
       "id": "toppotential"
     }
   ]

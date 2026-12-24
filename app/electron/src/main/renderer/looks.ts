@@ -17,7 +17,7 @@ type LooksLink = Pick<HostLink, 'on' | 'currentCharacter' | 'currentAppearance' 
 
 const failed = (text: string) => new ActionFailure('failed', text);
 /** What the user reads for the code `reason` of a look or a split that failed. */
-const said = (reason: string) => i18n.t(reason === 'connection_lost' ? 'appMain:shared.disconnected'
+const said = (reason: string | null) => i18n.t(reason === 'connection_lost' ? 'appMain:shared.disconnected'
   : reason === 'timeout' ? 'appMain:shared.timeout' : 'appMain:looks.loadFailed');
 
 export function lastAppearance(supportDir: string, character: string): string | null {
@@ -92,7 +92,7 @@ export class AvatarLooks {
         const remembered = lastAppearance(supportDir, a.character);
         if (a.atHello && remembered !== null && remembered !== a.current && a.options.some((x) => x.id === remembered)) {
           this.o.log(`AVATAR hello appearance=${a.current ?? '-'} differs from remembered ${remembered}`);
-          link.sendSetAppearance(remembered);
+          void link.sendSetAppearance(remembered);
         } else if (a.current !== null) {
           saveLastAppearance(supportDir, a.character, a.current);
         }
@@ -112,7 +112,7 @@ export class AvatarLooks {
         const remembered = l.layers.map((x) => x.id).filter((id) => saved.includes(id));
         if (remembered.length !== l.hidden.length || !remembered.every((id) => l.hidden.includes(id))) {
           this.o.log(`AVATAR layers hidden=${l.hidden.join(',')} differ from remembered ${remembered.join(',')}`);
-          link.sendSetLayers(remembered);
+          void link.sendSetLayers(remembered);
           return;
         }
       }
@@ -124,26 +124,13 @@ export class AvatarLooks {
     }
   }
 
-  /** Resolves with her reply to the `set_appearance` / `set_layers` just sent: `ok`, or the failure's reason. */
-  private reply(kind: 'appearance' | 'layers', matches: (e: LinkEvent) => string | null): Promise<string> {
-    return new Promise((resolve) => {
-      const off = this.o.link.on((e) => {
-        const r = e.kind === 'lost' ? 'connection_lost' : e.kind === kind ? matches(e) : null;
-        if (r === null) return;
-        off();
-        resolve(r);
-      });
-    });
-  }
-
   /** Returns once the current character wears `id`; throws when she does not. */
   async setAppearance(id: string): Promise<void> {
     const link = this.o.link, character = link.currentCharacter;
     if (character === null || !link.appearances.some((a) => a.id === id)) throw failed(i18n.t('appMain:looks.noAppearance'));
     if (link.currentAppearance === id) return;
-    if (link.appearanceSwitching || !link.sendSetAppearance(id)) throw failed(i18n.t('appMain:looks.appearanceBusy'));
-    const reason = await this.reply('appearance', (e) => (e.kind === 'appearance' && e.event.kind !== 'list' && e.event.id === id
-      ? (e.event.kind === 'changed' ? 'ok' : e.event.reason) : null));
+    if (link.appearanceSwitching) throw failed(i18n.t('appMain:looks.appearanceBusy'));
+    const reason = await link.sendSetAppearance(id);
     if (link.currentCharacter !== character || link.currentAppearance !== id) throw failed(i18n.t('appMain:looks.appearanceFailed', { reason: said(reason) }));
   }
 
@@ -153,9 +140,8 @@ export class AvatarLooks {
     if (character === null || !link.layers.some((l) => l.id === WEAPON)) throw failed(i18n.t('appMain:looks.noWeapon'));
     const done = () => link.hiddenLayers.includes(WEAPON) !== shown;
     if (done()) return;
-    if (link.layersSwitching || !link.sendSetLayers(shown ? [] : [WEAPON])) throw failed(i18n.t('appMain:looks.weaponBusy'));
-    const reason = await this.reply('layers', (e) => (e.kind === 'layers' && e.event.kind !== 'list'
-      ? (e.event.kind === 'changed' ? 'ok' : e.event.reason) : null));
+    if (link.layersSwitching) throw failed(i18n.t('appMain:looks.weaponBusy'));
+    const reason = await link.sendSetLayers(shown ? [] : [WEAPON]);
     if (link.currentCharacter !== character || !done()) throw failed(i18n.t('appMain:looks.weaponFailed', { reason: said(reason) }));
   }
 

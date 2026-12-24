@@ -7,6 +7,9 @@
     "type": {
       "const": "set_character"
     },
+    "req": {
+      "$ref": "../req.json"
+    },
     "id": {
       "type": "string",
       "minLength": 1,
@@ -32,12 +35,14 @@
   "required": [
     "v",
     "type",
+    "req",
     "id"
   ],
   "examples": [
     {
       "v": 1,
       "type": "set_character",
+      "req": 1,
       "id": "birch",
       "appearance": "default",
       "hidden_layers": [
@@ -47,6 +52,7 @@
     {
       "v": 1,
       "type": "set_character",
+      "req": 1,
       "id": "birch",
       "reload": true
     }

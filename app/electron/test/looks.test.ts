@@ -50,18 +50,18 @@ class LooksAvatar extends FakeAvatar {
   private answer(m: C3Message): void {
     if (this.ignore.has(m.type)) return;
     if (m.type === 'set_character') {
-      if (m.id === 'cedar') return this.send({ type: 'character_change_failed', id: m.id, reason: 'load_failed', detail: 'missing clip idle' });
+      if (m.id === 'cedar') return this.send({ type: 'character_change_failed', req: m.req, id: m.id, reason: 'load_failed', detail: 'missing clip idle' });
       this.character = m.id as string;
       this.appearance = typeof m.appearance === 'string' ? m.appearance : 'default';
       this.hidden = Array.isArray(m.hidden_layers) ? m.hidden_layers as string[] : [];
-      this.send({ type: 'character_changed', id: m.id, ms: 100, ...this.looks() });
+      this.send({ type: 'character_changed', req: m.req, id: m.id, ms: 100, ...this.looks() });
     } else if (m.type === 'set_appearance') {
       this.appearance = m.id as string;
-      this.send({ type: 'appearance_changed', id: m.id });
+      this.send({ type: 'appearance_changed', req: m.req, id: m.id });
     } else if (m.type === 'set_layers') {
       const hidden = m.hidden as string[];
       this.hidden = hidden;
-      this.send({ type: 'layers_changed', hidden });
+      this.send({ type: 'layers_changed', req: m.req, hidden });
     } else if (m.type === 'set_mod_settings') {
       const table = MOD_TABLES[m.appearance as string];
       if (!table) return this.send({ type: 'ack', req: m.req, ok: false, error: 'invalid' });
@@ -144,7 +144,7 @@ test("a switch the renderer refuses, or does not answer, keeps the character and
     assert.deepEqual(s.agentd.calls, []);
     assert.deepEqual([s.switcher.current, readState(s.support).last_character], ['aster', 'aster']);
     // An answer after the timeout: she is put back on the current character.
-    a.send({ type: 'character_changed', id: 'birch', ms: 9000 });
+    a.send({ type: 'character_changed', req: a.sent('set_character').at(-1)!.req, id: 'birch', ms: 9000 });
     assert.ok(await until(2, () => a.sent('set_character').at(-1)!.id === 'aster'), s.lines.join('\n'));
   } finally {
     s.done();
@@ -219,7 +219,7 @@ test('a switch sends her remembered looks and keeps the other state.json and con
   try {
     const a = await s.avatar();
     assert.deepEqual(await s.call('character.switchTo', 'birch'), { ok: true, value: { ok: true } });
-    assert.deepEqual(a.sent('set_character')[0], { v: 1, type: 'set_character', id: 'birch', appearance: 'mod_1', hidden_layers: ['weapon'], mod_settings: { mod_1: { coat: 1 } } });
+    assert.deepEqual(a.sent('set_character')[0], { v: 1, type: 'set_character', req: a.sent('set_character')[0]!.req, id: 'birch', appearance: 'mod_1', hidden_layers: ['weapon'], mod_settings: { mod_1: { coat: 1 } } });
     const { last_character: last, last_appearance: _, ...kept } = readState(s.support);
     const { last_character: _a, last_appearance: _b, ...others } = before;
     assert.deepEqual([last, kept, s.config().onboarding_done], ['birch', others, true]);

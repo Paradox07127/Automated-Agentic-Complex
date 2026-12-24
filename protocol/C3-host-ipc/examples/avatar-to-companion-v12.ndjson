@@ -2,5 +2,5 @@
 {"v":1,"type":"hit_capsules","space":"global","capsules":[{"a":[1180.0,60.0],"b":[1180.0,250.0],"r":38.0}]}
 {"v":1,"type":"hit_capsules","space":"global","capsules":[{"a":[1180.0,62.0],"b":[1180.0,250.0],"r":38.0}]}
 {"v":1,"type":"hit_capsules","space":"global","capsules":[]}
-{"v":1,"type":"character_changed","id":"birch","ms":2310,"appearance":"default","appearances":[{"id":"default","name":"默认"}]}
-{"v":1,"type":"character_change_failed","id":"aster","reason":"load_failed"}
+{"v":1,"type":"character_changed","req":9,"id":"birch","ms":2310,"appearance":"default","appearances":[{"id":"default","name":"默认"}]}
+{"v":1,"type":"character_change_failed","req":9,"id":"aster","reason":"load_failed"}

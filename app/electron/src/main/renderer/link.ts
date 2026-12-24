@@ -8,7 +8,7 @@ import { MAX_SOCKET_PATH, runEndpoint } from '../../common/agentd.ts';
 import {
   type Actions, type AvatarHello, type BodyAction, type BodyState, type Box, boxContains, type CompanionBuild,
   companionHello, CURSOR, UNHEARD,
-  CursorKinematics, decodeLine, type Body, detailOf, encodeLine, type Failure, failureOf, helloFallback,
+  CursorKinematics, decodeLine, type Body, detailOf, encodeLine, type Failure, helloFallback,
   type PointerState, type ReactionTrigger, SPEECH_CANCEL_REASONS, TERMINAL_BEHAVIOR_PHASES,
   fpsTier, MAX_LINE, type Stats, type UserFps, Watchdog,
 } from '../../common/c3.ts';
@@ -260,6 +260,9 @@ function sampleKinematics(c: Connection, t: number, p: { x: number; y: number },
 /** The largest rect protocol/C3-host-ipc/messages/rect.json takes, around the main screen's corner. */
 const EVERYWHERE: Box[] = [{ x: -50_000, y: -50_000, w: 100_000, h: 100_000 }];
 
+/** The reason of the look and character events for a link that dropped. */
+const lost = (why: string) => (why === 'disconnected' ? 'connection_lost' : why);
+
 /** `m` without `v` and `type`. */
 function body<M extends A2cMessage>({ v: _v, type: _type, ...rest }: M): Body<M> {
   return rest;
@@ -281,11 +284,13 @@ interface SentPlay {
   waiter: { resolve(): void; reject(e: Error): void } | null;
 }
 
-/** A command until its `ack`, or with `reply` until the message of that type which follows an ok `ack`. */
+/** A command until its `ack`, or with `reply` until a message of these types with its `req`, which follows an ok `ack` unless
+ *  she is `unacked`. */
 interface OpenRequest {
   type: string;
-  reply?: A2cMessage['type'];
+  reply?: readonly A2cMessage['type'][];
   acked: boolean;
+  unacked: boolean;
   timer: ReturnType<typeof setTimeout>;
   done?(r: CommandResult, answer: A2cMessage | null): void;
 }
@@ -335,12 +340,6 @@ export class HostLink {
   /** Her last progress of the play shown; null once it ended or before she reports one. */
   actionProgress: ActionProgress | null = null;
   private playCounter = 0;
-  private characterRequest: { id: string; timer: ReturnType<typeof setTimeout> } | null = null;
-  private timedOutCharacter: string | null = null;
-  private appearanceRequest: { id: string; timer: ReturnType<typeof setTimeout> } | null = null;
-  private layersRequest: { hidden: string[]; timer: ReturnType<typeof setTimeout> } | null = null;
-  /** One entry per `set_action_switches` sent, oldest first; null for one that timed out. */
-  private switchQueue: ({ resolve(): void; reject(e: Error): void } | null)[] = [];
 
   constructor(options: LinkOptions) {
     this.options = options;
@@ -359,9 +358,10 @@ export class HostLink {
   get avatarWindowNumber(): number | null { return this.conn?.windowNumber ?? null; }
   /** Her hit capsules' bounding box in global points. */
   get avatarBodyBox(): Box | null { return this.conn?.body.box ?? null; }
-  get appearanceSwitching(): boolean { return this.appearanceRequest !== null; }
-  get layersSwitching(): boolean { return this.layersRequest !== null; }
-  get characterSwitching(): boolean { return this.characterRequest !== null; }
+  get appearanceSwitching(): boolean { return this.asked('set_appearance'); }
+  get layersSwitching(): boolean { return this.asked('set_layers'); }
+  get characterSwitching(): boolean { return this.asked('set_character'); }
+  private asked(type: string): boolean { return [...this.requests.values()].some((r) => r.type === type); }
   /** `hit` of the last `cursor` sent on the current connection. */
   get lastCursorHit(): boolean { return this.conn?.lastCursor?.hit === true; }
   /** The windows she is drawn behind (setHitExclusions' `above`), in global points. */
@@ -534,11 +534,13 @@ export class HostLink {
       case 'motion_request': o.onMotionRequest?.(body(m)); break;
       case 'placement': c.placement = m; break;
       case 'ack': this.handleAck(m); break;
-      case 'captured': case 'captured_looks': case 'mod_settings': this.handleReply(m); break;
-      case 'character_changed': case 'character_change_failed': this.handleCharacterReply(m); break;
-      case 'appearance_changed': case 'appearance_change_failed': this.handleAppearanceReply(m); break;
-      case 'layers_changed': case 'layers_change_failed': this.handleLayersReply(m); break;
-      case 'action_switches': this.handleSwitchReply(m); break;
+      case 'captured': case 'captured_looks': case 'mod_settings': case 'character_change_failed': case 'appearance_changed':
+      case 'appearance_change_failed': case 'layers_change_failed': case 'action_switches':
+        this.handleReply(m);
+        break;
+      // What she shows counts after the timeout too.
+      case 'character_changed': if (!this.handleReply(m)) this.showsCharacter(m, true); break;
+      case 'layers_changed': if (!this.handleReply(m)) this.showsLayers(m.hidden); break;
       case 'actions': this.handleActions(m); break;
       case 'action_played': if (!this.handlePlayed(m)) return; break;
       case 'action_progress': {
@@ -633,51 +635,16 @@ export class HostLink {
     this.emit({ kind: 'layers', event: { kind: 'list', character, layers, hidden, atHello } });
   }
 
-  /** The reply to the open `set_character`, or a `character_changed` after its timeout. */
-  private handleCharacterReply(m: A2c['character_changed' | 'character_change_failed']): void {
-    const { id } = m, open = this.characterRequest?.id === id, late = !open && this.timedOutCharacter === id;
-    const failure = m.type === 'character_change_failed' ? failureOf(m) : null;
-    this.options.log(`${m.type} id=${id}${m.type === 'character_changed' && open ? ` ms=${m.ms}` : ''} reason=${failure?.code ?? ''}`
-      + `${open ? ` detail=${failure?.detail ?? ''}` : late ? ' came after the timeout' : ' ignored: no open request for it'}`);
-    if (!open && !late) return;
-    if (open) clearTimeout(this.characterRequest!.timer);
-    if (open) this.characterRequest = null;
-    this.timedOutCharacter = null;
-    if (m.type === 'character_changed') {
-      this.currentCharacter = id;
-      this.emit({ kind: 'character', event: { kind: open ? 'changed' : 'lateChanged', id } });
-      this.reportLooks(m, id, false);
-    } else if (open) {
-      this.emit({ kind: 'character', event: { kind: 'failed', id, reason: m.reason, ...(failure?.detail !== undefined && { detail: failure.detail }) } });
-    }
+  /** She shows `m.id`, `late` when the `set_character` had timed out. */
+  private showsCharacter(m: A2c['character_changed'], late: boolean): void {
+    this.currentCharacter = m.id;
+    this.emit({ kind: 'character', event: { kind: late ? 'lateChanged' : 'changed', id: m.id } });
+    this.reportLooks(m, m.id, false);
   }
 
-  private handleAppearanceReply(m: A2c['appearance_changed' | 'appearance_change_failed']): void {
-    const { id } = m, reason = m.type === 'appearance_change_failed' ? m.reason : '', open = this.appearanceRequest?.id === id;
-    this.options.log(`${m.type} id=${id} reason=${reason}${open ? '' : ' ignored: no open request for it'}`);
-    if (!open) return;
-    clearTimeout(this.appearanceRequest!.timer);
-    this.appearanceRequest = null;
-    if (m.type === 'appearance_changed') this.currentAppearance = id;
-    this.emit({ kind: 'appearance', event: m.type === 'appearance_changed' ? { kind: 'changed', id } : { kind: 'failed', id, reason } });
-  }
-
-  /** A reply is reported whether or not a `set_layers` is open, and ends the open one. */
-  private handleLayersReply(m: A2c['layers_changed' | 'layers_change_failed']): void {
-    const { hidden } = m;
-    clearTimeout(this.layersRequest?.timer);
-    this.layersRequest = null;
-    this.options.log(`${m.type} hidden=${hidden.join(',')}${m.type === 'layers_change_failed' ? ` reason=${m.reason}` : ''}`);
-    if (m.type === 'layers_changed') this.hiddenLayers = hidden;
-    this.emit({ kind: 'layers', event: m.type === 'layers_change_failed' ? { kind: 'failed', hidden, reason: m.reason } : { kind: 'changed', hidden } });
-  }
-
-  /** One `action_switches` per `set_action_switches`, in order. */
-  private handleSwitchReply(m: A2c['action_switches']): void {
-    if (this.switchQueue.length === 0) return this.options.log('action_switches without a request');
-    const w = this.switchQueue.shift();
-    if (m.error === undefined) w?.resolve();
-    else w?.reject(new ActionFailure('failed', m.error));
+  private showsLayers(hidden: string[]): void {
+    this.hiddenLayers = hidden;
+    this.emit({ kind: 'layers', event: { kind: 'changed', hidden } });
   }
 
   private close(c: Connection, reason: string): void {
@@ -708,6 +675,9 @@ export class HostLink {
       }
       for (const w of this.listWaiters) w.reject(disconnected());
       this.listWaiters.clear();
+      this.appearances = [];
+      this.layers = [];
+      this.hiddenLayers = [];
       const requests = [...this.requests.values()];
       this.requests.clear();
       for (const r of requests) {
@@ -715,17 +685,6 @@ export class HostLink {
         // stop() closes on quit, where a failure would make the caller restart her.
         if (reason !== 'stop') r.done?.({ ok: false, reason: 'disconnected' }, null);
       }
-      for (const w of this.switchQueue.splice(0)) w?.reject(disconnected());
-      this.appearances = [];
-      this.layers = [];
-      this.hiddenLayers = [];
-      const character = this.characterRequest, appearance = this.appearanceRequest, layers = this.layersRequest;
-      for (const r of [character, appearance, layers]) clearTimeout(r?.timer);
-      this.characterRequest = this.appearanceRequest = this.layersRequest = null;
-      this.timedOutCharacter = null;
-      if (character) this.emit({ kind: 'character', event: { kind: 'failed', id: character.id, reason: 'connection_lost' } });
-      if (appearance) this.emit({ kind: 'appearance', event: { kind: 'failed', id: appearance.id, reason: 'connection_lost' } });
-      if (layers) this.emit({ kind: 'layers', event: { kind: 'failed', hidden: layers.hidden, reason: 'connection_lost' } });
       this.syncLinkTimers();
       this.emit({ kind: 'lost', reason });
     }
@@ -782,23 +741,23 @@ export class HostLink {
     }
   }
 
-  /** Sends `m` with the next `req`. `done` gets her `ack`, or with `reply` the message of that type and `req` after it;
-   *  `timeout` after `wait` s, or `disconnected` when the link drops. */
-  private command(c: Connection, m: Command, done?: OpenRequest['done'], wait: number = LINK_TIMING.ack, reply?: A2cMessage['type']): boolean {
+  /** Sends `m` with the next `req`. `done` gets her `ack`, or with `reply` the message of those types and its `req`; `timeout`
+   *  after `wait` s, or `disconnected` when the link drops. */
+  private command(c: Connection, m: Command, done?: OpenRequest['done'], wait: number = LINK_TIMING.ack, reply?: OpenRequest['reply'], unacked = false): boolean {
     const req = c.nextReq++;
     const timer = this.after(wait, () => {
       this.requests.delete(req);
       this.options.log(`timeout type=${m.type} req=${req}`);
       done?.({ ok: false, reason: 'timeout' }, null);
     });
-    this.requests.set(req, { type: m.type, reply, acked: false, timer, done });
+    this.requests.set(req, { type: m.type, reply, acked: false, unacked, timer, done });
     return this.write(c, { ...m, req });
   }
 
   /** command() as a promise of the `reply` message; `refused` makes the failure of the `ack`'s error, `timeout` or `disconnected`. */
   private request<T extends A2cMessage['type']>(c: Connection, m: Command, reply: T, wait: number, refused: (why: string) => Error): Promise<Body<A2c[T]>> {
     return new Promise((resolve, reject) => {
-      this.command(c, m, (r, answer) => (r.ok ? resolve(body(answer as A2c[T] & A2cMessage) as Body<A2c[T]>) : reject(refused(r.reason))), wait, reply);
+      this.command(c, m, (r, answer) => (r.ok ? resolve(body(answer as A2c[T] & A2cMessage) as Body<A2c[T]>) : reject(refused(r.reason))), wait, [reply]);
     });
   }
 
@@ -816,12 +775,16 @@ export class HostLink {
     else this.settle(m.req, open, m.ok ? { ok: true } : { ok: false, reason: m.error ?? '' }, m);
   }
 
-  private handleReply(m: A2c['captured' | 'captured_looks' | 'mod_settings']): void {
+  /** Ends the request `m` names; false when none is open for it, as after its timeout or for her own `mod_settings` report. */
+  private handleReply(m: A2cMessage & { req: number | null }): boolean {
     const open = m.req === null ? undefined : this.requests.get(m.req);
-    // Her own `mod_settings` report has a null `req`.
-    if (m.req === null || open?.reply !== m.type || !open.acked) return this.options.log(`${m.type} req=${m.req} ignored: no acked request for it`);
+    if (m.req === null || !open?.reply?.includes(m.type) || !(open.acked || open.unacked)) {
+      this.options.log(`${m.type} req=${m.req} ignored: no request for it is open`);
+      return false;
+    }
     this.options.log(`${m.type} req=${m.req}`);
     this.settle(m.req, open, { ok: true }, m);
+    return true;
   }
 
   /** `fps()` changed, or the tier: `paused` while hidden or paused. */
@@ -881,7 +844,7 @@ export class HostLink {
     const onCapsules = onBody && c.watchdog !== null && c.watchdog.silence(t) <= UNHEARD && !c.above.some(inRect) && (held ? heldOnHer : !c.passThrough.some(inRect));
     const x = g.x - f.x, y = g.y - f.y, inside = x >= 0 && x < f.w && y >= 0 && y < f.h;
     // A drag holds it true, a character switch false.
-    const hit = this.characterRequest === null && (c.dragging || c.rightHeld || (!this.clickThroughAll && !this.actingThrough && onCapsules));
+    const hit = !this.characterSwitching && (c.dragging || c.rightHeld || (!this.clickThroughAll && !this.actingThrough && onCapsules));
     if (quiet && last !== null && last.x === x && last.y === y && last.inside === inside && last.hit === hit) return;
     c.lastCursor = { x, y, inside, hit };
     c.lastCursorAt = t;
@@ -1111,7 +1074,7 @@ export class HostLink {
   sendSetCharacter(id: string, appearance: string | null, reload = false): boolean {
     const c = this.conn;
     if (c === null) return false;
-    const m: C2a['set_character'] = { v: 1, type: 'set_character', id, ...(reload && { reload }) };
+    const m: Omit<C2a['set_character'], 'req'> = { v: 1, type: 'set_character', id, ...(reload && { reload }) };
     // Her list is the old package's.
     if (reload) this.latestActions.delete(id);
     if (appearance !== null) m.appearance = appearance;
@@ -1126,38 +1089,40 @@ export class HostLink {
         delete m.mod_settings;
       }
     }
-    clearTimeout(this.characterRequest?.timer);
-    this.characterRequest = { id, timer: this.after(LINK_TIMING.character, () => {
-      this.characterRequest = null;
-      this.timedOutCharacter = id;
-      this.options.log(`set_character id=${id} timed out`);
-      this.emit({ kind: 'character', event: { kind: 'failed', id, reason: 'switch_timeout' } });
-    }) };
-    return this.write(c, m);
+    return this.command(c, m, (r, answer) => {
+      if (answer?.type === 'character_changed') return this.showsCharacter(answer, false);
+      const failure = answer?.type === 'character_change_failed' ? { reason: answer.reason, ...(answer.detail !== undefined && { detail: answer.detail }) }
+        : { reason: r.ok ? '' : r.reason === 'timeout' ? 'switch_timeout' : lost(r.reason) };
+      this.emit({ kind: 'character', event: { kind: 'failed', id, ...failure } });
+    }, LINK_TIMING.character, ['character_changed', 'character_change_failed'], true);
   }
 
-  /** The reply or the LINK_TIMING.appearance timeout comes as an `appearance` event. */
-  sendSetAppearance(id: string): boolean {
-    if (this.conn === null) return false;
-    clearTimeout(this.appearanceRequest?.timer);
-    this.appearanceRequest = { id, timer: this.after(LINK_TIMING.appearance, () => {
-      this.appearanceRequest = null;
-      this.options.log(`set_appearance id=${id} timed out`);
-      this.emit({ kind: 'appearance', event: { kind: 'failed', id, reason: 'timeout' } });
-    }) };
-    return this.send({ v: 1, type: 'set_appearance', id });
+  /** Asks her to wear `id`; null once she does, else why not. The answer comes as an `appearance` event too. */
+  sendSetAppearance(id: string): Promise<string | null> {
+    return this.look({ v: 1, type: 'set_appearance', id }, ['appearance_changed', 'appearance_change_failed'], (reason) => {
+      if (reason === null) this.currentAppearance = id;
+      this.emit({ kind: 'appearance', event: reason === null ? { kind: 'changed', id } : { kind: 'failed', id, reason } });
+    });
   }
 
-  /** The whole hidden set; the reply or the LINK_TIMING.appearance timeout comes as a `layers` event. */
-  sendSetLayers(hidden: string[]): boolean {
-    if (this.conn === null) return false;
-    clearTimeout(this.layersRequest?.timer);
-    this.layersRequest = { hidden, timer: this.after(LINK_TIMING.appearance, () => {
-      this.layersRequest = null;
-      this.options.log(`set_layers hidden=${hidden.join(',')} timed out`);
-      this.emit({ kind: 'layers', event: { kind: 'failed', hidden, reason: 'timeout' } });
-    }) };
-    return this.send({ v: 1, type: 'set_layers', hidden });
+  /** The whole hidden set, as sendSetAppearance, with a `layers` event. */
+  sendSetLayers(hidden: string[]): Promise<string | null> {
+    return this.look({ v: 1, type: 'set_layers', hidden }, ['layers_changed', 'layers_change_failed'], (reason) => {
+      if (reason === null) this.showsLayers(hidden);
+      else this.emit({ kind: 'layers', event: { kind: 'failed', hidden, reason } });
+    });
+  }
+
+  private look(m: Command, reply: OpenRequest['reply'], ended: (reason: string | null) => void): Promise<string | null> {
+    const c = this.conn;
+    if (c === null) return Promise.resolve('connection_lost');
+    return new Promise((resolve) => {
+      this.command(c, m, (r, answer) => {
+        const reason = !r.ok ? lost(r.reason) : answer !== null && 'reason' in answer && typeof answer.reason === 'string' ? answer.reason : null;
+        ended(reason);
+        resolve(reason);
+      }, LINK_TIMING.appearance, reply, true);
+    });
   }
 
   /** Sends the character's whole table with `changes`, unless it already has them; ends with her answer, at most LINK_TIMING.reply later. */
@@ -1167,16 +1132,15 @@ export class HostLink {
     const mine = latest ? Object.entries(changes).filter(([id]) => Object.hasOwn(latest.switches, id)) : Object.entries(changes);
     const switches = { ...latest?.switches, ...Object.fromEntries(mine) };
     if (latest && sameTable(latest.switches, switches)) return;
-    if (!this.capabilities.includes('actions') || !this.send({ v: 1, type: 'set_action_switches', character, switches })) throw unsupported();
+    const c = this.listing('actions');
+    if (c === null) throw unsupported();
     if (latest) this.latestActions.set(character, { ...latest, switches });
     return new Promise((resolve, reject) => {
-      const w = { resolve: () => { clearTimeout(timer); resolve(); }, reject: (e: Error) => { clearTimeout(timer); reject(e); } };
-      const timer = this.after(LINK_TIMING.reply, () => {
-        // A reply that comes late still takes this place in the queue.
-        this.switchQueue[this.switchQueue.indexOf(w)] = null;
-        reject(timedOut());
-      });
-      this.switchQueue.push(w);
+      this.command(c, { v: 1, type: 'set_action_switches', character, switches }, (r, answer) => {
+        if (!r.ok) return reject(r.reason === 'timeout' ? timedOut() : r.reason === 'disconnected' ? disconnected() : new ActionFailure('failed', r.reason));
+        if (answer?.type === 'action_switches' && answer.error !== undefined) return reject(new ActionFailure('failed', answer.error));
+        resolve();
+      }, LINK_TIMING.reply, ['action_switches'], true);
     });
   }
 

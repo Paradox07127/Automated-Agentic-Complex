@@ -7,6 +7,9 @@
     "type": {
       "const": "appearance_change_failed"
     },
+    "req": {
+      "$ref": "../req.json"
+    },
     "id": {
       "type": "string",
       "minLength": 1,
@@ -24,6 +27,7 @@
   "required": [
     "v",
     "type",
+    "req",
     "id",
     "reason"
   ],
@@ -31,6 +35,7 @@
     {
       "v": 1,
       "type": "appearance_change_failed",
+      "req": 1,
       "id": "toppotential",
       "reason": "switching"
     }

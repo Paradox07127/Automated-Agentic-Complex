@@ -7,6 +7,9 @@
     "type": {
       "const": "layers_change_failed"
     },
+    "req": {
+      "$ref": "../req.json"
+    },
     "hidden": {
       "$ref": "../hidden_layers.json"
     },
@@ -22,6 +25,7 @@
   "required": [
     "v",
     "type",
+    "req",
     "hidden",
     "reason"
   ],
@@ -30,6 +34,7 @@
     {
       "v": 1,
       "type": "layers_change_failed",
+      "req": 1,
       "hidden": [
         "cape"
       ],

@@ -35,7 +35,7 @@ test('she is offered to draw her weapon and, holding it, to put it away; hiding 
     assert.ok(await until(2, () => poses!.current === 'draw'));
     assert.deepEqual(weapon(), [{ title: '收起武器', id: null, reason: null }]);
 
-    a.send({ type: 'layers_changed', hidden: ['weapon'] });
+    a.send({ type: 'layers_changed', req: 1, hidden: ['weapon'] });
     assert.ok(await until(2, () => a.last('set_pose')?.id === null), logs.join('\n'));
     assert.deepEqual(weapon(), []);
   } finally {

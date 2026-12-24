@@ -1,1 +1,1 @@
-{"v":1,"type":"set_action_switches","character":"aster","switches":{"talk\tnod":true}}
+{"v":1,"type":"set_action_switches","req":9,"character":"aster","switches":{"talk\tnod":true}}

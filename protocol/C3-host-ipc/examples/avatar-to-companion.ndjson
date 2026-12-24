@@ -12,9 +12,9 @@
 {"v":1,"type":"window_frame","frame":{"x":900.5,"y":120.0,"w":270.0,"h":390.0},"scale":2.0,"window_number":4711}
 {"v":1,"type":"drag","phase":"end"}
 {"v":1,"type":"speech_cancelled","speech_id":"9f2c41aa07b3","reason":"client_cancel"}
-{"v":1,"type":"character_change_failed","id":"birch","reason":"switching"}
-{"v":1,"type":"character_changed","id":"aster","ms":1380}
-{"v":1,"type":"character_changed","id":"aster","ms":0}
-{"v":1,"type":"appearance_change_failed","id":"toppotential","reason":"switching"}
-{"v":1,"type":"character_changed","id":"birch","ms":1420,"appearance":"default","appearances":[{"id":"default","name":"默认"},{"id":"toppotential","name":"满潜"}]}
-{"v":1,"type":"appearance_changed","id":"toppotential"}
+{"v":1,"type":"character_change_failed","req":9,"id":"birch","reason":"switching"}
+{"v":1,"type":"character_changed","req":9,"id":"aster","ms":1380}
+{"v":1,"type":"character_changed","req":9,"id":"aster","ms":0}
+{"v":1,"type":"appearance_change_failed","req":9,"id":"toppotential","reason":"switching"}
+{"v":1,"type":"character_changed","req":9,"id":"birch","ms":1420,"appearance":"default","appearances":[{"id":"default","name":"默认"},{"id":"toppotential","name":"满潜"}]}
+{"v":1,"type":"appearance_changed","req":9,"id":"toppotential"}

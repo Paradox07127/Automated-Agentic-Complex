@@ -7,5 +7,5 @@
 {"v":1,"type":"ack","req":3,"ok":true}
 {"v":1,"type":"mod_settings","req":3,"character":"birch","appearance":"mod_1a2b3c4d","values":{"coat":0,"color":0},"adjusted":[{"id":"coat","reason":"defaulted"},{"id":"color","reason":"defaulted"}]}
 {"v":1,"type":"ack","req":4,"ok":false,"error":"busy"}
-{"v":1,"type":"character_changed","id":"aster","ms":812,"appearance":"mod_9c0d1e2f","appearances":[{"id":"default","name":"默认"},{"id":"mod_9c0d1e2f","name":"长裙","kind":"imported"}]}
+{"v":1,"type":"character_changed","req":9,"id":"aster","ms":812,"appearance":"mod_9c0d1e2f","appearances":[{"id":"default","name":"默认"},{"id":"mod_9c0d1e2f","name":"长裙","kind":"imported"}]}
 {"v":1,"type":"mod_settings","req":null,"character":"aster","appearance":"mod_9c0d1e2f","values":{"skirt_long":1}}

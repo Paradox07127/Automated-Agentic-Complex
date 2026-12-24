@@ -7,6 +7,9 @@
     "type": {
       "const": "action_switches"
     },
+    "req": {
+      "$ref": "../req.json"
+    },
     "character": {
       "type": "string",
       "minLength": 1,
@@ -49,6 +52,7 @@
   "required": [
     "v",
     "type",
+    "req",
     "character",
     "switches",
     "adjusted"
@@ -71,6 +75,7 @@
     {
       "v": 1,
       "type": "action_switches",
+      "req": 1,
       "character": "aster",
       "switches": {
         "talk_nod": true,

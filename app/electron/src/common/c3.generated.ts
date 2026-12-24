@@ -25,6 +25,7 @@ export interface A2c {
   action_switches: {
     v: 1;
     type: 'action_switches';
+    req: number;
     character: string;
     switches: Record<string, boolean>;
     adjusted: Array<{ id: string; reason: 'required' | 'missing' }>;
@@ -53,10 +54,11 @@ export interface A2c {
   appearance_change_failed: {
     v: 1;
     type: 'appearance_change_failed';
+    req: number;
     id: string;
     reason: 'superseded' | 'switching' | 'unknown_appearance' | 'load_failed';
   };
-  appearance_changed: { v: 1; type: 'appearance_changed'; id: string };
+  appearance_changed: { v: 1; type: 'appearance_changed'; req: number; id: string };
   attach: { v: 1; type: 'attach'; track_id: string | null; window_id?: number };
   behavior_receipt: {
     v: 1;
@@ -115,10 +117,11 @@ export interface A2c {
     height: number;
     written: string[];
   };
-  character_change_failed: { v: 1; type: 'character_change_failed'; id: string; reason: string; detail?: string };
+  character_change_failed: { v: 1; type: 'character_change_failed'; req: number; id: string; reason: string; detail?: string };
   character_changed: {
     v: 1;
     type: 'character_changed';
+    req: number;
     id: string;
     ms: number;
     appearance?: string;
@@ -181,10 +184,11 @@ export interface A2c {
   layers_change_failed: {
     v: 1;
     type: 'layers_change_failed';
+    req: number;
     hidden: string[];
     reason: 'superseded' | 'switching' | 'unknown_layer' | 'load_failed';
   };
-  layers_changed: { v: 1; type: 'layers_changed'; hidden: string[] };
+  layers_changed: { v: 1; type: 'layers_changed'; req: number; hidden: string[] };
   mod_settings: {
     v: 1;
     type: 'mod_settings';
@@ -418,19 +422,20 @@ export interface C2a {
   preview: { v: 1; type: 'preview'; message: Record<string, unknown> };
   quit: { v: 1; type: 'quit'; reason: string };
   room: { v: 1; type: 'room'; req: number; open?: true; close?: true };
-  set_action_switches: { v: 1; type: 'set_action_switches'; character: string; switches: Record<string, boolean> };
-  set_appearance: { v: 1; type: 'set_appearance'; id: string };
+  set_action_switches: { v: 1; type: 'set_action_switches'; req: number; character: string; switches: Record<string, boolean> };
+  set_appearance: { v: 1; type: 'set_appearance'; req: number; id: string };
   set_audio_output: { v: 1; type: 'set_audio_output'; device: string };
   set_character: {
     v: 1;
     type: 'set_character';
+    req: number;
     id: string;
     reload?: true;
     appearance?: string;
     hidden_layers?: string[];
     mod_settings?: Record<string, Record<string, number>>;
   };
-  set_layers: { v: 1; type: 'set_layers'; hidden: string[] };
+  set_layers: { v: 1; type: 'set_layers'; req: number; hidden: string[] };
   set_mod_settings: {
     v: 1;
     type: 'set_mod_settings';
@@ -528,10 +533,10 @@ const A2C: Record<string, Shape> = {
   'ack': {"type":"object","required":["v","type","req","ok"],"properties":{"v":{"const":1},"type":{"const":"ack"},"req":{"type":"integer"},"ok":{"type":"boolean"},"error":{"enum":["invalid","busy","unsupported","failed"]},"head":{"type":"object","required":["x","y","width","height"],"properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}}},"hand":{"type":"object","required":["x","y","width","height"],"properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}}}},"anyOf":[{"properties":{"ok":{"const":true}}},{"required":["error"],"properties":{"ok":{"const":false}}}]},
   'action_played': {"type":"object","required":["v","type","play_id","id","phase","reason"],"properties":{"v":{"const":1},"type":{"const":"action_played"},"play_id":{"type":"string"},"id":{"type":"string"},"phase":{"enum":["started","completed","interrupted","rejected"]},"reason":{"type":["string","null"]},"chain":{"type":"string"}},"anyOf":[{"properties":{"phase":{"enum":["started","completed"]}}},{"properties":{"phase":{"const":"rejected"},"reason":{"enum":["missing","unknown_action","not_playable","wrong_character","releasing","switching","busy"]}}},{"properties":{"phase":{"const":"interrupted"},"reason":{"enum":["character_switch","superseded","behavior","drag","connection_lost","stopped"]}}}]},
   'action_progress': {"type":"object","required":["v","type","play_id","t_s","duration_s","paused"],"properties":{"v":{"const":1},"type":{"const":"action_progress"},"play_id":{"type":"string"},"t_s":{"type":"number"},"duration_s":{"type":"number"},"paused":{"type":"boolean"}}},
-  'action_switches': {"type":"object","required":["v","type","character","switches","adjusted"],"properties":{"v":{"const":1},"type":{"const":"action_switches"},"character":{"type":"string"},"switches":{"type":"object","additionalProperties":{"type":"boolean"}},"adjusted":{"type":"array","items":{"type":"object","required":["id","reason"],"properties":{"id":{"type":"string"},"reason":{"enum":["required","missing"]}}}},"error":{"enum":["wrong_character","switching","not_ready"]}},"anyOf":[{"properties":{}},{"properties":{"adjusted":{}}}]},
+  'action_switches': {"type":"object","required":["v","type","req","character","switches","adjusted"],"properties":{"v":{"const":1},"type":{"const":"action_switches"},"req":{"type":"integer"},"character":{"type":"string"},"switches":{"type":"object","additionalProperties":{"type":"boolean"}},"adjusted":{"type":"array","items":{"type":"object","required":["id","reason"],"properties":{"id":{"type":"string"},"reason":{"enum":["required","missing"]}}}},"error":{"enum":["wrong_character","switching","not_ready"]}},"anyOf":[{"properties":{}},{"properties":{"adjusted":{}}}]},
   'actions': {"type":"object","required":["v","type","character","actions","switches"],"properties":{"v":{"const":1},"type":{"const":"actions"},"character":{"type":"string"},"behavior_capabilities":{"type":"object","additionalProperties":{"type":"boolean"}},"actions":{"type":"array","items":{"type":"object","required":["id","name","trigger","section","duration","required_reason","missing"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"trigger":{"type":"string"},"section":{"enum":["talk","react","idle","move","touch","battle"]},"duration":{"type":["number","null"]},"required_reason":{"type":["string","null"]},"missing":{"type":["string","null"]},"media":{"type":"object","required":["bgm","face","camera"],"properties":{"bgm":{"type":"boolean"},"face":{"type":"boolean"},"camera":{"type":"boolean"}}},"pose":{"enum":["stand","akimbo","sit","floor","lie","weapon"]},"default_enabled":{"const":false}}}},"switches":{"type":"object","additionalProperties":{"type":"boolean"}},"error":{"enum":["not_ready","too_large"]}}},
-  'appearance_change_failed': {"type":"object","required":["v","type","id","reason"],"properties":{"v":{"const":1},"type":{"const":"appearance_change_failed"},"id":{"type":"string"},"reason":{"enum":["superseded","switching","unknown_appearance","load_failed"]}}},
-  'appearance_changed': {"type":"object","required":["v","type","id"],"properties":{"v":{"const":1},"type":{"const":"appearance_changed"},"id":{"type":"string"}}},
+  'appearance_change_failed': {"type":"object","required":["v","type","req","id","reason"],"properties":{"v":{"const":1},"type":{"const":"appearance_change_failed"},"req":{"type":"integer"},"id":{"type":"string"},"reason":{"enum":["superseded","switching","unknown_appearance","load_failed"]}}},
+  'appearance_changed': {"type":"object","required":["v","type","req","id"],"properties":{"v":{"const":1},"type":{"const":"appearance_changed"},"req":{"type":"integer"},"id":{"type":"string"}}},
   'attach': {"type":"object","required":["v","type","track_id"],"properties":{"v":{"const":1},"type":{"const":"attach"},"track_id":{"type":["string","null"]},"window_id":{"type":"integer"}}},
   'behavior_receipt': {"type":"object","required":["v","type","behavior_id","phase","reason","at_ms","turn_generation"],"properties":{"v":{"const":1},"type":{"const":"behavior_receipt"},"behavior_id":{"type":"string"},"phase":{"enum":["prepared","rejected","running","completed","blocked","cancelled","expired"]},"reason":{"type":["string","null"]},"at_ms":{"type":"integer"},"turn_generation":{"type":"integer"},"detail":{"type":"string"}},"anyOf":[{"properties":{"phase":{"enum":["prepared","running","completed","cancelled","expired"]}}},{"properties":{"reason":{"type":"string"}}}]},
   'body_action': {"type":"object","required":["v","type","at_ms","kind","phase","behavior_id","window_id","reason","from_x","to_x"],"properties":{"v":{"const":1},"type":{"const":"body_action"},"at_ms":{"type":"integer"},"kind":{"enum":["seat","window_seat","edge_hold","walk","walk_back","give_way","give_way_stand","peek","turn","auto_facing"]},"phase":{"enum":["started","ended","refused"]},"behavior_id":{"type":["string","null"]},"window_id":{"type":["integer","null"]},"reason":{"type":["string","null"]},"from_x":{"type":["number","null"]},"to_x":{"type":["number","null"]}}},
@@ -539,16 +544,16 @@ const A2C: Record<string, Shape> = {
   'camera_gesture': {"type":"object","required":["v","type","phase","dx","dy","zoom"],"properties":{"v":{"const":1},"type":{"const":"camera_gesture"},"phase":{"enum":["began","changed","ended"]},"dx":{"type":"number"},"dy":{"type":"number"},"zoom":{"type":"number"}}},
   'captured': {"type":"object","required":["v","type","req","file","width","height"],"properties":{"v":{"const":1},"type":{"const":"captured"},"req":{"type":"integer"},"file":{"type":"string"},"width":{"type":"integer"},"height":{"type":"integer"}}},
   'captured_looks': {"type":"object","required":["v","type","req","character","width","height","written"],"properties":{"v":{"const":1},"type":{"const":"captured_looks"},"req":{"type":"integer"},"character":{"type":"string"},"width":{"type":"integer"},"height":{"type":"integer"},"written":{"type":"array","items":{"type":"string"}}}},
-  'character_change_failed': {"type":"object","required":["v","type","id","reason"],"properties":{"v":{"const":1},"type":{"const":"character_change_failed"},"id":{"type":"string"},"reason":{"type":"string"},"detail":{"type":"string"}}},
-  'character_changed': {"type":"object","required":["v","type","id","ms"],"properties":{"v":{"const":1},"type":{"const":"character_changed"},"id":{"type":"string"},"ms":{"type":"integer"},"appearance":{"type":"string"},"appearances":{"type":"array","items":{"type":"object","required":["id","name"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"kind":{"enum":["original","imported"]},"desc":{"type":"string"}}}},"layers":{"type":"array","items":{"type":"object","required":["id","name"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"appearances":{"type":"array","items":{"type":"string"}}}}},"hidden_layers":{"type":"array","items":{"type":"string"}}}},
+  'character_change_failed': {"type":"object","required":["v","type","req","id","reason"],"properties":{"v":{"const":1},"type":{"const":"character_change_failed"},"req":{"type":"integer"},"id":{"type":"string"},"reason":{"type":"string"},"detail":{"type":"string"}}},
+  'character_changed': {"type":"object","required":["v","type","req","id","ms"],"properties":{"v":{"const":1},"type":{"const":"character_changed"},"req":{"type":"integer"},"id":{"type":"string"},"ms":{"type":"integer"},"appearance":{"type":"string"},"appearances":{"type":"array","items":{"type":"object","required":["id","name"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"kind":{"enum":["original","imported"]},"desc":{"type":"string"}}}},"layers":{"type":"array","items":{"type":"object","required":["id","name"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"appearances":{"type":"array","items":{"type":"string"}}}}},"hidden_layers":{"type":"array","items":{"type":"string"}}}},
   'click': {"type":"object","required":["v","type","button","count","x","y"],"properties":{"v":{"const":1},"type":{"const":"click"},"button":{"enum":["left","right"]},"count":{"enum":[1,2]},"x":{"type":"number"},"y":{"type":"number"},"region":{"enum":["head_top","head","face","cheek_l","cheek_r","hair","accessory","chest","waist","arm","hand_l","hand_r","leg","skirt","body"]}},"anyOf":[{"properties":{"button":{"const":"left"}}},{"properties":{"count":{"const":1}}}]},
   'drag': {"type":"object","required":["v","type","phase"],"properties":{"v":{"const":1},"type":{"const":"drag"},"phase":{"enum":["begin","move","end"]},"x":{"type":"number"},"y":{"type":"number"},"grab":{"type":"object","required":["x","y"],"properties":{"x":{"type":"number"},"y":{"type":"number"}}},"vx":{"type":"number"},"vy":{"type":"number"}},"anyOf":[{"properties":{"phase":{"enum":["begin","end"]}}},{"required":["x"]}]},
   'drop': {"type":"object","required":["v","type","x","y","items"],"properties":{"v":{"const":1},"type":{"const":"drop"},"x":{"type":"number"},"y":{"type":"number"},"truncated":{"type":"boolean"},"items":{"type":"array","items":{"type":"object","required":["kind"],"properties":{"kind":{"enum":["file","url","text"]},"path":{"type":"string"},"url":{"type":"string"},"text":{"type":"string"}},"anyOf":[{"type":"object","required":["kind","path"],"properties":{"kind":{"const":"file"},"path":{}}},{"type":"object","required":["kind","url"],"properties":{"kind":{"const":"url"},"url":{}}},{"type":"object","required":["kind","text"],"properties":{"kind":{"const":"text"},"text":{}}}]}}}},
   'heartbeat': {"type":"object","required":["v","type","frames","render"],"properties":{"v":{"const":1},"type":{"const":"heartbeat"},"frames":{"type":"integer"},"render":{"enum":["active","idle"]}}},
   'hello': {"type":"object","required":["v","type","role","pid","protocol","capabilities"],"properties":{"v":{"const":1},"type":{"const":"hello"},"pid":{"type":"integer"},"protocol":{"const":1},"build":{"type":"object","required":["git"],"properties":{"git":{"type":"string"},"version":{"type":"string"},"plugin":{"type":"string"},"renderer":{"type":"string"}}},"capabilities":{"type":"array","items":{"type":"string"}},"role":{"const":"avatar"},"character":{"type":"string"},"appearance":{"type":"string"},"appearances":{"type":"array","items":{"type":"object","required":["id","name"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"kind":{"enum":["original","imported"]},"desc":{"type":"string"}}}},"layers":{"type":"array","items":{"type":"object","required":["id","name"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"appearances":{"type":"array","items":{"type":"string"}}}}},"hidden_layers":{"type":"array","items":{"type":"string"}},"fallback":{"type":"object","required":["requested","code"],"properties":{"requested":{"type":"string"},"code":{"type":"string"},"detail":{"type":"string"}}}}},
   'hit_capsules': {"type":"object","required":["v","type","capsules"],"properties":{"v":{"const":1},"type":{"const":"hit_capsules"},"space":{"enum":["window","global"]},"capsules":{"type":"array","items":{"type":"object","required":["a","b","r"],"properties":{"a":{"type":"array","items":{"type":"number"}},"b":{"type":"array","items":{"type":"number"}},"r":{"type":"number"}}}},"visual":{"type":"array","prefixItems":[{"type":"number"},{"type":"number"},{"type":"number"},{"type":"number"}]},"head":{"type":"array","prefixItems":[{"type":"number"},{"type":"number"},{"type":"number"}]},"stand":{"type":"array","prefixItems":[{"type":"number"},{"type":"number"},{"type":"number"},{"type":"number"}]}}},
-  'layers_change_failed': {"type":"object","required":["v","type","hidden","reason"],"properties":{"v":{"const":1},"type":{"const":"layers_change_failed"},"hidden":{"type":"array","items":{"type":"string"}},"reason":{"enum":["superseded","switching","unknown_layer","load_failed"]}}},
-  'layers_changed': {"type":"object","required":["v","type","hidden"],"properties":{"v":{"const":1},"type":{"const":"layers_changed"},"hidden":{"type":"array","items":{"type":"string"}}}},
+  'layers_change_failed': {"type":"object","required":["v","type","req","hidden","reason"],"properties":{"v":{"const":1},"type":{"const":"layers_change_failed"},"req":{"type":"integer"},"hidden":{"type":"array","items":{"type":"string"}},"reason":{"enum":["superseded","switching","unknown_layer","load_failed"]}}},
+  'layers_changed': {"type":"object","required":["v","type","req","hidden"],"properties":{"v":{"const":1},"type":{"const":"layers_changed"},"req":{"type":"integer"},"hidden":{"type":"array","items":{"type":"string"}}}},
   'mod_settings': {"type":"object","required":["v","type","req","character","appearance","values"],"properties":{"v":{"const":1},"type":{"const":"mod_settings"},"req":{"type":["integer","null"]},"character":{"type":"string"},"appearance":{"type":"string"},"values":{"type":"object","additionalProperties":{"type":"integer"}},"adjusted":{"type":"array","items":{"type":"object","required":["id","reason"],"properties":{"id":{"type":"string"},"reason":{"enum":["defaulted","unsupported"]}}}}}},
   'motion.stroke': {"type":"object","required":["v","type","token","clip"],"properties":{"v":{"const":1},"type":{"const":"motion.stroke"},"token":{"type":"string"},"clip":{"type":"string"}}},
   'motion_request': {"type":"object","required":["v","type","request_id","behavior_id","seconds","kind","geometry"],"properties":{"v":{"const":1},"type":{"const":"motion_request"},"request_id":{"type":"string"},"behavior_id":{"type":"string"},"seconds":{"type":"number"},"kind":{"enum":["turn","walk"]},"geometry":{"type":"object","properties":{"yaw":{"type":"number"},"to":{"type":"array","items":{"type":"number"}},"end_yaw":{"type":"number"}}}},"anyOf":[{"properties":{"kind":{"const":"turn"},"geometry":{"required":["yaw"],"properties":{"yaw":{"type":"number"}}}}},{"properties":{"kind":{"const":"walk"},"geometry":{"required":["to","end_yaw"],"properties":{"to":{"type":"array","items":{"type":"number"}},"end_yaw":{"type":"number"}}}}}]},

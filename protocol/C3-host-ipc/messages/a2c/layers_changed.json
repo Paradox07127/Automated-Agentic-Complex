@@ -7,6 +7,9 @@
     "type": {
       "const": "layers_changed"
     },
+    "req": {
+      "$ref": "../req.json"
+    },
     "hidden": {
       "$ref": "../hidden_layers.json"
     }
@@ -14,6 +17,7 @@
   "required": [
     "v",
     "type",
+    "req",
     "hidden"
   ],
   "x-capability": "layers",
@@ -21,6 +25,7 @@
     {
       "v": 1,
       "type": "layers_changed",
+      "req": 1,
       "hidden": []
     }
   ]

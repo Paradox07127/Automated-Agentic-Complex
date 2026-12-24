@@ -213,6 +213,20 @@ test('the socket\'s folder is the user\'s alone: one open to others is closed, a
   }
 });
 
+test('an answer that comes late or out of turn ends only the request it names', async () => {
+  await withLink({}, async (link) => {
+    const a = await attach(link, { capabilities: ['ack', 'layers'] });
+    const first = link.sendSetLayers(['coat']), second = link.sendSetLayers([]);
+    assert.ok(await until(1, () => a.last('set_layers')?.hidden !== undefined && a.got.filter((m) => m.type === 'set_layers').length === 2));
+    const [one, two] = a.got.filter((m) => m.type === 'set_layers').map((m) => m.req);
+    a.send({ type: 'layers_change_failed', req: one, hidden: ['coat'], reason: 'superseded' });
+    assert.equal(await first, 'superseded');
+    assert.equal(link.layersSwitching, true, 'the second is still open');
+    a.send({ type: 'layers_changed', req: two, hidden: [] });
+    assert.equal(await second, null);
+  });
+});
+
 test('requests she never answers end as timeouts, a character switch too', async () => {
   await withLink({ timeScale: WAIT_OUT_SCALE }, async (link) => {
     const a = await attach(link, { capabilities: CAPABILITIES }, 'ack, capture, motion_overrides and set_character');

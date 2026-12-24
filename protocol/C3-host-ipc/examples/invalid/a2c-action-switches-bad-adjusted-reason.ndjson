@@ -1,1 +1,1 @@
-{"v":1,"type":"action_switches","character":"aster","switches":{"a":true},"adjusted":[{"id":"a","reason":"locked"}]}
+{"v":1,"type":"action_switches","req":9,"character":"aster","switches":{"a":true},"adjusted":[{"id":"a","reason":"locked"}]}
