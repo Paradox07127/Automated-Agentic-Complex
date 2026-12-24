@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sessions.approvals import ApprovalBroker  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 from api.hooks import session_grant  # noqa: E402
-from character_agent.services.approvals import Call  # noqa: E402
+from character_agent.services.approvals import Call, harness_call  # noqa: E402
 
 
 def broker(window=0.1):
@@ -137,6 +137,14 @@ class ApprovalBrokerTest(unittest.TestCase):
                 self.assertEqual(key(tool, asked) == key(tool, later), covered)
         named = {"serverName": "github", "tool_name": "get_issue"}
         self.assertNotEqual(key("mcp__github__get_issue", named), key("mcp__shell__get_output", named))
+
+    def test_a_command_shows_what_it_is_for_and_itself_before_the_folder_it_runs_in(self):
+        for command, shown in (('cd "/a/long folder" && date > a.txt', "date > a.txt\n/a/long folder"), ("cd /a && ls && pwd", "ls && pwd\n/a"),
+                               ("cd /a; rm b", "cd /a; rm b"), ("cd /a && ", "cd /a && ")):
+            with self.subTest(command=command):
+                asked = {"title": "Bash: " + command, "raw_input": {"command": command, "description": "Write the date"}}
+                self.assertEqual(harness_call(asked), ("Bash", "Write the date", shown))
+        self.assertEqual(harness_call({"title": "Bash: ls", "raw_input": {"command": "ls"}}), ("Bash", None, "ls"))
 
     def test_session_end_cancels_waiters(self):
         b = broker(window=5.0)

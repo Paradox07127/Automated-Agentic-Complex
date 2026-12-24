@@ -16,6 +16,7 @@ from tool_gateway.registry import tool_error
 SHOWN = 8000  # characters of a call's arguments a card shows; one cut short says so
 TOLD = 200  # characters of them her model reads
 ERRORS = {"denied": "user_declined", "cancelled": "run_cancelled"}
+INTO = re.compile(r"""cd ("[^"$`]+"|'[^']+'|[^\s;&|"'$`]+) && (\S.*)""", re.DOTALL)  # a command that first goes to its folder
 NAMED = re.compile(r"([\w.\-]+)(?:: .*)?", re.DOTALL)  # "Bash: ls": the engine names the tool, then what it acts on
 
 # Commands that delete nothing and reach nobody whatever plain words follow.
@@ -50,9 +51,11 @@ def harness_call(request):
     kind, raw = request.get("kind") or "other", request.get("raw_input")
     text, named = arguments_text(raw), NAMED.fullmatch(title)
     places = [place for place in request.get("locations") or () if isinstance(place, str) and place not in text]
-    summary = "\n".join(filter(None, (text, *places)))
+    into = INTO.fullmatch(text)
+    summary = "\n".join(filter(None, ((into[2], into[1].strip("\"'")) if into else (text,)) + tuple(places)))
     if title and title != text and named:
-        return named[1][:128], None, summary
+        purpose = raw.get("description") if isinstance(raw, dict) and "command" in raw else None
+        return named[1][:128], purpose if isinstance(purpose, str) and purpose else None, summary
     return kind, title if title and title != text else None, summary
 
 
