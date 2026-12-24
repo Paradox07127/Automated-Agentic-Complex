@@ -19,7 +19,7 @@ from observation.attention import AFK_AFTER, AttentionStore  # noqa: E402
 from observation.blacklist import DEFAULTS, Blacklist  # noqa: E402
 from observation.summary import summarize  # noqa: E402
 from observation.timeline import SEGMENT_S  # noqa: E402
-from support import HANG, add_episode, add_session, wait_for  # noqa: E402
+from support import HANG, add_episode, add_session, earlier, wait_for  # noqa: E402
 from test_clear_properties import UI, World, marker, tables  # noqa: E402
 
 T0 = 1792300000.0
@@ -360,7 +360,7 @@ class ListsRun:
     def episode(self, window):
         """An activity summary of window as her memory stores one: its app, site and title, and a marker."""
         mark, now = marker(self.world.rng), time.time()
-        ident = add_episode(self.world.server.episodes, now - 600, now, f"在做{mark}", projects=[{"subject": "写东西"}],
+        ident = add_episode(self.world.server.episodes, earlier(now, 600), now, f"在做{mark}", projects=[{"subject": "写东西"}],
                             apps=[window["app"]], hosts=[window["url_host"]] if window["url_host"] else [],
                             titles=[window["title"]])
         self.episode_ids.append(ident)
@@ -374,7 +374,7 @@ class ListsRun:
         made, sessions = [], []
         for n, window in enumerate(windows):
             window, said = {"app": window["app"], "title": window["title"]}, marker(self.world.rng)
-            session = log.add_segment("agent_session", window["title"], now - 600 - n, now, input_sha256=said,
+            session = log.add_segment("agent_session", window["title"], earlier(now, 600 + n), now, input_sha256=said,
                                       requires=[], sources=[], agent=window["app"])
             log.complete_segment(session, {"title": f"写{said}", "status": "active", "next_steps": []})
             self.item(said, window, False)
@@ -396,7 +396,7 @@ class ListsRun:
         server, now = self.world.server, time.time()
         said, errand = marker(self.world.rng), marker(self.world.rng)
         window = {"app": None, "url_host": None, "title": title}
-        self.episode_ids.append(add_episode(server.episodes, now - 600, now, f"聊到{said}", f"说起{title}",
+        self.episode_ids.append(add_episode(server.episodes, earlier(now, 600), now, f"聊到{said}", f"说起{title}",
                                             projects=[{"subject": "闲聊"}]))
         add_session(server.worklog, f"差事{errand}", outcome=f"查了{title}")
         self.item(said, window, False)

@@ -479,9 +479,15 @@ def assert_private(case, path):
         case.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o700 if os.path.isdir(path) else 0o600, path)
 
 
+def earlier(now, seconds):
+    """`seconds` before now, less after midnight: the pages read one day."""
+    today = time.localtime(now)
+    return now - min(seconds, (today.tm_hour * 3600 + today.tm_min * 60 + today.tm_sec) / 2)
+
+
 def add_session(log, title, requires=(), *, start=None, generation=None, agent=None, outcome=""):
     """A finished record of a coding session as the work log keeps one; its id, None when a delete has passed generation."""
-    start = time.time() - 600 if start is None else start
+    start = earlier(time.time(), 600) if start is None else start
     ident = log.add_segment("agent_session", title, start, start + 600, input_sha256=title, requires=requires, sources=[],
                             agent=agent, generation=generation)
     if ident is not None:

@@ -19,6 +19,12 @@ from daemon.start_observation import startup_privacy
 from test_character_agent_runtime import FakeSession
 
 
+def quiet():
+    """Seconds back to a conversation gone quiet whose ten-minute segment and the one before are on one day."""
+    now = time.localtime()
+    return 3600 if now.tm_hour == 0 and now.tm_min < 35 else 660
+
+
 class SemanticTests(unittest.TestCase):
     def setUp(self):
         enable_plugins(self)
@@ -45,10 +51,10 @@ class SemanticTests(unittest.TestCase):
         # server_close cancels the closing turns, which still write to the run store and the workspace.
         self.server.server_close(); self.c.close(); self.c.store.close(); self.c.workspace.close(); self.db.close()
 
-    def source(self, text='报告偏好：先给证据，再给结论。', reply='建议改用更短的报告。', ident='turn-one', ago=660):
+    def source(self, text='报告偏好：先给证据，再给结论。', reply='建议改用更短的报告。', ident='turn-one', ago=None):
         """A conversation line said ago seconds back; by default the conversation has gone quiet and the next extraction reads it."""
         return self.server.history.record(turn_id=ident,source='text',character_id='aster',persona_revision='v1',
-            user_text=text,reply=reply,state='completed',started_at=time.time()-ago)
+            user_text=text,reply=reply,state='completed',started_at=time.time()-(quiet() if ago is None else ago))
 
     def findings(self, summary='先核验实际证据再交付，安装验收尚未完成。'):
         source=self.pipeline.sources()[0]['source_id']
@@ -64,7 +70,7 @@ class SemanticTests(unittest.TestCase):
         s=self.server
         if s.timeline is None:
             open_timeline(self,self.root/'timeline.sqlite',Blacklist(self.root/'blacklist.json'),s)
-        segment=int((time.time()-660)//600-back)*600
+        segment=int((time.time()-quiet())//600-back)*600
         s.timeline.ingest([{**dict.fromkeys(('app','bundle_id','pid','window_id','url_host','target','keys','text')),
             'ts':segment+1,'kind':'screen_text','window_title':'窗口','tree':{'mode':'screen_text','text':text}}])
         self.assertTrue(s.timeline.add_summary(segment,text,s.timeline.revision))
@@ -77,7 +83,7 @@ class SemanticTests(unittest.TestCase):
         self.server.memory.set_setting('agent_memory_day_cursor',None)
         self.reply={'no_new_knowledge':not memories,'episodes':list(episodes),'memories':[{'scope':'shared','kind':'preference','text':quote,
             'evidence':[{'source_id':source,'quote':quote}],**fields} for source,quote,fields in memories]}
-        with patch.object(self.pipeline,'clock',lambda:time.time()-660+28*3600):
+        with patch.object(self.pipeline,'clock',lambda:time.time()-quiet()+28*3600):
             return self.pipeline.run_day()
 
     def test_k03_semantic_records_turn_cost_for_both_harnesses(self):
