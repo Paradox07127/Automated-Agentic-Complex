@@ -55,7 +55,7 @@ related: move, touch, sleep, window-play, focus
 | [角色状态影响行为表现](app:settings/behavior/beh.mood) | 见下一节 | 开 |
 | [头发与衣物物理模拟](app:settings/behavior/beh.physics) | 头发和衣服跟着动作飘 | 开 |
 | [舞蹈与动作复刻的增强物理](app:settings/behavior/beh.importedPhysics) | 播放导入的舞蹈、生成的动作和视频动捕时，衣服和头发不容易穿进身体。不影响她自带的动作 | 开 |
-| [衣物轻盈度](app:settings/behavior/beh.clothLightness) | 上面那些动作里，衣服多容易飘起来。越高飘得越久 | 0% |
+| [衣物轻盈度](app:settings/behavior/beh.clothLightness) | 上面那些动作里，衣服多容易飘起来 | 0% |
 
 后两行要先打开它们上面的那一行。改「语音同步表情」和衣物的三行，角色会重新载入一次，消失几秒是正常的。
 

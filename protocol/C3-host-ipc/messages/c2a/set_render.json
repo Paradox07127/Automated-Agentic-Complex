@@ -176,6 +176,23 @@
         }
       },
       "additionalProperties": false
+    },
+    "cloth": {
+      "type": "object",
+      "properties": {
+        "enhanced": {
+          "type": "boolean"
+        },
+        "lightness": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "hide_on_capture": {
+      "type": "boolean"
     }
   },
   "required": [
@@ -212,6 +229,16 @@
     {
       "required": [
         "steps"
+      ]
+    },
+    {
+      "required": [
+        "cloth"
+      ]
+    },
+    {
+      "required": [
+        "hide_on_capture"
       ]
     }
   ],

@@ -738,7 +738,7 @@ export interface Resources {
         "mouse": "视线跟随光标",
         "inertia": "拖动时身体随之摆动",
         "importedPhysics": "播放 MMD 舞蹈、生成动作和视频动捕时，防止衣物和头发穿模，使其自然下垂并随动作摆动",
-        "clothLightness": "数值越高，衣物与飘带越容易随动作扬起且滞空更久",
+        "clothLightness": "数值越高，衣物与飘带越容易随动作扬起",
         "steps": "走路、转身时播放鞋子、衣物和挂件的声音",
         "stepsVolume": "100% 为游戏里的音量",
         "stepsGround": "决定鞋子踩在什么地面上的声音",

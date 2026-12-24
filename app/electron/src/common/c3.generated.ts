@@ -540,6 +540,8 @@ export interface C2a {
     facing?: 'auto' | 'front' | 'side' | 'back';
     grounding?: { mode?: 'off' | 'contact' | 'cast' };
     steps?: { gain?: number; ground?: 'wood' | 'concrete' };
+    cloth?: { enhanced?: boolean; lightness?: number };
+    hide_on_capture?: boolean;
   };
   set_visible: { v: 1; type: 'set_visible'; visible: boolean; req?: number };
   stop_action: { v: 1; type: 'stop_action'; play_id: string };

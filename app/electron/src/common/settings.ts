@@ -429,13 +429,13 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
     });
     effects.push({ kind: 'hotkeys', saved: [...hotkeysChanged, ...retries].map((k) => [k, next[k] as string]) });
   }
-  const restartAvatar = changed.some((k) => rowByKey(k)?.restart === 'avatar')
-    || (platform === 'windows' && changed.includes('hide_on_screen_capture'));
+  const restartAvatar = changed.some((k) => rowByKey(k)?.restart === 'avatar');
   if (restartAvatar) effects.push({ kind: 'restartAvatar' });
   const changedLive = (live: Setting['live']) => ROWS.filter((r) => r.live === live && changed.includes(r.key)).map((r) => r.key);
   const live = changedLive('renderer');
   // 半身 frames her from the waist up.
   if (changed.includes('framing')) live.push('framing');
+  if (platform === 'windows' && changed.includes('hide_on_screen_capture')) live.push('hide_on_screen_capture');
   if (live.length > 0 && !restartAvatar) effects.push({ kind: 'renderLive', keys: live });
   const agentdLive = changedLive('agentd');
   if (agentdLive.length > 0) effects.push({ kind: 'agentdLive', keys: agentdLive });

@@ -393,7 +393,7 @@
     },
     "shortcutFailed": "Couldn’t change the desktop shortcut. Check whether a file with the same name is on the desktop.",
     "capHide": {
-      "infoWindows": "Hides the Operator from screen recordings and screen sharing (still visible on this computer); saving restarts the Operator once to apply it",
+      "infoWindows": "Hides the Operator from screen recordings and screen sharing (still visible on this computer). This covers the picture only: the Operator’s voice is still recorded, so turn on Do Not Disturb before you record",
       "info": "Hides once automatically when screen recording or sharing is detected",
       "infoKey": "Hides once automatically when screen recording or sharing is detected; press {{key}} to show again",
       "subtitle": "The Operator and bubbles stay out of recordings and shares",

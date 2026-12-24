@@ -88,7 +88,7 @@
       "mouse": "视线跟随光标",
       "inertia": "拖动时身体随之摆动",
       "importedPhysics": "播放 MMD 舞蹈、生成动作和视频动捕时，防止衣物和头发穿模，使其自然下垂并随动作摆动",
-      "clothLightness": "数值越高，衣物与飘带越容易随动作扬起且滞空更久",
+      "clothLightness": "数值越高，衣物与飘带越容易随动作扬起",
       "steps": "走路、转身时播放鞋子、衣物和挂件的声音",
       "stepsVolume": "100% 为游戏里的音量",
       "stepsGround": "决定鞋子踩在什么地面上的声音",
@@ -280,7 +280,7 @@
     "stage": "导入动作 │ {{stage}}",
     "failed": "导入失败",
     "rename": "重命名",
-    "removeNote": "删除后将无法恢复，{{ta}}会自动重新加载"
+    "removeNote": "7 天内、下次改动前可以在角色包「···」里撤销；{{ta}}会自动重新加载"
   },
   "packages": {
     "relation": {
@@ -530,6 +530,7 @@
     "playing": "桌面播放中 │ {{label}}",
     "hidden": "播放失败：{{ta}}仍处于隐藏状态，请先通过角色菜单显示{{ta}}",
     "unconfirmed": "播放失败：{{ta}}没有响应，请确认{{ta}}已显示后再试",
+    "playLater": "这个动作的编排改过，桌面预览要等角色下次启动才会用新的",
     "stopFailed": "停止失败：{{reason}}"
   },
   "voiceLines": {

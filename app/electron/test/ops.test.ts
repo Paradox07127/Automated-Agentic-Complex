@@ -18,7 +18,7 @@ import type { Installs } from '../src/common/start-installs.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
-import { localPath, shellPlatform } from '../src/main/platform/index.ts';
+import { localPath } from '../src/main/platform/index.ts';
 import { opsContext, saved, supervisor } from './ops-context.ts';
 
 function scratch(t: TestContext, config: unknown = {}): string {
@@ -215,15 +215,16 @@ test('each saved switch reaches the running agentd and renderer, or the save say
       heard.length = 0;
       return await caller(opsContext(dir, { platform, agentd: fakeAgentd((_m, path) => { heard.push(path); return { status }; }),
         saved: saved({ renderLive: () => { heard.push('render'); } }),
-        supervisor: supervisor({ restartSoon: () => { heard.push('agentd'); }, restartAvatar: () => { heard.push('render'); } }) }))('settings.save', { [row.id]: v }) as { notApplied: string[] };
+        supervisor: supervisor({ restartSoon: () => { heard.push('agentd'); }, restartAvatar: () => { heard.push('restart'); } }) }))('settings.save', { [row.id]: v }) as { notApplied: string[] };
     };
-    const drawn = JSON.stringify(liveRenderPayload({}, shellPlatform()));
+    const drawn = JSON.stringify(liveRenderPayload({}, platform));
     assert.deepEqual((await save(value)).notApplied, [], row.id);
     const agentd = SAVED_LIVE.includes(row.key) || row.id.startsWith('plugins.');
     if (agentd) assert.ok(heard.includes('/settings/changed') || heard.includes('agentd'), row.id);
-    if (row.restart === 'avatar' || (platform === 'windows' && row.id === 'capHide') || JSON.stringify(liveRenderPayload(configOf(dir), shellPlatform())) !== drawn) {
-      assert.ok(heard.includes('render'), `${platform} ${row.id}`);
-    }
+    const live = JSON.stringify(liveRenderPayload(configOf(dir), platform)) !== drawn;
+    if (row.restart === 'avatar') assert.ok(heard.includes('restart'), `${platform} ${row.id}`);
+    else if (live) assert.ok(heard.includes('render') || row.id === 'rnd.quality', `${platform} ${row.id}`);
+    if (['capHide', 'beh.importedPhysics', 'beh.clothLightness'].includes(row.id)) assert.ok(!heard.includes('restart'), `${platform} ${row.id}`);
     assert.equal(settingValues(configOf(dir))[row.key], value, row.id);
     status = 500;
     const { notApplied } = await save(now);

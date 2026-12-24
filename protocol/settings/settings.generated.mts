@@ -1044,8 +1044,9 @@ const TABLE = [
     "page": "behavior/expression",
     "kind": "toggle",
     "default": true,
-    "restart": "avatar",
+    "restart": "none",
     "keep": true,
+    "live": "renderer",
     "arg": "imported-physics"
   },
   {
@@ -1096,8 +1097,9 @@ const TABLE = [
     "step": 0.05,
     "format": "percent",
     "default": 0,
-    "restart": "avatar",
+    "restart": "none",
     "keep": true,
+    "live": "renderer",
     "arg": "cloth-lightness"
   },
   {

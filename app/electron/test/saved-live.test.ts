@@ -28,6 +28,12 @@ test('a live value she refuses or cannot be sent restarts her with it; a late an
   assert.equal(s.state.restarts, 2);
 });
 
+test('the cloth settings go to her as she runs', () => {
+  const s = setup();
+  s.save({ render_imported_physics: false, render_cloth_lightness: 0.4 });
+  assert.deepEqual(s.renders[0]!.cloth, { enhanced: false, lightness: 0.4 });
+});
+
 test('the walking sounds go as their volume and ground, and as gain 0 when off', () => {
   const s = setup();
   s.save({ step_sounds_volume: 0.5, step_sounds_ground: 'concrete' });
