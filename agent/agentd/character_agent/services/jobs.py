@@ -100,8 +100,6 @@ class JobStore:
             if require_conversation and self.db.execute(
                     'SELECT 1 FROM conversations WHERE id=?', (conversation_id,)).fetchone() is None:
                 raise ValueError('conversation_unavailable')
-            pending = self.db.execute("SELECT COUNT(*) FROM personal_jobs WHERE state IN ('queued','running')").fetchone()[0]
-            if pending >= 20: raise ValueError('background_queue_full')
             if resumed and self.db.execute("SELECT 1 FROM personal_jobs WHERE instr(payload,'\"resume_run_id\"') AND "
                     "json_extract(payload,'$.resume_run_id')=?", (resumed,)).fetchone():
                 raise ValueError('job_not_resumable')  # another job goes on with it

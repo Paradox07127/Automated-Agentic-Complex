@@ -223,6 +223,7 @@ class CharacterAgentController:
         else:
             self.jobs.close("plugin_off")
             self.jobs = None
+            self.job_runner.drop_cards()
             self.job_runner.recover()
         self.renew()
 

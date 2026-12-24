@@ -124,7 +124,7 @@ class JobRunner:
         return job
 
     def _ask(self, job):
-        """Opens the card that lets a coding engine into a folder. It stays until the user answers, the job is gone or her tasks are off."""
+        """Opens the card that lets a coding engine into a folder. It stays until the user answers or drop_cards()."""
         jobs, broker, ident, p = self.controller.jobs, self.server.broker, job['job_id'], job['payload']
         card = broker.open('agentd', ident, p['engine'], request_id=ident, kind='dispatch', tool_summary=p['instruction'],
                            window=UNTIL_ANSWERED, dispatch={
@@ -132,10 +132,10 @@ class JobRunner:
                                'utterance': self.server.egress.without_keys(p['user_request'])[:500], 'cwd_from': p['cwd_from'], 'modes': list(MODES),
                                'mode': 'workspace_write' if p['changes_files'] else 'read_only',
                                'requested_by': {'run_id': p['source_run_id'], 'conversation_id': job['conversation_id']}})
+        self.drop_cards()  # the job may have ended before its card was there
 
         def answered():
-            decision = broker.wait(ident, valid=lambda: jobs is self.controller.jobs and not jobs.stopped.is_set()
-                                   and (jobs.store.get(ident) or {}).get('state') == 'waiting_user')
+            decision = broker.wait(ident)
             if decision == 'deny':
                 jobs.cancel(ident, 'denied', run_id=job['run_id'])
             elif decision == 'allow':
@@ -147,6 +147,13 @@ class JobRunner:
                     return jobs.publish()
                 if jobs.store.allow(ident, mode=card.mode or 'read_only', once=card.mode is None): jobs.start()
         threading.Thread(target=answered, daemon=True).start()
+
+    def drop_cards(self):
+        """Closes the cards of work that no longer waits to begin, all of them while her tasks are off."""
+        for card in self.server.broker.pending():
+            if card['kind'] == 'dispatch' and not (self.controller.takes_work and (
+                    self.controller.jobs.store.get(card['request_id']) or {}).get('state') == 'waiting_user'):
+                self.server.broker.cancel_session('agentd', card['request_id'])
 
     def _begin_coding(self, job, cancel):
         """Gives the user's own Claude Code or Codex its next turn of a job; coding_turn_ended() hears its end."""

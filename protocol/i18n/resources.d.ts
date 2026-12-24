@@ -2255,7 +2255,6 @@ export interface Resources {
         "no_memory": "记忆功能未开启，请在「功能」中开启 AI 对话后重试",
         "voice_model_missing": "请填写模型名称：语音服务需要它才能发声",
         "invalid_job": "任务标题为空或超出长度限制，请修改后重试",
-        "background_queue_full": "后台任务队列已满，请等待部分任务结束后再试",
         "unknown_job": "该记录已不存在，请刷新后查看",
         "unknown_task": "该记录已不存在，请刷新后查看",
         "unknown_work": "该任务已不存在，请查看最新的任务列表",

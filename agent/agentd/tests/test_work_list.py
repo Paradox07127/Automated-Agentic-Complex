@@ -527,10 +527,12 @@ class WorkWordsTest(WorkListCase):
         self.assertEqual((self.server.broker.pending(), self.server.sessions.sessions), ([], {}))
 
     def test_work_that_waits_for_its_yes_goes_with_its_conversation(self):
-        topic = self.server.history.conversations.active
-        self.start(engine='codex', folder=str(self.project))
-        self.delete_topic(topic)
-        self.assertEqual((self.server.broker.pending(), self.works()), ([], []))
+        for run, delete in (('chat-run', lambda: self.delete_topic(self.server.history.conversations.active)), ('next', self.server.clear_history)):
+            if run == 'next': self.controller.store.begin(run, self.server.history.conversations.active, self.server.character, 2)
+            self.start(engine='codex', folder=str(self.project), run=run)
+            self.assertEqual(len(self.server.broker.pending()), 1)
+            delete()
+            self.assertEqual((self.server.broker.pending(), self.works()), ([], []))
 
     def test_a_coding_session_whose_conversation_is_gone_works_only_where_the_user_still_lets_it(self):
         _, session = self.coding()

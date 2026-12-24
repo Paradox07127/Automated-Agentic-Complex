@@ -188,7 +188,10 @@ class LifecycleMixin:
             self._cut_lines.clear()
         run_ids, found = self.history.clear(self.runs)
         self.runs.redact_items((), screen=True)  # of a job that goes on, too
-        stop_readers(self, found, "context_changed", self.character_agent and self.character_agent.jobs)
+        jobs = self.character_agent and self.character_agent.jobs
+        stop_readers(self, found, "context_changed", jobs)
+        if jobs:
+            self.character_agent.job_runner.drop_cards()
         many_changed(self)
         self.stack_view.forget_runs(run_ids)
         self.stack_view.refresh()
