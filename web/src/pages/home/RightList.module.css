@@ -48,7 +48,6 @@
   font: var(--ef-fw-medium) var(--ef-fs-caption) / 1 var(--ef-font-sans);
   text-align: center;
   white-space: nowrap;
-  cursor: pointer;
   pointer-events: auto;
 }
 

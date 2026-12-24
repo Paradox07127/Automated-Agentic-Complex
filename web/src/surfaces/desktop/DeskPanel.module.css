@@ -176,7 +176,6 @@
   border-radius: 50%;
   background: radial-gradient(circle, var(--ef-paper) 0 58%, transparent 59%);
   color: var(--ef-on-accent);
-  cursor: pointer;
   box-shadow:
     0 0 0 3px var(--ef-paper),
     0 0 0 8px color-mix(in srgb, var(--ef-paper) 25%, transparent),
@@ -206,10 +205,6 @@
 
 .shut[aria-busy='true']::before {
   filter: brightness(0.75);
-}
-
-.shut[aria-disabled='true'] {
-  cursor: default;
 }
 
 .shut[aria-disabled='true']::before {

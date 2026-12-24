@@ -15,7 +15,6 @@
   color: var(--ef-kit-cnt-ink);
   text-align: left;
   box-shadow: var(--ef-shadow-g-drop);
-  cursor: pointer;
   box-sizing: border-box;
   transition: translate var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }

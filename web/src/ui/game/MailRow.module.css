@@ -17,7 +17,6 @@
   color: var(--ef-kit-cnt-ink);
   text-align: left;
   box-shadow: var(--ef-shadow-kit-wrow);
-  cursor: pointer;
   box-sizing: border-box;
   transition: filter 0.083s var(--ef-ease-g-fade);
 }
@@ -30,11 +29,6 @@
   background: var(--ef-k-band);
   color: var(--ef-kit-tag-ink);
   box-shadow: var(--ef-shadow-g-drop);
-}
-
-/* Busy is the turning ring at the right end; the row keeps its ink, so it does not read as disabled. */
-.row[data-busy] > button {
-  cursor: default;
 }
 
 .spin {

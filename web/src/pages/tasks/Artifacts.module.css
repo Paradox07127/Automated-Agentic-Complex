@@ -39,7 +39,6 @@
   all: unset;
   display: grid;
   flex: none;
-  cursor: pointer;
   transition: transform 120ms var(--ef-ease-g-enter);
 }
 

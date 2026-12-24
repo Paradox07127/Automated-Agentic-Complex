@@ -131,7 +131,6 @@
   font-weight: var(--ef-fw-semibold);
   text-align: left;
   text-decoration: none;
-  cursor: pointer;
 }
 
 .jump:hover {
@@ -179,7 +178,6 @@
   background: none;
   color: inherit;
   font: inherit;
-  cursor: pointer;
 }
 
 .blockHead button:hover {

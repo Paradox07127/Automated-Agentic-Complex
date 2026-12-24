@@ -107,11 +107,8 @@
   background: var(--ef-k-pp-text);
   color: var(--ef-k-ink-gs);
   font: var(--ef-fw-bold) var(--ef-fs-micro) / 1 var(--ef-font-num);
-  cursor: pointer;
 }
 
 .send[aria-disabled] {
   opacity: 0.5;
-  cursor: default;
 }
-

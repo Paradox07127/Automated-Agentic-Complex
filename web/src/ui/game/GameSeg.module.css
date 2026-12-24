@@ -103,7 +103,6 @@
   font: inherit;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  cursor: pointer;
   transition: color 200ms linear;
 }
 
@@ -121,10 +120,6 @@
   background: var(--gs-knob);
   box-shadow: var(--ef-shadow-kit-knob);
   animation: gs-slide 200ms var(--ef-ease-g-enter);
-}
-
-.opt:disabled {
-  cursor: default;
 }
 
 .opt:disabled:not([aria-checked='true']) {

@@ -30,7 +30,6 @@
   color: var(--ef-text-1);
   font: var(--ef-t-meta);
   text-align: left;
-  cursor: pointer;
 }
 
 .head[data-plain] {

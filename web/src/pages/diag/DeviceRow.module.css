@@ -137,7 +137,6 @@
   border: 0;
   background: none;
   color: var(--ef-text-2);
-  cursor: pointer;
 }
 
 .go:hover {

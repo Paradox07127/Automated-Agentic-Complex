@@ -55,10 +55,6 @@
   text-align: left;
 }
 
-button.hit {
-  cursor: pointer;
-}
-
 /* With nothing after it, the key reaches the plate's right end: the row's padding is the key's own. */
 .row:not([data-end]) > button.hit {
   margin-right: calc(-1 * var(--dr-pad));

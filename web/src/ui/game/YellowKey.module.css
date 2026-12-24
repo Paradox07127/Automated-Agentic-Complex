@@ -31,7 +31,6 @@
   border: 0;
   background: none;
   color: var(--yk-ink);
-  cursor: pointer;
   transition: --yk-mul var(--ef-dur-g-btn) linear;
 }
 

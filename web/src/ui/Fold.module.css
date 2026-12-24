@@ -32,7 +32,6 @@
   color: inherit;
   font: inherit;
   text-align: left;
-  cursor: pointer;
 }
 
 .head:hover:not([data-flat]) {
@@ -88,10 +87,6 @@
 
 .fold[data-compact] .body {
   padding: var(--ef-sp-3) 0;
-}
-
-.head[data-flat] {
-  cursor: default;
 }
 
 .right {

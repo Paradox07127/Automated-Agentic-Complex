@@ -52,7 +52,6 @@
   color: var(--ef-k-w60);
   font: var(--ef-fw-regular) var(--ef-fs-caption) / 18px var(--ef-font-sans);
   white-space: nowrap;
-  cursor: pointer;
 }
 
 .hint:focus-visible {

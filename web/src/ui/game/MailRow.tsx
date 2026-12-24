@@ -17,7 +17,7 @@ export interface MailRowProps {
 
 export function MailRow({ kind, title, sub, isNew, newLabel, selected, busy, onPress }: MailRowProps) {
   return (
-    <span className={styles.row} data-stub="MailRow" data-on={selected || undefined} data-busy={busy || undefined}>
+    <span className={styles.row} data-stub="MailRow" data-on={selected || undefined}>
       <button type="button" aria-pressed={selected} aria-description={isNew ? newLabel : undefined} disabled={busy} title={title} onClick={onPress}>
         <span className={styles.tp}>{kind}</span>
         <span className={styles.tx}>

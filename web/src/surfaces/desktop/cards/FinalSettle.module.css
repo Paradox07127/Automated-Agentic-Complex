@@ -201,12 +201,10 @@
   border: 0;
   border-radius: calc(var(--u) * 4);
   font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 18)) / 1 var(--ef-font-sans);
-  cursor: pointer;
   transition: background var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
 }
 
 .keys button[aria-disabled='true'] {
-  cursor: default;
   opacity: 0.6;
 }
 

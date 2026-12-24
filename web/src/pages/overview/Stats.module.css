@@ -114,7 +114,6 @@
   z-index: 1;
   border: 0;
   background: transparent;
-  cursor: pointer;
 }
 
 .hit:hover + * {
@@ -450,7 +449,6 @@
   inset: 0;
   border: 0;
   background: transparent;
-  cursor: pointer;
 }
 
 .ev:has(> button):hover {
@@ -599,7 +597,6 @@
   border: 0;
   background: var(--cal-bg, var(--ef-chart-cell-empty));
   color: var(--cal-ink, var(--ef-text-1));
-  cursor: pointer;
 }
 
 .calCell:hover:enabled {
@@ -627,10 +624,6 @@
 .calCell[data-none],
 .legend i[data-none] {
   background: var(--ef-chart-hatch), var(--ef-chart-cell-empty);
-}
-
-.calCell[data-none] {
-  cursor: default;
 }
 
 .calCell b {

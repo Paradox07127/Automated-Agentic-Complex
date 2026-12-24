@@ -17,7 +17,6 @@
   border: 0;
   background: none;
   color: var(--ef-g-btn-hover);
-  cursor: pointer;
   pointer-events: auto;
   transform-style: preserve-3d;
 }

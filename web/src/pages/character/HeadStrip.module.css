@@ -104,7 +104,6 @@
   border: 0;
   background: none;
   color: color-mix(in srgb, var(--ck-black) 45%, transparent);
-  cursor: pointer;
 }
 
 /* It lies on the stage's grey in both themes. */

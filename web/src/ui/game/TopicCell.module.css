@@ -14,7 +14,6 @@
   color: var(--ef-k-ink-gs);
   font: var(--ef-fw-regular) var(--ef-fs-text) / 1.45 var(--ef-font-sans);
   text-align: left;
-  cursor: pointer;
 }
 
 :global(html[data-kit]) .card::before {

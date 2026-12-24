@@ -60,7 +60,6 @@
   border-radius: 50%;
   background: none;
   color: var(--ef-kit-input-icon);
-  cursor: pointer;
 }
 
 .clear:hover {

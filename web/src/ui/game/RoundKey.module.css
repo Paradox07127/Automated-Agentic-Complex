@@ -10,7 +10,6 @@
   border: 0;
   background: var(--ef-kit-round-disc);
   color: var(--ef-hud-ink);
-  cursor: pointer;
   transition: scale var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 

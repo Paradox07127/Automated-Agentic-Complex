@@ -79,7 +79,6 @@
   background: var(--ef-btn-light);
   color: var(--ef-k-pp-text);
   font: var(--ef-fw-regular) var(--ef-fs-17) / 1 var(--ef-font-sans);
-  cursor: pointer;
 }
 
 .add[aria-disabled='true'] {

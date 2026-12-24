@@ -19,7 +19,6 @@
   background: none;
   color: inherit;
   font: var(--ef-fw-regular) var(--ef-fs-title-2) / 1 var(--ef-font-sans);
-  cursor: pointer;
 }
 
 /* The words' ink sits 1 px high in the key: 2 px more room above. */
@@ -74,7 +73,6 @@
 .chips > button {
   position: relative;
   padding-top: 1px;
-  cursor: pointer;
 }
 
 /* The pointer finds a 22 px chip anywhere in the 24 px band around it. */

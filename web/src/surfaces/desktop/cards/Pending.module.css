@@ -92,13 +92,8 @@
   border: 0;
   border-radius: calc(var(--u) * 8);
   background: none;
-  cursor: pointer;
   filter: drop-shadow(0 calc(var(--u) * 6) calc(var(--u) * 8) color-mix(in srgb, var(--ef-hud-shade) 50%, transparent));
   transition: transform var(--ef-dur-g-select) var(--ef-ease-g-enter);
-}
-
-.still {
-  cursor: default;
 }
 
 .cards button:hover {
@@ -138,7 +133,6 @@
   color: var(--ef-hud-ink);
   font: inherit;
   font-size: max(var(--ef-fs-caption), calc(var(--u) * 14));
-  cursor: pointer;
   transition: margin var(--ef-dur-g-select) var(--ef-ease-g-enter), background var(--ef-dur-g-select) var(--ef-ease-g-enter);
 }
 
@@ -333,7 +327,6 @@
   color: var(--ef-paper-text);
   font: inherit;
   font-size: max(var(--ef-fs-caption), calc(var(--u) * 15));
-  cursor: pointer;
   transition: transform var(--ef-dur-g-select) var(--ef-ease-g-enter);
 }
 
@@ -381,11 +374,6 @@
   align-items: center;
   border: 0;
   font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 18)) / 1 var(--ef-font-sans);
-  cursor: pointer;
-}
-
-.key button[aria-disabled='true'] {
-  cursor: default;
 }
 
 /* 放弃: the dark red capsule at the top right with its arrow. */

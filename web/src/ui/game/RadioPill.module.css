@@ -13,7 +13,6 @@
   color: var(--ef-paper-text);
   font: var(--ef-fw-regular) var(--ef-fs-text) / 1.4 var(--ef-font-sans);
   white-space: nowrap;
-  cursor: pointer;
 }
 
 .pill[data-on] {

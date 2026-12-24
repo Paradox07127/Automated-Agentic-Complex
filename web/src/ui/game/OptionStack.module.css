@@ -43,7 +43,6 @@
   color: var(--os-hot);
   font: inherit;
   text-align: left;
-  cursor: pointer;
   animation: os-row-in 583ms var(--ef-ease-g-enter) both;
   animation-delay: calc(var(--i) * 60ms);
 }
@@ -157,12 +156,6 @@
 /* Cannot run here: dimmer ink. */
 .opt[data-off] {
   color: color-mix(in srgb, var(--os-hot) 50%, transparent);
-  cursor: default;
-}
-
-/* An off row the caller still takes (to the switch in 设置). */
-.opt[data-off='go'] {
-  cursor: pointer;
 }
 
 /* Hovered or keyed: a white fill, dark ink and the triangle, switched at once as the game's Animator.Play does. */

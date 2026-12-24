@@ -39,10 +39,6 @@
   text-overflow: ellipsis;
 }
 
-.row[role='button'] {
-  cursor: pointer;
-}
-
 /* The ring goes round the whole line, as the hover fill does, not only the toggle's columns. */
 .line:has(> .row[role='button']:focus-visible) {
   outline: 3px double var(--ef-focus);

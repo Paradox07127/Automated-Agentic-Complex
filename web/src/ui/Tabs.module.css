@@ -24,7 +24,6 @@
   border: 0;
   background: transparent;
   color: var(--ef-kit-tab-ink);
-  cursor: pointer;
   transition:
     color var(--ef-dur-g-btn) var(--ef-ease-g-fade),
     background-color var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
@@ -64,7 +63,6 @@
 .tab[aria-selected='true'] {
   z-index: 1;
   background: none;
-  cursor: default;
 }
 
 .slc {

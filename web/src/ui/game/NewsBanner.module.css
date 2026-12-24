@@ -31,12 +31,7 @@
   background: none;
   color: var(--ef-g-watch-ink);
   text-align: left;
-  cursor: pointer;
   pointer-events: auto;
-}
-
-.banner:disabled {
-  cursor: default;
 }
 
 .bannerIn {
@@ -102,7 +97,6 @@
   background: none;
   color: var(--ef-g-watch-ink);
   font: var(--ef-fw-semibold) var(--ef-fs-caption) / 1 var(--ef-font-ui);
-  cursor: pointer;
   pointer-events: auto;
 }
 
@@ -157,7 +151,6 @@
   border: 0;
   background: none;
   color: var(--ef-g-watch-ink);
-  cursor: pointer;
   pointer-events: auto;
   opacity: 0.6;
 }

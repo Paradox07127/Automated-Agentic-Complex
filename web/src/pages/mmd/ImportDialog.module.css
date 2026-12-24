@@ -72,11 +72,6 @@
   gap: var(--ef-sp-12);
   min-height: 32px;
   padding: 0 var(--ef-sp-12);
-  cursor: pointer;
-}
-
-.body[data-tone='danger'] .pick {
-  cursor: not-allowed;
 }
 
 .box {

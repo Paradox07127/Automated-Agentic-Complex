@@ -19,7 +19,6 @@
   color: var(--ef-kit-cap-ink);
   font: var(--ef-fw-medium) var(--ef-fs-body) / 1 var(--ef-font-sans);
   white-space: nowrap;
-  cursor: pointer;
   box-sizing: border-box;
   transition: background-color var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }

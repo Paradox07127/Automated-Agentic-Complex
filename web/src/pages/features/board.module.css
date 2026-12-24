@@ -192,7 +192,6 @@
   color: var(--ef-text-1);
   font: inherit;
   line-height: var(--ef-lh-row);
-  cursor: pointer;
 }
 
 .chip[data-on] {
@@ -281,7 +280,6 @@
   background: none;
   color: var(--ef-kit-tag-orange);
   font: inherit;
-  cursor: pointer;
 }
 
 /* 新建插件: each name before its control, the names in one column. */

@@ -65,7 +65,6 @@ code.kw {
   border-radius: 2px 10px 10px;
   background: var(--ef-plate-top);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--ef-popup-text) 25%, transparent);
-  cursor: zoom-in;
   transition: transform var(--ef-dur-base) var(--ef-ease-g-enter);
 }
 

@@ -214,7 +214,6 @@
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.33);
   box-sizing: border-box;
   color: #24292f;
-  cursor: pointer;
   transition: translate var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
 }
 

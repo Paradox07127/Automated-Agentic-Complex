@@ -55,7 +55,6 @@
   font: inherit;
   text-decoration: underline;
   text-underline-offset: 3px;
-  cursor: pointer;
 }
 
 /* Header slot: the refresh bar sits in the top-right corner and takes no room. */

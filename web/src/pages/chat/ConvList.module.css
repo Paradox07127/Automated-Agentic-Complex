@@ -119,7 +119,6 @@
   font-size: var(--ef-fs-12h);
   font-weight: 400;
   text-align: left;
-  cursor: pointer;
 }
 
 .none {
@@ -146,7 +145,6 @@
   color: var(--ef-kit-input-ink);
   font: var(--ef-fw-regular) var(--ef-fs-text) / 1 var(--ef-font-sans);
   text-align: left;
-  cursor: pointer;
 }
 
 .fresh:hover {

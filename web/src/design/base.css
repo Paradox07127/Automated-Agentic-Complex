@@ -150,12 +150,12 @@ html {
   overscroll-behavior: none;
 }
 
-/* Overrides the components' `cursor: pointer`; disabled controls keep theirs. */
+/* Native feel: no hand on a control; disabled controls name their own cursor. */
 :is(a, button, select, label, summary, [role='button'], [role='tab'], [role='switch'], [role='option'], [role^='menuitem']):not(
     :disabled,
     [aria-disabled='true']
   ) {
-  cursor: default !important;
+  cursor: default;
 }
 
 img,

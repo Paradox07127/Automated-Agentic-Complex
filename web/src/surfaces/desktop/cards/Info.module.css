@@ -50,7 +50,6 @@
   border: calc(var(--u) * 3) solid var(--ef-hud-ink);
   border-radius: 50%;
   background: color-mix(in srgb, var(--ef-hud-solid) 60%, transparent);
-  cursor: pointer;
 }
 
 .close button:hover {
@@ -275,7 +274,6 @@
   background: color-mix(in srgb, var(--ef-g-btn-dark-hover) 80%, transparent);
   color: var(--ef-hud-ink);
   font: var(--ef-fw-medium) max(var(--ef-fs-caption), calc(var(--u) * 15)) / 1 var(--ef-font-sans);
-  cursor: pointer;
 }
 
 .tabs > button img {

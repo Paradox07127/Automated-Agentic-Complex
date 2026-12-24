@@ -31,7 +31,6 @@ button.item {
   border-bottom: 0;
   color: inherit;
   font: inherit;
-  cursor: pointer;
 }
 
 /* The pointer finds the 18 px tab anywhere in the 24 px band around it. Placed on a stage the page may pack wrapped lines

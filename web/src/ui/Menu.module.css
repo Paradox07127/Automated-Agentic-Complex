@@ -34,7 +34,6 @@
   color: var(--ef-text-1);
   font-weight: var(--ef-fw-medium);
   white-space: nowrap;
-  cursor: pointer;
 }
 
 .trigger:hover,
@@ -89,7 +88,6 @@
   font-size: var(--ef-fs-text);
   font-weight: var(--ef-fw-medium);
   text-align: left;
-  cursor: pointer;
 }
 
 .item::before {

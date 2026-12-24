@@ -216,10 +216,6 @@
   text-align: left;
 }
 
-button.rowWho {
-  cursor: pointer;
-}
-
 .rowWho .names {
   gap: 0;
 }

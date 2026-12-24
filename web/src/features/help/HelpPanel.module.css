@@ -100,7 +100,6 @@
   color: #bdbdbd;
   font: var(--ef-fw-medium) 15px / 1.3 var(--ef-font-sans);
   white-space: nowrap;
-  cursor: pointer;
 }
 
 .tab:hover {
@@ -295,7 +294,6 @@
     inset 0 0 0 1px #ffffff2e,
     0 3px 6px #0005;
   font: inherit;
-  cursor: pointer;
 }
 
 .strip:hover {
@@ -442,7 +440,6 @@
   color: #ededed;
   font: var(--ef-fw-regular) var(--ef-fs-text) / 1.4 var(--ef-font-sans);
   text-align: left;
-  cursor: pointer;
 }
 
 .group:hover {
@@ -498,7 +495,6 @@
   margin: 10px 0 0 6px;
   pointer-events: auto;
 }
-
 
 /* An empty line of the list, light on the grey ground. */
 .list [data-stub='Empty'] {

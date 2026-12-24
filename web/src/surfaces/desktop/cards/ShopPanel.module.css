@@ -60,7 +60,6 @@
   box-shadow: calc(var(--u) * 3) calc(var(--u) * 3) 0 color-mix(in srgb, var(--ef-hud-shade) 35%, transparent);
   color: var(--ef-paper-text);
   font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 14)) / 1 var(--ef-font-sans);
-  cursor: pointer;
 }
 
 .leave img {
@@ -106,12 +105,10 @@
   align-items: center;
   border: 0;
   font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 15)) / 1 var(--ef-font-sans);
-  cursor: pointer;
 }
 
 .actions button[aria-disabled='true'],
 .leave button[aria-disabled='true'] {
-  cursor: default;
   opacity: 0.55;
 }
 
@@ -221,7 +218,6 @@
   color: inherit;
   font: inherit;
   text-align: left;
-  cursor: pointer;
 }
 
 .players button:hover {
@@ -303,7 +299,6 @@
   color: var(--ef-paper-text);
   font: inherit;
   text-align: left;
-  cursor: pointer;
   transition: transform var(--ef-dur-g-select) var(--ef-ease-g-enter), box-shadow var(--ef-dur-g-select) var(--ef-ease-g-enter);
 }
 
@@ -430,7 +425,6 @@
   color: var(--ef-paper-text);
   font: inherit;
   font-size: max(var(--ef-fs-caption), calc(var(--u) * 14));
-  cursor: pointer;
 }
 
 .good > button[data-lock] img {
@@ -498,7 +492,6 @@
 .good[data-state='sold'] > button:first-child,
 .good[data-state='full'] > button:first-child {
   filter: grayscale(1) brightness(0.55);
-  cursor: default;
 }
 
 .sold {
@@ -600,7 +593,6 @@
   color: inherit;
   font: inherit;
   text-align: left;
-  cursor: pointer;
 }
 
 .count {
@@ -719,11 +711,6 @@
   background: color-mix(in srgb, var(--ef-g-btn-face) 88%, transparent);
   color: var(--ef-paper-text);
   font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 18)) / 1 var(--ef-font-sans);
-  cursor: pointer;
-}
-
-.buy button[aria-disabled='true'] {
-  cursor: default;
 }
 
 .buy[data-ready] button {

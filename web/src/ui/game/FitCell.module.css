@@ -10,7 +10,6 @@
   background: var(--ef-k-bar);
   color: var(--ef-g-btn-hover);
   box-shadow: var(--ef-shadow-g-drop);
-  cursor: pointer;
   transition: filter 0.083s var(--ef-ease-g-fade);
 }
 
@@ -147,7 +146,6 @@
   font: var(--ef-fw-regular) var(--ef-fs-body) / 1.2 var(--ef-font-sans);
   text-align: center;
   box-shadow: inset 0 0 0 1.5px var(--ef-k-b30);
-  cursor: pointer;
 }
 
 .add:focus-visible {
@@ -161,7 +159,6 @@
 
 .add[aria-disabled]:not([aria-busy]) {
   opacity: 0.5;
-  cursor: default;
 }
 
 .add[aria-busy] {

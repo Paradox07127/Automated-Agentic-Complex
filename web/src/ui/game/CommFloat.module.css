@@ -311,7 +311,6 @@
   color: #000;
   font: var(--ef-fw-medium) var(--ef-fs-title-2) / 32px var(--ef-font-sans);
   white-space: nowrap;
-  cursor: pointer;
 }
 
 .key:hover {

@@ -169,7 +169,6 @@
   color: var(--bubble-t1);
   font: var(--ef-fw-regular) 13px / 1 var(--ef-font-sans);
   text-shadow: inherit;
-  cursor: pointer;
 }
 
 .more {
@@ -194,7 +193,6 @@
 
 .act:disabled {
   opacity: 0.6;
-  cursor: default;
 }
 
 .vote[aria-pressed='true'] {

@@ -135,7 +135,6 @@
 .track > button {
   all: unset;
   display: block;
-  cursor: pointer;
 }
 
 .track > button:focus-visible {

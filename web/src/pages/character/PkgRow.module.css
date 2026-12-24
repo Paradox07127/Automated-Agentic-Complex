@@ -81,10 +81,6 @@
   text-align: left;
 }
 
-button.who:not([aria-disabled='true']) {
-  cursor: pointer;
-}
-
 button.who:not([aria-disabled='true']):hover .nm b {
   color: var(--ef-accent);
 }
@@ -100,7 +96,6 @@ button.who:not([aria-disabled='true']):hover .nm b {
 
 .all {
   grid-column: 1 / -1;
-  cursor: pointer;
 }
 
 .hd {
@@ -244,7 +239,7 @@ button.who:not([aria-disabled='true']):hover .nm b {
 
 .box {
   z-index: 1;
-  cursor: pointer;
+  cursor: inherit;
   opacity: 0;
   appearance: none;
 }

@@ -23,7 +23,6 @@
   border: 0;
   background: none;
   color: var(--ef-g-watch-ink);
-  cursor: pointer;
 }
 
 .top:hover .topIcon {

@@ -99,7 +99,6 @@
   color: var(--ef-dropdown-opt-text);
   font: var(--ef-fw-medium) var(--ef-fs-body) / 1 var(--ef-font-num);
   font-variant-numeric: tabular-nums;
-  cursor: pointer;
 }
 
 .opt:hover {

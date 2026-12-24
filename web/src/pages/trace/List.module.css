@@ -91,7 +91,6 @@
   color: var(--ef-text-1);
   font: inherit;
   text-align: left;
-  cursor: pointer;
   animation: var(--fade-in) var(--ef-dur-g-cell-in) both;
   transition: background-color var(--ef-dur-instant);
 }

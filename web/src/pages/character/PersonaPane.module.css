@@ -257,7 +257,6 @@
   font: inherit;
   line-height: 1;
   border-radius: inherit;
-  cursor: pointer;
   transition: background-color var(--ef-dur-g-btn) linear;
 }
 

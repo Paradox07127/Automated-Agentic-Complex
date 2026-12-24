@@ -15,10 +15,6 @@
   color: var(--sm-ink);
 }
 
-button.mark {
-  cursor: pointer;
-}
-
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .mark {
     --sm-bg: var(--ef-hud-solid);

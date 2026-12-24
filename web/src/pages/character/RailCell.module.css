@@ -20,7 +20,6 @@
   border: 0;
   background: none;
   color: var(--ef-hud-ink);
-  cursor: pointer;
 }
 
 .cell > * {
@@ -167,7 +166,6 @@
   --rc-tick: var(--rc-black);
 
   color: var(--ef-k-rail-on-ink);
-  cursor: default;
 }
 
 .cell[aria-current] :is(.plate, .light) {

@@ -114,7 +114,6 @@
   border: 0;
   border-radius: 999px;
   appearance: none;
-  cursor: pointer;
   font-size: 14px;
   color: var(--ef-dropdown-text);
   background: var(--ef-dropdown-field);

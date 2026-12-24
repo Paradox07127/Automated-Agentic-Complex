@@ -30,7 +30,6 @@
   color: var(--btn-fg);
   font: var(--ef-fw-medium) var(--ef-fs-title-2) / 1.45 var(--ef-font-ui);
   white-space: nowrap;
-  cursor: pointer;
   transition: --btn-sink var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 
@@ -275,7 +274,7 @@
   --btn-face: color-mix(in srgb, var(--btn-fill) 86%, var(--ef-popup-text));
 }
 
-.btn[aria-busy='true'] {
+.btn[aria-busy='true'][aria-disabled='true'] {
   cursor: progress;
 }
 

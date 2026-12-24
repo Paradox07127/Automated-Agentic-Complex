@@ -21,7 +21,6 @@
   border-radius: 50%;
   background: var(--ef-g-watch-map);
   color: var(--ef-g-icon);
-  cursor: pointer;
   box-shadow: var(--ef-shadow-key);
   transition: scale var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }

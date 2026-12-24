@@ -14,12 +14,7 @@
   color: var(--ef-kit-wrow-on-ink);
   font: var(--ef-fw-regular) var(--ef-fs-body) / 1 var(--ef-font-sans);
   text-align: left;
-  cursor: pointer;
   transition: background-color var(--ef-dur-g-btn) linear;
-}
-
-.row[draggable='true'] {
-  cursor: grab;
 }
 
 .row::before {

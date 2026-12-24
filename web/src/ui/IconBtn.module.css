@@ -14,7 +14,6 @@
   border-radius: 0;
   background: none;
   color: var(--ef-btn-dark-text);
-  cursor: pointer;
   transition:
     color var(--ef-dur-g-btn) var(--ef-ease-g-fade),
     transform var(--ef-dur-g-btn) var(--ef-ease-g-fade);

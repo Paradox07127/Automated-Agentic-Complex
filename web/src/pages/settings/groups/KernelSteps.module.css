@@ -43,11 +43,6 @@
   color: inherit;
   font: inherit;
   text-align: left;
-  cursor: pointer;
-}
-
-.head[aria-disabled='true'] {
-  cursor: default;
 }
 
 .head:hover .value,
@@ -131,7 +126,6 @@
   color: var(--ef-text-1);
   font: var(--ef-fw-medium) var(--ef-fs-body) / 1.4 var(--ef-font-sans);
   text-align: left;
-  cursor: pointer;
 }
 
 .provider:hover {
@@ -143,7 +137,6 @@
 }
 
 .provider[aria-disabled='true'] {
-  cursor: default;
   opacity: 0.6;
 }
 

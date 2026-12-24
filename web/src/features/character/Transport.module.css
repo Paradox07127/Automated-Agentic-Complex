@@ -22,7 +22,6 @@
   border-radius: 50%;
   background: color-mix(in srgb, var(--ef-hud-ink) 12%, transparent);
   color: var(--ef-hud-ink);
-  cursor: pointer;
 }
 
 .key:hover {
@@ -31,7 +30,6 @@
 
 .key:disabled {
   opacity: 0.55;
-  cursor: default;
 }
 
 /* Two upright bars. */

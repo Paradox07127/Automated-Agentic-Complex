@@ -161,12 +161,7 @@
   color: inherit;
   font-family: var(--ef-font-sans);
   font-weight: var(--ef-fw-semibold);
-  cursor: pointer;
   transition: transform var(--ef-dur-g-btn) var(--ef-ease-g-enter);
-}
-
-.key > button[aria-disabled] {
-  cursor: default;
 }
 
 .key:is([data-tone='stand'], [data-tone='go']) > button {
@@ -916,7 +911,6 @@
   color: var(--ef-hud-ink);
   font: var(--ef-fw-semibold) max(12px, calc(16 * var(--t))) / 1 var(--ef-font-sans);
   white-space: nowrap;
-  cursor: pointer;
   transition: background var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
 }
 
@@ -990,7 +984,6 @@
   border: 0;
   border-radius: 50%;
   background: none;
-  cursor: pointer;
 }
 
 .emblem > button:hover {

@@ -7,7 +7,6 @@
   background: none;
   color: var(--ef-g-watch-ink);
   text-align: left;
-  cursor: pointer;
   pointer-events: auto;
   transform-style: preserve-3d;
 }

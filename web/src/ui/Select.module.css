@@ -28,7 +28,6 @@
   color: var(--ef-kit-drop-ink);
   font: var(--ef-fw-regular) var(--ef-fs-body) / 1 var(--ef-font-sans);
   text-align: left;
-  cursor: pointer;
   box-shadow: var(--ef-shadow-kit-drop);
   transition: background-color var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
@@ -145,7 +144,6 @@
   border-top: 1px solid color-mix(in srgb, var(--ef-dropdown-opt-text) 9.8%, transparent);
   color: var(--ef-dropdown-opt-text);
   font: var(--ef-fw-medium) var(--ef-fs-body) / 1 var(--ef-font-sans);
-  cursor: pointer;
 }
 
 .opt:first-child {
