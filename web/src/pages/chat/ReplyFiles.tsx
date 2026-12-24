@@ -35,7 +35,7 @@ export function ReplyFiles({ files, conv }: { files: NonNullable<WireTurn['files
     onOpened: async (f) => {
       if (!tasksOn) return;
       const { work } = await get<WorkResponse>(`/work?limit=100&conversation_id=${encodeURIComponent(conv)}`);
-      const of = work.find((w) => w.files.some((x) => x.absolute_path === f.absolute_path));
+      const of = work.find((w) => w.files.some((x) => x.run_id === f.run_id && x.path === f.path));
       if (of) await post(`/work/${seg(of.id)}/opened`, { path: f.path });
     },
     reload: () => qc.invalidateQueries({ queryKey: ['chat-turns', conv] }),

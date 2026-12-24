@@ -4,15 +4,18 @@ import type { AgentdResponse } from '../../src/bridge/protocol';
 import { pick, TASKS } from '../../src/mock/fixtures';
 import { C1_TURNS } from '../../src/mock/fixtures/chatDemo';
 import { C1, T1 } from '../../src/mock/fixtures/ids';
+import { WIRE_WORK } from '../../src/mock/fixtures/wire/work';
 import { chatBridge, mountChat } from './chatPage';
 
 const [REPORT] = pick(TASKS, T1).files;
 const list = (thread: HTMLElement) => within(thread).getByRole('list', { name: '产物' });
 const report = (thread: HTMLElement) => within(list(thread)).getByRole('button', { name: REPORT!.name });
 
-it('a file under her reply opens and is marked opened in its work; one that is gone says so and is not', async () => {
+it('a file under her reply opens and is marked opened in its work, not in a later one that wrote it again; one that is gone says so and is not', async () => {
   const artifact = vi.fn<(path: string) => Promise<'opened' | 'shown'>>().mockRejectedValueOnce({ code: 'failed', detail: '文件可能已被移动、删除或替换' }).mockResolvedValue('opened');
-  const { calls } = chatBridge([], (base) => ({ open: { ...base.open, artifact } }));
+  const later = { ...WIRE_WORK.find((w) => w.id === T1)!, id: 'later' };
+  const wrote = { method: 'GET' as const, path: '/work', handler: (): AgentdResponse<unknown> => ({ status: 200, body: { work: [{ ...later, files: later.files.map((f) => ({ ...f, run_id: 'later' })) }, ...WIRE_WORK], next_cursor: null } }) };
+  const { calls } = chatBridge([wrote], (base) => ({ open: { ...base.open, artifact } }));
   const writes = () => calls.filter((c) => c.method === 'POST' && c.path.endsWith('/opened'));
   const thread = await mountChat();
   fireEvent.click(report(thread));
