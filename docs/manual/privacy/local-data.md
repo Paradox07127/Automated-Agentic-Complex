@@ -39,8 +39,6 @@ related: filters, memory, copy-diagnostics, install
 | 某一条记忆，或全部记忆 | [记忆](app:memory)页 |
 | 所有内容 | [删除所有本地数据](app:settings/privacy/delall) |
 
-前两行要[屏幕感知](app:features/plugins.screen_awareness)开着才能点。它关着时，先点「开启」，再回来删。
-
 **删除所有本地数据**，点之前看清楚：
 
 | 会删掉 | 会留下 |

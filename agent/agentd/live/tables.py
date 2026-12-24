@@ -62,7 +62,7 @@ def _match(head, row):
 
 
 def grid(lines, frame, *, anchors=None):
-    """None for competing or broken rows. anchors: a list that gets the cells. lines: as valid_lines accepts."""
+    """None for competing or broken rows. anchors: a list that gets the cells."""
     words = list(_words(lines, frame))
     if not 6 <= len(words) <= 1200:
         return None

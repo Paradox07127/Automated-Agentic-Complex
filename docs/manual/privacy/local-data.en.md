@@ -39,8 +39,6 @@ Run records and logs are kept forever by default. You can change this to 7 or 30
 | One memory, or all memories | The [Memory](app:memory) page |
 | Everything | [Delete All Local Data](app:settings/privacy/delall) |
 
-The first two rows can only be clicked while [Screen Awareness](app:features/plugins.screen_awareness) is on. If it is off, click **Turn On** first, then come back and delete.
-
 **Delete All Local Data**: read this before you click:
 
 | Deleted | Kept |
