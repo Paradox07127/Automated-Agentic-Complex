@@ -173,8 +173,9 @@ class Spatial:
         self._retry_at = -math.inf
         self._told = None  # (gate, attending) at the last poll
         self._user_play = False  # the shell asked for a play of the user's and no body_state has shown it yet
-        self._user_dance = False  # that play is a dance
-        self._user_clip = None  # the clip that play reported started
+        self._user_dance = False  # the user's play asked for last is a dance
+        self._user_clip = None  # the user's clip that reported started
+        self._clip_dances = False  # it is a dance's
         self._table = None
         self._covered_at = -math.inf
         self.asked_acting = lambda: False
@@ -948,7 +949,7 @@ class Spatial:
                 return
             if body["origin"] == "user":
                 if body["phase"] == "started":
-                    self._user_clip = body["clip"]
+                    self._user_clip, self._clip_dances = body["clip"], self._user_dance
                     if self.dancing():
                         self._cancel_each(lambda r: True, "replaced", "user_play")
                 elif body["phase"] == "ended" or not body["busy"]:
@@ -1007,7 +1008,7 @@ class Spatial:
 
     def dancing(self):
         with self._lock:
-            return self._user_dance and self._user_clip is not None
+            return self._clip_dances and self._user_clip is not None
 
     def table(self, actions):
         """The card table's seat holds her body (play/seat.py). actions: its performs' action ids, None at its close."""

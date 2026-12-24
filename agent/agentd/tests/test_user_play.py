@@ -57,6 +57,10 @@ class UserPlayTest(SpatialCase):
         start = {**USER_ENDED, "phase": "started", "resting": False, "busy": True, "clip": DANCE}
         self.spatial.motion_state(start)
         self.assertTrue(self.spatial.dancing())
+        self.spatial.user_play(True, False)  # another play, asked for while she still dances
+        self.assertTrue(self.spatial.dancing())
+        self.spatial.motion_state({**start, "clip": "wave"})
+        self.assertFalse(self.spatial.dancing())
 
     def test_her_body_is_the_user_s_from_the_asking_until_the_play_ends_or_fails(self):
         self.spatial.user_play(True)
