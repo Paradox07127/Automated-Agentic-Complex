@@ -424,7 +424,8 @@ class CodexLocalProtocolTests(unittest.TestCase):
         for binary in binaries():
             for model in ("gpt-6.1-sol", "some-local-model"):
                 listed, calls = model == "gpt-6.1-sol", []
-                with self.subTest(binary=binary, model=model), tempfile.TemporaryDirectory() as tmp, \
+                # A process Codex started may still write its plug-in copy there when the session has closed.
+                with self.subTest(binary=binary, model=model), tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, \
                         ResponsesFixture(*actions if listed else ()) as fixture:
                     config = CodexConfig(Path(tmp) / "state", model, "synthetic-fixture-key", cli_path=binary,
                                          base_url=fixture.url, workspace_dir=tmp, native_tools=True)

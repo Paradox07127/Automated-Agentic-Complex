@@ -507,6 +507,7 @@ class IntegrationTests(IntegrationFixture):
         self.assertNotIn('sk-abcdefghijklmnopqrstuvwx', seen[0]); self.assertNotIn('folder-secret-1234', seen[0])
 
     def test_a_background_job_counts_as_model_use_done_failed_or_resumed_and_can_reach_the_daily_warning(self):
+        self.server._stopped.set(); self.server._ticker.join(2)  # she would tell each end in a chat run of her own
         ends = iter((True, False, True))
         def script(session, prompt, options):
             yield {'type': 'result', 'success': next(ends), 'text': '已核对', 'model': 'sdk-model', 'cost_usd': .45,
@@ -645,7 +646,7 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(self.request('POST','/agent/interactions/'+item['request_id']+'/answer',{'expected_version':1,'answers':{'use':['差旅报销']}})[0],202)
         until(self,lambda:any(row['run_id'] != submitted['run_id'] and row['state']=='completed' for row in self.controller.store.list()),3)
         until(self, lambda: not self.server._live_lines)
-        self.assertEqual(self.request('GET','/agent/interactions')[1]['requests'],[])
+        until(self, lambda: self.request('GET','/agent/interactions')[1]['requests'] == [])
         self.assertEqual([(turn['user_text'], turn['reply']) for turn in history_rows(self.server.history)][-2:],
                          [('整理费用，先询问用途', '报告用途？'), ('差旅报销', '用途：差旅报销')])
         self.assertIn('报告用途？', asked[0][0])
