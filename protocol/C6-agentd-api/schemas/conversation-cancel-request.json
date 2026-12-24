@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "run_id": {
+      "type": "string"
+    },
+    "generation": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "run_id",
+    "generation"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "run_id": "chat-run",
+      "generation": 1
+    }
+  ]
+}

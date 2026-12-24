@@ -7,12 +7,18 @@
     "answers": {}
   },
   "required": [
-    "expected_version"
+    "expected_version",
+    "answers"
   ],
   "additionalProperties": false,
   "examples": [
     {
-      "expected_version": 1
+      "expected_version": 1,
+      "answers": {
+        "scope": [
+          "包含"
+        ]
+      }
     }
   ]
 }

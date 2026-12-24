@@ -526,7 +526,7 @@ class SessionManager:
         with self.lock:
             session = self.sessions.get(session_id)
             if session is None: return 404, {"error": "unknown_session"}
-            if not isinstance(body, dict) or body.get("expected_version") != session.revision:
+            if body["expected_version"] != session.revision:
                 return 409, {"error": "version_conflict"}
             if not delete and "title" in body and not 0 < len(body["title"].strip()) <= TITLE_MAX:
                 return 400, {"error": "invalid_title"}

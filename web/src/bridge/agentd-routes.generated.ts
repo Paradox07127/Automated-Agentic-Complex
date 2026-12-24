@@ -3419,14 +3419,20 @@ export interface TimedSeenRequestRequest { revision: number }
 /** protocol/C6-agentd-api/schemas/conversation-create-request.json */
 export interface ConversationCreateRequestRequest { title?: string; character_id?: string }
 
-/** protocol/C6-agentd-api/schemas/conversation-action-request.json */
-export type ConversationActionRequestRequest = { expected_version: number } | {
+/** protocol/C6-agentd-api/schemas/expected-version-request.json */
+export interface ExpectedVersionRequestRequest { expected_version: number }
+
+/** protocol/C6-agentd-api/schemas/conversation-message-request.json */
+export type ConversationMessageRequestRequest = {
   text: string;
   look?: boolean;
   look_window?: { window_id: number; pid: number; app?: string | null; bundle_id?: string | null; title?: string | null };
   scope_id?: string;
   quote_turn?: { turn_id: string; part: 'user' | 'reply' };
-} | { reply_to: { request_id: string; revision: number }; answers: unknown } | { run_id: string; generation: number };
+} | { reply_to: { request_id: string; revision: number }; answers: unknown };
+
+/** protocol/C6-agentd-api/schemas/conversation-cancel-request.json */
+export interface ConversationCancelRequestRequest { run_id: string; generation: number }
 
 /** protocol/C6-agentd-api/schemas/agent-scope-request.json */
 export type AgentScopeRequestRequest = { roots: string[]; output_root?: string | null; files?: string[] } | { roots?: string[]; output_root?: string | null; files: string[] };
@@ -3447,7 +3453,7 @@ export interface AgentRunCancelRequestRequest { generation: number }
 export interface CharacterLoginStartRequestRequest { method_id?: string }
 
 /** protocol/C6-agentd-api/schemas/agent-interaction-request.json */
-export interface AgentInteractionRequestRequest { expected_version: number; answers?: unknown }
+export interface AgentInteractionRequestRequest { expected_version: number; answers: unknown }
 
 /** protocol/C6-agentd-api/schemas/agent-job-request.json */
 export interface AgentJobRequestRequest {
@@ -3578,9 +3584,6 @@ export interface MemoryFactQuietRequestRequest { quiet: boolean }
 
 /** protocol/C6-agentd-api/schemas/conversation-update-request.json */
 export interface ConversationUpdateRequestRequest { expected_version: number; title?: string; pinned?: boolean; archived?: boolean }
-
-/** protocol/C6-agentd-api/schemas/session-update-request.json */
-export interface SessionUpdateRequestRequest { expected_version: number; title?: string; pinned?: boolean; archived?: boolean }
 
 /** protocol/C6-agentd-api/schemas/character-runtime-request.json */
 export interface CharacterRuntimeRequestRequest {
@@ -3751,21 +3754,21 @@ export interface AgentdRequests {
   'POST /timed/:timed_id/snooze': TimedSnoozeRequestRequest;
   'POST /timed/:timed_id/seen': TimedSeenRequestRequest;
   'POST /conversations': ConversationCreateRequestRequest;
-  'POST /conversations/:conversation_id/activate': ConversationActionRequestRequest;
-  'POST /conversations/:conversation_id/messages': ConversationActionRequestRequest;
-  'POST /conversations/:conversation_id/cancel': ConversationActionRequestRequest;
+  'POST /conversations/:conversation_id/activate': ExpectedVersionRequestRequest;
+  'POST /conversations/:conversation_id/messages': ConversationMessageRequestRequest;
+  'POST /conversations/:conversation_id/cancel': ConversationCancelRequestRequest;
   'POST /agent/scopes': AgentScopeRequestRequest;
   'POST /agent/scopes/:scope_id/revoke': AgentScopeRevokeRequestRequest;
   'POST /agent/artifacts/revert': AgentArtifactRevertRequestRequest;
   'POST /tasks/:task_id/continue': CharacterTaskRequestRequest;
-  'POST /tasks/:task_id/cancel': CharacterTaskRequestRequest;
+  'POST /tasks/:task_id/cancel': EmptyRequestRequest;
   'POST /agent/runs/:run_id/cancel': AgentRunCancelRequestRequest;
   'POST /character/login/start': CharacterLoginStartRequestRequest;
   'POST /character/login/logout': EmptyRequestRequest;
   'POST /agent/interactions/:interaction_id/answer': AgentInteractionRequestRequest;
-  'POST /agent/interactions/:interaction_id/dismiss': AgentInteractionRequestRequest;
+  'POST /agent/interactions/:interaction_id/dismiss': ExpectedVersionRequestRequest;
   'POST /agent/jobs': AgentJobRequestRequest;
-  'POST /agent/jobs/:job_id/cancel': AgentJobActionRequestRequest;
+  'POST /agent/jobs/:job_id/cancel': EmptyRequestRequest;
   'POST /agent/jobs/:job_id/resume': AgentJobActionRequestRequest;
   'POST /mocap/capture': MocapCaptureRequestRequest;
   'PUT /observation/quiet': ObservationQuietRequestRequest;
@@ -3785,7 +3788,7 @@ export interface AgentdRequests {
   'PUT /memory/paused': MemoryPausedRequest;
   'PUT /memory/facts/:fact_id/quiet': MemoryFactQuietRequestRequest;
   'PUT /conversations/:conversation_id': ConversationUpdateRequestRequest;
-  'PUT /sessions/:session_id': SessionUpdateRequestRequest;
+  'PUT /sessions/:session_id': ConversationUpdateRequestRequest;
   'PUT /character/runtime': CharacterRuntimeRequestRequest;
   'PUT /agent/web-search': AgentWebSearchRequestRequest;
   'PUT /characters/:character_id/voice': CharacterVoiceRequestRequest;
@@ -3793,4 +3796,6 @@ export interface AgentdRequests {
   'PUT /characters/:character_id/binding': CharacterBindingRequestRequest;
   'PATCH /memory/facts/:fact_id': MemoryFactPatchRequestRequest;
   'DELETE /blacklist': BlacklistRemoveRequestRequest;
+  'DELETE /conversations/:conversation_id': ExpectedVersionRequestRequest;
+  'DELETE /sessions/:session_id': ExpectedVersionRequestRequest;
 }

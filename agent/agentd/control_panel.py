@@ -124,7 +124,7 @@ def create(h, body):
 def message(h, ident, body):
     server, store, answered = h.server, h.server.history.conversations, None
     with server._switch_lock:
-        if 'reply_to' not in body and not say_text(body.get('text'), MAX_MESSAGE): raise ValueError('invalid_text')
+        if 'reply_to' not in body and not say_text(body['text'], MAX_MESSAGE): raise ValueError('invalid_text')
         item = _conversation(server, ident)
         if item['character_id'] != server.character:
             return 409, {'error': 'character_not_present', 'character_id': item['character_id']}
@@ -159,7 +159,6 @@ def message(h, ident, body):
 @_switch_held
 def cancel(h, ident, body):
     server = h.server
-    if 'run_id' not in body: raise ValueError('invalid_payload')
     _conversation(server, ident)
     if server.character_agent is None: return 503, {'error': 'character_runtime_unavailable'}
     return server.character_agent.cancel_conversation(ident, body['run_id'], body['generation'])
@@ -191,7 +190,6 @@ def update(h, ident):
 @_switch_held
 def delete(h, ident):
     server, body, store = h.server, h.body(), h.server.history.conversations
-    if not isinstance(body, dict): raise ValueError('invalid_payload')
     item = store.get(ident)
     if item is None:
         return 200, {'deleted': True}  # a retry after a lost answer

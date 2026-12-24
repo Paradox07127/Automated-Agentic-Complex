@@ -388,7 +388,7 @@ class Conversations:
                                (ident,)).fetchone() is not None
 
     def update(self, ident, body, *, activate=False):
-        if set(body) != {'expected_version'} if activate else len(body) < 2:
+        if not activate and len(body) < 2:
             raise ValueError('invalid_conversation_update')
         changes = {key: body[key] for key in ('title', 'pinned', 'archived') if key in body}
         if 'title' in changes: changes['title'] = self.title(changes['title'])
@@ -441,8 +441,6 @@ class Conversations:
 
     def _deletion_targets(self, ident, body, runs, busy_character):
         """Caller holds both store locks."""
-        if set(body) != {'expected_version'} or type(body['expected_version']) is not int:
-            raise ValueError('invalid_conversation_update')
         db = self.db
         row = db.execute('SELECT revision,character_id FROM conversations WHERE id=?', (ident,)).fetchone()
         if row is None:

@@ -17,7 +17,8 @@
       ]
     },
     "key": {
-      "type": "string"
+      "type": "string",
+      "maxLength": 4096
     }
   },
   "required": [],

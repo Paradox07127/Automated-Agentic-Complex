@@ -3,15 +3,6 @@
   "properties": {
     "expected_version": {
       "type": "integer"
-    },
-    "title": {
-      "type": "string"
-    },
-    "pinned": {
-      "type": "boolean"
-    },
-    "archived": {
-      "type": "boolean"
     }
   },
   "required": [
@@ -20,8 +11,7 @@
   "additionalProperties": false,
   "examples": [
     {
-      "expected_version": 1,
-      "pinned": true
+      "expected_version": 1
     }
   ]
 }

@@ -291,7 +291,6 @@ def submit_job(h, controller, body):
 
 @_action
 def cancel_job(h, controller, ident, body):
-    if body: raise ValueError('invalid_payload')
     return 202, {'job_id': ident, 'cancelled': _jobs(controller).cancel(ident)}
 
 
@@ -307,7 +306,7 @@ def cancel_task(h, controller, ident, body):
     item = h.server.tasks.get(ident)
     if item is None:
         return 404, {"error": "unknown_character_task"}
-    if body or item["state"] != "running":
+    if item["state"] != "running":
         return 409, {"error": "invalid_state"}
     # A coding task runs on with Agent Sessions off, when its session's own routes answer nothing.
     if not (controller.cancel_task(ident) if item["target"] == "character"
