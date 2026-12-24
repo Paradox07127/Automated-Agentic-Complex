@@ -2,15 +2,17 @@
 // timeouts, and the helper's events.
 import spec from '../../../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
 import { isObject, parseJson } from '../../common/json.ts';
+import { schemaProblem, type Shape } from '../../common/schema-check.ts';
 import { LineReader } from '../line-reader.ts';
 import type { HelperAnswer, HelperError, HelperFailure } from '../../common/push-to-talk.ts';
-import { isHelperResult, type HelperOp } from '../../common/ops.generated.ts';
+import type { HelperOp } from '../../common/ops.generated.ts';
 
 export const PROTOCOL = spec.protocol;
 /** The ops a helper of `platform` must list in its `hello`: not those a Mac before `macos_since` leaves out. */
 export const opsOf = (platform: unknown): string[] =>
   Object.entries(spec.ops).filter(([, op]) => (op.platforms as unknown[]).includes(platform) && !(platform === 'macos' && 'macos_since' in op)).map(([name]) => name);
 export const MAX_LINE_BYTES = spec.max_line_bytes;
+const TYPES: Record<string, Shape> = spec.types;
 
 export interface HelperEvent { event: string; data: Record<string, unknown> }
 
@@ -39,7 +41,7 @@ export interface ConnectionOptions {
 export class HelperConnection {
   private readonly options: ConnectionOptions;
   private lastId = 0;
-  private readonly pending = new Map<number, { op: string; resolve: (r: Reply) => void; timer: ReturnType<typeof setTimeout> }>();
+  private readonly pending = new Map<number, { op: HelperOp; resolve: (r: Reply) => void; timer: ReturnType<typeof setTimeout> }>();
   /** The names of ignored events already logged. */
   private readonly ignored = new Set<unknown>();
   private readonly timeouts = new Map<string, number>();
@@ -111,8 +113,9 @@ export class HelperConnection {
     if (!p) return;
     let reply: Reply;
     if (message.ok === true && isObject(message.result)) {
-      reply = isHelperResult(p.op, message.result) ? { ok: true, result: message.result }
-        : localError('protocol_error', `the ${p.op} result does not fit ops.json`);
+      const problem = schemaProblem(spec.ops[p.op].result, message.result, TYPES);
+      reply = problem === null ? { ok: true, result: message.result }
+        : localError('protocol_error', `the ${p.op} result does not fit ops.json: ${problem}`);
     } else if (message.ok === false && isObject(message.error) && typeof message.error.code === 'string') {
       reply = { ok: false, error: message.error as unknown as HelperError };
     } else reply = localError('protocol_error', `the ${p.op} answer has no result or error`);

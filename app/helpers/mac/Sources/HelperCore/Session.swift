@@ -143,7 +143,7 @@ public final class Session: @unchecked Sendable {
         if !ready && name != "hello" { return refuse("not_ready", "the hello request has not been answered") }
         guard let op = C12Ops.ops.first(where: { $0.name == name }) else { return refuse("unknown_op", "this helper does not know the op") }
         guard let params = params as? [String: Any] else { return refuse("bad_request", "params is not an object") }
-        if let problem = op.params(params) { return refuse("bad_request", problem) }
+        if let problem = op.problem(params) { return refuse("bad_request", problem) }
         switch name {
         case "hello": return hello(id, params)
         case "cancel": return cancel(id, JSON.int(params["target"])!)
