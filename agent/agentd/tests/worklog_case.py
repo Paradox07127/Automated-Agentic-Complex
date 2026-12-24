@@ -80,7 +80,7 @@ class WorkLogCase(unittest.TestCase):
         activity = open_activity(Path(self.tmp.name) / "activity.sqlite")
         self.addCleanup(activity.close)
         self.obs = Observations(activity)
-        memory = Memory(self.db, lock=self.lock, clock=lambda: self.now)
+        memory = Memory(self.db, clock=lambda: self.now)
         memory.paused = lambda: self.paused
         self.runs = RunStore(Path(self.tmp.name) / "runs.sqlite")
         self.addCleanup(self.runs.close)

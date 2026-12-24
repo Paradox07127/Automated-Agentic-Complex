@@ -125,7 +125,7 @@ class ControlPanelTest(test_server.FeedServerCase):
         conversation = self.conversations()[0]
         runs = RunStore(Path(self.tmp.name) / 'task-runs.sqlite')
         self.addCleanup(runs.close)
-        memory = Memory(self.history.db, lock=self.history.lock)
+        memory = Memory(self.history.db)
         jobs = JobStore(memory)
         old_task(self.history.db, 'chat', 'CHAT')
         self.history.db.execute("INSERT INTO task_events(task_id,seq,kind,at) VALUES('chat',1,'succeeded',1)")

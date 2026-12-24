@@ -67,7 +67,7 @@ def give_stores(case, server, root=None):
     server.state_dir = Path(root)
     db = open_store(server.state_dir / "agentd.sqlite")
     server._read_blacklist = None  # a case may name another state directory later
-    open_stores(server, db, Memory(db, lock=db.lock), server.stored_blacklist())
+    open_stores(server, db, Memory(db), server.stored_blacklist())
     server._read_blacklist = None
     for store in (server.trace, server.summaries, server.runs):
         store.retention = lambda: None  # a case's character agent need not know the setting

@@ -89,7 +89,7 @@ class PrivacyRevocationTest(unittest.TestCase):
 
     def test_what_an_earlier_version_kept_of_web_pages_goes_with_the_text_switch(self):
         db=open_store(self.root/'domain.sqlite');self.addCleanup(db.close)
-        s=self.server;s.episodes,s.memory,s.worklog=Episodes(db,lock=db.lock),Memory(db,lock=db.lock),WorkLog(db,lambda:'c',lock=db.lock)
+        s=self.server;s.episodes,s.memory,s.worklog=Episodes(db,lock=db.lock),Memory(db),WorkLog(db,lambda:'c',lock=db.lock)
         add_session(s.worklog,'page record',['page_text','typed_text']);add_session(s.worklog,'typed record',['typed_text'])
         add_episode(s.episodes,1,2,'t','d',[{'subject':'"page_text"'}],requires=['page_text'])
         s.memory.add('from a page','observed_context',evidence=['requires:page_text'])
@@ -248,7 +248,7 @@ class StartupPrivacyTest(unittest.TestCase):
         self.server.privacy_config=str(self.config)
         self.server.capture=CaptureManager(self.server.feed,black,lambda:None,budget_store(self),share_text=False)
         db=in_memory(open_store(self.root/'domain.sqlite'));self.addCleanup(db.close)  # one connection, as main gives them
-        self.server.episodes,self.server.memory=Episodes(db,lock=db.lock),Memory(db,lock=db.lock)
+        self.server.episodes,self.server.memory=Episodes(db,lock=db.lock),Memory(db)
         self.timeline=open_timeline(self,self.root/'timeline.sqlite',black,self.server)
         self.work=WorkLog(db,lambda:'c',lock=db.lock)
         # parse_args's character library is no part of these steps.

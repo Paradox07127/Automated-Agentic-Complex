@@ -143,7 +143,7 @@ def run(args, secret_store, stages):
         refuse(error.code, error)
     store_lock = store_db.lock
     silenced = carried_silence(store_db)
-    memory = Memory(store_db, lock=store_lock)
+    memory = Memory(store_db)
     from models.model_backends import ModelSettings
     from brain.provider import Mouth
     now = {service: getattr(args, f"{service}_url") for service in ("motion", "mocap", "llm")}

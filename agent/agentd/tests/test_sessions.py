@@ -147,7 +147,7 @@ class SessionsTest(unittest.TestCase):
             self.server.broker, self.server.announce, Path(self.tmp.name),
             f"http://127.0.0.1:{self.server.server_port}", HOOK, argv=fake_argv,
             store=open_store(Path(self.tmp.name) / "own.sqlite"))
-        self.server.memory = Memory(self.server.sessions.store, lock=self.server.sessions.store.lock)
+        self.server.memory = Memory(self.server.sessions.store)
         self.server.runs = RunStore(Path(self.tmp.name) / "runs.sqlite")
         self.thread = serve_in_thread(self.server)
         self.stored = []  # managers with a store, made by stored_manager
