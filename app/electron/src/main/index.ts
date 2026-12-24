@@ -107,7 +107,7 @@ import {
   nodePorts, type PackagedLaunch, packagedConfigPath, packagedContents, preparePackaged, type PreparingView, webRoot,
 } from './packaged.ts';
 import { AvatarPlacer } from './placement/controller.ts';
-import { lastCharacter, nextTraceEpoch, pickFolder, type PickKind, savedDisplayKeys, savePickFolder, saveUpdateTold, updateTold } from './placement/store.ts';
+import { lastCharacter, pickFolder, type PickKind, savedDisplayKeys, savePickFolder, saveUpdateTold, updateTold } from './placement/store.ts';
 import {
   c3Dip, c3Space, captureBounds, fileFilter, filesOrFolderProperties, forgetLoginItem, helperExecutable, makeOverlay, openAtLogin, type Overlay,
   overlayOptions, picturesFolder, playAlert, previewAddon, protectOverlays, pythonFlags, raiseOverlays, setNotificationId, shellPlatform, singletonLockHeld, takesVoice,
@@ -342,7 +342,7 @@ const agentdClient = new AgentdClient(runtimePath);
 const runningClient = new AgentdClient(runtimePath, 5);
 const roster = new Roster(agentdClient, rosterRead);
 const forwarding = agentdForwarding({
-  epoch: Date.now(), post: agentdPost(agentdClient), log: hostlinkLog, agentdRunning: () => agentdState.kind === 'running',
+  post: agentdPost(agentdClient), log: hostlinkLog, agentdRunning: () => agentdState.kind === 'running',
 });
 const space = c3Space(screen), toDip = c3Dip(screen);
 /** The pointer, in the placement space and in C3. */
@@ -398,13 +398,12 @@ const hostLink = new HostLink({
   cursor: c3Pointer,
   // Annotated: `watchers` is made from this link, so its type cannot come from here.
   buttonsDown: (): boolean => watchers?.buttonsDown ?? false,
-  traceEpoch: () => nextTraceEpoch(supportDir),
   recordError: (e) => recordError(supportDir, e),
   onAvatarShown: () => {
     shownAt = performance.now();
     raiseOverlays();
   },
-  onTrace: forwarding.onTrace, onBehaviorReceipt: forwarding.onBehaviorReceipt, onMotionState: forwarding.onMotionState, onUnitState: forwarding.onUnitState,
+  onBehaviorReceipt: forwarding.onBehaviorReceipt, onMotionState: forwarding.onMotionState, onUnitState: forwarding.onUnitState,
   onBodyState: forwarding.onBodyState, onBodyAction: forwarding.onBodyAction,
   onUserPlay: forwarding.onUserPlay, onMotionRequest: forwarding.onMotionRequest, onReaction: forwarding.onReaction, onDragBegin: forwarding.onDragBegin,
   ...reports.options,

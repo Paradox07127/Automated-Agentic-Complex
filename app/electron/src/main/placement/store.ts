@@ -39,14 +39,6 @@ export function readGround(supportDir: string, character: string): number | null
   return typeof g === 'number' && Number.isFinite(g) ? g : null;
 }
 
-/** Never goes back across restarts. */
-export function nextTraceEpoch(supportDir: string, nowMs = Date.now()): number {
-  const state = readState(supportDir);
-  const epoch = Math.max((Number.isInteger(state.trace_epoch) ? state.trace_epoch as number : 0) + 1, Math.floor(nowMs));
-  writeState(supportDir, { ...state, trace_epoch: epoch });
-  return epoch;
-}
-
 /** state.json's `display_keys`: the displays as the helper last named them (DisplayKeys). */
 export function savedDisplayKeys(supportDir: string): { read(): DisplayKey[]; write(keys: DisplayKey[]): void } {
   return {

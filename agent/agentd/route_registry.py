@@ -356,7 +356,6 @@ REGISTRY = (
           response="session-started.json"),
     Route("POST", "/context/text", UI, (), action="_context_text", request="context-text-request.json", observes=True),
     Route("POST", "/context/image", UI, (), action="_context_image", request="context-image-request.json", observes=True),
-    Route("POST", "/trace/events", UI, (), action="_trace_events", request="trace-events-request.json", neutral=True),
     Route("POST", "/memory/facts", UI, ("main",), action="_memory_post", request="memory-facts-request.json",
           response="memory-fact-added.json", user_data=True),
     Route("POST", "/feedback", UI, ("main", "stack"), action="_feedback", request="feedback-request.json"),

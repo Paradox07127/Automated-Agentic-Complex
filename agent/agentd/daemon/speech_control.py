@@ -39,6 +39,7 @@ HOLD_S = 10.0  # seconds a hold lasts after the shell last asked for it
 class SpeechControlMixin:
     def playback(self, speech_id, state, sample, rate, reason):
         applied, why = self.speech.receipt(speech_id, state, sample, rate, reason)
+        self._playback_traced(speech_id, state, reason)
         if applied:
             clause = self.speech.clause_ref(speech_id) if state == "ended" else None
             if clause is not None:
@@ -373,6 +374,34 @@ class SpeechControlMixin:
                 self._tts_event(speech, kind, speech_id, attrs, at)
         if attrs.get("failed"):
             self.guide.reached(asked)
+
+    def _playback_traced(self, speech_id, state, reason):
+        """The receipt's playback.* event: one span from started to the end of each speech."""
+        with self._speech_trace_lock:
+            speech = self._speech_traces.get(self.speech.added_as(speech_id))
+            if speech is None:
+                return
+            plays, now = speech.setdefault("plays", {}), time.monotonic()
+            if speech_id in plays and plays[speech_id] is None:
+                return  # it has ended
+            if state == "started":
+                plays[speech_id] = (new_span_id(), now)
+            span, began = plays.get(speech_id) or (new_span_id(), now)
+            over = state in ("ended", "interrupted", "failed")
+            if over:
+                plays[speech_id] = None
+            attrs = {"speech_id": speech_id, "clause_id": self.speech.clause_of(speech_id)}
+            if state in ("interrupted", "degraded"):
+                attrs["reason"] = reason or "unknown"
+            if state == "interrupted":
+                attrs["planned_ms"] = None
+            trace = speech["trace"]
+            with self._write_lock:
+                if self._traced(trace):
+                    self._trace("playback.ended" if state == "failed" else f"playback.{state}", trace["trace_id"],
+                                turn_id=trace["turn_id"], turn_generation=trace["generation"], span_id=span, attrs=attrs,
+                                status={"failed": "failed", "interrupted": "cancelled"}.get(state, "ok"),
+                                duration_ms=ms_since(began) if over else None)
 
     def _tts_event(self, speech, kind, speech_id, attrs, at):
         trace = speech["trace"]

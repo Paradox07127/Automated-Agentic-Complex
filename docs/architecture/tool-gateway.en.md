@@ -30,7 +30,7 @@ The rules are one table in [danger.py](../../agent/agentd/sessions/danger.py): a
 | Other built-in character tools | `runtime.py` → `registry.offer(mode, ...)` | —. Only the tools the mode allows are offered; a call to another one passed in returns `tool_not_allowed_in_mode`. Memory, orchestration and question tools are passed in only for runs that have the matching session. | `none`, `run_actions`, `scope` | — | — |
 | Character `web_search`, `web_fetch` | `runtime.py` → `WebTurn.call` in `tool_gateway/web.py` → `approvals.ask` | Search shows no card. Fetching a link the user sent or a page of a search result shows none either; any other page shows one card per new host in a run. A redirect to another host is not followed. | `none`, `card` | Broker card | `approval.*` |
 
-`tool.verdict` carries `tool, method, dangerous, rule, reason`. `ApprovalBroker.report` writes it to the decision trace (see [trace_format.py](../../agent/agentd/traces/trace_format.py)). App-owned sessions use the session ID.
+`tool.verdict` carries `tool, method, dangerous, rule, reason`. `ApprovalBroker.report` writes it to the decision trace (see [trace_checks.py](../../agent/agentd/tests/trace_checks.py)). App-owned sessions use the session ID.
 
 ## Asking before acting
 

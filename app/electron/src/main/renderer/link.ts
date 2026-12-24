@@ -152,7 +152,7 @@ export interface LinkOptions {
   cursor?(): { x: number; y: number };
   /** A mouse button is held. */
   buttonsDown?(): boolean;
-  /** `trace_epoch`, monotonic across restarts. */
+  /** `trace_epoch`: the renderer sends `trace` only with one. The app gives none, as agentd makes those events itself. */
   traceEpoch?(): number;
   /** Each receiver below gets its message without `v` and `type`. */
   onTrace?(events: A2c['trace']['events']): void;

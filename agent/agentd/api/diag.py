@@ -1,7 +1,6 @@
 import json
-import time
 
-from traces.trace_store import BATCH_MAX, PAGE_MAX
+from traces.trace_store import PAGE_MAX
 
 
 class DiagMixin:
@@ -30,23 +29,6 @@ class DiagMixin:
         for turn in turns:
             turn["conversation_id"] = owners.get(turn["turn_id"])
         self.json(200, {"turns": turns})
-
-    def _trace_events(self, body):
-        store = self.server.trace
-        if store is None:
-            return self.json(503, {"error": "no_trace"})
-        events = body["events"]
-        if len(events) > BATCH_MAX:
-            return self.json(413, {"error": "too_many"})
-        result = store.ingest(events)
-        turn, rejected = self.server._turn_trace, {r["index"] for r in result["rejected"]}
-        for i, e in enumerate(events):
-            if i not in rejected:
-                self.server.stage_times.event(e["kind"], e["status"], e["turn_id"], e.get("duration_ms"), e["attrs"])
-        if turn is not None:
-            turn["marks"] += [(e["kind"], time.monotonic()) for i, e in enumerate(events)
-                              if i not in rejected and e["trace_id"] == turn["trace_id"]]
-        self.json(200, result)
 
     def _diag_stream(self):
         server, diag = self.server, self.server.diag

@@ -7,12 +7,10 @@ import time
 import uuid
 
 from infra.localtime import local, wall
-from traces.trace_format import ENDS, HEAD_MAX, REMOTE, TEXT_MAX, VERSION, validate_event
+from traces.trace_format import ENDS, HEAD_MAX, TEXT_MAX, VERSION
 
 TURN_TRACE = contextvars.ContextVar("turn_trace", default=None)
-BATCH_MAX = 200
 PAGE_MAX = 200
-REMOTE_PRODUCERS = ("companion", "avatar")
 LOCAL_PRODUCERS = ("agentd", "tts")
 PURGE_EVERY = 3600
 HOLD_ROWS = 50
@@ -143,32 +141,6 @@ class TraceStore:
         self.seq[producer] += 1
         return event["event_id"] if self._write(event, now) else None
 
-    def ingest(self, events):
-        accepted, rejected = 0, []
-        with self._writing():
-            for index, event in enumerate(events):
-                if isinstance(event, dict) and isinstance(event.get("text"), dict):
-                    event = {**event, "text": {k: v[:TEXT_MAX] if isinstance(v, str) else v
-                                               for k, v in event["text"].items()}}
-                errors = validate_event(event)
-                if errors:
-                    error = errors[0]
-                elif event["producer"] not in REMOTE_PRODUCERS:
-                    error = "producer_not_allowed"
-                elif event["kind"] not in REMOTE:
-                    error = "kind_not_allowed"
-                elif event["event_id"] in self.held or self.db.execute(
-                        "SELECT 1 FROM trace_events WHERE event_id = ?", (event["event_id"],)).fetchone():
-                    error = "duplicate_event_id"
-                else:
-                    now = self.clock()
-                    self._roll_day(now)
-                    self._write({**event, "t_recv_wall": wall(now)}, now)
-                    accepted += 1
-                    continue
-                rejected.append({"index": index, "error": error})
-        return {"accepted": accepted, "rejected": rejected}
-
     def _roll_day(self, now):
         # Before the new event takes its seq, so the report of the previous day comes first.
         if self.dropped and local(now).date().isoformat() != self.dropped_day:
@@ -206,7 +178,7 @@ class TraceStore:
         event = dict(event)
         text = event.pop("text", None)
         row = (event["event_id"], event["trace_id"], event["turn_id"], event["producer"], event["producer_epoch"],
-               event["seq"], event["kind"], event["status"], event["t_wall"], event.get("t_recv_wall"), day, now,
+               event["seq"], event["kind"], event["status"], event["t_wall"], None, day, now,
                json.dumps({k: v for k, v in event.items() if k not in FIELDS}, ensure_ascii=False), None if text is None else json.dumps(text, ensure_ascii=False))
         self.held[event["event_id"]] = row
         if capped:

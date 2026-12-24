@@ -163,7 +163,6 @@
   {"method": "POST", "path": "/sessions", "surfaces": ["main"], "plugin": "coding_sessions", "response": "session-started.json"},
   {"method": "POST", "path": "/context/text", "surfaces": [], "plugins": ["screen_reading", "screen_awareness"]},
   {"method": "POST", "path": "/context/image", "surfaces": [], "plugins": ["screen_reading", "screen_awareness"]},
-  {"method": "POST", "path": "/trace/events", "surfaces": []},
   {"method": "POST", "path": "/memory/facts", "surfaces": ["main"], "plugin": "light_ai", "response": "memory-fact-added.json"},
   {"method": "POST", "path": "/feedback", "surfaces": ["main", "stack"], "plugin": "light_ai"},
   {"method": "POST", "path": "/blacklist", "surfaces": ["main"], "response": "blacklist-add.json"},

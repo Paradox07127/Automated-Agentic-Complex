@@ -2791,9 +2791,6 @@ export interface ContextImageRequestRequest {
   error?: string;
 }
 
-/** protocol/C6-agentd-api/schemas/trace-events-request.json */
-export interface TraceEventsRequestRequest { events: unknown[] }
-
 /** protocol/C6-agentd-api/schemas/memory-facts-request.json */
 export interface MemoryFactsRequestRequest {
   text: string;
@@ -3252,7 +3249,6 @@ export interface AgentdRequests {
   'POST /sessions': SessionStartRequestRequest;
   'POST /context/text': ContextTextRequestRequest;
   'POST /context/image': ContextImageRequestRequest;
-  'POST /trace/events': TraceEventsRequestRequest;
   'POST /memory/facts': MemoryFactsRequestRequest;
   'POST /feedback': FeedbackRequestRequest;
   'POST /blacklist': BlacklistRequestRequest;

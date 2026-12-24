@@ -14,7 +14,7 @@ type Message = Record<string, unknown>;
 
 async function linked(run: (a: FakeAvatar, posted: [string, unknown][]) => Promise<void>): Promise<void> {
   const posted: [string, unknown][] = [];
-  const { stop, onBehaviorReceipt, onBodyState, onBodyAction } = agentdForwarding({ epoch: 1, agentdRunning: () => true, log: () => {}, post: async (path, body) => {
+  const { stop, onBehaviorReceipt, onBodyState, onBodyAction } = agentdForwarding({ agentdRunning: () => true, log: () => {}, post: async (path, body) => {
     posted.push([path, body]);
     return { status: path === '/behavior/receipts' ? 200 : 204, body: null };
   } });
@@ -71,7 +71,7 @@ test('body_state and body_action lines reach their routes unchanged and in order
 test('her capabilities go after the states she sent before, with the latest; a lost renderer\'s state goes nowhere', async () => {
   const posted: unknown[] = [];
   let running = false;
-  const f = agentdForwarding({ epoch: 1, agentdRunning: () => running, log: () => {}, post: async (_path, body) => {
+  const f = agentdForwarding({ agentdRunning: () => running, log: () => {}, post: async (_path, body) => {
     posted.push((body as { rev: number }).rev);
     return { status: 204, body: null };
   } });

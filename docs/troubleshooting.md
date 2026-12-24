@@ -61,7 +61,7 @@ config.json 在应用数据目录里；它的 `support_dir`、`agentd_state_dir`
 python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mode=ro', uri=True); [print(*r, sep=' | ') for r in db.execute(\"SELECT t_wall, producer, kind, status, turn_id FROM trace_events ORDER BY id DESC LIMIT 50\")]" "<后台服务状态目录>/activity.sqlite"
 ```
 
-每行是一轮里的一个事件：`kind` 如 `input.received`、`tool.started`、`tool.settled`、`turn.settled`，`status` 是 `ok`、`failed`、`cancelled` 等，完整事件在 `event` 列（JSON），`turn.settled` 的 `event` 里有这一轮的 `error_code`。拿错误记录里的 `turn_id` 加 `WHERE turn_id = '<turn_id>'` 就能只看那一轮。事件格式见 `agent/agentd/traces/trace_format.py`。开发者模式下「诊断」页的「对话轮次」标签显示的也是这张表。
+每行是一轮里的一个事件：`kind` 如 `input.received`、`tool.started`、`tool.settled`、`turn.settled`，`status` 是 `ok`、`failed`、`cancelled` 等，完整事件在 `event` 列（JSON），`turn.settled` 的 `event` 里有这一轮的 `error_code`。拿错误记录里的 `turn_id` 加 `WHERE turn_id = '<turn_id>'` 就能只看那一轮。事件格式见 `agent/agentd/tests/trace_checks.py`。开发者模式下「诊断」页的「对话轮次」标签显示的也是这张表。
 
 ## 复制诊断信息
 

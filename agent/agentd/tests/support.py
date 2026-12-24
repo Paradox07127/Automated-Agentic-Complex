@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from character_library import SUFFIX, container  # noqa: E402
 from infra.store import open_store  # noqa: E402
-from traces.trace_format import validate_event  # noqa: E402
+from trace_checks import validate_event  # noqa: E402
 from traces.trace_store import EVENT, _event  # noqa: E402
 
 UI = "ui-token"

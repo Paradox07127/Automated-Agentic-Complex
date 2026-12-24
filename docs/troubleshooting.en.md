@@ -61,7 +61,7 @@ When the Operator answers off the point, moves or speaks wrongly, or a turn neve
 python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mode=ro', uri=True); [print(*r, sep=' | ') for r in db.execute(\"SELECT t_wall, producer, kind, status, turn_id FROM trace_events ORDER BY id DESC LIMIT 50\")]" "<backend state directory>/activity.sqlite"
 ```
 
-Each row is one event of a turn: `kind` such as `input.received`, `tool.started`, `tool.settled`, `turn.settled`; `status` such as `ok`, `failed`, `cancelled`. The whole event is the `event` column (JSON); the `event` of `turn.settled` holds the turn's `error_code`. Add `WHERE turn_id = '<turn_id>'` with the `turn_id` of an error record to see that turn alone. The event format is `agent/agentd/traces/trace_format.py`. In developer mode the Chat Turns tab of the Diagnostics page shows the same table.
+Each row is one event of a turn: `kind` such as `input.received`, `tool.started`, `tool.settled`, `turn.settled`; `status` such as `ok`, `failed`, `cancelled`. The whole event is the `event` column (JSON); the `event` of `turn.settled` holds the turn's `error_code`. Add `WHERE turn_id = '<turn_id>'` with the `turn_id` of an error record to see that turn alone. The event format is `agent/agentd/tests/trace_checks.py`. In developer mode the Chat Turns tab of the Diagnostics page shows the same table.
 
 ## Copying diagnostics
 

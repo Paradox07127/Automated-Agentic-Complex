@@ -78,6 +78,32 @@ class TraceEndpointTest(TraceServerCase):
         status, body = self.request("GET", f"/trace/turns?turn_id={ids[0]}&turn_id={ids[2]}")
         self.assertEqual((status, [turn["turn_id"] for turn in body["turns"]]), (200, [ids[0], ids[2]]))
 
+    def test_the_player_s_receipts_of_each_line_are_one_span_in_its_turn_s_trace(self):
+        speech = self.server.speech = Mock()
+        speech.receipt.return_value, speech.added_as.side_effect = (True, None), lambda speech_id: speech_id
+        speech.clause_of.side_effect, speech.turn_of.return_value = {"s1": "c1"}.get, "announce-1"
+        speech.utterance_of.return_value, speech.clause_ref.return_value, speech.utterance.return_value = "u1", None, []
+        speech.busy.return_value = speech.was_cut.return_value = False
+        self.server.speech_readers = 0
+        trace = self.server._open_trace("announce-1", 1, "text", "你好")
+        for speech_id in ("s1", "s2", "s3"):
+            self.server._speech_requested(trace, speech_id, "announce-1", "你好")
+        for speech_id, state, reason in (
+                ("s1", "started", None), ("s1", "buffering", None), ("s1", "resumed", None), ("s1", "degraded", "late"), ("s1", "ended", None),
+                ("s1", "ended", None), ("s2", "started", None), ("s2", "interrupted", "stalled"), ("s3", "failed", "no_device"), ("other", "started", None)):
+            self.server.playback(speech_id, state, 0, 48000, reason)
+        played = [e for e in self.events(trace["trace_id"]) if e["kind"].startswith("playback.")]
+        self.assertEqual([(e["kind"][9:], e["status"], e["attrs"]) for e in played], [
+            *[(kind, "ok", {"speech_id": "s1", "clause_id": "c1"}) for kind in ("started", "buffering", "resumed")],
+            ("degraded", "ok", {"speech_id": "s1", "clause_id": "c1", "reason": "late"}),
+            ("ended", "ok", {"speech_id": "s1", "clause_id": "c1"}),
+            ("started", "ok", {"speech_id": "s2", "clause_id": None}),
+            ("interrupted", "cancelled", {"speech_id": "s2", "clause_id": None, "reason": "stalled", "planned_ms": None}),
+            ("ended", "failed", {"speech_id": "s3", "clause_id": None})])
+        self.assertEqual([len({e["span_id"] for e in part}) for part in (played[:5], played[5:7], played)], [1, 1, 3])
+        self.assertEqual({e["turn_id"] for e in played}, {"announce-1"})
+        self.assertEqual(self.server.stage_times.diag()["nodes"]["play"]["n"], 1)
+
     def test_a_read_gives_the_users_words_only_when_asked_to(self):
         self.line("你好")
         trace_id = self.only_turn()["trace_id"]
