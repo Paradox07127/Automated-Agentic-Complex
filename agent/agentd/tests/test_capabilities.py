@@ -28,14 +28,14 @@ class CollectTest(unittest.TestCase):
             self.addCleanup(guard.stop)
 
     def test_shares_follow_saved_consent(self):
-        started = {"window_text": True, "page_text": True, "screenshots": True, "typed_text": True}
+        started = {"window_text": True, "screenshots": True, "typed_text": True}
         models = {"provider": "anthropic", "backends": {"anthropic": {"has_key": True}}, "error": None,
                   "chatgpt": {"active": None, "pending": False, "error": None, "profiles": []}}
         items = collect(NS(models=NS(public=lambda: models, llm_url=None), mouth=object(), character_agent=None, voice_speed=None,
                            speech=object(), muted=False, _speech_failed=None, _tts_last=None, voice=voice(None),
                            consent=NS(capabilities=lambda: started,
                                       snapshot=lambda: ({**started, "window_text": False}, 1))))["items"]
-        self.assertEqual([(items[name]["state"], items[name]["reason"]) for name in ("share_window_text", "share_page_text")],
+        self.assertEqual([(items[name]["state"], items[name]["reason"]) for name in ("share_screen_text", "share_typed_text")],
                          [("unavailable", "off"), ("configured", None)])
 
 

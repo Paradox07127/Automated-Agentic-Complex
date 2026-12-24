@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type AttentionWindow, parseBlacklist } from '../src/common/attention.ts';
 import { type CaptureWindow } from '../src/common/capture-rules.ts';
-import { captureTargetChange, contextImageBody, type ContextPolicy, contextPolicy, contextTextBody,
-  decideSelection, lookRefusal, revokedKinds } from '../src/common/screen-context.ts';
+import { captureTargetChange, contextImageBody, contextTextBody,
+  decideSelection, lookRefusal } from '../src/common/screen-context.ts';
 
 // Deny mode with no rules: every window but our own is read.
 const NO_RULES = parseBlacklist({});
@@ -14,19 +14,6 @@ const win = (over: Partial<AttentionWindow> = {}): AttentionWindow => ({
 const cw = (over: Partial<AttentionWindow> = {}, incognito: boolean | null = false, secureInput = false): CaptureWindow =>
   ({ window: win(over), incognito, secureInput });
 const rules = parseBlacklist({ bundle_ids: ['com.secret'], app_names: ['Vault'], domains: ['bank.com'], titles: ['Private'] });
-const policy = (over: Partial<ContextPolicy> = {}) => ({ ...contextPolicy({}), ...over });
-
-// ---- Consent
-
-test('ContextCapturer.configure: narrowing revokes window_text and screenshots', () => {
-  assert.deepEqual(revokedKinds(policy({ allowText: true }), policy()), ['window_text']);
-  assert.deepEqual(revokedKinds(policy({ allowText: true, level: 'window' }), policy({ allowText: true, level: 'focused' })), ['window_text']);
-  assert.deepEqual(revokedKinds(policy({ allowText: true, level: 'focused' }), policy({ allowText: true, level: 'status' })), ['window_text']);
-  assert.deepEqual(revokedKinds(policy({ allowText: true, level: 'status' }), policy()), []);
-  assert.deepEqual(revokedKinds(policy({ allowImages: true }), policy()), ['screenshots']);
-  assert.deepEqual(revokedKinds(policy({ allowBackgroundImages: true }), policy()), ['background_screenshots']);
-  assert.deepEqual(revokedKinds(policy(), policy({ allowText: true, allowImages: true, allowBackgroundImages: true })), []);
-});
 
 // ---- Windows
 
@@ -36,9 +23,9 @@ test('captureTargetChange: gone, now blocked, incognito changed, another page', 
   assert.equal(captureTargetChange(pinned, null, NO_RULES, []), 'window_gone');
   assert.equal(captureTargetChange(pinned, cw({ windowId: 641 }), NO_RULES, []), 'window_gone');
   assert.equal(captureTargetChange(pinned, cw({ pid: 703 }), NO_RULES, []), 'window_gone');
-  assert.equal(captureTargetChange(pinned, cw({ title: 'Private notes' }), rules, []), 'permission_denied');
-  assert.equal(captureTargetChange(pinned, cw({}, false, true), NO_RULES, []), 'permission_denied');
-  assert.equal(captureTargetChange(cw({}, true), cw({}, false), NO_RULES, []), 'permission_denied');
+  assert.equal(captureTargetChange(pinned, cw({ title: 'Private notes' }), rules, []), 'blocked');
+  assert.equal(captureTargetChange(pinned, cw({}, false, true), NO_RULES, []), 'blocked');
+  assert.equal(captureTargetChange(cw({}, true), cw({}, false), NO_RULES, []), 'blocked');
   assert.equal(captureTargetChange(pinned, cw({ urlHost: 'other.com' }), NO_RULES, []), 'capture_failed');
 });
 

@@ -1,7 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import type { AgentdResponse } from '../../src/bridge/protocol';
 import { FACTS_KEY, type MemoryView } from '../../src/data/memory';
@@ -113,6 +113,138 @@ it.each([['屏幕感知', 'screen_awareness'], ['智能体会话', 'coding_sessi
   const cancel = await screen.findByRole('button', { name: '取消' });
   await act(async () => fireEvent.click(cancel));
   expect(save).not.toHaveBeenCalled();
+});
+
+/** The card's switches as [name, on]. */
+const asked = async () => within(await screen.findByRole('dialog', { name: /^开启/ })).getAllByRole('switch').map((s) => [s.getAttribute('aria-label'), s.getAttribute('aria-checked')]);
+const press = (name: string) => act(async () => void fireEvent.click(within(screen.getByRole('dialog', { name: /^开启/ })).getByRole('button', { name })));
+const READ = [['读取屏幕文字', 'true'], ['读取我打的字', 'false'], ['后台截图', 'false']];
+
+it.each([['取消', []], ['开启', [[{ 'plugins.screen_awareness': true, wintext: true, typing: false, bgshot: false }]]]])('开启 屏幕感知 asks once what it may read, and %s saves only what it says', async (key, saves) => {
+  await getBridge().settings.save({ 'plugins.screen_awareness': false, wintext: false });
+  const save = vi.spyOn(getBridge().settings, 'save');
+  mount('屏幕感知');
+  await choose(/^开启 屏幕感知/);
+  expect(await asked()).toEqual(READ);
+  expect(save).not.toHaveBeenCalled();
+  await press(key);
+  expect(save.mock.calls).toEqual(saves);
+  if (!saves.length) return;
+  await waitFor(() => expect(lastToast()?.[1]?.action?.label).toBe('撤销'));
+  await act(async () => lastToast()![1]!.action!.onClick!());
+  expect(await screen.findByRole('alertdialog', { name: '关闭「读取屏幕文字」并删除已收集的内容？' })).toBeTruthy();
+  expect(save).toHaveBeenCalledTimes(1);
+});
+
+it('a reading still on from before is shown on, and only one the user turns off here asks before what it kept goes', async () => {
+  await getBridge().settings.save({ 'plugins.screen_awareness': false, wintext: false, typing: true, bgshot: true });
+  const save = vi.spyOn(getBridge().settings, 'save');
+  mount('屏幕感知');
+  await choose(/^开启 屏幕感知/);
+  expect(await asked()).toEqual([['读取屏幕文字', 'true'], ['读取我打的字', 'true'], ['后台截图', 'true']]);
+  await act(async () => void fireEvent.click(screen.getByRole('switch', { name: '后台截图' })));
+  await press('开启');
+  const drop = await screen.findByRole('alertdialog', { name: '关闭「后台截图」并删除已收集的内容？' });
+  expect(save).not.toHaveBeenCalled();
+  await act(async () => void fireEvent.click(within(drop).getByRole('button', { name: '关闭并删除' })));
+  expect(save.mock.calls).toEqual([[{ 'plugins.screen_awareness': true, wintext: true, typing: true, bgshot: false }]]);
+});
+
+it('a reading not answered for yet stays so when it is left off, and nothing is deleted', async () => {
+  await getBridge().settings.save({ 'plugins.screen_awareness': false, wintext: null, typing: false, bgshot: null });
+  const save = vi.spyOn(getBridge().settings, 'save');
+  const mark = vi.spyOn(getBridge().guide, 'mark').mockResolvedValue({ seen: ['screen-text'] });
+  mount('屏幕感知');
+  await choose(/^开启 屏幕感知/);
+  await asked();
+  await press('开启');
+  expect(save.mock.calls).toEqual([[{ 'plugins.screen_awareness': true, wintext: true, typing: false }]]);
+  expect(mark.mock.calls).toEqual([['screen-text']]);
+});
+
+it.each([['读取屏幕文字', [false, false, false]], ['读取我打的字', [true, true, false]], ['后台截图', [true, false, true]]])('%s is picked by itself', async (name, [wintext, typing, bgshot]) => {
+  await getBridge().settings.save({ 'plugins.screen_awareness': false, wintext: false, typing: false, bgshot: false });
+  const save = vi.spyOn(getBridge().settings, 'save');
+  mount('屏幕感知');
+  await choose(/^开启 屏幕感知/);
+  await act(async () => void fireEvent.click(await screen.findByRole('switch', { name })));
+  await press('开启');
+  expect(save.mock.calls).toEqual([[{ 'plugins.screen_awareness': true, wintext, typing, bgshot }]]);
+});
+
+it.each([['屏幕识读', 'screen_reading'], ['电脑操作', 'computer_use']])('开启 %s asks for screenshots, without which many windows cannot be read, unless they are on', async (name, id) => {
+  await getBridge().settings.save({ shot: false, [`plugins.${id}`]: false });
+  const save = vi.spyOn(getBridge().settings, 'save');
+  mount(name);
+  await choose(new RegExp(`^开启 ${name}`));
+  expect(await asked()).toEqual([['附带截图', 'false']]);
+  await press('取消');
+  expect(save).not.toHaveBeenCalled();
+  cleanup();
+  await getBridge().settings.save({ shot: true });
+  save.mockClear();
+  mount(name);
+  await choose(new RegExp(`^开启 ${name}`));
+  await waitFor(() => expect(save.mock.calls).toEqual([[{ [`plugins.${id}`]: true }]]));
+  expect(screen.queryByRole('dialog', { name: /^开启/ })).toBeNull();
+});
+
+describe('after an update that made one text switch of several, where only some were on', () => {
+  /** open: the switches the user has not answered for yet. */
+  const ask = async (open: Record<string, null> = { wintext: null }) => {
+    const { settings } = getBridge();
+    await settings.save({ wintext: false, bgshot: false, ...open });
+    const save = vi.spyOn(settings, 'save');
+    render(<QueryClientProvider client={createQueryClient()}><FlipHost request="text" /></QueryClientProvider>);
+    return { save, card: await screen.findByRole('dialog', { name: '窗口文字、网页正文和操作记录合并成了一个开关' }) };
+  };
+  const press = (card: HTMLElement, name: string) => act(async () => void fireEvent.click(within(card).getByRole('button', { name })));
+  const flip = (card: HTMLElement, name: string) => act(async () => void fireEvent.click(within(card).getByRole('switch', { name })));
+  const off = (card: HTMLElement) => within(card).getAllByRole('switch').map((s) => [s.getAttribute('aria-label'), s.getAttribute('aria-checked')]);
+
+  it('a yes saves it on; a no deletes what the earlier switches kept, after the confirm', async () => {
+    const yes = await ask();
+    await flip(yes.card, '读取屏幕文字');
+    await press(yes.card, '确定');
+    expect(yes.save.mock.calls).toEqual([[{ wintext: true }]]);
+    cleanup();
+    vi.restoreAllMocks();
+    const no = await ask();
+    await press(no.card, '确定');
+    expect(no.save).not.toHaveBeenCalled();
+    expect((await getBridge().guide.state()).seen).not.toContain('screen-text');
+    await press(await screen.findByRole('alertdialog', { name: '关闭「读取屏幕文字」并删除已收集的内容？' }), '关闭并删除');
+    expect(no.save.mock.calls).toEqual([[{ wintext: false }]]);
+  });
+
+  it('a no taken back at the confirm leaves it to be asked again', async () => {
+    const { save, card } = await ask();
+    await press(card, '确定');
+    await press(await screen.findByRole('alertdialog', { name: '关闭「读取屏幕文字」并删除已收集的内容？' }), '取消');
+    expect(save).not.toHaveBeenCalled();
+    expect((await getBridge().guide.state()).seen).not.toContain('screen-text');
+  });
+
+  it('who had background screenshots on is asked about them too, and either is picked by itself', async () => {
+    const { save, card } = await ask({ wintext: null, bgshot: null });
+    expect(off(card)).toEqual([['读取屏幕文字', 'false'], ['后台截图', 'false']]);
+    await flip(card, '后台截图');
+    await press(card, '确定');
+    await press(await screen.findByRole('alertdialog', { name: '关闭「读取屏幕文字」并删除已收集的内容？' }), '关闭并删除');
+    expect(save.mock.calls).toEqual([[{ wintext: false, bgshot: true }]]);
+  });
+
+  it('it starts off, says that reading has stopped, and a cancel saves nothing and is not asked again', async () => {
+    const { save, card } = await ask();
+    expect(off(card)).toEqual([['读取屏幕文字', 'false']]);
+    expect(card.textContent).toContain('现在已停止读取；取消会留着旧内容');
+    await press(card, '取消');
+    expect(save).not.toHaveBeenCalled();
+    cleanup();
+    render(<QueryClientProvider client={createQueryClient()}><FlipHost request="text" /></QueryClientProvider>);
+    await act(async () => void (await new Promise((r) => setTimeout(r, 50))));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
 });
 
 it.each(['zh-Hans', 'en', 'ja'])('a setting is found by its name in %s and opens its row', async (lang) => {

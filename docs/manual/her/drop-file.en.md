@@ -42,6 +42,6 @@ At most 16 at a time. To have her read files in a zip, unzip it first, then drop
 
 To ask about something in a window, drag her there: drag her over that window, hold Option (Alt on Windows) and let go. The input box opens with that window attached.
 
-This needs [Read My Screen](app:features/plugins.screen_reading) turned on, and **Read Window Text** turned on in [Features › Screen Awareness](app:features/wintext). Both are off by default. On a Mac it also needs the Accessibility permission: go to [Settings › Privacy & Data › System Permissions](app:settings/privacy/perms), find **Accessibility**, click **Open System Settings**, allow Agentic Complex, then come back and click **Check Again**. On Windows, start dragging first, then press Alt; pressing Alt first turns the camera instead.
+This needs [Read My Screen](app:features/plugins.screen_reading) turned on, and **Read Text on Screen** turned on in [Features › Screen Awareness](app:features/wintext). Both are off by default. On a Mac it also needs the Accessibility permission: go to [Settings › Privacy & Data › System Permissions](app:settings/privacy/perms), find **Accessibility**, click **Open System Settings**, allow Agentic Complex, then come back and click **Check Again**. On Windows, start dragging first, then press Alt; pressing Alt first turns the camera instead.
 
 What you send her goes to the model you chose. The [Exclusion List](../privacy/filters.en.md) covers what she looks at on the screen by herself, not files you hand to her.

@@ -66,10 +66,12 @@ class SummaryTest(unittest.TestCase):
         self.summarize(plain, "plain", tree=None)
         self.summarize(T0, "screen")
         self.summarize(T0 + SEGMENT_S, "after", tree=None)  # reads the screen summary before it
+        self.summarize(T0 - 28 * SEGMENT_S, "field", kind="click", tree=None, target={"role": "AXTextField", "title": "To", "value": "Ann"})
+        self.assertEqual(self.summaries.between(T0 - 28 * SEGMENT_S, label)[0]["requires"], ["window_text", "typed_text"])
         self.summaries.delete_permissions(["typed_text"])
         self.assertEqual(self.timeline.summaries.summarized(), {label, plain, T0, T0 + SEGMENT_S})
         self.summaries.delete_permissions(["window_text"])
-        self.assertEqual(self.timeline.summaries.summarized(), {plain})
+        self.assertEqual(self.timeline.summaries.summarized(), set())  # plain holds what the user did on the screen
 
 
 class Server:
@@ -81,7 +83,7 @@ class Server:
         self.visible = True
         self.usage = UsageMeter(store, clock=self.clock)
         self.character_agent = SimpleNamespace(semantic=SimpleNamespace(run=self.run, usage=None), observations=SimpleNamespace(
-            tasks_before=lambda segment: None, pictures=lambda start, end: []))
+            tasks_before=lambda segment: None, pictures=lambda start, end: [], pictured=lambda since: set()))
         self.asked, self.sent, self.during = [], [], None
 
     def clock(self):
@@ -116,7 +118,7 @@ class SummarizerTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
         self.addCleanup(tmp.cleanup)
         self.config = Path(tmp.name) / "config.json"
-        self.share_actions(True)
+        self.share_screen_text(True)
         now = T0 + 15 * SEGMENT_S + summary.SETTLE_S  # segment 14 ended SETTLE_S ago; segment 15 is open
         self.blacklist = Blacklist(Path(tmp.name) / "b.json")
         self.timeline = open_timeline(self, Path(tmp.name) / "timeline.sqlite", self.blacklist, clock=lambda: now)
@@ -155,17 +157,17 @@ class SummarizerTest(unittest.TestCase):
         self.assertEqual(set(self.server.asked), {"observation_summary"})
         self.assertNotIn(T0 - SEGMENT_S, self.timeline.summaries.summarized())  # too few records
 
-    def share_actions(self, on):
-        self.config.write_text(json.dumps({"observe_activity": True, "share_actions": on}), encoding="utf-8")
+    def share_screen_text(self, on):
+        self.config.write_text(json.dumps({"observe_activity": True, "share_screen_text": on}), encoding="utf-8")
 
     def test_nothing_is_asked_while_observation_is_paused_or_the_timeline_is_off(self):
         self.segments(T0, T0 + 15 * SEGMENT_S)
         self.server.paused = True
         self.assertEqual(self.drained(), 0)
         self.server.paused = False
-        self.share_actions(False)
+        self.share_screen_text(False)
         self.assertEqual(self.drained(), 0)
-        self.share_actions(True)
+        self.share_screen_text(True)
         self.assertEqual(self.drained(), 1)  # control; segment 15 is still open
         self.assertEqual(self.timeline.summaries.summarized(), {T0})
 
@@ -183,14 +185,13 @@ class SummarizerTest(unittest.TestCase):
         self.segments(T0)
 
         def revoke():
-            self.timeline.clear_trees()
+            self.timeline.clear_screen()
             self.server.during = None
         self.server.during = revoke
         self.summarizer.tick()
         self.summarizer.thread.join()
         self.assertEqual(self.timeline.summaries.summarized(), set())
-        self.assertEqual(self.drained(), 2)  # the next turn makes it again from what the revoke left
-        self.assertEqual(self.timeline.summaries.summarized(), {T0})
+        self.assertEqual(self.drained(), 1)  # the revoke left nothing to write from
 
     def test_records_deleted_while_the_summary_waits_are_not_sent(self):
         self.segments(T0)

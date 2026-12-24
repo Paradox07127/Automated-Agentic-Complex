@@ -17,7 +17,7 @@ The Operator writes a daily report every day and a weekly report every week. The
 3. Open [Daily Report](app:overview) in the main window. When the lower right says something like “Will be written at 09:00”, you are set.
 
 > [!TIP]
-> The daily report covers your conversations, background tasks and [agent sessions](coding-sessions.en.md). For it to also cover what you do on the computer, turn on [Screen Awareness](app:features/plugins.screen_awareness) as well, and any of the reading options under it, such as [Read Window Text](app:features/wintext). This content is sent to the model you chose. See [Screen Awareness](screen-awareness.en.md).
+> The daily report covers your conversations, background tasks and [agent sessions](coding-sessions.en.md). For it to also cover what you do on the computer, turn on [Screen Awareness](app:features/plugins.screen_awareness) as well, and any of the reading options under it, such as [Read Text on Screen](app:features/wintext). This content is sent to the model you chose. See [Screen Awareness](screen-awareness.en.md).
 
 ## When it writes
 
@@ -54,7 +54,7 @@ To stop seeing a report, click “Don’t Show Again”. It will not be written 
 
 ## What else is on this page
 
-These statistics come straight from the records, without the model, and are kept and shown while reports are off too. The records stay on this computer; see [Local data](../privacy/local-data.md) for how long.
+These statistics come straight from the records, without the model, and are kept and shown while reports are off too. The records stay on this computer; see [Local data](../privacy/local-data.en.md) for how long.
 
 At the top, choose “Day”, “7 Days” or “30 Days”. The arrows next to it change the date.
 
@@ -64,7 +64,7 @@ At the top, choose “Day”, “7 Days” or “30 Days”. The arrows next to 
 | By Hour | How long you used the computer each hour, split into Work, Communication, Fun and Other. The dashed line is the average of the same hour over the previous 7 days. With Screen Awareness off, it shows how long she sat, stood and walked each hour instead |
 | Operator | How long she sat, stood and walked, how many things she said, how many times she was clicked |
 | Motions | Which motions she played |
-| Apps | Which apps you used. Needs [Screen Awareness](app:features/plugins.screen_awareness) on. To see websites, also turn on [Read My Screen](app:features/plugins.screen_reading) and [Use Window Titles and Sites](app:features/web) |
+| Apps | Which apps you used. Needs [Screen Awareness](app:features/plugins.screen_awareness) on. To see websites, also turn on [Read My Screen](app:features/plugins.screen_reading) and [Read Text on Screen](app:features/wintext) |
 | What Happened | Tasks, reminders, conversations, errors and more, in time order. Click one to open it |
 
 When you choose “7 Days” or “30 Days”, the middle shows the “Chat Calendar” instead. The darker the color, the more you talked that day. Click a cell to open that day. Hatching means no record.

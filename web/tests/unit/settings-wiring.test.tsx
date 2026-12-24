@@ -85,38 +85,28 @@ it.each([
   vi.spyOn(settings, 'previewDestructive').mockImplementation(async () => count ?? Promise.reject({ code: 'failed' }));
   const save = vi.spyOn(settings, 'save');
   render(<Harness d={d}><FeatureRows /></Harness>);
-  await click(screen.getByRole('radio', { name: '仅应用状态' }));
-  const dialog = screen.getByRole('alertdialog', { name: '关闭「读取窗口文本」并删除已收集的内容？' });
+  await click(screen.getByRole('switch', { name: '读取屏幕文字' }));
+  const dialog = screen.getByRole('alertdialog', { name: '关闭「读取屏幕文字」并删除已收集的内容？' });
   expect(dialog.textContent).toContain(said);
   expect(save).not.toHaveBeenCalled();
   await click(within(dialog).getByRole('button', { name: '关闭并删除' }));
   expect(save).toHaveBeenCalledWith({ wintext: false });
 });
 
-it('撤销 of a destructive switch turned on asks before it goes off again', async () => {
-  const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-  const off = { ...d, native: { ...d.native, saved: { ...d.native.saved, wintext: false } } };
-  render(<Harness d={off}><FeatureRows /></Harness>);
-  await click(screen.getByRole('radio', { name: '焦点内容' }));
-  expect(save).toHaveBeenCalledTimes(1);
-  await click(screen.getByRole('button', { name: '撤销' }));
-  expect(screen.getByRole('alertdialog', { name: '关闭「读取窗口文本」并删除已收集的内容？' })).toBeTruthy();
-  expect(save).toHaveBeenCalledTimes(1);
-});
-
 it('恢复默认 puts every setting back but the ones marked to stay, agentd\'s own too', async () => {
   const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-  const changed = { login: true, uiLang: 'ja', 'rnd.bloom': false, 'beh.stay': 'stay', n_done: 'silent', voiceProvider: 'openai_speech', update: false };
+  const changed = { wintext: null, bgshot: null, login: true, uiLang: 'ja', 'rnd.bloom': false, 'beh.stay': 'stay', n_done: 'silent', voiceProvider: 'openai_speech', update: false };
   request.mockImplementation((method, p) => Promise.resolve({ status: 200, body: p === '/settings/reset' ? { rows: method === 'GET' ? ['quiet_hours'] : [] } : {} } as never));
   render(<Harness d={{ ...d, native: { ...d.native, saved: { ...d.native.saved, ...changed } } }}><ResetRow /></Harness>);
   await click(screen.getByRole('button', { name: '恢复默认' }));
   const ask = screen.getByRole('alertdialog');
   expect(ask.textContent).toContain('免打扰时段');
+  expect(ask.textContent).toContain('由此得出的记忆');
   expect(sent('POST', '/settings/reset')).toBeUndefined();
   expect(request.mock.calls.some(([method]) => method === 'POST')).toBe(false);
   await click(within(ask).getByRole('button', { name: '恢复默认' }));
   expect(request.mock.calls.filter(([method, p]) => method === 'POST' && p === '/settings/reset')).toHaveLength(1);
-  expect(save.mock.calls).toEqual([[{ wintext: false, web: false, shot: false, n_done: 'card', voiceProvider: 'breeze_cpp', update: true }]]);
+  expect(save.mock.calls).toEqual([[{ wintext: false, shot: false, bgshot: false, n_done: 'card', voiceProvider: 'breeze_cpp', update: true }]]);
   expect(screen.getByText('已恢复默认设置')).toBeTruthy();
 });
 
@@ -126,7 +116,7 @@ it('恢复默认 without the background service says which settings it leaves, a
   await click(screen.getByRole('button', { name: '恢复默认' }));
   expect(screen.getByRole('alertdialog').textContent).toMatch(/后台服务未运行.*免打扰时段/);
   await click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '恢复默认' }));
-  expect(save).toHaveBeenCalledWith({ wintext: false, web: false, shot: false });
+  expect(save).toHaveBeenCalledWith({ wintext: false, shot: false });
   expect(request).not.toHaveBeenCalled();
 });
 

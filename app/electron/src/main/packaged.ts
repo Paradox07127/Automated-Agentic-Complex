@@ -8,6 +8,7 @@ import { basename, dirname, join } from 'node:path';
 import { i18n } from '../common/i18n.ts';
 import { componentStoreDir, ConfigError, IDS } from '../common/config.ts';
 import { readCatalogDocument } from './catalog.ts';
+import { ASK } from '../common/settings.ts';
 import { compose, type Composition } from './components.ts';
 import { writeAtomic } from './files.ts';
 import { appendLog } from './log.ts';
@@ -205,6 +206,17 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
     config.touch_regions = config.touch_regions !== false || config.head_pat === true;
     delete config.head_pat;
   }
+  // An earlier version had a switch each for window text, web pages and actions, and a level for the first. The one switch in their place
+  // reads all that at the widest level, so only who had all of it on has agreed to it. Background screenshots took only a window whose
+  // text was read and too short; without the text they take every window, which nobody has agreed to either.
+  const level = config.screen_context_level ?? 'focused';
+  const texts = [config.share_window_text === true && level !== 'status', config.share_page_text === true, config.share_actions === true];
+  if (config.share_screen_text === undefined) {
+    const all = level === 'window' && !texts.includes(false), shots = config.share_background_screenshots === true;
+    config.share_screen_text = all || (texts.includes(true) || shots ? ASK : false);
+    if (!all && shots) config.share_background_screenshots = ASK;
+  }
+  for (const key of ['share_window_text', 'share_page_text', 'share_actions', 'screen_context_level']) delete config[key];
   if (!Object.hasOwn(config, 'support_dir')) config.support_dir = support;
   if (!Object.hasOwn(config, 'agentd_state_dir')) config.agentd_state_dir = agentdStateDir;
   const text = configText(config);

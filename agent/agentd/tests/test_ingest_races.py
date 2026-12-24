@@ -71,16 +71,16 @@ class IngestRacesTest(test_server.FeedServerCase):
                          (200, {"stored": 2, "dropped": 2}))
         self.assertEqual(self.stamps(), [start - 5, start + 24])
 
-    def test_what_was_judged_before_a_revocation_is_kept_without_what_it_took_back(self):
+    def test_what_was_judged_before_a_revocation_is_not_stored_after_it(self):
         self.server.share_typed_text = self.server.share_agent_sessions = True
         self.revoked_meanwhile("typed_text", self.timeline.clear_typed_text)
-        self.assertEqual(self.post(1)[1]["stored"], 1)
-        self.assertEqual(self.rows("kind, text, value_len"), [("text_input", None, 3)])
+        self.assertEqual(self.post(1)[1]["stored"], 0)
+        self.assertEqual(self.rows("kind, text, value_len"), [])
         self.revoked_meanwhile("agent_sessions", self.server.coding.clear)
         self.assertTrue(self.log("UserPromptSubmit", prompt="帮我看看"))
         self.assertEqual(self.steps(), [])
 
-    def test_revoking_one_kind_deletes_every_text_and_step_and_leaves_what_the_user_did(self):
+    def test_revoking_one_kind_deletes_every_record_and_step(self):
         self.server.share_agent_sessions = self.server.share_typed_text = True
         self.server.sync_privacy()
         self.post(0)
@@ -89,7 +89,7 @@ class IngestRacesTest(test_server.FeedServerCase):
         self.assertEqual(self.steps(), [("prompt_submit", "帮我看看"), ("tool_end", "echo x")])
         self.server.share_agent_sessions = False
         self.server.sync_privacy()
-        self.assertEqual((self.steps(), self.rows("kind, text")), ([], [("text_input", None)]))
+        self.assertEqual((self.steps(), self.rows("kind, text")), ([], []))
 
     def test_session_rows_without_coding_session_sharing_keep_nothing(self):
         self.log("PostToolUse", tool_name="Bash", tool_input={"command": "rm secret"})

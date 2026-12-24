@@ -144,26 +144,7 @@
           ],
           "additionalProperties": false
         },
-        "share_window_text": {
-          "type": "object",
-          "properties": {
-            "state": {
-              "type": "string"
-            },
-            "reason": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          "required": [
-            "state",
-            "reason"
-          ],
-          "additionalProperties": false
-        },
-        "share_page_text": {
+        "share_screen_text": {
           "type": "object",
           "properties": {
             "state": {
@@ -264,8 +245,7 @@
         "mouth",
         "voice",
         "personal_agent",
-        "share_window_text",
-        "share_page_text",
+        "share_screen_text",
         "share_screenshots",
         "share_background_screenshots",
         "share_typed_text",
@@ -325,11 +305,7 @@
           "state": "configured",
           "reason": null
         },
-        "share_window_text": {
-          "state": "unavailable",
-          "reason": "off"
-        },
-        "share_page_text": {
+        "share_screen_text": {
           "state": "unavailable",
           "reason": "off"
         },

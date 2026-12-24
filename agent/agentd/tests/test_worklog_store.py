@@ -33,7 +33,7 @@ class WorkLogStoreTest(unittest.TestCase):
     def count(self, table):
         return self.db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
 
-    def segment(self, key="s1", start=T0, requires=("page_text",)):
+    def segment(self, key="s1", start=T0, requires=("window_text",)):
         return self.log.add_segment("agent_session", key, start, start + 600, input_sha256="h", requires=requires,
                                     sources=["obs-1"], agent="claude", project="Endfield", cwd="/w")
 
@@ -82,13 +82,13 @@ class WorkLogStoreTest(unittest.TestCase):
         self.assertFalse(self.log.complete_segment(ident, L1, generation=asked))
 
     def test_delete_permissions_removes_rows_that_required_the_revoked_consent(self):
-        typed = self.segment("typed", requires=["typed_text", "page_text"])
+        typed = self.segment("typed", requires=["typed_text", "window_text"])
         kept = self.segment("page", start=T0 + 700)
         for ident in (typed, kept):
             self.log.complete_segment(ident, L1)
         typed_task = self.card(requires=["typed_text"])
-        self.card(requires=["page_text"])
-        for date, requires in (("2026-11-03", ["typed_text"]), (TODAY, ["page_text"])):
+        self.card(requires=["window_text"])
+        for date, requires in (("2026-11-03", ["typed_text"]), (TODAY, ["window_text"])):
             self.log.put_day("day", date, {"timezone": "Asia/Shanghai", "headline": "h", "body": {}, "inject": "i",
                                            "partial": False, "sources": [], "requires": requires})
         deleted = self.log.delete_permissions({"typed_text"})

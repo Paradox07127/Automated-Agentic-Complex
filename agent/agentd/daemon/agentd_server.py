@@ -93,8 +93,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
                             or (self.capture is not None and self.capture.readable(None) == "secure_input"),
                             window_blocked=lambda wid: (self.capture.readable(wid) if self.capture is not None else None)
                             or ("blacklisted" if self.attention is not None and self.attention.window_hidden(wid) else None),
-                            allow_text=lambda: saved_value(self.privacy_config, "share_window_text") is True
-                            and saved_value(self.privacy_config, "screen_context_level") in ("focused", "window"),
+                            allow_text=lambda: saved_value(self.privacy_config, "share_screen_text") is True,
                             provider=lambda: saved_value(self.privacy_config, "live_provider"),
                             appearance=lambda: saved_value(self.privacy_config, "live_appearance"),
                             controller=lambda: self.character_agent, wake_voice=lambda: self.voice.wake(),
@@ -122,7 +121,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
 
     def __init__(self, address, hook_token, ui_token, broker=None,
                  tick_interval=0.5, gate=None, mouth=None,
-                 events_token=None, attention=None, share_page_text=False,
+                 events_token=None, attention=None, share_screen_text=False,
                  interaction=PRESETS["balanced"], repository=None, integration_token=None, character=_DEFAULT_CHARACTER,
                  motion_edits=None):
         self.interaction = interaction
@@ -174,7 +173,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.runs = None
         self.summaries = None
         self.summarizer = None
-        self.share_page_text = share_page_text
+        self.share_screen_text = share_screen_text
         self.share_typed_text = False
         self.share_agent_sessions = False
         self.share_screenshots = True
@@ -182,8 +181,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.privacy_config = None
         self._live_lock = threading.Lock()
         self.consent = ConsentPolicy(lambda: self.privacy_config, lambda: {
-            "window_text": self.capture is not None and self.capture.share_text,
-            "page_text": self.share_page_text,
+            "window_text": self.share_screen_text or self.capture is not None and self.capture.share_text,
             "screenshots": self.share_screenshots and self.capture is not None and self.capture.vision is not None,
             "background_screenshots": self.share_background_screenshots and self.capture is not None
                                       and self.capture.vision is not None,

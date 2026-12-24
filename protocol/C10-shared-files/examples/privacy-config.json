@@ -1,13 +1,10 @@
 {
   "greet_on_resume" : true,
   "render_facing_mode" : "auto",
-  "screen_context_level" : "window",
   "sense_input_counts" : true,
-  "share_actions" : false,
   "share_agent_sessions" : false,
   "share_background_screenshots" : false,
-  "share_page_text" : true,
+  "share_screen_text" : true,
   "share_screenshots" : false,
-  "share_typed_text" : false,
-  "share_window_text" : true
+  "share_typed_text" : false
 }

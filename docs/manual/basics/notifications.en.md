@@ -99,7 +99,7 @@ With the default settings:
 | Do Not Disturb | Card, no sound | No | Card, no sound | No |
 | She is hidden | System notification | No | Card at the top of the screen | No |
 
-On a Mac, by default she hides while you record or share the screen or are in a meeting app’s call. Then the row for a hidden Operator applies; see [Show or hide her](../her/hide.md).
+On a Mac, by default she hides while you record or share the screen or are in a meeting app’s call. Then the row for a hidden Operator applies; see [Show or hide her](../her/hide.en.md).
 
 ## Common problems
 

@@ -54,20 +54,20 @@ class DaemonBoundariesTest(unittest.TestCase):
         support.open_timeline(self, self.root / 'timeline.sqlite', blacklist, s)
         s.capture = CaptureManager(s.feed, blacklist, lambda: None, support.budget_store(self), share_text=True)
         s.privacy_config = self.root / 'privacy.json'
-        policy = {'share_window_text': True, 'screen_context_level': 'window', 'share_actions': True}
+        policy = {'share_screen_text': True}
         s.privacy_config.write_text(json.dumps(policy), encoding='utf-8')
         insert = s.timeline.ingest
 
         def revoke(rows, *args, **options):
             self.assertEqual(rows[0]['tree']['text'], 'window marker')
-            s.privacy_config.write_text(json.dumps({**policy, 'share_window_text': False}), encoding='utf-8')
+            s.privacy_config.write_text(json.dumps({**policy, 'share_screen_text': False}), encoding='utf-8')
             s.sync_privacy()
             return insert(rows, *args, **options)
 
         with patch.object(s.timeline, 'ingest', revoke):
             self.handler('/context/timeline')._timeline_post({'records': [{'ts': time.time(), 'kind': 'click',
                 'app': 'Editor', 'tree': {'mode': 'full', 'text': 'window marker'}}]})
-        self.assertEqual(s.timeline.db.execute('SELECT tree_text FROM timeline').fetchall(), [(None,)])
+        self.assertEqual(s.timeline.db.execute('SELECT * FROM timeline').fetchall(), [])
 
     def test_history_only_preserves_personal_work(self):
         jobs = self.c.jobs.store

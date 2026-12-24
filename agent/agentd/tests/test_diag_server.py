@@ -25,7 +25,7 @@ class DiagStateTest(TraceServerCase):
         return body
 
     def test_texts_show_only_length_and_head_unless_asked(self):
-        self.server.share_page_text = True  # Text diagnostics require permitted capture.
+        self.server.share_screen_text = True  # Text diagnostics require permitted capture.
         self.use_attention()
         now = time.time()
         front = {"app": "Code", "window_id": 1, "title": TITLE}

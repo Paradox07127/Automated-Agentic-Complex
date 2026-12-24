@@ -2162,7 +2162,7 @@ class ScopedCancelTests(unittest.TestCase):
         for run in (one['run_id'], two['run_id'], 'foreground'):
             with self.assertRaisesRegex(ValueError, 'interaction_pending'):
                 self.c.interactions.ask(run, [{'id': 'q', 'question': '用途？'}], valid=lambda: True, character_id='aster')
-        self.server.sync_privacy(revoked=('page_text',))
+        self.server.sync_privacy(revoked=('window_text',))
         self.wait(lambda: not runtime.busy())
         for job in (one, two, queued):
             self.assertEqual(self.c.jobs.store.get(job['job_id'])['state'], 'cancelled')

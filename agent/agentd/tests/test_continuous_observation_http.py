@@ -29,7 +29,7 @@ class ObservationHTTPTests(test_server.FeedServerCase):
         self.root=Path(self.tmp.name)/'agent';self.root.mkdir()
         self.db=give_stores(self,self.server,self.root);self.server.egress=EgressPolicy()
         self.server.usage=UsageMeter(self.db)
-        self.server.share_page_text=self.server.share_typed_text=True
+        self.server.share_screen_text=self.server.share_typed_text=True
         self.started,self.release=threading.Event(),threading.Event()
         def factory(definitions):
             def script(session,prompt,options):
@@ -65,6 +65,15 @@ class ObservationHTTPTests(test_server.FeedServerCase):
         self.assertEqual(self.request('GET',path+'?offset=64000')[1]['text'],text[64000:80000])
         self.assertEqual(self.request('GET',path+'?offset=-1')[0],400)
 
+    def test_a_window_the_shell_may_not_show_is_no_missing_system_permission(self):
+        self.ready();recorded=[]
+        self.server.errors.record=lambda code,text,**_:recorded.append((code,text))
+        for error,told in (('blocked',[]),('permission_denied',[('permission_denied','screen_recording denied: window capture')])):
+            with self.subTest(error=error):
+                ident=self.server.capture.look()[1]['request_id']
+                self.assertEqual(self.request('POST','/context/image',{'request_id':ident,'window_id':7,'error':error}),(200,{'request_id':ident,'status':'declined'}))
+                self.assertEqual(recorded,told)
+
     def test_the_ten_minute_summary_reads_what_each_text_switch_lets_in(self):
         """A switch of its own text is enough; turned off, its text and the summaries made from it go."""
         window=self.ready();blacklist=self.server.capture.blacklist
@@ -72,8 +81,8 @@ class ObservationHTTPTests(test_server.FeedServerCase):
         self.addCleanup(self.server.attention.close)
         timeline=open_timeline(self,self.root/'timeline.sqlite',blacklist,self.server)
         self.server.privacy_config=config=self.root/'config.json'
-        def share(level='focused',**on):
-            config.write_text(json.dumps({'observe_activity':True,'share_actions':False,'screen_context_level':level}|{f'share_{k}':v for k,v in on.items()}),encoding='utf-8')
+        def share(**on):
+            config.write_text(json.dumps({f'share_{k}':v for k,v in on.items()}),encoding='utf-8')
             self.server.sync_privacy()
         def summary(marks):
             """The marks the one summary of this ten minutes read, stored with it."""
@@ -83,32 +92,29 @@ class ObservationHTTPTests(test_server.FeedServerCase):
                 return {'title':'t','summary':' '.join(read),'threads':[],'tasks':[]}
             for segment in timeline.segments(): summarize(timeline,segment['segment'],run,Summarizer(self.server).recording)
             return read
-        marks={'window_text':'屏幕上的字','typed_text':'打出来的字'}
+        marks={'window':'屏幕上的字','typed':'打出来的字'}
         def observe():
             self.request('POST','/context/text',{**window,'source':'ax','text':'x'})
             asked=[r['request_id'] for r in self.server.capture.observations_snapshot() if r['mode']=='ocr' and r['status']=='pending']
-            for ident in asked: self.request('POST','/context/text',{**window,'source':'ocr','request_id':ident,'text':marks['window_text']+'\n第二行'})
-            self.request('POST','/context/timeline',{'records':[typed(time.time()+n/100,marks['typed_text']+str(n),app='Fixture',window_title='Long log')
+            for ident in asked: self.request('POST','/context/text',{**window,'source':'ocr','request_id':ident,'text':marks['window']+'\n第二行'})
+            self.request('POST','/context/timeline',{'records':[typed(time.time()+n/100,marks['typed']+str(n),app='Fixture',window_title='Long log')
                                                                 for n in range(3)]})
-        for switch,mark in marks.items():
+        for switch,read in (('screen_text',[marks['window']]),('typed_text',[marks['typed']])):
             with self.subTest(switch=switch):
                 timeline.clear();self.server.summaries.clear();self.server.capture.clear();self.server.capture.windows.clear()
                 share(**{switch:True})
                 observe()
-                self.assertEqual(summary(marks.values()),[mark])
+                self.assertEqual(summary(marks.values()),read)
                 self.assertTrue(timeline.summaries.summarized())
                 share()
                 self.assertEqual((timeline.summaries.summarized(),[r for s in timeline.segments() for r in timeline.records(s['segment']) if r['text'] or r['tree']]),(set(),[]))
                 self.assertFalse(Summarizer(self.server).recording())
-        # Recorded actions bring the window's text at the level "window" only.
-        for level,read in (('focused',[marks['window_text']]),('window',[])):
-            with self.subTest(actions_recorded_at=level):
-                timeline.clear();self.server.summaries.clear();self.server.capture.clear();self.server.capture.windows.clear()
-                share(window_text=True,actions=True,level=level)
-                self.request('POST','/context/text',{**window,'source':'ax','text':marks['window_text']})
-                self.assertEqual(summary(marks.values()),read)
+        timeline.clear();self.server.summaries.clear();self.server.capture.clear();self.server.capture.windows.clear()
+        share(screen_text=True)
+        self.request('POST','/context/text',{**window,'source':'ax','text':marks['window']})
+        self.assertEqual(summary(marks.values()),[],'the recorded actions bring what a window\'s controls give')
         blacklist.add('app_names','Fixture')
-        share(window_text=True,typed_text=True);timeline.clear();self.server.summaries.clear();self.server.capture.clear();self.server.capture.windows.clear()
+        share(screen_text=True,typed_text=True);timeline.clear();self.server.summaries.clear();self.server.capture.clear();self.server.capture.windows.clear()
         observe()
         self.assertEqual(timeline.segments(),[])
 

@@ -23,7 +23,7 @@ afterEach(() => {
   delete window.agenticComplex;
 });
 
-const QUIET = { kernel: 'codex', wintext: false, web: false, typing: false, shot: false, bgshot: false, agent_sessions: false, grain: 'focused', mask: true, voiceProvider: 'gsv_cpp' };
+const QUIET = { kernel: 'codex', wintext: false, typing: false, shot: false, bgshot: false, agent_sessions: false, mask: true, voiceProvider: 'gsv_cpp' };
 const plate = () => within(screen.getByRole('region', { name: '外发总览' }));
 const node = (name: RegExp) => plate().getByRole('button', { name }).getAttribute('aria-label');
 
@@ -40,10 +40,11 @@ function sent(ids: PluginId[], vals: Vals = {}, over: Partial<SettingsHostProps>
   return plate().queryAllByRole('button', { name: /：送到.+，前往设置$/ }).map((b) => b.getAttribute('aria-label')!.replace('，前往设置', ''));
 }
 
-const WINDOW = '窗口标题和文字：送到模型服务';
+const WINDOW = '屏幕上的文字和窗口标题：送到模型服务';
 const SHOT = '截图：送到模型服务';
 const ACTIVITY = '活动类别、今日使用时长和常用应用名：送到模型服务';
-const ALL_ON = { wintext: true, web: true, typing: true, shot: true, bgshot: true, agent_sessions: true };
+const ACTIONS = '最近的操作时间、操作类型和快捷键：送到模型服务';
+const ALL_ON = { wintext: true, typing: true, shot: true, bgshot: true, agent_sessions: true };
 
 it('lists each reading that leaves the computer, by the features that run and their switches', () => {
   for (const [ids, vals, want] of [
@@ -51,14 +52,15 @@ it('lists each reading that leaves the computer, by the features that run and th
     [['screen_reading'], {}, [WINDOW]],
     [['computer_use'], { shot: true }, [WINDOW, SHOT]],
     [['screen_awareness'], { shot: true }, [ACTIVITY]],
+    [['screen_awareness'], { wintext: null, bgshot: null }, [ACTIVITY]],
     [['screen_awareness'], { bgshot: true }, [ACTIVITY, '后台截图：送到模型服务']],
-    [['screen_awareness'], { wintext: true, grain: 'status' }, [ACTIVITY]],
-    [['screen_reading', 'screen_awareness'], { shot: true, web: true }, [WINDOW, '窗口标题、网址和选中的文字：送到模型服务', SHOT, ACTIVITY]],
+    [['screen_awareness'], { wintext: true }, [WINDOW, ACTIVITY, ACTIONS]],
+    [['screen_reading', 'screen_awareness'], { shot: true, typing: true }, [WINDOW, '输入中的文字：送到模型服务', SHOT, ACTIVITY]],
     [['coding_sessions'], { agent_sessions: true }, ['智能体会话记录：送到模型服务']],
     [['screen_live'], {}, ['共享画面和确认发送的文字：送到协作模型']],
     [['personal_agent'], ALL_ON, [`${i18n.t('settings:feature.outbound.handoff')}：送到 Claude Code, Codex`]],
     [['external_access'], ALL_ON, ['记忆：送到外部程序']],
-    [['external_access', 'screen_awareness'], { actions: true }, ['记忆：送到外部程序', '近 24 小时的应用、窗口标题和网站域名：送到外部程序', ACTIVITY, '最近的操作时间、操作类型和快捷键：送到模型服务']],
+    [['external_access', 'screen_awareness'], { wintext: true }, [WINDOW, '记忆：送到外部程序', '近 24 小时的应用、窗口标题和网站域名：送到外部程序', ACTIVITY, ACTIONS]],
     [['voice'], { voiceProvider: 'openai_speech' }, ['语音（送去合成的文字）：送到语音合成服务']],
   ] as Array<[PluginId[], Vals, string[]]>)
     expect(sent(ids, vals).sort(), `${ids.join()} ${JSON.stringify(vals)}`).toEqual([...want].sort());

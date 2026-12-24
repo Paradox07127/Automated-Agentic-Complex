@@ -58,25 +58,26 @@ class TurnContextTests(unittest.TestCase):
                                  (1, 'screen_text', 'Mail', '收件箱', {'tree': tree}))
         [earlier, *_] = timeline.segments()
         timeline.add_summary(earlier['segment'], '# 改完了旧窗口\n提交了 build.py', timeline.revision)
+        self.server.share_screen_text = True
         off, epoch = dict.fromkeys(self.server.consent.snapshot()[0], False), self.server.consent.snapshot()[1]
         semantic = MagicMock(side_effect=AssertionError('no model call'))
         def prompt(**on):
-            with patch.object(self.server.consent, 'snapshot', lambda: ({**off, 'window_text': True, **on}, epoch)), \
+            with patch.object(self.server.consent, 'snapshot', lambda: ({**off, **on}, epoch)), \
                     patch.object(self.c.semantic, 'run', semantic):
                 self.prepare('我刚才在忙什么')
             return self.sessions[-1].calls[-1]['prompt']
-        shared = prompt(page_text=True, typed_text=True)
+        shared = prompt(window_text=True, typed_text=True)
         self.assertIn('# 改完了旧窗口\n提交了 build.py\nSince then:\n', shared)
         for text in ('window "收件箱"', 'typed: "写给 [已遮蔽:邮箱]"', 'selected "选中的字"', '回电 [已遮蔽:电话]，周五交稿'):
             self.assertIn(text, shared)
         self.assertNotIn('旧窗口"', shared)  # the summary covers it
-        for on, gone in (({'page_text': True}, '写给'), ({'typed_text': True}, '选中的字')):
+        for on, gone in (({'window_text': True}, '写给'), ({'typed_text': True}, '选中的字')):
             with self.subTest(on=on):
                 self.assertNotIn(gone, prompt(**on))
         with patch.object(self.server, 'observation_paused', lambda: True):
-            self.assertNotIn('改完了旧窗口', prompt(page_text=True, typed_text=True))
+            self.assertNotIn('改完了旧窗口', prompt(window_text=True, typed_text=True))
         self.server.character_since = time.time()
-        told = prompt(page_text=True, typed_text=True)  # another character was there when it was done
+        told = prompt(window_text=True, typed_text=True)  # another character was there when it was done
         self.assertNotIn('改完了旧窗口', told)
         self.assertNotIn('收件箱', told)
 

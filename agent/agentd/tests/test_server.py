@@ -284,8 +284,8 @@ class ArgsTest(unittest.TestCase):
         # Keys, emails and phones are masked unless the user turns it off in the control panel.
         args = parse_args([])
         self.assertTrue(args.redact)
-        self.assertEqual((args.share_page_text, args.share_window_text, args.share_screenshots, args.share_typed_text),
-                         (False, False, False, False))
+        self.assertEqual((args.share_screen_text, args.share_screenshots, args.share_typed_text),
+                         (False, False, False))
 
 
 class FeedServerCase(unittest.TestCase):
@@ -1067,7 +1067,7 @@ class AttentionServerTest(FeedServerCase):
 
     def test_attention_context_has_no_raw_input(self):
         self.server.mouth = FakeMouth(["好。"])
-        self.server.share_page_text = True
+        self.server.share_screen_text = True
         now = time.time()
         for i in range(30):
             self.assertFalse(self.beat(now - 29 + i, "Code", "x", **RAW_SENSING))
@@ -1181,7 +1181,7 @@ class HeldSceneTest(ObservedCase):
         self.server._ticker.join(2)
         s = self.server
         s.timeline = support.open_timeline(self, self.state / "timeline.sqlite", s.attention.blacklist, clock=s.clock)
-        s.share_page_text = s.share_typed_text = s.share_agent_sessions = True
+        s.share_screen_text = s.share_typed_text = s.share_agent_sessions = True
         s.sync_privacy()
         read, self.reads = s.timeline.inputs, 0
 
@@ -1219,18 +1219,17 @@ class HeldSceneTest(ObservedCase):
                     s.activity()
                 self.assertEqual(self.reads, 1)
 
-    def test_where_the_input_is_and_what_was_typed_tell_the_folder_and_what_is_on_the_users_mind_without_share_actions(self):
+    def test_where_the_input_is_and_what_was_typed_tell_the_folder_and_what_is_on_the_users_mind(self):
         repo = self.state / "garden"
         (repo / ".git").mkdir(parents=True)
         self.server.privacy_config = config = self.state / "config.json"
-        config.write_text(json.dumps({"share_typed_text": True, "share_page_text": True, "share_agent_sessions": True, "share_actions": False}), encoding="utf-8")
+        config.write_text(json.dumps({"share_typed_text": True, "share_screen_text": True, "share_agent_sessions": True}), encoding="utf-8")
         where = {"bundle_id": "com.microsoft.VSCode", "doc": str(repo / "a.py")}
         focus = {**support.typed(self.now, None, **where), "kind": "focus", "target": None, "value_len": None, "shrink": None, "edits": None}
         said = support.typed(self.now, "先浇水。再剪枝", **where, target={"role": "AXTextField", "title": "Message"})
         self.assertEqual(self.request("POST", "/context/timeline", {"records": [focus, said]}, UI), (200, {"stored": 2, "dropped": 0}))
         scene = self.server.activity()
         self.assertEqual((Path(scene["thread"]).name, scene["on_mind"]["text"], scene["on_mind"]["source"]), ("garden", "再剪枝", "field"))
-        self.assertIsNone(self.server.timeline.now()["app"])
 
     def test_a_correction_and_a_pause_show_at_once(self):
         self.assertEqual(self.server.activity()["activity"], "other")
@@ -1296,7 +1295,7 @@ class ObservationControlTest(ObservedCase):
 
     def setUp(self):
         super().setUp()
-        self.server.share_page_text = True
+        self.server.share_screen_text = True
         self.server.capture = CaptureManager(self.server.feed, self.server.attention.blacklist,
                                              lambda: {"window_id": 2, "app": "Code", "bundle_id": "x.Code"}, support.budget_store(self),
                                              clock=self.server.clock, vision=SimpleNamespace(describe=lambda png, user: "代码"))

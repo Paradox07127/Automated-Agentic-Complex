@@ -180,7 +180,7 @@ related: screen-reading, computer-use
 
 想让她准确读一张表：
 
-1. 打开[屏幕识读](app:features/plugins.screen_reading)，并允许[读取窗口文本](app:features/wintext)。
+1. 打开[屏幕识读](app:features/plugins.screen_reading)，并允许[读取屏幕文字](app:features/wintext)。
 2. 放大表格，屏幕上只留这一张。
 3. 问具体的问题，例如「哪个月最高？」「合计是多少？」。
 

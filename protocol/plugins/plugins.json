@@ -508,7 +508,6 @@
       "activity",
       "actions",
       "wintext",
-      "web",
       "typing",
       "bgshot"
     ],
@@ -535,9 +534,7 @@
     "web": {
       "settings": [
         "features.wintext",
-        "features.web",
         "features.typing",
-        "features.actions",
         "features.bgshot",
         "privacy.exclude",
         "privacy.delrecent",

@@ -10,11 +10,11 @@ from character.interactions import preset
 from daemon.lifecycle import derived_stores
 from infra import plugins
 from infra.store import checkpoint
-from observation.privacy import delete_stored, narrowed, read_consent, saved_plugins, saved_settings, scope_signature
+from observation.privacy import delete_stored, read_consent, same_scope, saved_plugins, saved_settings, scope_signature, stored_grants
 from infra.localtime import wall
 from traces.trace_store import TURN_TRACE, new_trace_id
 
-SAVED_LIVE = ("mute", "proactive_speech", "interaction_preset", "redact_sensitive", "share_page_text", "share_window_text",
+SAVED_LIVE = ("mute", "proactive_speech", "interaction_preset", "redact_sensitive", "share_screen_text",
               "share_typed_text", "share_agent_sessions", "share_screenshots", "share_background_screenshots", "voice_volume")
 SAVE_WAIT_S = 10.0
 # user_now event -> the gate event lines held for it wait for
@@ -41,8 +41,14 @@ class SwitchesMixin:
             # a shell that connects again later must not write what was answered as not saved
             self.feed.redact(lambda item: None if item is asked else item)
 
-    def page_text_allowed(self):
-        return self.consent.snapshot()[0]["page_text"]
+    def screen_text_allowed(self):
+        """Whether what Screen Awareness reads may be used; the text of a window she is asked to read needs the switch alone."""
+        return self.share_screen_text and self.consent.snapshot()[0]["window_text"]
+
+    def kept_allowed(self, requires):
+        """Whether what was kept under these permissions may go to a model or an agent now."""
+        permissions = self.consent.snapshot()[0]
+        return all(self.screen_text_allowed() if kind == "window_text" else permissions.get(kind) for kind in requires)
 
     def external_session_activity_allowed(self):
         return plugins.on("coding_sessions") and not self.observation_paused() and self.consent.snapshot()[0]["agent_sessions"]
@@ -61,13 +67,13 @@ class SwitchesMixin:
             return
         capabilities = {**dict.fromkeys(self.consent.capabilities(), True), "agent_sessions": plugins.on("coding_sessions")}
         try:
-            scope = self._stored_scope if self.consent.unread_at_start else read_consent(self.privacy_config, capabilities)
+            scope = self._stored_scope if self.consent.unread_at_start else read_consent(self.privacy_config, capabilities)[1]
         except (OSError, ValueError, TypeError):
             scope = self._stored_scope
         if scope != self._stored_scope:
             self._forget_narrowed_thoughts()
             stored = self.memory.setting("observation_permission_signature")
-            if stored is not None and narrowed(stored, *scope) != set():
+            if stored is not None and not same_scope(stored, scope):
                 self.forget_stored()
                 self.mark_forgotten()
             self._stored_scope = scope
@@ -78,8 +84,7 @@ class SwitchesMixin:
             timeline = self.timeline if self.state_dir is None else \
                 derived_stores(dormant, self.state_dir, self.errors, self.tally, self.timeline)[1]
             if timeline is not None:
-                timeline.clear_typed_text()
-                timeline.clear_trees()
+                timeline.clear()
         if self.coding is not None:
             self.coding.clear()
         if self.activity_db is not None:
@@ -93,19 +98,21 @@ class SwitchesMixin:
 
     def narrowed_since_stored(self):
         """The kinds the switches no longer grant since the stored scope; None when config.json cannot be read."""
-        stored = self.memory.setting("observation_permission_signature") if self.memory is not None else None
+        granted = None if self.memory is None else stored_grants(self.memory.setting("observation_permission_signature"))
+        if granted is None:
+            return set()
         try:
-            now, level = read_consent(self.privacy_config, dict.fromkeys(self.consent.capabilities(), True))
+            return granted - read_consent(self.privacy_config, dict.fromkeys(self.consent.capabilities(), True))[1]
         except (OSError, ValueError, TypeError):
-            return None if stored is not None else set()
-        return narrowed(stored, now, level) or set()
+            return None
 
     def keep_scope(self):
         """Called before anything seen is stored, so nothing stored is wider than the stored scope."""
         if self.memory is None or self.consent.startup_owed:  # the scope of the last run is still to be compared
             return
         with self.memory.db.lock, self.consent.lock:
-            scope = scope_signature(self.consent.snapshot()[0], self.consent.level)
+            self.consent.snapshot()
+            scope = scope_signature(self.consent.kept)
             if self.memory.setting("observation_permission_signature") != scope:
                 self.memory.set_setting("observation_permission_signature", scope)
 
@@ -115,7 +122,7 @@ class SwitchesMixin:
             self.proactive_log.forget_texts("thought")
             checkpoint(self.memory)
 
-    def forget_switched_off(self, permissions, wait=True):
+    def forget_switched_off(self, kept, wait=True):
         self.forget_rescoped_observations()
         before = None if self.memory is None else self.memory.db.total_changes
         self._forget_narrowed_thoughts()
@@ -123,7 +130,7 @@ class SwitchesMixin:
         if narrowed:
             self.forget_stored()
             self.mark_forgotten()
-        self._forget_kinds({kind for kind, on in permissions.items() if not on} | (narrowed or set()), wait)
+        self._forget_kinds((self.consent.capabilities().keys() - kept) | (narrowed or set()), wait)
         if self.memory is not None and self.memory.db.total_changes != before:
             checkpoint(self.memory)
 
@@ -132,7 +139,7 @@ class SwitchesMixin:
             if "typed_text" in kinds:
                 self.timeline.clear_typed_text()
             if "window_text" in kinds:
-                self.timeline.clear_trees()
+                self.timeline.clear_screen()
         if "agent_sessions" in kinds and self.coding is not None:
             self.coding.clear()
         if kinds and self.memory is not None:
@@ -152,11 +159,12 @@ class SwitchesMixin:
             self.forget_rescoped_observations()
             if self.consent.startup_owed:
                 with self.consent.lock:
-                    now, known = self.consent.snapshot()[0], self.consent.known()
+                    self.consent.snapshot()
+                    kept, known = self.consent.kept, self.consent.known()
                 narrowed = self.narrowed_since_stored() if known else None
                 if narrowed is not None:
                     self.consent.startup_owed = False
-                    self.forget_switched_off(now, wait=False)
+                    self.forget_switched_off(kept, wait=False)
                     if narrowed:
                         self.consent.revoke(narrowed)
                         revoked, read = self.consent.pending()
@@ -215,13 +223,13 @@ class SwitchesMixin:
         reads = awareness or plugins.on("screen_reading")
         # the capture lock before the consent lock, the order CaptureManager._allowed takes them in
         with (capture._lock if capture is not None else contextlib.nullcontext()), self.consent.lock:
-            self.share_page_text = awareness and settings["share_page_text"]
+            self.share_screen_text = awareness and settings["share_screen_text"]
             self.share_typed_text = awareness and settings["share_typed_text"]
             self.share_agent_sessions = plugins.on("coding_sessions") and settings["share_agent_sessions"]
             self.share_screenshots = reads and settings["share_screenshots"]
             self.share_background_screenshots = awareness and settings["share_background_screenshots"]
             if capture is not None:
-                capture.share_text = reads and settings["share_window_text"]
+                capture.share_text = reads and settings["share_screen_text"]
                 if not (self.share_screenshots or self.share_background_screenshots):
                     capture.vision = None
                 elif capture.vision is None:
@@ -237,7 +245,7 @@ class SwitchesMixin:
             return counts
         texts = 0
         if self.timeline is not None:
-            counts["typed_values"], texts = self.timeline.clear_typed_text(dry=True), self.timeline.clear_trees(dry=True)
+            counts["typed_values"], texts = self.timeline.clear_typed_text(dry=True), self.timeline.clear_screen(dry=True)
         gone = self.episodes.delete_permissions(revoked, dry=True)
         counts["task_understanding"] = self.activity_db.execute("SELECT COUNT(*) FROM observation_frames").fetchone()[0] \
             + self.coding.clear(dry=True) + texts

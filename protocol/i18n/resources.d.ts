@@ -70,7 +70,7 @@ export interface Resources {
       "dumps": "崩溃转储（logs/crashes）"
     },
     "handover": {
-      "textOff": "未开启窗口文本读取，可在「功能 › 屏幕感知」中启用",
+      "textOff": "未开启「读取屏幕文字」，可在「功能 › 屏幕感知」中启用",
       "noWindow": "当前位置没有可读取的窗口",
       "readingOff": "「屏幕识读」未开启，没有读取这个窗口：请在「功能」中开启「屏幕识读」"
     },
@@ -2371,7 +2371,7 @@ export interface Resources {
         "no_episodes": "活动记录未开启，请在「功能」中开启每日简报后重试",
         "unknown_episode": "该活动片段已不存在",
         "invalid_title": "标题为空或过长",
-        "page_text_off": "「使用窗口标题与网址」已关闭，请在「功能 › 屏幕感知」里开启后重试",
+        "screen_text_off": "未开启「读取屏幕文字」，请在「功能 › 屏幕感知」中开启后重试",
         "source_permission_revoked": "来源授权已撤销",
         "evidence_expired": "出处原文仅保留 48 小时，该片段已过期清理",
         "task_understanding_unavailable": "任务理解功能未开启，请在「功能」中开启屏幕感知后重试",
@@ -4043,7 +4043,7 @@ export interface Resources {
       "noEvents": "尚未整理出工作片段",
       "noEventsDesc": "保持屏幕感知开启并在常用应用中工作一段时间后，整理出的工作片段将自动显示于此。",
       "noRaw": "当前无可读的屏幕观察记录",
-      "noRawDesc": "请在「功能」检查「读取窗口文本」是否开启、目标应用是否在排除名单里；系统的屏幕录制与辅助功能权限在「设置 › 隐私与数据」。",
+      "noRawDesc": "请在「功能」检查「读取屏幕文字」是否开启、目标应用是否在排除名单里；系统的屏幕录制与辅助功能权限在「设置 › 隐私与数据」。",
       "openSettings": "打开隐私设置",
       "expiryTip": "原始观察过期后仅保留整理后的工作片段",
       "more": "加载更早记录",
@@ -4775,7 +4775,7 @@ export interface Resources {
       "actionFailed": "操作未完成：{{reason}}",
       "dismiss": "不再显示",
       "written": "前一日的日报已写好",
-      "nothingToWrite": "没有写出日报：前一天没有记下可写的内容。请开启「屏幕感知」里的「读取窗口文本」，或和{{ta}}多聊聊",
+      "nothingToWrite": "没有写出日报：前一天没有记下可写的内容。请开启「屏幕感知」里的「读取屏幕文字」，或和{{ta}}多聊聊",
       "started": "已开始生成前一日的日报，完成后将在此显示",
       "generateFailed": "生成失败：{{reason}}",
       "generate": "立即生成",
@@ -5240,8 +5240,8 @@ export interface Resources {
         "none": "无前台应用使用记录。",
         "shots": "今日截图 {{used}} / {{limit}} 次",
         "sites": "网站",
-        "noRead": "请在「功能」中开启「屏幕识读」和「使用窗口标题与网址」，开启后将记录访问网站。",
-        "noSites": "请在「功能」中开启「使用窗口标题与网址」，开启后将记录访问网站。",
+        "noRead": "请在「功能」中开启「屏幕识读」和「读取屏幕文字」，开启后将记录访问网站。",
+        "noSites": "请在「功能」中开启「读取屏幕文字」，开启后将记录访问网站。",
         "off": "屏幕感知已关闭，未记录应用与网站使用情况。",
         "since_other": "应用使用记录仅保留 7 天，当前仅展示 {{date}} 起的 {{count}} 天数据。",
         "expired": "应用使用记录仅保留 7 天，所选时段的数据已过期清理。"
@@ -5647,8 +5647,7 @@ export interface Resources {
       "group": "设置 › {{group}}"
     },
     "deleteWhat": {
-      "wintext": "窗口文字",
-      "web": "以前按网页正文整理的活动摘要，以及由它推出的记忆",
+      "wintext": "屏幕文字、操作记录和由此得出的记忆",
       "typing": "输入记录",
       "agent_sessions": "智能体会话内容",
       "shot": "截图中得出的活动摘要与记忆",
@@ -5819,6 +5818,11 @@ export interface Resources {
       "note": "当前设备未检测到合适的独立显卡，语音合成速度可能较慢，每句话预计需等待 5–6 秒方可开始播放。",
       "confirm": "仍然开启"
     },
+    "readings": {
+      "merged": "窗口文字、网页正文和操作记录合并成了一个开关",
+      "stopped": "现在已停止读取；取消会留着旧内容。",
+      "confirm": "确定"
+    },
     "awarenessOff": {
       "title": "关闭{{name}}？",
       "note": "关闭后不再记录新的观察；已存的观察记录会保留。若要删除它们，可先去清除。",
@@ -5955,8 +5959,7 @@ export interface Resources {
     "outbound": {
       "shot": "截图",
       "bgshot": "后台截图",
-      "wintext": "窗口标题和文字",
-      "web": "窗口标题、网址和选中的文字",
+      "wintext": "屏幕上的文字和窗口标题",
       "typing": "输入中的文字",
       "modelService": "模型服务",
       "label": "外发总览",
@@ -6128,8 +6131,7 @@ export interface Resources {
       "fonts": "字体许可",
       "agentd": "后台服务",
       "devparams": "启动参数",
-      "about-you": "称呼、生日等基本信息",
-      "wintext": "读取窗口文本"
+      "about-you": "称呼、生日等基本信息"
     },
     "keywords": {
       "liveAppearance": "桌面 便签 文字 字号 游戏风格 融入页面",
@@ -6177,10 +6179,8 @@ export interface Resources {
       "browserAutomation": "TCC 自动化 浏览器 Chrome 网址",
       "notifications": "TCC 系统通知",
       "out": "外发 外发总览 云端 截图 流向",
-      "wintext": "屏幕 文字 粒度 仅应用状态 焦点内容 窗口摘要",
-      "web": "浏览器 网页 网址 窗口标题",
+      "wintext": "屏幕 文字 窗口 网页 浏览器 时间线 操作 点击",
       "typing": "键盘 打字 输入",
-      "actions": "时间线 操作 点击 窗口",
       "keys": "键盘 鼠标 键鼠计数",
       "shot": "截图 识读 电脑操作 额度",
       "bgshot": "截图 后台 感知 额度",
@@ -6369,7 +6369,7 @@ export interface Resources {
       },
       "coding_sessions": {
         "desc": "让{{ta}}读取本机 Claude Code 与 Codex 的会话记录，在「任务」页跟进进度并在桌面审批请求。安装「Claude Code 桌面审批」会在 Claude Code 的用户设置里加一条规则；卸载它或关闭本功能只删除这一条。",
-        "tip": "开启后读取本机 Claude Code 与 Codex 的会话日志以同步运行进度，其中包括你对它们说的话，整理会话和写日报时会用到，与「允许读取当前输入文本」无关；在终端安装一次审批接入后可在桌面审批 Claude Code 的权限请求，Codex 仍在其自身界面审批。该审批接入会写入 Claude Code 自己的设置文件（~/.claude/settings.json），不改动 Codex 的设置；在「Claude Code 桌面审批」里卸载，或关闭本功能，即从该文件中移除。关闭时还没批的请求按拒绝答复。会话文字在本机保留 24 小时，会话标题、项目文件夹和用到的工具名保留 50 小时；关闭时清除已存内容。"
+        "tip": "开启后读取本机 Claude Code 与 Codex 的会话日志以同步运行进度，其中包括你对它们说的话，整理会话和写日报时会用到，与「读取我打的字」无关；在终端安装一次审批接入后可在桌面审批 Claude Code 的权限请求，Codex 仍在其自身界面审批。该审批接入会写入 Claude Code 自己的设置文件（~/.claude/settings.json），不改动 Codex 的设置；在「Claude Code 桌面审批」里卸载，或关闭本功能，即从该文件中移除。关闭时还没批的请求按拒绝答复。会话文字在本机保留 24 小时，会话标题、项目文件夹和用到的工具名保留 50 小时；关闭时清除已存内容。"
       },
       "daily_brief": {
         "desc": "按设定时间写日报和周报。关闭时仍可查看「每日简报」页的统计。",
@@ -6385,7 +6385,7 @@ export interface Resources {
       },
       "external_access": {
         "desc": "让本机其他智能体通过 MCP 或命令行接入：请{{ta}}传话、提议提醒，并查询记忆和近期活动记录。",
-        "tip": "允许本机其他智能体通过 MCP 或命令行接入：让{{ta}}说话或做动作，提议提醒和记忆（须经你确认），查询已记住的内容；开启「记录操作时间线」时，还可查询最近一天用过的应用、窗口标题与网站。不需要额外系统权限；只有{{ta}}用自己的话转述通知时才使用模型额度。"
+        "tip": "允许本机其他智能体通过 MCP 或命令行接入：让{{ta}}说话或做动作，提议提醒和记忆（须经你确认），查询已记住的内容；开启「读取屏幕文字」时，还可查询最近一天用过的应用、窗口标题与网站。不需要额外系统权限；只有{{ta}}用自己的话转述通知时才使用模型额度。"
       },
       "motion_generation": {
         "desc": "在「角色 › 动作 › 生成」输入一句描述，为{{ta}}生成并试播新动作；也可从快捷轮盘「玩法 › 动作生成」打开。",
@@ -7368,18 +7368,13 @@ export interface Resources {
       "unreadTitle": "{{label}}：尚未读取后台设置",
       "unread": "未读取",
       "agentdOffRo": "后台服务未运行，此项暂为只读",
-      "wintextDesc": "读取前台窗口中可见的文本内容",
-      "grain": {
-        "info": "仅应用状态：仅记录当前前台应用，不读取窗口内文字。焦点内容：额外读取前台焦点区域可见文本。窗口摘要：在此基础上，对无法直接提取文本的窗口使用 OCR 在本机识读。"
-      },
-      "webDesc": "把窗口标题、网站和选中的文字告诉{{ta}}，并用来整理活动摘要",
-      "webInfo": "关闭后{{ta}}只知道你在用哪个应用，「回顾」里也没有活动摘要；以前按网页正文整理的摘要和由此得出的记忆会一并删除。能读的浏览器是 Chrome，其他浏览器的内容可以复制后粘贴到对话里。",
+      "wintextDesc": "读取前台窗口和网页里的文字，并记录点击和切换了哪些窗口",
+      "wintextInfo": "无法直接提取文字的窗口使用 OCR 在本机识读。能读的浏览器是 Chrome，其他浏览器的内容可以复制后粘贴到对话里。关闭时会一并删除读到的文字、操作记录，以及由它们生成的摘要和记忆。",
       "typingDesc": "开启后会读取你正在输入和选中的文字，密码框除外；关闭时仅统计发送时间与字数",
-      "actionsDesc": "记录用过哪些应用和窗口、在什么时候用的",
-      "shotDesc": "屏幕识读、对话和电脑操作读取窗口时附上截图",
+      "shotDesc": "屏幕识读、对话和电脑操作读取窗口时，把窗口截图发给模型",
       "shotInfo": "仅在使用屏幕识读、在对话中让{{ta}}看窗口或操作电脑时截取该窗口。关闭时仅读取文字和按钮，没有可读内容的窗口无法识读或操作。屏幕识读的截图计入每日上限，超出后仅发送文字。",
-      "bgshotDesc": "窗口文字过少时，在后台自动截取前台窗口",
-      "bgshotInfo": "窗口文字过少时，自动截取前台窗口，发给负责看懂屏幕的模型识别（在「AI 引擎 › 后台用的模型」里可以看到是哪一个），计入模型用量和每日截图上限。截图在本机保留 2 小时。关闭时会一并删除由后台截图生成的摘要和记忆。",
+      "bgshotDesc": "前台窗口的文字过少时截取它，发给模型；关着「读取屏幕文字」时，每个前台窗口都会截",
+      "bgshotInfo": "窗口文字过少时，自动截取前台窗口；「读取屏幕文字」关着时，每个前台窗口都会截。截图发给负责看懂屏幕的模型识别（在「AI 引擎 › 后台用的模型」里可以看到是哪一个），计入模型用量和每日截图上限。截图在本机保留 2 小时。关闭时会一并删除由后台截图生成的摘要和记忆。",
       "shotsUsed": "最近 24 小时已发送 {{used}} / {{limit}} 张。",
       "briefWeekly": "每周 {{time}} 后生成上一周的简报",
       "briefHour": {
@@ -7780,11 +7775,8 @@ export interface Resources {
       "voice_model_source": "模型下载来源",
       "voice_unload_after": "空闲后释放语音模型",
       "voice_inline_sounds": "句中声音",
-      "screen_context_level": "屏幕读取粒度",
-      "share_page_text": "使用窗口标题与网址",
-      "share_window_text": "允许读取窗口文本",
-      "share_typed_text": "允许读取当前输入文本",
-      "share_actions": "记录操作时间线",
+      "share_screen_text": "读取屏幕文字",
+      "share_typed_text": "读取我打的字",
       "share_agent_sessions": "智能体会话",
       "share_screenshots": "附带截图",
       "share_background_screenshots": "后台截图",
@@ -7928,11 +7920,6 @@ export interface Resources {
         "auto": "自动",
         "huggingface": "Hugging Face",
         "hf_mirror": "镜像（hf-mirror.com）"
-      },
-      "screen_context_level": {
-        "status": "仅应用状态",
-        "focused": "焦点内容",
-        "window": "窗口摘要"
       },
       "avatar_click": {
         "interact": "角色互动",

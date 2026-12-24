@@ -106,7 +106,7 @@ class CaptureTest(unittest.TestCase):
         self.feed = Feed()
         self.focus = dict(CODE)
 
-    def manager(self, vision=None, share_text=None):
+    def manager(self, vision=None, share_text=True):
         return CaptureManager(self.feed, Blacklist(Path(self.tmp.name) / "blacklist.json"), lambda: self.focus,
                               budget_store(self), clock=lambda: self.now, vision=vision, share_text=share_text)
 

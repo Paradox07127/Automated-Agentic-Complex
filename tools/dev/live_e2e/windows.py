@@ -4,7 +4,7 @@ import ntpath
 # The fixture's executable: its lower-case name is the window's app id (bundle_id) the helper reports on Windows.
 FIXTURE_EXE = 'LiveE2EFixture.exe'
 FIXTURE_APP_ID = FIXTURE_EXE.lower()
-PRIVACY = {'sense_input_counts': False, 'share_page_text': False, 'share_window_text': False, 'share_typed_text': False,
+PRIVACY = {'sense_input_counts': False, 'share_screen_text': False, 'share_typed_text': False,
            'share_screenshots': False, 'proactive_speech': False, 'system_notifications': False}
 PLUGINS = {'screen_live': True, 'screen_reading': True, 'computer_use': True, 'screen_awareness': True}
 # The shell's own record that the user accepted 协作's first-start notice (app/electron/src/main/ops/guide.ts).

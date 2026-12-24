@@ -42,9 +42,6 @@
             "window_text": {
               "type": "boolean"
             },
-            "page_text": {
-              "type": "boolean"
-            },
             "screenshots": {
               "type": "boolean"
             },
@@ -60,7 +57,6 @@
           },
           "required": [
             "window_text",
-            "page_text",
             "screenshots",
             "background_screenshots",
             "typed_text",

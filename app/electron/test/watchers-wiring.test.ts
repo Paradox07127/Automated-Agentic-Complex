@@ -24,7 +24,7 @@ test('nothing is watched without screen awareness, before agentd first answers o
   let screen_awareness = false;
   const recorders = shellRecorders({
     helper, workspace: new WorkspaceWatch(helper), axWatch: new AxWatchMux(helper), blacklist: new BlacklistFile(join(dir, 'blacklist.json')),
-    agentd: { request: async () => ({ status: 202, body: Buffer.alloc(0) }) }, saved: () => ({ share_actions: true }), ownPids: () => [77],
+    agentd: { request: async () => ({ status: 202, body: Buffer.alloc(0) }) }, saved: () => ({ share_screen_text: true }), ownPids: () => [77],
     plan: () => shellPlan({ ...DEFAULT_PLUGINS, screen_awareness }), log: () => {},
     clock: { every: (_ms, fn) => { timers.add(fn); return () => { timers.delete(fn); }; } },
   })!;
@@ -54,11 +54,11 @@ test('nothing is watched without screen awareness, before agentd first answers o
   }
 });
 
-test('the front window is read for the timeline only at level window; at focused its record arrives without a read', async () => {
+test('the front window is read for the timeline only with screen text on; what is typed alone brings no record of a window', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'recorders-'));
   writeFileSync(join(dir, 'blacklist.json'), JSON.stringify({}));
   try {
-    for (const [level, reads] of [[undefined, 0], ['focused', 0], ['window', 2]] as const) {
+    for (const [on, reads, kinds] of [[false, 0, []], [true, 2, ['window', 'click']]] as const) {
       const timers = new Set<() => void>(), posted: { kind: string }[] = [];
       let trees = 0;
       mock.timers.enable({ apis: ['Date'], now: Date.now() });
@@ -73,7 +73,7 @@ test('the front window is read for the timeline only at level window; at focused
           if (path === '/context/timeline') posted.push(...(body as { records: { kind: string }[] }).records);
           return { status: 202, body: Buffer.alloc(0) };
         } },
-        saved: () => ({ share_actions: true, share_window_text: true, screen_context_level: level }), ownPids: () => [77],
+        saved: () => ({ share_screen_text: on, share_typed_text: true }), ownPids: () => [77],
         plan: () => shellPlan({ ...DEFAULT_PLUGINS, screen_awareness: true }), log: () => {},
         clock: { every: (_ms, fn) => { timers.add(fn); return () => { timers.delete(fn); }; } },
       });
@@ -95,7 +95,7 @@ test('the front window is read for the timeline only at level window; at focused
       await beat();
       recorders.stop();
       mock.timers.reset();
-      assert.deepEqual([trees, posted.map((r) => r.kind)], [reads, ['window', 'click']], String(level));
+      assert.deepEqual([trees, posted.map((r) => r.kind)], [reads, kinds], String(on));
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });

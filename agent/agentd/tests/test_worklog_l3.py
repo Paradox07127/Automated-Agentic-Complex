@@ -216,6 +216,21 @@ class WorkLogL3Test(worklog_case.WorkLogCase):
             self.log.put_day("day", date, {"headline": date, "body": reply(), "inject": "", "partial": False, "sources": [], "requires": []})
         self.assertEqual([date for _, date, _ in self.reports()], days)
 
+    def test_a_report_kept_while_its_switch_may_not_be_used_goes_into_no_later_one(self):
+        for date, headline, requires in (("2026-11-02", "看过的事", ["window_text"]), ("2026-11-03", "看过的昨天", ["window_text"]), ("2026-11-01", "聊过的事", [])):
+            self.log.put_day("day", date, {"headline": headline, "body": reply(), "inject": headline, "partial": False, "sources": [], "requires": requires})
+        self.log.put_day("week", "2026-10-19", {"headline": "看过的一周", "body": reply(), "inject": "", "partial": False, "sources": [], "requires": ["window_text"]})
+        self.log.put_day("day", DAY, {"headline": "看过的早上", "body": reply(), "inject": "", "partial": True, "sources": ["tl-1"], "requires": ["window_text"]})
+        self.permissions["window_text"] = False
+        self.l1("a", T0, "修 HostLink")
+        self.service.deep = Client([reply("今天"), reply("一周")])
+        self.assertEqual((self.service._write("day", DAY, partial=True), self.service._write("week", "2026-10-26")), ("completed", "completed"))
+        for call in self.service.deep.calls:
+            self.assertNotIn("看过的", call["messages"][0]["content"])
+        self.assertIn("聊过的事", self.service.deep.calls[1]["messages"][0]["content"])
+        self.assertEqual((self.log.day(DAY)["requires"], self.log.day("2026-10-26", "week")["requires"]), (["agent_sessions"], []))
+        self.assertEqual(self.log.day("2026-11-03")["headline"], "看过的昨天")
+
     def test_a_refresh_of_today_reads_only_what_is_new_and_the_final_report_reads_the_whole_day(self):
         for n in range(3):
             self.seen(T0 + n * 10 * MIN, f"早上的事{n}")
@@ -315,6 +330,17 @@ class ChatInjectionTest(ServerFixture):
         prompt = self.prompt('今天做了什么')
         for text in ('Endfield: 断线修好了', '旅行: 订了民宿', 'Still open: 真机复测'):
             self.assertIn(text, prompt)
+
+    def test_a_turn_gets_no_report_whose_switch_may_not_be_used(self):
+        self.work.put_day("day", (datetime.date.today() - datetime.timedelta(days=1)).isoformat(), {
+            "headline": "看过的昨天", "body": reply(), "inject": "看过的昨天", "partial": False, "sources": [], "requires": ["window_text"]})
+        self.server.share_screen_text = False
+        able = {**self.server.consent.capabilities(), 'window_text': True}
+        self.server.consent.capabilities = lambda: able  # Screen Reading alone
+        self.assertTrue(self.server.consent.snapshot()[0]['window_text'])
+        prompt = self.prompt('昨天呢')
+        self.assertIn('旅行: 订了民宿', prompt)
+        self.assertNotIn('看过的昨天', prompt)
 
     def test_a_temporary_or_side_turn_gets_no_work_memory(self):
         self.assertNotIn('Work memory (', self.prompt('临时问一下', remember=False))

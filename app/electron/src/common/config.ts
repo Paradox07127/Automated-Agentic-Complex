@@ -175,7 +175,6 @@ export interface Config extends ConfigPaths {
   supportDir: string;
   /** `plugins`, each id it leaves out at the registry's default. */
   plugins: Plugins;
-  shareActions: boolean;
   shareScreenshots: boolean;
   /** agentd's `--voice-provider`, the TTS engine every character speaks through. */
   voiceProvider: VoiceProvider;
@@ -309,7 +308,6 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
     agentdPort: required(o, 'agentd_port', int),
     supportDir: optional(o, 'support_dir', str, warnings) ?? ctx.supportDir,
     plugins: optional(o, 'plugins', plugins, warnings) ?? DEFAULT_PLUGINS,
-    shareActions: optional(o, 'share_actions', bool, warnings) ?? defaults.share_actions as boolean,
     shareScreenshots: optional(o, 'share_screenshots', bool, warnings) ?? defaults.share_screenshots as boolean,
     voiceProvider: optional(o, 'voice_provider', voiceProvider, warnings) ?? defaults.voice_provider as VoiceProvider,
     agentdStateDir: optional(o, 'agentd_state_dir', str, warnings) ?? ctx.agentdStateDir,

@@ -78,11 +78,8 @@
     "voice_model_source": "Model Download Source",
     "voice_unload_after": "Free the Voice Model When Idle",
     "voice_inline_sounds": "Sounds in Speech",
-    "screen_context_level": "Screen Reading Detail",
-    "share_page_text": "Use Window Titles and Sites",
-    "share_window_text": "Allow Reading Window Text",
-    "share_typed_text": "Allow Reading Text Being Typed",
-    "share_actions": "Record Action Timeline",
+    "share_screen_text": "Read Text on Screen",
+    "share_typed_text": "Read What I Type",
     "share_agent_sessions": "Agent Sessions",
     "share_screenshots": "Attach Screenshots",
     "share_background_screenshots": "Background Screenshots",
@@ -226,11 +223,6 @@
       "auto": "Automatic",
       "huggingface": "Hugging Face",
       "hf_mirror": "Mirror (hf-mirror.com)"
-    },
-    "screen_context_level": {
-      "status": "App Only",
-      "focused": "Focused",
-      "window": "Summary"
     },
     "avatar_click": {
       "interact": "Operator Interaction",

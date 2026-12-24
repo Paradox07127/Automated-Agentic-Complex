@@ -42,6 +42,6 @@ related: quick-input, dispatch-tasks, import-pack, filters
 
 想问某个窗口里的东西，把她拖过去：拖着她移到那个窗口上，按住 Option（Windows 是 Alt）再松手。输入框会打开，并附上那个窗口。
 
-这要先打开[屏幕识读](app:features/plugins.screen_reading)，并在[功能 › 屏幕感知](app:features/wintext)里打开「读取窗口文本」，两项默认都关着。Mac 上还要给「辅助功能」权限：到[设置 › 隐私与数据 › 系统权限](app:settings/privacy/perms)，找到「辅助功能」，点「打开系统设置」，允许 Agentic Complex，回来点「重新检测」。Windows 上要先开始拖，再按 Alt；先按 Alt 会变成转镜头。
+这要先打开[屏幕识读](app:features/plugins.screen_reading)，并在[功能 › 屏幕感知](app:features/wintext)里打开「读取屏幕文字」，两项默认都关着。Mac 上还要给「辅助功能」权限：到[设置 › 隐私与数据 › 系统权限](app:settings/privacy/perms)，找到「辅助功能」，点「打开系统设置」，允许 Agentic Complex，回来点「重新检测」。Windows 上要先开始拖，再按 Alt；先按 Alt 会变成转镜头。
 
 你发给她的内容会送到你选的模型。[排除名单](../privacy/filters.md)管的是她自己看屏幕，不管你主动拖给她的文件。

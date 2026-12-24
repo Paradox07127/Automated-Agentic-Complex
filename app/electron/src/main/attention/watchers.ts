@@ -260,9 +260,7 @@ export function shellRecorders(o: RecorderOptions): ShellRecorders {
     policy: (): TimelinePolicy => {
       const s = o.saved();
       if (s === null) return DEFAULT_TIMELINE_POLICY;
-      // agentd drops the tree at any other level (api/context.py).
-      return { allowActions: s.share_actions === true, allowWindowText: s.share_window_text === true && s.screen_context_level === 'window',
-        allowTypedText: s.share_typed_text === true, senseCounts: s.sense_input_counts !== false };
+      return { allowText: s.share_screen_text === true, allowTypedText: s.share_typed_text === true, senseCounts: s.sense_input_counts !== false };
     },
     ownPids: o.ownPids, now: Date.now, every: clock.every, log: o.log,
   });

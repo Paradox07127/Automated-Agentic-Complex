@@ -6,7 +6,7 @@ import { EPISODES_KEY } from './episodes';
 import { SAVED_QUERY } from './settings';
 
 /** The privacy rows: what agentd lets the pages read follows them. */
-const ACCESS_SETTINGS = new Set(['wintext', 'grain', 'web', 'typing', 'actions', 'agent_sessions', 'shot', 'bgshot', 'keys', 'mask']);
+const ACCESS_SETTINGS = new Set(['wintext', 'typing', 'agent_sessions', 'shot', 'bgshot', 'keys', 'mask']);
 
 export const isAccessChange = (ids: readonly string[]) => ids.some((id) => ACCESS_SETTINGS.has(id));
 

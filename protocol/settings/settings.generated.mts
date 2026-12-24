@@ -244,37 +244,14 @@ const TABLE = [
     "restart": "none"
   },
   {
-    "key": "share_window_text",
+    "key": "share_screen_text",
     "id": "wintext",
     "page": "features/sense",
-    "title": "settings:rows.wintext",
     "kind": "toggle",
     "default": false,
     "restart": "none",
     "live": "agentd",
     "revoke": "window_text"
-  },
-  {
-    "key": "screen_context_level",
-    "id": "grain",
-    "kind": "dropdown",
-    "options": [
-      "status",
-      "focused",
-      "window"
-    ],
-    "default": "focused",
-    "restart": "none"
-  },
-  {
-    "key": "share_page_text",
-    "id": "web",
-    "page": "features/sense",
-    "kind": "toggle",
-    "default": false,
-    "restart": "none",
-    "live": "agentd",
-    "revoke": "page_text"
   },
   {
     "key": "share_typed_text",
@@ -285,14 +262,6 @@ const TABLE = [
     "restart": "none",
     "live": "agentd",
     "revoke": "typed_text"
-  },
-  {
-    "key": "share_actions",
-    "id": "actions",
-    "page": "features/sense",
-    "kind": "toggle",
-    "default": false,
-    "restart": "none"
   },
   {
     "key": "share_agent_sessions",

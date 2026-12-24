@@ -27,8 +27,8 @@ test('the app starts with an empty character library, with a value of the wrong 
   const { dir, path, write } = configFile(t);
   write({ ...BASE, character_catalog: EMPTY_LIBRARY, support_dir: dir });
   assert.equal(loadConfig(path).character, '');
-  const c = parse({ ...ASTER, gsv_server: 1, plugins: ['light_ai'], share_actions: 'yes' });
-  assert.deepEqual([c.character, c.shareActions, c.warnings.length], ['aster', false, 3]);
+  const c = parse({ ...ASTER, gsv_server: 1, plugins: ['light_ai'] });
+  assert.deepEqual([c.character, c.warnings.length], ['aster', 2]);
   const noPictures = { getPath: () => { throw new Error("Failed to get 'pictures' path"); } };
   assert.equal(picturesFolder(noPictures as Parameters<typeof picturesFolder>[0], '/home/u'), join('/home/u', 'Pictures'));
 });

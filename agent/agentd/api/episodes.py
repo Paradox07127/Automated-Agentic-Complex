@@ -18,9 +18,9 @@ class EpisodesMixin:
     def _episodes_day(self, day):
         date = datetime.date.fromisoformat(day)
         controller = self.server.character_agent
-        allowed = lambda row: controller._permitted('episodes',row) if controller else self.server.page_text_allowed()
+        allowed = lambda row: controller.episode_shown(row) if controller else self.server.screen_text_allowed()
         rows = [_episode_json(e) for e in self.server.episodes.day(date) if allowed(e)]
-        if controller is None and not self.server.page_text_allowed():
+        if controller is None and not self.server.screen_text_allowed():
             return self.json(200, {'date':day,'enabled':False,'episodes':[]})
         self.json(200, {"date": day, "enabled": True, "episodes": rows})
 
@@ -31,7 +31,7 @@ class EpisodesMixin:
             return self.json(404, {"error": "unknown_episode"})
         if server.character_agent:
             controller = server.character_agent
-            if not controller._permitted('episodes',episode): return self.json(403, {'error':'source_permission_revoked'})
+            if not controller.episode_shown(episode): return self.json(403, {'error':'source_permission_revoked'})
             run = server.runs.detail(episode['run_id'])
             if run is None or run['detail'] is None: return self.json(410, {'error':'evidence_expired'})
             by_id = {item['source_id']:item for item in run['detail'].get('sources',[])}
@@ -41,7 +41,7 @@ class EpisodesMixin:
                 'run':{'backend':run['backend'],'model':run['model'],'attempt':1,
                     'duration_ms':round((run['ended_at']-run['started_at'])*1000),
                     'outcome':run['result'].get('outcome',run['state']),'reasons':[]}})
-        if not server.page_text_allowed(): return self.json(403, {'error':'page_text_off'})
+        if not server.screen_text_allowed(): return self.json(403, {'error':'screen_text_off'})
         self.json(410, {"error": "evidence_expired"})
 
     def _episode_delete(self, episode_id):

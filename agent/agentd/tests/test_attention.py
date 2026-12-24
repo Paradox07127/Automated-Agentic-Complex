@@ -463,7 +463,7 @@ class ListsRun:
             knowledge.call("knowledge_search", {"query": "", "sources": remembered}), world.controller.observations.tasks(),
             [knowledge.call("knowledge_read", {"source": "episodes", "id": str(i)}) for i in self.episode_ids],
             server.episodes.between(now - 86400, now + 1),
-            log.inject(now), log.sessions(), log.sessions_on(today.isoformat()), log.day(today.isoformat())])
+            log.inject(now, lambda row: True), log.sessions(), log.sessions_on(today.isoformat()), log.day(today.isoformat())])
         places["turn context"] = server.context()
         places["model prompts"] = "\n".join(prompts)
         places["current window"] = dump([attention.focus(), attention.focus_snapshot(), attention.dwell(),

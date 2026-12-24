@@ -4,7 +4,6 @@ from urllib.parse import parse_qs, urlparse
 
 from character_agent.routes import service_or_refusal
 from infra.localtime import day_span
-from personal.worklog import work_row_allowed
 from route_registry import BRIEF_PATH
 from sessions.registry import APPS
 
@@ -86,13 +85,10 @@ def route(handler, method, path):
     refused, work = service_or_refusal(server, server.worklog, 'worklog_unavailable')
     if refused: return reply(*refused)
 
-    def allowed(row):
-        return row is not None and work_row_allowed(server, row)
-
+    paused = server.observation_paused()
     query = parse_qs(urlparse(handler.path).query, keep_blank_values=True)
     if path == '/memory/projects':
-        return reply(200, {'projects': _projects([row for row in work.sessions() if allowed(row)],
-                                                 [row for row in work.days() if allowed(row)])})
+        return reply(200, {'projects': _projects([], []) if paused else _projects(work.sessions(), work.days())})
     if 'project' in query:
         day, rows = None, [row for row in reversed(work.sessions()) if _project(row) == query['project'][0]]
     else:
@@ -101,4 +97,4 @@ def route(handler, method, path):
         except ValueError as error:
             return reply(400, {'error': str(error)})
         rows = [row for row in work.sessions_on(day) if row['state'] == 'completed']
-    return reply(200, {'day': day, 'sessions': [_session(row) for row in rows if allowed(row)]})
+    return reply(200, {'day': day, 'sessions': [] if paused else [_session(row) for row in rows]})

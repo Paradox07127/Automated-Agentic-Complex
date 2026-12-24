@@ -57,8 +57,8 @@ class MemoryAuthorityTests(unittest.TestCase):
     def test_paused_observation_keeps_observed_facts_out_of_extraction(self):
         memory = self.server.memory
         memory.add('用户说过报告要先给证据', 'asserted_by_user', kind='fact')
-        memory.add('屏幕上看到用户在改报告', 'observed_context', kind='fact', evidence=['requires:page_text'])
-        self.server.share_page_text = True
+        memory.add('屏幕上看到用户在改报告', 'observed_context', kind='fact', evidence=['requires:window_text'])
+        self.server.share_screen_text = True
         self.source(ident='open')
         self.pipeline.run_once()
         self.daily()

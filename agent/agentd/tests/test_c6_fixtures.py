@@ -347,13 +347,13 @@ class C6SchemaTest(unittest.TestCase):
         """Today's rows for the memory, episode, day and summary run routes, which read today without a date."""
         server = self.server
         nine = datetime.datetime.combine(datetime.date.today(), datetime.time(9)).timestamp()
-        server.share_page_text = True
+        server.share_screen_text = True
         self.params["fact_id"] = server.memory.add("回答先给结论", "asserted_by_user")
         server.memory.record_uses([(self.params["fact_id"], 1)], "line-1", "injected")
         server.memory.add("周报按项目分组", "inferred_hypothesis")
         add_episode(server.episodes, nine, nine + 600, "写周报", "你在「周报」里发了消息。",
                     [{"subject": "周报", "goal": "核对分组", "outcome": "待确认分组", "evidence": ["source-one"]}],
-                    requires=["page_text"], apps=["Code"], hosts=["github.com"], titles=["周报.md"],
+                    requires=["window_text"], apps=["Code"], hosts=["github.com"], titles=["周报.md"],
                     run_id="native-extract")
         server.runs.begin("native-extract", "semantic:native-extract", server.character, 0, purpose="memory_extract",
                           backend="codex", model="native")

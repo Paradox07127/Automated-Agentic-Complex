@@ -33,10 +33,10 @@ def _clock(ts):
     return datetime.datetime.fromtimestamp(ts).strftime("%H:%M")
 
 
-def _consented(record, page, typed):
-    """A timeline record without what the page_text and typed_text switches keep from her chat, as _now() does."""
+def _consented(record, screen, typed):
+    """A timeline record without what the window_text and typed_text switches keep from her chat, as _now() does."""
     target, text = record["target"], record["text"]
-    if not page and record["kind"] != READ:
+    if not screen:
         record = {**record, "window_title": None, "url_host": None}
         target = target and {"value": target["value"]} if record["kind"] == "text_input" else None
         text = None if record["kind"] == "selection" else text
@@ -169,16 +169,15 @@ class ContextMixin:
         return held[2]
 
     def _now(self, now):
-        """Without page_text no title, page, target or selected text; typed text only with typed_text."""
+        """Without window_text only the app and what was typed; typed text only with typed_text."""
         if self.timeline is None or self.observation_paused():
             return None
-        page, typed = self.page_text_allowed(), self.consent.snapshot()[0]["typed_text"]
-        if page and typed:
+        screen, typed = self.screen_text_allowed(), self.consent.snapshot()[0]["typed_text"]
+        if screen and typed:
             return now
-        if not page:
+        if not screen:
             now = {**now, "window": None, "artifact": None, "url_host": None,
-                   "actions": [{**a, "target": None, "text": None if a["kind"] == "selection" else a["text"]}
-                               for a in now["actions"]]}
+                   "actions": [{**a, "target": None} for a in now["actions"] if a["kind"] == "text_input"]}
         if not typed:
             now = {**now, "actions": [{**a, "text": None if a["kind"] == "text_input" else a["text"]} for a in now["actions"]]}
         return now
@@ -192,9 +191,9 @@ class ContextMixin:
         last = next(iter(self.summaries.latest(since, limit=1)), None)
         if last is not None:
             since = last["segment"] + SEGMENT_S
-        page, typed = self.page_text_allowed(), self.consent.snapshot()[0]["typed_text"]
-        records = [_consented(record, page, typed) for s in self.timeline.segments(since)
-                   for record in self.timeline.records(s["segment"]) if record["ts"] >= since]
+        screen, typed = self.screen_text_allowed(), self.consent.snapshot()[0]["typed_text"]
+        records = [_consented(record, screen, typed) for s in self.timeline.segments(since)
+                   for record in self.timeline.records(s["segment"]) if record["ts"] >= since and (screen or record["kind"] != READ)]
         parts = [] if last is None else [f"Summary of the ten minutes from {_clock(last['segment'])}:\n{last['text']}"]
         if records:
             parts.append(f"{'Since then' if parts else 'Lately'}:\n{digest(records, SINCE_CHARS)}")
@@ -205,9 +204,9 @@ class ContextMixin:
             self.before_away.clear()
 
     def _consented_state(self, current):
-        page, typed = self.page_text_allowed(), self.consent.snapshot()[0]["typed_text"]
+        screen, typed = self.screen_text_allowed(), self.consent.snapshot()[0]["typed_text"]
         on_mind = current["on_mind"]
-        return {"activity": current["activity"], "stuck": current["stuck"], "thread": current["thread"] if page else None,
+        return {"activity": current["activity"], "stuck": current["stuck"], "thread": current["thread"] if screen else None,
                 "on_mind": on_mind if typed or on_mind and on_mind["source"] == "prompt" else None,
                 "blocker": current["blocker"] if typed else None}
 
@@ -246,7 +245,7 @@ class ContextMixin:
         text = f"Scene: {scene['activity']}"
         text += ", stuck" if scene["stuck"] else ""
         text += f", working on: {scene['thread']}" if scene["thread"] else ""
-        if self.page_text_allowed():  # facts carry window titles
+        if self.screen_text_allowed():  # facts carry window titles
             named = front or current and current["app"]
             text += "".join(f"; {fact}" for fact in scene["facts"]
                             if not (named and WINDOW_FACT.match(fact)))

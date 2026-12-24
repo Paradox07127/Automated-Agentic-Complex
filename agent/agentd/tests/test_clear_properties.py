@@ -41,7 +41,7 @@ from test_character_agent_runtime import FakeSession  # noqa: E402
 HOOK, UI = "hook-token", "ui-token"
 SEEDS = range(60)
 APPS = ("Xcode", "Notes")
-PERMISSIONS = ("window_text", "page_text", "typed_text")
+PERMISSIONS = ("window_text", "typed_text", "background_screenshots")
 RANGES = {"15m": 900, "1h": 3600}  # DELETE /observation?range=
 AGES = (60, 1800, 5400)  # seconds before now an observation or summary is from: inside 15m, inside 1h, before both
 QUIET = 3600  # seconds: a conversation this quiet is read by her next memory extraction
@@ -82,7 +82,7 @@ class World:
         server.capture = build_capture(server.feed, server.attention, root, True, db)
         server.egress = EgressPolicy()
         support.model_services(server, root, db, lock)
-        server.share_page_text = server.share_typed_text = True
+        server.share_screen_text = server.share_typed_text = True
         server.mouth = Mouth(**support.dev_character())
         self.replies, self.hold, self.entered = [], None, threading.Event()
         controller = self.controller = server.character_agent = CharacterAgentController(
@@ -380,8 +380,8 @@ def covered(clear, item, status, target):
     if item.kind in ("work", "episode"):  # revoke
         return pick in item.requires
     if item.kind == "observed":
-        # a window's title and its timeline record are no window text; its frames, which are, are not marked here
-        return {"typed_text": "typed"}.get(pick) == item.sub or None
+        # the title of a window that was only in front is no window text
+        return {"window_text": "record", "typed_text": "typed"}.get(pick) == item.sub or None
     return False
 
 

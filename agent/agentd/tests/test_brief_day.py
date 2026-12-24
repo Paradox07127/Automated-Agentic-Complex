@@ -31,7 +31,7 @@ class BriefDayTest(unittest.TestCase):
         self.now = self.start + 12 * 3600
         self.db = open_store(root / 'agentd.sqlite')
         self.addCleanup(self.db.close)
-        self.permissions = dict.fromkeys(('window_text', 'page_text', 'screenshots', 'background_screenshots', 'agent_sessions'), False)
+        self.permissions = dict.fromkeys(('window_text', 'screenshots', 'background_screenshots', 'agent_sessions'), False)
         self.server = SimpleNamespace(
             clock=lambda: self.now, character='aster', memory=Memory(self.db),
             consent=SimpleNamespace(snapshot=lambda: (self.permissions, 0)), muted=False,

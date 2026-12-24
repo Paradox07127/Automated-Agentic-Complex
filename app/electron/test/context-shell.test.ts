@@ -24,7 +24,7 @@ function setup() {
   writeFileSync(join(dir, 'blacklist.json'), JSON.stringify({}));
   let clock = 1_763_539_200_000;
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
-  const state = { awareness: true, settings: { share_window_text: true, share_screenshots: true, share_background_screenshots: true } as Record<string, unknown>,
+  const state = { awareness: true, settings: { share_screen_text: true, share_screenshots: true, share_background_screenshots: true } as Record<string, unknown>,
     attention: null as { user: UserAnswer; reading: boolean } | null };
   const requests: [string, Record<string, unknown>][] = [];
   const posts: [string, Record<string, unknown>][] = [];
@@ -103,11 +103,11 @@ test('ports: a feed request is answered through agentd\'s POST, under config.jso
     assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 640, url_host: null, jpeg_base64: 'SlBFRw==' }]);
     writeFileSync(join(s.dir, 'blacklist.json'), JSON.stringify({ bundle_ids: ['com.apple.TextEdit'] }));
     await s.request('image', 'r2');
-    assert.deepEqual(imagePosts(s.posts).at(-1), { request_id: 'r2', window_id: 640, url_host: null, error: 'permission_denied' });
+    assert.deepEqual(imagePosts(s.posts).at(-1), { request_id: 'r2', window_id: 640, url_host: null, error: 'blocked' });
     writeFileSync(join(s.dir, 'blacklist.json'), JSON.stringify({}));
-    s.state.settings = { share_window_text: true };
+    s.state.settings = { share_screen_text: true };
     await s.request('image', 'r3');
-    assert.deepEqual(imagePosts(s.posts).at(-1), { request_id: 'r3', window_id: 640, url_host: null, error: 'permission_denied' });
+    assert.deepEqual(imagePosts(s.posts).at(-1), { request_id: 'r3', window_id: 640, url_host: null, error: 'blocked' });
     assert.ok(s.logs.includes('CAPTURE request_blocked id=r3 reason=local_policy'), s.logs.join('\n'));
     assert.equal(s.ops().filter((op) => op === 'capture.window').length, 1);
   } finally {
@@ -156,7 +156,7 @@ test('before agentd answers whether its intake is paused, a feed request is refu
     s.state.attention = { user: NO_ANSWER, reading: false };
     s.context!.agentd(true);
     await s.request('image', 'r1');
-    assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 640, url_host: null, error: 'permission_denied' }]);
+    assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 640, url_host: null, error: 'blocked' }]);
     assert.equal(s.ops().includes('capture.window'), false);
     s.state.attention = { user: NO_ANSWER, reading: true };
     await s.request('image', 'r2');

@@ -29,7 +29,7 @@ class DailyPassTests(unittest.TestCase):
         self.memory = Memory(self.db, clock=lambda: self.now)
         self.server = SimpleNamespace(memory=self.memory, feed=Mock(), character='c1', closing=False, history_generation=0,
                                       avatar={'visible': True}, observation_paused=lambda: False,
-                                      consent=SimpleNamespace(snapshot=lambda: ({'window_text': True}, 0)),
+                                      consent=SimpleNamespace(snapshot=lambda: ({'window_text': True}, 0)), kept_allowed=lambda requires: True,
                                       episodes=Episodes(self.db, self.memory.lock),
                                       history=History(self.db, self.memory.lock, character_id='c1'),
                                       characters=SimpleNamespace(ids=lambda: ['c1', 'c2'], available=lambda cid: True))

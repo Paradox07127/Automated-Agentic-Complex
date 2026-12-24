@@ -170,7 +170,7 @@
       "no_episodes": "活动记录未开启，请在「功能」中开启每日简报后重试",
       "unknown_episode": "该活动片段已不存在",
       "invalid_title": "标题为空或过长",
-      "page_text_off": "「使用窗口标题与网址」已关闭，请在「功能 › 屏幕感知」里开启后重试",
+      "screen_text_off": "未开启「读取屏幕文字」，请在「功能 › 屏幕感知」中开启后重试",
       "source_permission_revoked": "来源授权已撤销",
       "evidence_expired": "出处原文仅保留 48 小时，该片段已过期清理",
       "task_understanding_unavailable": "任务理解功能未开启，请在「功能」中开启屏幕感知后重试",

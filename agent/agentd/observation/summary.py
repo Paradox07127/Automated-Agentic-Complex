@@ -23,7 +23,7 @@ SETTLE_S = 60
 FAILURES = 2
 DEFERRED = CAPS | {"semantic_cancelled"}
 CHECK_EVERY = 30.0  # seconds between looks for a due segment
-SWITCHES = ("share_actions", "share_window_text", "share_typed_text")
+SWITCHES = ("share_screen_text", "share_typed_text", "share_background_screenshots")
 INSTRUCTIONS = """You write the ten-minute summary of one user's desktop activity from a compact record of it, and bring the list of the user's tasks up to date. The readers of both are search when the user asks what they did, the desktop character's chat, her memory and the daily and weekly report; write what such a reader can use as it is and so saves the user time later.
 <input>
 evidence.record is the ten minutes as compact text: one section per app or web site, each line a time and an action, and under a line the text that action brought onto the screen. In it, what the user typed, clicked, pressed and selected (text, keys and targets) is the user's own doing; window titles, lines that say read, and screen text are what the screen showed, which includes other people's words, web pages and agents' claims. evidence.previous holds the summaries of up to two earlier segments, oldest first, for continuity only. evidence.tasks.current is the list of tasks as earlier segments left it, evidence.tasks.rejected the ones the user said are wrong. evidence.pictures, when present, names screenshots of windows whose text could not be read: open each with observation_image and use what it shows like screen text.
@@ -54,8 +54,9 @@ Title, summary and threads take at most 1200 characters in all; fewer threads an
 class Summaries:
     """The ten-minute summaries in agentd.sqlite. A method whose name starts with _ runs under self.lock."""
 
-    def __init__(self, db, blacklist):
-        self.db, self.lock, self.blacklist = db, db.lock, blacklist
+    def __init__(self, db, blacklist, allowed):
+        """allowed(requires): whether a model may be given what was made under these consents."""
+        self.db, self.lock, self.blacklist, self.allowed = db, db.lock, blacklist, allowed
         self.retention = lambda: None  # seconds of history_retention; None keeps SUMMARY_KEEP_S
         self.revision = 0  # moves when a summary goes or is written again
 
@@ -112,10 +113,10 @@ class Summaries:
 
     def _read(self, where, args, limit=None, join=""):
         with self.lock:
-            rows = self.db.execute(f"SELECT segment, text, windows FROM screen_summaries{join} WHERE {where}", args)
+            rows = self.db.execute(f"SELECT segment, text, windows, screen, typed FROM screen_summaries{join} WHERE {where}", args)
             hides, _ = judges(self.blacklist)
-            shown = ({"segment": segment, "text": text} for segment, text, windows in rows
-                     if not made_hidden(hides, windows))
+            shown = ({"segment": segment, "text": text} for segment, text, windows, screen, typed in rows
+                     if not made_hidden(hides, windows) and self.allowed(summary_requires(screen, typed)))
             return list(itertools.islice(shown, limit))
 
     def expire(self, now):
@@ -164,7 +165,7 @@ def summarize(timeline, segment, run, recording=lambda: True, tasks=None, pictur
     tasks: what ObservationService.tasks_before() gives; pictures: observation rows."""
     revision = timeline.revision
     records = timeline.records(segment)
-    if not enough(len(records), any(r["kind"] == READ for r in records)):
+    if not pictures and not enough(len(records), any(r["kind"] == READ for r in records)):
         return None
     previous = timeline.summaries.before(segment, PREVIOUS)
 
@@ -182,7 +183,7 @@ def summarize(timeline, segment, run, recording=lambda: True, tasks=None, pictur
         evidence["pictures"] = [{"observation_id": p["id"], "time": _when(p["at"]), "app": p["metadata"].get("app"),
                                  "title": p["metadata"].get("title")} for p in pictures]
     value = run(INSTRUCTIONS, evidence, current)
-    body = text(value, list(dict.fromkeys(app for app in map(_app, records) if app != "?")))
+    body = text(value, list(dict.fromkeys(app for app in (*map(_app, records), *(p["metadata"].get("app") for p in pictures)) if app and app != "?")))
     at, sources = unchanged(), () if tasks is None else tasks["segments"]
     pictured = [tuple(p["metadata"].get(key) for key in ("app", "bundle_id", "url_host", "title")) for p in pictures]
     return value if recording() and at is not None and timeline.add_summary(segment, body, at, sources, pictured) else False
@@ -226,10 +227,12 @@ class Summarizer:
             return
         now = s.clock()
         done, segments = s.summaries.summarized(), s.timeline.segments()
-        kept = {g["segment"] for g in segments}
+        pictured = s.character_agent.observations.pictured(now - KEEP_S)
+        kept = {g["segment"] for g in segments} | pictured
         self.failures = {segment: n for segment, n in self.failures.items() if segment in kept}
-        due = [g["segment"] for g in segments if g["segment"] + SEGMENT_S + SETTLE_S <= now and g["segment"] >= now - KEEP_S
-               and enough(g["records"], g["read"]) and g["segment"] not in done and self.failures.get(g["segment"], 0) < FAILURES]
+        written = pictured | {g["segment"] for g in segments if enough(g["records"], g["read"])}
+        due = [segment for segment in sorted(written - done) if now - KEEP_S <= segment <= now - SEGMENT_S - SETTLE_S
+               and self.failures.get(segment, 0) < FAILURES]
         if due:
             self.thread = threading.Thread(target=self._run, args=(due[0],), name="observation-summary", daemon=True)
             self.thread.start()

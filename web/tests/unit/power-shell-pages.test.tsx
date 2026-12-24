@@ -75,6 +75,19 @@ it('记忆 with the plug-ins at their defaults reads nothing of them either, and
   expect(calls.filter(([m, p]) => OFF_READS.test(`${m} ${p}`))).toEqual([]);
 });
 
+it('项目 with 屏幕感知 off shows the projects already kept', async () => {
+  setPlugins({ 'plugins.daily_brief': true, 'plugins.screen_awareness': false });
+  const { agentd } = window.agenticComplex!;
+  const answer = agentd.request.bind(agentd);
+  agentd.request = (async (...args: Parameters<typeof answer>) =>
+    args[1] === '/memory/projects' ? { status: 200, body: { projects: [{ project: '渲染器', last_at: 1, sessions: 1, next_steps: [], days: [] }] } } : answer(...args)) as typeof answer;
+  await open(MemoryPage, /^档案/, 'button');
+  fireEvent.click(screen.getByRole('tab', { name: '项目' }));
+  expect((await screen.findAllByText('渲染器')).length).toBeGreaterThan(0);
+  expect(screen.queryByText('已关闭')).toBeNull();
+  expect(screen.getByRole('tab', { name: '项目' }).hasAttribute('data-dormant')).toBe(false);
+});
+
 it('a character switch asks 派发任务与定时任务 for no running tasks while it is off', async () => {
   const requests = vi.spyOn(window.agenticComplex!.agentd, 'request');
   expect(await readRunningTasks()).toEqual([]);

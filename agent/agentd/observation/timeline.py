@@ -10,16 +10,17 @@ SCHEMA_VERSION = 5
 SEGMENT_S = 600
 KEEP_S = 24 * 3600
 READ = "screen_text"  # the kind whose tree is a window's text as lines
+SECURE = "secure"  # what ingest()'s revoked() adds while a password field takes the keys: no text is kept
 MODES = ("window_text", "ocr")  # tree modes of such a text: read from the window, from its picture
 # Kinds only search, reading one record and user_state see: where the input is, and a text the summary has in another form.
 ASIDE = ("focus", "preview")
 SHOWN = f"kind NOT IN {ASIDE}"
-TEXTS = f"(tree_mode IN {MODES} OR kind IN ('text_input', 'selection') AND text IS NOT NULL)"
+TYPES = ("text_input", "selection")  # kinds typed_text alone lets in
+TEXTS = f"(tree_mode IN {MODES} OR kind IN {TYPES} AND text IS NOT NULL)"
 TEXT_MAX, TREE_MAX = 2000, 32000  # characters of a record's text and tree its other readers get
-SCREEN = ("tree_mode IS NOT NULL"
-          " OR json_extract(target, '$.role') IS 'AXStaticText' AND json_extract(target, '$.title') IS NOT NULL")
-FROM_WINDOW, FROM_PAGE, FROM_PICTURE = 1, 2, 4  # bits of a summary's `screen`: what of the screen it was made from; only summaries of earlier versions have FROM_PAGE
+FROM_SCREEN, FROM_PICTURE = 1, 4  # bits of a summary's `screen`: what it was made from; an earlier version set 2 for a web page
 TYPED = "text IS NOT NULL OR json_extract(target, '$.value') IS NOT NULL"
+ACTION = f"kind NOT IN {TYPES} OR NOT ({TYPED})"  # a click, a key or a window is what the user did on the screen
 COLUMNS = ("ts", "kind", "app", "bundle_id", "pid", "window_id", "window_title", "url_host", "doc", "target", "keys",
            "text", "value_len", "shrink", "edits", "tree_mode", "tree_text")
 CUT = ", ".join({"text": f"substr(text, 1, {TEXT_MAX})", "tree_text": f"substr(tree_text, 1, {TREE_MAX})"}.get(c, c)
@@ -34,21 +35,24 @@ class Timeline:
         """summaries: the Summaries of its segments; None for a caller that only deletes."""
         self.blacklist, self.summaries, self.clock = blacklist, summaries, clock
         self.lock = threading.Lock()
-        self.db = open_derived(path, SCHEMA_VERSION)
-        # AUTOINCREMENT: a model is given ids, and the id of a deleted record must not come to name another one
-        self.db.execute("CREATE TABLE IF NOT EXISTS timeline (id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, kind TEXT,"
-                        " app TEXT, bundle_id TEXT, pid INTEGER, window_id INTEGER, window_title TEXT, url_host TEXT,"
-                        " doc TEXT, target TEXT, keys TEXT, text TEXT, value_len INTEGER, shrink INTEGER, edits INTEGER,"
-                        " tree_mode TEXT, tree_text TEXT)")
-        self.db.execute("CREATE INDEX IF NOT EXISTS timeline_ts ON timeline (ts)")
-        self.db.execute("CREATE TABLE IF NOT EXISTS now (id INTEGER PRIMARY KEY CHECK (id = 1), state TEXT NOT NULL)")
-        row = self.db.execute("SELECT state FROM now").fetchone()
-        self.state = json.loads(row[0]) if row else now_rules.EMPTY
         self.floor = float("-inf")  # clock time of the last clear; nothing from before it is stored
         self._revision = 0
         self.serial = 0  # +1 at each batch stored
         self._lists = blacklist.rules()
-        self.expire(clock())
+        open_derived(path, SCHEMA_VERSION, self._start)
+
+    def _start(self, db):
+        self.db = db
+        # AUTOINCREMENT: a model is given ids, and the id of a deleted record must not come to name another one
+        db.execute("CREATE TABLE IF NOT EXISTS timeline (id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, kind TEXT,"
+                   " app TEXT, bundle_id TEXT, pid INTEGER, window_id INTEGER, window_title TEXT, url_host TEXT,"
+                   " doc TEXT, target TEXT, keys TEXT, text TEXT, value_len INTEGER, shrink INTEGER, edits INTEGER,"
+                   " tree_mode TEXT, tree_text TEXT)")
+        db.execute("CREATE INDEX IF NOT EXISTS timeline_ts ON timeline (ts)")
+        db.execute("CREATE TABLE IF NOT EXISTS now (id INTEGER PRIMARY KEY CHECK (id = 1), state TEXT NOT NULL)")
+        row = db.execute("SELECT state FROM now").fetchone()
+        self.state = json.loads(row[0]) if row else now_rules.EMPTY
+        self.expire(self.clock())
 
     @property
     def revision(self):
@@ -74,14 +78,19 @@ class Timeline:
             stored = []
             with self.db:  # all rows and the state or, when one fails, none
                 for r in kept:
-                    target, text, tree = r["target"], r["text"], r["tree"]
+                    if gone & {"typed_text", SECURE}:
+                        r = {**r, "text": None, "target": r["target"] and {**r["target"], "value": None}}
                     if "window_text" in gone:
+                        r = typed_only(r)
+                        if r is None:
+                            continue
+                    target, text, tree = r["target"], r["text"], r["tree"]
+                    read = (tree or {}).get("mode") in MODES
+                    if SECURE in gone:
                         tree = None
-                    if "typed_text" in gone:
-                        target, text = target and {**target, "value": None}, None
-                    if "window_text" in gone and target and target["role"] == "AXStaticText":
-                        target = {**target, "title": None}
-                    if (r["tree"] or {}).get("mode") in MODES and (tree is None or self._read_before(r)):
+                        if target and target["role"] == "AXStaticText":
+                            target = {**target, "title": None}
+                    if read and (tree is None or self._read_before(r)):
                         continue
                     row = {**r, "target": target and json.dumps(target, ensure_ascii=False), "text": text,
                            "tree_mode": tree and tree["mode"], "tree_text": tree and tree["text"]}
@@ -240,14 +249,16 @@ class Timeline:
             self.db.commit()
             self.db.truncate_wal()  # the revoked text must leave the -wal too
 
-    def clear_trees(self, dry=False):
+    def clear_screen(self, dry=False):
+        """Every record but what the user typed, and what the screen showed in those."""
         with self.lock:
             if dry:
-                return self.db.execute(f"SELECT COUNT(*) FROM timeline WHERE {SCREEN}").fetchone()[0]
-            self.db.execute("DELETE FROM timeline WHERE tree_mode IN ('window_text', 'ocr')")
-            self.db.execute("UPDATE timeline SET tree_mode = NULL, tree_text = NULL, target = CASE"
-                            " WHEN json_extract(target, '$.role') = 'AXStaticText' THEN json_set(target, '$.title', NULL)"
-                            f" ELSE target END WHERE {SCREEN}")
+                return self.db.execute(f"SELECT COUNT(*) FROM timeline WHERE {ACTION}").fetchone()[0]
+            gone = {ident for ident, in self.db.execute(f"DELETE FROM timeline WHERE {ACTION} RETURNING id").fetchall()}
+            self.db.execute("UPDATE timeline SET window_title = NULL, url_host = NULL, doc = NULL, tree_mode = NULL, tree_text = NULL,"
+                            " target = json_set(target, '$.title', NULL, '$.description', NULL)")
+            self._prune(lambda ident, _: ident in gone)
+            self._save({**self.state, "window": None, "url_host": None, "artifact": None})
             self._revision += 1
             self.db.commit()
             self.db.truncate_wal()
@@ -257,12 +268,22 @@ class Timeline:
         of each picture it was given."""
         span = segment, segment + SEGMENT_S
         with self.lock:
-            window, typed = self.db.execute(f"SELECT MAX({SCREEN}), MAX({TYPED}) FROM timeline"
+            screen, typed = self.db.execute(f"SELECT MAX(tree_mode IS NOT NULL OR {ACTION}), MAX({TYPED}) FROM timeline"
                                             f" WHERE ts >= ? AND ts < ? AND {SHOWN}", span).fetchone()
-            screen, typed = (window and FROM_WINDOW or 0) | (pictured and FROM_PICTURE or 0), typed or 0
+            screen, typed = (screen and FROM_SCREEN or 0) | (pictured and FROM_PICTURE or 0), typed or 0
             windows = {tuple(w) for w in self.db.execute(f"SELECT DISTINCT {', '.join(WINDOW)} FROM timeline"
                                                          f" WHERE ts >= ? AND ts < ? AND {SHOWN}", span)} | set(pictured)
             return self.summaries.add(segment, text, screen, typed, windows, lambda: revision == self.revision, sources)
+
+
+def typed_only(record):
+    """What is kept of a record while the text on screen may not be: what the user typed, without what was around it, or
+    only that the user did."""
+    kind, target = record["kind"], record["target"]
+    if kind not in (*TYPES, "focus") or kind == "selection" and record["text"] is None:
+        return None
+    return {**record, "kind": "focus" if kind == "text_input" and record["text"] is None else kind, "window_title": None,
+            "url_host": None, "doc": None, "tree": None, "target": target and {**target, "title": None, "description": None}}
 
 
 def _hidden(hides, record):
@@ -280,5 +301,5 @@ def _window(record):
 
 def summary_requires(screen, typed):
     """The consents a summary needs, from its `screen` bits and its `typed` flag."""
-    return [kind for kind, on in (("window_text", screen & FROM_WINDOW), ("page_text", screen & FROM_PAGE),
+    return [kind for kind, on in (("window_text", screen & ~FROM_PICTURE),
                                  ("background_screenshots", screen & FROM_PICTURE), ("typed_text", typed)) if on]

@@ -14,7 +14,6 @@ from brain.provider import Mouth
 from character_agent.integration import CharacterAgentController
 from character_agent.services.memory_service import MemoryTurn
 from observation.blacklist import Blacklist
-from observation.timeline import FROM_PAGE
 from personal.history import PAGE_MAX
 from daemon.agentd_server import AgentdServer
 from daemon.start_observation import startup_privacy
@@ -76,7 +75,7 @@ class SemanticTests(unittest.TestCase):
         s.timeline.ingest([{**dict.fromkeys(('app','bundle_id','pid','window_id','url_host','target','keys','text')),
             'ts':segment+1,'kind':'screen_text','window_title':'窗口','tree':{'mode':'screen_text','text':text}}])
         self.assertTrue(s.timeline.add_summary(segment,text,s.timeline.revision))
-        with self.db: self.db.execute('UPDATE screen_summaries SET screen=? WHERE segment=?',(FROM_PAGE,segment))
+        with self.db: self.db.execute('UPDATE screen_summaries SET screen=2 WHERE segment=?',(segment,))
         return f'tl-{segment}'
 
     def daily(self, *memories, episodes=()):
@@ -131,7 +130,7 @@ class SemanticTests(unittest.TestCase):
         result=self.daily(('history:turn-one',text,{}));self.assertFalse(result['memories']);self.assertEqual(result['rejected'][0]['reason'],'previously_forgotten')
 
     def shared_memory_batch(self):
-        self.server.share_page_text = True
+        self.server.share_screen_text = True
         first, second = self.seen('报告先给证据，会议使用中文'), self.seen('周末不安排会议', back=1)
         episode = lambda source, title: {'title': title, 'summary': title, 'sources': [source]}  # noqa: E731
         result = self.daily((first, '报告先给证据', {}), (first, '会议使用中文', {}), episodes=[episode(first, '定了约定')])
@@ -217,17 +216,18 @@ class SemanticTests(unittest.TestCase):
         self.assertEqual((row['state'], row['user_text'], row['reply']), ('completed', '复述约定', private))
 
     def test_what_was_said_in_chat_is_read_with_the_screen_permissions_off_and_what_was_seen_is_not(self):
-        self.server.share_page_text = True
+        self.server.share_screen_text = True
         self.source('我平时用 Blender')
         said, seen = self.daily(('history:turn-one', '我平时用 Blender', {}), (self.seen('页面里说周五交稿'), '周五交稿', {}))['memories']
+        self.server.memory.add('早先看到用户在画原画', 'observed_context', evidence=['episode:gone'])
         texts = lambda: {row['text'] for row in self.c.knowledge().call('knowledge_search', {'sources': ['memory']})['items']}  # noqa: E731
-        self.assertEqual(texts(), {said['text'], seen['text']})
-        self.server.share_page_text = False
+        self.assertEqual(texts(), {said['text'], seen['text'], '早先看到用户在画原画'})
+        self.server.share_screen_text = False
         self.assertEqual(texts(), {said['text']})
         self.assertNotIn(seen['text'], self.c.knowledge().known())
 
-    def test_page_text_off_at_startup_deletes_only_page_text_summaries_and_their_facts(self):
-        self.server.share_page_text=self.server.share_typed_text=True
+    def test_screen_text_off_at_startup_deletes_only_window_text_summaries_and_their_facts(self):
+        self.server.share_screen_text=self.server.share_typed_text=True
         self.source();self.reply=self.findings();chat=self.pipeline.run_once()
         source=self.seen('网页上写着先给证据。')
         page=self.daily(('history:turn-one','建议改用更短的报告。',{}),(source,'网页上写着先给证据。',{}),
@@ -237,7 +237,7 @@ class SemanticTests(unittest.TestCase):
         # A memory of a summary no episode was drawn from goes by the permission it was read under.
         other=self.daily((self.seen('页面里说周五交稿。',back=1),'周五交稿',{}))['memories'];self.assertEqual(len(other),1)
         # The fixture has no attention, so typed_text stays on.
-        self.server.share_page_text=False
+        self.server.share_screen_text=False
         for _ in range(2):
             startup_privacy(self.server)
             self.assertIsNotNone(self.server.episodes.get(chat['episode_id']))

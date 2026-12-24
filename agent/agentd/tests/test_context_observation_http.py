@@ -30,7 +30,7 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
         super().setUp()
         self.root=Path(self.tmp.name)/'context';self.root.mkdir()
         self.db=give_stores(self,self.server,self.root)
-        self.server.egress=EgressPolicy();self.server.share_page_text=True;self.server.share_typed_text=True
+        self.server.egress=EgressPolicy();self.server.share_screen_text=True;self.server.share_typed_text=True
         self.server.attention=AttentionStore(self.root/'attention.sqlite',Blacklist(self.root/'blacklist.json'))
         self.controller=self.server.character_agent=CharacterAgentController(
             self.server,self.root,session_factory=lambda definitions:FakeSession(lambda *args:iter(())))
@@ -41,9 +41,9 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
         self.server.attention.close();self.db.close()
 
     def share(self,**on):
-        """config.json as the user left it: typed and page text on, everything else as on says."""
+        """config.json as the user left it: typed text and the text on screen on, everything else as on says."""
         self.server.privacy_config=self.root/'config.json'
-        self.server.privacy_config.write_text(json.dumps({'share_page_text':True,'share_typed_text':True,'share_agent_sessions':True}
+        self.server.privacy_config.write_text(json.dumps({'share_screen_text':True,'share_typed_text':True,'share_agent_sessions':True}
             |{'share_'+kind:value for kind,value in on.items()}),encoding='utf-8')
 
     def test_input_that_arrives_before_an_unreadable_config_is_read_again_does_not_save_a_picture_whose_switch_went_off(self):
@@ -51,7 +51,7 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
         server,db=self.server,self.server.activity_db
         open_timeline(self,self.root/'timeline.sqlite',server.attention.blacklist,server)
         self.share();server.privacy_config.unlink()
-        server.memory.set_setting('observation_permission_signature',scope_signature(dict.fromkeys(('typed_text','screenshots'),True),'focused'))
+        server.memory.set_setting('observation_permission_signature',scope_signature({'typed_text','screenshots'}))
         with db: db.execute("INSERT INTO observation_frames VALUES('f','birch',1,'[]','k','{}','h',x'89')")
         startup_privacy(server)
         self.assertEqual(self.request('POST','/context/timeline',{'records':[typed(time.time())]}),(200,{'stored':1,'dropped':0}))

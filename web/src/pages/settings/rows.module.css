@@ -195,3 +195,9 @@
     padding: 12px 14px 12px 22px;
   }
 }
+
+/* What a consent card's row reads is shown whole. */
+.whole {
+  display: block;
+  white-space: normal;
+}

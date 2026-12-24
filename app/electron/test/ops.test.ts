@@ -187,7 +187,7 @@ test('settings.save writes only what changed, says what was not applied, and a f
   await save({ hk_quick: 'control+option+h' });
   assert.deepEqual(chosen, [['mute']]);
   // The mark keeps agentd from deleting shared data for a switch she never set.
-  await save({ web: true });
+  await save({ wintext: true });
   assert.ok(!('settings_defaulted' in configOf(dir)));
   // The temporary file config.json is written through cannot be made.
   const tmp = join(dir, `config.json.${process.pid}.tmp`);
@@ -422,8 +422,8 @@ test('computerUse.stop stops the control', async (t) => {
 test('the count shown before a sharing switch goes off deletes nothing', async (t) => {
   const sent: unknown[] = [];
   const call = caller(opsContext(scratch(t), { agentd: fakeAgentd((_m, _p, body) => { sent.push(body); return { status: 200, body: { counts: { a: 1, b: 2 } } }; }) }));
-  assert.deepEqual(await call('settings.previewDestructive', 'web'), { total: 3, counts: { a: 1, b: 2 } });
-  assert.deepEqual(sent, [{ revoke: ['page_text'], dry_run: true }]);
+  assert.deepEqual(await call('settings.previewDestructive', 'wintext'), { total: 3, counts: { a: 1, b: 2 } });
+  assert.deepEqual(sent, [{ revoke: ['window_text'], dry_run: true }]);
 });
 
 test('a saved config is private to its owner', async (t) => {

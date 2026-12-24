@@ -34,7 +34,7 @@
     "actionFailed": "Didn’t finish: {{reason}}",
     "dismiss": "Don’t Show Again",
     "written": "Yesterday’s daily report is written",
-    "nothingToWrite": "No daily report for yesterday: nothing worth writing was kept that day. Turn on “Read Window Text” in Screen Awareness, or chat more with the Operator",
+    "nothingToWrite": "No daily report for yesterday: nothing worth writing was kept that day. Turn on “Read Text on Screen” in Screen Awareness, or chat more with the Operator",
     "started": "Started writing yesterday’s daily report; it appears here when done",
     "generateFailed": "Couldn’t write the report: {{reason}}",
     "generate": "Write Now",

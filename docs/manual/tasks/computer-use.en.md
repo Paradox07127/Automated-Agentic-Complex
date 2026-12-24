@@ -18,7 +18,7 @@ Let the Operator click, type and scroll in app windows for you. The switch is in
 ## Turn it on
 
 1. First turn on either of these two: [AI Chat](app:features/plugins.light_ai) or [Live Desktop Collaboration](app:features/plugins.screen_live).
-2. In [Features › Computer Control](app:features/plugins.computer_use), click “Turn On” and wait a few seconds.
+2. In [Features › Computer Control](app:features/plugins.computer_use), click “Turn On” and wait a few seconds. If “Attach Screenshots” is still off, a card asks whether to turn it on too.
 3. On a Mac, go to [System Permissions](app:settings/privacy/perms) and grant two permissions. For the steps, see [Features and System Permissions](../start/permissions.en.md). Windows does not need them.
 
 | Permission | What it is for |

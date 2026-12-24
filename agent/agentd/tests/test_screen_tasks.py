@@ -4,6 +4,7 @@ from pathlib import Path
 import time
 import unittest
 
+import support
 from support import budget_store, give_stores, open_timeline
 import test_server
 from brain.egress import EgressPolicy
@@ -12,7 +13,7 @@ from character_agent.services.observation import TASK_FRESH, TASK_KEEP
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
 from observation.capture import PICTURE_REPEAT, CaptureManager
-from observation.summary import SEGMENT_S, Summarizer
+from observation.summary import SEGMENT_S, SETTLE_S, Summarizer
 from test_character_agent_runtime import FakeSession
 
 T0 = time.time() // SEGMENT_S * SEGMENT_S - 6 * SEGMENT_S
@@ -35,7 +36,7 @@ class ScreenTasksTest(test_server.FeedServerCase):
         s = self.server
         self.db = give_stores(self, s, self.root)
         s.egress = EgressPolicy()
-        s.share_page_text = s.share_typed_text = True
+        s.share_screen_text = s.share_typed_text = True
         self.blacklist = Blacklist(self.root / "blacklist.json")
         s.attention = AttentionStore(self.root / "attention.sqlite", self.blacklist)
         self.addCleanup(s.attention.close)
@@ -77,6 +78,18 @@ class ScreenTasksTest(test_server.FeedServerCase):
     def titles(self):
         return [(t["title"], t["state"]) for t in self.page()]
 
+    def test_with_the_text_switch_off_what_is_typed_is_kept_without_the_window_it_was_typed_in(self):
+        typed = support.typed(time.time(), "写给客户", app="Mail", window_title="旧标题", url_host="old.example", doc="https://old.example/1",
+                              target={"role": "AXTextArea", "title": "旧输入框", "value": None})
+        self.observations.clock = time.time
+        self.server.privacy_config = str(self.root / "config.json")
+        Path(self.server.privacy_config).write_text('{"share_typed_text": true}', encoding="utf-8")
+        self.server.sync_privacy()
+        self.assertEqual(self.request("POST", "/context/timeline", {"records": [typed]}), (200, {"stored": 1, "dropped": 0}))
+        kept = self.server.timeline.db.execute("SELECT * FROM timeline WHERE text IS NOT NULL").fetchall()
+        self.assertIn("Mail", str(kept))
+        self.assertNotRegex(str(kept), "旧|old")
+
     def test_one_call_of_each_ten_minutes_moves_the_tasks_and_tells_her_only_what_is_new_now(self):
         self.summarize(0, task("render", "working"), task("report", "waiting", "写周报"))
         self.summarize(1, task("render", "blocked", progress="少一个声明"))
@@ -89,6 +102,19 @@ class ScreenTasksTest(test_server.FeedServerCase):
                                      ([("render", "working"), ("report", "waiting")], [("render", "blocked")])])
         self.observations.clock = lambda: T0 + 2 * SEGMENT_S + TASK_KEEP + 1
         self.assertEqual(self.titles(), [("写周报", "result")])
+
+    def test_until_the_text_switch_is_answered_no_model_gets_what_was_made_of_the_screen_and_the_user_still_sees_it(self):
+        self.server.share_typed_text = True
+        self.summarize(0, task("render", "working"))
+        tasks, summary, last = self.observations, f"tl-{int(T0)}", T0 + SEGMENT_S
+        reads = lambda: (len(tasks.tasks()), len(tasks.tasks_before(last)["current"]), tasks.get(summary) is not None,  # noqa: E731
+                         len(tasks.search(kind="summaries")["items"]), len(self.server.summaries.before(last, 3)), len(self.server.summaries.latest()))
+        self.assertEqual(reads(), (1, 1, True, 1, 1, 1))
+        self.server.privacy_config = str(self.root / "config.json")
+        Path(self.server.privacy_config).write_text('{"share_screen_text": "ask", "share_typed_text": true}', encoding="utf-8")
+        self.server.sync_privacy()
+        self.assertEqual(reads(), (0, 0, False, 0, 0, 0))
+        self.assertEqual(len(tasks.tasks(own_page=True)), 1)
 
     def test_a_correction_holds_against_later_summaries_and_a_rejected_task_stays_away(self):
         self.summarize(0, task("render", "working"), task("shop", "working", "挑耳机"))
@@ -121,9 +147,9 @@ class ScreenTasksTest(test_server.FeedServerCase):
         self.blacklist.remove("app_names", "Bank")
         self.summarize(3, task("render", "working"))
         self.assertEqual(len(self.page()), 1)
-        self.server.share_page_text = False
+        self.server.share_screen_text = False
         gone("switch off")
-        self.server.share_page_text = True
+        self.server.share_screen_text = True
         gone("switch on again")
 
     def test_a_deletion_during_the_run_keeps_neither_summary_nor_tasks(self):
@@ -171,6 +197,41 @@ class ScreenTasksTest(test_server.FeedServerCase):
         self.assertEqual(self.server.summaries.between(T0, T0 + 1)[0]["requires"], ["window_text", "background_screenshots"])
         s.share_background_screenshots = False
         self.assertEqual((self.page(), s.summaries.summarized()), ([], set()))
+
+    def test_background_screenshots_alone_picture_the_front_window_for_its_summary_unless_it_is_hidden(self):
+        front, clock = {"app": "Canvas", "bundle_id": "x.canvas", "window_id": 9, "title": "Board"}, [T0]
+        s = self.server
+        s.share_screen_text = s.share_typed_text = False
+        s.share_background_screenshots = True
+        s.clock = self.observations.clock = lambda: clock[0]
+        capture = s.capture = CaptureManager(s.feed, self.blacklist, lambda: front, budget_store(self), clock=lambda: clock[0],
+                                             vision=object())
+        capture.on_image = self.observations.ingest_image
+        s.sync_privacy()
+        self.blacklist.add("app_names", "Canvas")
+        capture.tick()
+        self.assertEqual(capture.open, {})
+        self.blacklist.remove("app_names", "Canvas")
+        capture.secure_input(True)
+        capture.tick()
+        self.assertEqual(capture.open, {})
+        capture.secure_input(False)
+        capture.tick()
+        [request_id] = capture.open
+        self.assertEqual(capture.image(request_id, 9, PNG + b"board")[0], 202)
+        capture.tick()
+        self.assertEqual(capture.open, {}, "one in PICTURE_REPEAT")
+        clock[0] += SEGMENT_S + SETTLE_S
+        summarizer = Summarizer(s)
+        summarizer.tick()
+        summarizer.thread.join()
+        [made] = s.summaries.between(T0, T0 + 1)
+        self.assertEqual((made["requires"], "Canvas" in made["text"]), (["background_screenshots"], True))
+        s.sync_privacy(["window_text"])
+        self.assertEqual(s.summaries.summarized(), {T0}, "the other switches keep it")
+        s.share_background_screenshots = False
+        s.sync_privacy()
+        self.assertEqual(s.summaries.summarized(), set())
 
 
 if __name__ == "__main__":

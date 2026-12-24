@@ -12,45 +12,27 @@ type Obj = Record<string, unknown>;
 export const scalarCount = (s: string): number => [...s].length;
 const blank = (s: string) => s.trim() === '';
 
-type ScreenContextLevel = 'status' | 'focused' | 'window';
-
 /** Separate consent for text and pixels, and for the pixels she was asked to look at (`allowImages`) and those taken in
- *  the background (`allowBackgroundImages`). A narrower AX policy never silently expands to OCR. Local OCR keeps only text and
- *  its image never leaves the machine, so it needs the text consent, not the image one. */
-export interface ContextPolicy { allowText: boolean; allowImages: boolean; allowBackgroundImages: boolean; level: ScreenContextLevel }
+ *  the background (`allowBackgroundImages`). Local OCR keeps only text and its image never leaves the machine, so it needs the
+ *  text consent, not the image one. */
+export interface ContextPolicy { allowText: boolean; allowImages: boolean; allowBackgroundImages: boolean }
 
-/** config.json's `share_window_text`, `share_screenshots`, `share_background_screenshots`, `screen_context_level` (unknown is `focused`). */
+/** config.json's `share_screen_text`, `share_screenshots`, `share_background_screenshots`. */
 export function contextPolicy(s: Record<string, unknown>): ContextPolicy {
-  const level = s.screen_context_level;
   return {
-    allowText: s.share_window_text === true, allowImages: s.share_screenshots === true,
+    allowText: s.share_screen_text === true, allowImages: s.share_screenshots === true,
     allowBackgroundImages: s.share_background_screenshots === true,
-    level: level === 'status' || level === 'window' ? level : 'focused',
   };
-}
-
-export function allowsOCR(p: ContextPolicy): p is ContextPolicy & { level: 'focused' | 'window' } {
-  return p.allowText && p.level !== 'status';
 }
 
 /** A feed request's `mode`: `text`, `ocr` or `image`; anything else is refused. An image's `reason` says whether the user
  *  asked for it. */
 export function allowsRequest(p: ContextPolicy, mode: string, reason = ''): boolean {
   switch (mode) {
-    case 'text': case 'ocr': return allowsOCR(p);
+    case 'text': case 'ocr': return p.allowText;
     case 'image': return userAsked(reason) ? p.allowImages : p.allowBackgroundImages;
     default: return false;
   }
-}
-
-/** planSave: what agentd's `POST /context/privacy/sync` discards when consent narrows; agentd's window_text is text at
- *  `focused` or `window`. */
-export function revokedKinds(old: ContextPolicy, next: ContextPolicy): string[] {
-  const out: string[] = [];
-  if (allowsOCR(old) && (!allowsOCR(next) || (old.level === 'window' && next.level !== 'window'))) out.push('window_text');
-  if (old.allowImages && !next.allowImages) out.push('screenshots');
-  if (old.allowBackgroundImages && !next.allowBackgroundImages) out.push('background_screenshots');
-  return out;
 }
 
 /** agentd's presence values of an absence (observation/user_now.py ABSENT). */
@@ -144,15 +126,15 @@ export function frontWindow(sample: AttentionSample): CaptureWindow | null {
   return sample.front ? { window: sample.front, incognito: sample.frontIncognito, secureInput: sample.secureInput } : null;
 }
 
-/** The `error` agentd's `/context/image` accepts in place of an image. */
-export type CaptureFailure = 'capture_failed' | 'permission_denied' | 'window_gone' | 'ax_unavailable' | 'ax_empty';
+/** The `error` agentd's `/context/image` accepts in place of an image; `permission_denied` is the system's, `blocked` this shell's own. */
+export type CaptureFailure = 'capture_failed' | 'permission_denied' | 'blocked' | 'window_gone' | 'ax_unavailable' | 'ax_empty';
 
 /** Why content captured from `pinned` must not be sent now that the window reads as `now`; null when unchanged. */
 export function captureTargetChange(pinned: CaptureWindow, now: CaptureWindow | null, rules: BlacklistRules,
   ownPids: readonly number[]): CaptureFailure | null {
   if (!now || now.window.windowId !== pinned.window.windowId || now.window.pid !== pinned.window.pid) return 'window_gone';
-  if (captureBlockReason(now, rules, ownPids) !== null) return 'permission_denied';
-  if (now.incognito !== pinned.incognito) return 'permission_denied';
+  if (captureBlockReason(now, rules, ownPids) !== null) return 'blocked';
+  if (now.incognito !== pinned.incognito) return 'blocked';
   // Another page in the same window.
   if (now.window.urlHost !== pinned.window.urlHost) return 'capture_failed';
   return null;
@@ -161,16 +143,6 @@ export function captureTargetChange(pinned: CaptureWindow, now: CaptureWindow | 
 /** A `capture.window` error code as agentd's failure. */
 export function captureFailure(code: string): CaptureFailure {
   return code === 'permission_denied' || code === 'window_gone' ? code : 'capture_failed';
-}
-
-/** For a `look_window` text request: the AX level the policy allows for it, or the failure to report. The focused level
- *  reads only the front window. Never OCR: agentd asks for an image itself when AX can't read the window. `block` is
- *  captureBlockReason's result. */
-export function windowReadPlan(p: ContextPolicy, isFront: boolean, block: string | null,
-  axTrusted: boolean): { level: 'focused' | 'window' } | CaptureFailure {
-  if (!allowsOCR(p) || block !== null || (p.level === 'focused' && !isFront)) return 'permission_denied';
-  if (!axTrusted) return 'ax_unavailable';
-  return { level: p.level };
 }
 
 /** `event: request` on `GET /feed`: agentd asks for the text, OCR text or screenshot of a window. */

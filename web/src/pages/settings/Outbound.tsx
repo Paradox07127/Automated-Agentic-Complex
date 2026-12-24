@@ -66,27 +66,25 @@ function useSources(): Source[] {
   const plugins = usePlugins();
   const on = (id: string) => {
     const value = model.value(id);
-    return typeof value === 'boolean' ? value : null;
+    if (value === undefined) return null;
+    return value === true;
   };
   const recording = perms.find((p) => p.kind === 'screenRecording')?.state;
   // Windows has no such permission: `unsupported` holds nothing back.
   const shot = recording == null || recording === 'loading' || recording === 'unread' ? null : recording === 'granted' || recording === 'unsupported';
   const access = perms.find((p) => p.kind === 'accessibility')?.state;
   const noAccess = access === 'denied' || access === 'notDetermined';
-  const grain = model.value('grain');
-  const windowText = typeof grain === 'string' ? grain !== 'status' : null;
   // A setting's data is collected only while the plug-in owning its row runs.
   const read = (k: Kind, id: string, permitted: boolean | null = true) => allowed(sending(k, plugins), rowShown(id, plugins, true), on(id), permitted);
-  const label = (k: 'chat' | 'wintext' | 'web' | 'typing' | 'shot' | 'bgshot' | 'agentSessions' | 'tts' | 'motion' | 'mocap') => i18next.t(`settings:outbound.${k}`);
+  const label = (k: 'chat' | 'wintext' | 'typing' | 'shot' | 'bgshot' | 'agentSessions' | 'tts' | 'motion' | 'mocap') => i18next.t(`settings:outbound.${k}`);
   const used = diag.screenshots;
   const readsWindow = plugins.computer_use || plugins.screen_reading;
   return [
     { kind: 'kernel', label: label('chat'), row: 'plugins.light_ai', on: plugins.light_ai },
     { kind: 'activity', label: i18next.t('settings:feature.outbound.activity'), row: 'plugins.screen_awareness', on: sending('activity', plugins) },
-    { kind: 'actions', label: i18next.t('settings:feature.outbound.actions'), row: 'actions', on: read('actions', 'actions') },
-    // saved_consent (privacy.py): `status` turns window text off, except the text computer use and 屏幕识读 read; without Accessibility none is read.
-    { kind: 'wintext', label: label('wintext'), row: 'wintext', ...(noAccess ? { detail: i18next.t('settings:outbound.noAccessibility') } : typeof grain === 'string' && !readsWindow && { detail: i18next.t(`settingsItems:options.screen_context_level.${grain as 'status' | 'focused' | 'window'}`) }), on: readsWindow || read('wintext', 'wintext', windowText) },
-    { kind: 'web', label: label('web'), row: 'web', on: read('web', 'web') },
+    { kind: 'actions', label: i18next.t('settings:feature.outbound.actions'), row: 'wintext', on: read('actions', 'wintext') },
+    // Computer use and 屏幕识读 read the window they work in whatever the switch says; without Accessibility none is read.
+    { kind: 'wintext', label: label('wintext'), row: 'wintext', ...(noAccess && { detail: i18next.t('settings:outbound.noAccessibility') }), on: readsWindow || read('wintext', 'wintext') },
     { kind: 'typing', label: label('typing'), row: 'typing', on: read('typing', 'typing') },
     { kind: 'shot', label: label('shot'), row: 'shot', ...(used && { detail: i18next.t('settings:outbound.shotsToday', { used: used.used, limit: used.limit }) }), on: read('shot', 'shot', shot) },
     { kind: 'bgshot', label: label('bgshot'), row: 'bgshot', on: read('bgshot', 'bgshot', shot) },
@@ -98,7 +96,7 @@ function useSources(): Source[] {
     // An outside program reads her shared memories and /integration/timeline.
     ...(sending('memory', plugins) ? [
       { kind: 'memory' as const, label: i18next.t('settings:feature.outbound.memory'), row: 'plugins.external_access', on: true },
-      { kind: 'timeline' as const, label: i18next.t('settings:outbound.timeline'), row: 'actions', on: allowed(plugins.screen_awareness, on('actions')) },
+      { kind: 'timeline' as const, label: i18next.t('settings:outbound.timeline'), row: 'wintext', on: allowed(plugins.screen_awareness, on('wintext')) },
     ] : []),
   ];
 }

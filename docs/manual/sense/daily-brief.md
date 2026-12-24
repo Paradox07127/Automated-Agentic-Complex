@@ -17,7 +17,7 @@ related: screen-awareness, coding-sessions, review, usage-cap
 3. 打开主窗口的[每日简报](app:overview)。右下角写着「将于 09:00 生成」这样的字，就设好了。
 
 > [!TIP]
-> 日报写你们的对话、后台任务和[智能体会话](coding-sessions.md)。想让它也写你在电脑上做的事，再打开[屏幕感知](app:features/plugins.screen_awareness)，以及它下面任意一项读取选项，例如[读取窗口文本](app:features/wintext)。这些内容会发给你选的模型，见[屏幕感知](screen-awareness.md)。
+> 日报写你们的对话、后台任务和[智能体会话](coding-sessions.md)。想让它也写你在电脑上做的事，再打开[屏幕感知](app:features/plugins.screen_awareness)，以及它下面任意一项读取选项，例如[读取屏幕文字](app:features/wintext)。这些内容会发给你选的模型，见[屏幕感知](screen-awareness.md)。
 
 ## 什么时候写
 
@@ -64,7 +64,7 @@ related: screen-awareness, coding-sessions, review, usage-cap
 | 每小时 | 每个小时用了多久电脑，分成工作、沟通、娱乐、其他。虚线是前 7 天同一时段的平均。屏幕感知关着时，换成她每个小时坐着、站着、走动多久 |
 | 她 | 她坐着、站着、走动各多久，说了几句，被点了几次 |
 | 动作 | 她做过哪些动作 |
-| 应用 | 你用了哪些应用。要先打开[屏幕感知](app:features/plugins.screen_awareness)；要看网站，还要打开[屏幕识读](app:features/plugins.screen_reading)和[使用窗口标题与网址](app:features/web) |
+| 应用 | 你用了哪些应用。要先打开[屏幕感知](app:features/plugins.screen_awareness)；要看网站，还要打开[屏幕识读](app:features/plugins.screen_reading)和[读取屏幕文字](app:features/wintext) |
 | 这一天发生的事 | 任务、提醒、对话、异常等，按时间排。点一条打开它 |
 
 选「7 天」或「30 天」时，中间换成「对话日历」：颜色越深，那天说的话越多，点一格打开那一天。斜纹是没有记录。

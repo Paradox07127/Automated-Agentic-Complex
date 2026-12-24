@@ -172,7 +172,7 @@ def main(secret_store=None):
                                     db=store_db,
                                     db_lock=store_lock),
                           mouth=mouth, events_token=events_token, integration_token=integration_token,
-                          attention=attention, share_page_text=awareness and args.share_page_text,
+                          attention=attention, share_screen_text=awareness and args.share_screen_text,
                           interaction=interaction, repository=repository, character=args.character,
                           motion_edits=motion_edits)
     # bound: /health answers from here while the rest starts

@@ -26,7 +26,7 @@ const ROWS: Row[] = [
   { rule: 'own process', window: { pid: OWN }, expect: ['blacklisted', 'blacklisted', 'blacklisted', 'blacklisted'] },
   { rule: 'secure input', secureInput: true, expect: ['secure_input', 'secure_input', 'secure_input', 'secure_input'] },
   { rule: 'screen locked or asleep', state: { screenOff: true }, expect: ['screen_off', 'screen_off', 'screen_off', 'screen_off'] },
-  { rule: 'share_window_text off', state: { shareWindowText: false }, expect: ['window_text_off', 'window_text_off', null, null] },
+  { rule: 'share_screen_text off', state: { shareWindowText: false }, expect: ['window_text_off', 'window_text_off', null, null] },
   { rule: 'observation paused', state: { paused: true }, expect: ['paused', 'paused', null, 'paused'] },
   { rule: 'screen_reading and computer_use off', state: { readPlugin: false }, expect: [null, null, 'disabled', null] },
   { rule: 'browser window', window: { ...SAFARI, urlHost: 'example.com' }, expect: [null, null, null, null] },

@@ -77,7 +77,7 @@ In [Features › Agent Sessions](app:features/plugins.coding_sessions), click �
 
 - What she reads is stored on your computer. Each step is one short line: at most 2,000 characters of what you send, the first 1,500 of a reply, and a tool call’s command or file path, with one more sentence for a test or a failure. This text stays 24 hours. Session titles, project folders and the names of tools used stay 50 hours. Projects organized from them stay until you delete them.
 - The feature itself uses no model usage. But when you chat with her, or when she writes reports or organizes projects, session content is sent to the model you chose.
-- What you type to a coding tool is session content, and only this switch governs it. [Allow Reading Text Being Typed](app:features/typing) covers the text in input fields; turning it off leaves the session records and projects already made as they are. But turning off this switch, or any other that shares what is on screen, deletes the screen observations, the daily and weekly reports that used them, and session content not organized yet.
+- What you type to a coding tool is session content, and only this switch governs it. [Read What I Type](app:features/typing) covers the text in input fields; turning it off leaves the session records and projects already made as they are. But turning off this switch, or any other that shares what is on screen, deletes the screen observations, the daily and weekly reports that used them, and session content not organized yet.
 - Exclude by window title in the [Exclusion List](../privacy/filters.en.md), and sessions whose title or project folder matches are not recorded.
 - While DND is on, she does not read sessions either.
 

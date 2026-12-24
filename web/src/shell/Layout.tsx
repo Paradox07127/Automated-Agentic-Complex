@@ -17,6 +17,7 @@ import { getBridge, type DesktopState } from '../bridge';
 import { dropRecordReads } from '../data/accessReset';
 import { rereadPlugins } from '../data/agentdUp';
 import { CAPABILITIES_QUERY } from '../data/capabilities';
+import { SAVED_QUERY } from '../data/settings';
 import { PageReads } from '../features/fix';
 import { OPEN_HELP } from '../features/help';
 import type { CodexOpenDetail } from '../features/codex/types';
@@ -50,7 +51,11 @@ export function Layout() {
   const { theme, still } = useDemo();
   const loaded = useRouterState({ select: (s) => s.status === 'idle' });
   const [palette, setPalette] = useState(false);
-  const [flip, setFlip] = useState<PluginFlipRequest | null>(null);
+  const [flip, setFlip] = useState<PluginFlipRequest | 'text' | null>(null);
+  const asksText = useQuery({ ...SAVED_QUERY, select: ({ saved: s }) => (s.wintext === null || s.bgshot === null) && (s['plugins.screen_awareness'] === true || s['plugins.screen_reading'] === true) }).data;
+  useEffect(() => {
+    if (asksText && !guide) setFlip((f) => f ?? 'text');
+  }, [asksText, guide]);
   const [help, setHelp] = useState<CodexOpenDetail | null>(null);
   const [tabs, setTabs] = useState<HTMLDivElement | null>(null);
   const [right, setRight] = useState<HTMLDivElement | null>(null);

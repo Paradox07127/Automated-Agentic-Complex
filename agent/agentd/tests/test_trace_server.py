@@ -171,7 +171,7 @@ class ProactiveGlanceTest(test_character_agent_integration.IntegrationFixture):
         self.controller.configure({"provider": "deepseek", "model": "deepseek-chat"})
         self.script = codex_reply
         spatial = self.server.spatial
-        self.server.share_page_text = True  # automatic facing follows the consent its behavior source needs
+        self.server.share_screen_text = True  # automatic facing follows the consent its behavior source needs
         self.look_at(101)
         spatial.set_capabilities(self.server.character, {"face": None})
         box = {"x": 380, "y": 600, "w": 60, "h": 160}  # her middle at 410; window 101's at 500, 1.5 of her widths

@@ -36,8 +36,7 @@ const axText = (text: string, over: Record<string, unknown> = {}) => ok({
 });
 
 const TEXT_ON: ContextPolicy = { ...contextPolicy({}), allowText: true };
-const ALL_ON: ContextPolicy = { allowText: true, allowImages: true, allowBackgroundImages: true, level: 'window' };
-const WINDOW_TEXT: ContextPolicy = { ...TEXT_ON, level: 'window' };
+const ALL_ON: ContextPolicy = { allowText: true, allowImages: true, allowBackgroundImages: true };
 
 function setup(o: { helper?: Record<string, Answer>; policy?: ContextPolicy; blacklist?: BlacklistRules;
   post?: (path: string, body: Record<string, unknown>) => AgentdReply } = {}) {
@@ -177,12 +176,11 @@ test('secure input or a focused password field lets no picture, text, look or se
   }
 });
 
-test('text request: a window behind at the focused level is refused, never read by OCR instead', async () => {
+test('text request: a window behind is read by OCR, as its controls are not the front app\'s', async () => {
   const s = await running();
   await s.request('text', 77);
-  assert.ok(s.logs.includes('CAPTURE request_blocked id=r1 reason=ax_unavailable'));
   assert.ok(!s.ops().includes('ax.window_text'));
-  assert.ok(!s.ops().includes('ocr.recognize'));
+  assert.ok(s.ops().includes('ocr.recognize'));
 });
 
 test('text request: consent revoked during the read drops the text; the settings save owns the revocation', async () => {
@@ -218,7 +216,7 @@ test('image and ocr requests: a background browser window reads as unknown, what
     await s.request(mode, 90);
     assert.ok(!s.ops().includes('capture.window') && !s.ops().includes('ocr.recognize'), mode);
     assert.deepEqual(textPosts(s.posts), [], mode);
-    if (mode === 'image') assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 90, url_host: null, error: 'permission_denied' }]);
+    if (mode === 'image') assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 90, url_host: null, error: 'blocked' }]);
   }
 });
 
@@ -281,10 +279,10 @@ test('image request: a browser picture is captured and sent only while its front
   for (const [before, after, captured, body] of [
     ['docs.com', 'docs.com', true, { url_host: 'docs.com', jpeg_base64: 'SlBFRw==' }],
     ['docs.com', 'other.com', true, { url_host: null, error: 'capture_failed' }],
-    ['docs.com', 'bank.com', true, { url_host: null, error: 'permission_denied' }],
-    ['docs.com', null, true, { url_host: null, error: 'permission_denied' }],
+    ['docs.com', 'bank.com', true, { url_host: null, error: 'blocked' }],
+    ['docs.com', null, true, { url_host: null, error: 'blocked' }],
     // The last beat showed docs.com, the tab now shows the excluded site.
-    ['bank.com', 'docs.com', false, { url_host: null, error: 'permission_denied' }],
+    ['bank.com', 'docs.com', false, { url_host: null, error: 'blocked' }],
   ] as const) {
     const s = await running({ policy: { ...ALL_ON, allowText: false }, blacklist: NO_BANK, helper: CHROME_FRONT });
     await s.beat(chromeOn('docs.com'));
@@ -329,28 +327,35 @@ test('image request: one she was asked for needs 附带截图, one of the backgr
   }
 });
 
+test('image request: background screenshots alone take the picture and read no text', async () => {
+  const s = await running({ policy: contextPolicy({ share_background_screenshots: true }) });
+  await s.request('image', 640, 'judge');
+  assert.ok(s.ops().includes('capture.window'));
+  assert.deepEqual(textPosts(s.posts), []);
+});
+
 // ---- look_window text requests
 
-test('look_window text: with window text off or level status the window list is not read, so no title; with it on it is', async () => {
-  for (const [policy, listed] of [[contextPolicy({}), false], [{ ...WINDOW_TEXT, level: 'status' }, false], [WINDOW_TEXT, true]] as const) {
+test('look_window text: with screen text off the window list is not read, so no title; with it on it is', async () => {
+  for (const [policy, listed] of [[contextPolicy({}), false], [TEXT_ON, true]] as const) {
     const s = await running({ policy });
     await s.request('text', 77, 'look_window');
     const where = JSON.stringify(policy);
     assert.equal(s.ops().includes('windows.list'), listed, where);
     assert.equal(s.ops().includes('ax.window_text'), listed, where);
-    if (!listed) assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 77, url_host: null, error: 'permission_denied' }], where);
+    if (!listed) assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 77, url_host: null, error: 'blocked' }], where);
   }
 });
 
-test('look_window and text requests: while the last beat is locked or asleep nothing is read; look_window reports permission_denied', async () => {
+test('look_window and text requests: while the last beat is locked or asleep nothing is read; look_window reports blocked', async () => {
   for (const over of [{ locked: true }, { asleep: true }]) {
-    const s = await running({ policy: WINDOW_TEXT });
+    const s = await running({ policy: TEXT_ON });
     await s.beat(attentionSample(over));
     s.requests.length = s.posts.length = s.logs.length = 0;
     await s.request('text', 77, 'look_window');
     await s.request('text', 640, 'judge', 'r2');
     assert.ok(!s.ops().includes('ax.window_text'), JSON.stringify(over));
-    assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 77, url_host: null, error: 'permission_denied' }]);
+    assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 77, url_host: null, error: 'blocked' }]);
     assert.ok(s.logs.includes('CAPTURE request_blocked id=r2 reason=screen_off'), JSON.stringify(s.logs));
   }
 });
@@ -358,7 +363,7 @@ test('look_window and text requests: while the last beat is locked or asleep not
 test('a whole-window text goes in one post with the share of the window its text covers', async () => {
   const text = 'a'.repeat(200_000);
   // The left half of the 800 x 600 window at 0, 25; a rect outside it counts for nothing.
-  const s = await running({ policy: WINDOW_TEXT, helper: { 'ax.window_text': axText(text, {
+  const s = await running({ policy: TEXT_ON, helper: { 'ax.window_text': axText(text, {
     text_rects: [{ x: 0, y: 25, width: 400, height: 600 }, { x: 900, y: 25, width: 100, height: 100 }] }) } });
   await s.request('text', 640, 'look_window');
   const [body, ...more] = textPosts(s.posts);
@@ -383,14 +388,14 @@ test('automatic: while agentd\'s answer says paused the watch stops and nothing 
   assert.equal(s.reads(), 1, 'resumed');
 });
 
-test('requests: a pause during the window lookup or a read drops the request before its next read; it is reported permission_denied', async () => {
+test('requests: a pause during the window lookup or a read drops the request before its next read; it is reported blocked', async () => {
   const PAUSED = { ...NO_ANSWER, paused: true };
   for (const [mode, reason, read] of [['image', 'judge', 'capture.window'], ['ocr', 'judge', 'ocr.recognize'], ['text', 'judge', 'ax.window_text']]) {
     const s = await running({ policy: ALL_ON });
     s.helper['windows.list'] = () => { s.state.user = PAUSED; return list(TEXTEDIT, NOTES); };
     await s.request(mode!, 640, reason, 'r1');
     assert.ok(!s.ops().includes(read!), `${mode} ${reason}: ${s.ops()}`);
-    assert.deepEqual(s.posts.map(([path, b]) => [path, b.request_id, b.error]), [['/context/image', 'r1', 'permission_denied']], `${mode} ${reason}`);
+    assert.deepEqual(s.posts.map(([path, b]) => [path, b.request_id, b.error]), [['/context/image', 'r1', 'blocked']], `${mode} ${reason}`);
     assert.ok(s.logs.includes('CAPTURE request_dropped id=r1 reason=paused'), `${mode} ${reason}: ${s.logs}`);
   }
   for (const [mode, reason, read] of [['image', 'judge', 'capture.window'], ['ocr', 'judge', 'ocr.recognize'], ['text', 'judge', 'ax.window_text']]) {
@@ -402,7 +407,7 @@ test('requests: a pause during the window lookup or a read drops the request bef
     await s.beat();
     const ops = s.ops(), reads = ['windows.list', 'capture.window', 'ocr.recognize', 'ax.window_text'];
     assert.deepEqual(ops.slice(ops.indexOf(read!) + 1).filter((op) => reads.includes(op)), [], `${mode} ${reason}: ${ops}`);
-    assert.deepEqual(s.posts.map(([path, b]) => [path, b.request_id, b.error]), [['/context/image', 'r2', 'permission_denied']], `${mode} ${reason}`);
+    assert.deepEqual(s.posts.map(([path, b]) => [path, b.request_id, b.error]), [['/context/image', 'r2', 'blocked']], `${mode} ${reason}`);
     assert.ok(s.logs.includes('CAPTURE request_dropped id=r2 reason=paused'), `${mode} ${reason}: ${s.logs}`);
   }
 });
@@ -417,7 +422,7 @@ test('paused: the window the user asks about is read by its text or its picture,
     s.state.user = { ...NO_ANSWER, paused: true };
     await s.request(mode, windowId, 'look_window');
     assert.deepEqual(s.posts.map(([, b]) => 'text' in b ? 'text' : 'jpeg_base64' in b ? 'jpeg_base64' : b.error),
-      [sent ?? 'permission_denied'], `${mode} ${windowId} ${sent}`);
+      [sent ?? 'blocked'], `${mode} ${windowId} ${sent}`);
   }
 });
 
@@ -524,7 +529,6 @@ test('automatic: a refused watch is asked again every 5 s, not on each beat, and
 test('automatic: nothing without window text consent, locked, or for a blocked front window', async () => {
   for (const [o, s0] of [
     [{ policy: contextPolicy({}) }, attentionSample()],
-    [{ policy: { ...TEXT_ON, level: 'status' as const } }, attentionSample()],
     [{}, attentionSample({ locked: true })],
     [{}, attentionSample({ secureInput: true })],
     [{}, attentionSample({ frontIncognito: null })],
@@ -594,7 +598,7 @@ test('with our own window in front, the Chrome window behind it is read while a 
       await s.request('ocr', 90, 'look', 'r2');
       assert.ok(nothingCaptured(s.ops()), where);
       assert.deepEqual(textPosts(s.posts), [], where);
-      assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 90, url_host: null, error: 'permission_denied' }], where);
+      assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 90, url_host: null, error: 'blocked' }], where);
     }
   }
 });
@@ -616,7 +620,7 @@ test('a focus change while the browser is asked: its answer stands for neither w
     s.helper['attention.sample'] = before;
     await s.request('image', 90, 'look');
     assert.ok(nothingCaptured(s.ops()), where);
-    assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 90, url_host: null, error: 'permission_denied' }], where);
+    assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 90, url_host: null, error: 'blocked' }], where);
   }
 });
 
@@ -649,7 +653,7 @@ test('look and an image request: a locked or asleep screen reads nothing, a lock
     assert.deepEqual(await s.c.lookTarget(), { why: 'paused' }, JSON.stringify(over));
     await s.request('image', 640, 'look');
     assert.ok(!s.ops().includes('capture.window'), JSON.stringify(over));
-    assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 640, url_host: null, error: 'permission_denied' }], JSON.stringify(over));
+    assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 640, url_host: null, error: 'blocked' }], JSON.stringify(over));
   }
   const s = await running({ policy: ALL_ON });
   const shot = s.helper['capture.window'] as FakeAnswer;
@@ -773,7 +777,7 @@ test('image request: the window found excluded at the last check before the send
   };
   await s.request('image');
   assert.equal(after, 1);
-  assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 640, url_host: null, error: 'permission_denied' }]);
+  assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 640, url_host: null, error: 'blocked' }]);
 });
 
 test('a beat in secure input refuses what a later probe would let out', async () => {

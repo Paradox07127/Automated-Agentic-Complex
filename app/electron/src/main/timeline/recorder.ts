@@ -126,7 +126,7 @@ export class TimelineRecorder {
     if (this.running) return;
     this.lastPost = this.seconds();
     this.cancelTick = this.ports.every(TICK_MS, () => this.tick());
-    if (this.ports.policy().allowActions && this.on && !this.stopping) this.setActions(true);
+    if (this.ports.policy().allowText && this.on && !this.stopping) this.setActions(true);
     this.typing.start();
   }
 
@@ -247,7 +247,7 @@ export class TimelineRecorder {
   private treeRefusal(s: AttentionSample, w: CaptureWindow): ReadRefusal | null {
     const policy = this.ports.policy();
     return readGate({ ...w, secureInput: s.secureInput }, { purpose: 'timeline', rules: this.ports.blacklist(), ownPids: this.ports.ownPids(),
-      shareWindowText: policy.allowWindowText, paused: !this.on, screenOff: s.locked || s.asleep });
+      shareWindowText: policy.allowText, paused: !this.on, screenOff: s.locked || s.asleep });
   }
 
   private setActions(on: boolean): void {
@@ -377,10 +377,10 @@ export class TimelineRecorder {
 
   private tick(): void {
     const policy = this.ports.policy();
-    const on = policy.allowActions && this.on;
+    const on = policy.allowText && this.on;
     // A restart's stop is answered before the start goes: a helper that runs requests side by side may take them out of order.
     if ((on !== this.actions && !(on && this.stopping)) || this.actionsFailed) this.setActions(on);
-    if (!policy.allowActions) this.queue.retain((r) => !isAction(r));
+    if (!policy.allowText) this.queue.retain((r) => !isAction(r));
     const s = this.latestSample;
     for (const r of s ? this.typing.tick() : []) {
       const window = captureWindow(r, s!.front, s!.frontIncognito, s!.secureInput);

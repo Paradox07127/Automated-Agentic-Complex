@@ -23,7 +23,9 @@ IMAGE_TTL = 60.0  # seconds
 WINDOW_TEXT_FRESH = 300.0  # seconds
 RESULTS_MAX = 32
 TEXT_KEYS = ("text", "text_ts", "text_epoch")
-FAILURES = {"capture_failed": "failed", "permission_denied": "declined", "window_gone": "unavailable"}
+META = ("window_id", "app", "bundle_id", "title", "url_host")
+# permission_denied: the system's; blocked: the shell's own no, by the switches, the lists, a private window or a pause
+FAILURES = {"capture_failed": "failed", "permission_denied": "declined", "blocked": "declined", "window_gone": "unavailable"}
 LOOKS = ("look", "look_window")
 TEXT_FAILURES = {**FAILURES, "ax_unavailable": "unavailable", "ax_empty": "unavailable"}
 PICTURE_REPEAT = 300.0  # seconds before a window that needs a picture is taken again; a summary of ten minutes reads the last few
@@ -124,6 +126,10 @@ def _drop_text(state):
         state.pop(key, None)
 
 
+def _period(meta):
+    return tuple(meta.get(k) for k in ("bundle_id", "title", "url_host"))
+
+
 def _image_consent(reason):
     return "screenshots" if reason in LOOKS else "background_screenshots"
 
@@ -162,11 +168,11 @@ class CaptureManager:
 
     def text(self, body, *, one_shot=False):
         window_id = body["window_id"]
-        meta = {k: body.get(k) for k in ("window_id", "app", "bundle_id", "title", "url_host")}
+        meta = {k: body.get(k) for k in META}
         with self._lock:
             self._expire()
             self._sync_policy()
-            period = tuple(meta.get(k) for k in ("bundle_id", "title", "url_host"))
+            period = _period(meta)
             answered = self.observations.get(body.get("request_id"))
             checking = answered is not None and answered["window_id"] == window_id and answered["mode"] == "text" \
                 and answered["status"] == "pending" and answered["policy_epoch"] == self.policy_epoch
@@ -185,12 +191,7 @@ class CaptureManager:
                 if answered["mode"] == "ocr" and self.clock() - answered["requested_at"] > OCR_TTL:
                     self._settle(answered["request_id"], "expired")
                     return {"accepted": False, "reason": "stale_ocr"}
-            state = self.windows.setdefault(window_id, {"hash": None, "ocr_for": None})
-            if state.get("period") != period:
-                state.update(period=period, hash=None, ocr_for=None, ax_hash=None, ax_chars=0,
-                             ocr_chars=0, image_at=-math.inf, judged=None, need_image=False)
-                _drop_text(state)
-            state["meta"] = meta
+            state = self._window(meta)
             state["block"] = "incognito" if body.get("incognito") else \
                 "secure_input" if body.get("secure_input") else None
             blocked = self._blocked(window_id)
@@ -241,6 +242,16 @@ class CaptureManager:
             self._judge()
             return {"accepted": True}
 
+    def _window(self, meta):
+        """Under the lock: the state of meta's window, a new one when it shows something else now."""
+        state, period = self.windows.setdefault(meta["window_id"], {"hash": None, "ocr_for": None, "block": None}), _period(meta)
+        if state.get("period") != period:
+            state.update(period=period, hash=None, ocr_for=None, ax_hash=None, ax_chars=0,
+                         ocr_chars=0, image_at=-math.inf, judged=None, need_image=False)
+            _drop_text(state)
+        state["meta"] = meta
+        return state
+
     def _ask_ocr(self, window_id, state, digest, now):
         state["ocr_for"], state["ocr_asked"][digest] = digest, now
         request_id = self._request(window_id, "ocr", "low_ax_text")
@@ -250,6 +261,8 @@ class CaptureManager:
         """Under the lock: whether the focused window's new text needs a picture, and asks for one that is due."""
         focus = self.focus() or {}
         window_id = focus.get("window_id")
+        if window_id is not None and not self._allowed("window_text") and self._allowed("background_screenshots"):
+            self._window({k: focus.get(k) for k in META})["need_image"] = True  # no text comes to judge it by
         state = self.windows.get(window_id)
         if state is None:
             return

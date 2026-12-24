@@ -11,7 +11,7 @@ import { TimelineRecorder, type TimelinePorts } from '../src/main/timeline/recor
 import { settle } from './wait.ts';
 
 const NO_RULES = parseBlacklist({});
-const ON: TimelinePolicy = { allowActions: true, allowWindowText: true, allowTypedText: true, senseCounts: true };
+const ON: TimelinePolicy = { allowText: true, allowTypedText: true, senseCounts: true };
 
 type Answer = FakeAnswer | ((params: Record<string, unknown>) => FakeAnswer | Promise<FakeAnswer>);
 
@@ -111,8 +111,8 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
   };
 }
 
-test('without share_actions only where the input is, what was typed and what was selected are recorded', async () => {
-  const t = setup({ policy: { ...ON, allowActions: false } });
+test('without share_screen_text only where the input is, what was typed and what was selected are recorded', async () => {
+  const t = setup({ policy: { ...ON, allowText: false } });
   await t.start();
   t.act('click');
   t.type('milk');
@@ -128,7 +128,7 @@ test('without share_actions only where the input is, what was typed and what was
 });
 
 test('nothing typed is recorded while the sample is locked or asleep; a password field keeps neither its text nor its length', async () => {
-  const t = setup({ policy: { ...ON, allowActions: false } });
+  const t = setup({ policy: { ...ON, allowText: false } });
   await t.start(null);
   t.show(attentionSample({ locked: true }));
   t.type('locked');
@@ -152,13 +152,13 @@ test('nothing typed is recorded while the sample is locked or asleep; a password
 });
 
 test('the typed and the selected text are read and sent only with share_typed_text on; a change of the switch watches again', async () => {
-  const t = setup({ policy: { ...ON, allowActions: false, allowTypedText: false } });
+  const t = setup({ policy: { ...ON, allowText: false, allowTypedText: false } });
   await t.start();
   t.type('secret');
   await t.run(6000);
   assert.equal(t.ops('ax.watch').at(-1)!.read_value, undefined);
   assert.ok(!JSON.stringify(t.posts).includes('secret'));
-  t.policy = { ...ON, allowActions: false };
+  t.policy = { ...ON, allowText: false };
   await t.run(500);
   assert.deepEqual([t.ops('ax.watch').at(-1)!.read_value, t.ops('ax.watch').at(-1)!.read_selected_text], [true, true]);
   t.type('hello');
@@ -167,7 +167,7 @@ test('the typed and the selected text are read and sent only with share_typed_te
 });
 
 test('a value or selection change whose source_key is not the element last focused is dropped', async () => {
-  const t = setup({ policy: { ...ON, allowActions: false } });
+  const t = setup({ policy: { ...ON, allowText: false } });
   await t.start();
   const keyed = (over: Record<string, unknown> = {}) => area({ element_key: 'a81f3c', ...over });
   t.notify('focus', keyed());
@@ -257,18 +257,6 @@ test('nothing caught before or during a pause, or before the helper stopped its 
     await t.run(7000);
     assert.deepEqual(t.records().map((r) => r.keys ?? r.text).filter((k) => k !== null), ['later'], how);
   }
-});
-
-test('allowWindowText off: the window and the click are recorded and no tree is read', async () => {
-  const t = setup({ policy: { ...ON, allowWindowText: false } });
-  await t.start();
-  t.act('click');
-  t.show(attentionSample({ front: NOTES }));
-  await t.run(5000);
-  assert.deepEqual(t.ops('ax.window_tree'), []);
-  assert.deepEqual(t.ops('input.actions'), [{ enabled: true }]);
-  assert.deepEqual(t.records().map((r) => [r.kind, r.app, r.tree]), [['window', 'TextEdit', null], ['click', 'TextEdit', null],
-    ['window', 'Notes', null]]);
 });
 
 test('a tree read that returns after a switch to a blocked tab in the same window is not posted under the allowed tab', async () => {
@@ -371,18 +359,18 @@ test('a failed batch goes back to the front and is sent again, one post at a tim
   assert.deepEqual(t.logs, ['TIMELINE post refused status=400']);
 });
 
-test('actions queued while share_actions is on are dropped when it turns off, what was typed is not', async () => {
+test('actions queued while share_screen_text is on are dropped when it turns off, what was typed is not', async () => {
   const t = setup();
   await t.start();
   t.act('shortcut', { keys: 'command+s', target: null });
   t.type('milk');
   await t.run(2000);
-  t.policy = { ...ON, allowActions: false };
+  t.policy = { ...ON, allowText: false };
   await t.run(500);
   t.policy = ON;
   await t.run(5000);
   assert.deepEqual(t.records().map((r) => r.kind), ['focus', 'selection', 'text_input', 'window'],
-    'of the windows only the one sampled again once share_actions is back');
+    'of the windows only the one sampled again once share_screen_text is back');
 });
 
 test('a tree answer that comes after the window changed is dropped; its click goes without one', async () => {

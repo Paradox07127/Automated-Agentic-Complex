@@ -63,7 +63,7 @@ export function MemoryPage() {
   // Undefined until GET /memory answers: the switch shows neither 开 nor 关.
   const recording = mem.data?.recording;
   const projectsOff = PROJECT_PLUGINS.filter((p) => !plugins[p]);
-  const projectsOn = projectsOff.length === 0 && recording !== false;
+  const projectsOn = plugins.daily_brief && recording !== false;
   const nameList = (ids: PluginId[]) => new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(ids.map((p) => t(`plugins:${p}`)));
 
   const root = useRef<HTMLDivElement>(null);
@@ -168,7 +168,7 @@ export function MemoryPage() {
   );
   const tabs = [
     { id: 'about', label: t('common:nav.profile'), icon: 'file' as const, sprite: 'narrate' as const, dormant: profileBlock(plugins)?.reason },
-    { id: 'projects', label: t('common:nav.projects'), icon: 'folder' as const, sprite: 'backpack_icon' as const, dormant: projectsOff[0] ? offReason(projectsOff[0]) : undefined },
+    { id: 'projects', label: t('common:nav.projects'), icon: 'folder' as const, sprite: 'backpack_icon' as const, dormant: projectsOff[0] && !(plugins.daily_brief && work.data?.length) ? offReason(projectsOff[0]) : undefined },
     { id: 'activity', label: t('common:nav.recap'), icon: 'history' as const, sprite: 'ui_main_menu_date_btn' as const, guide: plugins.screen_awareness ? 'memory-review' : undefined, dormant: plugins.screen_awareness ? undefined : offReason('screen_awareness') },
   ];
   const projects = (
@@ -260,7 +260,7 @@ export function MemoryPage() {
         <WikiTabs label={t('page.viewTabs')} value={view} onChange={(id) => setPicked(id as View)} tabs={tabs} />
       </span>
       {view === 'projects' ? (
-        projectsOff[0] ? (
+        projectsOff[0] && (!plugins.daily_brief || work.data?.length === 0) ? (
           <Off plugin={projectsOff[0]} title={t(`plugins:${projectsOff[0]}`)} reason={t('page.off.projects', { names: nameList(projectsOff), all: nameList(PROJECT_PLUGINS) })}>
             {projects}
           </Off>

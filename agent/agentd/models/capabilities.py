@@ -1,5 +1,6 @@
 from infra import plugins
 from infra.localtime import wall
+from observation.privacy import switch_of
 
 
 def item(state, reason=None):
@@ -37,7 +38,7 @@ def collect(server, list_devices=False):
         items["personal_agent"] = personal.engine.capability()
         items["generation"] = dict(items["personal_agent"])
     for kind, on in server.consent.snapshot()[0].items():
-        items["share_" + kind] = item("configured") if on else item("unavailable", "off")
+        items[switch_of(kind)] = item("configured") if on else item("unavailable", "off")
     speed = server.voice_speed
     voice_slow = None if speed is None else speed.slow(list_now=list_devices)
     at = wall()

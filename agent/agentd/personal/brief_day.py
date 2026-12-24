@@ -213,8 +213,8 @@ def _desk_log(rows, running, start, stop, end):
 
 def _switches(server):
     consent, _ = server.consent.snapshot()
-    read = plugins.on('screen_reading') and (consent['window_text'] or consent['page_text'])
-    return {'scr': plugins.on('screen_awareness'), 'read': read, 'sites': read and consent['page_text'],
+    read = plugins.on('screen_reading') and consent['window_text']
+    return {'scr': plugins.on('screen_awareness'), 'read': read, 'sites': read,
             'shot': consent['screenshots'] or consent['background_screenshots'], 'code': plugins.on('coding_sessions') and consent['agent_sessions'],
             'agent': plugins.on('personal_agent'),
             'voice': server.speech is not None and not server.muted and server.character_voice_enabled}

@@ -39,9 +39,9 @@ On a Mac:
 - Meeting apps are Zoom, Teams, FaceTime, Tencent Meeting, Feishu and Webex. She hides in a meeting even when you do not share the screen. It is then the same as when you hide her: she does not look at the screen, and Screen Awareness records nothing.
 - When you record with another app while you talk, the app cannot tell, and she does not hide. Press {key:hk_hide} before you record.
 - To recognize a recording, the app needs **Accessibility** in [System Permissions](app:settings/privacy/perms). Recognizing a meeting does not need it.
-- During a [Live Desktop Collaboration](../sense/screen-live.md) she does not hide; she hides once it is over.
+- During a [Live Desktop Collaboration](../sense/screen-live.en.md) she does not hide; she hides once it is over.
 
-On Windows, while a [Live Desktop Collaboration](../sense/screen-live.md) shares the screen, she is not in recordings even with “Never”: this way she can see everything behind herself. It goes back when the collaboration ends.
+On Windows, while a [Live Desktop Collaboration](../sense/screen-live.en.md) shares the screen, she is not in recordings even with “Never”: this way she can see everything behind herself. It goes back when the collaboration ends.
 
 When a full-screen app is in front, she does not hide; she only goes quiet. See [Playing with windows](../look/window-play.en.md). If you do not want to see her, press {key:hk_hide}. On Windows, a game in exclusive full screen may cover her.
 

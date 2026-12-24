@@ -2,7 +2,6 @@ import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { settled } from '../../../shell/toast';
-import { GameSeg } from '../../../ui/game';
 import { Btn, ReadIssue, StatusTag, Switch, TimeField, timeText } from '../../../ui';
 import { failure, readBriefSettings, saveBriefSettings, type BriefSettings } from '../api';
 import { useControls } from '../controls';
@@ -10,7 +9,6 @@ import { useSettings } from '../ctx';
 import { unreadText } from '../diag';
 import { ExcludeList } from '../ExcludeList';
 import { switchingOf } from '../flip';
-import { optionsOf } from '../native';
 import { labelOf, useRowShown } from '../registry';
 import { RowSource } from '../RowSource';
 import { ScopeList } from '../ScopeList';
@@ -25,34 +23,6 @@ import { VoiceRows } from './Speak';
 import { ProactiveRows } from './SpeakWhen';
 import type { PluginId } from '../../../../../protocol/plugins/plugins.generated.mts';
 import styles from '../groups.module.css';
-
-/** 读取窗口文本: 仅应用状态 is the text switch off (a narrower level reads no text either), each finer level the switch on at that level. */
-function WinTextRow() {
-  const { t } = useTranslation('settingsGroups');
-  const { model, ro, native, schema } = useSettings();
-  const levels = optionsOf(native?.rows.grain ?? schema?.grain);
-  const on = model.value('wintext') === true;
-  const value = on ? String(model.value('grain') ?? '') : STATUS;
-  const pick = (v: string) => {
-    if (v === value) return;
-    // Off goes through the switch's own delete confirm.
-    if (v === STATUS) return model.set('wintext', false);
-    if (on) return model.set('grain', v);
-    model.set('wintext', true, { grain: v });
-  };
-  return (
-    <SetRow
-      id="wintext"
-      title={labelOf('wintext')}
-      desc={t('see.wintextDesc')}
-      info={t('see.grain.info')}
-      indent
-      control={<GameSeg label={labelOf('wintext')} value={value} options={levels} disabled={ro} onChange={pick} />}
-    />
-  );
-}
-
-const STATUS = 'status';
 
 const BRIEFS_KEY = ['settings', 'briefs'];
 
@@ -160,10 +130,8 @@ export function FeatureSettings({ plugin, services, components }: FeatureSetting
     case 'screen_awareness':
       return (
         <>
-          <WinTextRow />
-          <SetRow id="web" title={labelOf('web')} desc={t('see.webDesc')} info={t('see.webInfo')} indent control={c.toggle('web')} />
+          <SetRow id="wintext" title={labelOf('wintext')} desc={t('see.wintextDesc')} info={t('see.wintextInfo')} indent control={c.toggle('wintext')} />
           <SetRow id="typing" title={labelOf('typing')} desc={t('see.typingDesc')} indent control={c.toggle('typing')} />
-          <SetRow id="actions" title={labelOf('actions')} desc={t('see.actionsDesc')} indent control={c.toggle('actions')} />
           <SetRow id="bgshot" title={labelOf('bgshot')} desc={t('see.bgshotDesc')} info={t('see.bgshotInfo') + used} indent control={c.toggle('bgshot')} />
           <ExcludeList />
           <ForgetRows />

@@ -38,7 +38,6 @@ from infra import paths, plugins
 from infra.secrets import MemorySecrets
 from motion.performer import MOVE_TOOL, move_spec
 from observation.facing_decisions import FACING_TOOL
-from personal.worklog import work_row_allowed
 from sessions.danger import COMMAND_TOOLS, FILE_TOOLS
 from tool_gateway.desktop import recent_input
 from tool_gateway.gateway import ToolGateway
@@ -526,6 +525,17 @@ class CharacterAgentController:
             if run := self.store.get(card['run_id']): self._cancel_waiting_run(run)
             self.interactions.invalidate(run_ids={card['run_id']})
 
+    def episode_shown(self, row):
+        """Whether the user's own page shows it, whatever a model may be given now."""
+        threads = row.get('threads', [])
+        if self.server.observation_paused() and any(t.get('requires') for t in threads): return False
+        scopes = {v for t in threads for v in t.get('scope_ids', [])}
+        if scopes and self.jobs is None: return False
+        try:
+            for scope in scopes: self.workspace.validate_scope(scope)
+        except ValueError: return False
+        return True
+
     def _permitted(self, source, row=None):
         server = self.server
         if source in ('observations','task_context') and self.observations:
@@ -534,22 +544,13 @@ class CharacterAgentController:
         if source in ("history", "commitments"):
             return True
         if source in ('sessions', 'tasks', 'days'):
-            return work_row_allowed(server, row or {'requires': []})
+            return not server.observation_paused() and server.kept_allowed(row['requires'] if row else ())
         if source == "memory":
             needed = server.memory.requires(row["evidence"]) if row and row["source"] not in TRUSTED else ()
-            return not needed or not server.observation_paused() and all(map(server.consent.snapshot()[0].get, needed))
+            return not needed or not server.observation_paused() and server.kept_allowed(needed)
         if source == 'episodes' and row:
-            requirements = {r for t in row.get('threads',[]) for r in t.get('requires',[])}
-            if requirements and server.observation_paused(): return False
-            permissions = server.consent.snapshot()[0]
-            if any(not permissions.get(r,False) for r in requirements): return False
-            try:
-                scopes = {v for t in row.get('threads', []) for v in t.get('scope_ids', [])}
-                if scopes and self.jobs is None: return False
-                for scope in scopes: self.workspace.validate_scope(scope)
-            except ValueError: return False
-            return True
-        if server.observation_paused() or not server.page_text_allowed():
+            return server.kept_allowed({r for t in row.get('threads',[]) for r in t.get('requires',[])}) and self.episode_shown(row)
+        if server.observation_paused() or not server.screen_text_allowed():
             return False
         return source in ("episodes", "behavior")
 

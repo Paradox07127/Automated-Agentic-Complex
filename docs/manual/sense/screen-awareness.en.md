@@ -15,27 +15,27 @@ It is not the same as [Read My Screen](screen-reading.en.md). Screen Awareness k
 ## Turn it on
 
 1. Open [Features › Screen Awareness](app:features/plugins.screen_awareness) and click “Turn On”.
-2. Grant the permissions it asks for. A Mac needs Screen Recording, Accessibility and Automation (Browser). Windows needs none.
-3. Wait a few seconds for the background service to restart.
+2. A card asks what she may read: the text on screen (already on), what you type, and background screenshots. Set them and click “Turn On”. “Cancel” changes nothing, and Screen Awareness stays off.
+3. Grant the permissions it asks for. A Mac needs Screen Recording, Accessibility and Automation (Browser). Windows needs none.
+4. Wait a few seconds for the background service to restart.
 
 ## What goes to the model once it is on
 
 > [!WARNING]
-> While Screen Awareness is on, each time you talk to her the app tells the model roughly what you are doing, how long you have used the computer today, and **the names and times of the 5 apps you used most today**. This happens even with every option below turned off. To keep an app out of it, add the app to the [Exclusion List](../privacy/filters.en.md).
+> While Screen Awareness is on, each time you talk to her the app tells the model roughly what you are doing, how long you have used the computer today, and **the names and times of the 5 apps you used most today**. This happens even with all three switches below turned off. To keep an app out of it, add the app to the [Exclusion List](../privacy/filters.en.md).
 
-To let her know more, turn on these options. They are all off by default, and a change takes effect at once:
+These three switches decide what else she knows. You were asked once when you turned it on; change them any time, and it takes effect at once:
 
 | Setting | What it adds |
 | --- | --- |
-| [Read Window Text](app:features/wintext) | Text in the front window. “Focused” reads only the part you are looking at. “Summary” reads more |
-| [Use Window Titles and Sites](app:features/web) | Window titles, addresses and the text you select, also used for activity summaries |
-| [Allow Reading Text Being Typed](app:features/typing) | The text you are typing. Password fields are skipped |
-| [Record Action Timeline](app:features/actions) | The order of actions such as clicks and window switches, and the app you use now |
+| [Read Text on Screen](app:features/wintext) | Text in the front window and web page, window titles, addresses, and the order of actions such as clicks and window switches |
+| [Read What I Type](app:features/typing) | The text you type and select. Password fields are skipped |
+| [Background Screenshots](app:features/bgshot) | What is in a window with too little text; with “Read Text on Screen” off, what is in every front window. See below |
 
 > [!WARNING]
-> When you turn off one of the first three options, the app asks you first. Once you confirm, what that option collected is deleted. All segments in [Recap](review.en.md) and the daily and weekly reports that used it are deleted too. This cannot be undone.
->
-> Turning off “Record Action Timeline” does not ask and deletes nothing. It only stops recording. What it already recorded expires after 24 hours. To delete it at once, use “Clear Activity Records” below.
+> When you turn off one of them, the app asks you first. Once you confirm, what that option collected is deleted. All segments in [Recap](review.en.md) and the daily and weekly reports that used it are deleted too. This cannot be undone. Turning off “Read Text on Screen” also deletes the memories made from text on screen.
+
+“Read Window Text”, “Allow Reading Web Page Text” and “Record Action Timeline” are now one switch, “Read Text on Screen”. If only some of them were on, it is off after the update and the app asks you once whether to turn it on. If “Background Screenshots” was on and those three were not all on, background screenshots stop too, and the same card asks about them. Until you answer, nothing new is read or captured. What was collected is kept, and she may still use it until you turn that option off or it expires; “Cancel” leaves it that way. For each one still off when you click “OK”, the app asks before it deletes what that one collected.
 
 Among browsers, she looks only at Chrome (and Edge on Windows) on her own, because only they let the app tell a private window. Other browsers are recorded by app name and time only; copy what is in them and paste it to her.
 
@@ -43,7 +43,7 @@ On Windows, apps installed from the Microsoft Store (such as Notepad) are read l
 
 ### Let her look at screenshots in the background
 
-[Background Screenshots](app:features/bgshot) is off by default. When it is on and the front window has too little text (a canvas, a picture, a video), she captures that window and sends it to the model to recognize.
+[Background Screenshots](app:features/bgshot) is off by default. When it is on and the front window has too little text (a canvas, a picture, a video), she captures that window and sends it to the model to recognize. **With “Read Text on Screen” off, she captures every front window.**
 
 - It adds model usage. Together with the screenshots of Read My Screen, the limit is 1500 screenshots in 24 hours.
 - Screenshots stay on your computer for 2 hours. **Text in screenshots is not masked.**

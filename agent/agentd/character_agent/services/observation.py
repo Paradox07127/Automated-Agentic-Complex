@@ -11,7 +11,7 @@ import uuid
 from observation.capture import image_size
 from observation.summary import FIELD, MAX_TASKS
 from observation.timeline import KEEP_S, SEGMENT_S
-from observation.privacy import delete_stored, delete_stored_hidden, delete_stored_since, narrowed, scope_signature, stored_grants
+from observation.privacy import delete_stored, delete_stored_hidden, delete_stored_since, same_scope, scope_signature, stored_grants
 from infra.canonical_json import digest, dump
 from tool_gateway.registry import tool
 
@@ -59,8 +59,8 @@ class ObservationService:
         old=self.memory.setting('observation_permission_signature')
         if old is None: return
         with self.server.consent.lock:
-            permissions=self.server.consent.snapshot()[0]
-            known=self.server.consent.known()
+            self.server.consent.snapshot()
+            kept,known=self.server.consent.kept,self.server.consent.known()
         raw=self.memory.setting('observation_held_signatures')
         try:
             held=[] if raw is None else json.loads(raw)
@@ -72,22 +72,19 @@ class ObservationService:
             self.unread_before=self.clock()
             if old not in held: self.memory.set_setting('observation_held_signatures',dump([*held,old]))
             return
-        gone=[narrowed(signature,permissions,self.server.consent.level) for signature in [old,*held]]
-        if any(kinds!=set() for kinds in gone):
+        if not all(same_scope(signature,kept) for signature in [old,*held]):
             self.server.forget_stored()
             self.server.mark_forgotten()
         else:
-            granted,level=stored_grants(old)
-            # These grants, not a later narrower capture's, cover what was held back.
-            if held: granted,level=[kind for kind,on in permissions.items() if on],self.server.consent.level
-            self.memory.set_setting('observation_permission_signature',scope_signature(dict.fromkeys(granted,True),level))
+            # What is kept now, not a later narrower capture's grants, covers what was held back.
+            self.memory.set_setting('observation_permission_signature',scope_signature(kept if held else stored_grants(old)))
         self.memory.set_setting('observation_held_signatures',None)
 
     def consented(self, requires=()):
         """Whatever the pauses: whether the switches let these permissions, or without any one of them all, be read."""
         permissions = self.server.consent.snapshot()[0]
         if self.server.consent.revoked: return False  # until sync_privacy() has marked what is stored
-        return all(permissions.get(p,False) for p in requires) if requires else any(permissions.get(p,False) for p in ('window_text','page_text','typed_text','agent_sessions','screenshots','background_screenshots'))
+        return self.server.kept_allowed(requires) if requires else any(permissions.values())
 
     def allowed(self, requires=()):
         return not (self.stopped.is_set() or self.server.closing or self.server.observation_paused()) and self.consented(requires)
@@ -131,10 +128,10 @@ class ObservationService:
 
     def _tl(self, ident, segment):
         """A ten-minute summary."""
-        if self.server.timeline is None or not self.allowed(): return None
+        if self.server.timeline is None: return None
         row = next(iter(self.server.summaries.between(segment,segment+1)),None)
-        return row and self._row(ident,float(segment),'timeline_summary',[],{'authority':'observed_analysis','segment':segment,
-            'app':', '.join(dict.fromkeys(w[0] for w in row['windows'] if w[0]))},row['text'])
+        return row and self.allowed(row['requires']) and self._row(ident,float(segment),'timeline_summary',[],{'authority':'observed_analysis','segment':segment,
+            'app':', '.join(dict.fromkeys(w[0] for w in row['windows'] if w[0]))},row['text']) or None
 
     def _rec(self, ident, rowid):
         """What a window showed, or what the user typed or selected."""
@@ -316,6 +313,12 @@ class ObservationService:
         self.epoch+=1
         delete_stored(self.db)
 
+    def pictured(self, since):
+        """The ten-minute segments from since on that hold background pictures."""
+        with self.lock:
+            return {int(at//SEGMENT_S)*SEGMENT_S for at, in self.db.execute("SELECT at FROM observation_frames"
+                " WHERE character_id=? AND at>=? AND requires=? AND image IS NOT NULL",(self.character,since,dump(['background_screenshots'])))}
+
     def pictures(self, start, end):
         """The last PICTURES background pictures of the span, oldest first."""
         with self.lock:
@@ -331,14 +334,20 @@ class ObservationService:
         if row is None: return None,[],{}
         body=json.loads(row[1])
         tasks=[t for t in body['tasks'] if t['at']+TASK_KEEP>now]
-        first=min((s for t in tasks for s in t['segments']),default=now)
-        kept={s['segment'] for s in self.server.summaries.latest(since=first,limit=None)} if tasks and self.server.timeline else set()
+        kept=self.server.summaries.summarized() if tasks and self.server.timeline else set()
         return row[0],[t for t in tasks if kept.issuperset(t['segments'])],{key:c for key,c in body['corrections'].items() if c['at']+REJECT_KEEP>now}
 
-    def tasks(self):
-        """The current character's tasks, the one worked on last first; none while they may not be read."""
+    def _given(self, tasks):
+        """Those a model may be given now."""
+        first=min((s for t in tasks for s in t['segments']),default=0)
+        held={s['segment'] for s in self.server.summaries.between(first,math.inf) if not self.server.kept_allowed(s['requires'])} if tasks else ()
+        return [t for t in tasks if not any(s in held for s in t['segments'])]
+
+    def tasks(self, own_page=False):
+        """The current character's tasks, the one worked on last first, for a model or the user's own page; none while they may not be read."""
         if not self.allowed() or self.memory.paused(): return []
         _,tasks,corrections=self._task_state()
+        if not own_page: tasks=self._given(tasks)
         return [{**{k:t[k] for k in ('title','state','progress','next_step','at')},'id':task_id(t['key']),'revision':corrections.get(t['key'],{}).get('revision',1),
                  'corrected':t['key'] in corrections,'expires_at':t['at']+TASK_KEEP} for t in tasks]
 
@@ -348,7 +357,7 @@ class ObservationService:
         if character is None or not self.allowed() or self.memory.paused() or not self.memory.was_there(character)(segment,segment+SEGMENT_S): return None
         _,tasks,corrections=self._task_state()
         return {'character':character,'generation':generation,'segments':sorted({s for t in tasks for s in t['segments']}),
-            'current':[{**{k:t[k] for k in ('key','title','state','progress','next_step')},**({'title_by_user':True} if t['key'] in corrections else {})} for t in tasks],
+            'current':[{**{k:t[k] for k in ('key','title','state','progress','next_step')},**({'title_by_user':True} if t['key'] in corrections else {})} for t in self._given(tasks)],
             'rejected':[{'key':key,'title':c['title']} for key,c in corrections.items() if c['action']=='reject']}
 
     def update_tasks(self, segment, before, changed):

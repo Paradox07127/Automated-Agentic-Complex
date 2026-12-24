@@ -85,6 +85,20 @@ describe('功能 canvas from GET /plugins', () => {
       expect((await window.agenticComplex!.settings.read()).saved['plugins.light_ai']).toBe(true);
     });
 
+    it('asks for screenshots where a feature it turns on with the AI engine reads the screen', async () => {
+      setPlugins({ 'plugins.light_ai': false });
+      await window.agenticComplex!.settings.save({ shot: false });
+      await mount();
+      await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '导入插件…' })));
+      const pop = await screen.findByRole('dialog', { name: '安装插件「礼貌改写」' });
+      await act(async () => void fireEvent.click(within(pop).getByRole('button', { name: /一起安装并开启$/ })));
+      const card = await screen.findByRole('dialog', { name: /^开启 .*屏幕识读$/ });
+      expect((await window.agenticComplex!.settings.read()).saved['plugins.screen_reading']).not.toBe(true);
+      await act(async () => void fireEvent.click(within(card).getByRole('switch', { name: '附带截图' })));
+      await act(async () => void fireEvent.click(within(card).getByRole('button', { name: '开启' })));
+      await waitFor(async () => expect((await window.agenticComplex!.settings.read()).saved).toMatchObject({ 'plugins.light_ai': true, 'plugins.screen_reading': true, shot: true }));
+    });
+
     it('keeps the form and its words when agentd refuses the save', async () => {
       const real = window.agenticComplex!.agentd.request;
       vi.spyOn(window.agenticComplex!.agentd, 'request').mockImplementation(((method: 'GET', path: string, body: unknown) =>

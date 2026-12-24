@@ -56,11 +56,6 @@ def _session_judged(row):
     return [{**NO_WINDOW, "app": agent, "bundle_id": agent}] if agent else [], [key, *texts, *_strings(json.loads(body))]
 
 
-def work_row_allowed(server, row):
-    permissions = server.consent.snapshot()[0]
-    return not server.observation_paused() and all(permissions.get(item, False) for item in row['requires'])
-
-
 class WorkLog:
     """A method whose name starts with _ runs under self.lock. blacklist None: a store read without lists."""
     def __init__(self, db, character, lock=None, clock=time.time, blacklist=None):
@@ -253,11 +248,11 @@ class WorkLog:
             self.on_gone()
         return gone
 
-    def inject(self, now):
+    def inject(self, now, allowed):
         date = datetime.date.fromtimestamp(now)
         with self.lock:
-            rows = self._days("period = 'day' AND date BETWEEN ? AND ? ORDER BY date DESC LIMIT 2",
-                              ((date - datetime.timedelta(days=INJECT_DAYS)).isoformat(), date.isoformat()))
+            rows = [row for row in self._days("period = 'day' AND date BETWEEN ? AND ? ORDER BY date DESC",
+                                              ((date - datetime.timedelta(days=INJECT_DAYS)).isoformat(), date.isoformat())) if allowed(row)][:2]
         if not rows:
             return ""
         last, *before = rows

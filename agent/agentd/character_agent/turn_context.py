@@ -220,7 +220,7 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
         parts.append("An earlier episode this message may recall (a summary of what was seen then, not the user's words): " +
                      f"({episode['date']}) {episode['text']}")
     if not side and trace.get('remember', True) and plugins.on('daily_brief') and not server.observation_paused():
-        worked = server.worklog.inject(turn_started.timestamp())
+        worked = server.worklog.inject(turn_started.timestamp(), lambda row: server.kept_allowed(row['requires']))
         if worked:
             parts.append(egress.observed(worked))
     if tasks is not None:

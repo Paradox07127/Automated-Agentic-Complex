@@ -13,7 +13,7 @@ export type PermRow = Omit<PermissionRow, 'state'> & { state: PermissionState | 
 /** Every kind the shell reports, with the text keys of what it unlocks. */
 const PERM_FEATURES = [
   ['screenRecording', ['plugins:screen_reading', 'plugins:screen_awareness', 'plugins:computer_use']],
-  ['accessibility', ['settingsItems:items.share_window_text', 'plugins:computer_use']],
+  ['accessibility', ['settingsItems:items.share_screen_text', 'plugins:computer_use']],
   ['microphone', ['settingsItems:items.voice_hotkey']],
   ['inputMonitoring', ['settingsItems:items.voice_hotkey']],
   ['automation', ['settings:perms.automation.feature']],

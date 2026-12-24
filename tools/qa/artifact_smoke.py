@@ -105,7 +105,7 @@ def base_config(app, parts, support, port):
         characters=[], voice_hotkey='', hotkey_quick_input='', hotkey_look='',
         hotkey_toggle_avatar='', hotkey_click_through='', hotkey_radial_menu='', hotkey_selection='',
         plugins=dict(screen_awareness=False, computer_use=False), sense_input_counts=False,
-        share_page_text=False, share_window_text=False, share_typed_text=False, share_screenshots=False,
+        share_screen_text=False, share_typed_text=False, share_screenshots=False,
         proactive_speech=False, mute=True,
         system_notifications=False)
 

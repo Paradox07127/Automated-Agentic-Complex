@@ -11,7 +11,6 @@ from infra.localtime import day_span
 from infra.schema import TEXT, array_of, closed
 from models.usage import CAPS
 from observation.timeline import SEGMENT_S
-from personal.worklog import work_row_allowed
 
 LOG = logging.getLogger(__name__)
 FAST, DEEP = "worklog_fast", "worklog_deep"
@@ -347,16 +346,19 @@ class WorkLogService:
             due.append(("week", week, False))
         return due
 
+    def _kept(self, rows):
+        """Those whose permissions all hold now; a report cites the permissions of whatever went into it."""
+        return [row for row in rows if row is not None and self.server.kept_allowed(row["requires"])]
+
     def _day_material(self, day, so_far=None):
         """{material, sources, requires, windows} of one local day, or None when nothing was kept of it. so_far: the day's
         partial report, whose sources the material leaves out."""
         server, date, (begin, end) = self.server, day.isoformat(), day_span(day)
-        permissions = server.consent.snapshot()[0]
-        kept = lambda rows: [row for row in rows if all(permissions.get(kind) for kind in row["requires"])]  # noqa: E731
-        sessions = kept(s for s in self.log.sessions_on(date) if s["state"] == "completed")[-DAY_SESSIONS[0]:]
+        so_far = next(iter(self._kept([so_far])), None)
+        sessions = self._kept(s for s in self.log.sessions_on(date) if s["state"] == "completed")[-DAY_SESSIONS[0]:]
         tasks = self._own_tasks(begin, end)
         there = server.memory.was_there(server.character)
-        summaries = kept(s for s in server.summaries.between(begin, end) if there(s["segment"], s["segment"] + SEGMENT_S)) \
+        summaries = self._kept(s for s in server.summaries.between(begin, end) if there(s["segment"], s["segment"] + SEGMENT_S)) \
             if server.timeline is not None else []
         chats = [e for e in server.episodes.between(begin, end, character_id=server.character)
                  if e["run_id"] and e["start"] >= begin and not any(t.get("requires") for t in e["threads"])
@@ -365,8 +367,8 @@ class WorkLogService:
             + [f"tl-{s['segment']}" for s in summaries] + [f"episode:{e['id']}" for e in chats]
         if not sources:
             return None
-        before = self.log.day((day - datetime.timedelta(days=1)).isoformat())
-        rows = sessions + summaries + [row for row in (before, so_far) if row]
+        before = self._kept([self.log.day((day - datetime.timedelta(days=1)).isoformat())])
+        rows = sessions + summaries + before + ([so_far] if so_far else [])
         built = {"sources": sources, "requires": {r for row in rows for r in row["requires"]},
                  "windows": sorted({tuple(w) for s in summaries for w in s["windows"]}, key=str)}
         if so_far is not None:
@@ -388,7 +390,7 @@ class WorkLogService:
                                   "text": text(s)} for s in sessions],
                     "tasks": [{"title": t["title"], "state": t["state"]} for t in tasks],
                     "chats": [{"start": _hhmm(e["start"]), "text": f"{e['title']}\n{e['description']}"[:DAY_CHATS]} for e in chats],
-                    "previous": before["headline"] if before else ""}
+                    "previous": before[0]["headline"] if before else ""}
         if so_far is not None:
             material["so_far"] = self._report(so_far)
         return {**built, "material": material}
@@ -402,15 +404,15 @@ class WorkLogService:
                 and begin <= task["updated_at"] < end and mine(task)][:OWN_TASKS]
 
     def _week_material(self, monday):
-        days = [row for n in range(7) if (row := self.log.day((monday + datetime.timedelta(days=n)).isoformat())) is not None]
+        days = self._kept(self.log.day((monday + datetime.timedelta(days=n)).isoformat()) for n in range(7))
         if not days:
             return None
-        before = self.log.day((monday - datetime.timedelta(days=7)).isoformat(), "week")
+        before = self._kept([self.log.day((monday - datetime.timedelta(days=7)).isoformat(), "week")])
         material = {"week": monday.isoformat(),
                     "days": [{"date": d["date"], **self._report(d)} for d in days],
-                    "previous": before["headline"] if before else ""}
+                    "previous": before[0]["headline"] if before else ""}
         return {"material": material, "sources": [d["id"] for d in days], "windows": [],
-                "requires": {r for row in days + ([before] if before else []) for r in row["requires"]}}
+                "requires": {r for row in days + before for r in row["requires"]}}
 
     @staticmethod
     def _report(row):
@@ -477,7 +479,7 @@ class WorkLogService:
                                 "updated_at": self.clock(), "attempts": 0, "error_code": None, "retry_at": None})
         return [{"id": report_id(row["period"], row["date"]), "period": PERIODS[row["period"]], "date": row["date"],
                  "generated_at": row["generated_at"], **self._report(row)}
-                for row in self.log.reports() if work_row_allowed(self.server, row)], attempts
+                for row in self.log.reports()], attempts
 
     def request(self, period, date=None):
         """Writes one now, on a thread. date: any day of it; None: the last complete one."""

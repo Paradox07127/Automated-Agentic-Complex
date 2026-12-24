@@ -298,9 +298,10 @@ def _damaged(error):
     return error.sqlite_errorcode & 0xff in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)
 
 
-def open_derived(path, version):
+def open_derived(path, version, setup=lambda db: None):
     """A file agentd can rebuild: another version, or damage seen here, starts over empty; a lock or disk error raises.
-    After a clean end check_derived looks for damage instead, once agentd is ready."""
+    After a clean end check_derived looks for damage instead, once agentd is ready. setup(db): its first reads; damage they
+    meet counts, and they run again on the empty file."""
     def _open():
         left = _wal_left(path)
         db = sqlite3.connect(str(path), check_same_thread=False, factory=StoreConnection)
@@ -321,6 +322,7 @@ def open_derived(path, version):
                 db.execute(f"PRAGMA {pragma}")
             if left:
                 db.truncate_wal()
+            setup(db)
             return db
         except BaseException:
             db.close()

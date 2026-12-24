@@ -82,12 +82,13 @@ class WorkLogCase(unittest.TestCase):
         self.obs = Observations(activity)
         memory = Memory(self.db, lock=self.lock, clock=lambda: self.now)
         memory.paused = lambda: self.paused
-        self.permissions = dict.fromkeys(("agent_sessions", "typed_text", "window_text", "page_text", "screenshots",
+        self.permissions = dict.fromkeys(("agent_sessions", "typed_text", "window_text", "screenshots",
                                           "background_screenshots"), True)
         self.server = NS(memory=memory, character="aster", usage=UsageMeter(self.db, clock=lambda: self.now),
                          models=None, attention=None, tasks=TaskLedger(self.db, lock=self.lock), timeline=None, episodes=Episodes(self.db, self.lock),
                          spatial=NS(stage=lambda: "normal"), feed=NS(publish=lambda name, data: self.told.append((name, data))),
                          consent=NS(snapshot=lambda: (self.permissions, 0)),
+                         kept_allowed=lambda requires: all(self.permissions.get(kind) for kind in requires),
                          screen_paused=lambda: self.hidden, observation_paused=lambda: self.hidden)
         self.told, self.runs = [], {}
         self.server.worklog = WorkLog(self.db, lambda: self.server.character, lock=self.lock, clock=lambda: self.now)

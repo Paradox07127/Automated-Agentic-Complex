@@ -170,7 +170,7 @@
       "no_episodes": "アクティビティ記録がOFFです。「機能」で日報をONにしてから、もう一度お試しください",
       "unknown_episode": "このアクティビティセグメントはすでに存在しません",
       "invalid_title": "タイトルが空か、長すぎます",
-      "page_text_off": "「ウィンドウタイトルとサイトの利用」がOFFです。「機能 › 画面認識」でONにしてから、もう一度お試しください",
+      "screen_text_off": "「画面の文字を読み取る」がOFFです。「機能 › 画面認識」でONにしてから、もう一度お試しください",
       "source_permission_revoked": "出典へのアクセス許可が取り消されました",
       "evidence_expired": "出典の原文は48時間のみ保存されます。この部分は期限切れで消去されました",
       "task_understanding_unavailable": "タスク理解機能がOFFです。「機能」で画面認識をONにしてから、もう一度お試しください",

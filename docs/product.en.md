@@ -159,7 +159,7 @@ Replies are spoken by the provider chosen under **Features › Voice**, shared a
 
 ### Privacy & Local Storage
 
-- Window text, window titles and sites, typed text, agent sessions, screenshots, and input counts each have independent switches, plus outbound sensitive-data redaction.
+- Text on screen (with window titles and sites), typed text, agent sessions, screenshots, and input counts each have independent switches, plus outbound sensitive-data redaction.
 - Settings and local records live in OS support directories (macOS: `~/Library/Application Support/local.agenticcomplex.companion/` and `AgenticComplex/agentd/`; Windows: `%APPDATA%\local.agenticcomplex.companion\` and `%LOCALAPPDATA%\Agentic Complex\`). Manage retention and delete all local data under **Settings › Privacy & Data**; reset to defaults (preserving AI Engine and credentials) under **Settings › About › Troubleshooting**.
 - API Keys, OAuth tokens, and service tokens are stored in the OS credential store (macOS Keychain / Windows DPAPI) and never returned in plaintext to the UI.
 

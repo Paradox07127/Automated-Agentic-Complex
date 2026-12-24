@@ -11,6 +11,7 @@ from infra.canonical_json import digest, dump
 from infra.settings_generated import SETTINGS
 
 SPECS = {entry["key"]: entry for entry in SETTINGS}
+# The kinds an earlier version signed its scopes with; page_text is part of window_text now.
 _KINDS = ("window_text", "page_text", "screenshots", "typed_text", "agent_sessions")
 SIGNED_KINDS = (_KINDS, (*_KINDS, "background_screenshots"))
 QUIET_MAX = 1440  # minutes do not disturb may last with an end
@@ -84,14 +85,17 @@ def saved_switch(path, key):
     return saved_value(path, key) is True
 
 
+def switch_of(kind):
+    return "share_screen_text" if kind == "window_text" else "share_" + kind
+
+
 def read_consent(path, capabilities):
-    if path is None:
-        return dict(capabilities), "focused"
-    body = _saved(path)
-    level = setting(body, "screen_context_level")
-    allowed = {kind: bool(able and setting(body, "share_" + kind)) for kind, able in capabilities.items()}
-    allowed["window_text"] = allowed["window_text"] and level in ("focused", "window")
-    return allowed, level
+    """({kind: whether it may be read}, the kinds whose stored data stays). A switch keeps what is stored while a feature
+    that reads is off, and at "ask" until the user's answer; only Agent Sessions takes its records along going off."""
+    body = None if path is None else _saved(path)
+    allowed = {kind: bool(able and (body is None or setting(body, switch_of(kind)))) for kind, able in capabilities.items()}
+    return allowed, frozenset(kind for kind, on in allowed.items() if on or kind != "agent_sessions" and body is not None
+                              and body.get(switch_of(kind)) in (True, "ask"))
 
 
 def delete_stored(db):
@@ -120,37 +124,39 @@ def delete_stored_hidden(db, hides, summaries):
     db.truncate_wal()
 
 
-def scope_signature(permissions, level):
-    return dump({"level": level, "granted": sorted(kind for kind, on in permissions.items() if on)})
+def scope_signature(kept):
+    return dump({"granted": sorted(kept)})
 
 
 @functools.cache
 def _signed_scopes():
-    """Digest -> scope, for a scope saved before it was JSON."""
+    """Digest -> granted kinds, for a scope saved before it was JSON."""
     scopes = {}
-    for level, *on in itertools.product(SPECS["screen_context_level"]["options"], *((False, True),) * len(SIGNED_KINDS[1])):
+    for level, *on in itertools.product(("status", "focused", "window"), *((False, True),) * len(SIGNED_KINDS[1])):
         granted = frozenset(kind for kind, kept in zip(SIGNED_KINDS[1], on) if kept)
-        scopes[digest([sorted(granted), level])] = granted, level
-        scopes.update((digest([{kind: kind in granted for kind in kinds}, level]), (granted, level))
+        scopes[digest([sorted(granted), level])] = granted
+        scopes.update((digest([{kind: kind in granted for kind in kinds}, level]), granted)
                       for kinds in SIGNED_KINDS if granted <= set(kinds))
     return scopes
 
 
 def stored_grants(stored):
-    """(granted kinds, level) of the scope `stored`; (None, None) for a damaged or missing record."""
+    """The granted kinds of the scope `stored`; None for a damaged or missing record."""
     try:
-        scope = json.loads(stored)
-        return frozenset(scope["granted"]), scope["level"]
+        granted = frozenset(json.loads(stored)["granted"])
     except (ValueError, TypeError, KeyError):
-        return _signed_scopes().get(stored, (None, None)) if isinstance(stored, str) else (None, None)
+        granted = _signed_scopes().get(stored) if isinstance(stored, str) else None
+    return None if granted is None else merged(granted)
 
 
-def narrowed(stored, permissions, level):
-    """The kinds the scope `stored` granted and these switches do not; None for a damaged or missing record."""
-    granted, kept_level = stored_grants(stored)
-    if granted is None:
-        return None
-    return {kind for kind in granted if not permissions.get(kind)} | ({"window_text"} if kept_level == "window" != level else set())
+def merged(kinds):
+    """kinds an earlier version wrote, as this one names them."""
+    return frozenset("window_text" if kind == "page_text" else kind for kind in kinds)
+
+
+def same_scope(stored, kept):
+    granted = stored_grants(stored)
+    return granted is not None and granted <= kept
 
 
 class ConsentPolicy:
@@ -159,7 +165,7 @@ class ConsentPolicy:
         self.lock = threading.RLock()  # taken last: a chat turn takes it while it holds the user store's
         self.applying = threading.RLock()  # sync_privacy holds it from pending() to applied()
         self.permissions = None
-        self.level = None
+        self.kept = frozenset()
         self.readable = True
         self.unread_at_start = False
         self.startup_owed = False
@@ -173,20 +179,19 @@ class ConsentPolicy:
         with self.lock:
             capabilities = self.capabilities()
             try:
-                permissions, level = read_consent(self.path(), capabilities)
+                permissions, kept = read_consent(self.path(), capabilities)
             except (OSError, ValueError, TypeError):
                 if self.readable:
                     self.epoch += 1
                     self.readable = False
                 return dict.fromkeys(capabilities, False), self.epoch
-            before = permissions if self.permissions is None else self.permissions
-            if permissions != self.permissions or level != self.level or not self.readable:
-                revoked = {k for k in before if before[k] and not permissions[k]} \
-                    | ({"window_text"} if self.level == "window" and level != "window" else set())
-                if revoked or self.permissions is None or not self.readable:
+            if permissions != self.permissions or kept != self.kept or not self.readable:
+                revoked = self.kept - kept
+                if revoked or not self.readable or self.permissions is None or any(
+                        on and not permissions[kind] for kind, on in self.permissions.items()):
                     self.epoch += 1
                 self.permissions = permissions
-                self.level = level
+                self.kept = kept
                 self.readable = True
                 self._revoke(revoked)
             return dict(permissions), self.epoch
@@ -205,7 +210,7 @@ class ConsentPolicy:
 
     def owed(self):
         """The kinds a revocation of the last run was not applied for."""
-        return set(json.loads(self.mark.read_text(encoding="utf-8"))) if self.mark is not None and self.mark.exists() else set()
+        return merged(json.loads(self.mark.read_text(encoding="utf-8"))) if self.mark is not None and self.mark.exists() else set()
 
     def pending(self):
         with self.lock:

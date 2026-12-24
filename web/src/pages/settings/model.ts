@@ -33,18 +33,19 @@ export interface Sources {
   everyUndo?: boolean;
 }
 
-/** The one danger-confirm wording for switching off a schema row marked destructive; `count` is undefined while counting, null when unknown. */
-function deleteConfirm(id: string, onConfirm: ConfirmSpec['onConfirm'], count?: number | null): ConfirmSpec {
-  const what = DELETE_WHAT[id] ?? i18next.t('settings:deleteWhat.default');
+/** The one danger-confirm wording for switching off schema rows marked destructive; `count` is undefined while counting, null when unknown. */
+function deleteConfirm(ids: string[], answer: Pick<ConfirmSpec, 'onConfirm' | 'onCancel'>, count?: number | null): ConfirmSpec {
+  const list = (words: string[]) => words.join(i18next.t('settings:listSep'));
+  const what = list(ids.map((id) => DELETE_WHAT[id] ?? i18next.t('settings:deleteWhat.default')));
   const note = count === undefined ? i18next.t('settings:deleteConfirm.counting', { what }) : count === null ? i18next.t('settings:deleteConfirm.unknown', { what })
     : i18next.t('settings:deleteConfirm.counted', { what, count });
   return {
-    title: i18next.t('settings:deleteConfirm.title', { label: labelOf(id) }),
+    title: i18next.t('settings:deleteConfirm.title', { label: list(ids.map(labelOf)) }),
     danger: true,
     alarm: i18next.t('settings:deleteConfirm.warning'),
     note,
     confirmLabel: i18next.t('settings:deleteConfirm.confirm'),
-    onConfirm,
+    ...answer,
   };
 }
 
@@ -186,6 +187,8 @@ export function useSettingsModel(src: Sources) {
         flash(id);
         const others = Object.keys({ ...extra, ...r.changed }).filter((k) => k !== id);
         // The warning that it did not take stays on screen.
+        // A switch not answered yet, null, has no value to go back to: saving null would turn it off and delete.
+        const answered = Object.keys(all).some((k) => native?.rows[k]?.destructive && before[k] === null);
         if (!r.notApplied && (everyUndo || others.length > 0)) {
           const left = Object.entries({ ...all, ...r.changed });
           const undo = () => {
@@ -193,22 +196,24 @@ export function useSettingsModel(src: Sources) {
             if (left.some(([k, x]) => k in held && JSON.stringify(held[k]) !== JSON.stringify(x))) return setToast({ message: i18next.t('settings:model.changedAgain', { label: labelOf(id) }) });
             void set(id, old ?? null, Object.fromEntries(others.map((k) => [k, before[k] ?? null])));
           };
-          setToast({ message: i18next.t('settings:model.changed', { label: labelOf(id) }), action: { label: i18next.t('common:actions.undo'), onClick: undo } });
+          setToast({ message: i18next.t('settings:model.changed', { label: labelOf(id) }), ...(!answered && { action: { label: i18next.t('common:actions.undo'), onClick: undo } }) });
         }
         return true;
       };
-      // A destructive switch going off, itself or saved with this one, asks first under its own name.
-      const gone = Object.keys(all).find((k) => native?.rows[k]?.destructive && at[k] === true && all[k] === false);
-      if (gone) {
-        const onConfirm = async () => void (await write());
-        const asking = deleteConfirm(gone, onConfirm);
-        setConfirm(asking);
-        // The count fills in when it arrives; a failed preview never blocks the switch.
-        void bridge.settings.previewDestructive(gone).then(
-          (p) => p.total,
-          () => null,
-        ).then((count) => setConfirm((c) => (c === asking ? deleteConfirm(gone, onConfirm, count) : c)));
-        return;
+      // Destructive switches going off, this one or those saved with it, ask first under their names; one not answered for yet, null, too.
+      const gone = Object.keys(all).filter((k) => native?.rows[k]?.destructive && at[k] !== false && all[k] === false);
+      if (gone.length > 0) {
+        return new Promise<boolean>((resolve) => {
+          const answer = { onConfirm: async () => resolve(await write()), onCancel: () => resolve(false) };
+          // Several take some of the same records, so their counts do not add up.
+          const asking = deleteConfirm(gone, answer, gone.length > 1 ? null : undefined);
+          setConfirm(asking);
+          // The count fills in when it arrives; a failed preview never blocks the switch.
+          if (gone.length === 1) void bridge.settings.previewDestructive(gone[0]!).then(
+            (p) => p.total,
+            () => null,
+          ).then((count) => setConfirm((c) => (c === asking ? deleteConfirm(gone, answer, count) : c)));
+        });
       }
       // agentd lists the GPUs at the first such ask, and says so first where her voice would be slow.
       if (all.mute === false && at.mute === true) {

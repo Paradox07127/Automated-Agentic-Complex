@@ -148,6 +148,16 @@ class IntegrationRoutesTest(unittest.TestCase):
         self.assertEqual(self.call("POST", "/integration/memory", {"text": "用户用 fish"}), (200, {"paused": True}))
         self.assertEqual((memory.active(), self.request("GET", "/approvals")[1]["approvals"]), ([], []))
 
+    def test_a_memory_made_from_the_screen_is_found_only_while_the_screen_may_be_read(self):
+        for text, evidence in (("用户在看季度预算", ["requires:window_text"]), ("用户在聊季度预算", [])):
+            self.server.memory.add(text, "inferred_hypothesis", evidence=evidence)
+        found = lambda: {f["text"] for f in self.call("GET", "/integration/memory?q=" + quote("季度预算"))[1]["facts"]}  # noqa: E731
+        self.server.share_screen_text = True
+        self.assertEqual(found(), {"用户在看季度预算", "用户在聊季度预算"})
+        self.server.share_screen_text = False
+        self.server.capture = SimpleNamespace(share_text=True, vision=None, clear=lambda: None)  # Screen Reading alone
+        self.assertEqual(found(), {"用户在聊季度预算"})
+
     def test_nothing_can_be_looked_up_during_do_not_disturb(self):
         self.server.memory.add("用户用 fish", "asserted_by_user")
         now = time.time()
@@ -170,7 +180,7 @@ class IntegrationRoutesTest(unittest.TestCase):
     def test_a_timeline_stored_before_it_was_switched_off_is_not_given_out(self):
         config = self.dir / "config.json"
         self.server.privacy_config = config
-        config.write_text(json.dumps({"share_actions": True}), encoding="utf-8")
+        config.write_text(json.dumps({"share_screen_text": True}), encoding="utf-8")
         self.server.timeline.ingest([self.record(time.time() - 60)])
         client = agentic_complex.Client(self.dir)
         client.runtime = self.dir / "runtime.json"
@@ -179,7 +189,7 @@ class IntegrationRoutesTest(unittest.TestCase):
         asked = lambda: [self.call("GET", "/integration/timeline")[1],  # noqa: E731
                          agentic_complex.invoke(client, "timeline_query", {}, "codex")[1]]
         self.assertTrue(all("main.py" in json.dumps(answer) for answer in asked()))
-        config.write_text(json.dumps({"share_actions": False}), encoding="utf-8")
+        config.write_text(json.dumps({"share_screen_text": False}), encoding="utf-8")
         self.assertEqual([answer["segments"] for answer in asked()], [[], []])
 
     def test_timeline_sums_focus_by_app_without_text(self):

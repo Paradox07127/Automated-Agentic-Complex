@@ -125,12 +125,13 @@ describe('what a feature sends out', () => {
   });
 
   it('counts the front window Read My Screen hands the model, whatever Screen Awareness\'s own window-text switch says', () => {
-    const off = (k: string) => (['wintext', 'shot', 'web', 'typing', 'actions', 'bgshot'].includes(k) ? false : k === 'grain' ? 'status' : undefined);
+    const off = (k: string) => (['wintext', 'shot', 'typing', 'bgshot'].includes(k) ? false : undefined);
     expect(sendsOf('screen_reading', off)).toEqual([i18n.t('settings:outbound.wintext')]);
     // The activity summary goes with every turn while Screen Awareness is on; no finer switch holds it back.
     expect(sendsOf('screen_awareness', off)).toEqual([i18n.t('settings:feature.outbound.activity')]);
-    expect(sendsOf('screen_awareness', (k) => (k === 'actions' ? true : off(k))))
-      .toEqual([i18n.t('settings:feature.outbound.activity'), i18n.t('settings:feature.outbound.actions')]);
+    expect(sendsOf('screen_awareness', () => null)).toEqual([i18n.t('settings:feature.outbound.activity')]);
+    expect(sendsOf('screen_awareness', (k) => (k === 'wintext' ? true : off(k))))
+      .toEqual([i18n.t('settings:feature.outbound.activity'), i18n.t('settings:feature.outbound.actions'), i18n.t('settings:outbound.wintext')]);
     // An outside program reads the last day's timeline only while it is kept.
     expect(sendsOf('external_access', off)).toEqual(['对话内容', '记忆']);
     pluginsOn('external_access');

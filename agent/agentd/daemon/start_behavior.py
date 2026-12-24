@@ -10,7 +10,6 @@ from character_agent.services.worklog_digest import project
 from daemon.named_sessions import named_sessions
 from infra import plugins
 from personal.rituals import Rituals
-from personal.worklog import work_row_allowed
 
 
 def thought_work(server, allowed, cwds):
@@ -30,7 +29,7 @@ def start(server, store_db):
     server.rituals = Rituals(store_db, memory=server.memory, character=lambda: server.character, lock=store_db.lock)
 
     def work(cwds):
-        return thought_work(server, lambda row: work_row_allowed(server, row), cwds) if plugins.on("daily_brief") else ""
+        return thought_work(server, lambda row: not server.observation_paused() and server.kept_allowed(row['requires']), cwds) if plugins.on("daily_brief") else ""
 
     if awareness and light:
         from character_agent.services.semantic import SemanticJudge
@@ -47,7 +46,7 @@ def start(server, store_db):
         server.thoughts = Thoughts(server.gate, server._proactive_publish, server.character_agent.semantic,
                                    scene=server.activity, context=server._attention_context,
                                    sessions=lambda: named_sessions(server),
-                                   consent=server.page_text_allowed,
+                                   consent=server.screen_text_allowed,
                                    egress=server.egress, work=work, log=server.proactive_log, user=server.user_title,
                                    known=lambda: server.character_agent.knowledge().known())
         server.thoughts.on_decision = server._decision
@@ -67,7 +66,7 @@ def start(server, store_db):
                                  worklog=server.worklog if plugins.on("daily_brief") else None,
                                  semantic=server.character_agent.semantic, language=server.word_language,
                                  egress=server.egress,
-                                 work_allowed=lambda row: work_row_allowed(server, row),
+                                 work_allowed=lambda row: not server.observation_paused() and server.kept_allowed(row['requires']),
                                  look=lambda app: server.spatial.computer_use(
                                      app, server.attention.front_window(app) if server.attention else None))
     server.behavior = Behavior(server.registry.set_activity, server._decision, routine=server.spatial.director.routine)

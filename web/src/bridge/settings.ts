@@ -21,6 +21,8 @@ export interface SettingSchema {
 }
 
 export interface SettingsSnapshot {
+  /** null: a switch that would read more than an earlier version did, and the user has not said whether it may. It is off, and what that
+   *  version gathered is kept until then. */
   saved: Record<SettingId, SettingValue>;
   statuses: Record<SettingId, string>;
   /** Fix-action ids (protocol/errors errors.json) a row's status offers, e.g. `open_permissions`; absent when none does. */

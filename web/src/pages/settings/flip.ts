@@ -1,5 +1,6 @@
 import { createElement, Fragment } from 'react';
 import { CARD_TABLE } from '../../../../protocol/ui-bridge/components.mts';
+import { getBridge } from '../../bridge';
 import i18next from '../../i18n';
 import { pluginKey } from '../../shell/plugins';
 import { Btn } from '../../ui';
@@ -9,6 +10,7 @@ import type { Vals } from './fields';
 import { firstUse } from './firstUse';
 import { nameOf } from './groups/Components';
 import type { SettingsModel } from './model';
+import { ASKED, askReadings, readingsOf } from './readings';
 import { labelOf } from './registry';
 import { PLUGINS, type PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 
@@ -33,15 +35,16 @@ export const selectedKernel = (model: Pick<SettingsModel, 'value'>, runtime: Run
 
 /**
  * Turns a plug-in on or off as its card's switch does, `with` (prerequisites to turn on) saved with it; 「AI 对话」
- * at once with undo. Resolves false when nothing was saved: the save failed or was cancelled at its ask, or the card table is
- * downloaded first.
+ * at once with undo. What it reads by switches of their own is asked first and saved with it. Resolves false when nothing was saved:
+ * the save failed or was cancelled at its ask, or the card table is downloaded first.
  */
 export const usePluginFlip = () => pluginFlip(useSettings());
 
 export function pluginFlip({ model, goRow }: Pick<SettingsCtxValue, 'model' | 'goRow'>) {
   return (id: PluginId, next: boolean, withIds: readonly PluginId[] = []): Promise<boolean> => {
     const prereqs: Vals = Object.assign({}, ...withIds.map((p) => pluginSaveChanges(p, true)));
-    if (id === 'light_ai') {
+    const asks = next ? readingsOf([id, ...withIds], model.vals) : {}, asking = Object.keys(asks).length > 0;
+    if (id === 'light_ai' && !asking) {
       const want: Vals = { ...pluginSaveChanges('light_ai', next), ...prereqs };
       const changes = Object.fromEntries(Object.entries(want).filter(([k, v]) => model.vals[k] !== v));
       if (Object.keys(changes).length === 0) return Promise.resolve(true);
@@ -53,12 +56,19 @@ export function pluginFlip({ model, goRow }: Pick<SettingsCtxValue, 'model' | 'g
       });
     }
     const extra: Vals = Object.assign({}, id === 'coding_sessions' ? { agent_sessions: next } : undefined, prereqs);
-    const write = () => {
-      const saved = model.set(pluginKey(id), next, Object.keys(extra).length ? extra : undefined);
+    const write = (picked?: Vals) => {
+      const saved = model.set(pluginKey(id), next, { ...extra, ...picked });
       return Promise.resolve(saved).then((ok) => ok !== false);
     };
-    if (next && [id, ...withIds].includes('card_game')) return firstUse(CARD_TABLE, model.ask, write, { ...extra, [pluginKey(id)]: true });
-    if (id !== 'screen_awareness' || next) return write();
+    if (next && [id, ...withIds].includes('card_game')) return firstUse(CARD_TABLE, model.ask, () => write(), { ...extra, [pluginKey(id)]: true });
+    if (asking) return askReadings(model, i18next.t('shell:palette.plugin.on', { name: [id, ...withIds].map((p) => labelOf(pluginKey(p))).join(i18next.t('settings:listSep')) }), asks, i18next.t('settings:featureBoard.turnOn'),
+      // One not answered for yet and left off stays so, and is not asked about again: a no would delete what it kept.
+      async (picked) => {
+        const left = (k: string, on: boolean) => !on && !asks[k as keyof typeof asks] && model.vals[k] === null;
+        if (Object.entries(picked).some(([k, on]) => left(k, on))) await getBridge().guide.mark(ASKED);
+        return write(Object.fromEntries(Object.entries(picked).filter(([k, on]) => !left(k, on))));
+      });
+    if (next || id !== 'screen_awareness') return write();
     // Turning it off keeps what it observed: asked once, with the way to clear those records first.
     return new Promise((resolve) => {
       const clear = () => {

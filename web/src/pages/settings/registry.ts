@@ -50,7 +50,6 @@ export function isGroup(v: string | null | undefined): v is GroupId {
 
 export const DELETE_WHAT: Record<string, string> = {
   get wintext() { return i18next.t('settings:deleteWhat.wintext'); },
-  get web() { return i18next.t('settings:deleteWhat.web'); },
   get typing() { return i18next.t('settings:deleteWhat.typing'); },
   get agent_sessions() { return i18next.t('settings:deleteWhat.agent_sessions'); },
   get shot() { return i18next.t('settings:deleteWhat.shot'); },
@@ -106,7 +105,7 @@ const RAW: (string | Raw)[] = [
   ['notifications', 'privacy', 'permissions'],
   ['out', 'privacy', 'outbound'],
   ['plugins.screen_awareness', 'features', 'sense', 'plugins:screen_awareness'],
-  'wintext', 'web', 'typing', 'actions', 'bgshot',
+  'wintext', 'typing', 'bgshot',
   ['plugins.screen_reading', 'features', 'sense', 'plugins:screen_reading'],
   'shot',
   ['plugins.coding_sessions', 'features', 'sense', 'plugins:coding_sessions'],
@@ -234,9 +233,6 @@ const OTHER_LABEL: Readonly<Record<string, string>> = {
   get speakUp() {
     return i18next.t('settingsItems:items.proactive_speech');
   },
-  get grain() {
-    return i18next.t('settingsItems:items.screen_context_level');
-  },
   get agent_sessions() {
     return i18next.t('plugins:coding_sessions');
   },
@@ -260,7 +256,6 @@ export function labelOf(id: string): string {
 /** Setting keys with no row of their own, by the row whose control writes them: a link, a highlight or a group lookup lands there. */
 const WRITTEN_BY: Readonly<Record<string, string>> = {
   agent_sessions: 'plugins.coding_sessions',
-  grain: 'wintext',
   proactive: 'speakWhen',
   speakUp: 'speakWhen',
   backgroundModel: 'background',
@@ -273,7 +268,7 @@ export const rowOf = (id: string): string => WRITTEN_BY[id] ?? id;
 const CARD_ROWS: Readonly<Partial<Record<PluginId, readonly string[]>>> = {
   light_ai: ['speakWhen', 'quiet_hours'],
   voice: ['mute', 'voice_volume', 'soundOutput', 'micDevice', 'tts', 'svc_tts', 'voiceProvider', 'voiceModelSource', 'voiceUnload', 'voiceInlineSounds', 'svc_tts_api', 'svc_tts_openai', 'svc_tts_breeze'],
-  screen_awareness: ['wintext', 'web', 'typing', 'actions', 'bgshot'],
+  screen_awareness: ['wintext', 'typing', 'bgshot'],
   screen_reading: ['shot'],
   computer_use: ['shot'],
   coding_sessions: ['hooks'],

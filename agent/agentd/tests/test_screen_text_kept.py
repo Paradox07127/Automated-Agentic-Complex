@@ -27,8 +27,8 @@ class KeptTextTests(unittest.TestCase):
 
     def setUp(self):
         test_timeline.TimelineServerTest.setUp(self)
-        self.save(share_window_text=True, screen_context_level="window", share_typed_text=True, share_actions=True)
-        self.server.share_page_text = self.server.share_typed_text = True
+        self.save(share_screen_text=True, share_typed_text=True)
+        self.server.share_screen_text = self.server.share_typed_text = True
         self.server.capture = CaptureManager(self.server.feed, self.server.attention.blacklist, lambda: None, support.budget_store(self), share_text=True)
         self.server.egress = EgressPolicy()
         self.log = io.StringIO()
@@ -69,20 +69,21 @@ class KeptTextTests(unittest.TestCase):
         self.assert_masked(row["window_title"], row["doc"], row["text"], row["tree"]["text"], *(row["target"][k] for k in ("title", "description", "value")))
 
     def test_a_windows_text_is_kept_masked(self):
-        self.save(share_window_text=True, screen_context_level="window", share_actions=False)  # else its actions bring the text
         body = {"window_id": 9, "app": "Code", "bundle_id": "x.Code", "pid": 1, "title": SEEN, "url_host": None, "source": "ax", "text": SEEN,
                 "incognito": False, "secure_input": False}
         self.assertEqual(self.request("POST", "/context/text", body)[0], 202)
-        state = self.server.capture.windows[9]
-        [row] = self.stored()
+        state, row = self.server.capture.windows[9], self.server.timeline.record(1)
         self.assert_masked(state["meta"]["title"], state["text"], row["window_title"], row["tree"]["text"])
 
-    def test_what_was_typed_is_kept_masked_with_recorded_actions_off(self):
-        self.save(share_window_text=True, share_typed_text=True, share_actions=False)
+    def test_what_was_typed_is_kept_masked_with_the_screen_text_off(self):
+        self.save(share_screen_text=False, share_typed_text=True)
+        self.server.sync_privacy()  # clears what the yes let in, up to now
+        self.now += 1
         record = test_timeline.TimelineServerTest.record(self, kind="text_input", window_title=SEEN, doc=SEEN, text=SEEN, tree=None, target=None)
         self.assertEqual(self.post(record), (200, {"stored": 1, "dropped": 0}))
         [row] = self.server.timeline.inputs(0)
-        self.assert_masked(row["window_title"], row["doc"], row["text"])
+        self.assertEqual((row["window_title"], row["doc"]), (None, None))
+        self.assert_masked(row["text"])
 
     def test_the_exclusion_list_reads_the_title_as_it_was(self):
         lists = self.server.attention.blacklist

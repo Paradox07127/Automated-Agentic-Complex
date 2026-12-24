@@ -180,7 +180,7 @@ class UserStoreMigrationsTest(unittest.TestCase):
             left = Path(f"{path}{suffix}")
             self.assertNotIn(MARKER.encode(), left.read_bytes() if left.exists() else b"", suffix)
         with closing(open_store(path)) as db:
-            summaries = Summaries(db, Blacklist(state / "blacklist.json"))
+            summaries = Summaries(db, Blacklist(state / "blacklist.json"), lambda requires: True)
             self.assertEqual([row["text"] for row in summaries.latest()], ["回了邮件", "修复导出分页"])
             self.assertEqual(summaries.search("分页"), [{"segment": int(NOON), "text": "修复导出分页"}])
         with closing(RunStore(state / "character-agent" / "runs.sqlite")) as runs:

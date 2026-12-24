@@ -78,11 +78,8 @@
     "voice_model_source": "モデルのダウンロード元",
     "voice_unload_after": "待機後に音声モデルを解放",
     "voice_inline_sounds": "笑い声などの音",
-    "screen_context_level": "画面読み取りの詳しさ",
-    "share_page_text": "ウィンドウタイトルとサイトの利用",
-    "share_window_text": "ウィンドウテキストの読み取りを許可",
-    "share_typed_text": "入力中テキストの読み取りを許可",
-    "share_actions": "操作タイムラインを記録",
+    "share_screen_text": "画面の文字を読み取る",
+    "share_typed_text": "入力した文字を読み取る",
     "share_agent_sessions": "エージェントセッション",
     "share_screenshots": "スクリーンショットを添付",
     "share_background_screenshots": "バックグラウンドのスクリーンショット",
@@ -226,11 +223,6 @@
       "auto": "自動",
       "huggingface": "Hugging Face",
       "hf_mirror": "ミラー（hf-mirror.com）"
-    },
-    "screen_context_level": {
-      "status": "アプリのみ",
-      "focused": "フォーカス",
-      "window": "要約"
     },
     "avatar_click": {
       "interact": "触れ合い",

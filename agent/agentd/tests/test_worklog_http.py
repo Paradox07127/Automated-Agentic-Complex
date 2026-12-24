@@ -71,12 +71,11 @@ class WorklogHTTPTest(unittest.TestCase):
     def both(self):
         return self.request('GET', '/memory/projects')[1]['projects'], self.request('GET', f'/memory/sessions?day={DAY}')[1]['sessions']
 
-    def test_consent_and_pause_hide_every_row(self):
+    def test_the_users_own_page_shows_what_is_kept_whatever_may_be_read_now_and_a_pause_hides_it(self):
         for table in ('session_summaries', 'day_summaries'):
-            self.db.execute(f'UPDATE {table} SET requires=?', ('["page_text"]',))
+            self.db.execute(f'UPDATE {table} SET requires=?', ('["window_text"]',))
         self.db.commit()
-        self.assertEqual(self.both(), ([], []))
-        self.server.share_page_text = True
+        self.assertFalse(self.server.kept_allowed(['window_text']))
         self.assertEqual([len(rows) for rows in self.both()], [1, 1])
         self.server.set_quiet_until(self.server.clock() + 60)
         self.assertEqual(self.both(), ([], []))

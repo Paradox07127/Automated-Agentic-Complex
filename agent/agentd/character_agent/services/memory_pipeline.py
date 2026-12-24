@@ -263,9 +263,9 @@ class MemoryPipeline:
         """Those of the time she was there, which memory may read."""
         s = self.server
         if s.timeline is None: return []
-        since, permissions, there = float(s.memory.setting('agent_memory_since') or 0), s.consent.snapshot()[0], s.memory.was_there(s.character)
+        since, there = float(s.memory.setting('agent_memory_since') or 0), s.memory.was_there(s.character)
         return [row for row in s.summaries.between(*day_span(day)) if row['segment'] >= since
-                and there(row['segment'], row['segment']+SEGMENT_S) and all(permissions.get(kind) for kind in row['requires'])]
+                and there(row['segment'], row['segment']+SEGMENT_S) and s.kept_allowed(row['requires'])]
 
     def day_sources(self, day):
         s, c = self.server, self.controller

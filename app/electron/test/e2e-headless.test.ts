@@ -97,7 +97,7 @@ class Stack {
       avatar_app: join(this.dir, 'Avatar.app'), characters: [{ id: 'aster', name: '示例甲', avatar_app: join(this.dir, 'Avatar.app') }],
       avatar_executable: this.mockHost, agentd_dir: join(REPO, 'agent/agentd'),
       python: this.python, agentd_port: this.port, support_dir: this.support, agentd_state_dir: this.stateDir,
-      share_page_text: false, share_window_text: false, share_screenshots: false, voice_hotkey: '', hotkey_quick_input: '',
+      share_screen_text: false, share_screenshots: false, voice_hotkey: '', hotkey_quick_input: '',
       onboarding_done: true, plugins: { screen_awareness: false },
       ...config,
     }));

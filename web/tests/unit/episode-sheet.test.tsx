@@ -62,14 +62,14 @@ it('evidence agentd refuses for a setting names that setting', async () => {
   window.agenticComplex = createFakeBridge({
     surface: 'main',
     still: true,
-    routes: [{ method: 'GET', path: '/episodes/:id/evidence', handler: () => ({ status: 403, body: { error: 'page_text_off' } }) }],
+    routes: [{ method: 'GET', path: '/episodes/:id/evidence', handler: () => ({ status: 403, body: { error: 'screen_text_off' } }) }],
   });
   render(
     <QueryClientProvider client={createQueryClient()}>
       <EpisodeEvidence id="7" onClose={() => {}} />
     </QueryClientProvider>,
   );
-  await screen.findByText(/「使用窗口标题与网址」已关闭/);
+  await screen.findByText(/未开启「读取屏幕文字」/);
 });
 
 it.each([[false], [true]])('the source of an episode names its engine, model and time only in developer mode (%s)', async (dev) => {

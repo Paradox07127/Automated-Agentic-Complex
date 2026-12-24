@@ -44,7 +44,7 @@ export function timelineRecord(kind: TimelineKind, ts: number, w: AttentionWindo
     doc: null, target: null, keys: null, text: null, tree: null, value_len: null, shrink: null, edits: null };
 }
 
-/** The records that say what the user did, kept only with share_actions. The others only say where and what the input was. */
+/** The records that say what the user did, kept only with share_screen_text. The others only say where and what the input was. */
 export const isAction = (r: TimelineRecord): boolean => r.kind !== 'focus' && r.kind !== 'text_input' && r.kind !== 'selection';
 
 /** An `input.action`'s `target`, whose `label` is AXTitle, else AXDescription, else the placeholder. */
@@ -55,16 +55,16 @@ export function toTarget(raw: unknown): TimelineTarget | null {
     identifier: str(o.identifier), value: str(o.value) };
 }
 
-/** `allowActions` is share_actions (the recorder runs only with plugins.screen_awareness on); `allowTypedText` share_typed_text;
+/** `allowText` is share_screen_text (the recorder runs only with plugins.screen_awareness on); `allowTypedText` share_typed_text;
  *  `senseCounts` sense_input_counts. */
-export interface TimelinePolicy { allowActions: boolean; allowWindowText: boolean; allowTypedText: boolean; senseCounts: boolean }
+export interface TimelinePolicy { allowText: boolean; allowTypedText: boolean; senseCounts: boolean }
 
-export const DEFAULT_TIMELINE_POLICY: TimelinePolicy = { allowActions: false, allowWindowText: false, allowTypedText: false, senseCounts: true };
+export const DEFAULT_TIMELINE_POLICY: TimelinePolicy = { allowText: false, allowTypedText: false, senseCounts: true };
 
 /** The record as it may be queued, or null when it is dropped. Secure input keeps the record without what was typed or shown. */
 export function filterRecord(record: TimelineRecord, window: CaptureWindow, rules: BlacklistRules, ownPids: readonly number[],
   policy: TimelinePolicy): TimelineRecord | null {
-  if (!policy.allowActions && isAction(record)) return null;
+  if (!policy.allowText && isAction(record)) return null;
   const reason = captureBlockReason(window, rules, ownPids);
   if (reason !== null && reason !== 'secure_input') return null;
   const target = record.target && { ...record.target };
@@ -75,10 +75,6 @@ export function filterRecord(record: TimelineRecord, window: CaptureWindow, rule
     out.value_len = out.shrink = out.edits = null;
     if (out.kind === 'shortcut') out.keys = null;
     if (target) target.value = null;
-    if (target?.role === 'AXStaticText') target.title = null;
-  }
-  if (!policy.allowWindowText) {
-    out.tree = null;
     if (target?.role === 'AXStaticText') target.title = null;  // the helper names clicked text by the text itself
   }
   if (!policy.allowTypedText) {

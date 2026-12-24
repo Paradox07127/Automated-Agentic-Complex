@@ -9,8 +9,9 @@ from infra import paths, plugins
 from infra.store import open_activity
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
+from observation.privacy import read_consent
 from observation.summary import Summaries
-from observation.timeline import Timeline
+from observation.timeline import FROM_SCREEN, Timeline
 from personal.episodes import Episodes
 from personal.history import History
 from personal.worklog import WorkLog
@@ -53,6 +54,35 @@ def follow_work_records(memory):
         memory.db.commit()
 
 
+def merge_text_consents(memory, activity, path):
+    """Once per store: what an earlier version kept under page_text needs window_text now, and so does all it made of the
+    ten-minute summaries, which did not say when actions were in them. With the switch off nothing is marked: the start
+    deletes what needs it."""
+    for db, table, column, mark in ((memory.db, "session_summaries", "requires", ""), (memory.db, "task_cards", "requires", ""),
+                                    (memory.db, "day_summaries", "requires", ""), (memory.db, "episodes", "threads", ""),
+                                    (memory.db, "facts", "evidence", "requires:"), (activity, "observation_frames", "requires", "")):
+        with db.lock, db:
+            db.execute(f"UPDATE {table} SET {column} = replace({column}, ?1, ?2) WHERE instr({column}, ?1)",
+                       (f'"{mark}page_text"', f'"{mark}window_text"'))
+    try:
+        kept = read_consent(path, {"window_text": True})[1]
+    except (OSError, ValueError, TypeError):
+        return  # the next start marks
+    if kept:
+        with memory.lock, memory.db as db:
+            db.execute("UPDATE screen_summaries SET screen = screen | ?", (FROM_SCREEN,))
+            for table, column, at, mark, where in (
+                    ("day_summaries", "requires", "$[#]", "window_text", """sources LIKE '%"tl-%'"""),
+                    ("day_summaries", "requires", "$[#]", "window_text", "EXISTS (SELECT 1 FROM day_summaries d, json_each(day_summaries.sources) s"
+                     """ WHERE d.id = s.value AND d.requires LIKE '%"window_text"%')"""),
+                    ("episodes", "threads", "$[0].requires[#]", "window_text", """(apps != '[]' OR threads LIKE '%"tl-%')"""),
+                    ("facts", "evidence", "$[#]", "requires:window_text",
+                     """(source = 'observed_context' OR source = 'inferred_hypothesis' AND evidence LIKE '%"windows:%')""")):
+                db.execute(f"UPDATE {table} SET {column} = json_insert({column}, ?1, ?2) WHERE {where} AND NOT instr({column}, ?3)",
+                           (at, mark, f'"{mark}"'))
+    memory.set_setting("text_consents_merged", "1")
+
+
 def open_stores(server, store_db, memory, lists):
     """What is kept whichever features are on; a feature that is off only writes nothing."""
     lock, state_dir = store_db.lock, server.state_dir
@@ -63,7 +93,7 @@ def open_stores(server, store_db, memory, lists):
     server.history = History(store_db, lock=lock, character_id=server.character if plugins.on("light_ai") else None)
     server.runs = memory.runs = RunStore(paths.runs_db(state_dir), retention=server.history_retention,
                                          accepts_run=server.history.conversations.accepts_run)
-    server.summaries = Summaries(store_db, lists)
+    server.summaries = Summaries(store_db, lists, server.kept_allowed)
     server.summaries.retention = server.history_retention
     server.proactive_log = ProactiveLog(store_db, lock=lock)
     server.episodes = Episodes(store_db, lock=lock, blacklist=lists)
@@ -98,6 +128,8 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
     remember_goals(memory)
     remember_candidates(memory)
     follow_work_records(memory)
+    if not args.settings_unread and not memory.setting("text_consents_merged"):
+        merge_text_consents(memory, server.activity_db, args.privacy_config)
     if server.character is not None:
         server.character_since = memory.character_came(server.character)
     server.focus = Focus(paths.focus(state_dir), clock=lambda: server.clock(),

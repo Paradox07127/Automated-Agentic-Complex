@@ -27,7 +27,7 @@ The quickest way: bring the window to the front and press {key:hk_look} once. Sh
 
 ## Turn it on
 
-1. In [Features › Read My Screen](app:features/plugins.screen_reading), click “Turn On”. It is off by default.
+1. In [Features › Read My Screen](app:features/plugins.screen_reading), click “Turn On”. It is off by default. If “Attach Screenshots” is still off, a card asks whether to turn it on too (it starts off): without screenshots she cannot see browsers or windows whose text can’t be read.
 2. The switch takes effect at once, with no restart.
 3. On a Mac, go to [Settings › Privacy & Data › System Permissions](app:settings/privacy/perms), find “Screen Recording”, click “Open System Settings” and allow Agentic Complex. To let her read text and buttons and draw boxes, allow “Accessibility” the same way. Come back and click “Check Again”.
 

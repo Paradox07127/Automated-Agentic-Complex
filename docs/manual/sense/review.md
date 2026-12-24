@@ -14,8 +14,8 @@ related: memory, screen-awareness, daily-brief, coding-sessions, local-data
 
 | 页签 | 要打开 |
 | --- | --- |
-| [回顾](app:memory/activity) | [屏幕感知](app:features/plugins.screen_awareness)，再打开它下面至少一项，例如[读取窗口文本](app:features/wintext) |
-| [项目](app:memory/projects) | [屏幕感知](app:features/plugins.screen_awareness)、[每日简报](app:features/plugins.daily_brief)、[智能体会话](app:features/plugins.coding_sessions)，三个都要 |
+| [回顾](app:memory/activity) | [屏幕感知](app:features/plugins.screen_awareness)，再打开它下面至少一项，例如[读取屏幕文字](app:features/wintext) |
+| [项目](app:memory/projects) | [屏幕感知](app:features/plugins.screen_awareness)、[每日简报](app:features/plugins.daily_brief)、[智能体会话](app:features/plugins.coding_sessions)，三个都开着才整理新的；开着每日简报时，以前整理好的照常能看 |
 
 记忆页顶上的「自动记录」也要开着。关着时，她不再整理新的片段和项目。
 
@@ -76,7 +76,7 @@ related: memory, screen-awareness, daily-brief, coding-sessions, local-data
 | [清除最近观察记录](app:features/delrecent)，选 15 分钟、1 小时或今日 | 那段时间的片段和原始观察，由它们得出的记忆，以及用到它们的日报和周报。别的日报和周报留着 | 会话留着，每天的进展随日报走 |
 | [清空活动记录](app:features/delact) | 所有片段和原始观察，由它们得出的记忆，全部日报和周报，以及全部对话轮次的执行轨迹 | 会话留着，每天的进展删掉 |
 | 关掉[智能体会话](app:features/plugins.coding_sessions) | 会话内容、所有片段和原始观察，以及用到它们的日报和周报 | 会话和用到它们的进展都删掉 |
-| 关掉屏幕感知里的读取选项，例如[读取窗口文本](app:features/wintext) | 所有片段和原始观察，以及用到那项内容的日报、周报 | 会话留着，用到那项内容的进展删掉 |
+| 关掉屏幕感知里的读取选项，例如[读取屏幕文字](app:features/wintext) | 所有片段和原始观察，以及用到那项内容的日报、周报 | 会话留着，用到那项内容的进展删掉 |
 | [删除所有本地数据](app:settings/privacy/delall) | 全部，包括对话和记忆 | 删掉 |
 
 清空活动记录时，读过观察的回复也一并收回：聊天气泡里的话不变，但它们在任务页和诊断页里的步骤文字、它们派出的后台任务的标题、指令和结果都会清空，还没做完的任务会停下，交付的内容会隐藏，写着「该版本已撤回」。清除最近观察记录时，只收回那段时间里还在进行、并且读过观察的回复。

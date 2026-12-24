@@ -46,10 +46,10 @@ class NowTest(unittest.TestCase):
                 "identifier": None, "value": None}
         self.timeline.ingest([rec(T0, target=text)])
         self.assertEqual(self.timeline.now()["actions"][0]["target"], 'static text "SECRET-COUNT"')  # control
-        self.timeline.clear_trees()
-        self.assertEqual(self.timeline.now()["actions"][0]["target"], "static text")
+        self.timeline.clear_screen()
+        self.assertEqual(self.timeline.now()["actions"], [])
         self.assertNotIn("SECRET-COUNT", self.timeline.db.execute("SELECT state FROM now").fetchone()[0])
-        self.assertIsNone(self.timeline.records(int(T0 // 600) * 600)[0]["target"]["title"])
+        self.assertEqual(self.timeline.records(int(T0 // 600) * 600), [])
 
 
 class NowContextTest(unittest.TestCase):
@@ -59,11 +59,11 @@ class NowContextTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
         self.config = root / "config.json"
-        self.save(share_page_text=True)
+        self.save(share_screen_text=True)
         black = Blacklist(root / "blacklist.json")
         attention = AttentionStore(root / "attention.sqlite", black)
         self.addCleanup(attention.close)
-        self.server = AgentdServer(("127.0.0.1", 0), "hook", "ui", attention=attention, share_page_text=True,
+        self.server = AgentdServer(("127.0.0.1", 0), "hook", "ui", attention=attention, share_screen_text=True,
                                    tick_interval=1000)
         self.addCleanup(self.server.server_close)
         self.server.privacy_config = str(self.config)
@@ -78,12 +78,12 @@ class NowContextTest(unittest.TestCase):
     def now_line(self):
         return next((line for line in self.server._attention_context().split("\n") if line.startswith("Now: ")), None)
 
-    def test_without_page_text_it_keeps_the_app_and_the_kinds_only(self):
-        self.save(share_page_text=False)
+    def test_without_window_text_it_keeps_the_app_and_what_was_typed_only(self):
+        self.save(share_screen_text=False)
         self.server.sync_privacy()
         line = self.now_line()
         self.assertTrue(line.startswith("Now: Code since "), line)
-        self.assertIn(" click; ", line)
+        self.assertNotIn(" click", line)
         for title in ("server.py", "Run", "Message"):
             self.assertNotIn(title, json.dumps(self.server.activity()["now"], ensure_ascii=False))
 

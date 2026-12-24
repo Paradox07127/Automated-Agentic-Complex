@@ -162,7 +162,7 @@ describe('what is private', () => {
     const old = await list;
     let read!: (r: Reply) => void;
     list = new Promise((r) => (read = r));
-    act(() => (how === 'a reset' ? feeds.forEach((on) => on({ event: 'reset', id: '1', data: '{}' })) : changes.forEach((on) => on({ ids: ['web'] }))));
+    act(() => (how === 'a reset' ? feeds.forEach((on) => on({ event: 'reset', id: '1', data: '{}' })) : changes.forEach((on) => on({ ids: ['wintext'] }))));
     await waitFor(() => expect(screen.queryByText(/^(记录|原文)/)).toBeNull());
     await act(async () => read(old));
     await screen.findByText('原文a');

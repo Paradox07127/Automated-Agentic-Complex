@@ -7,7 +7,7 @@ import { filterRecord, type TimelinePolicy, type TimelineRecord } from '../src/c
 import { captureWindow } from '../src/common/typing.ts';
 
 const NO_RULES = parseBlacklist({});
-const ALL: TimelinePolicy = { allowActions: true, allowWindowText: true, allowTypedText: true, senseCounts: true };
+const ALL: TimelinePolicy = { allowText: true, allowTypedText: true, senseCounts: true };
 
 const front = (over: Partial<AttentionWindow> = {}): AttentionWindow => ({
   app: 'TextEdit', bundleId: 'com.apple.TextEdit', pid: 702, windowId: 640, title: 'notes.txt', urlHost: null, ...over,
@@ -33,8 +33,7 @@ test('filter: our own pid, an incognito window, a browser of unknown state and t
   assert.equal(filterRecord(record(), open({ window: safari, incognito: null }), NO_RULES, [], ALL), null);
   const untyped = filterRecord(record(), open(), NO_RULES, [], { ...ALL, allowTypedText: false })!;
   assert.deepEqual([untyped.text, untyped.target!.value, untyped.tree!.text], [null, null, '+ button "Saved"']);
-  const treeless = filterRecord(record(), open(), NO_RULES, [], { ...ALL, allowWindowText: false })!;
-  assert.deepEqual([treeless.tree, treeless.text], [null, 'hello']);
+  assert.equal(filterRecord(record(), open(), NO_RULES, [], { ...ALL, allowText: false }), null);
 });
 
 test('filter: secure input or a secure target loses the text, the value, the tree and the shortcut keys', () => {
@@ -57,15 +56,13 @@ test('filter: secure input or a secure target loses the text, the value, the tre
 test('filter: a clicked static text is named by its text, which is window text', () => {
   const text = record({ target: { role: 'AXStaticText', subrole: null, title: 'Count 2', description: null, identifier: null, value: null } });
   assert.equal(filterRecord(text, open(), NO_RULES, [], ALL)!.target!.title, 'Count 2');
-  assert.equal(filterRecord(text, open(), NO_RULES, [], { ...ALL, allowWindowText: false })!.target!.title, null);
-  assert.equal(filterRecord(record(), open(), NO_RULES, [], { ...ALL, allowWindowText: false })!.target!.title, 'Save');
   assert.equal(filterRecord({ ...text, target: { ...text.target!, title: 'secret' } }, open({ secureInput: true }), NO_RULES, [], ALL)!
     .target!.title, null, 'secure input keeps no shown text either');
 });
 
-test('filter: without share_actions only where the input was, what was typed and what was selected pass', () => {
+test('filter: without share_screen_text only where the input was, what was typed and what was selected pass', () => {
   const kinds = ['focus', 'window', 'click', 'context_menu', 'shortcut', 'submit', 'text_input', 'selection'] as const;
-  const kept = kinds.filter((kind) => filterRecord(record({ kind }), open(), NO_RULES, [], { ...ALL, allowActions: false }));
+  const kept = kinds.filter((kind) => filterRecord(record({ kind }), open(), NO_RULES, [], { ...ALL, allowText: false }));
   assert.deepEqual(kept, ['focus', 'text_input', 'selection']);
 });
 

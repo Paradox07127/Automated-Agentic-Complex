@@ -34,14 +34,14 @@ class EpisodesServerTest(test_server.FeedServerCase):
         self.addCleanup(self.db.close)
         self.episodes = self.server.episodes = Episodes(self.db, clock=lambda: at(DAY, 23))
         self.memory = self.server.memory = Memory(self.db)
-        self.server.share_page_text = True
+        self.server.share_screen_text = True
 
-    def test_get_without_page_text_is_disabled_and_empty(self):
+    def test_get_without_window_text_is_disabled_and_empty(self):
         ident = add(self.episodes, at(DAY, 9), at(DAY, 9, 10), "上午", apps=["Code"])
-        self.server.share_page_text = False
+        self.server.share_screen_text = False
         self.assertEqual(self.request("GET", f"/episodes?date={DAY}"),
                          (200, {"date": DAY, "enabled": False, "episodes": []}))
-        self.assertEqual(self.request("GET", f"/episodes/{ident}/evidence"), (403, {"error": "page_text_off"}))
+        self.assertEqual(self.request("GET", f"/episodes/{ident}/evidence"), (403, {"error": "screen_text_off"}))
 
     def test_delete_takes_the_episode_and_the_facts_drawn_from_it(self):
         gone = add(self.episodes, at(DAY, 9), at(DAY, 9, 10), "上午", apps=["Code"])

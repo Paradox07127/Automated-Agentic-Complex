@@ -102,7 +102,8 @@ def open_timeline(case, path, blacklist, server=None, **options):
     from observation.summary import Summaries
     from observation.timeline import Timeline
     db = server.memory.db if server is not None else open_store(Path(path).with_suffix(".store"))
-    timeline = Timeline(path, blacklist, Summaries(db, blacklist), **options)
+    allowed = (lambda requires: True) if server is None else lambda requires: server.kept_allowed(requires)
+    timeline = Timeline(path, blacklist, Summaries(db, blacklist, allowed), **options)
     if server is None:
         case.addCleanup(db.close)
     else:

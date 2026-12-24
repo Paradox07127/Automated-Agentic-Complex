@@ -118,10 +118,12 @@ def probe():
             server.set_avatar(True, "user")
             snapshot["switched"] = [now()]
             for on in (True, False, True):
-                config.write_text(json.dumps({"share_window_text": True, "plugins": dict.fromkeys(plugins.LIVE, on)}), encoding="utf-8")
+                config.write_text(json.dumps({"share_screen_text": True, "plugins": dict.fromkeys(plugins.LIVE, on)}), encoding="utf-8")
                 assert request(server, "POST", "/settings/changed", {"ui_language": "en"}) == (200, {"ok": True})
                 snapshot["switched"].append(now())
                 if on:
+                    while agent.jobs.store.list(states=("queued", "running"), limit=1):  # the fixture, which fails; one switched off sooner is taken up again
+                        time.sleep(.01)
                     reminder = {"text": "tea", "due_at": time.time() + 600}
                     assert request(server, "POST", "/integration/reminders", reminder, token=server.integration_token)[0] == 202
         if os.environ.get("TEST_CONTEXT"):
@@ -250,7 +252,7 @@ class PluginStartupTest(unittest.TestCase):
             for on, shown in ((True, "hidden"), (True, "shown"), (False, "shown")):
                 with self.subTest(on=on, shown=shown):
                     flags = [arg for i in IDS for arg in ("--plugin-on" if on else "--plugin-off", i)]
-                    state = self.snapshot(*flags, directory=directory, settings={"share_window_text": True}, TEST_SETTLE=shown)
+                    state = self.snapshot(*flags, directory=directory, settings={"share_screen_text": True}, TEST_SETTLE=shown)
                     self.assertEqual((state["caps"]["plugins"], state["degraded"]), (dict.fromkeys(IDS, on), []))
                     self.assertEqual({"memory_extract", "observation_summary"} & set(state["asked"]),
                                      {"memory_extract", "observation_summary"} if on and shown == "shown" else set())
@@ -292,7 +294,7 @@ class PluginStartupTest(unittest.TestCase):
                 db.commit()
             for brief in ("--plugin-off", "--plugin-on"):
                 self.snapshot("--plugin-on", "screen_awareness", "--plugin-off", "light_ai", brief, "daily_brief",
-                              directory=directory, settings={"share_window_text": True})
+                              directory=directory, settings={"share_screen_text": True})
             with contextlib.closing(sqlite3.connect(state / "agentd.sqlite")) as db:
                 self.assertEqual(db.execute("SELECT date, headline FROM day_summaries").fetchall(), [("2026-11-04", "wrote the report")])
                 self.assertIsNone(db.execute("SELECT 1 FROM sqlite_master WHERE name = 'observation_briefs'").fetchone())
@@ -313,7 +315,7 @@ class PluginStartupTest(unittest.TestCase):
         live = [entry["id"] for entry in PLUGINS if entry["restart"] == "none"]
         run = lambda way: self.snapshot(  # noqa: E731
             *[arg for i in live for arg in (way, i)], "--computer-control-socket", str(Path(tempfile.gettempdir()) / "none.sock"),
-            "--motion-url", "http://127.0.0.1:9", settings={"share_window_text": True}, TEST_SWITCH="1")["switched"]
+            "--motion-url", "http://127.0.0.1:9", settings={"share_screen_text": True}, TEST_SWITCH="1")["switched"]
         [off, begun, ended, again], [on, *_] = run("--plugin-off"), run("--plugin-on")
         self.assertEqual((off["runs"], on["runs"], off["counts"], on["counts"]), ([], live, ["visible"], ["visible"]))
         self.assertEqual((off["answers"], off["outside"], off["reads"], off["desktop"], off["generates"]),
@@ -341,12 +343,12 @@ class PluginStartupTest(unittest.TestCase):
     def test_a_restart_keeps_what_the_screenshot_switches_still_allow_and_takes_what_they_no_longer_do(self):
         background, attached, text = "background_screenshots", "screenshots", "window_text"
         awareness, reading = ("--plugin-on", "screen_awareness"), ("--plugin-off", "screen_awareness", "--plugin-on", "screen_reading")
-        both = {"share_window_text": True, "share_screenshots": True, "share_background_screenshots": True}
+        both = {"share_screen_text": True, "share_screenshots": True, "share_background_screenshots": True}
         for name, flags, settings, frames, episodes, *kept in (
                 ("unchanged", awareness, both, 1, [background, attached, text]),
                 ("background off", awareness, {**both, "share_background_screenshots": False}, 0, [attached, text]),
                 ("all off", awareness, {}, 0, []),
-                ("screen reading alone", reading, both, 1, [attached, text]),
+                ("screen reading alone", reading, both, 1, [background, attached, text]),
                 ("screen reading alone, background turned off live", reading, both, 0, [attached, text],
                  json.dumps({**both, "share_background_screenshots": False}))):
             with self.subTest(name), tempfile.TemporaryDirectory() as directory:
@@ -360,7 +362,7 @@ class PluginStartupTest(unittest.TestCase):
                                  "deleted, but left in the file or its -wal")
 
     def test_with_awareness_off_the_deletes_take_what_it_stored(self):
-        both = {"share_window_text": True, "share_screenshots": True, "share_background_screenshots": True, "share_agent_sessions": True}
+        both = {"share_screen_text": True, "share_screenshots": True, "share_background_screenshots": True, "share_agent_sessions": True}
         stored = {"observation_frames": 1, "coding_entries": 1, "events": 1, "timeline": 1}
         with tempfile.TemporaryDirectory() as directory:
             run = lambda clear, *flags: self.snapshot(  # noqa: E731

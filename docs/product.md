@@ -159,7 +159,7 @@
 
 ### 隐私与数据存储
 
-- 窗口文字、窗口标题与网址、输入文本、智能体会话、截图与键鼠计数均有独立开关；外发前支持敏感信息遮蔽。
+- 屏幕文字（含窗口标题与网址）、输入文本、智能体会话、截图与键鼠计数均有独立开关；外发前支持敏感信息遮蔽。
 - 配置与本地记录保存在系统支持目录（macOS：`~/Library/Application Support/local.agenticcomplex.companion/` 与 `AgenticComplex/agentd/`；Windows：`%APPDATA%\local.agenticcomplex.companion\` 与 `%LOCALAPPDATA%\Agentic Complex\`），可在「设置 › 隐私与数据」管理保留时长、删除所有本地数据，在「设置 › 关于 › 排障」恢复默认设置（保留 AI 引擎与凭据）。
 - API Key、OAuth 令牌与服务令牌保存在系统凭据库中（macOS 钥匙串 / Windows DPAPI），不以明文返回给前端页面。
 

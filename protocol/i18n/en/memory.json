@@ -219,7 +219,7 @@
     "noEvents": "No work segments organized yet",
     "noEventsDesc": "Keep Screen Awareness on while working in your apps; organized segments will appear here automatically.",
     "noRaw": "No readable screen observations right now",
-    "noRawDesc": "In Features, check that Read Window Text is on and the app isn’t on the exclusion list; system Screen Recording and Accessibility permissions are in Settings › Privacy & Data.",
+    "noRawDesc": "In Features, check that Read Text on Screen is on and the app isn’t on the exclusion list; system Screen Recording and Accessibility permissions are in Settings › Privacy & Data.",
     "openSettings": "Open Privacy Settings",
     "expiryTip": "Once raw observations expire, only the organized work segments are kept",
     "more": "Load Earlier Records",

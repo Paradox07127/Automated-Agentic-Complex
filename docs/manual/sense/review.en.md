@@ -14,8 +14,8 @@ Besides “Profile”, the [Memory](app:memory) page has two more tabs. “Recap
 
 | Tab | Turn on |
 | --- | --- |
-| [Recap](app:memory/activity) | [Screen Awareness](app:features/plugins.screen_awareness), and at least one option under it, such as [Read Window Text](app:features/wintext) |
-| [Projects](app:memory/projects) | [Screen Awareness](app:features/plugins.screen_awareness), [Daily Report](app:features/plugins.daily_brief) and [Agent Sessions](app:features/plugins.coding_sessions), all three |
+| [Recap](app:memory/activity) | [Screen Awareness](app:features/plugins.screen_awareness), and at least one option under it, such as [Read Text on Screen](app:features/wintext) |
+| [Projects](app:memory/projects) | [Screen Awareness](app:features/plugins.screen_awareness), [Daily Report](app:features/plugins.daily_brief) and [Agent Sessions](app:features/plugins.coding_sessions), all three to organize new work; with Daily Report on, what is already organized still shows |
 
 “Auto Record” at the top of the Memory page must be on too. While it is off, she organizes no new segments or projects.
 
@@ -76,7 +76,7 @@ For how long other records are kept, see [Local Data](../privacy/local-data.en.m
 | [Clear Recent Observations](app:features/delrecent), choosing 15 minutes, 1 hour or today | Segments and observations of that period, memories taken from them, and the daily and weekly reports that used them. Other daily and weekly reports stay | Sessions are kept; the daily progress goes with its reports |
 | [Clear Activity Records](app:features/delact) | All segments and observations, memories taken from them, every daily and weekly report, and the steps of all chat turns | Sessions are kept; the daily progress is deleted |
 | Turning off [Agent Sessions](app:features/plugins.coding_sessions) | Session content, all segments and observations, and the daily and weekly reports that used them | Sessions and the progress that used them are deleted |
-| Turning off a reading option of Screen Awareness, such as [Read Window Text](app:features/wintext) | All segments and observations, and the daily and weekly reports that used that content | Sessions are kept; the progress that used that content is deleted |
+| Turning off a reading option of Screen Awareness, such as [Read Text on Screen](app:features/wintext) | All segments and observations, and the daily and weekly reports that used that content | Sessions are kept; the progress that used that content is deleted |
 | [Delete All Local Data](app:settings/privacy/delall) | Everything, conversations and memories included | Deleted |
 
 Clearing activity records also takes back the replies that read observations. The words in the chat bubbles stay. But their step text on the Tasks and diagnostics pages, and the titles, instructions and results of the background tasks they sent, are emptied. Unfinished tasks stop, and what they delivered is hidden and says “This version was withdrawn”. Clearing recent observations takes back only replies of that period that are still running and read observations.

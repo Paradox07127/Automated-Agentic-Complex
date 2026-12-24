@@ -12,7 +12,7 @@ from observation.blacklist import bare_host
 from observation.capture import TEXT_FAILURES, image_size
 from observation.privacy import saved_switch
 from observation import activity
-from observation.timeline import READ, TEXT_MAX, TREE_MAX
+from observation.timeline import READ, SECURE, TEXT_MAX, TREE_MAX, typed_only
 from observation.user_now import ABSENT
 from daemon.constants import RAW_PAST
 from infra.localtime import midnight
@@ -22,8 +22,7 @@ RAW_AHEAD = 5.0  # seconds past now a record's ts may be
 LOG = logging.getLogger(__name__)
 MAX_IMAGE_EDGE = 16384
 IMAGE_FIELDS = ("png_base64", "jpeg_base64")
-INPUT_KINDS = ("focus", "text_input", "selection")  # recorded also with share_actions off
-TIMELINE_KINDS = ("window", "click", "context_menu", "shortcut", "submit", *INPUT_KINDS)
+TIMELINE_KINDS = ("window", "click", "context_menu", "shortcut", "submit", "focus", "text_input", "selection")
 WHOLE = 2_000_000  # characters of a typed or a read text; the search has all of it
 TIMELINE_TEXT = {"app": 128, "bundle_id": 256, "window_title": 500, "doc": 512, "keys": 64, "text": WHOLE}
 COUNTS = ("value_len", "shrink", "edits")
@@ -94,13 +93,6 @@ def _read_record(kind, mode, ts, text, *, app, bundle_id, pid, window_id, title,
             "keys": None, "text": None, "tree": {"mode": mode, "text": text[:WHOLE]}}
 
 
-def _input_only(row):
-    """What is recorded of a record while share_actions is off, or None."""
-    if row["kind"] not in INPUT_KINDS or row["kind"] == "selection" and row["text"] is None:
-        return None
-    return {**row, "tree": None, "kind": "focus" if row["kind"] == "text_input" and row["text"] is None else row["kind"]}
-
-
 def _without_input(server, body):
     config = server.privacy_config  # None: no saved settings, the startup flags alone decide
     drop = "input" in body and not saved_switch(config, "sense_input_counts")
@@ -110,7 +102,7 @@ def _without_input(server, body):
 class ContextInputMixin:
     def _actions_recorded(self):
         config = self.server.privacy_config  # None: no saved settings, the startup flags alone decide
-        return config is None or saved_switch(config, "share_actions")
+        return config is None or saved_switch(config, "share_screen_text")
 
     def _user_coarse(self, body):
         beat = _without_input(self.server, body)
@@ -166,11 +158,10 @@ class ContextInputMixin:
         masks = _masks(server)
         kept = [row for row in (_timeline_record(record, now, masks) for record in body["records"])
                 if row is not None and not server.paused_at(row["ts"])]
-        with server.consent.lock:
-            consent, level = server.consent.snapshot()[0], server.consent.level
+        consent = server.consent.snapshot()[0]
         secure = server.attention is not None and server.attention.secure_input()
         for row in kept:
-            if secure or not consent["window_text"] or level != "window":
+            if secure or not consent["window_text"]:
                 row["tree"] = None
                 if row["target"] is not None and row["target"]["role"] == "AXStaticText":
                     row["target"]["title"] = None
@@ -179,7 +170,7 @@ class ContextInputMixin:
                 if row["target"] is not None:
                     row["target"]["value"] = None
         if not actions:
-            kept = list(filter(None, map(_input_only, kept)))
+            kept = list(filter(None, map(typed_only, kept)))
         if server.observation_paused() or actions and not self._actions_recorded():
             return self.json(200, {"paused": True})
         server.keep_scope()
@@ -196,22 +187,21 @@ class ContextInputMixin:
         paused, timeline = server.screen_paused(), server.timeline
         counts = server.consent.counts()  # before consent, so a revocation in between drops the text
         result = server.capture.text(body, one_shot=paused or not plugins.on("screen_awareness"))
-        with server.consent.lock:
-            consent, level = server.consent.snapshot()[0], server.consent.level
-        if timeline is not None and result.get("accepted") and not paused and body["text"].strip() and consent["window_text"]:
-            # At the level "window" recorded actions bring the text the window's controls give; other text only comes here.
-            told = body["source"] != "ocr" and level == "window" and self._actions_recorded()
+        if timeline is not None and result.get("accepted") and not paused and body["text"].strip() \
+                and server.consent.snapshot()[0]["window_text"]:
             server.keep_scope()
-            timeline.ingest([_read_record("preview" if told else READ, "ocr" if body["source"] == "ocr" else "window_text",
+            # Recorded actions bring the text the window's controls give; other text only comes here.
+            ocr = body["source"] == "ocr"
+            timeline.ingest([_read_record(READ if ocr else "preview", "ocr" if ocr else "window_text",
                                           server.clock(), body["text"],
                                           **{k: body.get(k) for k in ("app", "bundle_id", "pid", "window_id", "title", "url_host")})],
                             lambda: self._gone(counts), live=False)
         self.json(202,result)
 
     def _gone(self, counts):
-        """The kinds no longer stored: taken back since counts, or withheld by secure input that began meanwhile."""
+        """The kinds taken back since counts, and SECURE while secure input is on."""
         attention = self.server.attention
-        withheld = {"typed_text", "window_text"} if attention is not None and attention.secure_input() else set()
+        withheld = {SECURE} if attention is not None and attention.secure_input() else set()
         return self.server.consent.revoked_since(counts) | withheld
 
     def _context_image(self, body):

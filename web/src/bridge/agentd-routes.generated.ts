@@ -1165,8 +1165,7 @@ export interface CapabilitiesResponse {
     mouth: { state: string; reason: string | null };
     voice: { state: string; reason: string | null };
     personal_agent: { state: string; reason: string | null };
-    share_window_text: { state: string; reason: string | null };
-    share_page_text: { state: string; reason: string | null };
+    share_screen_text: { state: string; reason: string | null };
     share_screenshots: { state: string; reason: string | null };
     share_background_screenshots: { state: string; reason: string | null };
     share_typed_text: { state: string; reason: string | null };
@@ -2220,7 +2219,6 @@ export interface HooksDisconnectResponse { target: 'claude'; installed: false }
 export type PrivacySyncResultResponse = { counts: { task_understanding: number; typed_values: number; episodes: number; facts: number } } | {
   permissions: {
     window_text: boolean;
-    page_text: boolean;
     screenshots: boolean;
     background_screenshots: boolean;
     typed_text: boolean;
@@ -3088,7 +3086,7 @@ export interface HooksDisconnectRequestRequest { target: 'claude' }
 
 /** protocol/C6-agentd-api/schemas/privacy-sync.json */
 export interface PrivacySyncRequest {
-  revoke?: Array<'window_text' | 'page_text' | 'screenshots' | 'background_screenshots' | 'typed_text' | 'agent_sessions'>;
+  revoke?: Array<'window_text' | 'screenshots' | 'background_screenshots' | 'typed_text' | 'agent_sessions'>;
   dry_run?: boolean;
 }
 

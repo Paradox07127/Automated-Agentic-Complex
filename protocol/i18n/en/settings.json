@@ -33,8 +33,7 @@
     "group": "Settings › {{group}}"
   },
   "deleteWhat": {
-    "wintext": "window text",
-    "web": "activity summaries made earlier from web page text, and the memories drawn from them",
+    "wintext": "text on screen, action records and the memories made from them",
     "typing": "typing records",
     "agent_sessions": "agent session content",
     "shot": "activity summaries and memories made from screenshots",
@@ -208,6 +207,11 @@
     "note": "This computer has no suitable dedicated graphics card, so speech synthesis may be slow: each line may take five or six seconds to start.",
     "confirm": "Turn On Anyway"
   },
+  "readings": {
+    "merged": "One switch now covers window text, web pages and actions",
+    "stopped": "Reading has stopped. Cancel keeps what was collected.",
+    "confirm": "OK"
+  },
   "awarenessOff": {
     "title": "Turn off {{name}}?",
     "note": "No new observations are recorded after it’s off; the observation records already saved are kept. To delete them, clear them first.",
@@ -349,8 +353,7 @@
   "outbound": {
     "shot": "Screenshots",
     "bgshot": "Background screenshots",
-    "wintext": "Window titles and text",
-    "web": "Window titles, sites and selected text",
+    "wintext": "Text on screen and window titles",
     "typing": "Text you are typing",
     "modelService": "Model service",
     "label": "Outbound Overview",
@@ -522,8 +525,7 @@
     "fonts": "Font Licenses",
     "agentd": "Background Service",
     "devparams": "Launch Parameters",
-    "about-you": "Name, Birthday and Other Basics",
-    "wintext": "Read Window Text"
+    "about-you": "Name, Birthday and Other Basics"
   },
   "keywords": {
     "liveAppearance": "desktop notes labels font size game match page",
@@ -571,10 +573,8 @@
     "browserAutomation": "TCC automation browser Chrome URL",
     "notifications": "TCC system notifications",
     "out": "outbound overview cloud screenshot data flow",
-    "wintext": "screen text detail app status only focused content window summary",
-    "web": "browser web page site window title",
+    "wintext": "screen text window browser web page timeline actions click",
     "typing": "keyboard typing input",
-    "actions": "timeline actions click window",
     "keys": "keyboard mouse input counts",
     "shot": "screenshot read computer control quota",
     "bgshot": "screenshot background awareness quota",
@@ -767,7 +767,7 @@
     },
     "coding_sessions": {
       "desc": "Reads local Claude Code and Codex sessions so you can track progress on Tasks and approve requests on the desktop. Installing Claude Code Desktop Approvals adds one rule to Claude Code’s user settings; uninstalling it or turning this off removes only that rule.",
-      "tip": "When on, the Claude Code and Codex session logs on this computer are read to follow their progress. This includes what you type to them, which is used for session records and reports whether or not Allow Reading Text Being Typed is on. After installing the approval integration once in a terminal, you can approve Claude Code’s permission requests on the desktop, while Codex still asks in its own window. That integration is written into Claude Code’s own settings file (~/.claude/settings.json); Codex’s settings aren’t changed. Uninstall it from Claude Code Desktop Approvals, or turn this feature off, and it is removed from that file. Requests still waiting for approval when you turn it off are denied. The text of sessions is kept on this computer for 24 hours; session titles, project folders and the names of tools used for 50 hours. Turning it off clears what was kept."
+      "tip": "When on, the Claude Code and Codex session logs on this computer are read to follow their progress. This includes what you type to them, which is used for session records and reports whether or not Read What I Type is on. After installing the approval integration once in a terminal, you can approve Claude Code’s permission requests on the desktop, while Codex still asks in its own window. That integration is written into Claude Code’s own settings file (~/.claude/settings.json); Codex’s settings aren’t changed. Uninstall it from Claude Code Desktop Approvals, or turn this feature off, and it is removed from that file. Requests still waiting for approval when you turn it off are denied. The text of sessions is kept on this computer for 24 hours; session titles, project folders and the names of tools used for 50 hours. Turning it off clears what was kept."
     },
     "daily_brief": {
       "desc": "Writes daily and weekly reports on schedule. While it is off, the statistics on the Daily Report page still show.",
@@ -784,7 +784,7 @@
     },
     "external_access": {
       "desc": "Lets other agents on this computer connect via MCP or the command line to have the Operator pass on messages, propose reminders, and look up memories and recent activity.",
-      "tip": "Lets other agents on this computer connect through MCP or the command line: have the Operator speak or gesture, propose reminders and memories (you confirm them), and look up saved memories. With Record Action Timeline on, they can also look up the past day’s apps, window titles and sites. No extra system permission needed; model quota is used only when the Operator passes on a notice in their own words."
+      "tip": "Lets other agents on this computer connect through MCP or the command line: have the Operator speak or gesture, propose reminders and memories (you confirm them), and look up saved memories. With Read Text on Screen on, they can also look up the past day’s apps, window titles and sites. No extra system permission needed; model quota is used only when the Operator passes on a notice in their own words."
     },
     "motion_generation": {
       "desc": "Type a one-line prompt in Operator › Motions › Generate to create and preview new motions; Play › Motion Generation on the Quick Wheel opens it.",

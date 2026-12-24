@@ -27,7 +27,7 @@ related: quick-input, screen-awareness
 
 ## 打开它
 
-1. 在[功能 › 屏幕识读](app:features/plugins.screen_reading)点「开启」。它默认关着。
+1. 在[功能 › 屏幕识读](app:features/plugins.screen_reading)点「开启」。它默认关着。「附带截图」还没开时，卡片会问你要不要一起打开（先关着，要你自己打开）：没有截图，浏览器和读不到文字的窗口她看不了。
 2. 开关马上生效，不用重启。
 3. 在 Mac 上，到[设置 › 隐私与数据 › 系统权限](app:settings/privacy/perms)，找到「屏幕录制」，点「打开系统设置」，允许 Agentic Complex。想让她读文字和按钮、画框指给你看，「辅助功能」也这样允许。回来点「重新检测」。
 

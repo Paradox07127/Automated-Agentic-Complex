@@ -121,8 +121,8 @@ class PrivacyWipeTest(unittest.TestCase):
 
     def consent(self, typed_text):
         config = self.state / "config.json"
-        config.write_text(json.dumps({"share_page_text": True, "share_typed_text": typed_text}), encoding="utf-8")
-        self.server.share_page_text = self.server.share_typed_text = True
+        config.write_text(json.dumps({"share_screen_text": True, "share_typed_text": typed_text}), encoding="utf-8")
+        self.server.share_screen_text = self.server.share_typed_text = True
         self.server.privacy_config = str(config)
         self.server.sync_privacy()
 
@@ -135,7 +135,7 @@ class PrivacyWipeTest(unittest.TestCase):
         for m, marker in enumerate(markers):
             ids.append([add_episode(episodes, now - 600 * (20 * m + n + 1), now - 600 * (20 * m + n), "写代码",
                                     f"你在写 {marker}", [{"subject": "写代码"}], apps=["Xcode"],
-                                    requires=["page_text", "typed_text"] if typed and m == 0 else ["page_text"])
+                                    requires=["window_text", "typed_text"] if typed and m == 0 else ["window_text"])
                         for n in range(20)])
         for marker in markers:
             self.assertIn(marker.encode(), self.db.read_bytes() + Path(f"{self.db}-wal").read_bytes())

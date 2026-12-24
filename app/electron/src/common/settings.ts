@@ -7,7 +7,6 @@ import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { QUALITY_KEYS, QUALITY_TIERS, type QualityTier, tierOf, withQuality } from '../../../../protocol/settings/quality.mts';
 import { type Setting, SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
 import { UNSURE } from './push-to-talk.ts';
-import { contextPolicy, revokedKinds } from './screen-context.ts';
 import { i18n, tKey } from './i18n.ts';
 import type { OpAnswer } from './op-types.ts';
 import { hotkeyLabel, windowsKeys } from '../../../../protocol/ui-bridge/hotkey.mts';
@@ -65,6 +64,10 @@ const defaultOf = (row: Setting, platform: ShellPlatform): SettingValue => (plat
 /** 录屏或共享屏幕时把她藏起来; config.json may still hold what it was before: a switch (`false`: off), or `together`. */
 export const captureMode = (saved: Record<string, unknown>, platform: ShellPlatform): 'always' | 'never' =>
   ([false, 'together', 'never'].includes((saved.hide_on_screen_capture ?? defaultOf(rowByKey('hide_on_screen_capture')!, platform)) as string | boolean) ? 'never' : 'always');
+
+/** A switch while the user has not said whether it may read what an earlier version did not: it is off, the pages read null, and
+ *  agentd keeps what that version gathered until the answer. */
+export const ASK = 'ask';
 
 /** Whether config.json has never held 语音 (`plugins.voice`), which a first launch then sets by the machine. */
 export const voiceUnset = (saved: Record<string, unknown>): boolean => !(isObject(saved.plugins) && Object.hasOwn(saved.plugins, 'voice'));
@@ -230,7 +233,8 @@ export function snapshot(saved: Record<string, SettingValue>, login: boolean | n
   }
   if (!state.loginFromSystem) statuses.login = i18n.t('settingsItems:messages.loginDev');
   if (!cameraBust) statuses['beh.framing'] = i18n.t('settingsItems:messages.noBust');
-  const values = valuesById(state.values);
+  const values: OpAnswer<'settings.read'>['saved'] = valuesById(state.values);
+  for (const row of ROWS) if (saved[row.key] === ASK) values[row.id] = null;
   if (!glass) {
     values.winBg = 'opaque';
     statuses.winBg = i18n.t('settingsItems:messages.noGlass');
@@ -367,6 +371,7 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
   const state = current(saved, login, platform, refused, packed);
   const old = { ...state.values };
   for (const row of ROWS) if (state.broken[row.id] !== undefined) old[row.key] = saved[row.key]!;
+  for (const row of ROWS) if (saved[row.key] === ASK) old[row.key] = ASK;
   for (const row of ROWS) if (state.unregistered[row.id] !== undefined && changes[row.key] === '') old[row.key] = state.unregistered[row.id]!;
   const next = withQuality(old, changes);
   const hotkeys = ROWS.filter(isHotkey);
@@ -388,13 +393,8 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
   // The rows a tier stood for, once it no longer does.
   if (write.render_quality === 'custom') for (const key of QUALITY_KEYS) if (saved[key] !== next[key]) write[key] = next[key]!;
   const effects: SaveEffect[] = [];
-  // revokedKinds takes window text and the screenshots.
-  for (const { id, key, revoke } of ROWS) {
-    if (revoke && !['wintext', 'shot', 'bgshot'].includes(id) && old[key] === true && next[key] === false) effects.push({ kind: 'revoke', revoke, key });
-  }
-  for (const revoke of revokedKinds(contextPolicy(old), contextPolicy(next))) {
-    const key = revoke === 'screenshots' ? 'share_screenshots' : revoke === 'background_screenshots' ? 'share_background_screenshots' : changed.includes('share_window_text') ? 'share_window_text' : 'screen_context_level';
-    effects.push({ kind: 'revoke', revoke, key });
+  for (const { key, revoke } of ROWS) {
+    if (revoke && changed.includes(key) && next[key] === false) effects.push({ kind: 'revoke', revoke, key });
   }
   if (changed.includes('launch_at_login')) effects.push({ kind: 'loginItem', on: next.launch_at_login as boolean });
   for (const [id, key] of Object.entries(SETTING_ROWS)) {

@@ -69,7 +69,7 @@
     "dumps": "Crash dumps (logs/crashes)"
   },
   "handover": {
-    "textOff": "Reading window text is off; turn it on in Features › Screen Awareness",
+    "textOff": "Read Text on Screen is off; turn it on in Features › Screen Awareness",
     "noWindow": "No readable window here",
     "readingOff": "Read My Screen is off, so this window wasn’t read. Turn on Read My Screen in Features"
   },

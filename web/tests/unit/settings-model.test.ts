@@ -67,6 +67,19 @@ it('one value saved shows on its row alone; several offer 撤销, which puts all
   expect(save.mock.calls).toEqual([[{ n_done: 'card', n_err: 'sound' }]]);
 });
 
+it('an answer to a switch not answered yet offers no 撤销: there is no value to go back to', async () => {
+  const bridge = createFakeBridge({ surface: 'main', still: true });
+  window.agenticComplex = bridge;
+  const read = bridge.settings.read.bind(bridge.settings);
+  vi.spyOn(bridge.settings, 'read').mockImplementation(async () => {
+    const now = await read();
+    return { ...now, saved: { ...now.saved, wintext: null, bgshot: null } };
+  });
+  const result = await savedModel();
+  await act(async () => void (await result.current.set('wintext', true, { bgshot: true })));
+  expect(result.current.toast).toEqual({ message: `已更改「${labelOf('wintext')}」` });
+});
+
 it('撤销 puts nothing back and says so once a row it would write has changed again, here or elsewhere', async () => {
   const bridge = createFakeBridge({ surface: 'main', still: true });
   window.agenticComplex = bridge;

@@ -12,13 +12,12 @@ import band from './band.module.css';
 import styles from './rows.module.css';
 
 /** The outbound kinds a finer switch narrows: left out while it is off. */
-const NARROWED: ReadonlySet<string> = new Set(['wintext', 'web', 'typing', 'actions', 'shot', 'bgshot', 'agent_sessions', 'timeline']);
+const NARROWED: ReadonlySet<string> = new Set(['wintext', 'typing', 'actions', 'shot', 'bgshot', 'agent_sessions', 'timeline']);
 /** Outbound kinds the 外发总览 already names. */
 const OUTBOUND_LABEL: Readonly<Record<string, () => string>> = {
   shot: () => i18next.t('settings:outbound.shot'),
   bgshot: () => i18next.t('settings:outbound.bgshot'),
   wintext: () => i18next.t('settings:outbound.wintext'),
-  web: () => i18next.t('settings:outbound.web'),
   typing: () => i18next.t('settings:outbound.typing'),
   timeline: () => i18next.t('settings:outbound.timeline'),
   agent_sessions: () => i18next.t('plugins:coding_sessions'),
@@ -34,10 +33,10 @@ export function sendsOf(plugin: PluginId, value: (id: string) => unknown): strin
   // Window text is Screen Awareness's switch: Read My Screen sends the window it reads whatever that switch says.
   const narrowed = (k: string) => NARROWED.has(k) && (k !== 'wintext' || (p.web.settings as readonly string[]).includes('features.wintext'));
   return (p.outbound as readonly string[])
-    // Window text at 仅应用状态 sends no text.
     // The timeline is Screen Awareness's.
     .filter((k) => k !== 'timeline' || getPlugins().screen_awareness)
-    .filter((k) => !narrowed(k) || (value(k === 'timeline' ? 'actions' : k) !== false && (k !== 'wintext' || value('grain') !== 'status')))
+    // null: not answered for yet, so off.
+    .filter((k) => !narrowed(k) || ![false, null].includes(value(k === 'timeline' || k === 'actions' ? 'wintext' : k) as boolean | null))
     .map((k) => OUTBOUND_LABEL[k]?.() ?? i18next.t(`settings:feature.outbound.${k as 'collaboration' | 'kernel' | 'tts' | 'motion' | 'mocap' | 'activity' | 'memory' | 'handoff'}`));
 }
 

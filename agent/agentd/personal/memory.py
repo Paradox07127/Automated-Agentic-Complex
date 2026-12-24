@@ -301,7 +301,7 @@ class Memory:
         return learned
 
     def requires(self, evidence):
-        """The permissions what a fact was read from needs; page_text for an episode that is gone and names none."""
+        """The permissions what a fact was read from needs; window_text for an episode that is gone and names none."""
         kinds, cited = {ref[len("requires:"):] for ref in evidence if ref.startswith("requires:")}, _episodes(evidence)
         if kinds or not cited:
             return kinds
@@ -309,7 +309,7 @@ class Memory:
             rows = self.db.execute("SELECT threads FROM episodes WHERE id IN (SELECT value FROM json_each(?))",
                                    (json.dumps(list(cited)),)).fetchall()
         return {kind for threads, in rows for thread in json.loads(threads) for kind in thread.get("requires", ())} \
-            | ({"page_text"} if len(rows) < len(cited) else set())
+            | ({"window_text"} if len(rows) < len(cited) else set())
 
     def name(self):
         """(fact_id, text) of what every character calls the user, or None."""

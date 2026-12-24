@@ -230,25 +230,25 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 同一 bucket 里数据相同、时间落在上一段末尾 5 s 内的心跳并进上一段；超过 5 s 的空档算 unknown，不用上一个状态补。窗口变了时，上一段延到切换时刻。
 - AFK：`idle_s` ≥ 180、锁屏或睡眠。
 - 注视：默认算前台窗口；5 s 内在另一扇窗上滚动或点击过、之后没有按键时，算鼠标所在窗口；同一窗口 ≥ 5 s 算注视。
-- 窗口标题、网址和选中的文字只在 `share_page_text` 开着时给「嘴」、进活动摘要。
+- 窗口标题和网址只在 `share_screen_text` 开着时给「嘴」、进活动摘要；选中的文字由 `share_typed_text` 记录，给「嘴」还要 `share_screen_text` 开着。
 
 黑名单文件 `blacklist.json` 由 `observation/blacklist.py` 的 `Blacklist` 读写，默认内容是其中的 `DEFAULTS`。标题规则是纯文字，折叠大小写后标题包含它就挡住。`title_patterns` 只放以前版本留下的正则写法；还有一条时，窗口全挡。`mode` 是 `allow`（以前版本只读列出的窗口）时全部挡住，直到外壳告诉过用户，或用户在名单里移除它。`/blacklist` 不属于哪个插件，屏幕感知关着时也能读写。
 
 ## 窗口内容与上传预算
 
-- 新配置的 `share_page_text`、`share_window_text`、`share_screenshots`、`share_background_screenshots` 默认都关；授予辅助功能或屏幕录制权限不会自动打开内容分享。
+- 新配置的 `share_screen_text`、`share_typed_text`、`share_screenshots`、`share_background_screenshots` 默认都关；授予辅助功能或屏幕录制权限不会自动打开内容分享。
 - 开启窗口文字并授权后，外壳在切 app、焦点变化、停止打字、停止滚动、空闲时按需发 `POST /context/text`。
-- `screen_context_level` 为 `status`（不读正文）、`focused`（默认，只读焦点控件和选区）或 `window`（读可见文字摘要）。OCR 只要文字分享开着，在本机 helper 里跑，agentd 只收结果文字。
+- 读的是整个窗口。OCR 只要文字分享开着，在本机 helper 里跑，agentd 只收结果文字。
 - 外壳发文字或截图前先查黑名单、`secure_input` 和无痕窗口，命中就不发；agentd 的丢弃是第二道检查。一个窗口被判为黑名单、无痕或 `secure_input` 后，agentd 不再给它发请求。
-- 窗口事件触发文本更新，显式识读按需查询。文本变化、窗口得到焦点后，agentd 按固定规则（`need_image`）判断是否需要图像：AX 和 OCR 的可读文字都少于 200 字时升级，画布、视频、远程桌面、游戏和图形设计类窗口不论文字多少都升级，每个窗口的每个文档先要一张；之后这个窗口仍在最前面、仍需要图像且用户在场时，每 5 分钟再要一张，留给那段时间的十分钟小结看。外壳读完整窗（`window` 级）后，按 16 单位的格子算出有文字的叶子节点（有 label 或 value 的无子节点）盖住窗口面积的比例，和窗口面积一起作为 `text_area_ratio`（0–1）、`window_area` 随 `/context/text` 发来（两个都给或都不给；OCR 不给）；比例低于 0.35 且窗口面积不小于 640×480（macOS 为点，Windows 为物理像素）时也升级，字再多也一样，用于边栏字多、主体是画布、图片、视频或地图的窗口。
+- 窗口事件触发文本更新，显式识读按需查询。文本变化、窗口得到焦点后，agentd 按固定规则（`need_image`）判断是否需要图像：AX 和 OCR 的可读文字都少于 200 字时升级，画布、视频、远程桌面、游戏和图形设计类窗口不论文字多少都升级，每个窗口的每个文档先要一张；之后这个窗口仍在最前面、仍需要图像且用户在场时，每 5 分钟再要一张，留给那段时间的十分钟小结看。`share_screen_text` 关着而 `share_background_screenshots` 开着时没有文字可判断，每个前台窗口都要。外壳读完整窗后，按 16 单位的格子算出有文字的叶子节点（有 label 或 value 的无子节点）盖住窗口面积的比例，和窗口面积一起作为 `text_area_ratio`（0–1）、`window_area` 随 `/context/text` 发来（两个都给或都不给；OCR 不给）；比例低于 0.35 且窗口面积不小于 640×480（macOS 为点，Windows 为物理像素）时也升级，字再多也一样，用于边栏字多、主体是画布、图片、视频或地图的窗口。
 - 截图上限：滚动 24 小时内用户要看的和后台的合计 ≤ 1500 张；后台的另外要求和上一张间隔 ≥ 5 s。
-- 用户做过、读到和输入过的东西只存一份：`timeline.sqlite` 的 `timeline` 表（`observation/timeline.py`），整行留 24 小时。这里和下面两条的时限在功能关着时照样到点清（`daemon/announce.py` 的 `expire_stored`）。外壳的 `TimelineRecorder` 是唯一的记录者，经 `POST /context/timeline` 送来窗口、点击、快捷键、输入位置（`focus`）、输入的文字和选中的文字；`/context/text` 的窗口文字由 agentd 写进同一张表。`share_actions` 关着时只留 `focus`、`text_input` 和 `selection`，不带控件文字，也不改「现在在哪个窗口」。摘要、当前窗口、卡住的判断、搜索和回顾都读这张表。
+- 用户做过、读到和输入过的东西只存一份：`timeline.sqlite` 的 `timeline` 表（`observation/timeline.py`），整行留 24 小时。这里和下面两条的时限在功能关着时照样到点清（`daemon/announce.py` 的 `expire_stored`）。外壳的 `TimelineRecorder` 是唯一的记录者，经 `POST /context/timeline` 送来窗口、点击、快捷键、输入位置（`focus`）、输入的文字和选中的文字；`/context/text` 的窗口文字由 agentd 写进同一张表。`share_screen_text` 关着时只留 `focus`、`text_input` 和 `selection`，不带窗口标题、网址、文档和控件文字，也不改「现在在哪个窗口」。摘要、当前窗口、卡住的判断、搜索和回顾都读这张表。
 - 用户的编程会话每一步在 `activity.sqlite` 的 `coding_entries` 里记一行（`sessions/coding_log.py`）：谁说的、哪个工具、一行摘要。文字留 24 小时，行留 50 小时，工作记录从这些行写出。密钥先遮住再截短。
 - 截图存在 `activity.sqlite` 的 `observation_frames`：图片 2 小时，行 24 小时。每 10 分钟的一次小结（`observation/summary.py`，用途 `observation_summary`）读时间线的记录、这段时间最多 4 张截图和她手上的任务列表，写出小结，同时返回有变化的任务（标题、状态 `working|blocked|waiting|result`、进展、下一步）；不为任务另外调用模型。
 - 任务存在 `observation_analyses`，按角色分开，每条记着写出它的十分钟小结；其中任何一份小结没了，任务就不再读出。任务最后一次有进展后 8 小时不再给出。用户改过的标题以后的小结不改（任务停下 24 小时后不再记着），否认过的任务 24 小时内不再出现。小结晚于那段时间结束 5 分钟才写成时，只更新列表，不通知主动开口。
 - 用户在做什么只有一份判断：`observation/user_now.py` 的 `judge()`，取值 `away`、`sharing`、`meeting`、`gaming`、`watching`、`coding`、`typing`、`reading`、`other`，并记下依据（`why`）。它由外壳每拍的 `/user/coarse`、最前面的窗口、浏览器当前页和用户的更正算出，不读自己上一次的结论；新结论持续 3 秒才生效，离开、共享屏幕、开会和用户的更正立即生效。被排除的窗口和密码框不给出种类，更正也不改变它们。更正针对最近一个可以读的窗口（用户在应用自己的页面上更正，那时最前面的是应用自己），只对那个窗口有效，不盖过离开、共享屏幕和开会。最前面的窗口不可读时，`GET /diag/state` 给出的是那个最近可读窗口的判断。
 - 会话在等批准、命令失败是附在判断旁边的事实，不是一种活动。`GET /diag/state` 的 `context.activity` 给出当前判断和依据。
-- `share_window_text`：现场情况里带上焦点窗口最近 300 s 内收到的文字。图片请求按原因看两个开关：用户要看的（`look`、`look_window`）看 `share_screenshots`，后台的（`judge`、`observation_refresh`）看 `share_background_screenshots`，后者只在「屏幕感知」开着时有效。图交给角色内核的模型描述；`share_screenshots` 关着时要看的窗口记为 `vision_off`，改要窗口文字。存下的每帧截图记着它靠哪个开关，关掉那个开关后不再可读，由它得出的摘要一并删除。收回任一共享权限时，存下的截图、任务、会话的每一步和时间线里的全部文字都删除；「屏幕感知」关着时缩小了共享范围也删，只关「屏幕感知」不删。
+- `share_screen_text`：现场情况里带上焦点窗口最近 300 s 内收到的文字。图片请求按原因看两个开关：用户要看的（`look`、`look_window`）看 `share_screenshots`，后台的（`judge`、`observation_refresh`）看 `share_background_screenshots`，后者只在「屏幕感知」开着时有效。图交给角色内核的模型描述；`share_screenshots` 关着时要看的窗口记为 `vision_off`，改要窗口文字。存下的每帧截图记着它靠哪个开关，关掉那个开关后不再可读，由它得出的摘要一并删除。收回任一共享权限时，存下的截图、任务、会话的每一步和时间线里的全部文字都删除；「屏幕感知」关着时缩小了共享范围也删，只关「屏幕感知」不删。
 
 ## 交互档位
 

@@ -16,7 +16,7 @@ from observation.attention import AttentionStore
 from observation.blacklist import Blacklist, entry_hides
 from sessions.coding_log import KEEP_S as CODING_KEEP_S
 from observation.timeline import KEEP_S, SEGMENT_S
-from observation.privacy import ConsentPolicy
+from observation.privacy import ConsentPolicy, switch_of
 from daemon.start_observation import startup_privacy
 from infra import paths, plugins
 from support import budget_store, open_timeline  # noqa: E402
@@ -26,7 +26,6 @@ from character_agent.services.observation import IMAGE_KEEP_S, ObservationServic
 
 PNG=b'\x89PNG\r\n\x1a\n'+b'\x00\x00\x00\rIHDR'+(640).to_bytes(4,'big')+(480).to_bytes(4,'big')+b'fake-test-pixels'
 SEEN=('window_text','typed_text','agent_sessions')  # the kinds with a text of their own
-KINDS=('page_text',*SEEN)
 
 
 class ObservationTests(unittest.TestCase):
@@ -36,19 +35,19 @@ class ObservationTests(unittest.TestCase):
     tearDown=fixture.SemanticTests.tearDown
 
     def ready(self):
-        """Every switch of KINDS on in config.json, which switches() writes."""
+        """Every switch of SEEN on in config.json, which switches() writes."""
         s=self.server;lists=Blacklist(self.root/'blacklist.json')
         if s.attention is None:
             s.attention=AttentionStore(self.root/'attention.sqlite',lists);self.addCleanup(s.attention.close)
             open_timeline(self,self.root/'timeline.sqlite',s.attention.blacklist,s)
         s.capture=CaptureManager(s.feed,s.attention.blacklist,lambda:None,budget_store(self),share_text=True,vision=object())
-        s.share_typed_text=s.share_agent_sessions=s.share_page_text=True
+        s.share_typed_text=s.share_agent_sessions=s.share_screen_text=True
         s.privacy_config=self.root/'privacy.json';self.switches();s.sync_privacy()
         self.o=self.c.observations
         return self.o
 
     def switches(self,**on):
-        self.server.privacy_config.write_text(dump({'share_'+kind:True for kind in (*KINDS,'screenshots')}|{'share_'+k:v for k,v in on.items()}),encoding='utf-8')
+        self.server.privacy_config.write_text(dump({switch_of(kind):True for kind in (*SEEN,'screenshots')}|{switch_of(k):v for k,v in on.items()}),encoding='utf-8')
 
     def record(self,text,mode='window_text',at=None,**window):
         """The id of a window's stored text."""
@@ -229,7 +228,7 @@ class ObservationTests(unittest.TestCase):
         return {kind for kind in SEEN if f'OLD {kind}'.encode() in data}
 
     def test_a_kind_turned_off_and_on_again_leaves_nothing_from_before_in_a_reader_or_on_disk(self):
-        for kind in KINDS:
+        for kind in SEEN:
             with self.subTest(kind):
                 rows=self.filled()
                 self.assertEqual((self.shown(rows),self.on_disk()),(set(SEEN),set(SEEN)))
@@ -244,7 +243,9 @@ class ObservationTests(unittest.TestCase):
 
     def test_a_switch_turned_off_just_before_the_process_ends_still_deletes_after_it_is_on_again(self):
         rows=self.filled();consent=self.server.consent;consent.mark=self.root/'revoked.json'
-        self.switches(page_text=False);consent.snapshot()  # a reader's look, and the process ends before the next sync
+        self.switches(window_text=False);consent.snapshot()  # a reader's look, and the process ends before the next sync
+        self.assertEqual(json.loads(consent.mark.read_text(encoding='utf-8')),['window_text'])
+        consent.mark.write_text('["page_text"]',encoding='utf-8')  # an earlier version's name for what it read of web pages
         self.switches()
         self.server.consent=ConsentPolicy(consent.path,consent.capabilities);self.server.consent.mark=consent.mark
         startup_privacy(self.server)
@@ -257,7 +258,7 @@ class ObservationTests(unittest.TestCase):
     def test_a_start_under_a_narrower_scope_deletes_what_the_wider_one_kept_with_awareness_on_or_off(self):
         for awareness in (True,False):
             with self.subTest(awareness=awareness):
-                rows=self.filled();self.switches(page_text=False)
+                rows=self.filled();self.switches(window_text=False)
                 self.server.consent.snapshot();self.server.consent.revoked.clear()  # a new process
                 if awareness: self.c.observations=self.o=ObservationService(self.c)
                 else:
@@ -266,15 +267,18 @@ class ObservationTests(unittest.TestCase):
                     self.server.timeline=timeline
                 self.assertEqual((self.shown(rows),self.on_disk()),(set(),set()))
 
-    def test_a_scope_saved_as_a_digest_is_read_once_and_rewritten(self):
+    def test_a_scope_an_earlier_version_saved_is_read_once_and_rewritten(self):
         self.ready();setting=self.server.memory.setting
         granted=sorted(kind for kind,on in self.server.consent.snapshot()[0].items() if on)
-        for extra,stays in (([],True),(['background_screenshots'],False)):
-            with self.subTest(extra=extra):
-                ident=self.picture();self.server.memory.set_setting('observation_permission_signature',digest([sorted([*granted,*extra]),'focused']))
+        as_digest=lambda kinds:digest([sorted(kinds),'focused'])  # noqa: E731
+        as_json=lambda kinds:dump({'level':'window','granted':sorted(kinds)})  # noqa: E731
+        for signed,extra,stays in ((as_digest,[],True),(as_digest,['page_text'],True),(as_json,['page_text'],True),
+                                   (as_digest,['background_screenshots'],False),(as_json,['background_screenshots'],False)):
+            with self.subTest(signed=signed([]),extra=extra):
+                ident=self.picture();self.server.memory.set_setting('observation_permission_signature',signed([*granted,*extra]))
                 self.c.observations=self.o=ObservationService(self.c)
                 self.assertEqual(self.o.get(ident) is not None,stays)
-                if stays: self.assertEqual(json.loads(setting('observation_permission_signature')),{'level':'focused','granted':granted})
+                if stays: self.assertEqual(json.loads(setting('observation_permission_signature')),{'granted':granted})
 
     def test_a_picture_is_kept_two_hours_what_she_read_a_day_and_the_steps_of_a_session_until_their_record_is_made(self):
         self.ready();now=time.time();o,coding=self.o,self.server.coding

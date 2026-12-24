@@ -315,12 +315,12 @@ class DerivedFactsTest(MemoryServerCase):
                                                Blacklist(Path(self.data.name) / "blacklist.json"), clock=clock)
         self.addCleanup(self.server.attention.close)
         self.server.episodes = self.episodes = Episodes(open_store(self.db), clock=clock)
-        self.server.share_page_text = True  # a turn carries an observed fact only with page_text
+        self.server.share_screen_text = True  # a turn carries an observed fact only with window_text
 
     def episode(self, start, app="Code"):
         """A new episode's evidence string."""
         row_id = add_episode(self.episodes, start, start + 600, "写代码", "你在写代码。", [{"subject": "写代码"}],
-                             requires=["page_text"], apps=[app])
+                             requires=["window_text"], apps=[app])
         return f"episode:{row_id}@{datetime.date.fromtimestamp(start).isoformat()}"
 
     def derive(self, evidence, kept):
@@ -369,11 +369,11 @@ class DerivedFactsTest(MemoryServerCase):
 
     def test_a_revocation_a_line_notices_under_the_mouth_lock_does_not_hang(self):
         config = Path(self.data.name) / "config.json"
-        config.write_text(json.dumps({"share_page_text": True}), encoding="utf-8")
-        self.server.share_page_text, self.server.privacy_config = True, str(config)
+        config.write_text(json.dumps({"share_screen_text": True}), encoding="utf-8")
+        self.server.share_screen_text, self.server.privacy_config = True, str(config)
         self.server.sync_privacy()
         facts, other, line_id, count = self.derive([self.episode(self.now - 1200)], ["obs-1"])
-        config.write_text(json.dumps({"share_page_text": False}), encoding="utf-8")
+        config.write_text(json.dumps({"share_screen_text": False}), encoding="utf-8")
         with self.server._mouth_lock:  # a line holds it while it reads its context (_run_line)
             noticed = threading.Thread(target=self.server.sync_privacy, daemon=True)
             noticed.start()

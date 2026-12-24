@@ -24,10 +24,10 @@ from daemon.start_observation import build_capture  # noqa: E402
 from infra import plugins  # noqa: E402
 import support  # noqa: E402
 
-SWITCHES = {"share_page_text": "page_text", "share_window_text": "window_text", "share_typed_text": "typed_text",
+SWITCHES = {"share_screen_text": "window_text", "share_typed_text": "typed_text",
             "share_agent_sessions": "agent_sessions", "share_screenshots": "screenshots",
             "share_background_screenshots": "background_screenshots"}
-PLUGINS = {"share_page_text": "screen_awareness", "share_typed_text": "screen_awareness",
+PLUGINS = {"share_screen_text": "screen_awareness", "share_typed_text": "screen_awareness",
            "share_agent_sessions": "coding_sessions", "share_background_screenshots": "screen_awareness"}
 
 
@@ -135,7 +135,7 @@ class LiveSettingsTest(unittest.TestCase):
         self.plugins(False)
         self.put(**dict.fromkeys(PLUGINS, True))
         self.assertFalse(any(self.server.consent.snapshot()[0].values()))
-        shared = {"share_window_text": True, "share_screenshots": True}
+        shared = {"share_screen_text": True, "share_screenshots": True}
         self.put(**shared)
         self.assertFalse(any(self.server.consent.snapshot()[0].values()))
         self.put(**shared, plugins={"screen_reading": True})

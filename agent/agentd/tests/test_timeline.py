@@ -13,7 +13,7 @@ from support import UI, typed
 from infra.store import truncate_owed  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from observation.timeline import SCHEMA_VERSION  # noqa: E402
+from observation.timeline import SCHEMA_VERSION, Timeline  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 
 T0 = 1_800_000_000.0  # a segment start
@@ -96,15 +96,27 @@ class TimelineTest(unittest.TestCase):
                 self.assertEqual(self.timeline.revision, revision)
 
     def test_what_was_judged_before_a_kind_was_taken_back_is_stored_without_that_kind(self):
-        text = {"target": {"role": "AXStaticText", "title": "账单", "value": "余额"}, "text": "再见"}
+        text = {"target": {"role": "AXStaticText", "title": "账单", "value": "余额"}, "text": "再见", "kind": "text_input"}
         for gone, shown in ((set(), ("账单", "余额", "再见", "+ AXButton Run")), ({"typed_text"}, ("账单", None, None, "+ AXButton Run")),
-                            ({"window_text"}, (None, "余额", "再见", None)), ({"page_text"}, ("账单", "余额", "再见", "+ AXButton Run"))):
+                            ({"window_text"}, (None, "余额", "再见", None)), ({"agent_sessions"}, ("账单", "余额", "再见", "+ AXButton Run"))):
             with self.subTest(gone=gone):
                 self.timeline.clear()
                 self.now += 1
                 self.assertEqual(self.timeline.ingest([row(self.now, **text)], lambda: gone), 1)
                 [r] = self.timeline.records(int(T0) + 3000 // 600 * 600)
                 self.assertEqual((r["target"]["title"], r["target"]["value"], r["text"], r["tree"] and r["tree"]["text"]), shown)
+
+    def test_a_file_with_a_damaged_page_starts_over_empty(self):
+        path = self.root / "damaged.sqlite"
+        timeline = Timeline(path, self.timeline.blacklist, clock=lambda: self.now)
+        timeline.ingest([row(self.now - n, window_title="x" * 400) for n in range(200)])
+        timeline.close()
+        data = path.read_bytes()
+        path.write_bytes(data[:3 * 4096] + b"\xff" * (len(data) - 3 * 4096))
+        timeline = Timeline(path, self.timeline.blacklist, clock=lambda: self.now)
+        self.addCleanup(timeline.close)
+        self.assertEqual(timeline.ingest([row(self.now)]), 1)
+        self.assertEqual(timeline.db.execute("SELECT COUNT(*) FROM timeline").fetchone()[0], 1)
 
     def test_clear_typed_text_leaves_the_rest_of_the_record(self):
         self.timeline.ingest([row(T0 + 1, text="你好", value_len=2)])
@@ -118,10 +130,10 @@ class TimelineTest(unittest.TestCase):
         marker = "TIMELINE-MARKER-" + "93b4e1" * 6
         target = {**row(0)["target"], "value": marker}
         clears = {"clear": lambda t: t.clear(), "delete_hidden": lambda t: t.delete_hidden(lambda window: True),
-                  "clear_typed_text": lambda t: t.clear_typed_text(), "clear_trees": lambda t: t.clear_trees()}
+                  "clear_typed_text": lambda t: t.clear_typed_text(), "clear_screen": lambda t: t.clear_screen()}
         records = {"clear": {"window_title": marker}, "delete_hidden": {"window_title": marker},
                    "clear_typed_text": {"kind": "type", "text": marker, "target": target},
-                   "clear_trees": {"tree": {"mode": "full", "text": marker}}}
+                   "clear_screen": {"window_title": marker, "tree": {"mode": "full", "text": marker}}}
         for name, clear in clears.items():
             with self.subTest(name):
                 path = self.root / f"{name}.sqlite"
@@ -179,9 +191,9 @@ class TimelineServerTest(unittest.TestCase):
         path.write_text(json.dumps(settings), encoding="utf-8")
         self.server.privacy_config = str(path)
 
-    def share_window_text(self, level="window"):
-        self.server.capture = types.SimpleNamespace(share_text=True, vision=None, tick=lambda: None)
-        self.save(share_window_text=True, screen_context_level=level, share_typed_text=True, share_actions=True)
+    def share_screen_text(self):
+        self.server.capture = types.SimpleNamespace(share_text=True, vision=None, tick=lambda: None, clear=lambda: None)
+        self.save(share_screen_text=True, share_typed_text=True)
 
     def secure_input(self, on):
         front = {"app": "Code", "bundle_id": "x.Code", "pid": 1, "window_id": 9, "title": "server.py"}
@@ -206,26 +218,26 @@ class TimelineServerTest(unittest.TestCase):
         self.now += 10
         self.assertEqual(self.post(self.record(15), self.record()), (200, {"stored": 1, "dropped": 1}))
 
-    def test_without_share_actions_only_the_input_is_stored_and_shown_to_nobody_as_an_action(self):
+    def test_without_share_screen_text_only_the_input_is_stored_and_shown_to_nobody_as_an_action(self):
         self.server.share_typed_text = True
         shown = {"app": "Code", "tree": {"mode": "full", "text": "AXWindow server.py"}}
-        for settings in ({"share_actions": False}, {}):
+        for settings in ({"share_screen_text": False}, {}):
             with self.subTest(settings=settings):
-                self.save(share_window_text=True, share_typed_text=True, screen_context_level="window", **settings)
+                self.save(share_typed_text=True, **settings)
                 self.server.timeline.clear()
                 self.now += 1
                 self.assertEqual(self.post(self.record(kind="click", target={"role": "AXButton", "title": "Pay"}, **shown),
                                            self.record(kind="window", **shown), self.record(kind="shortcut", keys="cmd+s"),
                                            self.record(kind="focus", doc="/w/server.py", text=None), self.record(value_len=3)),
                                  (200, {"stored": 2, "dropped": 3}))
-                rows = self.server.timeline.db.execute("SELECT kind, doc, text, tree_text, value_len FROM timeline ORDER BY id").fetchall()
-                self.assertEqual(rows, [("focus", "/w/server.py", None, None, None), ("text_input", None, "写一半", None, 3)])
+                rows = self.server.timeline.db.execute("SELECT kind, window_title, doc, text, tree_text, value_len FROM timeline ORDER BY id").fetchall()
+                self.assertEqual(rows, [("focus", None, None, None, None, None), ("text_input", None, None, "写一半", None, 3)])
                 self.assertIsNone(self.server.timeline.now()["app"])
 
     def test_one_typed_sentence_is_stored_once_and_goes_with_the_last_fifteen_minutes_and_an_older_one_stays(self):
         self.server.share_typed_text = True
         sentence = "ONE-SENTENCE-" + "5b1e" * 6
-        self.save(share_typed_text=True, share_actions=True)
+        self.save(share_typed_text=True, share_screen_text=True)
         self.server.timeline.ingest([typed(self.now - 1800, "older")])
         self.assertEqual(self.post(typed(self.now, sentence, target={"role": "AXTextArea", "value": None})), (200, {"stored": 1, "dropped": 0}))
 
@@ -243,33 +255,36 @@ class TimelineServerTest(unittest.TestCase):
     def test_secure_input_keeps_no_text_value_or_tree(self):
         self.server.share_typed_text = True
         self.secure_input(True)
-        self.share_window_text()
+        self.share_screen_text()
         self.assertEqual(self.post(self.record()), (200, {"stored": 1, "dropped": 0}))
         [stored] = self.stored()
         self.assertEqual((stored["tree"], stored["text"], stored["target"]["value"]), (None, None, None))
 
     def test_without_typed_text_text_and_value_go_and_the_tree_stays(self):
-        self.share_window_text()
+        self.share_screen_text()
         self.assertEqual(self.post(self.record()), (200, {"stored": 1, "dropped": 0}))
         [stored] = self.stored()
         self.assertEqual((stored["text"], stored["target"]["value"], stored["target"]["title"]), (None, None, "编辑器"))
         self.assertEqual(stored["tree"], {"mode": "full", "text": "AXWindow server.py"})
 
-    def test_revoking_typed_text_drops_the_kept_text(self):
-        self.server.share_typed_text = True
+    def test_revoking_one_kind_drops_every_record(self):
+        self.server.share_screen_text = self.server.share_typed_text = True
         self.assertEqual(self.post(self.record()), (200, {"stored": 1, "dropped": 0}))
         self.server.share_typed_text = False
         self.server.sync_privacy()
-        [stored] = self.stored()
-        self.assertEqual((stored["text"], stored["target"]["value"]), (None, None))
+        self.assertEqual(self.stored(), [])
 
-    def test_revoking_window_text_drops_the_kept_trees(self):
-        self.share_window_text()
-        self.assertEqual(self.post(self.record()), (200, {"stored": 1, "dropped": 0}))
-        self.server.capture = None
-        self.server.sync_privacy()
+    def test_clear_screen_leaves_only_what_was_typed_and_nothing_shown_around_it(self):
+        self.server.share_typed_text = True
+        self.share_screen_text()
+        self.assertEqual(self.post(self.record(kind="window", target=None, text=None, tree=None), self.record(kind="click", text=None),
+                                   self.record(kind="shortcut", keys="cmd+s", target=None, text=None, tree=None), self.record()),
+                         (200, {"stored": 4, "dropped": 0}))
+        self.server.timeline.clear_screen()
         [stored] = self.stored()
-        self.assertIsNone(stored["tree"])
+        self.assertEqual((stored["kind"], stored["text"], stored["target"]["title"], stored["tree"]), ("text_input", "写一半", None, None))
+        self.assertEqual(self.server.timeline.db.execute("SELECT app, window_title, url_host FROM timeline").fetchall(), [("Code", None, None)])
+        self.assertEqual([a["kind"] for a in self.server.timeline.now()["actions"]], ["text_input"])
 
     def test_startup_drops_the_kept_trees_only_without_window_text(self):
         from daemon.start_observation import startup_privacy
@@ -278,13 +293,12 @@ class TimelineServerTest(unittest.TestCase):
         timeline.ingest([{**record, "text": None, "target": {**record["target"], "value": None}}])
         [segment] = [s["segment"] for s in timeline.segments()]
         timeline.add_summary(segment, "screen", timeline.revision)
-        self.share_window_text("focused")
+        self.share_screen_text()
         startup_privacy(self.server)
         [stored] = self.stored()
         self.assertEqual(stored["tree"], {"mode": "full", "text": "AXWindow server.py"})
         self.assertEqual(timeline.summaries.summarized(), {segment})
-        self.server.capture = None
+        self.save(share_screen_text=False, share_typed_text=True)
         startup_privacy(self.server)
-        [stored] = self.stored()
-        self.assertIsNone(stored["tree"])
+        self.assertEqual(self.stored(), [])
         self.assertEqual(timeline.summaries.summarized(), set())

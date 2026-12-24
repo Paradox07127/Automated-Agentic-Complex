@@ -109,7 +109,7 @@ test('a config.json without agentd_port, or with one of the wrong type, still op
 test('an update keeps the user\'s settings and folders, and carries over what an earlier version wrote', async (t) => {
   const root = temp(t), app = packagedApp(root);
   const { configPath } = (await preparePackaged(app.options, NO_TOOL))!, { settings_defaulted: _, ...first } = readJSON(configPath);
-  const own = { mute: true, share_page_text: true, model_preference: { custom: true }, support_dir: join(root, 'own-support'), agentd_state_dir: join(root, 'own-state') };
+  const own = { mute: true, share_typed_text: true, model_preference: { custom: true }, support_dir: join(root, 'own-support'), agentd_state_dir: join(root, 'own-state') };
   writeFileSync(configPath, JSON.stringify({ ...first, ...own, interaction_preset: 'quiet', python: '/old/python', avatar_app: '/Old.app', missing_components: { renderer: 'componentMissing' }, character_catalog: join(root, 'Deleted.app/current.json') }));
   await preparePackaged(app.options, NO_TOOL);
   assert.deepEqual(readJSON(configPath), { ...first, ...own, interaction_preset: 'balanced', proactive_speech: false });
@@ -131,6 +131,27 @@ test('the rub on her head follows the touch switch, which is on where an earlier
   assert.deepEqual(await saved({ touch_regions: false, head_pat: false }), [false, undefined]);
   assert.deepEqual(await saved({ head_pat: false }), [true, undefined]);
   assert.deepEqual(await saved({ touch_regions: false }), [false, undefined]);
+});
+
+test('the switches of an earlier version for window text, web pages and actions become one, on only where all of them were on at the widest level; with it off, background screenshots would take more, so both are asked', async (t) => {
+  const root = temp(t), app = packagedApp(root);
+  const { configPath } = (await preparePackaged(app.options, NO_TOOL))!, { share_screen_text: _, ...first } = readJSON(configPath);
+  const all = { share_window_text: true, share_page_text: true, share_actions: true, screen_context_level: 'window' };
+  const old = Object.keys(all), off = { share_window_text: false, share_page_text: false, share_actions: false };
+  const shots = { share_background_screenshots: true };
+  for (const [was, now, shot] of [[all, true], [off, false], [{}, false], [{ ...off, share_window_text: true, screen_context_level: 'status' }, false],
+    [{ ...all, ...shots }, true, true], [{ ...off, ...shots }, 'ask', 'ask'], [shots, 'ask', 'ask'], [{ ...all, ...shots, share_page_text: false }, 'ask', 'ask'],
+    [{ share_screen_text: false, ...shots }, false, true],
+    [{ ...all, screen_context_level: 'focused' }, 'ask'], [{ ...all, screen_context_level: undefined }, 'ask'], [{ ...all, share_page_text: false }, 'ask'],
+    [{ ...all, share_actions: false }, 'ask'], [{ ...off, share_window_text: true, screen_context_level: 'window' }, 'ask'],
+    [{ ...off, share_page_text: true }, 'ask'], [{ ...off, share_actions: true }, 'ask']] as [object, boolean | 'ask', (boolean | 'ask')?][]) {
+    writeFileSync(configPath, JSON.stringify({ ...first, ...was }));
+    for (const launch of ['first', 'second']) {
+      await preparePackaged(app.options, NO_TOOL);
+      const saved = readJSON(configPath);
+      assert.deepEqual([saved.share_screen_text, saved.share_background_screenshots, old.filter((key) => key in saved)], [now, shot, []], `${launch}: ${JSON.stringify(was)}`);
+    }
+  }
 });
 
 test('a library tool that hangs past its limit is ended, so the launch goes on', { timeout: 10_000 }, async () => {

@@ -63,7 +63,7 @@ class _Handler(ContextInputMixin):
 
 
 class _Daemon(ContextMixin):
-    """The server's activity() with typed_text and page_text consent granted, no judge or correction."""
+    """The server's activity() with typed_text and window_text consent granted, no judge or correction."""
 
     timeline = coding = None
     character_agent = None
@@ -78,7 +78,7 @@ class _Daemon(ContextMixin):
     def external_session_activity_allowed(self):
         return True
 
-    def page_text_allowed(self):
+    def screen_text_allowed(self):
         return True
 
 

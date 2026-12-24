@@ -170,7 +170,7 @@
       "no_episodes": "Activity records are off. Turn on Daily Report in Features, then try again",
       "unknown_episode": "This activity segment no longer exists",
       "invalid_title": "The title is empty or too long",
-      "page_text_off": "“Use Window Titles and Sites” is off. Turn it on in Features › Screen Awareness, then try again",
+      "screen_text_off": "Read Text on Screen is off. Turn it on in Features › Screen Awareness, then try again",
       "source_permission_revoked": "Access to the source was revoked",
       "evidence_expired": "Sources are kept for 48 hours; this one has been cleared",
       "task_understanding_unavailable": "Task understanding is off. Turn on Screen Awareness in Features, then try again",

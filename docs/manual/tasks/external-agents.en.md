@@ -33,13 +33,13 @@ When she is in DND, muted, hidden by you or keeping you company in a focus sessi
 > Once it is on, connected programs can look up two things **directly**, without asking you again:
 >
 > - What she remembers about you.
-> - Which apps you used in the last 24 hours, for how long, and their **window titles and website domains**. This is available only when both [Screen Awareness](app:features/plugins.screen_awareness) and [Record Action Timeline](app:features/actions) are on.
+> - Which apps you used in the last 24 hours, for how long, and their **window titles and website domains**. This is available only when both [Screen Awareness](app:features/plugins.screen_awareness) and [Read Text on Screen](app:features/wintext) are on.
 >
 > Keys, email addresses, phone numbers, card numbers and ID numbers are masked first. Window titles can still contain file names, email subjects or chat contacts. Once read, they go with that program to its own model.
 
 What is never given out: what you type, the keys you press, and the body text of windows and web pages. Apps and websites on the [Exclusion List](../privacy/filters.en.md) and private windows do not appear either. While DND is on, nothing can be looked up.
 
-If you do not want them to see window titles, turn off [Record Action Timeline](app:features/actions). Everything else still works.
+If you do not want them to see window titles, turn off [Read Text on Screen](app:features/wintext). Everything else still works.
 
 ## Turn it on
 
@@ -65,7 +65,7 @@ Turn off [External Agent Access](app:features/plugins.external_access). A few se
 
 **It says the motion was not done**: she does no motions while she is hidden or a focus session is running, or while you are in a meeting or watching something full screen.
 
-**It says app usage cannot be found**: “Screen Awareness” or “Record Action Timeline” is not on, or DND is on.
+**It says app usage cannot be found**: “Screen Awareness” or “Read Text on Screen” is not on, or DND is on.
 
 **A suggested memory does not show up**: if you rejected or deleted the same content before, it is turned down at once. When “Auto Record” is off, no new ones are taken either.
 

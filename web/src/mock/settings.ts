@@ -46,8 +46,8 @@ const DEMO_SCHEMA: SchemaRow[] = [
   restart: s.restart,
 }));
 
-/** What the demo user changed from the defaults: reads text from windows and pages, attaches screenshots. */
-const DEMO_SAVED: Record<string, SettingValue> = { wintext: true, web: true, shot: true };
+/** What the demo user changed from the defaults: reads the text on screen, attaches screenshots. */
+const DEMO_SAVED: Record<string, SettingValue> = { wintext: true, shot: true };
 
 export async function demoNative(): Promise<Native> {
   const saved = { ...Object.fromEntries(DEMO_SCHEMA.map((r) => [r.id, r.default])), ...DEMO_SAVED };

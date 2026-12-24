@@ -509,7 +509,6 @@ export const PLUGINS = [
       "activity",
       "actions",
       "wintext",
-      "web",
       "typing",
       "bgshot"
     ],
@@ -536,9 +535,7 @@ export const PLUGINS = [
     "web": {
       "settings": [
         "features.wintext",
-        "features.web",
         "features.typing",
-        "features.actions",
         "features.bgshot",
         "privacy.exclude",
         "privacy.delrecent",
