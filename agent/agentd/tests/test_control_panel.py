@@ -105,6 +105,22 @@ class ControlPanelTest(test_server.FeedServerCase):
         self.assertEqual(self.history.search('original', self.server.character, 5), [])
         self.assertEqual(self.request('GET', path + '/turns')[0], 404)
 
+    def test_a_write_that_waited_for_a_switch_does_nothing_once_the_app_quits(self):
+        server, before = self.server, self.conversations()
+        [talk] = before
+        path, version = '/conversations/' + talk['id'], {'expected_version': talk['revision']}
+
+        class Overtaken:  # the app quits while a request waits for the lock
+            def __enter__(self): server.closing = True
+            def __exit__(self, *error): pass
+        with patch.object(server, '_switch_lock', Overtaken()):
+            for call in (('POST', '/conversations', {}), ('PUT', path, {**version, 'title': 'late'}), ('DELETE', path, version),
+                         ('POST', path + '/activate', version), ('POST', path + '/cancel', {'run_id': 'r', 'generation': 1})):
+                server.closing = False
+                self.assertEqual(self.request(*call), (503, {'error': 'unavailable'}), call)
+        server.closing = False
+        self.assertEqual(self.conversations(), before)
+
     def test_clear_erases_the_delivery_index_and_character_tasks_as_deleting_a_conversation_does(self):
         from character_agent.services.deliveries import DeliveryService
         from character_agent.services.jobs import JobStore

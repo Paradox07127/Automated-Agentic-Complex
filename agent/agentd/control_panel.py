@@ -41,6 +41,15 @@ def _answers(action):
     return answer
 
 
+def _switch_held(action):
+    """An action that writes while no character switch runs, and not once the server closed while it waited."""
+    @wraps(action)
+    def answer(h, *args, **body):
+        with h.server._switch_lock:
+            return (503, {'error': 'unavailable'}) if h.server.closing else action(h, *args, **body)
+    return answer
+
+
 def _conversation(server, ident):
     item = server.history.conversations.get(ident)
     if item is None: raise ValueError('unknown_conversation')
@@ -97,18 +106,18 @@ def turns(h, ident):
 
 
 @_answers
+@_switch_held
 def create(h, body):
     server = h.server
-    with server._switch_lock:
-        character = body.get('character_id', server.character)
-        if character is None and 'character_id' not in body: return 409, {'error': 'no_character'}
-        if character not in server.characters.ids(): raise ValueError('unknown_character')
-        present = character == server.character
-        if present and _busy(server): raise ValueError('busy')
-        with server._write_lock:
-            value = server.history.conversations.create(body.get('title', '新对话'), character)
-        if present: _reload(server)
-        return 201, value
+    character = body.get('character_id', server.character)
+    if character is None and 'character_id' not in body: return 409, {'error': 'no_character'}
+    if character not in server.characters.ids(): raise ValueError('unknown_character')
+    present = character == server.character
+    if present and _busy(server): raise ValueError('busy')
+    with server._write_lock:
+        value = server.history.conversations.create(body.get('title', '新对话'), character)
+    if present: _reload(server)
+    return 201, value
 
 
 @_answers
@@ -147,65 +156,66 @@ def message(h, ident, body):
 
 
 @_answers
+@_switch_held
 def cancel(h, ident, body):
     server = h.server
-    with server._switch_lock:
-        if 'run_id' not in body: raise ValueError('invalid_payload')
-        _conversation(server, ident)
-        if server.character_agent is None: return 503, {'error': 'character_runtime_unavailable'}
-        return server.character_agent.cancel_conversation(ident, body['run_id'], body['generation'])
+    if 'run_id' not in body: raise ValueError('invalid_payload')
+    _conversation(server, ident)
+    if server.character_agent is None: return 503, {'error': 'character_runtime_unavailable'}
+    return server.character_agent.cancel_conversation(ident, body['run_id'], body['generation'])
 
 
 def _update(server, ident, body, activate):
-    with server._switch_lock:
-        with server._write_lock:
-            item = _conversation(server, ident)
-            present = item['character_id'] == server.character
-            if present and _busy(server) and (activate or item['active'] and body.get('archived')): raise ValueError('busy')
-            value = server.history.conversations.update(ident, body, activate=activate)
-        if present and item['active'] != value['active']: _reload(server)
-        return 200, value
+    with server._write_lock:
+        item = _conversation(server, ident)
+        present = item['character_id'] == server.character
+        if present and _busy(server) and (activate or item['active'] and body.get('archived')): raise ValueError('busy')
+        value = server.history.conversations.update(ident, body, activate=activate)
+    if present and item['active'] != value['active']: _reload(server)
+    return 200, value
 
 
 @_answers
+@_switch_held
 def activate(h, ident, body):
     return _update(h.server, ident, body, True)
 
 
 @_answers
+@_switch_held
 def update(h, ident):
     return _update(h.server, ident, h.body(), False)
 
 
 @_answers
+@_switch_held
 def delete(h, ident):
     server, body, store = h.server, h.body(), h.server.history.conversations
     if not isinstance(body, dict): raise ValueError('invalid_payload')
-    with server._switch_lock:
-        item = store.get(ident)
-        if item is None:
-            return 200, {'deleted': True}  # a retry after a lost answer
-        present = item['character_id'] == server.character
-        if server.character_agent is not None: server.character_agent.end_waiting(ident)
-        with server._write_lock:
-            deleted, found = store.delete(ident, body, runs=server.runs, traces=server.trace,
-                                          busy_character=server.character if present and _busy(server) else None)
-            server.diag.redact(lambda item: None if item['data'].get('turn_id') in deleted else item)
-            def scrub(item):
-                data = item['data']
-                if data.get('conversation_id') != ident and data.get('run_id') not in deleted \
-                        and data.get('line_id') not in deleted:
-                    return item
-                return {**item, 'data': line_end(data)} \
-                    if item.get('event') == 'line' and data.get('final') else None
-            server.feed.redact(scrub)
-            server.feed.publish('conversation', {'action': 'deleted', 'conversation_id': ident})
-        stop_readers(server, found, 'context_changed', server.character_agent and server.character_agent.jobs)
-        server.stack_view.forget_runs(deleted)
-        server.stack_view.refresh()
-        if present: _reload(server)
-        checkpoint(store)  # the WAL keeps no copy of the deleted turns
-        return 200, {'deleted': True}
+    item = store.get(ident)
+    if item is None:
+        return 200, {'deleted': True}  # a retry after a lost answer
+    present = item['character_id'] == server.character
+    if server.character_agent is not None: server.character_agent.end_waiting(ident)
+    with server._write_lock:
+        deleted, found = store.delete(ident, body, runs=server.runs, traces=server.trace,
+                                      busy_character=server.character if present and _busy(server) else None)
+        server.diag.redact(lambda item: None if item['data'].get('turn_id') in deleted else item)
+        def scrub(item):
+            data = item['data']
+            if data.get('conversation_id') != ident and data.get('run_id') not in deleted \
+                    and data.get('line_id') not in deleted:
+                return item
+            return {**item, 'data': line_end(data)} \
+                if item.get('event') == 'line' and data.get('final') else None
+        server.feed.redact(scrub)
+        server.feed.publish('conversation', {'action': 'deleted', 'conversation_id': ident})
+    stop_readers(server, found, 'context_changed', server.character_agent and server.character_agent.jobs)
+    server.stack_view.forget_runs(deleted)
+    server.stack_view.refresh()
+    if present: _reload(server)
+    checkpoint(store)  # the WAL keeps no copy of the deleted turns
+    return 200, {'deleted': True}
 
 
 def _busy(server):
