@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import time
 import unittest
+from unittest.mock import MagicMock
 
 import support
 from support import budget_store, give_stores, open_timeline
@@ -70,6 +71,11 @@ class ScreenTasksTest(test_server.FeedServerCase):
         self.observations.clock = lambda: segment + SEGMENT_S + late
         Summarizer(self.server)._run(int(segment))
 
+    def save(self, **switches):
+        self.server.privacy_config = str(self.root / "config.json")
+        Path(self.server.privacy_config).write_text(json.dumps(switches), encoding="utf-8")
+        self.server.sync_privacy()
+
     def page(self):
         status, body = self.request("GET", "/task-understanding")
         self.assertEqual(status, 200)
@@ -82,9 +88,7 @@ class ScreenTasksTest(test_server.FeedServerCase):
         typed = support.typed(time.time(), "写给客户", app="Mail", window_title="旧标题", url_host="old.example", doc="https://old.example/1",
                               target={"role": "AXTextArea", "title": "旧输入框", "value": None})
         self.observations.clock = time.time
-        self.server.privacy_config = str(self.root / "config.json")
-        Path(self.server.privacy_config).write_text('{"share_typed_text": true}', encoding="utf-8")
-        self.server.sync_privacy()
+        self.save(share_typed_text=True)
         self.assertEqual(self.request("POST", "/context/timeline", {"records": [typed]}), (200, {"stored": 1, "dropped": 0}))
         kept = self.server.timeline.db.execute("SELECT * FROM timeline WHERE text IS NOT NULL").fetchall()
         self.assertIn("Mail", str(kept))
@@ -110,11 +114,72 @@ class ScreenTasksTest(test_server.FeedServerCase):
         reads = lambda: (len(tasks.tasks()), len(tasks.tasks_before(last)["current"]), tasks.get(summary) is not None,  # noqa: E731
                          len(tasks.search(kind="summaries")["items"]), len(self.server.summaries.before(last, 3)), len(self.server.summaries.latest()))
         self.assertEqual(reads(), (1, 1, True, 1, 1, 1))
-        self.server.privacy_config = str(self.root / "config.json")
-        Path(self.server.privacy_config).write_text('{"share_screen_text": "ask", "share_typed_text": true}', encoding="utf-8")
-        self.server.sync_privacy()
+        self.save(share_screen_text="ask", share_typed_text=True)
         self.assertEqual(reads(), (0, 0, False, 0, 0, 0))
-        self.assertEqual(len(tasks.tasks(own_page=True)), 1)
+        self.assertEqual([t["title"] for t in self.page()], ["改渲染测试"])
+        self.assertEqual([i["id"] for i in self.request("GET", "/observation/sources?kind=summaries")[1]["items"]], [summary])
+
+    def test_with_no_switch_on_and_one_not_answered_the_user_still_sees_her_tasks(self):
+        self.server.share_typed_text = False
+        self.save(share_screen_text=True)
+        self.summarize(0, task("render", "working"))
+        self.save(share_screen_text="ask")
+        self.assertEqual(self.request("GET", "/task-understanding")[1]["available"], True)
+        self.assertEqual(len(self.page()), 1)
+
+    def test_until_the_text_switch_is_answered_a_model_is_given_what_was_typed_without_its_window(self):
+        segment = T0 + SEGMENT_S
+        self.summarize(0, task("render", "working"), task("bank", "working", "SECRET"))
+        [bank] = [t for t in self.page() if t["title"] == "SECRET"]
+        self.request("POST", f"/task-understanding/{bank['id']}/correct", {"revision": 1, "action": "reject"})
+        window = {**dict.fromkeys(("bundle_id", "pid", "window_id", "url_host", "keys", "text")), "kind": "click", "app": "Bank",
+                  "window_title": "SECRET", "tree": {"mode": "full", "text": "1 button SECRET"}, "target": {"role": "AXButton", "title": "SECRET"}}
+        target = {"role": "AXTextArea", "title": "SECRET", "identifier": "SECRET", "value": None}
+        self.server.timeline.ingest([{**window, "ts": segment + n} for n in range(4)]
+                                    + [support.typed(segment + 10 + n, f"写给客户 {n}", window_title="SECRET", target=target) for n in range(4)])
+        self.save(share_screen_text="ask", share_typed_text=True)
+        self.server.clock = lambda: segment + 60
+        self.assertIn("写给客户 3", self.server.recent_screen())
+        self.assertNotIn("SECRET", self.server.recent_screen())
+        self.observations.clock = lambda: segment + 60
+        found = self.agent.knowledge().call("knowledge_search", {"query": "写给客户", "sources": ["observations"]})
+        self.assertIn("写给客户 3", str(found))
+        self.assertNotIn("SECRET", str(found) + str(self.observations.search("写给客户")))
+        self.assertIn("SECRET", str(self.request("GET", "/observation/sources?kind=raw")[1]))
+        self.answer, self.observations.clock = [task("mail", "working", "写信")], lambda: segment + SEGMENT_S + 70
+        Summarizer(self.server)._run(int(segment))
+        self.assertIn("写给客户 3", self.asked[-1]["record"])
+        self.assertNotIn("SECRET", str(self.asked[-1]))
+        self.assertEqual([s["requires"] for s in self.server.summaries.between(segment, segment + 1)], [["typed_text"]])
+        self.save(share_screen_text=False, share_typed_text=True)  # a no takes only what was made of the screen
+        self.assertEqual(self.server.summaries.summarized(), {int(segment)})
+
+    def test_a_summary_is_not_stored_once_one_its_tasks_came_from_was_deleted_while_the_model_answered(self):
+        self.summarize(0, task("bank", "working", "查账单"), app="Bank")
+        self.during = lambda: self.request("POST", "/blacklist", {"field": "app_names", "value": "Bank", "delete_existing": True})
+        self.summarize(9)  # past the summaries read whole
+        self.assertEqual([t["title"] for t in self.asked[-1]["tasks"]["current"]], ["查账单"])
+        self.assertEqual(self.server.summaries.summarized(), set())
+
+    def test_a_summary_given_the_name_of_a_rejected_task_goes_with_what_the_task_came_from(self):
+        self.summarize(0, task("bank", "working", "查账单"), app="Bank")
+        self.request("POST", f"/task-understanding/{self.page()[0]['id']}/correct", {"revision": 1, "action": "reject"})
+        self.summarize(9)
+        self.assertEqual([t["title"] for t in self.asked[-1]["tasks"]["rejected"]], ["查账单"])
+        self.request("POST", "/blacklist", {"field": "app_names", "value": "Bank", "delete_existing": True})
+        self.assertEqual(self.server.summaries.summarized(), set())
+        self.summarize(18)
+        self.assertEqual(self.asked[-1]["tasks"]["rejected"], [])
+
+    def test_until_background_screenshots_are_answered_what_she_remembers_from_them_is_not_looked_up(self):
+        self.server.share_background_screenshots = True
+        self.server.capture = MagicMock(share_text=True)
+        self.server.memory.add("画板上的配色", "observed_context", evidence=["requires:background_screenshots"])
+        found = lambda: self.agent.knowledge().call("knowledge_search", {"query": "画板上的配色", "sources": ["memory"]})["items"]  # noqa: E731
+        self.save(share_screen_text=True, share_background_screenshots=True)
+        self.assertEqual(len(found()), 1)
+        self.save(share_screen_text=True, share_background_screenshots="ask")
+        self.assertEqual(found(), [])
 
     def test_a_correction_holds_against_later_summaries_and_a_rejected_task_stays_away(self):
         self.summarize(0, task("render", "working"), task("shop", "working", "挑耳机"))

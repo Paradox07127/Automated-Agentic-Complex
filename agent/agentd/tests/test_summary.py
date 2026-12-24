@@ -59,6 +59,27 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual(self.summaries.search("bankMarker"), [])
         self.assertEqual(self.timeline.summaries.summarized(), set())  # the later one read it as the summary before
 
+    def test_a_switch_that_goes_off_while_the_model_answers_leaves_the_marks_of_what_it_was_given(self):
+        def off():
+            self.summaries.allowed = lambda requires: "window_text" not in requires
+        self.timeline.ingest([rec(T0 + i) for i in range(summary.MIN_RECORDS)])
+        summary.summarize(self.timeline, T0, self.run_model("screen", off))
+        self.summaries.allowed = lambda requires: True
+        typed = {**rec(T0, kind="text_input", title=None), "text": "hello", "tree": None}
+        self.timeline.ingest([{**typed, "ts": T0 + SEGMENT_S + i} for i in range(summary.MIN_RECORDS)])
+        summary.summarize(self.timeline, T0 + SEGMENT_S, self.run_model("after", off))  # it read the screen summary before it
+        self.assertEqual([s["requires"] for s in self.summaries.between(T0, T0 + 2 * SEGMENT_S)],
+                         [["window_text"], ["window_text", "typed_text"]])
+
+    def test_what_was_typed_alone_keeps_its_window_for_a_later_exclusion_and_what_was_selected_is_told(self):
+        self.summaries.allowed = lambda requires: "window_text" not in requires
+        self.summarize(T0, "typed", kind="text_input", text="hello", url_host="bank.com")
+        self.summarize(T0 - 7 * SEGMENT_S, "selected", kind="selection", text="chosen")
+        self.assertIn("chosen", self.asked[-1]["record"])
+        self.assertNotIn("bank.com", str(self.asked))
+        self.timeline.expire(T0 + KEEP_S + 2 * SEGMENT_S)
+        self.assertEqual(self.summaries.delete_hidden(lambda w: w["url_host"] == "bank.com"), [T0])
+
     def test_a_revoke_drops_the_summaries_made_from_what_it_covers(self):
         label, typed, plain = T0 - 21 * SEGMENT_S, T0 - 14 * SEGMENT_S, T0 - 7 * SEGMENT_S  # none reads another
         self.summarize(label, "label", tree=None, target={"role": "AXStaticText", "title": "Deploy"})

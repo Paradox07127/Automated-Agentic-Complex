@@ -10,7 +10,7 @@ import uuid
 
 from observation.capture import image_size
 from observation.summary import FIELD, MAX_TASKS
-from observation.timeline import KEEP_S, SEGMENT_S
+from observation.timeline import KEEP_S, SEGMENT_S, typed_only
 from observation.privacy import delete_stored, delete_stored_hidden, delete_stored_since, same_scope, scope_signature, stored_grants
 from infra.canonical_json import digest, dump
 from tool_gateway.registry import tool
@@ -86,8 +86,9 @@ class ObservationService:
         if self.server.consent.revoked: return False  # until sync_privacy() has marked what is stored
         return self.server.kept_allowed(requires) if requires else any(permissions.values())
 
-    def allowed(self, requires=()):
-        return not (self.stopped.is_set() or self.server.closing or self.server.observation_paused()) and self.consented(requires)
+    def allowed(self, requires=(), own_page=False):
+        """own_page: for the user's own page, which only a pause empties, not for a model."""
+        return not (self.stopped.is_set() or self.server.closing or self.server.observation_paused()) and (own_page or self.consented(requires))
 
     def _masked(self, value):
         if isinstance(value,str): return self.server.egress.observed(value)
@@ -119,36 +120,39 @@ class ObservationService:
         """The entries of the user's coding sessions that may be read, oldest first."""
         return self.server.coding.entries(self.character,max(since,self.unread_before)) if self.allowed(('agent_sessions',)) else []
 
-    def get(self, ident, *, include_image=False):
+    def get(self, ident, *, include_image=False, own_page=False):
         """The row of one id, or None while it is gone or may not be read."""
         kind,_,rest = ident.partition('-')
-        if kind=='obs': return self._picture(ident,include_image)
+        if kind=='obs': return self._picture(ident,include_image,own_page)
         if kind not in ('tl','rec','hook') or not rest.isdecimal() or self.character is None: return None
-        return getattr(self,'_'+kind)(ident,int(rest))
+        return getattr(self,'_'+kind)(ident,int(rest),own_page)
 
-    def _tl(self, ident, segment):
+    def _tl(self, ident, segment, own_page):
         """A ten-minute summary."""
         if self.server.timeline is None: return None
         row = next(iter(self.server.summaries.between(segment,segment+1)),None)
-        return row and self.allowed(row['requires']) and self._row(ident,float(segment),'timeline_summary',[],{'authority':'observed_analysis','segment':segment,
+        return row and self.allowed(row['requires'],own_page) and self._row(ident,float(segment),'timeline_summary',[],{'authority':'observed_analysis','segment':segment,
             'app':', '.join(dict.fromkeys(w[0] for w in row['windows'] if w[0]))},row['text']) or None
 
-    def _rec(self, ident, rowid):
+    def _rec(self, ident, rowid, own_page):
         """What a window showed, or what the user typed or selected."""
         timeline = self.server.timeline
         record = timeline.record(rowid) if timeline is not None else None
         if record is None or record['ts']<self._oldest() or not self.memory.was_there(self.character)(record['ts'],record['ts']): return None
         tree,target = record['tree'],record['target'] or {}
         origin,requires = (TEXTS[tree['mode']],'window_text') if tree else (TYPED[record['kind']],'typed_text')
-        if not self.allowed((requires,)): return None
+        if not self.allowed((requires,),own_page): return None
+        if not own_page and not self.consented(('window_text',)):
+            record = typed_only(record)
+            target = record['target'] or {}
         shown = {**{k:record[k] for k in ('app','bundle_id','pid','window_id','url_host','doc')},'title':record['window_title'],
                  'role':target.get('role'),'label':target.get('title')}
         return self._row(ident,record['ts'],origin,[requires],self._masked({k:v for k,v in shown.items() if v is not None}),
             self._masked(tree['text'] if tree else record['text']))
 
-    def _hook(self, ident, rowid):
+    def _hook(self, ident, rowid, own_page):
         """One step of a coding session, masked when it was stored."""
-        entry = self.server.coding.get(self.character,rowid) if self.allowed(('agent_sessions',)) else None
+        entry = self.server.coding.get(self.character,rowid) if self.allowed(('agent_sessions',),own_page) else None
         if entry is None or entry['at']<self._oldest(): return None
         return self._row(ident,entry['at'],'hook',['agent_sessions'],{'app':entry['agent'],'title':entry['title'],'doc':entry['cwd'],
             'label':entry['session'],'role':entry['role'],'subrole':entry['tool'],'summary':entry['text']},entry['text'])
@@ -164,18 +168,18 @@ class ObservationService:
     def _row(self, ident, at, origin, requires, metadata, text):
         return {'id':ident,'at':at,'origin':origin,'revision':digest(text),'requires':requires,'metadata':metadata,'text':text}
 
-    def _picture(self, ident, include_image=False):
+    def _picture(self, ident, include_image, own_page):
         with self.lock:
             row = self.db.execute(f"SELECT at,requires,metadata,hash,{'image' if include_image else 'NULL'} FROM observation_frames WHERE id=? AND character_id=?",
                 (ident,self.character)).fetchone()
         if row is None or row[0]<self._oldest(): return None
         attention,requires,meta = self.server.attention,json.loads(row[1]),json.loads(row[2])
-        if not self.allowed(requires) or attention is not None and attention.blacklist.hides(meta): return None
+        if not self.allowed(requires,own_page) or attention is not None and attention.blacklist.hides(meta): return None
         return {**self._row(ident,row[0],'screen_keyframe',requires,meta,''),'revision':row[3],'image':row[4]}
 
-    def read(self, observation_id, offset=0, max_chars=16000, query=None, part='text'):
+    def read(self, observation_id, offset=0, max_chars=16000, query=None, part='text', *, own_page=False):
         if offset<0 or not 256<=max_chars<=64000 or part not in ('text','metadata'): raise ValueError('invalid_observation_range')
-        ident,row = observation_id,self.get(observation_id)
+        ident,row = observation_id,self.get(observation_id,own_page=own_page)
         if row is None: return {'error':{'code':'source_unavailable'}}
         text = row['text'] if part=='text' else dump(row['metadata'])
         if query:
@@ -186,7 +190,7 @@ class ObservationService:
                 'offset':offset,'total_chars':len(text),'next_offset':offset+max_chars if offset+max_chars<len(text) else None,
                 'source_sha256':row['revision']}
 
-    def search(self, query='', since=None, limit=12, cursor=None, kind='all'):
+    def search(self, query='', since=None, limit=12, cursor=None, kind='all', own_page=False):
         if not 1<=limit<=30 or kind not in ('all','raw','summaries') or since is not None and not math.isfinite(since): raise ValueError('invalid_observation_query')
         signature = digest([query, since, kind])
         before, ident = float('inf'), '~'
@@ -198,7 +202,7 @@ class ObservationService:
             except (ValueError, TypeError):
                 raise ValueError('invalid_observation_cursor') from None
         coverage = 'retained_authorized_observations_and_summaries'
-        if not self.allowed():
+        if not self.allowed(own_page=own_page):
             return {'items': [], 'next_cursor': None, 'coverage': coverage}
         character, epoch = self.character, self.server.consent.snapshot()[1]
         oldest = max(self._oldest(), since or 0)
@@ -219,8 +223,8 @@ class ObservationService:
                 candidates += [(f'hook-{row}', at) for row, at in
                                self.server.coding.search(character, query, oldest, (before, ident), batch_size)]
             if timeline is not None and kind in ('all', 'summaries'):
-                rows = self.server.summaries.search(query, limit=batch_size) if query.strip() else self.server.summaries.latest(
-                    since=since, before=None if before == float('inf') else before + 1, limit=batch_size)
+                rows = self.server.summaries.search(query, limit=batch_size, own_page=own_page) if query.strip() else self.server.summaries.latest(
+                    since=since, before=None if before == float('inf') else before + 1, limit=batch_size, own_page=own_page)
                 for row in rows:
                     seg_at, seg_id = float(row['segment']), f"tl-{row['segment']}"
                     if (since is None or seg_at >= since) and (seg_at, seg_id) < (before, ident):
@@ -228,7 +232,7 @@ class ObservationService:
             candidates.sort(key=lambda row: (row[1], row[0]), reverse=True)
             scanned = candidates[:batch_size]
             for ident, at in scanned:
-                row = self.get(ident)
+                row = self.get(ident, own_page=own_page)
                 if row is None:
                     continue
                 index = max(0, row['text'].lower().find(query.lower())-200) if query else 0
@@ -240,7 +244,7 @@ class ObservationService:
             if len(scanned) < batch_size:
                 break
             ident, before = scanned[-1]
-        if not self.allowed() or self.server.consent.snapshot()[1] != epoch:
+        if not self.allowed(own_page=own_page) or self.server.consent.snapshot()[1] != epoch:
             return {'items': [], 'next_cursor': None, 'coverage': coverage}
         more = len(results) > limit
         results = results[:limit]
@@ -264,8 +268,8 @@ class ObservationService:
         base = record and self.server.timeline.before(record)
         return base and f'rec-{base}'
 
-    def image(self, ident):
-        row = self.get(ident,include_image=True)
+    def image(self, ident, own_page=False):
+        row = self.get(ident,include_image=True,own_page=own_page)
         if row is None or not row.get('image'): return {'error':{'code':'image_unavailable'}}
         return {'observation_id':ident,'revision':row['revision'],'image_sha256':hashlib.sha256(row['image']).hexdigest(),
             'content':[{'type':'image','mimeType':image_size(row['image'])[0],'data':base64.b64encode(row['image']).decode()}]}
@@ -338,14 +342,14 @@ class ObservationService:
         return row[0],[t for t in tasks if kept.issuperset(t['segments'])],{key:c for key,c in body['corrections'].items() if c['at']+REJECT_KEEP>now}
 
     def _given(self, tasks):
-        """Those a model may be given now."""
+        """Those a model may be given now: every summary they came from is still there and may be."""
         first=min((s for t in tasks for s in t['segments']),default=0)
-        held={s['segment'] for s in self.server.summaries.between(first,math.inf) if not self.server.kept_allowed(s['requires'])} if tasks else ()
-        return [t for t in tasks if not any(s in held for s in t['segments'])]
+        given={s['segment'] for s in self.server.summaries.between(first,math.inf) if self.server.kept_allowed(s['requires'])} if tasks else set()
+        return [t for t in tasks if given.issuperset(t['segments'])]
 
     def tasks(self, own_page=False):
-        """The current character's tasks, the one worked on last first, for a model or the user's own page; none while they may not be read."""
-        if not self.allowed() or self.memory.paused(): return []
+        """The current character's tasks, the one worked on last first, for a model, or whatever may be read now for the user's own page."""
+        if not self.allowed(own_page=own_page) or self.memory.paused(): return []
         _,tasks,corrections=self._task_state()
         if not own_page: tasks=self._given(tasks)
         return [{**{k:t[k] for k in ('title','state','progress','next_step','at')},'id':task_id(t['key']),'revision':corrections.get(t['key'],{}).get('revision',1),
@@ -356,9 +360,10 @@ class ObservationService:
         character,generation=self.character,self.epoch
         if character is None or not self.allowed() or self.memory.paused() or not self.memory.was_there(character)(segment,segment+SEGMENT_S): return None
         _,tasks,corrections=self._task_state()
-        return {'character':character,'generation':generation,'segments':sorted({s for t in tasks for s in t['segments']}),
-            'current':[{**{k:t[k] for k in ('key','title','state','progress','next_step')},**({'title_by_user':True} if t['key'] in corrections else {})} for t in self._given(tasks)],
-            'rejected':[{'key':key,'title':c['title']} for key,c in corrections.items() if c['action']=='reject']}
+        tasks,rejected=self._given(tasks),self._given([{**c,'key':key} for key,c in corrections.items() if c['action']=='reject' and 'segments' in c])
+        return {'character':character,'generation':generation,'segments':sorted({s for t in (*tasks,*rejected) for s in t['segments']}),
+            'current':[{**{k:t[k] for k in ('key','title','state','progress','next_step')},**({'title_by_user':True} if t['key'] in corrections else {})} for t in tasks],
+            'rejected':[{'key':c['key'],'title':c['title']} for c in rejected]}
 
     def update_tasks(self, segment, before, changed):
         """The tasks as the stored summary of the segment left them. before: tasks_before() of it, taken before its run."""
@@ -386,11 +391,11 @@ class ObservationService:
     def correct_task(self, ident, revision, *, action, text=None):
         if action=='correct' and not 1<=len(text.strip())<=1000: raise ValueError('invalid_task_correction')
         with self.memory.lock, self.lock, self.db:
-            row,tasks,corrections=self._task_state() if self.allowed() else (None,[],{})
+            row,tasks,corrections=self._task_state() if self.allowed(own_page=True) else (None,[],{})
             task=next((t for t in tasks if task_id(t['key'])==ident),None)
             if task is None or corrections.get(task['key'],{}).get('revision',1)!=revision: raise ValueError('task_hypothesis_changed')
             made=corrections[task['key']]={'revision':revision+1,'action':action,'text':self.controller.knowledge().sanitize(text.strip(),part='task_correction') if text else None}
-            corrections[task['key']]={**made,'title':task['title'],'at':self.clock()}
+            corrections[task['key']]={**made,'title':task['title'],'at':self.clock(),'segments':task['segments']}
             if action=='reject': tasks.remove(task)
             else: task.update(title=made['text'],progress='',next_step='')
             self.db.execute('UPDATE observation_analyses SET body=? WHERE id=?',(dump({'tasks':tasks,'corrections':corrections}),row))

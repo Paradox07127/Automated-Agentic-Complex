@@ -13,10 +13,10 @@ def route(h, method, path):
         if path=='/observation/sources':
             return reply(200,service.search(query.get('query',[''])[0],limit=int(query.get('limit',['12'])[0]),
                 cursor=query.get('cursor',[None])[0],kind=query.get('kind',['all'])[0],
-                since=float(query['since'][0]) if 'since' in query else None))
+                since=float(query['since'][0]) if 'since' in query else None,own_page=True))
         source=path.split('/')
         ident,view=source[3],source[4] if len(source)>4 else None
-        if view=='image': return reply(200,service.image(ident))
+        if view=='image': return reply(200,service.image(ident,own_page=True))
         args={'offset':int(query.get('offset',['0'])[0]),'max_chars':int(query.get('max_chars',['16000'])[0])}
-        return reply(200,service.read(ident,**args,query=query.get('query',[None])[0],part=query.get('part',['text'])[0]))
+        return reply(200,service.read(ident,**args,query=query.get('query',[None])[0],part=query.get('part',['text'])[0],own_page=True))
     except (ValueError,TypeError): return reply(400,{'error':'invalid_observation_request'})

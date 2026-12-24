@@ -52,7 +52,7 @@ class Timeline:
         db.execute("CREATE TABLE IF NOT EXISTS now (id INTEGER PRIMARY KEY CHECK (id = 1), state TEXT NOT NULL)")
         row = db.execute("SELECT state FROM now").fetchone()
         self.state = json.loads(row[0]) if row else now_rules.EMPTY
-        self.expire(self.clock())
+        self._expire(self.clock())  # no other file is read here: damage found counts as this one's
 
     @property
     def revision(self):
@@ -152,6 +152,15 @@ class Timeline:
         return self._read(f"SELECT id, {CUT} FROM timeline WHERE ts >= ? AND ts < ? AND {SHOWN} ORDER BY ts, id",
                           (segment, segment + SEGMENT_S))
 
+    def given(self, segment):
+        """The records of the segment as a model may be given them now, and the add_summary() marks of a text made from them."""
+        screen, typed = self.summaries.allowed(["window_text"]), self.summaries.allowed(["typed_text"])
+        both = [(record, r) for record in self.records(segment) if (r := given(record, screen, typed)) is not None]
+        return [r for _, r in both], {
+            "screen": FROM_SCREEN * any(typed_only(r) != r for _, r in both),
+            "typed": int(any(r["text"] is not None or (r["target"] or {}).get("value") is not None for _, r in both)),
+            "windows": {tuple(record[key] for key in WINDOW) for record, _ in both}}  # whole, so that excluding one finds the text
+
     def inputs(self, since):
         """The latest INPUTS records of where the input was and what was typed since then, whole, oldest first."""
         return self._read(f"SELECT id, {', '.join(COLUMNS)} FROM timeline WHERE ts >= ? AND kind IN ('focus', 'text_input')"
@@ -200,15 +209,18 @@ class Timeline:
         with self.lock:
             return self.db.execute("SELECT MIN(ts) FROM timeline").fetchone()[0]
 
+    def _expire(self, now):
+        self.db.execute("DELETE FROM timeline WHERE ts < ?", (now - KEEP_S,))
+        self._prune(lambda _, ts: ts < now - KEEP_S)
+        self.db.commit()
+
     def expire(self, now):
         with self.lock:
             old = [segment for segment, in self.db.execute(f"SELECT DISTINCT {SEGMENT} FROM timeline WHERE ts < ? AND {SHOWN}",
                                                            (now - KEEP_S,))]
             if old and self.summaries is not None and not self.summaries.summarized().issuperset(old):
                 self._revision += 1
-            self.db.execute("DELETE FROM timeline WHERE ts < ?", (now - KEEP_S,))
-            self._prune(lambda _, ts: ts < now - KEEP_S)
-            self.db.commit()
+            self._expire(now)
 
     def clear(self, since=None):
         with self.lock:
@@ -256,24 +268,20 @@ class Timeline:
                 return self.db.execute(f"SELECT COUNT(*) FROM timeline WHERE {ACTION}").fetchone()[0]
             gone = {ident for ident, in self.db.execute(f"DELETE FROM timeline WHERE {ACTION} RETURNING id").fetchall()}
             self.db.execute("UPDATE timeline SET window_title = NULL, url_host = NULL, doc = NULL, tree_mode = NULL, tree_text = NULL,"
-                            " target = json_set(target, '$.title', NULL, '$.description', NULL)")
+                            " target = json_set(target, '$.title', NULL, '$.description', NULL, '$.identifier', NULL)")
             self._prune(lambda ident, _: ident in gone)
             self._save({**self.state, "window": None, "url_host": None, "artifact": None})
             self._revision += 1
             self.db.commit()
             self.db.truncate_wal()
 
-    def add_summary(self, segment, text, revision, sources=(), pictured=()):
-        """sources: the segments, besides the last hour's, whose summaries were read for it; pictured: the WINDOW fields
-        of each picture it was given."""
-        span = segment, segment + SEGMENT_S
+    def add_summary(self, segment, text, revision, made=None, sources=(), pictured=()):
+        """made: the marks given() gave with the records it was made from, by default those of now; sources: the segments whose
+        summaries were read for it; pictured: the WINDOW fields of each picture it was given."""
+        made = made or self.given(segment)[1]
         with self.lock:
-            screen, typed = self.db.execute(f"SELECT MAX(tree_mode IS NOT NULL OR {ACTION}), MAX({TYPED}) FROM timeline"
-                                            f" WHERE ts >= ? AND ts < ? AND {SHOWN}", span).fetchone()
-            screen, typed = (screen and FROM_SCREEN or 0) | (pictured and FROM_PICTURE or 0), typed or 0
-            windows = {tuple(w) for w in self.db.execute(f"SELECT DISTINCT {', '.join(WINDOW)} FROM timeline"
-                                                         f" WHERE ts >= ? AND ts < ? AND {SHOWN}", span)} | set(pictured)
-            return self.summaries.add(segment, text, screen, typed, windows, lambda: revision == self.revision, sources)
+            return self.summaries.add(segment, text, made["screen"] | FROM_PICTURE * bool(pictured), made["typed"],
+                                      made["windows"] | set(pictured), lambda: revision == self.revision, sources)
 
 
 def typed_only(record):
@@ -283,7 +291,16 @@ def typed_only(record):
     if kind not in (*TYPES, "focus") or kind == "selection" and record["text"] is None:
         return None
     return {**record, "kind": "focus" if kind == "text_input" and record["text"] is None else kind, "window_title": None,
-            "url_host": None, "doc": None, "tree": None, "target": target and {**target, "title": None, "description": None}}
+            "url_host": None, "doc": None, "tree": None, "target": target and {**target, "title": None, "description": None, "identifier": None}}
+
+
+def given(record, screen, typed):
+    """The record as a model may be given it, or None. screen, typed: whether what window_text and typed_text let in may be."""
+    if not typed:
+        record = {**record, "text": None, "target": record["target"] and {**record["target"], "value": None}}
+    if screen:
+        return record
+    return typed_only(record) if record["kind"] in TYPES and record["text"] is not None else None
 
 
 def _hidden(hides, record):

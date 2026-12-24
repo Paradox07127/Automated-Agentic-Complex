@@ -7,13 +7,14 @@ import tempfile
 import time
 import types
 import unittest
+from unittest.mock import MagicMock
 
 import support
 from support import UI, typed
 from infra.store import truncate_owed  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from observation.timeline import SCHEMA_VERSION, Timeline  # noqa: E402
+from observation.timeline import KEEP_S, SCHEMA_VERSION, Timeline  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 
 T0 = 1_800_000_000.0  # a segment start
@@ -116,6 +117,18 @@ class TimelineTest(unittest.TestCase):
         timeline = Timeline(path, self.timeline.blacklist, clock=lambda: self.now)
         self.addCleanup(timeline.close)
         self.assertEqual(timeline.ingest([row(self.now)]), 1)
+        self.assertEqual(timeline.db.execute("SELECT COUNT(*) FROM timeline").fetchone()[0], 1)
+
+    def test_a_damaged_file_of_the_summaries_does_not_empty_the_timeline(self):
+        path = self.root / "sound.sqlite"
+        timeline = Timeline(path, self.timeline.blacklist, clock=lambda: self.now)
+        timeline.ingest([row(self.now), row(self.now - KEEP_S + 60)])
+        timeline.close()
+        damaged = sqlite3.DatabaseError("database disk image is malformed")
+        damaged.sqlite_errorcode = sqlite3.SQLITE_CORRUPT
+        summaries = MagicMock(summarized=MagicMock(side_effect=damaged))
+        timeline = Timeline(path, self.timeline.blacklist, summaries, clock=lambda: self.now + 120)
+        self.addCleanup(timeline.close)
         self.assertEqual(timeline.db.execute("SELECT COUNT(*) FROM timeline").fetchone()[0], 1)
 
     def test_clear_typed_text_leaves_the_rest_of_the_record(self):
@@ -292,8 +305,9 @@ class TimelineServerTest(unittest.TestCase):
         record = self.record()
         timeline.ingest([{**record, "text": None, "target": {**record["target"], "value": None}}])
         [segment] = [s["segment"] for s in timeline.segments()]
-        timeline.add_summary(segment, "screen", timeline.revision)
         self.share_screen_text()
+        self.server.share_screen_text = True
+        timeline.add_summary(segment, "screen", timeline.revision)
         startup_privacy(self.server)
         [stored] = self.stored()
         self.assertEqual(stored["tree"], {"mode": "full", "text": "AXWindow server.py"})

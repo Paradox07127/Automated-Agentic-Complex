@@ -61,17 +61,17 @@ class Summaries:
         self.revision = 0  # moves when a summary goes or is written again
 
     def add(self, segment, text, screen, typed, windows, current, sources=()):
-        """current(): False once what the text was made from has changed; then nothing is stored. sources: the segments,
-        besides the last hour's, whose summaries were read for it."""
+        """current(): False once what the text was made from has changed; then nothing is stored. sources: the segments whose
+        summaries were read for it; nothing is stored either once one is gone."""
         with self.lock:
             hides, _ = judges(self.blacklist)
-            for earlier, screen_before, typed_before in self.db.execute(
-                    "SELECT windows, screen, typed FROM screen_summaries WHERE segment < ? AND segment >= ?"
-                    " OR segment IN (SELECT value FROM json_each(?))", (segment, segment - 3600, json.dumps(list(sources)))):
+            read = self.db.execute("SELECT windows, screen, typed FROM screen_summaries WHERE segment IN (SELECT value FROM json_each(?))",
+                                   (json.dumps(list(sources)),)).fetchall()
+            for earlier, screen_before, typed_before in read:
                 screen, typed = screen | screen_before, typed | typed_before
                 if not made_hidden(hides, earlier):
                     windows.update(tuple(w) for w in json.loads(earlier))
-            if not current():  # after made_hidden, so lists changed while it judged count
+            if len(read) < len(set(sources)) or not current():  # after made_hidden, so lists changed while it judged count
                 return False
             with self.db:
                 self._drop("segment = ?", (segment,))
@@ -86,7 +86,7 @@ class Summaries:
 
     def before(self, segment, count):
         rows = self._read("segment < ? AND segment >= ? ORDER BY segment DESC", (segment, segment - 3600), count)
-        return [row["text"] for row in reversed(rows)]
+        return rows[::-1]
 
     def get(self, segment):
         """{segment, text} of one stored summary, or None."""
@@ -101,22 +101,22 @@ class Summaries:
         return [{"segment": segment, "text": text, "windows": json.loads(windows), "requires": summary_requires(screen, typed)}
                 for segment, text, screen, typed, windows in rows if not made_hidden(hides, windows)]
 
-    def latest(self, since=None, before=None, limit=50):
+    def latest(self, since=None, before=None, limit=50, own_page=False):
         return self._read("segment >= ? AND segment < ? ORDER BY segment DESC",
                           (float("-inf") if since is None else since,
-                           float("inf") if before is None else before), limit)
+                           float("inf") if before is None else before), limit, own_page=own_page)
 
-    def search(self, query, limit=10):
+    def search(self, query, limit=10, own_page=False):
         match = match_query(query, " AND ")
         return self._read("body MATCH ? ORDER BY rank", (match,), limit,
-                          " JOIN screen_summaries_fts f ON f.rowid = segment") if match else []
+                          " JOIN screen_summaries_fts f ON f.rowid = segment", own_page) if match else []
 
-    def _read(self, where, args, limit=None, join=""):
+    def _read(self, where, args, limit=None, join="", own_page=False):
         with self.lock:
             rows = self.db.execute(f"SELECT segment, text, windows, screen, typed FROM screen_summaries{join} WHERE {where}", args)
             hides, _ = judges(self.blacklist)
             shown = ({"segment": segment, "text": text} for segment, text, windows, screen, typed in rows
-                     if not made_hidden(hides, windows) and self.allowed(summary_requires(screen, typed)))
+                     if not made_hidden(hides, windows) and (own_page or self.allowed(summary_requires(screen, typed))))
             return list(itertools.islice(shown, limit))
 
     def expire(self, now):
@@ -164,7 +164,7 @@ def summarize(timeline, segment, run, recording=lambda: True, tasks=None, pictur
     read changed first. run(instructions, evidence, current) -> the answer; nothing may be sent once current() is False.
     tasks: what ObservationService.tasks_before() gives; pictures: observation rows."""
     revision = timeline.revision
-    records = timeline.records(segment)
+    records, made = timeline.given(segment)
     if not pictures and not enough(len(records), any(r["kind"] == READ for r in records)):
         return None
     previous = timeline.summaries.before(segment, PREVIOUS)
@@ -172,11 +172,11 @@ def summarize(timeline, segment, run, recording=lambda: True, tasks=None, pictur
     def unchanged():
         """The revision at which what evidence was read from is still there as read, or None."""
         now = timeline.revision  # before the reads, so add_summary refuses a change after them
-        same = now == revision or timeline.records(segment) == records \
+        same = now == revision or timeline.given(segment) == (records, made) \
             and timeline.summaries.before(segment, PREVIOUS) == previous
         return now if same else None
     current = lambda: recording() and unchanged() is not None  # noqa: E731
-    evidence = {"record": digest(records), "previous": previous}
+    evidence = {"record": digest(records), "previous": [row["text"] for row in previous]}
     if tasks is not None:
         evidence["tasks"] = {key: tasks[key] for key in ("current", "rejected")}
     if pictures:
@@ -184,9 +184,9 @@ def summarize(timeline, segment, run, recording=lambda: True, tasks=None, pictur
                                  "title": p["metadata"].get("title")} for p in pictures]
     value = run(INSTRUCTIONS, evidence, current)
     body = text(value, list(dict.fromkeys(app for app in (*map(_app, records), *(p["metadata"].get("app") for p in pictures)) if app and app != "?")))
-    at, sources = unchanged(), () if tasks is None else tasks["segments"]
+    at, sources = unchanged(), {*(row["segment"] for row in previous), *(() if tasks is None else tasks["segments"])}
     pictured = [tuple(p["metadata"].get(key) for key in ("app", "bundle_id", "url_host", "title")) for p in pictures]
-    return value if recording() and at is not None and timeline.add_summary(segment, body, at, sources, pictured) else False
+    return value if recording() and at is not None and timeline.add_summary(segment, body, at, made, sources, pictured) else False
 
 
 def enough(records, read):

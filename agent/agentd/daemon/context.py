@@ -10,7 +10,7 @@ from daemon.named_sessions import session_judge
 from observation import user_state
 from observation.privacy import saved_value
 from observation.summary import digest
-from observation.timeline import READ, SEGMENT_S
+from observation.timeline import SEGMENT_S
 from api.views import _window_id
 
 APPROVAL_RECENT = 600.0  # seconds a decided or retired card stays in the mouth's context
@@ -31,19 +31,6 @@ INTERRUPTED = "The user cut off your last line: answer what they say now, withou
 
 def _clock(ts):
     return datetime.datetime.fromtimestamp(ts).strftime("%H:%M")
-
-
-def _consented(record, screen, typed):
-    """A timeline record without what the window_text and typed_text switches keep from her chat, as _now() does."""
-    target, text = record["target"], record["text"]
-    if not screen:
-        record = {**record, "window_title": None, "url_host": None}
-        target = target and {"value": target["value"]} if record["kind"] == "text_input" else None
-        text = None if record["kind"] == "selection" else text
-    if not typed:
-        target = target and {**target, "value": None}
-        text = None if record["kind"] == "text_input" else text
-    return {**record, "target": target, "text": text}
 
 
 class ContextMixin:
@@ -191,9 +178,9 @@ class ContextMixin:
         last = next(iter(self.summaries.latest(since, limit=1)), None)
         if last is not None:
             since = last["segment"] + SEGMENT_S
-        screen, typed = self.screen_text_allowed(), self.consent.snapshot()[0]["typed_text"]
-        records = [_consented(record, screen, typed) for s in self.timeline.segments(since)
-                   for record in self.timeline.records(s["segment"]) if record["ts"] >= since and (screen or record["kind"] != READ)]
+        screen = self.screen_text_allowed()
+        records = [record for s in self.timeline.segments(since) for record in self.timeline.given(s["segment"])[0]
+                   if record["ts"] >= since and (screen or record["kind"] != "selection")]
         parts = [] if last is None else [f"Summary of the ten minutes from {_clock(last['segment'])}:\n{last['text']}"]
         if records:
             parts.append(f"{'Since then' if parts else 'Lately'}:\n{digest(records, SINCE_CHARS)}")
