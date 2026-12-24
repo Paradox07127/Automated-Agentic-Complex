@@ -29,31 +29,6 @@ def kinds_of(node):
     return [kinds] if isinstance(kinds, str) else kinds
 
 
-def refs_in(node):
-    """The type names node refers to, in the order they first appear."""
-    if "$ref" in node:
-        yield ref_name(node)
-    for child in node.get("properties", {}).values():
-        yield from refs_in(child)
-    if "items" in node:
-        yield from refs_in(node["items"])
-
-
-def in_order(names, types):
-    """names and every type they refer to, each after the types it refers to."""
-    done = []
-
-    def visit(name):
-        if name not in done:
-            for inner in refs_in(types[name]):
-                visit(inner)
-            done.append(name)
-
-    for name in names:
-        visit(name)
-    return done
-
-
 def load():
     spec = json.loads((ROOT / OPS).read_text(encoding="utf-8"))
     ops = [(name, PLATFORMS[tuple(sorted(op["platforms"]))], op["params"], op.get("params_one_of", []), op["result"])
@@ -62,7 +37,6 @@ def load():
         unchecked = {key for node in walk(params, spec["types"]) for key in node} - CHECKED
         if unchecked:
             raise SystemExit(f"{name}.params: the generated checks do not read {sorted(unchecked)}")
-    param_types = in_order([ref for _, _, params, _, _ in ops for ref in refs_in(params)], spec["types"])
     limits = [(name, key, value) for name, op in spec["ops"].items() for key, value in op.get("limits", {}).items()]
     events = []
     for name, event in spec["events"].items():
@@ -72,7 +46,7 @@ def load():
     if (any(k != k.lower() for k in keywords["substrings"]) or
             not all(re.fullmatch("[a-z0-9]+", w) for w in keywords["words"])):
         raise SystemExit("secure_keywords: substrings are lower case, words lower-case ASCII letters and digits")
-    return {**spec, "ops": ops, "param_types": param_types, "events": events, "limits": limits}
+    return {**spec, "ops": ops, "events": events, "limits": limits}
 
 
 def walk(node, types):
@@ -98,18 +72,6 @@ def camel(name):
     return name[0] + pascal(name)[1:]
 
 
-def join(path, suffix):
-    """The expression of path, a string expression, followed by the text suffix: into its last literal when it ends in one."""
-    start = path.rfind('"', 0, len(path) - 1)
-    if path.endswith('"') and "\\" not in path[start:] and (start == 0 or path[:start].endswith("+ ")):
-        return path[:-1] + suffix + '"'
-    return f'{path} + "{suffix}"'
-
-
-def choices(node):
-    return [value for value in node["enum"] if value is not None]
-
-
 def written(node, types):
     """node with the types it refers to in their places, `type` always a list and no null in an enum."""
     if "$ref" in node:
@@ -121,8 +83,12 @@ def written(node, types):
     if "items" in node:
         out["items"] = written(node["items"], types)
     if "enum" in node:
-        out["enum"] = choices(node)
+        out["enum"] = [value for value in node["enum"] if value is not None]
     return out
+
+
+def params_text(params, types):
+    return json.dumps(written(params, types), separators=(",", ":"))
 
 
 def render_swift(spec):
@@ -143,8 +109,7 @@ def render_swift(spec):
            '    /// ops.json "ops" in its order: name, its "params" with the types in their places, and its "params_one_of".',
            "    static let ops: [Op] = ["]
     for name, _, params, one_of, _ in spec["ops"]:
-        text = json.dumps(written(params, spec["types"]), separators=(",", ":"))
-        out.append(f'        Op("{name}", #"{text}"#{f", oneOf: [{quoted(one_of)}]" if one_of else ""}),')
+        out.append(f'        Op("{name}", #"{params_text(params, spec["types"])}"#{f", oneOf: [{quoted(one_of)}]" if one_of else ""}),')
     out += ["    ]", "",
             '    /// ops.json "events" in its order: name, the platforms that send it, the op whose success or run turns it on.',
             "    static let events: [Event] = ["]
@@ -167,101 +132,30 @@ def render_swift(spec):
     return "\n".join(out)
 
 
-class CppChecks:
-    """C++ statements that return the first problem of a json::Value against a params schema, empty when it fits."""
-    TESTS = {"string": "{v}.type == json::Type::Str", "integer": "{v}.type == json::Type::Int", "number": "{v}.is_number()",
-             "boolean": "{v}.type == json::Type::Bool", "object": "{v}.type == json::Type::Obj",
-             "array": "{v}.type == json::Type::Arr", "null": "{v}.type == json::Type::Null"}
-
-    def __init__(self):
-        self.count = 0
-
-    def name(self, stem):
-        self.count += 1
-        return f"{stem}{self.count}"
-
-    def node(self, node, value, path, pad):
-        kinds = kinds_of(node)
-        if "$ref" in node:
-            call = (f"if (std::string problem = shape_{ref_name(node)}({value}, {path}); !problem.empty()) "
-                    "return problem;")
-            return [f"{pad}if ({value}.type != json::Type::Null) {{ {call} }}" if "null" in kinds else pad + call]
-        out = []
-        if kinds:
-            test = " || ".join(self.TESTS[kind].format(v=value) for kind in kinds)
-            out.append(f"{pad}if (!({test})) return {join(path, ': expected ' + ' or '.join(kinds))};")
-        if "enum" in node:
-            test = " || ".join(f'{value}.s == "{choice}"' for choice in choices(node))
-            out.append(f'{pad}if ({value}.type == json::Type::Str && !({test})) '
-                       f"return {join(path, ': expected one of ' + ', '.join(choices(node)))};")
-        if "minimum" in node:
-            test = (f"{value}.is_number() && {value}.n < {node['minimum']}" if "number" in kinds
-                    else f"{value}.type == json::Type::Int && {value}.i < {node['minimum']}")
-            out.append(f"{pad}if ({test}) return {join(path, ': below ' + str(node['minimum']))};")
-        if "minLength" in node:
-            out.append(f"{pad}if ({value}.type == json::Type::Str && std::count_if({value}.s.begin(), {value}.s.end(), "
-                       f"[](char c) {{ return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }}) < {node['minLength']}) "
-                       f"return {join(path, ': shorter than ' + str(node['minLength']) + ' characters')};")
-        if node.get("contentEncoding") == "base64":
-            out.append(f"{pad}if ({value}.type == json::Type::Str && !is_base64({value}.s)) return {join(path, ': not base64')};")
-        if "properties" in node or "required" in node:
-            out.append(f"{pad}if ({value}.type == json::Type::Obj) {{")
-            for key in node.get("required", []):
-                out.append(f'{pad}    if (!{value}.get("{key}")) return {join(path, ": missing " + key)};')
-            for key, child in node.get("properties", {}).items():
-                item = self.name("field")
-                out.append(f'{pad}    if (const json::Value* {item} = {value}.get("{key}")) {{')
-                out += self.node(child, f"(*{item})", join(path, f".{key}"), pad + "        ")
-                out.append(f"{pad}    }}")
-            out.append(f"{pad}}}")
-        if "items" in node:
-            index = self.name("k")
-            out.append(f"{pad}if ({value}.type == json::Type::Arr) {{")
-            out.append(f"{pad}    for (size_t {index} = 0; {index} < {value}.values.size(); ++{index}) {{")
-            out += self.node(node["items"], f"{value}.values[{index}]", f'std::string({path}) + "[" + std::to_string({index}) + "]"',
-                             pad + "        ")
-            out.append(f"{pad}    }}")
-            out.append(f"{pad}}}")
-        return out
-
-
 def cpp_list(kind, name, items):
     return [f"inline const std::vector<{kind}>& {name}() {{",
             f"    static const std::vector<{kind}> table = {{{', '.join(items)}}};", "    return table;", "}", ""]
 
 
 def render_cpp(spec):
-    checks = CppChecks()
-    out = [f"// {NOTICE}", "#pragma once", "", "#include <algorithm>", "#include <cstddef>", "#include <cstdint>",
-           "#include <string>", "#include <vector>", "", '#include "json.h"', "",
-           "namespace c12_generated {", "",
+    out = [f"// {NOTICE}", "#pragma once", "", "#include <cstddef>", "#include <cstdint>", "#include <string>", "#include <utility>",
+           "#include <vector>", "", '#include "json.h"', "", "namespace c12_generated {", "",
            '// ops.json "protocol", and its "max_line_bytes", the newline included.',
            f"constexpr int64_t protocol_version = {spec['protocol']};",
            f"constexpr size_t max_line_bytes = {spec['max_line_bytes']};", "",
            "enum class Platforms { both, mac, windows };", "",
-           "struct Op {", "    const char* name;", "    Platforms platforms;",
-           "    // Empty when the params fit the op's params and params_one_of, else the first problem.",
-           "    std::string (*params)(const json::Value& params);", "};", "",
+           "struct Op {",
+           "    Op(const char* op_name, Platforms where, const char* shape, std::vector<const char*> exactly_one = {})",
+           "        : name(op_name), platforms(where), one_of(std::move(exactly_one)) { json::parse(shape, params); }",
+           "    const char* name;", "    Platforms platforms;", "    json::Value params;",
+           "    std::vector<const char*> one_of;", "};", "",
            "struct Event {", "    const char* name;", "    Platforms platforms;", "    const char* op;", "};", "",
-           "// Python's base64.b64decode(validate=True): the standard alphabet, padded to a multiple of 4 (ops.cpp).",
-           "bool is_base64(const std::string& s);", "",
-           '// ops.json "types" that params use.']
-    for name in spec["param_types"]:
-        out.append(f"inline std::string shape_{name}(const json::Value& value, const std::string& path) {{")
-        out += checks.node(spec["types"][name], "value", "path", "    ")
-        out += ["    return {};", "}", ""]
-    out.append('// Each op\'s ops.json "params" and "params_one_of".')
-    for name, _, params, one_of, _ in spec["ops"]:
-        out.append(f"inline std::string params_{name.replace('.', '_')}(const json::Value& value) {{")
-        out += checks.node(params, "value", f'"{name}.params"', "    ")
-        if one_of:
-            given = " + ".join(f'(value.get("{key}") ? 1 : 0)' for key in one_of)
-            out.append(f'    if ({given} != 1) return "{name}.params needs exactly one of {", ".join(one_of)}";')
-        out += ["    return {};", "}", ""]
-    out += ['// ops.json "ops" in its order: name, the platforms whose hello.ops list it, the check of its params.',
-            "inline const std::vector<Op>& ops() {", "    static const std::vector<Op> table = {"]
-    for name, platforms, _, _, _ in spec["ops"]:
-        out.append(f'        {{"{name}", Platforms::{platforms}, params_{name.replace(".", "_")}}},')
+           '// ops.json "ops" in its order: name, the platforms whose hello.ops list it, its "params" with the types in their places,',
+           '// and its "params_one_of".',
+           "inline const std::vector<Op>& ops() {", "    static const std::vector<Op> table = {"]
+    for name, platforms, params, one_of, _ in spec["ops"]:
+        out.append(f'        {{"{name}", Platforms::{platforms}, R"({params_text(params, spec["types"])})"'
+                   f'{", {" + quoted(one_of) + "}" if one_of else ""}}},')
     out += ["    };", "    return table;", "}", "",
             '// ops.json "events" in its order: name, the platforms that send it, the op whose success or run turns it on.',
             "inline const std::vector<Event>& events() {", "    static const std::vector<Event> table = {"]

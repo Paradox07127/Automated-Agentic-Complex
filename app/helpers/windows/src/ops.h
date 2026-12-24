@@ -23,7 +23,7 @@ struct Outcome {
 Outcome success(json::Value result);
 Outcome failure(std::string code, std::string message, bool retryable = false);
 
-// Runs on its own thread; params already passed the op's check in ops_table.generated.h.
+// Runs on its own thread; params already passed params_problem.
 using Handler = Outcome (*)(const json::Value& params);
 
 struct Request {
@@ -47,6 +47,8 @@ using OpSpec = c12_generated::Op;
 inline bool on_windows(const OpSpec& op) { return op.platforms != c12_generated::Platforms::mac; }
 inline bool on_windows(const c12_generated::Event& event) { return event.platforms != c12_generated::Platforms::mac; }
 const OpSpec* find_op(const std::string& name);
+// The first problem of params against the op's params and params_one_of; empty when they fit.
+std::string params_problem(const OpSpec& op, const json::Value& params);
 
 Handler find_handler(const std::string& name);
 // ac-helper.exe --console-of <pid>: prints pid's console window (0: none) and title; exit 1 when it cannot attach.

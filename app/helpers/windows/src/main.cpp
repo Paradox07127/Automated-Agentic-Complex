@@ -174,7 +174,7 @@ void dispatch(int64_t id, const std::string& name, const json::Value* params) {
     const OpSpec* op = find_op(name);
     if (!op) return answer(id, failure("unknown_op", "this helper does not know the op"));
     if (!params || params->type != json::Type::Obj) return answer(id, failure("bad_request", "params is not an object"));
-    std::string problem = op->params(*params);
+    std::string problem = params_problem(*op, *params);
     if (!problem.empty()) return answer(id, failure("bad_request", problem));
     if (name == "hello") return hello(id, *params);
     if (name == "cancel") return cancel(id, params->get("target")->i);

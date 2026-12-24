@@ -88,7 +88,7 @@ std::vector<const Language*> chosen(const std::vector<Language>& languages) {
     return out;
 }
 
-// text is valid base64: the op's check in ops_table.generated.h has seen it.
+// text is valid base64: params_problem has seen it.
 std::vector<BYTE> unbase64(const std::string& text) {
     DWORD size = static_cast<DWORD>(text.size() / 4 * 3);
     std::vector<BYTE> out(size);
