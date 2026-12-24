@@ -68,14 +68,9 @@ class SomaBackend:
     """A model that generates SOMA-30 motions with KimodoMotionRep features. A subclass sets cs (its package's constraints
     module), device, model and sk, calls _set_reference, and has _encode(prompt) -> [1, TEXT_DIM] on device, english(prompt) ->
     the English that embeds, _headings(yaws) -> what cs takes for them, and _part."""
-    supports_keyframes = True
     default_weights = (2.0, 2.0)  # text, path
     max_segments = 4
     lora = None  # {'name'} of the merged LoRA
-
-    @property
-    def styles(self):
-        return [self.lora['name']] if self.lora else []
 
     def _set_reference(self, pos, rot):
         """Takes the pose [1, 30, ...] effectors are reached from, moved over the origin, and makes the skeleton document."""
@@ -88,7 +83,7 @@ class SomaBackend:
                          'neutral_joints': sk.neutral_joints.cpu().tolist(), 'root_idx': sk.root_idx,
                          'foot_indices': list(sk.foot_joint_idx), 'hand_index': sk.bone_index[sk.right_hand_joint_names[0]]}
 
-    def generate(self, segments, seed, steps, weights, root, effectors, keyframes=()):
+    def generate(self, segments, seed, steps, weights, root, effectors):
         """(native SOMA-30 arrays with B=1, encode ms, generate ms) of the segments (prompt, frames) as one motion.
         Constraint frames count from the first segment's start."""
         def clock():
@@ -100,7 +95,7 @@ class SomaBackend:
             feats = [self._encode(text)[:, None] if text else None for text in (prompt.strip() for prompt, _ in segments)]
             t1 = clock()
             torch.manual_seed(seed)
-            out = self.model.motion_rep.inverse(self._parts(segments, feats, steps, weights, root, effectors, keyframes),
+            out = self.model.motion_rep.inverse(self._parts(segments, feats, steps, weights, root, effectors),
                                                 is_normalized=False)
             t2 = clock()
         arrays = {k: (v.float() if v.is_floating_point() else v).cpu().numpy() for k, v in out.items() if torch.is_tensor(v)}
@@ -149,14 +144,7 @@ class SomaBackend:
             rot, pos, _ = sk.fk(sk.global_rots_to_local_rots(trot), pos[:, sk.root_idx])
         return self._placed(self.cs.EndEffectorConstraintSet(sk, torch.tensor([frame]), pos, rot, None, joint_names=[joint]))
 
-    def _keyframes(self, keyframes):
-        if not keyframes:
-            return []
-        return [self._placed(self.cs.FullBodyConstraintSet(self.sk, torch.tensor([k['frame'] for k in keyframes]),
-                                                           torch.tensor([k['joints'] for k in keyframes], device=self.device),
-                                                           torch.tensor([k['rotations'] for k in keyframes], device=self.device)))]
-
-    def _parts(self, segments, feats, steps, weights, root, effectors, keyframes):
+    def _parts(self, segments, feats, steps, weights, root, effectors):
         """The unnormalized features [1, frames, D] of the segments (prompt, frames) as one motion, joined as Kimodo's own
         _multiprompt does: each part is made anew, held to the last JOINED frames of the one before, and blended into them.
         Going on from a longer history instead, ARDY keeps standing as that history does."""
@@ -165,19 +153,18 @@ class SomaBackend:
         for (text, frames), feat in zip(segments, feats):
             before, total = (JOINED, JOINED+frames) if parts else (0, frames)
             # Every root key counts from this part's start too: an effector is placed on the whole route.
-            route, own_effectors, own_keyframes = ([dict(k, frame=k['frame']-start+before) for k in keys] for keys in (root, effectors, keyframes))
-            own_root, own_effectors, own_keyframes = ([k for k in keys if before <= k['frame'] < before+frames]
-                                                      for keys in (route, own_effectors, own_keyframes))
+            route, own_effectors = ([dict(k, frame=k['frame']-start+before) for k in keys] for keys in (root, effectors))
+            own_root, own_effectors = ([k for k in keys if before <= k['frame'] < before+frames] for keys in (route, own_effectors))
             if parts:
                 last = rep.inverse(parts[-1][:, -JOINED:], is_normalized=False)
                 pos, rot, ground = last['posed_joints'][0], last['global_rot_mats'][0], last['smooth_root_pos'][0][..., [0, 2]]
-                # An act on the spot after a walk would be done walking on, unless a root, full-body or Hips key places her.
-                if not (own_root or own_keyframes or any(e['joint'] == 'Hips' for e in own_effectors)
+                # An act on the spot after a walk would be done walking on, unless a root or Hips key places her.
+                if not (own_root or any(e['joint'] == 'Hips' for e in own_effectors)
                         or (text.strip() and travels(self.english(text)))):
                     x, z = (ground[-1]+(ground[-1]-ground[0])/(JOINED-1)*30*STOPPING_S).tolist()
                     own_root = [{'frame': before+f, 'x': x, 'z': z, 'yaw': None}
                                 for f in sorted({min(STOPPED, frames-1), *range(STOPPED, frames, 30), frames-1})]
-            held = self._root(own_root)+[self._effector(e, route or own_root) for e in own_effectors]+self._keyframes(own_keyframes)
+            held = self._root(own_root)+[self._effector(e, route or own_root) for e in own_effectors]
             heading = torch.zeros(1, device=dev)
             if parts:
                 shared = torch.arange(JOINED)

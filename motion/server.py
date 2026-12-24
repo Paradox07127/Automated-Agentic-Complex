@@ -35,7 +35,6 @@ TIMEOUT_S = 30.0
 MAX_BODY = 1 << 16
 CAPACITY = 2  # one running, one waiting
 EFFECTOR_JOINTS = ('LeftHand', 'RightHand', 'LeftFoot', 'RightFoot', 'Hips')
-JOINTS = 30
 
 
 class BadRequest(ValueError):
@@ -46,15 +45,6 @@ def _number(v, name, lo=-sys.float_info.max, hi=sys.float_info.max):
     if isinstance(v, bool) or not isinstance(v, (int, float)) or not lo <= v <= hi:
         raise BadRequest(f'{name} must be a number in [{lo:g}, {hi:g}]')
     return float(v)
-
-
-def _numbers(v, name, *shape):
-    """v, nested lists of numbers of this shape."""
-    if not shape:
-        return _number(v, name)
-    if len(_list(v, name)) != shape[0]:
-        raise BadRequest(f'{name} must have {shape[0]} entries')
-    return [_numbers(x, f'{name}[{i}]', *shape[1:]) for i, x in enumerate(v)]
 
 
 def _int(v, name, lo, hi):
@@ -92,7 +82,7 @@ def _segment(value, name):
 def parse_generate(body, backend, default_steps):
     """backend.generate's arguments from the generate request: segments (prompt, frames) from prompt and seconds or from the
     segments list. Constraint times count from the start of the first segment."""
-    options = ('seed', 'steps', 'text_weight', 'path_weight', 'constraints', 'style')
+    options = ('seed', 'steps', 'text_weight', 'path_weight', 'constraints')
     if isinstance(body, dict) and 'segments' in body:
         body = _object(body, 'body', ('segments',), options)
         listed = _list(body['segments'], 'segments')
@@ -107,9 +97,7 @@ def parse_generate(body, backend, default_steps):
     frames, seconds = ends[-1], sum(s for _, s in asked)
     if seconds > SECONDS[1] + 1e-6:
         raise BadRequest(f'segments must last at most {SECONDS[1]} seconds together')
-    if 'style' in body and body['style'] not in backend.styles:
-        raise BadRequest(f'unknown style: {body["style"]}')
-    constraints = _object(body.get('constraints', {}), 'constraints', (), ('root', 'effectors', 'keyframes'))
+    constraints = _object(body.get('constraints', {}), 'constraints', (), ('root', 'effectors'))
 
     def keys(kind, required, optional=()):
         """(name, the constraint, its frame) of each constraint of kind."""
@@ -124,15 +112,14 @@ def parse_generate(body, backend, default_steps):
     for name, key, frame in keys('effectors', ('joint', 'pos')):
         if key['joint'] not in EFFECTOR_JOINTS:
             raise BadRequest(f'unknown joint in {name}: {key["joint"]!r}')
-        effectors.append({'joint': key['joint'], 'frame': frame, 'pos': _numbers(key['pos'], f'{name}.pos', 3)})
+        if len(_list(key['pos'], f'{name}.pos')) != 3:
+            raise BadRequest(f'{name}.pos must have 3 entries')
+        effectors.append({'joint': key['joint'], 'frame': frame, 'pos': [_number(v, f'{name}.pos') for v in key['pos']]})
     return {'segments': [(prompt, ends[i+1]-ends[i]) for i, (prompt, _) in enumerate(asked)],
             'seed': _int(body['seed'], 'seed', 0, 2**32-1) if 'seed' in body else random.randrange(2**32),
             'steps': _int(body.get('steps', default_steps), 'steps', backend.min_steps, backend.max_steps),
             'weights': tuple(_number(body.get(k, d), k, *WEIGHT) for k, d in zip(('text_weight', 'path_weight'), backend.default_weights)),
-            'root': root, 'effectors': effectors,
-            'keyframes': [{'frame': frame, 'joints': _numbers(key['joints'], f'{name}.joints', JOINTS, 3),
-                           'rotations': _numbers(key['rotations'], f'{name}.rotations', JOINTS, 3, 3)}
-                          for name, key, frame in keys('keyframes', ('joints', 'rotations'))]}
+            'root': root, 'effectors': effectors}
 
 
 class Worker:
@@ -189,8 +176,7 @@ def serve(backend, token, host, port, default_steps):
             if path == '/v1/health':
                 health = {'ok': True, 'model': b.model_name, 'device': b.device, 'busy': worker.busy, 'lora': b.lora,
                           'format': 'endfield-soma30-npz/v1',
-                          'capabilities': {'effectors': list(EFFECTOR_JOINTS), 'max_seconds': SECONDS[1], 'fps': FPS,
-                                           'keyframes': b.supports_keyframes, 'styles': b.styles, 'segments': b.max_segments},
+                          'capabilities': {'effectors': list(EFFECTOR_JOINTS), 'max_seconds': SECONDS[1], 'fps': FPS, 'segments': b.max_segments},
                           'parameters': {'steps': {'min': b.min_steps, 'max': b.max_steps, 'default': default_steps},
                                          **{k: {'min': WEIGHT[0], 'max': WEIGHT[1], 'default': d}
                                             for k, d in zip(('text_weight', 'path_weight'), b.default_weights)}}}
@@ -274,8 +260,6 @@ def main():
     text.add_argument('--text-idle-s', type=float, default=IDLE_S, help='the encoder is released after so long unused; 0: never')
     text.add_argument('--embed-cache', help="an .npz file; its name gets the text model's name and a hash of the other text files")
     kimodo = p.add_argument_group('kimodo')
-    kimodo.add_argument('--half', choices=('fp16', 'none'), default='none')
-    kimodo.add_argument('--fast-sampler', choices=('on', 'off'), default='off')
     kimodo.add_argument('--lora', help='lora.pt from lora/train.py')
     args = p.parse_args()
     token = Path(args.token_file).read_text(encoding='utf-8').strip()
@@ -285,7 +269,7 @@ def main():
         threading.Thread(target=exit_with, args=(args.parent_pid,), daemon=True).start()
     if args.backend == 'kimodo':
         from backend_kimodo import KimodoBackend
-        backend = KimodoBackend(args.device, half=args.half, fast_sampler=args.fast_sampler == 'on', lora=args.lora)
+        backend = KimodoBackend(args.device, lora=args.lora)
     else:
         # These load on the first prompt, long after the service reports healthy.
         needed = [args.text_model, args.text_projection, args.translate_model if args.text_encoder == 'adapter' else args.llama_server]

@@ -34,9 +34,9 @@
 
 | 请求 | 响应 |
 | --- | --- |
-| `GET /v1/health` | JSON，包含 `ok: true` 和 `format: "endfield-soma30-npz/v1"`，缺少 `format` 的服务不予接入。建议返回 `model`、`device`、`busy`。可选 `capabilities: {effectors, max_seconds, fps, keyframes, styles, segments}`：支持的末端关节、一次请求最长的总秒数、帧率（须为 30）、是否支持全骨关键帧起止约束、可用风格标识列表以及一次请求最多几段（未声明按 1 段）；超出声明的生成请求在本机直接拒绝，不发往服务。可选 `parameters: {steps, text_weight, path_weight}`，每项为 `{min, max, default}`：应用只发送这里声明的参数，并夹到范围内。 |
+| `GET /v1/health` | JSON，包含 `ok: true` 和 `format: "endfield-soma30-npz/v1"`，缺少 `format` 的服务不予接入。建议返回 `model`、`device`、`busy`。可选 `capabilities: {effectors, max_seconds, fps, segments}`：支持的末端关节、一次请求最长的总秒数、帧率（须为 30）以及一次请求最多几段（未声明按 1 段）；超出声明的生成请求在本机直接拒绝，不发往服务。可选 `parameters: {steps, text_weight, path_weight}`，每项为 `{min, max, default}`：应用只发送这里声明的参数，并夹到范围内。 |
 | `GET /v1/skeleton` | JSON，提供 SOMA-30 标准关节名 `names`、父节点索引 `parents`、中性关节位置 `neutral_joints`、`root_idx` 和 `foot_indices`。骨盆是根节点，父节点先于子节点，脚接触列与 `foot_indices` 顺序一致。建议使用 Kimodo 默认骨架表和中性姿势，让应用可用现有站姿校准参考。 |
-| `POST /v1/generate` | JSON 请求带 `prompt`、`seconds`，或改带 `segments: [{prompt, seconds}, …]`（先后连续做的几段，合计不超过 `max_seconds`）；可选 `seed`、`steps`、`text_weight`、`path_weight`、`style`、`constraints`。成功返回 NumPy NPZ，坐标采用右手系、Y 轴向上、米，统一为 30 帧/秒。 |
+| `POST /v1/generate` | JSON 请求带 `prompt`、`seconds`，或改带 `segments: [{prompt, seconds}, …]`（先后连续做的几段，合计不超过 `max_seconds`）；可选 `seed`、`steps`、`text_weight`、`path_weight`、`constraints`。成功返回 NumPy NPZ，坐标采用右手系、Y 轴向上、米，统一为 30 帧/秒。 |
 
 请求约束描述角色动作所需的局部几何，以下以右手接触为例。
 
@@ -52,7 +52,7 @@
 }
 ```
 
-`t` 使用秒，从第一段开头算起；`yaw` 使用弧度，正值朝角色的左侧。`steps` 是扩散步数，`text_weight`、`path_weight` 是跟随提示词和跟随约束的强度；参考实现中 ARDY 默认 8 步、最多 4 段，Kimodo 默认 50 步、最多 4 段（两个模型都加载，即 `--backend both` 时，单个原地动作和没有路线约束的多段动作由 Kimodo 做，其余由 ARDY 做；设置里的步数是 ARDY 的，Kimodo 按约三倍的步数跑）。多段时每段重新生成，开头 5 帧跟住上一段的结尾再混合；走动之后的原地动作先停步再做。两个强度都是 0–5、默认 2。末端约束支持 `Hips`、`LeftHand`、`RightHand`、`LeftFoot`、`RightFoot`。当服务声明 `capabilities.keyframes: true` 时，`constraints.keyframes` 可附带 `[ { "t": 0, "joints": [[x,y,z]×30], "rotations": [[[3×3]]×30] } ]` 用于起止姿态对齐；`style` 可指定角色风格标识。NPZ 使用一批结果，第一条是供应用播放的动作。
+`t` 使用秒，从第一段开头算起；`yaw` 使用弧度，正值朝角色的左侧。`steps` 是扩散步数，`text_weight`、`path_weight` 是跟随提示词和跟随约束的强度；参考实现中 ARDY 默认 8 步、最多 4 段，Kimodo 默认 50 步、最多 4 段（两个模型都加载，即 `--backend both` 时，单个原地动作和没有路线约束的多段动作由 Kimodo 做，其余由 ARDY 做；设置里的步数是 ARDY 的，Kimodo 按约三倍的步数跑）。多段时每段重新生成，开头 5 帧跟住上一段的结尾再混合；走动之后的原地动作先停步再做。两个强度都是 0–5、默认 2。末端约束支持 `Hips`、`LeftHand`、`RightHand`、`LeftFoot`、`RightFoot`。NPZ 使用一批结果，第一条是供应用播放的动作。
 
 | 数组 | 形状 |
 | --- | --- |
