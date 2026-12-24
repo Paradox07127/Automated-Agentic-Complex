@@ -13,6 +13,8 @@ export interface CharCardProps {
   /** 英文名；没有时写 Operator；false 不画这一行 */
   en?: string | false;
   head?: string | null;
+  /** The card's framed ground, dark under the head and the words. */
+  cover?: string | undefined;
   doing?: string;
   meta?: ReactNode;
   compact?: boolean;
@@ -22,7 +24,7 @@ export interface CharCardProps {
 /** What the pages put between the parts of `doing` (the app, then what she does). */
 const DOING_SEP = ' │ ';
 
-export function CharCard({ box, name, en, head, doing, meta, compact, onClick }: CharCardProps) {
+export function CharCard({ box, name, en, head, cover, doing, meta, compact, onClick }: CharCardProps) {
   const rect = [[0, 0], [box.width, 0], [box.width, box.height], [0, box.height]] as const;
   const size = compact ? 44 : 56;
   const { t } = useTranslation('game');
@@ -30,9 +32,10 @@ export function CharCard({ box, name, en, head, doing, meta, compact, onClick }:
   // The label replaces the card's text, so what she is doing and the outfit line come back as its description.
   const described = [doing && `${id}-doing`, meta != null && `${id}-meta`].filter(Boolean).join(' ') || undefined;
   return (
-    <button type="button" className={styles.char} {...placeAt(box)} aria-label={t('charCard.label', { name })} aria-describedby={described} onClick={onClick} data-g="home" data-compact={compact || undefined} data-stub="CharCard">
+    <button type="button" className={styles.char} {...placeAt(box)} aria-label={t('charCard.label', { name })} aria-describedby={described} onClick={onClick} data-g="home" data-compact={compact || undefined} data-cover={cover ? '' : undefined} data-stub="CharCard">
       <Slab pts={rect} w={box.width} h={box.height} depth={8} tone="dark">
-        <span className={styles.charIn}>
+        <span className={styles.charIn} data-cover={cover ? '' : undefined}>
+          {cover && <img className={styles.charCover} src={cover} alt="" draggable={false} />}
           <span className={styles.charHead} aria-hidden="true">
             <CharacterArt src={head ?? undefined} name={name} kind="head" w={size} h={size} />
           </span>

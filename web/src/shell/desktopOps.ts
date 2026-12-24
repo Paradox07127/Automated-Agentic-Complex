@@ -1,4 +1,6 @@
 import { getBridge, type LookWindow } from '../bridge';
+import { setQuiet } from '../bridge/agentd';
+import { appNow } from '../bridge/clock';
 import { bridgeFailure, explain } from '../domain/errorText';
 import i18next from '../i18n';
 import { toast } from './toast';
@@ -43,3 +45,28 @@ export const stopSpeech = () =>
     i18next.t('shell:desktop.stopSpeech.fail', {
       reason: bridgeFailure(e).code === 'failed' ? i18next.t('shell:desktop.stopSpeech.notConnected') : i18next.t('shell:desktop.stopSpeech.notResponding'),
     }));
+
+export async function quietEnd(name: string) {
+  try {
+    await setQuiet(null);
+    toast(i18next.t('surfaces:ring.receipt.quietEnd'));
+  } catch (e) {
+    toast(i18next.t('surfaces:ring.receipt.failed', { name, reason: explain(e).text }), { severity: 'danger' });
+  }
+}
+
+export async function quiet() {
+  try {
+    await setQuiet(appNow() + 30 * 60_000);
+    toast(i18next.t('shell:palette.quiet.done'));
+  } catch (e) {
+    toast(i18next.t('shell:palette.quiet.fail', { reason: explain(e).text }), { severity: 'danger', action: { label: i18next.t('common:actions.retry'), onClick: () => void quiet() } });
+  }
+}
+
+export const failedOp = (name: string) => (e: unknown) =>
+  toast(i18next.t('surfaces:ring.receipt.failed', { name, reason: explain(e).text }), { severity: 'danger' });
+
+/** 协作 through the shell, which runs the first-start notice and the grant checks; `on`: it runs now, so this ends it. */
+export const toggleLive = (on: boolean) =>
+  getBridge().desktop.action('collaborate', on ? 'stop' : 'start').catch(failedOp(i18next.t(on ? 'surfaces:ring.stopShare' : 'surfaces:ring.collaborate')));

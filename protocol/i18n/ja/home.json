@@ -11,7 +11,6 @@
     },
     "currentApp": "アプリ：{{app}}",
     "mood": "気分：{{mood}}",
-    "openChat": "会話を開く",
     "show": "表示",
     "quit": {
       "confirm": "終了",

@@ -23,16 +23,16 @@ test('home: every key, card and slot of the tilted watch takes a click at the mi
   expect((await pointer(page, 'button')).filter((k) => !k.hit).map((k) => k.name)).toEqual([]);
 });
 
-test('home list: in 开发者模式 the wheel reaches the developer views', async ({ page }) => {
+test('home list: in 开发者模式 the wheel reaches 诊断', async ({ page }) => {
   await open(page);
   const shown = async () => (await pointer(page, '[aria-label="工具"] button')).filter((k) => k.hit).map((k) => k.name);
   expect(await shown()).not.toContain('诊断');
   await page.getByRole('button', { name: '搜索' }).hover();
   for (let i = 0; i < 20; i++) await page.mouse.wheel(0, 100);
   await page.mouse.move(5, 5);
-  await expect.poll(shown).toEqual(expect.arrayContaining(['诊断', '对话轮次', '日志']));
-  await page.getByRole('button', { name: '对话轮次' }).click();
-  await expect(page).toHaveURL(/#\/diag\?.*tab=turns/);
+  await expect.poll(shown).toContain('诊断');
+  await page.getByRole('button', { name: '诊断' }).click();
+  await expect(page).toHaveURL(/#\/diag/);
 });
 
 test('the stop key of the computer-use banner takes a click under the window-drag strip', async ({ page }) => {

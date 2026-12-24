@@ -5,7 +5,7 @@ import { nextMorning } from '../../../../domain';
 import { formatClock } from '../../../../../../protocol/ui-bridge/time.mts';
 import i18next from '../../../../i18n';
 import { navRoute } from '../../../../shell/nav';
-import { readTable, startGame } from '../../cards/api';
+import { dealCards } from '../../cards/deal';
 import { reasonOrOff } from '../../reason';
 import type { CmdActionId, CmdItem, CmdLevel } from '../actions';
 
@@ -37,12 +37,9 @@ export async function runCmdAction(item: RunItem, state: RunState): Promise<void
       case 'goFeatures':
         window.openMain(navRoute(item.to!));
         return;
-      case 'playCards': {
-        // agentd's start deals a new game over one already on the table; an ended one stays there until then.
-        const g = (await readTable()).game;
-        if (g === null || g.phase === 'game_over') await startGame();
+      case 'playCards':
+        await dealCards();
         return;
-      }
       case 'hide':
       case 'photo':
       case 'resize':

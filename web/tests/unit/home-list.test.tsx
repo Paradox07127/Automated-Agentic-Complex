@@ -1,7 +1,8 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getBridge, type DesktopState } from '../../src/bridge';
 import { createQueryClient } from '../../src/data/queryClient';
 import { HomePage } from '../../src/pages/home/Page';
 import { setDevMode } from '../../src/shell/devMode';
@@ -60,14 +61,25 @@ describe('home right list', () => {
 });
 
 describe('home right list keys', () => {
-  it('says why a page key is locked while its plug-in is off, and opens its switch', async () => {
+  it('has no key for a feature that is off, and has it once the feature is on', async () => {
     pluginsReset();
     setDevMode(false);
     const list = await mount();
-    expect(key(list, '回顾').getAttribute('aria-description')).toBeTruthy();
-    expect(key(list, '当日动态').getAttribute('aria-description')).toBeNull();
+    expect(within(list).queryByRole('button', { name: '回顾' })).toBeNull();
+    act(() => pluginsOn());
     fireEvent.click(key(list, '回顾'));
-    expect(window.location.hash).toMatch(/^#\/features\?/);
-    expect(query().get('item')).toBe('plugins.screen_awareness');
+    expect(query().get('view')).toBe('activity');
+  });
+
+  it('ends 免打扰 and 协作 while they run', async () => {
+    vi.spyOn(getBridge().desktop, 'onState').mockImplementation((f) => {
+      f({ quiet: true, live: { on: true, phase: 'live' } } as unknown as DesktopState);
+      return () => {};
+    });
+    const action = vi.spyOn(getBridge().desktop, 'action').mockResolvedValue(undefined as never);
+    const list = await mount();
+    key(list, '结束免打扰');
+    fireEvent.click(key(list, '结束协作'));
+    expect(action).toHaveBeenCalledWith('collaborate', 'stop');
   });
 });

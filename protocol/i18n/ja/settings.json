@@ -974,7 +974,7 @@
       "light_ai": {
         "page": "会話ページ全体とトピック一覧",
         "profile": "「$t(common:nav.profile)」タブ",
-        "keys": "「$t(common:nav.chat)」と「$t(common:nav.profile)」キー",
+        "keys": "「$t(common:nav.chat)」キー",
         "ring": "「$t(surfaces:ring.goChat)」",
         "palette": "「$t(common:nav.chat)」",
         "kernel": "「設定 › AIエンジン」のエンジン選択"
@@ -984,7 +984,7 @@
         "pane": "「$t(common:nav.voice)」パネル（試聴・調整）",
         "quick": "マイクボタン（音声入力）",
         "dock": "「$t(surfaces:shared.voiceInput)」ボタン（長押し・タップ）",
-        "stop": "「$t(home:right.stopSpeech)」キー",
+        "stop": "「$t(common:nav.voice)」と「$t(home:right.stopSpeech)」キー",
         "hotkey": "長押しで話す・1回押しで話す",
         "palette": "「$t(common:nav.voice)」"
       },
@@ -1028,8 +1028,7 @@
       "motion_generation": {
         "tab": "「$t(common:nav.motions) › $t(common:nav.generate)」タブ",
         "ring": "「$t(surfaces:ring.play) › $t(surfaces:ring.goGenerate)」",
-        "palette": "「$t(plugins:motion_generation)」",
-        "home": "「$t(plugins:motion_generation)」キー"
+        "palette": "「$t(plugins:motion_generation)」"
       },
       "motion_capture": {
         "page": "「$t(mmd:page.tabMocap)」タブ（動画を選択）",
@@ -1044,9 +1043,11 @@
         "home": "「$t(common:nav.dance)」キー"
       },
       "card_game": {
+        "home": "「$t(surfaces:ring.goPlay)」キー",
         "ring": "「$t(surfaces:ring.play) › $t(surfaces:ring.goPlay)」（テーブルを開く）"
       },
       "screen_live": {
+        "home": "「$t(surfaces:ring.collaborate)」キー",
         "ring": "「$t(surfaces:ring.play) › $t(surfaces:ring.collaborate)」で開始、共有中は「$t(surfaces:ring.stopShare)」"
       }
     },

@@ -192,8 +192,7 @@ export const PLUGINS = [
     "entries": [
       "operator.tab",
       "ring.ring",
-      "palette.palette",
-      "home.home"
+      "palette.palette"
     ],
     "permissions": [],
     "asks_permissions": [],
@@ -300,6 +299,7 @@ export const PLUGINS = [
     "icon": "grid",
     "section": "create",
     "entries": [
+      "home.home",
       "ring.ring"
     ],
     "permissions": [],
@@ -454,6 +454,7 @@ export const PLUGINS = [
     "icon": "eye",
     "section": "screen",
     "entries": [
+      "home.home",
       "ring.ring"
     ],
     "permissions": [

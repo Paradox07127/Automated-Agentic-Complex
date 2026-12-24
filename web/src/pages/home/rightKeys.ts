@@ -7,10 +7,9 @@ import { profileBlock } from '../memory/model';
 import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 
 /** What a key does in place, rather than open a page. */
-export type ActId = 'search' | 'quickInput' | 'look' | 'stopSpeech';
+export type ActId = 'search' | 'quiet' | 'look' | 'stopSpeech' | 'live' | 'cards';
 
-/** A key of the right-hand list. An action whose plug-in is off is off with its 已关闭 reason; a page key whose plug-in
- *  is off keeps its place with the 已关闭 mark and still opens the page. */
+/** A key of the right-hand list, or a place only ⌘K opens. */
 interface RightSpec {
   id: string;
   icon: IconName;
@@ -40,25 +39,34 @@ const named = (title: () => string, spec: Omit<RightSpec, 'title'>): RightSpec =
   },
 });
 
-/** Top to bottom, two a row: the actions, the sub-views used most, settings, then the developer views. */
+/** Top to bottom, two a row: what is always there, then each feature that is on; a key whose plug-in is off is not in the list. */
 export const RIGHT: readonly RightSpec[] = [
   named(() => i18next.t('common:actions.search'), { id: 'search', icon: 'search', hotkey: '⌘K', act: 'search' }),
-  named(() => i18next.t('home:right.quickInput'), { id: 'quickInput', icon: 'bolt', act: 'quickInput' }),
-  named(() => i18next.t('plugins:screen_reading'), { id: 'look', icon: 'look', plugin: 'screen_reading', act: 'look' }),
-  named(() => i18next.t('home:right.stopSpeech'), { id: 'stopSpeech', icon: 'stop', plugin: 'voice', act: 'stopSpeech' }),
-  named(() => i18next.t('home:right.sched'), { id: 'sched', icon: 'clock', plugin: 'personal_agent', to: { page: 'tasks', tab: 'sched' } }),
-  named(() => i18next.t('common:nav.profile'), { id: 'facts', icon: 'file', to: { page: 'memory', view: 'about' } }),
-  named(() => i18next.t('common:nav.recap'), { id: 'activity', icon: 'history', plugin: 'screen_awareness', to: { page: 'memory', view: 'activity' } }),
+  named(() => i18next.t('common:nav.features'), { id: 'features', icon: 'hand', hotkey: '⌘6', to: { page: 'features' } }),
+  // Its name while 免打扰 is on is 结束免打扰, and 协作's while it runs 结束协作 (Page.tsx).
+  named(() => i18next.t('surfaces:ring.quiet'), { id: 'quiet', icon: 'moon', act: 'quiet' }),
   named(() => i18next.t('common:nav.appearance'), { id: 'outfit', icon: 'g-image', to: { page: 'character', pane: 'look' } }),
   named(() => i18next.t('common:nav.motions'), { id: 'motions', icon: 'play', to: { page: 'character', pane: 'motion' } }),
-  named(() => i18next.t('plugins:motion_generation'), { id: 'generate', icon: 'bolt', plugin: 'motion_generation', to: { page: 'character', pane: 'motion', view: 'generate' } }),
+  named(() => i18next.t('common:nav.voice'), { id: 'voice', icon: 'voice', plugin: 'voice', to: { page: 'character', pane: 'voice' } }),
+  named(() => i18next.t('home:right.stopSpeech'), { id: 'stopSpeech', icon: 'stop', plugin: 'voice', act: 'stopSpeech' }),
   named(() => i18next.t('common:nav.dance'), { id: 'mmd', icon: 'radio', plugin: 'dance', to: { page: 'character', pane: 'mmd' } }),
+  named(() => i18next.t('home:right.sched'), { id: 'sched', icon: 'clock', plugin: 'personal_agent', to: { page: 'tasks', tab: 'sched' } }),
+  named(() => i18next.t('common:nav.recap'), { id: 'activity', icon: 'history', plugin: 'screen_awareness', to: { page: 'memory', view: 'activity' } }),
+  named(() => i18next.t('plugins:screen_reading'), { id: 'look', icon: 'look', plugin: 'screen_reading', act: 'look' }),
+  named(() => i18next.t('surfaces:ring.collaborate'), { id: 'live', icon: 'g-window', plugin: 'screen_live', act: 'live' }),
+  named(() => i18next.t('surfaces:ring.goPlay'), { id: 'cards', icon: 'star', plugin: 'card_game', act: 'cards' }),
+  named(() => i18next.t('common:nav.diagnostics'), { id: 'diag', icon: 'd-overview', dev: true, to: { page: 'diag', tab: 'overview' } }),
+];
+
+/** The places inside pages that have no key: ⌘K alone opens them. */
+export const INNER: readonly RightSpec[] = [
+  named(() => i18next.t('common:nav.profile'), { id: 'facts', icon: 'file', to: { page: 'memory', view: 'about' } }),
+  named(() => i18next.t('plugins:motion_generation'), { id: 'generate', icon: 'bolt', plugin: 'motion_generation', to: { page: 'character', pane: 'motion', view: 'generate' } }),
+  named(() => i18next.t('surfaces:ring.goMocap'), { id: 'mocap', icon: 'eye', plugin: 'motion_capture', to: { page: 'character', pane: 'mmd', view: 'mocap' } }),
   named(() => i18next.t('home:right.her'), { id: 'her', icon: 'user', to: { page: 'overview', tab: 'char' } }),
   // The page fills its 应用 tab only while 屏幕感知 is on (agentd's brief focus.enabled).
   named(() => i18next.t('home:right.time'), { id: 'time', icon: 'g-trace', plugin: 'screen_awareness', to: { page: 'overview', tab: 'tm' } }),
-  named(() => i18next.t('common:nav.features'), { id: 'features', icon: 'hand', hotkey: '⌘6', to: { page: 'features' } }),
   named(() => i18next.t('home:right.privacy'), { id: 'privacy', icon: 'privacy', to: { page: 'settings', group: 'privacy' } }),
-  named(() => i18next.t('common:nav.diagnostics'), { id: 'diag', icon: 'd-overview', dev: true, to: { page: 'diag', tab: 'overview' } }),
   named(() => i18next.t('common:nav.chatTurns'), { id: 'turns', icon: 'g-chat', dev: true, to: { page: 'diag', tab: 'turns' } }),
   named(() => i18next.t('common:nav.logs'), { id: 'logs', icon: 'data', dev: true, to: { page: 'diag', tab: 'logs' } }),
 ];

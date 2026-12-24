@@ -3814,7 +3814,6 @@ export interface Resources {
       },
       "currentApp": "当前应用：{{app}}",
       "mood": "心情{{mood}}",
-      "openChat": "打开对话",
       "show": "显示",
       "quit": {
         "confirm": "退出",
@@ -6735,7 +6734,7 @@ export interface Resources {
         "light_ai": {
           "page": "整页对话与话题记录",
           "profile": "「$t(common:nav.profile)」页签",
-          "keys": "「$t(common:nav.chat)」和「$t(common:nav.profile)」键",
+          "keys": "「$t(common:nav.chat)」键",
           "ring": "「$t(surfaces:ring.goChat)」",
           "palette": "「$t(common:nav.chat)」",
           "kernel": "「设置 › AI 引擎」的 AI 引擎选择"
@@ -6745,7 +6744,7 @@ export interface Resources {
           "pane": "「$t(common:nav.voice)」面板（试听与调节）",
           "quick": "麦克风键（语音输入）",
           "dock": "「$t(surfaces:shared.voiceInput)」键（按住或轻点说话）",
-          "stop": "「$t(home:right.stopSpeech)」键",
+          "stop": "「$t(common:nav.voice)」和「$t(home:right.stopSpeech)」键",
           "hotkey": "按住说话 / 轻按说话",
           "palette": "「$t(common:nav.voice)」"
         },
@@ -6789,8 +6788,7 @@ export interface Resources {
         "motion_generation": {
           "tab": "「$t(common:nav.motions) › $t(common:nav.generate)」页签",
           "ring": "「$t(surfaces:ring.play) › $t(surfaces:ring.goGenerate)」",
-          "palette": "「$t(plugins:motion_generation)」",
-          "home": "「$t(plugins:motion_generation)」键"
+          "palette": "「$t(plugins:motion_generation)」"
         },
         "motion_capture": {
           "page": "「$t(mmd:page.tabMocap)」页签（选视频提取）",
@@ -6805,9 +6803,11 @@ export interface Resources {
           "home": "「$t(common:nav.dance)」键"
         },
         "card_game": {
+          "home": "「$t(surfaces:ring.goPlay)」键",
           "ring": "「$t(surfaces:ring.play) › $t(surfaces:ring.goPlay)」（摆出桌面牌桌）"
         },
         "screen_live": {
+          "home": "「$t(surfaces:ring.collaborate)」键",
           "ring": "「$t(surfaces:ring.play) › $t(surfaces:ring.collaborate)」（开始共享），协作中可点「$t(surfaces:ring.stopShare)」"
         }
       },

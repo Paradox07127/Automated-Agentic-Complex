@@ -59,7 +59,7 @@ test('派发任务 on the tasks page puts the focus in the chat’s box, 新建�
 });
 
 test('the focus shows on 角色’s rail and on 主页’s two yellow keys', async ({ page }) => {
-  for (const [hash, name] of [['character?plugins=all', '外观'], ['home?plugins=all', '打开对话'], ['home?plugins=all', '每日简报']] as const) {
+  for (const [hash, name] of [['character?plugins=all', '外观'], ['home?plugins=all', '快速输入'], ['home?plugins=all', '每日简报']] as const) {
     await open(page, `${hash}&still=1`);
     const key = button(page, name);
     const { x, y, width, height } = (await key.boundingBox())!;

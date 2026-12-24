@@ -11,7 +11,7 @@ The main window holds every page and setting. It opens on [Home](app:home): in t
 
 Left-click the app's icon in the menu bar (on Windows, at the bottom right of the taskbar), then click **Open App** to open it.
 
-![Home: four large buttons on the left, a disc in the middle saying what she is doing, two columns of small buttons on the right, and Chat and Daily Report below](../../images/main-window-home.webp)
+![Home: four large buttons on the left, a disc in the middle saying what she is doing, two columns of small buttons on the right, and Quick Input and Daily Report below](../../images/main-window-home.webp)
 
 ## The disc in the middle
 
@@ -32,7 +32,7 @@ The banner near the disc takes turns showing the next reminder and today's lates
 | --- | --- |
 | Operator | Her motions, appearance, voice and profile |
 | Chat | Typing with her, and earlier chats |
-| Memory | What she remembers |
+| Memory | What she remembers. A red dot means something is waiting for your confirmation |
 | Tasks | The tasks and schedules you gave her |
 
 A lock on a button means its feature is off. Clicking it takes you to that feature's switch; once the feature is on, the lock goes away.
@@ -41,23 +41,22 @@ While Tasks & Schedules is off and Daily Report is on, the **Tasks** button open
 
 ## The small buttons on the right
 
-Scroll, or drag while holding the mouse button, to see the further buttons below. Locked ones come last; clicking one takes you to turn its feature on as well. A grey button cannot be used right now; rest the mouse on it to see why.
+Only the features you use are here: turn a feature off on the [Features](app:features) page and its button disappears; turn it on and the button comes back. With many buttons, scroll, or drag while holding the mouse button, to see the ones below.
 
 | Button | What happens |
 | --- | --- |
-| Search | Opens search, the same as pressing {key:hk_cmdk} |
-| Quick Input | Opens the [input box](../her/quick-input.md) next to her |
-| Read My Screen | She takes one look at the window behind the main window; see [Read My Screen](../sense/screen-reading.md) |
+| Search | Opens search, the same as pressing {key:hk_cmdk}. Places without a button are found here too, such as Profile, Privacy and Activity |
+| Features | The [Features](app:features) page, where you turn every feature on and off |
+| DND | Quiet for 30 minutes. While it is on, this button is **End DND** |
+| Appearance, Motions, Voice, Dance | The matching part of the [Operator](app:character/look) page |
 | Stop Voice | She stops talking at once |
 | Scheduled | The schedule list on the [Tasks](app:tasks/sched) page |
-| Profile | What she knows about you, on the [Memory](app:memory/about) page. A red dot means something is waiting for your confirmation |
 | Recap | The activity record on the [Memory](app:memory/activity) page |
-| Appearance, Motions, Dance | The matching part of the [Operator](app:character/look) page |
-| Activity, Time | The matching part of Daily Report |
-| Features | The [Features](app:features) page, where you turn every feature on and off |
-| Privacy | [Settings › Privacy & Data](app:settings/privacy) |
+| Read My Screen | She takes one look at the window behind the main window; see [Read My Screen](../sense/screen-reading.md) |
+| Collaborate | Starts using the computer together with her. While it runs, the button ends it |
+| Cards | Starts a card game on the desktop |
 
-With [Developer Mode](../basics/developer-mode.md) on, **Diagnostics**, **Chat Turns** and **Logs** appear here as well.
+With [Developer Mode](../basics/developer-mode.md) on, **Diagnostics** appears here as well.
 
 ## The top row
 
@@ -78,8 +77,8 @@ The time and date are at the top right.
 
 ## The bottom row
 
-- **Operator card**: shows her name, the current app and her appearance; click it to open the **Operator** page.
-- **Open Chat**: goes to the Chat page.
+- **Operator card**: shows her name, the current app and her appearance; click it to open her **Persona**.
+- **Quick Input**: opens the [input box](../her/quick-input.md) next to her.
 - **Daily Report**: today's summary.
 - **Red power button**: quits the whole app.
 

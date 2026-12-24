@@ -981,7 +981,7 @@
       "light_ai": {
         "page": "Full chat page and topic list",
         "profile": "The $t(common:nav.profile) tab",
-        "keys": "The $t(common:nav.chat) and $t(common:nav.profile) keys",
+        "keys": "The $t(common:nav.chat) key",
         "ring": "$t(surfaces:ring.goChat)",
         "palette": "$t(common:nav.chat)",
         "kernel": "Engine picker in Settings › AI Engine"
@@ -991,7 +991,7 @@
         "pane": "$t(common:nav.voice) pane (preview & tune)",
         "quick": "Mic button (voice input)",
         "dock": "$t(surfaces:shared.voiceInput) button (hold or tap to talk)",
-        "stop": "The $t(home:right.stopSpeech) key",
+        "stop": "The $t(common:nav.voice) and $t(home:right.stopSpeech) keys",
         "hotkey": "Hold to talk / tap to talk",
         "palette": "$t(common:nav.voice)"
       },
@@ -1035,8 +1035,7 @@
       "motion_generation": {
         "tab": "$t(common:nav.motions) › $t(common:nav.generate) tab",
         "ring": "$t(surfaces:ring.play) › $t(surfaces:ring.goGenerate)",
-        "palette": "$t(plugins:motion_generation)",
-        "home": "The $t(plugins:motion_generation) key"
+        "palette": "$t(plugins:motion_generation)"
       },
       "motion_capture": {
         "page": "$t(mmd:page.tabMocap) tab (pick a video)",
@@ -1051,9 +1050,11 @@
         "home": "The $t(common:nav.dance) key"
       },
       "card_game": {
+        "home": "The $t(surfaces:ring.goPlay) key",
         "ring": "$t(surfaces:ring.play) › $t(surfaces:ring.goPlay) (opens the card table)"
       },
       "screen_live": {
+        "home": "The $t(surfaces:ring.collaborate) key",
         "ring": "$t(surfaces:ring.play) › $t(surfaces:ring.collaborate) (start), or $t(surfaces:ring.stopShare)"
       }
     },

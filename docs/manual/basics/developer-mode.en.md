@@ -80,7 +80,7 @@ Some rows only appear when the matching AI Engine is selected.
 
 ## Other extras
 
-- "Diagnostics", "Chat Turns" and "Logs" on the right of Home.
+- "Diagnostics" on the right of Home, and "Chat Turns" and "Logs" in search.
 - The frame rate on the Operator card.
 - The menu of each chat message gets "View This Turn in Diagnostics".
 - "Chat Turns" and "Assign Again" in task details.

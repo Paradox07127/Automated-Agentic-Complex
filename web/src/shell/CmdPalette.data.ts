@@ -3,7 +3,7 @@ import type { HotkeyLabels } from './hotkeys';
 import i18next from '../i18n';
 import { settingPath } from '../domain/pageTabs';
 import { stoppable as canStop } from '../domain';
-import { RIGHT, rightBlock } from '../pages/home/rightKeys';
+import { INNER, RIGHT, rightBlock } from '../pages/home/rightKeys';
 import type { Vals } from '../pages/settings/fields';
 import { entryTarget, groupLabel, searchSettings } from '../pages/settings/registry';
 import { type PluginId, PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
@@ -83,7 +83,7 @@ const closed = (reason: string) => ({ hint: reason, run: { kind: 'off' as const,
 /** `ok` unless `b` keeps it from use, else closed with its reason. */
 const blocked = <T,>(b: Blocked | undefined, ok: () => T) => (b ? closed(b.reason) : ok());
 
-/** A place inside a page that ⌘K opens: 主页's right-hand keys that open a page, then the 角色 panes they leave out. */
+/** A place inside a page that ⌘K opens: 主页's right-hand keys that open a page, then those without a key. */
 interface Place {
   id: string;
   title: string;
@@ -94,22 +94,9 @@ interface Place {
   dev?: true;
 }
 
-const pane = (id: string, title: () => string, icon: IconName, to: NavTarget, plugin?: PluginId): Place => ({
-  id,
-  icon,
-  to,
-  ...(plugin ? { block: (plugins: PluginState) => pluginBlock(plugin, plugins) } : {}),
-  get title() {
-    return title();
-  },
-});
-
-/** 主页's RIGHT keys with a page (功能 is a page of its own here), then 声线 and 视频动捕. */
-const places = (): Place[] => [
-  ...RIGHT.flatMap((k): Place[] => (k.to && k.to.page !== 'features' ? [{ id: k.id, title: k.title, icon: k.icon, to: k.to, block: (plugins: PluginState) => rightBlock(k, plugins), ...(k.dev ? { dev: true as const } : {}) }] : [])),
-  pane('voice', () => i18next.t('common:nav.voice'), 'voice', { page: 'character', pane: 'voice' }, 'voice'),
-  pane('mocap', () => i18next.t('surfaces:ring.goMocap'), 'eye', { page: 'character', pane: 'mmd', view: 'mocap' }, 'motion_capture'),
-];
+/** 主页's RIGHT keys with a page (功能 is a page of its own here), then the places without a key. */
+const places = (): Place[] =>
+  [...RIGHT, ...INNER].flatMap((k): Place[] => (k.to && k.to.page !== 'features' ? [{ id: k.id, title: k.title, icon: k.icon, to: k.to, block: (plugins: PluginState) => rightBlock(k, plugins), ...(k.dev ? { dev: true as const } : {}) }] : []));
 
 /** Items in display order. `saved`: the values config.json holds, null while unread; `pi`: whether the kernel is Pi, null while unread. */
 export function paletteItems(

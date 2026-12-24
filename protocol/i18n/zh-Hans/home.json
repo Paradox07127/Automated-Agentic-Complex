@@ -11,7 +11,6 @@
     },
     "currentApp": "当前应用：{{app}}",
     "mood": "心情{{mood}}",
-    "openChat": "打开对话",
     "show": "显示",
     "quit": {
       "confirm": "退出",

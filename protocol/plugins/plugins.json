@@ -191,8 +191,7 @@
     "entries": [
       "operator.tab",
       "ring.ring",
-      "palette.palette",
-      "home.home"
+      "palette.palette"
     ],
     "permissions": [],
     "asks_permissions": [],
@@ -299,6 +298,7 @@
     "icon": "grid",
     "section": "create",
     "entries": [
+      "home.home",
       "ring.ring"
     ],
     "permissions": [],
@@ -453,6 +453,7 @@
     "icon": "eye",
     "section": "screen",
     "entries": [
+      "home.home",
       "ring.ring"
     ],
     "permissions": [

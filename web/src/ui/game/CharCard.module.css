@@ -79,6 +79,38 @@
   overflow: hidden;
 }
 
+/* The game's framed ground: dark in both themes, so the words on it are white in both, and its own frame is the card's rim. */
+.char[data-cover] [data-tone] {
+  --rim: transparent;
+}
+
+.charIn[data-cover] {
+  --ef-g-watch-ink: #fff;
+
+  border-radius: 5px;
+  background: #1c1c1e;
+  color: var(--ef-g-watch-ink);
+}
+
+.charIn[data-cover]::before {
+  content: none;
+}
+
+.charIn[data-cover] > :not(.charCover) {
+  position: relative;
+}
+
+.charIn[data-cover] .charText {
+  text-shadow: 0 1px 3px rgb(0 0 0 / 80%);
+}
+
+.charCover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
 .charText {
   display: flex;
   flex-direction: column;

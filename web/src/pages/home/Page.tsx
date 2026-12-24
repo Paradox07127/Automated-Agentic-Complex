@@ -2,7 +2,7 @@
 import { canReadAgain } from '../../domain/errorText';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type UIEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBridge, type AgentdConnection } from '../../bridge';
+import { getBridge, type AgentdConnection, type DesktopState } from '../../bridge';
 import { useDiagState } from '../../data/diag';
 import { useMemory } from '../../data/memory';
 import { useMessages } from '../../data/messages';
@@ -19,7 +19,7 @@ import { noticeText, openHelp } from '../../features/help';
 import i18next, { language } from '../../i18n';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
-import { look, openQuickInput, stopSpeech } from '../../shell/desktopOps';
+import { failedOp, look, openQuickInput, quiet, quietEnd, stopSpeech, toggleLive } from '../../shell/desktopOps';
 import { OPEN_PALETTE } from '../../shell/Layout';
 import { pageTitle, navigate as go, type PageId } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
@@ -38,6 +38,7 @@ import { noteTitle } from '../inbox/notes';
 import { dayText } from '../inbox/when';
 import { isCandidate } from '../memory/model';
 import { toast } from '../../shell/toast';
+import { dealCards } from '../../surfaces/desktop/cards/deal';
 import { ConfigErrorBar } from '../settings/ConfigErrorBar';
 import { BottomBar, Counters, LiveCharMeta } from './Cards';
 import { Disc } from './Disc';
@@ -75,11 +76,11 @@ const K_MIN = 0.925;
  *  keeps FIT_PAD, so 关闭 stays clear of the window's drag strip along the top. */
 const K_MIN_EDGE = 6;
 
-const ACTS: Record<ActId, () => void> = {
+const ACTS: Record<Exclude<ActId, 'quiet' | 'live'>, () => void> = {
   search: () => window.dispatchEvent(new Event(OPEN_PALETTE)),
   look: () => void look(),
-  quickInput: () => void openQuickInput(),
   stopSpeech: () => void stopSpeech(),
+  cards: () => void dealCards().catch(failedOp(i18next.t('surfaces:ring.goPlay'))),
 };
 
 /** What a read and the shell's connection say of 后台, for the status row. */
@@ -105,7 +106,7 @@ const nextReminder = (rs: OverviewSnapshot['reminders'], now: number): OverviewS
 const doingOf = (s: WireDiagState) => ({ app: s.context?.window?.app ?? null, activity: s.behavior?.running[0]?.type ?? s.body?.activity, mood: s.character_state?.labels?.mood });
 
 export function HomePage() {
-  const { t } = useTranslation(['home', 'common', 'character']);
+  const { t } = useTranslation(['home', 'common', 'character', 'surfaces']);
   const { still } = useDemo();
   const plugins = usePlugins();
   const routes = useVisibleRoutes();
@@ -150,7 +151,7 @@ export function HomePage() {
         toast(t('page.quit.failed'), { severity: 'danger' });
       });
   };
-  // 档案's 待确认 count: the memory page's own read, so either page fills the other's cache.
+  // 记忆's red dot, 档案's 待确认 count: the memory page's own read, so either page fills the other's cache.
   const facts = useMemory({ enabled: plugins.light_ai });
   const pending = useMemo(
     () => sortPending(snap.pending.filter((p) => !p.resolved && !act.decided[p.id])).filter((p) => !isExpired(p, now, snap.now)),
@@ -173,13 +174,20 @@ export function HomePage() {
     };
   }, [watchIn]);
 
+  const [desk, setDesk] = useState<DesktopState | null>(null);
+  useEffect(() => getBridge().desktop.onState(setDesk), []);
+  const quietOn = desk?.quiet === true;
+  const liveOn = desk?.live?.on === true || desk?.live?.phase === 'starting';
+  // A disabled read still returns what it cached while 档案 was on.
+  const asks = plugins.light_ai ? (facts.data?.facts.filter(isCandidate).length ?? 0) : 0;
+
   // The watch's keys, banner, card and bar are built again only when what they show changes, not on each minute of `now`.
   const leftKeys = useMemo(() => {
     const left = LEFT.flatMap((id): ListKey[] => {
       const r = listed(id);
       const closed = r && routeBlock(r, plugins);
       if (!r?.icon) return [];
-      const base = { id, icon: r.icon, title: pageTitle(r.id), hotkey: r.hotkey };
+      const base = { id, icon: r.icon, title: pageTitle(r.id), hotkey: r.hotkey, dot: id === 'memory' && asks > 0 ? t('page.factsDot', { count: asks }) : undefined };
       if (!closed) return [{ ...base, dormant: undefined, onClick: () => go({ page: id as PageId }) }];
       // 任务 with 派发任务与定时任务 off and 每日简报 on: today's runs are on 每日简报.
       if (id === 'tasks' && todayOn) return [{ ...base, dormant: undefined, onClick: () => go(resolveWorkRoute(plugins, { kind: 'jobs' })) }];
@@ -191,27 +199,26 @@ export function HomePage() {
       <div className={styles.layer} style={z(40)} role="group" aria-label={t('page.mainPages')} data-guide="home-pages" data-guide-fit="">
         {left.map((t, i) => {
           const k = LEFT_KEYS[i]!;
-          return <WatchKey key={t.id} box={k.box} pts={k.pts} mid={k.mid} big shift={KEY_SHIFT} plate={(i + 1) as 1 | 2 | 3 | 4} glyph={GLYPH[t.id as keyof typeof GLYPH]} icon={t.icon} title={t.title} hotkey={t.hotkey} dormant={t.dormant} g={LEFT_G[i]} onClick={t.onClick} />;
+          return <WatchKey key={t.id} box={k.box} pts={k.pts} mid={k.mid} big shift={KEY_SHIFT} plate={(i + 1) as 1 | 2 | 3 | 4} glyph={GLYPH[t.id as keyof typeof GLYPH]} icon={t.icon} title={t.title} hotkey={t.hotkey} dormant={t.dormant} dot={t.dot} g={LEFT_G[i]} onClick={t.onClick} />;
         })}
       </div>
     );
     // `listed` reads `routes`.
-  }, [routes, plugins, todayOn, t]);
-  // A disabled read still returns what it cached while 档案 was on.
-  const asks = plugins.light_ai ? (facts.data?.facts.filter(isCandidate).length ?? 0) : 0;
+  }, [routes, plugins, todayOn, asks, t]);
   const right = useMemo(() => {
-    const keys: ListKey[] = RIGHT.flatMap((k): ListKey[] => {
+    return RIGHT.flatMap((k): ListKey[] => {
       const { to } = k;
-      if ((k.dev && !dev) || (to && !listed(to.page))) return [];
+      if ((k.dev && !dev) || (to && !listed(to.page)) || rightBlock(k, plugins)) return [];
       const base = { id: k.id, icon: k.icon, title: k.title, hotkey: k.hotkey };
-      const closed = rightBlock(k, plugins);
-      if (closed) return [{ ...base, dormant: closed.reason, onClick: () => go(closed.to) }];
+      if (k.act === 'quiet') {
+        const title = quietOn ? t('surfaces:ring.quietEnd') : k.title;
+        return [{ ...base, title, onClick: () => void (quietOn ? quietEnd(title) : quiet()) }];
+      }
+      if (k.act === 'live') return [{ ...base, title: liveOn ? t('surfaces:ring.stopShare') : k.title, onClick: () => void toggleLive(liveOn) }];
       if (k.act) return [{ ...base, onClick: ACTS[k.act] }];
-      return [{ ...base, dot: k.id === 'facts' && asks > 0 ? t('page.factsDot', { count: asks }) : undefined, onClick: () => to && go(to) }];
+      return [{ ...base, onClick: () => to && go(to) }];
     });
-    // The keys of switched-off plug-ins go to the list's end, under what can be used now.
-    return [...keys.filter((k) => !k.dormant), ...keys.filter((k) => k.dormant)];
-  }, [routes, plugins, dev, asks, t]);
+  }, [routes, plugins, dev, quietOn, liveOn, t]);
   const rightKeys = useMemo(() => <RightList keys={right} scale={k} style={z(40)} />, [right, k]);
   const next = remindersOn && q.data ? nextReminder(snap.reminders, now) : null;
   const t0 = localMidnight(now);
@@ -287,18 +294,19 @@ export function HomePage() {
           name={who?.name ?? pageTitle(character.id)}
           en={false}
           head={who?.head ?? null}
+          cover={who?.card}
           doing={doing}
           meta={<LiveCharMeta outfit={outfit} />}
-          onClick={() => go({ page: 'character' })}
+          onClick={() => go({ page: 'character', ...(who && { pane: 'persona' }) })}
         />
       ),
-    [character, who?.name, who?.head, doing, outfit],
+    [character, who?.name, who?.head, who?.card, doing, outfit],
   );
   const bar = useMemo(() => {
     // As the 对话 key: locked while every chat plug-in is off, and then it opens the first one's switch.
     const chat = routeOf('chat');
     const chatOff = chat && routeBlock(chat, plugins);
-    const talk = { icon: 'send', title: t('page.openChat'), dormant: chatOff?.reason, onClick: () => go(chatOff ? chatOff.to : { page: 'chat' }) } as const;
+    const talk = { icon: 'send', title: t('right.quickInput'), dormant: chatOff?.reason, onClick: () => (chatOff ? go(chatOff.to) : void openQuickInput()) } as const;
     return <BottomBar left={talk} right={today && { icon: 'grid', title: pageTitle(today.id), onClick: () => go({ page: 'overview' }) }} />;
     // `routeOf` reads `routes`.
   }, [routes, plugins, today, t]);

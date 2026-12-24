@@ -3,8 +3,7 @@ import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-quer
 import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopState } from '../bridge';
 import { openHelp } from '../features/help';
-import { post, postJob, seg, setQuiet, stopWork } from '../bridge/agentd';
-import { appNow } from '../bridge/clock';
+import { post, postJob, seg, stopWork } from '../bridge/agentd';
 import { keyText } from '../bridge/platformText';
 import { useDeskConversations } from '../data/conversations';
 import { useMemory } from '../data/memory';
@@ -21,7 +20,7 @@ import { Empty, Icon, Kbd, Spinner, useExitFade, useGameClip, useOverlayFocus } 
 import { FeatureIcon, FootBar, isKitGlyph, KitGlyph, PalRow } from '../ui/game';
 import { paletteItems, type PaletteItem, type PaletteRun, type PluginFlipRequest } from './CmdPalette.data';
 import { PLUGIN_TABLE_KEY, pluginActions, readPluginTable } from './pluginTable';
-import { look, lookTarget, openQuickInput, stopSpeech } from './desktopOps';
+import { look, lookTarget, openQuickInput, quiet, quietEnd, stopSpeech } from './desktopOps';
 import { runtimeProblem } from '../pages/settings/runtimeProblem';
 import { openTaskChat } from './chatInput';
 import { useDevMode } from './devMode';
@@ -32,24 +31,6 @@ import { pluginBlock, switchRoute } from './switches';
 import { toast } from './toast';
 import type { PageRoute } from './types';
 import styles from './CmdPalette.module.css';
-
-async function quietEnd(name: string) {
-  try {
-    await setQuiet(null);
-    toast(i18next.t('surfaces:ring.receipt.quietEnd'));
-  } catch (e) {
-    toast(i18next.t('surfaces:ring.receipt.failed', { name, reason: explain(e).text }), { severity: 'danger' });
-  }
-}
-
-async function quiet() {
-  try {
-    await setQuiet(appNow() + 30 * 60_000);
-    toast(i18next.t('shell:palette.quiet.done'));
-  } catch (e) {
-    toast(i18next.t('shell:palette.quiet.fail', { reason: explain(e).text }), { severity: 'danger', action: { label: i18next.t('common:actions.retry'), onClick: () => void quiet() } });
-  }
-}
 
 /** Lands on settings › 内核's row, then the same read as its 「重新检测」. */
 async function recheck(qc: QueryClient) {

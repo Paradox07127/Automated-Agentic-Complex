@@ -14,7 +14,6 @@
     },
     "currentApp": "App: {{app}}",
     "mood": "Mood: {{mood}}",
-    "openChat": "Open Chat",
     "show": "Show",
     "quit": {
       "confirm": "Quit",
