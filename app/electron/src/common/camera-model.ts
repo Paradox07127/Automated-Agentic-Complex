@@ -192,6 +192,6 @@ export function liveRenderPayload(s: Record<string, unknown>, platform: ShellPla
     grounding: { mode: v.render_ground_shadow },
     steps: { gain: v.step_sounds ? Number(v.step_sounds_volume) : 0, ground: v.step_sounds_ground },
     cloth: { enhanced: v.render_imported_physics, lightness: Number(v.render_cloth_lightness) },
-    ...(platform === 'windows' && { hide_on_capture: v.hide_on_screen_capture }),
+    ...(platform === 'windows' && { hide_on_capture: v.hide_on_screen_capture === 'always' }),
   };
 }
