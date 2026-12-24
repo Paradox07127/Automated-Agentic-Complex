@@ -199,7 +199,7 @@ button.who:not([aria-disabled='true']):hover .nm b {
   white-space: nowrap;
 }
 
-/* Focus on the row's first key shows them, so Tab reaches them next; greyed ones stay, so their reason can be read. */
+/* Focus on the row's first key shows them, so Tab reaches them next. */
 .acts {
   position: absolute;
   top: 50%;
@@ -209,7 +209,7 @@ button.who:not([aria-disabled='true']):hover .nm b {
   transform: translateY(-50%);
 }
 
-.pkg:not(:hover, :focus-within) .acts:not(:has([aria-disabled='true'])) {
+.pkg:not(:hover, :focus-within) .acts {
   visibility: hidden;
 }
 
