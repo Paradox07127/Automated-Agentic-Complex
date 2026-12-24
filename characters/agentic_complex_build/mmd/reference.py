@@ -17,17 +17,19 @@ def bones():
     add('センター', '全ての親', (0, 8.0, 0))
     add('グルーブ', 'センター', (0, 8.0, 0))
     spine, neck = np.array((0, 11.3, 0.1)), np.array((0, 15.7, -0.1))
-    add('上半身', 'グルーブ', spine)
+    add('腰', 'グルーブ', (0, 10.85, 0.1))
+    add('上半身', '腰', spine)
     add('上半身2', '上半身', (spine + neck) / 2)
     add('首', '上半身2', neck)
     add('頭', '首', (0, 16.4, 0.0))
-    add('下半身', 'グルーブ', (0, 11.3, 0.1))
+    add('下半身', '腰', (0, 11.3, 0.1))
     f = unit((2.1, -1.64, 0))
     a = np.array([0, 0, 1.0])
     n = np.cross(f, a)  # palmar normal of the palm-down left hand
     for s, sx in [('左', 1), ('右', -1)]:
         P = lambda p: np.asarray(p, float) * [sx, 1, 1]
-        add(s + '肩', '上半身2', P((0.3, 15.25, 0.0)))
+        add(s + '肩P', '上半身2', P((0.3, 15.25, 0.0)))
+        add(s + '肩', s + '肩P', P((0.3, 15.25, 0.0)))
         add(s + '腕', s + '肩', P((1.3, 15.0, -0.05)))
         add(s + '腕捩', s + '腕', P((2.45, 14.1, -0.075)))
         add(s + 'ひじ', s + '腕捩', P((3.6, 13.2, -0.1)))
@@ -61,3 +63,7 @@ def bones():
 # (IK bone, its position is the goal; target moved onto it; links, target side first; turns of the last link; its largest turn in radians)
 IKS = [(s + '足ＩＫ', s + '足首', (s + 'ひざ', s + '足'), 1, 2.0) for s in '左右'] + \
       [(s + 'つま先ＩＫ', s + 'つま先', (s + '足首',), 3, np.pi) for s in '左右']
+# {bone: the one above it whose own turn does not reach it}: a model's 肩C and 腰キャンセル.
+CANCELS = {s + bone: source for s in '左右' for bone, source in (('腕', s + '肩P'), ('足', '腰'))}
+# {helper bone: the leg bone it turns on top of the leg's IK}
+LEG_HELPERS = {s + bone + 'D': s + bone for s in '左右' for bone in ('足', 'ひざ', '足首')}

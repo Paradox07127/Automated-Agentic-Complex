@@ -94,7 +94,7 @@ def sort(path, read):
     if info["bones"]:
         return dict(item, kind="body", label=placed(path)[0], model=info["model"], place_frame=placed(path)[1], has_morph=info["morphs"] > 0, keys=info["bones"])
     if info["cameras"]: return dict(item, kind="camera", place_frame=placed(path)[1])
-    if info["morphs"]: return dict(item, kind="face", morphs=info["morphs"])
+    if info["morphs"] or info["gaze"]: return dict(item, kind="face", morphs=info["morphs"])
     return dict(name=path.name, reason="no_keys")
 
 

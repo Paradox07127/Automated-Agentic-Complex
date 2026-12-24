@@ -13,4 +13,7 @@
 "∧":"mouth_frown","Λ":"mouth_frown","へ":"mouth_frown","口角下げ":"mouth_frown","ω":"mouth_omega","ω□":"mouth_omega","ω口":"mouth_omega",
 "にっこり":"mouth_smile","にこ":"mouth_smile","ニコ":"mouth_smile","ニッ":"mouth_smile","にっ":"mouth_smile","ニカッ":"mouth_smile","口角上げ":"mouth_smile","口わらい":"mouth_smile","口わらい２":"mouth_smile",
 "にやり":"mouth_smirk","にやり２":"mouth_smirk","ニヤリ":"mouth_smirk","む":"mouth_pout","むっ":"mouth_pout","むす":"mouth_pout","ぺろっ":"mouth_tongue",
-"大口":"mouth_wide","叫び":"mouth_wide","ぽかーん":"mouth_wide","ぽかーん２":"mouth_wide"}}
+"大口":"mouth_wide","叫び":"mouth_wide","ぽかーん":"mouth_wide","ぽかーん２":"mouth_wide",
+"悲しい":"face_sad","泣き":"face_sad","絶望":"face_afraid","うわ":"face_surprised","ドヤァ":"face_smug","ドヤ":"face_smug","ドヤ顔":"face_smug","ほっ":"face_relaxed","ん":"mouth_shut","んー":"mouth_shut","ふむふむ":"calm","□(大)":"mouth_wide","○○":"surprised","＝＝":"eye_slit","瞳孔小":"small_pupils","＞＜":"squeeze","照れ":"blush","照れ２":"blush","テレ":"blush","頬染":"blush","頬染２":"blush","頬染め":"blush","頬染め２":"blush","赤面":"blush",
+"てへぺろ":"mouth_tongue","てへぺろ２":"mouth_tongue","はちゅ目":"surprised","なぬ！":"surprised","がーん":"surprised","つり眉":"angry","たれ目":"eye_droop","涙目":"eye_sad","はんっ！":"eye_scorn","怒り顔":"face_angry","泣":"face_sad","食いしばる":"mouth_clench","ギギギ":"mouth_clench","にしし":"mouth_smile","ちぇっ":"mouth_pout","まじめ口":"mouth_shut","□":"mouth_wide","いー！":"i","照れ３":"blush","ハイライト消し":"highlight_off","ハイライト消":"highlight_off","困る左":"troubled_l","困る右":"troubled_r","怒り左":"angry_l","怒り右":"angry_r",
+"目左":"look_left","左目線":"look_left","目線左":"look_left","目右":"look_right","右目線":"look_right","目線右":"look_right","目上":"look_up","上目線":"look_up","目線上":"look_up","目下":"look_down","下目線":"look_down","目線下":"look_down"}}

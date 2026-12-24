@@ -4,7 +4,7 @@ mmd-library/
   index.json                      the songs, and those deleted
   sources/                        each song's files once: the VMDs gzipped, the music as it came
   cache/<song>/music.wav          what the renderers read (hc_dance.h); any song's folder can go and is made again when it is played
-  cache/<song>/<character>@<ms>/  her bake, <ms> the time of her package file; failed.json there says why there is none
+  cache/<song>/<character>@<ms>.<BAKE>/  her bake, <ms> the time of her package file; failed.json there says why there is none
 
 An import, an edit or a bake changes no character package. On success stdout ends with one JSON result line, after the progress lines of
 import, bake, detail and media. On failure the last stderr line is {"ok": false, "reason", "detail"}.
@@ -37,6 +37,7 @@ SCHEMA = "endfield-mmd-library/v2"
 INPUTS = ("source", "morph", "camera")
 FIELDS = {"id", "title", "duration_s", "created_at", "removed_at", *INPUTS, "bgm", "foot_lock", "has_face", "project"}
 BAKE_STAGES = (("read", .05), ("sample", .05), ("retarget", .6), ("write", .2), ("music", .1))
+BAKE = 2  # add 1 when a dance bakes to something else, and every song is made again when it is next played
 READERS = 4  # files read, checked and packed at the same time
 STALE_S = 3600  # a folder a bake left that long ago is of one that was killed
 BINS = 600
@@ -163,7 +164,7 @@ def import_songs(args):
     return dict(ok=True, results=results)
 
 
-def bake_name(package): return "%s@%d" % (package.id, package.path.stat().st_mtime_ns // 1_000_000)
+def bake_name(package): return "%s@%d.%d" % (package.id, package.path.stat().st_mtime_ns // 1_000_000, BAKE)
 
 
 def list_songs(args):

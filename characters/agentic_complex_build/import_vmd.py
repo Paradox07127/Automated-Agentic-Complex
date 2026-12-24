@@ -55,17 +55,21 @@ def _vmd_sections(path):
 
 
 def vmd_info(path):
-    """What a VMD holds, read without its poses: the scan of a folder of dances reads hundreds."""
+    """What a VMD holds, read without its poses: the scan of a folder of dances reads hundreds. bones: the keys of its bones but the
+    eyes, which a face file moves too; gaze: whether it moves those."""
     import numpy as np
     from .mmd.io import decode_name
+    from .mmd.morph import EYES
     data, spans, _ = _vmd_sections(path)
     def column(section, width, kind, at):
         offset, count = spans[section] if section < len(spans) else (0, 0)
         return np.ndarray((count,), kind, data, offset + 4 + at, (width,)) if count else np.empty(0, kind)
     bones, morphs, cameras = column(0, 111, '<u4', 15), column(1, 23, '<u4', 15), column(2, 61, '<u4', 0)
     need(np.isfinite(column(1, 23, '<f4', 19)).all(), 'bad_vmd: morph weight')
+    names = column(0, 111, 'S15', 0)
+    eyes = int(np.isin(names, [n for n in np.unique(names) if decode_name(n) in EYES]).sum())
     last = lambda *columns: max((int(c.max()) for c in columns if len(c)), default=0)
-    return dict(bones=len(bones), cameras=len(cameras), morphs=len(np.unique(column(1, 23, 'S15', 0))),
+    return dict(bones=len(bones) - eyes, gaze=eyes > 0, cameras=len(cameras), morphs=len(np.unique(column(1, 23, 'S15', 0))),
                 model=decode_name(data[30:50]), frames=last(bones, morphs) if len(bones) or len(morphs) else last(cameras))
 
 
@@ -80,8 +84,8 @@ def dance_info(body, morph=None, camera=None):
         if path is None: continue
         info = vmd_info(path); data, spans, ends = _vmd_sections(path)
         offset, count = spans[section] if section < len(spans) else (0, 0)
-        need(count, 'no_animation: ' + missing)
-        need(np.isfinite(np.ndarray((count, floats), '<f4', data, offset + 4 + (4 if section == 2 else 19), (width, 4))).all(), 'bad_vmd: a key holds no number')
+        need((info['bones'], info['morphs'] or info['gaze'], count)[section], 'no_animation: ' + missing)
+        need(not count or np.isfinite(np.ndarray((count, floats), '<f4', data, offset + 4 + (4 if section == 2 else 19), (width, 4))).all(), 'bad_vmd: a key holds no number')
         whole = whole and ends
         if section < 2 and len(spans) > 1 and spans[1][1]:
             names |= set(np.unique(np.ndarray((spans[1][1],), 'S15', data, spans[1][0] + 4, (23,))).tolist())
@@ -95,6 +99,9 @@ def _read_checked_vmd_raw(path):
     vmd = parse_vmd(data); vmd.whole = whole
     for key in vmd.morphs:
         need(math.isfinite(key.weight), 'invalid_vmd_morph')
+    for key in vmd.bones:
+        need(key.frame >= 0 and all(math.isfinite(x) for x in (*key.pos, *key.rot))
+             and sum(x*x for x in key.rot) > 1e-12, 'invalid_vmd_transform')
     return vmd
 
 
@@ -102,9 +109,6 @@ def checked_vmd(path):
     from .mmd.io import last_frame
     vmd = _read_checked_vmd_raw(path)
     need(vmd.bones and last_frame(vmd) <= 54000, 'vmd_frame_limit')
-    for key in vmd.bones:
-        need(key.frame >= 0 and all(math.isfinite(x) for x in (*key.pos, *key.rot))
-             and sum(x*x for x in key.rot) > 1e-12, 'invalid_vmd_transform')
     return vmd
 
 
@@ -119,8 +123,9 @@ def checked_camera_vmd(path):
 
 def checked_morph_vmd(path):
     from .mmd.io import last_frame
+    from .mmd.morph import EYES
     vmd = _read_checked_vmd_raw(path)
-    need(vmd.morphs and last_frame(vmd) <= 54000, 'vmd_morph_limit')
+    need((vmd.morphs or any(k.name in EYES for k in vmd.bones)) and last_frame(vmd) <= 54000, 'vmd_morph_limit')
     return vmd
 
 
@@ -401,7 +406,7 @@ def bake_dance(package, folder, action, body, morph=None, camera=None, foot_ik=T
     body.keys, face.json and camera.json. Returns its dance.json, `report` for the dance page beside what they read; progress(stage,
     fraction) is told sample, retarget and write."""
     import numpy as np
-    from .mmd.io import last_frame
+    from .mmd.io import Vmd, last_frame
     from .mmd.skeleton import MmdSkeleton
     from .mmd.native_rig import NativeRig, package_humanoid
     from .mmd.rig_math import Retarget
@@ -435,11 +440,11 @@ def bake_dance(package, folder, action, body, morph=None, camera=None, foot_ik=T
                     rig_origin=conv.rig.rest[conv.rig.hips,:3,3].tolist(),unity_mirror='x')
         document=mmd_camera.document(clip,sampled,to_rig); report['cuts']=document['cuts']
         write_json(folder/'camera.json',document)
-    face=None
-    if vmd.morphs or extra_morph:
-        from .mmd import morph as mmd_morph
-        face,full=face_clip(package,action,[mmd_morph.sampled(x.morphs,frames) for x in (vmd,extra_morph) if x],mmd_morph.load_slots())
-        report['face_too_large']=full
+    from .mmd import morph as mmd_morph
+    files=[x for x in (vmd,extra_morph) if x]
+    # As in MMD, a face file's eye keys are laid over the body file's.
+    eyes=Vmd(bones=[k for x in files for k in x.bones if k.name in mmd_morph.EYES])
+    face=face_clip(package,action,[mmd_morph.sampled(x.morphs,frames) for x in files],mmd_morph.load_slots(),lambda controls:mmd_morph.look(eyes,frames,controls))
     if face:
         write_json(folder/'face.json',face['document'])
         report['face']={key:face[key] for key in ('mapped','unmapped')}
@@ -464,27 +469,29 @@ def package_face(package):
     palette=read_json(pack_rows.resolve(package.root,pack_rows.single(pack,'animation','palette_contract')))
     curves=palette.get('blink',{}).get('curves')
     blink={c['control']:max(k['value'] for k in c['curve']['m_Curve']) for c in curves} if curves else None
-    return read_json(controls),read_json(emotion),read_json(override) if override.is_file() else None,blink
+    controls=read_json(controls)
+    # The renderers' blush control (facial_animation.h); a face material without the texture would turn white.
+    source=read_json(package.resolve(package.native_entry['source']))
+    if any(r.get('names')==['_EmotionMap'] and 'file' in r for d in source['draws'] for r in d['resources']):controls['controls'].append(dict(name='blush',bones=['blush']))
+    return controls,read_json(emotion),read_json(override) if override.is_file() else None,blink
 
 
-def face_clip(package,title,sources,slots):
-    """(clip['face'] or None when her face takes none of the names, whether it is over the clip limits) of sources, each
-    {name: its weight at every frame}; slots: the slot of each known name."""
+def face_clip(package,title,sources,slots,look=lambda controls:{}):
+    """clip['face'], or None when it would move nothing, of sources, each {name: its weight at every frame}; slots: the slot of each
+    known name; look(her face controls): more {control: its values}."""
     import numpy as np
     from .mmd import morph
     inputs=package_face(package)
-    if not inputs:return None,False
+    if not inputs:return None
     mapping=morph.resolve(*inputs,slots)
-    names=set().union(*sources); mapped=sorted(names&mapping.keys()); dense={}
-    if not mapped:return None,False
+    names=set().union(*sources); mapped=sorted(names&mapping.keys()); dense=look(inputs[0])
     for tracks in sources:
         for k,arr in morph.bake(tracks,mapping).items():dense[k]=np.clip(dense[k]+arr,0,1) if k in dense else arr
-    result=morph.budgeted(dense)
-    if result is None:return None,True
-    curves,_=result; frames=len(next(iter(dense.values())))
+    if not dense:return None
+    curves={c:morph.simplify(v,morph.TOLERANCE) for c,v in dense.items()}; frames=len(next(iter(dense.values())))
     blink=any(slots.get(x) in ('blink','blink_l','blink_r') for x in mapped)
     return dict(document=morph.clip_document(title,(frames-1)/morph.FPS,curves,blink),mapped=mapped,unmapped=sorted(names-mapping.keys()),
-                mapping='package' if inputs[2] is not None else 'default'),False
+                mapping='package' if inputs[2] is not None else 'default')
 
 
 def load_media(root,pack):

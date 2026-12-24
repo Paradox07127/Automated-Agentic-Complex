@@ -14,7 +14,7 @@ def read(path):
     """A file's text is `<kind> <seconds>`, or the reason it does not read."""
     kind, _, seconds = path.read_text(encoding="utf-8").partition(" ")
     if not seconds: raise ValueError(kind + ": detail")
-    return dict(bones=100 * (kind == "body"), cameras=kind == "camera", morphs=kind == "face", model="", frames=round(float(seconds) * 30))
+    return dict(bones=100 * (kind == "body"), cameras=kind == "camera", morphs=kind == "face", gaze=False, model="", frames=round(float(seconds) * 30))
 
 
 class MmdSongsTests(unittest.TestCase):

@@ -11,6 +11,9 @@ import { PushSource } from '../common/push.ts';
 import { readCatalogDocument } from './catalog.ts';
 import type { ToolResult } from './ops/context.ts';
 
+/** `BAKE` of dance_tool.py: a song of an earlier one is made again. */
+const BAKE = 2;
+
 export const isDance = (id: string): boolean => id.startsWith('mmd_');
 
 interface DancesOptions {
@@ -85,7 +88,7 @@ export class Dances {
     const { root, entries } = readCatalogDocument(this.options.catalog), entry = entries.find((e) => e.id === character);
     if (entry === undefined) return null;
     const song = join(root, 'mmd-library', 'cache', id);
-    const folder = join(song, `${character}@${Math.floor(statSync(join(root, entry.package)).mtimeMs)}`);
+    const folder = join(song, `${character}@${Math.floor(statSync(join(root, entry.package)).mtimeMs)}.${BAKE}`);
     if (!existsSync(join(folder, 'dance.json'))) return null;
     const now = new Date();
     utimesSync(song, now, now);

@@ -32,7 +32,7 @@ The existing Kimodo service accepts timed ground-plane root paths and end-effect
 
 The whole package of an MMD song (a folder, a ZIP or several selected files) can be imported into the shared dance library at once; it may hold several body motions, lip-sync VMDs, several cameras and several audio tracks:
 
-- `dance_tool.py scan` sorts the files first: a VMD with bone keys is a body, one with only camera keys a camera, one with only morph keys a lip-sync (face) VMD; audio goes by suffix, and the rest is listed as ignored. A folder is walked recursively, skipping hidden entries and `__MACOSX`; a ZIP is extracted into a temporary folder.
+- `dance_tool.py scan` sorts the files first: a VMD with bone keys is a body, one with only camera keys a camera, one with only keys of morphs or of the eye bones (両目, 左目, 右目) a lip-sync (face) VMD; audio goes by suffix, and the rest is listed as ignored. A folder is walked recursively, skipping hidden entries and `__MACOSX`; a ZIP is extracted into a temporary folder.
 - Each body is labelled by the part of its file name that differs from the other bodies' (`…_SampleDancerA_v1.1[f-19].vmd` and `…_SampleDancerB_v1.1[f-19].vmd` become `SampleDancerA` and `SampleDancerB`).
 - A trailing `[fN]` on a body VMD's stem (such as `[f-19]` or `[f4930]`) places the motion at frame N of the song (30 fps), so the music offset defaults to N / 30 seconds. It may be negative: the music then starts after that many seconds of silence.
 - When the selection holds several songs, the scan sorts the files into songs by folder (`motion/mmd_songs.py`), each with its own bodies, lip sync, cameras, audio and default choices; a ZIP inside counts as a folder.
@@ -97,8 +97,8 @@ Coverage:
 
 ### Coverage and limits
 
-- Supported: VMD 0002 body, root motion, Bezier interpolation, fingers, twist and standard foot/toe IK. Retargeting reads the project's own standard MMD control skeleton as the source, so a motion made for a model of other proportions can look off.
-- Expressions: when the VMD has morphs and the Operator pack has `original-face-controls.json` (`endfield-original-face-controls-v2`) and `emotion-lipsync.json`, `import_vmd.py` uses `mmd/morph.py` to write the mappable morphs to `face.json`, which the host plays with the dance. A `mmd-morph-map.json` in the package overrides the default mapping.
+- Supported: VMD 0002 body, root motion, Bezier interpolation, fingers, twist and standard foot/toe IK, and the semi-standard bones 腰, 肩P, 足D, ひざD and 足首D. The bones of the original model's own hair and clothes are not used: hers move by physics. Retargeting reads the project's own standard MMD control skeleton as the source, so a motion made for a model of other proportions can look off.
+- Expressions and gaze: when the VMD has morphs or turns the eye bones, and the Operator pack has `original-face-controls.json` (`endfield-original-face-controls-v2`) and `emotion-lipsync.json`, `import_vmd.py` uses `mmd/morph.py` to write the mappable morphs and the turns of the eyes to `face.json`, which the host plays with the dance. The gaze of a lip-sync VMD is laid over the body VMD's. 照れ, 頬染め and the like are her blush, for a character whose face material binds an `_EmotionMap` texture. A `mmd-morph-map.json` in the package overrides the default mapping.
 - Camera: with a camera VMD, `import_vmd.py` writes `camera.json`; the host frames by it in the stage box only with `set_render.camera.track` set to `stage`.
 - Lights and PMX models are not imported, and there is no full MMD physics.
 - Portrait framing keeps the Operator's original composition; large sideways moves or stretches can leave the frame.

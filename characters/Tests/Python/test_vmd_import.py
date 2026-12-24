@@ -6,7 +6,6 @@ import struct
 import sys
 import tempfile
 import unittest
-from unittest import mock
 import wave
 
 import numpy as np
@@ -130,7 +129,7 @@ class VmdImportTests(unittest.TestCase):
         from character_library import Package
         tree=self.root/'package';motion_fixture(tree,rig=authored_rig())
         if face:
-            controls=['brow_happy_m_L_ctrl','eye_happy_m_L_ctrl','mouth_happy_m_ctrl','mouth_o_normal_ctrl']
+            controls=['brow_happy_m_L_ctrl','eye_happy_m_L_ctrl','mouth_happy_m_ctrl','mouth_o_normal_ctrl',*(f'eye_offset_{way}_{side}_ctrl' for way in 'lrud' for side in 'LR')]
             pose=lambda name,*used:dict(name=name,weights=[dict(control=c,weight=1) for c in used])
             for name,doc in {'original-face-controls':dict(controls=[dict(name=c,bones=[0]) for c in controls],lipsync_groups=[dict(label='normal',vowels=dict(o='o'))],
                                                            poses=[pose('data_facialmorph_emotion_happym',*controls[:3]),pose('o',controls[3])]),
@@ -141,22 +140,70 @@ class VmdImportTests(unittest.TestCase):
         from agentic_complex_build.import_vmd import bake_dance
         folder=self.root/('baked%d'%len(list(self.root.glob('baked*'))));folder.mkdir()
         return folder,bake_dance(package,folder,'mmd_dance',vmd,**options)
-    def testADanceWhoseFaceIsTooLargeSaysThatItWasLeftOut(self):
-        from agentic_complex_build.mmd import morph
+    def turned(self,axis,degrees):
+        half=math.radians(degrees)/2
+        return (*(math.sin(half)*x for x in axis),math.cos(half))
+    def bones(self,**turns):
+        """A VMD's bone keys at 0 and 30: a still body and each bone of turns held at its (axis, degrees) in the file's own space."""
+        return [BoneKey(name,f,(0,0,0),self.turned(*turn)) for name,turn in dict({'上半身':((0,1,0),0)},**turns).items() for f in (0,30)]
+    def eyes(self,package,body,face=None):
+        paths=[self.root/'eyes-body.vmd',self.root/'eyes-face.vmd']
+        write_vmd(Vmd(bones=self.bones(**body)),paths[0])
+        if face is not None:write_vmd(Vmd(bones=self.bones(**face),morphs=[MorphKey('お',0,1.)]),paths[1])
+        folder,dance=self.baked(package,paths[0],**(dict(morph=paths[1]) if face is not None else {}))
+        self.assertTrue(dance['face'])
+        return {c['control']:round(c['curve']['m_Curve'][-1]['value'],3) for c in json.loads((folder/'face.json').read_text(encoding='utf-8'))['curves']
+                if c['control'].startswith('eye_offset_')}
+    def testADancesEyeBonesTurnHerEyes(self):
+        package=self.package(face=True)
+        # VMD space is left-handed: her face looks along -Z and her left is +X.
+        left,right=((0,1,0),-5),((0,1,0),5);down=((1,0,0),-5)
+        both=lambda way,value:{f'eye_offset_{way}_{side}_ctrl':value for side in 'LR'}
+        looks=self.eyes(package,dict(両目=left));self.assertEqual(looks.keys(),both('l',0).keys());self.assertGreater(min(looks.values()),.2)
+        self.assertEqual(self.eyes(package,dict(両目=right)),both('r',looks['eye_offset_l_L_ctrl']))
+        self.assertEqual(self.eyes(package,dict(両目=down)).keys(),both('d',0).keys())
+        self.assertEqual(self.eyes(package,dict(左目=left)).keys(),{'eye_offset_l_L_ctrl'})
+        # A face file's gaze is laid over the body file's.
+        self.assertEqual(self.eyes(package,dict(両目=left),dict(両目=right)),both('r',looks['eye_offset_l_L_ctrl']))
+    def testAFaceFileThatAlsoTurnsTheEyesIsNoDance(self):
+        from agentic_complex_build.import_vmd import dance_info,vmd_info
+        sys.path.insert(0,str(CHARACTERS.parent/'agent/agentd'))
+        from motion.zip_import import sort
+        gaze=[BoneKey(n,f,(0,0,0),(0,0,0,1)) for n in ('両目','左目') for f in (0,30)];body=self.root/'body.vmd';write_vmd(Vmd(bones=self.bones()+gaze),body)
+        for name,morphs in (('face',[MorphKey('お',0,1.)]),('gaze',[])):
+            path=self.root/(name+'.vmd');write_vmd(Vmd(bones=gaze,morphs=morphs),path)
+            self.assertEqual((sort(path,vmd_info)['kind'],sort(body,vmd_info)['kind']),('face','body'))
+            self.assertEqual(dance_info(body,path)['has_face'],bool(morphs))
+    def testADanceMakesAFaceThatHasABlushBlush(self):
         from agentic_complex_build.package_copy import overlay_stage
-        body=self.root/'body.vmd'
-        write_vmd(Vmd(bones=[BoneKey('上半身',0,(0,0,0),(0,0,0,1)),BoneKey('上半身',30,(0,0,0),(0,0,0,1))],
-                      morphs=[MorphKey('あ',0,0.),MorphKey('あ',30,1.)]),body)
-        package=self.package();face=dict(
-            controls=[dict(name='mouth',bones=['b'])],poses=[dict(name='A',weights=[dict(control='mouth',weight=1)])],
-            lipsync_groups=[dict(label='normal',vowels=dict(a='A'))])
-        for name,limit in (('small',morph.TOLERANCES),('large',())):
-            stage=overlay_stage(package,self.root/name)
-            for file,doc in (('original-face-controls',face),('emotion-lipsync',dict(default='normal'))):
-                path=stage.overlay/f'animation/{file}.json';path.parent.mkdir(parents=True,exist_ok=True);path.write_text(json.dumps(doc),encoding='utf-8')
-            with self.subTest(name),mock.patch.object(morph,'TOLERANCES',limit):
-                folder,dance=self.baked(stage,body)
-                self.assertEqual((dance['report']['face_too_large'],dance['face'],(folder/'face.json').is_file()),(name=='large',name=='small',name=='small'))
+        body=self.root/'shy.vmd';write_vmd(Vmd(bones=self.bones(),morphs=[MorphKey('照れ',0,0.),MorphKey('照れ',30,1.)]),body)
+        package=self.package(face=True);faces=[]
+        # A face material without the texture turns white.
+        for name,bound in (('plain',{}),('blushing',dict(file='source/textures/blush.tex'))):
+            stage=overlay_stage(package,self.root/name);path=stage.overlay/'source/manifest.json';path.parent.mkdir(parents=True,exist_ok=True)
+            path.write_text(json.dumps(dict(draws=[dict(resources=[dict(names=['_EmotionMap'],**bound)])])),encoding='utf-8')
+            folder,_=self.baked(stage,body);path=folder/'face.json'
+            faces.append([c['control'] for c in json.loads(path.read_text(encoding='utf-8'))['curves']] if path.is_file() else None)
+        self.assertEqual(faces,[None,['blush']])
+    def testHelperBonesOfTheBodyMoveWhatTheyCarry(self):
+        sk=MmdSkeleton();rest=sk.evaluate_vmd(Vmd(bones=self.bones()),np.arange(1));at=sk.idx
+        def posed(**turns):
+            ev=sk.evaluate_vmd(Vmd(bones=self.bones(**turns)),np.arange(1))
+            angle=lambda n:round(math.degrees(2*math.acos(min(1,abs(float(ev['wq'][0,at[n]]@rest['wq'][0,at[n]]))))),2)
+            return ev,angle
+        turn=((0,0,1),20)
+        ev,angle=posed(左肩P=turn)
+        self.assertEqual([angle(n) for n in ('左肩','左腕','右肩')],[20,0,0])
+        self.assertGreater(np.linalg.norm(ev['wp'][0,at['左腕']]-rest['wp'][0,at['左腕']]),.2)
+        _,angle=posed(腰=turn);self.assertEqual([angle(n) for n in ('上半身','下半身','頭')],[20,20,20])
+        _,angle=posed(左足D=turn);self.assertEqual([angle(n) for n in ('左足','左ひざ','右足','下半身')],[20,20,0,0])
+    def testAFaceWithoutTheFirstPoseOfAMorphTakesTheNext(self):
+        from agentic_complex_build.mmd import morph
+        face=dict(controls=[dict(name=c,bones=b) for c,b in (('mouth_pout_a_ctrl',[]),('mouth_tsundere_a_ctrl',[0]))],lipsync_groups=[dict(label='normal',vowels={})],
+                  poses=[dict(name='data_facialmorph_emotion_tsunderea',weights=[dict(control='mouth_tsundere_a_ctrl',weight=1)])])
+        self.assertEqual(morph.resolve(face,dict(default='normal'),None,None,{'むっ':'mouth_pout'}),{'むっ':[('mouth_tsundere_a_ctrl',1)]})
+        face['controls'][0]['bones']=[0]
+        self.assertEqual(morph.resolve(face,dict(default='normal'),None,None,{'むっ':'mouth_pout'}),{'むっ':[('mouth_pout_a_ctrl',1)]})
     def vrma(self,name,expressions,takes=1):
         """takes times 31 frames of a humanoid turning its spine; each expression rises from 0 to 1."""
         from test_bvh_import import cmu_joints

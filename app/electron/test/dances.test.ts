@@ -1,6 +1,6 @@
 // The songs' cache as the shell reads it, over a fake dance_tool.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -10,6 +10,8 @@ import { PreviewController, type PreviewView } from '../src/main/preview/control
 import type { PreviewSelection } from '../src/main/preview/session.ts';
 import { writeLibrary } from './character-library.ts';
 import { settle } from './wait.ts';
+
+const BAKE = /^BAKE = (\d+)/m.exec(readFileSync(new URL('../../../agent/agentd/dance_tool.py', import.meta.url), 'utf8'))![1];
 
 interface Run { args: string[]; signal: AbortSignal; progress: ((p: ImportProgress) => void) | undefined; made(folder: string): void }
 
@@ -37,7 +39,7 @@ const patience = () => new AbortController();
 
 over('a song made for her package plays at once and counts as played now; one made for her package before it is made again', async ({ library, dances, runs }) => {
   const file = join(library, 'packages', 'si', '1.0.0.acchar'), song = join(library, 'mmd-library', 'cache', 'mmd_1');
-  const folder = join(song, `si@${Math.floor(statSync(file).mtimeMs)}`);
+  const folder = join(song, `si@${Math.floor(statSync(file).mtimeMs)}.${BAKE}`);
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, 'dance.json'), '{}');
   utimesSync(song, 1000, 1000);

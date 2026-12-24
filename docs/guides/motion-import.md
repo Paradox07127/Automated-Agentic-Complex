@@ -32,7 +32,7 @@ App 用 `agent/agentd/motion_tool.py import` 把 BVH、glTF/GLB、VRMA、FBX 动
 
 一首 MMD 曲子的整包（文件夹、ZIP 或多选的文件）可以一次导入共享舞蹈库，包里可以有多条身体动作、口型 VMD、多条镜头和多段音源：
 
-- `dance_tool.py scan` 先把文件分好类：有骨骼关键帧的 VMD 是身体，只有相机关键帧的是镜头，只有表情关键帧的是口型（表情）VMD，音频按后缀，其余列为忽略。文件夹递归走，跳过隐藏项和 `__MACOSX`；ZIP 展开到临时目录。
+- `dance_tool.py scan` 先把文件分好类：有骨骼关键帧的 VMD 是身体，只有相机关键帧的是镜头，只有表情或眼睛骨骼（両目、左目、右目）关键帧的是口型（表情）VMD，音频按后缀，其余列为忽略。文件夹递归走，跳过隐藏项和 `__MACOSX`；ZIP 展开到临时目录。
 - 每条身体按文件名里和别的身体不同的那段起名（如 `…_SampleDancerA_v1.1[f-19].vmd` 和 `…_SampleDancerB_v1.1[f-19].vmd` 分别是 `SampleDancerA`、`SampleDancerB`）。
 - 身体 VMD 主名末尾的 `[fN]`（如 `[f-19]`、`[f4930]`）表示动作放在歌曲的第 N 帧（30 fps），音乐偏移缺省取 N / 30 秒，可以是负数：负数表示音乐在这么多秒静音之后才开始。
 - 选中的内容里有多首曲子时，扫描按文件夹把文件分成一首一首（`motion/mmd_songs.py`），每首各有自己的身体、口型、镜头、音源和缺省选择；里面的 ZIP 各算一个文件夹。
@@ -97,8 +97,8 @@ App 用 `agent/agentd/motion_tool.py import` 把 BVH、glTF/GLB、VRMA、FBX 动
 
 ### 覆盖与限制
 
-- 支持 VMD 0002 的身体、根位移、Bezier 插值、手指、扭转和标准足/趾 IK。重定向以项目自行编写的标准 MMD 控制骨架为源，动作原模型的比例不同会影响效果。
-- 表情：VMD 带 morph，且角色包有 `original-face-controls.json`（`endfield-original-face-controls-v2`）和 `emotion-lipsync.json` 时，`import_vmd.py` 用 `mmd/morph.py` 把能映射的 morph 写成 `face.json`，宿主随舞蹈播放。包里的 `mmd-morph-map.json` 覆盖默认映射。
+- 支持 VMD 0002 的身体、根位移、Bezier 插值、手指、扭转和标准足/趾 IK，以及准标准骨骼 腰、肩P、足D、ひざD、足首D。头发、裙子等原模型自己的骨骼不用，她的由物理驱动。重定向以项目自行编写的标准 MMD 控制骨架为源，动作原模型的比例不同会影响效果。
+- 表情和眼神：VMD 带 morph 或眼睛骨骼的转动，且角色包有 `original-face-controls.json`（`endfield-original-face-controls-v2`）和 `emotion-lipsync.json` 时，`import_vmd.py` 用 `mmd/morph.py` 把能映射的 morph 和眼睛的转动写成 `face.json`，宿主随舞蹈播放。口型 VMD 的眼神盖在身体 VMD 的上面。照れ、頬染め 等是脸红，只用于脸部材质绑了 `_EmotionMap` 贴图的角色。包里的 `mmd-morph-map.json` 覆盖默认映射。
 - 相机：有相机 VMD 时，`import_vmd.py` 写出 `camera.json`；宿主只在 `set_render.camera.track` 为 `stage` 时按它在舞台框里取景。
 - 不导入灯光和 PMX 模型，不做完整的 MMD 物理。
 - 竖版取景沿用角色原来的构图，大幅横移或伸展可能超出画框。

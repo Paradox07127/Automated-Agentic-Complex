@@ -18,7 +18,7 @@ The switch is in [Features › Dance](app:features/plugins.dance). The Operator 
 | --- | --- | --- |
 | Body motion `.vmd` | How she dances | **Required** |
 | Camera `.vmd` | Camera moves and cuts | Optional |
-| Lip sync `.vmd` | Mouth shapes and expressions | Optional |
+| Lip sync `.vmd` | Mouth shapes, expressions and where the eyes look | Optional |
 | Music | The backing track. WAV, MP3, M4A, AAC, FLAC, AIF and AIFF are supported | Optional |
 
 You can choose files, a whole folder, or a ZIP. `.pmx` models aren't used; she dances with her own body.

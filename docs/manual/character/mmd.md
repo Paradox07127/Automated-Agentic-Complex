@@ -18,7 +18,7 @@ related: motions, motion-capture, wheel
 | --- | --- | --- |
 | 身体动作 `.vmd` | 她怎么跳 | **必须** |
 | 镜头 `.vmd` | 运镜和切换画面 | 可选 |
-| 口型 `.vmd` | 嘴型和表情 | 可选 |
+| 口型 `.vmd` | 嘴型、表情和眼神 | 可选 |
 | 音乐 | 伴奏，支持 WAV、MP3、M4A、AAC、FLAC、AIF、AIFF | 可选 |
 
 可以选文件、选整个文件夹，或选一个 ZIP。`.pmx` 模型用不上，她用自己的身体跳。

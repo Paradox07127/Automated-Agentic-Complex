@@ -140,9 +140,17 @@ class MmdSkeleton:
         (F,B,3) and rotation matrices R (F,B,3,3), RH."""
         lq, lt = np.zeros((len(frame_times), self.B, 4)), np.zeros((len(frame_times), self.B, 3))
         lq[..., 3] = 1
-        for name, (pos, rot) in sample_vmd(vmd, frame_times, self.idx).items():
+        tracks = sample_vmd(vmd, frame_times, {*self.idx, *reference.LEG_HELPERS})
+        helpers = {reference.LEG_HELPERS[name]: tracks.pop(name)[1] * QFLIP for name in reference.LEG_HELPERS if name in tracks}
+        for name, (pos, rot) in tracks.items():
             i = self.idx[name]
             lq[:, i], lt[:, i] = rot * QFLIP, pos * FLIP
+        for name, source in reference.CANCELS.items():
+            lq[:, self.idx[name]] = qmul(qconj(lq[:, self.idx[source]]), lq[:, self.idx[name]])
         wq, wp = self.fk(lq, lt)
         self.solve_ik(lq, lt, wq, wp, ik_enabled(vmd, frame_times))
+        if helpers:
+            for name, turn in helpers.items():
+                lq[:, self.idx[name]] = qmul(turn, lq[:, self.idx[name]])
+            wq, wp = self.fk(lq, lt)
         return {'lq': lq, 'wq': wq, 'wp': wp, 'R': as_matrix(wq)}

@@ -5,9 +5,14 @@ import re
 import unicodedata
 import numpy as np
 
-from .io import FPS, name_key
+from .io import FPS, name_key, sample_vmd
+from .rotation import qmul
+from .skeleton import QFLIP, qrot
 
-TOLERANCES = (0.002, 0.005, 0.01, 0.02)
+TOLERANCE = 0.002
+EYES = ('両目', '左目', '右目')
+# The turn that is a full look: MMD's eye bones sit deep in the head, so a dance's own largest looks are about 10 degrees.
+LOOK_DEGREES = 10
 
 
 def morph_key(name):
@@ -60,12 +65,10 @@ def resolve(face_controls, emotion_map, override, blink, slots):
         elif 'blink' in rule:
             if blink is not None:
                 mapping[name] = [(c, v) for c, v in blink.items() if any(s in c for s in sides[rule['blink']])]
-        elif 'direct' in rule:
-            mapping[name] = list(rule['direct'].items())
         else:
-            for pose in rule['poses']:
-                pairs = [(w['control'], w['weight'] * rule['weight']) for w in poses.get(pose, [])
-                         if w['control'].startswith(rule.get('controls', '')) and w['control'] in usable]
+            for pose in rule['poses']:  # each a pose's name or {control: weight}; the first her face has
+                rows = pose.items() if isinstance(pose, dict) else [(w['control'], w['weight']) for w in poses.get(pose, [])]
+                pairs = [(c, w * rule.get('weight', 1)) for c, w in rows if c.startswith(rule.get('controls', '')) and rule.get('side', '') in c and c in usable]
                 if pairs:
                     mapping[name] = pairs
                     break
@@ -116,6 +119,21 @@ def bake(tracks, mapping):
     return {c: np.clip(v, 0, 1) for c, v in dense.items()}
 
 
+def look(bones, frames, face_controls):
+    """{control: its values} of the eye_offset controls that turn her eyes as the eye bones of a VMD's bone keys do."""
+    tracks = {name: rot * QFLIP for name, (_, rot) in sample_vmd(bones, frames, EYES).items()}
+    usable = {c['name'] for c in face_controls['controls'] if c['bones']}
+    still, out = np.tile([0, 0, 0, 1.0], (len(frames), 1)), {}
+    for side, name in (('L', '左目'), ('R', '右目')):
+        x, y, z = qrot(qmul(tracks.get(name, still), tracks.get('両目', still)), np.array([0, 0, 1.0])).T
+        left, up = np.degrees(np.arctan2(x, z)) / LOOK_DEGREES, np.degrees(np.arctan2(y, np.hypot(x, z))) / LOOK_DEGREES
+        # The largest weights are those of her own gaze (face_driver.cpp's rows).
+        for way, turn, most in (('l', left, .65), ('r', -left, .65), ('u', up, .25), ('d', -up, .6)):
+            control, weights = f'eye_offset_{way}_{side}_ctrl', np.clip(turn, 0, 1) * most
+            if control in usable and weights.max() > TOLERANCE: out[control] = weights
+    return out
+
+
 def simplify(values, tol):
     """[(frame, value)] of a Ramer-Douglas-Peucker polyline within tol, in value units, at each frame."""
     v = np.asarray(values, float); n = len(v)
@@ -142,16 +160,3 @@ def clip_document(name, duration, curves, pause_auto_blink):
         tracks.append(dict(control=control, curve=dict(m_Curve=rows)))
     return dict(schema='endfield-original-named-facial-animation/v1', name=name, duration=duration, additive=False,
                 override=False, pause_auto_blink=pause_auto_blink, curves=tracks)
-
-
-def budgeted(dense):
-    """({control: [(frame, value)]}, tolerance) at the first tolerance within ActorFacialAnimation's limits, else None."""
-    frames = len(next(iter(dense.values()))) if dense else 1
-    for tol in TOLERANCES:
-        curves = {c: simplify(v, tol) for c, v in dense.items()}
-        counts = [len(x) for x in curves.values()]
-        # Size of the file write_json writes (compact JSON and a newline); the title is not counted.
-        size = len(json.dumps(clip_document('', (frames - 1) / FPS, curves, False), ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode()) + 1
-        if len(curves) <= 256 and all(1 <= n <= 20000 for n in counts) and sum(counts) <= 100000 and size <= 4194304:
-            return curves, tol
-    return None
