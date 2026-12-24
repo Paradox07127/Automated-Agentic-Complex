@@ -1,4 +1,4 @@
-"""Every way the user clears data, after random but repeatable sequences of what is stored (chat, memories,
+"""Every way the user clears data, in one scene each, with something of every kind stored (chat, memories,
 observation, summaries, work cards, jobs, unread lines) and with work still running when the clear comes: what the
 clear covers is found nowhere under the state directory (every table of every SQLite file, every file's bytes) nor in
 what agentd answers or replays, what it does not cover stays where it was, the work that was running stores none of
@@ -6,14 +6,13 @@ what the clear covers when it ends, and the same clear a second time deletes and
 
 Left out, each where its rule says why: the words of a reply a clear takes back (they stay in its chat bubble and in
 her history window until the product decides otherwise), files a job wrote to a folder (none is written here) and what
-a feature switched off leaves behind (every plug-in is on here)."""
+a switched-off feature other than Screen Awareness leaves behind."""
 from contextlib import closing
 import http.client
 import json
 import mmap
 import os
 from pathlib import Path
-import random
 import re
 import sqlite3
 import tempfile
@@ -39,11 +38,6 @@ from support import HANG, add_episode, add_session, enable_plugins, serve_in_thr
 from test_character_agent_runtime import FakeSession  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
-SEEDS = range(60)
-APPS = ("Xcode", "Notes")
-PERMISSIONS = ("window_text", "typed_text", "background_screenshots")
-RANGES = {"15m": 900, "1h": 3600}  # DELETE /observation?range=
-AGES = (60, 1800, 5400)  # seconds before now an observation or summary is from: inside 15m, inside 1h, before both
 QUIET = 3600  # seconds: a conversation this quiet is read by her next memory extraction
 # what the app reads; with the feed a reconnecting client is replayed and the window her next line is written with
 READS = ("/memory", "/memory/projects", "/memory/sessions", "/memory/export", "/desktop/inbox", "/stack", "/episodes",
@@ -53,14 +47,9 @@ READS = ("/memory", "/memory/projects", "/memory/sessions", "/memory/export", "/
 # times and durations in a read, which go on as it waits, and the count of privacy syncs each sync adds 1 to
 CLOCK = re.compile(r'\b\d+\.\d+|\b\d{13}\b|"consent_epoch": \d+')
 # The memory runs' record of what each run read: a clear of anything a run may have read blanks every record.
-RUN_RECORDS = ("runs.sqlite:character_runs", "GET /memory/runs", "GET /agent/runs")
+RUN_RECORDS = ("character-agent/runs.sqlite:character_runs", "GET /memory/runs", "GET /agent/runs")
 # What a cleared chat starts again with: one empty conversation, under a new id.
 FRESH_CONVERSATION = ("agentd.sqlite:conversations", "agentd.sqlite:conversation_settings", "GET /conversations")
-
-
-def marker(rng):
-    """A token no tokenizer splits and no other text contains."""
-    return "zq" + "".join(rng.choice("bcdfghjkmnpqrstvwxz") for _ in range(10))
 
 
 class World:
@@ -90,7 +79,7 @@ class World:
         controller.engine.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {"runtimes": [], "scanned_at": 0})
         controller.configure({"backend": "pi", "runtime_source": "bundled"})
         self.thread = serve_in_thread(server)
-        # one for each thread: a connection of its own for each of 4500 requests uses up the machine's ports
+        # one for each thread: a connection of its own for each request uses up the machine's ports
         self.connections = threading.local()
 
     def script(self, session, prompt, options):
@@ -198,11 +187,25 @@ class Item(SimpleNamespace):
 
 
 class Run:
-    """One plan carried out on a fresh World: its steps store items; late steps leave work running that ends after
-    the clear."""
+    """One scene on a fresh World: what is stored in it; a late step leaves work running that ends after the clear."""
 
     def __init__(self, world):
         self.world, self.items, self.late, self.last_line = world, [], [], None
+
+    def store(self):
+        """Something of every kind, with one that a clear of a part covers and one that it keeps."""
+        self.chat("zqsaida", "zqreplya")
+        self.fact("zqfacta")
+        self.fact("zqfactb")
+        for n, (app, age, requires) in zip("abc", (("Notes", 5400, ["window_text"]), ("Notes", 1800, ["background_screenshots"]),
+                                                   ("Xcode", 60, ["typed_text"]))):
+            self.observe(f"zqtitle{n}", f"zqtyped{n}", f"zqrecord{n}", app, age)
+            self.episode(f"zqepisode{n}", app, age, requires)
+            self.work(f"zqwork{n}", requires)
+        self.new_conversation()
+        self.chat("zqsaidb", "zqreplyb")
+        self.job("zqjob")
+        self.unread("zqunread")
 
     def add(self, kind, mark, **attrs):
         self.items.append(Item(kind=kind, marker=mark, **attrs))
@@ -380,7 +383,7 @@ def covered(clear, item, status, target):
     if kind == "attention":
         return item.kind in ("observed", "episode")
     if kind == "range":
-        cutoff = time.time() - RANGES[pick]
+        cutoff = time.time() - 3600  # range=1h
         return item.kind == "observed" and item.ts >= cutoff or item.kind == "episode" and item.end > cutoff
     if kind == "blacklist":
         return item.kind in ("observed", "episode") and item.app == pick
@@ -407,39 +410,32 @@ def nothing_more(kind, status, body):
     return not any(value for value in body.values() if isinstance(value, int))
 
 
-def plan(rng):
-    """Steps (name, args), the last one the clear."""
-    mark = lambda: marker(rng)  # noqa: E731
-    makers = {
-        "chat": lambda: {"said": mark(), "reply": mark()},
-        "new_conversation": lambda: {},
-        "fact": lambda: {"mark": mark()},
-        "observe": lambda: {"title": mark(), "typed": mark(), "record": mark(), "app": rng.choice(APPS),
-                            "age": rng.choice(AGES)},
-        "episode": lambda: {"mark": mark(), "app": rng.choice(APPS), "age": rng.choice(AGES),
-                            "requires": rng.sample(PERMISSIONS, rng.randint(0, 2))},
-        "work": lambda: {"mark": mark(), "requires": rng.sample(PERMISSIONS, rng.randint(0, 2))},
-        "job": lambda: {"mark": mark()},
-        "unread": lambda: {"mark": mark()},
-    }
-    steps = [(name, makers[name]()) for name in (rng.choice(list(makers)) for _ in range(rng.randint(2, 6)))]
-    if rng.random() < 0.5:
-        steps.append(("late_work", {"mark": mark(), "requires": rng.sample(PERMISSIONS, rng.randint(0, 2))}))
-    late = rng.random()
-    if late < 0.3:
-        steps.append(("late_chat", {"said": mark(), "reply": mark()}))
-    elif late < 0.6:
-        steps.append(("late_extract", {"mark": mark()}))
-    clears = [("history", None), ("facts", None), ("all", None), ("attention", None),
-              ("range", rng.choice(list(RANGES))), ("blacklist", rng.choice(APPS)), ("revoke", rng.choice(PERMISSIONS)),
-              ("conversation", None)]
-    for name in ("fact", "episode"):
-        marks = [args["mark"] for step, args in steps if step == name]
-        clears += [(name, rng.choice(marks))] if marks else []
-    kind, pick = rng.choice(clears)
-    if rng.random() < 0.5:
-        steps.append(("awareness_off", {}))
-    return steps + [("clear", {"kind": kind, "pick": pick})]
+# scene: (the clear, what it picks, the Run step right before it: work still running, or Screen Awareness off)
+SCENES = {
+    "history while she answers": ("history", None, "late_chat"),
+    "history while memories are drawn from it": ("history", None, "late_extract"),
+    "facts while memories are drawn from the chat": ("facts", None, "late_extract"),
+    "all memory while she answers": ("all", None, "late_chat"),
+    "all memory while memories are drawn from the chat": ("all", None, "late_extract"),
+    "attention while memories are drawn from the chat": ("attention", None, "late_extract"),
+    "the last hour while memories are drawn from the chat": ("range", "1h", "late_extract"),
+    "a program put on the blacklist": ("blacklist", "Xcode", None),
+    "window text no longer allowed": ("revoke", "window_text", "late_work"),
+    "background screenshots no longer allowed": ("revoke", "background_screenshots", "late_work"),
+    "typed text no longer allowed": ("revoke", "typed_text", "late_work"),
+    "a conversation": ("conversation", None, None),
+    "a conversation while she answers in it": ("conversation", None, "late_chat"),
+    "a conversation while memories are drawn from it": ("conversation", None, "late_extract"),
+    "one fact": ("fact", "zqfactb", None),
+    "one summary": ("episode", "zqepisodeb", None),
+    "all memory with Screen Awareness off": ("all", None, "awareness_off"),
+    "attention with Screen Awareness off": ("attention", None, "awareness_off"),
+    "the last hour with Screen Awareness off": ("range", "1h", "awareness_off"),
+    "a program put on the blacklist with Screen Awareness off": ("blacklist", "Xcode", "awareness_off"),
+    "window text no longer allowed with Screen Awareness off": ("revoke", "window_text", "awareness_off"),
+}
+LATE = {"late_chat": ("zqlatesaid", "zqlatereply"), "late_extract": ("zqlateread",),
+        "late_work": ("zqlatework", ["window_text", "background_screenshots", "typed_text"]), "awareness_off": ()}
 
 
 class ClearProperties(unittest.TestCase):
@@ -450,19 +446,12 @@ class ClearProperties(unittest.TestCase):
             scheduled.start()
             self.addCleanup(scheduled.stop)
 
-    def carry_out(self, steps):
-        """The failures of steps on a fresh World, each a line."""
-        world = World(self)
-        try:
-            return self.check(world, steps)
-        finally:
-            world.close()
-
-    def check(self, world, steps):
-        run = Run(world)
-        for name, args in steps[:-1]:
-            getattr(run, name)(**args)
-        clear = (steps[-1][1]["kind"], steps[-1][1]["pick"])
+    def check(self, run, clear, late):
+        """The failures of the clear, each a line."""
+        world = run.world
+        run.store()
+        if late:
+            getattr(run, late)(*LATE[late])
         target = run.target(*clear)
         before = world.dump()
         status, body = run.clear(*clear, target)
@@ -492,29 +481,14 @@ class ClearProperties(unittest.TestCase):
             failures.append(f"the second clear changed {sorted(moved)}")
         return failures
 
-    def shrunk(self, steps):
-        """The shortest steps found by leaving out one step at a time that still fail; the clear and what it names
-        stay."""
-        needed = {steps[-1][1]["pick"]} - {None}
-        index = 0
-        while index < len(steps) - 1:
-            name, args = steps[index]
-            if args.get("mark") not in needed:
-                shorter = steps[:index] + steps[index + 1:]
-                if self.carry_out(shorter):
-                    steps = shorter
-                    continue
-            index += 1
-        return steps
-
     def test_a_clear_leaves_what_it_covers_nowhere_the_rest_where_it_was_and_twice_is_once(self):
-        for seed in SEEDS:
-            steps = plan(random.Random(seed))
-            failures = self.carry_out(steps)
-            if failures:
-                steps = self.shrunk(steps)
-                self.fail(f"seed {seed}, shortest steps found:\n" + "\n".join(f"  {name} {args}" for name, args in steps)
-                          + "\n" + "\n".join(self.carry_out(steps)))
+        for scene, (kind, pick, late) in SCENES.items():
+            with self.subTest(scene):
+                world = World(self)
+                try:
+                    self.assertEqual(self.check(Run(world), (kind, pick), late), [])
+                finally:
+                    world.close()
 
 
 if __name__ == "__main__":

@@ -20,7 +20,7 @@ from observation.blacklist import DEFAULTS, Blacklist  # noqa: E402
 from observation.summary import summarize  # noqa: E402
 from observation.timeline import SEGMENT_S  # noqa: E402
 from support import HANG, add_episode, add_session, earlier, wait_for  # noqa: E402
-from test_clear_properties import UI, World, marker, tables  # noqa: E402
+from test_clear_properties import UI, World, tables  # noqa: E402
 
 T0 = 1792300000.0
 SAFARI = {"app": "Safari", "bundle_id": "com.apple.Safari", "pid": 10, "window_id": 1, "title": "新闻"}
@@ -190,7 +190,7 @@ class AttentionTest(unittest.TestCase):
             self.assertNotIn(b"my diary", file.read_bytes(), file.name)
 
 
-MARK = re.compile(r"zq[bcdfghjkmnpqrstvwxz]{10}")  # what test_clear_properties.marker makes
+MARK = re.compile(r"zq[bcdfghjkmnpqrstvwxz]{10}")  # what marker makes
 LISTS_SEEDS = range(10)
 LISTS_STEPS = 16
 INTEGRATION = "integration-token"
@@ -229,6 +229,11 @@ class Lists:
         return app is not None and ("app_names", app) in self.entries \
             or host is not None and ("domains", host) in self.entries \
             or any(field == "titles" and value in (window.get("title") or "") for field, value in self.entries)
+
+
+def marker(rng):
+    """A token no tokenizer splits and no other text contains."""
+    return "zq" + "".join(rng.choice("bcdfghjkmnpqrstvwxz") for _ in range(10))
 
 
 def lists_plan(rng):
