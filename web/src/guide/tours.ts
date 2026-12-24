@@ -24,7 +24,7 @@ export interface GuideStep {
 export interface GuideTour {
   id: string;
   page: PageId;
-  /** Where a tour asked for by name (带我用) opens; it is never marked seen. Without it the tour opens by itself on the page's first visit. */
+  /** Where a tour started from the manual, the feature page or a chat card (带我用) opens; it is never marked seen. Without it the tour opens by itself on the page's first visit. */
   start?: NavTarget;
   steps: readonly GuideStep[];
 }

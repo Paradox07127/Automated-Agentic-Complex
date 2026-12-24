@@ -293,7 +293,6 @@
     "hotkeyRuleRightOption": "⌃、⌥、⌘ のいずれかを含む組み合わせ、F1〜F12、または右 ⌥ を使ってください",
     "hotkeyRuleRightBoth": "⌃、⌥、⌘ のいずれかを含む組み合わせ、F1〜F12、または右 ⌃・右 ⌥ を使ってください",
     "range": "範囲 {{min}}〜{{max}}",
-    "proxyRule": "http://、https://、socks5://、socks5h:// のいずれかで始まり、ホストとポートのみを含めてください（認証情報は不可）。空欄でもかまいません",
     "boolRule": "選択できる値：true / false",
     "cannotSet": "「{{label}}」を {{value}} にはできません：{{allowed}}",
     "hotkeyTaken": "{{keys}} は「{{other}}」で使用中です"

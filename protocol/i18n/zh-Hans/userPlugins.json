@@ -62,7 +62,7 @@
     "computed": "按它用到的输入算出",
     "remove": "移除插件…",
     "removeTitle": "移除「{{name}}」？",
-    "removeBody": "会连它的设置一起删掉，不能撤销。",
+    "removeBody": "会删掉它和它的设置，不能撤销。",
     "removeConfirm": "移除",
     "removed": "已移除「{{name}}」",
     "removeFailed": "没能移除：{{reason}}。插件还在，可以稍后再试",

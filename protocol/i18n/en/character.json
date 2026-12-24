@@ -88,7 +88,7 @@
       "pushWindows": "Nudges a window a little when you drop the Operator against its side",
       "lean": "Holds onto a window when near its edge",
       "mouse": "Eyes follow the pointer",
-      "inertia": "Glides on a little after you let go",
+      "inertia": "The body sways as you drag",
       "importedPhysics": "In MMD dances, generated motions, and video mocap, prevents clothes and hair from clipping into the body so they drape naturally and sway with motion",
       "clothLightness": "Higher lets clothes and ribbons lift more easily and float longer with motion",
       "steps": "Plays the sounds of shoes, clothes and accessories when walking and turning",
@@ -111,7 +111,8 @@
       "bloom": "Soften the light around bright areas",
       "particles": "Show outfit and motion particles independently of weather",
       "selfShadow": "Cast shadows from hair and clothing onto the Operator",
-      "lights": "Use Operator-specific lighting for the face and outfit"
+      "lights": "Use Operator-specific lighting for the face and outfit",
+      "bustFov": "Higher shows a wider view"
     }
   },
   "rowTip": {

@@ -293,7 +293,6 @@
     "hotkeyRuleRightOption": "须使用包含 ⌃、⌥ 或 ⌘ 的组合键，或 F1–F12，或右 ⌥",
     "hotkeyRuleRightBoth": "须使用包含 ⌃、⌥ 或 ⌘ 的组合键，或 F1–F12，或右 ⌃、右 ⌥",
     "range": "范围 {{min}}…{{max}}",
-    "proxyRule": "须以 http://、https://、socks5:// 或 socks5h:// 开头，仅包含主机与端口，不含凭据，或留空",
     "boolRule": "可选值：true / false",
     "cannotSet": "「{{label}}」不可设为 {{value}}：{{allowed}}",
     "hotkeyTaken": "{{keys}} 已被「{{other}}」占用"

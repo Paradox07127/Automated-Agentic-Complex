@@ -293,7 +293,6 @@
     "hotkeyRuleRightOption": "Use a combination with ⌃, ⌥ or ⌘, F1–F12, or right ⌥",
     "hotkeyRuleRightBoth": "Use a combination with ⌃, ⌥ or ⌘, F1–F12, right ⌃ or right ⌥",
     "range": "Range {{min}}…{{max}}",
-    "proxyRule": "Must start with http://, https://, socks5:// or socks5h:// and hold only a host and port, without credentials; or leave it empty",
     "boolRule": "Allowed values: true / false",
     "cannotSet": "“{{label}}” cannot be set to {{value}}: {{allowed}}",
     "hotkeyTaken": "{{keys}} is already used by “{{other}}”"

@@ -735,7 +735,7 @@ export interface Resources {
         "push": "把{{ta}}拖到窗口侧边松手，{{ta}}会把窗口轻推一小段；需开启辅助功能权限",
         "lean": "靠近窗口边缘时扶住窗口",
         "mouse": "视线跟随光标",
-        "inertia": "松开后惯性滑行一段距离",
+        "inertia": "拖动时身体随之摆动",
         "importedPhysics": "播放 MMD 舞蹈、生成动作和视频动捕时，防止衣物和头发穿模，使其自然下垂并随动作摆动",
         "clothLightness": "数值越高，衣物与飘带越容易随动作扬起且滞空更久",
         "steps": "走路、转身时播放鞋子、衣物和挂件的声音",
@@ -758,7 +758,8 @@ export interface Resources {
         "bloom": "让发光区域周围产生柔光",
         "particles": "显示外观和动作附带的粒子，不影响天气",
         "selfShadow": "让头发、衣服等在{{ta}}身上投下阴影",
-        "lights": "用角色专属灯光补亮脸部和衣服"
+        "lights": "用角色专属灯光补亮脸部和衣服",
+        "bustFov": "数值越大，画面收进的范围越宽"
       }
     },
     "rowTip": {
@@ -6476,7 +6477,7 @@ export interface Resources {
       "delact": "删除 清空",
       "reset": "重置 默认",
       "delall": "清空 删除",
-      "ver": "开发版 正式版 系统 macOS 复制版本信息",
+      "ver": "开发版 正式版 系统 macOS",
       "login": "登录项 启动应用 开机 自启",
       "update": "更新 新版本 升级 检查更新",
       "updateChannel": "更新渠道 稳定版 开发版 预发布 测试版",
@@ -6494,7 +6495,7 @@ export interface Resources {
         "sit": "行为 窗口 坐 倚坐 窗顶",
         "push": "行为 窗口 推动 拖动",
         "lean": "行为 窗沿 扶 扶靠 边缘",
-        "inertia": "拖动 滑行 惯性",
+        "inertia": "拖动 摆动",
         "watch": "朝向 侧身 转身 面向 注视",
         "mouse": "视线 注视 光标 鼠标 跟随",
         "touch": "触摸 触碰 部位 区域 点击 反应 摸头 抚摸 触摸",
@@ -7316,13 +7317,13 @@ export interface Resources {
         "subtitle": "磨砂模式可透出后方桌面，不透明模式使用纯色背景"
       },
       "glassAlpha": {
-        "desc": "数值越大，窗口后面的桌面越模糊。",
+        "desc": "数值越大，越看不清窗口后面的内容。",
         "info": "数值为窗口底色的遮盖强度（%）；面板与卡片背景不受此项影响。",
         "disabled": "窗口背景为不透明模式时不生效"
       },
       "reduceMotion": {
         "desc": "打开后，页面切换和按钮不再有位移动画。",
-        "info": "「跟随系统」将读取系统的「减弱动态效果」设置；选择「开」时将强制停用动效。此设置仅作用于主窗口。",
+        "info": "「跟随系统」将读取系统的「减弱动态效果」设置；选择「开」时将强制停用动效。开启后{{ta}}也不再自己坐到窗口上、躲到窗后或推窗口。",
         "subtitle": "开启后将停用切页、展开与按键过渡动画"
       },
       "uiZoom": {
@@ -7606,8 +7607,8 @@ export interface Resources {
       },
       "webDesc": "读取前台浏览器网页的正文并生成摘要",
       "webInfo": "关闭时将同步删除已收集的网页摘要及衍生记忆",
-      "typingDesc": "关闭时仅统计发送时间与字数",
-      "actionsDesc": "按 10 分钟分片记录工作活动轨迹",
+      "typingDesc": "开启后会读取你正在输入和选中的文字，密码框除外；关闭时仅统计发送时间与字数",
+      "actionsDesc": "记录用过哪些应用和窗口、在什么时候用的",
       "shotDesc": "屏幕识读、对话和电脑操作读取窗口时附上截图",
       "shotInfo": "仅在使用屏幕识读、在对话中让{{ta}}看窗口或操作电脑时截取该窗口。关闭时仅读取文字和按钮，没有可读内容的窗口无法识读或操作。屏幕识读的截图计入每日上限，超出后仅发送文字。",
       "bgshotDesc": "窗口文字过少时，在后台自动截取前台窗口",
@@ -7665,9 +7666,9 @@ export interface Resources {
       "pathWeight": "越高走得越准，过高脚步会不自然",
       "parameterInfo": "{{effect}}。可填 {{min}}–{{max}}，默认 {{default}}。",
       "parameterRange": "请输入 {{min}}–{{max}} 之间的数值",
-      "parameterNeedService": "动作服务没有连上",
+      "parameterNeedService": "动作生成服务没有连上",
       "parameters": "动作生成参数",
-      "parametersDesc": "将以上三项恢复为动作服务的默认值",
+      "parametersDesc": "将以上三项恢复为动作生成服务的默认值",
       "parameterSaved": "已保存「{{name}}」",
       "parametersReset": "动作生成参数已恢复默认",
       "tokenStored": "令牌仅保存于后台服务，不予回显",
@@ -8223,7 +8224,6 @@ export interface Resources {
       "hotkeyRuleRightOption": "须使用包含 ⌃、⌥ 或 ⌘ 的组合键，或 F1–F12，或右 ⌥",
       "hotkeyRuleRightBoth": "须使用包含 ⌃、⌥ 或 ⌘ 的组合键，或 F1–F12，或右 ⌃、右 ⌥",
       "range": "范围 {{min}}…{{max}}",
-      "proxyRule": "须以 http://、https://、socks5:// 或 socks5h:// 开头，仅包含主机与端口，不含凭据，或留空",
       "boolRule": "可选值：true / false",
       "cannotSet": "「{{label}}」不可设为 {{value}}：{{allowed}}",
       "hotkeyTaken": "{{keys}} 已被「{{other}}」占用"
@@ -9628,7 +9628,7 @@ export interface Resources {
       "computed": "按它用到的输入算出",
       "remove": "移除插件…",
       "removeTitle": "移除「{{name}}」？",
-      "removeBody": "会连它的设置一起删掉，不能撤销。",
+      "removeBody": "会删掉它和它的设置，不能撤销。",
       "removeConfirm": "移除",
       "removed": "已移除「{{name}}」",
       "removeFailed": "没能移除：{{reason}}。插件还在，可以稍后再试",

@@ -62,7 +62,7 @@
     "computed": "使う入力から算出",
     "remove": "プラグインを削除…",
     "removeTitle": "「{{name}}」を削除しますか？",
-    "removeBody": "設定も一緒に削除されます。元に戻せません。",
+    "removeBody": "これとその設定を削除します。元に戻せません。",
     "removeConfirm": "削除",
     "removed": "「{{name}}」を削除しました",
     "removeFailed": "削除できませんでした：{{reason}}。プラグインは残っています。後でもう一度お試しください",

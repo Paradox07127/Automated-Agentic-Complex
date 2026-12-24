@@ -62,7 +62,7 @@
     "computed": "Worked out from the inputs it uses",
     "remove": "Remove plug-in…",
     "removeTitle": "Remove “{{name}}”?",
-    "removeBody": "Its settings are deleted too. This cannot be undone.",
+    "removeBody": "Deletes it and its settings. This cannot be undone.",
     "removeConfirm": "Remove",
     "removed": "Removed “{{name}}”",
     "removeFailed": "Not removed: {{reason}}. The plug-in is still installed; try again later",

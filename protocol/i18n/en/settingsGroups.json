@@ -411,14 +411,14 @@
       "subtitle": "Frosted shows the desktop behind; Opaque is a solid color"
     },
     "glassAlpha": {
-      "desc": "The higher the value, the more the desktop behind the window fades.",
+      "desc": "The higher the value, the less you can see behind the window.",
       "info": "How strongly the window’s base color covers what’s behind it (%); panel and card backgrounds aren’t affected.",
       "disabled": "Has no effect while the window background is opaque"
     },
     "reduceMotion": {
       "desc": "When on, page changes and buttons no longer slide.",
-      "infoWindows": "System reads the system’s Animation effects setting; On always turns motion off. Applies only to the main window.",
-      "info": "System reads the system’s Reduce motion setting; On always turns motion off. Applies only to the main window.",
+      "infoWindows": "System reads the system’s Animation effects setting; On always turns motion off. With it on, the Operator also stops sitting on windows, hiding behind them and pushing them.",
+      "info": "System reads the system’s Reduce motion setting; On always turns motion off. With it on, the Operator also stops sitting on windows, hiding behind them and pushing them.",
       "subtitle": "On stops page, expand and button animations"
     },
     "uiZoom": {
@@ -707,8 +707,8 @@
     },
     "webDesc": "Reads the text of the web page in front and summarizes it",
     "webInfo": "Turning this off also deletes the collected web page summaries and memories made from them",
-    "typingDesc": "When off, counts only send times and characters",
-    "actionsDesc": "Records your work activity in 10-minute slices",
+    "typingDesc": "When on, reads the text you type and select, except in password fields; when off, counts only send times and characters",
+    "actionsDesc": "Records which apps and windows you used, and when",
     "shotDesc": "Adds a screenshot when Read My Screen, chat or Computer Control reads a window",
     "shotInfo": "Captures the window only when you use Read My Screen, or ask in chat to look at or operate a window. When off, only text and buttons are read, so a window without readable content can’t be read or operated. Screenshots from Read My Screen count toward the daily limit; past it only text is sent. ",
     "bgshotDesc": "Captures the front window in the background when it has too little text",
@@ -766,9 +766,9 @@
     "pathWeight": "Higher walks the path more exactly; too high makes steps unnatural",
     "parameterInfo": "{{effect}}. {{min}}–{{max}}, {{default}} by default.",
     "parameterRange": "Enter a number from {{min}} to {{max}}",
-    "parameterNeedService": "The motion service isn’t connected",
+    "parameterNeedService": "The motion generation service isn’t connected",
     "parameters": "Motion Generation Values",
-    "parametersDesc": "Puts the three values above back to the motion service’s defaults",
+    "parametersDesc": "Puts the three values above back to the motion generation service’s defaults",
     "parameterSaved": "{{name}} saved",
     "parametersReset": "Motion generation values are back to their defaults",
     "tokenStored": "The token is kept only in the background service and never shown again",
