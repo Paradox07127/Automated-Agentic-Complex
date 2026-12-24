@@ -37,9 +37,12 @@
     "deck_backs": {
       "type": "array",
       "items": {
-        "type": [
-          "string",
-          "null"
+        "enum": [
+          "colorful",
+          "gold",
+          "rewind",
+          "kingdom",
+          null
         ]
       }
     },

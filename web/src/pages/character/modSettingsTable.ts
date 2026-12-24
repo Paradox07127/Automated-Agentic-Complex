@@ -1,23 +1,9 @@
 import { get, seg } from '../../bridge/agentd';
+import type { CharacterModSettingsResponse } from '../../bridge/agentd-routes.generated';
 
-export interface ModSettingRow {
-  id: string;
-  name: string;
-  /** Absent counts as `other`. */
-  category?: 'clothing' | 'accessory' | 'hair' | 'color' | 'other';
-  default: number;
-  /** `name` is the mod's own, absent when it gives none; `hidden` marks the value that hides the part. */
-  values: Array<{ value: number; name?: string; hidden?: boolean }>;
-  icon?: string;
-}
-
-export interface ModSettingsTable {
-  character: string;
-  package_key: string;
-  schema: string;
-  /** `{}` when the package has no table. */
-  appearances: Record<string, { settings: ModSettingRow[] }>;
-}
+export type ModSettingsTable = CharacterModSettingsResponse;
+/** A value's `name` is the mod's own, absent when it gives none; `hidden` marks the value that hides the part. */
+export type ModSettingRow = ModSettingsTable['appearances'][string]['settings'][number];
 
 /** Packages imported before `hidden` hold names of the importer's own where the mod gives none. */
 const unnamed = (row: ModSettingRow): ModSettingRow => {

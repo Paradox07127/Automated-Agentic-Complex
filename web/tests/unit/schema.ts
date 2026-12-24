@@ -5,7 +5,9 @@ export interface Schema {
   properties?: Record<string, Schema>;
   required?: string[];
   additionalProperties?: false | Schema;
-  items?: Schema;
+  items?: false | Schema;
+  prefixItems?: Schema[];
+  minItems?: number;
   enum?: unknown[];
   const?: unknown;
   anyOf?: Schema[];
@@ -21,7 +23,7 @@ const KINDS: Record<string, (v: unknown) => boolean> = {
   boolean: (v) => typeof v === 'boolean',
   null: (v) => v === null,
 };
-const KEYWORDS = new Set(['type', 'properties', 'required', 'additionalProperties', 'items', 'enum', 'const', 'anyOf', 'examples', 'description']);
+const KEYWORDS = new Set(['type', 'properties', 'required', 'additionalProperties', 'items', 'prefixItems', 'minItems', 'enum', 'const', 'anyOf', 'examples', 'description']);
 
 const kind = (value: unknown) => ['null', 'boolean', 'integer', 'number', 'string', 'array', 'object'].find((k) => KINDS[k]?.(value)) ?? typeof value;
 
@@ -53,9 +55,12 @@ export function problems(schema: Schema, value: unknown, path = ''): string[] {
     }
     return found;
   }
-  if (Array.isArray(value) && schema.items) {
-    const items = schema.items;
-    return value.flatMap((item, index) => problems(items, item, `${path}[${index}]`));
+  if (Array.isArray(value)) {
+    const few = value.length < (schema.minItems ?? 0) ? [`${name}: expected at least ${schema.minItems} items`] : [];
+    return [...few, ...value.flatMap((item, index) => {
+      const own = schema.prefixItems?.[index] ?? schema.items;
+      return own === false ? [`${path}[${index}]: not allowed`] : own ? problems(own, item, `${path}[${index}]`) : [];
+    })];
   }
   return [];
 }

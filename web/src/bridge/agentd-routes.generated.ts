@@ -192,15 +192,22 @@ export interface PlayBlackjackResponse {
   game: null | {
     round: number;
     turn: number;
-    phase: string;
-    dealer: string;
+    phase: 'play' | 'round_over' | 'shop' | 'game_over';
+    dealer: 'user' | 'character';
     legal_actions: Array<'hit' | 'stand' | 'advance'>;
     settle_count_s: number;
     max_hp: number;
     hp_at_stake: number;
     sides: {
       user: {
-        hand: Array<{ rank: number; suit: string; face_up: boolean; enh: string | null; temp: boolean; uid: number }>;
+        hand: Array<{
+          rank: number;
+          suit: 'spades' | 'hearts' | 'diamonds' | 'clubs';
+          face_up: boolean;
+          enh: 'colorful' | 'gold' | 'rewind' | 'kingdom' | null;
+          temp: boolean;
+          uid: number;
+        }>;
         points: number;
         score_cap: number;
         base_cap: number;
@@ -210,13 +217,34 @@ export interface PlayBlackjackResponse {
         stood: boolean;
         hp: number;
         hp_lost: number;
-        deck_backs: Array<string | null>;
+        deck_backs: Array<'colorful' | 'gold' | 'rewind' | 'kingdom' | null>;
         deck_uids: number[];
-        discards: Array<{ rank: number; suit: string; face_up: boolean; enh: string | null; temp: boolean; uid: number }>;
-        deck: Array<{ rank: number; suit: string; face_up: boolean; enh: string | null; temp: boolean; uid: number }>;
+        discards: Array<{
+          rank: number;
+          suit: 'spades' | 'hearts' | 'diamonds' | 'clubs';
+          face_up: boolean;
+          enh: 'colorful' | 'gold' | 'rewind' | 'kingdom' | null;
+          temp: boolean;
+          uid: number;
+        }>;
+        deck: Array<{
+          rank: number;
+          suit: 'spades' | 'hearts' | 'diamonds' | 'clubs';
+          face_up: boolean;
+          enh: 'colorful' | 'gold' | 'rewind' | 'kingdom' | null;
+          temp: boolean;
+          uid: number;
+        }>;
         bust_pct: number;
         pick_tip: 'no_cards' | 'full' | 'bust';
-        remaining: Array<{ rank: number; suit: string; face_up: boolean; enh: string | null; temp: boolean; uid: number }>;
+        remaining: Array<{
+          rank: number;
+          suit: 'spades' | 'hearts' | 'diamonds' | 'clubs';
+          face_up: boolean;
+          enh: 'colorful' | 'gold' | 'rewind' | 'kingdom' | null;
+          temp: boolean;
+          uid: number;
+        }>;
         gold: number;
         relics: string[];
         relics_used: number;
@@ -225,7 +253,14 @@ export interface PlayBlackjackResponse {
         ready: boolean;
       };
       character: {
-        hand: Array<{ rank: number; suit: string; face_up: boolean; enh: string | null; temp: boolean; uid: number }>;
+        hand: Array<{
+          rank: number;
+          suit: 'spades' | 'hearts' | 'diamonds' | 'clubs';
+          face_up: boolean;
+          enh: 'colorful' | 'gold' | 'rewind' | 'kingdom' | null;
+          temp: boolean;
+          uid: number;
+        }>;
         points: number;
         score_cap: number;
         base_cap: number;
@@ -235,13 +270,34 @@ export interface PlayBlackjackResponse {
         stood: boolean;
         hp: number;
         hp_lost: number;
-        deck_backs: Array<string | null>;
+        deck_backs: Array<'colorful' | 'gold' | 'rewind' | 'kingdom' | null>;
         deck_uids: number[];
-        discards: Array<{ rank: number; suit: string; face_up: boolean; enh: string | null; temp: boolean; uid: number }>;
-        deck: Array<{ rank: number; suit: string; face_up: boolean; enh: string | null; temp: boolean; uid: number }>;
+        discards: Array<{
+          rank: number;
+          suit: 'spades' | 'hearts' | 'diamonds' | 'clubs';
+          face_up: boolean;
+          enh: 'colorful' | 'gold' | 'rewind' | 'kingdom' | null;
+          temp: boolean;
+          uid: number;
+        }>;
+        deck: Array<{
+          rank: number;
+          suit: 'spades' | 'hearts' | 'diamonds' | 'clubs';
+          face_up: boolean;
+          enh: 'colorful' | 'gold' | 'rewind' | 'kingdom' | null;
+          temp: boolean;
+          uid: number;
+        }>;
         bust_pct: number;
         pick_tip: 'no_cards' | 'full' | 'bust';
-        remaining: Array<{ rank: number; suit: string; face_up: boolean; enh: string | null; temp: boolean; uid: number }>;
+        remaining: Array<{
+          rank: number;
+          suit: 'spades' | 'hearts' | 'diamonds' | 'clubs';
+          face_up: boolean;
+          enh: 'colorful' | 'gold' | 'rewind' | 'kingdom' | null;
+          temp: boolean;
+          uid: number;
+        }>;
         gold: number;
         relics: string[];
         relics_used: number;
@@ -250,11 +306,82 @@ export interface PlayBlackjackResponse {
         ready: boolean;
       };
     };
-    shop: null | { slots: Array<Record<string, unknown>>; refresh_cost: number; pending: null | { kind: string } };
-    pending: null | { kind: string };
-    round_winner: string | null;
-    winner: string | null;
-    events: Array<{ type: string }>;
+    shop: null | {
+      slots: Array<{
+        kind: 'relic' | 'pack' | 'change';
+        slot_type: string;
+        id: string | null;
+        pool: string | null;
+        discount: number;
+        locked: boolean;
+        sold: boolean;
+        price: number;
+        full_price: number;
+        full: boolean;
+      }>;
+      refresh_cost: number;
+    };
+    pending: null | {
+      kind: 'pack';
+      offer: Array<{
+        rank: number;
+        suit: 'spades' | 'hearts' | 'diamonds' | 'clubs';
+        face_up: boolean;
+        enh: 'colorful' | 'gold' | 'rewind' | 'kingdom' | null;
+        temp: boolean;
+        uid: number;
+      }>;
+    } | {
+      kind: 'change';
+      change: string;
+      cards: number[];
+      options: Array<{ type: 'enh'; value: 'colorful' | 'gold' | 'rewind' | 'kingdom' } | { type: 'suit'; value: 'spades' | 'hearts' | 'diamonds' | 'clubs' } | { type: 'rank'; value: number } | { type: 'delete' }>;
+    } | {
+      kind: 'suit';
+      relic: string;
+      counts: { spades: number; hearts: number; diamonds: number; clubs: number };
+      last: 'spades' | 'hearts' | 'diamonds' | 'clubs' | null;
+    } | {
+      kind: 'peek';
+      offer: Array<{
+        rank: number;
+        suit: 'spades' | 'hearts' | 'diamonds' | 'clubs';
+        face_up: boolean;
+        enh: 'colorful' | 'gold' | 'rewind' | 'kingdom' | null;
+        temp: boolean;
+        uid: number;
+      }>;
+    } | {
+      kind: 'rewind';
+      card: {
+        rank: number;
+        suit: 'spades' | 'hearts' | 'diamonds' | 'clubs';
+        face_up: boolean;
+        enh: 'colorful' | 'gold' | 'rewind' | 'kingdom' | null;
+        temp: boolean;
+        uid: number;
+      };
+    };
+    round_winner: 'user' | 'character' | null;
+    winner: 'user' | 'character' | null;
+    events: Array<{
+      type: string;
+      side?: 'user' | 'character';
+      delta?: number;
+      reason?: string;
+      relic?: string;
+      effects?: Array<{
+        type: 'cap' | 'points' | 'extra' | 'gold' | 'hp' | 'rank' | 'suit' | 'enh' | 'delete' | 'discard' | 'gain' | 'copy';
+        value: number | {
+          rank: number;
+          suit: 'spades' | 'hearts' | 'diamonds' | 'clubs';
+          face_up: boolean;
+          enh: 'colorful' | 'gold' | 'rewind' | 'kingdom' | null;
+          temp: boolean;
+          uid: number;
+        };
+      }>;
+    }>;
     settle_left_s: number | null;
   };
 }
@@ -285,11 +412,11 @@ export interface CharacterModSettingsResponse {
   schema: string;
   appearances: Record<string, {
     settings: Array<{
-      id?: string;
-      name?: string;
-      category?: string;
-      values?: Array<{ value: number; name?: string; hidden?: boolean }>;
-      default?: number;
+      id: string;
+      name: string;
+      category?: 'clothing' | 'accessory' | 'hair' | 'color' | 'other';
+      values: Array<{ value: number; name?: string; hidden?: boolean }>;
+      default: number;
       icon?: string;
     }>;
   }>;
@@ -922,20 +1049,37 @@ export interface StackResponse {
   now: number;
 }
 
-/** protocol/C6-agentd-api/schemas/ok.json */
-export interface OkResponse { ok: true }
-
 /** protocol/C6-agentd-api/schemas/model-settings.json */
 export interface ModelSettingsResponse {
-  provider: string;
+  provider: 'anthropic' | 'deepseek' | 'xai' | 'openai' | 'compatible' | 'pi_catalog' | 'chatgpt';
   backends: {
-    anthropic: { model: string; base_url: string; reasoning_effort: string; has_key: boolean };
-    deepseek: { model: string; base_url: string; reasoning_effort: string; has_key: boolean };
-    xai: { model: string; base_url: string; reasoning_effort: string; has_key: boolean };
-    openai: { model: string; base_url: string; reasoning_effort: string; has_key: boolean };
+    anthropic: {
+      model: string;
+      base_url: string;
+      reasoning_effort: '' | 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+      has_key: boolean;
+    };
+    deepseek: {
+      model: string;
+      base_url: string;
+      reasoning_effort: '' | 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+      has_key: boolean;
+    };
+    xai: {
+      model: string;
+      base_url: string;
+      reasoning_effort: '' | 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+      has_key: boolean;
+    };
+    openai: {
+      model: string;
+      base_url: string;
+      reasoning_effort: '' | 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+      has_key: boolean;
+    };
     compatible: {
       model: string;
-      reasoning_effort: string;
+      reasoning_effort: '' | 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
       supports_images: boolean;
       context_window: number;
       reasoning: boolean;
@@ -945,19 +1089,24 @@ export interface ModelSettingsResponse {
       model: string;
       base_url: string;
       pi_provider: string;
-      reasoning_effort: string;
+      reasoning_effort: '' | 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
       has_key: boolean;
       user_key: boolean;
     };
-    chatgpt: { model: string; base_url: string; reasoning_effort: string; has_key: boolean };
+    chatgpt: {
+      model: string;
+      base_url: string;
+      reasoning_effort: '' | 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+      has_key: boolean;
+    };
   };
   chatgpt: {
     active: string | null;
     pending: boolean;
-    error: unknown;
+    error: string | null;
     profiles: Array<{ id: string; email: string; connected: boolean; sharing: boolean }>;
   };
-  error: unknown;
+  error: string | null;
   key_elsewhere?: string[];
 }
 
@@ -1004,7 +1153,7 @@ export interface MocapHealthResponse {
   ok: boolean;
   configured: boolean;
   reason?: string;
-  device?: unknown;
+  device?: string | null;
   busy?: boolean;
 }
 
@@ -1234,69 +1383,6 @@ export interface PluginsInstallResponse {
   };
 }
 
-/** protocol/C6-agentd-api/schemas/plugins-install-done.json */
-export type PluginsInstallDoneResponse = { cancelled: true } | {
-  plugin: {
-    id: string;
-    kind: 'user';
-    icon: string | null;
-    section: string;
-    default: true;
-    requires: string[];
-    permissions: string[];
-    outbound: string[];
-    cost: 'model';
-    on: boolean;
-    name: string | Record<string, string>;
-    description: null | string | Record<string, string>;
-    author: string | null;
-    version: string | null;
-    prompt: string | null;
-    settings: Array<{
-      key: string;
-      kind: 'select';
-      title: string | Record<string, string>;
-      description: null | string | Record<string, string>;
-      options: Array<{ value: string; label: string | Record<string, string> }>;
-      default: string;
-      value: string;
-    } | {
-      key: string;
-      kind: 'switch';
-      title: string | Record<string, string>;
-      description: null | string | Record<string, string>;
-      default: boolean;
-      value: boolean;
-    } | {
-      key: string;
-      kind: 'slider';
-      title: string | Record<string, string>;
-      description: null | string | Record<string, string>;
-      min: number;
-      max: number;
-      step: number;
-      default: number;
-      value: number;
-    } | {
-      key: string;
-      kind: 'text';
-      title: string | Record<string, string>;
-      description: null | string | Record<string, string>;
-      default: string;
-      value: string;
-    }>;
-    actions: Array<{
-      id: string;
-      title: string | Record<string, string>;
-      inputs: Array<'screenshot' | 'selection' | 'typed'>;
-    }>;
-    skipped: Array<{ name: string | Record<string, string>; reason: string }>;
-    state: 'off' | 'missing_prerequisite' | 'missing_account' | 'usable' | 'broken';
-    reason: string | null;
-    unmet: string[];
-  };
-};
-
 /** protocol/C6-agentd-api/schemas/episodes.json */
 export interface EpisodesResponse {
   date: string;
@@ -1379,7 +1465,7 @@ export interface TimedEntryResponse {
 }
 
 /** protocol/C6-agentd-api/schemas/proactive-settings.json */
-export interface ProactiveSettingsResponse { quiet_enabled: boolean; quiet_ranges: Array<number[]> }
+export interface ProactiveSettingsResponse { quiet_enabled: boolean; quiet_ranges: Array<[number, number]> }
 
 /** protocol/C6-agentd-api/schemas/proactive-stats.json */
 export type ProactiveStatsResponse = Record<string, { shown: number; replied: number; accepted: number; feedback: number }>;
@@ -1844,9 +1930,6 @@ export interface AgentInteractionsResponse {
 /** protocol/C6-agentd-api/schemas/hooks-disconnect.json */
 export interface HooksDisconnectResponse { target: 'claude'; installed: false }
 
-/** protocol/C6-agentd-api/schemas/chat-prewarm.json */
-export interface ChatPrewarmResponse { ready: boolean }
-
 /** protocol/C6-agentd-api/schemas/say.json */
 export type SayResponse = {
   line_id: string;
@@ -1916,6 +1999,9 @@ export interface VoiceReferenceResponse {
   duration_s: number;
 }
 
+/** protocol/C6-agentd-api/schemas/ok.json */
+export interface OkResponse { ok: true }
+
 /** protocol/C6-agentd-api/schemas/turn-cancel.json */
 export interface TurnCancelResponse { generation: number; cancelled: { line: boolean; speech: boolean; observation: boolean } }
 
@@ -1982,7 +2068,7 @@ export interface ModelTestResponse {
 export interface ChatgptAuthResponse {
   active: string | null;
   pending: boolean;
-  error: unknown;
+  error: string | null;
   profiles: Array<{ id: string; email: string; connected: boolean; sharing: boolean }>;
 }
 
@@ -2157,8 +2243,6 @@ export interface AgentdResponses {
   'POST /desktop/inbox/notice': DesktopInboxResponse;
   'POST /desktop/inbox/read': DesktopInboxReadResponse;
   'GET /stack': StackResponse;
-  'POST /stack/cards/:card_id/collapse': OkResponse;
-  'POST /stack/cards/:card_id/presented': OkResponse;
   'GET /model/settings': ModelSettingsResponse;
   'GET /motion/settings': MotionSettingsResponse;
   'GET /motions/library': MotionsLibraryResponse;
@@ -2168,7 +2252,6 @@ export interface AgentdResponses {
   'GET /plugins': PluginsTableResponse;
   'POST /plugins': PluginUserResponse;
   'POST /plugins/install': PluginsInstallResponse;
-  'POST /plugins/install/:token': PluginsInstallDoneResponse;
   'PUT /plugins/:plugin_id': PluginUserResponse;
   'GET /episodes': EpisodesResponse;
   'GET /timed': TimedResponse;
@@ -2202,10 +2285,7 @@ export interface AgentdResponses {
   'DELETE /observation/briefs/:brief_id': ObservationBriefDismissedResponse;
   'GET /agent/interactions': AgentInteractionsResponse;
   'POST /integrations/hooks/disconnect': HooksDisconnectResponse;
-  'POST /chat/prewarm': ChatPrewarmResponse;
   'POST /say': SayResponse;
-  'POST /speech/cancel': OkResponse;
-  'POST /speech/hold': OkResponse;
   'POST /voice/reset': VoiceResetResponse;
   'POST /voice/base/retry': VoiceBaseResponse;
   'POST /voice/base/cancel': VoiceBaseResponse;
@@ -2238,7 +2318,6 @@ export interface AgentdResponses {
   'POST /blacklist/defaults': BlacklistDefaultsResponse;
   'POST /motion/test': MotionTestResponse;
   'POST /motions/library/:motion_id/play': MotionsLibraryPlayResponse;
-  'POST /character/greeting': OkResponse;
   'POST /model/settings': ModelSettingsResponse;
   'POST /model/test': ModelTestResponse;
   'POST /model/chatgpt/start': ChatgptAuthResponse;

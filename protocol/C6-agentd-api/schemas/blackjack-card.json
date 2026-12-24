@@ -5,15 +5,23 @@
       "type": "integer"
     },
     "suit": {
-      "type": "string"
+      "enum": [
+        "spades",
+        "hearts",
+        "diamonds",
+        "clubs"
+      ]
     },
     "face_up": {
       "type": "boolean"
     },
     "enh": {
-      "type": [
-        "string",
-        "null"
+      "enum": [
+        "colorful",
+        "gold",
+        "rewind",
+        "kingdom",
+        null
       ]
     },
     "temp": {

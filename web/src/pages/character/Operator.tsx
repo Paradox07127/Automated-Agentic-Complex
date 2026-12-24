@@ -3,7 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type AvatarAction, type CharacterEntry } from '../../bridge';
 import { get, readVoiceBinding, seg } from '../../bridge/agentd';
-import { unloadable, type PackActions, type PackageProfile } from './NameBlock';
+import type { CharacterProfileResponse } from '../../bridge/agentd-routes.generated';
+import { unloadable, type PackActions } from './NameBlock';
 import { bridgeFailure, type Failure } from '../../domain/errorText';
 import type { CharacterProfile } from '../../domain';
 import { FullWindow, PageHeaderSlot } from '../../shell/headerSlot';
@@ -200,7 +201,7 @@ export function Operator(p: OperatorProps) {
   // The binding key is the 声线 pane's: its import and save read it again.
   const voice = useQuery({ queryKey: ['character', 'voice', p.current, 'binding'], queryFn: () => readVoiceBinding(p.current), enabled: (overview || plate) && p.current !== '' }).data ?? null;
   const plateVoice = t('name.plateVoice', { label: t('name.voice'), voice: voice?.voiceId ?? t('voice.defaultProfile') });
-  const profile = useQuery({ queryKey: ['character', 'profile', p.current], queryFn: () => get<PackageProfile>(`/characters/${seg(p.current)}/profile`), enabled: overview && p.current !== '' }).data ?? null;
+  const profile = useQuery({ queryKey: ['character', 'profile', p.current], queryFn: () => get<CharacterProfileResponse>(`/characters/${seg(p.current)}/profile`), enabled: overview && p.current !== '' }).data ?? null;
   const mods = Object.hasOwn(modTable.looks, lookId) ? modTable.looks[lookId] : undefined;
   const modTab = mods != null || modTable.failed != null;
   const lt = (lookTab === 'mod' && !modTab) || (lookTab === 'weapon' && weaponShown === undefined) ? 'look' : lookTab;

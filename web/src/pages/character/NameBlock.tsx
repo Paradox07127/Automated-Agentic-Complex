@@ -12,6 +12,7 @@ import { useExitFade } from '../../ui/overlay';
 import { sizeText, voiceLanguage } from './labels';
 import { CODE_NAME, PROFILE_CHIPS, PROFILE_KEYS } from './profileLabels';
 import { SWITCH_STAGE_LABELS, SWITCH_STAGES } from './switchStages';
+import type { CharacterProfileResponse } from '../../bridge/agentd-routes.generated';
 import { FixActions, NOTICE_OFFERS } from '../../features/fix';
 import type { SwitchState } from './useSwitch';
 import styles from './NameBlock.module.css';
@@ -23,22 +24,11 @@ export interface VoiceBinding {
   language: string;
 }
 
-interface ProfileField {
-  key: string;
-  label: string;
-  value: string | null;
-}
-
-export interface PackageProfile {
-  fields: ProfileField[];
-  records: string[];
-}
-
 export interface NameFacts {
   look?: string | undefined;
   version?: string | undefined;
   bytes?: number | undefined;
-  profile?: PackageProfile | null | undefined;
+  profile?: CharacterProfileResponse | null | undefined;
 }
 
 export interface PackActions {
@@ -51,7 +41,7 @@ export interface PackActions {
   busy: string | null;
 }
 
-const cells = (name: string, fields: ProfileField[]) =>
+const cells = (name: string, fields: CharacterProfileResponse['fields']) =>
   PROFILE_CHIPS.flatMap((label) => {
     const f = fields.find((x) => x.label === label);
     return f?.value && !(label === CODE_NAME && f.value === name) ? [{ label, value: f.value }] : [];

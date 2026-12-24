@@ -27,7 +27,14 @@
                   "type": "string"
                 },
                 "category": {
-                  "type": "string"
+                  "enum": [
+                    "clothing",
+                    "accessory",
+                    "hair",
+                    "color",
+                    "other"
+                  ],
+                  "description": "Absent counts as other."
                 },
                 "values": {
                   "type": "array",
@@ -56,7 +63,13 @@
                   "type": "string"
                 }
               },
-              "additionalProperties": false
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "name",
+                "values",
+                "default"
+              ]
             }
           }
         },

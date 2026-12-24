@@ -1,136 +1,28 @@
-import type { CardEnh, CardSuit } from '../../../bridge';
+import type { CardSuit } from '../../../bridge';
 import { get, post } from '../../../bridge/agentd';
+import type { PlayBlackjackActRequestRequest, PlayBlackjackResponse } from '../../../bridge/agentd-routes.generated';
 
-/** play/blackjack.py: the two sides at the table. */
-export type Who = 'user' | 'character';
-export type Action = 'hit' | 'stand' | 'advance';
-
-/** blackjack.py `_card`: rank 1 (ace) to 13 (king). */
-export interface WireCard {
-  rank: number;
-  suit: CardSuit;
-  face_up: boolean;
-  enh?: CardEnh | null;
-  /** The card leaves the deck at the round's end. */
-  temp?: boolean;
-}
-
-export interface WireSide {
-  hand: WireCard[];
-  /** An ace counts 11 while that keeps the hand at or under score_cap. */
-  points: number;
-  /** This side's cap this round. */
-  score_cap: number;
-  busted: boolean;
-  stood: boolean;
-  hp: number;
-  /** HP the settled round took; 0 while a round plays. */
-  hp_lost: number;
-  gold: number;
-  /** Added to the points at the settle when the side did not bust. */
-  extra_points: number;
-  /** The cap that lasts from round to round. */
-  base_cap: number;
-  /** The extra points that last from round to round. */
-  base_extra: number;
-  /** Relic ids in slot order, the ones that take no slot included. */
-  relics: string[];
-  /** Relics that take a slot. */
-  relics_used: number;
-  relic_slots: number;
-  /** Relic ids that take no slot. */
-  slotless_relics: string[];
-  /** Every card of the side's deck (public). */
-  deck: WireCard[];
-  /** Done shopping. */
-  ready: boolean;
-  /** The chance in % that the next card busts, from the cards left, the points and the cap; relics and enhances are not
-   *  counted. */
-  bust_pct: number;
-  /** What the draw key's tip shows: the bust chance, no cards left, or the hand at its cap. */
-  pick_tip: 'bust' | 'no_cards' | 'full';
-  /** The cards left in the deck, sorted. */
-  remaining: WireCard[];
-}
-
-/** What a relic did, by type; `value` a number for the counted ones (cap, points, extra, gold, hp), else the card as it is
- *  after the effect. */
-export interface WireEffect {
-  type: 'cap' | 'points' | 'extra' | 'gold' | 'hp' | 'rank' | 'suit' | 'enh' | 'delete' | 'discard' | 'gain' | 'copy';
-  value?: number | WireCard | null;
-}
-
-/** What the last step did, in order, as far as the page reads it: `draw`, `gold` and `relic`. */
-export interface WireEvent {
-  type: string;
-  side?: Who;
-  /** gold */
-  delta?: number;
-  reason?: string;
-  /** relic */
-  relic?: string;
-  effects?: WireEffect[];
-}
-
-/** A shelf slot: `price` what it costs now, `full_price` without a discount; `full` a relic that needs a slot the user does
- *  not have. */
-export interface WireSlot {
-  kind: 'relic' | 'pack' | 'change';
-  /** Null when the relic pool had nothing left for the slot, which then comes sold. */
-  id: string | null;
-  price: number;
-  full_price: number;
-  locked: boolean;
-  sold: boolean;
-  full: boolean;
-}
-
-/** What a card change can do to the chosen card. */
-export type ChangeOption = { type: 'enh'; value: CardEnh } | { type: 'suit'; value: CardSuit } | { type: 'rank'; value: number } | { type: 'delete' };
-
-/** A choice agentd waits for: a card pack (pick 1 of 3 or none), a card change (one of `cards`, deck indexes, and one of
- *  `options`), a relic's suit, a look at 3 cards to draw 1 (play), keep or throw away a drawn rewind card (play). */
-export type WirePending =
-  | { kind: 'pack'; offer: WireCard[] }
-  | { kind: 'change'; change: string; cards: number[]; options: ChangeOption[] }
-  | { kind: 'suit'; relic: string; counts: Partial<Record<CardSuit, number>>; last: CardSuit | null }
-  | { kind: 'peek'; offer: WireCard[] }
-  | { kind: 'rewind'; card: WireCard };
-
-export interface WireShop {
-  slots: WireSlot[];
-  refresh_cost: number;
-}
-
-/** play/table.py's body: blackjack.py `Game.snapshot()` and the seconds left of a settled round's summary. */
-export interface WireGame {
-  round: number;
-  turn: number;
-  phase: 'play' | 'round_over' | 'shop' | 'game_over';
-  /** Whose reveal comes first this round; it moves on each round. */
-  dealer: Who;
-  legal_actions: Action[];
-  max_hp: number;
-  hp_at_stake: number;
-  sides: Record<Who, WireSide>;
-  round_winner: Who | null;
-  winner: Who | null;
-  events: WireEvent[];
-  /** Seconds left of the settled round's summary when agentd answered, which then opens the shop or, after the game's last
-   *  round, its result; null while no summary is up. */
-  settle_left_s?: number | null;
-  /** The summary's last seconds, which it counts down. */
-  settle_count_s?: number;
-  /** The user's shelf in the shop phase. */
-  shop?: WireShop | null;
-  /** The user's open choice; null when nothing waits. */
-  pending?: WirePending | null;
-}
+export type Action = PlayBlackjackActRequestRequest['action'];
 
 /** Every /play/blackjack reply: the game, or null without one. */
-export interface WireTable {
-  game: WireGame | null;
-}
+export type WireTable = PlayBlackjackResponse;
+export type WireGame = NonNullable<WireTable['game']>;
+/** The two sides at the table. */
+export type Who = WireGame['dealer'];
+export type WireSide = WireGame['sides']['user'];
+/** `rank` 1 (ace) to 13 (king); `temp`: the card leaves the deck at the round's end. */
+export type WireCard = WireSide['hand'][number];
+/** One of the last step's, in order; `delta` is a `gold` one's, `relic` and `effects` a `relic` one's. */
+export type WireEvent = WireGame['events'][number];
+/** What a relic did: `value` a number for the counted types (cap, points, extra, gold, hp), else the card as it is after it. */
+export type WireEffect = NonNullable<WireEvent['effects']>[number];
+export type WireShop = NonNullable<WireGame['shop']>;
+export type WireSlot = WireShop['slots'][number];
+/** A choice agentd waits for: a card pack (pick 1 of 3 or none), a card change (one of `cards` and one of `options`), a relic's
+ *  suit, a look at 3 cards to draw 1 (play), keep or throw away a drawn rewind card (play). */
+export type WirePending = NonNullable<WireGame['pending']>;
+/** What a card change can do to the chosen card. */
+export type ChangeOption = Extract<WirePending, { kind: 'change' }>['options'][number];
 
 /** The answer to a pending choice: an offer's index (null skips a pack), a suit, keep or discard, a card change's deck index and
  *  option index (null changes nothing). */

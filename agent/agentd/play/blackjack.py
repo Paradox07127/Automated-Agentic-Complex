@@ -177,7 +177,7 @@ class Game:
             "max_hp": MAX_HP,
             "hp_at_stake": _settle_row(self.round)[1],
             "sides": {name: self._side(name) for name in SEATS},
-            "shop": {**user.visit.view(user.relics), "pending": pending} if self.phase == "shop" else None,
+            "shop": user.visit.view(user.relics) if self.phase == "shop" else None,
             "pending": pending,
             "round_winner": self.round_winner,
             "winner": self.winner,

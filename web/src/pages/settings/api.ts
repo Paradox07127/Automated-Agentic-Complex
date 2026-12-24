@@ -3,8 +3,8 @@ import { bridgeFailure, explain } from '../../domain/errorText';
 import { getBridge } from '../../bridge';
 import type {
   AgentScopeRevokedResponse, AgentScopesResponse, AttentionDeleteResponse, BlacklistAddResponse, BlacklistDefaultsResponse, BlacklistRemoveResponse,
-  ChatgptLogoutResponse, HooksDisconnectResponse, LiveKeyResponse, LiveStateResponse, LiveTestResponse, MocapSettingsResponse,
-  MotionSettingsResponse, ObservationBriefsSettingsResponse, ProactiveStatsResponse,
+  ChatgptLogoutResponse, HooksDisconnectResponse, LiveKeyResponse, LiveStateResponse, LiveTestResponse, MocapHealthResponse, MocapSettingsResponse,
+  MotionSettingsResponse, ObservationBriefsSettingsResponse, ProactiveSettingsResponse, ProactiveStatsResponse,
   SettingsResetResponse,
 } from '../../bridge/agentd-routes.generated';
 import type { BlacklistField, WireBlacklist, WireKernelModels, WireProductLogin, WireRuntimePublic, WireRuntimeSettings } from '../../domain/wire';
@@ -58,16 +58,9 @@ export const readMotion = () => get<MotionSource>('/motion/settings');
 export const saveMotion = (body: { backend?: MotionSource['backend']; token?: string; parameters?: MotionSource['parameters'] }) => put<MotionSource>('/motion/settings', body);
 
 export type MocapSource = MocapSettingsResponse;
-export interface MocapHealth extends MocapSource {
-  ok: boolean;
-  configured: boolean;
-  device?: string;
-  busy?: boolean;
-  reason?: string;
-}
 export const readMocap = () => get<MocapSource>('/mocap/settings');
 export const saveMocap = (body: Partial<Omit<MocapSource, 'token_set' | 'token_elsewhere'>> & { token?: string }) => put<MocapSource>('/mocap/settings', body);
-export const testMocap = () => get<MocapHealth>('/mocap/health');
+export const testMocap = () => get<MocapHealthResponse>('/mocap/health');
 export const readCatalog = () => post<WireCatalog>('/model/catalog', {});
 /** The providers of Pi's catalog, whichever service is saved. */
 export const readProviders = () => post<WireCatalog>('/model/catalog', { providers: true });
@@ -104,13 +97,10 @@ export interface AcpAgent {
 export const readAcpAgents = (refresh = false) => get<{ agents: AcpAgent[] }>(refresh ? '/character/acp/agents?refresh=1' : '/character/acp/agents').then((r) => r.agents);
 
 export type ProactiveStats = ProactiveStatsResponse;
-/** A quiet range: [start, end) in local minutes of the day 0-1439, start != end; start > end crosses midnight. */
-export type QuietRange = [number, number];
 /** 免打扰 turns on by itself in quiet_ranges, only while quiet_enabled. */
-export interface ProactiveSettings {
-  quiet_enabled: boolean;
-  quiet_ranges: QuietRange[];
-}
+export type ProactiveSettings = ProactiveSettingsResponse;
+/** A quiet range: [start, end) in local minutes of the day 0-1439, start != end; start > end crosses midnight. */
+export type QuietRange = ProactiveSettings['quiet_ranges'][number];
 export const readProactiveSettings = () => get<ProactiveSettings>('/proactive/settings');
 /** Takes any non-empty subset of the settings and answers with all of them. */
 export const saveProactiveSettings = (body: Partial<ProactiveSettings>) => put<ProactiveSettings>('/proactive/settings', body);

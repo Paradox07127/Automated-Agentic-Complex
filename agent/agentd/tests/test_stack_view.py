@@ -272,7 +272,7 @@ class RoutesTest(unittest.TestCase):
         view = self.request("GET", "/stack", schema="stack.json")
         self.assertEqual([c["kind"] for c in view["cards"]], ["approval", "notice"])
         ident = view["cards"][0]["id"]
-        self.assertEqual(self.request("POST", f"/stack/cards/{ident}/collapse", {}, "ok.json"), {"ok": True})
+        self.assertEqual(self.request("POST", f"/stack/cards/{ident}/collapse", {}), {"ok": True})
         self.assertTrue(self.request("GET", "/stack")["cards"][0]["collapsed"])
 
 

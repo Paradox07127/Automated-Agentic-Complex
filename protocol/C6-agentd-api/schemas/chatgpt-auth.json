@@ -10,7 +10,12 @@
     "pending": {
       "type": "boolean"
     },
-    "error": {},
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "profiles": {
       "type": "array",
       "items": {

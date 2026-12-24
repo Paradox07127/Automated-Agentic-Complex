@@ -2,7 +2,7 @@
   "type": "object",
   "properties": {
     "provider": {
-      "type": "string"
+      "$ref": "model-settings-request.json#/properties/provider"
     },
     "backends": {
       "type": "object",
@@ -26,7 +26,7 @@
               "type": "string"
             },
             "reasoning_effort": {
-              "type": "string"
+              "$ref": "model-settings-request.json#/properties/reasoning_effort"
             },
             "supports_images": {
               "type": "boolean"
@@ -64,7 +64,7 @@
               "type": "string"
             },
             "reasoning_effort": {
-              "type": "string"
+              "$ref": "model-settings-request.json#/properties/reasoning_effort"
             },
             "has_key": {
               "type": "boolean"
@@ -99,31 +99,14 @@
       "additionalProperties": false
     },
     "chatgpt": {
-      "type": "object",
-      "properties": {
-        "active": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "pending": {
-          "type": "boolean"
-        },
-        "error": {},
-        "profiles": {
-          "$ref": "chatgpt-auth.json#/properties/profiles"
-        }
-      },
-      "required": [
-        "active",
-        "pending",
-        "error",
-        "profiles"
-      ],
-      "additionalProperties": false
+      "$ref": "chatgpt-auth.json"
     },
-    "error": {},
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "key_elsewhere": {
       "type": "array",
       "items": {

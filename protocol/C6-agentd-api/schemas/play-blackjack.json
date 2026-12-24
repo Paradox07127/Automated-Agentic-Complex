@@ -16,10 +16,18 @@
               "type": "integer"
             },
             "phase": {
-              "type": "string"
+              "enum": [
+                "play",
+                "round_over",
+                "shop",
+                "game_over"
+              ]
             },
             "dealer": {
-              "type": "string"
+              "enum": [
+                "user",
+                "character"
+              ]
             },
             "legal_actions": {
               "type": "array",
@@ -67,35 +75,74 @@
                     "slots": {
                       "type": "array",
                       "items": {
-                        "type": "object"
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "enum": [
+                              "relic",
+                              "pack",
+                              "change"
+                            ]
+                          },
+                          "slot_type": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "Null when the relic pool had nothing left for the slot, which then comes sold."
+                          },
+                          "pool": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "discount": {
+                            "type": "integer"
+                          },
+                          "locked": {
+                            "type": "boolean"
+                          },
+                          "sold": {
+                            "type": "boolean"
+                          },
+                          "price": {
+                            "type": "integer"
+                          },
+                          "full_price": {
+                            "type": "integer",
+                            "description": "Without a discount."
+                          },
+                          "full": {
+                            "type": "boolean",
+                            "description": "A relic that needs a slot the user does not have."
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "slot_type",
+                          "id",
+                          "pool",
+                          "discount",
+                          "locked",
+                          "sold",
+                          "price",
+                          "full_price",
+                          "full"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "refresh_cost": {
                       "type": "integer"
-                    },
-                    "pending": {
-                      "anyOf": [
-                        {
-                          "type": "null"
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "kind": {
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "kind"
-                          ]
-                        }
-                      ]
                     }
                   },
                   "required": [
                     "slots",
-                    "refresh_cost",
-                    "pending"
+                    "refresh_cost"
                   ],
                   "additionalProperties": false
                 }
@@ -110,25 +157,222 @@
                   "type": "object",
                   "properties": {
                     "kind": {
-                      "type": "string"
+                      "const": "pack"
+                    },
+                    "offer": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "blackjack-card.json"
+                      }
                     }
                   },
                   "required": [
-                    "kind"
-                  ]
+                    "kind",
+                    "offer"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "change"
+                    },
+                    "change": {
+                      "type": "string"
+                    },
+                    "cards": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer"
+                      },
+                      "description": "Deck indexes; one is changed."
+                    },
+                    "options": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "type": {
+                                "const": "enh"
+                              },
+                              "value": {
+                                "enum": [
+                                  "colorful",
+                                  "gold",
+                                  "rewind",
+                                  "kingdom"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "type",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "type": {
+                                "const": "suit"
+                              },
+                              "value": {
+                                "enum": [
+                                  "spades",
+                                  "hearts",
+                                  "diamonds",
+                                  "clubs"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "type",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "type": {
+                                "const": "rank"
+                              },
+                              "value": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "type",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "type": {
+                                "const": "delete"
+                              }
+                            },
+                            "required": [
+                              "type"
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "change",
+                    "cards",
+                    "options"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "suit"
+                    },
+                    "relic": {
+                      "type": "string"
+                    },
+                    "counts": {
+                      "type": "object",
+                      "properties": {
+                        "spades": {
+                          "type": "integer"
+                        },
+                        "hearts": {
+                          "type": "integer"
+                        },
+                        "diamonds": {
+                          "type": "integer"
+                        },
+                        "clubs": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "spades",
+                        "hearts",
+                        "diamonds",
+                        "clubs"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "last": {
+                      "enum": [
+                        "spades",
+                        "hearts",
+                        "diamonds",
+                        "clubs",
+                        null
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "relic",
+                    "counts",
+                    "last"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "peek"
+                    },
+                    "offer": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "blackjack-card.json"
+                      }
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "offer"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "rewind"
+                    },
+                    "card": {
+                      "$ref": "blackjack-card.json"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "card"
+                  ],
+                  "additionalProperties": false
                 }
               ]
             },
             "round_winner": {
-              "type": [
-                "string",
-                "null"
+              "enum": [
+                "user",
+                "character",
+                null
               ]
             },
             "winner": {
-              "type": [
-                "string",
-                "null"
+              "enum": [
+                "user",
+                "character",
+                null
               ]
             },
             "events": {
@@ -138,6 +382,60 @@
                 "properties": {
                   "type": {
                     "type": "string"
+                  },
+                  "side": {
+                    "enum": [
+                      "user",
+                      "character"
+                    ]
+                  },
+                  "delta": {
+                    "type": "integer"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "relic": {
+                    "type": "string"
+                  },
+                  "effects": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "cap",
+                            "points",
+                            "extra",
+                            "gold",
+                            "hp",
+                            "rank",
+                            "suit",
+                            "enh",
+                            "delete",
+                            "discard",
+                            "gain",
+                            "copy"
+                          ]
+                        },
+                        "value": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "$ref": "blackjack-card.json"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    }
                   }
                 },
                 "required": [

@@ -5,21 +5,22 @@ import type { StreamEvent } from '../../src/bridge';
 import type { WireCard, WireGame, WireSide } from '../../src/surfaces/desktop/cards/api';
 import { CardsRoot } from '../../src/surfaces/desktop/CardsRoot';
 
-const card = (rank: number, suit: WireCard['suit'] = 'spades'): WireCard => ({ rank, suit, face_up: true });
+const card = (rank: number, suit: WireCard['suit'] = 'spades'): WireCard => ({ rank, suit, face_up: true, enh: null, temp: false, uid: rank });
 
 const side: WireSide = {
   hand: [card(9), card(4, 'hearts')], points: 13, score_cap: 21, base_cap: 21, extra_points: 0, base_extra: 0, busted: false, stood: false, hp: 10,
   hp_lost: 0, deck: [card(9), card(4, 'hearts')], gold: 5, relics: [], relics_used: 0, relic_slots: 4, slotless_relics: [], ready: false, bust_pct: 0, pick_tip: 'bust', remaining: [],
+  deck_backs: [null, null], deck_uids: [9, 4], discards: [],
 };
 const game = (o: Partial<WireGame> = {}): WireGame => ({
   round: 2, turn: 3, phase: 'play', dealer: 'user', legal_actions: ['hit', 'stand'], max_hp: 10,
-  hp_at_stake: 2, sides: { user: side, character: side }, round_winner: null, winner: null, events: [], ...o,
+  hp_at_stake: 2, sides: { user: side, character: side }, round_winner: null, winner: null, events: [], shop: null, pending: null, settle_left_s: null, settle_count_s: 3.9, ...o,
 });
 const shopGame = (o: Partial<WireGame> = {}) => game({
   phase: 'shop', legal_actions: [],
   shop: { refresh_cost: 1, slots: [
-    { kind: 'relic', id: 'R1', price: 3, full_price: 6, locked: false, sold: false, full: false },
-    { kind: 'pack', id: 'PackA', price: 9, full_price: 9, locked: true, sold: false, full: false },
+    { kind: 'relic', slot_type: 'common', pool: null, discount: 0, id: 'R1', price: 3, full_price: 6, locked: false, sold: false, full: false },
+    { kind: 'pack', slot_type: 'pack', pool: null, discount: 0, id: 'PackA', price: 9, full_price: 9, locked: true, sold: false, full: false },
   ] },
   ...o,
 });

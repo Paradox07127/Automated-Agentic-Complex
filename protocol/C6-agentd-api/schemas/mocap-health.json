@@ -10,7 +10,12 @@
     "reason": {
       "type": "string"
     },
-    "device": {},
+    "device": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "busy": {
       "type": "boolean"
     }

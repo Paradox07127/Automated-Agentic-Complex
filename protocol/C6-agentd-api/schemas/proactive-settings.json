@@ -8,9 +8,16 @@
       "type": "array",
       "items": {
         "type": "array",
-        "items": {
-          "type": "integer"
-        }
+        "prefixItems": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "integer"
+          }
+        ],
+        "items": false,
+        "minItems": 2
       }
     }
   },

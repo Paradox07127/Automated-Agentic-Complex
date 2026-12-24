@@ -1,41 +1,16 @@
 // agentd shapes the settings page reads that the shared wire layer does not carry.
-import type { AgentScopesResponse, ChatgptAuthResponse, ModelTestResponse } from '../../bridge/agentd-routes.generated';
+import type { AgentScopesResponse, ChatgptAuthResponse, ModelSettingsResponse, ModelTestResponse } from '../../bridge/agentd-routes.generated';
 import type { WireDiagBudget, WireDiagConnections, WireDiagGate, WireDiagHooks, WireDiagVoice } from '../../domain/wire';
 
-export type ModelProvider = 'anthropic' | 'chatgpt' | 'openai' | 'compatible' | 'deepseek' | 'xai' | 'pi_catalog';
-
-/** transport.py EFFORT_LEVELS: the Pi SDK's thinking levels. */
-export type ThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-
-/** model_backends.py public(): one saved connection per provider; the key itself never comes back. */
-export interface WireBackendConfig {
-  model: string;
-  /** Absent for `compatible`, whose address is the shell's `services.llm`. */
-  base_url?: string;
-  has_key: boolean;
-  reasoning_effort?: '' | ThinkingLevel;
-  /** `compatible` only: the model Pi registers for it. */
-  supports_images?: boolean;
-  context_window?: number;
-  reasoning?: boolean;
-  /** `pi_catalog` only: the provider in Pi's catalog; `has_key` is that provider's own key. */
-  pi_provider?: string;
-  /** `pi_catalog` only: that key is the one in the user's own Pi config; the app has none. */
-  user_key?: boolean;
-}
-
-/** model_auth.py ChatGPTAuth.state(). */
-export type WireChatgpt = Omit<ChatgptAuthResponse, 'error'> & { error: string | null };
-
-/** GET and POST /model/settings (model_backends.py public()): pi's credentials; `provider` and its `model` are pi's default connection. */
-export interface WireModelSettings {
-  provider: ModelProvider;
-  backends: Record<ModelProvider, WireBackendConfig>;
-  chatgpt: WireChatgpt;
-  error: string | null;
-  /** The providers whose key was saved for another address, so it goes nowhere; absent when none. */
-  key_elsewhere?: string[];
-}
+/** GET and POST /model/settings (model_backends.py public()): pi's credentials; `provider` and its `model` are pi's default connection. A key itself never comes back. */
+export type WireModelSettings = Omit<ModelSettingsResponse, 'backends'> & { backends: Record<ModelProvider, WireBackendConfig> };
+export type ModelProvider = ModelSettingsResponse['provider'];
+type Backends = ModelSettingsResponse['backends'];
+/** Any provider's saved connection: `base_url` is absent for `compatible`, whose address is the shell's `services.llm`; the image, window and reasoning fields are only `compatible`'s, `pi_provider` and `user_key` only `pi_catalog`'s. */
+export type WireBackendConfig = Pick<Backends['pi_catalog'], 'model' | 'reasoning_effort' | 'has_key'> & Partial<Backends['pi_catalog'] & Backends['compatible']>;
+/** The Pi SDK's thinking levels. */
+export type ThinkingLevel = Exclude<WireBackendConfig['reasoning_effort'], ''>;
+export type WireChatgpt = ChatgptAuthResponse;
 
 /** POST /model/test: `provider`, `tokens` and `cost_usd` are null off Pi, and `cost_usd` also on an unpriced connection. */
 export type WireModelTest = Omit<ModelTestResponse, 'tokens'> & {
