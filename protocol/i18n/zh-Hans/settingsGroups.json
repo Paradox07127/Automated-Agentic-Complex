@@ -550,27 +550,18 @@
     }
   },
   "kernelAcp": {
-    "exitCode": "退出码 {{code}}",
-    "installFailed": "安装 {{name}} 失败：{{error}}",
-    "installed": "已安装 {{name}}",
     "name": "名称",
-    "direct": "直连模式",
-    "nativeMissing": "本机未检测到 {{name}}",
-    "switchTo": "改用 {{name}}",
-    "launcherMissing": "本机未安装 {{launcher}}",
-    "downloadRun": "下载并运行",
-    "install": "安装",
-    "installing": "正在安装",
-    "installStarted": "正在安装 {{name}}，可能需要几分钟，完成后会提示",
     "notProbed": "未检测",
     "needLogin": "需登录：{{methods}}",
     "probeFailed": "检测失败",
     "readFailed": "无法读取 ACP 智能体列表：{{error}}",
     "recheckFailed": "未能重新检测：{{error}}。下面是上次的结果，可稍后重试",
     "reading": "正在读取 ACP 智能体列表…",
-    "none": "本机没有找到可用的 ACP 智能体。请先安装 Node.js 或 uv，之后点「重新检测」",
-    "tableLabel": "ACP 智能体",
-    "more": "更多（需下载）"
+    "none": "这台电脑上没有找到支持 ACP 的智能体",
+    "noneHint": "照「安装说明」装好一个并登录，再点「重新检测」",
+    "gone": "这台电脑上找不到",
+    "howTo": "安装说明",
+    "tableLabel": "ACP 智能体"
   },
   "kernelCard": {
     "break": {

@@ -196,12 +196,12 @@ class KernelLogin:
 
     def _acp(self, agent, method):
         if method.get("type") == "terminal":
-            env = {**runner_environment(self.root / "run", auth_mode="existing_login"), **agent.get("env", {}), **method.get("env", {})}
+            env = {**runner_environment(self.root / "run", auth_mode="existing_login"), **agent["env"], **method.get("env", {})}
             self._wait(self._spawn([*agent["command"], *method.get("args", [])], env))
         else:
             from character_agent.harness.acp_agents import authenticate
             cancel = self._cancel()
-            refused = authenticate(agent["command"], agent.get("env"), method["id"], TIMEOUT, cancel)
+            refused = authenticate(agent["command"], agent["env"], method["id"], TIMEOUT, cancel)
             if refused is not None:
                 raise LoginFailed("login_denied", refused or None)
         if self.on_acp_login:
@@ -235,7 +235,7 @@ class KernelLogin:
             raise ValueError("logout_unsupported")
         if backend == "acp":
             from character_agent.harness.acp_agents import logout
-            if not logout(agent["command"], agent.get("env")):
+            if not logout(agent["command"], agent["env"]):
                 raise ValueError("logout_unsupported")
             if self.on_acp_login:
                 self.on_acp_login(agent["id"], False)

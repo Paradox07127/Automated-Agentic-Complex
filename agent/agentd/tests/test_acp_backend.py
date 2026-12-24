@@ -22,11 +22,11 @@ import support
 FAKE = Path(__file__).resolve().parent / "fixtures/fake_acp_agent.py"
 TOOLS = [{"name": "fixture_read", "description": "Read a fixture",
           "input_schema": {"type": "object", "properties": {"path": {"type": "string"}}}}]
-ACP = {"backend": "acp", "runtime_source": "local", "acp_agent": "claude-acp"}
+ACP = {"backend": "acp", "runtime_source": "local", "acp_agent": "goose"}
 
 
 class AcpHarnessCase(unittest.TestCase):
-    """A temp bin whose claude-agent-acp is the fake ACP agent; nothing else is on the search path."""
+    """A temp bin whose goose is the fake ACP agent; nothing else is on the search path."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -42,7 +42,7 @@ class AcpHarnessCase(unittest.TestCase):
             self.addCleanup(patch.stop)
 
     def agent(self, script):
-        return support.program(self.bin, "claude-agent-acp", FAKE, FAKE_ACP_SCRIPT=script, FAKE_ACP_LOG=self.log)
+        return support.program(self.bin, "goose", FAKE, FAKE_ACP_SCRIPT=script, FAKE_ACP_LOG=self.log)
 
     def agent_log(self, event):
         with open(self.log, encoding="utf-8") as f:
@@ -93,7 +93,7 @@ class AcpSessionTest(AcpHarnessCase):
                 self.controller._runtime_changed.assert_called()  # the engine page hears of the sign-in
                 [card] = self.cards
                 self.assertEqual((card["kind"], card["run_id"]), ("approval", run_id))
-                self.assertEqual(card["data"]["preview"], {"source": "acp_agent", "agent": "Claude Agent",
+                self.assertEqual(card["data"]["preview"], {"source": "acp_agent", "agent": "goose",
                     "title": "Edit notes.txt", "kind": "edit", "locations": ["/work/notes.txt"],
                     "raw_input": {"path": "/work/notes.txt", "new_text": "hi"}})
                 self.assertEqual(card["data"]["approval_answers"], ["allow", "deny"])

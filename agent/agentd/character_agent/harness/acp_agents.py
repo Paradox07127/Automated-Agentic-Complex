@@ -1,84 +1,71 @@
 import asyncio
 import contextlib
-import functools
+import glob
 import json
 import os
-from pathlib import Path
 import shutil
-import subprocess
 import tempfile
 
 from infra.platform import agent_cli_dirs
 from . import deepseek
 from .acp_runner import INITIALIZE, AcpAgent
-from .claude_runner import CLAUDE_TOOL_ENV
 from .stdio import RpcError, RunnerFailure, on_loop, refuse
 from .transport import without_own_env
 
 _native, _managers = agent_cli_dirs()
 SEARCH_DIRS = (*(str(directory) for directory, _ in _managers + _native), "~/.npm-global/bin", "~/.bun/bin", "~/.cargo/bin",
-               "~/.opencode/bin", deepseek.SEARCH_DIR)
+               "~/.opencode/bin", "~/.volta/bin", "~/Library/pnpm", "~/.nvm/versions/node/*/bin", deepseek.SEARCH_DIR)
 
+# id -> (display name, command, arguments, environment)
 LOCAL_COMMANDS = {
-    "amp-acp": ("amp-acp", []),
-    # Local only: the registry entry is a binary archive, which is never launched from here.
-    "antigravity-acp": ("agy", ["acp"]),
-    "auggie": ("auggie", ["--acp"]),
-    "autohand": ("autohand", ["--acp"]),
-    "bob": ("bob", ["acp"]),
-    "claude-acp": ("claude-agent-acp", []),
-    "cline": ("cline", ["--acp"]),
-    "codebuddy-code": ("codebuddy", ["--acp"]),
-    "codex-acp": ("codex-acp", []),
-    "cortex-code": ("cortex", ["acp", "serve"]),
-    "corust-agent": ("corust-agent-acp", []),
-    "crow-cli": ("crow-cli", ["acp"]),
-    "cursor": ("cursor-agent", ["acp"]),
-    "deepagents": ("deepagents-acp", []),
-    "deepseek-harness": ("dsh", ["--profile", "acp", "--patch", str(deepseek.DSH_PATCH)]),
-    "devin": ("devin", ["acp"]),
-    "dimcode": ("dimcode", ["acp"]),
-    "dirac": ("dirac", ["--acp"]),
-    "factory-droid": ("droid", ["exec", "--output-format", "acp-daemon"]),
-    "fast-agent": ("fast-agent-acp", ["-x"]),
-    "github-copilot": ("copilot-language-server", ["--acp"]),
-    "github-copilot-cli": ("copilot", ["--acp"]),
-    "glm-acp-agent": ("glm-acp-agent", []),
-    "goose": ("goose", ["acp"]),
-    "grok-build": ("grok", ["agent", "stdio"]),
-    "harn": ("harn", ["serve", "acp"]),
-    "junie": ("junie", ["--acp=true"]),
-    "kilo": ("kilo", ["acp"]),
-    "kimchi": ("kimchi", ["--mode", "acp"]),
-    "kimi": ("kimi", ["acp"]),
-    "kimi-code": ("kimi-code", ["acp"]),
-    "kiro": ("kiro-cli", ["acp", "--agent-engine=v3"]),
-    "minimax-code": ("mcode", ["acp"]),
-    "minion-code": ("minion-code", ["acp"]),
-    "mistral-vibe": ("vibe-acp", []),
-    "muse-code": ("muse", ["acp"]),
-    "nova": ("nova", ["acp"]),
-    "opencode": ("opencode", ["acp"]),
-    "pi-acp": ("pi-acp", []),
-    "qoder": ("qodercli", ["--acp"]),
-    "qwen-code": ("qwen", ["--acp"]),
-    "sigit": ("sigit", []),
-    "stakpak": ("stakpak", ["acp"]),
-    "vtcode": ("vtcode", ["acp"]),
+    "amp-acp": ("Amp", "amp-acp", [], {}),
+    "antigravity-acp": ("Google Antigravity", "agy", ["acp"], {}),
+    "auggie": ("Auggie CLI", "auggie", ["--acp"], {"AUGMENT_DISABLE_AUTO_UPDATE": "1"}),
+    "autohand": ("Autohand Code", "autohand", ["--acp"], {}),
+    "bob": ("Bob", "bob", ["acp"], {}),
+    "cline": ("Cline", "cline", ["--acp"], {}),
+    "codebuddy-code": ("Codebuddy Code", "codebuddy", ["--acp"], {}),
+    "cortex-code": ("Cortex Code", "cortex", ["acp", "serve"], {}),
+    "corust-agent": ("Corust Agent", "corust-agent-acp", [], {}),
+    "crow-cli": ("crow-cli", "crow-cli", ["acp"], {}),
+    "cursor": ("Cursor", "cursor-agent", ["acp"], {}),
+    "deepagents": ("DeepAgents", "deepagents-acp", [], {}),
+    "deepseek-harness": ("DeepSeek Harness", "dsh", ["--profile", "acp", "--patch", str(deepseek.DSH_PATCH)], {}),
+    "devin": ("Devin", "devin", ["acp"], {}),
+    "dimcode": ("DimCode", "dimcode", ["acp"], {}),
+    "dirac": ("Dirac", "dirac", ["--acp"], {}),
+    "factory-droid": ("Factory Droid", "droid", ["exec", "--output-format", "acp-daemon"],
+                      {"DROID_DISABLE_AUTO_UPDATE": "true", "FACTORY_DROID_AUTO_UPDATE_ENABLED": "false"}),
+    "fast-agent": ("fast-agent", "fast-agent-acp", ["-x"], {"FAST_AGENT_MODEL": "codexplan"}),
+    "github-copilot": ("GitHub Copilot", "copilot-language-server", ["--acp"], {}),
+    "github-copilot-cli": ("GitHub Copilot", "copilot", ["--acp"], {}),
+    "glm-acp-agent": ("GLM Agent", "glm-acp-agent", [], {}),
+    "goose": ("goose", "goose", ["acp"], {}),
+    "grok-build": ("Grok Build", "grok", ["agent", "stdio"], {}),
+    "harn": ("Harn", "harn", ["serve", "acp"], {}),
+    "junie": ("Junie", "junie", ["--acp=true"], {}),
+    "kilo": ("Kilo", "kilo", ["acp"], {}),
+    "kimchi": ("Kimchi", "kimchi", ["--mode", "acp"], {}),
+    "kimi": ("Kimi Code", "kimi", ["acp"], {}),
+    "kiro": ("Kiro CLI", "kiro-cli", ["acp", "--agent-engine=v3"], {}),
+    "minimax-code": ("MiniMax Code", "mcode", ["acp"], {}),
+    "minion-code": ("Minion Code", "minion-code", ["acp"], {}),
+    "mistral-vibe": ("Mistral Vibe", "vibe-acp", [], {}),
+    "muse-code": ("Muse Code", "muse", ["acp"], {"MUSE_EXPERIMENTAL_ACP": "on"}),
+    "nova": ("Nova", "nova", ["acp"], {}),
+    "opencode": ("OpenCode", "opencode", ["acp"], {}),
+    "pi-acp": ("pi ACP", "pi-acp", [], {}),
+    "qoder": ("Qoder CLI", "qodercli", ["--acp"], {}),
+    "qwen-code": ("Qwen Code", "qwen", ["--acp"], {}),
+    "sigit": ("siGit Code", "sigit", [], {}),
+    "stakpak": ("Stakpak", "stakpak", ["acp"], {}),
+    "vtcode": ("VT Code", "vtcode", ["acp"], {"VT_ACP_ENABLED": "1", "VT_ACP_ZED_ENABLED": "1"}),
 }
 
-NATIVE_BACKENDS = {"claude-acp": "claude", "codex-acp": "codex"}
-
-NATIVE_WEB = {"claude-acp": frozenset({"search", "fetch"})}
-
-INSTALLERS = {"npx": ("npm", ["install", "-g"]), "uvx": ("uv", ["tool", "install"])}
-
-# What keeps a background semantic task from the agent's own tools and the user's own configuration.
+# The environment that keeps a background semantic task from the agent's own tools and the user's own configuration.
 LOCKS = {
-    # tools []: none of Claude Code's own tools; default mode runs its read-only ones without a permission request.
-    "claude-acp": {"session_meta": {"claudeCode": {"options": {"settingSources": [], "tools": []}}}, "mode": "default"},
     # OpenCode names MCP tools `<server>_<tool>`; acp_runner names Agentic Complex's server `agentic_complex`.
-    "opencode": {"env": {"OPENCODE_CONFIG_CONTENT": json.dumps({"permission": {"*": "deny", "agentic_complex_*": "allow"}})}},
+    "opencode": {"OPENCODE_CONFIG_CONTENT": json.dumps({"permission": {"*": "deny", "agentic_complex_*": "allow"}})},
 }
 
 
@@ -88,95 +75,27 @@ def lockable(agent_id):
 
 
 def launch(agent, native_tools):
-    env = {**({**profile_env(), **CLAUDE_TOOL_ENV} if agent["id"] == "claude-acp" else {}), **agent.get("env", {})}
     if native_tools:
-        return agent["command"], env, None, None
-    lock = LOCKS.get(agent["id"], {})
-    command = deepseek.lock_command(agent["command"])
-    return command, {**env, **lock.get("env", {})}, lock.get("session_meta"), lock.get("mode")
-
-
-@functools.cache
-def registry():
-    return json.loads(Path(__file__).with_name("acp_registry.json").read_text(encoding="utf-8"))
+        return agent["command"], agent["env"]
+    return deepseek.lock_command(agent["command"]), {**agent["env"], **LOCKS.get(agent["id"], {})}
 
 
 def search_path():
     paths = [p for p in os.environ.get("PATH", "").split(os.pathsep) if p]
-    return os.pathsep.join(os.path.expanduser(p) for p in (*paths, *SEARCH_DIRS))
-
-
-def _which(name, path):
-    found = shutil.which(name, path=path)
-    return os.path.abspath(found) if found else None
-
-
-def profile_env():
-    claude = _which("claude", search_path())
-    return {"CLAUDE_CODE_EXECUTABLE": claude} if claude else {}
+    return os.pathsep.join((*map(os.path.expanduser, paths), *(found for p in SEARCH_DIRS for found in glob.glob(os.path.expanduser(p)))))
 
 
 def acp_child_env(extra=None):
     """agentd's own AGENTD_* and AAC_* variables stay out."""
-    return {**without_own_env(), "PATH": search_path(), **profile_env(), **(extra or {})}
+    return {**without_own_env(), "PATH": search_path(), **(extra or {})}
 
 
-def registry_env(distribution):
-    for spec in (distribution.get("npx"), distribution.get("uvx"), (distribution.get("binary") or {}).get("darwin-aarch64")):
-        if spec and spec.get("env"):
-            return dict(spec["env"])
-    return {}
-
-
-def find_local(ids=LOCAL_COMMANDS):
-    path = search_path()
-    agents = {agent["id"]: agent for agent in registry()["agents"]}
-    found = []
-    for agent_id in ids:
-        command, args = LOCAL_COMMANDS.get(agent_id, ("", []))
-        executable = _which(command, path)
-        if executable:
-            row = {"id": agent_id, "name": agents[agent_id]["name"], "command": [executable, *args], "source": "local"}
-            env = registry_env(agents[agent_id]["distribution"])
-            found.append({**row, "env": env} if env else row)
+def find_local():
+    path, found = search_path(), []
+    for agent_id, (name, command, args, env) in LOCAL_COMMANDS.items():
+        if executable := shutil.which(command, path=path):
+            found.append({"id": agent_id, "name": name, "command": [os.path.abspath(executable), *args], "env": env})
     return found
-
-
-def launchable():
-    path = search_path()
-    runners = {source: _which(source, path) for source in ("npx", "uvx")}
-    entries = []
-    for agent in registry()["agents"]:
-        for source, prefix in (("npx", ["-y"]), ("uvx", [])):
-            spec = agent["distribution"].get(source)
-            if spec and runners[source]:
-                entries.append({"id": agent["id"], "name": agent["name"], "source": source,
-                                "command": [runners[source], *prefix, spec["package"], *(spec.get("args") or [])],
-                                "env": dict(spec.get("env") or {})})
-                break
-    return entries
-
-
-def install(agent_id):
-    agent = next((a for a in registry()["agents"] if a["id"] == agent_id), None)
-    if agent is None:
-        raise ValueError("invalid_acp_agent")
-    source = next((s for s in INSTALLERS if s in agent["distribution"]), None)
-    if source is None:
-        raise ValueError("acp_install_unsupported")
-    installer, args = INSTALLERS[source]
-    executable = _which(installer, search_path())
-    if executable is None:
-        raise ValueError("acp_installer_missing")
-    command = [executable, *args, agent["distribution"][source]["package"]]
-    try:
-        done = subprocess.run(command, env=acp_child_env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                              stderr=subprocess.STDOUT, timeout=300)
-        code, output = done.returncode, done.stdout
-    except subprocess.TimeoutExpired as error:
-        code, output = None, error.output or b""
-    return {"ok": code == 0, "agent_id": agent_id, "command": command, "exit": code,
-            "output_tail": output.decode("utf-8", "replace")[-4000:]}
 
 
 @contextlib.asynccontextmanager

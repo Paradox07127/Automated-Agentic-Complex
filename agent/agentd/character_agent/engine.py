@@ -1,6 +1,5 @@
 import os
 from pathlib import Path
-import shutil
 import time
 from types import SimpleNamespace
 
@@ -237,8 +236,7 @@ class Engine:
         wait = wait and any(HARNESSES[engine["backend"]].discovery_name for engine in engines)
         rows = self.installed_runtimes(wait=wait)
         pi = plugins.on("light_ai") and self._pi_available()
-        acp = self.discovery is not None and (bool(acp_agents.find_local()) or any(
-            shutil.which(runner, path=acp_agents.search_path()) for runner in ("npx", "uvx")))
+        acp = self.discovery is not None and bool(acp_agents.find_local())
         found = {row["backend"] for row in rows if row["entry_supported"]}
         found |= {engine["backend"] for engine in engines if engine["executable"] and engine["backend"] not in found and
                   HARNESSES[engine["backend"]].discovery_name and self._selected_runtime(engine, wait=wait)}
@@ -336,7 +334,8 @@ class Engine:
         h = HARNESSES[config["backend"]]
         entry = next(row for row in available if row["id"] == config["backend"])
         if not entry["available"]:
-            error = 'runtime_discovery_pending' if pending and entry['reason'] != 'plugin_off' else entry["reason"]
+            error = (entry["reason"] if entry["reason"] == "plugin_off" else "acp_agent_missing" if config["backend"] == "acp"
+                     else "runtime_discovery_pending" if pending else entry["reason"])
         elif not self.session_factory_override:
             if h.discovery_name:
                 selected = self._selected_runtime(config, wait=wait)
@@ -411,7 +410,7 @@ class Engine:
                 return deepseek.login_action(action, config, agent, self.logins)
             if action == "logout":
                 return self.logins.logout("acp", agent=agent)
-            methods = acp_agents.probe(agent["command"], agent.get("env"))["auth_methods"]
+            methods = acp_agents.probe(agent["command"], agent["env"])["auth_methods"]
             method = next((m for m in methods if m.get("id") == body["method_id"]) if "method_id" in body else
                           (m for m in methods if not {"api-key", "gateway"} & set(m.get("_meta") or {})), None)
             if method is None:
@@ -439,30 +438,24 @@ class Engine:
 
     def acp_agents(self, refresh=False):
         from concurrent.futures import ThreadPoolExecutor
-        local, launchable = acp_agents.find_local(), acp_agents.launchable()
-        if refresh and local:
-            def probe(agent):
-                profile = acp_agents.profile_env() if agent["id"] == "claude-acp" else {}
-                env = {"PATH": acp_agents.search_path(), **profile}
-                return acp_agents.probe(agent["command"], env, timeout=10)
-            with ThreadPoolExecutor(max_workers=len(local)) as pool:
-                probes = dict(zip((a["id"] for a in local), pool.map(probe, local)))
+        local = acp_agents.find_local()
+        if refresh:
+            with ThreadPoolExecutor() as pool:
+                probes = dict(zip((a["id"] for a in local), pool.map(lambda a: acp_agents.probe(a["command"], a["env"]), local)))
             with self._lock:
                 self._acp_probes = probes
-        versions = {agent["id"]: agent["version"] for agent in acp_agents.registry()["agents"]}
+            self._runtime_changed()  # an agent installed or removed since
+        here = [agent["id"] for agent in local]
+        picked = {engine["acp_agent"] for engine in self._engines() if engine["backend"] == "acp"}
         rows = []
-        for agent in local + launchable:
-            probe = self._acp_probes.get(agent["id"]) if agent["source"] == "local" else None
+        for agent_id in [*here, *sorted(picked.difference(here))]:
+            probe = self._acp_probes.get(agent_id) if agent_id in here else None
             info = probe["agent_info"] if probe and isinstance(probe["agent_info"], dict) else {}
-            rows.append({"id": agent["id"], "name": agent["name"],
-                         "version": info.get("version") if agent["source"] == "local" else versions[agent["id"]],
-                         "source": agent["source"], "command": agent["command"],
-                         "probe": {key: probe[key] for key in ("ok", "auth_methods", "error")}
-                         if probe else None,
-                         "native_backend": acp_agents.NATIVE_BACKENDS.get(agent["id"]),
-                         "lockable": acp_agents.lockable(agent["id"])})
-        path = acp_agents.search_path()
-        return {"agents": rows, "npx": bool(shutil.which("npx", path=path)), "uvx": bool(shutil.which("uvx", path=path))}
+            rows.append({"id": agent_id, "name": acp_agents.LOCAL_COMMANDS[agent_id][0], "found": agent_id in here,
+                         "version": info.get("version"),
+                         "probe": {key: probe[key] for key in ("ok", "auth_methods", "error")} if probe else None,
+                         "lockable": acp_agents.lockable(agent_id)})
+        return {"agents": rows}
 
     def kernel_models(self, kernel, acp_agent=None, refresh=False):
         from character_agent.harness import model_list

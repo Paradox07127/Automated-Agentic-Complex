@@ -22,7 +22,7 @@ If this is the first time you connect a model, read [AI Chat](../talk/ai-chat.en
 | Codex | Installed and signed in, or an OpenAI API key | Your ChatGPT account’s quota, or pay as you go |
 | ACP | An agent that supports ACP, installed and signed in | That agent’s own account |
 
-ACP is a common way for agents to connect. Cursor, GitHub Copilot, Kimi Code, Qwen Code, OpenCode, DeepSeek Harness and others have versions that support it. The list in the app is what counts.
+ACP is a common way for agents to connect. Cursor, GitHub Copilot, Kimi Code, Qwen Code, OpenCode, DeepSeek Harness and others have versions that support it.
 
 ## Switch to it
 
@@ -42,11 +42,25 @@ The steps bar at the top of the page shows where it is stuck and the command to 
 | Connection entry unavailable | The version is too old, or the install is broken. Update it, then click “Check Again” |
 | Not signed in | Click “Run in Terminal” to sign in, then come back and click “Check Again”; or sign in right there, under “Sign In” |
 
-### Pick an ACP agent
+### Install an ACP agent
 
-Agents already on your computer are listed first. Those under “More (Download Needed)” must be downloaded first: click “Install”, or click “Download and Run”. Downloading needs npm or uv.
+The app lists only the agents installed on this computer, and downloads none for you. If the one you want is not listed, install it yourself:
 
-For those marked “Direct Mode”, the app can connect to them directly. Click “Use …” to switch. This is better than going through ACP.
+1. Install the agent as its own website says.
+2. Run its command once in the terminal, and sign in as it asks.
+3. Back in the app, click “Check Again” under “ACP Agent”, then select it.
+
+You can install these in the terminal with npm, which needs Node.js:
+
+| Agent | Command to install it | Its command afterwards |
+| --- | --- | --- |
+| Qwen Code | `npm install -g @qwen-code/qwen-code` | `qwen` |
+| GitHub Copilot | `npm install -g @github/copilot` | `copilot` |
+| Cline | `npm install -g cline` | `cline` |
+
+For DeepSeek Harness, install its desktop app on a Mac; on Windows, the terminal must be able to run `dsh`. The app also knows these: Amp, Google Antigravity, Auggie CLI, Autohand Code, Bob, Codebuddy Code, Cortex Code, Corust Agent, crow-cli, Cursor, DeepAgents, Devin, DimCode, Dirac, Factory Droid, fast-agent, GLM Agent, goose, Grok Build, Harn, Junie, Kilo, Kimchi, Kimi Code, Kiro CLI, MiniMax Code, Minion Code, Mistral Vibe, Muse Code, Nova, OpenCode, pi ACP, Qoder CLI, siGit Code, Stakpak, VT Code.
+
+“Not on this computer” marks an agent you picked that is not installed here. One you used through “Download and Run” before shows this too, as it was never installed. Install it as above, or pick another one.
 
 ## Account and model
 

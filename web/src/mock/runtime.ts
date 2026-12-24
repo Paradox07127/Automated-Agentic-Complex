@@ -2,6 +2,7 @@
 import type { CharacterRuntimeResponse } from '../bridge/agentd-routes.generated';
 import type { WireRuntimePublic } from '../domain/wire';
 import { WIRE_RUNTIME } from './fixtures';
+import { ACP_GONE } from './fixtures/acpAgents';
 
 const feature = (implemented: boolean, reason: string | null = null, enabled?: boolean) => ({ implemented, ...(enabled === undefined ? {} : { enabled }), reason });
 
@@ -42,7 +43,7 @@ const PUBLIC = {
   ],
 };
 
-/** `GET /character/runtime`; `demo=kernel` and `kernel-off` sign the selected Codex out, `demo=pi` runs Pi on the saved Anthropic key, `demo=nomodel` the same without the key, `demo=chatgpt` on the ChatGPT subscription, `demo=using` Codex on the app's sign-in while the CLI is signed out, and `demo=background-using` and `background-out` give the background work to a Claude Code signed out in the terminal, with and without the app's own sign-in. */
+/** `GET /character/runtime`; `demo=kernel` and `kernel-off` sign the selected Codex out, `demo=pi` runs Pi on the saved Anthropic key, `demo=nomodel` the same without the key, `demo=chatgpt` on the ChatGPT subscription, `demo=using` Codex on the app's sign-in while the CLI is signed out, and `demo=background-using` and `background-out` give the background work to a Claude Code signed out in the terminal, with and without the app's own sign-in, `demo=acp` runs an ACP agent, `acp-gone` one no longer on this computer, and `acp-none` finds no ACP agent. */
 export function runtime(demo: string | null): WireRuntimePublic & Pick<CharacterRuntimeResponse, 'provider_profiles'> {
   if (demo === 'pi') return { ...PUBLIC, backend: 'pi', runtime_source: 'bundled', provider: 'anthropic', auth_source: 'api_key' };
   if (demo === 'nomodel') return { ...runtime('pi'), ready: false, error: 'pi_connection_missing' };
@@ -52,10 +53,20 @@ export function runtime(demo: string | null): WireRuntimePublic & Pick<Character
     const moved = demo === 'background-using';
     return {
       ...PUBLIC,
-      background: { backend: 'claude', acp_agent: null, acp_launcher: 'local', runtime_source: 'local', executable: null, auth_source: 'existing_login', provider: '', model: '', effort: null },
+      background: { backend: 'claude', acp_agent: null, runtime_source: 'local', executable: null, auth_source: 'existing_login', provider: '', model: '', effort: null },
       available_backends: [...PUBLIC.available_backends, { id: 'claude', title: 'Claude Code', available: true, reason: null }],
       installed_runtimes: [...PUBLIC.installed_runtimes, { ...PUBLIC.installed_runtimes[0]!, backend: 'claude', path: '/opt/homebrew/bin/claude', version: '2.1.0', authenticated: false, login_command: "'/opt/homebrew/bin/claude' auth login" }],
       routes: { ...PUBLIC.routes, background: { backend: 'claude', ready: moved, error: moved ? null : 'native_login_required', using: moved ? { backend: 'claude', auth_source: 'product_login', email: null } : null } },
+    };
+  }
+  if (demo === 'acp' || demo === 'acp-gone' || demo === 'acp-none') {
+    const gone = demo === 'acp-gone';
+    const error = gone ? 'acp_agent_missing' : null;
+    return {
+      ...PUBLIC,
+      ...(demo !== 'acp-none' && { backend: 'acp', acp_agent: gone ? ACP_GONE.id : 'opencode', selected_runtime: null, ready: !gone, error,
+        routes: { ...PUBLIC.routes, chat: { backend: 'acp', ready: !gone, error, using: null } } }),
+      available_backends: [...PUBLIC.available_backends, { id: 'acp', title: 'ACP', available: demo !== 'acp-none', reason: demo === 'acp-none' ? 'runtime_missing' : null }],
     };
   }
   if (demo !== 'kernel' && demo !== 'kernel-off') return PUBLIC;

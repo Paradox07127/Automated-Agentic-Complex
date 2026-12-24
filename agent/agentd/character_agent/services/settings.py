@@ -18,7 +18,7 @@ DEFAULTS = {"backend": "pi", "runtime_source": "bundled", "executable": None,
             "auth_source": "existing_login", "provider": "",
             "model": "", "effort": None, "max_budget_usd": 10.0,
             "scope_id": None, "interactive_tools": True, "history_retention": "keep", "web_access": "search",
-            "background": None, "models_by_backend": {}, "acp_agent": None, "acp_launcher": "local", "workspace_dir": None,
+            "background": None, "models_by_backend": {}, "acp_agent": None, "workspace_dir": None,
             "reply_language": "auto", "pi_tool_approval": True,
             # Daily caps over every kernel's calls; None: none.
             **NO_LIMITS}
@@ -28,14 +28,14 @@ EFFORTS = (None, "low", "medium", "high", "xhigh", "max")
 
 
 def engine_defaults(backend):
-    """What a switch to an engine, or to another ACP agent, starts from. How an ACP agent is launched goes with the agent, not here."""
+    """What a switch to an engine, or to another ACP agent, starts from."""
     return {"runtime_source": "bundled" if backend == "pi" else "local", "executable": None, "auth_source": "existing_login",
             "provider": "", "model": "", "effort": None}
 
 
 ACCOUNT = ("runtime_source", "executable", "auth_source", "provider")
 # What decides where a call goes and who pays: `background` has all of these of its own.
-ENGINE = ("backend", "acp_agent", "acp_launcher", *ACCOUNT, "model", "effort")
+ENGINE = ("backend", "acp_agent", *ACCOUNT, "model", "effort")
 
 
 def engine_on(configs, backend, acp_agent):
@@ -43,8 +43,25 @@ def engine_on(configs, backend, acp_agent):
     for config in configs:
         if config["backend"] == backend and (backend != "acp" or config["acp_agent"] == acp_agent):
             return {key: config[key] for key in ENGINE}
-    launcher = next((config["acp_launcher"] for config in configs if config["acp_agent"] == acp_agent), "local")
-    return {**engine_defaults(backend), "backend": backend, "acp_agent": acp_agent, "acp_launcher": launcher}
+    return {**engine_defaults(backend), "backend": backend, "acp_agent": acp_agent}
+
+
+# ACP agents of an older version, whose engines agentd runs itself.
+DIRECT = {"claude-acp": "claude", "codex-acp": "codex"}
+
+
+def renewed(engine):
+    """An engine of an older file in today's terms."""
+    engine = {**engine}
+    engine.pop("acp_launcher", None)
+    if engine.get("acp_agent") == "kimi-code":  # its command is `kimi`, as that of the CLI before it
+        engine["acp_agent"] = "kimi"
+    for agent, backend in DIRECT.items():
+        if engine.get("acp_agent") == agent:
+            engine["acp_agent"] = None
+            if engine.get("backend") == "acp":
+                engine["backend"] = backend
+    return engine
 
 
 def stored(state_dir):
@@ -62,9 +79,9 @@ def change_stored(state_dir, changes):
 
 
 def _agent_problem(config):
-    from character_agent.harness.acp_agents import registry
+    from character_agent.harness.acp_agents import LOCAL_COMMANDS
     return (config["acp_agent"] is not None or config["backend"] == "acp") \
-        and config["acp_agent"] not in [agent["id"] for agent in registry()["agents"]]
+        and config["acp_agent"] not in list(LOCAL_COMMANDS)
 
 
 def _name(value):
@@ -129,6 +146,9 @@ class RuntimeSettings:
 
     def readable(self, data):
         """(config, purposes) of a file."""
+        data = renewed(data)
+        if isinstance(data.get("background"), dict):
+            data["background"] = renewed(data["background"])
         result, left = dict(DEFAULTS), {key: data[key] for key in DEFAULTS if key in data}
         kept = True
         while kept:
@@ -147,7 +167,7 @@ class RuntimeSettings:
         """Before one engine did all background work each purpose had its own or main."""
         def on(purpose):
             try:
-                entry = routes[purpose]
+                entry = renewed(routes[purpose])
                 if set(entry) != set(ENGINE):
                     model = {} if entry["model"] is None else {"model": entry["model"]}
                     entry = {**engine_on([main], entry["backend"], entry["acp_agent"]), **model, "effort": entry["effort"]}
@@ -200,8 +220,6 @@ class RuntimeSettings:
                 raise ValueError("provider_not_supported_by_harness")
             if result["auth_source"] not in ("existing_login", "product_login"):
                 raise ValueError("unsupported_auth_source")
-        if result["acp_launcher"] not in ("local", "npx", "uvx"):
-            raise ValueError("invalid_acp_launcher")
         if _agent_problem(result):
             raise ValueError("invalid_acp_agent")
         if result["backend"] == "acp":

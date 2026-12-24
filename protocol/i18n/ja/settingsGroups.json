@@ -550,27 +550,18 @@
     }
   },
   "kernelAcp": {
-    "exitCode": "終了コード {{code}}",
-    "installFailed": "{{name}} をインストールできませんでした：{{error}}",
-    "installed": "{{name}} をインストールしました",
     "name": "名前",
-    "direct": "直結モード",
-    "nativeMissing": "このPCで {{name}} が見つかりません",
-    "switchTo": "{{name}} を使う",
-    "launcherMissing": "このPCに {{launcher}} がインストールされていません",
-    "downloadRun": "ダウンロードして実行",
-    "install": "インストール",
-    "installing": "インストール中",
-    "installStarted": "{{name}} をインストールしています。数分かかることがあります。完了したらお知らせします",
     "notProbed": "未チェック",
     "needLogin": "ログインが必要：{{methods}}",
     "probeFailed": "チェック失敗",
     "readFailed": "ACP エージェント一覧を読み込めませんでした：{{error}}",
     "recheckFailed": "再チェックできませんでした：{{error}}。前回の結果を表示しています。しばらくしてから再試行してください",
     "reading": "ACP エージェント一覧を読み込み中…",
-    "none": "このPCで利用できる ACP エージェントが見つかりません。Node.js か uv をインストールし、「再チェック」を押してください",
-    "tableLabel": "ACP エージェント",
-    "more": "その他（ダウンロードが必要）"
+    "none": "ACP に対応したエージェントがこのPCに見つかりません",
+    "noneHint": "「インストール方法」を見て一つインストールし、ログインしてから「再チェック」を押してください",
+    "gone": "このPCにありません",
+    "howTo": "インストール方法",
+    "tableLabel": "ACP エージェント"
   },
   "kernelCard": {
     "break": {

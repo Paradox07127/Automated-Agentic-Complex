@@ -1,6 +1,5 @@
 import asyncio
 
-from .claude_runner import WEB_DISALLOWED
 from .codex_client import CLIENT_INFO
 from .runner import McpRunner, full_prompt
 from .stdio import JsonRpcChild, RpcError, RunnerFailure
@@ -94,11 +93,6 @@ class AcpRunner(McpRunner):
         session_capabilities = (init.get("agentCapabilities") or {}).get("sessionCapabilities") or {}
         capability = session_capabilities.get("systemPrompt")
         params = {"cwd": self.client.cwd, "mcpServers": [{"name": SERVER, "command": command, "args": args, "env": []}]}
-        blocked = config.get("native_tools") and WEB_DISALLOWED[config.get("web_access", "off")]
-        meta = {**(config.get("session_meta") or {}),
-                **({"claudeCode": {"options": {"disallowedTools": list(blocked)}}} if blocked else {})}
-        if meta:
-            params["_meta"] = meta
         if capability is None:
             self.prompt_prefix = message["system_prompt"]
         elif message["system_prompt"]:
@@ -110,23 +104,13 @@ class AcpRunner(McpRunner):
         if session_capabilities.get("close") is not None:
             self.client.close_session = self.session_id
         extra, options = {}, session.get("configOptions")
-        requested, mode, effort = config.get("model"), config.get("mode"), config.get("effort")
+        requested, effort = config.get("model"), config.get("effort")
         if requested:
             found = select_option(options, "model", requested)
             if found:
                 options = await self.set_option(*found, options)
                 self.model = requested
             extra["model_applied"] = found is not None
-        if mode:
-            found = select_option(options, "mode", mode)
-            if found:
-                options = await self.set_option(*found, options)
-            elif not selects(options, "mode") and any(
-                    m["id"] == mode for m in (session.get("modes") or {}).get("availableModes") or []):
-                await self.client.request("session/set_mode", {"sessionId": self.session_id, "modeId": mode})
-            else:
-                # The mode is a lock's (acp_agents.LOCKS): without it the agent may use its own tools.
-                raise RunnerFailure("acp_mode_not_applied")
         if effort:
             found = select_option(options, "thought_level", nearest_effort(options, effort))
             if found:

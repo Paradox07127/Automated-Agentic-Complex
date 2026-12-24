@@ -198,7 +198,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
   const localName = kernels?.find((k) => kernelId(k) === kernel)?.name;
   const unlisted = reachable && kernels && !localName && kernel.startsWith('acp:') ? runtime!.acp_agent : null;
   /** The saved ACP agent's name, when it is none of this machine's kernels. */
-  const agentName = useQuery({ queryKey: ['settings', 'acp-agents'], queryFn: () => readAcpAgents(), enabled: !!unlisted, ...ONCE }).data?.agents.find((a) => a.id === unlisted)?.name;
+  const agentName = useQuery({ queryKey: ['settings', 'acp-agents'], queryFn: () => readAcpAgents(), enabled: !!unlisted, ...ONCE }).data?.find((a) => a.id === unlisted)?.name;
 
   const pickAgain = useRef<(id: string) => void>(() => {});
   const pickKernel = useCallback(

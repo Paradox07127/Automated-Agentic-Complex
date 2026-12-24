@@ -116,7 +116,7 @@ def route(handler, method, path):
                 if kernel not in HARNESSES:
                     return reply(400, {"error": "invalid_kernel"})
                 if (agent is not None or kernel == "acp") and (
-                        kernel != "acp" or agent not in {a["id"] for a in acp_agents.registry()["agents"]}):
+                        kernel != "acp" or agent not in acp_agents.LOCAL_COMMANDS):
                     return reply(400, {"error": "invalid_acp_agent"})
                 try:
                     return reply(200, controller.engine.kernel_models(kernel, agent, refresh="refresh" in query))
@@ -160,8 +160,6 @@ def route(handler, method, path):
             return reply(*controller.cancel_run(run[1], body['generation']))
         if path in ("/character/login/start", "/character/login/cancel", "/character/login/logout"):
             return reply(200, controller.engine.login(path.rsplit("/", 1)[1], body))
-        if path == "/character/acp/install":
-            return reply(200, acp_agents.install(body["agent_id"]))
         if interaction:
             ident, action = interaction.groups()
             if ('answers' in body) != (action == 'answer'): raise ValueError('invalid_interaction')

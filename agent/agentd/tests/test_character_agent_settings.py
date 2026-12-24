@@ -72,8 +72,6 @@ def old_route(config, purpose):
         if any(main[key] != picked for key, picked in engine.items()):
             value.update({'runtime_source': 'bundled' if entry['backend'] == 'pi' else 'local', 'executable': None,
                           'auth_source': 'existing_login', 'provider': '', 'model': ''}, **engine)
-        if value['acp_agent'] != main['acp_agent']:
-            value['acp_launcher'] = 'local'
         if entry['model'] is not None:
             value['model'] = entry['model']
         value['effort'] = entry['effort']
@@ -81,7 +79,7 @@ def old_route(config, purpose):
 
 
 OLD_DEFAULTS = {'backend': 'pi', 'runtime_source': 'bundled', 'executable': None, 'auth_source': 'existing_login', 'provider': '',
-                'model': '', 'effort': None, 'acp_agent': None, 'acp_launcher': 'local'}
+                'model': '', 'effort': None, 'acp_agent': None}
 CODEX, CLAUDE = ({'backend': backend, 'runtime_source': 'local'} for backend in ('codex', 'claude'))
 WORK = ('understand', 'background', 'judge', 'memory')
 # name, the provider of Pi's connection, a file from before one engine did all background work
@@ -163,6 +161,27 @@ class OldFileTests(PiConnectionCase):
         self.write({**CODEX, 'routes': {'memory': on('pi')}})
         self.load()
         self.assertIsNone(self.engine.settings.snapshot()['background'], 'the screen stays with Codex')
+
+    def test_an_acp_agent_of_codex_or_claude_code_is_now_that_engine_and_another_one_stays_picked(self):
+        for agent, engine in (('claude-acp', ('claude', None)), ('codex-acp', ('codex', None)), ('goose', ('acp', 'goose')),
+                              ('kimi-code', ('acp', 'kimi'))):
+            for launcher in ('local', 'npx', 'uvx'):
+                acp = {'backend': 'acp', 'acp_agent': agent, 'acp_launcher': launcher, 'runtime_source': 'local', 'executable': None,
+                       'auth_source': 'existing_login', 'provider': '', 'model': 'm', 'effort': 'high'}
+                files = {'main': acp, 'background': {**CODEX, 'model': 'gpt', 'background': acp},
+                         'a purpose of its own': {**CODEX, 'model': 'gpt', 'routes': {'understand': on('acp', 'm', agent=agent), 'background': on('acp', 'm', 'high', agent)}},
+                         'a purpose not settled yet': {**CODEX, 'model': 'gpt', 'routes': dict.fromkeys(WORK, acp)}}
+                for name, file in files.items():
+                    with self.subTest(agent=agent, launcher=launcher, file=name):
+                        self.write(file)
+                        settings = RuntimeSettings(self.settings.directory, self.models.on_this_computer)
+                        moved = settings.snapshot() if name == 'main' else settings.snapshot()['background']
+                        self.assertEqual((moved['backend'], moved['acp_agent'], moved['model'], moved['effort']), (*engine, 'm', 'high'))
+                        self.assertNotIn('acp_launcher', moved)
+                        self.assertEqual(settings.of_job(file), settings.snapshot() | {'scope_id': None})
+        self.write({**CODEX, 'acp_agent': 'claude-acp', 'model': 'gpt'})
+        now = RuntimeSettings(self.settings.directory, self.models.on_this_computer).snapshot()
+        self.assertEqual((now['backend'], now['acp_agent'], now['model']), ('codex', None, 'gpt'), 'an agent only remembered moves nothing')
 
     def test_a_job_from_before_goes_on_with_the_engine_it_was_given(self):
         job = {**CODEX, 'routes': {'background': on('claude', 'opus')}}

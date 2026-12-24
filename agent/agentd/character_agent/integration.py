@@ -395,7 +395,7 @@ class CharacterAgentController:
                 carried = {**engine_defaults(backend), "model": base["models_by_backend"].get(backend, ""),
                            "models_by_backend": {**base["models_by_backend"], base["backend"]: base["model"]}}
             if data.get("acp_agent", base["acp_agent"]) != base["acp_agent"]:
-                carried = {**(engine_defaults(backend) if backend == "acp" else {}), **carried, "acp_launcher": "local"}
+                carried = {**(engine_defaults(backend) if backend == "acp" else {}), **carried}
             merged = {**base, **carried, **data}
             if picked := data.get("background"):
                 own = [engine for engine in (base["background"], base) if engine]

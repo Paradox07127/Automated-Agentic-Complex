@@ -29,7 +29,6 @@ const RUNTIME_FIELD: Readonly<Record<string, keyof WireRuntimeSettings>> = {
   archive: 'history_retention',
   webAccess: 'web_access',
   acpAgent: 'acp_agent',
-  acpLauncher: 'acp_launcher',
   workspace: 'workspace_dir',
   replyLang: 'reply_language',
   piApproval: 'pi_tool_approval',

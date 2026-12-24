@@ -588,7 +588,7 @@
     "switchTitle": "切换角色 名字 标题 显示",
     "kcur": "运行时 codex claude 登录 内核 pi 能力",
     "kernel": "codex claude pi acp 内核 选择内核 重新检测 能力",
-    "acpAgent": "acp claude gemini npx uvx agent 启动方式 local launcher",
+    "acpAgent": "acp agent 智能体 安装",
     "svc": "pi anthropic deepseek grok xai openai 兼容 chatgpt 订阅 服务提供方 模型服务 openrouter groq mistral moonshot qwen zai 目录提供方 catalog",
     "apiBase": "pi url",
     "apikey": "pi 密钥 凭据",

@@ -22,7 +22,7 @@ related: ai-chat, model-offline, coding-sessions, dispatch-tasks
 | Codex | 装好并登录，或填 OpenAI 的 API Key | ChatGPT 账号的额度，或按用量付费 |
 | ACP | 装好一个支持 ACP 的智能体并登录 | 那个智能体自己的账号 |
 
-ACP 是智能体之间通用的接法，Cursor、GitHub Copilot、Kimi Code、Qwen Code、OpenCode、DeepSeek Harness 等都有支持它的版本，以应用里列出来的为准。
+ACP 是智能体之间通用的接法，Cursor、GitHub Copilot、Kimi Code、Qwen Code、OpenCode、DeepSeek Harness 等都有支持它的版本。
 
 ## 换过去
 
@@ -42,11 +42,25 @@ ACP 是智能体之间通用的接法，Cursor、GitHub Copilot、Kimi Code、Qw
 | 通信入口不可用 | 版本太旧或装坏了。更新它，再点「重新检测」 |
 | 未登录 | 点「在终端运行」登录，回来点「重新检测」；也可以在下面的「登录」里直接登录 |
 
-### 挑一个 ACP 智能体
+### 装一个 ACP 智能体
 
-电脑上已有的排在前面。「更多（需下载）」里的要先下载，点「安装」，或点「下载并运行」。下载要用到 npm 或 uv。
+应用只列出这台电脑上装好的，不替你下载。要用的不在里面，就自己装：
 
-写着「直连模式」的，应用能直接接它，点「改用」就换过去，比走 ACP 好。
+1. 照那个智能体官网的说明装好。
+2. 在终端里运行一次它的命令，按提示登录。
+3. 回到应用，在「ACP 智能体」里点「重新检测」，再选中它。
+
+这几个可以在终端里用 npm 安装，要先装好 Node.js：
+
+| 智能体 | 安装命令 | 装好后的命令 |
+| --- | --- | --- |
+| Qwen Code | `npm install -g @qwen-code/qwen-code` | `qwen` |
+| GitHub Copilot | `npm install -g @github/copilot` | `copilot` |
+| Cline | `npm install -g cline` | `cline` |
+
+DeepSeek Harness 在 Mac 上装好它的桌面应用就行，在 Windows 上要能在终端里运行 `dsh`。应用还认得这些：Amp、Google Antigravity、Auggie CLI、Autohand Code、Bob、Codebuddy Code、Cortex Code、Corust Agent、crow-cli、Cursor、DeepAgents、Devin、DimCode、Dirac、Factory Droid、fast-agent、GLM Agent、goose、Grok Build、Harn、Junie、Kilo、Kimchi、Kimi Code、Kiro CLI、MiniMax Code、Minion Code、Mistral Vibe、Muse Code、Nova、OpenCode、pi ACP、Qoder CLI、siGit Code、Stakpak、VT Code。
+
+写着「这台电脑上找不到」的，是你选过、但电脑上没有的。以前用「下载并运行」选的也会这样，它没有装到电脑上。照上面装好它，或另选一个。
 
 ## 账号和模型
 

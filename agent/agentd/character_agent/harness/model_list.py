@@ -90,11 +90,10 @@ def claude(cli, env, cwd):
             for m in models]
 
 
-def acp(command, env, session_meta):
+def acp(command, env):
     async def listed():
         async with acp_agents.initialized_agent(command, env, 30, ".agentic-complex-acp-models-") as (agent, _):
-            params = {"cwd": agent.cwd, "mcpServers": [], **({"_meta": session_meta} if session_meta else {})}
-            return (await agent.request("session/new", params)).get("configOptions")
+            return (await agent.request("session/new", {"cwd": agent.cwd, "mcpServers": []})).get("configOptions")
     try:
         options = on_loop(listed()).result()
     except RunnerFailure as error:
@@ -136,10 +135,10 @@ def _listing(integration, config):
         if agent is None:
             raise ValueError("runtime_unavailable")
         try:
-            command, env, session_meta, _ = acp_launch(integration, config, agent, False)
+            command, env = acp_launch(integration, config, agent, False)
         except ValueError:
             raise ValueError("auth_required") from None
-        return acp(command, env, session_meta)
+        return acp(command, env)
     selected = selected_cli(integration, config)
     root = paths.runner(integration.state_dir) / kernel
     env = runner_environment(root, auth_mode=config["auth_source"])

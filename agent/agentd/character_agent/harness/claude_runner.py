@@ -12,8 +12,7 @@ from .transport import classify_failure
 SERVER, TOOL_PREFIX = McpRunner.SERVER, McpRunner.TOOL_PREFIX
 WEB_DISALLOWED = {"off": ("WebSearch", "WebFetch"), "search": ("WebFetch",), "search_and_fetch": ()}
 # Claude Code ends a tool call that is silent for 30 minutes; a computer task is silent until it is done.
-CLAUDE_TOOL_ENV = {"CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT": "0"}
-CLI_ENV = {**CLAUDE_TOOL_ENV, "CLAUDE_CODE_SKIP_PROMPT_HISTORY": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
+CLI_ENV = {"CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT": "0", "CLAUDE_CODE_SKIP_PROMPT_HISTORY": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
            # A request without a network is retried 300 times instead of 10. The two waits (ms) keep a busy service or a
            # used-up plan ending the turn as it does without the watchdog.
            "CLAUDE_CODE_RETRY_WATCHDOG": "1", "CLAUDE_CODE_RETRY_WATCHDOG_MAX_WAIT_MS": "160000",

@@ -148,7 +148,7 @@ class RuntimeRouteTests(unittest.TestCase):
     def test_a_switch_that_names_only_the_engine_is_accepted_from_every_other_one(self):
         engines = {'pi': {'auth_source': 'local_no_auth'}, 'codex': {'auth_source': 'product_login', 'provider': 'openai'},
                    'claude': {'auth_source': 'product_login', 'provider': 'anthropic'},
-                   'acp': {'acp_agent': 'deepseek-harness', 'auth_source': 'api_key', 'acp_launcher': 'npx'}}
+                   'acp': {'acp_agent': 'deepseek-harness', 'auth_source': 'api_key'}}
         picked = {name: {'backend': name, **({'acp_agent': 'deepseek-harness'} if name == 'acp' else {})} for name in engines}
         for was, own in engines.items():
             for name, switch in picked.items():
@@ -157,9 +157,9 @@ class RuntimeRouteTests(unittest.TestCase):
                     self.put({**picked[was], **own, 'model': was + '-model', 'effort': 'high'})
                     now = self.put({**switch, 'model': ''})
                     self.assertEqual([now[key] for key in ('backend', 'auth_source', 'provider', 'effort')], [name, 'existing_login', '', None])
-                    self.assertEqual(self.put({'backend': was})['acp_launcher'], now['acp_launcher'], 'the agent keeps how it is launched')
+                    self.put({'backend': was})
         self.put({**picked['acp'], **engines['acp'], 'model': 'its-own'})
-        self.assertEqual([self.put({'acp_agent': 'goose'})[key] for key in ('auth_source', 'model', 'acp_launcher')], ['existing_login', '', 'local'])
+        self.assertEqual([self.put({'acp_agent': 'goose'})[key] for key in ('auth_source', 'model')], ['existing_login', ''])
 
     def test_a_reset_puts_plain_settings_back_and_leaves_the_engine_and_the_spending_cap(self):
         self.put({'model': 'chosen-model', 'max_budget_usd': 2.5, 'reply_language': 'ja', 'history_retention': '7d',
@@ -348,8 +348,29 @@ class SemanticRouteTests(unittest.TestCase):
         self.assertEqual([c['backend'] for c in configs], ['codex'])
         self.assertEqual([(run['purpose'], run['state']) for run in self.c.store.list()], [('memory_extract', 'completed')])
 
+    def test_a_picked_acp_agent_that_is_gone_stays_picked_and_is_told_as_missing(self):
+        self.c.settings.save({'backend': 'acp', 'acp_agent': 'goose', 'runtime_source': 'local', 'auth_source': 'existing_login'})
+        self.c.engine.session_factory_override = None
+        self.c.engine.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': [], 'scanned_at': 0})
+        agent = lambda ident: {'id': ident, 'name': ident, 'command': ['/synthetic/' + ident], 'env': {}}  # noqa: E731
+        probed = {'ok': True, 'agent_info': {'version': '2.0'}, 'auth_methods': [], 'capabilities': None, 'error': None}
+        for here, available in (([], False), (['opencode'], True)):
+            with self.subTest(here=here), patch('character_agent.harness.acp_agents.find_local', return_value=[agent(ident) for ident in here]), \
+                    patch('character_agent.harness.acp_agents.probe', return_value=probed):
+                now = self.c.engine.public()
+                self.assertEqual((now['backend'], now['acp_agent'], now['error']), ('acp', 'goose', 'acp_agent_missing'))
+                self.assertEqual([row['available'] for row in now['available_backends'] if row['id'] == 'acp'], [available])
+                rows = self.c.engine.acp_agents(refresh=True)['agents']
+                self.assertEqual([(row['id'], row['found'], row['version']) for row in rows],
+                                 [*((ident, True, '2.0') for ident in here), ('goose', False, None)])
+        with patch('character_agent.harness.acp_agents.find_local', return_value=[agent('goose')]):
+            self.assertNotEqual(self.c.engine.public()['error'], 'acp_agent_missing', 'installed again, it works as before')
+            self.c.settings.save({**self.c.settings.snapshot(), 'backend': 'pi', 'runtime_source': 'bundled'})
+        with patch('character_agent.harness.acp_agents.find_local', return_value=[]):
+            self.assertEqual(self.c.engine.acp_agents()['agents'], [], 'one no engine runs is not told of')
+
     def test_background_work_keeps_off_an_acp_agent_whose_own_tools_stay_on(self):
-        agents = [{'id': agent, 'name': agent, 'source': 'local', 'command': ['/synthetic/' + agent, 'acp']}
+        agents = [{'id': agent, 'name': agent, 'command': ['/synthetic/' + agent, 'acp'], 'env': {}}
                   for agent in ('goose', 'opencode', 'deepseek-harness')]
         main = {'backend': 'acp', 'acp_agent': 'goose', 'runtime_source': 'local', 'auth_source': 'existing_login'}
         self.c.settings.save(main)

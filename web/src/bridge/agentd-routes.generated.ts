@@ -1788,7 +1788,6 @@ export interface CharacterRuntimeResponse {
   background: {
     backend: 'codex' | 'pi' | 'acp' | 'claude';
     acp_agent: string | null;
-    acp_launcher: 'local' | 'npx' | 'uvx';
     runtime_source: 'bundled' | 'local';
     executable: string | null;
     auth_source: 'existing_login' | 'api_key' | 'product_login' | 'local_no_auth';
@@ -1798,7 +1797,6 @@ export interface CharacterRuntimeResponse {
   } | null;
   models_by_backend: { codex?: string; pi?: string; acp?: string; claude?: string };
   acp_agent: string | null;
-  acp_launcher: 'local' | 'npx' | 'uvx';
   workspace_dir: string | null;
   reply_language: 'auto' | 'zh-Hans' | 'en' | 'ja' | 'harness';
   pi_tool_approval: boolean;
@@ -1904,14 +1902,10 @@ export interface CharacterAcpAgentsResponse {
     id: string;
     name: string;
     version: string | null;
-    source: 'local' | 'npx' | 'uvx';
-    command: string[];
+    found: boolean;
     probe: { ok: boolean; auth_methods: unknown[] | null; error: string | null } | null;
-    native_backend: string | null;
     lockable: boolean;
   }>;
-  npx: boolean;
-  uvx: boolean;
 }
 
 /** protocol/C6-agentd-api/schemas/agent-scopes.json */
@@ -2676,9 +2670,6 @@ export type CharacterTaskResponse = { task_id: string; cancellation_requested: t
 /** protocol/C6-agentd-api/schemas/agent-run-cancel.json */
 export interface AgentRunCancelResponse { run_id: string; cancellation_requested: true }
 
-/** protocol/C6-agentd-api/schemas/character-acp-install.json */
-export interface CharacterAcpInstallResponse { ok: boolean; agent_id: string; command: string[]; exit: number | null; output_tail: string }
-
 /** protocol/C6-agentd-api/schemas/character-login.json */
 export interface CharacterLoginResponse {
   pending: { backend: string; acp_agent: string | null } | null;
@@ -3100,7 +3091,6 @@ export interface AgentdResponses {
   'POST /tasks/:task_id/continue': CharacterTaskResponse;
   'POST /tasks/:task_id/cancel': CharacterTaskResponse;
   'POST /agent/runs/:run_id/cancel': AgentRunCancelResponse;
-  'POST /character/acp/install': CharacterAcpInstallResponse;
   'POST /character/login/start': CharacterLoginResponse;
   'POST /character/login/cancel': CharacterLoginResponse;
   'POST /character/login/logout': CharacterLoginResponse;
@@ -3673,9 +3663,6 @@ export interface CharacterTaskRequestRequest { text?: string }
 /** protocol/C6-agentd-api/schemas/agent-run-cancel-request.json */
 export interface AgentRunCancelRequestRequest { generation: number }
 
-/** protocol/C6-agentd-api/schemas/character-acp-install-request.json */
-export interface CharacterAcpInstallRequestRequest { agent_id: string }
-
 /** protocol/C6-agentd-api/schemas/character-login-start-request.json */
 export interface CharacterLoginStartRequestRequest { method_id?: string }
 
@@ -3845,7 +3832,6 @@ export interface CharacterRuntimeRequestRequest {
   web_access?: 'off' | 'search' | 'search_and_fetch';
   background?: { backend: 'codex' | 'pi' | 'acp' | 'claude'; acp_agent: string | null; model: string } | null;
   acp_agent?: string | null;
-  acp_launcher?: 'local' | 'npx' | 'uvx';
   workspace_dir?: string | null;
   reply_language?: 'auto' | 'zh-Hans' | 'en' | 'ja' | 'harness';
   pi_tool_approval?: boolean;
@@ -4014,7 +4000,6 @@ export interface AgentdRequests {
   'POST /tasks/:task_id/continue': CharacterTaskRequestRequest;
   'POST /tasks/:task_id/cancel': CharacterTaskRequestRequest;
   'POST /agent/runs/:run_id/cancel': AgentRunCancelRequestRequest;
-  'POST /character/acp/install': CharacterAcpInstallRequestRequest;
   'POST /character/login/start': CharacterLoginStartRequestRequest;
   'POST /character/login/logout': EmptyRequestRequest;
   'POST /agent/interactions/:interaction_id/answer': AgentInteractionRequestRequest;

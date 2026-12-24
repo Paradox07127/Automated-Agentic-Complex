@@ -331,10 +331,10 @@ describe('首次设置', () => {
   });
 
   it('names a saved ACP agent the guide does not offer, never by its id', async () => {
-    open({ ...localKernels, 'GET /character/runtime': () => ({ status: 200, body: { ...runtime('pi'), backend: 'acp', acp_agent: 'gemini' } }) });
+    open({ ...localKernels, 'GET /character/runtime': () => ({ status: 200, body: { ...runtime('pi'), backend: 'acp', acp_agent: 'kimi' } }) });
     await toStep(2);
-    expect((await screen.findByRole('radio', { name: /^Gemini CLI/ })).getAttribute('aria-checked')).toBe('true');
-    expect(screen.queryByRole('radio', { name: /^(acp:)?gemini/ })).toBeNull();
+    expect((await screen.findByRole('radio', { name: /^Kimi Code/ })).getAttribute('aria-checked')).toBe('true');
+    expect(screen.queryByRole('radio', { name: /^(acp:)?kimi/ })).toBeNull();
   });
 
   it('never saves an API key typed for one service for another', async () => {

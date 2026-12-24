@@ -502,8 +502,6 @@ REGISTRY = (
           response="character-task.json"),
     Route("POST", RUN_CANCEL_PATH, UI, ("main", "stack"), templates=("/agent/runs/:run_id/cancel",),
           owner=AGENT_HTTP, request="agent-run-cancel-request.json", response="agent-run-cancel.json"),
-    Route("POST", "/character/acp/install", UI, ("main",), owner=AGENT_HTTP,
-          request="character-acp-install-request.json", response="character-acp-install.json"),
     Route("POST", "/character/login/start", UI, ("main", "onboarding"), owner=AGENT_HTTP,
           request="character-login-start-request.json", response="character-login.json"),
     Route("POST", "/character/login/cancel", UI, ("main", "onboarding"), owner=AGENT_HTTP,

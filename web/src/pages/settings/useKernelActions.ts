@@ -22,7 +22,7 @@ export function useKernelActions() {
         failed(i18next.t('features:kernel.runInTerminal')),
       ),
     /** Saves the engine with what `agent` picks for it; agentd brings back its own last model. */
-    onSwitch: async (id: string, name: string, agent?: { acpAgent: string; acpLauncher: string }) => {
+    onSwitch: async (id: string, name: string, agent?: { acpAgent: string }) => {
       const what = i18next.t('settings:kernelActions.switchTo', { name });
       const auto = runtime?.wire.auto_selected;
       const was = Object.fromEntries(['kernel', 'provider', 'mainModel', 'mainEffort', 'acct', 'runsrc', ...Object.keys(agent ?? {})].map((k) => [k, model.vals[k] ?? null]));

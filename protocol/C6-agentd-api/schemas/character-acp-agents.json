@@ -18,18 +18,8 @@
               "null"
             ]
           },
-          "source": {
-            "enum": [
-              "local",
-              "npx",
-              "uvx"
-            ]
-          },
-          "command": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+          "found": {
+            "type": "boolean"
           },
           "probe": {
             "anyOf": [
@@ -64,12 +54,6 @@
               }
             ]
           },
-          "native_backend": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "lockable": {
             "type": "boolean"
           }
@@ -78,61 +62,38 @@
           "id",
           "name",
           "version",
-          "source",
-          "command",
+          "found",
           "probe",
-          "native_backend",
           "lockable"
         ],
         "additionalProperties": false
       }
-    },
-    "npx": {
-      "type": "boolean"
-    },
-    "uvx": {
-      "type": "boolean"
     }
   },
   "required": [
-    "agents",
-    "npx",
-    "uvx"
+    "agents"
   ],
   "additionalProperties": false,
   "examples": [
     {
       "agents": [
         {
-          "id": "claude-acp",
-          "name": "Claude Agent",
+          "id": "opencode",
+          "name": "OpenCode",
           "version": null,
-          "source": "local",
-          "command": [
-            "/opt/homebrew/bin/claude-agent-acp"
-          ],
+          "found": true,
           "probe": null,
-          "native_backend": "claude",
           "lockable": true
         },
         {
-          "id": "qwen-code",
-          "name": "Qwen Code",
-          "version": "0.28.0",
-          "source": "npx",
-          "command": [
-            "/opt/homebrew/bin/npx",
-            "-y",
-            "@qwen-code/qwen-code@0.28.0",
-            "--acp"
-          ],
+          "id": "goose",
+          "name": "goose",
+          "version": null,
+          "found": false,
           "probe": null,
-          "native_backend": null,
           "lockable": false
         }
-      ],
-      "npx": true,
-      "uvx": false
+      ]
     }
   ]
 }

@@ -120,14 +120,12 @@ def _claude_session(integration, config, common, definitions):
 
 
 def acp_agent(config):
-    """The configured ACP agent as {id, name, source, command[, env]} when it can start here, else None."""
-    launcher = config["acp_launcher"]
-    rows = acp_agents.find_local() if launcher == "local" else acp_agents.launchable()
-    return next((a for a in rows if a["id"] == config["acp_agent"] and a["source"] == launcher), None)
+    """The configured ACP agent as {id, name, command, env} when it is on this computer, else None."""
+    return next((a for a in acp_agents.find_local() if a["id"] == config["acp_agent"]), None)
 
 
 def acp_launch(integration, config, agent, native_tools):
-    command, env, session_meta, mode = acp_agents.launch(agent, native_tools)
+    command, env = acp_agents.launch(agent, native_tools)
     if agent["id"] == deepseek.AGENT_ID:
         if config["auth_source"] == "api_key":
             key = integration.deepseek_key()
@@ -137,16 +135,15 @@ def acp_launch(integration, config, agent, native_tools):
             env = {**env, "DEEPSEEK_API_KEY": key}
         else:
             command = deepseek.account_command(command)
-    return command, env, session_meta, mode
+    return command, env
 
 
 def _acp_session(integration, config, common, definitions):
     agent = acp_agent(config)
     if agent is None:
         raise ValueError("acp_agent_missing")
-    command, env, session_meta, mode = acp_launch(integration, config, agent, common["native_tools"])
-    options = AcpConfig(**common, agent_command=command,
-        agent_env=env, session_meta=session_meta, mode=mode, effort=config["effort"])
+    command, env = acp_launch(integration, config, agent, common["native_tools"])
+    options = AcpConfig(**common, agent_command=command, agent_env=env, effort=config["effort"])
     session = ManagedAcpSession(options, definitions,
         lambda request: integration._harness_permission(request, "acp_agent", agent["name"]))
 
@@ -170,6 +167,4 @@ HARNESSES = {
 
 
 def native_web(config):
-    if config["backend"] == "acp":
-        return acp_agents.NATIVE_WEB.get(config["acp_agent"], frozenset())
     return HARNESSES[config["backend"]].native_web

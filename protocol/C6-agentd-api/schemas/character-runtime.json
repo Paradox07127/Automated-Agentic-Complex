@@ -227,13 +227,6 @@
             "null"
           ]
         },
-        "acp_launcher": {
-          "enum": [
-            "local",
-            "npx",
-            "uvx"
-          ]
-        },
         "runtime_source": {
           "enum": [
             "bundled",
@@ -274,7 +267,6 @@
       "required": [
         "backend",
         "acp_agent",
-        "acp_launcher",
         "runtime_source",
         "executable",
         "auth_source",
@@ -306,13 +298,6 @@
       "type": [
         "string",
         "null"
-      ]
-    },
-    "acp_launcher": {
-      "enum": [
-        "local",
-        "npx",
-        "uvx"
       ]
     },
     "workspace_dir": {
@@ -943,7 +928,6 @@
     "routes",
     "background",
     "acp_agent",
-    "acp_launcher",
     "workspace_dir",
     "reply_language",
     "pi_tool_approval",
@@ -996,7 +980,6 @@
       "background": {
         "backend": "claude",
         "acp_agent": null,
-        "acp_launcher": "local",
         "runtime_source": "local",
         "executable": null,
         "auth_source": "existing_login",
@@ -1005,7 +988,6 @@
         "effort": null
       },
       "acp_agent": null,
-      "acp_launcher": "local",
       "workspace_dir": "/Users/demo/AgenticComplex",
       "reply_language": "auto",
       "pi_tool_approval": true,

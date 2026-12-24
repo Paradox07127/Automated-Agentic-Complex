@@ -66,8 +66,6 @@ class AcpConfig(LocalConfig):
     _: KW_ONLY
     agent_command: list
     agent_env: dict = field(default_factory=dict, repr=False)
-    session_meta: dict | None = None
-    mode: str | None = None
     startup_timeout: float = 120.0
 
     def wire(self):

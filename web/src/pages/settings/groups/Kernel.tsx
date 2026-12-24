@@ -42,7 +42,7 @@ export function KernelGroup() {
   const w = runtime?.wire;
   // agentd lists with the saved kernel's settings, so a change of them reads the lists again.
   const models = useKernelModels(on && runtime ? [mainKey, String(model.value('background') ?? '')] : [], [w?.backend, w?.acp_agent, w?.auth_source, w?.executable].join('\n'));
-  const background = <BackgroundRow agents={acp.list?.agents ?? []} models={models} />;
+  const background = <BackgroundRow agents={acp.list ?? []} models={models} />;
   const sections = runtime && (
     <EngineSteps acp={acp} models={models}>
       <StepFold step="who">
@@ -78,7 +78,7 @@ function EngineSteps({ acp, models: kernelModels, children }: { acp: AcpState; m
   const states = stepStates(stop);
   const chain = useChainFix(savedPi ? undefined : cur);
 
-  const agent = rt.wire.acp_agent ? (acp.list?.agents.find((a) => a.id === rt.wire.acp_agent)?.name ?? rt.wire.acp_agent) : null;
+  const agent = rt.wire.acp_agent ? (acp.list?.find((a) => a.id === rt.wire.acp_agent)?.name ?? rt.wire.acp_agent) : null;
   // Where agentd runs instead while the saved way to the account is signed out.
   const { using } = rt.wire.routes.chat;
   const nameOf = (id: string) => rt.runtimes.find((r) => r.id === id)?.name ?? id;
@@ -167,7 +167,7 @@ function KernelPick({ acp }: { acp: AcpState }) {
     if (saving) return;
     setHeld(id);
     setSaving(true);
-    await k.onSwitch(id, agent?.name ?? list.find((x) => x.id === id)?.name ?? id, agent && { acpAgent: agent.id, acpLauncher: agent.source });
+    await k.onSwitch(id, agent?.name ?? list.find((x) => x.id === id)?.name ?? id, agent && { acpAgent: agent.id });
     setSaving(false);
     setHeld(null);
   };
@@ -184,10 +184,10 @@ function KernelPick({ acp }: { acp: AcpState }) {
     // One agentd picked by itself is saved only by this click.
     const auto = runtime!.wire.auto_selected;
     if (ro || saving || !r || (id === selected && !auto)) return;
-    if (!usable(r)) return;
+    if (!usable(r) && id !== 'acp') return;
     if (id === model.vals.kernel && !auto) setHeld(null);
-    // agentd takes ACP only with an agent.
-    else if (id === 'acp' && !model.vals.acpAgent) {
+    // ACP goes with an agent of this computer, picked in its own table, which also says how to get one.
+    else if (id === 'acp' && !acp.list?.some((a) => a.found && a.id === model.vals.acpAgent)) {
       setHeld(id);
       void acp.reload();
     }
@@ -199,7 +199,10 @@ function KernelPick({ acp }: { acp: AcpState }) {
         id="kernel"
         label={labelOf('kernel')}
         right={
-          <Btn loading={runtimeChecking} disabled={agentdOff} disabledReason={t('shared.agentdOff')} onClick={() => void k.recheck(list.find((r) => r.id === runtime!.selected)?.name ?? '', runtime!.selected)}>
+          <Btn loading={runtimeChecking} disabled={agentdOff} disabledReason={t('shared.agentdOff')} onClick={() => {
+            void k.recheck(list.find((r) => r.id === runtime!.selected)?.name ?? '', runtime!.selected);
+            void acp.reload();
+          }}>
             {t('shared.recheck')}
           </Btn>
         }
@@ -225,7 +228,7 @@ function KernelPick({ acp }: { acp: AcpState }) {
             return (
               <TableRow key={r.id} id={r.id}>
                 <TableCell>
-                  <RadioDot size="sm" checked={on} label={r.name} disabled={ro || !usable(r)} />
+                  <RadioDot size="sm" checked={on} label={r.name} disabled={ro || (!usable(r) && r.id !== 'acp')} />
                 </TableCell>
                 <TableCell>{r.name}</TableCell>
                 <TableCell mono>{r.version ?? <Missing why={r.path ? 'unsupported' : 'na'} />}</TableCell>
@@ -313,7 +316,7 @@ function OtherSections({ acp, background, mainKey, models: kernelModels }: { acp
   // DeepSeek Harness has no ACP sign-in: its own choice of the DeepSeek account or the app's DeepSeek key.
   const dsh = isAcp && model.value('acpAgent') === 'deepseek-harness';
   // A method that takes an API key or a gateway needs input this page does not collect.
-  const savedMethods = (acp.list?.agents.find((a) => a.id === savedAgent && a.source === runtime!.wire.acp_launcher)?.probe?.auth_methods ?? []).filter(
+  const savedMethods = (acp.list?.find((a) => a.id === savedAgent)?.probe?.auth_methods ?? []).filter(
     (m) => !m._meta || !('api-key' in m._meta || 'gateway' in m._meta),
   );
   const loginShown = runtime!.selected === selected &&

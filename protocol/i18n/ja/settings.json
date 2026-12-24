@@ -588,7 +588,7 @@
     "switchTitle": "オペレーター切り替え 名前 タイトル 表示",
     "kcur": "ランタイム codex claude ログイン エンジン pi 機能 再チェック",
     "kernel": "codex claude pi acp エンジン AIエンジンの選択 再チェック 機能",
-    "acpAgent": "acp claude gemini npx uvx agent 起動方法 local launcher",
+    "acpAgent": "acp agent エージェント インストール",
     "svc": "pi anthropic deepseek grok xai openai 互換 chatgpt サブスクリプション サービスプロバイダー モデルサービス openrouter groq mistral moonshot qwen zai カタログのプロバイダー catalog",
     "apiBase": "pi url アドレス",
     "apikey": "pi キー 認証情報",

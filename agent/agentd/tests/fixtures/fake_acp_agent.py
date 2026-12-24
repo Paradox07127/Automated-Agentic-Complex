@@ -33,7 +33,7 @@ PERMISSION_CALLS = [
     {"toolCallId": "call_edit", "title": "Edit notes.txt", "kind": "edit",
      "locations": [{"path": "/work/notes.txt", "line": 3}], "rawInput": {"path": "/work/notes.txt", "new_text": "hi"}},
     {"toolCallId": "call_other", "title": "Do something"}]
-# claude-agent-acp's kinds: WebSearch and WebFetch are fetch, Grep and Glob are search.
+# The kinds of a Claude Code agent: WebSearch and WebFetch are fetch, Grep and Glob are search.
 WEB_CALLS = [{"toolCallId": "call_fetch", "title": "Fetch https://lake.example/a", "kind": "fetch"},
              {"toolCallId": "call_grep", "title": 'grep "lake"', "kind": "search"}]
 

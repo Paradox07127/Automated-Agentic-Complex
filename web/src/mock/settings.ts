@@ -10,7 +10,7 @@ import { tKey } from '../i18n';
 import { pluginKey } from '../shell/plugins';
 import type { ModelProvider, WireChatgpt, WireModelSettings, WireModelTest } from '../pages/settings/wire';
 import { atS, KERNEL_MODELS, NOW } from './fixtures';
-import { ACP_AGENTS, ACP_INSTALL } from './fixtures/acpAgents';
+import { ACP_AGENTS, ACP_GONE } from './fixtures/acpAgents';
 import { CATALOG, CHATGPT, MODELS } from './fixtures/modelSettings';
 import { savedRuntime } from './runtime';
 import { hashQuery } from '../ui/pageQuery';
@@ -133,21 +133,13 @@ const SIGNED_OUT: WireProductLogin = { pending: null, error: null, detail: null,
 export const routes: MockRoute[] = [
   { method: 'GET', path: '/character/runtime', handler: () => ok(savedRuntime(hashQuery().get('demo'))) },
   { method: 'GET', path: '/character/local-kernels', handler: () => ok({ kernels: [] }) },
-  { method: 'GET', path: '/character/acp/agents', handler: () => ok(ACP_AGENTS) },
+  { method: 'GET', path: '/character/acp/agents', handler: () => ok({ agents: ({ 'acp-none': [], 'acp-gone': [ACP_AGENTS[0], ACP_GONE] } as Record<string, unknown>)[hashQuery().get('demo') ?? ''] ?? ACP_AGENTS }) },
   {
     method: 'GET',
     path: '/character/models',
     handler: ({ query }) => {
       const r = KERNEL_MODELS[query.get('kernel') ?? ''];
       return r ? ok(r) : { status: 503, body: { error: 'models_unavailable' } };
-    },
-  },
-  {
-    method: 'POST',
-    path: '/character/acp/install',
-    handler: ({ body }) => {
-      const id = obj(body).agent_id;
-      return ACP_AGENTS.agents.some((a) => a.id === id && a.source !== 'local') ? ok({ ...ACP_INSTALL, agent_id: id }) : bad('acp_install_unsupported');
     },
   },
   { method: 'POST', path: '/character/login/start', handler: () => ok({ ...SIGNED_OUT, pending: { backend: 'codex', acp_agent: null } }) },

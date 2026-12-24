@@ -216,7 +216,6 @@
   {"method": "POST", "path": "^/tasks/([^/]{1,128})/continue$", "surfaces": ["main", "stack"], "plugin": "personal_agent", "templates": ["/tasks/:task_id/continue"], "response": "character-task.json"},
   {"method": "POST", "path": "^/tasks/([^/]{1,128})/cancel$", "surfaces": ["main"], "plugin": "personal_agent", "templates": ["/tasks/:task_id/cancel"], "response": "character-task.json"},
   {"method": "POST", "path": "^/agent/runs/([A-Za-z0-9_-]{1,128})/cancel$", "surfaces": ["main", "stack"], "plugin": "personal_agent", "templates": ["/agent/runs/:run_id/cancel"], "response": "agent-run-cancel.json"},
-  {"method": "POST", "path": "/character/acp/install", "surfaces": ["main"], "plugin": "light_ai", "response": "character-acp-install.json"},
   {"method": "POST", "path": "/character/login/start", "surfaces": ["main", "onboarding"], "response": "character-login.json"},
   {"method": "POST", "path": "/character/login/cancel", "surfaces": ["main", "onboarding"], "response": "character-login.json"},
   {"method": "POST", "path": "/character/login/logout", "surfaces": ["main", "onboarding"], "response": "character-login.json"},

@@ -108,13 +108,6 @@
         "null"
       ]
     },
-    "acp_launcher": {
-      "enum": [
-        "local",
-        "npx",
-        "uvx"
-      ]
-    },
     "workspace_dir": {
       "type": [
         "string",

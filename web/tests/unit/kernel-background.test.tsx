@@ -13,7 +13,7 @@ import { openSteps, SettingsHost } from './settingsHarness';
 
 const WIRE: WireRuntimePublic = {
   ...WIRE_RUNTIME,
-  background: { backend: 'codex', acp_agent: null, acp_launcher: 'local', runtime_source: 'local', executable: null, auth_source: 'existing_login', provider: '', model: 'fast-model', effort: null },
+  background: { backend: 'codex', acp_agent: null, runtime_source: 'local', executable: null, auth_source: 'existing_login', provider: '', model: 'fast-model', effort: null },
   available_backends: [...WIRE_RUNTIME.available_backends, { id: 'claude', title: 'Claude Code', available: true, reason: null }],
 };
 

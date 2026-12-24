@@ -4,13 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { WireRuntimePublic } from '../../src/domain/wire';
 import { WIRE_RUNTIME } from '../../src/mock/fixtures';
-import { ACP_AGENTS } from '../../src/mock/fixtures/acpAgents';
+import { ACP_AGENTS, ACP_GONE } from '../../src/mock/fixtures/acpAgents';
+import { OPEN_HELP } from '../../src/features/help/open';
 import { demoNative } from '../../src/mock/settings';
 import { runtimeView, useSettings } from '../../src/pages/settings/ctx';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
 import { BackgroundRow } from '../../src/pages/settings/groups/KernelModels';
 import { PiSections } from '../../src/pages/settings/groups/Model';
-import type { AcpAgent } from '../../src/pages/settings/api';
 import type { SettingsModel } from '../../src/pages/settings/model';
 import type { Native } from '../../src/pages/settings/native';
 import type { WireModelSettings } from '../../src/pages/settings/wire';
@@ -125,9 +125,61 @@ describe('another engine', () => {
     draw(<KernelGroup />, { ...PI, available_backends: [...PI.available_backends, { id: 'acp', title: 'ACP', available: true, reason: null }] } as WireRuntimePublic);
     await pick('ACP 智能体');
     expect(writes).toEqual([]);
-    const agent = ACP_AGENTS.agents.find((a) => a.source === 'local' && !a.native_backend)!;
-    await click((await screen.findAllByRole('cell', { name: agent.name }))[0]!.closest('tr')!);
-    expect(writes).toEqual([['PUT', '/character/runtime', expect.objectContaining({ backend: 'acp', acp_agent: agent.id, acp_launcher: 'local' })]]);
+    await click((await screen.findAllByRole('cell', { name: 'goose' }))[0]!.closest('tr')!);
+    expect(writes).toEqual([['PUT', '/character/runtime', { backend: 'acp', acp_agent: 'goose' }]]);
+  });
+
+  describe('of ACP', () => {
+    const acp = (available: boolean) => [...PI.available_backends, { id: 'acp', title: 'ACP', available, reason: available ? null : 'runtime_missing' }];
+    const answer = (agents: unknown[]) => {
+      const { agentd } = window.agenticComplex!;
+      const real = agentd.request.bind(agentd);
+      agentd.request = (async (method, path, ...rest) => (path.startsWith('/character/acp/agents') ? { status: 200, body: { agents } } : real(method, path, ...rest))) as typeof agentd.request;
+    };
+    const table = () => within(document.querySelector<HTMLElement>('[data-row="acpAgent"]')!);
+
+    it('with none on this computer can be opened, says how to get one and saves nothing', async () => {
+      answer([]);
+      draw(<KernelGroup />, { ...PI, available_backends: acp(false) } as WireRuntimePublic);
+      await pick('ACP 智能体');
+      expect(await table().findByText(/^这台电脑上没有找到支持 ACP 的智能体/)).toBeTruthy();
+      const opened = vi.fn();
+      window.addEventListener(OPEN_HELP, opened, { once: true });
+      await click(table().getByRole('button', { name: '安装说明' }));
+      expect((opened.mock.calls[0]![0] as CustomEvent).detail).toEqual({ entryId: 'other-kernels' });
+      expect(writes).toEqual([]);
+    });
+
+    it('whose picked agent is gone still shows it, as not found, and stops at the first step', async () => {
+      answer([ACP_AGENTS[0]!, ACP_GONE]);
+      draw(<KernelGroup />, { ...PI, provider: '', backend: 'acp', acp_agent: ACP_GONE.id, available_backends: acp(true), ready: false, error: 'acp_agent_missing' } as WireRuntimePublic);
+      openSteps();
+      const gone = (await table().findAllByRole('cell', { name: 'Qwen Code' }))[0]!.closest('tr')!;
+      expect(gone.textContent).toContain('这台电脑上找不到');
+      expect(within(gone).getByRole('radio').getAttribute('aria-checked')).toBe('true');
+      expect(within(screen.getByRole('list', { name: 'AI 引擎设置步骤' })).getAllByRole('listitem')[0]!.textContent).toContain('这台电脑上找不到所选的 ACP 智能体');
+      await click(gone);
+      expect(writes).toEqual([]);
+      await click(table().getAllByRole('cell', { name: 'OpenCode' })[0]!.closest('tr')!);
+      expect(writes).toEqual([['PUT', '/character/runtime', { backend: 'acp', acp_agent: 'opencode' }]]);
+    });
+
+    it('lists an agent installed since when the engines are detected again', async () => {
+      answer([]);
+      draw(<KernelGroup />, { ...PI, available_backends: acp(false) } as WireRuntimePublic);
+      await pick('ACP 智能体');
+      answer([ACP_AGENTS[0]!]);
+      await click(screen.getAllByRole('button', { name: '重新检测' })[0]!);
+      expect((await table().findAllByRole('cell', { name: 'OpenCode' })).length).toBeGreaterThan(0);
+    });
+
+    it('does not go back to the agent picked before while it is not on this computer', async () => {
+      answer([ACP_AGENTS[0]!]);
+      draw(<KernelGroup />, { ...PI, acp_agent: ACP_GONE.id, available_backends: acp(true) } as WireRuntimePublic);
+      await act(async () => {});
+      await pick('ACP 智能体');
+      expect(writes).toEqual([]);
+    });
   });
 });
 
@@ -149,17 +201,17 @@ it('a key replaced takes down the red answer of the model step, which tested the
 });
 
 it('offers the background work no agent whose own tools stay on, and says why', async () => {
-  draw(<BackgroundRow agents={ACP_AGENTS.agents as AcpAgent[]} models={{ lists: {}, failed: {}, refreshing: null, refresh: () => {} }} />,
+  draw(<BackgroundRow agents={ACP_AGENTS} models={{ lists: {}, failed: {}, refreshing: null, refresh: () => {} }} />,
     { ...PI, routes: { ...PI.routes, background: { ...PI.routes.background, ready: false, error: 'acp_agent_unlockable' } } } as WireRuntimePublic);
   const row = document.querySelector<HTMLElement>('[data-row="background"]')!;
   await click(within(row).getAllByRole('button')[0]!);
-  expect(screen.getAllByRole('option').map((o) => o.textContent)).not.toContain('Goose');
+  expect(screen.getAllByRole('option').map((o) => o.textContent)).not.toContain('goose');
   expect(row.textContent).toContain('后台工作不会交给它');
-  expect(row.textContent).toContain('Goose 关不掉自带的工具，不能用于后台');
+  expect(row.textContent).toContain('goose、Kimi Code 关不掉自带的工具，不能用于后台');
 });
 
 it('says that Pi does the background work when the main engine is an agent whose own tools stay on', async () => {
-  draw(<BackgroundRow agents={ACP_AGENTS.agents as AcpAgent[]} models={{ lists: {}, failed: {}, refreshing: null, refresh: () => {} }} />,
+  draw(<BackgroundRow agents={ACP_AGENTS} models={{ lists: {}, failed: {}, refreshing: null, refresh: () => {} }} />,
     { ...PI, backend: 'acp', acp_agent: 'goose', background: null, routes: { ...PI.routes, background: { backend: 'pi', ready: true, error: null, using: null } } } as WireRuntimePublic);
   expect(document.querySelector('[data-row="background"]')!.textContent).toContain('后台工作改由内置引擎 Pi');
 });
@@ -237,7 +289,7 @@ it('signs in through the app without choosing that sign-in before it came throug
 });
 
 it('says on the row of 后台用的模型 which sign-in it uses now, or why it cannot run and what to do', () => {
-  const background = { backend: 'claude', acp_agent: null, acp_launcher: 'local', runtime_source: 'local', executable: null, auth_source: 'existing_login', provider: '', model: '', effort: null } as const;
+  const background = { backend: 'claude', acp_agent: null, runtime_source: 'local', executable: null, auth_source: 'existing_login', provider: '', model: '', effort: null } as const;
   const claude = { ...WIRE_RUNTIME.installed_runtimes[0]!, backend: 'claude' as const, path: '/opt/claude', authenticated: false, login_command: 'claude auth login' };
   const wire = (route: Partial<WireRuntimePublic['routes']['background']>): WireRuntimePublic => ({ ...WIRE_RUNTIME, background,
     available_backends: [...WIRE_RUNTIME.available_backends, { id: 'claude', title: 'Claude Code', available: true, reason: null }],

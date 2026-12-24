@@ -28,8 +28,8 @@ afterEach(() => {
 
 describe('the runtime write a kernel switch makes, as agentd accepts it', () => {
   it('is sent whole with another ACP agent, as agentd starts that one from its own defaults', () => {
-    const acp = { ...WIRE_RUNTIME, backend: 'acp' as const, acp_agent: 'goose', acp_launcher: 'npx' as const };
-    expect(runtimeBody(acp, { kernel: 'acp', acpAgent: 'opencode', acpLauncher: 'npx' })).toEqual({ backend: 'acp', acp_agent: 'opencode', acp_launcher: 'npx' });
+    const acp = { ...WIRE_RUNTIME, backend: 'acp' as const, acp_agent: 'goose' };
+    expect(runtimeBody(acp, { kernel: 'acp', acpAgent: 'opencode' })).toEqual({ backend: 'acp', acp_agent: 'opencode' });
   });
 
   it('does not send a saved executable back with other changes', () => {

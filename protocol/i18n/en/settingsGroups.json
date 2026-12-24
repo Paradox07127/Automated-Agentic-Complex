@@ -553,27 +553,18 @@
     }
   },
   "kernelAcp": {
-    "exitCode": "Exit code {{code}}",
-    "installFailed": "Couldn’t install {{name}}: {{error}}",
-    "installed": "Installed {{name}}",
     "name": "Name",
-    "direct": "Direct Mode",
-    "nativeMissing": "{{name}} wasn’t found on this computer",
-    "switchTo": "Use {{name}}",
-    "launcherMissing": "{{launcher}} isn’t installed on this computer",
-    "downloadRun": "Download and Run",
-    "install": "Install",
-    "installing": "Installing",
-    "installStarted": "Installing {{name}}. This can take a few minutes; you’ll be told when it’s done",
     "notProbed": "Not checked",
     "needLogin": "Sign-in needed: {{methods}}",
     "probeFailed": "Check failed",
     "readFailed": "Couldn’t read the ACP agent list: {{error}}",
     "recheckFailed": "Couldn’t check again: {{error}}. Showing the last results; try again later",
     "reading": "Reading the ACP agent list…",
-    "none": "No ACP agent was found on this computer. Install Node.js or uv, then click Check Again",
-    "tableLabel": "ACP Agents",
-    "more": "More (Download Needed)"
+    "none": "No agent that supports ACP was found on this computer",
+    "noneHint": "Install one and sign in to it as “How to Install” says, then click “Check Again”",
+    "gone": "Not on this computer",
+    "howTo": "How to Install",
+    "tableLabel": "ACP Agents"
   },
   "kernelCard": {
     "break": {

@@ -3,8 +3,10 @@ import { type RuntimeInfo } from '../domain';
 /** Index of the first missing step (installed, usable entry, signed in), or -1 when the kernel is ready. A backend without login
  *  (authenticated null) never breaks there. */
 export function kernelBreak(r: RuntimeInfo): number {
-  // Pi ships with the app and ACP is available when agentd finds an agent or a launcher; neither has a CLI path.
-  const installed = r.id === 'pi' || r.id === 'acp' ? r.available === true : !!r.path;
+  // agentd says itself what an ACP agent lacks.
+  if (r.id === 'acp') return -1;
+  // Pi ships with the app and has no CLI path.
+  const installed = r.id === 'pi' ? r.available === true : !!r.path;
   return [installed, r.entry_supported && r.available !== false, r.authenticated !== false].indexOf(false);
 }
 

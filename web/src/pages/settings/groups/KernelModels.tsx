@@ -75,8 +75,7 @@ export function BackgroundRow({ agents, models }: { agents: AcpAgent[]; models: 
   const chain = useChainFix(stuck && error !== UNLOCKABLE ? cur : undefined);
   const kernel = String(model.value('background') ?? '');
   const picked = String(model.value('backgroundModel') ?? '');
-  // ACP agents with their own kernel are offered as that kernel.
-  const local = agents.filter((a) => a.source === 'local' && !a.native_backend);
+  const local = agents.filter((a) => a.found);
   const withheld = local.filter((a) => !a.lockable).map((a) => a.name);
   const kernels: Opt[] = [
     { value: '', label: t('background.followMain') },
@@ -84,7 +83,7 @@ export function BackgroundRow({ agents, models }: { agents: AcpAgent[]; models: 
     ...local.filter((a) => a.lockable).map((a) => ({ value: `acp:${a.id}`, label: a.name })),
   ];
   // A saved kernel that is no longer offered still shows as itself.
-  if (!kernels.some((o) => o.value === kernel)) kernels.push({ value: kernel, label: kernel.startsWith('acp:') ? kernel.slice(4) : (KERNEL_LABEL[kernel] ?? kernel) });
+  if (!kernels.some((o) => o.value === kernel)) kernels.push({ value: kernel, label: kernel.startsWith('acp:') ? (agents.find((a) => a.id === kernel.slice(4))?.name ?? kernel.slice(4)) : (KERNEL_LABEL[kernel] ?? kernel) });
   const list = models.lists[kernel];
   const why = models.failed[kernel];
   const name = t('background.model');

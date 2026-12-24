@@ -30,7 +30,7 @@ const CODES: Partial<Record<string, readonly [kind: Kind, row?: string, action?:
   pi_provider_model_required: ['notSet', 'provider', 'provider'],
   pi_connection_missing: ['notSet', 'svc', 'connection'],
   pi_models_unreadable: ['notSet', 'svc', 'connection'],
-  acp_agent_missing: ['notSet', 'acpAgent', 'acpAgent'],
+  acp_agent_missing: ['fault', 'acpAgent', 'acpAgent'],
   acp_agent_unlockable: ['fault', 'svc', 'connection'],
   missing_api_key: ['notSet', 'apikey', 'apiKey'],
   missing_anthropic_api_key: ['notSet', 'apikey', 'apiKey'],

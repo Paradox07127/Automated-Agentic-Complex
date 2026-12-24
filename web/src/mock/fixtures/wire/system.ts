@@ -63,7 +63,6 @@ export const WIRE_RUNTIME: WireRuntimePublic = {
   routes: { chat: { backend: 'codex', ready: true, error: null, using: null }, background: { backend: 'codex', ready: true, error: null, using: null } },
   background: null,
   acp_agent: null,
-  acp_launcher: 'local',
   workspace_dir: null,
   reply_language: 'auto',
   pi_tool_approval: true,

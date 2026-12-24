@@ -3,7 +3,7 @@ import { bridgeFailure, explain } from '../../domain/errorText';
 import { getBridge } from '../../bridge';
 import type {
   AgentScopeRevokedResponse, AgentScopesResponse, AttentionDeleteResponse, BlacklistAddResponse, BlacklistDefaultsResponse, BlacklistRemoveResponse,
-  CharacterAcpInstallResponse, ChatgptLogoutResponse, HooksDisconnectResponse, LiveKeyResponse, LiveStateResponse, LiveTestResponse, MocapSettingsResponse,
+  ChatgptLogoutResponse, HooksDisconnectResponse, LiveKeyResponse, LiveStateResponse, LiveTestResponse, MocapSettingsResponse,
   MotionSettingsResponse, ObservationBriefsSettingsResponse, ProactiveStatsResponse,
   SettingsResetResponse,
 } from '../../bridge/agentd-routes.generated';
@@ -89,30 +89,19 @@ export const loginLogout = () => post<WireProductLogin>('/character/login/logout
 export const readKernelModels = (kernel: string, acp_agent: string | null, refresh = false) =>
   get<WireKernelModels>(`/character/models?${new URLSearchParams({ kernel, ...(acp_agent ? { acp_agent } : {}), ...(refresh ? { refresh: '1' } : {}) })}`);
 
-/** integration.py acp_agents(): `probe` is set on local agents after a refresh only. */
+/** engine.py acp_agents(): the agents on this computer, and a picked one that is gone (`found` false). */
 export interface AcpAgent {
   id: string;
   name: string;
   version: string | null;
-  source: 'local' | 'npx' | 'uvx';
-  command: string[];
+  found: boolean;
+  /** Null until a refresh. */
   probe: { ok: boolean; auth_methods: Array<{ id?: string; name?: string; _meta?: Record<string, unknown> }> | null; error: string | null } | null;
-  /** The kernel that runs this harness directly; settings offer it instead of the bridge. */
-  native_backend: 'claude' | 'codex' | null;
   /** Its own tools can be kept off, which agentd asks of every purpose but chat and computer. */
   lockable: boolean;
 }
-export interface AcpAgents {
-  agents: AcpAgent[];
-  npx: boolean;
-  uvx: boolean;
-}
-/** `refresh` runs initialize on each local agent (about 10 s). */
-export const readAcpAgents = (refresh = false) => get<AcpAgents>(refresh ? '/character/acp/agents?refresh=1' : '/character/acp/agents');
-/** `exit` is null when the install ran past agentd's time limit. */
-export type AcpInstall = CharacterAcpInstallResponse;
-/** A global `npm install -g` or `uv tool install` of a registry npx/uvx agent; it lists as local afterwards. */
-export const installAcpAgent = (agent_id: string) => post<AcpInstall>('/character/acp/install', { agent_id });
+/** `refresh` runs initialize on each of them (about 10 s). */
+export const readAcpAgents = (refresh = false) => get<{ agents: AcpAgent[] }>(refresh ? '/character/acp/agents?refresh=1' : '/character/acp/agents').then((r) => r.agents);
 
 export type ProactiveStats = ProactiveStatsResponse;
 /** A quiet range: [start, end) in local minutes of the day 0-1439, start != end; start > end crosses midnight. */
