@@ -763,6 +763,8 @@ class TurnFilesTest(WorkListCase):
         self.controller.close()
         with patch.dict(plugins.resolved, personal_agent=False):
             self.controller = self.server.character_agent = CharacterAgentController(self.server, self.root, session_factory=self.factory)
+            self.addCleanup(self.controller.workspace.close)
+            self.addCleanup(self.controller.store.close)
             self.addCleanup(self.controller.close)
             made = str(self.project / 'list.md')
             ident = self.wrote_with_its_own_tool(made)

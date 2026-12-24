@@ -74,7 +74,7 @@ class ShutdownEndToEndTest(unittest.TestCase):
         self.started = []  # every pid this test may leave behind; killed in cleanup
 
     def tearDown(self):
-        for pid in self.started:
+        for pid in set(self.started):  # Windows refuses to end one that is ending
             kill(pid)
         deadline = time.monotonic() + 5
         while any(map(exists, self.started)) and time.monotonic() < deadline:
