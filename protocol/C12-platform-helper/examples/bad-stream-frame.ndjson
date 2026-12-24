@@ -1,5 +1,0 @@
-{"v":1,"id":1,"op":"hello","params":{"protocol":1,"client":"electron","client_version":"0.1.0"}}
-{"v":1,"id":1,"ok":true,"result":{"protocol":1,"platform":"windows","pid":5120,"ops":["hello","cancel","shutdown","stream.start","stream.stop"],"events":["stream.frame","stream.ended"]}}
-{"v":1,"id":2,"op":"stream.start","params":{"pid":7400,"window_id":330412}}
-{"v":1,"id":2,"ok":true,"result":{"window_id":330412,"replaced":false}}
-{"v":1,"event":"stream.frame","seq":1,"data":{"seq":1,"window_id":330412,"width":1280,"height":720,"captured_at":1797325200.25,"jpeg":"/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA=="}}

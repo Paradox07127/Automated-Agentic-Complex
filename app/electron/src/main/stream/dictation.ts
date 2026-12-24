@@ -14,7 +14,8 @@ const REASONS: Record<Exclude<StartFailure, 'cancelled'> | StopFailure, string> 
   nothing_heard: 'transcription_failed',
 };
 
-interface Take { id: string; phase: 'opening' | 'listening' | 'finishing'; sink: TakeSink }
+/** `released`: the user is done, though the microphone still opens. */
+interface Take { id: string; phase: 'opening' | 'released' | 'listening' | 'finishing'; sink: TakeSink }
 
 export class PanelDictation {
   private take: Take | null = null;
@@ -39,26 +40,32 @@ export class PanelDictation {
       lost: () => lose('noDevice'),
     };
     const t: Take = this.take = { id, phase: 'opening', sink };
-    const why = await this.ports.recorder.start(sink, { locale: this.ports.locale, preview: true });
-    if (this.take !== t || why === 'cancelled') return;
+    const why = await this.ports.recorder.start(sink, { locale: this.ports.locale, preview: true, wanted: () => t.phase === 'opening' });
+    if (this.take !== t) return;
+    if (why === 'cancelled') return this.fail(t, 'short_audio');
     if (why !== null) return this.fail(t, REASONS[why]);
+    if (t.phase === 'released') return this.end(t);
     t.phase = 'listening';
     this.publish({ id, kind: 'listening' });
   }
 
   async finish(id: string) {
     const t = this.take;
-    if (!t || t.id !== id || t.phase === 'finishing') return;
-    if (t.phase === 'opening') {
-      void this.ports.recorder.cancel(t.sink);
-      return this.fail(t, 'short_audio');
-    }
+    if (!t || t.id !== id) return;
+    if (t.phase === 'listening') return this.end(t);
+    if (t.phase !== 'opening') return;
+    // The input may be open already while the recogniser loads: what was said so far is heard once it is there.
+    t.phase = 'released';
+    this.ports.recorder.pause(true);
+  }
+
+  private async end(t: Take) {
     t.phase = 'finishing';
     const heard = await this.ports.recorder.stop();
     if (this.take !== t) return;
     if ('why' in heard) return this.fail(t, REASONS[heard.why]);
     this.take = null;
-    this.publish({ id, kind: 'final', text: heard.text });
+    this.publish({ id: t.id, kind: 'final', text: heard.text });
   }
 
   cancel(id?: string) {

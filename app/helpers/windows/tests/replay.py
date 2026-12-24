@@ -40,8 +40,7 @@ BAD_CODES = {'bad-before-hello.ndjson': 'not_ready', 'bad-unknown-op.ndjson': 'u
 REFUSED = {('ok-capture-ocr', 3): 'window_gone', ('ok-control', 4): 'conn_gone', ('ok-control', 5): 'stale_snapshot',
            ('ok-control', 6): 'stale_snapshot', ('ok-control', 8): 'stale_snapshot', ('ok-control', 9): 'stale_snapshot',
            ('ok-control', 10): 'element_required', ('ok-control', 11): 'conn_gone', ('ok-control', 12): 'action_refused',
-           ('ok-control', 13): 'stale_snapshot', ('ok-stream', 4): 'bad_request', ('ok-stream', 5): 'window_gone',
-           ('ok-voice', 5): 'bad_hotkey', ('ok-voice', 11): 'not_recording', ('ok-windows-helper', 7): 'stale_snapshot',
+           ('ok-control', 13): 'stale_snapshot', ('ok-voice', 5): 'bad_hotkey', ('ok-voice', 11): 'not_recording', ('ok-windows-helper', 7): 'stale_snapshot',
            ('ok-windows-helper', 9): 'bad_hotkey', ('ok-windows', 7): 'window_gone'}
 GONE = 2147483647  # no window's id
 INPUT_MARKER = 0x44464355  # win32.h's kInputMarker
@@ -787,9 +786,8 @@ LINES = {'latin': 'Replay text', 'cjk': '屏幕文字测试'}
 
 
 def pictures(checks, scratch, desktop):
-    """Pictures, text recognition and streams show the window asked for; one that forbids capture (SetWindowDisplayAffinity)
-    is never captured; nothing follows stream.stop."""
-    me = os.getpid()
+    """Pictures and text recognition show the window asked for; one that forbids capture (SetWindowDisplayAffinity) is never
+    captured."""
     controls = {name: ('STATIC', text, 0, 24, 32 + 96 * k, 560, 80) for k, (name, text) in enumerate(LINES.items())}
     gdi = ctypes.WinDLL('gdi32')
     gdi.CreateFontW.restype = ctypes.c_ssize_t
@@ -811,51 +809,15 @@ def pictures(checks, scratch, desktop):
         got = helper.ask('capture.window', window_id=window.hwnd)
         checks.expect(shows(got['image'], *LINES.values()), 'capture.window is a picture of the window')
 
-        got = helper.ask('stream.start', pid=me, window_id=window.hwnd)
-        frame = helper.event('stream.frame') or {}
-        checks.expect(got.get('window_id') == window.hwnd and frame.get('bounds') == bounds(helper, window)
-                      and shows({'format': 'jpeg', 'width': frame['width'], 'height': frame['height'], 'data': frame['jpeg']},
-                                *LINES.values()), 'stream.frame is a picture of the window', dict(frame, jpeg=None))
-        since = len(helper.events)
-        window.write('latin', 'Second words')
-        frame = helper.event('stream.frame', since=since) or {}
-        checks.expect(frame and shows({'format': 'jpeg', 'width': frame['width'], 'height': frame['height'], 'data': frame['jpeg']},
-                                      'Second words'), 'a change in the window gives another stream.frame')
-        helper.ask('stream.start', pid=me, window_id=window.hwnd, max_side=560)
-        for width, height in ((901, 603), (700, 420)):
-            window.write('latin', f'Width {width}')
-            user.SetWindowPos(window.hwnd, None, 0, 0, width, height, 0x0016)  # not moved, raised or activated
-            time.sleep(0.1)
-            now = bounds(helper, window)
-            frame = helper.event('stream.frame', bounds=now) or {}
-            size = [frame.get('width'), frame.get('height')]
-            checks.expect(frame and size == [560, round(560 * now['height'] / now['width'])]
-                          and shows({'format': 'jpeg', 'width': size[0], 'height': size[1], 'data': frame['jpeg']}, f'Width {width}'),
-                          'a smaller stream shows the whole of a resized window', f'{now}, {size}')
-        helper.ask('stream.stop')
-        since = len(helper.events)
-        window.write('latin', 'Later words')
-        checks.expect(helper.event('stream.frame', 1.5, since=since) is None, 'nothing follows stream.stop')
-
         user.SetWindowDisplayAffinity(wintypes.HWND(window.hwnd), 1)  # WDA_MONITOR
         time.sleep(0.2)
-        got = [helper.ask('capture.window', window_id=window.hwnd), helper.ask('ocr.recognize', window_id=window.hwnd),
-               helper.ask('stream.start', pid=me, window_id=window.hwnd)]
+        got = [helper.ask('capture.window', window_id=window.hwnd), helper.ask('ocr.recognize', window_id=window.hwnd)]
         seen = observe(helper, window, include_image=True)
-        checks.expect(got == [{'error': 'capture_failed'}] * 3 and 'tree' in seen and 'image' not in seen,
+        checks.expect(got == [{'error': 'capture_failed'}] * 2 and 'tree' in seen and 'image' not in seen,
                       'a window that forbids capture is never captured', f'{str(got):.300}, {list(seen)}')
         user.SetWindowDisplayAffinity(wintypes.HWND(window.hwnd), 0)
         time.sleep(0.2)
         checks.expect('image' in observe(helper, window, include_image=True), 'control.observe has a picture of another window')
-
-
-def stream_ends(checks, scratch, desktop):
-    """A stream of a window that closes ends."""
-    with session(checks, 'stream of a closed window') as helper:
-        with Window('C12 replay closing') as window:
-            helper.ask('stream.start', pid=os.getpid(), window_id=window.hwnd)
-        ended = helper.event('stream.ended')
-        checks.expect(ended == {'window_id': window.hwnd, 'reason': 'window_gone'}, 'a stream ends with its window', ended)
 
 
 def hung_app(checks, scratch, desktop):
@@ -1262,7 +1224,7 @@ def browsers(checks, scratch, desktop):
 
 
 ALWAYS = (protocol, crash, control_pipe, microphone, models, fixtures)
-DESKTOP = (secrets, keys, windows, pictures, stream_ends, hung_app, control, refusals, dialog_buttons, consoles, browsers)
+DESKTOP = (secrets, keys, windows, pictures, hung_app, control, refusals, dialog_buttons, consoles, browsers)
 
 
 def main(scenarios=None):
