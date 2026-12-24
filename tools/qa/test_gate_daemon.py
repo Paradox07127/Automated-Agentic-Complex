@@ -22,7 +22,7 @@ DAEMON = Path(__file__).resolve().parent / 'gate_daemon.py'
 RELEASE = Path(__file__).resolve().parents[1] / 'release'
 FIFO = Path(__file__).resolve().parents[1] / 'platform/fifo_lock.py'
 
-# Fails every suite named in <checkout>/broken.
+# Fails every suite named in <checkout>/broken, and once those in <ctl>/once.
 STUB = '''import json, os, signal, subprocess, sys, time
 from pathlib import Path
 a = sys.argv[1:]
@@ -35,7 +35,9 @@ with open(Path(os.environ['GATE_STUB_CTL'], 'calls.jsonl'), 'a') as f:
 end = time.monotonic() + 20
 while Path(os.environ['GATE_STUB_CTL'], 'hold').exists() and time.monotonic() < end:
     time.sleep(0.05)
-red = (checkout / 'broken').read_text().split() if (checkout / 'broken').exists() else []
+once = Path(os.environ['GATE_STUB_CTL'], 'once')
+red = [name for path in (checkout / 'broken', once) if path.exists() for name in path.read_text().split()]
+once.unlink(missing_ok=True)
 logs.mkdir(parents=True, exist_ok=True)
 (logs / 'gate-receipt.json').write_text(json.dumps(dict(profile=opt('--profile'), skipped_suites=[], suites=[
     *(dict(id=s, status='FAIL', log=s + '.log') for s in red), dict(id='swift', status='PASS', log='swift.log')])))
@@ -156,10 +158,44 @@ class GateDaemonTest(unittest.TestCase):
         # Once with the rerun, which reuses what passed.
         self.assertEqual([(call['head'], '--no-cache' in call['argv']) for call in self.calls()[1:]], [(c1, True), (c1, False)])
         self.assertIsNone(self.ref(gate_daemon.GREEN))
+        self.assertRegex(self.status(), f'(?m)^daily: {c1[:12]} FAIL .*: agentd; last PASS {self.c0}$')
+
+    def status(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             gate_daemon.status(self.daemon, False)
-        self.assertRegex(out.getvalue(), f'(?m)^daily: {c1[:12]} FAIL .*: agentd; last PASS {self.c0}$')
+        return out.getvalue()
+
+    def test_a_suite_that_passes_on_the_rerun_keeps_main_green_and_shows_as_flaky(self):
+        (self.ctl / 'once').write_text('web-unit', encoding='utf-8')
+        self.daemon.tick()
+        self.assertEqual((len(self.calls()), self.ref(gate_daemon.GREEN)), (2, self.c0))
+        self.assertEqual(self.win_run(tests=[['helper-win'], []]), self.c0)
+        # Whole once a night: a rerun and a later run of the night reuse what passed.
+        self.assertEqual(self.uncached, [True, False])
+        self.at(4)
+        self.win_run(tests=[[]])
+        self.assertEqual(self.uncached, [False])
+        # A run that starts before the night with the results of the last one is not the new night's whole run.
+        for start, end, whole in ((0.9, 1.4, False), (3, 3.5, True), (23, 23.5, False)):
+            self.at(start, days=1)
+            self.win_run(tests=[[]], ends=lambda: self.at(end, days=1))
+            self.assertEqual(self.uncached, [whole], start)
+        shown = self.status()
+        for line in (f'daily: {self.c0[:12]} PASS ', f'win: {self.c0[:12]} PASS ', 'flaky: web-unit ×1 ', 'flaky: helper-win ×1 '):
+            self.assertIn(line, shown)
+
+    def test_a_landing_shows_what_is_red_on_windows_and_the_commits_since_it_passed(self):
+        # The state of a runner that has recorded no Windows verdict yet.
+        passed = self.c0
+        self.git('update-ref', gate_daemon.GREEN_WIN, passed)
+        self.c0 = self.commit_file('one', '1', 'Change one')
+        self.win_run(tests=[['helper-win'], ['helper-win']])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), mock.patch.object(self.daemon, 'running_pid', return_value=1):
+            gate_daemon.ensure(self.daemon)
+        self.assertRegex(out.getvalue(), rf'(?m)^win: {self.c0[:12]} FAIL .*: helper-win; last PASS {passed}\n'
+                                         r'  helper-win: .*/host/out/gate/helper-win\.log\n  since then: \w+ Change one$')
 
     def test_the_mac_profile_starts_once_a_night_while_nobody_uses_the_mac(self):
         self.daemon.tick()
@@ -200,11 +236,11 @@ class GateDaemonTest(unittest.TestCase):
     WIN_DOC = {'suites': {}, 'profiles': {'win-ci': {'phases': [
         {'lanes': [['win-sync', 'protocol-win'], ['helper-win']]}, {'lanes': [[{'suites': ['electron-e2e-win']}]]}]}}}
 
-    def win_run(self, sync=0, tests=(), gpu=0):
+    def win_run(self, sync=0, tests=(), gpu=0, ends=lambda: None):
         """win_run on c0 with a stub Windows host whose GPU is gpu percent busy: sync exits sync; each test leaves a receipt
-        whose red suites are the next of tests, or exits the next of tests without a receipt when that is a code."""
+        whose red suites are the next of tests, or exits the next of tests without a receipt when that is a code. ends runs while a test does."""
         import gate
-        tests = list(tests)
+        tests, self.uncached = list(tests), []
         store = self.daemon.gw / '.local/gate-receipts/win'
 
         def winhost(log, timeout, *args):
@@ -212,13 +248,15 @@ class GateDaemonTest(unittest.TestCase):
                 return sync
             if args[0] != 'test':
                 return 0
+            self.uncached.append('--no-cache' in args)
+            ends()
             red = tests.pop(0)
             if isinstance(red, int):
                 return red
             store.mkdir(parents=True, exist_ok=True)
             (store / f'20261218T0000{len(list(store.iterdir())):02d}Z-runner-win-win-ci.json').write_text(json.dumps(dict(
                 result='FAIL' if red else 'PASS',
-                suites=[dict(id=s, status='FAIL') for s in red] + [dict(id='protocol-win', status='PASS')])), encoding='utf-8')
+                suites=[dict(id=s, status='FAIL', log=s + '.log') for s in red] + [dict(id='protocol-win', status='PASS')])), encoding='utf-8')
             return 1 if red else 0
         with mock.patch.object(self.daemon, 'winhost', winhost), \
                 mock.patch.object(gate_daemon, 'win_gpu_busy', lambda root: gpu), \

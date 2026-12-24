@@ -183,4 +183,4 @@ python -I app\helpers\windows\tests\replay.py
 
 改动用 `python3 -I tools/qa/land.py` 合入 `main`：它把候选叠在 `main` 上跑开发档，失败的套件重跑一次（已通过的测试模块不再跑），通过就快进。合入检查的 PASS 就是结论，不再验第二遍，`refs/endfield/green` 随 `main` 前移。
 
-主线执行器（`python3 -I tools/qa/gate_daemon.py ensure` 启动，`status` 查看）每晚做一次完整检查：不用缓存跑提交档，失败就重跑一次。还是红就发通知，`status` 列出红的套件，`refs/endfield/green` 撤下，直到下一次合入或通过。之后在电脑空闲时跑需要屏幕和显卡的 Mac 档，有鼠标键盘操作就停下。这些套件只判断画面的内容、数量和先后，耗时打印出来，不影响结果。
+主线执行器（`python3 -I tools/qa/gate_daemon.py ensure` 启动，`status` 查看）每晚做一次完整检查：不用缓存跑提交档，失败就重跑一次。还是红就发通知，`refs/endfield/green` 撤下，直到下一次合入或通过。每个红的档（Windows 的也是），`status` 和下一次合入的输出都列出套件、日志和上次通过之后的提交。之后在电脑空闲时跑需要屏幕和显卡的 Mac 档，有鼠标键盘操作就停下。这些套件只判断画面的内容、数量和先后，耗时打印出来，不影响结果。

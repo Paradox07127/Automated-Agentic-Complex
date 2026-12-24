@@ -2,13 +2,15 @@
 """The one gate runner: the nightly full check, the GPU and Windows checks, and packaging, each in a checkout of its own.
 
 Usage: gate_daemon.py ensure | serve | status [--json] | link <worktree> | pack [--profile FILE] [--local] [--beta]
-ensure  starts serve in the background, from the runner checkout; land.py runs it after each landing.
+ensure  starts serve in the background, from the runner checkout, and prints the tiers that are red; land.py runs it after
+        each landing.
 serve   runs three tiers on three threads, each in a worktree and under a lock of its own; a FAIL reruns once:
         commit  once a night after 01:00, the commit profile on main without the result cache. land.py moves
                 refs/endfield/green; a red night takes it away until the next landing.
         mac     once a night after that, while this Mac has had no input for IDLE_S: the mac profile on green, --changed since
                 refs/endfield/green-mac. Input stops it; the suites that passed stay in the cache and it goes on that night.
-        win     while the Windows host's GPU is free, the win-ci profile on a green; PASS moves refs/endfield/green-win.
+        win     while the Windows host's GPU is free, the win-ci profile on a green, the first run of a night without the result
+                cache; PASS moves refs/endfield/green-win.
         When main's gate_daemon.py changes, serve stops the mac tier, lets the Windows one finish and runs the new one.
 link    gives a worktree the main checkout's ignored inputs and a cloned agent/.venv, synced to the hashed Python locks.
 pack    builds main in .claude/worktrees/pk. For publishing, the commit must be in refs/endfield/green-win; pack runs the
@@ -49,6 +51,9 @@ NIGHT = range(1, 8)
 # Seconds without keyboard or mouse input before it starts; input stops it within STOP_S.
 IDLE_S = 300
 STOP_S = 2
+TIERS = {'daily': '每日完整检查', 'mac': '显卡和窗口检查', 'win': 'Windows 检查'}
+# A tier's last PASS; the daily one's is in status.json, because each landing moves refs/endfield/green.
+PASSED = {'mac': GREEN_MAC, 'win': GREEN_WIN}
 LOCKS = ['runner', 'runner-mac', 'runner-win', 'gate', 'gpu', 'private-build', 'pack']
 WINHOST = 'private/remote/winhost.py'
 WIN_HOST_CONFIG = 'private/windows/host.json'
@@ -327,17 +332,34 @@ class Daemon:
         prune(self.logs, set(self.busy))
         return child.returncode == 0 and lines[-1:] == ['GATE PASS'], red, receipt
 
-    def finish(self, tier, sha, passed, red, receipt):
-        """Records tier's verdict on sha in status.json; a red one notifies."""
+    def finish(self, tier, sha, passed, red, receipt, logs=None):
+        """Records tier's verdict on sha in status.json; a red one notifies. logs: where the receipt's logs are, when not
+        beside it."""
+        logs = logs or (receipt and Path(receipt).parent)
         suites = json.loads(Path(receipt).read_text(encoding='utf-8'))['suites'] if receipt else []
         done = dict(sha=sha, result='PASS' if passed else 'FAIL', red=red, receipt=receipt, at=utc(),
-                    logs={s['id']: str(Path(receipt).parent / s['log']) for s in suites if s['id'] in red},
-                    passed=sha if passed else (self.load().get(tier) or {}).get('passed'))
+                    logs={s['id']: str(logs / s['log']) for s in suites if s['id'] in red},
+                    passed=sha if passed else rev(self.root, PASSED[tier]) if tier in PASSED
+                    else (self.load().get(tier) or {}).get('passed'))
         self.update(**{tier: done})
         self.event(tier, sha=sha, result=done['result'], suites=red, receipt=receipt)
         if not passed:
-            name = {'daily': '每日完整检查', 'mac': '显卡和窗口检查'}[tier]
-            notify(f'Agentic Complex {name}红', f'{sha[:8]} 红: {", ".join(red) or "见日志"}')
+            notify(f'Agentic Complex {TIERS[tier]}红', '\n'.join([f'{sha[:8]} 红: {", ".join(red) or "见日志"}', *self.commits(done)]))
+
+    def commits(self, done):
+        """The newest 20 commits of a red verdict since its tier's last PASS, one of which turned it red."""
+        return git(self.root, 'log', '-20', '--format=%h %s', f'{done["passed"]}..{done["sha"]}').splitlines() if done['passed'] else []
+
+    def tier_note(self, tier):
+        """The lines that say tier's last verdict; none before its first."""
+        if not (done := self.load().get(tier)):
+            return []
+        line = f'{tier}: {done["sha"][:12]} {done["result"]} at {done["at"]}'
+        if done['result'] == 'PASS':
+            return [line]
+        return [f'{line}: {", ".join(done["red"]) or "see logs"}; last PASS {done["passed"]}',
+                *(f'  {suite}: {log}' for suite, log in done['logs'].items()),
+                *(f'  since then: {commit}' for commit in self.commits(done))]
 
     def judge(self, sha, kind, profile, *extra, stop=None):
         """(passed, red, receipt) of profile on sha; a FAIL reruns once, with the results the first run stored."""
@@ -352,19 +374,14 @@ class Daemon:
         self.event('rerun', sha=sha, suites=red, profile=profile)
         passed, red2, receipt = attempt('-rerun', *(arg for arg in extra if arg != '--no-cache'))
         if passed:
-            with self.mutex:
-                self.record_flaky(sha, red)
-                self.flaky_tests(sha, red, first)
+            self.record_flaky(sha, red, first)
         return passed, red2, receipt
 
-    def record_flaky(self, sha, suites):
-        """The caller holds self.mutex."""
-        self.update(flaky=self.load().get('flaky', [])[-19:] + [dict(sha=sha, suites=suites, at=utc())])
-
-    def flaky_tests(self, sha, red, receipt):
+    def record_flaky(self, sha, red, receipt=None):
+        """The failed tests of the suites that were red and passed on the rerun, from the logs beside receipt; else the suites."""
         suites = json.loads(Path(receipt).read_text(encoding='utf-8'))['suites'] if receipt and Path(receipt).is_file() else []
         logs = {s['id']: Path(receipt).parent / s['log'] for s in suites if s.get('log')}
-        with open(self.state / 'flaky.jsonl', 'a', encoding='utf-8') as f:
+        with self.mutex, open(self.state / 'flaky.jsonl', 'a', encoding='utf-8') as f:
             for suite in red:
                 log = logs.get(suite)
                 files = sorted(p for p in log.rglob('*') if p.is_file()) if log and log.is_dir() else [log] if log and log.is_file() else []
@@ -448,25 +465,25 @@ class Daemon:
             finally:
                 self.children.discard(child.pid)
 
-    def win_test(self, log, suites):
-        """winhost.py test of suites in gw; returns (passed, red suite ids, receipt path, exit code)."""
+    def win_test(self, log, suites, *extra):
+        """winhost.py test of suites in gw with the options extra; returns (passed, red suite ids, receipt path, exit code)."""
         store = self.gw / RECEIPTS / 'win'
         pattern = f'*-{WIN_TASK}-*.json'
         before = set(store.glob(pattern))
         code = self.winhost(log, TEST_S, 'test', '--checkout', str(self.gw), '--task', WIN_TASK,
-                            '--timeout', str(WIN_SUITES_S), *suites)
+                            '--timeout', str(WIN_SUITES_S), *extra, *suites)
         # The store is every checkout's; a receipt that was there before this run is not its own.
         new = sorted(set(store.glob(pattern)) - before)
         receipt = str(new[-1]) if new else None
         red = gate.red_suites(json.loads(Path(receipt).read_text(encoding='utf-8'))) if receipt else []
         return code == 0, red, receipt, code
 
-    def win_judge(self, sha, log, suites):
+    def win_judge(self, sha, log, suites, *extra):
         """win_test in a win-gate slot while the host's GPU is free; None when it judged nothing: sha is retried later."""
         with fifo_lock.held('win-gate', f'gate-daemon win {sha[:12]}', self.locks):
             busy = win_gpu_busy(self.root)
             if busy is not None and busy < WIN_BUSY_GPU:
-                passed, red, receipt, code = self.win_test(log, suites)
+                passed, red, receipt, code = self.win_test(log, suites, *extra)
                 # 69: the host is unreachable; 124: ssh or the test timed out; no receipt: a failed scp.
                 if code not in (69, 124) and receipt:
                     return passed, red, receipt
@@ -493,29 +510,27 @@ class Daemon:
                     return
                 doc = gate.load_suites(self.gw / 'tools/qa/suites.json', self.gw / 'private/suites.json')
                 suites = gate.profile_suites(doc, 'win-ci')
-                log = logs / 'test.log'
-                if not (done := self.win_judge(sha, log, suites)):
+                # win_full: when the last run without the result cache started.
+                started = utc()
+                whole = self.load().get('win_full', '') < night_start()
+                if not (done := self.win_judge(sha, logs / 'test.log', suites, *(['--no-cache'] if whole else []))):
                     return
+                if whole:
+                    self.update(win_full=started)
                 passed, red, receipt = done
                 if not passed:
                     self.event('rerun', sha=sha, suites=red, profile='win-ci')
-                    first, log = red, logs / 'test-rerun.log'
-                    if not (done := self.win_judge(sha, log, suites)):
+                    if not (done := self.win_judge(sha, logs / 'test-rerun.log', suites)):
                         return
+                    if done[0]:
+                        self.record_flaky(sha, red)
                     passed, red, receipt = done
-                    if passed:
-                        with self.mutex:
-                            self.record_flaky(sha, first)
                 if passed:
                     git(self.root, 'update-ref', GREEN_WIN, sha)
-                    self.event('green-win', sha=sha, receipt=receipt)
                 else:
-                    self.event('red-win', sha=sha, suites=red, receipt=receipt, log=str(log), host_logs=str(logs / 'host'))
-                    notify('Agentic Complex 门禁红', f'{sha[:8]} Windows 红: {", ".join(red) or "见日志"}')
                     self.winhost(logs / 'fetch.log', SYNC_S, 'fetch', '--task', WIN_TASK, '--out', str(logs / 'host'),
                                  '--checkout', str(self.gw))
-                self.update(win_verified=sha, last_win=dict(sha=sha, result='PASS' if passed else 'FAIL', red=red,
-                                                            finished_at=utc()))
+                self.finish('win', sha, passed, red, receipt, logs / 'host/out/gate')
         finally:
             self.busy.discard(name)
             self.update(current_win=None)
@@ -523,7 +538,7 @@ class Daemon:
 
     def win_tick(self, reloading):
         green = rev(self.root, GREEN)
-        if (not green or self.load().get('win_verified') == green or not (self.root / WINHOST).is_file()
+        if (not green or (self.load().get('win') or {}).get('sha') == green or not (self.root / WINHOST).is_file()
                 or time.monotonic() < self.win_retry_at):
             return
         busy = win_gpu_busy(self.root)
@@ -622,6 +637,9 @@ def ensure(daemon):
     # A hook an older ensure installed runs main_moved.py on each move of main; without that file git refuses the move.
     if hook.is_file() and '# Installed by tools/qa/gate_daemon.py ensure.' in hook.read_text(encoding='utf-8'):
         hook.unlink()
+    for tier in TIERS:
+        if (daemon.load().get(tier) or {}).get('result') == 'FAIL':
+            print(*daemon.tier_note(tier), sep='\n')
     pid = daemon.running_pid()
     if pid is not None:
         print(f'gate-daemon: running, pid {pid}')
@@ -645,11 +663,11 @@ def status(daemon, as_json):
     running = pid is not None
     main, green = rev(daemon.root, MAIN), rev(daemon.root, GREEN)
     ahead = int(git(daemon.root, 'rev-list', '--count', f'{green}..{main}')) if green and main else None
+    flaky = read_jsonl(daemon.state / 'flaky.jsonl')
     doc = dict(running=running, pid=pid,
                **{k: st.get(k) if running else None for k in ('current', 'current_mac', 'current_win')},
-               main=main, green=green, ahead=ahead, daily=st.get('daily'), flaky=st.get('flaky', []),
-               green_mac=rev(daemon.root, GREEN_MAC), mac=st.get('mac'), green_win=rev(daemon.root, GREEN_WIN),
-               last_win=st.get('last_win'), locks={name: fifo_lock.queue(name, daemon.locks) for name in LOCKS})
+               main=main, green=green, ahead=ahead, **{tier: st.get(tier) for tier in TIERS}, flaky=flaky[-5:],
+               green_mac=rev(daemon.root, GREEN_MAC), green_win=rev(daemon.root, GREEN_WIN), locks={name: fifo_lock.queue(name, daemon.locks) for name in LOCKS})
     if as_json:
         print(json.dumps(doc, indent=1))
         return 0
@@ -659,33 +677,21 @@ def status(daemon, as_json):
             print(f'checking: {current["sha"][:12]} ({current["kind"]}) since {current["started_at"]}')
     print(f'main:  {main}')
     print(f'green: {green or "none"}' + (f' (main is {ahead} ahead)' if ahead is not None else ''))
-    for tier in ('daily', 'mac'):
-        if done := doc[tier]:
-            print(f'{tier}: {done["sha"][:12]} {done["result"]} at {done["at"]}'
-                  + ('' if done['result'] == 'PASS' else f': {", ".join(done["red"]) or "see logs"}; last PASS {done["passed"]}'))
-            for suite, log in done['logs'].items():
-                print(f'  {suite}: {log}')
+    for tier in TIERS:
+        for line in daemon.tier_note(tier):
+            print(line)
     since = utc(datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=14))
-    tests = read_jsonl(daemon.state / 'flaky.jsonl')
     counts = {}
-    for record in tests:
+    for record in flaky:
         for test in record['tests'] if record['at'] >= since else []:
             count, last = counts.get((record['suite'], test), (0, ''))
             counts[record['suite'], test] = count + 1, max(last, record['at'])
     for (suite, test), (count, last) in sorted(counts.items(), key=lambda item: item[1], reverse=True)[:5]:
         print(f'flaky: {suite}{"" if test == suite else " " + test} ×{count} (last {last[:10]})')
-    # The runs flaky.jsonl names are counted above; the others (the Windows tier's) are listed by commit.
-    named = {record['sha'] for record in tests}
-    for flaky in [f for f in doc['flaky'] if f['sha'] not in named][-5:]:
-        print(f'flaky: {flaky["sha"][:12]} {", ".join(flaky["suites"])} at {flaky["at"]}')
     if doc['green_mac']:
         print(f'green-mac: {doc["green_mac"]}')
     if doc['green_win']:
         print(f'green-win: {doc["green_win"]}')
-    if doc['last_win']:
-        win = doc['last_win']
-        print(f'last win: {win["sha"][:12]} {win["result"]} at {win["finished_at"]}'
-              + (f': {", ".join(win["red"])}' if win['red'] else ''))
     for name, tickets in doc['locks'].items():
         named = lambda t: f'{t["label"]} since {t["since"]} (pid {t["pid"]}{", first" if t.get("first") else ""})'
         holds = ', '.join(named(t) for t in tickets if t['holding'])

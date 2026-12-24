@@ -45,7 +45,12 @@ def write(receipt, logs=None, store=None):
         except FileExistsError:
             n += 1
             path = folder / f'{stem}-{n}.json'
-    listed = runs(folder)
+    prune(runs(folder))
+    return path
+
+
+def prune(listed):
+    """Deletes the old ones of the receipts listed, oldest first."""
     stale = time.time() - KEEP_S
     for n, old in enumerate(listed[:-KEEP]):
         try:
@@ -53,7 +58,6 @@ def write(receipt, logs=None, store=None):
                 old.unlink()
         except FileNotFoundError:
             pass
-    return path
 
 
 def runs(folder):

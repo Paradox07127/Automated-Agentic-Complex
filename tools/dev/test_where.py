@@ -40,8 +40,8 @@ class WhereTest(unittest.TestCase):
             repo = make_repo(d)
             os.makedirs(repo + "/tools/qa")
             with open(repo + "/tools/qa/gate_daemon.py", "w", encoding="utf-8") as f:
-                f.write("print('line\\n' * 20 + 'last win: abc FAIL')\n")
-            self.assertIn("last win: abc FAIL", where.report(repo))
+                f.write("print('line\\n' * 20 + 'win: abc FAIL')\n")
+            self.assertIn("win: abc FAIL", where.report(repo))
 
 
 if __name__ == "__main__":

@@ -21,10 +21,8 @@ DAEMON = 'python3 -I tools/qa/gate_daemon.py'
 RULES = [
     (re.compile(RUNS.format(script=r'gate\.py')), re.compile(r'--profile(?:=|\s+)["\']?commit\b'),
      f'commit 门禁只由执行器每晚跑一次：land.py 合入时的检查就是结论，每晚的结果用 `{DAEMON} status` 看'),
-    (re.compile(RUNS.format(script=r'build_app\.sh')), None,
-     f'打包 main 用 `{DAEMON} pack`，只在这台 Mac 上用的加 `--local`'),
-    (re.compile(RUNS.format(script=r'release/release\.py')), None,
-     f'打包 main 用 `{DAEMON} pack`，只在这台 Mac 上用的加 `--local`'),
+    (re.compile(RUNS.format(script=r'(?:build_app\.sh|release/release\.py)')), None,
+     f'打包 main 的最新提交用 `{DAEMON} pack`，这个提交要先通过全部检查；只在这台 Mac 上用的加 `--local`，不检查'),
     (re.compile(r'(?:^|[;&|(\n])\s*(?:\S*/)?ln\s+-\w*s[^;&|\n]*node_modules'), None,
      '不软链 node_modules：web-ci 的 npm ci 会顺着软链清空被链的那份；工作树里让它缺着，门禁会 npm ci，自己要用就 `python3 -I tools/platform/npm_ci.py web`'),
 ]

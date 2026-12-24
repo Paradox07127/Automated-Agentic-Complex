@@ -524,7 +524,7 @@ function gateRuns(g) {
 function paintGate() {
   const g = gate, d = g.daemon;
   $('verdicts').innerHTML = card('off', 'main', short(g.main.sha), g.main.subject) + [
-    ['提交档', 'green', 'current', 'daily'], ['mac 档', 'green-mac', 'current_mac', 'mac'], ['win 档', 'green-win', 'current_win', 'last_win'],
+    ['提交档', 'green', 'current', 'daily'], ['mac 档', 'green-mac', 'current_mac', 'mac'], ['win 档', 'green-win', 'current_win', 'win'],
   ].map(([name, ref, current, last]) => {
     const cur = d[current], l = d[last];
     if (cur) return card('wait', name, `验证中 ${short(cur.sha)}`, `${cur.kind ?? ''} 自 ${clock(cur.started_at)}`);
@@ -532,7 +532,7 @@ function paintGate() {
     if (g.green[ref] === g.main.sha) return card('ok', name, `绿 ${short(g.main.sha)}`, '就是 main');
     return card('off', name, `绿停在 ${short(g.green[ref])}`, 'main 在它前面');
   }).join('');
-  $('flaky').textContent = g.flaky.length ? `最近 flaky: ${g.flaky.map((f) => `${short(f.sha)} ${f.suites.join('+')}`).join(' · ')}` : '';
+  $('flaky').textContent = g.flaky.length ? `最近 flaky: ${g.flaky.map((f) => `${short(f.sha)} ${f.suite}`).join(' · ')}` : '';
   $('locks').innerHTML = g.locks.map((l) => card(l.waiting ? 'wait' : l.holders.length ? 'ok' : 'off', l.name,
     l.holders.length ? `持有 ${l.holders.length}${l.waiting ? ` · 等 ${l.waiting}` : ''}` : '空闲',
     l.holders.map((h) => `${h.label} ${clock(h.since)}`).join(' | '))).join('');

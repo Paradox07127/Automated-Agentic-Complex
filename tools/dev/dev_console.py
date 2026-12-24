@@ -57,6 +57,7 @@ CONFIG = SUPPORT_DIR / 'config.json'
 VOICE_ENGINE = RUN / 'voice-engine'
 LOCK_DIR = fifo_lock.lock_dir()
 GATE_STATUS = MAIN / '.local/gate-daemon/status.json'
+GATE_FLAKY = MAIN / '.local/gate-daemon/flaky.jsonl'
 GATE_DAEMON_LOGS = MAIN / '.local/gate-daemon/logs'
 LAND_LOGS = MAIN / '.local/gate-logs'
 RECEIPTS = MAIN / '.local/gate-receipts'
@@ -597,12 +598,13 @@ def gate_state():
                                      text=True, encoding='utf-8').stdout.strip().partition(' ')
     daemon_runs = [{'key': key, 'sha': status[key]['sha'], 'result': status[key]['result'], 'suites': daemon_suites(status[key])}
                    for key in ('daily', 'mac') if (status.get(key) or {}).get('receipt')]
-    keys = ('current', 'current_mac', 'current_win', 'daily', 'mac', 'last_win')
+    keys = ('current', 'current_mac', 'current_win', 'daily', 'mac', 'win')
     refs = subprocess.run(['git', '-C', str(MAIN), 'for-each-ref', '--format=%(refname:lstrip=2) %(objectname)', 'refs/endfield/'],
                           capture_output=True, text=True, encoding='utf-8').stdout
+    flaky = GATE_FLAKY.read_text(encoding='utf-8').splitlines() if GATE_FLAKY.is_file() else []
     return {'main': {'sha': sha, 'subject': subject}, 'daemon': {k: status[k] for k in keys if k in status},
             'green': dict(line.split() for line in refs.splitlines()),
-            'flaky': status.get('flaky', [])[-5:], 'locks': locks, 'land': land_batch(), 'daemon_runs': daemon_runs}
+            'flaky': [json.loads(line) for line in flaky[-5:]], 'locks': locks, 'land': land_batch(), 'daemon_runs': daemon_runs}
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
