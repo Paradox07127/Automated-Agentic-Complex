@@ -205,6 +205,15 @@ class ResetLocalDataTest(unittest.TestCase):
             lifecycle.reset_local_data(self.state)
         self.assertEqual(self.count("agentd.sqlite", "commitments"), 0)
 
+    def test_the_names_for_the_user_that_an_older_build_kept_by_character_go_and_the_rest_of_her_choices_stay(self):
+        path = self.state / "character-bindings.json"
+        path.write_text(json.dumps({"revision": 3, "characters": {
+            "aster": {"motion": {"driver": "game"}, "user_title": "队长"},
+            "birch": {"persona": {"overrides": {"user_title": "老师", "identity": "测试员"}}}}}), encoding="utf-8")
+        self.assertEqual(lifecycle.reset_local_data(self.state)[0], 200)
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["characters"],
+                         {"aster": {"motion": {"driver": "game"}}, "birch": {"persona": {"overrides": {"identity": "测试员"}}}})
+
     def test_a_corrupt_store_is_removed_and_the_others_are_still_cleared(self):
         attention = AttentionStore(self.state / "attention.sqlite", Blacklist(deny_blacklist(self.state / "blacklist.json")))
         attention.ingest_events([{"ts": time.time(), "kind": "value", "app": "Xcode", "value": "写一半"}])

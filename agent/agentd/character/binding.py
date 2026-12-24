@@ -10,6 +10,7 @@ from infra import plugins
 from infra.set_aside import load_json
 
 LOG = logging.getLogger(__name__)
+FILE = "character-bindings.json"
 MAX_FIELD = 1024  # characters in one field of an interface voice
 INTERFACE_FIELDS = {"gsv_api": {"gpt_weights": str, "sovits_weights": str, "ref_audio_path": str, "prompt_text": str,
                                 "prompt_lang": ("zh", "ja")},
@@ -87,16 +88,30 @@ def interface_voice(interface, value):
     return record
 
 
+def _saved_file(path):
+    return load_json(path, LOG, lambda saved: isinstance(saved, dict)
+                     and type(saved.get("revision")) is int and isinstance(saved.get("characters"), dict))
+
+
+def forget_user_titles(state_dir):
+    """Deletes the names for the user that drop_user_titles() keeps."""
+    path = Path(state_dir) / FILE
+    saved, _ = _saved_file(path)
+    if saved:
+        characters = {cid: {key: value for key, value in _untitled(record).items() if key != "user_title"} if isinstance(record, dict) else record
+                      for cid, record in saved["characters"].items()}
+        atomic_write_json(path, {**saved, "characters": characters})
+
+
 class Bindings:
     def __init__(self, state_dir, repository, motion_backend, voice_provider="breeze_cpp"):
-        self.path = Path(state_dir) / "character-bindings.json"
+        self.path = Path(state_dir) / FILE
         self.repository, self.motion_backend, self.voice_provider = repository, motion_backend, voice_provider
         self._lock = threading.RLock()
         self._load()
 
     def _load(self):
-        saved, self._unreadable = load_json(self.path, LOG, lambda saved: isinstance(saved, dict)
-                                            and type(saved.get("revision")) is int and isinstance(saved.get("characters"), dict))
+        saved, self._unreadable = _saved_file(self.path)
         saved = saved or {"revision": 0, "characters": {}}
         self.revision = saved["revision"]
         # set() writes back records it cannot read, for a newer build or a reinstall
