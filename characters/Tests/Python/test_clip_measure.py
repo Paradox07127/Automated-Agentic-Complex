@@ -1,4 +1,4 @@
-"""What a clip does with her body, on the box model's rig."""
+"""What a clip does with her body, on the box model's rig: the half-body view it fits and how far a walk's stop carries her."""
 import json
 from pathlib import Path
 import tempfile
@@ -44,6 +44,18 @@ class ClipMeasure(unittest.TestCase):
         self.rows['seated'].update(stance_start='sit'); self.write(clip_measure.METADATA, dict(clips=self.rows))
         self.write('interaction/locomotion.json', dict(clips=dict(walk_loop='pace'))); self.write(clip_measure.WALKS, dict(profiles=[]))
         self.assertEqual([c for c, fits in clip_measure.bust_marks(self.root).items() if fits], ['nod'])
+
+    def test_a_stop_carries_her_as_far_as_her_planted_foot_slides_back_and_one_on_a_raised_foot_is_left_out(self):
+        along = np.linspace(0, 1, FRAMES)[:, None]; self.clip('loop', rightFoot=(0, .2, 0))
+        self.clip('halt', leftFoot=along*(0, 0, -.12), rightFoot=(0, .2, 0)); self.clip('halt_r', rightFoot=along*(0, 0, -.12), leftFoot=(0, .2, 0))
+        contacts = lambda side: {side: [[0, 1]]}
+        walk = dict(id='w', clip='loop', rate_hz=RATE, direction=[0, 0, 1], stops=[dict(foot='L', phase=0, clip='halt', length=1, contacts=contacts('L')),
+                                                                                    dict(foot='R', phase=.5, clip='halt_r', length=1, contacts=contacts('R'))])
+        [measured] = clip_measure.stops(body := clip_measure.Body(self.root), dict(profiles=[walk]))['profiles']; [stop] = measured['stops']
+        self.assertEqual((stop['foot'], measured['steps'], len(stop['travel']), stop['rate_hz']), ('L', [0, .5], FRAMES, RATE)); self.assertAlmostEqual(stop['travel'][-1], .12, 5)
+        given = dict(measured, stops=[dict(stop, travel=[0, .3])])
+        self.assertEqual(clip_measure.stops(body, dict(profiles=[given])), dict(profiles=[given]))
+        self.assertEqual(clip_measure.stops(body, dict(profiles=[given]), anew=True), dict(profiles=[measured]))
 
 
 if __name__ == '__main__':

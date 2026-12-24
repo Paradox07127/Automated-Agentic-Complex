@@ -8,7 +8,7 @@ import zlib
 
 import numpy as np
 
-from .. import eff_mod, import_outfit, outfit_compose, package_copy
+from .. import clip_measure, eff_mod, import_outfit, outfit_compose, package_copy
 from ..common import need
 from . import chains, clips, cloth, cutout, face, kit, parts, shade, skeleton
 from character_library import container, read_json
@@ -238,13 +238,6 @@ def offered(work):
     work.write(EXPRESSIONS, doc)
 
 
-def unmeasured(profile):
-    """profile without the steps and stop travel measured on the base's body, which the player then measures on hers."""
-    if 'steps' not in profile:return profile
-    stop = lambda s: {k: v for k, v in s.items() if k not in ('travel', 'rate_hz')}
-    return {k: stop(v) if k == 'stop' else [stop(s) for s in v] if k == 'stops' else v for k, v in profile.items() if k != 'steps'}
-
-
 def retold(work, character, model, fit, contacts, names):
     interaction = work.pack['interaction']; factor = float(fit.scale)
     for section in (interaction, work.pack['animation']):section['data'] = [r for r in section['data'] if r['file'].rsplit('/', 1)[-1] not in DROPPED]
@@ -255,7 +248,6 @@ def retold(work, character, model, fit, contacts, names):
         if base in LENGTHS:
             doc = scaled(doc, LENGTHS[base], factor)
             if 'minimum_move_m' in doc:doc['minimum_move_m'] = float(np.clip(doc['minimum_move_m'], *LEAST_MOVE))
-            if base == 'directional-locomotion.json':doc['profiles'] = [unmeasured(p) for p in doc['profiles']]
         elif base == 'rig-profile.json':doc = profile(doc, character, fit, contacts)
         elif base == 'window-poses.json':
             for pose in doc.values():
@@ -333,6 +325,7 @@ def write(base, model, character, name, card, out, version='1.0.0', tell=lambda 
         work.pack.update(id=character, appearances=[dict(id='default', name=name)]); work.pack.pop('layers', None); work.pack.pop('source', None)
         tell('motions'); contacts = soles(model, fit, fit.carriers()); before = base_soles(read_json(work.root/'interaction/rig-profile.json'), fit)
         spheres = retold(work, character, model, fit, contacts, list(names.values())); cloth.write(work, model, fit); moved = move_clips(work, fit, before, contacts)
+        body = clip_measure.Body(work.root); work.write(clip_measure.WALKS, clip_measure.stops(body, body.read(clip_measure.WALKS), anew=True))
         frame = vulkan_outfit.rebody(frame, names, dict(nodes=fit.rest), work.palette, work.pack, contacts, spheres, moved, character, version, work.read_blob, work.put)
         frame = vulkan_outfit.prune(frame, work.source); work.place(entry['vulkan_frame']['file']).write_bytes(frame)
         entry.update(id=character, default_appearance='default')

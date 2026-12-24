@@ -1,5 +1,5 @@
 """What a package's clips do with her body, measured when the package or one of its clips is made: which stay in the half-body view
-(fits_bust of motion-metadata.json)."""
+(fits_bust of motion-metadata.json) and how far each walk's stops carry her (directional-locomotion.json)."""
 import json
 
 import numpy as np
@@ -65,3 +65,43 @@ def bust_marks(root):
     # A walk carries her, though its clip may stand on the spot.
     roles = body.read('interaction/locomotion.json')['clips']; walks = {p['clip'] for p in body.read(WALKS)['profiles']} | {c for r, c in roles.items() if r.startswith('walk')}
     return {c: bool(c not in walks and fits_bust(body, c, clips[c])) for c in body.files}
+
+
+def stops(body, document, anew=False):
+    """The directional-locomotion.json document with each profile's `steps`, the phases of its feet's steps, and only the stops its loop
+    enters, each with its `travel` in metres at `rate_hz`; anew: also of those that have it."""
+    profile = body.read('interaction/rig-profile.json'); node = {n.get('source_id'): i for i, n in enumerate(body.nodes)}; up, ground = profile['frame']['up'], profile['frame']['ground']
+    skins = [profile['legs'][side][skin] for side in 'LR' for skin in ('heel_skin', 'toe_skin')]
+    points = [(node[b['source_transform_id']], b['position']) for skin in skins for b in skin]; weights = np.zeros((4, len(points))); k = 0
+    for sole, skin in zip(weights, skins):sole[k:k+len(skin)] = [b['weight'] for b in skin]; k += len(skin)
+
+    def soles(clip, times):
+        """(times, L and R, heel and toe tip, 3) and their heights above the ground."""
+        at = np.einsum('sp,tpk->tsk', weights, body.points(clip, times, points, top=0)).reshape(-1, 2, 2, 3); return at, at@up-ground
+
+    def travel(stop, direction, rate):
+        """At each frame, the support foot's lower sole point's step back along direction, summed: the support is the foot it begins on until the
+        other heel first comes within 10 mm of the ground, then that foot; a step changes by at most 8 mm from the one before at 60 Hz."""
+        at, high = soles(stop['clip'], np.arange(round(stop['length']*rate)+1)/rate); most, out = .008*(60/rate)**2, [0.]
+        first = stop.get('foot') or max('LR', key=lambda side: max((b for a, b in stop['contacts'].get(side, ()) if a <= 0), default=-1))
+        support = 'LR'.index(first); down = np.flatnonzero(high[:, 1-support, 0] <= .01); switch = down[0] if len(down) else len(at)
+        for i in range(1, len(at)):
+            foot = support if i < switch else 1-support; j = int(high[i, foot, 0] > high[i, foot, 1])
+            step = max(0., float((at[i-1, foot, j]-at[i, foot, j])@direction)); out.append(step if i < 2 else min(max(step, out[-1]-most), out[-1]+most))
+        return np.cumsum(out).round(7).tolist()
+
+    def lift(clip, phase, stop):
+        """How high the loop has, as the stop begins, the feet the stop has planted on its first frame: the foot lock holds them there."""
+        low = soles(clip, np.array([phase]))[1][0].min(1); return max([0., *(low[k] for k, side in enumerate('LR') if any(a <= 0 <= b for a, b in stop['contacts'].get(side, ())))])
+
+    def measured(p):
+        one = not p.get('stops'); rows = [dict(p['stop'], phase=p['stop_phase'])] if one and p.get('stop') else p.get('stops', [])
+        lifts = [lift(p['clip'], s['phase'], s) for s in rows]
+        rows = [s if 'travel' in s and not anew else dict(s, rate_hz=p['rate_hz'], travel=travel(s, p['direction'], p['rate_hz'])) for s in rows]
+        # Another stop would hold a swinging foot in the air.
+        rows = [s for s, h in zip(rows, lifts) if h <= max(.02, min(lifts)) and s['travel'][-1] > 0]
+        out = dict(p, steps=p.get('steps', [s['phase'] for s in p.get('stops', [])]))
+        if not one:out['stops'] = rows
+        elif rows:out['stop'] = {k: v for k, v in rows[0].items() if k != 'phase'}
+        return out
+    return dict(document, profiles=[measured(p) for p in document['profiles']])
