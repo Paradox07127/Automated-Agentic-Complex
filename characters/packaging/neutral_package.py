@@ -1,19 +1,17 @@
-"""Split a Metal frame graph into the neutral scene, the Metal product data (smaa-* and other product passes, their targets,
-textures and samplers, and which fused adapter rewrites uber-post).
+"""Split a Metal frame graph into the neutral scene and the Metal product data (the output, its targets and which fused adapter
+rewrites uber-post).
 """
 import copy
 
 FRAME_SCHEMA = 'metal-frame-graph-v1'
 COORDINATES = 'unity-reversed-z-msl-boundary'
 HELPER_VS = 'unity-fullscreen-metal'
-PRODUCT_VS = 'source-output-y-complement'
 FUSED = 'unity-ssaa2-fused-grade-v1'
 FUSED_ADD = 'unity-ssaa2-fused-grade-add-v1'
 POST_GAMMA = 'post-gamma'
-PRODUCT_KINDS = {'premultiply_alpha', 'coverage_rgb', 'max_edges', 'unpremultiply_alpha', 'linearize_post', 'downsample_l1'}
 
 SCENE_TOP = ('manifest_sha256', 'width', 'height', 'targets', 'textures', 'semantic_textures', 'sampler_overrides', 'passes', 'frame_inputs')
-METAL_TOP = ('output', 'output_semantic', 'spatial_antialiasing', 'aa_product_profile')
+METAL_TOP = ('output', 'output_semantic')
 PASS_KEYS = {'id', 'phase', 'kind', 'colors', 'depth', 'stencil', 'reads', 'draws', 'geometry', 'front_facing', 'viewport', 'texture_bindings',
              'sampler_overrides', 'fullscreen'}
 FULLSCREEN_KEYS = ('stages', 'resources', 'native_state')
@@ -36,15 +34,10 @@ def known(d, keys, where):
 def attachment(target, load):return dict(target=target, load=load, store='store', clear=[0, 0, 0, 0])
 
 
-def vertex_adapter(p, product):
-    """The Mac fullscreen VS: product kernels keep their source VS with the Y complement; original fullscreen draws run the Unity
-    helper VS, except in passes that test depth/stencil, which run their compiled source VS."""
-    if product:return PRODUCT_VS
+def vertex_adapter(p):
+    """The Mac fullscreen VS: original fullscreen draws run the Unity helper VS, except in passes that test depth/stencil, which
+    run their compiled source VS."""
     return None if 'depth' in p or 'stencil' in p else HELPER_VS
-
-
-def post_output(product):
-    return (product.get('spatial_antialiasing') or {}).get('input') or product['output']
 
 
 def split(graph):
@@ -53,52 +46,30 @@ def split(graph):
     known(g['frame_inputs'], SCENE_FRAME+OTHER_FRAME, 'frame_inputs')
     need(g['schema'] == FRAME_SCHEMA, 'schema %s is not %s' % (g['schema'], FRAME_SCHEMA))
     need(g.get('source_coordinate_policy') == COORDINATES, 'source_coordinate_policy %s is not %s' % (g.get('source_coordinate_policy'), COORDINATES))
+    output = g['output']; fused = None
     for p in g['passes']:
         known(p, PASS_KEYS, 'pass %s' % p['id'])
-        for f in p.get('fullscreen') or []:known(f, FULLSCREEN_KEYS+ADAPTER_KEYS, 'fullscreen in pass %s' % p['id'])
-    product = {k: g[k] for k in METAL_TOP if k in g}
-    fused = None; scene_passes = []; product_passes = []
-    for p in g['passes']:
-        is_product = p['phase'].startswith('smaa-') or p['kind'] in PRODUCT_KINDS
         for f in p.get('fullscreen') or []:
+            known(f, FULLSCREEN_KEYS+ADAPTER_KEYS, 'fullscreen in pass %s' % p['id'])
             order = list(f)
             need(order == [k for k in order if k not in ADAPTER_KEYS]+[k for k in ADAPTER_KEYS if k in f], 'pass %s: adapters are not the last fullscreen keys' % p['id'])
-            expected = vertex_adapter(p, is_product)
+            expected = vertex_adapter(p)
             need(f.pop('vertex_adapter', None) == expected, 'pass %s: vertex_adapter differs from the rule (%s)' % (p['id'], expected))
-        if is_product:
-            need(not any('fragment_adapter' in f for f in p.get('fullscreen') or []), 'product pass %s has a fragment adapter' % p['id'])
-            product_passes.append(p); continue
         if any('fragment_adapter' in f for f in p.get('fullscreen') or []):
             need(fused is None and p['phase'] == 'uber-post' and len(p['fullscreen']) == 1, 'fragment adapter outside the one uber-post: %s' % p['id'])
-            fused = unfuse(g, p, post_output(product))
-        scene_passes.append(p)
-    need(fused is not None or 'presentation_additive' not in g, 'presentation_additive without a fused uber-post')
-    written = {c['target'] for p in product_passes for c in p['colors']}
-    product_targets = written | {product['output']} | {v for k, v in (product.get('spatial_antialiasing') or {}).items() if k != 'kind'}
-    if fused:product_targets |= {post_output(product)} | ({fused['presentation_additive']} if 'presentation_additive' in fused else set())
-    for p in scene_passes:
+            fused = unfuse(g, p, output)
+    need(fused is not None, 'no fused uber-post')
+    product_targets = {output} | ({fused['presentation_additive']} if 'presentation_additive' in fused else set())
+    for p in g['passes']:
         used = [c['target'] for c in p['colors']]+p['reads']+list((p.get('texture_bindings') or {}).values())
         need(not set(used) & product_targets, 'original pass %s uses product target(s) %s' % (p['id'], sorted(set(used) & product_targets)))
-    scene_reads = {r for p in scene_passes for r in p['reads']}
-    product_textures = {r for p in product_passes for r in p['reads']}-scene_reads
-    programs = {'%s:%s' % (s['stage'], s['source_spirv_sha256']) for p in product_passes for f in p.get('fullscreen') or [] for s in f['stages']}
-    targets = [t for t in g['targets'] if t['id'] not in product_targets]
-    if fused:
-        need(all(t['id'] != POST_GAMMA for t in g['targets']), '%s already exists beside a fused uber-post' % POST_GAMMA)
-        at = next(i for i, t in enumerate(g['targets']) if t['id'] == post_output(product))
-        before = sum(1 for t in g['targets'][:at] if t['id'] not in product_targets)
-        targets.insert(before, dict(id=POST_GAMMA, width=g['width'], height=g['height'], format='rgba32Float'))
-    samplers = g['sampler_overrides']
-    product_sampler = lambda k:k.split(':')[0]+':'+k.split(':')[1] in programs
+    need(all(t['id'] != POST_GAMMA for t in g['targets']), '%s already exists beside a fused uber-post' % POST_GAMMA)
+    gamma = dict(id=POST_GAMMA, width=g['width'], height=g['height'], format='rgba32Float')
     fi = g['frame_inputs']
     scene = {k: g[k] for k in SCENE_TOP if k in g}
-    scene.update(targets=targets, textures=[t for t in g['textures'] if t['id'] not in product_textures], passes=scene_passes,
-                 sampler_overrides={k: v for k, v in samplers.items() if not product_sampler(k)}, frame_inputs={k: fi[k] for k in fi if k in SCENE_FRAME})
-    metal = dict(product, targets=[t for t in g['targets'] if t['id'] in product_targets],
-                 textures=[t for t in g['textures'] if t['id'] in product_textures], passes=product_passes,
-                 sampler_overrides={k: v for k, v in samplers.items() if product_sampler(k)})
-    if fused:metal['fused_post'] = fused
-    return scene, metal
+    scene.update(targets=[gamma if t['id'] == output else t for t in g['targets'] if t['id'] == output or t['id'] not in product_targets],
+                 frame_inputs={k: fi[k] for k in fi if k in SCENE_FRAME})
+    return scene, dict({k: g[k] for k in METAL_TOP if k in g}, targets=[t for t in g['targets'] if t['id'] in product_targets], fused_post=fused)
 
 
 def unfuse(g, uber, post):
