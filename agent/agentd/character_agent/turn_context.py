@@ -147,6 +147,7 @@ def her_work(controller, server, now):
             if question['answer']: step += f". {said_before(question)}; that did not go on: {question['answer']['error']}"
         lines.append(f"- [{work['id']}] {work['title'][:60]}" + (f" → {work['engine']}" if work['engine'] else '')
                      + f" ({work['state']}" + (f' to approve "{card["title"]}", {card["waited_s"] // 60} min' if card else '')
+                     + (' by the user' if str(work['result'].get('reason')).startswith('user_cancelled') else '')
                      + (f': {step}' if step else '') + ')' + (' (this conversation)' if here(work) else ''))
     return lines, asked, [card for card in controller.approvals.pending(server.character) if card['run_id'] not in told]
 

@@ -552,13 +552,16 @@ class IntegrationTests(IntegrationFixture):
         old = jobs.submit('上周的事', {'user_request': 'x'}, conversation_id=active)
         jobs.settle(old['job_id'], 'failed', {}, from_states=('queued',))
         self.server.memory.db.execute('UPDATE personal_jobs SET updated_at=updated_at-2*86400 WHERE job_id=?', (old['job_id'],))
+        stopped = jobs.submit('写长文', {'user_request': 'x'}, conversation_id=active)
+        self.controller.jobs.cancel(stopped['job_id'])
         card = {'run_id': waiting['run_id'], 'title': '发送邮件', 'waited_s': 130}
         with patch.object(self.controller.approvals, 'pending', lambda *_: [card]):
             self.line('忙完了吗？')
         prompt = self.sessions[-1].calls[-1]['prompt']
-        self.assertEqual([line for line in prompt.split('\n') if any(t in line for t in ('整理发票', '修登录页', '写周报', '上周的事'))],
+        self.assertEqual([line for line in prompt.split('\n') if any(t in line for t in ('整理发票', '修登录页', '写周报', '上周的事', '写长文'))],
                          [f'- [{waiting["job_id"]}] 整理发票 (waiting for the user to approve "发送邮件", 2 min) (this conversation)',
-                          f'- [{coding["job_id"]}] 修登录页 → claude (running)', '- [character-done] 写周报 (done) (this conversation)'])
+                          f'- [{coding["job_id"]}] 修登录页 → claude (running)',
+                          f'- [{stopped["job_id"]}] 写长文 (stopped by the user) (this conversation)', '- [character-done] 写周报 (done) (this conversation)'])
         self.assertEqual(prompt.count('发送邮件'), 1)
 
     def test_taken_back_words_leave_nothing_of_the_work_they_named_or_what_went_on_from_them(self):
