@@ -328,7 +328,7 @@
     "restore": {
       "button": "Restore",
       "title": "Restore the pack’s original chains?",
-      "note": "Everything you replaced, inserted or gave a new hold goes back. Once you leave this page it can’t be recovered. How often motions come, triggers, blend-ins and switches stay, and so do the motions you imported.",
+      "note": "Everything you replaced, inserted or gave a new hold goes back. You can undo this under “···” of the Operator Package for 7 days, until the next change. How often motions come, triggers, blend-ins and switches stay, and so do the motions you imported.",
       "confirm": "Restore"
     },
     "timeline": "Timeline",

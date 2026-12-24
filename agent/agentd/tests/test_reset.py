@@ -210,7 +210,10 @@ class ResetLocalDataTest(unittest.TestCase):
         path.write_text(json.dumps({"revision": 3, "characters": {
             "aster": {"motion": {"driver": "game"}, "user_title": "队长"},
             "birch": {"persona": {"overrides": {"user_title": "老师", "identity": "测试员"}}}}}), encoding="utf-8")
+        damaged = path.with_name(path.name + ".unreadable")
+        damaged.write_text('{"characters": {"aster": {"user_title": "队长"', encoding="utf-8")
         self.assertEqual(lifecycle.reset_local_data(self.state)[0], 200)
+        self.assertFalse(damaged.exists())
         self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["characters"],
                          {"aster": {"motion": {"driver": "game"}}, "birch": {"persona": {"overrides": {"identity": "测试员"}}}})
 

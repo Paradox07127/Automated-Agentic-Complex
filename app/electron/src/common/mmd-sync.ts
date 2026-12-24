@@ -43,6 +43,8 @@ export class MmdSync {
   /** The character the last sync was started for. */
   private followed: string | null = null;
   private paused = false;
+  /** Her package was replaced while paused. */
+  private stale = false;
   /** The character with a bake the renderer has not loaded. */
   private unloaded: string | null = null;
 
@@ -103,6 +105,10 @@ export class MmdSync {
   /** New packages in place of those of `ids`: the followed one's has none of her dances. */
   replaced(ids: readonly string[]): void {
     if (this.followed === null || !ids.includes(this.followed)) return;
+    if (this.paused) {
+      this.stale = true;
+      return;
+    }
     this.followed = null;
     void this.follow(this.ports.current());
   }
@@ -125,6 +131,7 @@ export class MmdSync {
   async without<T>(body: () => Promise<T>): Promise<T> {
     const stopped = this.abort !== null;
     this.paused = true;
+    this.stale = false;
     try {
       await this.stop();
       return await body();
@@ -132,7 +139,7 @@ export class MmdSync {
       this.paused = false;
       // Null: 舞蹈 is off.
       if (this.followed !== null) {
-        if (stopped) this.followed = null;
+        if (stopped || this.stale) this.followed = null;
         void this.follow(this.ports.current());
       }
     }

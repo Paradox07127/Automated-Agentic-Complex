@@ -24,7 +24,7 @@ PACKAGE = ROOT / 'protocol/character-library/fixtures/library/packages/fixture/1
 BORROWED = ('character_tool.py', 'character_library.py', 'resource_store.py', 'fsutil.py',
             'character/__init__.py', 'character/pack_rows.py', 'brain/__init__.py', 'brain/persona.py', 'brain/language.py', 'brain/lorebook.py', 'brain/markers.py',
             'motion/__init__.py', 'motion/catalog.py', 'motion/acts.json', 'motion/phrases.json', 'c1.py',
-            'infra/__init__.py', 'infra/errors_generated.py', 'infra/platform/__init__.py', 'infra/platform/_common.py', 'infra/platform/posix.py', 'infra/platform/windows.py')
+            'infra/__init__.py', 'infra/errors_generated.py', 'infra/paths.py', 'infra/platform/__init__.py', 'infra/platform/_common.py', 'infra/platform/posix.py', 'infra/platform/windows.py')
 # Stands in for Companion: logs as Companion does, starts the bundle's agentd and handles SIGTERM.
 STUB = r'''#!/bin/bash
 cfg=$2

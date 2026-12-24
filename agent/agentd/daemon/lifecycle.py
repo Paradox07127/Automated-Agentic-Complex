@@ -66,7 +66,7 @@ def usable(path):
 
 def reset_local_data(state_dir):
     """Call with no agentd running."""
-    from character.binding import forget_user_titles
+    from character.binding import FILE as BINDINGS, forget_user_titles
     from character_agent.services.settings import change_stored, stored
     from character_agent.services.store import RunStore
     from daemon.split_store import drop_moved
@@ -109,6 +109,7 @@ def reset_local_data(state_dir):
             shutil.rmtree(directory)
     # Last: one that cannot be saved stops no deletion.
     forget_user_titles(state_dir)
+    kept += forget_set_aside(state_dir / BINDINGS)
     if stored(state_dir).get("scope_id"):  # its folder went with the workspace
         change_stored(state_dir, {"scope_id": None})
     rows = {table: count_rows(path, table) for table, path in files.items()}
