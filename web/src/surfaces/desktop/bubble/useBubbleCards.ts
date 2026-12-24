@@ -5,7 +5,7 @@ import { watchStack } from '../../../bridge/stackWatch';
 import { AgentdCallError, call, get } from '../../../bridge/agentd';
 import type { AgentScopeResponse, CharacterRuntimeResponse } from '../../../bridge/agentd-routes.generated';
 import i18next from '../../../i18n';
-import { isApprovalCard, isAskCard } from '../../../features/approval';
+import { isAskCard } from '../../../features/approval';
 import { reasonOrOff } from '../reason';
 import { stageDrop } from '../cmd/input/selection';
 import { dropChoices, dropSayOf, type DropAct, type DropKind, type DropScope } from './drop';
@@ -124,7 +124,7 @@ export function useBubbleCards(agent: boolean) {
     else noteDrop(id, failed);
   };
 
-  const asks = cards.filter(isAskCard).sort((a, b) => Number(isApprovalCard(b)) - Number(isApprovalCard(a)) || a.at - b.at);
+  const asks = cards.filter(isAskCard).sort((a, b) => Number(b.kind === 'approval') - Number(a.kind === 'approval') || a.at - b.at);
 
   return {
     reminder: newestNotice(cards, 'reminder'),

@@ -55,7 +55,7 @@ When it is open, you can also see its **Source**: which line or which screen rec
 A memory you locked in an earlier version stays that way: she neither changes nor deletes it, not even when you ask her to in chat. Edit or delete it here.
 
 > [!TIP]
-> You can also say in chat “Forget that I like iced Americanos.” A “Forget memory” card pops up beside her. It is deleted only when you click “Approve”. If you do not click within 3 minutes, nothing is deleted.
+> You can also say in chat “Forget that I like iced Americanos.” A “Forget memory” card pops up beside her. It is deleted only when you click “Approve”. The card waits until you answer it.
 
 ## Which Operators know
 

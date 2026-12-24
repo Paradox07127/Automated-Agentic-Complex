@@ -63,7 +63,7 @@ class HiddenSessionReaders(test_server.FeedServerCase):
             sessions={name: types.SimpleNamespace(session_id=name, native_id=name.replace("proj", "session"), cwd=cwd, last_line="in " + name)
                       for name, cwd in folders.items()},
             lines=lambda ident, after: ([{"role": "agent", "text": "did " + ident}], 1))
-        works = [dict(id=name, kind="session", title="x", state="running", engine="claude", session_id=name, card=None, runs=[]) for name in folders]
+        works = [dict(id=name, kind="session", title="x", state="running", engine="claude", session_id=name, card=None, question=None, runs=[]) for name in folders]
         text["her running work"] = json.dumps([latest_step(controller, work) for work in works])
         text["her work read back"] = json.dumps([{**turn._read(work), "work_id": None} for work in works])
         self.server.tasks, self.server.sessions = ledger, manager

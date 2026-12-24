@@ -69,12 +69,13 @@ class StackView:
     def _sync_approvals(self, rows, now):
         self._sync("approvals", [
             {"card": {"id": a["request_id"], "kind": "approval", "fetched_at": ms(now), "approval": a},
-             "key": a["generation"], "at": ms(a["created_at"]), "level": "waiting"} for a in rows])
+             "key": a["generation"], "at": ms(a["created_at"]), **({"run_id": a["work"]["run_id"]} if a["work"] else {"level": "waiting"})}
+            for a in rows])
 
     def _sync_questions(self, rows, now):
         self._sync("questions", [
             {"card": {"id": q["request_id"], "kind": "question", "request": q}, "key": q["revision"],
-             "at": ms(q["created_at"]), "run_id": q["run_id"]} for q in rows if q["state"] == "pending"])
+             "at": ms(q["created_at"]), "run_id": q["run_id"]} for q in rows])
 
     def _sync_deliveries(self, rows, now):
         rows = [row for row in rows if row.get("delivery")]

@@ -62,8 +62,6 @@ type ToolWord = 'exec' | 'read' | 'list' | 'write' | 'edit' | 'move' | 'search' 
 const TOOL: Readonly<Record<string, ToolWord>> = { exec_command: 'exec', shell: 'exec', bash: 'exec', Bash: 'exec', read_file: 'read', Read: 'read',
   list_dir: 'list', write_file: 'write', Write: 'write', Edit: 'edit', apply_patch: 'edit', move_files: 'move', web_search: 'search', fetch: 'fetch' };
 const toolName = (t: string) => (TOOL[t] ? i18next.t(`trace:steps.toolName.${TOOL[t]}`) : t);
-/** A tool.settled error_code that is the user's answer to its confirmation card, not a failure. */
-const UNASKED = ['user_declined', 'user_dismissed', 'approval_expired'] as const;
 const lines = (s: string) => s.replace(/\n$/, '').split('\n');
 
 interface At {
@@ -177,7 +175,8 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [] }: Tur
     const tool = nonEmptyString(mine[0]?.e.attrs.tool) ?? i18next.t('trace:steps.tool');
     const outcome = nonEmptyString(settled?.e.attrs.outcome);
     const raw = nonEmptyString(settled?.e.attrs.error_code);
-    const unasked = raw && isOne(UNASKED, raw) ? i18next.t(`trace:steps.unasked.${raw}`) : null;
+    // The user's answer to the confirmation card, not a failure.
+    const unasked = raw === 'user_declined' ? i18next.t('trace:steps.unasked.user_declined') : null;
     const code = unasked ? null : raw;
     // agentd cuts a call's id to 128 characters in the trace.
     const rec = ledger.find((r) => r.call.item_id.slice(0, 128) === id);

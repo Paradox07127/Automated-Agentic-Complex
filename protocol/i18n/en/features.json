@@ -1,16 +1,11 @@
 {
   "shared": {
-    "unverified": "▲ Not verified",
     "listSep": ", ",
     "clauseSep": "; "
   },
   "approval": {
-    "session": "Session",
     "cardLabel": "Approval: {{title}}",
-    "titleFallback": "This action needs approval",
     "harnessOrigin": "{{agent}} │ Asks for approval",
-    "notRun": "This call did not run",
-    "callKindLine": "Type: {{kind}}",
     "callKind": {
       "read": "Read",
       "edit": "Edit",
@@ -22,12 +17,6 @@
       "fetch": "Fetch",
       "switch_mode": "Switch mode",
       "other": "Other"
-    },
-    "argLine": "{{key}}: {{value}}",
-    "expired": {
-      "dispatch": "The task was not sent; nothing has started",
-      "own": "This call did not run; the session continues as if denied",
-      "hook": "This tool call counts as not approved; {{agent}} stops at this step until you handle it in the terminal"
     },
     "scope": {
       "allEdits": "Won't ask again: every edit in the workspace and mkdir/touch/rm/rmdir/mv/cp/sed in this session",
@@ -79,12 +68,6 @@
     "bar": {
       "reasonLabel": "Reason to {{action}}",
       "reasonPlaceholder": "Optional reason for denying; Enter denies, Esc closes"
-    },
-    "receipt": {
-      "expired": "Timed out │ Request expired",
-      "expiredHook": "Timed out │ Back to the terminal",
-      "consequence": "Result: {{note}}",
-      "goTerminal": "Go to Terminal ↗"
     },
     "question": {
       "waited": "Waited {{time}}",

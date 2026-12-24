@@ -43,7 +43,7 @@ function delivered(files: string[]): string {
   return t(`note.delivered.${kind}`, { count: files.length });
 }
 
-const waits = (item: PendingItem) => (item.kind === 'question' && item.interaction_kind !== 'approval' ? 'answer' : 'approve');
+const waits = (item: PendingItem) => (item.kind === 'question' ? 'answer' : 'approve');
 
 export function reasonText(reason: string | null, dev: boolean): string {
   if (!reason) return '';
@@ -68,7 +68,7 @@ export function dayEvents({ day, pending, dev }: EventInput): DayEvent[] {
   }
   pending.forEach((item, i) => {
     const wait = waits(item);
-    const danger = !!item.dangerous;
+    const danger = item.kind === 'approval' && item.dangerous;
     const note = t(`note.wait.${wait}`);
     out.push({ key: `ask:${item.id}`, at: item.since, kind: 'ask', who: t(`who.ask.${wait === 'approve' ? 'approval' : item.kind}`), title: item.title, note: danger ? `${tKey('overview:pending.danger')} · ${note}` : note, tone: danger ? 'err' : 'ask', open: { page: 'tasks', sel: item.id }, land: i === 0 ? 'pending' : undefined });
   });

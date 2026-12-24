@@ -37,7 +37,7 @@ export const PLUGINS = [
         "/character/models",
         "/feedback",
         "/proactive",
-        "/agent/interactions"
+        "/approvals"
       ]
     },
     "shell": {
@@ -132,6 +132,7 @@ export const PLUGINS = [
         "/agent/tasks",
         "/agent/deliveries",
         "/agent/runs",
+        "/agent/interactions",
         "/agent/artifacts",
         "/tasks",
         "/schedules",

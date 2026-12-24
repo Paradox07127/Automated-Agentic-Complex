@@ -37,12 +37,12 @@ When an answer fails, the bubble shows **Error**, the reason and a button for th
 | Voice | Appears when there is no microphone permission or a voice model is missing. Use the button on it |
 | Awaiting Approval | Read what she wants to do, then click **Approve** or **Deny** |
 
-An approval card shows the action, where it runs and the time left. It does not close by itself like a bubble, but when the time runs out before you answer, the request expires. Click **Collapse** to put it into the icons; click the **Awaiting Approval** icon to open it again.
+An approval card shows the action and where it runs. It does not close by itself like a bubble: for what she does herself it waits until you answer. Only a card from Claude Code in your own terminal shows the time left; when it runs out, the terminal asks you instead. Click **Collapse** to put it into the icons; click the **Awaiting Approval** icon to open it again.
 
 > [!WARNING]
 > An action marked in red with **Matches a danger rule** can delete or change your files. Make sure you understand the command before you approve it. These take two presses.
 
-When she has a question for you during a task, an icon beside her shows that something waits for you. Open the main window and answer on the dial on the [Home](app:home) page.
+When she has a question for you during a task, she asks it in the chat, and an icon beside her shows that something waits for you. Answer in the chat, or open the main window and choose on the dial on the [Home](app:home) page.
 
 For approving tasks and their results, see [Tasks & Schedules](../tasks/dispatch-tasks.en.md).
 

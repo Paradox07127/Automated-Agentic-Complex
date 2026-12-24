@@ -2,7 +2,8 @@
 from pathlib import Path
 
 from brain.language import localized
-from character_agent.services.interactions import REFUSED, approved
+from character_agent.services.approvals import refusal
+from character_agent.services.interactions import asked_text, question_text, said_before
 from sessions.danger import secret_path
 from sessions.tasks import DONE_BEFORE
 from tool_gateway.registry import tool
@@ -17,7 +18,8 @@ LISTED = 50
 STEP_CHARS = 120
 FOLDER_CARD = {'zh-Hans': '读取这个文件夹，以后不再问：{}', 'en': 'Read this folder and don’t ask again: {}',
                'ja': 'このフォルダーの読み取りを許可し、今後は確認しない：{}'}
-SENT = {'answered': 'It took this as the answer to its question and goes on.',
+SENT = {'here': 'This closes your question. Go on yourself, now, with what they answered.',
+        'answered': 'It took this as the answer to its question and goes on.',
         'joined': 'It has this now and works it in.',
         'later': 'It reads this as soon as what it is doing now is done, and then goes on.',
         'resumed': 'It goes on from where it ended, with this.'}
@@ -26,7 +28,8 @@ UNPRESSED = ' Its card is not answered by this: it goes on only when the user pr
 
 def works(controller, work_id=None):
     """Her jobs, her coding sessions and the file tasks of a chat, the open ones first, then the last changed.
-    card: the approval one waits for."""
+    card: the approval one waits for; question: her question one waits for, a piece of its own ('question') when the chat turn that
+    asked it had no task."""
     server = controller.server
 
     def rows(store, key, columns, table):
@@ -58,12 +61,19 @@ def works(controller, work_id=None):
         if character in (None, server.character):
             found.append(dict(id=ident, kind='session' if target else 'task', title=title, state=STATES[state], at=at,
                               conversation_id=conversation, engine=target, session_id=session_id, runs=[run[0] for run in own]))
-    cards = {card['run_id']: card for card in controller.interactions.pending_approvals(server.character)}
+    cards = {card['run_id']: card for card in controller.approvals.pending(server.character)}
+    questions = {row['run_id']: row for row in controller.interactions.list() if row['data']['character_id'] == server.character}
     for work in found:
         work['card'] = next((cards[run_id] for run_id in work['runs'] if run_id in cards), None)
+        work['question'] = next((questions.pop(run_id) for run_id in work['runs'] if run_id in questions), None)
         session = work['session_id'] and server.sessions and server.sessions.sessions.get(work['session_id'])
         if work['card'] or session and session.state == 'awaiting_approval':
             work['state'] = WAITING
+    for run_id, row in questions.items():
+        if work_id in (None, run_id) and not row['data']['job_id'] and not (controller.store.get(run_id) or {}).get('task_id'):
+            found.append(dict(id=run_id, kind='question', state=WAITING, at=row['created_at'],
+                              title=' / '.join(question['question'] for question in row['data']['questions']),
+                              conversation_id=row['conversation_id'], engine=None, session_id=None, runs=[run_id], card=None, question=row))
     return sorted(found, key=lambda work: (work['state'] not in OPEN, -work['at']))
 
 
@@ -120,6 +130,7 @@ class WorkTurn:
                  'it takes that in and goes on ("make the title blue", "carry on"). stop: end it, only when the user asks for that. '
                  'Without work_id it takes the only piece it can mean, else it changes nothing and returns the candidates: ask the user which one. '
                  'Work that waits for the user to approve something goes on only when they press its card: told "approve it", say where the card is. '
+                 'already_answered: they answered on its card, and it goes on by itself after your reply, with that and what they say here. '
                  'scope_revoked: the user took its folder back, so it goes on only as new work, for which work_start asks them.',
                  {'action': {'type': 'string', 'enum': ['read', 'send', 'stop']},
                   'work_id': {'type': 'string', 'minLength': 1, 'maxLength': 200},
@@ -162,12 +173,11 @@ class WorkTurn:
         if found and not any(Path(found['cwd']).is_relative_to(root['path']) for root in given):
             granted = c.workspace.folder_scope(found['cwd'])
             if granted is None:
-                language = server.word_language()
-                outcome = approved(c.interactions, self.run_id, localized(FOLDER_CARD, language).format(found['cwd']), {},
-                                   valid=lambda: self.current() and server.tasks.open,
-                                   character_id=self.character_id, scope_id=self.scope_id, language=language)
+                outcome, reason = c.approvals.ask(
+                    self.run_id, 'work_start', found['cwd'], title=localized(FOLDER_CARD, server.word_language()).format(found['cwd']),
+                    valid=lambda: self.current() and server.tasks.open)
                 if outcome != 'allowed':
-                    return {'error': {'code': REFUSED[outcome] if server.tasks.open else 'plugin_off'}}
+                    return refusal(outcome, reason) if server.tasks.open else {'error': {'code': 'plugin_off'}}
                 granted = c.workspace.allow_folder(found['cwd'])
             scope_id = granted['scope_id']
         return self._handed_over(c.submit_job(args['title'], self.text, args['instruction'], scope_id, config=self.config,
@@ -245,13 +255,16 @@ class WorkTurn:
                 return {'error': {'code': 'already_ended'}, **self._public(work)}
             return {**self._public(work), 'stopped': self._stop(work)}
         sent = self._send(work, args.get('text') or '')
+        if sent == 'here':
+            return {'work_id': work['id'], 'title': work['title'], 'message': SENT[sent]}
         if sent in ('answered', 'resumed'):
-            return {**self._public(work), 'state': 'running', 'message': SENT[sent]}
+            return {**self._public({**work, 'question': None}), 'state': 'running', 'message': SENT[sent]}
         return {**self._public(work), 'message': SENT[sent] + (UNPRESSED if work['state'] == WAITING else '')}
 
     def _public(self, work):
-        step, card = latest_step(self.controller, work), work['card']
+        step, card, question = latest_step(self.controller, work), work['card'], work['question']
         return {'work_id': work['id'], 'title': work['title'], 'state': work['state'], **({'to_approve': card['title']} if card else {}),
+                **({'to_answer': question_text(question)} if question else {}),
                 **({'engine': work['engine']} if work['engine'] else {}), **({'latest_step': step} if step else {})}
 
     def _read(self, work):
@@ -277,6 +290,8 @@ class WorkTurn:
             return c.jobs.cancel(work['id'])
         if work['kind'] == 'task':
             return c.cancel_task(work['id'])
+        if work['kind'] == 'question':
+            return c.cancel_run(work['id'], c.store.get(work['id'])['generation'])[0] == 202
         if not work['session_id']:
             return c.server.dispatcher.withdraw(work['id'])
         return c.server.sessions.interrupt(work['session_id']) == 'interrupted'
@@ -287,13 +302,31 @@ class WorkTurn:
             sent = c.job_runner.send(work['id'], self.text, meant, said_in=self.run_id)
             self.spawned.append(work['id'])
             return sent
-        if work['kind'] == 'task':
-            self._handed_over(c.job_runner.adopt_task(work['id'], self.text, meant or self.text, config=self.config,
-                                                      character_id=self.character_id, source_run_id=self.run_id, valid=self.current))
-            return 'resumed'
+        if work['kind'] in ('task', 'question'):
+            return self._go_on(work, meant)
         if not work['session_id']:
             raise ValueError('not_started')
         sent = c.server.sessions.pass_on(work['session_id'], '\n'.join(filter(None, (self.text, meant))), self.run_id)
         if sent not in ('started', 'noted'):
             raise ValueError(sent if sent in ('plugin_off', 'scope_revoked') else 'session_' + sent)
         return 'resumed' if sent == 'started' else 'later'
+
+    def _go_on(self, work, meant):
+        c, asked = self.controller, work['question']
+        if asked:
+            if c.interactions.claim(asked['request_id'], 'pending') is None: raise ValueError('already_answered')
+            meant = '\n'.join(filter(None, (meant, said_before(asked), asked_text(asked))))
+        elif any(card['run_id'] in work['runs'] for card in c.interactions.held(resuming=True)): raise ValueError('already_answered')
+        try:
+            if asked and c.resumable(asked['run_id']) is None:
+                c.end_lost_task(asked['run_id'])
+                sent = 'here'
+            else:
+                self._handed_over(c.job_runner.adopt_task(work['id'], self.text, meant or self.text, config=self.config,
+                                                          character_id=self.character_id, source_run_id=self.run_id, valid=self.current))
+                sent = 'answered' if asked else 'resumed'
+        except ValueError as error:
+            if asked: c.interactions.give_back(asked['request_id'], 'resuming', getattr(error, 'code', str(error)))
+            raise
+        if asked: c.interactions.settle(asked['request_id'])
+        return sent

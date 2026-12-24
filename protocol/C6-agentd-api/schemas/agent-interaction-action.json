@@ -13,17 +13,36 @@
       "additionalProperties": false
     },
     {
-      "$ref": "agent-interactions.json#/properties/requests/items",
+      "type": "object",
       "properties": {
         "state": {
+          "enum": [
+            "sent",
+            "answered"
+          ],
+          "description": "answered: the answer goes on once she is free"
+        },
+        "run_id": {
+          "type": "string",
+          "description": "the turn or job run that has the answer"
+        },
+        "job_id": {
           "type": "string"
         }
-      }
+      },
+      "required": [
+        "state"
+      ],
+      "additionalProperties": false
     }
   ],
   "examples": [
     {
       "dismissed": true
+    },
+    {
+      "state": "sent",
+      "run_id": "8d03f1a2b4c6"
     }
   ]
 }

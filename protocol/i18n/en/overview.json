@@ -51,7 +51,6 @@
     "approved": "Approved",
     "approvedSession": "Approved (this session)",
     "denied": "Denied",
-    "allowed": "Allowed",
     "answered": "Answered",
     "line": "{{text}}: {{title}}",
     "conflict": "Couldn’t {{what}}: it was already updated elsewhere, so the data was read again",

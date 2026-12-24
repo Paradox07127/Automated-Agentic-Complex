@@ -2284,7 +2284,6 @@ export interface Resources {
         "shutting_down": "后台服务正在退出，请稍候或重启应用",
         "character_runtime_unavailable": "AI 引擎尚未启动，请前往「设置 › AI 引擎」重新检测或重启后台服务",
         "delivery_store_unavailable": "任务交付记录暂不可用，请稍后重试",
-        "approval_expired": "审批已过期，操作未执行；如仍需要，请重新发起",
         "invalid_answers": "每个问题均须作答",
         "offline": "后台服务未运行",
         "no_config": "$t(surfaces:console.configReadFailed)",
@@ -2387,7 +2386,6 @@ export interface Resources {
         "idle": "会话当前未运行，无法发送消息",
         "start_failed": "智能体工具启动失败。请确认该工具已安装、能在终端里运行，然后重试",
         "personal_runtime_required": "AI 引擎尚未就绪，请稍候再试，或在设置的「AI 引擎」页重新检测",
-        "invalid_approval": "审批仅支持选择「允许」或「拒绝」",
         "job_store_unavailable": "任务存储暂不可用，请稍后重试；仍失败请在「设置 › 关于」复制诊断信息",
         "unknown_artifact": "未找到该产物文件",
         "no_previous_version": "该产物无可用的上一版本",
@@ -3116,17 +3114,12 @@ export interface Resources {
   };
   "features": {
     "shared": {
-      "unverified": "▲ 未验证",
       "listSep": "、",
       "clauseSep": "；"
     },
     "approval": {
-      "session": "会话",
       "cardLabel": "审批：{{title}}",
-      "titleFallback": "这一次操作需要审批",
       "harnessOrigin": "{{agent}} │ 请求批准",
-      "notRun": "这次调用没有执行",
-      "callKindLine": "类型：{{kind}}",
       "callKind": {
         "read": "读取",
         "edit": "编辑",
@@ -3138,12 +3131,6 @@ export interface Resources {
         "fetch": "访问",
         "switch_mode": "切换模式",
         "other": "其他"
-      },
-      "argLine": "{{key}}：{{value}}",
-      "expired": {
-        "dispatch": "任务未派发，未执行任何操作",
-        "own": "这次调用没有执行，会话按「拒绝」继续",
-        "hook": "这次工具调用按「未批准」处理，{{agent}} 会停在这一步，等你在终端处理"
       },
       "scope": {
         "allEdits": "本会话后续不再询问：工作区内的所有编辑及 mkdir/touch/rm/rmdir/mv/cp/sed",
@@ -3195,12 +3182,6 @@ export interface Resources {
       "bar": {
         "reasonLabel": "{{action}}理由",
         "reasonPlaceholder": "可填写拒绝理由（回车确认拒绝，Esc 收起）"
-      },
-      "receipt": {
-        "expired": "已超时 │ 请求已失效",
-        "expiredHook": "已超时 │ 已交回终端处理",
-        "consequence": "后果：{{note}}",
-        "goTerminal": "前往终端 ↗"
       },
       "question": {
         "waited": "已等待 {{time}}",
@@ -5283,7 +5264,6 @@ export interface Resources {
       "approved": "已批准",
       "approvedSession": "已批准（本会话）",
       "denied": "已拒绝",
-      "allowed": "已允许",
       "answered": "已回答",
       "line": "{{text}}：{{title}}",
       "conflict": "{{what}}：已在其他位置更新，已重新读取",
@@ -9209,9 +9189,7 @@ export interface Resources {
         "viaDrop": "按用户拖入的文件自动判定，没有询问用户"
       },
       "unasked": {
-        "user_declined": "用户拒绝了确认卡片，没有执行",
-        "user_dismissed": "确认卡片已关闭，没有执行",
-        "approval_expired": "确认卡片已过期，没有执行"
+        "user_declined": "用户拒绝了确认卡片，没有执行"
       },
       "model": {
         "noResult": "模型未返回结果",

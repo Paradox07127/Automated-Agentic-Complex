@@ -58,7 +58,7 @@ function approval(dangerous = false): Card {
     item: {
       id: 'a1', kind: 'approval', task_id: null, title: '运行命令', source: 'Codex', since: now, generation: 1, approval_kind: 'tool', agent: 'codex',
       display_session: 's1', session_id: 's1', tool: 'Bash', cmd: 'rm -rf build', cwd: '~/x', dangerous, ...(dangerous && { danger_rule: 'rm_recursive' }),
-      options: ['allow', 'deny'], session_scope: null, dispatch: null, status: 'pending', window_s: 55, seconds_left: 48, fetched_at: now,
+      options: ['allow', 'deny'], session_scope: null, dispatch: null, status: 'pending', work: null, seconds_left: 48, fetched_at: now,
     },
   };
 }

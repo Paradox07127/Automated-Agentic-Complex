@@ -2,7 +2,6 @@
 import { fromApproval, fromInteraction, type WireApproval, type WireInteraction } from '../domain';
 import { AgentdCallError, get, post, seg } from './agentd';
 import type { StackResponse } from './agentd-routes.generated';
-import { appNow } from './clock';
 import { getBridge } from './index';
 import type { StackPayload, Unsubscribe } from './protocol';
 
@@ -16,10 +15,10 @@ const watchers = new Set<() => void>();
 const changed = () => { for (const w of watchers) w(); };
 
 /** The bubble's card for one of agentd's; none for a finished task, which agentd lists for the shell. */
-function shownCards(c: StackResponse['cards'][number], now: number): Card[] {
+function shownCards(c: StackResponse['cards'][number]): Card[] {
   const { id, at, collapsed } = c;
   if (c.kind === 'approval') return [{ id, at, ...(collapsed && { collapsed }), kind: 'approval', item: fromApproval(c.approval as WireApproval, c.fetched_at!) }];
-  if (c.kind === 'question') return [{ id, at, ...(collapsed && { collapsed }), kind: 'question', item: fromInteraction(c.request as WireInteraction, now) }];
+  if (c.kind === 'question') return [{ id, at, ...(collapsed && { collapsed }), kind: 'question', item: fromInteraction(c.request as WireInteraction) }];
   return c.kind === 'delivery' ? [] : [c as unknown as Card];
 }
 
@@ -49,7 +48,7 @@ export function watchStack(cb: (p: StackPayload) => void): Unsubscribe {
     const shown = native.offline ? null : view;
     agentdIds = new Set(shown?.cards.map((c) => c.id) ?? []);
     for (const id of settled) if (!agentdIds.has(id)) settled.delete(id);
-    const theirs = (shown?.cards ?? []).filter((c) => !settled.has(c.id)).flatMap((c) => shownCards(c, appNow()));
+    const theirs = (shown?.cards ?? []).filter((c) => !settled.has(c.id)).flatMap(shownCards);
     cb({ ...native, cards: [...theirs, ...native.cards] });
   };
   const take = (body: unknown) => {

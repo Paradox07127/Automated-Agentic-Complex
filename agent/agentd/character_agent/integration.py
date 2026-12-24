@@ -13,7 +13,8 @@ from brain.persona import called, localized
 from character.binding import bound, effective, motion_service_available
 from character_library import own_model
 from character_agent.services.knowledge import DERIVED, KnowledgeService
-from character_agent.services.interactions import InteractionService, QuestionTurn, approved
+from character_agent.services.approvals import WorkApprovals, harness_call
+from character_agent.services.interactions import InteractionService, QuestionTurn, answer_text, asked_text, question_text
 from character_agent.services.memory_service import MemoryTurn
 from character_agent.services.product_guide import ProductGuideTurn
 from character_agent.services.deliveries import DeliveryService
@@ -109,16 +110,16 @@ class CharacterAgentController:
         self.workspace = None  # opened with the first jobs, then kept
         self.runtime = None
         self._closing = False
-        memory, self.store = server.memory, server.runs
+        self.store = server.runs
         self.tools = ToolGateway(self.store, computer_control=lambda: server.computer_control,
                                  egress=lambda: server.egress, report=server.broker.report,
                                  user_input=lambda: recent_input(server.user_now.snapshot()))
         self.looks = Looks(server)
         self._presentation_lock = threading.RLock()
         self._role_outcomes = deque(maxlen=256)
-        self._continuation_epoch = uuid.uuid4().hex
-        self.interactions = InteractionService(self.store, self._interaction_event,
-            resume=self.continue_interaction, waiting=self._waiting_interaction)
+        self.interactions = InteractionService(self.store, self._interaction_event, waiting=self._waiting_interaction)
+        self.approvals = WorkApprovals(server.broker, self.store, lambda: server.egress, self._job_of,
+                                       changed=self.refresh_presentation, asked=self._asked)
         self._lock = threading.RLock()
         enter("character_agent.engine")
         self.engine = Engine(server, self.state_dir, self.settings, self.web_search, self._lock,
@@ -256,7 +257,7 @@ class CharacterAgentController:
                     result={'error': reason})
                 if run['task_id']: self.server.tasks.transition(run['task_id'], job['state'])
         if run:
-            self.interactions.invalidate(run_ids={run['run_id']})
+            self._drop_cards({run['run_id']})
         elif (job['payload'] or {}).get('resume_run_id'):
             original = self.store.get(job['payload']['resume_run_id'])
             if original and original['state'] == 'waiting_user' and original['task_id']:
@@ -265,15 +266,29 @@ class CharacterAgentController:
                     self.server.tasks.transition(original['task_id'], job['state'])
         for runtime in runtimes: runtime.cancel(reason, interrupted=interrupted)
 
-    def _web_turn(self, web_access, native, run_id, character_id, scope_id, current, egress, job_id=None, read_url=None, said=""):
-        language = self.server.word_language()
-        return WebTurn(web_access, self.web_search.backend(), observed=egress.observed, language=language, native=native,
+    def _web_turn(self, web_access, native, run_id, current, egress, read_url=None, said=""):
+        return WebTurn(web_access, self.web_search.backend(), observed=egress.observed, language=self.server.word_language(), native=native,
                        consented=read_url and page_host(read_url), said=said,
-                       approve=lambda title, raw_input: approved(self.interactions, run_id, title, raw_input, valid=current,
-                           character_id=character_id, scope_id=scope_id, language=language, job_id=job_id))
+                       approve=self._card(run_id, 'web_fetch', current))
+
+    def _card(self, run_id, tool, valid):
+        """Asks the user about a call of one of her own tools: (title, summary) -> WorkApprovals.ask."""
+        return lambda title, summary: self.approvals.ask(run_id, tool, summary, valid=valid, title=title)
+
+    def _drop_cards(self, run_ids=None):
+        self.interactions.invalidate(run_ids=run_ids)
+        self.approvals.cancel(run_ids)
+
+    def _job_of(self, run_id):
+        job = self.jobs and self.jobs.store.by_run(run_id)
+        return job['job_id'] if job else None
+
+    def _asked(self, request):
+        if self.server.signals is not None and request.work['character_id'] == self.server.character:
+            self.server.signals.own_approval(request.request_id, request.title or request.tool_name)
 
     def _harness_permission(self, request, source, agent_name):
-        """The option id of an allowed request, None for a refused one, (None, reason) for a file beside a dropped one."""
+        """The option id of an allowed request, None for a refused one, (None, reason) where the engine is told why."""
         run_id = request["run_id"]
         run = self.store.get(run_id)
         allow = next((o["option_id"] for o in request.get("options") or []
@@ -306,31 +321,15 @@ class CharacterAgentController:
                         "request_id": request.get("request_id"), "kernel": source, "tool": "Read", **answer})
                 return allow if answer["decision"] == "allow" else \
                     (None, self.server.egress.observed("Not a dropped file. The dropped files are: " + ", ".join(dropped)))
-        # The card is stored: its command may carry a credential.
-        preview = {"source": source, "agent": agent_name, "title": request.get("title"), "kind": request.get("kind"),
-                   "locations": request.get("locations"),
-                   "raw_input": json.loads(self.server.egress.user_text(json.dumps(request.get("raw_input"), ensure_ascii=False)))}
-        if isinstance(preview["title"], str): preview["title"] = self.server.egress.user_text(preview["title"])
-        dangerous, rule = harness_danger(request)
-        trace = run_trace(self.server, run_id)
-        span, opened = new_span_id(), time.monotonic()
-        attrs = {"request_id": request.get("request_id"), "kernel": source,
-                 "tool": str(preview["title"] or "").split(":", 1)[0][:128] or None}
-        if trace:
-            self.server._step(trace, "approval.opened", span, attrs=attrs,
-                              texts={"input": json.dumps(preview["raw_input"], ensure_ascii=False)})
-        try:
-            self.interactions.approve(run_id, preview,
-                valid=lambda: (self.store.get(run_id) or {}).get("state") == "running",
-                character_id=run["character_id"], scope_id=run["scope_id"], language=self.server.word_language(),
-                dangerous=dangerous, danger_rule=rule)
-            answer = {"decision": "allow", "by": "card"}
-        except ValueError as error:
-            answer = {"decision": "deny", "by": "card"} if str(error) == "approval_denied" else {"reason": str(error)}
-        if trace:
-            self.server._step(trace, "approval.decided" if "by" in answer else "approval.retired", span,
-                              duration_ms=round((time.monotonic() - opened) * 1000), attrs={**attrs, **answer})
-        return allow if answer.get("decision") == "allow" else None
+        # Masked while each value is still whole: in the lines of the card a password ends at its first space.
+        asked = {key: request.get(key) for key in ("title", "kind", "raw_input", "locations")}
+        tool, title, summary = harness_call(json.loads(self.server.egress.user_text(json.dumps(asked, ensure_ascii=False))))
+        outcome, reason = self.approvals.ask(
+            run_id, tool, summary, title=title, source=source, agent=agent_name, danger=harness_danger(request),
+            valid=lambda: (self.store.get(run_id) or {}).get("state") == "running")
+        if outcome == "allowed":
+            return allow
+        return (None, "The user refused this: " + reason) if reason else None
 
     def retention(self):
         """Seconds history is kept under the history_retention setting; None keeps it all."""
@@ -371,7 +370,7 @@ class CharacterAgentController:
             'task': {'title': task['title'], 'state': task['state']} if task else None, 'plan': plan,
             'latest_step': steps[-1] if steps else None, 'steps_done': sum(step['state'] == 'done' for step in steps),
             'waiting_for_approval': [{'title': card['title'], 'waited_s': card['waited_s']}
-                                     for card in self.interactions.pending_approvals() if card['run_id'] == active['run_id']]},
+                                     for card in self.approvals.pending() if card['run_id'] == active['run_id']]},
             ensure_ascii=False)
 
     def delivered(self, line_id):
@@ -434,102 +433,94 @@ class CharacterAgentController:
         self._close_side_spare()
         self.restart_lines()
 
-    def continue_interaction(self, ident, *, waited=False):
-        """An answer that finds her busy waits for continue_waiting, which passes waited. One she cannot go on with raises
-        why, and its question goes back to the user."""
+    def answer(self, ident, revision, answers):
+        """The user's answer to a question of hers: (status, body). Kept until she has begun on it."""
+        self.interactions.record(ident, revision, answers)
+        return 202, self._go_on(ident)
+
+    def _go_on(self, ident, *, waited=False):
+        """Goes on with a kept answer: in a job as a word sent into it, else as the user's next words. One that finds her busy waits
+        for continue_waiting, which passes waited. One she cannot go on with raises why, and its question goes back to the user."""
         state = 'answered'
         try:
-            card = self.interactions.get(ident)
-            if card is None: raise ValueError('interaction_version_changed')
-            runtime = self._background_runtimes.get(card['run_id'], (None, None))[1]
-            runtime = runtime or self.runtime
-            if runtime and runtime._active and runtime._active['run_id'] == card['run_id']:
-                with runtime._serial: pass
+            row = self.interactions.get(ident)
+            if row is None or row['state'] != state: return {'state': 'answered'}  # a tick has it already, or it was dropped
+            data = row['data']
+            runtime = self._background_runtimes.get(row['run_id'], (None, None))[1] or self.runtime
+            if runtime and runtime._active and runtime._active['run_id'] == row['run_id']:
+                with runtime._serial: pass  # the run that asked is still ending
             # server.say's lock order, the wait for a switch before the turn lock, which a stop takes. No worker is waited for under the turn lock, which its cancellation takes.
-            routes = self.engine.public()['routes'] if card['data'] and not card['data']['job_id'] else None
+            chat = None if data['job_id'] else self.engine.public()['routes']['chat']
             with self.server._no_switch(), self.server._turn_lock:
-                if waited and not self.server.between_lines(): return
+                if waited and not self.server.between_lines(): return {'state': 'answered'}
                 row = self.interactions.claim(ident)
-                if row is None: return
+                if row is None: return {'state': 'answered'}
                 state = 'resuming'
-                self._continue_claimed(row, waited, routes)
+                if data['character_id'] != self.server.character: raise ValueError('interaction_character_changed')
+                words = answer_text(row['answer']['answers'])
+                if data['job_id']:
+                    value = self.job_runner.resume_job(data['job_id'], text=words, meant=asked_text(row), use_current_backend=True)
+                    self.interactions.settle(ident)
+                    return {'state': 'sent', 'run_id': value['run_id'], 'job_id': data['job_id']}
+                if row['conversation_id'] != self.server.history.conversations.active: raise ValueError('conversation_not_active')
+                if not waited and (self.busy() or self._preparing or self.server._live_lines or self.interactions.held()):
+                    self.interactions.hold(ident)
+                    return {'state': 'answered'}
+                going_on = self._going_on(row)
+                code, value = self.server.say(words, conversation_id=row['conversation_id'], ready_chat=chat, question=ident, **going_on)
+                if code != 202: raise ValueError(value['error'])
+                if 'resume_run_id' not in going_on: self.end_lost_task(row['run_id'])
+                return {'state': 'sent', 'run_id': value['run_id']}
         except Exception as error:
             code = getattr(error, 'code', None) or str(error)
             self.interactions.give_back(ident, state, code if re.fullmatch(r'\w+', code) else 'internal_error')
             raise
 
-    def _continue_claimed(self, row, waited, routes):
-        ident = row['request_id']
-        data = row['data']
-        run = self.store.get(row['run_id'])
-        if run is None or run['state'] == 'cancelled': raise ValueError('interaction_cancelled')
-        if run['state'] not in ('completed', 'failed', 'interrupted', 'waiting_user'):
-            raise ValueError('interaction_still_running')
-        if data['character_id'] != self.server.character: raise ValueError('interaction_character_changed')
-        if not data['job_id'] and row['conversation_id'] != self.server.history.conversations.active:
-            raise ValueError('conversation_not_active')
-        if (data['scope_id'] or data['job_id']) and self.jobs is None:
-            raise ValueError('plugin_off')
-        checkpoint = self.store.load_checkpoint(run_id=row['run_id'])
-        if checkpoint is None: raise ValueError('checkpoint_missing')
-        if not checkpoint.get('pending_tool'): raise ValueError('checkpoint_question_missing')
-        scope_id = checkpoint['scope_id']  # a run that wrote a file has one the question may not know
-        if scope_id: self.workspace.validate_scope(scope_id)
-        checkpoint['pending_tool']['result'] = {'answers': {key: [self.server.egress.user_text(value) for value in values]
-                                                            for key, values in row['answer']['answers'].items()}}
-        if not self.store.checkpoint(row['run_id'], checkpoint['task_id'], checkpoint):
-            raise ValueError('interaction_cancelled')
-        claimed = self.interactions.get(ident)
-        current_run = self.store.get(row['run_id'])
-        if claimed is None or claimed['state'] != 'resuming' or \
-                current_run is None or current_run['state'] == 'cancelled':
-            raise ValueError('interaction_cancelled')
-        if data['job_id']:
-            value = self.job_runner.resume_job(data['job_id'], use_current_backend=True)
-        elif checkpoint['task_id'] and scope_id and checkpoint['expected_outputs']:
-            task = self.server.tasks.get(checkpoint['task_id'])
-            if not task or task['state'] != 'waiting_user':
-                raise ValueError('interaction_cancelled')
-            route = routes['background']
-            if not route['ready']: raise KernelNotReady(route['error'], route['backend'])
-            value = self.submit_job(task['title'][:200], checkpoint['goal'], checkpoint['goal'], config=self.settings.snapshot(),
-                scope_id=scope_id, character_id=data['character_id'], source_run_id=row['run_id'],
-                resume_run_id=row['run_id'], conversation_id=row['conversation_id'])
-        else:
-            if not waited and (self.busy() or self.server._live_lines or self.interactions.held()):
-                self.interactions.hold(ident)
-                return
-            code, value = self.server.say(checkpoint['goal'],
-                scope_id=scope_id, resume_run_id=row['run_id'], ready_chat=routes['chat'])
-            if code != 202: raise ValueError(value['error'])
-        if value.get('job_id') or data['job_id']: self.interactions.settle(row['run_id'])
-        continuation = {'run_id': value['run_id'],
-            'generation': value.get('generation', self.server.turn_generation),
-            'conversation_id': row['conversation_id'], 'character_id': data['character_id'],
-            'job_id': value.get('job_id') or data['job_id'], 'dispatch_epoch': self._continuation_epoch}
-        with self.store.lock:
-            current_run = self.store.get(row['run_id'])
-            if current_run:
-                result = dict(current_run['result'] or {})
-                result['continuation'] = continuation
-                self.store.db.execute('UPDATE character_runs SET result=? WHERE run_id=?',
-                    (json.dumps(result), row['run_id']))
-                self.store.db.commit()
+    def _going_on(self, row):
+        """What say() takes with the words that answer a question of a chat turn."""
+        run_id, checkpoint = row['run_id'], self.resumable(row['run_id'])
+        reply_to = {'kind': 'turn', 'id': run_id, 'speaker': row['data']['character_id'], 'text': question_text(row)}
+        if checkpoint is None: return {'reply_to': reply_to, 'scope_id': self._scope_of(run_id)}
+        return {'reply_to': reply_to, 'resume_run_id': run_id, 'scope_id': self.store.get(run_id)['scope_id'] or checkpoint['scope_id']}
+
+    def resumable(self, run_id):
+        """The checkpoint from which the task of this run can go on; None without a task, and once what the run had read is
+        deleted or changed."""
+        checkpoint = self.store.load_checkpoint(run_id=run_id)
+        return checkpoint if checkpoint and checkpoint['task_id'] and self.knowledge().valid(checkpoint['dependencies']) else None
+
+    def end_lost_task(self, run_id):
+        """The answer goes on in the chat: a task of the run that asked, which has nothing to go on from, ends undone."""
+        task_id = (self.store.get(run_id) or {}).get('task_id')
+        if task_id and self.server.tasks.get(task_id)['state'] == 'waiting_user':
+            self.server.tasks.transition(task_id, 'interrupted', result={'reason': 'checkpoint_missing'})
+
+    def _scope_of(self, run_id):
+        run = self.store.get(run_id)
+        try:
+            return run and run['scope_id'] and self.workspace.validate_scope(run['scope_id'])['scope_id']
+        except ValueError:
+            return None
+
+    def asked_scope(self):
+        """The folder or files of the last chat turn that waits for an answer in the open conversation, else None."""
+        conversation = self.server.history.conversations.active
+        return next((self._scope_of(row['run_id']) for row in self.interactions.list()
+                     if row['conversation_id'] == conversation and not row['data']['job_id']), None)
 
     def continue_waiting(self):
         """The answers that wait go on, oldest first, while she is free."""
         for card in self.interactions.held():
             try:
-                self.continue_interaction(card['request_id'], waited=True)
+                self._go_on(card['request_id'], waited=True)
             except Exception as error:  # the user has its question again
                 logging.getLogger(__name__).warning('waiting answer not continued: %s', getattr(error, 'code', error))
 
-    def answer_over(self, run_id, state, error):
-        """The line that went on with the answer to run_id's question ended: before she had begun on it, the user has it back."""
+    def answer_over(self, ident, state, error):
+        """The line that went on with the answer to a question of hers ended: before she had begun on it, the user has it back."""
         with self.server._turn_lock:  # a stop takes the answer under it
-            if state in ('completed', 'waiting_user'): return self.interactions.settle(run_id)
-            for card in self.interactions.held(resuming=True):
-                if card['run_id'] == run_id: self.interactions.give_back(card['request_id'], 'resuming', error or 'interrupted')
+            if state in ('completed', 'waiting_user'): return self.interactions.settle(ident)
+            self.interactions.give_back(ident, 'resuming', error or 'interrupted')
 
     def drop_waiting(self):
         """The user stopped what she does: the answers that wait for its end go with it."""
@@ -751,10 +742,6 @@ class CharacterAgentController:
     def _interaction_event(self, event):
         self.server.feed.publish('agent_interaction', event)
         self.refresh_presentation()
-        if event['kind'] == 'approval' and event['state'] == 'pending' and self.server.signals is not None:
-            card = self.interactions.get(event['request_id'])
-            if card and card['state'] == 'pending' and card['data'].get('character_id') == self.server.character:
-                self.server.signals.own_approval(event['request_id'], card['data']['preview']['title'])
 
     def refresh_presentation(self):
         from character_agent.services.embodiment import project
@@ -763,7 +750,7 @@ class CharacterAgentController:
                 def identity():
                     return (self.server.character, self.server.turn_generation, bool(self.server.closing))
                 before = identity()
-                focus = None if any(before[2:]) else project(self.store, before[0])
+                focus = None if any(before[2:]) else project(self.store, before[0], self.server.broker.pending())
                 if before != identity():
                     return
                 self.server.registry.set_role_focus(focus, generation=before[1])
@@ -782,10 +769,6 @@ class CharacterAgentController:
 
     def cancel_conversation(self, conversation_id, run_id, generation):
         with self.server._turn_lock:
-            root = self.store.get(run_id)
-            if root and root['conversation_id'] == conversation_id and root['generation'] == generation and \
-                    (root['result'] or {}).get('continuation'):
-                return self._cancel_run(run_id, generation)
             asked = {'run_id': run_id, 'generation': generation, 'conversation_id': conversation_id}
             side = self._side_runtime(run_id)
             if side is not None:
@@ -812,13 +795,19 @@ class CharacterAgentController:
                     cancelled = runtime.cancel('client_cancel', **asked)
                 run = self.store.get(run_id)
                 if run and run['state'] == 'waiting_user' and not (self.jobs and self.jobs.store.by_run(run_id)):
-                    self._cancel_waiting_run(run)
+                    self._stop_waiting_run(run)
             if cancelled: self.tools.desktop.release(cancelled, 'turn_cancelled')
             voiced = self.server._voiced
             if voiced and voiced[0] == run_id:
                 self.server.cancel_run_speech(run_id)
                 self.drop_waiting()
             return 202, {'run_id': run_id, 'cancellation_requested': True}
+
+    def _stop_waiting_run(self, run):
+        """The user stops a run that waits for their answer: the line that took the answer and has not begun ends too."""
+        if any(card['run_id'] == run['run_id'] and card['state'] == 'resuming' for card in self.interactions.held(resuming=True)):
+            self.server.cancel_turn('client_cancel')
+        return self._cancel_waiting_run(run)
 
     def _cancel_waiting_run(self, run, error='client_cancel'):
         with self.store.lock:
@@ -827,7 +816,7 @@ class CharacterAgentController:
                 result={'error': error})
         if run['task_id'] and self.server.tasks.get(run['task_id'])['state'] == 'waiting_user':
             self.server.tasks.transition(run['task_id'], 'cancelled')
-        self.interactions.invalidate(run_ids={run['run_id']})
+        self._drop_cards({run['run_id']})
         return True
 
     def cancel_run(self, run_id, generation):
@@ -835,46 +824,6 @@ class CharacterAgentController:
             return self._cancel_run(run_id, generation)
 
     def _cancel_run(self, run_id, generation):
-        visited = set()
-        for _ in range(64):
-            if run_id in visited: return 409, {'error': 'continuation_changed'}
-            visited.add(run_id)
-            root = self.store.get(run_id)
-            if root is None: break
-            if root['generation'] != generation:
-                return 409, {'error': 'run_changed', 'run_id': run_id, 'generation': root['generation']}
-            continuation = (root.get('result') or {}).get('continuation')
-            if not continuation: break
-            if continuation.get('conversation_id') != root['conversation_id'] or \
-                    continuation.get('character_id') != root['character_id'] or \
-                    not isinstance(continuation.get('run_id'), str) or type(continuation.get('generation')) is not int:
-                return 409, {'error': 'continuation_changed'}
-            next_id, next_generation = continuation['run_id'], continuation['generation']
-            job = None
-            if continuation.get('job_id'):
-                job = self.jobs.store.get(continuation['job_id'], private=True) if self.jobs else None
-                owner = None if job is None else self.store.conversation_id if job['conversation_id'] is None else job['conversation_id']
-                if job is None or owner != root['conversation_id'] or \
-                        (job['payload'] or {}).get('character_id') != root['character_id']:
-                    return 409, {'error': 'continuation_changed'}
-            target = self.store.get(next_id)
-            if target is not None and (target['conversation_id'] != root['conversation_id'] or
-                    target['character_id'] != root['character_id'] or target['generation'] != next_generation):
-                return 409, {'error': 'continuation_changed'}
-            if job and (job['run_id'], job['generation']) != (next_id, next_generation) and \
-                    not (target and (target.get('result') or {}).get('continuation')):
-                return 409, {'error': 'run_changed', 'run_id': job['run_id'], 'generation': job['generation']}
-            if target is None and not continuation.get('job_id'):
-                # say registered the cancel event before its thread; its generation keeps a later turn untouched.
-                if continuation.get('dispatch_epoch') != self._continuation_epoch:
-                    return 409, {'error': 'run_finished'}
-                cut = self.server.cancel_turn('client_cancel', generation=next_generation)
-                if cut[0] == 'stale': return 409, {'error': 'run_finished'}
-                self.drop_waiting()
-                return 202, {'run_id': next_id, 'cancellation_requested': True}
-            run_id, generation = next_id, next_generation
-        else:
-            return 409, {'error': 'continuation_changed'}
         job = self.jobs.store.by_run(run_id) if self.jobs else None
         runtime = self._background_runtimes.get(run_id, (None, None))[1] if job else self._side_runtime(run_id) or self.runtime
         cancelled = None
@@ -891,7 +840,7 @@ class CharacterAgentController:
             if not job or run is not None:
                 if runtime: self._user_stop(runtime, run_id=run_id, generation=generation)
                 cancelled = runtime.cancel('client_cancel', run_id=run_id, generation=generation) if runtime else None
-                if run and run['state'] == 'waiting_user' and self._cancel_waiting_run(run): cancelled = run_id
+                if run and run['state'] == 'waiting_user' and self._stop_waiting_run(run): cancelled = run_id
                 if cancelled is None: return 409, {'error': 'run_finished'}
         if job and not self.jobs.cancel(job['job_id'], run_id=run_id, generation=generation) and cancelled is None:
             return 409, {'error': 'run_finished'}
@@ -904,29 +853,6 @@ class CharacterAgentController:
             self.server.sessions.pause_tasks(reason, [root['path'] for root in self.workspace.get_scope(scope_id)['roots']])
         with self.server._turn_lock:
             return self._cancel(reason, fact_ids=fact_ids, context_kind=context_kind, scope_id=scope_id, since=since)
-
-    def _continued_runs(self, run_ids):
-        pending, found = [(ident, 0) for ident in run_ids], {}
-        visited = set()
-        while pending:
-            ident, depth = pending.pop()
-            if ident in visited or depth >= 64: continue
-            visited.add(ident)
-            run = self.store.get(ident)
-            link = (run.get('result') or {}).get('continuation') if run else None
-            if not isinstance(link, dict) or link.get('conversation_id') != run['conversation_id'] or \
-                    link.get('character_id') != run['character_id'] or not isinstance(link.get('run_id'), str) or \
-                    type(link.get('generation')) is not int:
-                continue
-            target = self.store.get(link['run_id'])
-            if target is not None:
-                if target['conversation_id'] != run['conversation_id'] or target['character_id'] != run['character_id'] or \
-                        target['generation'] != link['generation']: continue
-            elif link.get('dispatch_epoch') != self._continuation_epoch or link.get('job_id'):
-                continue
-            found[link['run_id']] = link['generation']
-            pending.append((link['run_id'], depth + 1))
-        return found
 
     def _cancel(self, reason="cancelled", *, fact_ids=None, context_kind=None, scope_id=None, since=None):
         if reason == 'context_changed' and context_kind is None and self.observations:
@@ -955,11 +881,6 @@ class CharacterAgentController:
             affected.discard(None)
             if scope_id is None:
                 affected |= self.store.continuations(affected)
-            continued = self._continued_runs(affected)
-            affected.update(continued)
-            for ident, generation in continued.items():
-                if self.store.get(ident) is None:
-                    self.server.cancel_turn('context_cleared', generation=generation)
             with self._lock:
                 foreground = self.runtime
                 runtimes = [foreground] if foreground else []
@@ -1000,7 +921,7 @@ class CharacterAgentController:
                 run = self.store.get(run_id)
                 if run and run['state'] == 'waiting_user' and not (self.jobs and self.jobs.store.by_run(run_id)):
                     self._cancel_waiting_run(run, reason)
-            self.interactions.invalidate(run_ids=affected)
+            self._drop_cards(affected)
             for run_id in affected: self.tools.desktop.release(run_id, reason)
             self.server.memory.forget_prompts(reason)
             return speaking
@@ -1015,13 +936,6 @@ class CharacterAgentController:
             with self._lock:
                 self._closing = True
         if reason != "turn_cancelled": self.semantic.cancel()
-        if reason in ('context_changed', 'history_cleared', 'shutdown'):
-            with self.store.lock:
-                roots = [] if self.store._closed else [row[0] for row in self.store.db.execute(
-                    "SELECT run_id FROM character_runs WHERE state='waiting_user'")]
-            for ident, generation in self._continued_runs(roots).items():
-                if self.store.get(ident) is None:
-                    self.server.cancel_turn('context_cleared', generation=generation)
         if reason == 'context_changed':
             self.server.memory.forget_prompts(reason)
         with self._lock:
@@ -1037,7 +951,19 @@ class CharacterAgentController:
         if self.jobs and reason not in ('turn_cancelled', 'runtime_changed'):
             self.jobs.cancel_all(reason)
         if reason in ("history_cleared", "context_changed"):
-            self.interactions.invalidate()
+            self._drop_cards()
+
+    def end_waiting(self, conversation_id):
+        """The user deletes this conversation: its work that waits for their yes ends first, up to 3 s."""
+        runs = self.approvals.waiting(conversation_id)
+        for run_id in runs:
+            job_id = self._job_of(run_id)
+            if job_id: self.jobs.cancel(job_id)
+            elif self.runtime: self.runtime.cancel('client_cancel', run_id=run_id)
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline and any(
+                self.jobs and run_id in self.jobs.cancels or (self.store.get(run_id) or {}).get('state') == 'running' for run_id in runs):
+            time.sleep(.02)
 
     def cancel_task(self, task_id):
         with self.server._turn_lock:
@@ -1052,18 +978,17 @@ class CharacterAgentController:
                 if self.runtime and self.runtime.cancel('user_cancelled_task', task_id=task_id): self.drop_waiting()
                 for ident in children: self.jobs.cancel(ident)
                 return True
-            with self.store.lock:
-                waiting = self.store.db.execute("SELECT run_id FROM character_runs WHERE task_id=? AND state='waiting_user'", (task_id,)).fetchall()
-            if waiting:
-                runs = [self.store.get(row['run_id']) for row in waiting]
-                return 202 in [self._cancel_run(run['run_id'], run['generation'])[0] for run in runs if run]
             with self._lock:
                 runtime = self.runtime
                 run_id = runtime.cancel("user_cancelled_task", task_id=task_id) if runtime else None
             if run_id:
                 self.drop_waiting()
                 self.tools.desktop.release(run_id, "user_cancelled_task")
-            return run_id is not None
+                return True
+            with self.store.lock:
+                waiting = self.store.db.execute("SELECT run_id FROM character_runs WHERE task_id=? AND state='waiting_user'", (task_id,)).fetchall()
+            runs = [self.store.get(row['run_id']) for row in waiting]
+            return 202 in [self._cancel_run(run['run_id'], run['generation'])[0] for run in runs if run]
 
     def drop_default_scope(self, scope_id):
         with self._lock:
@@ -1079,6 +1004,7 @@ class CharacterAgentController:
         self._runner_cleanup_stop.set()
         if self._runner_cleanup.is_alive(): self._runner_cleanup.join(timeout=1)
         self.interactions.close()
+        self.approvals.cancel()
         if self.memory_pipeline: self.memory_pipeline.close()
         if self.worklog: self.worklog.close()
         if self.observations: self.observations.close()
@@ -1231,11 +1157,11 @@ class CharacterAgentController:
         mode = turn_mode(trace, source, main_session, native)
         knowledge = self.knowledge(temporary=not trace.get("remember", True))
         memory = MemoryTurn(server.memory, line_id, egress.user_text(text), server.character, runs=self.store, knowledge=knowledge,
-            interactions=self.interactions, language=lambda: server.ui_language,
+            approve=self._card(line_id, 'memory_propose', current), language=lambda: server.ui_language,
             allowed=source in ("text", "voice") and trace.get("remember", True)) if main_session else None
         config = runtime.config
         web = self._web_turn(snapshot['web_access'], native_web(config) if native else frozenset(), line_id,
-                             server.character, scope_id, current, egress, read_url=read_url,
+                             current, egress, read_url=read_url,
                              said=text if source in ("text", "voice") else "") \
             if trace.get("remember", True) and (main_session or read_url) else None
         offer = runtime.offer(mode, knowledge, memory, orchestration, question, product_guide, web)
@@ -1246,14 +1172,18 @@ class CharacterAgentController:
         span, started = new_span_id(), time.monotonic()
         server._step(trace, "model.started", span, attrs={"model": runtime.model or DEFAULT_MODEL, "call": "character_agent", "kernel": runtime.backend})
 
+        def begun():
+            trace['begun'] = True
+            if 'question' in trace: self.interactions.settle(trace['question'])
+
         def on_tool(*event):
-            if resume_run_id: self.interactions.settle(resume_run_id)
+            begun()
             server._trace_tool(trace, *event)
             if main and event[0] == 'started' and self._side_spare is None:
                 threading.Thread(target=self._open_side_spare, args=(line_id,), name='side-spare', daemon=True).start()
 
         def first_token():
-            if resume_run_id: self.interactions.settle(resume_run_id)
+            begun()
             server._step(trace, "model.first_token", span)
             over = trace.pop("glance_over", None)
             if over is not None:

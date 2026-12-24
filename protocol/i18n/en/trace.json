@@ -126,9 +126,7 @@
       "viaDrop": "Decided automatically from the files the user dropped; the user was not asked"
     },
     "unasked": {
-      "user_declined": "The user declined the confirmation card; not run",
-      "user_dismissed": "The confirmation card was closed; not run",
-      "approval_expired": "The confirmation card expired; not run"
+      "user_declined": "The user declined the confirmation card; not run"
     },
     "model": {
       "noResult": "The model returned no result",

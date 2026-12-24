@@ -82,7 +82,7 @@ async function part<T, R>(path: string, map: (body: T, now: number) => R[]): Pro
   return { res, rows: res.status === 200 && res.body ? map(res.body, appNow()) : [] };
 }
 
-/** Which pending endpoints to read: `/approvals` needs 派发任务与定时任务 / 智能体会话 / 外部智能体接入, `/agent/interactions` needs AI 对话 / 外部内核接入. */
+/** Which pending endpoints to read: `/approvals` needs AI 对话 / 派发任务与定时任务 / 智能体会话 / 外部智能体接入, `/agent/interactions` needs 派发任务与定时任务. */
 export interface PendingReads {
   approvals: boolean;
   interactions: boolean;
@@ -92,7 +92,7 @@ export interface PendingReads {
 export async function loadPending(on: PendingReads): Promise<PendingBase> {
   const [approvals, questions] = await Promise.all([
     on.approvals ? part<{ approvals: WireApproval[] }, Approval>('/approvals', (b, now) => b.approvals.map((a) => fromApproval(a, now))) : null,
-    on.interactions ? part<{ requests: WireInteraction[] }, Question>('/agent/interactions', (b, now) => b.requests.map((q) => fromInteraction(q, now))) : null,
+    on.interactions ? part<{ requests: WireInteraction[] }, Question>('/agent/interactions', (b) => b.requests.map(fromInteraction)) : null,
   ]);
   const fails = [approvals, questions].flatMap((p) => (p ? [loadFail(p.res)] : []));
   const failed = worst(fails);
@@ -106,8 +106,8 @@ export const PENDING_KEY = ['tasks-pending'] as const;
 export function usePending() {
   const plugins = usePlugins();
   const on: PendingReads = {
-    approvals: plugins.personal_agent || plugins.coding_sessions || plugins.external_access,
-    interactions: plugins.light_ai,
+    approvals: plugins.light_ai || plugins.personal_agent || plugins.coding_sessions || plugins.external_access,
+    interactions: plugins.personal_agent,
   };
   return useQuery({
     queryKey: [...PENDING_KEY, on.approvals, on.interactions],

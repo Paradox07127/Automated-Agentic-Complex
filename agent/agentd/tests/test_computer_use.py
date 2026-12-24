@@ -230,7 +230,7 @@ class OwnComputerWiringTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(prefix="cw-", dir=SOCKET_DIR)
         self.addCleanup(self.tmp.cleanup)  # first in, last out: after the stores a test registers are closed
         self.config = ComputerControlConfig("/tmp/desktop.sock")
-        self.manager = SessionManager(ApprovalBroker(), lambda *_: None, Path(self.tmp.name), "http://localhost", "hook", 30,
+        self.manager = SessionManager(ApprovalBroker(), lambda *_: None, Path(self.tmp.name), "http://localhost", "hook",
                                       store=open_store(Path(self.tmp.name) / "own.sqlite"),
                                       computer_control=self.config)
         self.addCleanup(self.manager.store.close)
@@ -326,7 +326,7 @@ class OwnComputerEndToEndTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="ce-", dir=SOCKET_DIR) as folder:
             native, store = Native(folder), open_store(Path(folder) / "own.sqlite")
             broker = ApprovalBroker(hook_timeout=10)
-            manager = SessionManager(broker, lambda *_: None, Path(folder), "http://localhost", "hook", 10,
+            manager = SessionManager(broker, lambda *_: None, Path(folder), "http://localhost", "hook",
                                      argv=lambda *_a, **_k: [sys.executable, "-u", "-c", DESKTOP_CODEX],
                                      store=store,
                                      computer_control=native.config)

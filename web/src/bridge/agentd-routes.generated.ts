@@ -388,6 +388,14 @@ export interface ApprovalsResponse {
     session_id: string;
     agent_id: string | null;
     tool_name: string | null;
+    title: string | null;
+    work: null | {
+      run_id: string;
+      conversation_id: string | null;
+      character_id: string;
+      job_id: string | null;
+      agent: string | null;
+    };
     tool_summary: string | null;
     kind: 'tool' | 'dispatch';
     dispatch: null | {
@@ -415,8 +423,7 @@ export interface ApprovalsResponse {
     session_scope: { kind: string; detail: string } | null;
     status: 'pending' | 'decided' | 'consumed' | 'expired' | 'cancelled' | 'abandoned';
     created_at: number;
-    window_s: number;
-    seconds_left: number;
+    seconds_left: number | null;
   }>;
 }
 
@@ -426,27 +433,16 @@ export interface AgentSnapshotResponse {
     requests: Array<{
       request_id: string;
       run_id: string;
-      kind: 'question' | 'approval';
-      state: 'pending' | 'answered' | 'resuming';
+      kind: 'question';
+      state: 'pending';
       revision: number;
       data: {
         questions: Array<{ id: string; question: string; options?: Array<{ label: string; description?: string }> }>;
-        preview: {
-          source: string;
-          agent?: string;
-          title: string | null;
-          kind: string | null;
-          locations?: string[] | null;
-          raw_input: unknown;
-        } | null;
-        dangerous?: boolean;
-        danger_rule?: string | null;
-        approval_answers?: Array<'allow' | 'deny'>;
         character_id: string | null;
         scope_id: string | null;
         user_text: string;
         job_id: string | null;
-      } | null;
+      };
       answer: unknown;
       created_at: number;
       expires_at: number;
@@ -581,6 +577,14 @@ export interface AgentSnapshotResponse {
       session_id: string;
       agent_id: string | null;
       tool_name: string | null;
+      title: string | null;
+      work: null | {
+        run_id: string;
+        conversation_id: string | null;
+        character_id: string;
+        job_id: string | null;
+        agent: string | null;
+      };
       tool_summary: string | null;
       kind: 'tool' | 'dispatch';
       dispatch: null | {
@@ -608,8 +612,7 @@ export interface AgentSnapshotResponse {
       session_scope: { kind: string; detail: string } | null;
       status: 'pending' | 'decided' | 'consumed' | 'expired' | 'cancelled' | 'abandoned';
       created_at: number;
-      window_s: number;
-      seconds_left: number;
+      seconds_left: number | null;
     }>;
   } | null;
 }
@@ -996,6 +999,14 @@ export interface StackResponse {
       session_id: string;
       agent_id: string | null;
       tool_name: string | null;
+      title: string | null;
+      work: null | {
+        run_id: string;
+        conversation_id: string | null;
+        character_id: string;
+        job_id: string | null;
+        agent: string | null;
+      };
       tool_summary: string | null;
       kind: 'tool' | 'dispatch';
       dispatch: null | {
@@ -1023,33 +1034,21 @@ export interface StackResponse {
       session_scope: { kind: string; detail: string } | null;
       status: 'pending' | 'decided' | 'consumed' | 'expired' | 'cancelled' | 'abandoned';
       created_at: number;
-      window_s: number;
-      seconds_left: number;
+      seconds_left: number | null;
     };
     request?: {
       request_id: string;
       run_id: string;
-      kind: 'question' | 'approval';
-      state: 'pending' | 'answered' | 'resuming';
+      kind: 'question';
+      state: 'pending';
       revision: number;
       data: {
         questions: Array<{ id: string; question: string; options?: Array<{ label: string; description?: string }> }>;
-        preview: {
-          source: string;
-          agent?: string;
-          title: string | null;
-          kind: string | null;
-          locations?: string[] | null;
-          raw_input: unknown;
-        } | null;
-        dangerous?: boolean;
-        danger_rule?: string | null;
-        approval_answers?: Array<'allow' | 'deny'>;
         character_id: string | null;
         scope_id: string | null;
         user_text: string;
         job_id: string | null;
-      } | null;
+      };
       answer: unknown;
       created_at: number;
       expires_at: number;
@@ -2195,27 +2194,16 @@ export interface AgentInteractionsResponse {
   requests: Array<{
     request_id: string;
     run_id: string;
-    kind: 'question' | 'approval';
-    state: 'pending' | 'answered' | 'resuming';
+    kind: 'question';
+    state: 'pending';
     revision: number;
     data: {
       questions: Array<{ id: string; question: string; options?: Array<{ label: string; description?: string }> }>;
-      preview: {
-        source: string;
-        agent?: string;
-        title: string | null;
-        kind: string | null;
-        locations?: string[] | null;
-        raw_input: unknown;
-      } | null;
-      dangerous?: boolean;
-      danger_rule?: string | null;
-      approval_answers?: Array<'allow' | 'deny'>;
       character_id: string | null;
       scope_id: string | null;
       user_text: string;
       job_id: string | null;
-    } | null;
+    };
     answer: unknown;
     created_at: number;
     expires_at: number;
@@ -2585,36 +2573,7 @@ export type ConversationActionResponse = {
   run_id: string;
   runtime: string | null;
   side: boolean;
-} | { command: 'stop' | 'mute' | 'unmute' | 'deny'; request_id?: string } | { run_id: string; cancellation_requested: true } | {
-  request_id: string;
-  run_id: string;
-  kind: string;
-  state: string;
-  revision: number;
-  data: {
-    questions: Array<{ id: string; question: string; options?: Array<{ label: string; description?: string }> }>;
-    preview: {
-      source: string;
-      agent?: string;
-      title: string | null;
-      kind: string | null;
-      locations?: string[] | null;
-      raw_input: unknown;
-    } | null;
-    dangerous?: boolean;
-    danger_rule?: string | null;
-    approval_answers?: Array<'allow' | 'deny'>;
-    character_id: string | null;
-    scope_id: string | null;
-    user_text: string;
-    job_id: string | null;
-  } | null;
-  answer: unknown;
-  created_at: number;
-  expires_at: number;
-  conversation_id: string | null;
-  generation: number;
-};
+} | { command: 'stop' | 'mute' | 'unmute' | 'deny'; request_id?: string } | { run_id: string; cancellation_requested: true } | { state: 'sent' | 'answered'; run_id?: string; job_id?: string };
 
 /** protocol/C6-agentd-api/schemas/agent-scope.json */
 export interface AgentScopeResponse {
@@ -2679,36 +2638,7 @@ export interface CharacterLoginResponse {
 }
 
 /** protocol/C6-agentd-api/schemas/agent-interaction-action.json */
-export type AgentInteractionActionResponse = { dismissed: true } | {
-  request_id: string;
-  run_id: string;
-  kind: 'question' | 'approval';
-  state: string;
-  revision: number;
-  data: {
-    questions: Array<{ id: string; question: string; options?: Array<{ label: string; description?: string }> }>;
-    preview: {
-      source: string;
-      agent?: string;
-      title: string | null;
-      kind: string | null;
-      locations?: string[] | null;
-      raw_input: unknown;
-    } | null;
-    dangerous?: boolean;
-    danger_rule?: string | null;
-    approval_answers?: Array<'allow' | 'deny'>;
-    character_id: string | null;
-    scope_id: string | null;
-    user_text: string;
-    job_id: string | null;
-  } | null;
-  answer: unknown;
-  created_at: number;
-  expires_at: number;
-  conversation_id: string | null;
-  generation: number;
-};
+export type AgentInteractionActionResponse = { dismissed: true } | { state: 'sent' | 'answered'; run_id?: string; job_id?: string };
 
 /** protocol/C6-agentd-api/schemas/agent-job.json */
 export interface AgentJobResponse {

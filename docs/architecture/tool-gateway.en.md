@@ -6,14 +6,14 @@ For each tool call offered to a model, `agent/agentd/tool_gateway/` selects the 
 
 | Module | Contents |
 |---|---|
-| [policy.py](../../agent/agentd/tool_gateway/policy.py) | `ApprovalPolicy` (the `POLICY` singleton), `Verdict`, and `WINDOWS`. The only module that calls `danger.classify`. |
+| [policy.py](../../agent/agentd/tool_gateway/policy.py) | `ApprovalPolicy` (the `POLICY` singleton), `Verdict`, and `UNTIL_ANSWERED`. The only module that calls `danger.classify`. |
 | [registry.py](../../agent/agentd/tool_gateway/registry.py) | `ToolSpec`, `BUILTIN` (family and modes of every built-in tool), `STARTS`, `EFFECT_TOOLS`, `ToolSource`, `check()`, and `Offer`. |
 | [ledger.py](../../agent/agentd/tool_gateway/ledger.py) | `EffectLedger`, the bookkeeping API for the `character_effects` table in `runs.sqlite` (`infra.paths.runs_db()`): effects are prepared and settled only through it. |
 | [desktop.py](../../agent/agentd/tool_gateway/desktop.py) | `DesktopLeases` for character runs, plus `release_session` and `status` for app-owned sessions. This module is the only constructor of `ComputerControlClient`. |
 | [computer_toolset.py](../../agent/agentd/tool_gateway/computer_toolset.py) | `available()` and `run_desktop_task()`: `desktop_task` as one bounded sub-run on the `computer` route's AI Engine. Actions use the same lease through the host, independently of the CLI's computer-use tools. |
 | [gateway.py](../../agent/agentd/tool_gateway/gateway.py) | `ToolGateway` (one per `CharacterAgentController`, as `self.tools`). |
 
-Rules for dangerous commands and paths live in [danger.py](../../agent/agentd/sessions/danger.py). Each enforcement path keeps its own presenter. Broker cards use [approvals.py](../../agent/agentd/sessions/approvals.py), and individual approvals use [interactions.py](../../agent/agentd/character_agent/services/interactions.py) and the web card [ApprovalCard.tsx](../../web/src/features/approval/ApprovalCard.tsx).
+Rules for dangerous commands and paths live in [danger.py](../../agent/agentd/sessions/danger.py). `ApprovalBroker` in [approvals.py](../../agent/agentd/sessions/approvals.py) holds every approval card; approvals of her own work reach it through [services/approvals.py](../../agent/agentd/character_agent/services/approvals.py). The web card is [ApprovalCard.tsx](../../web/src/features/approval/ApprovalCard.tsx).
 
 ## Paths
 
@@ -21,15 +21,15 @@ Rules for dangerous commands and paths live in [danger.py](../../agent/agentd/se
 |---|---|---|---|---|---|
 | Claude PermissionRequest (HTTP hook for an app-owned session, or the approval hook the user installed) | `api/hooks.py` `/hook/claude` → `broker.open` | `POLICY.card` | `card` | Broker card | `approval.*` |
 | Codex command and file change approvals | `own.py` `ask` → `broker.open` | `POLICY.card` | `card` | Broker card | `approval.*`, `tool.verdict` |
-| Dispatch | `sessions/dispatch.py` → `broker.open(kind="dispatch")` | Reads `policy.WINDOWS["dispatch"]` directly. Prompts bypass danger classification. | `card` | Broker card | `dispatch.*` |
+| Dispatch | `sessions/dispatch.py` → `broker.open(kind="dispatch")` | —. Prompts bypass danger classification. | `card` | Broker card | `dispatch.*` |
 | Codex `desktop_act` approval form (app-owned session) | `mcpServer/elicitation/request` in `own.py` | `POLICY.desktop_elicitation` | `native_panel`, `card` | When Companion reports Computer Control on, the form is accepted directly and Companion decides. Otherwise the broker presents a card. | `tool.verdict` |
 | Character `desktop_*` | Native handler in `integration.py` → `tools.desktop.call` | — | `none`, `native_panel` | Companion executor | `desktop.lease_*`. `desktop_act` and `desktop_task` write to the ledger. |
-| Character `schedule_update` (enable, disable, edit, delete or run a schedule now) | `OrchestrationTurn._schedule_update` in `orchestration.py` → `interactions.approve` | —. Every call shows a card. | `card` | Individual approval inbox | Inbox entry |
+| Character `schedule_update` (enable, disable, edit, delete or run a schedule now) | `OrchestrationTurn._schedule_update` in `orchestration.py` → `approvals.ask` | —. Every call shows a card. | `card` | Broker card | `approval.*` |
 | Character `app_config_change` (plug-in switches, speaking on her own, muted line kinds, Do Not Disturb and its hours, her voice, the voice engine, reply language; never keys, passwords or any other setting) | `ProductGuideTurn._change` in `product_guide.py` | —. Only in the user's own turn. Applied at once, without a card; an Undo button appears under the reply (`POST /settings/undo`). | `none` | — | — |
 | App-owned session `desktop_*` (MCP facade) | `tools/computer_use_mcp.py` | Companion decides | `native_panel` | Companion executor | — |
-| Approval for an AI Engine's own tools, including the user's own MCP servers | AI Engine runner permission request → `_harness_permission` in `integration.py` → `interactions.approve` | —. Pi's own tools are in chat only while Tasks & Schedules (`personal_agent`) is on; with approval on, Pi then asks for `bash`, `powershell`, `write`, `edit`, `read_mcp_resource`, every `mcp__*` call, and reads or searches that leave the workspace or touch private files. codex, claude, and acp ask when their CLI asks. | `exact_call` | Individual approval inbox | Inbox entry |
+| Approval for an AI Engine's own tools, including the user's own MCP servers | AI Engine runner permission request → `_harness_permission` in `integration.py` → `approvals.ask` | —. Pi's own tools are in chat only while Tasks & Schedules (`personal_agent`) is on; with approval on, Pi then asks for `bash`, `powershell`, `write`, `edit`, `read_mcp_resource`, every `mcp__*` call, and reads or searches that leave the workspace or touch private files. codex, claude, and acp ask when their CLI asks. | `card` | Broker card | `approval.*` |
 | Other built-in character tools | `runtime.py` → `registry.offer(mode, ...)` | —. Only the tools the mode allows are offered; a call to another one passed in returns `tool_not_allowed_in_mode`. Memory, orchestration and question tools are passed in only for runs that have the matching session. | `none`, `run_actions`, `scope` | — | — |
-| Character `web_search`, `web_fetch` | `runtime.py` → `WebTurn.call` in `tool_gateway/web.py` → `interactions.approved` | Search shows no card. Fetching a link the user sent or a page of a search result shows none either; any other page shows one card per new host in a run. A redirect to another host is not followed. | `none`, `card` | Individual approval inbox | Inbox entry |
+| Character `web_search`, `web_fetch` | `runtime.py` → `WebTurn.call` in `tool_gateway/web.py` → `approvals.ask` | Search shows no card. Fetching a link the user sent or a page of a search result shows none either; any other page shows one card per new host in a run. A redirect to another host is not followed. | `none`, `card` | Broker card | `approval.*` |
 
 `tool.verdict` carries `tool, method, dangerous, rule, reason`. `ApprovalBroker.report` writes it to the decision trace (see [trace_format.py](../../agent/agentd/traces/trace_format.py)). App-owned sessions use the session ID.
 
@@ -40,27 +40,23 @@ Rules for dangerous commands and paths live in [danger.py](../../agent/agentd/se
 | `none` | Available without prompting for read-only tools, and tools that revoke their own grant. | — | Current call |
 | `run_actions` | The run mode determines whether the tool may be called (`actions` is a foreground text or voice run recorded in memory); a call in any other mode returns `tool_not_allowed_in_mode`. | — | Current run |
 | `scope` | Restricted to the workspace in the run's `scope_id`. | — | Current run |
-| `card` | Broker card. Dangerous calls offer a one-time grant only. | Hook card `hook_timeout - margin` (55 s by default), or `dispatch` for dispatch | Current call or a user-selected session scope |
+| `card` | Broker card. Dangerous calls offer a one-time grant only. | A hook card of a terminal session: `hook_timeout - margin` (55 s by default). A reminder an outside program asks for: 600 s. Every other card waits until the user answers or its work is over | Current call or a user-selected session scope |
 | `native_panel` | Companion's executor decides: allowed while the plug-in is on, with no per-window grant. agentd only names the method. | — | Current call |
-| `exact_call` | One individual approval card per AI Engine tool call. | `exact_call` | Current call |
 
 ## Time limits
 
 | Name | Value | Unit | Location | Meaning |
 |---|---|---|---|---|
-| `dispatch` | 600 | s | `WINDOWS` | Time for the user to answer a dispatch card |
-| `exact_call` | 180 | s | `WINDOWS` | Time for the user to answer an individual approval |
 | `SNAPSHOT_MS` | 60 | s | `host.ts` (enforced by the shell and the helper) | Lifetime of an observation snapshot |
 
-Callers read `policy.WINDOWS` directly. `SNAPSHOT_MS` is a constant in [host.ts](../../app/electron/src/main/control/host.ts) (written as 60000 milliseconds); it goes to the helper with each observation, and both the shell and the helper check expiry against it. Actions have no count or time limit.
+`SNAPSHOT_MS` is a constant in [host.ts](../../app/electron/src/main/control/host.ts) (written as 60000 milliseconds); it goes to the helper with each observation, and both the shell and the helper check expiry against it. Actions have no count or time limit.
 
 ## Revocation
 
 | Method | Revocation reasons |
 |---|---|
 | `native_panel` | `run_end`, `turn_cancelled`, `user_cancelled_task`, `user_spoke`, `plugin_off`, `context_changed`, `scope_revoked`, `memory_changed`, `history_cleared`, `runtime_changed`, `shutdown`, `own_delete`, `own_interrupt`, `own_idle`, `own_stop`, `own_turn_end` |
-| `exact_call` | `call_returned`, `expired`, `run_invalidated`, `shutdown` |
-| `card` | `expired`, `tool_event`, `agent_stopped`, `session_ended`, `shutdown` |
+| `card` | `expired`, `work_ended`, `tool_event`, `agent_stopped`, `session_ended`, `shutdown` |
 
 ### Release and cancellation
 

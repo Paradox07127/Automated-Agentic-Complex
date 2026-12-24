@@ -30,7 +30,7 @@ def approval(ident="a1", generation=1, seconds_left=40.0, **extra):
     return {"request_id": ident, "generation": generation, "source": "claude", "display_session": "fix-login",
             "session_id": "s1", "tool_name": "Bash", "tool_summary": "npm test", "kind": "tool", "status": "pending",
             "summary_truncated": False, "dangerous": False, "options": ["allow", "deny"], "session_scope": None,
-            "window_s": 55.0, "seconds_left": seconds_left, "created_at": 985.0, "dispatch": None, **extra}
+            "title": None, "work": None, "seconds_left": seconds_left, "created_at": 985.0, "dispatch": None, **extra}
 
 
 def announce(seq, **extra):
@@ -166,7 +166,7 @@ class StackViewTest(unittest.TestCase):
         self.sources.rows["questions"] = [asked("a", kind="question")]
         self.view.refresh()
         self.assertEqual([(c["kind"], c["request"]["kind"]) for c in self.cards().values()], [("question", "question")])
-        self.sources.rows["questions"][0]["state"] = "answered"
+        self.sources.rows["questions"] = []
         self.view.refresh()
         self.assertEqual(self.cards(), {})
 

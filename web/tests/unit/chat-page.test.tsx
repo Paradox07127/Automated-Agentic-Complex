@@ -2,10 +2,10 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { describe, expect, it, vi } from 'vitest';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import type { MockRoute } from '../../src/mock';
-import { NOW, WIRE_CONVERSATIONS, WIRE_RUNS } from '../../src/mock/fixtures';
+import { WIRE_CONVERSATIONS, WIRE_RUNS } from '../../src/mock/fixtures';
 import { C1, T1 } from '../../src/mock/fixtures/ids';
 import { WIRE_TASK_ROWS } from '../../src/mock/fixtures/wire/work';
-import { WIRE_INTERACTION_APPROVAL } from './interactionApproval';
+import { WIRE_WORK_APPROVAL } from './workApproval';
 import { chatBridge, mountChat, press, sendLive, takesLines, topics, type } from './chatPage';
 import { pluginsReset } from './plugins';
 import { settled } from './settled';
@@ -36,24 +36,23 @@ it('a send refused for no model leads to the settings until 重新检测 reads r
   await waitFor(() => expect(within(thread).queryByRole('button', { name: /前往配置/ })).toBeNull());
 });
 
-it('a role approval is answered in the chat only by the user, also with 派发任务 off', async () => {
+it('an approval of this topic is decided in the chat only by the user, also with 派发任务 off', async () => {
   pluginsReset();
-  const now = NOW / 1000;
-  const ask = { ...WIRE_INTERACTION_APPROVAL, conversation_id: C1, created_at: now - 5, expires_at: now + 120,
-    data: { ...WIRE_INTERACTION_APPROVAL.data, questions: [{ id: 'decision', question: '忘记记忆', options: [{ label: '允许' }, { label: '拒绝' }] }], preview: { source: 'agentd', title: null, kind: 'other', raw_input: { 内容: '青色' } }, job_id: null } };
-  let pending = [ask];
+  const ask = { ...WIRE_WORK_APPROVAL, title: '忘记记忆', tool_summary: '内容：青色', work: { ...WIRE_WORK_APPROVAL.work!, conversation_id: C1, job_id: null } };
+  let pending = [ask, { ...ask, request_id: 'elsewhere', title: '另一个话题', work: { ...ask.work, conversation_id: 'c-other' } }];
   const b = chatBridge([
-    { method: 'GET', path: '/agent/interactions', handler: () => ({ status: 200, body: { requests: pending } }) },
-    { method: 'POST', path: '/agent/interactions/:id/answer', handler: () => ((pending = []), { status: 200, body: {} }) },
+    { method: 'GET', path: '/approvals', handler: () => ({ status: 200, body: { approvals: pending } }) },
+    { method: 'POST', path: '/approvals/:id/decision', handler: () => ((pending = []), { status: 200, body: { ok: true } }) },
   ]);
   const thread = await mountChat();
   const card = await within(thread).findByRole('article', { name: /忘记记忆/ });
   expect(card.textContent).toContain('内容：青色');
-  const path = `/agent/interactions/${ask.request_id}/answer`;
+  expect(within(thread).queryByRole('article', { name: /另一个话题/ })).toBeNull();
+  const path = `/approvals/${ask.request_id}/decision`;
   expect(b.of('POST', path)).toEqual([]);
   await settled();
   fireEvent.click(within(card).getByRole('button', { name: /^批准/ }));
-  await waitFor(() => expect(b.of('POST', path)).toEqual([{ expected_version: ask.revision, answers: { decision: ['allow'] } }]));
+  await waitFor(() => expect(b.of('POST', path)).toEqual([{ generation: ask.generation, decision: 'allow' }]));
   await waitFor(() => expect(within(thread).queryByRole('article', { name: /忘记记忆/ })).toBeNull());
 });
 

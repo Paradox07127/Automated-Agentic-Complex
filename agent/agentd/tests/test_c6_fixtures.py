@@ -366,7 +366,7 @@ class C6SchemaTest(unittest.TestCase):
         server.mocap = MocapService(MocapSettings(state, MemorySecrets()), lambda: server.characters.package(server.character),
                                     state / "mocap-cache", state / "motion-cache")
         server.sessions = SessionManager(server.broker, lambda *a, **k: None, state, "http://127.0.0.1:48810",
-                                         HOOK, 60, store=self.db)
+                                         HOOK, store=self.db)
         own = OwnSession("codex", "/Users/demo/work/orbit", "整理周报")
         own.state, own.last_line, own.origin = "awaiting_input", "待确认分组", "a" * 32
         server.sessions.sessions[own.session_id] = own

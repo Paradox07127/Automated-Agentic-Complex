@@ -145,19 +145,4 @@
   opacity: 0.55;
 }
 
-/* The exact call a role wants to make, as agentd previews it. */
-/* jscpd:ignore-start: CmdBlock folds its text, this one scrolls */
-.preview {
-  max-height: calc(6 * var(--ef-lh-mono) + 2 * var(--ef-sp-8));
-  overflow: auto;
-  margin: 0;
-  padding: var(--ef-sp-8) var(--ef-sp-12);
-  border: var(--ef-lw-hair) solid var(--ef-line-subtle);
-  border-radius: var(--ef-r-panel);
-  background: var(--ef-base);
-  color: var(--ef-text-1);
-  font: var(--ef-t-mono);
-  white-space: pre-wrap;
-  word-break: break-all;
-}
 /* jscpd:ignore-end */

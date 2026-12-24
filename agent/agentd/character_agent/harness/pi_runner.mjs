@@ -9,7 +9,6 @@ import { randomUUID } from "node:crypto";
 const MAX_FRAME = 40 * 1024 * 1024;
 let seq = 0, session, config, modelRuntime, active, closing = false, acceptsImages = false, priced = false;
 // The transcript entry the latest run started after.
-let runStart;
 // Lowercase words of the failures no retry fixes and of a lost network, from init.
 let noRetry = [], offlineWords = [];
 // Calls of these that the model makes at once run side by side.
@@ -257,10 +256,8 @@ async function approve(event, cwd) {
   const kind = mcp ? "other"
     : event.toolName === "bash" || event.toolName === "powershell" ? "execute"
     : gatedRead ? "read" : "edit";
-  const option = await new Promise(resolve => {
-    const timer = setTimeout(() => finish(null), config.permission_timeout * 1000);
-    function finish(value) { clearTimeout(timer); permissions.delete(requestId); resolve(value); }
-    permissions.set(requestId, { run_id: run.id, resolve: finish });
+  const { option, reason } = await new Promise(resolve => {
+    permissions.set(requestId, { run_id: run.id, resolve(option, reason) { permissions.delete(requestId); resolve({ option, reason }); } });
     emit("permission_request", { run_id: run.id, request_id: requestId, kind,
       title: (subject ? `${event.toolName}: ${subject}` : event.toolName).slice(0, 500),
       locations: location ? [location] : null, raw_input: input, options: PERMISSION_OPTIONS });
@@ -272,7 +269,7 @@ async function approve(event, cwd) {
     }
     return undefined;
   }
-  return { block: true, reason: "The user did not allow this call." };
+  return { block: true, reason: reason || "The user did not allow this call." };
 }
 // The request's system messages as one leading message holding this prompt and the tools they declare, as Pi
 // projects a forced prompt.
@@ -570,38 +567,12 @@ async function query(message) {
     if (message.api_key) await modelRuntime.setRuntimeApiKey(config.provider, message.api_key);
     // An interrupt during the await above found no prompt to abort.
     if (run.cancelled) throw new Error("cancelled");
-    const answer = message.ask_user_result;
-    const manager = session.sessionManager;
-    if (answer) {
-      const timestamp = Date.now();
-      // Pi builds each request from the transcript. When the run that asked is still in it, its prompt, call and
-      // stand-in result give way to the answered ones.
-      const branch = manager.getBranch(), asked = branch.slice(branch.findIndex(entry => entry.id === runStart) + 1);
-      const prompt = asked.find(entry => entry.type === "message" && entry.message.role === "user");
-      if (prompt && asked.some(entry => entry.type === "message" && entry.message.role === "assistant" &&
-          entry.message.content.some(part => part.type === "toolCall" && part.id === answer.tool_call_id))) {
-        prompt.parentId ? manager.branch(prompt.parentId) : manager.resetLeaf();
-      }
-      for (const entry of historyMessages(message.history)) manager.appendMessage(entry);
-      runStart = manager.getLeafId();
-      const messages = [
-        { role: "user", content: message.prompt, timestamp },
-        assistantMessage([{ type: "toolCall", id: answer.tool_call_id, name: "ask_user", arguments: answer.args }], "toolUse", timestamp),
-        { role: "toolResult", toolCallId: answer.tool_call_id, toolName: "ask_user",
-          content: [{ type: "text", text: JSON.stringify(answer.result) }], isError: false, timestamp },
-      ];
-      for (const entry of messages) manager.appendMessage(entry);
-      session.agent.state.messages = manager.buildSessionContext().messages;
-      await session.agent.continue();
-    } else {
-      const history = historyMessages(message.history);
-      if (history.length) {
-        for (const entry of history) session.sessionManager.appendMessage(entry);
-        session.agent.state.messages = [...session.agent.state.messages, ...history];
-      }
-      runStart = manager.getLeafId();
-      await session.prompt(message.prompt, { expandPromptTemplates: false, source: "rpc" });
+    const history = historyMessages(message.history);
+    if (history.length) {
+      for (const entry of history) session.sessionManager.appendMessage(entry);
+      session.agent.state.messages = [...session.agent.state.messages, ...history];
     }
+    await session.prompt(message.prompt, { expandPromptTemplates: false, source: "rpc" });
     endText(run);
     const stop = run.last?.stopReason;
     const success = !run.cancelled && !run.limit && !!run.last && !["error", "aborted", "length"].includes(stop);
@@ -655,7 +626,7 @@ async function command(message) {
     }
     case "permission_result": {
       const entry = permissions.get(message.request_id);
-      if (entry && entry.run_id === message.run_id) entry.resolve(message.option_id ?? null);
+      if (entry && entry.run_id === message.run_id) entry.resolve(message.option_id ?? null, message.message);
       break;
     }
     case "interrupt":

@@ -6,7 +6,6 @@ from brain.language import localized
 from character.guide import SESSION as GUIDE_SESSION
 from infra import paths, plugins
 from sessions import approval_hooks
-from sessions.approvals import HOOK_TIMEOUT
 from sessions.logs import SessionLogs
 from sessions.own import SessionManager, installed_argv
 from tool_gateway.computer_use import ComputerControlClient, ComputerControlConfig, endpoint_path
@@ -31,7 +30,7 @@ def start(server, args, store_db, hook_token):
         elif before is None:
             server.sessions = server.dispatcher.sessions = SessionManager(
                 server.broker, server.announce, server.state_dir, f"http://127.0.0.1:{server.server_port}", hook_token,
-                HOOK_TIMEOUT, argv=installed_argv(server.character_agent.engine.program), store=store_db,
+                argv=installed_argv(server.character_agent.engine.program), store=store_db,
                 reply_language=server.word_language, egress=server.egress)
             server.sessions.on_change = server.registry.on_session = lambda ev: server.feed.publish("session", ev)
             server.sessions.on_codex_done = lambda session_id: server.commitments is not None and server.commitments.fire(

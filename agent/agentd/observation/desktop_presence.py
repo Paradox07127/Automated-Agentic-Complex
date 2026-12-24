@@ -83,7 +83,7 @@ def snapshot(server, now=None):
             'body': {'activity': server.registry.activity, 'mood': server.registry.mood}}
     controller = server.character_agent
     from character_agent.services.embodiment import project
-    run = project(controller.store, character_id, now) if controller else None
+    run = project(controller.store, character_id, server.broker.pending(), now) if controller else None
     jobs = getattr(controller, 'jobs', None)
     if run:
         titles = {job['run_id']: job['title'] for job in jobs.store.list(states=('running',), limit=None)} if jobs else {}
@@ -99,14 +99,11 @@ def snapshot(server, now=None):
     interactions = getattr(controller, 'interactions', None)
     if interactions:
         for row in interactions.list():
-            if row['kind'] == 'question' and row['state'] == 'pending':
-                questions.append({'title': row['data']['questions'][0]['question'], 'since': row['created_at']})
-            elif row['kind'] == 'approval' and row['state'] == 'pending':
-                approvals.append({'title': None, 'since': row['created_at']})
+            questions.append({'title': row['data']['questions'][0]['question'], 'since': row['created_at']})
     asking = set()
     with server.broker.cv:
         for row in reversed(server.broker.pending()):  # two of one clock tick stay newest first too
-            approvals.append({'title': (row['tool_name'] or row['kind']) + ': ' + (row['tool_summary'] or ''),
+            approvals.append({'title': None if row['work'] else (row['tool_name'] or row['kind']) + ': ' + (row['tool_summary'] or ''),
                               'since': row['created_at']})
             asking.add(row['display_session'])
     seen, shown = server.registry.desktop_seen, []

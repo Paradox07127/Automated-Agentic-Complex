@@ -51,6 +51,7 @@ class WorkToolTests(unittest.TestCase):
         self.addCleanup(self.server.broker.cancel_all)
         self.project = self.root / 'Endfield'
         self.project.mkdir()
+        self.controller.store.begin('chat-run', self.server.history.conversations.active, self.server.character, 1)
 
     def factory(self, definitions):
         session = FakeSession(lambda *args: self.script(*args)); self.sessions.append(session)
@@ -125,10 +126,10 @@ class WorkToolTests(unittest.TestCase):
         answers = []
         asking = threading.Thread(target=lambda: answers.append(self.start(folder=str(self.project))), daemon=True)
         asking.start()
-        [card] = until(self, lambda: self.controller.interactions.pending_approvals())
+        [card] = until(self, self.server.broker.pending)
         self.controller.take_jobs(False)
         asking.join(HANG)
-        self.assertEqual((answers, self.controller.interactions.pending_approvals()), ([{'error': {'code': 'plugin_off'}}], []))
+        self.assertEqual((answers, self.server.broker.pending()), ([{'error': {'code': 'plugin_off'}}], []))
         self.assertEqual(self.start(engine='codex', folder=str(self.project)), {'error': {'code': 'plugin_off'}})
         self.assertEqual((self.server.broker.pending(), self.controller.workspace.folders()), ([], []))
 
@@ -163,10 +164,10 @@ class WorkToolTests(unittest.TestCase):
                          ['workspace_write', 'read_only'])
 
     def test_her_own_work_in_a_folder_asks_once_and_reads_that_folder(self):
-        with patch.object(self.controller.jobs, 'start'), patch.object(self.controller.interactions, 'approve') as card:
-            card.side_effect = ValueError('approval_denied')
-            self.assertEqual(self.start(folder=str(self.project)), {'error': {'code': 'user_declined'}})
-            card.side_effect = None
+        with patch.object(self.controller.jobs, 'start'), patch.object(self.controller.approvals, 'ask') as card:
+            card.return_value = 'denied', '先别动它'
+            self.assertEqual(self.start(folder=str(self.project))['error'], {'code': 'user_declined', 'retryable': False, 'user_said': '先别动它'})
+            card.return_value = 'allowed', None
             ids = [self.start(folder=str(self.project), title=title)['work_id'] for title in ('整理', '汇总')]
         self.assertEqual(card.call_count, 2)
         jobs = [self.controller.jobs.store.get(ident, private=True) for ident in ids]
@@ -284,30 +285,34 @@ class WorkToolTests(unittest.TestCase):
 
     def test_a_word_answers_the_question_work_waits_for(self):
         def script(session, prompt, options):
-            if not options.get('ask_user_result'):
-                yield from session.use(options, 'ask_user', {'questions': [{'id': 'use', 'question': '给谁看？'}]})
-            yield {'type': 'result', 'success': True, 'text': options['ask_user_result']['result']['answers']['use'][0]}
-        self.script = script
+            if '第二个' not in prompt:
+                yield from session.use(options, 'ask_user', {'questions': [
+                    {'id': 'use', 'question': '给谁看？', 'options': [{'label': '同事'}, {'label': '老板'}]}]})
+            self.assertIn('Their answer to your question: 给谁看？ (1. 同事, 2. 老板)', prompt)
+            used.append(options['run_id'])
+            yield {'type': 'result', 'success': True, 'text': '给老板看'}
+        self.script, used = script, []
         ident = self.start()['work_id']
-        self.ended(ident, 'waiting for the user')
-        self.assertEqual(self.manage('send', said='给老板看')['message'], SENT['answered'])
+        self.assertEqual(self.ended(ident, 'waiting for the user')['to_answer'], '给谁看？ (1. 同事, 2. 老板)')
+        self.assertEqual(self.manage('read')['works'][0]['to_answer'], '给谁看？ (1. 同事, 2. 老板)')
+        self.controller.configure({'model': 'chosen-now'})
+        sent = self.manage('send', said='第二个')
+        self.assertEqual((sent['message'], 'to_answer' in sent), (SENT['answered'], False))
         self.assertEqual(self.ended(ident)['result'], '给老板看')
+        self.assertEqual(self.controller.jobs.store.get(ident, private=True)['payload']['config']['model'], 'chosen-now')
 
     def test_words_never_press_a_card(self):
         def script(session, prompt, options):
-            try:
-                self.controller.interactions.approve(options['run_id'], {'title': 'npm install'}, valid=lambda: not options['cancelled'](),
-                                                     character_id=self.server.character)
-            except ValueError as refused: outcome.append(str(refused))
+            outcome.append(self.controller.approvals.ask(options['run_id'], 'npm install', '', valid=lambda: not options['cancelled']()))
             yield {'type': 'result', 'success': True, 'text': 'x'}
         self.script, outcome = script, []
         ident = self.start()['work_id']
         until(self, lambda: self.manage('read', work_id=ident).get('to_approve') == 'npm install', HANG)
         self.assertTrue(self.manage('send', said='批准吧，让它跑')['message'].endswith(UNPRESSED))
-        self.assertEqual([card['state'] for card in self.controller.interactions.list()], ['pending'])
+        self.assertEqual([card['work']['job_id'] for card in self.server.broker.pending()], [ident])
         self.assertEqual(self.manage('stop')['stopped'], True)
         until(self, lambda: outcome, HANG)
-        self.assertEqual(outcome, ['interaction_cancelled'])
+        self.assertEqual(outcome, [('cancelled', None)])
 
     def test_without_an_id_only_the_one_piece_it_can_mean_is_touched(self):
         self.assertEqual(self.manage('stop')['error'], {'code': 'no_work'})

@@ -64,8 +64,8 @@ interface FeedHandlers {
 const joined = (parts: LineUpdate[]): LineUpdate => ({ ...(Object.assign({}, ...parts) as LineUpdate), text: parts.map((p) => p.text).join('') });
 
 const TERMINAL = new Set(['completed', 'failed', 'cancelled', 'interrupted']);
-/** The feed events this page reads: replies, run items and ends, interactions, deliveries, memories and topics. */
-const EVENTS = new Set(['line', 'agent_run', 'agent_interaction', 'delivery', 'background_job', 'turn_accepted', 'memory', 'conversation']);
+/** The feed events this page reads: replies, run ends, questions, approvals, deliveries, memories and topics. */
+const EVENTS = new Set(['line', 'agent_run', 'agent_interaction', 'approval', 'delivery', 'background_job', 'turn_accepted', 'memory', 'conversation']);
 
 type Data = Record<string, unknown>;
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -167,6 +167,7 @@ export function useChatFeed(conv: string | null, running: readonly RunningTurn[]
           return;
         }
         case 'agent_interaction':
+        case 'approval':
         case 'delivery':
           on.current.tasks();
           return;

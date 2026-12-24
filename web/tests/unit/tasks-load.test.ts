@@ -54,14 +54,14 @@ describe('task page reads split', () => {
     const real = bridge.agentd.request.bind(bridge.agentd);
     vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body) => (path === '/agent/interactions' ? await slow : await real(method, path, body)) as never);
     window.agenticComplex = bridge;
-    const wire = (await real('GET', '/approvals')).body as { approvals: Array<{ request_id: string; window_s: number; seconds_left: number }> };
+    const wire = (await real('GET', '/approvals')).body as { approvals: Array<{ request_id: string }> };
     const read = loadPending({ approvals: true, interactions: true });
     await new Promise((r) => setTimeout(r, 0));
     clock += 3000;
     answer({ status: 200, body: { requests: [] } });
     const p = await read;
     const w = wire.approvals[0]!;
-    expect(p.approvals.find((a) => a.id === w.request_id)?.since).toBe(1_000_000 - (w.window_s - w.seconds_left) * 1000);
+    expect(p.approvals.find((a) => a.id === w.request_id)?.fetched_at).toBe(1_000_000);
   });
 
   it("a running task whose run is older than the newest 50 runs still has its live run, so it can be stopped", async () => {

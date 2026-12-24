@@ -7,7 +7,6 @@ import shutil
 from infra.platform import NODE_EXE, PROGRAM_DIR_VARS, child_environment, make_private_dir
 from infra.urls import is_loopback
 from models.usage import UNPRICED_USD_PER_MTOK
-from tool_gateway.policy import WINDOWS
 
 from .transport import STARTUP_TIMEOUT, HarnessConfig
 
@@ -44,7 +43,6 @@ class PiConfig(HarnessConfig):
     workspace_dir: str | None = None
     native_tools: bool = False
     tool_approval: bool = True
-    permission_timeout: float = WINDOWS["exact_call"]
     user_agent_dir: str | None = None
     skill_dirs: tuple = ()
     # The user's own models.json, for a provider that runs with the key in it (auth_source user_config).

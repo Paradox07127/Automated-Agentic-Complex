@@ -74,53 +74,23 @@
     {
       "type": "object",
       "properties": {
-        "request_id": {
-          "type": "string"
+        "state": {
+          "enum": [
+            "sent",
+            "answered"
+          ],
+          "description": "answered: the answer goes on once she is free"
         },
         "run_id": {
+          "type": "string",
+          "description": "the turn or job run that has the answer"
+        },
+        "job_id": {
           "type": "string"
-        },
-        "kind": {
-          "type": "string"
-        },
-        "state": {
-          "type": "string"
-        },
-        "revision": {
-          "type": "number"
-        },
-        "data": {
-          "$ref": "agent-interactions.json#/properties/requests/items/properties/data"
-        },
-        "answer": {},
-        "created_at": {
-          "type": "number"
-        },
-        "expires_at": {
-          "type": "number"
-        },
-        "conversation_id": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "generation": {
-          "type": "number"
         }
       },
       "required": [
-        "request_id",
-        "run_id",
-        "kind",
-        "state",
-        "revision",
-        "data",
-        "answer",
-        "created_at",
-        "expires_at",
-        "conversation_id",
-        "generation"
+        "state"
       ],
       "additionalProperties": false
     }

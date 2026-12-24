@@ -1,9 +1,10 @@
 import json
 import re
 
-from brain.language import SYSTEM_RULE
+from brain.language import SYSTEM_RULE, localized
 from brain.markers import unsounded
 from brain.persona import catchphrases_in, prompt_user, render_guide_examples, render_persona
+from character_agent.services.interactions import question_text, said_before
 from character_agent.services.semantic import MARKER
 from character_agent.services.work import ENDED_FOR, OPEN, latest_step, works
 from infra import plugins
@@ -126,21 +127,26 @@ def _egressed(history, egress):
 
 WORK_OPEN_FOR = 7 * 86400  # seconds since its last change that open work is listed
 WORK_LINES = 10
+TASKS_SWITCH = {'zh-Hans': '「功能」里的「派发任务与定时任务」', 'en': 'Tasks & Schedules in Features', 'ja': '「機能」の「タスクとスケジュール」'}
 
 
 def her_work(controller, server, now):
-    """(a line for each piece of her work, the approvals pending for work not among them)."""
-    listed = [work for work in works(controller) if now - work['at'] < (WORK_OPEN_FOR if work['state'] in OPEN else ENDED_FOR)]
+    """(a line for each piece of her work, whether one waits for an answer, the approvals pending for work not among them)."""
+    listed = [work for work in works(controller)
+              if work['question'] or now - work['at'] < (WORK_OPEN_FOR if work['state'] in OPEN else ENDED_FOR)]
     active = server.history.conversations.active
     here = lambda work: work['conversation_id'] is not None and work['conversation_id'] == active  # noqa: E731
     listed.sort(key=lambda work: (OPEN.index(work['state']) if work['state'] in OPEN else len(OPEN), not here(work), -work['at']))
-    lines, told = [], {run_id for work in listed for run_id in work['runs']}
-    for work in listed[:WORK_LINES]:
-        card, step = work['card'], latest_step(controller, work)
+    lines, asked, told = [], False, {run_id for work in listed for run_id in work['runs']}
+    for work in [work for place, work in enumerate(listed) if work['question'] or place < WORK_LINES]:
+        card, question, step = work['card'], work['question'], latest_step(controller, work)
+        if question:
+            step, asked = f'to answer "{question_text(question)}"', True
+            if question['answer']: step += f". {said_before(question)}; that did not go on: {question['answer']['error']}"
         lines.append(f"- [{work['id']}] {work['title'][:60]}" + (f" → {work['engine']}" if work['engine'] else '')
                      + f" ({work['state']}" + (f' to approve "{card["title"]}", {card["waited_s"] // 60} min' if card else '')
                      + (f': {step}' if step else '') + ')' + (' (this conversation)' if here(work) else ''))
-    return lines, [card for card in controller.interactions.pending_approvals(server.character) if card['run_id'] not in told]
+    return lines, asked, [card for card in controller.approvals.pending(server.character) if card['run_id'] not in told]
 
 
 def assemble_turn_context(controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
@@ -156,18 +162,21 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
     if trace.get('window_in_front'):
         context += ('\nThe window in front when the user spoke, not read: pid {pid}, window_id {window_id}. If the message is '
                     'about what is on the screen after all, call desktop_observe on it first.').format(**trace['window_in_front'])
-    if not side and not resume_run_id and plugins.on('personal_agent'):
-        asked = controller.interactions.pending_questions(server.history.conversations.active)
-        if asked:
-            context += '\nYour open questions to the user: ' + '; '.join('"' + q + '"' for q in asked)
-            directives.append('Your open questions listed in the material are not answered by this message; their cards stay open: '
-                              'reply to this message, and ask again only if it relates. When it does answer what your work '
-                              'waits for, pass it on with work_manage.')
     if trace.get('remember', True):
-        work, waiting = her_work(controller, server, turn_started.timestamp())
+        work, asked, waiting = her_work(controller, server, turn_started.timestamp())
         if work:
             context += "\nYour work now" + (" (work_manage reads one, passes the user's words into it or stops it)"
                                             if "work_manage" in offered else "") + ":\n" + "\n".join(work)
+        if "work_manage" in offered:
+            answered = 'pass it on with work_manage; else reply to it and leave that work and its question.'
+        elif source in ("text", "voice") and not plugins.on("personal_agent"):
+            answered = f'say that it goes on only once they turn on {localized(TASKS_SWITCH, server.word_language())}, and to answer again then.'
+        else:  # a line she starts herself is no answer
+            answered = side and ('say that the question stays open while you work on something else: they can answer on its card now, '
+                                 'or say it again then.')
+        if asked and answered:
+            directives.append('Read this message with the question your work waits for. When it answers that question, or tells you to go on with '
+                              'the answer they gave before, ' + answered)
         if waiting and not side:
             context += '\nYour work waits for the user to approve: ' + '; '.join(
                 f'"{card["title"]}" ({card["waited_s"] // 60} min)' for card in waiting)

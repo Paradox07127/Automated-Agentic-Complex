@@ -166,7 +166,9 @@ export const WIRE_LEDGER: WireLedgerTask[] = [
 
 // ---- pending ----
 
-const approval = (a: Partial<WireApproval> & Pick<WireApproval, 'request_id' | 'generation' | 'source' | 'session_id' | 'tool_name' | 'tool_summary' | 'window_s' | 'seconds_left'>): WireApproval & { created_at: number } => ({
+const approval = (a: Partial<WireApproval> & Pick<WireApproval, 'request_id' | 'generation' | 'source' | 'session_id' | 'tool_name' | 'tool_summary' | 'seconds_left'>): WireApproval => ({
+  title: null,
+  work: null,
   display_session: null,
   agent_id: null,
   kind: 'tool',
@@ -183,7 +185,7 @@ const approval = (a: Partial<WireApproval> & Pick<WireApproval, 'request_id' | '
   options: ['allow', 'allow_session', 'deny'],
   session_scope: { kind: 'tool', detail: a.tool_name ?? '' },
   status: 'pending',
-  created_at: NOW / 1000 - (a.window_s - a.seconds_left),
+  created_at: NOW / 1000 - (a.seconds_left == null ? 60 : 55 - a.seconds_left),
   ...a,
 });
 
@@ -202,7 +204,6 @@ export const WIRE_APPROVALS: WireApproval[] = [
     content_preview_length: 120,
     cwd: '~/demo-app/app',
     trace_id: 'tr7',
-    window_s: 55,
     seconds_left: 23,
   }),
   approval({
@@ -214,7 +215,6 @@ export const WIRE_APPROVALS: WireApproval[] = [
     tool_name: 'Bash',
     tool_summary: 'swift test --filter HostLinkTests',
     cwd: '~/demo-app/app',
-    window_s: 50,
     seconds_left: 34,
   }),
   approval({
@@ -232,12 +232,11 @@ export const WIRE_APPROVALS: WireApproval[] = [
     danger_rule: 'rm_recursive',
     options: ['allow', 'deny'],
     session_scope: null,
-    window_s: 45,
     seconds_left: 41,
   }),
 ];
 
-/** `GET /agent/interactions` requests. Q1 has no deadline (expires_at 0), so cards show「不限时 · 等了 4 分钟」. */
+/** `GET /agent/interactions` requests. */
 export const WIRE_INTERACTIONS: WireInteraction[] = [
   {
     request_id: id.Q1,
@@ -252,7 +251,6 @@ export const WIRE_INTERACTIONS: WireInteraction[] = [
     created_at: atS(14, 27, 40),
     data: {
       questions: [{ id: 'scope', question: '周报里要不要包含外部会话的提交？', options: [{ label: '包含' }, { label: '不包含' }, { label: '单列一节', description: '放在最后' }] }],
-      preview: null,
       character_id: id.CHARACTER,
       scope_id: null,
       user_text: '帮我整理这周的提交，出一份周报',

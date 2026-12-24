@@ -13,7 +13,7 @@ import { ttsText } from '../../domain/voiceState';
 import { unmasked } from '../../i18n/unmask';
 import { navRoute, type NavTarget } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
-import { isApprovalCard, type Drafts } from '../../features/approval';
+import { type Drafts } from '../../features/approval';
 import { Btn } from '../../ui/Btn';
 import type { IconName } from '../../ui/Icon';
 import type { KitGlyphName } from '../../ui/game/KitGlyph';
@@ -580,7 +580,7 @@ export function BubbleRoot() {
       },
     };
     // Docked, it shows under the subtitle bar.
-    if (isApprovalCard(ask)) asked = <ConfirmCard key={ask.id} card={ask} {...own} />;
+    if (ask.kind === 'approval') asked = <ConfirmCard key={ask.id} card={ask} {...own} />;
     else {
       askH = ASK_MAX_H.question;
       asked = (
@@ -697,7 +697,7 @@ export function BubbleRoot() {
           {shown.card}
           {/* Beside the input an approval's press leaves the keyboard there. */}
           {shown.asked && (
-            <div style={{ '--card-max': `${shown.askH}px` } as CSSProperties} onMouseDown={(e) => typing && ask && isApprovalCard(ask) && e.preventDefault()}>
+            <div style={{ '--card-max': `${shown.askH}px` } as CSSProperties} onMouseDown={(e) => typing && ask && ask.kind === 'approval' && e.preventDefault()}>
               {shown.asked}
             </div>
           )}

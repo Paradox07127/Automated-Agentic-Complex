@@ -125,7 +125,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: approval and question cards: `ApprovalCard`, `DiffPreview`, `QuestionBox` and the text of the danger rules.
 - Entry: library, imported from `features/approval/index.ts`. `decide.ts` sends the requests; it is not in `index.ts`, so import it on its own; `pages/tasks/actions.ts` and `useOverviewActions.ts` import it. The desktop status column and bubble and the Chat, Tasks, Daily Report and Home pages use this block.
 - Data: `decide.ts` sends `POST /approvals/:id/decision` and `POST /agent/interactions/:id/answer`. agentd keeps an answer she cannot go on with: the question comes back `pending` with `answer.error`, and `QuestionBox` shows the reason and Continue, which sends the kept answer again.
-- Tests: unit `approval-view`, `approval-session`, `dangerous-approve`, `question-one-tap`, `features-decision`; e2e `today`, `task-detail`.
+- Tests: unit `approval-session`, `dangerous-approve`, `question-one-tap`, `features-decision`; e2e `today`, `task-detail`.
 
 ### `features/character/`
 

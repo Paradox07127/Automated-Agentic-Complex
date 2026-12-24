@@ -96,7 +96,7 @@ A common split: a smart model for chat, and a cheap one for the background.
 ## How much it can do
 
 > [!WARNING]
-> An external AI engine brings its own file and command tools into chat, and also uses the plug-ins and instructions you set up for it. When it wants to change files or run commands, an approval card appears. If nobody answers within 3 minutes, it counts as denied. Actions you already allowed in its own settings may not be asked again.
+> An external AI engine brings its own file and command tools into chat, and also uses the plug-ins and instructions you set up for it. When it wants to change files or run commands, an approval card appears and it waits for your answer. Actions you already allowed in its own settings may not be asked again.
 
 Background work such as organizing memories and writing reports goes only to an AI engine whose own tools can be turned off. If you pick an ACP agent that cannot do that, your chats still use it; background work uses the built-in Pi with a model you connected, or stops and tells you why when there is none.
 

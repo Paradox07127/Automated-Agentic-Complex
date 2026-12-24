@@ -27,7 +27,7 @@ Without material, files written in chat or by a task go into the app’s own fol
 | Search | Press {key:hk_cmdk}, write what needs doing, and choose “Assign a task: …” |
 | Drag files | Drag them onto her and choose “Analyze File” (“Analyze Folder” for a folder) or “Ask the Operator…”. See [Drop Files on Her](../her/drop-file.en.md) |
 
-Name a folder, or give its path, and she works there. Say “let Codex fix it” or “give it to Claude Code”, and they do the work. The first time a folder is used, she shows a card to ask you. For work by Claude Code or Codex you also choose whether it may only read or also change files. After you allow it, later work in that folder starts at once. If you chose read only, she asks again when the work has to change files. You approve this card on the [Tasks](app:tasks) page: on Home or beside her, click “Details” to get there. If nobody answers the card, it is dropped and the work does not start. To be asked again, revoke the folder in [Folders with Access](app:features/scope). If you also allowed a folder around it, your choice for that one applies from then on: to be asked again, revoke that one too.
+Name a folder, or give its path, and she works there. Say “let Codex fix it” or “give it to Claude Code”, and they do the work. The first time a folder is used, she shows a card to ask you. For work by Claude Code or Codex you also choose whether it may only read or also change files. After you allow it, later work in that folder starts at once. If you chose read only, she asks again when the work has to change files. You approve this card on the [Tasks](app:tasks) page: on Home or beside her, click “Details” to get there. The card waits for you, and the work starts once you approve it. To be asked again, revoke the folder in [Folders with Access](app:features/scope). If you also allowed a folder around it, your choice for that one applies from then on: to be asked again, revoke that one too.
 
 Once assigned, the task appears under “In Progress”. At most two run at the same time. The rest wait in line.
 
@@ -45,8 +45,8 @@ A yellow mark on a tab means something is waiting for you. Click a task, and the
 
 ### Answer and approve
 
-- **Waiting for your answer**: click an option to answer, and she goes on at once; or write your own, then click “Submit Answer”. Questions do not expire. If you do not want her to show question cards, turn off [Allow the Operator to Ask You via Question Cards](app:settings/kernel/k_ask).
-- **Waiting for your approval**: check the command to run or the files to change, then click “Approve” or “Deny”. Her own requests are dropped if nobody answers within 3 minutes, and they do not run. Risky actions take two presses to approve.
+- **Waiting for your answer**: click an option to answer, or write your own and click “Submit Answer”; she goes on at once, or after her current round when she is busy. You can also just say it in chat: when what you say answers the question, the card closes and she goes on; when it is about something else, she replies to that and the question keeps waiting for you. Questions do not expire. If you do not want her to show question cards, turn off [Allow the Operator to Ask You via Question Cards](app:settings/kernel/k_ask).
+- **Waiting for your approval**: check the command to run or the files to change, then click “Approve” or “Deny”. She waits until you answer, and nothing runs before you do; when you stop the task, the card goes away. Risky actions take two presses to approve.
 
 ### Add notes, stop and continue
 

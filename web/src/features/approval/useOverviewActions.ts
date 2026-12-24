@@ -1,7 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { versionOf, type Approval, type PendingItem, type Question } from '../../domain';
 import { answer, decide } from './decide';
-import { roleView } from './approvalView';
 import i18next from '../../i18n';
 import { toast } from '../../shell/toast';
 import { explain, isConflict } from '../../domain/errorText';
@@ -51,17 +50,11 @@ export function useOverviewActions(refetch: () => void) {
     [once, settle, fail],
   );
 
-  const reply = useCallback(
-    (item: Question, answers: Record<string, string[]>, said: string, what: 'decide' | 'answer') =>
-      once(item.id, () => answer(item, answers).then(() => settle(item, said)).catch(fail(what))),
+  const onReply = useCallback(
+    (item: Question, answers: Record<string, string[]>) =>
+      once(item.id, () => answer(item, answers).then(() => settle(item, i18next.t('overview:act.answered'))).catch(fail('answer'))),
     [once, settle, fail],
   );
-  const onAnswer = useCallback(
-    (item: Question, verdict: 'allow' | 'deny') =>
-      reply(item, roleView(item).action(verdict).answers, i18next.t(verdict === 'allow' ? 'overview:act.allowed' : 'overview:act.denied'), 'decide'),
-    [reply],
-  );
-  const onReply = useCallback((item: Question, answers: Record<string, string[]>) => reply(item, answers, i18next.t('overview:act.answered'), 'answer'), [reply]);
 
-  return { decided, onApprove, onAnswer, onReply };
+  return { decided, onApprove, onReply };
 }

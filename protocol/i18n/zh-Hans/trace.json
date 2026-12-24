@@ -122,9 +122,7 @@
       "viaDrop": "按用户拖入的文件自动判定，没有询问用户"
     },
     "unasked": {
-      "user_declined": "用户拒绝了确认卡片，没有执行",
-      "user_dismissed": "确认卡片已关闭，没有执行",
-      "approval_expired": "确认卡片已过期，没有执行"
+      "user_declined": "用户拒绝了确认卡片，没有执行"
     },
     "model": {
       "noResult": "模型未返回结果",

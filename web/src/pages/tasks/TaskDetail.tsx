@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
-import { formatDuration, type Question, type Task } from '../../domain';
+import { formatDuration, type Approval, type Question, type Task } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { verifyText } from '../../domain/errorText';
 import { canContinue, NoteBox } from '../../features/task';
@@ -13,7 +13,7 @@ import { KitGlyph } from '../../ui/game';
 import { MessageText } from '../../features/message';
 import { Artifacts } from './Artifacts';
 import { Clock, Warn } from './Glyphs';
-import { isAsk, isEnded, type AskItem } from './model';
+import { isEnded } from './model';
 import { AskPaper, openScopes, QuestionPaper, waitsOf } from './Papers';
 import { endState } from './rows';
 import { dayText } from './schedules';
@@ -61,15 +61,15 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, focus, on
   const end = endState(task, view);
 
   // One paper on screen: the item the address named, else the first; the rest come up as each is decided.
-  const waits: Array<AskItem | Question> = [...asks, ...questions];
+  const waits: Array<Approval | Question> = [...asks, ...questions];
   const shownAt = Math.max(0, waits.findIndex((w) => w.id === focus));
   const shown = waits[shownAt];
-  const papers = !shown ? null : isAsk(shown) ? (
+  const papers = !shown ? null : shown.kind === 'approval' ? (
     <AskPaper
       key={shown.id}
       item={shown}
       position={waits.length > 1 ? { index: shownAt + 1, total: waits.length } : undefined}
-      onDecide={(v, m, r) => actions.decideAsk(shown, v, m, r)}
+      onDecide={(v, m, r) => actions.approve(shown, v, m, r)}
       // Its own session is this task: the card is already where 会话 ↗ would go.
       sessionReason={t('detail.sessionHere')}
       onOpenTimeline={onOpenTurn && shown.kind === 'approval' && shown.trace_id ? () => onOpenTurn(shown.trace_id!) : undefined}
@@ -77,7 +77,7 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, focus, on
   ) : (
     <QuestionPaper key={shown.id} question={shown} now={desk.now} onAnswer={(ans) => actions.answer(shown, ans)} />
   );
-  const decision = shown ? { title: shown.title, note: t(isAsk(shown) ? 'steps.waitApproval' : 'steps.waitAnswer'), papers } : null;
+  const decision = shown ? { title: shown.title, note: t(shown.kind === 'approval' ? 'steps.waitApproval' : 'steps.waitAnswer'), papers } : null;
 
   // The state word in its colour: yellow waits on you, blue runs, red failed, grey otherwise.
   const tag: { tone: NonNullable<PillProps['tone']>; text: string } = eff === 'waiting'

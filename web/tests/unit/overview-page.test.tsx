@@ -149,13 +149,13 @@ it('shows the report of the day before', async () => {
 const readDay = async () => (await getBridge().agentd.request<BriefDay>('GET', `/brief/day?date=${today()}`)).body!;
 const eventsOf = (day: BriefDay, pending: PendingItem[], dev = false) => dayEvents({ day, pending, dev });
 
-it('marks a dangerous approval, and a question that asks for one, as approvals', async () => {
+it('marks a dangerous approval', async () => {
   const approval = { kind: 'approval', id: 'a-1', task_id: null, title: 'rm -rf build', source: 'Codex', since: appNow(), generation: 1, approval_kind: 'tool', dangerous: true };
-  const list = eventsOf(await readDay(), [approval, { ...approval, id: 'q-1', kind: 'question', interaction_kind: 'approval', dangerous: false }] as unknown as PendingItem[]);
-  const [danger, question] = ['ask:a-1', 'ask:q-1'].map((key) => list.find((e) => e.key === key)!);
+  const list = eventsOf(await readDay(), [approval] as unknown as PendingItem[]);
+  const danger = list.find((e) => e.key === 'ask:a-1');
   expect(danger!.tone).toBe('err');
   expect(danger!.note).toContain('危险');
-  expect(question!.who).toBe('待批准');
+  expect(danger!.who).toBe('待批准');
 });
 
 it('shows a raw error reason only in 开发者模式', async () => {

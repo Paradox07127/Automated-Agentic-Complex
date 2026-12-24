@@ -1,9 +1,9 @@
 // List rows of the three tabs: what each row says, its end shape and its corner tag, from the task view and the schedules.
-import { AGENT_NAME, formatDuration, type Approval, type PendingItem, type Question, type Task } from '../../domain';
+import { AGENT_NAME, formatDuration, type Approval, type Question, type Task } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import type { Schedule } from '../../domain/schedules';
 import i18next from '../../i18n';
-import { isAsk, isEnded, pendingOf, type TasksView } from './model';
+import { isEnded, pendingOf, type TasksView } from './model';
 import { dayName, dayText, isProposal, triggerText } from './schedules';
 
 /** End shape: tracking ring (running), yellow ring (waiting for you), hatch (queued, paused, stopped), forbid (failed), check (done). */
@@ -34,7 +34,6 @@ export interface RowGroup {
 
 /** What a row says it waits on, the first of these it has open. */
 const WAITS = ['approval', 'question'] as const;
-const waitKind = (p: PendingItem) => (isAsk(p) ? 'approval' : p.kind);
 
 /** An open approval or question no listed task holds (an external session's, or one whose task is not live) is a row of its own. */
 function itemRow(p: Approval | Question, view: TasksView): ListRow {
@@ -42,13 +41,13 @@ function itemRow(p: Approval | Question, view: TasksView): ListRow {
   return {
     id: p.id,
     title: p.title,
-    state: i18next.t(isAsk(p) ? 'tasks:board.wait.approval' : 'tasks:board.wait.question'),
+    state: i18next.t(p.kind === 'approval' ? 'tasks:board.wait.approval' : 'tasks:board.wait.question'),
     // An approval names the agent asking; where it runs is in its detail.
-    sub: [p.kind === 'approval' ? (AGENT_NAME[p.agent] ?? p.agent) : p.source],
+    sub: [p.kind === 'approval' && !p.work ? (AGENT_NAME[p.agent] ?? p.agent) : p.source],
     shape: 'trkY',
     category: 'yours',
-    src: p.kind === 'approval' ? 'code' : 'role',
-    tag: p.seconds_left,
+    src: p.kind === 'approval' && !p.work ? 'code' : 'role',
+    tag: p.kind === 'approval' ? p.seconds_left : null,
     ...(session?.kind === 'ext' && session.task_id ? { keys: [session.task_id] } : {}),
   };
 }
@@ -69,7 +68,7 @@ export function runGroups(view: TasksView, now: number): RowGroup[] {
       const thinking = run?.state === 'thinking' || session?.state === 'thinking';
       const open = pendingOf(view, t.id);
       for (const p of open) held.add(p.id);
-      const wait = WAITS.find((k) => open.some((p) => waitKind(p) === k));
+      const wait = WAITS.find((k) => open.some((p) => p.kind === k));
       const row: ListRow = {
         id: t.id,
         title: t.title,
@@ -85,7 +84,7 @@ export function runGroups(view: TasksView, now: number): RowGroup[] {
         shape: waiting ? 'trkY' : queued || idle ? 'hatch' : 'trk',
         category: waiting ? 'yours' : idle ? 'none' : 'doing',
         src: code ? 'code' : 'role',
-        tag: open.find(isAsk)?.seconds_left,
+        tag: open.find((p): p is Approval => p.kind === 'approval')?.seconds_left,
         keys: open.map((p) => p.id),
       };
       return { row, waiting, rank: waiting ? 0 : idle ? 2 : thinking ? 1 : 0, first: t.started_at ?? t.created_at };

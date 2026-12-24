@@ -4,10 +4,10 @@ from pathlib import Path
 
 from infra.mcp_stdio import initialized
 
-from .runner import McpRunner, full_prompt
+from .runner import McpRunner
 from .stdio import RunnerFailure, StdioChild, refuse
 from .tool_bridge import error_result
-from .transport import classify_failure
+from .transport import classify_failure, history_prompt
 
 SERVER, TOOL_PREFIX = McpRunner.SERVER, McpRunner.TOOL_PREFIX
 WEB_DISALLOWED = {"off": ("WebSearch", "WebFetch"), "search": ("WebFetch",), "search_and_fetch": ()}
@@ -317,7 +317,7 @@ class ClaudeRunner(McpRunner):
                    done=asyncio.get_running_loop().create_future())
         self.seen_tool_ids.clear()
         try:
-            await self.client.write(user_message(full_prompt(message), self.session_id))
+            await self.client.write(user_message(history_prompt(message["prompt"], message.get("history")), self.session_id))
             result = await run["done"]
             for item_id in run["text_items"]:
                 self.complete(run, item_id)

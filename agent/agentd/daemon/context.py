@@ -108,7 +108,7 @@ class ContextMixin:
         if directives is not None and interrupted:
             directives.append(interrupted)
             interrupted = ""
-        waiting = sum(r["kind"] != "dispatch" for r in self.broker.pending())
+        waiting = sum(r["kind"] != "dispatch" and not r["work"] for r in self.broker.pending())
         lines = (f"Local time: {local_time(now)}", snapshot["sessions"] and f"Sessions: {sessions}",
                  snapshot["focus"]["state"] != "idle" and f"Focus: {focus}{snapshot['focus']['state']}",
                  self._approvals_context(snapshot, titles, shows) if shared else waiting and f"Pending approvals: {waiting}",
@@ -122,8 +122,8 @@ class ContextMixin:
             return f"{names[r['display_session']]} wants {r['tool_name']}: {(r['tool_summary'] or '')[:limit]}"
 
         # A card of her own work is told with that work.
-        pending = [r for r in self.broker.pending() if r["kind"] != "dispatch" and shown(r)]
-        ended = [r for r in self.broker.recent(APPROVAL_RECENT) if r["kind"] != "dispatch" and shown(r)][-APPROVAL_SHOWN:]
+        pending = [r for r in self.broker.pending() if r["kind"] != "dispatch" and not r["work"] and shown(r)]
+        ended = [r for r in self.broker.recent(APPROVAL_RECENT) if r["kind"] != "dispatch" and not r["work"] and shown(r)][-APPROVAL_SHOWN:]
         names = session_names(snapshot["sessions"] + pending + ended, titles)
         text = "Pending approvals ({}): {}".format(len(pending), "; ".join(
             card(r, 200) + (" (dangerous)" if r["dangerous"] else "") for r in pending)) if pending else ""

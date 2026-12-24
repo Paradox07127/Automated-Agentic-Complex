@@ -50,7 +50,6 @@
     "approved": "已批准",
     "approvedSession": "已批准（本会话）",
     "denied": "已拒绝",
-    "allowed": "已允许",
     "answered": "已回答",
     "line": "{{text}}：{{title}}",
     "conflict": "{{what}}：已在其他位置更新，已重新读取",

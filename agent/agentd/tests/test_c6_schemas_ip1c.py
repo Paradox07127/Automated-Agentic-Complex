@@ -134,26 +134,23 @@ class WriteBodiesTest(unittest.TestCase):
         [question] = self.agent.interactions.list()
         self.call("POST", f"/agent/interactions/{question['request_id']}/dismiss", {"expected_version": question["revision"]})
 
-    def test_an_answered_approval_of_a_file_edit(self):
-        store, interactions = self.agent.store, self.agent.interactions
-        store.begin("edit-run", self.fixture.params["conversation_id"], self.server.character, 1)
-        preview = {"source": "agentd", "title": "Edit notes.md", "kind": "edit",
-                   "raw_input": {"path": "/Users/demo/work/orbit/notes.md", "lines": [1, 2]}}
-        allowed = []
-        asking = threading.Thread(target=lambda: allowed.append(interactions.approve(
-            "edit-run", preview, valid=lambda: True, character_id=self.server.character)))
+    def test_an_answered_approval_of_her_own_file_edit(self):
+        self.agent.store.begin("edit-run", self.fixture.params["conversation_id"], self.server.character, 1)
+        answers = []
+        asking = threading.Thread(target=lambda: answers.append(self.agent.approvals.ask(
+            "edit-run", "edit", "path: /Users/demo/work/orbit/notes.md", title="Edit notes.md", valid=lambda: True)))
+        before = {card["request_id"] for card in self.server.broker.pending()}
         asking.start()
         self.addCleanup(asking.join, 5)
-        self.addCleanup(interactions.close)
+        self.addCleanup(self.agent.approvals.cancel)
         deadline = time.monotonic() + 5
-        while not (cards := [r for r in interactions.list() if r["kind"] == "approval"]) and time.monotonic() < deadline:
+        listed = lambda: [c for c in self.call("GET", "/approvals")["approvals"] if c["request_id"] not in before]
+        while not (cards := listed()) and time.monotonic() < deadline:
             time.sleep(0.01)
         [card] = cards
-        self.assertIn(card["request_id"], [r["request_id"] for r in self.call("GET", "/agent/interactions")["requests"]])
-        self.call("POST", f"/agent/interactions/{card['request_id']}/answer",
-                  {"expected_version": card["revision"], "answers": {"decision": ["allow"]}})
+        self.call("POST", f"/approvals/{card['request_id']}/decision", {"generation": card["generation"], "decision": "deny", "message": "放到草稿里"})
         asking.join(5)
-        self.assertEqual(allowed, [None])  # a refusal raises
+        self.assertEqual(answers, [("denied", "放到草稿里")])
 
     def test_tasks_and_deliveries(self):
         tasks = self.server.tasks

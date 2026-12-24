@@ -32,7 +32,7 @@ class ControlPanelTest(test_server.FeedServerCase):
         self.path = Path(self.tmp.name) / 'agentd.sqlite'
         give_stores(self, self.server, self.tmp.name)
         self.history = self.server.history
-        self.manager = SessionManager(self.server.broker, self.server.announce, Path(self.tmp.name), '', 'hook', 10, store=open_store(self.path))
+        self.manager = SessionManager(self.server.broker, self.server.announce, Path(self.tmp.name), '', 'hook', store=open_store(self.path))
         self.server.sessions = self.manager
         self.addCleanup(self.manager.store.close)
         self.addCleanup(self.manager.close)
@@ -152,7 +152,7 @@ class ControlPanelTest(test_server.FeedServerCase):
         session.busy = False
         self.assertEqual(self.request('PUT', path, {'expected_version': 2, 'archived': True})[0], 200)
         self.assertEqual(self.manager.message(session.session_id, 'no'), 'archived')
-        second = SessionManager(self.server.broker, self.server.announce, Path(self.tmp.name), '', 'hook', 10, store=open_store(self.path))
+        second = SessionManager(self.server.broker, self.server.announce, Path(self.tmp.name), '', 'hook', store=open_store(self.path))
         self.addCleanup(second.store.close); self.addCleanup(second.close)
         self.assertTrue(second.sessions[session.session_id].archived)
         self.assertTrue(second.sessions[session.session_id].pinned)
@@ -173,7 +173,7 @@ class ControlPanelTest(test_server.FeedServerCase):
         TaskLedger(self.history.db, lock=self.history.lock).create('task-original', 'character', self.tmp.name, 'TITLE', 'workspace_write')
         runs.finish('turn-original', 'completed', task_id='task-original')
         self.server.character_agent = SimpleNamespace(store=runs, busy=lambda: False, _lock=threading.RLock(),
-            runtime=None, _runtime_config=None, on_configured=None, close=lambda: None)
+            runtime=None, _runtime_config=None, on_configured=None, close=lambda: None, end_waiting=lambda ident: None)
         self.addCleanup(setattr, self.server, 'character_agent', None)
         trace = self.server._open_trace('turn-original', 1, 'text', 'deleted trace', detached=True)
         self.server.feed.publish('agent_item', {'run_id': 'turn-original', 'text_delta': 'deleted item'})
@@ -205,7 +205,7 @@ class ControlPanelTest(test_server.FeedServerCase):
         ident = self.conversations()[0]['id']
         runs = self.server.runs
         self.server.character_agent = SimpleNamespace(store=runs, busy=lambda: False, _lock=threading.RLock(),
-            runtime=None, _runtime_config=None, on_configured=None, close=lambda: None)
+            runtime=None, _runtime_config=None, on_configured=None, close=lambda: None, end_waiting=lambda ident: None)
         self.addCleanup(setattr, self.server, 'character_agent', None)
         for turn_id, state in (('ok', 'completed'), ('run', 'failed'), ('plain', 'failed'), ('traced', 'failed'), ('lost', 'failed')):
             self.history.record(turn_id=turn_id, source='text', character_id=self.server.character, persona_revision='1',

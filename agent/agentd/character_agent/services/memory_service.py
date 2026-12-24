@@ -2,7 +2,7 @@
 import hashlib
 import uuid
 
-from character_agent.services.interactions import REFUSED, approved
+from character_agent.services.approvals import refusal
 from character_agent.services.memory_pipeline import DENY_WRITE, current_name
 from personal.memory import normalized_text
 from tool_gateway.registry import ToolSource, tool_error
@@ -15,12 +15,12 @@ CHANGE_CARD = {'zh-Hans': {'correct': ('更正记忆', '原来', '改为'), 'for
 
 
 class MemoryTurn(ToolSource):
-    def __init__(self, memory, run_id, text, character_id, *, runs=None, knowledge=None, interactions=None, language=lambda: None,
+    def __init__(self, memory, run_id, text, character_id, *, runs=None, knowledge=None, approve=None, language=lambda: None,
                  allowed=True):
         """runs: the run store, which keeps the words behind a stored fact for a while. knowledge: the run's KnowledgeService,
-        told of what is changed here."""
+        told of what is changed here. approve(title, summary): asks the user about a change they did not say; None: asks nothing."""
         self.memory, self.runs, self.knowledge = memory, runs, knowledge
-        self.interactions, self.language = interactions, language
+        self.approve, self.language = approve, language
         self.run_id, self.text, self.character_id, self.allowed = run_id, text, character_id, allowed
         self.epoch, self.current, self.opened = None, lambda: False, False
         self.changed, self.receipts = [], {}
@@ -72,12 +72,10 @@ class MemoryTurn(ToolSource):
                 return receipt if old_hash == digest else tool_error("memory_call_conflict")
             card = self._card(args)
         if card is not None:
-            language = self.language()
-            title, *names = localized(CHANGE_CARD, language)[args['operation']]
-            outcome = approved(self.interactions, self.run_id, title, dict(zip(names, card)),
-                               valid=self.current, character_id=self.character_id, language=language)
+            title, *names = localized(CHANGE_CARD, self.language())[args['operation']]
+            outcome, reason = self.approve(title, '\n'.join(f'{name}: {text}' for name, text in zip(names, card)))
             if outcome != 'allowed':
-                return tool_error(REFUSED[outcome])
+                return refusal(outcome, reason)
         with self.memory.forgetting(), self.memory.lock:
             if not self._valid():
                 return tool_error("memory_write_not_allowed")
@@ -126,7 +124,7 @@ class MemoryTurn(ToolSource):
         fact its episodes take with it), then for a forget the (fact_id, version) of each, which the approval is bound to.
         None when no card is due: an add, an explicit correction, or a call the store refuses anyway."""
         op = args['operation']
-        if op not in ('correct', 'forget') or self.interactions is None:
+        if op not in ('correct', 'forget') or self.approve is None:
             return None
         db = self.memory.db
         row = db.execute("SELECT version,text FROM facts WHERE fact_id=? AND state='active' AND (owner IS NULL OR owner=?)",
@@ -162,7 +160,7 @@ class MemoryTurn(ToolSource):
                 raise ValueError("memory_locked")
             explicit_change = op == "correct" and self._is_explicit_correction(args)
             # The fact only now matches expected_version, or the forget would now take other facts than the card showed.
-            if self.interactions is not None and not explicit_change and (not approved or op == "forget" and self._card(args) != approved):
+            if self.approve is not None and not explicit_change and (not approved or op == "forget" and self._card(args) != approved):
                 raise ValueError("memory_version_changed")
             kind = row[1]
         if op == "add":

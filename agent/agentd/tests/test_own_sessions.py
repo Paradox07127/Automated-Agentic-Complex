@@ -35,7 +35,7 @@ class OwnSessionTestCase(unittest.TestCase):
         self.announced = []
 
     def manager(self, argv=None):
-        manager = SessionManager(self.broker, self.announced.append, Path(self.folder), "http://127.0.0.1:1", HOOK, 10,
+        manager = SessionManager(self.broker, self.announced.append, Path(self.folder), "http://127.0.0.1:1", HOOK,
                                  store=open_store(Path(self.folder) / "own.sqlite"),
                                  **({"argv": argv} if argv is not None else {}))
         self.addCleanup(manager.store.close)

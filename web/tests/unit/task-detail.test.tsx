@@ -1,11 +1,13 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { APPROVALS, DELIVERIES, NOW, pick, QUESTIONS, TASKS } from '../../src/mock/fixtures';
-import { DLV_T1_V2, Q1, S_C07A, T1, T2, T3 } from '../../src/mock/fixtures/ids';
+import { APPROVALS, DELIVERIES, NOW, pick, TASKS } from '../../src/mock/fixtures';
+import { DLV_T1_V2, S_C07A, T1, T2, T3 } from '../../src/mock/fixtures/ids';
 import { AskPaper } from '../../src/pages/tasks/Papers';
+import { fromApproval } from '../../src/domain/adapt';
 import { settled } from './settled';
 import { mountTaskDetail } from './taskDetailMount';
 import { installBridge } from './tasksPageMount';
+import { WIRE_WORK_APPROVAL } from './workApproval';
 
 afterEach(() => {
   cleanup();
@@ -17,13 +19,13 @@ const OWN = { id: S_C07A, task_id: T2, kind: 'code' as const, own: true, target:
 
 it('one ⏎ approves a role call, never a dangerous one', async () => {
   const onDecide = vi.fn(() => Promise.resolve());
-  const ask = { ...pick(QUESTIONS, Q1), interaction_kind: 'approval' as const, approval_answers: ['allow', 'deny'] as Array<'allow' | 'deny'>, preview: { source: 'agentd', title: null, kind: 'other', raw_input: { path: 'plan.md' } } };
+  const ask = fromApproval(WIRE_WORK_APPROVAL, NOW);
   const { container, rerender } = render(<AskPaper item={{ ...ask, id: 'q-danger', dangerous: true }} onDecide={onDecide} />);
   const enter = () => act(async () => void fireEvent.keyDown(container.querySelector('[data-stub="ApprovalCard"]')!, { key: 'Enter' }));
   await enter();
   expect(onDecide).not.toHaveBeenCalled();
   rerender(<AskPaper item={ask} onDecide={onDecide} />);
-  expect(screen.getByText('path：plan.md')).toBeTruthy();
+  expect(screen.getByText('path：~/Documents/开销/10 月.xlsx')).toBeTruthy();
   await settled();
   await enter();
   expect(onDecide).toHaveBeenCalledTimes(1);

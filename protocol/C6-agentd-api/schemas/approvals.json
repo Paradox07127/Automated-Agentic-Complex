@@ -36,6 +36,59 @@
               "null"
             ]
           },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "what the card asks, in words; null: tool_name says it"
+          },
+          "work": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "description": "what of hers asks",
+                "properties": {
+                  "run_id": {
+                    "type": "string"
+                  },
+                  "conversation_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "character_id": {
+                    "type": "string"
+                  },
+                  "job_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "agent": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "the engine that asks; null: she does"
+                  }
+                },
+                "required": [
+                  "run_id",
+                  "conversation_id",
+                  "character_id",
+                  "job_id",
+                  "agent"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
           "tool_summary": {
             "type": [
               "string",
@@ -275,11 +328,12 @@
           "created_at": {
             "type": "number"
           },
-          "window_s": {
-            "type": "number"
-          },
           "seconds_left": {
-            "type": "number"
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "null: the card waits until it is answered or its work is over"
           }
         },
         "required": [
@@ -290,6 +344,8 @@
           "session_id",
           "agent_id",
           "tool_name",
+          "title",
+          "work",
           "tool_summary",
           "kind",
           "dispatch",
@@ -306,7 +362,6 @@
           "session_scope",
           "status",
           "created_at",
-          "window_s",
           "seconds_left"
         ],
         "additionalProperties": false
@@ -328,6 +383,8 @@
           "session_id": "session",
           "agent_id": null,
           "tool_name": "Read",
+          "title": null,
+          "work": null,
           "tool_summary": "file",
           "kind": "tool",
           "dispatch": null,
@@ -347,8 +404,44 @@
           "session_scope": null,
           "status": "pending",
           "created_at": 1797803963.379581,
-          "window_s": 55.0,
           "seconds_left": 54.993
+        },
+        {
+          "request_id": "aaaaaaaaaaaaaaaa",
+          "generation": 2,
+          "display_session": "role:run-8d03",
+          "source": "claude",
+          "session_id": "run-8d03",
+          "agent_id": null,
+          "tool_name": "Bash",
+          "title": null,
+          "work": {
+            "run_id": "run-8d03",
+            "conversation_id": "0123456789abcdef0123456789abcdef",
+            "character_id": "voice_a",
+            "job_id": null,
+            "agent": "Claude Code"
+          },
+          "tool_summary": "rm -rf out",
+          "kind": "tool",
+          "dispatch": null,
+          "summary_truncated": false,
+          "summary_length": 10,
+          "content_preview": null,
+          "content_preview_truncated": false,
+          "content_preview_length": 0,
+          "cwd": null,
+          "dangerous": true,
+          "danger_rule": "rm_recursive",
+          "trace_id": null,
+          "options": [
+            "allow",
+            "deny"
+          ],
+          "session_scope": null,
+          "status": "pending",
+          "created_at": 1797803963.379581,
+          "seconds_left": null
         }
       ]
     }

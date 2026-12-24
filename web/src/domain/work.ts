@@ -9,7 +9,7 @@ import type {
   TaskStatus,
 } from './states';
 import type { CanonicalTaskId, DeliveryId, TaskKey } from './ids';
-import type { CwdFrom, DispatchSource, WireInteraction } from './wire';
+import type { CwdFrom, DispatchSource, WireApproval } from './wire';
 
 /** One step in a task's step list (task detail timeline, plan progress, overview running rows). */
 export interface PlanStep {
@@ -97,11 +97,15 @@ interface PendingBase {
   resolved?: boolean;
 }
 
-/** `/approvals` card (approvals.py). `since` = fetched_at − (window_s − seconds_left) s: the broker keeps no epoch start. */
+/** `/approvals` card (sessions/approvals.py). */
 export interface Approval extends PendingBase {
   kind: 'approval';
   generation: number;
   approval_kind: 'tool' | 'dispatch';
+  /** What the card asks, in words; absent: the tool's name says it. */
+  asks?: string;
+  /** What of hers asks: a turn or a job; null for a coding session, a dispatch or an outside program. */
+  work: WireApproval['work'];
   /** Backend `source` (claude, codex, agentd …). */
   agent: string;
   display_session: string | null;
@@ -123,9 +127,8 @@ export interface Approval extends PendingBase {
   session_scope: { kind: string; detail: string } | null;
   dispatch: ApprovalDispatch | null;
   status: 'pending' | 'decided' | 'consumed' | 'expired' | 'cancelled' | 'abandoned';
-  /** Per-card window, ≤ 55 s. */
-  window_s: number;
-  seconds_left: number;
+  /** Null: the card waits until it is answered. */
+  seconds_left: number | null;
   /** When the card list was read (epoch ms); `seconds_left` is relative to it. */
   fetched_at: number;
   /** Backend allows "allow for this session". */
@@ -156,24 +159,12 @@ interface QuestionItem {
 export interface Question extends PendingBase {
   kind: 'question';
   revision: number;
-  interaction_kind: 'question' | 'approval';
-  state: 'pending' | 'answered' | 'resuming';
   /** At least one: agentd refuses an ask without questions. */
   questions: QuestionItem[];
   run_id: string;
   job_id: string | null;
   generation: number;
-  /** Epoch ms; null means no deadline. */
-  expires_at: number | null;
-  /** Approvals: the call it asks for. */
-  preview?: NonNullable<WireInteraction['data']>['preview'];
-  /** Exact-call approvals only; absent reads as not dangerous. */
-  dangerous?: boolean;
-  danger_rule?: string | null;
-  approval_answers?: Array<'allow' | 'allow_session' | 'deny'>;
   conversation_id: string | null;
-  /** Null means no deadline ("不限时"). */
-  seconds_left: number | null;
   /** The answers agentd keeps while she cannot go on with them, and the code of why. */
   stuck?: { answers: Record<string, string[]>; error: string };
 }

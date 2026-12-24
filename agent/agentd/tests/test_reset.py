@@ -69,7 +69,7 @@ class ResetTest(unittest.TestCase):
         server.rituals = Rituals(open_store(self.db), memory=server.memory, character=lambda: server.character,
                                  on_change=lambda: None)
         server.sessions = server.dispatcher.sessions = SessionManager(
-            server.broker, server.announce, state, f"http://127.0.0.1:{server.server_port}", HOOK, hook_timeout=10,
+            server.broker, server.announce, state, f"http://127.0.0.1:{server.server_port}", HOOK,
             argv=fake_argv, store=open_store(self.db))
         server.attention = AttentionStore(state / "attention.sqlite", Blacklist(state / "blacklist.json"))
         server.capture = CaptureManager(server.feed, server.attention.blacklist, server.attention.focus,

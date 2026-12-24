@@ -88,7 +88,6 @@ const CONFLICT_CODES: ReadonlySet<string> = new Set([
   'character_changed',
   'revision_conflict',
   'cascade_changed',
-  'continuation_changed',
   'stale_line',
   'stale_generation',
   'interaction_cancelled',

@@ -50,7 +50,6 @@
     "approved": "承認済み",
     "approvedSession": "承認済み（このセッション）",
     "denied": "拒否済み",
-    "allowed": "許可済み",
     "answered": "回答済み",
     "line": "{{text}}：{{title}}",
     "conflict": "{{what}}：別の場所で更新されていたため、再読み込みしました",

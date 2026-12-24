@@ -329,17 +329,17 @@ class CodexRunner(Runner):
             run, turn_id = self.turn_of(params), self.turn_id
             if 'ask_user' not in self.allowed_names or not run:
                 raise RunnerFailure("invalid_tool_scope")
-            from character_agent.services.interactions import native_questions, tool_answers
+            from character_agent.services.interactions import native_questions
             try:
                 questions = native_questions(params.get('questions'))
-                answers = tool_answers(await self.tool('ask_user', {'questions': questions}, params.get('itemId'),
-                                                       item_id=params.get('itemId'), kind='question'))
-                return {'answers': {q['id']: {'answers': answers[q['id']]} for q in questions}}
+                await self.tool('ask_user', {'questions': questions}, params.get('itemId'), item_id=params.get('itemId'),
+                                kind='question')
             except (ValueError, KeyError, TypeError):
-                # A failed question must not become Codex's synthesized empty answer.
-                if params.get('isBlocking', True) and self.active is run and self.turn_id == turn_id and not run['cancelled']:
-                    await self.interrupt(run['id'])
-                raise RunnerFailure("user_answer_unavailable") from None
+                pass
+            # The answer comes as the user's next words; Codex must not go on with an empty answer it makes up.
+            if params.get('isBlocking', True) and self.active is run and self.turn_id == turn_id and not run['cancelled']:
+                await self.interrupt(run['id'])
+            raise RunnerFailure("user_answer_unavailable")
         raise RunnerFailure("unsupported_codex_request")
 
     async def run(self, message):
@@ -348,23 +348,15 @@ class CodexRunner(Runner):
         previous_usage = self.token_usage
         items, streamed_items = {}, set()
         try:
-            pending = message.get('ask_user_result')
             injected = [{'type': 'message', 'role': item['role'], 'content': [
                             {'type': 'input_text' if item['role'] == 'user' else 'output_text', 'text': item['content']}]}
                         for turn in message.get('history') or [] for item in turn]
-            if pending:
-                injected += [
-                    {'type': 'message', 'role': 'user', 'content': [{'type': 'input_text', 'text': message['prompt']}]},
-                    {'type': 'function_call', 'call_id': pending['tool_call_id'], 'name': 'ask_user',
-                     'arguments': json.dumps(pending['args'], ensure_ascii=False)},
-                    {'type': 'function_call_output', 'call_id': pending['tool_call_id'],
-                     'output': json.dumps(pending['result'], ensure_ascii=False)}]
             if injected:
                 await self.client.request('thread/inject_items', {'threadId': self.thread_id, 'items': injected})
             if run["cancelled"]:
                 raise asyncio.CancelledError
             result = await self.client.request("turn/start", {"threadId": self.thread_id,
-                "input": [] if pending else [{"type": "text", "text": message["prompt"]}],
+                "input": [{"type": "text", "text": message["prompt"]}],
                 **({"outputSchema": self.config["output_schema"]} if self.config.get("output_schema") else {})})
             self.turn_id = result["turn"]["id"]
             if run["cancelled"]:

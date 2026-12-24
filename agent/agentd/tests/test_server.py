@@ -28,6 +28,7 @@ from brain import characters  # noqa: E402
 from brain.provider import Mouth  # noqa: E402
 from brain.language import ReplyLanguage  # noqa: E402
 import codex_hook_forward  # noqa: E402
+from brain.egress import EgressPolicy  # noqa: E402
 from personal.episodes import Episodes  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon import start_sessions  # noqa: E402
@@ -258,6 +259,14 @@ class ServerTest(unittest.TestCase):
                         self.assertEqual(reply["error"], "invalid_payload")
                     self.assertIs(conn.sock, sock)
 
+    def test_a_terminal_card_nobody_answered_in_time_leaves_one_message(self):
+        self.server.egress = EgressPolicy()
+        self.server.broker.window = .05
+        self.assertEqual(self.hook("claude", "PermissionRequest", tool_name="Bash", tool_input={"command": "npm test"})[0], 200)
+        [row] = self.server.inbox.view()["recent"]
+        self.assertIn("Claude", row["text"])
+        self.assertIn("npm test", row["text"])
+
     def test_closed_hook_connection_abandons_card(self):
         self.server.broker.window = 4.0
         body = json.dumps({"hook_event_name": "PermissionRequest", "session_id": "A", "cwd": "/w",
@@ -426,6 +435,9 @@ class KernelLines:
     jobs = on_configured = observations = workspace = _embodied = None  # no prewarm here, the observation plug-in off
 
     def retention(self):
+        return None
+
+    def asked_scope(self):
         return None
 
     def __init__(self, server):
@@ -1089,7 +1101,7 @@ class AttentionServerTest(FeedServerCase):
 
         def card(session, cwd, summary, **ended):
             return {"display_session": shown[session], "source": "claude", "session_id": session, "cwd": cwd,
-                    "kind": "tool", "dispatch": None, "tool_name": "Write", "tool_summary": summary, "dangerous": False,
+                    "kind": "tool", "dispatch": None, "work": None, "tool_name": "Write", "tool_summary": summary, "dangerous": False,
                     **({"decision": "allow", "ended_by": "card", "ago_s": 60.0, **ended} if ended else {})}
         pending = [card("B", "/w/payroll-sync", "/w/payroll-sync/salaries.csv"),
                    card("C", "/w/garden-notes", "/w/garden-notes/todo.md")]

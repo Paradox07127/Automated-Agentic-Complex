@@ -14,9 +14,10 @@ from character_agent.harness import acp_agents
 from character_agent.harness.registry import HARNESSES
 from character_agent.harness.transport import join_reapers
 from character_agent.integration import CharacterAgentController
-from character_agent.services.interactions import InteractionService
+from character_agent.services.approvals import WorkApprovals
 from character_agent.services.settings import DEFAULTS
 from character_agent.services.store import RunStore
+from sessions.approvals import ApprovalBroker
 import support
 
 FAKE = Path(__file__).resolve().parent / "fixtures/fake_acp_agent.py"
@@ -56,19 +57,17 @@ class AcpSessionTest(AcpHarnessCase):
         self.addCleanup(self.store.db.close)
         self.cards = []
         self.decision = None
-        self.interactions = InteractionService(self.store, emit=self.card)
-        self.controller = SimpleNamespace(store=self.store, interactions=self.interactions,
-                                          _acp_logins={}, _runtime_changed=mock.Mock(), server=SimpleNamespace(_turn_trace=None, egress=EgressPolicy(),
-                                                                 word_language=lambda: 'zh-Hans'))
+        self.broker = ApprovalBroker()
+        server = SimpleNamespace(_turn_trace=None, egress=EgressPolicy())
+        self.controller = SimpleNamespace(store=self.store, workspace=None, server=server,
+                                          approvals=WorkApprovals(self.broker, self.store, lambda: server.egress, lambda run_id: None, asked=self.card),
+                                          _acp_logins={}, _runtime_changed=mock.Mock())
         self.controller._harness_permission = MethodType(CharacterAgentController._harness_permission, self.controller)
 
-    def card(self, event):
+    def card(self, request):
         """Answer each new approval card as the user would."""
-        if event["state"] != "pending" or self.decision is None:
-            return
-        row = self.interactions.get(event["request_id"])
-        self.cards.append(row)
-        self.interactions.resume_answer(self.interactions.record_answer(event["request_id"], row["revision"], {"decision": [self.decision]}))
+        self.cards += self.broker.pending()
+        self.broker.decide(request.request_id, request.generation, self.decision)
 
     def session(self):
         config = {**DEFAULTS, **ACP}
@@ -92,11 +91,10 @@ class AcpSessionTest(AcpHarnessCase):
                 self.assertTrue(events[-1]["success"])
                 self.controller._runtime_changed.assert_called()  # the engine page hears of the sign-in
                 [card] = self.cards
-                self.assertEqual((card["kind"], card["run_id"]), ("approval", run_id))
-                self.assertEqual(card["data"]["preview"], {"source": "acp_agent", "agent": "goose",
-                    "title": "Edit notes.txt", "kind": "edit", "locations": ["/work/notes.txt"],
-                    "raw_input": {"path": "/work/notes.txt", "new_text": "hi"}})
-                self.assertEqual(card["data"]["approval_answers"], ["allow", "deny"])
+                self.assertEqual((card["work"]["run_id"], card["work"]["agent"], card["source"]), (run_id, "goose", "acp_agent"))
+                self.assertEqual((card["tool_name"], card["title"], card["tool_summary"]),
+                                 ("edit", "Edit notes.txt", "path: /work/notes.txt\nnew_text: hi"))
+                self.assertEqual(card["options"], ["allow", "deny"])
                 self.assertEqual(self.agent_log("permission")[0]["answer"]["result"]["outcome"]["optionId"], agent_answer)
                 session.close()
 

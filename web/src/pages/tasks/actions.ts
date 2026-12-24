@@ -4,14 +4,13 @@ import { getBridge } from '../../bridge';
 import { AgentdCallError, post, seg, stopWork } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
 import { AGENT_NAME, interactionDismiss, type Approval, type Artifact, type Delivery, type PendingItem, type Question, type Session, type Task, versionOf } from '../../domain';
-import { roleView } from '../../features/approval/approvalView';
 import { answer as sendAnswer, decide as sendDecision } from '../../features/approval/decide';
 import { notStopped } from '../../features/task';
 import { bridgeFailure, codeText, explain, isConflict } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { isPluginOff } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
-import { nextAfter, pendingOf, stopMark, type AskItem, type TasksLocal, type TasksView } from './model';
+import { nextAfter, pendingOf, stopMark, type TasksLocal, type TasksView } from './model';
 
 export interface ActionDeps {
   view: TasksView;
@@ -138,13 +137,12 @@ export function createTasksActions(d: ActionDeps) {
     }
     resolve(a);
     leave(a.id);
-    const session = d.view.sessions.find((s) => s.id === a.session_id || s.id === a.display_session)?.title || (AGENT_NAME[a.agent] ?? a.agent);
+    const session = d.view.sessions.find((s) => s.id === a.session_id || s.id === a.display_session)?.title || (a.work ? i18next.t('common:nav.operator') : AGENT_NAME[a.agent] ?? a.agent);
     toast(i18next.t(decision === 'deny' ? 'tasks:actions.denied' : 'tasks:actions.approved', { session }));
     void d.reload();
   };
 
-  /** `done`: the notice. */
-  const answer = async (q: Question, answers: Record<string, string[]>, done: string = i18next.t('tasks:actions.answered', { answer: Object.values(answers).flat()[0] ?? '' })) => {
+  const answer = async (q: Question, answers: Record<string, string[]>) => {
     const from = d.selected();
     try {
       await sendAnswer(q, answers);
@@ -155,18 +153,14 @@ export function createTasksActions(d: ActionDeps) {
     resolve(q);
     // The user may have opened another task while the answer was on its way.
     if (d.selected() === from) leave(q.id);
-    toast(done);
+    toast(i18next.t('tasks:actions.answered', { answer: Object.values(answers).flat()[0] ?? '' }));
     void d.reload();
   };
 
   return {
     stopNow,
     answer,
-    /** An approval card's verdict: a broker approval is decided, a role's exact-call approval answered. */
-    decideAsk: (item: AskItem, v: Verdict, mode?: string, reason?: string) => {
-      if (item.kind === 'approval') return approve(item, v, mode, reason);
-      return answer(item, roleView(item).action(v).answers, i18next.t(v === 'deny' ? 'tasks:actions.denied' : 'tasks:actions.approved', { session: i18next.t('common:nav.operator') }));
-    },
+    approve,
     cancelQuestion: async (q: Question) => {
       if (!(await send(() => post(`/agent/interactions/${seg(q.id)}/dismiss`, interactionDismiss(q)), i18next.t('tasks:actions.questionCanceled')))) return;
       resolve(q);

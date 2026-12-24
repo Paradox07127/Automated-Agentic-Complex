@@ -69,7 +69,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 
 同一用户的任意进程都能读这些文件，这不是沙箱。
 
-审批截止时间是 55 s（`sessions/approvals.py` 的 `HOOK_TIMEOUT` 60 s 减 5 s），必须短于 Claude 配置里 PermissionRequest hook 的 timeout。
+终端里的 Claude Code 的审批卡在 55 s 后到期（`sessions/approvals.py` 的 `HOOK_TIMEOUT` 60 s 减 5 s），必须短于 Claude 配置里 PermissionRequest hook 的 timeout；到期后请求回到终端，消息页留一行。她自己的工作、派活和自有会话的审批卡没有截止时间，等到用户回答，或这件事结束。
 
 ## 退出
 
@@ -177,8 +177,8 @@ agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会打开�
 
 agentd 自己开的 Claude、Codex 会话（`POST /sessions` 和派活）：
 
-- Claude：常驻 `claude -p --input-format stream-json --output-format stream-json --verbose --permission-mode <模式> --settings <state-dir>/own-claude-settings-<read_only|workspace_write>.json`。settings 由 agentd 写（0600），每种模式一份，所有 hook 指向本 agentd，PermissionRequest 的 timeout 是 60 s，权限请求出普通审批卡，卡的 `display_session` 是 `own:<hex>`。只读模式（`default`）下跑命令和改文件每次都问；工作区写入模式（`acceptEdits`）下改工作区里的文件不出卡。打断写 `control_request` `interrupt`；被打断的轮靠 `result.terminal_reason == "aborted_streaming"` 识别。
-- Codex：`codex app-server`，`thread/start` 按模式带 sandbox（`read-only` 或 `workspace-write`），审批策略和审查方照用户 `config.toml`。`item/commandExecution/requestApproval` 和 `item/fileChange/requestApproval` 开审批卡，允许回 `accept`，本会话允许回 `acceptForSession`，拒绝或超时回 `decline`；`item/permissions/requestApproval` 和 `mcpServer/elicitation/request` 也开审批卡，卡上放不下或要填表单的直接拒绝；其他服务端请求回错误。打断用 `turn/interrupt`。
+- Claude：常驻 `claude -p --input-format stream-json --output-format stream-json --verbose --permission-mode <模式> --settings <state-dir>/own-claude-settings-<read_only|workspace_write>.json`。settings 由 agentd 写（0600），每种模式一份，所有 hook 指向本 agentd，PermissionRequest 的 timeout 是 30 天，权限请求出普通审批卡，卡的 `display_session` 是 `own:<hex>`。只读模式（`default`）下跑命令和改文件每次都问；工作区写入模式（`acceptEdits`）下改工作区里的文件不出卡。打断写 `control_request` `interrupt`；被打断的轮靠 `result.terminal_reason == "aborted_streaming"` 识别。
+- Codex：`codex app-server`，`thread/start` 按模式带 sandbox（`read-only` 或 `workspace-write`），审批策略和审查方照用户 `config.toml`。`item/commandExecution/requestApproval` 和 `item/fileChange/requestApproval` 开审批卡，允许回 `accept`，本会话允许回 `acceptForSession`，拒绝或取消回 `decline`；`item/permissions/requestApproval` 和 `mcpServer/elicitation/request` 也开审批卡，卡上放不下或要填表单的直接拒绝；其他服务端请求回错误。打断用 `turn/interrupt`。
 - 子进程环境去掉 `AGENTD_`、`AAC_` 开头的变量，其余沿用 agentd 的（包括 `ANTHROPIC_API_KEY`）；用哪种登录由用户自己的 CLI 决定。
 - 空闲 10 分钟回收进程；下一条消息用 `--resume <session_id>` 或 `thread/resume` 接上。
 
@@ -287,7 +287,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 ### 目录
 
-- `services/`：产品领域服务（存储、任务、交付、工作区、问题与审批、记忆、知识、观察与简报、语义任务、设置、能力与身体），不依赖本包其他子目录。
+- `services/`：产品领域服务（存储、任务、交付、工作区、问题、审批、记忆、知识、观察与简报、语义任务、设置、能力与身体），不依赖本包其他子目录。
 - `harness/`：各内核的配置、发现、隔离、传输和各引擎的客户端（含 Pi 的 Node 进程 `pi_runner.mjs`），只依赖 `services/`。
 - `routes/`：本包的 HTTP 路由，只依赖 `services/`。
 - 根目录：`integration.py`、`engine.py`、`job_runner.py`、`runtime.py`、`run_tools.py`、`presentation.py` 和 `pi-runtime/`，把上面三层接起来。
@@ -313,7 +313,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 ### 工具、MCP、Skills 与问题
 
-`services/interactions.py` 管理持久问题、答案版本和单次审批。内核在对话里用自己的工具、MCP 服务和 Skills；Pi 只在「派发任务与定时任务」（`personal_agent`）开着时这样，并读用户自己的 Pi 配置（见 `pi-runtime/RUNTIME.md`），关着时 Pi 的对话回合只带产品工具。agentd 不另设 MCP 或 Skills 网关。工具授权见[工具网关](tool-gateway.md)。
+`services/interactions.py` 管理持久问题：她提问就结束这一轮，问题的文字留在对话里；在卡片上的回答作为下一句话开始新的一轮，她正忙就等她空下来；她接不下去时，问题带着填好的回答和原因回来，由用户点「继续」。用户在对话里打的字或说的话是普通的一句：这一轮的材料里列着等回答的事、她的问题和选项，算回答时模型用 `work_manage` 转过去，卡片收起，有任务的在后台接着做，没有任务的当场接着说；不算回答时，问题和它的任务照样等着。她还没开始看就被下一句顶掉或失败的话，和下一句一起交给模型。`services/approvals.py` 把她自己工作的审批交给同一个 `ApprovalBroker`，一件待批的事一张卡；停下那一轮、那件任务或删掉对话，卡就撤回。内核在对话里用自己的工具、MCP 服务和 Skills；Pi 只在「派发任务与定时任务」（`personal_agent`）开着时这样，并读用户自己的 Pi 配置（见 `pi-runtime/RUNTIME.md`），关着时 Pi 的对话回合只带产品工具。agentd 不另设 MCP 或 Skills 网关。工具授权见[工具网关](tool-gateway.md)。
 
 ### 任务、取消与续接
 

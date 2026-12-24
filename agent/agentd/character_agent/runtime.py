@@ -4,9 +4,9 @@ from pathlib import Path
 import re
 import threading
 import time
-import uuid
 
-from character_agent.services.interactions import ASK_TOOL, REFUSED
+from character_agent.services.approvals import ERRORS
+from character_agent.services.interactions import ASK_TOOL
 from character_agent.services.store import TERMINAL
 from character_agent.run_tools import NativeTools, TaskTools
 from brain.language import localized
@@ -19,7 +19,7 @@ def _tool_failed(value):
         return False
     error = value.get('error')
     code = error.get('code') if isinstance(error, dict) else error
-    return bool(error or value.get('isError')) and code not in REFUSED.values()
+    return bool(error or value.get('isError')) and code != ERRORS['denied']
 
 
 MISSING = {'zh-Hans': ('（你点名要的没有写出来：{}。这项任务没做完。）', '、', '「{}」'),  # the text, its separator, a section
@@ -290,7 +290,7 @@ class _Run:
         self.on_tool, self.active = on_tool, active
         self.expected_outputs, self.resume_run_id = expected_outputs, resume_run_id
         self.goal = text
-        self.task_id = self.previous = self.pending_tool = None
+        self.task_id = self.previous = self.asked = None
         self.earlier = ()  # the runs this one goes on from, oldest first
         self.unconfirmed = []  # tools of earlier runs whose effect was never confirmed
         self.begun = self.checkpointed = self.suspended = False
@@ -321,7 +321,7 @@ class _Run:
     def save_checkpoint(self):
         workspace = self.runtime.workspace
         with self.lock:
-            if not self.begun or self.task_id is None and self.pending_tool is None and not self.checkpointed \
+            if not self.begun or self.task_id is None and self.asked is None and self.resume_run_id is None and not self.checkpointed \
                     or not self.allow_actions or not self():
                 return
             self.checkpointed = True
@@ -330,7 +330,7 @@ class _Run:
                 "expected_outputs": self.expected_outputs,
                 "artifacts": workspace.run_artifacts(self.run_id) if workspace is not None else [],
                 "backend": self.runtime.backend, "source_run_id": self.resume_run_id, "earlier_runs": self.earlier,
-                "pending_tool": self.pending_tool, "unconfirmed": self.unconfirmed})
+                "unconfirmed": self.unconfirmed})
 
     def begin_task(self):
         tasks = self.runtime.tasks
@@ -369,8 +369,8 @@ class _Run:
         return value
 
     def _ask(self, source, args, tool_call_id):
-        """The checkpoint holds the question while the run waits for its answer."""
-        self.pending_tool = {'name': ASK_TOOL['name'], 'args': args, 'tool_call_id': tool_call_id or uuid.uuid4().hex}
+        """The question ends the run as its reply; the checkpoint lets the answer go on with its task."""
+        self.asked = '\n'.join(question['question'] for question in args['questions'])
         self.save_checkpoint()
         try:
             return source.call(ASK_TOOL['name'], args, tool_call_id)
@@ -380,7 +380,7 @@ class _Run:
                 with self.lock:
                     self.wait_for_user()
             else:
-                self.pending_tool = None
+                self.asked = None
                 self.save_checkpoint()
             raise
 
@@ -711,10 +711,9 @@ class PersonalAgentRuntime:
             if added:
                 directives = "\n".join(filter(None, (ADDED_NOTE + added, directives)))
             prompt = _turn_prompt(text, before_input, context, directives)
-            resume_options = {'ask_user_result': previous['pending_tool']} if previous and (previous.get('pending_tool') or {}).get('result') else {}
             requested_at = time.monotonic()
             events = _without_directives(self._session.stream(prompt, system_prompt=started_prompt, history=history,
-                                         cancelled=lambda: not run(), run_id=run_id, tool_handler=run.tool, **resume_options))
+                                         cancelled=lambda: not run(), run_id=run_id, tool_handler=run.tool))
             knowledge.record_prompt_uses(run_id)
             for event in events:
                 if run.suspended: raise ValueError("interaction_pending")
@@ -822,7 +821,7 @@ class PersonalAgentRuntime:
                 run.emit('waiting_user', task_id=run.task_id)
                 self._session_key = None
                 if self._session: self._session.interrupt()
-                reply = AgentReply(model=actual_model, task_id=run.task_id, result={'state': 'waiting_user'})
+                reply = AgentReply(run.asked, actual_model, task_id=run.task_id, result={'state': 'waiting_user'})
                 return reply
             task_id, begun = run.task_id, run.begun
             state = "interrupted" if cancelled_now and active.get('interrupted') else "cancelled" if cancelled_now else "failed"

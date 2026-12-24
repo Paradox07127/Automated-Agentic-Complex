@@ -19,7 +19,6 @@ interface DiscProps {
   /** Each settles once agentd has answered, so the item's buttons stay off until then. */
   act: {
     onApprove: (item: Approval, decision: 'allow' | 'deny' | 'allow_session') => Promise<void>;
-    onAnswer: (item: Question, verdict: 'allow' | 'deny') => Promise<void>;
     onReply: (item: Question, answers: Record<string, string[]>) => Promise<void>;
   };
   go: Go;
@@ -37,9 +36,9 @@ function Focus({ item, act, go }: { item: PendingItem; act: DiscProps['act']; go
   const plugins = usePlugins();
   const dispatch = item.kind === 'approval' && item.approval_kind === 'dispatch';
   const open = () => go(dispatch ? { page: 'tasks', sel: item.id } : resolveWorkRoute(plugins, { kind: 'item', id: item.id }));
-  const dangerous = !!item.dangerous;
+  const dangerous = item.kind === 'approval' && item.dangerous;
   const danger = dangerous ? dangerRuleText(item.danger_rule ?? '') : null;
-  const one = item.kind === 'question' && item.interaction_kind === 'question' && item.questions.length === 1 ? item.questions[0] : undefined;
+  const one = item.kind === 'question' && item.questions.length === 1 ? item.questions[0] : undefined;
   const [busy, setBusy] = useState(false);
   const send = (decide: () => Promise<void>) => {
     setBusy(true);
@@ -47,10 +46,9 @@ function Focus({ item, act, go }: { item: PendingItem; act: DiscProps['act']; go
   };
   const decide = (allow: boolean) => {
     if (item.kind === 'approval') send(() => act.onApprove(item, allow ? 'allow' : 'deny'));
-    else if (item.kind === 'question') send(() => act.onAnswer(item, allow ? 'allow' : 'deny'));
   };
   const approve = useApprove(dangerous, () => decide(true));
-  const approval = item.kind === 'approval' || (item.kind === 'question' && item.interaction_kind === 'approval');
+  const approval = item.kind === 'approval';
   // Esc denies from any of its buttons, as on DecisionBar.
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     approve.onKeyDown(e);

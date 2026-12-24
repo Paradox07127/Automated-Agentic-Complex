@@ -45,7 +45,7 @@ it('two questions go together, by 提交回答', () => {
 it('a question she could not go on with says why, and 继续 sends the answer agentd kept', () => {
   const onAnswer = vi.fn();
   const [w] = WIRE_INTERACTIONS;
-  const back = fromInteraction({ ...w!, answer: { answers: { [id]: ['包含', '只写结论'] }, error: 'product_login_required' } }, NOW);
+  const back = fromInteraction({ ...w!, answer: { answers: { [id]: ['包含', '只写结论'] }, error: 'product_login_required' } });
   render(<QuestionBox question={back} now={NOW} onAnswer={onAnswer} />);
   expect(screen.getByRole('alert').textContent).toBe('未能继续执行：尚未在应用内登录该 AI 引擎，或登录已过期');
   fireEvent.click(screen.getByRole('button', { name: '继续' }));

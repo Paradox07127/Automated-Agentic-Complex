@@ -109,7 +109,7 @@ class StartupCancellationTest(unittest.TestCase):
                     f" pathlib.Path({str(log)+'.tmp'!r}).write_text(line)\n"
                     f" os.replace({str(log)+'.tmp'!r},{str(log)!r})\n"
                     " time.sleep(30)\n")
-            manager=SessionManager(ApprovalBroker(),lambda _:None,Path(folder),"http://127.0.0.1:1",HOOK,10,
+            manager=SessionManager(ApprovalBroker(),lambda _:None,Path(folder),"http://127.0.0.1:1",HOOK,
                                    store=open_store(Path(folder)/"own.sqlite"),
                                    argv=lambda *_,**__: [sys.executable,"-u","-c",script])
             self.addCleanup(manager.store.close)
@@ -147,7 +147,7 @@ class SessionsTest(unittest.TestCase):
         self.server.broker.window = 5.0
         self.server.sessions = SessionManager(
             self.server.broker, self.server.announce, Path(self.tmp.name),
-            f"http://127.0.0.1:{self.server.server_port}", HOOK, hook_timeout=10, argv=fake_argv,
+            f"http://127.0.0.1:{self.server.server_port}", HOOK, argv=fake_argv,
             store=open_store(Path(self.tmp.name) / "own.sqlite"))
         self.server.dispatcher.sessions = self.server.sessions
         self.thread = serve_in_thread(self.server)
@@ -188,7 +188,7 @@ class SessionsTest(unittest.TestCase):
 
     def stored_manager(self, path, argv=fake_argv):
         manager = SessionManager(self.server.broker, self.server.announce, Path(self.tmp.name),
-                                 f"http://127.0.0.1:{self.server.server_port}", HOOK, hook_timeout=10, argv=argv,
+                                 f"http://127.0.0.1:{self.server.server_port}", HOOK, argv=argv,
                                  store=open_store(path))
         self.stored.append(manager)
         return manager
@@ -424,7 +424,7 @@ class SessionsTest(unittest.TestCase):
             if sys.platform != "win32":  # on Windows the state directory's DACL protects it
                 self.assertEqual(stat.S_IMODE(settings.stat().st_mode), 0o600)
             hooks = json.loads(settings.read_text(encoding="utf-8"))["hooks"]
-            self.assertEqual(hooks["PermissionRequest"][0]["hooks"][0]["timeout"], 10)
+            self.assertEqual(hooks["PermissionRequest"][0]["hooks"][0]["timeout"], 30 * 86400)
         env = {"PATH": "/bin", "ANTHROPIC_API_KEY": "k", "AGENTD_HOOK_TOKEN": "t", "AGENTD_PORT": "1",
                "AAC_CODEX_API_KEY": "c", "AAC_TTS_TOKEN": "s"}
         with unittest.mock.patch.dict(os.environ, env, clear=True):
@@ -445,7 +445,7 @@ class CloseTest(unittest.TestCase):
         argv = lambda target, settings=None, resume=None, mode="read_only": [  # noqa: E731
             sys.executable, "-c", CLOSE_BACKEND, str(self.pids), kind]
         manager = SessionManager(ApprovalBroker(), lambda announcement: None, Path(self.tmp.name),
-                                 "http://127.0.0.1:1", HOOK, hook_timeout=10, argv=argv,
+                                 "http://127.0.0.1:1", HOOK, argv=argv,
                                  store=open_store(Path(self.tmp.name) / "own.sqlite"))
         self.addCleanup(manager.store.close)
         for i in range(count):

@@ -60,11 +60,13 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
                                            {'cwd': '/work', 'permissions': grant}, answer)
             self.assertEqual(reply, {'id': 22, 'result': {'permissions': given, 'scope': 'turn'}})
 
-    async def test_unanswered_native_approval_declines(self):
-        self.runner.config.update(native_tools=True, permission_timeout=.01)
-        await self.client.answer({'id': 24, 'method': 'item/commandExecution/requestApproval', 'params': {
-            'threadId': 'thread', 'turnId': 'turn', 'itemId': 'item', 'startedAtMs': 0, 'command': 'ls'}})
-        self.assertEqual([event['type'] for event in self.events], ['permission_request'])
+    async def test_a_stopped_run_declines_its_open_approval(self):
+        self.runner.config['native_tools'] = True
+        task = asyncio.create_task(self.client.answer({'id': 24, 'method': 'item/commandExecution/requestApproval', 'params': {
+            'threadId': 'thread', 'turnId': 'turn', 'itemId': 'item', 'startedAtMs': 0, 'command': 'ls'}}))
+        await asyncio.sleep(0)
+        self.assertTrue(self.runner.cancel_active('run'))
+        await task
         self.assertEqual(self.client.writes, [{'id': 24, 'result': {'decision': 'decline'}}])
 
     def elicitation(self, **params):

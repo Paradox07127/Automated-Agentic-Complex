@@ -6,14 +6,14 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 
 | 模块 | 内容 |
 |---|---|
-| [policy.py](../../agent/agentd/tool_gateway/policy.py) | `ApprovalPolicy`（单例 `POLICY`）、`Verdict`、`WINDOWS`；唯一调用 `danger.classify` 的模块 |
+| [policy.py](../../agent/agentd/tool_gateway/policy.py) | `ApprovalPolicy`（单例 `POLICY`）、`Verdict`、`UNTIL_ANSWERED`；唯一调用 `danger.classify` 的模块 |
 | [registry.py](../../agent/agentd/tool_gateway/registry.py) | `ToolSpec`、`BUILTIN`（每个内置工具的族与模式）、`STARTS`、`EFFECT_TOOLS`、`ToolSource`、`check()`、`Offer` |
 | [ledger.py](../../agent/agentd/tool_gateway/ledger.py) | `EffectLedger`：`runs.sqlite`（`infra.paths.runs_db()`）里 `character_effects` 表的记账入口：效果只经它准备和结清 |
 | [desktop.py](../../agent/agentd/tool_gateway/desktop.py) | `DesktopLeases`（角色 run 的桌面租约）；own 会话用的 `release_session` / `status`；唯一构造 `ComputerControlClient` 的地方 |
 | [computer_toolset.py](../../agent/agentd/tool_gateway/computer_toolset.py) | `available()`、`run_desktop_task()`：`desktop_task` 在 `computer` 路由内核上开的一次受限子运行，动作经过同一租约；不使用 CLI 自带 computer-use |
 | [gateway.py](../../agent/agentd/tool_gateway/gateway.py) | `ToolGateway`（每个 `CharacterAgentController` 一个，即 `self.tools`） |
 
-规则本身（危险命令、路径）在 [danger.py](../../agent/agentd/sessions/danger.py)；两个呈现者保持各自的位置：broker 卡片（[approvals.py](../../agent/agentd/sessions/approvals.py)）、逐次审批收件箱（[interactions.py](../../agent/agentd/character_agent/services/interactions.py)，网页卡片 [ApprovalCard.tsx](../../web/src/features/approval/ApprovalCard.tsx)）。
+规则本身（危险命令、路径）在 [danger.py](../../agent/agentd/sessions/danger.py)；每张审批卡都由 [approvals.py](../../agent/agentd/sessions/approvals.py) 的 `ApprovalBroker` 持有；她自己工作的审批经 [services/approvals.py](../../agent/agentd/character_agent/services/approvals.py) 交给它。网页卡片是 [ApprovalCard.tsx](../../web/src/features/approval/ApprovalCard.tsx)。
 
 ## 路径
 
@@ -21,15 +21,15 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 |---|---|---|---|---|---|
 | Claude PermissionRequest（own 会话的 http hook，或用户装的审批 hook） | `api/hooks.py` `/hook/claude` → `broker.open` | `POLICY.card` | `card` | broker 卡片 | `approval.*` |
 | Codex 命令 / 文件改动审批 | `own.py` `ask` → `broker.open` | `POLICY.card` | `card` | broker 卡片 | `approval.*`、`tool.verdict` |
-| 派活（dispatch） | `sessions/dispatch.py` → `broker.open(kind="dispatch")` | 直接读 `policy.WINDOWS["dispatch"]`；提示词不判危险 | `card` | broker 卡片 | `dispatch.*` |
+| 派活（dispatch） | `sessions/dispatch.py` → `broker.open(kind="dispatch")` | 无；提示词不判危险 | `card` | broker 卡片 | `dispatch.*` |
 | Codex 的 `desktop_act` 审批表单（own 会话） | `own.py` 的 `mcpServer/elicitation/request` | `POLICY.desktop_elicitation` | `native_panel`, `card` | Companion 报告电脑操作已开启时直接接受、由 Companion 把关；否则 broker 卡片 | `tool.verdict` |
 | 角色的 `desktop_*` | `integration.py` 的原生处理 → `tools.desktop.call` | — | `none`, `native_panel` | Companion 执行端 | `desktop.lease_*`；`desktop_act` / `desktop_task` 进账本 |
-| 角色的 `schedule_update`（启用、停用、修改、删除、立即运行计划任务） | `orchestration.py` `OrchestrationTurn._schedule_update` → `interactions.approve` | 无；每次调用都发卡 | `card` | 逐次审批收件箱 | 收件箱条目 |
+| 角色的 `schedule_update`（启用、停用、修改、删除、立即运行计划任务） | `orchestration.py` `OrchestrationTurn._schedule_update` → `approvals.ask` | 无；每次调用都发卡 | `card` | broker 卡片 | `approval.*` |
 | 角色的 `app_config_change`（插件开关、主动发言、静音的主动类型、免打扰和时段、她的声音开关、语音引擎、回复语言；密钥、密码和其他设置不在其中） | `product_guide.py` `ProductGuideTurn._change` | 无；只在用户自己的一轮里能用，直接生效，不发卡，回复下面给一个「撤销」（`POST /settings/undo`） | `none` | 无 | 无 |
-| 内核自带工具（含用户自己的 MCP 服务）的审批 | 内核 runner 的权限请求 → `integration.py` `_harness_permission` → `interactions.approve` | 无；Pi 自带工具只在「派发任务与定时任务」（`personal_agent`）开着时进对话，此时开审批则 `bash`、`powershell`、`write`、`edit`、`read_mcp_resource`、每个 `mcp__*` 调用，以及越出工作区或涉及私密文件的读取与搜索都发请求，codex、claude、acp 按各自 CLI 的请求 | `exact_call` | 逐次审批收件箱 | 收件箱条目 |
+| 内核自带工具（含用户自己的 MCP 服务）的审批 | 内核 runner 的权限请求 → `integration.py` `_harness_permission` → `approvals.ask` | 无；Pi 自带工具只在「派发任务与定时任务」（`personal_agent`）开着时进对话，此时开审批则 `bash`、`powershell`、`write`、`edit`、`read_mcp_resource`、每个 `mcp__*` 调用，以及越出工作区或涉及私密文件的读取与搜索都发请求，codex、claude、acp 按各自 CLI 的请求 | `card` | broker 卡片 | `approval.*` |
 | own 会话的 `desktop_*`（MCP facade） | `tools/computer_use_mcp.py` | 无；Companion 决定 | `native_panel` | Companion 执行端 | — |
 | 角色的其它内置工具 | `runtime.py` → `registry.offer(mode, ...)` | 无；只提供该模式允许的工具，调用其他已传入的工具返回 `tool_not_allowed_in_mode`；记忆、编排、提问工具只在有对应会话的 run 里传入 | `none`, `run_actions`, `scope` | 无 | 无 |
-| 角色的 `web_search`、`web_fetch` | `runtime.py` → `tool_gateway/web.py` `WebTurn.call` → `interactions.approved` | 搜索不发卡。抓取用户自己发的链接、搜索结果里的网页不发卡，其他网页在一次 run 里每个新主机发一次卡；不跟往别的主机的跳转 | `none`, `card` | 逐次审批收件箱 | 收件箱条目 |
+| 角色的 `web_search`、`web_fetch` | `runtime.py` → `tool_gateway/web.py` `WebTurn.call` → `approvals.ask` | 搜索不发卡。抓取用户自己发的链接、搜索结果里的网页不发卡，其他网页在一次 run 里每个新主机发一次卡；不跟往别的主机的跳转 | `none`, `card` | broker 卡片 | `approval.*` |
 
 `tool.verdict` 字段为 `tool, method, dangerous, rule, reason`，经 `ApprovalBroker.report` 进决策 trace（格式见 [trace_format.py](../../agent/agentd/traces/trace_format.py)）；own 会话以 session id 为键。
 
@@ -40,27 +40,23 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 | `none` | 不经授权：只读工具、撤销自身授权的工具 | 无 | 本次调用 |
 | `run_actions` | 由 run 的模式决定能否调用（`actions` 是前台 text/voice 且记入记忆的 run）；其它模式调用时返回 `tool_not_allowed_in_mode` | 无 | 本次 run |
 | `scope` | 限定在 run 的 `scope_id` 工作区内 | 无 | 本次 run |
-| `card` | broker 卡片；危险时不给「本会话都允许同类操作」 | hook 卡片为 `hook_timeout - margin`（默认 55 s）；派活为 `dispatch` | 本次调用，或用户选的会话范围 |
+| `card` | broker 卡片；危险时不给「本会话都允许同类操作」 | 终端会话的 hook 卡片为 `hook_timeout - margin`（默认 55 s），外部程序建提醒的卡片 600 s；其余一直等到用户回答或这件事结束 | 本次调用，或用户选的会话范围 |
 | `native_panel` | 由 Companion 执行端把关：插件开着就允许，不逐窗口授权；agentd 只命名方法 | 无 | 本次调用 |
-| `exact_call` | 内核的一次工具调用一张逐次审批卡 | `exact_call` | 本次调用 |
 
 ## 时长
 
 | 名称 | 值 | 单位 | 位置 | 含义 |
 |---|---|---|---|---|
-| `dispatch` | 600 | s | `WINDOWS` | 派活卡片等用户的时间 |
-| `exact_call` | 180 | s | `WINDOWS` | 逐次审批等用户的时间 |
 | `SNAPSHOT_MS` | 60 | s | `host.ts`（外壳和助手执行） | 一次观察的快照寿命 |
 
-调用方直接读 `policy.WINDOWS`；`SNAPSHOT_MS` 是 [host.ts](../../app/electron/src/main/control/host.ts) 的常量（写作 60000 毫秒），每次观察时传给助手，外壳和助手都按它判断过期。动作没有次数和时长上限。
+`SNAPSHOT_MS` 是 [host.ts](../../app/electron/src/main/control/host.ts) 的常量（写作 60000 毫秒），每次观察时传给助手，外壳和助手都按它判断过期。动作没有次数和时长上限。
 
 ## 撤销
 
 | 方法 | 撤销原因 |
 |---|---|
 | `native_panel` | `run_end`, `turn_cancelled`, `user_cancelled_task`, `user_spoke`, `plugin_off`, `context_changed`, `scope_revoked`, `memory_changed`, `history_cleared`, `runtime_changed`, `shutdown`, `own_delete`, `own_interrupt`, `own_idle`, `own_stop`, `own_turn_end` |
-| `exact_call` | `call_returned`, `expired`, `run_invalidated`, `shutdown` |
-| `card` | `expired`, `tool_event`, `agent_stopped`, `session_ended`, `shutdown` |
+| `card` | `expired`, `work_ended`, `tool_event`, `agent_stopped`, `session_ended`, `shutdown` |
 
 ### 释放与取消
 

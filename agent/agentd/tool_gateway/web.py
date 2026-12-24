@@ -13,7 +13,7 @@ import httpx
 
 from brain.language import localized
 from character_agent.services import documents
-from character_agent.services.interactions import REFUSED
+from character_agent.services.approvals import refusal
 from fsutil import atomic_write_json
 from infra.secrets import setting_secret
 from infra.set_aside import load_json
@@ -295,9 +295,9 @@ class WebTurn(ToolSource):
         if not allowed and not self.ask:
             raise WebError("site_not_allowed")
         if not allowed:
-            outcome = self.approve(localized(FETCH_CARD, self.language).format(host=host), {"url": url, "host": host})
+            outcome, reason = self.approve(localized(FETCH_CARD, self.language).format(host=host), url)
             if outcome != "allowed":
-                raise WebError(REFUSED[outcome])
+                return refusal(outcome, reason)
             with self._lock:
                 self.allowed.add(host)
         try:

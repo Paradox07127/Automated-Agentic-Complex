@@ -16,7 +16,7 @@ from character.binding import effective, motion_service_available
 from brain.parser import parse_command
 from brain.request_bounds import about_screen
 from character_agent.harness.transport import failure_detail
-from daemon.constants import LINE_ENTRIES
+from daemon.constants import LINE_ENTRIES, MAX_MESSAGE
 from observation.facing_decisions import glance_yaw
 from observation.privacy import saved_switch
 from personal.memory import mentions
@@ -72,8 +72,9 @@ class TurnsMixin:
 
     def say(self, text, source="text", remember=True, look=False, voice_timing=None, scope_id=None,
             expected_outputs=None, resume_run_id=None, surface=None, quote=None, reply_to=None, look_window=None,
-            conversation_id=None, ready_chat=None, read_url=None, plugin=None):
-        """voice_timing is in Unix ms. read_url: the page whose site this turn's web_fetch reads without asking."""
+            conversation_id=None, ready_chat=None, read_url=None, plugin=None, question=None):
+        """voice_timing is in Unix ms. read_url: the page whose site this turn's web_fetch reads without asking.
+        question: the id of her question that text answers, which the caller claimed."""
         if self.closing:
             return 503, {"error": "shutting_down"}
         command = None if resume_run_id or reply_to and reply_to["kind"] == "turn" else parse_command(text, names=self.characters.names())
@@ -109,7 +110,8 @@ class TurnsMixin:
         if command is None:
             scope_warning = None
             explicit_scope = scope_id is not None or resume_run_id is not None
-            scope_id = (scope_id or self.character_agent.settings.snapshot().get("scope_id")) if remember and plugins.on("personal_agent") else None
+            scope_id = (scope_id or self.character_agent.asked_scope() or self.character_agent.settings.snapshot().get("scope_id")) \
+                if remember and plugins.on("personal_agent") else None
             with self._switch_lock:
                 if self._switching:  # the new character answers, in her own conversation
                     stops = self._stops
@@ -132,6 +134,7 @@ class TurnsMixin:
                         if scope_warning in ("scope_expired", "scope_revoked", "unknown_scope"):
                             self.character_agent.drop_default_scope(scope_id)
                         scope_id = None
+                words = text
                 with self._turn_lock:  # a cancel of the old generation cannot cut the new line
                     if side:
                         generation, cancel = self.turn_generation, threading.Event()
@@ -139,6 +142,7 @@ class TurnsMixin:
                         self._end_sides("superseded")
                         self._side_lines.add(cancel)
                     else:
+                        words = self._with_unread(text)
                         generation = self._cut("supersede")[1]
                         cancel = self._line_cancel = threading.Event()
                     self.guide.own(cancel)
@@ -149,10 +153,12 @@ class TurnsMixin:
                 trace = self._open_trace(line_id, generation, source, text, remember=remember,
                                          voice_timing=voice_timing)
                 trace['route'] = 'chat'
-                for key, value in (("resume_run_id", resume_run_id), ("surface", surface), ("plugin", plugin),
-                                   ("quote", quote), ("reply_to", reply_to)):
+                for key, value in (("resume_run_id", None if reply_to else resume_run_id), ("surface", surface), ("plugin", plugin),
+                                   ("quote", quote), ("reply_to", reply_to), ("question", question)):
                     if value:
                         trace[key] = value
+                if remember and not (quote or look or look_window or read_url):
+                    trace["words"] = words
                 if source == "voice" and look_window and not look and not about_screen(text):
                     target = self._controls_target(look_window) if self.capture is not None else None
                     if target is not None:
@@ -204,6 +210,18 @@ class TurnsMixin:
             if conversation_id and conversation_id != self.history.conversations.active:
                 return 409, {"error": "conversation_not_active"}
             return self._run_command(command)
+
+    def _with_unread(self, text):
+        """text after what the user said just before it, when that line fails, or ends with this one, before she had begun on it."""
+        line = self._line_cancel
+        trace = getattr(line, "trace", {})
+        before = trace.get("words")
+        if not before or trace.get("begun") or trace["turn_id"] in self._erased or not self._current(trace) \
+                or trace["conversation_id"] != self.history.conversations.active \
+                or trace.get("line_state") != "failed" and (line.is_set() or line not in self._live_lines):
+            return text
+        words = before if ("\n" + before).endswith("\n" + text) else before + "\n" + text
+        return words if len(words) <= MAX_MESSAGE else text
 
     def wake_voice(self, source):
         if not self._text_only(source):
@@ -430,7 +448,7 @@ class TurnsMixin:
             if self.closing or self._stale(cancel, generation):
                 self._run_line(line_id, text, cancel, generation, source, trace, reason=reason, on_voiced=on_voiced)
                 return
-            prepare = lambda: self.character_agent.prepare(line_id, text, cancel, generation, source, trace,
+            prepare = lambda: self.character_agent.prepare(line_id, trace.get("words", text), cancel, generation, source, trace,
                 scope_id=scope_id, expected_outputs=expected_outputs, wait=wait, refused=refused,
                 resume_run_id=resume_run_id, side=side, look_wait_ms=ms_since(looked), read_url=read_url)
             prepared, worker = self._prepare_streamed(prepare, text, cancel, source, trace, reason)
@@ -468,8 +486,8 @@ class TurnsMixin:
                 self._settle_line_trace(trace, state, started, trace.get("line_error"), trace.get("outcome"),
                                         trace.get("line_message"))
                 trace["done"] = True
-                if resume_run_id:
-                    self.character_agent.answer_over(resume_run_id, state, trace.get("line_error"))
+                if "question" in trace:
+                    self.character_agent.answer_over(trace["question"], state, trace.get("line_error"))
                 self._unvoiced(trace, line_id, on_voiced)
             finally:
                 self._line_over(cancel, trace)

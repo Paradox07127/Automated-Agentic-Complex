@@ -2,6 +2,7 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+import re
 from pathlib import Path
 import threading
 import time
@@ -17,11 +18,13 @@ from character_agent.integration import CharacterAgentController
 from character_agent.services.jobs import JobStore
 from character_agent.services.orchestration import OrchestrationTurn
 from character_agent.services.settings import RuntimeSettings
+from character_agent.services.work import SENT
 from components.index import Index
 from api.character import CharacterMixin
 from api.speech import SpeechMixin
 from daemon import announce, start_agent, start_sessions
 from infra import plugins
+from infra.secrets import ModelError
 from models.usage import NO_LIMITS
 from personal.history import PAGE_MAX
 import test_server
@@ -152,13 +155,11 @@ class IntegrationTests(IntegrationFixture):
 
             def cards():
                 stack.refresh()
-                return [c for c in stack.view()['cards'] if c['kind'] == 'question']
+                return [c['approval'] for c in stack.view()['cards'] if c['kind'] == 'approval']
             [card] = until(self, cards, timeout=3)
-            preview = card['request']['data']['preview']
-            self.assertEqual((preview['title'], preview['raw_input']),
-                             ('忘记记忆', {'内容': '报告先给结论'}))
-            status, body = self.request('POST', f"/agent/interactions/{card['id']}/answer",
-                                        {'expected_version': card['request']['revision'], 'answers': {'decision': ['allow']}})
+            self.assertEqual((card['title'], card['tool_summary']), ('忘记记忆', '内容: 报告先给结论'))
+            status, body = self.request('POST', f"/approvals/{card['request_id']}/decision",
+                                        {'generation': card['generation'], 'decision': 'allow'})
             self.assertEqual(status, 200, body)
             until(self, lambda: outcome, timeout=3)
         self.assertEqual(outcome.get('outcome'), 'forgotten', outcome)
@@ -346,7 +347,7 @@ class IntegrationTests(IntegrationFixture):
         jobs.settle(old['job_id'], 'failed', {}, from_states=('queued',))
         self.server.memory.db.execute('UPDATE personal_jobs SET updated_at=updated_at-2*86400 WHERE job_id=?', (old['job_id'],))
         card = {'run_id': waiting['run_id'], 'title': '发送邮件', 'waited_s': 130}
-        with patch.object(self.controller.interactions, 'pending_approvals', lambda *_: [card]):
+        with patch.object(self.controller.approvals, 'pending', lambda *_: [card]):
             self.line('忙完了吗？')
         prompt = self.sessions[-1].calls[-1]['prompt']
         self.assertEqual([line for line in prompt.split('\n') if any(t in line for t in ('整理发票', '修登录页', '写周报', '上周的事'))],
@@ -481,9 +482,9 @@ class IntegrationTests(IntegrationFixture):
             options['tool_handler']('work_start', {'title': '读网页', 'instruction': '读 https://hers.example/'})
             yield from chat(session, prompt, options)
         self.script, said, web_turn = script, [], self.controller._web_turn
-        def recorded(*args, job_id=None, **kwargs):
-            if job_id: said.append(kwargs['said'])
-            return web_turn(*args, job_id=job_id, **kwargs)
+        def recorded(web_access, native, run_id, *args, **kwargs):
+            if run_id.startswith('bg-'): said.append(kwargs['said'])
+            return web_turn(web_access, native, run_id, *args, **kwargs)
         with patch.object(self.controller, '_web_turn', recorded):
             self.line('后台读 https://hill.example/a')
             until(self, lambda: said, 3)
@@ -630,21 +631,297 @@ class IntegrationTests(IntegrationFixture):
 
     def test_product_question_is_answered_through_authenticated_http(self):
         def script(session, prompt, options):
-            if not options.get('ask_user_result'):
+            if '差旅报销' not in prompt:
                 yield from session.use(options, 'ask_user', {'questions':[{'id':'use','question':'报告用途？','options':[{'label':'差旅报销'}]}]})
-            response = options['ask_user_result']['result']
-            yield {'type':'result','success':True,'text':'用途：'+response['answers']['use'][0]}
+            asked.append((prompt, options['history']))
+            yield {'type':'result','success':True,'text':'用途：差旅报销'}
+        asked = []
         self.script = script
         status, submitted = self.request('POST','/say',{'text':'整理费用，先询问用途'})
         self.assertEqual(status,202)
         [item]=until(self,lambda:not self.controller.busy() and self.request('GET','/agent/interactions')[1]['requests'],3)
         self.assertEqual(item['run_id'],submitted['run_id'])
         self.assertEqual(self.controller.store.get(submitted['run_id'])['state'],'waiting_user')
-        self.assertEqual(self.request('POST','/agent/interactions/'+item['request_id']+'/answer',{'expected_version':1,'answers':{'use':['差旅报销']}})[0],200)
+        self.assertEqual(self.request('POST','/agent/interactions/'+item['request_id']+'/answer',{'expected_version':1,'answers':{'use':['差旅报销']}})[0],202)
         until(self,lambda:any(row['run_id'] != submitted['run_id'] and row['state']=='completed' for row in self.controller.store.list()),3)
+        until(self, lambda: not self.server._live_lines)
         self.assertEqual(self.request('GET','/agent/interactions')[1]['requests'],[])
-        for turn in history_rows(self.server.history):
-            self.assertNotIn('报告用途？', turn['user_text'])
+        self.assertEqual([(turn['user_text'], turn['reply']) for turn in history_rows(self.server.history)][-2:],
+                         [('整理费用，先询问用途', '报告用途？'), ('差旅报销', '用途：差旅报销')])
+        self.assertIn('报告用途？', asked[0][0])
+
+    def ask_first(self, writes=False, options=(), **said):
+        """A question of hers in the chat, open: (its card, the prompts of the turns after it). writes: a file first."""
+        question = {'id': 'use', 'question': '报告用途？', 'options': [{'label': label} for label in options]}
+        prompts = []
+        def script(session, prompt, call):
+            if prompt.endswith('先问我'):
+                if writes: call['tool_handler']('artifact_write', {'path': 'report.md', 'content': 'x'})
+                yield from session.use(call, 'ask_user', {'questions': [question]})
+            prompts.append(prompt)
+            while prompt.endswith('慢慢来') and not self.release.wait(.01) and not call['cancelled'](): pass
+            yield from chat(session, prompt, call)
+        self.script, self.release = script, threading.Event()
+        self.addCleanup(self.release.set)
+        self.line('整理费用，先问我', **said)
+        [card] = self.controller.interactions.list()
+        return card, prompts
+
+    def answer(self, card, text='差旅报销'):
+        return self.request('POST', f"/agent/interactions/{card['request_id']}/answer",
+                            {'expected_version': card['revision'], 'answers': {'use': [text]}})
+
+    def test_an_answer_given_while_she_works_goes_out_by_itself_once_she_is_done(self):
+        card, prompts = self.ask_first()
+        self.assertEqual(self.server.say('另外查个资料，慢慢来', remember=False)[0], 202)  # a plug-in's words answer nothing
+        until(self, lambda: prompts, timeout=3)
+        self.assertEqual(self.answer(card), (202, {'state': 'answered'}))
+        self.assertEqual(self.controller.interactions.list(), [])
+        self.controller.continue_waiting()
+        self.assertEqual(len(prompts), 1)
+        self.release.set()
+        until(self, lambda: not self.server._live_lines)
+        self.controller.continue_waiting()
+        until(self, lambda: len(prompts) == 2, timeout=3)
+        self.assertIn('差旅报销', prompts[1])
+        until(self, lambda: not self.server._live_lines)
+        self.controller.continue_waiting()
+        self.assertEqual(len(prompts), 2)  # once
+
+    def test_what_the_user_says_next_answers_her_question_only_when_she_passes_it_on(self):
+        waits = lambda: self.server.tasks.get(self.controller.store.get(card['run_id'])['task_id'])['state']  # noqa: E731
+        for name, said in (('something else', {'text': '今天天气怎么样'}),
+                           ('a selection to translate', {'text': '翻译一下', 'quote': {'text': '差旅报销', 'app': 'Notes'}}),
+                           ('a reply to its bubble', {'text': '等一下', 'reply_to': True})):
+            with self.subTest(name):
+                card, prompts = self.ask_first(writes=True)
+                if 'reply_to' in said: said['reply_to'] = {'kind': 'line', 'id': card['run_id']}
+                self.line(**said)
+                self.assertIn('报告用途？', prompts[0])
+                self.assertEqual((self.controller.interactions.list(), waits()), ([card], 'waiting_user'))
+                self.controller.cancel_run(card['run_id'], self.controller.store.get(card['run_id'])['generation'])
+        card, prompts = self.ask_first(writes=True)
+        self.passes_on('差旅报销')
+        self.line('差旅报销')
+        until(self, lambda: waits() == 'succeeded', timeout=3)
+        self.assertEqual(self.controller.interactions.list(), [])
+        self.assertEqual(self.sent, [{'work_id': self.controller.store.get(card['run_id'])['task_id'], 'state': 'running',
+                                      'title': '整理费用，先问我', 'message': SENT['answered']}])
+        [work] = [prompt for prompt in prompts if 'background_assignment' in prompt]
+        for word in ('差旅报销', 'Their answer to your question: 报告用途？', 'report.md'): self.assertIn(word, work)
+        self.assertEqual(self.answer(card)[0], 409)
+
+    def test_an_answer_by_its_place_reaches_the_turn_and_the_task_with_the_options_it_counts(self):
+        card, prompts = self.ask_first(writes=True, options=('差旅报销', '项目结项'))
+        self.passes_on('第二个')
+        self.line('第二个')
+        until(self, lambda: any('background_assignment' in prompt for prompt in prompts), timeout=3)
+        self.assertEqual(self.sent[0]['message'], SENT['answered'])
+        for prompt in prompts: self.assertLess(prompt.index('报告用途？ (1. 差旅报销'), prompt.index('2. 项目结项'))
+
+    def test_go_on_said_while_an_answer_on_the_card_waits_starts_the_task_once_with_both(self):
+        card, prompts = self.ask_first(writes=True)
+        script, sent = self.script, []
+        def goes_on(session, prompt, options):
+            if prompt.endswith('标题用蓝色'):
+                self.assertEqual(self.answer(card), (202, {'state': 'answered'}))
+                sent.append(options['tool_handler']('work_manage', {'action': 'send'}))
+            yield from script(session, prompt, options)
+        self.script = goes_on
+        self.line('那个继续吧，标题用蓝色')
+        self.assertEqual(sent, [{'error': {'code': 'already_answered'}}])
+        until(self, lambda: not self.server._live_lines)
+        self.controller.continue_waiting()
+        task_id = self.controller.store.get(card['run_id'])['task_id']
+        until(self, lambda: self.server.tasks.get(task_id)['state'] == 'succeeded', timeout=3)
+        until(self, lambda: not self.server._live_lines)
+        self.assertEqual((self.controller.jobs.store.list(), self.controller.interactions.list(), len(prompts)), ([], [], 2))
+        self.assertIn('差旅报销', prompts[1])
+        self.assertIn('标题用蓝色', str(self.sessions[-1].calls[-1]['history']))
+
+    def test_an_open_question_is_in_her_material_as_long_as_its_card_is_open(self):
+        card, prompts = self.ask_first(writes=True)
+        self.db.execute('UPDATE tasks SET updated_at=updated_at-30*86400'); self.db.commit()
+        for number in range(turn_context.WORK_LINES):  # newer ones
+            self.controller.store.begin(f'n-{number}', self.server.history.conversations.active, self.server.character, 0)
+            with self.assertRaisesRegex(ValueError, 'interaction_pending'):
+                self.controller.interactions.ask(f'n-{number}', [{'id': 'q', 'question': '别的？'}], valid=lambda: True,
+                                                 character_id=self.server.character)
+        self.line('在吗')
+        self.assertIn('to answer "报告用途？"', prompts[-1])
+
+    def test_only_a_turn_that_can_pass_an_answer_on_is_told_to_and_with_tasks_off_she_names_the_switch(self):
+        card, prompts = self.ask_first(writes=True)
+        self.server.start_line('proactive-test', '轻声问候', source='proactive')
+        until(self, lambda: prompts and not self.server._live_lines, timeout=3)
+        self.assertIn('报告用途？', prompts[-1])
+        for told in ('Read this message with the question', 'can answer on its card'): self.assertNotIn(told, prompts[-1])
+        with patch.dict(plugins.resolved, personal_agent=False):
+            self.controller.take_jobs(False)
+            self.line('差旅报销')
+        self.assertIn('报告用途？', prompts[-1])
+        self.assertIn('turn on 「功能」里的「派发任务与定时任务」', prompts[-1])
+        self.assertNotIn('can answer on its card', prompts[-1])
+
+    def passes_on(self, *words):
+        """From now on she passes a chat message that ends with one of words on to the work that waits for it: self.sent, what
+        that answers."""
+        script, self.sent = self.script, []
+        def passes(session, prompt, options):
+            if prompt.endswith(words) and 'background_assignment' not in prompt:
+                [work_id] = re.findall(r'^- \[(\S+)\] .*to answer "', prompt, re.M)
+                self.sent.append(options['tool_handler']('work_manage', {'action': 'send', 'work_id': work_id}))
+            yield from script(session, prompt, options)
+        self.script = passes
+
+    def test_a_question_without_a_task_is_answered_where_it_was_asked_with_the_files_given_for_it(self):
+        scope = self.scope_id()
+        other = self.root / 'other'; other.mkdir(); (other / 'second.md').write_text('x', encoding='utf-8')
+        given = self.controller.workspace.create_scope([str(other)], str(self.root / 'outputs'))['scope_id']
+        for name, answer, sees in (
+                ('typed', lambda card: self.line('差旅报销'), 'inputs'),
+                ('on its card', self.answer, 'inputs'),
+                ('typed, with other files', lambda card: self.line('差旅报销', scope_id=given), 'other')):
+            with self.subTest(name):
+                card, prompts = self.ask_first(scope_id=scope)
+                if name != 'on its card': self.passes_on('差旅报销')
+                answer(card)
+                until(self, lambda: prompts and not self.server._live_lines, timeout=3)
+                self.assertEqual(self.controller.interactions.list(), [])
+                if name != 'on its card':
+                    self.assertEqual(self.sent, [{'work_id': card['run_id'], 'title': '报告用途？', 'message': SENT['here']}])
+                self.assertIn(str(self.root / sees) + '/', prompts[0])
+
+    def test_an_answer_goes_on_in_the_chat_once_what_the_asking_run_had_read_is_gone(self):
+        for name, answer in (('typed', lambda card: self.line('差旅报销')), ('on its card', self.answer)):
+            with self.subTest(name):
+                card, prompts = self.ask_first(writes=True)
+                if name == 'typed': self.passes_on('差旅报销')
+                self.controller.store.redact_items([card['run_id']])
+                task_id = self.controller.store.get(card['run_id'])['task_id']
+                answer(card)
+                until(self, lambda: prompts and not self.server._live_lines, timeout=3)
+                self.assertEqual(self.controller.interactions.list(), [])
+                self.assertIn('报告用途？', prompts[0])
+                self.assertEqual(self.server.tasks.get(task_id)['state'], 'interrupted')
+                self.line('谢谢')
+
+    def test_words_she_had_not_begun_on_go_along_with_what_the_user_says_next(self):
+        card, prompts = self.ask_first(writes=True)
+        self.passes_on('差旅报销\n要 A4 的', '差旅报销\n再试一次')
+        prepare, begun, go = self.controller._prepare, threading.Event(), threading.Event()
+        self.addCleanup(go.set)
+        def slow(*args, **kwargs):
+            begun.set(); go.wait(3)
+            return prepare(*args, **kwargs)
+        with patch.object(self.controller, '_prepare', slow):
+            self.request('POST', '/say', {'text': '差旅报销'})
+            self.assertTrue(begun.wait(2))
+            self.request('POST', '/say', {'text': '要 A4 的'})
+            go.set()
+            until(self, lambda: self.sent and not self.server._live_lines, timeout=3)
+        self.assertEqual(self.sent[0]['message'], SENT['answered'])
+        self.assertEqual([turn['user_text'] for turn in history_rows(self.server.history)][-2:], ['差旅报销', '要 A4 的'])
+        card, prompts = self.ask_first(writes=True)
+        self.passes_on('差旅报销\n再试一次')
+        with patch.object(self.controller, 'prepare', Mock(side_effect=ModelError('usage_limit'))):
+            self.request('POST', '/say', {'text': '差旅报销'})
+            until(self, lambda: not self.server._live_lines, timeout=3)
+        self.assertEqual([row['request_id'] for row in self.controller.interactions.list()], [card['request_id']])
+        self.line('再试一次')
+        self.assertEqual(self.sent[0]['message'], SENT['answered'])
+
+    def test_an_answer_said_while_she_works_on_something_else_is_not_taken_and_she_knows_it(self):
+        card, prompts = self.ask_first(writes=True)
+        self.request('POST', '/say', {'text': '另外查个资料，慢慢来'})
+        until(self, lambda: prompts, timeout=3)
+        self.line('差旅报销')
+        self.assertIn('stays open while you work on something else', prompts[-1])
+        self.assertEqual(self.controller.interactions.list(), [card])
+
+    def test_try_again_goes_on_with_the_answer_a_question_came_back_with(self):
+        card, prompts = self.ask_first(writes=True)
+        self.controller.interactions.record(card['request_id'], card['revision'], {'use': ['差旅报销']})
+        self.controller.interactions.give_back(card['request_id'], 'answered', 'usage_limit')
+        self.passes_on('再试一次')
+        self.line('再试一次')
+        for word in ('差旅报销', 'usage_limit'): self.assertIn(word, prompts[0])
+        until(self, lambda: any('background_assignment' in prompt for prompt in prompts), timeout=3)
+        self.assertIn('They had answered it: 差旅报销', next(prompt for prompt in prompts if 'background_assignment' in prompt))
+        self.assertEqual(self.controller.interactions.list(), [])
+
+    def test_a_stop_word_or_a_reply_to_another_line_leaves_her_question_open(self):
+        card, prompts = self.ask_first()
+        self.assertEqual(self.request('POST', '/say', {'text': '好的', 'reply_to': {'kind': 'line', 'id': 'another'}})[0], 202)
+        until(self, lambda: prompts and not self.server._live_lines, timeout=3)
+        self.assertEqual(self.request('POST', '/say', {'text': '静音'})[0], 200)
+        self.assertEqual(self.controller.interactions.list(), [card])
+
+    def test_an_answer_that_waits_in_another_conversation_comes_back_and_holds_up_none_here(self):
+        here, elsewhere = self.server.history.conversations.active, 'e' * 32
+        rows = {}
+        for run, conversation in (('there', elsewhere), ('here', here)):
+            self.controller.store.db.execute('INSERT INTO character_runs(run_id,conversation_id,character_id,generation,state,started_at) '
+                                             "VALUES(?,?,?,0,'waiting_user',0)", (run, conversation, self.server.character))
+            with self.assertRaisesRegex(ValueError, 'interaction_pending'):
+                self.controller.interactions.ask(run, [{'id': 'q', 'question': '用途？'}], valid=lambda: True, character_id=self.server.character)
+            [row] = self.controller.interactions.list()
+            rows[run] = row['request_id']
+            self.controller.interactions.record(row['request_id'], row['revision'], {'q': ['核查']})
+        self.controller.continue_waiting()
+        until(self, lambda: not self.server._live_lines)
+        self.assertEqual(self.controller.interactions.get(rows['here'])['state'], 'sent')
+        [back] = self.controller.interactions.list()
+        self.assertEqual((back['request_id'], back['answer']),
+                         (rows['there'], {'answers': {'q': ['核查']}, 'error': 'conversation_not_active'}))
+
+    def test_stopping_the_task_stops_the_turn_that_goes_on_with_an_answer(self):
+        card, prompts = self.ask_first()
+        self.assertEqual(self.answer(card, '慢慢来')[0], 202)
+        until(self, lambda: prompts, timeout=3)
+        [run] = [row for row in self.controller.store.list() if row['state'] == 'running']
+        self.assertTrue(self.controller.cancel_task(run['task_id']))
+        until(self, lambda: self.state(run['run_id']) == 'cancelled', timeout=3)
+
+    def test_a_waiting_card_goes_when_its_turn_is_stopped_or_its_conversation_is_deleted(self):
+        def script(session, prompt, options):
+            if '后台' in prompt and 'background_assignment' not in prompt:
+                yield from session.use(options, 'work_start', {'title': '计划', 'instruction': '写一份计划'})
+            else:
+                got.append(self.controller.approvals.ask(options['run_id'], 'write', 'plan.md', valid=lambda: not options['cancelled']()))
+            yield from chat(session, prompt, options)
+        self.script, got = script, []
+        active = self.server.history.conversations.active
+        def stop(card):
+            self.assertEqual(self.request('POST', f'/conversations/{active}/cancel', {
+                'run_id': card['work']['run_id'], 'generation': self.controller.store.get(card['work']['run_id'])['generation']})[0], 202)
+        def delete(card):
+            until(self, lambda: not self.server._live_lines)
+            self.assertEqual(self.request('POST', '/conversations', {})[0], 201)
+            code, body = self.request('DELETE', '/conversations/' + active, {
+                'expected_version': self.server.history.conversations.get(active)['revision']})
+            self.assertEqual(code, 200, body)
+        for text, end in (('写一份计划', stop), ('在后台写一份计划', delete)):
+            with self.subTest(end.__name__):
+                got.clear()
+                self.assertEqual(self.request('POST', '/say', {'text': text})[0], 202)
+                [card] = until(self, lambda: self.request('GET', '/approvals')[1]['approvals'], 3)
+                self.assertIsNone(card['seconds_left'])
+                end(card)
+                until(self, lambda: got, 3)
+                self.assertEqual(got[0][0], 'cancelled')
+                self.assertEqual(self.request('GET', '/approvals')[1]['approvals'], [])
+                self.assertEqual(self.request('POST', f"/approvals/{card['request_id']}/decision",
+                                              {'decision': 'allow', 'generation': card['generation']})[0], 409)
+                until(self, lambda: not self.server._live_lines)
+
+    def test_an_answer_that_cannot_go_out_leaves_the_question_open_with_it(self):
+        card, prompts = self.ask_first()
+        self.assertEqual(self.request('POST', '/conversations', {})[0], 201)
+        self.assertEqual(self.answer(card), (409, {'error': 'conversation_not_active'}))
+        [row] = self.controller.interactions.list()
+        self.assertEqual((row['request_id'], row['answer'], prompts),
+                         (card['request_id'], {'answers': {'use': ['差旅报销']}, 'error': 'conversation_not_active'}, []))
 
     def busy_foreground(self):
         """A foreground run held at its gate; an input ending in SIDE waits at the other gate."""
@@ -888,10 +1165,7 @@ class IntegrationTests(IntegrationFixture):
                  'bubble': lambda body: self.request('POST', '/turn/cancel', {'reason': 'client_cancel',
                                                                               'line_id': body['line_id']}),
                  'menu': lambda body: self.request('POST', f'/conversations/{conversation}/cancel',
-                                                   {'run_id': body['run_id'], 'generation': body['generation']}),
-                 # The answered question's run, whose continuation is this answer.
-                 'continuation': lambda body: self.request('POST', f'/conversations/{conversation}/cancel',
-                                                           {'run_id': self.continued(body), 'generation': 0})}
+                                                   {'run_id': body['run_id'], 'generation': body['generation']})}
         for entry, stop in stops.items():
             with self.subTest(entry=entry):
                 body = self.streaming_answer()
@@ -900,24 +1174,13 @@ class IntegrationTests(IntegrationFixture):
                                                     'bubble': (202, {'generation': answer.get('generation'), 'cancelled': {
                                                         'line': True, 'speech': False, 'observation': False}}),
                                                     'menu': (202, {'run_id': body['run_id'],
-                                                                   'cancellation_requested': True}),
-                                                    'continuation': (202, {'run_id': body['run_id'],
-                                                                           'cancellation_requested': True})}[entry])
+                                                                   'cancellation_requested': True})}[entry])
                 until(self, lambda: not self.server._live_lines and not self.controller.busy(), timeout=3)
                 self.assertGreater(self.foreground.interrupted, 0)
                 self.assertEqual(self.state(body['run_id']), 'cancelled')
                 self.assertEqual(self.said(body['line_id']), '第一段。')
                 row = next(r for r in history_rows(self.server.history) if r['turn_id'] == body['line_id'])
                 self.assertEqual((row['state'], row['reply']), ('interrupted', '第一段。'))
-
-    def continued(self, body):
-        """The id of a finished run whose continuation is body's run."""
-        root, conversation = 'answered-' + body['run_id'], self.server.history.conversations.active
-        self.controller.store.begin(root, conversation, self.server.character, 0)
-        self.controller.store.finish(root, 'completed', result={'continuation': {
-            'run_id': body['run_id'], 'generation': body['generation'], 'conversation_id': conversation,
-            'character_id': self.server.character, 'job_id': None, 'dispatch_epoch': self.controller._continuation_epoch}})
-        return root
 
     def test_a_stop_the_harness_does_not_honour_is_answered_as_not_stopped(self):
         for entry, stop in (('word', lambda body: self.request('POST', '/say', {'text': '停下'})),
@@ -1308,22 +1571,20 @@ class ScopedCancelTests(unittest.TestCase):
 
     def waiting_question(self, ident='waiting-foreground'):
         self.c.store.begin(ident, self.server.history.conversations.active, self.server.character, 0)
-        self.c.store.checkpoint(ident, None, {'task_id': None, 'goal': 'original-goal', 'scope_id': None,
-            'dependencies': [], 'pending_tool': {'name': 'ask_user', 'tool_call_id': 'original-call',
-                'args': {'questions': [{'id': 'q', 'question': '用途？'}]}}})
+        self.c.store.checkpoint(ident, None, {'task_id': None, 'goal': 'original-goal', 'scope_id': None, 'dependencies': []})
         with self.assertRaisesRegex(ValueError, 'interaction_pending'):
-            self.c.interactions.ask(ident, [{'id': 'q', 'question': '用途？'}],
+            self.c.interactions.ask(ident, [{'id': 'q', 'question': ident + ' 用途？'}],
                 valid=lambda: True, character_id=self.server.character)
         return next(card for card in self.c.interactions.list() if card['run_id'] == ident)
 
     def answered_while_busy(self, *cards):
         """The run she is busy with; cards are answered in this order meanwhile."""
-        busy = self.server.say('另一件事')[1]
+        busy = self.server.say('另一件事', reply_to={'kind': 'line', 'id': 'another'})[1]  # words that answer none of her questions
         self.wait(lambda: busy['run_id'] in self.sessions)
         for card in cards:
             status, reply = self.request('/agent/interactions/' + card['request_id'] + '/answer',
                                          {'expected_version': card['revision'], 'answers': {'q': ['核查']}})
-            self.assertEqual((status, reply['state']), (200, 'answered'), reply)
+            self.assertEqual((status, reply), (202, {'state': 'answered'}))
         self.assertEqual(set(self.sessions), {busy['run_id']})
         return busy
 
@@ -1333,8 +1594,9 @@ class ScopedCancelTests(unittest.TestCase):
         self.release.set()
         self.wait(lambda: len(self.sessions) == 3 and not self.server._live_lines)
         time.sleep(.2)
-        self.assertEqual(list(self.sessions)[1:], [self.c.store.get(ident)['result']['continuation']['run_id']
-                                                   for ident in ('asked-first', 'asked-second')])
+        prompts = [call['prompt'] for call in [*self.sessions.values()][-1].calls[-2:]]
+        self.assertEqual([[ident in prompt for ident in ('asked-first', 'asked-second')] for prompt in prompts],
+                         [[True, False], [False, True]])
         self.assertEqual(self.c.interactions.list(), [])
 
     def test_an_answer_that_waits_does_not_cut_what_she_still_says_aloud(self):
@@ -1392,12 +1654,12 @@ class ScopedCancelTests(unittest.TestCase):
 
     def test_an_answered_question_and_a_message_that_wait_for_a_switch_both_end_and_a_stop_is_answered(self):
         card, answers = self.waiting_question(), []
-        record = self.c.interactions.record_answer(card['request_id'], card['revision'], {'q': ['answer']})
         self.server._switching = 1
         def run(name, call):
             thread = threading.Thread(target=lambda: answers.append((name, call())), daemon=True); thread.start()
             return thread
-        waiting = [run('message', lambda: self.server.say('你好')[0]), run('card', lambda: self.c.interactions.resume_answer(record))]
+        waiting = [run('message', lambda: self.server.say('你好')[0]), run('card', lambda: self.request(
+            f"/agent/interactions/{card['request_id']}/answer", {'expected_version': card['revision'], 'answers': {'q': ['answer']}})[0])]
         self.wait(lambda: len(self.server._switched._waiters) == 2)
         stopped = run('stop', lambda: self.server.cancel_turn('client_cancel')[0]); stopped.join(2)
         self.assertEqual(answers, [('stop', 'cancelled')])
@@ -1405,8 +1667,8 @@ class ScopedCancelTests(unittest.TestCase):
             self.server.character = 'birch'; self.server._switching = 0; self.server._switched.notify_all()
         for thread in waiting: thread.join(5)
         self.assertEqual([thread.is_alive() for thread in waiting], [False, False])
-        self.assertEqual(dict(answers)['message'], 409)
-        self.assertNotEqual(self.c.interactions.get(card['request_id'])['state'], 'resuming')
+        self.assertEqual(dict(answers), {'stop': 'cancelled', 'message': 409, 'card': 409})
+        self.assertEqual(self.c.interactions.get(card['request_id'])['state'], 'pending')
         self.assertFalse([run for run in self.sessions if run != card['run_id']], "the new character does not answer the old one's card")
 
     def her_voice(self):
@@ -1448,7 +1710,7 @@ class ScopedCancelTests(unittest.TestCase):
                 time.sleep(.2)
                 self.assertEqual((len(self.sessions), self.c.interactions.list()), (2, [row]))
                 self.assertEqual(self.request('/agent/interactions/' + row['request_id'] + '/answer',
-                                              {'expected_version': row['revision'], 'answers': row['answer']['answers']})[0], 200)
+                                              {'expected_version': row['revision'], 'answers': row['answer']['answers']})[0], 202)
                 self.wait(lambda: len(self.sessions) == 3 and not self.server._live_lines)
                 self.assertEqual(self.c.interactions.list(), [])
 
@@ -1470,7 +1732,7 @@ class ScopedCancelTests(unittest.TestCase):
             self.c.interactions.ask(job['run_id'], [{'id': 'q', 'question': '用途？'}], valid=lambda: True,
                                     character_id=self.server.character, job_id=job['job_id'])
         [card] = self.c.interactions.list()
-        self.c.interactions.record_answer(card['request_id'], card['revision'], {'q': ['核查']})
+        self.c.interactions.record(card['request_id'], card['revision'], {'q': ['核查']})
         self.server.stop_turn('client_cancel')
         self.assertEqual(self.c.interactions.get(card['request_id'])['state'], 'answered')
 
@@ -1483,9 +1745,9 @@ class ScopedCancelTests(unittest.TestCase):
             return prepare(*args, **kwargs)
         self.release.set()
         with patch.object(self.c, '_prepare', slow):
-            line = self.server.say('帮我查天气')[1]
+            line = self.server.say('帮我查天气', reply_to={'kind': 'line', 'id': 'another'})[1]
             self.assertTrue(begun.wait(2))
-            self.c.interactions.resume_answer(self.c.interactions.record_answer(card['request_id'], card['revision'], {'q': ['核查']}))
+            self.c.answer(card['request_id'], card['revision'], {'q': ['核查']})
             go.set()
             self.wait(lambda: len(self.sessions) == 2 and not self.server._live_lines)
         self.assertEqual(list(self.sessions)[0], line['run_id'])
@@ -1503,7 +1765,7 @@ class ScopedCancelTests(unittest.TestCase):
                     begun.set(); go.wait(3)
                     return prepare(*args, **kwargs)
                 with patch.object(self.c, '_prepare', slow):
-                    self.c.interactions.resume_answer(self.c.interactions.record_answer(card['request_id'], card['revision'], {'q': ['核查']}))
+                    self.c.answer(card['request_id'], card['revision'], {'q': ['核查']})
                     self.assertTrue(begun.wait(2))
                     if name == 'agentd ends':
                         from character_agent.services.interactions import InteractionService
@@ -1526,9 +1788,9 @@ class ScopedCancelTests(unittest.TestCase):
                     yield event
             return FakeSession(work)
         self.c.engine.session_factory_override = factory
-        self.c.interactions.resume_answer(self.c.interactions.record_answer(card['request_id'], card['revision'], {'q': ['核查']}))
-        self.wait(lambda: 'continuation' in (self.c.store.get(card['run_id'])['result'] or {}) and not self.server._live_lines)
-        run = self.c.store.get(self.c.store.get(card['run_id'])['result']['continuation']['run_id'])
+        _, sent = self.c.answer(card['request_id'], card['revision'], {'q': ['核查']})
+        self.wait(lambda: not self.server._live_lines)
+        run = self.c.store.get(sent['run_id'])
         self.assertEqual((run['state'], self.c.interactions.list()), ('failed', []))
 
     def test_a_question_whose_answer_fails_before_she_begins_comes_back_also_after_days(self):
@@ -1540,14 +1802,14 @@ class ScopedCancelTests(unittest.TestCase):
                 raise RuntimeError('network')
             return FakeSession(work)
         self.c.engine.session_factory_override = broken
-        self.c.interactions.resume_answer(self.c.interactions.record_answer(card['request_id'], card['revision'], {'q': ['核查']}))
+        self.c.answer(card['request_id'], card['revision'], {'q': ['核查']})
         self.wait(lambda: self.c.interactions.get(card['request_id'])['state'] == 'pending' and not self.server._live_lines)
         [row] = self.c.interactions.list()
         self.assertEqual(row['answer']['answers'], {'q': ['核查']})
         self.assertRegex(row['answer']['error'], r'^\w+$')
         self.c.engine.session_factory_override = self.factory
         self.c.restart_lines(); self.release.set()
-        self.c.interactions.resume_answer(self.c.interactions.record_answer(row['request_id'], row['revision'], row['answer']['answers']))
+        self.c.answer(row['request_id'], row['revision'], row['answer']['answers'])
         self.wait(lambda: len(self.sessions) == 1 and not self.server._live_lines)
         self.assertEqual(self.c.interactions.list(), [])
 
@@ -1573,7 +1835,7 @@ class ScopedCancelTests(unittest.TestCase):
                     self.wait(lambda: (self.c.interactions.get(card['request_id'])['answer'] or {}).get('error') == 'conversation_not_active')
                     change(own, True)
                     [row] = self.c.interactions.list()
-                    self.c.interactions.resume_answer(self.c.interactions.record_answer(row['request_id'], row['revision'], row['answer']['answers']))
+                    self.c.answer(row['request_id'], row['revision'], row['answer']['answers'])
                 if name == 'its own deleted':
                     time.sleep(.2)
                 self.wait(lambda: len(self.sessions) == (1 if name == 'its own deleted' else 2) and not self.server._live_lines)
@@ -1638,7 +1900,7 @@ class ScopedCancelTests(unittest.TestCase):
         self.wait(lambda: len(self.sessions) == 3 and not self.server._live_lines)
         self.assertEqual(list(self.sessions)[1], said['run_id'])
 
-    def test_cancel_old_question_covers_dispatch_before_new_worker_begins(self):
+    def test_a_stop_of_her_question_ends_the_line_that_took_its_answer_before_it_begins(self):
         card = self.waiting_question()
         entered, release = threading.Event(), threading.Event()
         self.addCleanup(release.set)
@@ -1647,21 +1909,18 @@ class ScopedCancelTests(unittest.TestCase):
             entered.set(); release.wait(3)
             return run(*args, **kwargs)
         with patch.object(self.server, '_run_character_line', side_effect=delayed):
-            self.c.interactions.resume_answer(self.c.interactions.record_answer(card['request_id'], card['revision'], {'q': ['answer']}))
+            self.c.answer(card['request_id'], card['revision'], {'q': ['answer']})
             self.assertTrue(entered.wait(2))
-            continuation = self.c.store.get(card['run_id'])['result']['continuation']
-            self.assertIsNone(self.c.store.get(continuation['run_id']))
             self.assertEqual(self.c.cancel_run(card['run_id'], 0)[0], 202)
-            self.assertTrue(self.server._line_cancel.is_set())
             release.set()
             self.wait(lambda: not self.server._live_lines)
-        self.assertNotIn(continuation['run_id'], self.sessions)
+        self.assertEqual((dict(self.sessions), self.c.interactions.list()), ({}, []))
 
     def test_a_resumed_ask_user_answer_reaches_the_harness_masked(self):
         def factory(definitions):
             def work(session, prompt, options):
                 self.sessions[options['run_id']] = session
-                if 'ask-first' in prompt and not options.get('ask_user_result'):
+                if 'ask-first' in prompt and 'Their answer' not in prompt:
                     yield from session.use(options, 'ask_user', {'questions': [{'id': 'q', 'question': 'which key?'}]})
                 yield from chat(session, prompt, options)
             return FakeSession(work)
@@ -1671,11 +1930,12 @@ class ScopedCancelTests(unittest.TestCase):
         self.wait(lambda: self.c.jobs.store.get(first['job_id'])['state'] == 'waiting_user')
         card = self.c.interactions.list()[0]
         self.assertEqual(self.request('/agent/interactions/' + card['request_id'] + '/answer',
-            {'expected_version': card['revision'], 'answers': {'q': ['use sk-abcdefghijklmnopqrstuvwx']}})[0], 200)
+            {'expected_version': card['revision'], 'answers': {'q': ['use sk-abcdefghijklmnopqrstuvwx']}})[0], 202)
         self.wait(lambda: self.c.jobs.store.get(first['job_id'])['state'] == 'succeeded')
         resumed = self.c.jobs.store.get(first['job_id'])
-        options = self.sessions[resumed['run_id']].calls[0]
-        self.assertEqual(options['ask_user_result']['result'], {'answers': {'q': ['use [已遮蔽:密钥]']}})
+        prompt = self.sessions[resumed['run_id']].calls[0]['prompt']
+        self.assertIn(r'use [已遮蔽:密钥]\nTheir answer to your question: which key?', prompt)
+        self.assertNotIn('sk-abcdef', prompt)
 
     def test_a_stop_in_a_conversation_with_two_jobs_goes_to_the_newest_alone(self):
         with patch.object(self.c.jobs.store, 'claim', return_value=None):
@@ -1724,7 +1984,6 @@ class ScopedCancelTests(unittest.TestCase):
         one = self.job(self.a); two = self.job(self.b)
         queued = self.job(self.a, running=False)
         runtime = self.foreground()
-        self.c.interactions.wait_seconds = 0
         for run in (one['run_id'], two['run_id'], 'foreground'):
             with self.assertRaisesRegex(ValueError, 'interaction_pending'):
                 self.c.interactions.ask(run, [{'id': 'q', 'question': '用途？'}], valid=lambda: True, character_id='aster')
@@ -1747,7 +2006,6 @@ class ScopedCancelTests(unittest.TestCase):
         one = self.job(self.a, scope_id=a); two = self.job(self.b, scope_id=b)
         queued = self.job(self.a, running=False, scope_id=a)
         runtime = self.foreground()
-        self.c.interactions.wait_seconds = 0
         for run in (one['run_id'], two['run_id'], 'foreground'):
             with self.assertRaisesRegex(ValueError, 'interaction_pending'):
                 self.c.interactions.ask(run, [{'id': 'q', 'question': '用途？'}], valid=lambda: True, character_id='aster')

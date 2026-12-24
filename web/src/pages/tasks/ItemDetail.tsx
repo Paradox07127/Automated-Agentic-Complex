@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import type { Approval, Question } from '../../domain';
 import { StatusTag } from '../../ui';
 import { Pin } from './Glyphs';
-import { isAsk } from './model';
 import { AskPaper, QuestionPaper } from './Papers';
 import type { TaskDesk } from './useTaskDesk';
 import styles from './Detail.module.css';
@@ -34,16 +33,16 @@ export function ItemDetail({ item, desk, onOpenTurn, onOpenTask }: ItemDetailPro
           <Pin />
           <span title={where}>{where}</span>
           <span className={styles.tag}>
-            <StatusTag state="waiting" label={t(isAsk(item) ? 'common:status.awaitingApproval' : 'common:status.awaitingAnswer')} />
+            <StatusTag state="waiting" label={t(item.kind === 'approval' ? 'common:status.awaitingApproval' : 'common:status.awaitingAnswer')} />
           </span>
         </div>
       </div>
       <div className={styles.scroll}>
-        {isAsk(item) ? (
+        {item.kind === 'approval' ? (
           <AskPaper
             key={item.id}
             item={item}
-            onDecide={(v, m, r) => actions.decideAsk(item, v, m, r)}
+            onDecide={(v, m, r) => actions.approve(item, v, m, r)}
             onOpenSession={session && ext ? () => void actions.jumpTo(session) : own ? () => onOpenTask(own) : undefined}
             onOpenTimeline={onOpenTurn && item.kind === 'approval' && item.trace_id ? () => onOpenTurn(item.trace_id!) : undefined}
           />

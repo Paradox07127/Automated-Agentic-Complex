@@ -130,7 +130,7 @@ class RuntimeTests(unittest.TestCase):
 
     def test_k10_question_fences_late_tools_even_if_kernel_catches_the_wait(self):
         from character_agent.services.interactions import InteractionService
-        service = InteractionService(self.runtime.store, wait_seconds=0)
+        service = InteractionService(self.runtime.store)
         self.addCleanup(service.close)
         effects = []
         self.runtime.native_tools = [{'name': 'desktop_status', 'input_schema': {'type': 'object'}}]
@@ -147,48 +147,31 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(effects, [])
         self.assertEqual(self.runtime.store.get('run-1')['state'], 'waiting_user')
 
-    def test_k10_chat_question_checkpoint_survives_restart_and_next_day_answer(self):
+    def test_a_question_ends_the_turn_as_her_reply_and_the_task_goes_on_with_the_answer_after_a_restart(self):
         from character_agent.services.interactions import InteractionService
-        now = [100.]
-        service = InteractionService(self.runtime.store, clock=lambda: now[0], wait_seconds=0)
-        self.addCleanup(service.close)
+        service = InteractionService(self.runtime.store)
         def ask(session, prompt, options):
-            options['tool_handler']('ask_user',
-                {'questions': [{'id': 'q', 'question': 'private-question-text'}]},
-                tool_call_id='original-call')
+            yield from session.use(options, 'artifact_write', {'path': 'report.md', 'content': 'draft'})
+            options['tool_handler']('ask_user', {'questions': [{'id': 'q', 'question': '给谁看？'}, {'id': 'd', 'question': '哪天要？'}]},
+                                    tool_call_id='original-call')
             self.fail('a question must end the model turn')
-            yield
         self.script = ask
-        reply = self.run_agent(scope_id=None, sources=[Questions(service, 'run-1')])
+        reply = self.run_agent(sources=[Questions(service, 'run-1')])
+        self.assertEqual((reply.text, reply.error, reply.result), ('给谁看？\n哪天要？', None, {'state': 'waiting_user'}))
         self.assertEqual(self.runtime.store.get('run-1')['state'], 'waiting_user')
+        self.assertEqual(self.tasks.get(reply.task_id)['state'], 'waiting_user')
         self.assertFalse(self.runtime.busy())
-        checkpoint = self.runtime.store.load_checkpoint(run_id='run-1')
-        self.assertIsNone(checkpoint['task_id'])
-        self.assertEqual(checkpoint['pending_tool']['tool_call_id'], 'original-call')
-        self.assertEqual(checkpoint['goal'], 'Please help with the report')
         self.restart_product_runtime()
-        now[0] += 86400
-        restarted = InteractionService(self.runtime.store, clock=lambda: now[0])
-        self.addCleanup(restarted.close)
-        card = restarted.list()[0]
-        restarted.resume_answer(restarted.record_answer(card['request_id'], card['revision'], {'q': ['real-answer']}))
-        row = restarted.claim(card['request_id'])
-        checkpoint['pending_tool']['result'] = row['answer']
-        self.runtime.store.checkpoint('run-1', None, checkpoint)
         def resumed(session, prompt, options):
-            tool = options['ask_user_result']
-            self.assertEqual(tool['tool_call_id'], 'original-call')
-            self.assertEqual(tool['result'], {'answers': {'q': ['real-answer']}})
-            self.assertNotIn('private-question-text', prompt)
-            self.assertNotIn('private-question-text', json.dumps(options['history']))
+            self.assertIn('小林，周五', prompt)
+            self.assertIn('report.md', prompt)
             yield from chat(session, prompt, options)
         self.script = resumed
-        reply = self.run_agent('run-2', scope_id=None, resume_run_id='run-1')
-        self.assertIsNone(reply.error)
-        self.assertEqual(self.runtime.store.get('run-2')['state'], 'completed')
-        self.runtime.store.forget()
-        for table in ('character_checkpoints', 'character_interactions'):
-            self.assertEqual(self.runtime.store.db.execute('SELECT COUNT(*) FROM ' + table).fetchone()[0], 0)
+        answered = self.run_agent('run-2', resume_run_id='run-1', text='小林，周五')
+        self.assertIsNone(answered.error)
+        self.assertEqual(answered.task_id, reply.task_id)
+        # Taking back what the first turn read takes the second with it.
+        self.assertEqual(self.runtime.store.continuations({'run-1'}), {'run-2'})
 
     def report_script(self):
         def script(session, prompt, options):

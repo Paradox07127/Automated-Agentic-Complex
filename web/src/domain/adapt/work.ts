@@ -16,25 +16,39 @@ export const AGENT_NAME: Readonly<Record<string, string>> = {
 };
 const agentName = (key: string) => AGENT_NAME[key] ?? key;
 
+/** What an engine calls a tool it only names by kind (ACP ToolKind). */
+const CALL_KINDS = ['read', 'edit', 'delete', 'move', 'search', 'execute', 'think', 'fetch', 'switch_mode', 'other'] as const;
+function toolName(w: WireApproval): string {
+  const kind = w.work ? CALL_KINDS.find((k) => k === w.tool_name) : undefined;
+  return kind ? i18next.t(`features:approval.callKind.${kind}`) : (w.tool_name ?? '');
+}
+
+/** Who asks: she, the engine that works for her, or a coding session. */
+function approvalSource(w: WireApproval): string {
+  if (w.work) return w.work.agent ? i18next.t('features:approval.harnessOrigin', { agent: w.work.agent }) : i18next.t('domain:pending.operatorApproval');
+  // The session id stays in display_session; the card shows it only as a tooltip.
+  return w.cwd ? `${agentName(w.source)} │ ${sessionName(w.cwd)}` : agentName(w.source);
+}
+
 /** `/approvals` card read at `fetchedAtMs`. */
 export function fromApproval(w: WireApproval, fetchedAtMs: number): Approval {
-  const tool = w.tool_name ?? '';
-  const agent = agentName(w.source);
+  const tool = toolName(w);
   return {
     id: w.request_id,
     kind: 'approval',
-    task_id: w.kind === 'dispatch' ? toCanonical(w.request_id) : null,
-    title: `${tool}: ${w.tool_summary ?? ''}`,
-    // The session id stays in display_session; the card shows it only as a tooltip.
-    source: w.cwd ? `${agent} │ ${sessionName(w.cwd)}` : agent,
-    since: fetchedAtMs - secToMs(w.window_s - w.seconds_left),
+    task_id: w.kind === 'dispatch' ? toCanonical(w.request_id) : w.work?.job_id ? `job:${w.work.job_id}` : null,
+    title: w.title ?? [tool, w.tool_summary].filter(Boolean).join(': '),
+    ...(w.title != null ? { asks: w.title } : {}),
+    work: w.work,
+    source: approvalSource(w),
+    since: secToMs(w.created_at),
     generation: w.generation,
     approval_kind: w.kind,
     agent: w.source,
     display_session: w.display_session,
     session_id: w.session_id,
     tool,
-    ...(w.tool_summary != null ? { cmd: w.tool_summary } : {}),
+    ...(w.tool_summary ? { cmd: w.tool_summary } : {}),
     ...(w.content_preview != null ? { content_preview: w.content_preview } : {}),
     ...(w.content_preview_truncated ? { content_truncated: true, content_len: w.content_preview_length } : {}),
     summary_truncated: w.summary_truncated,
@@ -58,45 +72,36 @@ export function fromApproval(w: WireApproval, fetchedAtMs: number): Approval {
         }
       : null,
     status: w.status,
-    window_s: w.window_s,
     seconds_left: w.seconds_left,
     fetched_at: fetchedAtMs,
     scope_ok: w.options.includes('allow_session'),
   };
 }
 
-/** `/agent/interactions` request; `seconds_left` counts from `nowMs`. */
-export function fromInteraction(w: WireInteraction, nowMs: number): Question {
-  const questions = (w.data?.questions ?? []).map((q) => ({
+/** `/agent/interactions` request. */
+export function fromInteraction(w: WireInteraction): Question {
+  const questions = w.data.questions.map((q) => ({
     id: q.id,
     question: q.question,
     options: q.options ?? [],
   }));
   const first = questions[0];
-  const jobId = w.data?.job_id ?? null;
+  const jobId = w.data.job_id;
   const kept = w.answer as { answers: Record<string, string[]>; error?: string | null } | null;
   return {
     id: w.request_id,
     kind: 'question',
     task_id: jobId ? `job:${jobId}` : null,
     title: first?.question ?? '',
-    source: i18next.t(w.kind === 'approval' ? 'domain:pending.operatorApproval' : 'common:nav.operator'),
+    source: i18next.t('common:nav.operator'),
     since: secToMs(w.created_at),
-    resolved: w.state !== 'pending',
     revision: w.revision,
-    interaction_kind: w.kind,
-    state: w.state,
     questions,
     run_id: w.run_id,
     job_id: jobId,
     generation: w.generation,
-    expires_at: w.expires_at === 0 ? null : secToMs(w.expires_at),
-    ...(w.data?.preview ? { preview: w.data.preview } : {}),
-    ...(w.data?.dangerous != null ? { dangerous: w.data.dangerous, danger_rule: w.data.danger_rule ?? null } : {}),
-    ...(w.data?.approval_answers != null ? { approval_answers: w.data.approval_answers } : {}),
     ...(kept?.error ? { stuck: { answers: kept.answers, error: kept.error } } : {}),
     conversation_id: w.conversation_id,
-    seconds_left: w.expires_at === 0 ? null : Math.max(0, Math.ceil(w.expires_at - nowMs / 1000)),
   };
 }
 

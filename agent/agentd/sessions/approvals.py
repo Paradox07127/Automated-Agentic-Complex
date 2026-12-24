@@ -6,12 +6,12 @@ import threading
 import time
 
 from sessions.own import MODES
-from tool_gateway.policy import POLICY
+from tool_gateway.policy import POLICY, UNTIL_ANSWERED
 from traces.trace_store import TURN_TRACE
 
 DECISIONS = ("allow", "allow_session", "deny")
 HISTORY = 1024
-HOOK_TIMEOUT = 60.0  # seconds a PermissionRequest hook of her own sessions waits
+HOOK_TIMEOUT = 60.0  # seconds a PermissionRequest hook of a session in the user's terminal waits
 
 
 @dataclass(eq=False)
@@ -30,6 +30,9 @@ class ApprovalRequest:
     display: str | None = None
     session_scope: dict | None = None
     targets: list | None = None  # the paths or commands to judge one by one; None judges the summary
+    danger: tuple | None = None  # (dangerous, rule) of a call its caller judged; None judges it here
+    title: str | None = None  # what the card asks, in words; None names the tool
+    work: dict | None = None  # what of hers asks: run_id, conversation_id, character_id, job_id, agent (the engine's name)
     cwd: str | None = None  # where the tool runs; None on dispatch cards, whose dispatch["cwd"] says it
     summary_truncated: bool = False
     summary_length: int | None = None
@@ -51,7 +54,8 @@ class ApprovalRequest:
         self.trace_id = TURN_TRACE.get()
         self.created_at = time.time()
         self.verdict = POLICY.card(self.kind, self.tool_name,
-                                   (self.tool_summary,) if self.targets is None else self.targets, cwd=self.cwd)
+                                   (self.tool_summary,) if self.targets is None else self.targets, cwd=self.cwd,
+                                   judged=self.danger)
         if self.summary_truncated or self.content_preview_truncated or self.verdict.dangerous:
             self.session_scope = None
 
@@ -60,7 +64,7 @@ class ApprovalRequest:
         return {"request_id": self.request_id, "generation": self.generation,
                 "display_session": self.display,
                 "source": self.source, "session_id": self.session_id,
-                "agent_id": self.agent_id, "tool_name": self.tool_name,
+                "agent_id": self.agent_id, "tool_name": self.tool_name, "title": self.title, "work": self.work,
                 "tool_summary": self.tool_summary, "kind": self.kind, "dispatch": self.dispatch,
                 "summary_truncated": self.summary_truncated, "summary_length": self.summary_length,
                 "content_preview": self.content_preview,
@@ -71,8 +75,7 @@ class ApprovalRequest:
                 "trace_id": self.trace_id, "options": ["allow", "allow_session", "deny"] if scope else ["allow", "deny"],
                 "session_scope": {"kind": scope["kind"], "detail": scope["detail"]} if scope else None,
                 "status": self.status, "created_at": self.created_at,
-                "window_s": round(self.deadline - self.created, 3),
-                "seconds_left": max(0.0, round(self.deadline - now, 3))}
+                "seconds_left": None if self.deadline == UNTIL_ANSWERED else max(0.0, round(self.deadline - now, 3))}
 
 
 class ApprovalBroker:
@@ -101,9 +104,9 @@ class ApprovalBroker:
             self._report("approval.opened", request)
             return request
 
-    def wait(self, request_id, abandoned=None):
-        """Block until decided or past deadline; one of DECISIONS or None. abandoned() is polled while waiting; True
-        means nobody will read the answer."""
+    def wait(self, request_id, abandoned=None, valid=None):
+        """Block until decided or past deadline; one of DECISIONS or None. Polled while waiting: abandoned(), True once nobody
+        will read the answer as the user gave it elsewhere, and valid(), False once the work that asked is over."""
         with self.cv:
             request = self._requests[request_id]
             while request.status == "pending":
@@ -112,11 +115,16 @@ class ApprovalBroker:
                     request.status = "expired"
                     self._report("approval.retired", request, reason="expired")
                     break
-                if abandoned is None:
-                    self.cv.wait(left)
+                if abandoned is None and valid is None:
+                    self.cv.wait(None if left == UNTIL_ANSWERED else left)
                     continue
                 self.cv.wait(min(left, 0.25))
-                if request.status == "pending" and abandoned():
+                if request.status != "pending":
+                    break
+                if valid is not None and not valid():
+                    request.status = "cancelled"
+                    self._report("approval.retired", request, reason="work_ended")
+                elif abandoned is not None and abandoned():
                     request.status = "abandoned"
                     self._report("approval.decided", request, decision="deny", by="native")
             if request.status != "decided":
@@ -175,6 +183,10 @@ class ApprovalBroker:
 
     def cancel_session(self, source, session_id):
         return self._cancel(lambda r: (r.source, r.session_id) == (source, session_id), "session_ended")
+
+    def cancel_work(self, run_ids=None, reason="work_ended"):
+        """The cards of her runs run_ids, None for all of hers."""
+        return self._cancel(lambda r: r.work is not None and (run_ids is None or r.work["run_id"] in run_ids), reason)
 
     def cancel_all(self, reason="shutdown"):
         return self._cancel(lambda r: True, reason)

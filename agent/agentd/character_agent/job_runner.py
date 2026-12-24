@@ -8,7 +8,7 @@ from character_agent import turn_context
 from character_agent.engine import DEFAULT_MODEL, account, finished_attrs
 from character_agent.harness.registry import native_web
 from character_agent.runtime import PersonalAgentRuntime
-from character_agent.services.interactions import QuestionTurn
+from character_agent.services.interactions import QuestionTurn, asked_text, said_before
 from character_agent.services.jobs import JobStore
 from infra import paths, plugins
 from infra.localtime import local_time
@@ -201,8 +201,7 @@ class JobRunner:
         offer = runtime.offer('background', knowledge,
             QuestionTurn(self.interactions, config['interactive_tools'], job["run_id"], cid, p["user_request"], p["scope_id"],
                          job["job_id"]),
-            self.controller._web_turn(config['web_access'], native_web(config), job['run_id'], cid, p['scope_id'], current,
-                                      s.egress, job_id=job['job_id'],
+            self.controller._web_turn(config['web_access'], native_web(config), job['run_id'], current, s.egress,
                                       # Of a job a chat turn started: the user's words there. A schedule's may be hers.
                                       said=p['user_request'] if p['source_run_id'] else ''))
         with self._lock: self.controller._background_runtimes[job['run_id']] = (job['job_id'], runtime)
@@ -241,16 +240,12 @@ class JobRunner:
         jobs, words = self.controller.jobs, '\n'.join(filter(None, (said, meant)))
         if jobs is None: raise ValueError('plugin_off')
         run_id = jobs.store.get(ident)['run_id']
-        question = next((row for row in self.interactions.list() if row['kind'] == 'question' and row['state'] == 'pending'
-                         and row['run_id'] == run_id), None)
-        if question:
-            answers = {asked['id']: [words[:4000]] for asked in question['data']['questions']}
-            self.interactions.resume_answer(self.interactions.record_answer(question['request_id'], question['revision'], answers))
-            return 'answered'
+        question = next((row for row in self.interactions.list() if row['run_id'] == run_id), None)
         state, word_id = jobs.store.add(ident, run_id, said, meant, said_in)
         if state is None:
-            self.resume_job(ident, text=said, meant=meant, said_in=said_in)
-            return 'resumed'
+            if question: meant = '\n'.join(filter(None, (meant, said_before(question), asked_text(question))))
+            self.resume_job(ident, text=said, meant=meant, said_in=said_in, use_current_backend=question is not None)
+            return 'answered' if question else 'resumed'
         if state == 'queued': return 'joined'
         taken = []
 

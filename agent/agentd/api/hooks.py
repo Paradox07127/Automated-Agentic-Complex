@@ -7,6 +7,7 @@ import time
 from infra import plugins
 from sessions.events import approval_targets
 from sessions.own import CLAUDE_ASK
+from tool_gateway.policy import UNTIL_ANSWERED
 
 DENY_MESSAGE = "Denied on the desktop character approval card."
 BAD_DECISIONS = {"unsupported_mode", "scope_unavailable"}
@@ -79,7 +80,8 @@ class HooksMixin:
                                   # an own session's ask rule outranks a session allow rule: that tool asks again
                                   session_scope=None if own and event.tool_name in CLAUDE_ASK[own.mode]
                                   else session_scope(event.suggestions),
-                                  targets=approval_targets(event.tool_name, body.get("tool_input")), cwd=event.cwd)
+                                  targets=approval_targets(event.tool_name, body.get("tool_input")), cwd=event.cwd,
+                                  window=UNTIL_ANSWERED if own else None)
             event.request_id = request.request_id
             registry.ingest(event)
         self.server.presence_feed.poke()
@@ -88,6 +90,8 @@ class HooksMixin:
             request.status, "allow" if decision == "allow_session" else decision)
         registry.approval_resolved(event.key, request.request_id, outcome)
         self.server.presence_feed.poke()
+        if request.status == "expired":
+            self.server.approval_missed(request, "missed_approval")
         if decision is None:
             # No decision: Claude shows its native permission dialog.
             return self.json(200, {})

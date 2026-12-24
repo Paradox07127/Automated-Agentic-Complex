@@ -49,7 +49,7 @@ def history_prompt(prompt, history):
             f"{serialized}\n</product_history>\n\nCurrent user message:\n{prompt}")
 
 
-# The approval store refuses a card over 40000 characters; this leaves room for the rest of the card.
+# Characters of a request's input that go to its approval card, which shows the first part of them.
 PREVIEW_CHARS = 30000
 PREVIEW_KEYS = ("path", "file_path", "command", "cwd", "grantRoot")
 
@@ -499,8 +499,7 @@ class ManagedRunnerSession:
         finally:
             self._stream_lock.release()
 
-    def stream(self, prompt, *, system_prompt, history=None, cancelled=None, run_id=None, tool_handler=None, ask_user_result=None,
-               timeout=None):
+    def stream(self, prompt, *, system_prompt, history=None, cancelled=None, run_id=None, tool_handler=None, timeout=None):
         """timeout: the caller's own limit in seconds; without one a run lasts until its result or a cancel."""
         if not self._stream_lock.acquire(blocking=False):
             raise HarnessError("run_busy")
@@ -527,8 +526,7 @@ class ManagedRunnerSession:
             if link is None:
                 raise HarnessError("runner_not_running")
             self._send({"type": "query", "run_id": run_id, "prompt": prompt,
-                        "history": history if self._first_query else None,
-                        **({"ask_user_result": ask_user_result} if ask_user_result else {})}, link)
+                        "history": history if self._first_query else None}, link)
             self._first_query = False
             started = True
             if active["cancelled"]:  # interrupted before the engine knew the run

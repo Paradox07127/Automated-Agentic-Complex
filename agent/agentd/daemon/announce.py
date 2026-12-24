@@ -14,6 +14,7 @@ from observation.privacy import saved_value
 from observation.summary import Summarizer
 from observation.user_now import ABSENT
 from personal.commitments import awaited
+from sessions.registry import APPS
 from traces.trace_store import new_trace_id
 from voice.providers.base import ENGINE_INFO
 from voice.speech import TEXT_LANGUAGES
@@ -23,9 +24,8 @@ LOG = logging.getLogger(__name__)
 FAILURES = LoopFailures(LOG)
 ANNOUNCE_TTL = 15.0  # seconds what she wants to say waits in its slot for speech to end; a result waits on
 CARD_TELLS = ("dnd", "meeting", "fullscreen")  # the user is there and sees the card
-TERMINAL = frozenset({"dispatch_done", "dispatch_failed", "dispatch_closed",
-                      "session_failed", "task_expired", "task_interrupted", "reminder_set", "reminder_due",
-                      "reminder_missed"})
+TERMINAL = frozenset({"dispatch_done", "dispatch_failed", "session_failed", "task_expired",
+                      "task_interrupted", "reminder_set", "reminder_due", "reminder_missed"})
 ANSWER_AFTER = 3.0  # seconds she is free before a waiting answer goes on: that the user speaks is reported up to 2 s late
 RITUAL_EVERY = 30.0  # seconds; pending rituals can change by the clock alone
 EXPIRE_EVERY = 60.0  # seconds; the timeline otherwise expires only when it opens
@@ -33,15 +33,21 @@ JOB_REPORT_WITHIN = 24 * 3600.0  # seconds after a conversation job ends that sh
 HEADLINES = {
     'zh-Hans': {'task_expired': '「{title}」尚未开始即已过期', 'task_interrupted': '「{title}」因服务重启而中断',
                 'missed_wait': '未触发的提醒：{text}（等待 {awaited} 超过 24 小时）', 'missed_time': '未触发的提醒：{text}（原定时间：{time}）',
-                'due': '日程提醒：{items}', 'separator': '；'},
+                'due': '日程提醒：{items}', 'separator': '；',
+                'missed_approval': '没等到你的批准：{agent} 想做「{what}」。它已在自己的窗口里问你',
+                'missed_reminder': '没等到你的批准：{agent} 想加提醒「{what}」。提醒没有添加'},
     'en': {'task_expired': '"{title}" expired before it started', 'task_interrupted': '"{title}" was cut off by a restart',
            'missed_wait': 'Missed reminder: {text} (gave up after waiting 24 hours for {awaited})',
            'missed_time': 'Missed reminder: {text} (was set for {time})',
-           'due': 'Reminder: {items}', 'separator': '; '},
+           'due': 'Reminder: {items}', 'separator': '; ',
+           'missed_approval': 'You did not answer in time: {agent} wants to do "{what}". It now asks in its own window',
+           'missed_reminder': 'You did not answer in time: {agent} wanted to add the reminder "{what}". It was not added'},
     'ja': {'task_expired': '「{title}」は始まる前に期限切れになりました', 'task_interrupted': '「{title}」は再起動で中断されました',
            'missed_wait': 'リマインダーを逃しました：{text}（24 時間待っても条件を満たしませんでした：{awaited}）',
            'missed_time': 'リマインダーを逃しました：{text}（予定 {time}）',
-           'due': 'リマインダーです：{items}', 'separator': '、'}}
+           'due': 'リマインダーです：{items}', 'separator': '、',
+           'missed_approval': '承認がないまま時間切れ：{agent} の「{what}」。{agent} 自身の画面で確認しています',
+           'missed_reminder': '承認がないまま時間切れ：{agent} のリマインダー「{what}」。追加していません'}}
 
 
 class AnnounceMixin:
@@ -381,6 +387,12 @@ class AnnounceMixin:
             if refused is None and self._announces_aloud(level):
                 self._voice_announcement(seq, headline, kind)
 
+    def approval_missed(self, request, line):
+        """A card of another program ended unanswered: a row in the messages says so, silently."""
+        what = " ".join(self.egress.user_text(request.tool_summary or request.tool_name or "").split())
+        self.inbox.notice(f"approval-{request.request_id}", self._headlines()[line].format(
+            agent=APPS.get(request.source, request.source), what=what if len(what) <= 80 else what[:79] + "…"))
+
     def _user_took_over(self):
         """The user speaks or writes to her: what she wanted to say goes, a result is said after her answer."""
         with self._announce_lock:
@@ -412,7 +424,7 @@ class AnnounceMixin:
             self.behavior.event(announcement["kind"])
         if self.state is not None and announcement["kind"] in ("dispatch_done", "dispatch_failed"):
             self.state.on_event(announcement["kind"])
-        if announcement["kind"] in ("dispatch_done", "dispatch_failed", "dispatch_closed"):
+        if announcement["kind"] in ("dispatch_done", "dispatch_failed"):
             self._dispatch_finished(announcement)
         if announcement['kind'] in ('dispatch_done', 'session_failed'):
             with FAILURES("schedules_session_done"):
@@ -533,7 +545,7 @@ class AnnounceMixin:
         if self._later and not self.spatial.dancing():
             self._say_later()
         off = self._reminders_off()
-        waits = [a["window_s"] - a["seconds_left"] for a in self.broker.pending()]
+        waits = [time.time() - a["created_at"] for a in self.broker.pending()]
         if waits:
             self.commitments.fire("approval_waiting", {"minutes": max(waits) / 60})
         for item in self.commitments.expire():

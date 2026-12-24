@@ -6,7 +6,7 @@ import type { TasksListPage } from '../../src/data/tasksBase';
 import { settled } from './settled';
 import { APPROVALS, NOW, pick, QUESTIONS, WIRE_INTERACTIONS, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
 import { A1, Q1, S_C07A, T1, T2, T3, T6 } from '../../src/mock/fixtures/ids';
-import { WIRE_INTERACTION_APPROVAL } from './interactionApproval';
+import { WIRE_WORK_APPROVAL } from './workApproval';
 import { pluginsOn, pluginsReset } from './plugins';
 import { installBridge, mountTasksPage, row } from './tasksPageMount';
 
@@ -117,23 +117,14 @@ describe('approvals and questions', () => {
     await waitFor(() => expect(writes()).toEqual([{ method: 'POST', path: `/approvals/${A1}/decision`, body: { generation: pick(APPROVALS, A1).generation, decision: 'allow' } }]));
   });
 
-  it("sends a role approval's verdict, and says it in the page's words", async () => {
-    const verdicts = ['allow', 'allow_session', 'deny'];
-    const ask = { ...WIRE_INTERACTION_APPROVAL, data: { ...WIRE_INTERACTION_APPROVAL.data!, approval_answers: verdicts } };
-    for (const [i, verdict] of verdicts.entries()) {
-      const { writes } = installBridge((m, p) => {
-        if (m === 'GET' && p === '/agent/interactions') return { status: 200, body: { requests: [ask] } };
-        return m === 'POST' ? { status: 200, body: { ...ask, state: 'answered' } } : null;
-      });
-      mountTasksPage(`&sel=${T3}`);
-      const button = await screen.findByRole('button', { name: i === 2 ? /^拒绝/ : /^批准/ });
-      if (i === 1) fireEvent.click(screen.getByRole('checkbox'));
-      await settled();
-      fireEvent.click(button);
-      await waitFor(() => expect(writes()).toMatchObject([{ path: `/agent/interactions/${ask.request_id}/answer`, body: { answers: { decision: [verdict] } } }]));
-      await waitFor(() => expect([...document.querySelectorAll('[data-stub="Toast"]')].at(-1)?.textContent).toBe(i === 2 ? '已拒绝 │ 角色' : '已批准 │ 角色'));
-      if (i < 2) cleanup();
-    }
+  it("decides an approval of her job on the job's page, and says it in the page's words", async () => {
+    const { writes } = installBridge((m, p) => (m === 'GET' && p === '/approvals' ? { status: 200, body: { approvals: [WIRE_WORK_APPROVAL] } } : null));
+    mountTasksPage(`&sel=${T3}`);
+    const deny = await screen.findByRole('button', { name: /^拒绝/ });
+    await settled();
+    fireEvent.click(deny);
+    await waitFor(() => expect(writes()).toEqual([{ method: 'POST', path: `/approvals/${WIRE_WORK_APPROVAL.request_id}/decision`, body: { generation: WIRE_WORK_APPROVAL.generation, decision: 'deny' } }]));
+    await waitFor(() => expect([...document.querySelectorAll('[data-stub="Toast"]')].at(-1)?.textContent).toBe('已拒绝 │ 角色'));
   });
 
   it('text typed under her question is sent as the answer', async () => {

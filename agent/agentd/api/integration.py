@@ -140,6 +140,8 @@ def _propose_reminder(h, body):
     def settle():
         decision = server.broker.wait(request.request_id)
         outcome = {"state": {"allow": "accepted", "deny": "declined"}.get(decision, "expired"), "commitment_id": None}
+        if request.status == "expired":
+            server.approval_missed(request, "missed_reminder")
         if decision == "allow":
             item = server.commitments.add(text, due_at)
             server.feed.publish("commitment", {"action": "added", "commitment": item})

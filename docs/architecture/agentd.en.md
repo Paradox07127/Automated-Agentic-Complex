@@ -69,7 +69,7 @@ The root has 12 `.py` files; something outside the package finds each one by pat
 
 Any process of the same user can read these files; this is not a sandbox.
 
-The approval deadline is 55 s (`HOOK_TIMEOUT` in `sessions/approvals.py`, 60 s, minus 5 s), and it must be shorter than the PermissionRequest hook timeout in the Claude config.
+The card of a Claude Code session in a terminal expires after 55 s (`HOOK_TIMEOUT` in `sessions/approvals.py`, 60 s, minus 5 s), which must be shorter than the PermissionRequest hook timeout in the Claude config; the request then goes back to the terminal and Messages keeps one line. Cards of her own work, of a dispatch and of an own session have no deadline: they wait until the user answers or the work is over.
 
 ## Shutdown
 
@@ -177,8 +177,8 @@ When she speaks up on her own (a `proactive` line through the AI Engine), she fi
 
 Claude and Codex sessions that agentd opens itself (`POST /sessions` and dispatch):
 
-- Claude: a long-running `claude -p --input-format stream-json --output-format stream-json --verbose --permission-mode <mode> --settings <state-dir>/own-claude-settings-<read_only|workspace_write>.json`. agentd writes the settings (0600), one file per mode; every hook points at this agentd and the PermissionRequest timeout is 60 s, so permission requests raise ordinary approval cards whose `display_session` is `own:<hex>`. In read-only mode (`default`) running a command or changing a file always asks; in workspace-write mode (`acceptEdits`) changing a file in the workspace raises no card. An interrupt writes a `control_request` `interrupt`; an interrupted turn is recognized by `result.terminal_reason == "aborted_streaming"`.
-- Codex: `codex app-server`; `thread/start` passes the sandbox for the mode (`read-only` or `workspace-write`), and the approval policy and reviewer follow the user's `config.toml`. `item/commandExecution/requestApproval` and `item/fileChange/requestApproval` open approval cards; allow answers `accept`, allow for the session `acceptForSession`, and deny or timeout `decline`. `item/permissions/requestApproval` and `mcpServer/elicitation/request` also open a card, or are declined outright when the card cannot show the request or it wants a form filled in; other server requests get an error. An interrupt uses `turn/interrupt`.
+- Claude: a long-running `claude -p --input-format stream-json --output-format stream-json --verbose --permission-mode <mode> --settings <state-dir>/own-claude-settings-<read_only|workspace_write>.json`. agentd writes the settings (0600), one file per mode; every hook points at this agentd and the PermissionRequest timeout is 30 days, so permission requests raise ordinary approval cards whose `display_session` is `own:<hex>`. In read-only mode (`default`) running a command or changing a file always asks; in workspace-write mode (`acceptEdits`) changing a file in the workspace raises no card. An interrupt writes a `control_request` `interrupt`; an interrupted turn is recognized by `result.terminal_reason == "aborted_streaming"`.
+- Codex: `codex app-server`; `thread/start` passes the sandbox for the mode (`read-only` or `workspace-write`), and the approval policy and reviewer follow the user's `config.toml`. `item/commandExecution/requestApproval` and `item/fileChange/requestApproval` open approval cards; allow answers `accept`, allow for the session `acceptForSession`, and deny or cancel `decline`. `item/permissions/requestApproval` and `mcpServer/elicitation/request` also open a card, or are declined outright when the card cannot show the request or it wants a form filled in; other server requests get an error. An interrupt uses `turn/interrupt`.
 - The child environment drops the variables that start with `AGENTD_` or `AAC_` and otherwise keeps agentd's (`ANTHROPIC_API_KEY` included); the user's own CLI decides which sign-in it uses.
 - An idle process is reclaimed after 10 minutes; the next message reconnects with `--resume <session_id>` or `thread/resume`.
 
@@ -287,7 +287,7 @@ Her body's motions come from the chooser (idle layer, small motions, transitions
 
 ### Layout
 
-- `services/`: product domain services (storage, tasks, deliveries, workspace, questions and approvals, memory, knowledge, observation and briefs, semantic tasks, settings, capabilities and embodiment); they depend on no other subdirectory of the package.
+- `services/`: product domain services (storage, tasks, deliveries, workspace, questions, approvals, memory, knowledge, observation and briefs, semantic tasks, settings, capabilities and embodiment); they depend on no other subdirectory of the package.
 - `harness/`: each AI Engine's config, discovery, isolation, transport, and client (including Pi's Node process, `pi_runner.mjs`); depends only on `services/`.
 - `routes/`: the package's HTTP routes; depend only on `services/`.
 - Root: `integration.py`, `engine.py`, `job_runner.py`, `runtime.py`, `run_tools.py`, `presentation.py`, and `pi-runtime/`, which wire the three layers together.
@@ -313,7 +313,7 @@ Her body's motions come from the chooser (idle layer, small motions, transitions
 
 ### Tools, MCP, Skills, and questions
 
-`services/interactions.py` manages persistent questions, answer versions, and one-time approvals. In conversations the AI Engine uses its own tools, MCP servers, and Skills; Pi does so only while **Tasks & Schedules** (`personal_agent`) is on, and then reads the user's own Pi config (see `pi-runtime/RUNTIME.md`); with it off, Pi's chat turns get only product tools. agentd adds no MCP or Skills gateway of its own. Tool authorization is in the [tool gateway](tool-gateway.en.md).
+`services/interactions.py` manages persistent questions: asking ends her turn and leaves the question in the conversation; an answer on the card starts the next turn as the user's next words, and waits while she is busy; when she cannot go on, the question comes back with the filled answer and the reason, and the user presses Continue. What the user types or says in the conversation is an ordinary message: the material of the turn lists the work that waits for an answer with her question and its options, and when the message answers it, the model passes it on with `work_manage`. The card then closes; a question of a task goes on in the background, one without a task in the same turn. Otherwise the question and its task keep waiting. Words that the next message replaced, or that failed, before she had begun on them go to the model together with that next message. `services/approvals.py` gives the approvals of her own work to the same `ApprovalBroker`: one card for each thing to approve, withdrawn when its turn or job is stopped or its conversation is deleted. In conversations the AI Engine uses its own tools, MCP servers, and Skills; Pi does so only while **Tasks & Schedules** (`personal_agent`) is on, and then reads the user's own Pi config (see `pi-runtime/RUNTIME.md`); with it off, Pi's chat turns get only product tools. agentd adds no MCP or Skills gateway of its own. Tool authorization is in the [tool gateway](tool-gateway.en.md).
 
 ### Tasks, cancellation, and resumption
 

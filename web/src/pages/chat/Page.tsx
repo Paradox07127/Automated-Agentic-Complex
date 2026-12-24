@@ -130,10 +130,9 @@ export function ChatPage() {
   const headerRun = tasksQ.data?.run ?? null;
   const activeTurn = tasksQ.data?.activeTurn;
   // Requests of this topic still waiting: the stream shows one line that leads to them on the tasks page.
-  const waits: Question[] = useMemo(() => (tasksQ.data?.questions ?? []).filter((r) => r.state === 'pending' && r.conversation_id === conv), [tasksQ.data, conv]);
-  // A role approval is decided at the stream's end, under the reply that waits for it.
-  const asks = waits.filter((r) => r.interaction_kind === 'approval');
-  const requests = useMemo(() => waits.filter((r) => r.interaction_kind !== 'approval'), [waits]);
+  const requests: Question[] = useMemo(() => (tasksQ.data?.questions ?? []).filter((r) => r.conversation_id === conv), [tasksQ.data, conv]);
+  // An approval is decided at the stream's end, under the reply that waits for it.
+  const asks = (tasksQ.data?.approvals ?? []).filter((a) => a.work && !a.work.job_id && a.work.conversation_id === conv);
   const kept = useMemo(() => turns.messages.filter((m) => !wordless.includes(m) || ('turn_id' in m && settled.data?.has(m.turn_id ?? ''))), [turns.messages, settled.data]);
   const messages = useMemo(() => chatStream(kept, requests), [kept, requests]);
   // A line shows under her no-topic key only until the list names the topic it opened: once that topic is deleted it stays gone.
@@ -330,7 +329,7 @@ export function ChatPage() {
   const tail = (
     <>
       <LiveTail replies={replies} roleName={roleName} headUrl={who?.head} frontTitle={headerRun ? (defaultTask?.title ?? null) : null} runEnd={runEnd} onFront={openTask} onQueue={(t) => void actions.queueSide(t)} queueOff={queueOff} onRetry={(r) => actions.resend(r.said, r.options)} sending={sending} mendedAt={runtime.data?.wire.mended_at} textOnly={textOnly} onQuote={history ? undefined : quoteLive} onOpenTrace={onOpenTrace} />
-      {asks.map((q) => <ChatApproval key={q.id} item={q} onDone={refetchTasks} />)}
+      {asks.map((a) => <ChatApproval key={a.id} item={a} onDone={refetchTasks} />)}
     </>
   );
   let body;

@@ -184,7 +184,7 @@ export const routes: MockRoute[] = [
     handler: ({ params, body }) => {
       const q = WIRE_INTERACTIONS.find((x) => x.request_id === params.id);
         if (!q || obj(body).expected_version !== q.revision) return bad('interaction_version_changed', 409);
-      return ok({ ...q, state: 'answered', revision: q.revision + 1, answer: { answers: obj(body).answers } });
+      return ok({ state: 'sent', run_id: 'run-8d04' }, 202);
     },
   },
   { method: 'POST', path: '/agent/interactions/:id/dismiss', handler: () => ok({ dismissed: true }) },

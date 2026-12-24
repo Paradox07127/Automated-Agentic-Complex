@@ -35,7 +35,7 @@ export function overviewOf(read: SnapshotRead | undefined): OverviewSnapshot {
   return {
     now,
     pending: [
-      ...(s?.interactions?.requests ?? []).map((q) => fromInteraction(q, now)),
+      ...(s?.interactions?.requests ?? []).map(fromInteraction),
       ...(s?.approvals?.approvals ?? []).map((a) => fromApproval(a, now)),
     ],
     tasks,

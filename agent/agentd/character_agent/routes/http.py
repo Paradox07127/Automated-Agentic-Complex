@@ -8,7 +8,6 @@ from character_agent.harness import acp_agents, model_list
 from character_agent.harness.registry import HARNESSES
 from character_agent.engine import KernelNotReady
 from brain.language import localized
-from infra import plugins
 from infra.secrets import ModelError
 from route_registry import (CANONICAL_TASK_DETAIL_PATH, CHARACTER_TASK_PATH, DELIVERY_OPENED_PATH, INTERACTION_PATH,
                             JOB_ACTION_PATH, MEMORY_RUN_PATH, RUN_CANCEL_PATH, RUN_ITEMS_PATH, SCOPE_REVOKE_PATH)
@@ -52,8 +51,7 @@ def snapshot_part(server, part):
     controller = server.character_agent
     try:
         if part == 'interactions':
-            return 200, {'requests': [row for row in controller.interactions.list()
-                                      if row['kind'] == 'approval' or plugins.on('personal_agent')]}
+            return 200, {'requests': controller.interactions.list()}
         if part == 'personal_tasks':
             return 200, _deliveries(controller).tasks_page(limit=50)
         if part == 'deliveries':
@@ -164,12 +162,11 @@ def route(handler, method, path):
             ident, action = interaction.groups()
             if ('answers' in body) != (action == 'answer'): raise ValueError('invalid_interaction')
             if action == 'answer':
-                answered = controller.interactions.record_answer(ident, body['expected_version'], body['answers'])
-                return reply(200, controller.interactions.resume_answer(answered))
+                return reply(*controller.answer(ident, body['expected_version'], body['answers']))
             card = controller.interactions.get(ident)
             controller.interactions.dismiss(ident, body['expected_version'])
             run = controller.store.get(card['run_id'])
-            if card['kind'] == 'question' and run and run['state'] == 'waiting_user':
+            if run and run['state'] == 'waiting_user':
                 controller.cancel_run(run['run_id'], run['generation'])
             return reply(200, {'dismissed': True})
         if method == 'POST' and (path == '/agent/jobs' or job):

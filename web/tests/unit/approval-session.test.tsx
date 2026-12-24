@@ -81,9 +81,3 @@ it('a dispatch card shows its directory, where the directory came from and what 
   expect(voice).toContain('让 Codex 修一下构建');
   expect(voice).toContain('指定的目录');
 });
-
-it('an expired dispatch says nothing started and offers no terminal', () => {
-  const text = said({ ...dispatch(), seconds_left: 0 });
-  expect(text).toContain('任务未派发');
-  expect(text).not.toContain('终端');
-});

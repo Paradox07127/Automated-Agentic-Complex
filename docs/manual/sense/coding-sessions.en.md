@@ -60,7 +60,7 @@ The card shows what is about to run and how many seconds are left.
 
 Dangerous actions, such as deleting a folder or a force push, are marked in red with the danger spelled out. To approve one, click “Approve” and then “Confirm”; the keyboard works the same way.
 
-If you do nothing for about 55 seconds, the request goes back to the terminal and you answer it there. If you answer in the terminal first, the card goes away by itself. While the app is not open, Claude Code asks you in the terminal as usual.
+If you do nothing for about 55 seconds, the request goes back to the terminal and you answer it there; [Messages](app:inbox) keep a line about it. If you answer in the terminal first, the card goes away by itself. While the app is not open, Claude Code asks you in the terminal as usual.
 
 ### Undo the installation
 

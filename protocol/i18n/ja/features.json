@@ -1,16 +1,11 @@
 {
   "shared": {
-    "unverified": "▲ 未検証",
     "listSep": "、",
     "clauseSep": "；"
   },
   "approval": {
-    "session": "セッション",
     "cardLabel": "承認：{{title}}",
-    "titleFallback": "この操作には承認が必要です",
     "harnessOrigin": "{{agent}} │ 承認リクエスト",
-    "notRun": "この呼び出しは実行されませんでした",
-    "callKindLine": "種類：{{kind}}",
     "callKind": {
       "read": "読み取り",
       "edit": "編集",
@@ -22,12 +17,6 @@
       "fetch": "アクセス",
       "switch_mode": "モード切り替え",
       "other": "その他"
-    },
-    "argLine": "{{key}}：{{value}}",
-    "expired": {
-      "dispatch": "タスクは送られず、何も始まっていません",
-      "own": "この呼び出しは実行されず、セッションは拒否された扱いで続行します",
-      "hook": "このツール呼び出しは「未承認」として扱われ、{{agent}} はこのステップで止まり、ターミナルでの対応を待ちます"
     },
     "scope": {
       "allEdits": "今後は確認しません：このセッションでのワークスペース内のすべての編集と mkdir/touch/rm/rmdir/mv/cp/sed",
@@ -79,12 +68,6 @@
     "bar": {
       "reasonLabel": "{{action}}の理由",
       "reasonPlaceholder": "拒否の理由（任意）。Enter で拒否、Esc で閉じる"
-    },
-    "receipt": {
-      "expired": "タイムアウト │ リクエストは無効です",
-      "expiredHook": "タイムアウト │ ターミナルに戻しました",
-      "consequence": "結果：{{note}}",
-      "goTerminal": "ターミナルへ ↗"
     },
     "question": {
       "waited": "{{time}} 待機中",

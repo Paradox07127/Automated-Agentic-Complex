@@ -49,9 +49,10 @@ class DispatchTest(unittest.TestCase):
             self.dispatcher().propose("claude", "/repo", "x", "x")
             [card] = self.broker.pending()
             self.broker.decide(card["request_id"], card["generation"], "deny")
-            dispatcher = self.dispatcher()
-            dispatcher.window = 0.1
-            dispatcher.propose("claude", "/repo", "y", "y")
+            self.dispatcher().propose("claude", "/repo", "y", "y")
+            [card] = self.broker.pending()
+            self.assertIsNone(card["seconds_left"])  # it waits for the user, however long
+            self.broker.cancel_all()
         for waiter in waiters:
             waiter.join(2)
             self.assertFalse(waiter.is_alive())

@@ -12,22 +12,23 @@ OUTCOMES = {'answered': ('done', 'acknowledge'), 'succeeded': ('done', 'celebrat
 RANK = {'awaiting_approval': 0, 'awaiting_input': 1, 'thinking': 2, 'running_tool': 2, 'error': 3, 'background': 5}
 
 
-def project(store, character_id, now=None):
-    """No prompts, answer text, checkpoints, paths or tool arguments leave this query."""
+def project(store, character_id, cards=(), now=None):
+    """cards: the broker's pending approvals. No prompts, answer text, checkpoints, paths or tool arguments leave this query."""
+    cards = [card for card in cards if card['work'] and card['work']['character_id'] == character_id]
     now = time.time() if now is None else now
     with store.lock:
         if store._closed:
             return None
         # total_changes covers this connection, data_version covers commits from other connections.
-        stamp = (character_id, store.db.total_changes, store.db.execute('PRAGMA data_version').fetchone()[0])
+        stamp = (character_id, [card['request_id'] for card in cards], store.db.total_changes, store.db.execute('PRAGMA data_version').fetchone()[0])
         cached = store._role_projection
         if cached is None or cached[0] != stamp or not cached[1] <= now < cached[2]:
-            focus, expires = _read_projection(store, character_id, now)
+            focus, expires = _read_projection(store, character_id, cards, now)
             cached = store._role_projection = (stamp, now, expires, focus)
         return deepcopy(cached[3])
 
 
-def _read_projection(store, character_id, now):
+def _read_projection(store, character_id, cards, now):
     rows = [dict(row) for row in store.db.execute("""
         SELECT r.run_id,r.conversation_id,r.generation,r.state,r.started_at,r.ended_at,
           (SELECT metadata FROM character_run_events e WHERE e.run_id=r.run_id AND e.kind='running'
@@ -52,20 +53,17 @@ def _read_projection(store, character_id, now):
             if open_tool:
                 row['open_tool'] = json.loads(open_tool['metadata']).get('tool')
     pending = store.db.execute("""
-        SELECT i.run_id,i.kind,i.created_at,i.expires_at,r.conversation_id,r.generation,
-          CASE WHEN json_extract(i.data,'$.preview.source')<>'agentd' THEN json_extract(i.data,'$.preview.title') END AS title
+        SELECT i.run_id,i.created_at,r.conversation_id,r.generation
         FROM character_interactions i JOIN character_runs r ON r.run_id=i.run_id
         WHERE r.character_id=?
           AND i.state='pending'
-          AND (i.expires_at>? OR (i.kind='question' AND i.expires_at=0))
           AND r.state NOT IN ('cancelled','interrupted')
         ORDER BY i.created_at DESC LIMIT 32
-    """, (character_id, now)).fetchall()
+    """, (character_id,)).fetchall()
     deadline = min(
         (row['ended_at'] + 8 for row in rows if row['state'] not in ACTIVE and row['ended_at'] is not None),
         default=float('inf'),
     )
-    deadline = min(deadline, min((row['expires_at'] for row in pending if row['expires_at']), default=float('inf')))
     candidates = []
     for row in rows:
         if row['state'] in ('cancelled', 'interrupted'):
@@ -97,12 +95,12 @@ def _read_projection(store, character_id, now):
                                  backend=started.get('backend')))
     backends = {r['run_id']: r['backend'] for r in candidates}
     for row in pending:
-        state = 'awaiting_approval' if row['kind'] == 'approval' else 'awaiting_input'
-        backend = backends.get(row['run_id'])
-        candidates.append(_focus(row, state, 'awaiting_approval' if row['kind'] == 'approval' else 'waiting_user',
-                                 row['expires_at'] or None, backend=backend,
-                                 # The tool of a kernel card's "tool: command" title; the command stays out.
-                                 tool=row['title'].split(':', 1)[0][:128] if row['kind'] == 'approval' and row['title'] else None))
+        candidates.append(_focus(row, 'awaiting_input', 'waiting_user', None, backend=backends.get(row['run_id'])))
+    for card in cards:
+        run = store.get(card['work']['run_id'])
+        if run and run['state'] == 'running':
+            candidates.append(_focus({**run, 'started_at': card['created_at']}, 'awaiting_approval', 'awaiting_approval', None,
+                                     backend=run['backend'], tool=None if card['source'] == 'agentd' else card['tool_name']))
     if not candidates:
         return None, deadline
     chosen = min(candidates, key=lambda r: (RANK.get(r['state'], 4), -r['since'], r['run_id']))

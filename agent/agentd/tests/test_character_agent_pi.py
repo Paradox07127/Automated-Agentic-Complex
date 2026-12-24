@@ -336,7 +336,9 @@ class PiSDKTests(unittest.TestCase):
 
     # What the permission handler gives back for each answer; the shapes with side writes are in approval_handler.
     ANSWERS = {'allow_once': 'allow_once', 'reject_once': 'reject_once', 'none': None, 'raises': None,
-               'allow_for_another_run': None, 'allow_for_another_request': 'reject_once'}
+               'allow_for_another_run': None, 'allow_for_another_request': 'reject_once',
+               'refused_with_words': (None, 'The user refused this: KEEP-THE-OLD-FILE')}
+
     def approval_cases(self, workspace, name):
         """One Pi call of each kind by its card's title: write, edit, bash, a read outside the Workspace, a secret read
         and an ls outside, which wait for a card, and an ordinary Workspace read, which does not. ran(transcript) says
@@ -387,8 +389,8 @@ class PiSDKTests(unittest.TestCase):
         return handler, cards, done
 
     def test_a_pi_call_that_waits_for_a_card_runs_only_on_a_timely_allow_once_for_its_own_request(self):
-        """Seven call kinds x (six answers, an allow_once after the run was stopped, an allow_once after the card
-        timed out): only allow_once runs the call, nothing runs before the answer, and the ordinary read never asks."""
+        """Seven call kinds x (seven answers, an allow_once after the run was stopped): only allow_once runs the call,
+        nothing runs before the answer, and the ordinary read never asks."""
         plan = []
         model = self.model([lambda _: plan.pop(0) if plan else 'Done.'])
         def run(session, cases, run_id, cancelled=None):
@@ -410,6 +412,7 @@ class PiSDKTests(unittest.TestCase):
         events = run(session, cases, 'answers')
         self.assertTrue(events[-1]['success'], events)
         check(cases, cards, json.dumps(model.requests[-1]['messages']), lambda title: answers[title] == 'allow_once', 'answer')
+        self.assertEqual(json.dumps(model.requests[-1]['messages']).count('KEEP-THE-OLD-FILE'), 6)  # each refused call hears why
 
         stopped, stopped_cards = {}, {}
         for index, (title, case) in enumerate([*self.approval_cases(workspace, 'stopped').items()][:6]):
@@ -429,15 +432,6 @@ class PiSDKTests(unittest.TestCase):
         self.assertTrue(all(json.dumps(case[2]['path'])[1:-1] in transcript for case in stopped.values() if 'path' in case[2]))
         check(stopped, stopped_cards, transcript, lambda _: False, 'stopped')
         session.close()
-
-        session, workspace = self.workspace_session(model, permission_timeout=.1)
-        cases = self.approval_cases(workspace, 'late')
-        session.permission_handler, cards, done = self.approval_handler(
-            session, model, cases, lambda _: lambda request: (time.sleep(.35), 'allow_once')[1])
-        events = run(session, cases, 'late')
-        self.assertTrue(events[-1]['success'], events)
-        until(self, lambda: len(done) == 6, 3)
-        check(cases, cards, json.dumps(model.requests[-1]['messages']), lambda _: False, 'late')
 
     @unittest.skipIf(sys.platform == 'win32', 'its symlinks need a privilege')
     def test_paths_pi_resolves_outside_the_workspace_however_written_require_an_approval_card(self):
@@ -631,22 +625,18 @@ class PiSDKTests(unittest.TestCase):
                                        run_store=store, tools=ToolGateway(store), egress=EgressPolicy(), backend='pi',
                                        event_sink=lambda event: time.sleep(.3 * (event.get('phase') == 'waiting_user')))
         self.resources += [db, store, questions, runtime]
-        def run(run_id, **options):
+        def run(run_id, text='Paint it.', **options):
             knowledge = KnowledgeService(memory=Memory(db), history=History(db, character_id='one'), egress=EgressPolicy(),
                                          permitted=lambda *_: True)
-            reply = runtime.run(run_id=run_id, text='Paint it.', system_prompt='You are Mira.', history=[], character_id='one',
+            reply = runtime.run(run_id=run_id, text=text, system_prompt='You are Mira.', history=[], character_id='one',
                                 generation=1, knowledge=knowledge, offer=runtime.offer('actions', knowledge, QuestionTurn(
                                     questions, True, run_id, 'one', 'Paint it.', None)), **options)
             join_reapers()  # a request the runner still sends is in by then
             return reply
         self.assertEqual(run('asked').result, {'state': 'waiting_user'})
         self.assertEqual(len(model.requests), 1, model.requests[-1]['messages'][-1])
-        checkpoint = store.load_checkpoint(run_id='asked')
-        checkpoint['pending_tool']['result'] = {'answers': {'q': ['Blue']}}
-        store.checkpoint('asked', None, checkpoint)
-        self.assertEqual(run('answered', resume_run_id='asked').text, 'Blue it is.')
-        [result] = [item for item in model.requests[1]['messages'] if item['role'] == 'tool']
-        self.assertEqual((result['tool_call_id'], json.loads(result['content'])), ('call-0-0', {'answers': {'q': ['Blue']}}))
+        self.assertEqual(run('answered', 'Blue', resume_run_id='asked').text, 'Blue it is.')
+        self.assertIn('Blue', json.dumps(model.requests[1]['messages'][-1]))
 
     def test_a_turn_without_a_network_goes_on_when_it_is_back(self):
         model = self.model([None] * 6 + ['Back again.'])

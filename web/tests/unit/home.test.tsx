@@ -58,7 +58,7 @@ describe('home disc', () => {
   it('mounts fresh buttons for a new first request, so a press begun on A never approves B', () => {
     const a = pick(APPROVALS, A2);
     const b = { ...pick(APPROVALS, A3), dangerous: false };
-    const act = { onApprove: vi.fn(async () => {}), onAnswer: vi.fn(async () => {}), onReply: vi.fn(async () => {}) };
+    const act = { onApprove: vi.fn(async () => {}), onReply: vi.fn(async () => {}) };
     const props = { title: '圆盘', her: null, act, go: vi.fn(), onRetry: vi.fn() };
     const { rerender } = render(<Disc {...props} urgent={[a]} />);
     const approve = screen.getByRole('button', { name: '批准' });
@@ -73,7 +73,7 @@ describe('home disc', () => {
     const dispatch = { target: 'codex' as const, cwd: '/w/p', source: 'agent' as const, utterance: null, modes: ['read_only', 'workspace_write'], mode: 'read_only', cwd_from: null };
     const a = { ...pick(APPROVALS, A2), approval_kind: 'dispatch' as const, dispatch };
     const go = vi.fn();
-    render(<Disc title="圆盘" her={null} urgent={[a]} act={{ onApprove: vi.fn(async () => {}), onAnswer: vi.fn(async () => {}), onReply: vi.fn(async () => {}) }} go={go} onRetry={vi.fn()} />);
+    render(<Disc title="圆盘" her={null} urgent={[a]} act={{ onApprove: vi.fn(async () => {}), onReply: vi.fn(async () => {}) }} go={go} onRetry={vi.fn()} />);
     expect(screen.queryByRole('button', { name: '批准' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '详情' }));
     expect(go).toHaveBeenCalledExactlyOnceWith({ page: 'tasks', sel: a.id });
@@ -81,7 +81,7 @@ describe('home disc', () => {
 
   it('sends one decision per request while its reply is out', () => {
     const a = pick(APPROVALS, A2);
-    const act = { onApprove: vi.fn(() => new Promise<void>(() => {})), onAnswer: vi.fn(async () => {}), onReply: vi.fn(async () => {}) };
+    const act = { onApprove: vi.fn(() => new Promise<void>(() => {})), onReply: vi.fn(async () => {}) };
     render(<Disc title="圆盘" her={null} urgent={[a]} act={act} go={vi.fn()} onRetry={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: '批准' }));
     fireEvent.click(screen.getByRole('button', { name: '批准' }));
@@ -99,7 +99,7 @@ describe('home disc', () => {
 
   it('denies an approval on Esc from any of its buttons, as every approval surface does', () => {
     const a = { ...pick(APPROVALS, A2), dangerous: false };
-    const act = { onApprove: vi.fn(async () => {}), onAnswer: vi.fn(async () => {}), onReply: vi.fn(async () => {}) };
+    const act = { onApprove: vi.fn(async () => {}), onReply: vi.fn(async () => {}) };
     render(<Disc title="圆盘" her={null} urgent={[a]} act={act} go={vi.fn()} onRetry={vi.fn()} />);
     fireEvent.keyDown(screen.getByRole('button', { name: '详情' }), { key: 'Escape' });
     expect(act.onApprove).toHaveBeenCalledExactlyOnceWith(a, 'deny');
@@ -108,7 +108,7 @@ describe('home disc', () => {
   it.each(['pointer', 'keyboard'])('a dangerous approval needs a second, separate press by %s, and a held key is one press', (how) => {
     vi.useFakeTimers();
     const a = { ...pick(APPROVALS, A2), dangerous: true };
-    const act_ = { onApprove: vi.fn(async () => {}), onAnswer: vi.fn(async () => {}), onReply: vi.fn(async () => {}) };
+    const act_ = { onApprove: vi.fn(async () => {}), onReply: vi.fn(async () => {}) };
     render(<Disc title="圆盘" her={null} urgent={[a]} act={act_} go={vi.fn()} onRetry={vi.fn()} />);
     const approve = () => screen.getByRole('button', { name: /批准$/ });
     const press = () => (how === 'pointer' ? void fireEvent.click(approve()) : pressKey(approve(), 'Enter'));
@@ -122,16 +122,16 @@ describe('home disc', () => {
     vi.useRealTimers();
   });
 
-  it('拒绝 on a role’s approval denies it; Esc in an input method or while the answer is out sends nothing', () => {
-    const q = { ...pick(QUESTIONS, Q1), interaction_kind: 'approval' as const };
-    const act = { onApprove: vi.fn(async () => {}), onAnswer: vi.fn(() => new Promise<void>(() => {})), onReply: vi.fn(async () => {}) };
-    render(<Disc title="圆盘" her={null} urgent={[q]} act={act} go={vi.fn()} onRetry={vi.fn()} />);
+  it('Esc in an input method, or while the decision is out, sends nothing', () => {
+    const a = pick(APPROVALS, A2);
+    const act = { onApprove: vi.fn(() => new Promise<void>(() => {})), onReply: vi.fn(async () => {}) };
+    render(<Disc title="圆盘" her={null} urgent={[a]} act={act} go={vi.fn()} onRetry={vi.fn()} />);
     const deny = screen.getByRole('button', { name: '拒绝' });
     fireEvent.keyDown(deny, { key: 'Escape', isComposing: true });
-    expect(act.onAnswer).not.toHaveBeenCalled();
+    expect(act.onApprove).not.toHaveBeenCalled();
     fireEvent.click(deny);
     fireEvent.keyDown(deny, { key: 'Escape' });
-    expect(act.onAnswer.mock.calls).toEqual([[q, 'deny']]);
+    expect(act.onApprove.mock.calls).toEqual([[a, 'deny']]);
   });
 });
 

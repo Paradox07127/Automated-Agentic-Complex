@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from urllib.parse import urlparse
 
 import httpx
 
@@ -35,12 +36,12 @@ class FakeFetch:
 
 
 class Approvals:
-    def __init__(self, outcome='allowed'):
-        self.outcome, self.cards = outcome, []
+    def __init__(self, outcome='allowed', reason=None):
+        self.answer, self.cards = (outcome, reason), []
 
-    def __call__(self, title, raw_input):
-        self.cards.append((title, raw_input))
-        return self.outcome
+    def __call__(self, title, summary):
+        self.cards.append((title, summary))
+        return self.answer
 
 
 def turn(web_access='search_and_fetch', backend=web.SearchBackend('brave', None, 'brave-key'), **kwargs):
@@ -74,9 +75,9 @@ class OfferTests(unittest.TestCase):
 
 class FetchTests(unittest.TestCase):
     def test_a_declined_card_fetches_nothing_and_asks_again_next_time(self):
-        approvals, fetch = Approvals('denied'), FakeFetch()
+        approvals, fetch = Approvals('denied', '太慢了'), FakeFetch()
         session = turn(approve=approvals, fetch=fetch)
-        self.assertEqual(session.call('web_fetch', {'url': 'https://lake.example/a'}), {'error': {'code': 'user_declined', 'retryable': False}})
+        self.assertEqual(session.call('web_fetch', {'url': 'https://lake.example/a'}), {'error': {'code': 'user_declined', 'retryable': False, 'user_said': '太慢了'}})
         self.assertEqual(fetch.urls, [])
         session.call('web_fetch', {'url': 'https://lake.example/a'})
         self.assertEqual(len(approvals.cards), 2)
@@ -93,7 +94,7 @@ class FetchTests(unittest.TestCase):
         both = turn('search_and_fetch', approve=approvals, fetch=fetch, consented='lake.example')
         both.call('web_fetch', {'url': 'https://lake.example/b'})
         both.call('web_fetch', {'url': 'https://river.example/'})
-        self.assertEqual([raw['host'] for _, raw in approvals.cards], ['river.example'])
+        self.assertEqual([urlparse(url).hostname for _, url in approvals.cards], ['river.example'])
         # The next turn has no consent.
         self.assertEqual(names(turn('search', approve=approvals, fetch=fetch)), ['web_search'])
 
@@ -110,7 +111,7 @@ class FetchTests(unittest.TestCase):
         # Another address on a site already read, and a site only a page linked, still ask.
         for url in ('https://one.example/a?q=notes', 'https://one.example/b', 'http://hill.example/', 'https://linked.example/'):
             session.call('web_fetch', {'url': url})
-        self.assertEqual([raw['url'] for _, raw in approvals.cards],
+        self.assertEqual([url for _, url in approvals.cards],
                          ['https://one.example/a?q=notes', 'http://hill.example/', 'https://linked.example/'])
 
     def test_search_only_reads_no_page_it_found(self):
@@ -197,7 +198,7 @@ class GuardedFetchTests(test_net_guard._LocalServers):
         self.assertEqual(self.public.hits, ['/to-other'])
         page = session.call('web_fetch', {'url': other})
         self.assertIn('hello', page['content'])
-        self.assertEqual([raw['host'] for _, raw in approvals.cards], [test_net_guard.PUBLIC_HOST, test_net_guard.OTHER_HOST])
+        self.assertEqual([urlparse(url).hostname for _, url in approvals.cards], [test_net_guard.PUBLIC_HOST, test_net_guard.OTHER_HOST])
 
 
 class ConversationWebTests(integration.IntegrationFixture):

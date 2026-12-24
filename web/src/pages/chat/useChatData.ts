@@ -11,6 +11,7 @@ import { ROSTER_KEY, readRoster } from '../../data/roster';
 import { refreshRuntime, RUNTIME_QUERY, useRuntimePublic } from '../../data/runtime';
 import { usePlugins } from '../../shell/plugins';
 import {
+  fromApproval,
   fromConversation,
   fromInteraction,
   fromRuntimePublic,
@@ -18,9 +19,11 @@ import {
   indexActiveRuns,
   turnsToMessages,
   type ActiveRun,
+  type Approval,
   type Conversation,
   type Question,
   type Task,
+  type WireApproval,
   type WireInteraction,
   type WireRun,
   type WireRuntimePublic,
@@ -116,6 +119,7 @@ export function useTurns(id: string | null) {
 }
 
 export interface ChatTasks {
+  approvals: Approval[];
   questions: Question[];
   /** The topic's role task whose run goes now, a foreground one first, and that run: 停止 asks before it stops that run, and a side reply names it. */
   task: Task | null;
@@ -145,7 +149,7 @@ async function taskOf(runs: readonly WireRun[]): Promise<Pick<ChatTasks, 'task' 
 
 /**
  * The conversation's requests, and the task it runs now (`/agent/runs` gives the live run). The runs and the task are
- * 派发任务与定时任务's: with it off only the requests are read. Nothing is read while disabled, `refetch` included
+ * 派发任务与定时任务's: with it off only the approvals are read. Nothing is read while disabled, `refetch` included
  * (a query's own refetch reads even while disabled).
  */
 export function useChatTasks(conv: string | null) {
@@ -155,15 +159,17 @@ export function useChatTasks(conv: string | null) {
   const query = useQuery({
     queryKey,
     queryFn: async (): Promise<ChatTasks> => {
-      const [interactions, { runs }] = await Promise.all([
-        get<{ requests: WireInteraction[] }>('/agent/interactions'),
+      const [{ approvals }, interactions, { runs }] = await Promise.all([
+        get<{ approvals: WireApproval[] }>('/approvals'),
+        agent ? get<{ requests: WireInteraction[] }>('/agent/interactions') : { requests: [] },
         agent ? get<{ runs: WireRun[] }>('/agent/runs') : { runs: [] },
       ]);
       const now = appNow();
       const here = runs.filter((r) => r.conversation_id === conv && (r.state === 'running' || r.state === 'waiting_user'));
       return {
         ...(await taskOf(here)),
-        questions: interactions.requests.map((w) => fromInteraction(w, now)),
+        approvals: approvals.map((w) => fromApproval(w, now)),
+        questions: interactions.requests.map(fromInteraction),
         frontRunning: runs.some(inFront),
         running: runs.some(inFront) || here.some((r) => r.state === 'running'),
         activeTurn: here.find(inFront),
@@ -172,7 +178,7 @@ export function useChatTasks(conv: string | null) {
     enabled: conv != null,
     staleTime: 5_000,
     refetchOnMount: 'always',
-    // A run waiting for the user moves on only through feed events (agent_run, agent_interaction), which read these again.
+    // A run waiting for the user moves on only through feed events (agent_run, agent_interaction, approval), which read these again.
     refetchInterval: (query) => (!document.hidden && query.state.data?.running ? 30_000 : false),
   });
   const waiting = useRef<string | null>(null);

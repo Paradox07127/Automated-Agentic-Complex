@@ -24,9 +24,8 @@ class ReminderToolsTests(unittest.TestCase):
         self.addCleanup(self.db.close)
         self.now = 1793448000.0
         self.store = Commitments(self.db, clock=lambda: self.now)
-        self.approve = Mock(return_value={'request_id': 'card', 'input_sha256': 'x'})
         self.controller = SimpleNamespace(server=SimpleNamespace(commitments=self.store, feed=Mock()),
-            interactions=SimpleNamespace(approve=self.approve), semantic=SimpleNamespace(reply=lambda: 'zh-Hans'))
+            semantic=SimpleNamespace(reply=lambda: 'zh-Hans'))
 
     def iso(self, delta=600):
         return datetime.fromtimestamp(self.now + delta, timezone.utc).isoformat()

@@ -45,7 +45,7 @@ class TaskServerTest(unittest.TestCase):
         db = open_store(self.path)
         self.addCleanup(db.close)
         manager = SessionManager(server.broker, server.announce, Path(self.tmp.name),
-                                 f"http://127.0.0.1:{server.server_port}", HOOK, 10, store=db)
+                                 f"http://127.0.0.1:{server.server_port}", HOOK, store=db)
         self.addCleanup(manager.close, 0)
         server.tasks = server.dispatcher.tasks = manager.tasks = TaskLedger(db)
         server.sessions = server.dispatcher.sessions = manager

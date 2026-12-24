@@ -44,12 +44,12 @@ class ServerSources:
         self.server = server
 
     def approvals(self):
-        if not any(map(plugins.on, ("personal_agent", "coding_sessions", "external_access"))):
+        if not any(map(plugins.on, ("light_ai", "coding_sessions", "external_access"))):
             return None
         return self.server.broker.pending()
 
     def questions(self):
-        if not plugins.on("light_ai"):
+        if not plugins.on("personal_agent"):
             return None
         status, body = snapshot_part(self.server, "interactions")
         if status != 200:

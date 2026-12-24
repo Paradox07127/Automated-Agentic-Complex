@@ -23,7 +23,7 @@ class OwnApprovalPolicyTest(unittest.TestCase):
         self.status = GRANTED
         self.native.reply = lambda request: {"id": request["id"], "result": self.status}
         self.broker = ApprovalBroker()
-        self.manager = SessionManager(self.broker, lambda *_: None, Path(self.tmp.name), "http://localhost", "hook", 30,
+        self.manager = SessionManager(self.broker, lambda *_: None, Path(self.tmp.name), "http://localhost", "hook",
                                       store=open_store(Path(self.tmp.name) / "own.sqlite"),
                                       computer_control=self.native.config)
         self.session = OwnSession("codex", self.tmp.name, "desktop task", "workspace_write")

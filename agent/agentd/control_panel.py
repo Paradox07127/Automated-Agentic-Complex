@@ -79,12 +79,12 @@ def route(h, method, path):
                     target = body['reply_to']
                     if controller is None: return reply(503, {'error': 'character_runtime_unavailable'})
                     card = controller.interactions.get(target['request_id'])
-                    if not card or card['conversation_id'] != ident or card['kind'] != 'question':
+                    if not card or card['conversation_id'] != ident:
                         raise ValueError('invalid_reply_target')
                     if card['state'] != 'pending': raise ValueError('interaction_version_changed')
                     if (card['data'] or {}).get('character_id') != server.character:
                         raise ValueError('invalid_reply_target')
-                    answered = controller.interactions.record_answer(card['request_id'], target['revision'], body['answers'])
+                    answered = card['request_id'], target['revision'], body['answers']
                 else:
                     options = {k: body[k] for k in ('look', 'look_window', 'scope_id') if k in body}
                     if 'quote_turn' in body:
@@ -95,7 +95,7 @@ def route(h, method, path):
                         options['reply_to'] = {'kind': 'turn', 'id': quote['turn_id'], 'speaker': 'user' if user else row['character_id'],
                                                'text': row['user_text'] if user else row['reply']}
             if answered is not None:
-                return reply(200, controller.interactions.resume_answer(answered))
+                return reply(*controller.answer(*answered))
             return reply(*server.say(body['text'], conversation_id=ident, **options))
         with server._switch_lock:
             if server.closing:
@@ -126,6 +126,7 @@ def route(h, method, path):
                     return reply(200, {'deleted': True})  # a retry after a lost answer
                 runs = server.runs
                 reload = item['character_id'] == server.character
+                if server.character_agent is not None: server.character_agent.end_waiting(ident)
                 with server._write_lock:
                     deleted = store.delete(ident, body, runs=runs, traces=server.trace,
                                            busy_character=server.character if reload and _busy(server) else None)

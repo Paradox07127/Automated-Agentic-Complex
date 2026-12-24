@@ -27,11 +27,10 @@ class MemoryCardLanguageTests(integration.IntegrationFixture):
 
             def cards():
                 stack.refresh()
-                return [c for c in stack.view()['cards'] if c['kind'] == 'question']
+                return [c for c in stack.view()['cards'] if c['kind'] == 'approval']
             until(self, cards, timeout=3)
-            data = cards()[0]['request']['data']
-        self.assertEqual((data['preview']['title'], data['preview']['raw_input']), ('記憶を忘れる', {'内容': '报告先给结论'}))
-        self.assertEqual(data['questions'][0]['question'], 'この操作を許可しますか？')
+            card = cards()[0]['approval']
+        self.assertEqual((card['title'], card['tool_summary']), ('記憶を忘れる', '内容: 报告先给结论'))
 
 
 if __name__ == '__main__':

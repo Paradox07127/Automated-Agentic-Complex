@@ -125,7 +125,7 @@ scripts/    i18n.mjs  route-contract.ts
 - 作用：审批卡和提问卡：`ApprovalCard`、`DiffPreview`、`QuestionBox` 和危险规则的文字。
 - 入口：库，从 `features/approval/index.ts` 导入。发请求的 `decide.ts` 不在 `index.ts` 里，要单独导入；`pages/tasks/actions.ts` 和 `useOverviewActions.ts` 导入它。桌面的状态列和气泡、对话页、任务页、每日简报和主页使用这个模块。
 - 数据：`decide.ts` 发 `POST /approvals/:id/decision` 和 `POST /agent/interactions/:id/answer`。角色无法接着做时，agentd 保留回答：问题带着 `answer.error` 回到 `pending`，`QuestionBox` 显示原因和「继续」，点「继续」会再次发送保留的回答。
-- 测试：单测 `approval-view`、`approval-session`、`dangerous-approve`、`question-one-tap`、`features-decision`；e2e `today`、`task-detail`。
+- 测试：单测 `approval-session`、`dangerous-approve`、`question-one-tap`、`features-decision`；e2e `today`、`task-detail`。
 
 ### `features/character/`
 

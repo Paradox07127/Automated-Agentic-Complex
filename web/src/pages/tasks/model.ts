@@ -4,12 +4,10 @@ import {
   sortPending,
   versionOf,
   type ActiveRun,
-  type Approval,
   type Delivery,
   type EffectiveState,
   type PendingItem,
   type Plan,
-  type Question,
   type Session,
   type Task,
 } from '../../domain';
@@ -67,10 +65,6 @@ export function deriveView(base: TasksBase, local: TasksLocal): TasksView {
 
 const ENDED: ReadonlySet<EffectiveState | undefined> = new Set(['done', 'failed', 'stopped']);
 export const isEnded = (view: TasksView, taskId: string) => ENDED.has(view.effective[taskId]);
-
-/** A broker approval, or a role's exact-call approval (an interaction of kind approval). */
-export type AskItem = Approval | (Question & { interaction_kind: 'approval' });
-export const isAsk = (p: PendingItem): p is AskItem => p.kind === 'approval' || (p.kind === 'question' && p.interaction_kind === 'approval');
 
 /** After an item leaves the list, select the one that took its place (or the new last one). */
 export function nextAfter(ids: readonly string[], removed: string): string | null {

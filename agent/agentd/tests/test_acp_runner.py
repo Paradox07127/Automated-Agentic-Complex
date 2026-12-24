@@ -75,13 +75,6 @@ class AcpRunnerTest(unittest.TestCase):
         runner.next("result")
         self.assertEqual(self.permission_answers(runner)["call_fetch"], "reject-once")
 
-    def test_unanswered_permission_times_out_as_reject(self):
-        runner = self.native_runner("permissions", permission_timeout=0.3)
-        _, frames = runner.next("result")
-        self.assertEqual([f["kind"] for f in frames if f["type"] == "permission_request"], ["execute", "edit", None])
-        self.assertEqual(self.permission_answers(runner),
-                         {"call_exec": "reject-once", "call_edit": "reject-once", "call_other": "reject-once"})
-
     def test_interrupt_answers_the_waiting_permission_cancelled(self):
         runner = self.native_runner("permissions")
         request, _ = runner.next("permission_request")

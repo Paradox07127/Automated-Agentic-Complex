@@ -1,10 +1,10 @@
 import asyncio
 
 from .codex_client import CLIENT_INFO
-from .runner import McpRunner, full_prompt
+from .runner import McpRunner
 from .stdio import JsonRpcChild, RpcError, RunnerFailure
 from .tool_bridge import BridgeServer
-from .transport import EFFORT_LEVELS, classify_failure
+from .transport import EFFORT_LEVELS, classify_failure, history_prompt
 
 INITIALIZE = {"protocolVersion": 1, "clientInfo": CLIENT_INFO, "clientCapabilities": {
     "fs": {"readTextFile": False, "writeTextFile": False}, "terminal": False, "auth": {"terminal": True}}}
@@ -209,7 +209,7 @@ class AcpRunner(McpRunner):
     async def run(self, message):
         run = self.active
         run.update(text=[], text_items=[], bridge_calls=set(), tool_names={})
-        prompt = full_prompt(message)
+        prompt = history_prompt(message["prompt"], message.get("history"))
         if self.prompt_prefix:
             prompt = ("Session instructions from the application (system level):\n"
                       f"<system_instructions>\n{self.prompt_prefix}\n</system_instructions>\n\n" + prompt)

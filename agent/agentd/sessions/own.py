@@ -17,7 +17,7 @@ from sessions.registry import APPS
 from infra.tokens import write_secret
 from tool_gateway.computer_use import ComputerUseError, SERVER_NAME, validate as validate_desktop
 from tool_gateway import desktop
-from tool_gateway.policy import POLICY
+from tool_gateway.policy import POLICY, UNTIL_ANSWERED
 from brain.egress import EgressPolicy
 from brain.language import localized
 from character_agent.harness.claude_runner import ClaudeCli, user_message
@@ -384,8 +384,11 @@ class CodexBackend(Backend):
             return self.manager.run_current(self.session, run)
 
 
+PERMISSION_TIMEOUT = 30 * 86400  # seconds Claude Code waits for the answer to an own session's card, which has no deadline
+
+
 class SessionManager:
-    def __init__(self, broker, announce, state_dir, hook_url, hook_token, hook_timeout, *, store,
+    def __init__(self, broker, announce, state_dir, hook_url, hook_token, *, store,
                  argv=real_argv, computer_control=None, reply_language=lambda: None, egress=None):
         """reply_language() -> the reply language's code, or None for the Chinese text."""
         self.broker, self.announce, self.argv = broker, announce, argv
@@ -402,7 +405,7 @@ class SessionManager:
         self.settings_paths = {mode: self.state_dir / f"own-claude-settings-{mode}.json" for mode in MODES}
         hook = {"type": "http", "url": hook_url.rstrip("/") + "/hook/claude", "timeout": 3,
                 "headers": {"Authorization": f"Bearer {hook_token}"}}
-        hooks = {name: [{"hooks": [{**hook, "timeout": hook_timeout} if name == "PermissionRequest" else hook]}]
+        hooks = {name: [{"hooks": [{**hook, "timeout": PERMISSION_TIMEOUT} if name == "PermissionRequest" else hook]}]
                  for name in HOOK_EVENTS}
         for mode, path in self.settings_paths.items():
             write_secret(path, json.dumps({"permissions": {"ask": CLAUDE_ASK[mode]}, "hooks": hooks}, indent=2))
@@ -638,7 +641,7 @@ class SessionManager:
                 return None
             self.progress(session, "awaiting_approval", None)
             request = self.broker.open(session.target, session.session_id, tool, tool_summary=summary[:DETAIL_MAX],
-                                       display=session.session_id, session_scope=session_scope, targets=targets,
+                                       window=UNTIL_ANSWERED, display=session.session_id, session_scope=session_scope, targets=targets,
                                        cwd=session.cwd, summary_truncated=len(summary) > DETAIL_MAX,
                                        summary_length=len(summary))
         self.verdict(session, tool, request.verdict)

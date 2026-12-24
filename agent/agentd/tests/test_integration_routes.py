@@ -5,12 +5,14 @@ import tempfile
 import time
 from types import SimpleNamespace
 import unittest
+import unittest.mock
 from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from character.gate import Gate  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
+from brain.egress import EgressPolicy  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from motion.performer import Performer  # noqa: E402
@@ -92,6 +94,17 @@ class IntegrationRoutesTest(unittest.TestCase):
         accepted = self.decided(allowed["request_id"], "allow", "accepted")
         [kept] = self.server.commitments.list()
         self.assertEqual((kept["id"], kept["text"], kept["due_at"]), (accepted["commitment_id"], "交周报", reminder["due_at"]))
+
+    def test_a_reminder_nobody_allowed_in_time_leaves_one_message_and_no_reminder(self):
+        self.server.egress = EgressPolicy()
+        with unittest.mock.patch("api.integration.REMINDER_WINDOW", .05):
+            asked = self.call("POST", "/integration/reminders", {"text": "交周报", "due_at": time.time() + 3600, "source": "codex"})[1]
+        state = lambda: self.call("GET", f"/integration/reminders/{asked['request_id']}")[1]["state"]  # noqa: E731
+        support.until(self, lambda: state() == "expired")
+        [row] = self.server.inbox.view()["recent"]
+        self.assertIn("交周报", row["text"])
+        self.assertIn("Codex", row["text"])
+        self.assertEqual(self.server.commitments.list(), [])
 
     # memory
 

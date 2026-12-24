@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge, type StreamEvent } from '../../src/bridge';
 import { createDispatcher } from '../../src/bridge/fake/agentd';
 import { createQueryClient } from '../../src/data/queryClient';
-import { fromInteraction, sortPending, type Approval, type Question } from '../../src/domain';
+import { sortPending, versionOf, type Approval, type Question } from '../../src/domain';
 import { mockRoutes, type MockRoute } from '../../src/mock';
 import { NOW, WIRE_CHARACTER_STATE, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { A1, A2, A3, Q1 } from '../../src/mock/fixtures/ids';
@@ -14,7 +14,6 @@ import { overviewOf, readSnapshot, type OverviewSnapshot } from '../../src/data/
 import { useOverview } from '../../src/data/overview';
 import { useOverviewActions } from '../../src/features/approval/useOverviewActions';
 import { toast as pushToast } from '../../src/shell/toast';
-import { WIRE_INTERACTION_APPROVAL } from './interactionApproval';
 import { pluginsOn, pluginsReset } from './plugins';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
@@ -79,16 +78,13 @@ function actions(extra: MockRoute[] = []) {
 }
 
 describe('overview writes', () => {
-  it('decides a hook approval with its generation and a character approval through its interaction', async () => {
+  it('decides an approval with its generation', async () => {
     const s = await snap();
     const { spy, hook } = actions();
     const a2 = s.pending.find((p) => p.id === A2) as Approval;
     // The decisions settle with agentd's reply; the request goes out at once.
     act(() => void hook.result.current.onApprove(a2, 'allow'));
     expect(spy).toHaveBeenCalledWith('POST', `/approvals/${A2}/decision`, { generation: 7, decision: 'allow' }, undefined);
-    const q = fromInteraction(WIRE_INTERACTION_APPROVAL, NOW) as Question;
-    act(() => void hook.result.current.onAnswer(q, 'deny'));
-    expect(spy).toHaveBeenCalledWith('POST', `/agent/interactions/${WIRE_INTERACTION_APPROVAL.request_id}/answer`, { expected_version: 1, answers: { decision: ['deny'] } }, undefined);
   });
 
   it("a question of another operator's says so, not that it was settled elsewhere", async () => {
@@ -104,6 +100,16 @@ describe('overview writes', () => {
     act(() => void hook.result.current.onApprove(s.pending.find((p) => p.id === A2) as Approval, 'deny'));
     await waitFor(() => expect(refetch).toHaveBeenCalled());
     expect(toast).toHaveBeenCalledWith('提交决定：已在其他位置更新，已重新读取', { severity: 'warning' });
+  });
+
+  it('an answer goes out once with the revision the user saw, and the item is settled', async () => {
+    const s = await snap();
+    const { spy, toast, hook } = actions();
+    const q = s.pending.find((p) => p.id === Q1) as Question;
+    await act(() => hook.result.current.onReply(q, { scope: ['包含'] }));
+    expect(spy.mock.calls.filter(([m]) => m === 'POST')).toEqual([['POST', `/agent/interactions/${Q1}/answer`, { expected_version: q.revision, answers: { scope: ['包含'] } }, undefined]]);
+    expect(hook.result.current.decided[versionOf(q)]).toBe(true);
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining(q.title), { severity: 'success' });
   });
 });
 

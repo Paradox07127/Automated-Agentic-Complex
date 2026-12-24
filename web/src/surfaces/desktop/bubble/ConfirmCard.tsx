@@ -3,7 +3,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import { appNow } from '../../../bridge/clock';
 import type { CardAction } from '../../../domain';
-import { approvalView, dangerRuleText, useApprove, type ApprovalStackItem } from '../../../features/approval';
+import { dangerRuleText, useApprove, type ApprovalStackItem } from '../../../features/approval';
 import { isUrgent } from '../../../domain';
 import { navRoute } from '../../../shell/nav';
 import { Btn } from '../../../ui/Btn';
@@ -45,16 +45,14 @@ interface ConfirmCardProps {
  *  card instead, which asks what it may do. */
 export function ConfirmCard({ card, more, tail, act, note }: ConfirmCardProps) {
   const { t } = useTranslation(['surfaces', 'common', 'features', 'plugins']);
-  const v = approvalView(card);
-  const allow = v.action('allow');
-  const deny = v.action('deny');
-  const dispatch = card.kind === 'approval' && card.item.approval_kind === 'dispatch';
+  const v = card.item;
+  const decide = (decision: 'allow' | 'deny') => act({ type: 'decide', id: v.id, decision, generation: v.generation });
+  const dispatch = v.approval_kind === 'dispatch';
   // agentd's stack keeps `seconds_left` as of the read that listed the card, which may be long before it shows here.
-  const deadline = card.kind === 'approval' ? card.item.fetched_at + card.item.seconds_left * 1000 : card.item.expires_at;
+  const deadline = v.seconds_left == null ? null : v.fetched_at + v.seconds_left * 1000;
   const leftNow = useMemo(() => (deadline == null ? null : Math.max(0, (deadline - appNow()) / 1000)), [deadline]);
   const secondsLeft = useCountdown(leftNow);
-  const approve = useApprove(v.dangerous, () => allow && act(allow));
-  const shown = v.cmd ?? v.previewText;
+  const approve = useApprove(v.dangerous, () => decide('allow'));
   return (
     <div
       className={styles.confirm}
@@ -72,17 +70,15 @@ export function ConfirmCard({ card, more, tail, act, note }: ConfirmCardProps) {
         close={<FoldKey onClick={() => act({ type: 'collapse', id: card.id })} />}
         actions={
           <>
-            {deny && (
-              // Two 150 keys and 确认批准's countdown are wider than the window.
-              <Btn variant="secondary" size="md" minWidth={approve.tail ? undefined : 150} tail="close" onClick={() => act(deny)}>
-                {t('common:actions.deny')}
-              </Btn>
-            )}
+            {/* Two 150 keys and 确认批准's countdown are wider than the window. */}
+            <Btn variant="secondary" size="md" minWidth={approve.tail ? undefined : 150} tail="close" onClick={() => decide('deny')}>
+              {t('common:actions.deny')}
+            </Btn>
             {dispatch ? (
               <Btn variant="primary" size="md" minWidth={150} onClick={() => getBridge().window.openMain(navRoute({ page: 'tasks', sel: card.id }))}>
                 {t('common:actions.details')}
               </Btn>
-            ) : allow && (
+            ) : (
               <Btn variant="primary" size="md" minWidth={150} onClick={approve.press}>
                 {approve.name}
                 {approve.tail}
@@ -92,10 +88,10 @@ export function ConfirmCard({ card, more, tail, act, note }: ConfirmCardProps) {
         }
       >
         {v.source}
-        {shown && <q className={styles.cmd}>{shown}</q>}
-        {card.kind === 'approval' && card.item.summary_truncated && (
+        {v.cmd && <q className={styles.cmd}>{v.cmd}</q>}
+        {v.summary_truncated && (
           <span className={styles.note}>
-            <Trans t={t} i18nKey="features:approval.cmdTruncated" values={{ length: card.item.orig_len ?? '—' }} components={{ num: <span className="num" /> }} />
+            <Trans t={t} i18nKey="features:approval.cmdTruncated" values={{ length: v.orig_len ?? '—' }} components={{ num: <span className="num" /> }} />
           </span>
         )}
         {v.dangerous && <span className={styles.risk} data-risk="">{dangerRuleText(v.danger_rule ?? '')}</span>}

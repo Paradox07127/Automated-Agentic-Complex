@@ -1,12 +1,12 @@
 // White decision papers inside a task's detail: approve a call, answer a question; and what a task waits on, which the detail
 // and the foot bar both read.
 import { useState } from 'react';
-import { type Question, type Task, versionOf } from '../../domain';
-import { ApprovalCard, QuestionBox, roleView } from '../../features/approval';
+import { type Approval, type Question, type Task, versionOf } from '../../domain';
+import { ApprovalCard, QuestionBox } from '../../features/approval';
 import i18next from '../../i18n';
 import { navigate } from '../../shell/nav';
 import type { Verdict } from './actions';
-import { isAsk, pendingOf, type AskItem, type TasksView } from './model';
+import { pendingOf, type TasksView } from './model';
 import styles from './Paper.module.css';
 
 /** A version as the page says it: 第二版 (the language's own numerals up to ten, from tasks:papers.numerals), else 第 11 版. */
@@ -20,11 +20,11 @@ export function waitsOf(view: TasksView, task: Task) {
   const stopped = task.status === 'cancelled' || view.stopped[task.id] != null;
   const open = stopped ? [] : pendingOf(view, task.id);
   const latest = view.deliveries.filter((d) => d.task_id === task.id).sort((a, b) => b.version - a.version)[0] ?? null;
-  return { stopped, asks: open.filter(isAsk), questions: open.filter((p): p is Question => p.kind === 'question' && !isAsk(p)), latest };
+  return { stopped, asks: open.filter((p): p is Approval => p.kind === 'approval'), questions: open.filter((p): p is Question => p.kind === 'question'), latest };
 }
 
 interface AskPaperProps {
-  item: AskItem;
+  item: Approval;
   /** 「1/3」 when more decisions wait behind this one. */
   position?: { index: number; total: number } | undefined;
   /** Settles once agentd has answered; the card's buttons stay off until then. */
@@ -41,14 +41,9 @@ export function AskPaper({ item, position, onDecide, onOpenSession, sessionReaso
     setBusy(true);
     void onDecide(v, mode, reason).finally(() => setBusy(false));
   };
-  const links = { onOpenSession, sessionReason, onOpenTimeline };
   return (
     <div className={styles.paper} data-theme="light" data-warn={item.dangerous || undefined}>
-      {item.kind === 'approval' ? (
-        <ApprovalCard approval={item} position={position} busy={busy} onDecide={send} {...links} />
-      ) : (
-        <ApprovalCard view={roleView(item)} position={position} busy={busy} onDecide={(v) => send(v)} />
-      )}
+      <ApprovalCard approval={item} position={position} busy={busy} onDecide={send} onOpenSession={onOpenSession} sessionReason={sessionReason} onOpenTimeline={onOpenTimeline} />
     </div>
   );
 }

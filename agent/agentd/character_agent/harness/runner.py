@@ -6,11 +6,9 @@ import secrets
 import shutil
 import threading
 
-from tool_gateway.policy import WINDOWS
-
 from .stdio import RunnerFailure, on_loop
 from .tool_bridge import error_result
-from .transport import HarnessError, classify_failure, history_prompt
+from .transport import HarnessError, classify_failure
 
 
 class Runner:
@@ -135,15 +133,13 @@ class Runner:
             self.emit({"type": "network", "run_id": run["id"], "ok": ok})
 
     async def permission_answer(self, run, card):
-        """(None, None) on timeout or after cancel_active."""
+        """(None, None) after cancel_active."""
         request_id = secrets.token_hex(12)
         future = asyncio.get_running_loop().create_future()
         self.permissions[request_id] = (run["id"], future)
         try:
             self.emit({"type": "permission_request", "run_id": run["id"], "request_id": request_id, **card})
-            return await asyncio.wait_for(future, self.config.get("permission_timeout", WINDOWS["exact_call"]))
-        except asyncio.TimeoutError:
-            return None, None
+            return await future
         finally:
             self.permissions.pop(request_id, None)
 
@@ -202,16 +198,3 @@ class McpRunner(Runner):
                 break
             except OSError:
                 await asyncio.sleep(.1)
-
-
-def full_prompt(message):
-    prompt, pending = message["prompt"], message.get("ask_user_result")
-    if pending:
-        question, answer = (json.dumps(pending[key], ensure_ascii=False).replace("</", "<\\/")
-                            for key in ("args", "result"))
-        prompt = ("Earlier in this conversation you asked the user a question with the ask_user tool, "
-                  "and the user has answered it.\n"
-                  f"<ask_user_question>\n{question}\n</ask_user_question>\n"
-                  f"<ask_user_answer>\n{answer}\n</ask_user_answer>\n\n"
-                  + prompt)
-    return history_prompt(prompt, message.get("history"))
