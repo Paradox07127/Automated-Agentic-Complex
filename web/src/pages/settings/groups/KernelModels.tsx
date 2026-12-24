@@ -70,7 +70,8 @@ export function BackgroundRow({ agents, models }: { agents: AcpAgent[]; models: 
   // The steps above tell of a switched-off AI 对话 and of the main engine.
   const stuck = error === UNLOCKABLE ? runtimeProblem(error, model.vals).label
     : saved && !ready && error !== 'plugin_off' ? (breakLabel(cur ? kernelBreak(cur) : -1) ?? runtimeProblem(error ?? '', model.vals).label) : null;
-  const moved = saved && ready && using ? usingText(rt, saved, using) : null;
+  const standsIn = !saved && rt.wire.backend === 'acp' && backend === 'pi';
+  const moved = !ready || !using ? null : saved ? usingText(rt, saved, using) : standsIn ? t('background.standIn') : null;
   const chain = useChainFix(stuck && error !== UNLOCKABLE ? cur : undefined);
   const kernel = String(model.value('background') ?? '');
   const picked = String(model.value('backgroundModel') ?? '');

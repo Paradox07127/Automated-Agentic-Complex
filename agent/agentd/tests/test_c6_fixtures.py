@@ -267,7 +267,7 @@ class C6SchemaTest(unittest.TestCase):
         credentials = MemorySecrets()
         credentials.put("chatgpt-" + PROFILE, b'{"access_token":"fake"}')
         self.server.models = ModelSettings(state, credentials)
-        self.server.models.save({"provider": "anthropic"})
+        self.server.models.save({"provider": "anthropic", "api_key": "fake-anthropic-key", "model": "claude"})
         self.seed(state)
 
     def tearDown(self):

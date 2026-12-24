@@ -192,7 +192,8 @@ class Engine:
                 self._pi_route(RuntimeSettings.validate({}))
             except ValueError as failure:
                 pi = not isinstance(failure, NoPiConnection)
-        if not pi:
+        # Another service the user picked stays, though its key is gone: Codex would send the words to another company.
+        if not pi and self.server.models.snapshot()["provider"] == "chatgpt":
             rows = self.installed_runtimes(wait=wait)
             if not rows and not wait: return False
             if any(r["backend"] == "codex" and r["entry_supported"] and r["auth_method"] in PLANS for r in rows):

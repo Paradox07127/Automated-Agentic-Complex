@@ -633,6 +633,7 @@
   },
   "background": {
     "withheld": "{{names}} cannot turn off their own tools, so they take no background work",
+    "standIn": "This AI engine cannot turn off its own tools, so the built-in engine Pi does the background work with the service it is connected to",
     "desc": "Used for background tasks, deciding when to speak, reading the screen, memory and briefs; chat and computer control use the AI engine above",
     "followMain": "Same as AI Engine",
     "model": "Name of the model for background work"

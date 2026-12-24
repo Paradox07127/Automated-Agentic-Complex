@@ -7636,6 +7636,7 @@ export interface Resources {
     },
     "background": {
       "withheld": "{{names}} 关不掉自带的工具，不能用于后台",
+      "standIn": "这个 AI 引擎关不掉自带的工具，后台工作改由内置引擎 Pi 用它连接的服务来做",
       "desc": "后台任务、主动判断、屏幕理解、记忆与简报用它；对话和电脑操作用上面的 AI 引擎",
       "followMain": "跟随 AI 引擎",
       "model": "后台用的模型名称"

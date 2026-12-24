@@ -22,7 +22,7 @@ Chats and memories are kept until you delete them. What she gets from watching t
 | Text read from the screen, action timeline | 24 hours |
 | Ten-minute summaries | 30 days (7 days when History Retention is 7 days) |
 | How long each app was used | 7 days |
-| Time per kind of app in each hour (kept only while the Daily Brief is on, to write it) | 30 days (7 days when History Retention is 7 days) |
+| Time per kind of app in each hour (kept while Screen Awareness is on) | 30 days (7 days when History Retention is 7 days) |
 | Daily and weekly reports | 30 days (7 days when History Retention is set to 7 days) |
 | Run details of each chat turn and task | 30 days (7 days when History Retention is set to 7 days) |
 

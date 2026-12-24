@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from infra.secrets import MemorySecrets, ModelError
@@ -105,6 +106,16 @@ class MappingTests(PiConnectionCase):
                 self.assertEqual(self.engine._credential(config), "fake-" + provider + "-key")
                 self.assertEqual(self.engine._pi_connection(config),
                                  {"provider": provider, "auth_source": "api_key", "base_url": url})
+
+    def test_a_service_whose_key_is_gone_does_not_send_her_to_the_codex_that_is_signed_in(self):
+        self.auth.connected = False
+        self.rows.append({"backend": "codex", "path": "/bin/codex", "entry_supported": True, "authenticated": True, "auth_method": "chatgpt"})
+        for provider, backend in (("deepseek", "pi"), ("chatgpt", "codex")):
+            with self.subTest(provider=provider), patch.object(self.engine, "_pi_available", return_value=True), \
+                    patch("character_agent.engine.plugins.on", return_value=True):
+                self.use(provider)
+                self.engine._auto_select(refresh=True)
+                self.assertEqual(self.engine.settings.snapshot()["backend"], backend)
 
     def test_an_explicit_provider_sends_its_key_only_to_its_saved_endpoint(self):
         for provider, url in (("openai", "https://gateway.example/openai/v1"), ("anthropic", "https://gateway.example/anthropic")):

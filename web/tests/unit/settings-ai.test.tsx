@@ -152,6 +152,12 @@ it('offers the background work no agent whose own tools stay on, and says why', 
   expect(row.textContent).toContain('Goose 关不掉自带的工具，不能用于后台');
 });
 
+it('says that Pi does the background work when the main engine is an agent whose own tools stay on', async () => {
+  draw(<BackgroundRow agents={ACP_AGENTS.agents as AcpAgent[]} models={{ lists: {}, failed: {}, refreshing: null, refresh: () => {} }} />,
+    { ...PI, backend: 'acp', acp_agent: 'goose', background: null, routes: { ...PI.routes, background: { backend: 'pi', ready: true, error: null, using: { backend: 'pi', auth_source: 'existing_login', email: null } } } } as WireRuntimePublic);
+  expect(document.querySelector('[data-row="background"]')!.textContent).toContain('后台工作改由内置引擎 Pi');
+});
+
 it('keeps both of two changes to 后台用的模型 made before agentd answers the first', async () => {
   let m!: SettingsModel;
   const Grab = () => ((m = useSettings().model), null);
