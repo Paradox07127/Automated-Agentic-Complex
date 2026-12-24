@@ -28,7 +28,7 @@ Chats and memories are kept until you delete them. What she gets from watching t
 | Daily and weekly reports | 30 days (7 days when History Retention is set to 7 days) |
 | Run details of each chat turn and task | 30 days (7 days when History Retention is set to 7 days) |
 
-Run records and logs are kept forever by default. You can change this to 7 or 30 days in [History Retention](app:settings/privacy/archive).
+Run records and logs are kept forever by default. You can change this to 7 or 30 days in [History Retention](app:settings/privacy/archive). Whatever it says, run details stay 30 days at most.
 
 ## Deleting
 

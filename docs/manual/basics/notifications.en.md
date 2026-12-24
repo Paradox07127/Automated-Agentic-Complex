@@ -81,7 +81,7 @@ When a range starts, Do Not Disturb turns on by itself: she doesn't start conver
 
 - If you end it early, it stays off until the next range starts.
 - If you change the times during a range, the end moves with them. If you turn the switch off, the Do Not Disturb that a range turned on ends at once.
-- During screen collaboration it waits, and turns on when the collaboration ends.
+- It also turns on during screen collaboration; the collaboration goes on.
 
 How often she starts a conversation is set in [AI Chat](../talk/ai-chat.en.md).
 

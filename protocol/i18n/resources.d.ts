@@ -8050,9 +8050,9 @@ export interface Resources {
       "quiet": {
         "label": "免打扰 30 分钟",
         "endLabel": "结束免打扰",
-        "hint": "暂停非紧急提醒，到期自动恢复",
+        "hint": "不主动说话、不看屏幕，提醒只出卡片，到期自动恢复",
         "words": "quiet dnd 安静 勿扰",
-        "done": "已进入免打扰 30 分钟，提醒暂停",
+        "done": "已进入免打扰 30 分钟，提醒只出卡片",
         "fail": "没能进入免打扰：{{reason}}"
       },
       "recheck": {

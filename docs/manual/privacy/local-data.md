@@ -28,7 +28,7 @@ related: filters, memory, copy-diagnostics, install
 | 日报和周报 | 30 天（历史记录保留时长设成 7 天时，按 7 天） |
 | 每一轮对话和任务的运行明细 | 30 天（历史记录保留时长设成 7 天时，按 7 天） |
 
-运行记录和日志默认一直保留，可以在[历史记录保留时长](app:settings/privacy/archive)里改成 7 天或 30 天。
+运行记录和日志默认一直保留，可以在[历史记录保留时长](app:settings/privacy/archive)里改成 7 天或 30 天。不管怎么设，运行明细最多留 30 天。
 
 ## 删除
 
