@@ -463,8 +463,10 @@ it('打牌 opens the table while the game is on; its switch comes first only whe
   const labels = () => screen.getAllByRole('option').map((o) => o.textContent!);
   expect(labels()[0]).toMatch(/^打牌/);
   expect(labels().at(-1)).toMatch(/^关闭 和角色打牌/);
-  fireEvent.change(input, { target: { value: '关闭 打牌' } });
-  expect(labels()[0]).toMatch(/^关闭 和角色打牌/);
+  for (const value of ['关闭 打牌', '关闭打牌']) {
+    fireEvent.change(input, { target: { value } });
+    expect(labels()[0]).toMatch(/^关闭 和角色打牌/);
+  }
   fireEvent.change(input, { target: { value: '打牌' } });
   await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
   await waitFor(() => expect(posts(spy, '/play/blackjack/start')).toHaveLength(1));

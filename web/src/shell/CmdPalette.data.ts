@@ -150,8 +150,11 @@ export function paletteItems(
     return { ...on, hint, run: { kind: 'plugin' as const, id, on: true, with: withIds } };
   };
   // Rows that turn a feature off come last, or Enter on its name would switch it off; a query with a word for off wants just them.
-  const words = q.split(/\s+/);
-  const wantsOff = t('shell:palette.plugin.wordsOff').split(' ').some((w) => words.includes(w.toLowerCase()));
+  const offWords = t('shell:palette.plugin.wordsOff').toLowerCase().split(' ');
+  // 「关闭打牌」 is typed without a space; an English 「office」 holds no 「off」.
+  const joined = [...offWords, ...t('shell:palette.plugin.wordsOn').toLowerCase().split(' ')].find((w) => !/^[a-z]/.test(w) && q.startsWith(w));
+  const words = (joined ? `${joined} ${q.slice(joined.length)}` : q).trim().split(/\s+/);
+  const wantsOff = offWords.some((w) => words.includes(w));
   // Each plug-in's switch, found by a query.
   const features = q ? PLUGINS.map((p) => ({ key: `flip-${p.id}`, group: actionGroup, ...flip(p.id) })) : [];
   const actions: PaletteItem[] = [
