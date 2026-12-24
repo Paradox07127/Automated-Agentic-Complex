@@ -324,7 +324,8 @@ class SwitchesMixin:
 
     def user_event(self, event):
         if event["name"].startswith("stage."):
-            self.registry.set_quiet(event["name"] != "stage.normal")
+            if event["name"] == "stage.normal":
+                self.registry.feed_again()  # a quiet cleared her body's session
             self.spatial.stage_event(event["name"])
         elif event["name"] == "user.typing":
             self.spatial.user_typing()

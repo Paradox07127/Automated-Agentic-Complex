@@ -162,7 +162,7 @@ class WorkTurn:
             paths += [row[0] for row in server.memory.db.execute(
                 "SELECT cwd FROM own_sessions UNION SELECT json_extract(payload,'$.folder') FROM personal_jobs"
                 " WHERE json_extract(payload,'$.folder') IS NOT NULL").fetchall()]
-        front = snapshot['focus']['display_session']
+        front = snapshot['focus']['session']
         focused = next((s.get('cwd') for s in shown if s['display_session'] == front), None)
 
         def usable(path):

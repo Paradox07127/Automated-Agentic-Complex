@@ -168,7 +168,7 @@ Built-in plug-ins are `protocol/plugins/plugins.json`; each entry also has `icon
 
 ## Sessions and focus
 
-Focus priority: awaiting_approval > awaiting_input > error > running_tool > thinking > compacting > subagent > done > background > stale > idle; on a tie the current focus stays.
+With several sessions open she attends to one, and her face, her body and the live context follow that same one (`observation/session_focus.py`). A session that waits for the user or has failed comes to the front at once and stays until that is over; otherwise she stays with a session while it works, and moves to another only once hers has nothing to do and the other has worked for 30 s. Any other change of state shows after it has held for 1.5 s, and a state shown stays for at least 3 s. Her own work goes before a session that works, and after one that waits for the user or has failed, unless her own waits too.
 
 When the user's own Claude Code session starts a call of its built-in computer use (`mcp__computer-use__*`, whose input `app` is an app name or bundle id), and that app is the front app of the latest heartbeat and its window is in the window scene on her display, her eyes and head glance at that window (`observe`, trigger `session` / `computer_use`, 3 s), and again only when that app's window changes. She does not look while she is hidden, **Read My Screen** is off, Do Not Disturb or the quiet stage holds, the user is in a call or shares the screen, the front app is full screen, observation is paused, or the session is one of her own; she does not speak, point, draw a box or send her unit. Codex's computer use names its app only inside the JavaScript it runs, so it has no target to read and is left out.
 

@@ -30,7 +30,7 @@ def project(store, character_id, cards=(), now=None):
 
 def _read_projection(store, character_id, cards, now):
     rows = [dict(row) for row in store.db.execute("""
-        SELECT r.run_id,r.conversation_id,r.generation,r.state,r.started_at,r.ended_at,
+        SELECT r.run_id,r.state,r.started_at,r.ended_at,
           (SELECT metadata FROM character_run_events e WHERE e.run_id=r.run_id AND e.kind='running'
            ORDER BY seq DESC LIMIT 1) AS started,
           (SELECT kind FROM character_run_events e WHERE e.run_id=r.run_id ORDER BY seq DESC LIMIT 1) AS phase,
@@ -53,7 +53,7 @@ def _read_projection(store, character_id, cards, now):
             if open_tool:
                 row['open_tool'] = json.loads(open_tool['metadata']).get('tool')
     pending = store.db.execute("""
-        SELECT i.run_id,i.created_at,r.conversation_id,r.generation
+        SELECT i.run_id,i.created_at
         FROM character_interactions i JOIN character_runs r ON r.run_id=i.run_id
         WHERE r.character_id=?
           AND i.state='pending'
@@ -74,14 +74,14 @@ def _read_projection(store, character_id, cards, now):
             phase = 'tool_started'
             meta['tool'] = row['open_tool']
         state = PHASES.get(phase, 'thinking')
-        intent = outcome = None
+        intent = None
         expires = None
         if row['state'] == 'waiting_user':
             continue
         if row['state'] not in ACTIVE:
             expires = row['ended_at'] + 8
             if row['state'] == 'failed':
-                state, intent, outcome = 'error', 'apologize', 'failed'
+                state, intent = 'error', 'apologize'
             else:
                 outcome = meta.get('outcome')
                 if outcome not in OUTCOMES or outcome == 'background_pending':
@@ -90,31 +90,22 @@ def _read_projection(store, character_id, cards, now):
         started = json.loads(row['started'] or '{}')
         if started.get('work_kind') == 'background' and state in ('thinking', 'running_tool'):
             state = 'background'
-        candidates.append(_focus(row, state, phase, expires, intent=intent, outcome=outcome,
-                                 tool=meta.get('tool') if phase == 'tool_started' else None,
-                                 backend=started.get('backend')))
-    backends = {r['run_id']: r['backend'] for r in candidates}
+        candidates.append(_focus(row, state, expires, intent=intent, tool=meta.get('tool') if phase == 'tool_started' else None))
     for row in pending:
-        candidates.append(_focus(row, 'awaiting_input', 'waiting_user', None, backend=backends.get(row['run_id'])))
+        candidates.append(_focus(row, 'awaiting_input', None))
     for card in cards:
         run = store.get(card['work']['run_id'])
         if run and run['state'] == 'running':
-            candidates.append(_focus({**run, 'started_at': card['created_at']}, 'awaiting_approval', 'awaiting_approval', None,
-                                     backend=run['backend'], tool=None if card['source'] == 'agentd' else card['tool_name']))
+            candidates.append(_focus({**run, 'started_at': card['created_at']}, 'awaiting_approval', None,
+                                     tool=None if card['source'] == 'agentd' else card['tool_name']))
     if not candidates:
         return None, deadline
     chosen = min(candidates, key=lambda r: (RANK.get(r['state'], 4), -r['since'], r['run_id']))
-    chosen['additional_runs'] = len({r['run_id'] for r in candidates}) - 1
-    chosen['background_runs'] = sum(r['state'] == 'background' for r in candidates)
-    chosen['background'] = [{'run_id': r['run_id'], 'generation': r['run_generation']}
-                            for r in candidates if r['state'] == 'background']
+    chosen['background'] = [{'run_id': r['run_id']} for r in candidates if r['state'] == 'background']
     return chosen, deadline
 
 
-def _focus(row, state, phase, expires, *, intent=None, outcome=None, tool=None, backend=None):
+def _focus(row, state, expires, *, intent=None, tool=None):
     return {'display_session': 'role:' + row['run_id'], 'state': state, 'priority': PRIORITY[state],
-            'tool_name': tool, 'tool_category': None, 'expires_at': expires,
-            'run_id': row['run_id'], 'conversation_id': row['conversation_id'],
-            'run_generation': row['generation'], 'phase': phase, 'outcome': outcome,
-            'intent_override': intent, 'backend': backend,
+            'tool_name': tool, 'expires_at': expires, 'run_id': row['run_id'], 'intent_override': intent,
             'since': row['started_at'] if 'started_at' in row.keys() else row['created_at']}

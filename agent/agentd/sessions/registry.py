@@ -19,11 +19,6 @@ LOST_WHEN_EXPIRED = {"awaiting_approval", "running_tool", "thinking", "compactin
 INTENTS = {"error": "apologize", "awaiting_approval": "offer", "awaiting_input": "listen",
            "running_tool": "explain", "thinking": "think", "compacting": "think",
            "subagent": "acknowledge", "done": "celebrate", "background": "think", "stale": "idle", "idle": "idle"}
-EMOTIONS = {"error": (-0.5, 0.6, -0.2), "awaiting_approval": (0.0, 0.6, -0.1),
-            "awaiting_input": (0.1, 0.4, 0.0), "running_tool": (0.2, 0.5, 0.1),
-            "thinking": (0.1, 0.4, 0.0), "compacting": (0.0, 0.3, 0.0),
-            "subagent": (0.2, 0.3, 0.1), "done": (0.6, 0.5, 0.2), "background": (0.1, 0.4, 0.0),
-            "stale": (0.1, 0.1, 0.0), "idle": (0.1, 0.1, 0.0)}
 
 TOOL_KINDS = {"tool_start", "tool_end", "tool_failure"}
 BUBBLE_KINDS = {"permission_request", "awaiting_input", "stop_failure"}
@@ -121,17 +116,14 @@ class Registry:
         self.intent_seq = 0
         self.activity = self.mood = None  # behavior tick; None until it first picks
         self.role_focus = None
-        self.quiet = False
         self.consumed = None
         # called under cv
         self.on_intent = None
         self.session_focus = SessionFocus()
-        self._fed = self._asked = None
+        self._asked = None
         self.on_session = None  # called under cv
         self.turn_generation = 0
         self.title_generation = 0
-        self._focus_key = None
-        self._signature = None
         self._ended_turns = OrderedDict()
         self._digests = OrderedDict()
         self._removed_sessions = OrderedDict()
@@ -219,7 +211,8 @@ class Registry:
             remember(self._digests, event.digest, True, HISTORY)
             return False
 
-    def body_focus(self, now=None):
+    def front(self, now=None):
+        """SessionFocus.view: the session she attends to and its state."""
         self.tick(now)
         with self.cv:
             return dict(self.session_focus.view)
@@ -227,7 +220,7 @@ class Registry:
     def snapshot(self, now=None):
         self.tick(now)
         with self.cv:
-            return {"epoch": self.epoch, "focus": self._focus_dict(),
+            return {"epoch": self.epoch, "focus": dict(self.session_focus.view),
                     "sessions": [s.to_dict() for s in self.sessions.values()],
                     "outcomes": list(self.outcomes)}
 
@@ -235,17 +228,12 @@ class Registry:
         with self.cv:
             if (activity, mood) != (self.activity, self.mood):
                 self.activity, self.mood = activity, mood
-                self._emit(self._focus_dict())
+                self._refocus(self.clock())
 
     def set_role_focus(self, focus, *, generation):
         with self.cv:
             self.role_focus = dict(focus) if focus else None
             self.turn_generation = generation
-            self._refocus(self.clock())
-
-    def set_quiet(self, quiet):
-        with self.cv:
-            self.quiet = bool(quiet)
             self._refocus(self.clock())
 
     def occurrence_of(self, session):
@@ -417,98 +405,50 @@ class Registry:
                 del self.sessions[key]
 
     def _refocus(self, now):
-        if self.sessions:
-            best = min(PRIORITY[s.effective_state] for s in self.sessions.values())
-            tied = [k for k, s in self.sessions.items() if PRIORITY[s.effective_state] == best]
-            if self._focus_key not in tied:
-                self._focus_key = max(tied, key=lambda k: self.sessions[k].since)
-        else:
-            self._focus_key = None
-        focus = self._focus_dict()
-        role = focus if (focus["display_session"] or "").startswith("role:") else None
-        body = self.session_focus.update({s.display_id: (s.effective_state, PRIORITY[s.effective_state], s.since)
-                                          for s in self.sessions.values()}, role, now)
-        signature = (focus["display_session"], focus["state"], focus["tool_category"],
-                     focus["tool_name"], focus.get('run_generation'), focus.get('phase'),
-                     focus.get('outcome'), self._occurrence(focus), self.turn_generation, self.quiet)
-        if signature != self._signature:
-            self._signature = signature
-            self._emit(focus)
-        elif (body["session"], body["state"]) != self._fed and self.current_intent is not None:
-            self._feed(self.current_intent)
+        role = self.role_focus
+        if role is not None and role["expires_at"] is not None and role["expires_at"] <= self.clock():
+            role = None
+        self.session_focus.update({s.display_id: (s.effective_state, PRIORITY[s.effective_state], s.since)
+                                   for s in self.sessions.values()}, role, now)
+        intent, last = self._intent(), self.current_intent
+        if last is not None and intent == {k: v for k, v in last.items() if k != "seq"}:
+            return
+        self.intent_seq += 1
+        self.current_intent = {**intent, "seq": self.intent_seq}
+        self.intents.append(self.current_intent)
+        self._ask()
+        self.cv.notify_all()
+
+    def _intent(self):
+        """What her face and her body show of the session in front."""
+        view, role, last = self.session_focus.view, self.role_focus, self.current_intent
+        front, state = view["session"], view["state"]
+        name, ends, occurrence = INTENTS[state], None, None
+        if role is not None and role["display_session"] == front:
+            name, ends = role.get("intent_override") or name, role["expires_at"] and int(role["expires_at"] * 1000)
+            if state in TERMINAL:
+                occurrence = occurrence_id(front, role["run_id"], state, role["expires_at"])
+        elif state in TERMINAL:
+            session = next(s for s in self.sessions.values() if s.display_id == front)
+            if session.state == state:
+                ends, occurrence = int(session.expires_at * 1000), self.occurrence_of(session)
+            else:  # she shows the end a little longer than the session is in it
+                ends, occurrence = last["expires_at_ms"], last["occurrence_id"]
+        return {"epoch": self.epoch, "display_session": front, "state": state, "intent": name, "expires_at_ms": ends,
+                "activity": self.activity, "mood": self.mood, "turn_generation": self.turn_generation,
+                **({} if occurrence is None else {"occurrence_id": occurrence})}
 
     def feed_again(self):
         with self.cv:
             self._asked = None
             if self.current_intent is not None:
-                self._feed(self.current_intent)
+                self._ask()
 
-    def _focus_dict(self):
-        external = self._external_focus_dict()
-        role = self.role_focus
-        if role and (role['expires_at'] is None or role['expires_at'] > self.clock()):
-            waiting = ('awaiting_approval', 'awaiting_input')
-            work = ('thinking', 'running_tool', 'compacting', 'subagent')
-            if role['state'] in waiting or external['state'] in ('idle', 'stale') or \
-                    role['state'] in work and external['state'] in work or \
-                    PRIORITY[role['state']] <= PRIORITY[external['state']]:
-                return dict(role)
-        return external
-
-    def _external_focus_dict(self):
-        session = self.sessions.get(self._focus_key)
-        if session is None:
-            return {"display_session": None, "state": "idle", "priority": PRIORITY["idle"],
-                    "tool_name": None, "tool_category": None, "expires_at": None}
-        state = session.effective_state
-        return {"display_session": session.display_id, "state": state,
-                "priority": PRIORITY[state], "tool_name": session.tool_name,
-                "tool_category": session.tool_category,
-                "expires_at": session.expires_at if state == session.state else None}
-
-    def _occurrence(self, focus):
-        if focus["state"] not in TERMINAL:
-            return None
-        if focus["display_session"].startswith('role:'):
-            return occurrence_id(focus["display_session"], focus.get('run_id'), focus["state"], focus["expires_at"])
-        return self.occurrence_of(self.sessions[self._focus_key])
-
-    def _emit(self, focus):
-        occurrence = self._occurrence(focus)
-        withheld = occurrence is not None and self.withheld(occurrence)
-        self.intent_seq += 1
-        v, a, d = EMOTIONS[focus["state"]]
-        expires = focus["expires_at"]
-        self.intents.append({
-            "epoch": self.epoch, "seq": self.intent_seq,
-            "display_session": focus["display_session"], "state": focus["state"],
-            "tool_category": focus["tool_category"], "intent": focus.get('intent_override') or INTENTS[focus["state"]],
-            "emotion": {"v": v, "a": a, "d": d}, "line_id": None,
-            "priority": focus["priority"],
-            "expires_at_ms": None if expires is None else int(expires * 1000),
-            "activity": self.activity, "mood": self.mood, "quiet": self.quiet,
-            "turn_generation": self.turn_generation,
-            **{key: focus[key] for key in ('run_id', 'conversation_id', 'run_generation', 'phase', 'outcome')
-               if key in focus and not (withheld and key == 'outcome')}})
-        if occurrence is not None:
-            self.intents[-1]["occurrence_id"] = occurrence
-        self.current_intent = self.intents[-1]
-        self._feed(self.current_intent)
-        self.cv.notify_all()
-
-    def _feed(self, intent):
-        body = self.session_focus.view
-        self._fed = (body["session"], body["state"])
+    def _ask(self):
+        intent = self.current_intent
         occurrence = intent.get("occurrence_id")
-        if (intent["display_session"], intent["state"]) != self._fed:
-            session = next((s for s in self.sessions.values()
-                            if s.display_id == body["session"] and s.state == body["state"]), None)
-            occurrence = self.occurrence_of(session) if session is not None and body["state"] in TERMINAL else None
-            intent = {**{k: v for k, v in intent.items() if k != "occurrence_id"}, "display_session": body["session"],
-                      "state": body["state"], "intent": INTENTS[body["state"]]}
         withheld = occurrence is not None and self.withheld(occurrence)
-        # A quiet clears her body's session, so its edge asks again.
-        asked = (intent["intent"], intent["state"], intent["display_session"], withheld, occurrence, self.quiet)
+        asked = (intent["intent"], intent["state"], intent["display_session"], withheld, occurrence)
         if self.on_intent is not None and asked != self._asked:
             self._asked = asked
             self.on_intent(intent, withheld)

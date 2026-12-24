@@ -392,7 +392,7 @@ class AnnounceMixin:
     def _text_announcement(self, seq, headline, kind):
         self._tell_unspoken("announce")
         if kind != "reminder_due" or not self.avatar["visible"] or self.spatial.dancing() \
-                or self.spatial._table is not None or self.registry.snapshot()["focus"]["state"] != "idle":
+                or self.spatial._table is not None or self.registry.front()["current"] != "idle":
             return
         line_id, generation, trace_id = f"announce-{seq}", self.turn_generation, new_trace_id()
         self._text_line(line_id, generation, trace_id)

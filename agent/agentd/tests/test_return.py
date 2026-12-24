@@ -164,7 +164,7 @@ class HiddenTest(ServerCase):
         self.server.gate.enabled = True
         shown = lambda visible: self.request("PUT", "/avatar/visibility", {"visible": visible, "reason": "user"})[0]  # noqa: E731
         self.assertEqual(shown(False), 200)
-        self.assertEqual((self.server.user_now.snapshot()["stage"], self.server.registry.quiet), ("offstage", True))
+        self.assertEqual(self.server.user_now.snapshot()["stage"], "offstage")
         self.assertEqual(self.server.gate.admit("back", "P2"), (False, "offstage"))
         record = self.back()
         self.assertEqual((record["row"], record["why"], record["played"]), ("welcome", "stage", []))
@@ -172,6 +172,16 @@ class HiddenTest(ServerCase):
         self.assertNotEqual(self.server.user_now.snapshot()["stage"], "offstage")
         self.assertNotEqual(self.server.gate.admit("back", "P2")[1], "offstage")
         self.assertEqual(self.back(ts=time.time() + 1)["played"], ["welcome"])
+
+    def test_her_body_takes_up_her_work_again_when_she_is_shown(self):
+        self.server.registry.set_role_focus(test_spatial.role("thinking"), generation=self.server.turn_generation)
+        shown = lambda visible: self.request("PUT", "/avatar/visibility", {"visible": visible, "reason": "user"})[0]  # noqa: E731
+        self.assertEqual(shown(False), 200)
+        asked = []
+        self.server.registry.on_intent = lambda intent, withheld: asked.append(intent["state"])
+        self.assertEqual(shown(True), 200)
+        self.assertEqual(asked, ["thinking"])
+
 
 
 if __name__ == "__main__":

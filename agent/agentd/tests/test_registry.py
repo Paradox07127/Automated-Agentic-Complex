@@ -25,26 +25,25 @@ class MultiSessionTest(unittest.TestCase):
         reg = Registry()
         reg.ingest(claude("SessionStart", 0.0))
         reg.ingest(claude("UserPromptSubmit", 0.1))
-        self.assertEqual(reg.snapshot(0.1)["focus"]["display_session"], "claude:A")
+        self.assertEqual(reg.snapshot(0.1)["focus"]["session"], "claude:A")
 
         # A second session starting must not cancel the first.
         reg.ingest(codex("SessionStart", 1.0))
         reg.ingest(codex("UserPromptSubmit", 1.1))
         self.assertEqual(reg.sessions[A].state, "thinking")
         self.assertEqual(reg.sessions[B].state, "thinking")
-        self.assertEqual(reg.snapshot(1.1)["focus"]["display_session"], "claude:A")
+        self.assertEqual(reg.snapshot(1.1)["focus"]["session"], "claude:A")
 
         reg.ingest(codex("PreToolUse", 2.0, tool_name="Bash"))
-        focus = reg.snapshot(2.0)["focus"]
-        self.assertEqual((focus["display_session"], focus["state"], focus["tool_category"]),
-                         ("codex:B", "running_tool", "command"))
+        self.assertEqual(reg.sessions[B].state, "running_tool")
+        self.assertEqual(reg.snapshot(2.0)["focus"]["session"], "claude:A")
         self.assertEqual(reg.sessions[A].state, "thinking")
 
         approval = claude("PermissionRequest", 3.0, tool_name="Write")
         approval.request_id = "r1"
         reg.ingest(approval)
-        self.assertEqual(reg.snapshot(3.0)["focus"]["state"], "awaiting_approval")
-        self.assertEqual(reg.snapshot(3.0)["focus"]["display_session"], "claude:A")
+        focus = reg.snapshot(3.0)["focus"]
+        self.assertEqual((focus["session"], focus["state"]), ("claude:A", "awaiting_approval"))
         reg.approval_resolved(A, "r1", "allow", now=3.5)
         self.assertEqual(reg.sessions[A].state, "running_tool")
 
@@ -53,14 +52,51 @@ class MultiSessionTest(unittest.TestCase):
         self.assertEqual(reg.sessions[B].state, "running_tool")
         self.assertEqual([o["kind"] for o in reg.sessions[A].outcomes], ["done"])
         self.assertEqual(reg.outcomes[-1]["display_session"], "claude:A")
-        self.assertEqual(reg.snapshot(4.0)["focus"]["display_session"], "codex:B")
 
         # B fails on its own; A's earlier completion stays recorded.
         reg.ingest(claude("StopFailure", 5.0, session="C", error="api"))
         reg.ingest(codex("Stop", 5.1))
         kinds = [(o["display_session"], o["kind"]) for o in reg.outcomes]
         self.assertEqual(kinds, [("claude:A", "done"), ("claude:C", "error"), ("codex:B", "done")])
-        self.assertEqual(reg.snapshot(5.1)["focus"]["state"], "error")
+        focus = reg.snapshot(5.1)["focus"]
+        self.assertEqual((focus["session"], focus["state"]), ("claude:C", "error"))
+
+    def test_her_face_and_her_body_follow_the_same_session_at_every_step(self):
+        reg, asked = Registry(clock=lambda: now), []
+        reg.on_intent = lambda intent, withheld: asked.append(intent)
+        approval = claude("PermissionRequest", 7.0, session="B", tool_name="Write")
+        approval.request_id = "r1"
+        steps = ((claude("UserPromptSubmit", 0.0), "claude:A", "idle"), (None, "claude:A", "thinking"),
+                 (claude("StopFailure", 4.0, error="api"), "claude:A", "error"),
+                 (approval, "claude:A", "error"), (claude("SessionEnd", 10.0), "claude:B", "awaiting_approval"))
+        now = 0.0
+        for event, session, state in steps:
+            now = event.ts if event else 2.0
+            reg.ingest(event) if event else reg.tick(now)
+            with self.subTest(state=state, now=now):
+                face = reg.current_intent
+                self.assertEqual(face, asked[-1])
+                self.assertEqual((face["display_session"], face["state"]), (session, state))
+
+    def test_an_end_she_still_shows_as_the_next_turn_begins_is_told_once(self):
+        reg = Registry()
+        reg.ingest(claude("Stop", 1.0))
+        reg.tick(2.6)
+        told = reg.current_intent
+        self.assertEqual((told["state"], "occurrence_id" in told), ("done", True))
+        reg.ingest(claude("UserPromptSubmit", 3.0))
+        self.assertIs(reg.current_intent, told)
+        reg.tick(6.0)
+        self.assertEqual((reg.current_intent["state"], "occurrence_id" in reg.current_intent), ("thinking", False))
+
+    def test_another_tool_in_the_same_state_sends_no_new_intent(self):
+        reg = Registry()
+        for ts, name in ((0.0, "Bash"), (2.0, "Bash"), (4.0, "Read"), (6.0, "Edit")):
+            reg.ingest(claude("PreToolUse", ts, tool_name=name))
+            reg.tick(ts + 0.5)
+        self.assertEqual([i["state"] for i in reg.intents], ["idle", "running_tool"])
+        self.assertEqual(set(reg.current_intent), {"epoch", "seq", "turn_generation", "intent", "state", "mood", "activity",
+                                                   "expires_at_ms", "display_session"})
 
     def test_tool_calls_of_one_running_session_ask_her_body_once_until_a_quiet_ends(self):
         reg, asked = Registry(), []
@@ -69,13 +105,8 @@ class MultiSessionTest(unittest.TestCase):
         for n in range(3):
             reg.ingest(claude("PreToolUse", 1.0 + n, tool_name=("Bash", "Read", "Edit")[n]))
         self.assertEqual([state for _, state, _ in asked], ["idle", "thinking"])
-        self.assertEqual([i["tool_category"] for i in reg.intents if i.get("state") == "running_tool"],
-                         ["command", "read", "write"])
-        reg.set_quiet(True)
-        asked.clear()
-        reg.set_quiet(False)  # the quiet cleared her body's session
-        reg.feed_again()
-        self.assertEqual([state for _, state, _ in asked], ["thinking"] * 2)
+        reg.feed_again()  # a quiet cleared her body's session
+        self.assertEqual([state for _, state, _ in asked], ["idle", "thinking", "thinking"])
 
     def test_a_long_title_ends_before_a_character_the_cut_would_split(self):
         family, china, japan = "\U0001f468\u200d\U0001f469\u200d\U0001f467", "\U0001f1e8\U0001f1f3", "\U0001f1ef\U0001f1f5"

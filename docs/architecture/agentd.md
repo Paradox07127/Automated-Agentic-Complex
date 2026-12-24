@@ -168,7 +168,7 @@ agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会全部�
 
 ## 会话与焦点
 
-焦点优先级：awaiting_approval > awaiting_input > error > running_tool > thinking > compacting > subagent > done > background > stale > idle；同优先级保持当前焦点。
+同时开着几个会话时，她只跟着其中一个，表情、身体和实时上下文跟的是同一个（`observation/session_focus.py`）。等用户处理或出错的会话立刻到最前，直到处理完；其余时候，她跟着的会话还在干活就不换，等它没事做了、而另一个已经连续干了 30 秒才换过去。其他状态变化要持续 1.5 秒才显示，显示后至少保持 3 秒。她自己的活排在正在干活的会话前面，排在等用户处理或出错的会话后面；她自己的活也在等用户时除外。
 
 用户自己的 Claude Code 会话用自带电脑操作（`mcp__computer-use__*`，输入里的 `app` 是应用名或 bundle id）开始一次调用时，如果这个应用是最新心跳里的前台应用，它的窗口又在她这块屏幕的窗口场景里，她的眼睛和头看一眼那扇窗（`observe`，触发 `session` / `computer_use`，3 s），同一应用换了窗口才再看。她隐藏、「屏幕识读」关着、免打扰或安静舞台、通话或共享屏幕、前台全屏、观察暂停、自有会话时都不看；不说话、不指、不画框、不派单位。Codex 的电脑操作只在它运行的 JavaScript 里写应用，没有可读的目标，不处理。
 

@@ -40,7 +40,7 @@ class ContextMixin:
 
     def situation(self):
         """States and counts only, never titles or text."""
-        focus = self.registry.body_focus()
+        focus = self.registry.front()
         user, now = self.user_now.snapshot(), self.clock()
         presence = {"present": "active", "unknown": "unknown"}.get(user["presence"], "afk")
         if self._presence is None or self._presence[0] != presence:
@@ -68,7 +68,7 @@ class ContextMixin:
         scene = self.activity()
         run = self.attention.dwell() if self.attention is not None else None
         window_id = run[2].get("window_id") if run is not None else None
-        focus = self.registry.body_focus()
+        focus = self.registry.front()
         trace, user = self._turn_trace, self.user_now.snapshot()
         situation = {"fullscreen": user["flags"]["fullscreen"], "user_speaking": user["flags"]["user_speaking"],
                 "speaking": self.busy() or bool(self._live_lines),
@@ -97,7 +97,7 @@ class ContextMixin:
         sessions = "; ".join(f"{names[s['display_session']]} {s['effective_state']}"
                              for s in snapshot["sessions"][:8]) \
             if shared else str(len(snapshot["sessions"]))
-        shown = snapshot['focus']['display_session']
+        shown, state = snapshot['focus']['session'], snapshot['focus']['current']
         focus = f"{names.get(shown, 'the character’s own work' if str(shown).startswith('role:') else 'none')} " if shared else ""
         interrupted = INTERRUPTED if self.speech is not None and self.speech.interrupted() else ""
         if directives is not None and interrupted:
@@ -105,7 +105,7 @@ class ContextMixin:
             interrupted = ""
         waiting = sum(r["kind"] != "dispatch" and not r["work"] for r in self.broker.pending())
         lines = (f"Local time: {local_time(now)}", snapshot["sessions"] and f"Sessions: {sessions}",
-                 snapshot["focus"]["state"] != "idle" and f"Focus: {focus}{snapshot['focus']['state']}",
+                 state != "idle" and f"Focus: {focus}{state}",
                  self._approvals_context(snapshot, titles, shows) if shared else waiting and f"Pending approvals: {waiting}",
                  interrupted,
                  self._attention_context(look, refused, used, directives=directives, quoted=quoted))

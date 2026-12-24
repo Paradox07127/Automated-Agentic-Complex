@@ -15,16 +15,15 @@ FOCUS_ENDS = {"done": "session_done", "error": "session_error"}
 class IngestMixin:
     def ingest(self, event, retire=None, hidden=False):
         registry = self.registry
-        with registry.cv:  # the intents after seq are this event's
+        with registry.cv:
             if registry.superseded(event):
                 return
             if retire is not None:
                 for request_id in retire(event):
                     registry.approval_resolved(event.key, request_id, "retired")
-            seq = registry.intent_seq
             last = registry.outcomes[-1] if registry.outcomes else None
             before = registry.sessions.get(event.key)
-            was = before and before.state
+            was, front = before and before.state, registry.session_focus.view
             registry.ingest(event)
             after = registry.sessions.get(event.key)
             row = after.to_dict() if after else None
@@ -32,19 +31,17 @@ class IngestMixin:
                     if o["kind"] == "done"]
             if event.kind == "stop" and not event.agent_id:
                 self.focus.session_done(":".join(event.key))
-            ended = [FOCUS_ENDS[i["state"]] for i in registry.intents_since(seq)
-                     if "event" not in i and i["state"] in FOCUS_ENDS]
-            if after and after.state in FOCUS_ENDS and after.state != was and not any(
-                    "event" not in i and (i["display_session"], i["state"]) == (after.display_id, after.state)
-                    for i in registry.intents_since(seq)):
+            now_front = registry.session_focus.view
+            ended = now_front["current"] in FOCUS_ENDS and any(now_front[k] != front[k] for k in ("session", "current"))
+            if after and after.state in FOCUS_ENDS and after.state != was:
                 registry.withheld(registry.occurrence_of(after))  # counts it for her welcome when the user is back
         if self.timed is not None:
             for outcome in done:
                 self.timed.happened("session_done", agent=outcome["source"], session_id=outcome["session_id"],
                                     project=row and row["cwd"], dispatched=False)
         if self.behavior is not None:
-            for kind in ended:
-                self.behavior.event(kind)
+            if ended:
+                self.behavior.event(FOCUS_ENDS[now_front["current"]])
         if self.signals is not None and not hidden and self._signals_allowed(event.to_dict()):
             self.signals.on_transition(row, event, was)
 

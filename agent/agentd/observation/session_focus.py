@@ -1,14 +1,20 @@
 ACCOMPANY = ("thinking", "running_tool", "compacting", "subagent", "background")
 ATTEND = ("awaiting_approval", "awaiting_input", "error", "done")
 NEEDS_USER = ("awaiting_approval", "awaiting_input", "error")
+WORK = ("thinking", "running_tool", "compacting", "subagent")
 FAMILIES = {**{state: "accompany" for state in ACCOMPANY}, **{state: "attend" for state in ATTEND}}
 SETTLE = 1.5  # seconds another state holds before her body shows it
 MIN_HOLD = 3.0  # seconds a state her body shows holds before another state of the same session replaces it
 TAKE_AFTER = 30.0  # seconds another session stays busy before it takes the focus from one that is neither busy nor waiting
 
 
+def _hers_first(role, state, priority):
+    return role["state"] in ("awaiting_approval", "awaiting_input") or state in ("idle", "stale") \
+        or role["state"] in WORK and state in WORK or role["priority"] <= priority
+
+
 class SessionFocus:
-    """Called under the registry's lock."""
+    """The one session her face and her body follow. Called under the registry's lock."""
 
     def __init__(self):
         self._key = None
@@ -18,17 +24,21 @@ class SessionFocus:
         self.view = self._facts(None, "idle", "idle")
 
     def update(self, rows, role, now):
+        """rows: display session -> (state, priority, since); role: her own work, None for none."""
         states = {name: row[0] for name, row in rows.items()}
         if role is not None:
             states[role["display_session"]] = role["state"]
         self._busy = {name: self._busy.get(name, now) for name, state in states.items() if state in ACCOMPANY}
         self._tool = {name: self._tool.get(name, now) for name, state in states.items() if state == "running_tool"}
         self._key = self._choose(rows, now)
+        front = rows.get(self._key)
+        if role is not None and front is not None and not _hers_first(role, *front[:2]):
+            role = None
         if role is not None:
             self._shown = self._pending = None
             self.view = self._facts(role["display_session"], role["state"], role["state"])
         else:
-            current = rows[self._key][0] if self._key is not None else "idle"
+            current = front[0] if front is not None else "idle"
             self.view = self._facts(self._key, self._settle(self._key, current, now), current)
         return self.view
 
