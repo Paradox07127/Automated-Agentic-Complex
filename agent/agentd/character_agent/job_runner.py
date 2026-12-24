@@ -223,7 +223,7 @@ class JobRunner:
             s._step(trace, "model.finished", span, status="failed" if answer.error else "ok",
                     duration_ms=round((time.monotonic() - started) * 1000), attrs=finished_attrs(answer, *account(config)))
             status = 'cancelled' if not current() else 'failed' if answer.error else 'completed'
-            s._step(trace, "model.usage", span, attrs=self.controller._metered(
+            s._step(trace, "model.usage", span, attrs=self.controller.engine.meter(
                 'background_job', config, answer.model, status, answer.usage, answer.cost_usd, round((time.monotonic() - started) * 1000)))
             task = s.tasks.get(answer.task_id) if answer.task_id else None
             run = self.store.get(job['run_id']) or {}

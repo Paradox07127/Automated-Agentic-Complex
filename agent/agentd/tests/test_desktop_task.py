@@ -80,12 +80,13 @@ class DesktopTaskTests(unittest.TestCase):
     def run_task(self, *script, args=None, bridge=None, current=lambda: True, text='', after=None):
         self.bridge = bridge or Bridge()
         self.session = Session(script, text, after)
-        self.trace, self.factory_calls = [], []
+        self.trace, self.factory_calls, self.finished = [], [], []
         def factory(definitions, config):
             self.factory_calls.append((definitions, config))
             return self.session
         return computer_toolset.run_desktop_task(self.bridge, args or {'target': TARGET, 'goal': 'Open the tab'},
-            config=CONFIG, session_factory=factory, is_current=current, report=self.trace.append)
+            config=CONFIG, session_factory=factory, is_current=current, report=self.trace.append,
+            finished=self.finished.append)
 
     def test_the_computer_use_plug_in_declares_all_a_task_sends_the_model(self):
         from infra.plugins_generated import PLUGINS
@@ -149,8 +150,9 @@ class DesktopTaskTests(unittest.TestCase):
         self.assertEqual(result['code'], 'run_cancelled')
         self.assertEqual([c[0] for c in self.bridge.calls], ['desktop_observe', 'desktop_observe'])
         self.assertTrue(self.session.cancelled_seen)
+        self.assertEqual([event['subtype'] for event in self.finished], ['cancelled'], 'what it used is counted once')
         result = self.run_task(('screenshot', {}), current=lambda: False)
-        self.assertEqual((result['code'], self.factory_calls, self.bridge.calls), ('run_cancelled', [], []))
+        self.assertEqual((result['code'], self.factory_calls, self.bridge.calls, self.finished), ('run_cancelled', [], [], []))
 
     def test_sub_run_session_has_no_harness_tools_and_an_empty_workspace_of_its_own(self):
         import tempfile

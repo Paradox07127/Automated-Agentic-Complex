@@ -1,6 +1,5 @@
 from datetime import date
 import time
-from types import SimpleNamespace
 import uuid
 from urllib.parse import parse_qs, urlparse
 
@@ -106,17 +105,13 @@ class SettingsMixin:
         finally:
             session.close()
         model = result.get("model") or agent.engine._model(config)
-        meter = self.server.usage
-        if meter and result:
-            meter.record(model, "model_test", SimpleNamespace(**(result.get("usage") or {})),
-                         status="completed" if result.get("success") else "failed",
-                         provider=provider or {"codex": "openai", "claude": "anthropic"}.get(kernel, config["acp_agent"]),
-                         channel=kernel + "_" + config["auth_source"], cost_usd=result.get("cost_usd"),
-                         cost_source="sdk_estimate" if result.get("cost_usd") is not None else None)
+        elapsed_ms = round((time.monotonic() - started) * 1000)
+        if result:
+            agent.engine.meter("model_test", {**config, "provider": provider}, model, "completed" if result.get("success") else "failed",
+                               result.get("usage"), result.get("cost_usd"), elapsed_ms)
         if not result.get("success"):
             raise ModelError(failure_code(result, result.get("error") or "semantic_incomplete"),
                              (result.get("failure") or {}).get("detail"))
-        elapsed_ms = round((time.monotonic() - started) * 1000)
         window = served_window(connection["base_url"], model) if provider == "compatible" else None
         return {"ok": True, "kernel": kernel, "provider": provider, "model": model, "elapsed_ms": elapsed_ms,
                 "tokens": result.get("usage"), "cost_usd": result.get("cost_usd"), "served_context_window": window}

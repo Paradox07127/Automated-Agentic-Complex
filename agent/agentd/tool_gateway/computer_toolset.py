@@ -342,7 +342,9 @@ class _Window:
         return self.take(result)
 
 
-def run_desktop_task(bridge, args, *, config, session_factory, is_current, report=lambda event: None, clear=lambda: None):
+def run_desktop_task(bridge, args, *, config, session_factory, is_current, report=lambda event: None, clear=lambda: None,
+                     finished=lambda outcome: None):
+    """finished(outcome) hears the last event of a session that was opened, {} without one."""
     steps, code, answer, window = 0, 'completed', '', None
 
     def progress():
@@ -462,6 +464,7 @@ def run_desktop_task(bridge, args, *, config, session_factory, is_current, repor
     finally:
         if session is not None:
             session.close()
+            finished(outcome)
         if guide:
             clear()
     return progress()

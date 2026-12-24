@@ -7,7 +7,6 @@ from pathlib import Path
 import re
 import threading
 import time
-from types import SimpleNamespace
 import uuid
 
 from brain.persona import called, localized
@@ -32,7 +31,6 @@ from character_agent import turn_context
 from character_agent.turn_context import STEER_NOTE, _egressed
 from character_agent.harness.registry import native_web
 from character_agent.harness.transport import HarnessError
-from character_agent.services.semantic import usage_attrs
 from character_agent.services.workspace import (READ_SUFFIXES, WorkspaceError, WorkspaceService, _is_env_file)
 from character.looks import OUTFITS_LIST_TOOL, Looks
 from infra import paths, plugins
@@ -604,45 +602,27 @@ class CharacterAgentController:
             actor = 'desktop-task-' + uuid.uuid4().hex
             guide = self.server.guide
 
-            class Metered:
-                def __init__(self, session):
-                    self.session, self.result = session, None
-
-                def stream(self, *a, **kw):
-                    for event in self.session.stream(*a, **kw):
-                        if event.get('type') == 'result':
-                            self.result = event
-                        yield event
-
-                def close(self):
-                    self.session.close()
-            opened = []
-
-            def session_factory(definitions, sub):
-                # The sub-run reads untrusted screenshots: no harness tools and no workspace beyond the leased window.
-                opened.append(Metered(self.engine._session_factory(definitions, sub, actor,
-                    native_tools=False, private_workspace=True)))
-                return opened[-1]
             started = time.monotonic()
-            try:
-                with self.tools.desktop.task(run_id):
-                    return run_desktop_task(lambda method, params, **options: self.tools.desktop.call(
-                        SessionKey(run_id, None), method, params, guide=guide, is_current=is_current, **options), args,
-                        config=config, session_factory=session_factory,
-                        is_current=is_current, report=lambda event: self.tools.report('desktop.task_member', event, run_id),
-                        clear=lambda: guide.clear('guide_end'))
-            finally:
-                for member in opened:
-                    result = member.result or {}
-                    status = 'completed' if result.get('success') else 'cancelled' if not is_current() else 'failed'
-                    attrs = self._metered('desktop_task', config, result.get('model') or self.engine._model(config),
-                                          status, result.get('usage') or {}, result.get('cost_usd'),
-                                          round((time.monotonic() - started) * 1000))
-                    trace = run_trace(self.server, run_id)
-                    if trace:
-                        self.server._step(trace, 'model.usage', new_span_id(), attrs=attrs)
-                    else:
-                        self.server._decision('model.usage', attrs, actor)
+
+            # The sub-run reads untrusted screenshots: no harness tools and no workspace beyond the leased window.
+            def session_factory(definitions, sub):
+                return self.engine._session_factory(definitions, sub, actor, native_tools=False, private_workspace=True)
+
+            def finished(result):
+                status = 'completed' if result.get('success') else 'cancelled' if not is_current() else 'failed'
+                attrs = self.engine.meter('desktop_task', config, result.get('model') or self.engine._model(config), status,
+                                          result.get('usage'), result.get('cost_usd'), round((time.monotonic() - started) * 1000))
+                trace = run_trace(self.server, run_id)
+                if trace:
+                    self.server._step(trace, 'model.usage', new_span_id(), attrs=attrs)
+                else:
+                    self.server._decision('model.usage', attrs, actor)
+            with self.tools.desktop.task(run_id):
+                return run_desktop_task(lambda method, params, **options: self.tools.desktop.call(
+                    SessionKey(run_id, None), method, params, guide=guide, is_current=is_current, **options), args,
+                    config=config, session_factory=session_factory, finished=finished,
+                    is_current=is_current, report=lambda event: self.tools.report('desktop.task_member', event, run_id),
+                    clear=lambda: guide.clear('guide_end'))
         return self.tools.desktop.call(SessionKey(run_id, None), name, args, guide=self.server.guide,
                                        is_current=is_current)
 
@@ -672,12 +652,6 @@ class CharacterAgentController:
             server._step(trace, 'behavior.dispatched', new_span_id(),
                          attrs={'behavior_id': spec['behavior_id'], 'behavior_type': 'short_walk'})
         return {'accepted': True, 'behavior_id': spec['behavior_id']}
-
-    def _metered(self, purpose, config, model, status, usage, cost_usd, duration_ms):
-        provider, channel = account(config)
-        self.server.usage.record(model, purpose, SimpleNamespace(**usage), status=status, provider=provider,
-                                 channel=channel, cost_usd=cost_usd, cost_source="sdk_estimate" if cost_usd is not None else None)
-        return usage_attrs(purpose, config["backend"], model, status, usage, cost_usd, duration_ms)
 
     def prewarm(self):
         with self._lock:
@@ -1324,8 +1298,8 @@ class CharacterAgentController:
                 f"{answer.model or DEFAULT_MODEL} served window {cut['served_window']}: prompt {cut['context_tokens']} tokens",
                 turn_id=trace.get("turn_id"), trace_id=trace.get("trace_id"), component="provider")
         status = "completed" if not answer.error else "cancelled" if not current() else "failed"
-        server._step(trace, "model.usage", span, attrs=self._metered("character_agent", config, answer.model, status,
-                                                                     answer.usage, answer.cost_usd, duration_ms))
+        server._step(trace, "model.usage", span, attrs=self.engine.meter("character_agent", config, answer.model, status,
+                                                                         answer.usage, answer.cost_usd, duration_ms))
         reply = PreparedReply(answer.text, answer.model, answer.usage, answer.facts, answer.error,
                               failure=answer.failure, final_item_id=answer.final_item_id,
                               guide_actions=answer.guide_actions)

@@ -1,5 +1,6 @@
 """Protocol tests use fake HTTP/SSE and RSA keys; never use a real account or paid inference."""
 import contextlib
+import functools
 import http.client
 import json
 import os
@@ -432,6 +433,7 @@ class ModelEndpointsTest(unittest.TestCase):
 
     def test_connection_tests_count_toward_the_daily_budget_and_no_background_cap(self):
         from api.settings import SettingsMixin
+        from character_agent.engine import Engine
         from infra.store import open_store
         from models.usage import NO_LIMITS, PURPOSES, UsageMeter
         tests = PURPOSES["memory_extract"].day
@@ -448,7 +450,7 @@ class ModelEndpointsTest(unittest.TestCase):
             meter = UsageMeter(db)
             handler = SettingsMixin()
             handler.server = NS(usage=meter, character_agent=NS(
-                engine=NS(config=lambda wait: main, route_error=lambda config: None,
+                engine=NS(meter=functools.partial(Engine.meter, NS(server=NS(usage=meter))), config=lambda wait: main, route_error=lambda config: None,
                 _pi_connection=lambda config: {"provider": "deepseek", "auth_source": "api_key"},
                 _session_factory=lambda definitions, config, actor_id, native_tools, retry: Session())))
             for _ in range(tests):

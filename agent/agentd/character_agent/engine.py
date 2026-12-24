@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 import shutil
 import time
+from types import SimpleNamespace
 
 from character_agent.harness import acp_agents, deepseek
 from character_agent.harness.discovery import DiscoveryService
@@ -43,6 +44,23 @@ def finished_attrs(answer, provider, channel):
 def account(config):
     return (HARNESSES[config["backend"]].provider or config["provider"] or "unknown",
             config["backend"] + "_" + config["auth_source"])
+
+
+def usage_attrs(purpose, backend, model, status, usage, cost_usd, duration_ms):
+    usage = usage or {}
+    count = lambda name: usage.get(name) if isinstance(usage.get(name), int) else 0
+    attrs = {'purpose': purpose, 'backend': backend, 'model': model or '', 'status': status,
+             'input_tokens': count('input_tokens'), 'output_tokens': count('output_tokens'),
+             'cache_read_tokens': count('cache_read_input_tokens'), 'cache_write_tokens': count('cache_creation_input_tokens'),
+             'duration_ms': duration_ms,
+             'usage_missing': not any(isinstance(usage.get(name), int) for name in
+                                      ('input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'))}
+    split = usage.get('cache_creation')
+    if isinstance(split, dict) and isinstance(split.get('ephemeral_1h_input_tokens'), int):
+        attrs['cache_write_1h_tokens'] = split['ephemeral_1h_input_tokens']
+    if cost_usd is not None:
+        attrs['cost_usd'] = cost_usd
+    return attrs
 
 
 class KernelNotReady(ValueError):
@@ -95,6 +113,14 @@ class Engine:
             return []
         return [{**row, "login_command": shell_quote(row["path"]) + HARNESSES[row["backend"]].login_suffix}
                 for row in self.discovery.scan(wait=wait)["runtimes"]]
+
+    def meter(self, purpose, config, model, status, usage, cost_usd, duration_ms):
+        """Counts one call of the engine config names, and returns what its trace step says of it."""
+        usage = usage or {}
+        provider, channel = account(config)
+        self.server.usage.record(model, purpose, SimpleNamespace(**usage), status=status, provider=provider, channel=channel,
+                                 cost_usd=cost_usd, cost_source=None if cost_usd is None else "sdk_estimate")
+        return usage_attrs(purpose, config["backend"], model, status, usage, cost_usd, duration_ms)
 
     def _engines(self):
         """The saved main engine and the background one's own, if it has one."""
