@@ -168,8 +168,7 @@ class LiveSessions:
 
     def __init__(self, guide, publish, paused, provider, language, voice, clock=time.monotonic,
                  api_key=lambda: "", chat=lambda: None, character=lambda: "", controller=lambda: None, wake_voice=lambda: None,
-                 appearance=lambda: "game", trace=None, allow_text=lambda: False,
-                 user_turn=lambda active: None,
+                 appearance=lambda: "game", trace=None, user_turn=lambda active: None,
                  router=lambda key: None, secure_input=lambda: False, window_blocked=lambda window_id: None,
                  egress=EgressPolicy, speech_cancelled=lambda speech_id, reason: None, reply_language=lambda: None):
         self._router = router
@@ -177,7 +176,6 @@ class LiveSessions:
         self._speech_cancelled = speech_cancelled
         self.egress = egress
         self._user_turn = user_turn
-        self.allow_text = allow_text
         self.trace = trace
         self._appearance = appearance
         self._wake_voice = wake_voice
@@ -656,16 +654,6 @@ class LiveSessions:
                     data["phase"] != "end" and self._paused():
                 return 409, {"error": "no_session"}
             mode, phase = data["mode"], data["phase"]
-            if phase == "evidence":
-                turn = live.turn
-                if not turn or not turn.current() or turn.read_started is None or turn.context != "table" or \
-                        data["token"] != turn.read_id or data["seq"] != turn.first_seq or turn.read_done.is_set():
-                    return 409, {"error": "stale_turn"}
-                if self.allow_text() and plugins.on("screen_reading"):
-                    turn.lines = data["lines"]
-                turn.journal.elapsed("ocr", turn.read_started)
-                turn.read_done.set()
-                return 200, {"ok": True}
             if phase == "panel":
                 return 200, {k: v for k, v in (live.notice or live.panel_reply or {"code": "ready"}).items() if k != "transfer"}
             if phase == "dismiss":
@@ -963,9 +951,9 @@ class LiveSessions:
             live.notice = None
         if mode == "act":
             self._notice(live, "acting", token=live.turn.input_id)
-        if not target and not live.turn.context and mode != "act":
+        if not target and mode != "act":
             live.session.text(text, mode if decided.view or not automatic else "plain" if live.turn.may_look else "blind")
-        if mode != "act" and not live.turn.context:
+        if mode != "act":
             self._notice(live, "responding")
         self._announce()
         live.turn.start()

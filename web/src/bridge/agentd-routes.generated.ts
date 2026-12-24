@@ -2550,8 +2550,6 @@ export type LiveInputRequestRequest = {
   mode: 'auto' | 'ask' | 'guide' | 'act';
   phase: string;
   token?: string;
-  seq?: number;
-  lines?: Array<{ text: string; bounds: { x: number; y: number; width: number; height: number } }>;
   text?: string;
   draft_id?: string;
   unbound?: true;

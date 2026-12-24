@@ -19,60 +19,6 @@
     "token": {
       "type": "string"
     },
-    "seq": {
-      "type": "integer",
-      "minimum": 0
-    },
-    "lines": {
-      "type": "array",
-      "maxItems": 800,
-      "items": {
-        "type": "object",
-        "properties": {
-          "text": {
-            "type": "string",
-            "maxLength": 800
-          },
-          "bounds": {
-            "type": "object",
-            "properties": {
-              "x": {
-                "type": "number",
-                "minimum": 0,
-                "maximum": 1
-              },
-              "y": {
-                "type": "number",
-                "minimum": 0,
-                "maximum": 1
-              },
-              "width": {
-                "type": "number",
-                "maximum": 1,
-                "exclusiveMinimum": 0
-              },
-              "height": {
-                "type": "number",
-                "maximum": 1,
-                "exclusiveMinimum": 0
-              }
-            },
-            "required": [
-              "x",
-              "y",
-              "width",
-              "height"
-            ],
-            "additionalProperties": false
-          }
-        },
-        "required": [
-          "text",
-          "bounds"
-        ],
-        "additionalProperties": false
-      }
-    },
     "text": {
       "type": "string"
     },
@@ -166,31 +112,6 @@
           "session_id",
           "mode",
           "phase"
-        ]
-      }
-    },
-    {
-      "properties": {
-        "phase": {
-          "const": "evidence"
-        },
-        "mode": {
-          "const": "auto"
-        }
-      },
-      "required": [
-        "token",
-        "seq",
-        "lines"
-      ],
-      "propertyNames": {
-        "enum": [
-          "session_id",
-          "mode",
-          "phase",
-          "token",
-          "seq",
-          "lines"
         ]
       }
     },

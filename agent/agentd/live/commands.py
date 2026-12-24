@@ -135,8 +135,6 @@ def _valid(op, a, size):
     n = len(a)
     if op in ("handoff", "more"):
         return n == 0
-    if op == "table":
-        return 2 <= n <= 17 and a[0] in ("select", "max", "min", "sum", "average") and all(_text(x, 64) for x in a[1:])
     if op == "site":
         return n == 1 and isinstance(a[0], str) and len(a[0]) <= 253
     if op in ("say", "insert", "check", "search"):
@@ -248,7 +246,7 @@ class Lines:
                             value and isinstance(value[0], list):
                         if len(value) > MAX_LINES or not all(
                                 isinstance(item, list) and item and isinstance(item[0], str) and
-                                (item[0] in SHAPES or item[0] in PAGE_LAYOUTS or item[0] in ("point", "say", "table"))
+                                (item[0] in SHAPES or item[0] in PAGE_LAYOUTS or item[0] in ("point", "say"))
                                 for item in value):
                             raise ValueError
                         first = "".join(json.dumps(item, ensure_ascii=False) for item in value[1:])
@@ -294,7 +292,7 @@ class Lines:
                         if op == "key":
                             cause = "invalid_key"
                         elif op not in ACTIONS and op not in SHAPES and op not in PAGE_LAYOUTS and op not in (
-                                "say", "site", "search", "table", "check", "handoff", "more",
+                                "say", "site", "search", "check", "handoff", "more",
                                 "look", "display", "walk", "unit", "move", "point", "erase"):
                             cause = "unknown_command"
                         if self.read_only and not commands and not first and not prefixed and (op in SHAPES or op in PAGE_LAYOUTS):

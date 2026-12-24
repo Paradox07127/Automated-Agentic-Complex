@@ -63,9 +63,6 @@ def invalidate(h, body):
 
 
 def input_phase(h, body):
-    if not all(b["x"] + b["width"] <= 1.001 and b["y"] + b["height"] <= 1.001
-               for b in (line["bounds"] for line in body.get("lines", ()))):
-        return h.json(400, {"error": "invalid_payload", "path": "lines"})
     try:
         result = h.server.live.input(body)
     except ProviderError as error:

@@ -13,9 +13,9 @@ from support import trace_events
 import test_live_commands as fixtures
 from brain.egress import EgressPolicy
 from infra.store import open_activity
-from live import provider, sites, tables
+from live import provider, sites
 from live.commands import Command, Lines
-from test_live_session import ACT, ASK, opens, window_view
+from test_live_session import ACT, ASK, opens
 from traces.trace_store import TraceStore
 
 
@@ -112,48 +112,18 @@ class ConsentAndEffects(unittest.TestCase):
 
 
 class ReadTable(unittest.TestCase):
-    def items(self):
-        """The recognized cells of a table, last first."""
-        grid = [["Group", "Cost", "Done"], ["a", "90", "12"], ["b", "90", "96"], ["c", "15", "21"]]
-        return [{"text": cell, "bounds": {"x": .15 + x * .19, "y": .4 + y * .031, "height": .021, "width": .05}}
-                for y, row in enumerate(grid) for x, cell in enumerate(row)][::-1]
-
-    def test_rows_are_not_sent_once_screen_reading_is_turned_off_after_the_grid(self):
-        from infra import plugins
-        items = self.items()
+    def test_a_question_about_a_table_goes_to_the_model_and_only_its_answer_is_said(self):
         s = stream(self)
-        s.live.allow_text = lambda: True
         s.router.always = ASK
-        instructions = tables.instructions
-
-        def switched_off(*args):
-            plugins.resolved["screen_reading"] = False
-            return instructions(*args)
-        with patch("live.tables.instructions", side_effect=switched_off):
-            s.request("What is the total of this column?", "auto")
-            self.assertTrue(support.wait_for(lambda: any(k == "live.read" for k, _ in s.events)))
-            read = next(v for k, v in s.events if k == "live.read")
-            self.assertEqual(s.live.input({**read, "phase": "evidence", "mode": "auto", "lines": items})[0], 200)
-            s.notice("ready")
-        self.assertFalse(s.provider.texts)
-
-    def test_a_summary_row_is_not_summed_with_the_data(self):
-        data = [["Item", "Amount"], ["A", "10"], ["B", "20"], ["Total", "30"]]
-        for operation in ("sum", "average", "max"):
-            self.assertIsNone(tables.compute(data, (operation, "Amount"), "en"))
-        self.assertEqual(tables.compute(data[:-1], ("max", "Amount"), "en"), "Amount  Maximum  B  20")
-
-    def test_a_detached_minus_sign_never_reads_as_a_positive_number(self):
-        items = self.items()
-        items.append({"text": "-", "bounds": {"x": .15 + 2 * .19 - .03, "y": .4 + .031, "height": .021, "width": .008}})
-        grid = tables.grid(items, dict(width=1280, height=720, **window_view(dict(x=0, y=0, width=1280, height=720), 1280, 720)))
-        self.assertFalse(grid and any(row[2] == "12" for row in grid[1:]))
-
-    def test_arithmetic_keeps_every_digit_and_marks_a_rounded_average(self):
-        data = [["Item", "Amount"], ["a", "999999999999999999"], ["b", "0.0000000000000001"], ["c", "-99999999999999999"]]
-        self.assertTrue(tables.compute(data, ("sum", "Amount"), "en").endswith("= 900000000000000000.0000000000000001"))
-        two_thirds = [["Item", "Amount"], ["a", "1"], ["b", "1"], ["c", "0"]]
-        self.assertEqual(tables.compute(two_thirds, ("average", "Amount"), "en"), "(1 + 1 + 0) ÷ 3 ≈ 0.66666667")
+        for text in ("合计多少", "What is the highest value in this table?"):
+            with self.subTest(text=text):
+                s.events.clear()
+                s.provider.texts.clear()
+                s.request(text, "auto")
+                self.assertTrue(support.wait_for(lambda: s.provider.texts))
+                self.assertEqual((s.provider.texts, s.provider.mode), ([text], "ask"))
+                s.emit("say", "19919")
+                self.assertEqual(s.done(), "19919")
 
 
 class SearchService(unittest.TestCase):

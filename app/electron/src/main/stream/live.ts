@@ -2,7 +2,6 @@
 import { createHash } from 'node:crypto';
 import type { CollaborationState } from '../../../../../protocol/ui-bridge/desktop.mts';
 import { collaborationState } from './summary.ts';
-import { FrameReader } from './frame-reader.ts';
 import { FrameChanges, type DecodePixels } from './changes.ts';
 import type { PageAnchor, PageFit, PageSurface } from './page-surface.ts';
 import { barFocusSafe, focusClear, type FrameHub, type DesktopFrame, type Share } from './frames.ts';
@@ -22,7 +21,6 @@ export interface LiveStreamPorts {
   frames?: Pick<FrameHub, 'share'>;
   panel(id: string | null, scope: CollaborationState['scope'], standby?: boolean): void;
   panelFocused(): boolean;
-  allowText(): boolean;
   notice(code: string, request?: PanelRequest): void;
   helper: HelperPort;
   agentd: Pick<AgentdApi, 'json'>;
@@ -45,7 +43,6 @@ export class LiveStream {
   private readonly ports: LiveStreamPorts;
   private summary = collaborationState({});
   private readonly own = new OwnCapture();
-  private readonly reader = new FrameReader();
   private readonly changes: FrameChanges;
   private active = false;
   private scope: CollaborationState['scope'] = 'display';
@@ -297,10 +294,7 @@ export class LiveStream {
     if (e.event !== 'live') {
       if (!this.sessionId || snapshot.session_id !== this.sessionId) return;
       if (e.event === 'live.notice' && this.policy()) this.notice(snapshot, false);
-      const { capture_id, window_id, x, y, seq, token } = snapshot;
-      if (e.event === 'live.read' && Number.isSafeInteger(seq) && typeof token === 'string') {
-        void this.readEvidence(seq as number, token);
-      }
+      const { capture_id, window_id, x, y } = snapshot;
       if (e.event !== 'live.layout' || !capture_id || capture_id !== this.captureId || !finite(x) || !finite(y)
         || !(window_id === null || Number.isSafeInteger(window_id))) return;
       const surface = this.pageSurface();
@@ -344,7 +338,6 @@ export class LiveStream {
     this.inputToken = stoppable && typeof token === 'string' ? token : null;
     this.syncWatch();
     if (code === 'frame_timeout') {
-      this.reader.reset();
       this.changes.reset();
       this.surface = null;
       this.seq++; // A late HTTP acknowledgement must not repopulate the local page sampler.
@@ -366,23 +359,6 @@ export class LiveStream {
     else if (typeof token === 'string' && typeof label === 'string') {
       this.ports.notice(code, { token, label, ...(typeof proposal === 'string' && { proposal }) });
     }
-  }
-
-  private async readEvidence(seq: number, token: string) {
-    const id = this.sessionId;
-    const safe = () => this.sessionId === id && this.allowed() && this.ports.allowText();
-    if (safe()) {
-      const share = this.share, clear = await focusClear(this.ports.helper);
-      if (share !== this.share) return;
-      if (!clear) return this.dropView();
-    }
-    const started = performance.now();
-    const lines = await this.reader.read(this.ports.helper, seq, token, safe);
-    if (this.sessionId === id && this.policy()) {
-      this.ports.log('LIVE local text ms=' + Math.round(performance.now() - started) +
-        ' result=' + (lines === null ? 'retired' : lines.length ? 'available' : 'empty'));
-    }
-    if (lines && this.sessionId === id) await this.input('evidence', 'auto', { seq, token, lines });
   }
 
   private async readState(): Promise<void> {
@@ -441,7 +417,6 @@ export class LiveStream {
       this.withdrawn = null;
       this.watch(false);
       this.needsMonitor = !!id && s.watch_input === true;
-      this.reader.reset();
       this.changes.reset();
       this.changes.track(false);
       this.stopShare();
@@ -468,7 +443,6 @@ export class LiveStream {
   /** What was seen no longer stands. Overtakes an outstanding frame POST: agentd rejects frames below this sequence. */
   private dropView(error?: string) {
     if (this.captureId) this.layouts.clear();
-    this.reader.reset();
     this.changes.reset();
     this.surface = null;
     if (this.sessionId && this.captureId) {
@@ -517,7 +491,6 @@ export class LiveStream {
         (!await barFocusSafe(this.ports.helper, this.ports.ownPids()) || !current() || !this.allowed() || !this.ports.panelFocused()))) return;
     const seq = ++this.seq;
     const regions = this.changes.offer(seq, picture, gap);
-    this.reader.offer(seq, picture);
     this.framesSent++;
     const r = await this.call('POST', '/live/frame', {
       session_id: id, capture_id: capture, seq, jpeg_base64: picture.data, ...regions,

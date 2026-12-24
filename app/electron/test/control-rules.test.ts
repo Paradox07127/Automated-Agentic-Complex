@@ -37,7 +37,7 @@ async function shell() {
   const common = { helper: helper as never, blacklist: () => NO_RULES, ownPids: () => [50], panelFocused: () => false,
     now: () => clock, log: () => {} };
   const live = new LiveStream({ ...common, changed: () => {}, pixels: () => null, measurePage: () => undefined, panel: () => {},
-    allowText: () => false, notice: () => {}, enabled: () => true, paused: () => false,
+    notice: () => {}, enabled: () => true, paused: () => false,
     feed: (on) => { feed = on; return () => {}; },
     agentd: { json: async (method, path, body) => {
       if (path === '/live/input') told.push(body as Record<string, unknown>);

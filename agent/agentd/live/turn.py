@@ -15,9 +15,9 @@ from urllib.parse import urlsplit
 from infra import plugins
 from infra.platform.launch import applications, launch
 from infra.platform import SHORTCUT_MODIFIER
-from live import form, sites, tables
+from live import form, sites
 from live.commands import ACTIONS, Command, MAX_LINES
-from live.desktop import (DIALOGS, Desktop, Refused, described, edit_anchor, edit_changes, fill_action, filled, focused_field, insertion_verified,
+from live.desktop import (DIALOGS, Desktop, Refused, described, edit_anchor, edit_changes, fill_action, filled, insertion_verified,
                           named, other_ways, page_changed, resolve, same_document_after_edit, same_review, settled, switch_verified,
                           toggle_verified, visible)
 from live.geometry import unchanged
@@ -78,10 +78,6 @@ _MESSAGES = {
     "queued": ("做完手上这件就来（在等 {n} 件）", "I'll get to it after this one ({n} waiting).",
                "今の作業が終わったらやります（{n} 件待ち）"),
     "job_waiting": ("后台任务需要你确认，请看任务页。", "The background task needs your input in Tasks.", "タスクに確認が必要です。"),
-    "table_uncertain": ("没能可靠地算出结果。请说清列名和要算哪些行，或放大表格后再问。",
-                        "I couldn't work this out reliably. Name the column and which rows to use, or zoom in on the table and ask again.",
-                        "正確に計算できませんでした。列名と対象の行を指定するか、表を拡大してもう一度聞いてください。"),
-    "table_image": ("只能从画面估读，数字还没有核实。", "I can only estimate from the picture. I haven't verified the numbers.", "画像からの読み取りです。数字は未確認です。"),
     "outside_target": ("目标不在当前可操作的窗口里。", "The target is outside the active window.", "操作できるウィンドウの外です。"),
     "disabled": ("这个控件现在不能操作。", "That control is disabled.", "この項目は今は操作できません。"),
     "target_changed": ("窗口或选区变了，我停下了。", "The window or selection changed. I've stopped.", "ウィンドウか選択範囲が変わったので止めました。"),
@@ -177,11 +173,6 @@ class Turn:
         self.words = (*before, (goal, time.time()))  # the user's and their Unix seconds, oldest first
         self.journal = journal
         self.destination = destination
-        self.context = "table" if mode in ("guide", "ask") and frame and frame["pid"] and tables.requested(goal) else None
-        self.read_started = None
-        self.read_done = threading.Event()
-        self.read_id = secrets.token_hex(12)
-        self.lines = []
         self.may_look = self._turned = False
         self.voice = mode == "act" and spoken and live.voice_anchor != HERS
         self._anchor = live.voice_anchor if self.voice else None
@@ -253,7 +244,6 @@ class Turn:
         with self.owner._lock:
             self._release()
             self.cancelled.set()
-        self.read_done.set()
         self.reviewed.set()
         if self._leases:
             self._leases.release(self.run_id, "user_spoke")
@@ -797,7 +787,7 @@ class Turn:
         if op == "skipped" and self.mode != "act":
             self._missed_mark = True
             return
-        if op in ("table", "uncertain", "site", "tool", "invalid"):
+        if op in ("site", "invalid"):
             raise Refused("invalid")
         if self.mode != "act" and op == "check":
             self.journal.step("ignored", reason="read_only_check")
@@ -948,79 +938,6 @@ class Turn:
         self.result = kind
         self.journal.step("launch", "unknown", op=kind, verified=False)
 
-    def _submit_context(self, kind, rules):
-        with self.owner._lock:
-            if not self.current() or kind == "table" and not self._can_read():
-                raise Refused("interrupted")
-            prompt = rules + "\nCurrent user: " + json.dumps(self.goal, ensure_ascii=False)
-            self.journal.elapsed("context_prepare")
-            self.live.session.text(prompt, kind)
-
-    def _can_read(self):
-        return self.current() and plugins.on("screen_reading") and self.owner.allow_text()
-
-    def _table(self):
-        if self._can_read():
-            self.read_started = time.monotonic()
-            self.owner._publish("live.read", dict(session_id=self.live.session_id, seq=self.first_seq, token=self.read_id))
-            self._prepare(optional=True)
-            self.read_done.wait(4)
-        anchors = []
-        data = tables.grid(self.lines, self.frame, anchors=anchors) if self._can_read() else None
-        self.lines = []
-        self.journal.step("grid", "ok" if data else "unknown", rows=len(data) - 1 if data else 0,
-                          columns=len(data[0]) if data else 0, seq=self.first_seq)
-        if not data:
-            self._speak(message("table_image", self.owner._language()))
-            with self.owner._lock:
-                if self.current():
-                    self.live.session.text(self.goal, self.mode)
-            return False
-        if self.desktop and not self.desktop.view.get("truncated"):
-            view = self.desktop.view
-            visible_controls = list(view.controls)
-            field = focused_field(view)
-            text = field.value if field and field.role == "AXTextArea" else ""
-            checked = tables.corroborate(data, anchors, visible_controls, self.frame)
-            if checked is None:
-                self.journal.step("crosscheck", "blocked", reason="table_uncertain")
-                raise Refused("table_uncertain")
-            if checked is data:
-                checked = tables.reconcile(data, text)
-            if checked != data:
-                with self.owner._lock:
-                    if not self.current() or not self.live.last or self.frame["picture"] != self.live.frames[self.live.last[0]]["picture"]:
-                        raise Refused("table_uncertain")
-            self.journal.step("crosscheck", corrected=sum(a != b for row, other in zip(data, checked) for a, b in zip(row, other)))
-            data = checked
-        subset = tables.focus_rows(data, self.goal)
-        if not subset:
-            raise Refused("table_uncertain")
-        data, column = subset
-        self.journal.step("scope", filtered=column is not None, rows=len(data) - 1)
-        local = tables.literal_aggregate(data, self.goal) if column is None else None
-        if local:
-            answer = tables.compute(data, local, self.owner._language())
-            if not answer or not self._can_read():
-                raise Refused("table_uncertain")
-            self.journal.step("calculation", seq=self.first_seq, op=local[0], source="local")
-            self._answer = answer
-            return True
-        self._submit_context("table", tables.instructions(data, column))
-        command = self.only("table_uncertain", "table")
-        if not self._can_read():
-            raise Refused("table_uncertain")
-        bound = tables.resolve(data, command.args, self.goal)
-        if bound is None:
-            self.journal.step("calculation", "blocked", reason="ambiguous_operation")
-            raise Refused("table_uncertain")
-        answer = tables.compute(data, bound, self.owner._language())
-        if answer is None:
-            raise Refused("table_uncertain")
-        self.journal.step("calculation", seq=self.first_seq, op=bound[0], adjusted=bound != command.args)
-        self._answer = answer
-        return True
-
     def _fill_form(self):
         frame, revision = self.first_seq, self.revision
         self._handle(Command("fill", (self.form.value,), frame, revision))
@@ -1074,8 +991,6 @@ class Turn:
                     self.live.session.feedback(self.revision, [dict(r) for r in self.receipts], resume=True)
                 self.live.session.text(self.goal, self.mode)
             self._prepare()
-        if self.context == "table" and self._table():
-            return
         self.yields = self.mode == "act"
         while True:
             try:

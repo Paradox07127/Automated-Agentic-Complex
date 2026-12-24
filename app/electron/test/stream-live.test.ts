@@ -40,7 +40,7 @@ function harness(o: { panel?: LiveStreamPorts['panel']; enabled?: boolean; state
     reload: null as (() => void) | null,
     now: 1_000_000,
     stateStatus: 200, taken: true,
-    panel: false, paused: false, text: false,
+    panel: false, paused: false,
     /** Each share opened: what it was asked for, its receivers, whether it was stopped, and how often a picture was asked for at once. */
     shares: [] as { options: ShareOptions; send(f: DesktopFrame): Promise<void>; failed(reason: string): void; stopped: boolean; refreshed: number }[],
     push: (f: DesktopFrame) => h.shares.at(-1)!.send(f),
@@ -57,7 +57,6 @@ function harness(o: { panel?: LiveStreamPorts['panel']; enabled?: boolean; state
   const stream = new LiveStream({
     measurePage: () => undefined, frames: frameHub, panel: o.panel ?? (() => {}), changed: () => {},
     panelFocused: () => h.panel, notice: o.notice ?? (() => {}), pixels: () => null,
-    allowText: () => h.text,
     helper: { request: async (op, params = {}, signal) => {
       calls.push([op, params]);
       const answer = h.answers[op];
@@ -113,38 +112,6 @@ async function streaming(o: Parameters<typeof harness>[0] = {}) {
   await settle(5);
   return { h, stream };
 }
-
-test('table recognition requires text consent and the exact shared frame, never a new capture', async () => {
-  const { h, stream } = await streaming();
-  const read = (seq: number, token: string) => h.feed?.({ event: 'live.read', data: JSON.stringify({ session_id: 'session', seq, token }) });
-  const line = { text: 'Amount', bounds: { x: .1, y: .1, width: .3, height: .1 } };
-  h.answers['ocr.recognize'] = () => ({ ok: true, result: { lines: [{ ...line, confidence: .9 }] } });
-  await h.push(frame(640, 2));
-  const seq = Number(h.frames.at(-1)?.seq);
-  read(seq, 'off');
-  await settle(5);
-  assert.equal(h.ops().includes('ocr.recognize'), false);
-  h.text = true;
-  read(seq, 'one');
-  read(seq, 'one');
-  await settle(5);
-  assert.deepEqual(h.calls.filter(([op]) => op === 'ocr.recognize'), [
-    ['ocr.recognize', { image: { format: 'jpeg', width: 4, height: 3, data: 'JPEG2' } }],
-  ]);
-  assert.deepEqual(h.inputs.at(-1), { session_id: 'session', mode: 'auto', phase: 'evidence', seq, token: 'one', lines: [line] });
-  h.answers['ocr.recognize'] = () => {
-    h.shares.at(-1)!.failed('view_changed');
-    return { ok: true, result: { lines: [line] } };
-  };
-  read(seq, 'late');
-  await settle(5);
-  assert.equal(JSON.stringify(h.inputs).includes('late'), false);
-  read(seq, 'retired');
-  await settle(5);
-  assert.equal(h.ops().filter(op => op === 'ocr.recognize').length, 2);
-  assert.equal(JSON.stringify(h.logs).includes('Amount'), false);
-  stream.agentd(false);
-});
 
 test('Escape pressed twice within a second elsewhere stops her as the bar\'s stop does; once, too slow or our own does not', async () => {
   const { h, stream } = await streaming({ state: { ...ON, watch_input: true } });
@@ -461,20 +428,6 @@ test('with the plug-in off nothing subscribes, calls the helper or agentd, or lo
   assert.equal(h.invalidated.length, 0);
   assert.deepEqual(h.logs, []);
   assert.equal(stream.ownCaptureRecent(), false);
-});
-
-test('text is read only from the last picture and only while the focus is safe', async () => {
-  const { h, stream } = await streaming({ state: { ...ON, page_text: true } });
-  await h.push(frame(640));
-  assert.ok(stream.pageSurface());
-  h.text = true;
-  h.answers['attention.sample'] = () => ({ ok: true, result: { locked: false, secure_input: false } });
-  h.feed!({ event: 'live.read', data: JSON.stringify({ session_id: 'session', token: 'one', seq: 1 }) });
-  await settle();
-  assert.equal(stream.pageSurface(), null);
-  assert.equal(h.invalidated.length, 1);
-  assert.ok(!h.ops().includes('ocr.recognize'));
-  stream.agentd(false);
 });
 
 test('late frame acceptance cannot restore a timed-out or revoked view and a policy edit requires fresh consent', async () => {

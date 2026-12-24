@@ -97,7 +97,6 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
                             or (self.capture is not None and self.capture.readable(None) == "secure_input"),
                             window_blocked=lambda wid: (self.capture.readable(wid) if self.capture is not None else None)
                             or ("blacklisted" if self.attention is not None and self.attention.window_hidden(wid) else None),
-                            allow_text=lambda: saved_value(self.privacy_config, "share_screen_text") is True,
                             provider=lambda: saved_value(self.privacy_config, "live_provider"),
                             appearance=lambda: saved_value(self.privacy_config, "live_appearance"),
                             controller=lambda: self.character_agent, wake_voice=lambda: self.voice.wake(),

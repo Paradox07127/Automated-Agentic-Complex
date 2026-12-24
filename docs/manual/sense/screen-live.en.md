@@ -178,13 +178,9 @@ Say “Please organize these meeting notes in the background” and add the mate
 
 ## Read tables and charts
 
-To have her read a table accurately:
+Ask a specific question, for example “Which month is highest?”, “What is the total?” or “How much did Shanghai sell in all?”. She reads the numbers from the picture and works out the answer.
 
-1. Turn on [Read My Screen](app:features/plugins.screen_reading) and allow [Read Text on Screen](app:features/wintext).
-2. Enlarge the table so that only this table is on the screen.
-3. Ask a specific question, for example “Which month is highest?” or “What is the total?”.
-
-The text is recognized on your computer. Maximum, minimum, total and average are also computed here, then given to the model to answer. Small text, covered parts or misaligned columns lead to misreadings, so check important numbers yourself.
+She can misread small or covered text. Enlarge the table and show every row that counts before you ask, and check important numbers yourself.
 
 ## Look up current information
 

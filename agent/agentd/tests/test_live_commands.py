@@ -63,13 +63,12 @@ class StreamParsing(unittest.TestCase):
 
     def test_every_reading_of_a_request_or_a_window_stays_linear_on_a_long_text(self):
         code = """import time
-from live import desktop, form, intent, tables
+from live import desktop, form, intent
 n = 50000
-data = [["Origin", "Destination", "Sales"], ["Paris", "Rome", "10"], ["Rome", "Paris", "20"]]
 for text in ("Click Cancel " * (n // 13), "点" * n, "a" * n, "x" + " " * n + "x", "，" * n, "显示「" + "x" * n, '"' + "x " * (n // 2),
              "先点A，" * (n // 5), "fill in the " * (n // 12), "在" * n, "cancel the " * (n // 11), "不" * n):
     for name, read in (("form", lambda: form.parse(text)), ("takes_over", lambda: intent.takes_over(text)),
-                       ("no_view", lambda: intent.no_view(text)), ("focus_rows", lambda: tables.focus_rows(data, text)),
+                       ("no_view", lambda: intent.no_view(text)),
                        ("act", lambda: desktop.described(desktop.View(tree="0 window App\\n\\t1 button " + text, elements=[
                            dict(element_id=str(i), role=role) for i, role in enumerate(("AXWindow", "AXButton"))]), dict(action="press", element_id="1")))):
         start = time.process_time()

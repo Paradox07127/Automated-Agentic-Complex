@@ -41,18 +41,14 @@ class LimitTest(unittest.TestCase):
         self.edges("/agent/web-search", {}, [{"key": ""}, {"key": "a" * 4096}], [{"key": "a" * 4097}])
 
     def test_each_phase_of_live_input_takes_its_own_mode_and_keys(self):
-        line = {"text": "a", "bounds": {"x": 0, "y": 0, "width": 1, "height": 1}}
         self.edges("/live/input", {"session_id": "a", "mode": "auto"},
                    [{"phase": "panel"}, {"phase": "end", "request_id": "r"}, {"phase": "presence", "mode": "ask"},
                     {"phase": "aside", "mode": "act", "token": "t"}, {"phase": "confirm", "token": "t", "text": "a" * 4000},
-                    {"phase": "evidence", "token": "t", "seq": 1, "lines": [line] * 800},
                     {"phase": "draft_begin", "draft_id": "d"}, {"phase": "draft_begin", "draft_id": "d", "unbound": True},
                     {"phase": "text", "text": "a" * 2000}, {"phase": "text", "text": "a", "draft_id": "d", "request_id": "r"}],
                    [{"phase": "other"}, {"phase": "panel", "token": "t"}, {"phase": "presence"}, {"phase": "confirm"},
                     {"phase": "confirm", "token": "t", "text": ""}, {"phase": "confirm", "token": "t", "text": "\ud800"},
                     {"phase": "confirm", "token": "t", "text": "好" * 1366}, {"phase": "interrupt"},
-                    {"phase": "evidence", "token": "t", "seq": 1, "lines": [line] * 801},
-                    {"phase": "evidence", "token": "t", "seq": 1, "lines": [{**line, "bounds": {**line["bounds"], "width": 0}}]},
                     {"phase": "draft_ready", "draft_id": "d", "mode": "act"}, {"phase": "text", "text": " "},
                     {"phase": "text", "text": "a" * 2001}, {"phase": "text", "text": "a", "draft_id": "d"},
                     {"phase": "text", "mode": "ask", "text": "a", "draft_id": "d", "request_id": "r"}])

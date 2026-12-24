@@ -30,7 +30,6 @@ import { hookCommand } from '../common/onboarding.ts';
 import { configStore } from './config-store.ts';
 import { PageSession } from '../common/page.ts';
 import { oneChatSwitch, PLUGIN_IDS, pluginsInUse, readsOn, shellPlan, type Subsystem } from '../common/plugins.ts';
-import { contextPolicy } from '../common/screen-context.ts';
 import { DEV_WEB_FLAG, devWebServer } from '../common/dev-web.ts';
 import { type LookWindow, PushToTalk, replyLocale, voiceFrontWindow } from '../common/push-to-talk.ts';
 import { afterSeconds, sleep } from '../common/sleep.ts';
@@ -1024,7 +1023,6 @@ const live = sharedBlacklist && attention ? new LiveStream({
   },
   measurePage: (at, surface) => measurePage(at, surface,
     () => nativeImage.createFromBuffer(Buffer.from(surface.picture.data, 'base64'))),
-  allowText: () => contextPolicy(readObject()).allowText,
   panel: (id, scope, standby) => {
     collaborating = id !== null;
     syncAttentionDemand();
