@@ -97,6 +97,14 @@
                  if (dbg) fprintf(stderr, "  g2 L%d: cur=[%lld,%lld] attn=[%lld,%lld] h=[%lld,%lld] (diet)\n",
                                   li, cur->ne[0], cur->ne[1], attn->ne[0], attn->ne[1], h->ne[0], h->ne[1]);
                  continue;
+@@ -554,6 +557,6 @@
+     // xt 为通道主序 [C][Tpad]: 读 x 沿 t 连续 (帧主序时每 (k,ic) 要跳 49 条 cache line, 16x 放大)
+-    const int TPAD = T + K - 1 + 8;   // +8 供尾块 8 宽越界读 (读到零填充)
++    const int TPAD = T + K - 1 + 56;  // the last block reads all its FB (56) lanes: zeros past the end
+     if ((int) xt.size() != C * TPAD) {
+         xt.assign((size_t) C * TPAD, 0.0f);   // 首次: 全零 (padding 区永远保持零)
+     }
+     (void) 0;
 @@ -576,6 +579,7 @@
                  for (int o = 0; o < 8; o++) {
                      const int c = g * CG + ob + o;
