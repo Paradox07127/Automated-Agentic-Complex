@@ -287,7 +287,7 @@ class ClaudeRunner(McpRunner):
             if name and not run["cancelled"]:
                 ok = not block.get("is_error")
                 self.emit({"type": "item", "run_id": run["id"], "item_id": block["tool_use_id"], "kind": "tool_call",
-                           "name": name, "status": "completed", "ok": ok, "summary": "Tool completed" if ok else "Tool failed"})
+                           "name": name, "status": "completed", "ok": ok})
 
     def text(self, run, item_id, text):
         if run["cancelled"]:

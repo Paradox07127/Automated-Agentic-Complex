@@ -63,12 +63,12 @@ class ClaudeRunnerTest(unittest.TestCase):
         runner.query()
         result, frames = runner.next("result")
         self.assertEqual((result["success"], result["text"]), (True, "Done"))
-        self.assertEqual([(f["item_id"], f["name"], f["status"], f["summary"], f.get("ok"))
+        self.assertEqual([(f["item_id"], f["name"], f["status"], f.get("summary"), f.get("ok"))
                           for f in frames if f.get("kind") == "tool_call"],
                          [("toolu_1", "Bash", "started", "sleep 300", None),
-                          ("toolu_1", "Bash", "completed", "Tool completed", True),
+                          ("toolu_1", "Bash", "completed", None, True),
                           ("toolu_2", "Read", "started", "/missing", None),
-                          ("toolu_2", "Read", "completed", "Tool failed", False)])
+                          ("toolu_2", "Read", "completed", None, False)])
 
     def test_an_answer_held_to_a_schema_is_the_object_alone(self):
         schema = {"type": "object", "properties": {"title": {"type": "string"}}, "required": ["title"], "additionalProperties": False}

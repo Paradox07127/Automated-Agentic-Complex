@@ -533,9 +533,9 @@ class PiSDKTests(unittest.TestCase):
         (workspace / 'notes.md').write_text('Note.', encoding='utf-8')
         events = self.run_session(session)
         self.assertTrue(events[-1]['success'], events)
-        self.assertEqual([(e['name'], e['status'], e['summary'], e.get('ok')) for e in events if e.get('kind') == 'tool_call'],
-                         [('read', 'started', 'notes.md', None), ('read', 'completed', 'Tool completed', True),
-                          ('read', 'started', 'missing.md', None), ('read', 'completed', 'Tool failed', False)])
+        self.assertEqual([(e['name'], e['status'], e.get('summary'), e.get('ok')) for e in events if e.get('kind') == 'tool_call'],
+                         [('read', 'started', 'notes.md', None), ('read', 'completed', None, True),
+                          ('read', 'started', 'missing.md', None), ('read', 'completed', None, False)])
 
     def test_a_refused_card_keeps_a_codemode_mcp_call_from_reaching_the_server(self):
         user = self.root / 'user-pi'; user.mkdir()

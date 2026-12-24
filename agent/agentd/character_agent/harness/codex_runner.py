@@ -409,15 +409,10 @@ class CodexRunner(Runner):
                         fields["name"] = item.get("tool") or item.get("name") or fields.get("name") or native_kind
                         if item.get("command"):
                             fields["summary"] = item["command"][:200]
-                        elif isinstance(item.get("arguments"), dict):
-                            fields["summary"] = ('Input fields: ' + ', '.join(item['arguments']))[:200]
                         if method == "item/completed":
                             fields["ok"] = item.get("status") in (None, "completed") and not item.get("error")
-                            fields["summary"] = ((fields.get("summary") or fields["name"]) + '; ' +
-                                str(item.get("status") or "completed"))[:200]
                     elif fields["kind"] == "tool_result":
                         fields["ok"] = not item.get("error")
-                        fields["summary"] = "Tool completed" if fields["ok"] else "Tool failed"
                     elif fields["kind"] in ("plan", "question") and item.get("text"):
                         fields["summary"] = item["text"][:200]
                     items[item_id] = fields

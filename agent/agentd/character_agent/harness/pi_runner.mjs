@@ -493,7 +493,7 @@ async function init(message) {
         const subject = ["command", "path", "pattern"].map(key => event.args?.[key]).find(value => typeof value === "string");
         emit("item", { ...item, status: "started", ...(subject ? { summary: subject.slice(0, 200) } : {}) });
       } else {
-        emit("item", { ...item, status: "completed", ok: !event.isError, summary: event.isError ? "Tool failed" : "Tool completed" });
+        emit("item", { ...item, status: "completed", ok: !event.isError });
       }
     }
     if (event.type === "message_update" && event.assistantMessageEvent?.type === "text_delta") {

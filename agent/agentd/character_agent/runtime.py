@@ -209,10 +209,6 @@ class _Items:
     def take(self, event):
         ident, status, seq = event['item_id'], event['status'], self.next_seq()
         summary = event.get('summary')
-        if summary is None and event.get('kind') == 'tool_call' and isinstance(event.get('args'), dict):
-            summary = 'Input fields: ' + ', '.join(event['args'])
-        if summary is None and event.get('kind') == 'tool_result':
-            summary = 'Tool failed' if _tool_failed(event.get('result')) else 'Tool completed'
         if ident not in self.rows:
             self.rows[ident] = {'item_id': ident, 'run_id': self.run.run_id, 'seq': seq,
                 'kind': event.get('kind', 'other'), 'phase': None, 'name': None, 'summary': None,

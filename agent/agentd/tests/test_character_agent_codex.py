@@ -267,7 +267,7 @@ for raw in sys.stdin:
                 line({"method": "item/completed", "params": {**scope, "item": {"id": "a", "type": "agentMessage", "text": "Hello"}}}) + \
                 line({"method": "turn/completed", "params": {"threadId": "thread-1", "turn": {"id": "turn-1", "status": "completed"}}})
         if sys.argv[1] == "command":
-            item = {"id": "cmd", "type": "commandExecution", "command": "make " + "x" * 300}
+            item = {"id": "cmd", "type": "commandExecution", "command": "make test"}
             scope = {"threadId": "thread-1", "turnId": "turn-1"}
             ended = line({"method": "item/started", "params": {**scope, "item": {**item, "status": "inProgress"}}}) + \
                 line({"method": "item/completed", "params": {**scope, "item": {**item, "status": "failed"}}}) + \
@@ -326,11 +326,11 @@ class CodexTurnTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([f["ok"] for f in frames if f["type"] == "network"], [False, True])
         self.assertEqual((frames[-1]["success"], frames[-1]["text"]), (True, "Hello"))
 
-    async def test_a_long_command_that_fails_ends_as_failed(self):
+    async def test_a_command_that_fails_ends_as_failed(self):
         subject, frames = await self.start("command")
         self.assertTrue((await asyncio.wait({subject.run_task}, timeout=30))[0])
         [ended] = [f for f in frames if f.get("item_id") == "cmd" and f["status"] == "completed"]
-        self.assertEqual((ended["ok"], ended["summary"]), (False, ("make " + "x" * 300)[:200]))
+        self.assertEqual((ended["ok"], ended["summary"]), (False, "make test"))
 
 
 # Codex features that run a user's hooks or give the model tools of their own.

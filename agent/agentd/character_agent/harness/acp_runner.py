@@ -199,7 +199,6 @@ class AcpRunner(McpRunner):
                      "name": run["tool_names"][call_id], "status": "completed" if done else "started" if kind == "tool_call" else "delta"}
             if done:
                 frame["ok"] = status == "completed"
-                frame["summary"] = "Tool completed" if frame["ok"] else "Tool failed"
             elif title:
                 frame["summary"] = title[:200]
             self.emit(frame)

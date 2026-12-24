@@ -496,6 +496,17 @@ class RuntimeTests(unittest.TestCase):
         for summary in [row['summary'], *published]:
             self.assertIn('[已遮蔽:密钥]', summary); self.assertNotIn('sk-test-1234567890', summary)
 
+    def test_a_step_that_names_no_subject_has_no_made_up_english_one(self):
+        def called(session, prompt, options):
+            yield {'type': 'item', 'item_id': 'call', 'kind': 'tool_call', 'status': 'started', 'name': 'look', 'args': {'path': 'a'}}
+            yield {'type': 'item', 'item_id': 'result', 'kind': 'tool_result', 'status': 'completed', 'name': 'look',
+                   'result': {'error': 'x'}}
+            yield from chat(session, prompt, options)
+        self.script = called
+        self.assertIsNone(self.run_agent(scope_id=None).error)
+        self.assertEqual({r['item_id']: r['summary'] for r in self.runtime.store.items('run-1') if r['item_id'] in ('call', 'result')},
+                         {'call': None, 'result': None})
+
     def test_directive_lines_stay_out_of_the_answer_and_its_speech(self):
         from character_agent.presentation import StreamedReply
         final = 'Saved it.\n::browser-complete{title="Q3"}\nUse `std::vector`.\n::before{content:""}'
