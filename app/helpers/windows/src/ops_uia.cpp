@@ -235,7 +235,7 @@ bool shows_unread(const tree::Items& items, const tree::Walked& lines, const std
     return false;
 }
 
-// The text is not redacted (the main process does).
+// The text is not redacted (agentd does that).
 Outcome text_read(IUIAutomation* automation, const TextParams& p, const Request& request) {
     HWND hwnd = p.bounds ? matching_window(p.pid, *p.bounds) : uia::front_window(p.pid);
     if (!hwnd) return success(json::object({{"matched", json::boolean(false)}, {"text", json::str("")}}));

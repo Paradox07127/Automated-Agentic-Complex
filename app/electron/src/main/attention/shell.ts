@@ -6,7 +6,7 @@ import { agentdPost } from '../context/shell.ts';
 import type { BlacklistFile } from './blacklist.ts';
 import { type AttentionPorts, AttentionSampler } from './sampler.ts';
 
-interface ShellAttentionOptions extends Omit<AttentionPorts, 'post' | 'aware' | 'blacklist' | 'sensing' | 'now' | 'every' | 'after'> {
+interface ShellAttentionOptions extends Omit<AttentionPorts, 'post' | 'aware' | 'blacklist' | 'sensesInput' | 'now' | 'every' | 'after'> {
   agentd: Pick<AgentdApi, 'json'>;
   blacklist: BlacklistFile;
   settings(): Record<string, unknown>;
@@ -23,10 +23,7 @@ export function shellAttention(o: ShellAttentionOptions): AttentionSampler {
     aware: () => o.plan().has('attention'),
     blacklist: () => o.blacklist.rules(),
     // Anything but a saved `false` is on.
-    sensing: () => {
-      const s = o.settings();
-      return { input: s.sense_input_counts !== false, redact: s.redact_sensitive !== false };
-    },
+    sensesInput: () => o.settings().sense_input_counts !== false,
     now: Date.now,
     every,
     after: (ms, fn) => afterSeconds(ms / 1000, fn),

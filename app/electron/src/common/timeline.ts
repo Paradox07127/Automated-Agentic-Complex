@@ -1,4 +1,4 @@
-import { type AttentionWindow, type BlacklistRules, redactText } from './attention.ts';
+import type { AttentionWindow, BlacklistRules } from './attention.ts';
 import { type CaptureWindow, captureBlockReason, isSecureNode } from './capture-rules.ts';
 import { str } from './json.ts';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
@@ -56,11 +56,10 @@ export function toTarget(raw: unknown): TimelineTarget | null {
 }
 
 /** `allowActions` is share_actions (the recorder runs only with plugins.screen_awareness on); `allowTypedText` share_typed_text;
- *  `senseCounts` sense_input_counts; `redact` redact_sensitive. */
-export interface TimelinePolicy { allowActions: boolean; allowWindowText: boolean; allowTypedText: boolean; senseCounts: boolean; redact: boolean }
+ *  `senseCounts` sense_input_counts. */
+export interface TimelinePolicy { allowActions: boolean; allowWindowText: boolean; allowTypedText: boolean; senseCounts: boolean }
 
-export const DEFAULT_TIMELINE_POLICY: TimelinePolicy = { allowActions: false, allowWindowText: false, allowTypedText: false, senseCounts: true,
-  redact: true };
+export const DEFAULT_TIMELINE_POLICY: TimelinePolicy = { allowActions: false, allowWindowText: false, allowTypedText: false, senseCounts: true };
 
 /** The record as it may be queued, or null when it is dropped. Secure input keeps the record without what was typed or shown. */
 export function filterRecord(record: TimelineRecord, window: CaptureWindow, rules: BlacklistRules, ownPids: readonly number[],
@@ -87,13 +86,5 @@ export function filterRecord(record: TimelineRecord, window: CaptureWindow, rule
     if (target) target.value = null;
   }
   if (!policy.senseCounts) out.value_len = out.shrink = out.edits = null;
-  if (policy.redact) {
-    out.text = out.text === null ? null : redactText(out.text);
-    out.window_title = out.window_title === null ? null : redactText(out.window_title);
-    if (out.tree) out.tree.text = redactText(out.tree.text);
-    if (target) {
-      for (const k of ['title', 'description', 'value'] as const) if (target[k] !== null) target[k] = redactText(target[k]);
-    }
-  }
   return out;
 }

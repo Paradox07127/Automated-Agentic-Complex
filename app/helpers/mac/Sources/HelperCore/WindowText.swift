@@ -3,7 +3,7 @@ import ApplicationServices
 
 /// `ax.window_text`: one read of a window through `control.observe`'s walk (`Control.walk`), password controls and what
 /// is under them left out: at the window level its tree, at the focused level the focused control's line only, each with
-/// the focused control's selection as a last line. The text is not redacted (the main process does that).
+/// the focused control's selection as a last line. The text is not redacted (agentd does that).
 enum WindowText {
     static let lineText = TreeText(names: true, titleScalars: Int.max, valueScalars: C12Ops.Limits.axWindowTextValueScalars)
 

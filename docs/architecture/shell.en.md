@@ -113,14 +113,14 @@ Attention sampling (one tick per second; reads the front window, titles and inpu
 
 - The blacklist `<agentd_state_dir>/blacklist.json` filters by bundle, app name, domain and subdomain, and words in the title. The shell's own processes and its own bundle are always hidden.
 - In the background only Chrome (and Edge on Windows) is asked for its site and private state. A window that may be private carries no title: any other browser, and a Windows Store app whose program is unknown; a private front window is recorded as `<hidden>` as a whole; a browser whose private state is unknown sends only the app and bundle id.
-- Secure input sends no title. With `redact_sensitive` on, titles are redacted first, then cut to 256 code points.
+- Secure input sends no title. Titles go to agentd as they are; it masks and cuts them before it keeps them (see [agentd](agentd.en.md)).
 - When a hidden front window is under the mouse, the window under the mouse is hidden too.
 - Until agentd answers that its screen intake is on, and after it answers paused, the shell posts only the coarse beat: it reads no title, installs no AX watch and runs no timeline recorder.
 
 Screen context (reading the front window's text, OCR, screenshots):
 
 - Nothing is read or sent for the blacklist (which includes the shell's own processes), private windows, browsers whose private state is unknown, or secure input.
-- Password field nodes are never sent. With `redact_sensitive` on, text and titles are redacted first, and titles are cut to 512 code points.
+- Password field nodes are never sent. Text and titles go to agentd as they are; it masks them before it keeps them.
 - When the user narrows consent, `POST /context/privacy/sync` withdraws what was sent.
 - When reading the selection, clipboard items marked concealed or transient are not read.
 - The shell checks for a pause before and after each text, OCR or screenshot read and before each post; a pause in between drops that result. A Read My Screen the user asks for is not held back by paused observation.

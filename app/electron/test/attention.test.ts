@@ -1,16 +1,13 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { BlacklistFile, forgetOnlyListed, leftFromBefore, stopAwarenessOfOnlyListed } from '../src/main/attention/blacklist.ts';
 import { appKitY, type AttentionSample, type BlacklistRules, browserAsks, browserState, coarseBeat, composeSample, HIDE_ALL, hides,
-  parseBlacklist, type RawAttention, redactText, Reflex, windowPart } from '../src/common/attention.ts';
+  parseBlacklist, type RawAttention, Reflex, windowPart } from '../src/common/attention.ts';
 
 const OWN = [4000];
-
-/** The cases agentd's brain/egress.py redact runs too. */
-const REDACTION_CASES = resolve(import.meta.dirname, '../../../protocol/C10-shared-files/fixtures/redaction-cases.json');
 
 /** `attention.sample`'s result as examples/ok-attention.ndjson has it: Safari in front, TextEdit under the mouse. */
 function reply(over: Record<string, unknown> = {}): Record<string, unknown> {
@@ -52,7 +49,7 @@ const sample = (r: Record<string, unknown>, o: Partial<Parameters<typeof compose
 // `rules({})` reads every window but our own.
 const rules = (json: Record<string, unknown>): BlacklistRules => parseBlacklist(json);
 
-const payload = (s: AttentionSample, bl: BlacklistRules = rules({}), redact = true) => windowPart(s, bl, OWN, redact);
+const payload = (s: AttentionSample, bl: BlacklistRules = rules({})) => windowPart(s, bl, OWN);
 
 test('a call app that records is a call at once; voice input by another app, a call app that only plays, and no reading are not', () => {
   const callApp = (app_id: string, running_input: boolean) =>
@@ -71,14 +68,14 @@ const withAxTitle = (axTitle: string | null, windowTitle = 'notes.txt', id = 'co
     window: { window_id: 640, pid: 702, bounds: { x: 200, y: 120, width: 900, height: 600 }, title: windowTitle } },
 });
 
-test('privacy: the AX title goes through the same rules: incognito, title rules, redaction, 256 code points', () => {
+test('privacy: the AX title goes through the same rules: incognito, title rules, and else whole, for agentd to mask', () => {
   for (const incognito of [null, true]) {
     assert.equal(sample(withAxTitle('Secret tab', 'x', 'com.apple.Safari'), { browser: { host: null, incognito } }).front?.title, null);
   }
   assert.deepEqual(payload(sample(withAxTitle('Payroll 2026', 'notes.txt')), rules({ titles: ['Payroll'] })).front, { app: '<hidden>' });
   const mail = sample(withAxTitle('From a.b@example.com', 'Inbox'));
-  assert.equal((payload(mail).front as Record<string, unknown>).title, 'From [已遮蔽:邮箱]');
-  assert.equal([...((payload(sample(withAxTitle('𝄞'.repeat(300)))).front as Record<string, unknown>).title as string)].length, 256);
+  assert.equal((payload(mail).front as Record<string, unknown>).title, 'From a.b@example.com');
+  assert.equal((payload(sample(withAxTitle('a'.repeat(300)))).front as Record<string, unknown>).title, 'a'.repeat(300));
   assert.equal('title' in (payload(sample({ ...withAxTitle('AX'), secure_input: true })).front as Record<string, unknown>), false);
 });
 
@@ -176,31 +173,6 @@ test('Windows: a packaged app reads like any other app, unless its program is a 
     const s = sample(reply({ front: { pid: 9, name: 'App', app_id: appId, exe,
       window: { window_id: 3, pid: 9, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'notes' } } }), { browser });
     assert.deepEqual([s.front?.title, (payload(s).front as Record<string, unknown>).title], unknown ? [null, undefined] : ['notes', 'notes'], at);
-  }
-});
-
-// ---- Privacy: secure input, redaction, title length
-
-test('redactText: every shared case, named or generated around secrets of each kind, comes out as agentd\'s and stays on a second pass', () => {
-  const shared = JSON.parse(readFileSync(REDACTION_CASES, 'utf8')) as {
-    cases: { name: string; text: string; redacted: string }[]; generated: { cases: [string, string][] }; keys: string[] };
-  for (const key of shared.keys) assert.equal(redactText(`use ${key} now`), 'use [已遮蔽:密钥] now', key);
-  for (const { name, text, redacted } of shared.cases) assert.equal(redactText(text), redacted, `shared: ${name}`);
-  for (const [text, redacted] of shared.generated.cases) {
-    assert.equal(redactText(text), redacted, JSON.stringify(text));
-    assert.equal(redactText(redacted), redacted, `second pass: ${JSON.stringify(text)}`);
-  }
-  // Characters JavaScript and agentd's Python read apart: what agentd's reading hides is hidden too.
-  assert.equal(redactText('password=abc\ufeffdef'), 'password=[已遮蔽:密钥][已遮蔽:密钥]');
-});
-
-test('redactText: a label over the next line and a PuTTY key stay linear on 200 000 characters', () => {
-  const n = 200000;
-  for (const body of ['password:\n'.repeat(n / 10), `password:${'\n'.repeat(n)},`, `token:\n${'a'.repeat(n)}`, `密码：\n${'a'.repeat(n)}位`,
-    `Authorization:\nToken a${' '.repeat(n)}`, `- token:\n  "${'a'.repeat(n)}`, 'PuTTY-User-Key-File-2:'.repeat(n / 22)]) {
-    const start = performance.now();
-    redactText(body);
-    assert.ok(performance.now() - start < 1000, JSON.stringify(body.slice(0, 30)));
   }
 });
 

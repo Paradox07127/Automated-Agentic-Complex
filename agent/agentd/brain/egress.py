@@ -1,6 +1,7 @@
-"""The shell's attention.ts redactText runs the same rules: change both together."""
+"""What is hidden in the text of the screen, once as it comes in from the shell and again before it goes to a model."""
 import base64
 import binascii
+import itertools
 import json
 import bisect
 import re
@@ -319,7 +320,7 @@ _NEXT_LINE = tuple(re.compile(pattern) for pattern in (
     rf"(?<![^\n]){_SPACE}*(?:-{_SPACE}+)?(?:[A-Za-z0-9_-]+\.)*(?:[\"']?{_SECRET_NAME}|{_LINE_NAME}){_LINE_BREAK}"
     r"(?:\"((?:\\[\s\S]|[^\"\\])*)(?:\"|\\?\Z)|'((?:\\[\s\S]|[^'\\])*)(?:'|\\?\Z)|"
     rf"([!#-&(-+\--|~]+)(?<!:)(?={_SPACE}*(?:\r?\n|\Z)))"))
-# read last, as the shell's LAST_AUTHORIZATION: the credential on the line after Authorization
+# read last: the credential on the line after Authorization
 _CREDENTIAL = r"([^\s,;\"'<>]*[^\s,;\"'<>:])(?![^\s,;\"'<>])"
 _LAST_AUTHORIZATION = re.compile(
     rf"(?:{_NAMED}|(?<![A-Za-z0-9_])[A-Za-z0-9_]+)(?i:authorization){_LINE_BREAK}"
@@ -498,7 +499,50 @@ def _second_pass(text, contacts=True):
     return text, counts
 
 
+def _line_up(text, out):
+    """[(stretch, its place in `out`, its earliest and its latest place in `text`)] of what stands between the markers of `out`,
+    which is `text` with stretches replaced by markers."""
+    marks = list(_MARK.finditer(out))
+    stretches = [(out[a:b], a) for a, b in zip([0] + [m.end() for m in marks], [m.start() for m in marks] + [len(out)])]
+    last, end = len(stretches) - 1, 0
+    early, late = [], [len(text) - len(stretches[-1][0])]
+    for i, (stretch, _) in enumerate(stretches):
+        early.append(late[0] if i == last else text.index(stretch, end))
+        end = early[-1] + len(stretch)
+    for i in range(last - 1, -1, -1):
+        late.insert(0, text.rindex(stretches[i][0], 0, late[0]) if i else 0)
+    return [(*stretch, a, b) for stretch, a, b in zip(stretches, early, late)]
+
+
+def _hide_also(text, out, read, other):
+    """`out`, with what `other`, the redaction of the text as `read`, a character for each of `text`, may hide hidden too; and
+    how many markers that added."""
+    hides = bytearray(b"\1" * len(text))
+    for stretch, _, early, late in _line_up(read, other):
+        hides[late:early + len(stretch)] = bytes(max(0, early + len(stretch) - late))
+    before = [0, *itertools.accumulate(hides)]
+    spans = []
+    for stretch, at, early, late in _line_up(text, out):
+        if before[late + len(stretch)] > before[early]:
+            hidden = "".join("x" if before[late + i + 1] > before[early + i] else " " for i in range(len(stretch)))
+            spans += [(at + m.start(), at + m.end()) for m in re.finditer("x+", hidden)]
+    return _cover(out, spans)
+
+
+# Python takes these controls for spaces and U+FEFF for none, other programs the reverse: read both ways, as a
+# noncharacter and as another space.
+_APART = {**{c: 0xFDD0 + i for i, c in enumerate(b"\x1c\x1d\x1e\x1f\x85")}, 0xFEFF: 0x205F}
+
+
 def _redact_text(text, contacts=True):
+    masked, counts = _read(text, contacts)
+    if (apart := text.translate(_APART)) != text:
+        masked, added = _hide_also(text, masked, apart, _read(apart, contacts)[0])
+        counts["key"] += added
+    return masked, counts
+
+
+def _read(text, contacts):
     first, counts = _first_pass(text, contacts)
     # Never down to nothing counted: a JSON text would then go out as it came.
     left = max(0, first.count("[已遮蔽:私钥]") - text.count("[已遮蔽:私钥]"))
@@ -559,6 +603,36 @@ def redact(text, contacts=True):
         return _redact_text(text, contacts)
     # Keep whitespace, number spelling and source identity when unchanged.
     return (masked if any(counts.values()) else text), counts
+
+
+_TREE_HEAD = re.compile(r"[~+-]?\t*(?:[0-9]+ )?")
+
+
+def redact_tree(tree):
+    """A desktop_observe tree, masked line by line with each line's sign, indent and number kept: desktop_act addresses
+    the line by them. A key block that runs over several lines is masked in each. A value's line break is written `\\n`, so
+    the text is read as it is and with each as a break, and what either hides is hidden."""
+    blocks = []
+    for a, b in sorted(m.span() for key in (_PRIVATE_KEY, _PUTTY_KEY) for m in key.finditer(tree)):
+        if blocks and a < blocks[-1][1]:
+            blocks[-1][1] = max(b, blocks[-1][1])
+        else:
+            blocks.append([a, b])
+    lines, start = [], 0
+    for line in tree.split("\n"):
+        end, at = start + len(line), start + _TREE_HEAD.match(line).end()
+        head, text = tree[start:at], ""
+        for a, b in blocks:
+            if a < end and at < b:
+                text += tree[at:max(a, at)] + "[已遮蔽:私钥]"
+                at = min(b, end)
+        text += tree[at:end]
+        out = _redact_text(text)[0]
+        if "\\n" in text:
+            out = _hide_also(text, out, text, _redact_text(text.replace("\\n", "\n"))[0].replace("\n", "\\n"))[0]
+        lines.append(head + out)
+        start = end + 1
+    return "\n".join(lines)
 
 
 class EgressPolicy:

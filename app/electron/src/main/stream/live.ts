@@ -568,9 +568,7 @@ export class LiveStream {
     const refusal = front === null || front.pid === null || front.windowId === null ? 'no_window'
       : readGate({ window: page ? { ...front, title: page.title, urlHost: page.host } : front,
         incognito: page ? page.incognito : s.frontIncognito, secureInput: s.secureInput }, { purpose: 'live',
-        rules: this.ports.blacklist(), ownPids: this.ports.ownPids(), screenOff: s.locked || s.asleep, paused: this.ports.paused(),
-        // A picture has no text to redact.
-        redact: false }).refusal;
+        rules: this.ports.blacklist(), ownPids: this.ports.ownPids(), screenOff: s.locked || s.asleep, paused: this.ports.paused() });
     return refusal === null ? { pid: front!.pid!, windowId: front!.windowId! } : null;
   }
 

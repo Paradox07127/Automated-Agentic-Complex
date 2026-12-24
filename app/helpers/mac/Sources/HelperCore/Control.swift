@@ -311,8 +311,8 @@ enum Foreground {
     }
 }
 
-/// `control.observe` and `control.act`, without the grants, the blacklist and the redaction, which the main
-/// process does.
+/// `control.observe` and `control.act`, without the grants and the blacklist, which the main process judges by,
+/// and the redaction, which agentd does.
 enum Control {
     static let snapshots = ControlSnapshots()
     /// The walk's own limit, under the op's 5 s with a capture after it.

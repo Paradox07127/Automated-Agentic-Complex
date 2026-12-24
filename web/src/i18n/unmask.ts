@@ -1,4 +1,4 @@
-// Redaction markers (`[已遮蔽:<类>]`, agentd's brain/egress.py and look.py, the shell's attention redactText) are Chinese in agentd's
+// Redaction markers (`[已遮蔽:<类>]`, agentd's brain/egress.py) are Chinese in agentd's
 // text; what shows that text reads each in the display language. appCommon `mask` holds every marker as its zh-Hans value.
 import zhAppCommon from '../../../protocol/i18n/zh-Hans/appCommon.json';
 import i18next, { tKey } from '../i18n';

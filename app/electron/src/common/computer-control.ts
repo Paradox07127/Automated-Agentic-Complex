@@ -2,10 +2,9 @@
 // the platform helper.
 import spec from '../../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
 import type { HelperResults } from './ops.generated.ts';
-import { hideAlso, hides, PRIVATE_KEY, PUTTY_KEY, type RawWindow, type Rect, redactText, type Tab } from './attention.ts';
+import { hides, type RawWindow, type Rect, type Tab } from './attention.ts';
 import { readGate, type ReadState } from './capture-rules.ts';
 import { i18n, tKey } from './i18n.ts';
-import { cut } from './json.ts';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 
 export type ControlPermission = 'observation' | 'text' | 'image' | 'control';
@@ -75,9 +74,9 @@ export function computerUseState(active: boolean, on: ControlEnabled): { granted
     ...(on.act ? ['control'] as const : [])], active };
 }
 
-/** Text for the card, its secrets masked: whitespace runs become one space, and past `limit` code points it ends in an ellipsis. */
+/** Text for the card: whitespace runs become one space, and past `limit` code points it ends in an ellipsis. */
 export function displayText(raw: string, limit: number): string {
-  const safe = redactText(raw).replace(/\s+/gu, ' ').trim(), points = [...safe];
+  const safe = raw.replace(/\s+/gu, ' ').trim(), points = [...safe];
   return points.length > limit ? `${points.slice(0, limit).join('')}…` : safe;
 }
 
@@ -195,60 +194,17 @@ export function targetJSON(t: ControlTarget): Record<string, unknown> {
     bounds: { x: t.frame.x, y: t.frame.y, width: t.frame.width, height: t.frame.height } };
 }
 
-/** Redacted, at most 512 characters. */
-export const safeText = (s: string): string => cut(redactText(s), 512);
-
 type Observed = HelperResults['control.observe'];
 
 /** `control.observe`'s elements as `desktop_observe` gives them: the line's id, role, state and place, no text. */
 export const observedElements = (r: Observed) => r.elements.map(({ element_id, role, enabled, bounds, actions }) =>
   ({ element_id, role, enabled, ...(bounds && { bounds }), actions: actions.filter((a) => a === 'AXPress') }));
 
-const lineHead = (line: string): string => /^[~+-]?\t*(?:\d+ )?/.exec(line)![0];
-
-/** A tree line with its text redacted; its diff sign, indent and number stay as they are. The helper writes a value's
- *  line break as `\n`, so the text is read with each as a break too, and what either reading hides is hidden. */
-function redactedLine(line: string): string {
-  const head = lineHead(line), text = line.slice(head.length), out = redactText(text);
-  if (!text.includes('\\n')) return head + out;
-  return head + hideAlso(text, out, redactText(text.replaceAll('\\n', '\n')).replaceAll('\n', '\\n'));
-}
-
-/** The tree's lines with what a private key block or PuTTY key file spans of each line's text one marker: line by line
- *  only its BEGIN or PuTTY-User-Key-File line would be found, and its body and END or Private-MAC line would stay. */
-function keyBlocksMasked(tree: string): string[] {
-  const lines = tree.split('\n');
-  const found = [...tree.matchAll(PRIVATE_KEY), ...tree.matchAll(PUTTY_KEY)]
-    .map((m) => [m.index, m.index + m[0].length] as [number, number]).sort((a, b) => a[0] - b[0]);
-  // One block may stand inside another; each stretch is masked once.
-  const blocks: [number, number][] = [];
-  for (const [s, e] of found) {
-    const top = blocks[blocks.length - 1];
-    if (top !== undefined && s <= top[1]) top[1] = Math.max(top[1], e);
-    else blocks.push([s, e]);
-  }
-  if (blocks.length === 0) return lines;
-  let pos = 0;
-  return lines.map((line) => {
-    const start = pos, from = start + lineHead(line).length, end = start + line.length;
-    pos = end + 1;
-    let out = '', at = start;
-    for (const [s, e] of blocks) {
-      if (e <= from || s >= end) continue;
-      out += tree.slice(at, Math.max(s, from)) + '[已遮蔽:私钥]';
-      at = Math.min(e, end);
-    }
-    return out + tree.slice(at, end);
-  });
-}
-
-/** `control.observe`'s text tree and what the user points at, as `desktop_observe` gives them; text redacted and only when asked. */
+/** `control.observe`'s text tree and what the user points at, as `desktop_observe` gives them, the selection only when asked; agentd masks them. */
 export const observedTree = (r: Observed, text: boolean) => ({
-  // Redacted line by line and not cut: safeText's 512 characters would drop most lines, and a redaction that ran across
-  // a line's start would take its number, which control.act addresses it by.
-  tree: keyBlocksMasked(r.tree).map(redactedLine).join('\n'),
+  tree: r.tree,
   mode: r.mode, lines: r.lines, truncated: r.truncated, focused: r.focused,
-  selected_text: text && r.selected_text !== null ? safeText(r.selected_text) : null,
+  selected_text: text ? r.selected_text : null,
   pointer: r.pointer,
 });
 
@@ -308,7 +264,7 @@ export type ControlReadState = Extract<ReadState, { purpose: 'control' }>;
  *  observation would still read it. `seen` null: no window is chosen yet, and only what refuses every window of the app holds. */
 export function controlRefusal(app: RunningApp, seen: { title: string | null; tab: Tab } | null, secureInput: boolean, s: ControlReadState): ControlError | null {
   const window = { app: app.name, bundleId: app.appId, exe: app.exe, pid: app.pid, windowId: null, title: seen ? seen.title : '', urlHost: seen?.tab.host ?? null };
-  switch (readGate({ window, incognito: seen ? seen.tab.incognito : false, secureInput }, s).refusal) {
+  switch (readGate({ window, incognito: seen ? seen.tab.incognito : false, secureInput }, s)) {
     case null: return null;
     case 'disabled': return new ControlError('disabled', 'readOff');
     case 'incognito': return new ControlError('private_window', 'privateWindow');

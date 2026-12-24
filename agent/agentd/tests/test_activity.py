@@ -133,7 +133,7 @@ def replay(scenario):
             handler = _Handler(SimpleNamespace(
                 privacy_config=policy, user_now=user_now, gate=gate, coarse_logged=None, screen_paused=lambda: False,
                 attention=attention, focus=Focus(clock=clock), character_agent=None, proactive=None, capture=None,
-                clock=clock, consent=consent, timeline=None, paused_at=lambda ts: False))
+                clock=clock, consent=consent, timeline=None, egress=None, stored_blacklist=lambda: attention.blacklist, paused_at=lambda ts: False))
             daemon = _Daemon(attention, registry, own, user_now, gate, consent, text)
             routes = {"coarse": handler._user_coarse, "attention": handler._window_beat,
                       "sessions": own.put,

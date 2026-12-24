@@ -28,24 +28,20 @@ export type ReadState = {
   ownPids: readonly number[];
   /** The screen is locked or asleep. */
   screenOff: boolean;
-  /** config.json's redact_sensitive. */
-  redact: boolean;
 } & ({ purpose: 'perception' | 'timeline'; shareWindowText: boolean; paused: boolean } | { purpose: 'control'; readPlugin: boolean }
   | { purpose: 'live'; paused: boolean });
 
 export type ReadRefusal = BlockReason | 'window_text_off' | 'paused' | 'screen_off' | 'disabled';
 
-/** Whether `w`'s text may be read for `s.purpose`: the refusal, null when it may, and whether the text read is
- *  redacted. The helpers leave password controls out of every read; `isSecureNode` drops what they missed. */
-export function readGate(w: CaptureWindow, s: ReadState): { refusal: ReadRefusal | null; redact: boolean } {
+/** Whether `w`'s text may be read for `s.purpose`: the refusal, null when it may. The helpers leave password controls out of every read; `isSecureNode` drops what they missed. */
+export function readGate(w: CaptureWindow, s: ReadState): ReadRefusal | null {
   let refusal: ReadRefusal | null;
   if (s.purpose === 'control') refusal = s.readPlugin ? null : 'disabled';
   else if (s.purpose === 'live') refusal = s.paused ? 'paused' : null;
   else refusal = !s.shareWindowText ? 'window_text_off' : s.paused ? 'paused' : null;
   // What the user asked for is kept only from a window known to be private; without its page the domain rules cannot be checked.
   const asked = (s.purpose === 'control' || s.purpose === 'live') && w.incognito === null && w.window.urlHost !== null;
-  refusal ??= s.screenOff ? 'screen_off' : captureBlockReason(asked ? { ...w, incognito: false } : w, s.rules, s.ownPids);
-  return { refusal, redact: s.redact };
+  return refusal ?? (s.screenOff ? 'screen_off' : captureBlockReason(asked ? { ...w, incognito: false } : w, s.rules, s.ownPids));
 }
 
 const PASSWORD_ROLES = new Set(['AXSecureTextField', 'IsPassword']);

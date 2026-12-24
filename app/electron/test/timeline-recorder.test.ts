@@ -11,7 +11,7 @@ import { TimelineRecorder, type TimelinePorts } from '../src/main/timeline/recor
 import { settle } from './wait.ts';
 
 const NO_RULES = parseBlacklist({});
-const ON: TimelinePolicy = { allowActions: true, allowWindowText: true, allowTypedText: true, senseCounts: true, redact: false };
+const ON: TimelinePolicy = { allowActions: true, allowWindowText: true, allowTypedText: true, senseCounts: true };
 
 type Answer = FakeAnswer | ((params: Record<string, unknown>) => FakeAnswer | Promise<FakeAnswer>);
 

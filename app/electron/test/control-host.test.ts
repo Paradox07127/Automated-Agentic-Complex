@@ -152,12 +152,12 @@ test('desktop_status lists no blacklisted app and no window whose title is refus
   } finally { h.cleanup(); }
 });
 
-test('with computer use on an act goes through and what a look reads comes back redacted', async () => {
+test('with computer use on an act goes through and what a look reads comes back', async () => {
   const h = await setup();
   try {
     const r = await h.ask('desktop_observe', { ...TARGET, include_text: true });
-    assert.equal(r.result?.tree, 'e0 window notes.txt\n\te1 text field To = write to [已遮蔽:邮箱]');
-    assert.equal(r.result?.selected_text, '[已遮蔽:邮箱]');
+    assert.equal(r.result?.tree, 'e0 window notes.txt\n\te1 text field To = write to a@b.com');
+    assert.equal(r.result?.selected_text, 'a@b.com');
     const act = await h.ask('desktop_act', { snapshot_id: r.result?.snapshot_id, action: 'set_value', element_id: 'e1', text: 'hi' });
     assert.deepEqual([act.result?.effect, h.sent('control.act').length], ['confirmed', 1]);
   } finally { h.cleanup(); }
@@ -185,7 +185,7 @@ test('with 附带截图 off an observe that asks for the image gives the control
   try {
     const r = await h.ask('desktop_observe', { ...TARGET, include_text: true, include_image: true });
     assert.equal(h.sent('control.observe')[0][1].include_image, false);
-    assert.equal(r.result?.tree, 'e0 window notes.txt\n\te1 text field To = write to [已遮蔽:邮箱]');
+    assert.equal(r.result?.tree, 'e0 window notes.txt\n\te1 text field To = write to a@b.com');
     assert.deepEqual([r.result?.image, r.result?.image_withheld], [undefined, 'screenshots_off']);
     h.state.plugins = { ...off, images: true };
     const observe = h.helper['control.observe'] as (p: Record<string, unknown>) => FakeAnswer;

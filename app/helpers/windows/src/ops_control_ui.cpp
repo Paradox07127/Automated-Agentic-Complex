@@ -1,4 +1,4 @@
-// control.observe, control.act. The grants, the blacklist and the redaction are the main process's.
+// control.observe, control.act. The grants and the blacklist are the main process's, the redaction agentd's.
 #define _CRT_RAND_S
 #include <stdlib.h>
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type BlacklistRules, HIDE_ALL, parseBlacklist } from '../src/common/attention.ts';
 import { actParams, chooseApp, ControlError, type ControlReadState, controlRefusal, type ControlTarget,
-  decodeApps, helperFailure, observedTree, type RunningApp } from '../src/common/computer-control.ts';
+  decodeApps, helperFailure, type RunningApp } from '../src/common/computer-control.ts';
 
 const T: ControlTarget = { bundleId: 'com.apple.TextEdit', pid: 702, windowId: 640, launchedAt: 1000, frame: { x: 0, y: 25, width: 800, height: 600 } };
 
@@ -77,7 +77,7 @@ test('controlRefusal: a packaged app whose exe is a browser\'s is judged by its 
 });
 
 const readState = (rules: BlacklistRules, ownPids: number[]): ControlReadState =>
-  ({ purpose: 'control', rules, ownPids, readPlugin: true, screenOff: false, redact: true });
+  ({ purpose: 'control', rules, ownPids, readPlugin: true, screenOff: false });
 /** controlRefusal before a window is chosen, and for a window's title. */
 const appRefusal = (app: RunningApp, rules: BlacklistRules, ownPids: number[]) => controlRefusal(app, null, false, readState(rules, ownPids));
 const titleRefusal = (app: RunningApp, title: string | null, rules: BlacklistRules, ownPids: number[]) =>
@@ -91,31 +91,6 @@ test('an app is controlled unless a title rule excludes its window', () => {
   assert.equal(titleRefusal(app(702), 'my bank.txt', allowed, [])?.code, 'blacklisted');
   assert.equal(titleRefusal(app(702), null, allowed, [])?.code, 'blacklisted', 'an untitled window under a title rule');
   assert.equal(appRefusal(app(702), HIDE_ALL, [])?.code, 'blacklisted');
-});
-
-const seen = (tree: string) => observedTree({ snapshot_id: 'o', target: { pid: 1, app_id: 'a', window_id: 1, bounds: T.frame, launched_at: 1 },
-  tree, mode: 'full', lines: 1, truncated: false, elements: [], focused: null, selected_text: null, pointer: null }, true);
-
-test('observedTree: a value\'s escaped line breaks are read as breaks too, and what either reading hides is hidden', () => {
-  const line = '12 text field Notes, Value: 卡号\\n4111 1111 1111 1111\\ncurl -H x\\nBearer abcdef0123456789xyz\\npassword:\\nhunter22';
-  assert.equal(seen(line).tree,
-    '12 text field Notes, Value: 卡号\\n[已遮蔽:银行卡]\\ncurl -H x\\nBearer [已遮蔽:密钥]\\npassword:[已遮蔽:密钥]');
-});
-
-test('observedTree: a private key block given line by line loses the text of each of its lines, a cut one to the tree\'s end', () => {
-  const key = '[已遮蔽:私钥]';
-  const tree = '1 AXStaticText "-----BEGIN RSA PRIVATE KEY-----"\n~\t2 AXStaticText "MIIEowIBAAKCAQEAx1y2z3KEYBODY"\n'
-    + '3 AXStaticText "-----END RSA PRIVATE KEY-----"\n4 AXButton "OK"\n5 AXStaticText "-----BEGIN OPENSSH PRIVATE KEY-----"\n6 b3BlbnNzaC1rZXk';
-  assert.equal(seen(tree).tree,
-    `1 AXStaticText "${key}\n~\t2 ${key}\n3 ${key}"\n4 AXButton "OK"\n5 AXStaticText "${key}\n6 ${key}`);
-});
-
-test('observedTree: a PuTTY key file given line by line loses the text of each of its lines, to its Private-MAC line', () => {
-  const key = '[已遮蔽:私钥]';
-  const tree = '1 AXStaticText "PuTTY-User-Key-File-3: ssh-ed25519"\n2 AXStaticText "Encryption: none"\n'
-    + '3 AXStaticText "Private-Lines: 1"\n4 AXStaticText "AAAAIGx0bXlzZWNyZXRrZXkxMjM0"\n5 AXStaticText "Private-MAC: 1b2c3d"\n6 AXButton "OK"';
-  assert.equal(seen(tree).tree,
-    `1 AXStaticText "${key}\n2 ${key}\n3 ${key}\n4 ${key}\n5 ${key}"\n6 AXButton "OK"`);
 });
 
 test('a password field, secure input, an administrator window and a gone snapshot refuse an act under a code of their own', () => {

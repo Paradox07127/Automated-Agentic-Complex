@@ -485,9 +485,8 @@ export class ControlHost {
   private async readState(signal?: AbortSignal): Promise<{ secureInput: boolean; state: ControlReadState }> {
     const r = await sampleKnown(() => this.ports.helper.request('attention.sample', { signals_only: true, include_media: false }, signal));
     throwIfAborted(signal);
-    // observedTree redacts control's text whatever redact_sensitive says; this host is not given that setting.
     return { secureInput: !r.ok || r.result.secure_input !== false, state: { purpose: 'control', rules: this.ports.blacklist(),
-      ownPids: this.ports.ownPids(), readPlugin: this.ports.enabled().read, screenOff: r.ok && r.result.locked, redact: true } };
+      ownPids: this.ports.ownPids(), readPlugin: this.ports.enabled().read, screenOff: r.ok && r.result.locked } };
   }
 
   /** The one running app and its one visible window the request names, or why not. Every

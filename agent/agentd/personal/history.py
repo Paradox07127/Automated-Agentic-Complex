@@ -130,7 +130,8 @@ class History:
         return rows
 
     def window(self, character_id, max_turns, names):
-        """The user's last max_turns turns with the newest WINDOW_EVENT_CHARS of events among them, oldest first."""
+        """The user's last max_turns turns with the newest WINDOW_EVENT_CHARS of events among them, oldest first; quote is what the user had
+        selected for a message."""
         turns, chars, asked = [], 0, 0
         with self.lock:
             # The API refuses an empty assistant turn before the last message.
@@ -140,8 +141,6 @@ class History:
                     " AND TRIM(COALESCE(raw_reply, reply), char(32, 9, 10, 13, 12288)) != ''"
                     " AND event_id IN (SELECT event_id FROM conversation_turns WHERE conversation_id=?)"
                     " ORDER BY id DESC", (self.conversations._selected(character_id),)):
-                if quote:
-                    user_text += f'\n(Quoted selection: "{json.loads(quote)["text"]}")'
                 said = source in ("text", "voice")
                 if not said:
                     chars += len(user_text) + len(reply)
@@ -149,7 +148,8 @@ class History:
                         continue
                 if cid != character_id:
                     reply = f"(said by {names.get(cid, cid)}) {reply}"
-                turns.append((turn_id, [{"role": "user", "content": user_text}, {"role": "assistant", "content": reply}]))
+                user = {"role": "user", "content": user_text, **({"quote": json.loads(quote)["text"]} if quote else {})}
+                turns.append((turn_id, [user, {"role": "assistant", "content": reply}]))
                 asked += said
                 if asked == max_turns:
                     break

@@ -272,16 +272,16 @@ async function snapshot(p: Ports, look: Look, retryCanvas = true): Promise<Snaps
   let target: DesktopFrame['target'] = null, page: string | null = null, refusal = '';
   for (const [i, w] of windows.entries()) {
     const focused = i === at, tab = tabs[i], settled = !browsers[i] || waited[i];
-    const gate = readGate({ window: { windowId: w.windowId, pid: w.pid, app: w.appName, title: w.title,
+    const denied = readGate({ window: { windowId: w.windowId, pid: w.pid, app: w.appName, title: w.title,
       bundleId: w.appId, exe: w.exe, urlHost: tab.host }, secureInput: false, incognito: tab.incognito },
-    { purpose: 'live', rules, ownPids: own, screenOff: false, paused: false, redact: false });
-    if (gate.refusal || (!w.appId && !w.appName)) {
+    { purpose: 'live', rules, ownPids: own, screenOff: false, paused: false });
+    if (denied || (!w.appId && !w.appName)) {
       refused.push(i);
       if (own.includes(w.pid)) continue;
       if (settled) blocked.push(w.bounds);
       // The page may change under the same title.
       if (waited[i]) pages.forget(w.windowId);
-      if (focused) refusal = gate.refusal ?? 'no_app';
+      if (focused) refusal = denied ?? 'no_app';
     } else {
       visible.push(w.bounds);
       if (browsers[i]) shows.add(w.windowId);

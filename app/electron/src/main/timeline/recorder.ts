@@ -243,11 +243,11 @@ export class TimelineRecorder {
     return { window: f, incognito: s.frontIncognito, secureInput: s.secureInput };
   }
 
-  /** readGate for the tree of `w`, which `s` shows in front; the tree's text is redacted by filterRecord. */
+  /** readGate for the tree of `w`, which `s` shows in front. */
   private treeRefusal(s: AttentionSample, w: CaptureWindow): ReadRefusal | null {
     const policy = this.ports.policy();
     return readGate({ ...w, secureInput: s.secureInput }, { purpose: 'timeline', rules: this.ports.blacklist(), ownPids: this.ports.ownPids(),
-      shareWindowText: policy.allowWindowText, paused: !this.on, screenOff: s.locked || s.asleep, redact: policy.redact }).refusal;
+      shareWindowText: policy.allowWindowText, paused: !this.on, screenOff: s.locked || s.asleep });
   }
 
   private setActions(on: boolean): void {

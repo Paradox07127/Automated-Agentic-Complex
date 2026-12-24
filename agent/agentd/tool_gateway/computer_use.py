@@ -15,6 +15,7 @@ import struct
 import sys
 import time
 
+from brain.egress import redact, redact_tree
 from infra.control_generated import ACTIONS, KEYS, MODIFIERS
 from infra.mcp_stdio import schema
 from infra.numbers import finite_number
@@ -34,6 +35,7 @@ MAX_TEXT_BYTES = 4096  # UTF-8 bytes of a field value
 MAX_PID = 2147483647
 MAX_WINDOW_ID = 4294967295
 MAX_SCROLL = 600  # |delta_y|
+SELECTED_TEXT = 512  # characters of the selection a reply gives
 MAX_GOAL = 2000  # characters of a desktop_task goal
 SHOW_TEXT = 40  # characters of desktop_show's text; the rest is cut
 WAIT_DEFAULT, WAIT_MAX = 30, 120  # seconds desktop_wait_user waits
@@ -378,6 +380,11 @@ class ComputerControlClient:
             result = reply.get("result")
             if not isinstance(result, dict):
                 raise ComputerUseError("bridge_protocol", "Desktop response is not a structured result")
+            # Whatever redact_sensitive says, and before anything here compares, keeps or sends it.
+            if isinstance(result.get("tree"), str):
+                result["tree"] = redact_tree(result["tree"])
+            if isinstance(result.get("selected_text"), str):
+                result["selected_text"] = redact(result["selected_text"])[0][:SELECTED_TEXT]
         except socket.timeout:
             raise ComputerUseError("bridge_timeout", "Desktop request timed out; inspect status before retrying an action") from None
         except (OSError, ValueError):

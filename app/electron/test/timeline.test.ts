@@ -7,7 +7,7 @@ import { filterRecord, type TimelinePolicy, type TimelineRecord } from '../src/c
 import { captureWindow } from '../src/common/typing.ts';
 
 const NO_RULES = parseBlacklist({});
-const ALL: TimelinePolicy = { allowActions: true, allowWindowText: true, allowTypedText: true, senseCounts: true, redact: false };
+const ALL: TimelinePolicy = { allowActions: true, allowWindowText: true, allowTypedText: true, senseCounts: true };
 
 const front = (over: Partial<AttentionWindow> = {}): AttentionWindow => ({
   app: 'TextEdit', bundleId: 'com.apple.TextEdit', pid: 702, windowId: 640, title: 'notes.txt', urlHost: null, ...over,
@@ -61,16 +61,6 @@ test('filter: a clicked static text is named by its text, which is window text',
   assert.equal(filterRecord(record(), open(), NO_RULES, [], { ...ALL, allowWindowText: false })!.target!.title, 'Save');
   assert.equal(filterRecord({ ...text, target: { ...text.target!, title: 'secret' } }, open({ secureInput: true }), NO_RULES, [], ALL)!
     .target!.title, null, 'secure input keeps no shown text either');
-});
-
-test('filter: redact masks the text, the value, the tree and the window title', () => {
-  const mail = 'mail me at a.b@example.com';
-  const r = record({ text: mail, window_title: `Inbox ${mail}`, tree: { mode: 'full', text: `row "${mail}"` },
-    target: { ...record().target!, value: 'token=abc123' } });
-  const out = filterRecord(r, open(), NO_RULES, [], { ...ALL, redact: true })!;
-  assert.deepEqual([out.text, out.window_title, out.tree!.text, out.target!.value],
-    ['mail me at [已遮蔽:邮箱]', 'Inbox mail me at [已遮蔽:邮箱]', 'row "mail me at [已遮蔽:邮箱]"', 'token=[已遮蔽:密钥]']);
-  assert.deepEqual(filterRecord(r, open(), NO_RULES, [], ALL), r);
 });
 
 test('filter: without share_actions only where the input was, what was typed and what was selected pass', () => {

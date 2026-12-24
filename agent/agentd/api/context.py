@@ -28,6 +28,8 @@ WHOLE = 2_000_000  # characters of a typed or a read text; the search has all of
 TIMELINE_TEXT = {"app": 128, "bundle_id": 256, "window_title": 500, "doc": 512, "keys": 64, "text": WHOLE}
 COUNTS = ("value_len", "shrink", "edits")
 TARGET_TEXT = {"role": 200, "subrole": 200, "title": 200, "description": 200, "identifier": 200, "value": TEXT_MAX}
+TITLE_MAX = 512
+MASKED = ("window_title", "doc", "text", "title", "description", "value")  # of a record and its target
 
 
 def _url_host(value):
@@ -43,7 +45,19 @@ def _in_window(ts, now):
     return isinstance(ts, (int, float)) and not isinstance(ts, bool) and now - RAW_PAST <= ts <= now + RAW_AHEAD
 
 
-def _timeline_record(record, now):
+def _masks(server):
+    """mask(app, bundle_id, url_host, title) -> what hides the secrets in that window's text, before any cut and before it is
+    stored, compared or logged; None for a window on the exclusion list, whose title a rule must meet whole."""
+    lists, egress = server.stored_blacklist(), server.egress
+    rules = lists and lists.rules()
+
+    def mask(app, bundle_id, url_host, title):
+        hidden = lists is not None and lists.hides(dict(app=app, bundle_id=bundle_id, url_host=url_host, title=title), rules)
+        return None if hidden else (lambda text: text) if egress is None else (lambda text: text and egress.kept(text))
+    return mask
+
+
+def _timeline_record(record, now, masks):
     """One POST /context/timeline record with long strings cut, or None for one that is dropped."""
     optional_int = lambda v: v is None or (_window_id(v)  # noqa: E731
                                            and -2 ** 63 <= v < 2 ** 63)
@@ -62,10 +76,14 @@ def _timeline_record(record, now):
                  and isinstance(tree.get("text"), str))):
         return None
     row = {"ts": float(ts), **{k: record.get(k) for k in ("kind", "pid", "window_id", *COUNTS)}}
-    row.update({k: cut(record.get(k), limit) for k, limit in TIMELINE_TEXT.items()})
     row["url_host"] = _host_only(record.get("url_host"))
-    row["target"] = None if target is None else {k: cut(target.get(k), limit) for k, limit in TARGET_TEXT.items()}
-    row["tree"] = None if tree is None else {"mode": tree["mode"], "text": tree["text"][:TREE_MAX]}
+    mask = masks(record.get("app"), record.get("bundle_id"), row["url_host"], record.get("window_title"))
+    if mask is None:
+        return None
+    read = lambda of, k: mask(of.get(k)) if k in MASKED else of.get(k)  # noqa: E731
+    row.update({k: cut(read(record, k), limit) for k, limit in TIMELINE_TEXT.items()})
+    row["target"] = None if target is None else {k: cut(read(target, k), limit) for k, limit in TARGET_TEXT.items()}
+    row["tree"] = None if tree is None else {"mode": tree["mode"], "text": mask(tree["text"])[:TREE_MAX]}
     return row
 
 
@@ -122,6 +140,11 @@ class ContextInputMixin:
         if not all(_url_host(at.get("url_host")) for at in (beat["front"], beat.get("mouse") or {})):
             LOG.warning("/user/coarse window dropped: url_host is not a bare host")
             return
+        front = beat["front"]
+        if isinstance(title := front.get("title"), str):
+            mask = _masks(self.server)(front.get("app"), front.get("bundle_id"), front.get("url_host"), title)
+            if mask is not None:
+                beat = {**beat, "front": {**front, "title": mask(title)}}
         presence = self.server.user_now.snapshot()["presence"]
         if not store.ingest(beat, absent=presence in ABSENT):
             return
@@ -140,7 +163,8 @@ class ContextInputMixin:
             return self.json(200, {"paused": True})
         counts = server.consent.counts()  # before consent, so a revocation in between drops the text
         now, actions = server.clock(), self._actions_recorded()
-        kept = [row for row in (_timeline_record(record, now) for record in body["records"])
+        masks = _masks(server)
+        kept = [row for row in (_timeline_record(record, now, masks) for record in body["records"])
                 if row is not None and not server.paused_at(row["ts"])]
         with server.consent.lock:
             consent, level = server.consent.snapshot()[0], server.consent.level
@@ -165,7 +189,10 @@ class ContextInputMixin:
     def _context_text(self, body):
         if not _url_host(body.get("url_host")):
             return self.json(400, {"error": "invalid_payload"})
-        server = self.server
+        server, title = self.server, body.get("title")
+        mask = _masks(server)(body.get("app"), body.get("bundle_id"), body.get("url_host"), title)
+        if mask is not None:
+            body = {**body, "text": mask(body["text"]), "title": title and mask(title)[:TITLE_MAX]}
         paused, timeline = server.screen_paused(), server.timeline
         counts = server.consent.counts()  # before consent, so a revocation in between drops the text
         result = server.capture.text(body, one_shot=paused or not plugins.on("screen_awareness"))
@@ -176,7 +203,7 @@ class ContextInputMixin:
             told = body["source"] != "ocr" and level == "window" and self._actions_recorded()
             server.keep_scope()
             timeline.ingest([_read_record("preview" if told else READ, "ocr" if body["source"] == "ocr" else "window_text",
-                                          server.clock(), self._masked(body["text"]),
+                                          server.clock(), body["text"],
                                           **{k: body.get(k) for k in ("app", "bundle_id", "pid", "window_id", "title", "url_host")})],
                             lambda: self._gone(counts), live=False)
         self.json(202,result)
@@ -186,9 +213,6 @@ class ContextInputMixin:
         attention = self.server.attention
         withheld = {"typed_text", "window_text"} if attention is not None and attention.secure_input() else set()
         return self.server.consent.revoked_since(counts) | withheld
-
-    def _masked(self, text):
-        return text if self.server.egress is None else self.server.egress.observed(text)
 
     def _context_image(self, body):
         if not _url_host(body.get("url_host")):

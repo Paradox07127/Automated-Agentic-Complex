@@ -79,7 +79,7 @@ struct TreeLine: Equatable {
 }
 
 /// `ax.window_tree`: one window's elements as `control.observe` walks them (`Control.walk`), as indented lines in
-/// preorder. The text is not redacted (the main process does that).
+/// preorder. The text is not redacted (agentd does that).
 enum WindowTree {
     /// The whole read, the window lookup included.
     private static let seconds: TimeInterval = 0.25

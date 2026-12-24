@@ -10,7 +10,7 @@ SHARED_CASES = Path(__file__).resolve().parents[3] / "protocol/C10-shared-files/
 
 
 class RedactTest(unittest.TestCase):
-    def test_the_shared_redaction_cases_the_shells_redactText_runs_too(self):
+    def test_every_redaction_case_named_or_generated(self):
         from brain.egress import redact
         shared = json.loads(SHARED_CASES.read_text(encoding="utf-8"))
         for case in shared["cases"]:
@@ -101,6 +101,12 @@ for body in (%s):
                                               "token_count": "7", "name": "token", "密码": "[已遮蔽:密钥]", "忘记密码": "点这里"})
         self.assertEqual(counts, {"key": 5, "email": 0, "phone": 0, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0})
         self.assertEqual(redact(masked), (masked, {"key": 0, "email": 0, "phone": 0, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0}))
+
+    def test_a_secret_with_a_character_some_programs_take_for_a_space_is_hidden_whole(self):
+        from brain.egress import redact
+        for character in "\x1c\x1f\x85\ufeff":
+            with self.subTest(hex(ord(character))):
+                self.assertNotRegex(redact(f"password=abc{character}def ok")[0], "abc|def")
 
     def test_without_keys_masks_private_keys_and_keeps_personal_numbers(self):
         from brain.egress import EgressPolicy

@@ -16,9 +16,9 @@ it('reads each redaction marker in the display language and leaves the rest of t
   expect(unmasked(text)).toBe('号码是 [hidden: phone]，token=[hidden: key] [other]');
 });
 
-it('knows every marker agentd and the shell write', () => {
+it('knows every marker agentd writes', () => {
   const markers = new Set<string>();
-  for (const file of ['agent/agentd/brain/egress.py', 'agent/agentd/character_agent/services/product_guide.py', 'app/electron/src/common/attention.ts']) {
+  for (const file of ['agent/agentd/brain/egress.py', 'agent/agentd/character_agent/services/product_guide.py']) {
     const src = readFileSync(resolve(process.cwd(), '..', file), 'utf-8');
     for (const m of src.matchAll(/\[已遮蔽:([^\]{}$\\]+)\]/g)) markers.add(m[0]);
     // Labels the checked() helpers put into `[已遮蔽:<label>]`.

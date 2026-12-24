@@ -57,10 +57,10 @@ test('contextTextBody and contextImageBody: nothing of a blocked window is sent 
     [cw({ urlHost: 'www.bank.com' }), []], [cw({ title: 'Private chat' }), []], [cw({}, true), []], [cw({}, null), []],
     [cw({}, false, true), []], [cw(), [702]], [cw({ bundleId: 'local.agenticcomplex.companion' }), []], [cw({ windowId: null }), []]];
   for (const [w, own] of blocked) {
-    assert.equal(contextTextBody(w, 'ax', null, 'hello', true, rules, own), null, JSON.stringify(w));
+    assert.equal(contextTextBody(w, 'ax', null, 'hello', rules, own), null, JSON.stringify(w));
     assert.equal(contextImageBody(w, 'r1', 'AAAA', rules, own), null, JSON.stringify(w));
   }
-  assert.ok(contextTextBody(cw(), 'ax', null, 'hello', true, rules, []));
+  assert.ok(contextTextBody(cw(), 'ax', null, 'hello', rules, []));
   assert.ok(contextImageBody(cw(), 'r1', 'AAAA', rules, []));
 });
 

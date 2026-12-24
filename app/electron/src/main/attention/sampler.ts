@@ -64,7 +64,7 @@ export interface AttentionPorts {
    *  `window` part. */
   aware(): boolean;
   blacklist(): BlacklistRules;
-  sensing(): { input: boolean; redact: boolean };
+  sensesInput(): boolean;
   ownPids(): readonly number[];
   /** Whether the push-to-talk key is held; null without push-to-talk. */
   userSpeaking(): boolean | null;
@@ -408,7 +408,7 @@ export class AttentionSampler {
       this.last = current;
       this.reflexValue = this.reflexes.update(current, mainHeight, videoRect);
       this.ports.onSample(current, full);
-      const window = aware ? windowPart(current, this.rulesFor(current), this.ports.ownPids(), sampled.redact) : null;
+      const window = aware ? windowPart(current, this.rulesFor(current), this.ports.ownPids()) : null;
       const body = coarseBeat(current, callMic, this.pendingEdges[0] ?? null, window);
       posted = true;
       edgesLeft = this.pendingEdges.length;
@@ -441,17 +441,17 @@ export class AttentionSampler {
   }
 
   /** Media probes have their own cadence; a burst of workspace or AX events only refreshes the window. */
-  private async sample(aware: boolean, mediaDue: boolean): Promise<{ sample: AttentionSample; callMic: boolean | null; redact: boolean;
+  private async sample(aware: boolean, mediaDue: boolean): Promise<{ sample: AttentionSample; callMic: boolean | null;
     mainHeight: number | null; videoRect: Rect | null; full: boolean } | null> {
     const generation = this.beatGeneration, revision = this.workspaceRevision;
-    const sensing = this.ports.sensing();
+    const sensesInput = this.ports.sensesInput();
     const full = this.workspaceDirty || this.workspaceSample === null || (aware && !this.workspaceTitled);
     if (full) this.workspaceDirty = false;
     const mediaNeeded = this.ports.media() && !this.paused;
     if (!mediaNeeded) this.mediaSample = null;
     const media = mediaNeeded && (mediaDue || this.mediaSample === null);
     const reply = await sampleKnown(() => this.ports.helper.request('attention.sample', {
-      include_titles: full && aware, include_input: sensing.input, include_audio: media,
+      include_titles: full && aware, include_input: sensesInput, include_audio: media,
       signals_only: !full, include_media: media,
     }));
     if (!reply.ok) {
@@ -518,8 +518,8 @@ export class AttentionSampler {
     const mainHeight = frames.find((s) => s.primary)?.frame.height ?? null;
     // The Settings switch `sense_input_counts`: off leaves `input` out and does not record it;
     // the helper's counters keep counting, so turning it back on starts from a fresh baseline.
-    if (!sensing.input) this.inputActivity = new InputActivity();
-    const input = sensing.input && raw.input_counters !== null && raw.input_idles !== null
+    if (!sensesInput) this.inputActivity = new InputActivity();
+    const input = sensesInput && raw.input_counters !== null && raw.input_idles !== null
       ? this.inputActivity.record(raw.ts, raw.input_counters, bundleId, raw.input_idles) : null;
     const sample = composeSample(raw, {
       browser: browserState({ appId: bundleId, exe: front?.exe }, tab, windowId), displays: frames.map((s) => s.frame), asleep: this.sleepState.asleep,
@@ -537,6 +537,6 @@ export class AttentionSampler {
       const video = await this.ports.helper.request('ax.video_rect', { pid: front.pid });
       this.videoRect = video.ok ? video.result.rect : null;
     }
-    return { sample, callMic, redact: sensing.redact, mainHeight, videoRect: this.videoRect, full };
+    return { sample, callMic, mainHeight, videoRect: this.videoRect, full };
   }
 }

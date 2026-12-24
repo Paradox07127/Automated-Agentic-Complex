@@ -154,7 +154,7 @@ class TurnsMixin:
                 cancel.trace = trace
                 trace['route'] = 'chat'
                 for key, value in (("resume_run_id", None if reply_to else resume_run_id), ("surface", surface), ("plugin", plugin),
-                                   ("quote", quote), ("reply_to", reply_to), ("question", question)):
+                                   ("quote", quote and {**quote, "text": self.egress.kept(quote["text"])}), ("reply_to", reply_to), ("question", question)):
                     if value:
                         trace[key] = value
                 if remember and not (quote or look or look_window or read_url):

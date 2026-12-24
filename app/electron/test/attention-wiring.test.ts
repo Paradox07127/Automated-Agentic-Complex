@@ -18,11 +18,10 @@ const ANSWER = { presence: 'present', stage: 'quiet', doing: 'other', absence: n
 /** The plan with screen awareness on: the beats go to agentd. */
 const AWARE = shellPlan({ ...DEFAULT_PLUGINS, screen_awareness: true });
 
-test('redact_sensitive and the blacklist file are read as saved at each beat', async () => {
+test('the title goes out as it is, and the blacklist file is read as saved at each beat', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'att-'));
   writeFileSync(join(dir, 'blacklist.json'), JSON.stringify({}));
   const posts: Record<string, unknown>[] = [];
-  const saved: Record<string, unknown> = { redact_sensitive: false };
   const helper = { request: async (op: string): Promise<FakeAnswer> => {
     if (op === 'attention.sample') {
       return { ok: true as const, result: { ts: Date.now() / 1000, idle_s: 1, locked: false, secure_input: false, mouse_window: null, focus_role: null,
@@ -33,7 +32,7 @@ test('redact_sensitive and the blacklist file are read as saved at each beat', a
     return op === 'presence.watch' ? { ok: true as const, result: { watching: true } } : { ok: false as const, error: { code: 'unsupported', message: '' } };
   } };
   const sampler = shellAttention({ helper, workspace: new WorkspaceWatch(helper),
-      axWatch: new AxWatchMux(helper), media: () => true, helperY: appKitY, blacklist: new BlacklistFile(join(dir, 'blacklist.json')), settings: () => saved, plan: () => AWARE,
+      axWatch: new AxWatchMux(helper), media: () => true, helperY: appKitY, blacklist: new BlacklistFile(join(dir, 'blacklist.json')), settings: () => ({ redact_sensitive: true }), plan: () => AWARE,
     agentd: { json: async (_method, path, json) => {
       const window = path === '/user/coarse' && (json as Record<string, unknown>).window;
       if (window) posts.push(window as Record<string, unknown>);
@@ -56,9 +55,6 @@ test('redact_sensitive and the blacklist file are read as saved at each beat', a
     sampler!.agentd(true);
     await beat();
     assert.equal(title(), 'From a.b@example.com');
-    saved.redact_sensitive = true;
-    await beat();
-    assert.equal(title(), 'From [已遮蔽:邮箱]');
     writeFileSync(join(dir, 'blacklist.json'), JSON.stringify({ bundle_ids: ['com.apple.mail'] }));
     await beat();
     assert.deepEqual(posts.at(-1)!.front, { app: '<hidden>' });

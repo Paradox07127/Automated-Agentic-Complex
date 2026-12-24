@@ -1,5 +1,5 @@
 {
-  "about": "Text and what redaction leaves of it, every marker in agentd's [已遮蔽:<类>] form. agentd's brain/egress.py redact and the shell's attention redactText both run every case, named and generated, and give it word for word; a marker either wrote stays as it is. The page's log copy (web trace/logReport.ts) hides every one of `keys` as they do, under its own marker.",
+  "about": "Text and what redaction leaves of it, every marker in agentd's [已遮蔽:<类>] form. agentd's brain/egress.py redact runs every case, named and generated, and gives it word for word; a marker it wrote stays as it is. The page's log copy (web trace/logReport.ts) hides every one of `keys` as it does, under its own marker.",
   "keys": [
     "sk-ant-api03-AbCdEf1234567890xyz", "sk-proj-AbCdEf1234567890xyzW", "xai-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "AIzaSyA1234567890abcdefghijklmnopqrstuv",
     "ghp_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "github_pat_11ABCDEFG0abcdefghijkl_mnop", "glpat-AbCdEfGhIjKlMnOpQrSt", "hf_AbCdEfGhIjKlMnOpQrStUvWxYzAbCdEfGh",

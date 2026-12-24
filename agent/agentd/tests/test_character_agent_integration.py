@@ -184,6 +184,23 @@ class IntegrationTests(IntegrationFixture):
         self.line('第二家吧')
         self.assertNotIn('花生', sent[-1])
 
+    def test_a_selection_is_stored_masked_and_stays_masked_in_later_turns(self):
+        secret, masked = {'text': '令牌 sk-abcdefghijklmnopqrstuvwx 寄给 a@example.com', 'app': '备忘录'}, '令牌 [已遮蔽:密钥] 寄给 [已遮蔽:邮箱]'
+        for kept_masked in (True, False):  # False: it was sent while the setting was off
+            with self.subTest(kept_masked=kept_masked):
+                self.server.egress.set_redact(kept_masked)
+                self.line('翻译这段文字', quote=secret)
+                until(self, lambda: not self.server._live_lines)
+                rows = str(self.db.execute('SELECT * FROM conversation_settings').fetchall())
+                self.assertEqual('sk-abcdefghijklmnopqrstuvwx' in rows, not kept_masked)
+                self.server.egress.set_redact(True)
+                self.controller.runtime.close(); self.controller.runtime = None
+                self.line('再口语一点')
+                until(self, lambda: not self.server._live_lines)
+                history = str(self.sessions[-1].calls[-1]['history'])
+                self.assertIn(masked, history)
+                self.assertNotIn('sk-abcdefghijklmnopqrstuvwx', history)
+
     def test_text_dropped_on_her_is_answered_while_screen_reading_is_off(self):
         with patch.dict(plugins.resolved, screen_reading=False):
             self.line('解释这段文字', quote={'text': '会议改到周四', 'app': None, 'dropped': True})

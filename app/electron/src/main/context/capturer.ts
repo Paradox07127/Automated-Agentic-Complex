@@ -1,7 +1,7 @@
 // Screen awareness reads the front window on its own; feed requests are answered with a window's text, OCR text or picture. Logs hold no content.
 import { createHash } from 'node:crypto';
 import {
-  type AttentionSample, type BlacklistRules, browserAsks, browserState, mayBePrivate, type RawWindow, type Rect, redactText,
+  type AttentionSample, type BlacklistRules, browserAsks, browserState, mayBePrivate, type RawWindow, type Rect,
   sampleKnown,
 } from '../../common/attention.ts';
 import { type CaptureWindow, captureBlockReason, readGate } from '../../common/capture-rules.ts';
@@ -472,7 +472,7 @@ export class ContextCapturer {
     }
     const windowId = front.windowId;
     const window: CaptureWindow = { window: front, incognito: sample.frontIncognito, secureInput: sample.secureInput };
-    const allowed = this.readGate(window, null).refusal === null;
+    const allowed = this.readGate(window, null) === null;
     void this.observe(allowed ? front.pid : null);
     if (!allowed || !this.watchAvailable) return;
     if (this.reading) {
@@ -523,18 +523,17 @@ export class ContextCapturer {
   private readGate(window: CaptureWindow, request: FeedRequest | null): ReturnType<typeof readGate> {
     const p = this.policy;
     return readGate(window, { purpose: 'perception', rules: this.ports.blacklist(), ownPids: this.ports.ownPids(),
-      shareWindowText: p.allowText, paused: this.paused(request), screenOff: this.screenOff(), redact: p.redact });
+      shareWindowText: p.allowText, paused: this.paused(request), screenOff: this.screenOff() });
   }
 
   /** `target`'s app's focused window, or with `windowBounds` its window of those CG bounds, at `level` in one read, with its
    *  text area in `window`; null for a read readGate refuses, a refused read or no single such window. */
   private async axText(target: CaptureWindow, level: string, window: Rect | null, request: FeedRequest | null, windowBounds?: Rect):
     Promise<{ text: string; area: Record<string, number> } | null> {
-    const gate = this.readGate(target, request);
-    if (gate.refusal !== null) return null;
+    if (this.readGate(target, request) !== null) return null;
     const r = await this.ports.helper.request('ax.window_text', { pid: target.window.pid, level, ...(windowBounds && { window_bounds: windowBounds }) });
     if (!r.ok || !r.result.matched) return null;
-    return { text: gate.redact ? redactText(r.result.text) : r.result.text, area: textArea(r.result.text_rects, level, window) };
+    return { text: r.result.text, area: textArea(r.result.text_rects, level, window) };
   }
 
   /** A capture of ours (screenshot or OCR) lights the capture indicator, which the attention sampler must not count. */
@@ -588,7 +587,7 @@ export class ContextCapturer {
     if (!found) return this.refuse(request, 'request_dropped', 'no_window', image ? 'window_gone' : null);
     const window = found.window;
     // An image is not window text: it has its own consent.
-    const reason = image ? captureBlockReason(window, this.ports.blacklist(), this.ports.ownPids()) : this.readGate(window, request).refusal;
+    const reason = image ? captureBlockReason(window, this.ports.blacklist(), this.ports.ownPids()) : this.readGate(window, request);
     if (reason !== null) return this.refuse(request, 'request_blocked', reason, image ? 'permission_denied' : null);
     if (image) return this.answerWithImage(request, window);
     const isFront = this.sample?.front?.windowId === request.windowId, wide = this.policy.level === 'window';
@@ -638,7 +637,7 @@ export class ContextCapturer {
       return this.refuse(request, 'request_failed', `${request.mode} ${r.error.code} ${r.error.message}`, captureFailure(r.error.code));
     }
     if (generation !== this.generation) return;
-    const text = this.policy.redact ? redactText(r.result.text) : r.result.text;
+    const { text } = r.result;
     // /context/text has no failure report, so a changed target only drops the text.
     this.sendChecked(request, window, generation, (why) => this.refuse(request, 'text_dropped', why, null),
       () => this.sendText(window, 'ocr', request, text, generation));
@@ -655,7 +654,7 @@ export class ContextCapturer {
     if (generation !== this.generation) return;
     if (!found) return this.pausedSince(request) ? undefined : refuse('window_gone');
     const { window, bounds } = found;
-    const plan = windowReadPlan(this.policy, this.sample?.front?.windowId === request.windowId, this.readGate(window, request).refusal, await this.axTrusted());
+    const plan = windowReadPlan(this.policy, this.sample?.front?.windowId === request.windowId, this.readGate(window, request), await this.axTrusted());
     if (this.pausedSince(request)) return;
     if (typeof plan === 'string') return refuse(plan);
     if (generation !== this.generation) return;
@@ -680,7 +679,7 @@ export class ContextCapturer {
 
   /** The automatic read's text, as `w` would send it, is the window's last accepted text. */
   private sentBefore(w: CaptureWindow, text: string): boolean {
-    const built = contextTextBody(w, 'ax', null, text, this.policy.redact, this.ports.blacklist(), this.ports.ownPids());
+    const built = contextTextBody(w, 'ax', null, text, this.ports.blacklist(), this.ports.ownPids());
     return built !== null && this.lastSent.get(w.window.windowId!) === digest(built.signature);
   }
 
@@ -688,7 +687,7 @@ export class ContextCapturer {
    *  read began under. */
   private async sendText(w: CaptureWindow, source: 'ax' | 'ocr', request: FeedRequest | null, text: string, generation: number,
     area: Record<string, number> = {}): Promise<ContextResult | null> {
-    const built = contextTextBody(w, source, request?.requestId ?? null, text, this.policy.redact, this.ports.blacklist(), this.ports.ownPids());
+    const built = contextTextBody(w, source, request?.requestId ?? null, text, this.ports.blacklist(), this.ports.ownPids());
     if (built === null) return null;
     const windowId = w.window.windowId!, signature = digest(built.signature);
     if (request === null && this.lastSent.get(windowId) === signature) return null;

@@ -1,6 +1,6 @@
 import { MAX_MESSAGE } from '../../../../protocol/ui-bridge/desktop.mts';
 import type { C12ClipItem, C12Window } from './ops.generated.ts';
-import { type AttentionSample, type BlacklistRules, mayBePrivate, type RawWindow, type Rect, redactText } from './attention.ts';
+import { type AttentionSample, type BlacklistRules, mayBePrivate, type RawWindow, type Rect } from './attention.ts';
 import { type CaptureWindow, captureBlockReason } from './capture-rules.ts';
 import { i18n } from './i18n.ts';
 import { cut, int, parseJson, str } from './json.ts';
@@ -17,16 +17,15 @@ type ScreenContextLevel = 'status' | 'focused' | 'window';
 /** Separate consent for text and pixels, and for the pixels she was asked to look at (`allowImages`) and those taken in
  *  the background (`allowBackgroundImages`). A narrower AX policy never silently expands to OCR. Local OCR keeps only text and
  *  its image never leaves the machine, so it needs the text consent, not the image one. */
-export interface ContextPolicy { allowText: boolean; allowImages: boolean; allowBackgroundImages: boolean; level: ScreenContextLevel; redact: boolean }
+export interface ContextPolicy { allowText: boolean; allowImages: boolean; allowBackgroundImages: boolean; level: ScreenContextLevel }
 
-/** config.json's `share_window_text`, `share_screenshots`, `share_background_screenshots`, `screen_context_level` (unknown is `focused`), `redact_sensitive`. */
+/** config.json's `share_window_text`, `share_screenshots`, `share_background_screenshots`, `screen_context_level` (unknown is `focused`). */
 export function contextPolicy(s: Record<string, unknown>): ContextPolicy {
   const level = s.screen_context_level;
   return {
     allowText: s.share_window_text === true, allowImages: s.share_screenshots === true,
     allowBackgroundImages: s.share_background_screenshots === true,
     level: level === 'status' || level === 'window' ? level : 'focused',
-    redact: typeof s.redact_sensitive === 'boolean' ? s.redact_sensitive : true,
   };
 }
 
@@ -189,15 +188,13 @@ export function feedRequest(e: { event: string; data: string }): FeedRequest | n
   return { seq, requestId, windowId, mode, reason };
 }
 
-export const TITLE_MAX = 512;
-
 /** `POST /context/text` and the signature an automatic read is deduplicated by; null when the window has no id or is
- *  blocked. The title is redacted when `redact` and cut to 512 scalars; `text` is redacted already. */
+ *  blocked. */
 export function contextTextBody(w: CaptureWindow, source: 'ax' | 'ocr', requestId: string | null,
-  text: string, redact: boolean, rules: BlacklistRules, ownPids: readonly number[]): { body: Obj; signature: string } | null {
+  text: string, rules: BlacklistRules, ownPids: readonly number[]): { body: Obj; signature: string } | null {
   const windowId = w.window.windowId;
   if (windowId === null || captureBlockReason(w, rules, ownPids) !== null) return null;
-  const title = w.window.title === null ? null : cut(redact ? redactText(w.window.title) : w.window.title, TITLE_MAX);
+  const title = w.window.title;
   const body: Obj = {
     window_id: windowId, app: w.window.app ?? '', bundle_id: w.window.bundleId, title, text, source,
     secure_input: w.secureInput, incognito: w.incognito ?? true, url_host: w.window.urlHost, request_id: requestId,

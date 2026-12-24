@@ -36,7 +36,7 @@ const axText = (text: string, over: Record<string, unknown> = {}) => ok({
 });
 
 const TEXT_ON: ContextPolicy = { ...contextPolicy({}), allowText: true };
-const ALL_ON: ContextPolicy = { allowText: true, allowImages: true, allowBackgroundImages: true, level: 'window', redact: true };
+const ALL_ON: ContextPolicy = { allowText: true, allowImages: true, allowBackgroundImages: true, level: 'window' };
 const WINDOW_TEXT: ContextPolicy = { ...TEXT_ON, level: 'window' };
 
 function setup(o: { helper?: Record<string, Answer>; policy?: ContextPolicy; blacklist?: BlacklistRules;
@@ -300,13 +300,12 @@ test('image request: a browser picture is captured and sent only while its front
 
 // ---- OCR requests
 
-test('ocr request: the helper recognizes the window and the text is posted redacted, source ocr', async () => {
+test('ocr request: the helper recognizes the window and the text is posted, source ocr', async () => {
   const s = await running({ policy: ALL_ON, helper: { 'ocr.recognize': ok({ text: 'mail a@b.com', languages: ['en-US'],
     lines: [{ text: 'mail a@b.com', bounds: { x: 0, y: 0, width: 1, height: 0.5 } }] }) } });
   await s.request('ocr');
   const [body] = textPosts(s.posts);
-  assert.equal(body?.text, 'mail [已遮蔽:邮箱]');
-  assert.ok(!JSON.stringify(textPosts(s.posts)).includes('a@b.com'));
+  assert.equal(body?.text, 'mail a@b.com');
 });
 
 test('ocr request: runs with text consent and screenshots off, never without text consent', async () => {

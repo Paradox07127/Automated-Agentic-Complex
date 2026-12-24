@@ -47,7 +47,7 @@ const LOCKED = { presence: 'locked', stage: 'offstage', doing: 'away', absence: 
 
 /** `posts`: the beats with a `window` part, its fields among theirs. `post` gives the status, `answer` the body of a 200 (LOCKED when absent). */
 function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number>; answer?: () => unknown;
-  aware?: boolean; sensing?: { input: boolean; redact: boolean }; blacklist?: BlacklistRules } = {}) {
+  aware?: boolean; sensesInput?: () => boolean; blacklist?: BlacklistRules } = {}) {
   let clock = 1_763_539_200_000;
   let fire: (() => void) | null = null;
   const timers = new Set<() => void>();
@@ -82,7 +82,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     },
     aware: () => o.aware ?? true,
     blacklist: () => o.blacklist ?? NO_RULES,
-    sensing: () => o.sensing ?? { input: true, redact: true },
+    sensesInput: o.sensesInput ?? (() => true),
     ownPids: () => [4000],
     userSpeaking: () => null,
     ownCaptureRecent: () => false,
@@ -129,10 +129,10 @@ test('secure input the helper does not know is asked once more; only a known fal
 
 test('input counts start over when sense_input_counts is turned back on; while it stays on they add up', async () => {
   const run = async (turnOff: boolean) => {
-    const sensing = { input: true, redact: true };
+    let senses = true;
     let n = 0;
     let appId = 'com.apple.Safari';
-    const t = setup({ sensing, helper: { 'attention.sample': () => {
+    const t = setup({ sensesInput: () => senses, helper: { 'attention.sample': () => {
       n += 1;
       const front = sampleResult().front as { window: object };
       // The helper's counters are system totals: they keep counting while the switch is off.
@@ -141,12 +141,12 @@ test('input counts start over when sense_input_counts is turned back on; while i
     } } });
     t.sampler.agentd(true);
     await t.second();
-    sensing.input = !turnOff;
+    senses = !turnOff;
     appId = 'com.apple.TextEdit';
     t.sampler.refresh();
     for (let i = 0; i < 3; i++) await t.second();
     assert.equal('input' in t.coarse.at(-1)!, !turnOff, 'no counts leave while it is off');
-    sensing.input = true;
+    senses = true;
     await t.second();
     const last = t.samples.at(-1)!.input!;
     return { keys10s: last.keys10s, switches60s: last.switches60s };
@@ -564,7 +564,7 @@ test('the sample asks for titles only once agentd answered it is not paused, at 
   assert.deepEqual(on.requests.filter(([op]) => op === 'attention.sample').map(([, p]) => p),
     [{ include_titles: false, include_input: true, include_audio: true, signals_only: false, include_media: true },
       { include_titles: true, include_input: true, include_audio: false, signals_only: false, include_media: false }]);
-  const off = setup({ sensing: { input: false, redact: true },
+  const off = setup({ sensesInput: () => false,
     helper: { 'attention.sample': ok(sampleResult({ audio_clients: [{ pid: 9, app_id: 'us.zoom.xos', name: 'zoom', running_input: true, running_output: null }] })) } });
   off.sampler.agentd(true);
   await off.second();

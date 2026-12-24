@@ -118,6 +118,8 @@ def _egressed(history, egress):
                 message["content"] = egress.observed(message["content"])
             elif message["content"].startswith("<event "):
                 message["content"] = egress.without_keys(message["content"])
+            if quote := message.pop("quote", None):
+                message["content"] += f'\n(Quoted selection: "{egress.observed(quote)}")'
     return history
 
 

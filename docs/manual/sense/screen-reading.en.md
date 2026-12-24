@@ -102,7 +102,7 @@ The model that looks at screenshots must be able to see pictures. By default it 
 
 - She does not look by herself. She looks once only when you use one of the ways above. When you hold to talk, **she reads the front window only if what you say is about the screen**, even while she is hidden.
 - Content copied from a password manager is not read.
-- Email addresses, phone numbers and keys in the window are masked before they are sent to the model. **Text in screenshots is not masked**, and text you select and send yourself has only keys masked.
+- Email addresses, phone numbers and keys in the window are masked before they are sent to the model, and so are those in text you select and send yourself. **Text in screenshots is not masked.**
 - Screenshots are stored on your computer. Pictures stay 2 hours, and the text recognized from them stays 24 hours.
 - There is no extra charge. It counts as usage of the model you chose.
 
