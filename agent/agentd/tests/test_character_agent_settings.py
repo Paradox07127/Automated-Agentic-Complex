@@ -190,6 +190,13 @@ class OldFileTests(PiConnectionCase):
         now = self.engine.settings.snapshot()
         self.assertEqual(self.engine.settings.of_job(now), now)
 
+    def test_the_effort_an_engine_keeps_for_itself_does_not_move_the_engine(self):
+        file = {**CODEX, 'effort': 'inherit', 'routes': {purpose: on('claude', 'opus', 'inherit') for purpose in ('chat', *WORK)}}
+        self.write(file)
+        self.load()
+        now = self.engine.settings.snapshot()
+        self.assertEqual((now['backend'], now['model'], now['effort'], now['background']), ('claude', 'opus', None, None))
+
     def test_a_route_past_reading_follows_the_main_engine(self):
         for routes in ('bad', {'understand': on('gone')}, {'understand': 'bad'}, {'understand': on('acp')}):
             with self.subTest(routes=routes):

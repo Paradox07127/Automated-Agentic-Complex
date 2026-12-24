@@ -57,6 +57,8 @@ def renewed(engine):
     """An engine of an older file in today's terms."""
     engine = {**engine}
     engine.pop("acp_launcher", None)
+    if engine.get("effort") == "inherit":  # the engine's own, None now
+        engine["effort"] = None
     if engine.get("acp_agent") == "kimi-code":  # its command is `kimi`, as that of the CLI before it
         engine["acp_agent"] = "kimi"
     for agent, backend in DIRECT.items():
