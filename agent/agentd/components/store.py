@@ -1,6 +1,5 @@
 """<store>/<id>/<version>/ is a C11 component directory, <store>/installed.json maps each id to its version."""
 from contextlib import contextmanager
-from dataclasses import dataclass, field
 import json
 import logging
 import os
@@ -13,7 +12,7 @@ import time
 from components.index import ID, PLATFORMS
 from fsutil import atomic_write_json
 from infra.platform import lock_file, open_private_file, sync_directory
-from voice.base_model import BaseModel, load_manifest
+from voice.transfer import Cancelled, Failed, File, Job, Worker, unpack
 
 LOG = logging.getLogger(__name__)
 INSTALLED = "installed.json"
@@ -25,28 +24,6 @@ UNFINISHED = {"disk_space", "download", "io"}  # what a later try of the same ar
 ASIDE = ".replaced-"
 ARCHIVE = "component.tar.gz"
 UNPACKED = "component"
-POLL_S = 0.1
-
-
-@dataclass
-class Job:
-    id: str
-    version: str
-    state: str = "downloading"  # "downloading" | "verifying" | "installing" | "done" | "failed"
-    fraction: float | None = 0.0  # downloading: the archive's share on disk
-    # failed: "disk_space" | "download" | "sha256" | "archive" | "manifest:<field>" | "tree" | "io" | "error:<type>"
-    reason: str | None = None
-    thread: threading.Thread | None = field(default=None, repr=False)
-    cancelled: bool = False  # a cancel or a remove of its id came meanwhile: it installs nothing and is no longer listed
-
-    def wire(self):
-        return {"id": self.id, "version": self.version, "op": "install", "state": self.state,
-                "fraction": self.fraction, "reason": self.reason}
-
-
-def _download_reason(reason):
-    kind = reason.partition(":")[0]
-    return {"sha256": "sha256", "download": "download", "unpack": "archive", "disk_space": "disk_space"}.get(kind, reason)
 
 
 def _remove(path):
@@ -65,7 +42,7 @@ class Store:
         self._opener = opener
         self._free_space = free_space
         self._lock = threading.Lock()
-        self._jobs = {}  # id -> its last Job, listed until the next install of that id, or until a remove of that id cancels it
+        self._jobs = {}  # id -> the (version, Worker) of its last install, listed unless it was cancelled
 
     @contextmanager
     def _locked(self):
@@ -140,32 +117,35 @@ class Store:
 
     def jobs(self):
         with self._lock:
-            return [job.wire() for job in self._jobs.values() if not job.cancelled]
+            jobs = [(version, worker.job) for version, worker in self._jobs.values() if not worker.stop.is_set()]
+        return [{"id": job.id, "version": version, "op": "install", "state": job.state, "fraction": job.fraction,
+                 "reason": job.reason} for version, job in jobs if job is not None]
 
     def install(self, entry):
         """False while an install of its id runs."""
+        id = entry["id"]
         with self._lock:
-            running = self._jobs.get(entry["id"])
-            if running is not None and running.thread.is_alive():
+            if id in self._jobs and self._jobs[id][1].running():
                 return False
-            job = Job(entry["id"], entry["version"])
-            job.thread = threading.Thread(target=self._run, args=(job, entry), name=f"component-{entry['id']}",
-                                          daemon=True)
-            self._jobs[entry["id"]] = job
-            job.thread.start()
+            worker = Worker(f"component-{id}", opener=self._opener, free_space=self._free_space)
+            self._jobs[id] = entry["version"], worker
+            staging = self.root / STAGING / id / entry["sha256"][:SHA_START]
+            worker.start(Job(id, entry["bytes"]), lambda: self._install(worker, entry, staging),
+                         end=lambda: self._end(id, worker, staging))
         return True
 
     def cancel(self, id):
         """False when none runs. It installs nothing unless it had already moved into place, and what it brought goes."""
         with self._lock:
-            job = self._jobs.get(id)
-            if job is None or not job.thread.is_alive():
+            worker = self._jobs[id][1] if id in self._jobs else None
+            running = worker is not None and worker.running()
+            if running and worker.stop.is_set():
+                return False
+            if not running or worker.job.state in ("done", "failed"):
                 if ID.fullmatch(id):
                     _remove(self.root / STAGING / id)
                 return False
-            if job.cancelled:
-                return False
-            job.cancelled = True
+            worker.cancel()
         return True
 
     def remove(self, id, release=None):
@@ -176,10 +156,7 @@ class Store:
                 return False
             del installed[id]
             self._write(installed)
-            with self._lock:
-                job = self._jobs.get(id)
-                if job is not None and job.thread.is_alive():
-                    job.cancelled = True
+            self.cancel(id)
             if release is not None:
                 release()
             left = Path(tempfile.mkdtemp(prefix=ASIDE, dir=self.root))
@@ -191,69 +168,39 @@ class Store:
         self._on_end(id, True)
         return True
 
-    def _set(self, job, state, fraction=None, reason=None):
-        with self._lock:
-            job.state, job.fraction, job.reason = state, fraction, reason
+    def _install(self, worker, entry, staging):
+        staging.mkdir(parents=True, exist_ok=True)
+        for other in staging.parent.iterdir():
+            if other != staging:
+                _remove(other)
+        archive = File(ARCHIVE, entry["url"], entry["sha256"], entry["bytes"], UNPACKED)
+        worker.bring(staging, [archive], room=entry["installed_bytes"])
+        unpack(staging, archive)
+        self._place(worker, entry, staging / UNPACKED)
 
-    def _run(self, job, entry):
-        staging = self.root / STAGING / entry["id"] / entry["sha256"][:SHA_START]
-        reason = None
-        try:
-            staging.mkdir(parents=True, exist_ok=True)
-            for other in staging.parent.iterdir():
-                if other != staging:
-                    _remove(other)
-            reason = self._download(job, entry, staging) or self._place(job, entry, staging / UNPACKED)
-        except OSError:
-            reason = "io"
-        except Exception as error:
-            reason = f"error:{type(error).__name__}"
-            LOG.exception("components: install of %s failed", entry["id"])
+    def _end(self, id, worker, staging):
         with self._lock:
-            if job.cancelled or reason not in UNFINISHED:
+            job = worker.job
+            if worker.stop.is_set() or job is None or job.reason not in UNFINISHED:
                 _remove(staging.parent)
-            cancelled = job.cancelled
-            if cancelled and self._jobs.get(job.id) is job:
-                del self._jobs[job.id]
-        if not cancelled:
-            self._set(job, "done" if reason is None else "failed", fraction=1.0 if reason is None else None, reason=reason)
-        self._on_end(job.id, reason is None and not cancelled)
+        self._on_end(id, job is not None and job.state == "done")
 
-    def _download(self, job, entry, staging):
-        """None, or why it failed."""
-        manifest = load_manifest({"version": entry["version"], "files": [
-            {"name": ARCHIVE, "url": entry["url"], "sha256": entry["sha256"], "bytes": entry["bytes"],
-             "unpack": UNPACKED}]})
-        free = self._free_space or (lambda path: shutil.disk_usage(path).free)
-        model = BaseModel(staging, manifest, opener=self._opener, free_space=lambda path: free(path) - entry["installed_bytes"])
-        model.start()
-        while (state := model.state()).name in ("downloading", "verifying"):
-            if job.cancelled:
-                model.cancel()
-            self._set(job, state.name, fraction=state.fraction)
-            time.sleep(POLL_S)
-        if job.cancelled:
-            return "cancelled"
-        return _download_reason(state.reason) if state.name == "failed" else None
-
-    def _place(self, job, entry, unpacked):
-        """None, or why not."""
-        self._set(job, "verifying")
+    def _place(self, worker, entry, unpacked):
         try:
             json.loads((unpacked / "component.json").read_bytes())
         except FileNotFoundError:
-            return "manifest:missing"
+            raise Failed("manifest:missing") from None
         except ValueError:
-            return "manifest:json"
+            raise Failed("manifest:json") from None
         if not (unpacked / "payload").is_dir():
-            return "tree"
-        self._set(job, "installing")
+            raise Failed("tree")
+        worker.update(state="installing")
         id, version = entry["id"], entry["version"]
         destination = self.root / id / version
         left = None
         with self._locked():
-            if job.cancelled:  # read under the lock remove() sets it in
-                return "cancelled"
+            if worker.stop.is_set():  # read under the lock remove() sets it in
+                raise Cancelled
             destination.parent.mkdir(exist_ok=True)
             if destination.exists():  # installed.json may name it: replaced only once the new copy is in place
                 left = Path(tempfile.mkdtemp(prefix=ASIDE, dir=self.root))
@@ -273,7 +220,6 @@ class Store:
         for other in destination.parent.iterdir():
             if other.name != version:
                 _remove(other)
-        return None
 
 
 def _manifest_problem(doc):

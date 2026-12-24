@@ -41,7 +41,7 @@ export function voiceCard(hint: VoiceHint): Json {
 
 export const VOICE_BASE_ID = 'voice-base';
 
-/** The first part of agentd's failure reason (voice/base_model.py State.reason). */
+/** The first part of agentd's failure reason (voice/transfer.py Job.reason). */
 const BASE_FAILURES = ['disk_space', 'download', 'sha256', 'unpack'] as const;
 
 const BASE_SOURCES: Record<string, string> = { 'huggingface.co': 'Hugging Face', 'github.com': 'GitHub' };

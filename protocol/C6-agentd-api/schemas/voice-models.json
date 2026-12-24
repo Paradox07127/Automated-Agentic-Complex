@@ -72,7 +72,10 @@
             "fraction": {
               "type": "number"
             },
-            "bytes": {
+            "bytes_done": {
+              "type": "integer"
+            },
+            "bytes_total": {
               "type": "integer"
             },
             "state": {
@@ -94,7 +97,8 @@
             "id",
             "source",
             "fraction",
-            "bytes",
+            "bytes_done",
+            "bytes_total",
             "state",
             "reason"
           ],

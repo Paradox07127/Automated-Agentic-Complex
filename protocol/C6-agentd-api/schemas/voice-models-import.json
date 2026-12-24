@@ -17,7 +17,10 @@
         "fraction": {
           "type": "number"
         },
-        "bytes": {
+        "bytes_done": {
+          "type": "integer"
+        },
+        "bytes_total": {
           "type": "integer"
         },
         "state": {
@@ -39,7 +42,8 @@
         "id",
         "source",
         "fraction",
-        "bytes",
+        "bytes_done",
+        "bytes_total",
         "state",
         "reason"
       ],
@@ -56,7 +60,8 @@
         "id": "imported-3815a693",
         "source": null,
         "fraction": 0.0,
-        "bytes": 0,
+        "bytes_done": 0,
+        "bytes_total": 13,
         "state": "importing",
         "reason": null
       }

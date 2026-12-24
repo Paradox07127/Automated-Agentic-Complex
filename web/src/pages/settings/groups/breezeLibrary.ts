@@ -10,7 +10,7 @@ export const jobRuns = (job: WireVoiceModelJob | null): boolean => job != null &
 export const defaultModel = (m: WireVoiceModels): WireVoiceModel | undefined => m.models.find((x) => x.default);
 
 export function jobFailure(reason: string | null): string {
-  const key = reason === 'disk_space' || reason === 'download' || reason === 'sha_mismatch' ? reason : 'error';
+  const key = reason === 'disk_space' || reason === 'download' || reason === 'sha256' || reason === 'io' ? reason : 'error';
   return i18next.t(`settingsGroups:breeze.failed.${key}`);
 }
 
@@ -22,12 +22,10 @@ export const writeFailure = (e: unknown): string =>
 export function breezeBase(m: WireVoiceModels): WireVoiceBase {
   const bytes = (id: string | null) => m.models.find((x) => x.id === id)?.bytes ?? 0;
   const job = m.job;
-  // A job's bytes are those on disk so far; its total is its model's size.
-  const total = (j: WireVoiceModelJob) => m.models.find((x) => x.id === j.id)?.bytes ?? j.bytes;
   if (job && jobRuns(job)) {
-    return { state: job.state === 'verifying' ? 'verifying' : 'downloading', fraction: job.fraction, bytes_done: job.bytes, bytes_total: total(job), reason: null };
+    return { ...job, state: job.state === 'verifying' ? 'verifying' : 'downloading' };
   }
   if (m.current) return { state: 'ready', fraction: null, bytes_done: null, bytes_total: bytes(m.current), reason: null };
-  if (job) return { state: 'failed', fraction: null, bytes_done: null, bytes_total: total(job), reason: job.reason };
+  if (job) return { ...job, state: 'failed' };
   return { state: 'absent', fraction: null, bytes_done: null, bytes_total: defaultModel(m)?.bytes ?? 0, reason: null };
 }

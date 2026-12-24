@@ -1,16 +1,24 @@
-"""One file downloaded over HTTP(S) into its <name>.partial, resumed with Range; and the Worker a download or copy runs
-on. The caller checks the free space before and checks and renames the partial once it is whole."""
+"""Everything agentd downloads for the user: files checked by sha256, each through its <name>.partial, which the next
+download goes on with; a tar.gz unpacked beside itself; and the Worker a download or copy runs on."""
+from dataclasses import dataclass, replace
+import errno
+import functools
 import http.client
+import logging
 import os
 import re
 import shutil
 import stat
+import tarfile
 import threading
 import urllib.error
 import urllib.request
 
 from infra.platform import open_private_file
+from resource_store import digest
 
+LOG = logging.getLogger(__name__)
+UNPACKING = ".unpacking"
 PARTIAL = ".partial"
 SPACE_MARGIN = 256 << 20  # bytes a download leaves free on its disk
 RETRIES = 5  # failed attempts per file before the download fails
@@ -19,8 +27,43 @@ TIMEOUT_S = 30
 CHUNK = 1 << 20
 
 
+@dataclass(frozen=True)
+class File:
+    name: str  # its path under the folder it is downloaded to, with "/"
+    url: str
+    sha256: str
+    bytes: int
+    unpack: str | None = None  # the path that becomes the tar.gz's one top directory
+
+
+@dataclass(frozen=True)
+class Job:
+    id: str
+    total: int  # bytes
+    state: str = "downloading"  # | "importing" | "verifying" | "installing" | "done" | "failed"
+    done: int = 0  # bytes on disk
+    source: str | None = None  # an HF_HOSTS key once one is picked
+    # failed: "disk_space" | "download" | "sha256" | "unpack" | "io" | "error:<exception type>", or its owner's own word
+    reason: str | None = None
+
+    @property
+    def fraction(self):
+        return self.done / self.total if self.total else 0.0
+
+    def wire(self):
+        return {"id": self.id, "state": self.state, "fraction": self.fraction, "bytes_done": self.done,
+                "bytes_total": self.total, "reason": self.reason, "source": self.source}
+
+
 class Cancelled(Exception):
     """The stop Event was set while a download or copy ran."""
+
+
+class Failed(Exception):
+    """The job fails: its reason, then what the log says besides."""
+
+    def __str__(self):
+        return " ".join(self.args)
 
 
 def size(path):
@@ -37,9 +80,55 @@ def linked(info):
     return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
 
 
-def enough_space(directory, needed, free_space=lambda path: shutil.disk_usage(path).free):
-    """Whether directory's disk, with free_space(directory) bytes free, takes needed more and keeps SPACE_MARGIN."""
-    return free_space(directory) >= needed + SPACE_MARGIN
+def real_dir(path):
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    return stat.S_ISDIR(info.st_mode) and not linked(info)
+
+
+def make_parents(root, name):
+    """Creates the directories of name (a path under root) that are missing; OSError when one is a link or no directory."""
+    path = root
+    for part in name.split("/")[:-1]:
+        path = path / part
+        path.mkdir(exist_ok=True)
+        if not real_dir(path):
+            raise OSError(errno.ELOOP, "not a plain directory", str(path))
+
+
+def remove_tree(path):
+    """Removes what is at path; a link is removed itself, never what it points to. OSError when something stays."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return
+    if linked(info) or not stat.S_ISDIR(info.st_mode):
+        path.unlink()
+    else:
+        shutil.rmtree(path)
+
+
+def unpack(root, f):
+    """Extracts f's archive beside f.unpack and renames its one top directory to it, replacing what an interrupted
+    earlier unpack left there."""
+    dest, temp = root / f.unpack, root / (f.unpack + UNPACKING)
+    make_parents(root, f.unpack)
+    remove_tree(temp)
+    temp.mkdir()
+    try:
+        with tarfile.open(root / f.name, "r:gz") as archive:
+            archive.extractall(temp, filter="data")
+        tops = list(temp.iterdir())
+        if len(tops) != 1 or not real_dir(tops[0]):
+            raise Failed("unpack", f"{f.name} has no single top directory")
+        remove_tree(dest)
+        os.replace(tops[0], dest)
+    except tarfile.TarError as error:
+        raise Failed("unpack", f"{f.name}: {error}") from None
+    finally:
+        remove_tree(temp)
 
 
 def _open(opener, request, timeout):
@@ -68,21 +157,31 @@ def copy_blocks(source, out, total, stop, progress, done=0):
         progress(done)
 
 
-class Worker:
-    """Runs one download or copy at a time on a daemon thread; cancel() sets stop, which copy_blocks() checks. left: the
-    file that names the download that runs, still there when agentd stopped in the middle of it."""
+def _partial(root, f):
+    return root / (f.name + PARTIAL)
 
-    def __init__(self, name, left):
-        self.name, self._left = name, left
+
+class Worker:
+    """Runs one job at a time on a daemon thread; job: the last one, None once it was cancelled. left: the file that names
+    the download that runs, still there when agentd stopped in the middle of it. hf_source(): the voice_model_source
+    setting, which picks the host of files on Hugging Face; None keeps their urls. on_change(): job is another one."""
+
+    def __init__(self, name, left=None, opener=None, free_space=None, hf_source=None, on_change=lambda: None):
+        self.name, self._left, self._opener = name, left, opener
+        self._free_space = free_space or (lambda path: shutil.disk_usage(path).free)
+        self._hf_source = hf_source
+        self._on_change = on_change
+        self.job = None
         self.stop = threading.Event()
         self._thread = None
 
     def running(self):
         return self._thread is not None and self._thread.is_alive()
 
-    def start(self, work, end, resume=None):
-        """Runs work() on a new thread, then end(its result, None): end(None, None) once it was cancelled,
-        end(None, "error:<exception type>") once it raised. resume: what left() tells the next agentd to download."""
+    def start(self, job, work, resume=None, end=lambda: None):
+        """Runs work() for job on a new thread, then end(). The caller has seen that none is running(). resume: what left()
+        tells the next agentd to download."""
+        self.job = job
         self.stop.clear()
         if resume is not None:
             try:
@@ -104,29 +203,100 @@ class Worker:
 
     def _forget(self):
         try:
-            self._left.unlink(missing_ok=True)
+            if self._left is not None:
+                self._left.unlink(missing_ok=True)
         except OSError:  # held by another program on Windows: at worst the next start downloads again
             pass
 
     def cancel(self):
+        """Partials stay for the next download."""
         if self.running():
             self.stop.set()
             self._forget()
 
+    def update(self, **changes):
+        self.job = replace(self.job, **changes)
+        self._on_change()
+
     def _run(self, work, end):
         try:
-            result, error = work(), None
+            work()
+            job = replace(self.job, state="done", done=self.job.total)
         except Cancelled:
-            result, error = None, None
-        except Exception as e:
-            result, error = None, f"error:{type(e).__name__}"
+            job = None
+        except Exception as error:
+            known = isinstance(error, (Failed, OSError))
+            LOG.warning("%s: %s", self.name, error, exc_info=not known)
+            full = getattr(error, "errno", None) == errno.ENOSPC
+            reason = error.args[0] if isinstance(error, Failed) else "disk_space" if full else "io" if known \
+                else f"error:{type(error).__name__}"
+            job = replace(self.job, state="failed", reason=reason)
         self._forget()
-        end(result, error)
+        self.job = job
+        self._on_change()
+        end()
+
+    def need_space(self, directory, needed):
+        if self._free_space(directory) < needed + SPACE_MARGIN:
+            raise Failed("disk_space")
+
+    def bring(self, root, files, room=0, got=lambda f: None):
+        """Downloads files under root, the job's last ones, and calls got(f) as each is in place. room: bytes that must be
+        free besides."""
+        if not files:
+            return
+        for f in files:
+            make_parents(root, f.name)
+            if size(root / f.name) == f.bytes and not os.path.lexists(_partial(root, f)):  # in place but not known as whole
+                os.replace(root / f.name, _partial(root, f))
+        here = {f: min(size(_partial(root, f)), f.bytes) for f in files}
+        self.need_space(root, sum(f.bytes - here[f] for f in files) + room)
+        done, host, hub = self.job.total - sum(f.bytes for f in files), None, HF_HOSTS["huggingface"] + "/"
+        for f in files:
+            self.update(state="downloading", done=done + here[f])
+            url = f.url
+            if self._hf_source is not None and url.startswith(hub):
+                path = url.removeprefix(hub)
+                host = host or pick_hf_host(self._opener, self._hf_source(), path)
+                url = f"{HF_HOSTS[host]}/{path}"
+                self.update(source=host)
+            if not fetch(self._opener, url, _partial(root, f), f.bytes, self.stop,
+                         functools.partial(self._progress, done)):
+                raise Failed("download", f.name)
+            self._place(root, f)
+            done += f.bytes
+            got(f)
+
+    def copy(self, root, f, path, done):
+        """Copies path, of f's size, under root as f; False when its sha256 is another one. done: the job's bytes before it."""
+        partial = _partial(root, f)
+        partial.unlink(missing_ok=True)
+        with open(path, "rb") as source, \
+                os.fdopen(open_private_file(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL), "wb") as out:
+            copy_blocks(source, out, f.bytes, self.stop, functools.partial(self._progress, done))
+        try:
+            self._place(root, f)
+        except Failed:
+            return False
+        return True
+
+    def _progress(self, before, done):
+        self.update(state="downloading", done=before + done)
+
+    def _place(self, root, f):
+        partial = _partial(root, f)
+        self.update(state="verifying")
+        if digest(partial) != f.sha256:
+            partial.unlink()
+            raise Failed("sha256", f.name)
+        if self.stop.is_set():
+            raise Cancelled
+        os.replace(partial, root / f.name)
 
 
 def fetch(opener, url, partial, total, stop, on_bytes):
     """Brings the file at partial to total bytes from url; True once it has exactly total, False after RETRIES failed
-    attempts. on_bytes(done): the partial's bytes after each block. Cancelled, the partial kept, once stop is set."""
+    attempts; a full disk raises at once. on_bytes(done): the partial's bytes after each block. Cancelled, the partial kept, once stop is set."""
     failures = 0
     while (have := size(partial)) != total:
         if have > total:
@@ -155,7 +325,9 @@ def fetch(opener, url, partial, total, stop, on_bytes):
             if e.code == 416:
                 partial.unlink(missing_ok=True)
             failures += 1
-        except (OSError, http.client.HTTPException):
+        except (OSError, http.client.HTTPException) as e:
+            if getattr(e, "errno", None) == errno.ENOSPC:
+                raise
             failures += 1
         else:
             if size(partial) != total:

@@ -149,13 +149,13 @@ class BreezeModelsTest(Case):
         later.resume()
         self.assertIsNone(later.state()["job"])
 
-    def test_a_sha_mismatch_deletes_the_file_and_fails(self):
+    def test_a_wrong_sha256_deletes_the_file_and_fails(self):
         models = self.models(sha="0" * 64)
 
         models.download("q8_0")
 
         job = support.until(self, lambda: (job := models.state()["job"]) and job["state"] == "failed" and job)
-        self.assertEqual((job["id"], job["reason"]), ("q8_0", "sha_mismatch"))
+        self.assertEqual((job["id"], job["reason"]), ("q8_0", "sha256"))
         self.assertEqual(list((models.root / "q8_0").iterdir()), [])
         self.assertFalse(self.entry(models, "q8_0")["installed"])
         self.assertEqual((models.state()["current"], self.current), (None, []))
@@ -182,7 +182,7 @@ class BreezeModelsTest(Case):
         self.slow_copy()
         models = self.models()
         model_id = models.import_file(self.gguf("big.gguf", DATA)).id
-        support.until(self, lambda: models.state()["job"]["bytes"] > 0)
+        support.until(self, lambda: models.state()["job"]["bytes_done"] > 0)
 
         models.cancel()
         self.hub.gate.set()

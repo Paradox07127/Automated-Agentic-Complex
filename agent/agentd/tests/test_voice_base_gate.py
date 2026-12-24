@@ -12,12 +12,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import support  # noqa: E402
 from test_server import FakeMouth, FakeRelay, FeedServerCase  # noqa: E402
-from voice.base_model import MARKER, BaseModel, Manifest, ManifestFile, State, root_for  # noqa: E402
+from voice.base_model import MARKER, BaseModel, Manifest, root_for  # noqa: E402
+from voice.transfer import File, Job  # noqa: E402
 from voice.voice_provider import EngineVoice  # noqa: E402
 
-MANIFEST = Manifest("v1", (ManifestFile("a.bin", "https://huggingface.co/a", "0" * 64, 600),
-                           ManifestFile("b.bin", "https://github.com/b", "0" * 64, 300),
-                           ManifestFile("c.bin", "https://huggingface.co/c", "0" * 64, 100)))
+MANIFEST = Manifest("v1", (File("a.bin", "https://huggingface.co/a", "0" * 64, 600),
+                           File("b.bin", "https://github.com/b", "0" * 64, 300),
+                           File("c.bin", "https://huggingface.co/c", "0" * 64, 100)))
 
 
 class FakeBase:
@@ -26,7 +27,7 @@ class FakeBase:
     on_change = None
 
     def __init__(self):
-        self.now, self.starts = State("absent"), 0
+        self.now, self.starts = Job("v1", 100, "absent"), 0
 
     @property
     def now(self):
@@ -38,9 +39,6 @@ class FakeBase:
         if self.on_change is not None:
             self.on_change()
 
-    def missing_bytes(self):
-        return 100
-
     def retired(self):
         return ["gsv-v5dev-dit-f16all.gguf"]
 
@@ -49,7 +47,7 @@ class FakeBase:
 
     def start(self, source=None):
         self.starts += 1
-        self.now = State("downloading", fraction=0.0)
+        self.now = Job("v1", 1000)
 
 
 def base_voice(base):
@@ -85,17 +83,17 @@ class ServerBaseGateTest(FeedServerCase):
         wire = self.server.voice.state().wire()
         self.assertEqual((wire["bytes_total"], wire["retired"]), (100, True))
         self.assertEqual(self.request("POST", "/voice/base/retry")[1]["state"], "downloading")
-        self.base.now = State("downloading", fraction=0.4)
+        self.base.now = Job("v1", 1000, done=400)
         self.said("还在吗")
         self.assertEqual((self.base.starts, self.spoken()), (1, []))
-        self.base.now = State("ready")
+        self.base.now = Job("v1", 1000, "ready", 1000)
         line_id, _ = self.said("现在呢")
         support.until(self, self.spoken)
         self.assertEqual(self.spoken(), [("speak", line_id, "你来了，管理员。")])
 
 
 DATA = b"base model"
-REAL = Manifest("v1", (ManifestFile("a.bin", "https://huggingface.co/a", hashlib.sha256(DATA).hexdigest(), len(DATA)),))
+REAL = Manifest("v1", (File("a.bin", "https://huggingface.co/a", hashlib.sha256(DATA).hexdigest(), len(DATA)),))
 
 
 class Held:
@@ -116,7 +114,7 @@ class Processes:
         self.base, self.stops = base, []
 
     def close(self):
-        self.stops.append((self.base.state().name, (self.base.root / "a.bin").exists()))
+        self.stops.append((self.base.state().state, (self.base.root / "a.bin").exists()))
 
 
 class ServerBaseManageTest(FeedServerCase):
@@ -153,8 +151,8 @@ class ServerBaseManageTest(FeedServerCase):
         self.assertFalse(self.server.voice.voiced(), "replies are text only until it is back")
 
     def test_a_delete_that_leaves_files_answers_delete_incomplete(self):
-        from voice import base_model
-        with mock.patch.object(base_model.shutil, "rmtree", side_effect=PermissionError(13, "in use")):
+        from voice import transfer
+        with mock.patch.object(transfer.shutil, "rmtree", side_effect=PermissionError(13, "in use")):
             status, body = self.request("DELETE", "/voice/base")
         self.assertEqual((status, body.get("error")), (500, "delete_incomplete"))
         self.assertTrue((self.base.root / "a.bin").exists())

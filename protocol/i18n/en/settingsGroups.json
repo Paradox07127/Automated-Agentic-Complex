@@ -213,7 +213,7 @@
       "disk_space": "Not enough disk space",
       "download": "Download failed",
       "sha256": "Checksum mismatch",
-      "archive": "Damaged archive",
+      "unpack": "Damaged archive",
       "tree": "Files don’t match",
       "io": "Read or write failed",
       "error": "an unexpected error occurred. Try again; if it keeps failing, see the error type under ⓘ"
@@ -890,7 +890,8 @@
     "failed": {
       "disk_space": "Not enough disk space. Free some space, then try again",
       "download": "Download stopped. Check the network or switch the source, then retry",
-      "sha_mismatch": "Damaged download deleted. Try again or switch the download source",
+      "sha256": "Damaged download deleted. Try again or switch the download source",
+      "io": "Couldn’t read or write the files. Check the disk, then try again",
       "error": "Didn’t finish. Try again; if it keeps failing, see the error type in ⓘ",
       "errorInfo": "Error type: {{type}}"
     },

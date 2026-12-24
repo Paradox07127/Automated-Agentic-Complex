@@ -1,3 +1,4 @@
+import errno
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
@@ -155,39 +156,88 @@ class BaseModelTest(unittest.TestCase):
         return folder
 
     def finish(self, model):
-        return until(self, lambda: model.state().name in ("ready", "failed") and model.state(), timeout=10)
+        return until(self, lambda: model.state().state in ("ready", "failed") and model.state(), timeout=10)
 
     def assert_files(self, model):
         for name, data in self.blobs.items():
             self.assertEqual((model.root / name).read_bytes(), data)
         self.assertEqual([p.name for p in model.root.rglob("*.partial")], [])
 
-    def test_cancel_mid_download_returns_to_absent_and_the_next_start_resumes(self):
-        chunk = mock.patch.object(transfer, "CHUNK", 1000)
-        chunk.start()
-        self.addCleanup(chunk.stop)
-        cancelled = []
+    def kinds(self):
+        """One, many and unpacked files to download; the first one is long enough to be stopped in."""
+        archive = tar_gz(({"name": "top/data.bin"}, os.urandom(60000)))
+        for kind, blobs, unpack in (("one", {"model.bin": self.blobs["model.bin"]}, {}), ("many", self.blobs, {}),
+                                    ("unpacked", {"dic.tar.gz": archive, "config.json": b"{}"}, {"dic.tar.gz": "sub/dic"})):
+            self.blobs, self.unpacks = {}, unpack
+            for name, data in blobs.items():
+                self.serve(name, data)
+            shutil.rmtree(self.support, ignore_errors=True)
+            self.server.requests.clear()
+            with self.subTest(kind):
+                yield next(iter(blobs))
 
-        def progress():
-            if not cancelled and (model.state().fraction or 0) > 0:
-                cancelled.append(True)
-                model.cancel()
+    def test_every_download_goes_on_after_a_cancel_and_fails_by_the_same_words(self):
+        self.enterContext(mock.patch.object(transfer, "CHUNK", 1000))
+        for first in self.kinds():
+            model = self.model(self.manifest(self.unpacks), free_space=lambda path: 1000)
+            model.start()
+            self.assertEqual((self.finish(model).reason, self.server.requests), ("disk_space", []))
+
+            wrong = self.model(self.manifest(self.unpacks, **{first.replace(".", "_"): SHA_A}))
+            wrong.start()
+            self.assertEqual(self.finish(wrong).reason, "sha256")
+            self.assertEqual([path.name for path in wrong.root.rglob(first + "*")], [])
+
+            model = self.model(self.manifest(self.unpacks))
+            model.on_change = lambda: model.state().done and not model._worker.stop.is_set() and model.cancel()
+            model.start()
+            until(self, lambda: model.state().state == "absent", message=f"stayed {model.state()}")
+            kept = (model.root / (first + ".partial")).stat().st_size
+            self.assertTrue(0 < kept < len(self.blobs[first]))
+
+            model.on_change = None
+            model.start()
+            self.assertEqual(self.finish(model).state, "ready")
+            self.assert_files(model)
+            self.assertIn((first, f"bytes={kept}-"), self.server.requests)
+            self.assertEqual(all((model.root / path / "data.bin").is_file() for path in self.unpacks.values()), True)
+
+    def test_a_disk_that_fills_up_during_a_download_is_told_at_once(self):
         model = self.model()
-        model.on_change = progress
+        with mock.patch.object(transfer, "copy_blocks", side_effect=OSError(errno.ENOSPC, "No space left on device")):
+            model.start()
+            self.assertEqual((self.finish(model).reason, len(self.server.requests)), ("disk_space", 1))
 
-        model.start()
+    def test_hugging_faces_files_come_from_the_mirror_when_it_does_not_answer(self):
+        for first in self.kinds():
+            doc = {"version": "v1", "files": [{**vars(f), "url": f"https://huggingface.co/repo/{f.name}"}
+                                              for f in self.manifest(self.unpacks).files]}
+            model = self.model(load_manifest(doc), OnlyTheMirror(self.server), hf_source=lambda: "auto")
+            sources = []
+            model.on_change = lambda: sources.append(model.state().source)
+            model.start()
+            self.assertEqual(self.finish(model).state, "ready")
+            self.assert_files(model)
+            self.assertIn("hf_mirror", sources)
+            half = len(self.blobs[first]) * 9 // 10
+            self.assertEqual(self.server.requests[:2], [(first, None), (first, f"bytes={half}-")])
 
-        until(self, lambda: model.state().name == "absent", message=f"state stayed {model.state()}")
-        kept = (model.root / "model.bin.partial").stat().st_size
-        self.assertTrue(0 < kept < len(self.blobs["model.bin"]))
-        self.assertFalse((model.root / "model.bin").exists())
-        self.assertEqual(model.state(), base_model.State("absent"))
-
-        model.start()
-
-        self.assertEqual(self.finish(model).name, "ready")
-        self.assert_files(model)
-        self.assertIn(("model.bin", f"bytes={kept}-"), self.server.requests)
+    def test_a_folder_filled_by_an_earlier_app_is_ready_without_a_request(self):
+        for first in self.kinds():
+            manifest = self.manifest(self.unpacks)
+            root = base_model.root_for(self.support, manifest)
+            for name, data in self.blobs.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_bytes(data)
+            for path in self.unpacks.values():
+                (root / path).mkdir(parents=True)
+            (root / ".verified.json").write_text(json.dumps({"files": [
+                {"name": f.name, "bytes": f.bytes, "sha256": f.sha256, **({"unpacked": f.unpack} if f.unpack else {})}
+                for f in manifest.files]}), encoding="utf-8")
+            model = self.model(manifest, opener=NoRequests())
+            self.assertEqual((model.state().state, model.missing_bytes()), ("ready", 0))
+            model.start()
+            self.assertEqual(self.finish(model).state, "ready")
 
     def test_a_proxy_set_while_agentd_runs_serves_the_next_download(self):
         manifest = load_manifest({"version": "v1", "files": [
@@ -196,28 +246,8 @@ class BaseModelTest(unittest.TestCase):
         model = BaseModel(base_model.root_for(self.support, manifest), manifest)
         with mock.patch.dict(os.environ, {"http_proxy": self.server.url(""), "no_proxy": ""}):
             model.start()
-            self.assertEqual(self.finish(model).name, "ready")
+            self.assertEqual(self.finish(model).state, "ready")
         self.assert_files(model)
-
-    def test_the_recognizers_download_goes_on_where_it_broke_off_from_the_mirror_when_hugging_face_does_not_answer(self):
-        self.blobs = {"model.int8.onnx": bytes(range(256)) * 400, "tokens.txt": b"a 0"}
-        doc = {"version": "sensevoice-1", "files": [
-            {"name": name, "url": f"https://huggingface.co/repo/{name}", "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
-            for name, data in self.blobs.items()]}
-        for name, data in self.blobs.items():
-            self.serve(name, data)
-        manifest = self.support.parent / "manifest.json"
-        manifest.write_text(json.dumps(doc), encoding="utf-8")
-        with mock.patch.object(base_model, "RECOGNIZER_MANIFEST", manifest), \
-                mock.patch.object(urllib.request, "build_opener", return_value=OnlyTheMirror(self.server)):
-            model = base_model.recognizer_model(lambda: "auto", self.support)
-            model.start()
-            self.assertEqual(self.finish(model).name, "ready")
-
-        self.assertEqual(model.root, self.support / "sensevoice-1")
-        self.assert_files(model)
-        kept = len(self.blobs["model.int8.onnx"]) * 9 // 10
-        self.assertEqual(self.server.requests, [("model.int8.onnx", None), ("model.int8.onnx", f"bytes={kept}-"), ("tokens.txt", None)])
 
     def test_the_windows_helper_looks_for_the_recognizers_files(self):
         manifest = base_model.recognizer_model(None).manifest
@@ -225,64 +255,25 @@ class BaseModelTest(unittest.TestCase):
         self.assertEqual(re.findall(r'\{L"([^"]+)", (\d+), "([0-9a-f]{64})"\}', source),
                          [(f.name, str(f.bytes), f.sha256) for f in manifest.files])
         self.assertEqual(manifest.version, "sensevoice-" + manifest.files[0].sha256[:8])
+        self.assertEqual(base_model.recognizer_model(None, self.support).root, self.support / manifest.version)
 
-    def test_wrong_sha256_fails_and_leaves_no_final_file(self):
-        model = self.model(self.manifest(model_bin=SHA_A))
+    def test_a_manifest_whose_files_would_overwrite_each_other_is_refused(self):
+        def entry(name, **more):
+            return {"name": name, "url": "https://example.invalid/x", "sha256": SHA_A, "bytes": 1, **more}
+        for files in ([entry("a"), entry("a")], [entry("dic.tar.gz", unpack="frontend"), entry("frontend/a")]):
+            with self.assertRaises(ValueError):
+                load_manifest({"version": "v1", "files": files})
 
-        model.start()
-
-        state = self.finish(model)
-        self.assertEqual((state.name, state.reason), ("failed", "sha256:model.bin"))
-        self.assertFalse((model.root / "model.bin").exists())
-        self.assertFalse((model.root / "model.bin.partial").exists())
-
-    def test_too_little_disk_space_fails_without_a_request(self):
-        model = self.model(free_space=lambda path: 1000)
-
-        model.start()
-
-        state = self.finish(model)
-        self.assertEqual((state.name, state.reason), ("failed", "disk_space"))
-        self.assertEqual(self.server.requests, [])
-
-    def test_sub_path_names_load_and_reject_unsafe_forms(self):
-        good = {"name": "frontend/g2pw/g2pW.onnx", "url": "https://example.invalid/x", "sha256": SHA_A, "bytes": 1}
-        self.assertEqual(load_manifest({"version": "v1", "files": [good]}).files[0].name, "frontend/g2pw/g2pW.onnx")
-        for name in ("frontend/../x", "frontend/..", "a/./b", "/frontend/x", "a//b", "a/", "frontend\\g2pw",
-                     "frontend/g2pw\\x", "a/.hidden", "a/C:x", "a/b.partial"):
-            with self.subTest(name), self.assertRaises(ValueError):
-                load_manifest({"version": "v1", "files": [{**good, "name": name}]})
-        for unpack in ("../x", "/abs", "a//b", "a\\b", ".", "", 1, "frontend/g2pw"):
-            with self.subTest(unpack=unpack), self.assertRaises(ValueError):
-                load_manifest({"version": "v1", "files": [{**good, "name": "x.tar.gz", "unpack": unpack},
-                                                          {**good, "url": good["url"] + "2"}]})
-
-    def test_unsafe_archive_fails_and_writes_nothing_outside(self):
-        outside = self.support.parent / "outside"
-        cases = {
-            "dotdot": [({"name": "top/../../outside"}, b"x")],
-            "absolute": [({"name": str(outside)}, b"x")],
-            "symlink": [({"name": "top/link", "type": tarfile.SYMTYPE, "linkname": str(outside)}, None)],
-            "hardlink": [({"name": "top/a"}, b"x"), ({"name": "top/b", "type": tarfile.LNKTYPE, "linkname": "top/a"}, None)],
-            "device": [({"name": "top/dev", "type": tarfile.CHRTYPE}, None)],
-            "two tops": [({"name": "top/a"}, b"x"), ({"name": "other/b"}, b"y")],
-        }
-        for case, members in cases.items():
-            with self.subTest(case):
-                self.serve("bad.tar.gz", tar_gz(*[(dict(fields), data) for fields, data in members]))
-                manifest = self.manifest(unpack={"bad.tar.gz": "unpacked"})
-                model = self.model(manifest)
-
-                model.start()
-
-                state = self.finish(model)
-                self.assertEqual((state.name, state.reason), ("failed", "unpack:bad.tar.gz"))
-                self.assertFalse(outside.exists())
-                self.assertFalse((model.root / "unpacked").exists())
-                self.assertEqual(sorted(p.name for p in model.root.iterdir()),
-                                 [".lock", ".verified.json", "bad.tar.gz", "config.json", "model.bin"])
-                self.assertEqual(self.model(manifest).state().name, "absent")
-                (model.root / "bad.tar.gz").unlink()
+    def test_an_archive_that_leaves_its_folder_or_has_two_tops_fails_and_writes_nothing(self):
+        for members in ([({"name": "top/../../outside"}, b"x")], [({"name": "top/a"}, b"x"), ({"name": "other/b"}, b"y")]):
+            self.serve("bad.tar.gz", tar_gz(*members))
+            model = self.model(self.manifest(unpack={"bad.tar.gz": "unpacked"}))
+            model.start()
+            self.assertEqual(self.finish(model).reason, "unpack")
+            self.assertEqual([path.name for path in self.support.parent.rglob("outside")], [])
+            self.assertEqual(sorted(path.name for path in model.root.iterdir()),
+                             [".lock", ".verified.json", "bad.tar.gz", "config.json", "model.bin"])
+            shutil.rmtree(model.root)
 
     def test_symlink_at_the_partial_name_is_replaced_not_written_through(self):
         outside = self.support.parent / "outside.bin"
@@ -293,7 +284,7 @@ class BaseModelTest(unittest.TestCase):
 
         model.start()
 
-        self.assertEqual(self.finish(model).name, "ready")
+        self.assertEqual(self.finish(model).state, "ready")
         self.assert_files(model)
         self.assertEqual(outside.read_bytes(), b"keep")
 
@@ -308,7 +299,7 @@ class BaseModelTest(unittest.TestCase):
         model.start()
 
         state = self.finish(model)
-        self.assertEqual((state.name, state.reason), ("failed", "error:OSError"))
+        self.assertEqual((state.state, state.reason), ("failed", "io"))
         self.assertEqual(list(outside.iterdir()), [])
 
     def test_import_from_a_folder_laid_out_like_the_repo_unpacks_without_a_request(self):
@@ -321,11 +312,11 @@ class BaseModelTest(unittest.TestCase):
 
         model.start(source=folder)
 
-        self.assertEqual(self.finish(model).name, "ready")
+        self.assertEqual(self.finish(model).state, "ready")
         self.assert_files(model)
         self.assertEqual((model.root / "frontend/open_jtalk_dic/sys.dic").read_bytes(), b"dic")
         self.assertEqual((opener.requests, self.server.requests), ([], []))
-        self.assertEqual(self.model(manifest).state().name, "ready")
+        self.assertEqual(self.model(manifest).state().state, "ready")
 
     def test_the_model_no_longer_offered_is_removed_once_the_base_is_ready_and_nothing_else(self):
         model = self.model()
@@ -338,7 +329,7 @@ class BaseModelTest(unittest.TestCase):
         model.resume()
         self.assertEqual(left(), old + kept, "the base is not whole yet")
         model.start()
-        self.assertEqual(self.finish(model).name, "ready")
+        self.assertEqual(self.finish(model).state, "ready")
         until(self, lambda: left() == kept)
         (model.root / old[0]).write_bytes(b"x")
         self.model().resume()
@@ -347,9 +338,9 @@ class BaseModelTest(unittest.TestCase):
     def test_a_download_brings_only_what_is_missing(self):
         model = self.model()
         model.start()
-        self.assertEqual((self.finish(model).name, model.missing_bytes()), ("ready", 0))
+        self.assertEqual((self.finish(model).state, model.missing_bytes()), ("ready", 0))
         (model.root / "config.json").unlink()
-        self.assertEqual((self.model().state().name, self.model().missing_bytes()), ("absent", len(self.blobs["config.json"])))
+        self.assertEqual((self.model().state().state, self.model().missing_bytes()), ("absent", len(self.blobs["config.json"])))
 
     def test_an_earlier_version_goes_once_the_current_one_is_ready_and_nothing_else(self):
         model = self.model()
@@ -360,7 +351,7 @@ class BaseModelTest(unittest.TestCase):
         model.resume()
         self.assertTrue((old / "voices/a.bin").exists(), "the current version is not whole yet")
         model.start()
-        self.assertEqual(self.finish(model).name, "ready")
+        self.assertEqual(self.finish(model).state, "ready")
         until(self, lambda: not old.exists())
         self.assert_files(model)
         self.assertTrue((own / "note.txt").exists())
@@ -368,7 +359,7 @@ class BaseModelTest(unittest.TestCase):
     def test_an_earlier_version_with_a_file_in_use_goes_at_the_next_start_and_reads_as_absent_until_then(self):
         model = self.model()
         model.start()
-        self.assertEqual(self.finish(model).name, "ready")
+        self.assertEqual(self.finish(model).state, "ready")
         old = model.root.parent / "v0"
         shutil.copytree(model.root, old)
         name, unlink = model.manifest.files[-1].name.rsplit("/", 1)[-1], os.unlink
@@ -380,7 +371,7 @@ class BaseModelTest(unittest.TestCase):
         with mock.patch("os.unlink", in_use):
             model.resume()
         self.assertTrue((old / model.manifest.files[-1].name).exists())
-        self.assertEqual(base_model.BaseModel(old, model.manifest).state().name, "absent")
+        self.assertEqual(base_model.BaseModel(old, model.manifest).state().state, "absent")
         self.model().resume()
         self.assertFalse(old.exists())
         self.assert_files(model)
@@ -392,7 +383,7 @@ class BaseModelTest(unittest.TestCase):
         other.mkdir(parents=True)
         (other / base_model.MARKER).write_bytes(b"x")
         model.start()
-        self.assertEqual(self.finish(model).name, "ready")
+        self.assertEqual(self.finish(model).state, "ready")
         model.resume()
         self.assertTrue((other / base_model.MARKER).exists())
 

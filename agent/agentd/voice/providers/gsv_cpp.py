@@ -116,7 +116,7 @@ class GsvCppEngine(LocalEngine):
 
     def health(self):
         """base_not_ready until the base model is ready, then LocalEngine's."""
-        if self.base.state().name != "ready":
+        if self.base.state().state != "ready":
             return False, "base_not_ready"
         return super().health()
 

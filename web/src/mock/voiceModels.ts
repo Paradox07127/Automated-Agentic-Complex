@@ -56,7 +56,7 @@ export const routes: MockRoute[] = [
     handler: ({ body }) => {
       const m = now().models.find((x) => x.id === idOf(body));
       if (!m) return bad('unknown_model', 404);
-      return busy() ?? set({ job: { id: m.id, source: 'huggingface', fraction: 0.05, bytes: Math.round(0.05 * m.bytes), state: 'downloading', reason: null } });
+      return busy() ?? set({ job: { id: m.id, source: 'huggingface', fraction: 0.05, bytes_done: Math.round(0.05 * m.bytes), bytes_total: m.bytes, state: 'downloading', reason: null } });
     },
   },
   { method: 'POST', path: '/voice/models/cancel', handler: () => set({ job: null }) },
@@ -64,7 +64,7 @@ export const routes: MockRoute[] = [
     method: 'POST',
     path: '/voice/models/import',
     handler: () => {
-      const job: WireVoiceModelJob = { id: 'imported-1', source: null, fraction: 0.1, bytes: 310_000_000, state: 'importing', reason: null };
+      const job: WireVoiceModelJob = { id: 'imported-1', source: null, fraction: 0.1, bytes_done: 310_000_000, bytes_total: 3_100_000_000, state: 'importing', reason: null };
       return busy() ?? (set({ job }), ok({ job }, 202));
     },
   },

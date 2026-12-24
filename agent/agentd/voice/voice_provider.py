@@ -169,18 +169,17 @@ class EngineVoice:
         def fold(s):
             nonlocal base
             base = self.base.state()
-            if base.name in ("downloading", "verifying"):
-                return replace(s, state="cold", reason="base_downloading",
-                               fraction=s.fraction if base.fraction is None else round(base.fraction, 2))
-            if base.name == "absent":
-                return replace(s, state="cold", reason="base_absent", fraction=None, bytes_total=self.base.missing_bytes(),
+            if base.state in ("downloading", "verifying"):
+                return replace(s, state="cold", reason="base_downloading", fraction=round(base.fraction, 2))
+            if base.state == "absent":
+                return replace(s, state="cold", reason="base_absent", fraction=None, bytes_total=base.total,
                                sources=tuple(sorted({urlsplit(f.url).hostname for f in self.base.manifest.files})),
                                retired=bool(self.base.retired()))
-            if base.name == "failed":
+            if base.state == "failed":
                 return replace(s, state="unreachable", reason=f"base_failed:{base.reason}", fraction=None)
             return replace(s, state="unknown", reason=None, fraction=None) if (s.reason or "").startswith("base_") else s
         self._apply(fold)
-        return base.name
+        return base.state
 
     def _on_base(self):
         if self._follow_base() == "ready":
@@ -188,14 +187,10 @@ class EngineVoice:
 
 
 def base_wire(base, in_use):
-    """GET /voice/base body. in_use: whether the running engine runs from base; bytes_total: what a download brings while
-    the model is absent, else its size."""
-    state = base.state()
-    total = base.missing_bytes() if state.name == "absent" else sum(f.bytes for f in base.manifest.files)
-    fraction = 1.0 if state.name == "ready" else state.fraction
-    return {"state": state.name, "fraction": fraction, "bytes_done": None if fraction is None else round(fraction * total),
-            "bytes_total": total, "reason": state.reason, "version": base.manifest.version,
-            "in_use": in_use}
+    """GET /voice/base body. in_use: whether the running engine runs from base."""
+    job = base.state().wire()
+    return {**{key: job[key] for key in ("state", "fraction", "bytes_done", "bytes_total", "reason")},
+            "version": base.manifest.version, "in_use": in_use}
 
 
 # (root, manifest) -> the one BaseModel there: a provider rebuilt on a character switch sees the running download.

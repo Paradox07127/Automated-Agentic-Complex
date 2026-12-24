@@ -40,7 +40,7 @@ beforeEach(() => {
     const forBase = path.startsWith('/voice/base');
     if (!forBase && !path.startsWith('/voice/models')) return real(method as 'GET', path, body);
     if (method !== 'GET') writes.push([method, path, body]);
-    if (path === '/voice/models/download') lib = { ...lib, job: { id: 'q8_0', source: 'huggingface', fraction: 0.42, bytes: 1_498_914_681, state: 'downloading', reason: null } };
+    if (path === '/voice/models/download') lib = { ...lib, job: { id: 'q8_0', source: 'huggingface', fraction: 0.42, bytes_done: 1_498_914_681, bytes_total: 3_568_844_480, state: 'downloading', reason: null } };
     if (path === '/voice/models/cancel') lib = { ...lib, job: null };
     if (method === 'DELETE' && !forBase) lib = { models: [MODEL], job: null, current: null };
     if (path === '/voice/base/retry' || path === '/voice/base/import') base = { ...base, state: 'downloading', fraction: 0.42 };
@@ -88,7 +88,7 @@ it('deletes a model only after a confirm, which says she falls silent without it
 });
 
 it('follows a running download through a failed read', async () => {
-  const job = (fraction: number): WireVoiceModels => ({ models: [MODEL], current: null, job: { id: 'q8_0', source: 'huggingface', fraction, bytes: 1, state: 'downloading', reason: null } });
+  const job = (fraction: number): WireVoiceModels => ({ models: [MODEL], current: null, job: { id: 'q8_0', source: 'huggingface', fraction, bytes_done: 1, bytes_total: 2, state: 'downloading', reason: null } });
   lib = job(0.42);
   const request = vi.mocked(window.agenticComplex!.agentd.request);
   await draw();

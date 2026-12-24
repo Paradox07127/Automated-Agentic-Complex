@@ -191,11 +191,12 @@ class RoutesTest(unittest.TestCase):
         self.request("POST", "/components/refresh")
         self.assertEqual(self.request("POST", "/components/cancel", {"id": "engine.gsv"}), (404, {"error": "not_running"}))
         self.assertEqual(self.request("POST", "/components/install", {"id": "engine.gsv", "version": "1.0.0"})[0], 202)
-        thread = self.server.component_store._jobs["engine.gsv"].thread
+        thread = self.server.component_store._jobs["engine.gsv"][1]._thread
         code, body = self.request("POST", "/components/cancel", {"id": "engine.gsv"})
         self.assertEqual((code, body["jobs"], body["store"]["installed"]), (200, [], []))
         self.gate.set()
         thread.join(5)
+        self.assertEqual(list((self.root / ".staging").iterdir()), [], "what it brought goes")
         self.assertEqual(self.request("POST", "/components/install", {"id": "engine.gsv", "version": "1.0.0"})[0], 202)
         support.until(self, lambda: self.request("GET", "/components")[1]["jobs"][0]["state"] == "done")
 

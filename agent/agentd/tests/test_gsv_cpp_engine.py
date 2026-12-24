@@ -35,7 +35,7 @@ from infra.platform import plain_path  # noqa: E402
 from test_c2_writer import c2, collect  # noqa: E402
 from test_voice_gsv_cpp_proc import DGPU_AND_IGPU, FAKE_SERVER, FAKE_SIDECAR, FakeProcesses  # noqa: E402
 from voice import postprocess, voice_provider  # noqa: E402
-from voice.base_model import State  # noqa: E402
+from voice.transfer import Job  # noqa: E402
 from voice.providers.base import ClauseRequest, EngineError  # noqa: E402
 from voice.providers.gsv_cpp import GsvCppEngine, voice_clip  # noqa: E402
 from voice.providers.gsv_cpp_proc import GsvCppStatus  # noqa: E402
@@ -54,7 +54,7 @@ class Base:
         self.root, self.name = Path(root), "ready"
 
     def state(self):
-        return State(self.name)
+        return Job("v1", 1, self.name)
 
 
 class Case(unittest.TestCase):

@@ -1,7 +1,6 @@
 """The Breeze speech models on this machine: the GGUF files breeze_models.json names, downloaded when a route asks, and
 .gguf files the user imports. Each one is <support dir>/voice-models/breeze/<id>/model.gguf; models.json beside them
 names each one and the current one."""
-from dataclasses import dataclass, replace
 import json
 import os
 from pathlib import Path
@@ -12,8 +11,8 @@ import threading
 
 from fsutil import atomic_write_json
 from infra.platform import MODEL_MEMORY, clone_file
-from resource_store import digest
 from voice import transfer
+from voice.transfer import Cancelled, File, Job
 
 CATALOG = Path(__file__).with_name("breeze_models.json")
 INDEX = "models.json"
@@ -24,20 +23,6 @@ _ID = re.compile(r"[a-z0-9_-]{1,64}")
 
 class Busy(Exception):
     """A download or import runs already."""
-
-
-@dataclass(frozen=True)
-class Job:
-    id: str
-    source: str | None  # "huggingface" | "hf_mirror"; None for an import and while auto waits for Hugging Face
-    done: int  # bytes on disk
-    total: int
-    state: str = "downloading"  # | "importing" | "verifying" | "failed"
-    reason: str | None = None  # failed: "disk_space" | "download" | "sha_mismatch" | "error:<exception type>"
-
-    def wire(self):
-        return {"id": self.id, "source": self.source, "fraction": self.done / self.total, "bytes": self.done,
-                "state": self.state, "reason": self.reason}
 
 
 def _entry(doc):
@@ -70,20 +55,17 @@ class BreezeModels:
         self.root = Path(support_dir) / "voice-models" / "breeze"
         self.catalog = catalog or json.loads(CATALOG.read_bytes())
         self._entries = {entry["id"]: entry for entry in self.catalog["models"]}
-        self._source = source
         self._on_current = on_current
-        self._opener = opener
-        self._lock = threading.Lock()  # the job and models.json
+        self._lock = threading.Lock()  # models.json, and a job's start and cancel
         # Held from a change of models.json through its on_current call and a delete's removal, so the callbacks run
         # in the order of the writes and no file goes while a server the callback stops still has it open.
         self._changes = threading.Lock()
-        self._worker = transfer.Worker("breeze-model", self.root / "downloading")
-        self._job = None  # the running download or import, or the last one when it failed
+        self._worker = transfer.Worker("breeze-model", self.root / "downloading", opener, hf_source=source)
 
     def state(self):
-        """The catalog's models, then the other installed ones; the job; the current model's id."""
+        """The catalog's models, then the other installed ones; the running or failed job; the current model's id."""
         with self._lock:
-            index, job = _read_index(self.root / INDEX), self._job
+            index, job = _read_index(self.root / INDEX), self._worker.job
         installed, current = index["models"], index["current"]
         margin = self.catalog["import_margin_gib"][MODEL_MEMORY]
         models = [{"id": e["id"], "name": e["name"], "precision": e["id"], "bytes": e["bytes"],
@@ -93,7 +75,8 @@ class BreezeModels:
                   for e in self.catalog["models"]]
         models += [{**m, "estimate_gib": m["bytes"] / GIB + margin, "default": False, "installed": True,
                     "current": m["id"] == current} for m in installed.values() if m["id"] not in self._entries]
-        return {"models": models, "job": job and job.wire(), "current": current}
+        return {"models": models, "job": job.wire() if job is not None and job.state != "done" else None,
+                "current": current}
 
     def download(self, model_id):
         """Downloads a catalog model on a background thread; nothing when it is installed. KeyError for an id the
@@ -101,10 +84,10 @@ class BreezeModels:
         entry = self._entries[model_id]
         with self._lock:
             if self._worker.running():
-                raise Busy(self._job.id)
+                raise Busy
             if model_id in _read_index(self.root / INDEX)["models"]:
                 return
-            self._start(Job(model_id, None, 0, entry["bytes"]), self._download, entry, resume=model_id)
+            self._worker.start(Job(model_id, entry["bytes"]), lambda: self._download(entry), resume=model_id)
 
     def resume(self):
         """Goes on with the download an agentd that stopped left."""
@@ -125,11 +108,11 @@ class BreezeModels:
         with open(path, "rb") as stream:
             if stream.read(4) != b"GGUF":
                 raise ValueError(f"{path.name} is not a GGUF file")
-        job = Job(f"imported-{secrets.token_hex(4)}", None, 0, path.stat().st_size, state="importing")
+        job = Job(f"imported-{secrets.token_hex(4)}", path.stat().st_size, "importing")
         with self._lock:
             if self._worker.running():
-                raise Busy(self._job.id)
-            self._start(job, self._import, path)
+                raise Busy
+            self._worker.start(job, lambda: self._import(job, path))
         return job
 
     def activate(self, model_id):
@@ -164,78 +147,45 @@ class BreezeModels:
                 del index["models"][model_id]
                 self._write(index)
 
-    def _start(self, job, work, arg, resume=None):
-        """Runs work(arg) for job on the background thread; the caller holds the lock."""
-        self._job = job
-        self._worker.start(lambda: work(arg), self._end, resume)
-
-    def _end(self, reason, error):
-        reason = error or reason
-        with self._lock:
-            self._job = None if reason is None else replace(self._job, state="failed", reason=reason)
-
     def _download(self, entry):
-        """None once entry's model is installed, else why it is not."""
         folder = self.root / entry["id"]
         folder.mkdir(parents=True, exist_ok=True)
-        partial = folder / (MODEL_FILE + transfer.PARTIAL)
-        have = min(transfer.size(partial), entry["bytes"])
-        self._update(done=have)
-        if not transfer.enough_space(folder, entry["bytes"] - have):
-            return "disk_space"
         repo, commit = self.catalog["repo"], self.catalog["commit"]
-        path = f"{repo}/resolve/{commit}/{entry['file']}"
-        source = transfer.pick_hf_host(self._opener, self._source(), path)
-        self._update(source=source)
-        # True only once the partial holds exactly the catalog's byte count.
-        if not transfer.fetch(self._opener, f"{transfer.HF_HOSTS[source]}/{path}", partial, entry["bytes"],
-                              self._worker.stop, lambda done: self._update(done=done)):
-            return "download"
-        self._update(state="verifying")
-        if digest(partial) != entry["sha256"]:
-            partial.unlink(missing_ok=True)
-            (folder / MODEL_FILE).unlink(missing_ok=True)
-            return "sha_mismatch"
-        if self._worker.stop.is_set():
-            partial.unlink(missing_ok=True)
-            raise transfer.Cancelled
-        os.replace(partial, folder / MODEL_FILE)
-        self._install({"id": entry["id"], "name": entry["name"], "source": f"{source}@{commit}",
+        self._worker.bring(folder, [File(MODEL_FILE, f"{transfer.HF_HOSTS['huggingface']}/{repo}/resolve/{commit}/{entry['file']}",
+                                         entry["sha256"], entry["bytes"])])
+        self._install({"id": entry["id"], "name": entry["name"], "source": f"{self._worker.job.source}@{commit}",
                        "bytes": entry["bytes"], "precision": entry["id"]})
-        return None
 
-    def _import(self, path):
-        """None once the .gguf file at path is installed as the job's model, else why it is not; its folder goes
-        when the copy does not end."""
+    def _import(self, job, path):
+        """Its folder goes when the copy does not end."""
         self.root.mkdir(parents=True, exist_ok=True)
-        if not transfer.enough_space(self.root, self._job.total):
-            return "disk_space"
-        folder = self.root / self._job.id
+        self._worker.need_space(self.root, job.total)
+        folder = self.root / job.id
         folder.mkdir()
         partial = folder / (MODEL_FILE + transfer.PARTIAL)
         try:
             if clone_file(path, partial):
-                self._update(done=self._job.total)
+                self._worker.update(done=job.total)
             else:
                 with open(path, "rb") as stream, open(partial, "xb") as out:
-                    transfer.copy_blocks(stream, out, None, self._worker.stop, lambda done: self._update(done=done))
-            if self._worker.stop.is_set():
-                raise transfer.Cancelled
+                    transfer.copy_blocks(stream, out, None, self._worker.stop, lambda done: self._worker.update(done=done))
             os.replace(partial, folder / MODEL_FILE)
         except Exception:
             shutil.rmtree(folder)  # a folder that stays fails the job by its own error
             raise
-        self._install({"id": self._job.id, "name": path.stem, "source": "imported",
-                       "bytes": transfer.size(folder / MODEL_FILE), "precision": None})
-        return None
+        try:
+            self._install({"id": job.id, "name": path.stem, "source": "imported",
+                           "bytes": transfer.size(folder / MODEL_FILE), "precision": None})
+        except Cancelled:
+            shutil.rmtree(folder)
+            raise
 
     def _install(self, entry):
-        """Records entry's model, made current when none is; Cancelled, its folder removed, when a cancel came first."""
+        """Records entry's model, made current when none is; Cancelled when a cancel came first."""
         with self._changes:
             with self._lock:
                 if self._worker.stop.is_set():  # cancel() takes this lock: it lands before this point or finds it installed
-                    shutil.rmtree(self.root / entry["id"])
-                    raise transfer.Cancelled
+                    raise Cancelled
                 index = _read_index(self.root / INDEX)
                 index["models"][entry["id"]] = entry
                 first = index["current"] is None
@@ -248,7 +198,3 @@ class BreezeModels:
     def _write(self, index):
         atomic_write_json(self.root / INDEX, {"current": index["current"], "models": list(index["models"].values())},
                           indent=1)
-
-    def _update(self, **changes):
-        with self._lock:
-            self._job = replace(self._job, **changes)

@@ -192,7 +192,7 @@ class SpeechMixin:
 
     def _voice_base_retry(self, body):
         base = self.server.gsv_base
-        if base.state().name in ("absent", "failed"):
+        if base.state().state in ("absent", "failed"):
             base.start()
         self._base_reply(base)
 
@@ -204,7 +204,7 @@ class SpeechMixin:
         if not os.path.isdir(body["folder"]):
             return self.json(400, {"error": "invalid_payload"})
         base = self.server.gsv_base
-        if base.state().name in ("absent", "failed"):
+        if base.state().state in ("absent", "failed"):
             base.start(source=body["folder"])
         self._base_reply(base)
 

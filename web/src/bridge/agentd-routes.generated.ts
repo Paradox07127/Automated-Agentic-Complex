@@ -150,7 +150,8 @@ export interface VoiceModelsResponse {
     id: string;
     source: 'huggingface' | 'hf_mirror' | null;
     fraction: number;
-    bytes: number;
+    bytes_done: number;
+    bytes_total: number;
     state: 'downloading' | 'importing' | 'verifying' | 'failed';
     reason: string | null;
   } | null;
@@ -2320,7 +2321,8 @@ export interface VoiceModelsImportResponse {
     id: string;
     source: 'huggingface' | 'hf_mirror' | null;
     fraction: number;
-    bytes: number;
+    bytes_done: number;
+    bytes_total: number;
     state: 'downloading' | 'importing' | 'verifying' | 'failed';
     reason: string | null;
   };
