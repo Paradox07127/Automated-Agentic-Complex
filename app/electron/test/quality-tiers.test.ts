@@ -17,11 +17,21 @@ test('each preset round-trips on both hosts and restores earlier manual choices 
   }
 });
 
-test('a saved tier takes its rows of today, which stay when one of them changes', () => {
-  const saved = { render_quality: 'low', render_aa: 'smaa', render_scale: 0.7 };
-  assert.deepEqual({ ...current(saved, null, 'mac').values, ...QUALITY_TIERS.low }, current(saved, null, 'mac').values);
-  const later = { ...saved, ...planSave(saved, null, { render_bloom: true }, 'mac').write };
-  assert.deepEqual({ ...current(later, null, 'mac').values, ...QUALITY_TIERS.low, render_bloom: true, render_quality: 'custom' }, current(later, null, 'mac').values);
+test('a tier saved with its former smoothing and sharpening has its rows of today, which stay when one of them changes', () => {
+  for (const tier of ['medium', 'low', 'light'] as const) {
+    const { render_sharpen: _, ...rows } = QUALITY_TIERS[tier];
+    const saved = { ...rows, render_quality: tier, ...(tier === 'low' && { render_aa: 'smaa' }) };
+    const read = current(saved, null, 'mac').values;
+    assert.deepEqual({ ...read, ...QUALITY_TIERS[tier], render_quality: tier }, read);
+    const later = current({ ...saved, ...planSave(saved, null, { render_extra_lights: false }, 'mac').write }, null, 'mac').values;
+    assert.deepEqual({ ...later, ...QUALITY_TIERS[tier], render_extra_lights: false, render_quality: 'custom' }, later);
+  }
+});
+
+test('a tier saved without all its rows is 自定义 and keeps what the user chose', () => {
+  const saved = { render_quality: 'medium', render_aa: 'taa', render_shadow: '512', render_sharpen: 0, render_texture_limit: '512' };
+  const read = current(saved, null, 'mac').values;
+  assert.deepEqual({ ...read, ...saved, render_quality: 'custom', render_scale: 1 }, read);
 });
 
 test('a tier sent back with one of its rows holds only while no other row of it changed since', () => {

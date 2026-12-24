@@ -191,10 +191,13 @@ export function current(saved: Record<string, SettingValue>, login: boolean | nu
     }
   }
   values.hide_on_screen_capture = captureMode(saved);
-  // A saved 画质总档 has the rows of today's tier, whatever was saved with it; one never saved is the tier its rows match.
+  // 画质总档 never saved, or a stored tier its rows do not match, reads as the tier its rows match. A tier once stood for no 锐化.
   const tier = saved.render_quality;
-  if (typeof tier === 'string' && Object.hasOwn(QUALITY_TIERS, tier)) Object.assign(values, QUALITY_TIERS[tier as QualityTier]);
-  else if (tier !== 'custom') values.render_quality = tierOf(values);
+  if (tier !== 'custom') {
+    const rows = typeof tier === 'string' && values.render_sharpen === 0 && Object.hasOwn(QUALITY_TIERS, tier) && QUALITY_TIERS[tier as QualityTier];
+    if (rows && tierOf({ ...values, render_sharpen: rows.render_sharpen }) === tier) values.render_sharpen = rows.render_sharpen;
+    values.render_quality = tierOf(values);
+  }
   if (login !== null) values.launch_at_login = login;
   if (saved.update_channel === undefined) values.update_channel = packed ?? 'stable';
   if (saved.dev_mode === undefined) values.dev_mode = packed === null;
