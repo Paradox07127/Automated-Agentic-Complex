@@ -35,7 +35,7 @@ const PACKAGES: PackageCandidate[] = [
 ];
 
 const BASES: ModelBase[] = [
-  { id: 'si', name: '祀', usable: false, reason: 'clip', lacks: [] },
+  { id: 'si', name: '祀', usable: true, reason: null, lacks: [] },
   { id: 'voice_a', name: '佩丽卡', usable: true, reason: null, lacks: [] },
   { id: 'cedar', name: '陈千语', usable: false, reason: 'no_material', lacks: ['glass', 'overlay'] },
 ];

@@ -7,6 +7,7 @@ import unittest
 
 
 import test_model_import as box
+from agentic_complex_build import keys_v2
 from agentic_complex_build.model_import import build, skeleton
 from character_library import PackagePath
 
@@ -19,10 +20,13 @@ def rig():
     return nodes, slots
 
 
+RAW = box.ModelImport().clip([(rig()[1]['hips'], 'position', 1, [1., 1.1])])
+
+
 class ModelImportBuild(unittest.TestCase):
-    def copy(self, stage, keys, entries=(), **clip):
-        """(the Copy, its move_clips to call) of a base in `stage` whose clip `a` has the keys entry `keys`."""
-        nodes, slots = rig(); fit = skeleton.Fit(nodes, slots, box.ModelImport().model()); raw = box.ModelImport().clip([(slots['hips'], 'position', 1, [1., 1.1])])
+    def copy(self, stage, keys, entries=(), raw=RAW, **clip):
+        """(the Copy, its move_clips to call) of a base in `stage` whose clip `a` has the keys entry `keys` with the bytes `raw`."""
+        nodes, slots = rig(); fit = skeleton.Fit(nodes, slots, box.ModelImport().model())
         held = SimpleNamespace(path=stage, entries=set(entries), read=lambda name: raw)
         entry = {k: dict(file=k+'.json') for k in ('source', 'graph', 'presentation', 'actor_archive')}
         for name, doc in dict(native=dict(characters=[entry]), source={}, graph={}, presentation=dict(animation=dict(palette_contract=dict(file='palette.json'))), palette={}, rig=dict(nodes=nodes),
@@ -45,6 +49,14 @@ class ModelImportBuild(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             stage = Path(folder); _, move = self.copy(stage, 'a.keys', ['a.keys'], oracle=dict(file='a.oracle'), samples=[dict(node_count=3)]); move()
             self.assertNotIn('oracle', json.loads((stage/'a.json').read_text(encoding='utf-8')))
+
+    def test_a_clip_with_its_curve_table_in_its_document_moves_as_one_with_it_in_its_keys(self):
+        clip, moved = dict(frame_rate=30, length=1/30), []
+        for held in (dict(clip, curve_wrap=[1, 1]), dict(clip, raw=keys_v2.decode(RAW), curves=keys_v2.curve_table(RAW, [1, 1]))):
+            with tempfile.TemporaryDirectory() as folder:
+                stage = Path(folder); _, move = self.copy(stage, 'a.keys', ['a.keys'], **held); move()
+                moved.append(((stage/'a.keys').read_bytes(), *(json.loads((stage/n).read_text(encoding='utf-8')) for n in ('a.json', 'actor_archive.json'))))
+        self.assertEqual(*moved)
 
 
 if __name__ == '__main__':

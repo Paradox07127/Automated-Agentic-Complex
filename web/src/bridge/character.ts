@@ -138,7 +138,7 @@ export interface ModelBase {
   id: string;
   name: string;
   usable: boolean;
-  reason: 'no_material' | 'clip' | 'imported' | 'no_body' | 'damaged' | null;
+  reason: 'no_material' | 'imported' | 'no_body' | 'damaged' | null;
   lacks: string[];
 }
 

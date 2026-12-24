@@ -363,7 +363,6 @@
       "not_permitted": "The author doesn’t allow changes to this model. Continue only if it’s yours or the author agrees",
       "base": {
         "no_material": "This Operator has no {{kind}} material",
-        "clip": "This Operator’s motions are in an old format",
         "imported": "This Operator was made from your own model too, so it can’t lend its motions",
         "no_body": "This Operator is text-only and has no body",
         "damaged": "This Operator Pack is damaged"

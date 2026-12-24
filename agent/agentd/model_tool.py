@@ -24,7 +24,7 @@ import zlib
 
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
-from character_library import ID, SUFFIX, VERSION, Library, Package, PackageError, _plain_entry, merged_entries, own_model, package_failure, read_json, version_key, write_json
+from character_library import ID, SUFFIX, VERSION, Library, Package, PackageError, _plain_entry, own_model, package_failure, read_json, version_key, write_json
 from character_tool import BAD_PACKAGE, MAX_PICTURE
 from infra.platform import long_path, machine_memory, own_memory, plain_path
 from motion.zip_import import AUDIO, Failure, fail
@@ -140,9 +140,7 @@ def lent(package):
     if own_model(package.document): return "imported", set(), 0
     if not package.render_enabled: return "no_body", set(), 0
     source, manifest = (read_json(package.resolve(package.native_entry[key])) for key in ("source", "actor_archive"))
-    with merged_entries(package, {row["file"] for row in manifest["clips"]}) as entries:
-        old = any("base" in document or document.get("curves") for document in (json.loads(bytes(data)) for data in entries.values())); count = len(entries)
-    return "clip" if old else None, set(content_module("model_import.kit").borrowed(source)), count
+    return None, set(content_module("model_import.kit").borrowed(source)), len(manifest["clips"])
 
 
 def bases(library, wanted, current):

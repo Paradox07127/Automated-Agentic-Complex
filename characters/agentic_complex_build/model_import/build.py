@@ -8,7 +8,7 @@ import zlib
 
 import numpy as np
 
-from .. import clip_measure, eff_mod, import_outfit, outfit_compose, package_copy
+from .. import clip_measure, eff_mod, import_outfit, keys_v2, outfit_compose, package_copy
 from ..common import need
 from . import chains, clips, cloth, cutout, face, kit, parts, shade, skeleton
 from character_library import container, read_json
@@ -278,16 +278,21 @@ def move_clips(work, fit, before, contacts):
     """Rewrite every clip's keys for the new body."""
     name = work.entry['actor_archive']['file']; manifest = read_json(work.root/name); keep = fit.kept(); done = {}
     for row in manifest['clips']:
-        document = read_json(work.root/row['file']); entry = document['keys']['file']
-        need('base' not in document and not document.get('curves'), 'unsupported_base:clip:'+row['name']); wrap = document.get('curve_wrap') or (0, 0)
+        document = read_json(work.root/row['file']); entry = document['keys']['file']; curves = document.get('curves')
+        if curves:document['curve_wrap'] = [curves[0]['pre_wrap'], curves[0]['post_wrap']]
+        wrap = document.get('curve_wrap') or (0, 0)
         if entry not in done:
-            raw, count = clips.moved((work.root/entry).read_bytes(), fit, keep, before, contacts, wrap); work.place(entry).write_bytes(raw)
+            raw = (work.root/entry).read_bytes()
+            # EFKEY001 keys have their table in the document.
+            raw, count = clips.moved(keys_v2.encode(raw, document) if curves else raw, fit, keep, before, contacts, wrap); work.place(entry).write_bytes(raw)
             done[entry] = count, clips.held(wrap)
         # The keys are written once, in place: clips that share them must sample them alike.
         count, once = done[entry]; need(once == clips.held(wrap), 'unsupported_base:curve_wrap:'+row['name'])
         if row['curve_count']:row['curve_count'] = count
-        # The poses it was checked against are the base body's.
-        if document.pop('oracle', None):work.write(row['file'], document)
+        # The table is in the keys now, and the poses it was checked against are the base body's.
+        if stale := [k for k in ('curves', 'oracle') if document.get(k)]:
+            for k in stale:del document[k]
+            work.write(row['file'], document)
     work.write(name, manifest); work.write(manifest['rig']['file'], dict(work.rig, nodes=fit.rest))
 
 
