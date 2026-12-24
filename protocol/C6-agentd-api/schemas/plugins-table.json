@@ -58,23 +58,7 @@
           "services": {
             "type": "object",
             "additionalProperties": {
-              "type": "object",
-              "properties": {
-                "state": {
-                  "type": "string"
-                },
-                "reason": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                }
-              },
-              "required": [
-                "state",
-                "reason"
-              ],
-              "additionalProperties": false
+              "$ref": "capability.json"
             }
           }
         },

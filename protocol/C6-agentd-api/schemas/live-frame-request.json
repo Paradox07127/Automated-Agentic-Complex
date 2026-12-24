@@ -61,30 +61,7 @@
     "screens": {
       "type": "array",
       "items": {
-        "type": "object",
-        "properties": {
-          "x": {
-            "type": "number"
-          },
-          "y": {
-            "type": "number"
-          },
-          "width": {
-            "type": "number",
-            "exclusiveMinimum": 0
-          },
-          "height": {
-            "type": "number",
-            "exclusiveMinimum": 0
-          }
-        },
-        "required": [
-          "x",
-          "y",
-          "width",
-          "height"
-        ],
-        "additionalProperties": false
+        "$ref": "live-rect.json"
       },
       "minItems": 1
     },
@@ -94,30 +71,7 @@
           "type": "null"
         },
         {
-          "type": "object",
-          "properties": {
-            "x": {
-              "type": "number"
-            },
-            "y": {
-              "type": "number"
-            },
-            "width": {
-              "type": "number",
-              "exclusiveMinimum": 0
-            },
-            "height": {
-              "type": "number",
-              "exclusiveMinimum": 0
-            }
-          },
-          "required": [
-            "x",
-            "y",
-            "width",
-            "height"
-          ],
-          "additionalProperties": false
+          "$ref": "live-rect.json"
         }
       ]
     },

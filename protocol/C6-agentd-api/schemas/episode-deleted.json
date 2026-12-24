@@ -12,11 +12,5 @@
     "deleted",
     "facts"
   ],
-  "additionalProperties": false,
-  "examples": [
-    {
-      "deleted": 1,
-      "facts": 0
-    }
-  ]
+  "additionalProperties": false
 }

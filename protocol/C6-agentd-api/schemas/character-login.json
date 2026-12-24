@@ -75,13 +75,5 @@
     "detail",
     "accounts"
   ],
-  "additionalProperties": false,
-  "examples": [
-    {
-      "pending": null,
-      "error": null,
-      "detail": null,
-      "accounts": {}
-    }
-  ]
+  "additionalProperties": false
 }

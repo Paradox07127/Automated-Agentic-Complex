@@ -14,38 +14,10 @@
       ]
     },
     "roots": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "path": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "path"
-        ],
-        "additionalProperties": false
-      }
+      "$ref": "agent-scopes.json#/properties/scopes/items/properties/roots"
     },
     "files": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "path": {
-            "type": "string"
-          },
-          "directory": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "path",
-          "directory"
-        ],
-        "additionalProperties": false
-      }
+      "$ref": "agent-scopes.json#/properties/scopes/items/properties/files"
     },
     "output": {
       "type": "object",
@@ -105,24 +77,5 @@
     "expires_at",
     "unsupported"
   ],
-  "additionalProperties": false,
-  "examples": [
-    {
-      "scope_id": "cb359f86207d4b394c50e26ea5b49a82",
-      "revision": 1,
-      "kind": "directory",
-      "roots": [
-        {
-          "path": "/Users/demo/work/orbit"
-        }
-      ],
-      "files": [],
-      "output": {
-        "path": "/Users/demo/work/orbit/character-agent/files/drop-outputs/cb359f86207d4b394c50e26ea5b49a82"
-      },
-      "created_at": 1797803963.321541,
-      "expires_at": null,
-      "unsupported": []
-    }
-  ]
+  "additionalProperties": false
 }

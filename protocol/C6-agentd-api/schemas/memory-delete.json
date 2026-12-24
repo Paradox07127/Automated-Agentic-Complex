@@ -8,10 +8,5 @@
   "required": [
     "facts_deleted"
   ],
-  "additionalProperties": false,
-  "examples": [
-    {
-      "facts_deleted": 0
-    }
-  ]
+  "additionalProperties": false
 }

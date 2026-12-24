@@ -45,23 +45,7 @@
         "pools": {
           "type": "object",
           "additionalProperties": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "clip": {
-                  "type": "string"
-                },
-                "weight": {
-                  "type": "number"
-                }
-              },
-              "required": [
-                "clip",
-                "weight"
-              ],
-              "additionalProperties": false
-            }
+            "$ref": "motion-groups.json#/properties/pools/additionalProperties/properties/pack"
           }
         },
         "blend_in": {

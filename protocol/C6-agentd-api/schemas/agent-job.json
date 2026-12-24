@@ -55,33 +55,5 @@
     "source_turn_id",
     "generation"
   ],
-  "additionalProperties": false,
-  "examples": [
-    {
-      "job_id": "5983bf4f5fee4a3c9405d2d9d53bb1a3",
-      "title": "整理本周提交",
-      "state": "queued",
-      "run_id": "bg-cc8cc1f808ce4a8387d763c1a0ec95c1",
-      "previous_run_id": null,
-      "result": null,
-      "created_at": 1797803963.2441962,
-      "updated_at": 1797803963.2441962,
-      "conversation_id": "750c7780d5424430815d8214c66e40d2",
-      "source_turn_id": null,
-      "generation": 0
-    },
-    {
-      "job_id": "91e46a4d58024380bd6afdfd38666872",
-      "title": "整理周报",
-      "state": "queued",
-      "run_id": "bg-51f59bf557244ec7a7ca377689d9d35c",
-      "previous_run_id": null,
-      "result": null,
-      "created_at": 1797803963.2571251,
-      "updated_at": 1797803963.2571251,
-      "conversation_id": "750c7780d5424430815d8214c66e40d2",
-      "source_turn_id": null,
-      "generation": 0
-    }
-  ]
+  "additionalProperties": false
 }

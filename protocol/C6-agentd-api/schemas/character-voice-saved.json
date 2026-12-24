@@ -2,115 +2,13 @@
   "type": "object",
   "properties": {
     "tuning": {
-      "type": "object",
-      "properties": {
-        "reference_id": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "temperature": {
-          "type": [
-            "number",
-            "null"
-          ]
-        },
-        "top_k": {
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "sample_steps": {
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "cfg_rate": {
-          "type": [
-            "number",
-            "null"
-          ]
-        },
-        "loudness_db": {
-          "type": [
-            "number",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "reference_id",
-        "temperature",
-        "top_k",
-        "sample_steps",
-        "cfg_rate",
-        "loudness_db"
-      ],
-      "additionalProperties": false
+      "$ref": "character-voice-request.json#/properties/tuning"
     },
     "gsv_api": {
-      "anyOf": [
-        {
-          "type": "object",
-          "properties": {
-            "gpt_weights": {
-              "type": "string"
-            },
-            "sovits_weights": {
-              "type": "string"
-            },
-            "ref_audio_path": {
-              "type": "string"
-            },
-            "prompt_text": {
-              "type": "string"
-            },
-            "prompt_lang": {
-              "enum": [
-                "zh",
-                "ja"
-              ]
-            }
-          },
-          "required": [
-            "gpt_weights",
-            "sovits_weights",
-            "ref_audio_path",
-            "prompt_text",
-            "prompt_lang"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "type": "null"
-        }
-      ]
+      "$ref": "character-voice.json#/properties/gsv_api"
     },
     "openai_speech": {
-      "anyOf": [
-        {
-          "type": "object",
-          "properties": {
-            "model": {
-              "type": "string"
-            },
-            "voice": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "model",
-            "voice"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "type": "null"
-        }
-      ]
+      "$ref": "character-voice.json#/properties/openai_speech"
     }
   },
   "required": [
@@ -118,25 +16,5 @@
     "gsv_api",
     "openai_speech"
   ],
-  "additionalProperties": false,
-  "examples": [
-    {
-      "tuning": {
-        "reference_id": "ref-2",
-        "temperature": 0.7,
-        "top_k": 30,
-        "sample_steps": 16,
-        "cfg_rate": 1.5,
-        "loudness_db": 2.5
-      },
-      "gsv_api": {
-        "gpt_weights": "voice_a.ckpt",
-        "sovits_weights": "voice_a.pth",
-        "ref_audio_path": "ref.wav",
-        "prompt_text": "你好",
-        "prompt_lang": "zh"
-      },
-      "openai_speech": null
-    }
-  ]
+  "additionalProperties": false
 }

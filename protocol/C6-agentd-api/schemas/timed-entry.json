@@ -49,32 +49,7 @@
               "type": "null"
             },
             {
-              "type": "object",
-              "properties": {
-                "kind": {
-                  "type": "string",
-                  "const": "session_done"
-                },
-                "agent": {
-                  "enum": [
-                    "claude",
-                    "codex"
-                  ]
-                },
-                "project": {
-                  "type": "string"
-                },
-                "session_id": {
-                  "type": "string"
-                },
-                "every": {
-                  "type": "boolean"
-                }
-              },
-              "required": [
-                "kind"
-              ],
-              "additionalProperties": false
+              "$ref": "timed-event.json"
             },
             {
               "type": "object",
@@ -187,55 +162,5 @@
   "required": [
     "entry"
   ],
-  "additionalProperties": false,
-  "examples": [
-    {
-      "entry": {
-        "id": "dc8fba92878e",
-        "does": "tell",
-        "text": "提醒喝水",
-        "instruction": null,
-        "at": 1797804565.844615,
-        "clock": null,
-        "days": null,
-        "event": null,
-        "state": "on",
-        "snoozed": true,
-        "conversation_id": null,
-        "scope_id": null,
-        "last_run_at": null,
-        "last_job_id": null,
-        "last_error": null,
-        "seen_at": null,
-        "handled_at": 1797803965.844637,
-        "revision": 2,
-        "created_at": 1793503662.4,
-        "updated_at": 1793503662.4
-      }
-    },
-    {
-      "entry": {
-        "id": "7e2f9895c081",
-        "does": "tell",
-        "text": "交周报",
-        "instruction": null,
-        "at": 1793507262.4,
-        "clock": null,
-        "days": null,
-        "event": null,
-        "state": "done",
-        "snoozed": false,
-        "conversation_id": null,
-        "scope_id": null,
-        "last_run_at": 1797803965.8,
-        "last_job_id": null,
-        "last_error": null,
-        "seen_at": 1797803965.8,
-        "handled_at": null,
-        "revision": 3,
-        "created_at": 1793503662.4,
-        "updated_at": 1793503662.4
-      }
-    }
-  ]
+  "additionalProperties": false
 }

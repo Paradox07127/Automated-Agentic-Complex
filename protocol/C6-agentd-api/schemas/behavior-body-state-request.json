@@ -26,18 +26,7 @@
       ]
     },
     "blocks": {
-      "type": "array",
-      "items": {
-        "enum": [
-          "local_holds",
-          "body_locked:pose",
-          "body_locked:give_way",
-          "user_plays",
-          "framing_fixed",
-          "framing_locked",
-          "dragging"
-        ]
-      }
+      "$ref": "../../C3-host-ipc/messages/a2c/body_state.json#/properties/blocks"
     },
     "places": {
       "type": "object",
@@ -115,64 +104,10 @@
           }
         },
         "walk": {
-          "type": "object",
-          "properties": {
-            "left_pt": {
-              "type": "number"
-            },
-            "right_pt": {
-              "type": "number"
-            },
-            "free_left": {
-              "type": "number"
-            },
-            "free_right": {
-              "type": "number"
-            }
-          },
-          "required": [
-            "left_pt",
-            "right_pt",
-            "free_left",
-            "free_right"
-          ],
-          "additionalProperties": false
+          "$ref": "../../C3-host-ipc/messages/a2c/body_state.json#/properties/places/properties/walk"
         },
         "stage": {
-          "type": "object",
-          "properties": {
-            "x_m": {
-              "type": "number"
-            },
-            "depth_m": {
-              "type": "number"
-            },
-            "near_m": {
-              "type": "number"
-            },
-            "far_m": {
-              "type": "number"
-            },
-            "width_m": {
-              "type": "number"
-            },
-            "z0_m": {
-              "type": "number"
-            },
-            "least_m": {
-              "type": "number"
-            }
-          },
-          "required": [
-            "x_m",
-            "depth_m",
-            "near_m",
-            "far_m",
-            "width_m",
-            "z0_m",
-            "least_m"
-          ],
-          "additionalProperties": false
+          "$ref": "../../C3-host-ipc/messages/a2c/body_state.json#/properties/places/properties/stage"
         }
       },
       "required": [

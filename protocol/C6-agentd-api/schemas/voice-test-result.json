@@ -29,13 +29,5 @@
     "total_ms",
     "reason"
   ],
-  "additionalProperties": false,
-  "examples": [
-    {
-      "ok": true,
-      "first_audio_ms": 0,
-      "total_ms": 0,
-      "reason": null
-    }
-  ]
+  "additionalProperties": false
 }

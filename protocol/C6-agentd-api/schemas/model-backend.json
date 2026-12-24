@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "properties": {
+    "model": {
+      "type": "string"
+    },
+    "base_url": {
+      "type": "string"
+    },
+    "reasoning_effort": {
+      "type": "string"
+    },
+    "has_key": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "model",
+    "base_url",
+    "reasoning_effort",
+    "has_key"
+  ],
+  "additionalProperties": false
+}

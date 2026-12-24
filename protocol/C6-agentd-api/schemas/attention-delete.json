@@ -12,11 +12,5 @@
     "deleted",
     "trace_deleted"
   ],
-  "additionalProperties": false,
-  "examples": [
-    {
-      "deleted": 12,
-      "trace_deleted": 1
-    }
-  ]
+  "additionalProperties": false
 }

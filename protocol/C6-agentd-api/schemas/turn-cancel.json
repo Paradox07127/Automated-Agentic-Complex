@@ -29,15 +29,5 @@
     "generation",
     "cancelled"
   ],
-  "additionalProperties": false,
-  "examples": [
-    {
-      "generation": 2,
-      "cancelled": {
-        "line": true,
-        "speech": false,
-        "observation": false
-      }
-    }
-  ]
+  "additionalProperties": false
 }

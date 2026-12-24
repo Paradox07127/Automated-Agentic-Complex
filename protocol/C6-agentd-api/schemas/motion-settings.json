@@ -11,82 +11,19 @@
       "type": "boolean"
     },
     "parameters": {
-      "type": "object",
-      "properties": {
-        "steps": {
-          "type": "integer"
-        },
-        "text_weight": {
-          "type": "number"
-        },
-        "path_weight": {
-          "type": "number"
-        }
-      },
-      "additionalProperties": false
+      "$ref": "motion-settings-request.json#/properties/parameters"
     },
     "ranges": {
       "type": "object",
       "properties": {
         "steps": {
-          "type": "object",
-          "properties": {
-            "min": {
-              "type": "number"
-            },
-            "max": {
-              "type": "number"
-            },
-            "default": {
-              "type": "number"
-            }
-          },
-          "required": [
-            "min",
-            "max",
-            "default"
-          ],
-          "additionalProperties": false
+          "$ref": "motion-range.json"
         },
         "text_weight": {
-          "type": "object",
-          "properties": {
-            "min": {
-              "type": "number"
-            },
-            "max": {
-              "type": "number"
-            },
-            "default": {
-              "type": "number"
-            }
-          },
-          "required": [
-            "min",
-            "max",
-            "default"
-          ],
-          "additionalProperties": false
+          "$ref": "motion-range.json"
         },
         "path_weight": {
-          "type": "object",
-          "properties": {
-            "min": {
-              "type": "number"
-            },
-            "max": {
-              "type": "number"
-            },
-            "default": {
-              "type": "number"
-            }
-          },
-          "required": [
-            "min",
-            "max",
-            "default"
-          ],
-          "additionalProperties": false
+          "$ref": "motion-range.json"
         }
       },
       "additionalProperties": false

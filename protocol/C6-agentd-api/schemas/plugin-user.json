@@ -57,20 +57,7 @@
       ]
     },
     "description": {
-      "anyOf": [
-        {
-          "type": "null"
-        },
-        {
-          "type": "string"
-        },
-        {
-          "type": "object",
-          "additionalProperties": {
-            "type": "string"
-          }
-        }
-      ]
+      "$ref": "plugin-text.json"
     },
     "author": {
       "type": [
@@ -117,20 +104,7 @@
                 ]
               },
               "description": {
-                "anyOf": [
-                  {
-                    "type": "null"
-                  },
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "object",
-                    "additionalProperties": {
-                      "type": "string"
-                    }
-                  }
-                ]
+                "$ref": "plugin-text.json"
               },
               "options": {
                 "type": "array",
@@ -202,20 +176,7 @@
                 ]
               },
               "description": {
-                "anyOf": [
-                  {
-                    "type": "null"
-                  },
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "object",
-                    "additionalProperties": {
-                      "type": "string"
-                    }
-                  }
-                ]
+                "$ref": "plugin-text.json"
               },
               "default": {
                 "type": "boolean"
@@ -257,20 +218,7 @@
                 ]
               },
               "description": {
-                "anyOf": [
-                  {
-                    "type": "null"
-                  },
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "object",
-                    "additionalProperties": {
-                      "type": "string"
-                    }
-                  }
-                ]
+                "$ref": "plugin-text.json"
               },
               "min": {
                 "type": "number"
@@ -324,20 +272,7 @@
                 ]
               },
               "description": {
-                "anyOf": [
-                  {
-                    "type": "null"
-                  },
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "object",
-                    "additionalProperties": {
-                      "type": "string"
-                    }
-                  }
-                ]
+                "$ref": "plugin-text.json"
               },
               "default": {
                 "type": "string"
@@ -443,80 +378,5 @@
     "reason",
     "unmet"
   ],
-  "additionalProperties": false,
-  "examples": [
-    {
-      "id": "alice.screenshot-translate",
-      "kind": "user",
-      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=",
-      "section": "custom",
-      "default": true,
-      "requires": [
-        "light_ai",
-        "screen_reading"
-      ],
-      "permissions": [
-        "screenRecording"
-      ],
-      "outbound": [
-        "kernel",
-        "shot"
-      ],
-      "cost": "model",
-      "on": false,
-      "name": {
-        "zh-Hans": "截图翻译",
-        "en": "Screenshot translate"
-      },
-      "description": {
-        "zh-Hans": "把你按下时那一屏里的字翻成你选的语言",
-        "en": "Translates the text on screen"
-      },
-      "author": "alice",
-      "version": "1.0.0",
-      "prompt": null,
-      "settings": [
-        {
-          "key": "target",
-          "kind": "select",
-          "title": {
-            "zh-Hans": "翻成"
-          },
-          "description": {
-            "zh-Hans": "她念出来的语言"
-          },
-          "options": [
-            {
-              "value": "zh-Hans",
-              "label": {
-                "zh-Hans": "简体中文"
-              }
-            },
-            {
-              "value": "en",
-              "label": "English"
-            }
-          ],
-          "default": "zh-Hans",
-          "value": "en"
-        }
-      ],
-      "actions": [
-        {
-          "id": "translate",
-          "title": {
-            "zh-Hans": "翻译截图"
-          },
-          "inputs": [
-            "screenshot"
-          ]
-        }
-      ],
-      "state": "off",
-      "reason": null,
-      "unmet": [
-        "screen_reading"
-      ]
-    }
-  ]
+  "additionalProperties": false
 }

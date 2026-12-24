@@ -8,10 +8,5 @@
   "required": [
     "revoked"
   ],
-  "additionalProperties": false,
-  "examples": [
-    {
-      "revoked": true
-    }
-  ]
+  "additionalProperties": false
 }

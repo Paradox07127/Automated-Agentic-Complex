@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "type": "string",
+      "const": "session_done"
+    },
+    "agent": {
+      "enum": [
+        "claude",
+        "codex"
+      ]
+    },
+    "project": {
+      "type": "string"
+    },
+    "session_id": {
+      "type": "string"
+    },
+    "every": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "kind"
+  ],
+  "additionalProperties": false
+}

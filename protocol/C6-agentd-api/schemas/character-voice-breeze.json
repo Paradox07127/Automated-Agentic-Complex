@@ -2,47 +2,7 @@
   "type": "object",
   "properties": {
     "tuning": {
-      "type": "object",
-      "properties": {
-        "reference_id": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "emotion_strength": {
-          "type": [
-            "number",
-            "null"
-          ]
-        },
-        "temperature": {
-          "type": [
-            "number",
-            "null"
-          ]
-        },
-        "top_k": {
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "seed": {
-          "type": [
-            "integer",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "reference_id",
-        "emotion_strength",
-        "temperature",
-        "top_k",
-        "seed"
-      ],
-      "additionalProperties": false
+      "$ref": "character-voice-breeze-request.json#/properties/tuning"
     },
     "defaults": {
       "type": "object",

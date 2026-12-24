@@ -1,0 +1,131 @@
+{
+  "type": "object",
+  "properties": {
+    "hand": {
+      "type": "array",
+      "items": {
+        "$ref": "blackjack-card.json"
+      }
+    },
+    "points": {
+      "type": "integer"
+    },
+    "score_cap": {
+      "type": "integer"
+    },
+    "base_cap": {
+      "type": "integer"
+    },
+    "extra_points": {
+      "type": "integer"
+    },
+    "base_extra": {
+      "type": "integer"
+    },
+    "busted": {
+      "type": "boolean"
+    },
+    "stood": {
+      "type": "boolean"
+    },
+    "hp": {
+      "type": "integer"
+    },
+    "hp_lost": {
+      "type": "integer"
+    },
+    "deck_backs": {
+      "type": "array",
+      "items": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "deck_uids": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      }
+    },
+    "discards": {
+      "type": "array",
+      "items": {
+        "$ref": "blackjack-card.json"
+      }
+    },
+    "deck": {
+      "type": "array",
+      "items": {
+        "$ref": "blackjack-card.json"
+      }
+    },
+    "bust_pct": {
+      "type": "integer"
+    },
+    "pick_tip": {
+      "enum": [
+        "no_cards",
+        "full",
+        "bust"
+      ]
+    },
+    "remaining": {
+      "type": "array",
+      "items": {
+        "$ref": "blackjack-card.json"
+      }
+    },
+    "gold": {
+      "type": "integer"
+    },
+    "relics": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "relics_used": {
+      "type": "integer"
+    },
+    "relic_slots": {
+      "type": "integer"
+    },
+    "slotless_relics": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "ready": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "hand",
+    "points",
+    "score_cap",
+    "base_cap",
+    "extra_points",
+    "base_extra",
+    "busted",
+    "stood",
+    "hp",
+    "hp_lost",
+    "deck_backs",
+    "deck_uids",
+    "discards",
+    "deck",
+    "bust_pct",
+    "pick_tip",
+    "remaining",
+    "gold",
+    "relics",
+    "relics_used",
+    "relic_slots",
+    "slotless_relics",
+    "ready"
+  ],
+  "additionalProperties": false
+}

@@ -27,10 +27,8 @@ const PATHS: Record<string, string> = {
   '/agent/tasks/:task_id/detail': `/agent/tasks/${Object.keys(WIRE_TASK_RUN_IDS)[0]!}/detail`,
   '/character/models': '/character/models?kernel=codex',
 };
-/** Not in the fake: no page reads them over agentd. Outside programs read /integration, the shell reads /running, saves /memory/export and pushes
- *  /desktop/presence and lists /characters. */
-const UNSERVED = ['/running', '/recognizer/model', '/memory/export', '/desktop/presence',
-  '/integration/motions', '/integration/reminders/:request_id', '/integration/memory', '/integration/timeline', '/characters', '/characters/:character_id/preview'];
+/** Not in the fake: no page reads them over agentd. The shell pushes /desktop/presence and lists /characters. */
+const UNSERVED = ['/desktop/presence', '/characters', '/characters/:character_id/preview'];
 
 afterEach(() => vi.unstubAllGlobals());
 

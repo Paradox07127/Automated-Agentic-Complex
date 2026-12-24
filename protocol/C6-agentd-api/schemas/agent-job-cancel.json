@@ -1,0 +1,16 @@
+{
+  "type": "object",
+  "properties": {
+    "job_id": {
+      "type": "string"
+    },
+    "cancelled": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "job_id",
+    "cancelled"
+  ],
+  "additionalProperties": false
+}

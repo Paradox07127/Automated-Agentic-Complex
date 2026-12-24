@@ -31,67 +31,11 @@
               "type": "boolean"
             },
             "body": {
-              "type": "object",
-              "properties": {
-                "x": {
-                  "type": "number",
-                  "minimum": -100000,
-                  "maximum": 100000
-                },
-                "y": {
-                  "type": "number",
-                  "minimum": -100000,
-                  "maximum": 100000
-                },
-                "w": {
-                  "type": "number",
-                  "exclusiveMinimum": 0,
-                  "maximum": 100000
-                },
-                "h": {
-                  "type": "number",
-                  "exclusiveMinimum": 0,
-                  "maximum": 100000
-                }
-              },
-              "required": [
-                "x",
-                "y",
-                "w",
-                "h"
-              ],
+              "$ref": "../../C3-host-ipc/messages/rect.json",
               "additionalProperties": false
             },
             "visual": {
-              "type": "object",
-              "properties": {
-                "x": {
-                  "type": "number",
-                  "minimum": -100000,
-                  "maximum": 100000
-                },
-                "y": {
-                  "type": "number",
-                  "minimum": -100000,
-                  "maximum": 100000
-                },
-                "w": {
-                  "type": "number",
-                  "exclusiveMinimum": 0,
-                  "maximum": 100000
-                },
-                "h": {
-                  "type": "number",
-                  "exclusiveMinimum": 0,
-                  "maximum": 100000
-                }
-              },
-              "required": [
-                "x",
-                "y",
-                "w",
-                "h"
-              ],
+              "$ref": "../../C3-host-ipc/messages/rect.json",
               "additionalProperties": false
             },
             "her": {
@@ -132,35 +76,7 @@
                       "maximum": 2147483647
                     },
                     "frame": {
-                      "type": "object",
-                      "properties": {
-                        "x": {
-                          "type": "number",
-                          "minimum": -100000,
-                          "maximum": 100000
-                        },
-                        "y": {
-                          "type": "number",
-                          "minimum": -100000,
-                          "maximum": 100000
-                        },
-                        "w": {
-                          "type": "number",
-                          "exclusiveMinimum": 0,
-                          "maximum": 100000
-                        },
-                        "h": {
-                          "type": "number",
-                          "exclusiveMinimum": 0,
-                          "maximum": 100000
-                        }
-                      },
-                      "required": [
-                        "x",
-                        "y",
-                        "w",
-                        "h"
-                      ],
+                      "$ref": "../../C3-host-ipc/messages/rect.json",
                       "additionalProperties": false
                     },
                     "fraction": {
@@ -182,210 +98,14 @@
             "windows": {
               "type": "array",
               "items": {
-                "type": "object",
-                "properties": {
-                  "window_id": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 2147483647
-                  },
-                  "generation": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 2147483647
-                  },
-                  "display_id": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 4294967295
-                  },
-                  "order": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 2147483647
-                  },
-                  "frame": {
-                    "type": "object",
-                    "properties": {
-                      "x": {
-                        "type": "number",
-                        "minimum": -100000,
-                        "maximum": 100000
-                      },
-                      "y": {
-                        "type": "number",
-                        "minimum": -100000,
-                        "maximum": 100000
-                      },
-                      "w": {
-                        "type": "number",
-                        "exclusiveMinimum": 0,
-                        "maximum": 100000
-                      },
-                      "h": {
-                        "type": "number",
-                        "exclusiveMinimum": 0,
-                        "maximum": 100000
-                      }
-                    },
-                    "required": [
-                      "x",
-                      "y",
-                      "w",
-                      "h"
-                    ],
-                    "additionalProperties": false
-                  },
-                  "edges": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "side": {
-                          "enum": [
-                            "top",
-                            "left",
-                            "right"
-                          ]
-                        },
-                        "segments": {
-                          "type": "array",
-                          "items": {
-                            "type": "array",
-                            "items": {
-                              "type": "number",
-                              "minimum": -100000,
-                              "maximum": 100000
-                            },
-                            "minItems": 2,
-                            "maxItems": 2
-                          },
-                          "maxItems": 8
-                        }
-                      },
-                      "required": [
-                        "side",
-                        "segments"
-                      ],
-                      "additionalProperties": false
-                    },
-                    "maxItems": 3
-                  }
-                },
-                "required": [
-                  "window_id",
-                  "generation",
-                  "display_id",
-                  "order",
-                  "frame",
-                  "edges"
-                ],
-                "additionalProperties": false
+                "$ref": "scene-window.json"
               },
               "maxItems": 16
             },
             "pointed": {
               "type": "array",
               "items": {
-                "type": "object",
-                "properties": {
-                  "window_id": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 2147483647
-                  },
-                  "generation": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 2147483647
-                  },
-                  "display_id": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 4294967295
-                  },
-                  "order": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 2147483647
-                  },
-                  "frame": {
-                    "type": "object",
-                    "properties": {
-                      "x": {
-                        "type": "number",
-                        "minimum": -100000,
-                        "maximum": 100000
-                      },
-                      "y": {
-                        "type": "number",
-                        "minimum": -100000,
-                        "maximum": 100000
-                      },
-                      "w": {
-                        "type": "number",
-                        "exclusiveMinimum": 0,
-                        "maximum": 100000
-                      },
-                      "h": {
-                        "type": "number",
-                        "exclusiveMinimum": 0,
-                        "maximum": 100000
-                      }
-                    },
-                    "required": [
-                      "x",
-                      "y",
-                      "w",
-                      "h"
-                    ],
-                    "additionalProperties": false
-                  },
-                  "edges": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "side": {
-                          "enum": [
-                            "top",
-                            "left",
-                            "right"
-                          ]
-                        },
-                        "segments": {
-                          "type": "array",
-                          "items": {
-                            "type": "array",
-                            "items": {
-                              "type": "number",
-                              "minimum": -100000,
-                              "maximum": 100000
-                            },
-                            "minItems": 2,
-                            "maxItems": 2
-                          },
-                          "maxItems": 8
-                        }
-                      },
-                      "required": [
-                        "side",
-                        "segments"
-                      ],
-                      "additionalProperties": false
-                    },
-                    "maxItems": 3
-                  }
-                },
-                "required": [
-                  "window_id",
-                  "generation",
-                  "display_id",
-                  "order",
-                  "frame",
-                  "edges"
-                ],
-                "additionalProperties": false
+                "$ref": "scene-window.json"
               },
               "maxItems": 4
             }

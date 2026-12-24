@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "properties": {
+    "file": {
+      "type": "string"
+    },
+    "offset": {
+      "type": "integer"
+    },
+    "size": {
+      "type": "integer"
+    },
+    "mark": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "file",
+    "offset",
+    "size",
+    "mark"
+  ],
+  "additionalProperties": false
+}

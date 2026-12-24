@@ -45,20 +45,5 @@
     "error",
     "profiles"
   ],
-  "additionalProperties": false,
-  "examples": [
-    {
-      "active": "00000000-0000-4000-8000-000000000001",
-      "pending": false,
-      "error": null,
-      "profiles": [
-        {
-          "id": "00000000-0000-4000-8000-000000000001",
-          "email": "user@example.com",
-          "connected": true,
-          "sharing": true
-        }
-      ]
-    }
-  ]
+  "additionalProperties": false
 }

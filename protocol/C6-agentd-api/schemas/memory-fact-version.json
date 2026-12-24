@@ -8,10 +8,5 @@
   "required": [
     "version"
   ],
-  "additionalProperties": false,
-  "examples": [
-    {
-      "version": 2
-    }
-  ]
+  "additionalProperties": false
 }

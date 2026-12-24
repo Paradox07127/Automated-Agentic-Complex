@@ -13,7 +13,7 @@ from urllib.error import URLError
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from brain.release_mail import ReleaseMail  # noqa: E402
-from infra.schema import problems  # noqa: E402
+from infra.schema import load, problems  # noqa: E402
 
 SCHEMAS = Path(__file__).resolve().parents[3] / "protocol/C6-agentd-api/schemas"
 
@@ -50,8 +50,7 @@ class ReleaseMailTests(unittest.TestCase):
         self.assertEqual([r["version"] for r in got["releases"]],  # newest first, without the draft and the components' release
                          ["0.2.0-20261205.100", "0.2.0-20261204.100", "0.2.0-20261203.100", "0.2.0-20261201.100"])
         self.assertEqual(sorted(got["read"]), ["release:v0.2.0-20261201.100", "release:v0.2.0-20261203.100"])
-        schema = json.loads((SCHEMAS / "release-mail-sync.json").read_text(encoding="utf-8"))
-        self.assertEqual(list(problems(schema, got)), [])
+        self.assertEqual(list(problems(load(SCHEMAS / "release-mail-sync.json"), got)), [])
 
         self.answer = [github(7), github(8), *self.answer]
         self.assertEqual(self.mail().sync("releases", force=True)["read"], got["read"])  # later releases all arrive unread

@@ -11,13 +11,5 @@
   "required": [
     "session_id"
   ],
-  "additionalProperties": false,
-  "examples": [
-    {
-      "session_id": "own:0123456789ab"
-    },
-    {
-      "session_id": null
-    }
-  ]
+  "additionalProperties": false
 }

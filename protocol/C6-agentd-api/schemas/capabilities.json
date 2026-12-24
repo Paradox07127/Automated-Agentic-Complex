@@ -69,175 +69,31 @@
       "type": "object",
       "properties": {
         "generation": {
-          "type": "object",
-          "properties": {
-            "state": {
-              "type": "string"
-            },
-            "reason": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          "required": [
-            "state",
-            "reason"
-          ],
-          "additionalProperties": false
+          "$ref": "capability.json"
         },
         "mouth": {
-          "type": "object",
-          "properties": {
-            "state": {
-              "type": "string"
-            },
-            "reason": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          "required": [
-            "state",
-            "reason"
-          ],
-          "additionalProperties": false
+          "$ref": "capability.json"
         },
         "voice": {
-          "type": "object",
-          "properties": {
-            "state": {
-              "type": "string"
-            },
-            "reason": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          "required": [
-            "state",
-            "reason"
-          ],
-          "additionalProperties": false
+          "$ref": "capability.json"
         },
         "personal_agent": {
-          "type": "object",
-          "properties": {
-            "state": {
-              "type": "string"
-            },
-            "reason": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          "required": [
-            "state",
-            "reason"
-          ],
-          "additionalProperties": false
+          "$ref": "capability.json"
         },
         "share_screen_text": {
-          "type": "object",
-          "properties": {
-            "state": {
-              "type": "string"
-            },
-            "reason": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          "required": [
-            "state",
-            "reason"
-          ],
-          "additionalProperties": false
+          "$ref": "capability.json"
         },
         "share_screenshots": {
-          "type": "object",
-          "properties": {
-            "state": {
-              "type": "string"
-            },
-            "reason": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          "required": [
-            "state",
-            "reason"
-          ],
-          "additionalProperties": false
+          "$ref": "capability.json"
         },
         "share_background_screenshots": {
-          "type": "object",
-          "properties": {
-            "state": {
-              "type": "string"
-            },
-            "reason": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          "required": [
-            "state",
-            "reason"
-          ],
-          "additionalProperties": false
+          "$ref": "capability.json"
         },
         "share_typed_text": {
-          "type": "object",
-          "properties": {
-            "state": {
-              "type": "string"
-            },
-            "reason": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          "required": [
-            "state",
-            "reason"
-          ],
-          "additionalProperties": false
+          "$ref": "capability.json"
         },
         "share_agent_sessions": {
-          "type": "object",
-          "properties": {
-            "state": {
-              "type": "string"
-            },
-            "reason": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          "required": [
-            "state",
-            "reason"
-          ],
-          "additionalProperties": false
+          "$ref": "capability.json"
         }
       },
       "required": [

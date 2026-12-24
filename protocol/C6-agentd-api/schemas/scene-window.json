@@ -1,0 +1,73 @@
+{
+  "type": "object",
+  "properties": {
+    "window_id": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "generation": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "display_id": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "order": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "frame": {
+      "$ref": "../../C3-host-ipc/messages/rect.json",
+      "additionalProperties": false
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "side": {
+            "enum": [
+              "top",
+              "left",
+              "right"
+            ]
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": -100000,
+                "maximum": 100000
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "maxItems": 8
+          }
+        },
+        "required": [
+          "side",
+          "segments"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 3
+    }
+  },
+  "required": [
+    "window_id",
+    "generation",
+    "display_id",
+    "order",
+    "frame",
+    "edges"
+  ],
+  "additionalProperties": false
+}

@@ -98,7 +98,7 @@ BAD_BODIES = {
 }
 # GET routes whose bodies need rows or files seed_reads does not make; no body of theirs is checked here.
 NOT_SEEDED = {"/behavior/motion_edits", "/components", "/live/key", "/motion/settings", "/motions/library", "/mocap/settings", "/mocap/health",
-              "/character/models", "/voice/base", "/voice/models", "/recognizer/model",
+              "/character/models", "/voice/base", "/voice/models",
               *(f"/characters/:character_id/{part}" for part in ("binding", "voice", "voice/breeze", "voice/references", "motion-groups", "preview"))}
 
 SEEDS = range(4)  # random fitting bodies per route, besides its schema's examples
@@ -225,12 +225,8 @@ class C6SchemaTest(unittest.TestCase):
         "desktop-presence.json": ("sessions",),
         "episodes.json": ("episodes",),
         "history.json": ("turns",),
-        "integration-memory.json": ("facts",),
-        "integration-motions.json": ("phrases",),
-        "integration-timeline.json": ("segments", "segments[].apps"),
         "memory.json": ("facts",),
         "memory-projects.json": ("projects", "projects.days"),
-        "memory-export.json": ("facts",),
         "memory-runs.json": ("runs",),
         "model-settings.json": ("chatgpt.profiles",),
         "observation-briefs.json": ("reports", "attempts"),

@@ -25,14 +25,5 @@
     "added",
     "deleted"
   ],
-  "additionalProperties": false,
-  "examples": [
-    {
-      "added": true,
-      "deleted": {
-        "events": 4,
-        "observations": 0
-      }
-    }
-  ]
+  "additionalProperties": false
 }

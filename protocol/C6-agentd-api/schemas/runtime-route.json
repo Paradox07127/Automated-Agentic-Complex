@@ -1,0 +1,63 @@
+{
+  "type": "object",
+  "properties": {
+    "backend": {
+      "enum": [
+        "codex",
+        "pi",
+        "acp",
+        "claude"
+      ]
+    },
+    "ready": {
+      "type": "boolean"
+    },
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "using": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "backend": {
+          "enum": [
+            "codex",
+            "pi",
+            "acp",
+            "claude"
+          ]
+        },
+        "auth_source": {
+          "enum": [
+            "existing_login",
+            "product_login"
+          ]
+        },
+        "email": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "backend",
+        "auth_source",
+        "email"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "backend",
+    "ready",
+    "error",
+    "using"
+  ],
+  "additionalProperties": false
+}

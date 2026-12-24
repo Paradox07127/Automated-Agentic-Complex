@@ -2,69 +2,11 @@
   "type": "object",
   "properties": {
     "job": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "source": {
-          "enum": [
-            "huggingface",
-            "hf_mirror",
-            null
-          ]
-        },
-        "fraction": {
-          "type": "number"
-        },
-        "bytes_done": {
-          "type": "integer"
-        },
-        "bytes_total": {
-          "type": "integer"
-        },
-        "state": {
-          "enum": [
-            "downloading",
-            "importing",
-            "verifying",
-            "failed"
-          ]
-        },
-        "reason": {
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "id",
-        "source",
-        "fraction",
-        "bytes_done",
-        "bytes_total",
-        "state",
-        "reason"
-      ],
-      "additionalProperties": false
+      "$ref": "voice-model-job.json"
     }
   },
   "required": [
     "job"
   ],
-  "additionalProperties": false,
-  "examples": [
-    {
-      "job": {
-        "id": "imported-3815a693",
-        "source": null,
-        "fraction": 0.0,
-        "bytes_done": 0,
-        "bytes_total": 13,
-        "state": "importing",
-        "reason": null
-      }
-    }
-  ]
+  "additionalProperties": false
 }

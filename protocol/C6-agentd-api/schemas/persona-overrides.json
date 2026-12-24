@@ -1,0 +1,39 @@
+{
+  "type": "object",
+  "properties": {
+    "identity": {
+      "type": "string"
+    },
+    "personality": {
+      "type": "string"
+    },
+    "relationship": {
+      "type": "string"
+    },
+    "tone_rules": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "catchphrases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "phrase": {
+            "type": "string"
+          },
+          "when": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "phrase",
+          "when"
+        ]
+      }
+    }
+  },
+  "additionalProperties": false
+}

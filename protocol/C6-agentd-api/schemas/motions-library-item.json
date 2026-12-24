@@ -57,20 +57,5 @@
     "travels",
     "action"
   ],
-  "additionalProperties": false,
-  "examples": [
-    {
-      "id": "gm-8498040df18e1a5d",
-      "prompt": "a person waves",
-      "source": "try",
-      "length_s": 3.0,
-      "created": 1797803754.169773,
-      "plays": 0,
-      "kept": true,
-      "playable": true,
-      "title": "挥手",
-      "travels": false,
-      "action": "generated_gm-8498040df18e1a5d"
-    }
-  ]
+  "additionalProperties": false
 }

@@ -1,6 +1,7 @@
 # C6 schemas
 
-One JSON file per request body or response a route in `agent/agentd/route_registry.py` names (`request=`, `response=`).
+One JSON file per request body or response a route in `agent/agentd/route_registry.py` names (`request=`, `response=`),
+and per part that several of them share by `$ref`. A route names a `response` only when a page or the shell reads its reply.
 `python3 -I protocol/tools/gen_routes.py --write` turns them into the web's types and agentd's request checks;
 agentd answers a body that does not fit its route's `request` schema with 400 `{"error": "invalid_payload", "path": …}`.
 
@@ -16,7 +17,7 @@ A schema uses only this subset of JSON Schema (`agent/agentd/infra/schema.py` re
 | `enum` | the value is one of these |
 | `const` | the value is exactly this |
 | `anyOf` | the value fits at least one of these schemas (unions) |
-| `examples` | at least one real value, at the top level; tests check that each fits |
+| `examples` | real values, at the top level: of each request, which the tests send to its route, and of what a page reads with `GET` |
 | `description` `default` | text or a value for a model or a reader; they check nothing |
 | `minimum` `maximum` `exclusiveMinimum` | a number's bounds |
 | `minLength` `maxLength` | a string's length in characters |

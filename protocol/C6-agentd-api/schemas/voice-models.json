@@ -57,52 +57,7 @@
     "job": {
       "anyOf": [
         {
-          "type": "object",
-          "properties": {
-            "id": {
-              "type": "string"
-            },
-            "source": {
-              "enum": [
-                "huggingface",
-                "hf_mirror",
-                null
-              ]
-            },
-            "fraction": {
-              "type": "number"
-            },
-            "bytes_done": {
-              "type": "integer"
-            },
-            "bytes_total": {
-              "type": "integer"
-            },
-            "state": {
-              "enum": [
-                "downloading",
-                "importing",
-                "verifying",
-                "failed"
-              ]
-            },
-            "reason": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          "required": [
-            "id",
-            "source",
-            "fraction",
-            "bytes_done",
-            "bytes_total",
-            "state",
-            "reason"
-          ],
-          "additionalProperties": false
+          "$ref": "voice-model-job.json"
         },
         {
           "type": "null"

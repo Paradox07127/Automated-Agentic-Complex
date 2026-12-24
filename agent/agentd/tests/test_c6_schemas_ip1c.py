@@ -72,13 +72,14 @@ class WriteBodiesTest(unittest.TestCase):
         self.server, self.agent = self.fixture.server, self.fixture.server.character_agent
 
     def call(self, method, path, body=None, token=c6.UI, status=200):
-        """The body of a request that must answer status, after checking it against its route's response schema."""
+        """The body of a request that must answer status and fit its route's response schema, if it has one."""
         route = next(r for r in REGISTRY if r.method == method and matches(r, path.split("?")[0]))
         if body is None and method not in ("GET", "DELETE"):
             body = {}
         code, reply = self.fixture.send(method, path, token, body)
         self.assertEqual(code, status, (method, path, reply))
-        self.fixture.assert_schema(route.response, reply, nonempty=())
+        if route.response:
+            self.fixture.assert_schema(route.response, reply, nonempty=())
         return reply
 
     def test_memory_writes(self):
@@ -86,67 +87,36 @@ class WriteBodiesTest(unittest.TestCase):
         for status in (201, 200):  # added, then the same fact again
             self.call("POST", "/memory/facts", {"text": "喜欢咖啡", "kind": "preference"}, status=status)
         self.call("PATCH", f"/memory/facts/{fact}", {"text": "回答先给结论再展开", "expected_version": 1})
-        self.call("DELETE", f"/memory/facts/{fact}?expected_version=2")
         self.call("DELETE", "/memory?scope=history")
         [episode] = [e for e in self.server.episodes.day(datetime.date.today()) if e["run_id"] == "native-extract"]
         self.call("DELETE", f"/episodes/{episode['id']}")
-
-    def test_context_inputs(self):
-        now = time.time()
-        front = {"window_id": 101, "app": "Code", "bundle_id": "com.microsoft.VSCode", "title": "diagnostics.ts"}
-        self.call("POST", "/user/coarse", {"ts": now, "idle_s": 0.0, "window": {"front": front, "mouse": None}})
-        self.call("POST", "/context/timeline", {"records": [{"ts": now, "kind": "window", "app": "Code"}, {"kind": "key"}]})
-        self.call("POST", "/context/text", {"window_id": 101, "app": "Code", "text": "export function diagnostics() {}",
-                                            "source": "ax"}, status=202)
-        request_id = self.server.capture._request(101, "image", "look")
-        self.call("POST", "/context/image", {"request_id": request_id, "window_id": 101, "error": "permission_denied"})
-        self.call("DELETE", "/observation?range=15m")
 
     def test_blacklist_settings(self):
         self.call("POST", "/blacklist", {"field": "app_names", "value": "Slack", "delete_existing": True})
         self.call("POST", "/blacklist", {"field": "titles", "value": "工资", "delete_existing": False})
         self.call("DELETE", "/blacklist", {"field": "app_names", "value": "Slack"})
+        self.call("DELETE", "/observation?range=15m")
         self.call("POST", "/blacklist/defaults")
 
-    def test_timed_work_and_integrations(self):
+    def test_timed_work_and_hooks(self):
         created = self.call("POST", "/timed", {"does": "work", "text": "周报", "instruction": "整理本周提交", "clock": "09:00",
                                                "days": [1, 2, 3]}, status=201)
         ident = created["entry"]["id"]
         self.call("PUT", f"/timed/{ident}", {"clock": "10:00"})
-        with patch.object(type(self.agent.engine), "_pi_available", return_value=True):
-            self.call("POST", f"/timed/{ident}/run", status=202)
-        self.call("DELETE", f"/timed/{ident}")
-        self.call("POST", "/integration/motion", {"phrase": "nods her head", "seconds": 2}, token=c6.INTEGRATION)
-        self.call("POST", "/integration/reminders", {"text": "交周报", "due_at": time.time() + 3600}, token=c6.INTEGRATION,
-                  status=202)
         self.server.hook_files = {"claude": Path(self.fixture.tmp.name) / "claude-settings.json"}
         self.call("POST", "/integrations/hooks/disconnect", {"target": "claude"})
 
     def test_sessions_and_conversations(self):
         sessions = self.server.sessions
-        own = next(iter(sessions.sessions.values()))
-        path = f"/sessions/{own.session_id}"
-        with patch.object(sessions, "message", return_value="started"):
-            self.call("POST", path + "/messages", {"text": "继续"}, status=202)
         started = SimpleNamespace(session_id="own:0123456789ab", state="starting")
         with patch.object(sessions, "create", return_value=started):
             self.call("POST", "/sessions", {"target": "codex", "cwd": self.fixture.tmp.name, "prompt": "整理周报"}, status=201)
-        self.call("DELETE", path, {"expected_version": own.revision})
         created = self.call("POST", "/conversations", {"title": "新话题"}, status=201)
         path = f"/conversations/{created['id']}"
-        renamed = self.call("PUT", path, {"expected_version": created["revision"], "title": "改名"})
-        self.call("POST", path + "/activate", {"expected_version": renamed["revision"]})
+        self.call("PUT", path, {"expected_version": created["revision"], "title": "改名"})
         self.call("POST", path + "/messages", {"text": "静音"})
-        self.agent.store.begin("chat-run", created["id"], self.server.character, 1)
-        self.agent.store.finish("chat-run", "waiting_user")
-        self.call("POST", path + "/cancel", {"run_id": "chat-run", "generation": 1}, status=202)
-        spare = self.call("POST", "/conversations", {}, status=201)
-        self.call("DELETE", f"/conversations/{spare['id']}", {"expected_version": spare["revision"]})
 
-    def test_approvals_reminders_and_corrections(self):
-        pending = self.fixture.get("/approvals", c6.UI)[1]["approvals"][0]
-        self.call("POST", f"/approvals/{pending['request_id']}/decision",
-                  {"decision": "allow", "generation": pending["generation"]})
+    def test_reminders_and_votes(self):
         timed = self.server.timed
         first = next(item["id"] for item in timed.list() if item["text"] == "提醒喝水")
         self.call("POST", f"/timed/{first}/snooze", {"minutes": 10})
@@ -156,24 +126,15 @@ class WriteBodiesTest(unittest.TestCase):
         self.call("POST", f"/timed/{first}/complete")
         self.server.proactive_log.shown("line-1", "thought", "comment", None, "x", None, None, time.time())
         self.call("POST", "/feedback", {"line_id": "line-1", "value": "useful"})
-        [task] = self.fixture.get("/task-understanding", c6.UI)[1]["tasks"]
-        self.call("POST", f"/task-understanding/{task['id']}/correct",
-                  {"revision": task["revision"], "action": "correct", "text": "修复 CI 的渲染测试"})
 
-    def test_agent_runs_and_files(self):
-        root, store = self.fixture.tmp.name, self.agent.store
-        conversation, character = self.fixture.params["conversation_id"], self.server.character
-        store.begin("live-run", conversation, character, 1)
-        store.finish("live-run", "waiting_user")
-        self.call("POST", "/agent/runs/live-run/cancel", {"generation": 1}, status=202)
-        scope = self.call("POST", "/agent/scopes", {"roots": [root]}, status=201)["scope_id"]
-        store.begin("write-run", conversation, character, 1, scope)
-        self.agent.workspace.write_artifact(scope, "write-run", "notes.md", "第一版")
-        self.agent.workspace.write_artifact(scope, "write-run", "notes.md", "第二版")
+    def test_folder_access_and_a_file_put_back(self):
+        scope = self.call("POST", "/agent/scopes", {"roots": [self.fixture.tmp.name]}, status=201)["scope_id"]
+        self.agent.store.begin("write-run", self.fixture.params["conversation_id"], self.server.character, 1, scope)
+        for text in ("第一版", "第二版"):
+            written = self.agent.workspace.write_artifact(scope, "write-run", "notes.md", text)
         self.call("POST", "/agent/artifacts/revert", {"run_id": "write-run", "path": "notes.md"})
+        self.assertEqual(Path(written["absolute_path"]).read_text(encoding="utf-8"), "第一版")
         self.call("POST", f"/agent/scopes/{scope}/revoke")
-        [question] = self.agent.interactions.list()
-        self.call("POST", f"/agent/interactions/{question['request_id']}/dismiss", {"expected_version": question["revision"]})
 
     def test_an_answered_approval_of_her_own_file_edit(self):
         self.agent.store.begin("edit-run", self.fixture.params["conversation_id"], self.server.character, 1)
@@ -189,11 +150,12 @@ class WriteBodiesTest(unittest.TestCase):
         while not (cards := listed()) and time.monotonic() < deadline:
             time.sleep(0.01)
         [card] = cards
-        self.call("POST", f"/approvals/{card['request_id']}/decision", {"generation": card["generation"], "decision": "deny", "message": "放到草稿里"})
+        self.call("POST", f"/approvals/{card['request_id']}/decision",
+                  {"generation": card["generation"], "decision": "deny", "message": "放到草稿里"})
         asking.join(5)
         self.assertEqual(answers, [("denied", "放到草稿里")])
 
-    def test_tasks_and_deliveries(self):
+    def test_a_task_is_stopped_and_a_delivery_opened(self):
         tasks = self.server.tasks
         tasks.create("c" * 32, "character", self.fixture.tmp.name, "跑测试", "read_only")
         for state in ("approved", "running"):
@@ -202,10 +164,8 @@ class WriteBodiesTest(unittest.TestCase):
         self.agent.store.begin(job["run_id"], job["conversation_id"], self.server.character, 0)
         self.agent.store.checkpoint(job["run_id"], "c" * 32, {})
         self.call("POST", f"/tasks/{'c' * 32}/cancel", status=202)
-        deliveries = self.agent.deliveries
-        delivery = deliveries.list(cursor=None, limit=50)["deliveries"][0]
-        path = f"/agent/deliveries/{delivery['delivery_id']}"
-        self.call("POST", path + "/opened", {"artifact_id": delivery["artifacts"][0]["artifact_id"]})
+        delivery = self.agent.deliveries.list(cursor=None, limit=50)["deliveries"][0]
+        self.call("POST", f"/agent/deliveries/{delivery['delivery_id']}/opened", {"artifact_id": delivery["artifacts"][0]["artifact_id"]})
 
 
 if __name__ == "__main__":

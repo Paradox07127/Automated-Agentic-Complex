@@ -61,18 +61,5 @@
       ],
       "additionalProperties": false
     }
-  ],
-  "examples": [
-    {
-      "command": "mute"
-    },
-    {
-      "line_id": "ea33a9fc37c3",
-      "generation": 1,
-      "trace_id": "4e396ead-c834-41ec-b112-2ffec1326172",
-      "run_id": "ea33a9fc37c3",
-      "runtime": "codex",
-      "side": false
-    }
   ]
 }

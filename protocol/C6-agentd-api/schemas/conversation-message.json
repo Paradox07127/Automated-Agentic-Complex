@@ -1,16 +1,7 @@
 {
   "anyOf": [
     {
-      "type": "object",
-      "properties": {
-        "dismissed": {
-          "const": true
-        }
-      },
-      "required": [
-        "dismissed"
-      ],
-      "additionalProperties": false
+      "$ref": "say.json"
     },
     {
       "type": "object",
@@ -34,15 +25,6 @@
         "state"
       ],
       "additionalProperties": false
-    }
-  ],
-  "examples": [
-    {
-      "dismissed": true
-    },
-    {
-      "state": "sent",
-      "run_id": "8d03f1a2b4c6"
     }
   ]
 }

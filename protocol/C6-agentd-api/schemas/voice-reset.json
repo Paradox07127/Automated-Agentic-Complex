@@ -60,14 +60,5 @@
   "required": [
     "tts"
   ],
-  "additionalProperties": false,
-  "examples": [
-    {
-      "tts": {
-        "provider": "none",
-        "state": "off",
-        "reason": "not_configured"
-      }
-    }
-  ]
+  "additionalProperties": false
 }

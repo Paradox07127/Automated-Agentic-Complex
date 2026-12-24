@@ -1,0 +1,35 @@
+{
+  "type": "object",
+  "properties": {
+    "rank": {
+      "type": "integer"
+    },
+    "suit": {
+      "type": "string"
+    },
+    "face_up": {
+      "type": "boolean"
+    },
+    "enh": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "temp": {
+      "type": "boolean"
+    },
+    "uid": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "rank",
+    "suit",
+    "face_up",
+    "enh",
+    "temp",
+    "uid"
+  ],
+  "additionalProperties": false
+}

@@ -8,10 +8,5 @@
   "required": [
     "added"
   ],
-  "additionalProperties": false,
-  "examples": [
-    {
-      "added": 2
-    }
-  ]
+  "additionalProperties": false
 }

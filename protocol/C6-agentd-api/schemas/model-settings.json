@@ -8,100 +8,16 @@
       "type": "object",
       "properties": {
         "anthropic": {
-          "type": "object",
-          "properties": {
-            "model": {
-              "type": "string"
-            },
-            "base_url": {
-              "type": "string"
-            },
-            "reasoning_effort": {
-              "type": "string"
-            },
-            "has_key": {
-              "type": "boolean"
-            }
-          },
-          "required": [
-            "model",
-            "base_url",
-            "reasoning_effort",
-            "has_key"
-          ],
-          "additionalProperties": false
+          "$ref": "model-backend.json"
         },
         "deepseek": {
-          "type": "object",
-          "properties": {
-            "model": {
-              "type": "string"
-            },
-            "base_url": {
-              "type": "string"
-            },
-            "reasoning_effort": {
-              "type": "string"
-            },
-            "has_key": {
-              "type": "boolean"
-            }
-          },
-          "required": [
-            "model",
-            "base_url",
-            "reasoning_effort",
-            "has_key"
-          ],
-          "additionalProperties": false
+          "$ref": "model-backend.json"
         },
         "xai": {
-          "type": "object",
-          "properties": {
-            "model": {
-              "type": "string"
-            },
-            "base_url": {
-              "type": "string"
-            },
-            "reasoning_effort": {
-              "type": "string"
-            },
-            "has_key": {
-              "type": "boolean"
-            }
-          },
-          "required": [
-            "model",
-            "base_url",
-            "reasoning_effort",
-            "has_key"
-          ],
-          "additionalProperties": false
+          "$ref": "model-backend.json"
         },
         "openai": {
-          "type": "object",
-          "properties": {
-            "model": {
-              "type": "string"
-            },
-            "base_url": {
-              "type": "string"
-            },
-            "reasoning_effort": {
-              "type": "string"
-            },
-            "has_key": {
-              "type": "boolean"
-            }
-          },
-          "required": [
-            "model",
-            "base_url",
-            "reasoning_effort",
-            "has_key"
-          ],
-          "additionalProperties": false
+          "$ref": "model-backend.json"
         },
         "compatible": {
           "type": "object",
@@ -168,28 +84,7 @@
           "additionalProperties": false
         },
         "chatgpt": {
-          "type": "object",
-          "properties": {
-            "model": {
-              "type": "string"
-            },
-            "base_url": {
-              "type": "string"
-            },
-            "reasoning_effort": {
-              "type": "string"
-            },
-            "has_key": {
-              "type": "boolean"
-            }
-          },
-          "required": [
-            "model",
-            "base_url",
-            "reasoning_effort",
-            "has_key"
-          ],
-          "additionalProperties": false
+          "$ref": "model-backend.json"
         }
       },
       "required": [
@@ -217,31 +112,7 @@
         },
         "error": {},
         "profiles": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "email": {
-                "type": "string"
-              },
-              "connected": {
-                "type": "boolean"
-              },
-              "sharing": {
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "id",
-              "email",
-              "connected",
-              "sharing"
-            ],
-            "additionalProperties": false
-          }
+          "$ref": "chatgpt-auth.json#/properties/profiles"
         }
       },
       "required": [

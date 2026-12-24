@@ -14,49 +14,7 @@
       ]
     },
     "expected_outputs": {
-      "anyOf": [
-        {
-          "type": "null"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "artifacts": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "path": {
-                    "type": "string"
-                  },
-                  "checks": {
-                    "type": "object",
-                    "properties": {
-                      "required_sections": {
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        }
-                      }
-                    },
-                    "additionalProperties": false
-                  }
-                },
-                "required": [
-                  "path"
-                ],
-                "additionalProperties": false
-              },
-              "minItems": 1,
-              "maxItems": 12
-            }
-          },
-          "required": [
-            "artifacts"
-          ],
-          "additionalProperties": false
-        }
-      ]
+      "$ref": "say-request.json#/properties/expected_outputs"
     }
   },
   "required": [

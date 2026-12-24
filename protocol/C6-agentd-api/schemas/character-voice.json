@@ -2,54 +2,7 @@
   "type": "object",
   "properties": {
     "tuning": {
-      "type": "object",
-      "properties": {
-        "reference_id": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "temperature": {
-          "type": [
-            "number",
-            "null"
-          ]
-        },
-        "top_k": {
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "sample_steps": {
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "cfg_rate": {
-          "type": [
-            "number",
-            "null"
-          ]
-        },
-        "loudness_db": {
-          "type": [
-            "number",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "reference_id",
-        "temperature",
-        "top_k",
-        "sample_steps",
-        "cfg_rate",
-        "loudness_db"
-      ],
-      "additionalProperties": false
+      "$ref": "character-voice-request.json#/properties/tuning"
     },
     "language": {
       "type": [

@@ -51,20 +51,5 @@
     "cost_usd",
     "served_context_window"
   ],
-  "additionalProperties": false,
-  "examples": [
-    {
-      "ok": true,
-      "kernel": "pi",
-      "provider": "anthropic",
-      "model": "claude-haiku-5-5",
-      "elapsed_ms": 1840,
-      "tokens": {
-        "input_tokens": 120,
-        "output_tokens": 8
-      },
-      "cost_usd": null,
-      "served_context_window": null
-    }
-  ]
+  "additionalProperties": false
 }

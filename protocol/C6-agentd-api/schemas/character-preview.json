@@ -42,22 +42,5 @@
     "vulkan_frame",
     "clips"
   ],
-  "additionalProperties": false,
-  "examples": [
-    {
-      "package": "/library/packages/birch/1.0.0.acchar",
-      "overlay": null,
-      "vulkan_frame": true,
-      "clips": [
-        {
-          "clip": "A_idle",
-          "action": null
-        },
-        {
-          "clip": "A_wave",
-          "action": "wave"
-        }
-      ]
-    }
-  ]
+  "additionalProperties": false
 }

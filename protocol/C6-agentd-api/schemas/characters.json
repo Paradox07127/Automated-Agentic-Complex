@@ -194,100 +194,16 @@
                 "type": "object",
                 "properties": {
                   "head": {
-                    "type": "object",
-                    "properties": {
-                      "file": {
-                        "type": "string"
-                      },
-                      "offset": {
-                        "type": "integer"
-                      },
-                      "size": {
-                        "type": "integer"
-                      },
-                      "mark": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "file",
-                      "offset",
-                      "size",
-                      "mark"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "character-image.json"
                   },
                   "portrait": {
-                    "type": "object",
-                    "properties": {
-                      "file": {
-                        "type": "string"
-                      },
-                      "offset": {
-                        "type": "integer"
-                      },
-                      "size": {
-                        "type": "integer"
-                      },
-                      "mark": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "file",
-                      "offset",
-                      "size",
-                      "mark"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "character-image.json"
                   },
                   "silhouette": {
-                    "type": "object",
-                    "properties": {
-                      "file": {
-                        "type": "string"
-                      },
-                      "offset": {
-                        "type": "integer"
-                      },
-                      "size": {
-                        "type": "integer"
-                      },
-                      "mark": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "file",
-                      "offset",
-                      "size",
-                      "mark"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "character-image.json"
                   },
                   "card": {
-                    "type": "object",
-                    "properties": {
-                      "file": {
-                        "type": "string"
-                      },
-                      "offset": {
-                        "type": "integer"
-                      },
-                      "size": {
-                        "type": "integer"
-                      },
-                      "mark": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "file",
-                      "offset",
-                      "size",
-                      "mark"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "character-image.json"
                   }
                 },
                 "required": [],
@@ -325,70 +241,5 @@
     "character",
     "characters"
   ],
-  "additionalProperties": false,
-  "examples": [
-    {
-      "character": "birch",
-      "characters": [
-        {
-          "id": "aster",
-          "version": "1.0.0",
-          "package": "packages/aster/1.0.0.acchar",
-          "name": "aster",
-          "installed_at": 1798000416542,
-          "unreadable": {
-            "code": "invalid_package",
-            "detail": "no end of central directory"
-          }
-        },
-        {
-          "id": "birch",
-          "version": "1.0.0",
-          "package": "packages/birch/1.0.0.acchar",
-          "name": "示例乙",
-          "installed_at": 1798000416542,
-          "en": "Birch",
-          "gender": "female",
-          "render": true,
-          "vulkan_frame": true,
-          "voice": true,
-          "overlay": "/library/user/birch/1.0.0",
-          "bytes": 2048,
-          "kept_bytes": 512,
-          "origin": null,
-          "expressions": [
-            {
-              "id": "data_facialmorph_emotion_happym",
-              "name": "happym"
-            }
-          ],
-          "imports": {
-            "outfits": 1,
-            "motions": 0
-          },
-          "outfits": [
-            {
-              "id": "mod_rain",
-              "name": "雨衣",
-              "created_at": "2026-12-01T00:00:00Z",
-              "folder": true
-            }
-          ],
-          "warnings": {
-            "mod_rain": [
-              "头发没有材质"
-            ]
-          },
-          "art": {
-            "head": {
-              "file": "/library/packages/birch/1.0.0.acchar",
-              "offset": 1024,
-              "size": 512,
-              "mark": "2048-1798000416542000000"
-            }
-          }
-        }
-      ]
-    }
-  ]
+  "additionalProperties": false
 }
