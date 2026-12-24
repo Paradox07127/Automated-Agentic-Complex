@@ -76,11 +76,12 @@ test('the focus stays in the list when the pressed control goes', async ({ page 
   await expect(button(page, '取消提醒「交报销单」')).toHaveCount(0);
   await expect(button(page, /^周会/)).toBeFocused();
 
-  await page.locator('[data-row]').nth(1).press('Enter');
+  const schedules = page.locator('[data-row^="schedule-"]');
+  await schedules.nth(1).press('Enter');
   await press(button(page, '删除定时任务'));
   await page.getByRole('dialog').getByRole('button', { name: '删除' }).press('Enter');
-  await expect(page.locator('[data-row]')).toHaveCount(1);
-  await expect(page.locator('[data-row]')).toBeFocused();
+  await expect(schedules).toHaveCount(1);
+  await expect(schedules).toBeFocused();
 
   await open(page, 'memory?plugins=all&view=activity');
   await press(button(page, '否认'));

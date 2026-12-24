@@ -7,6 +7,7 @@
     },
     "failedNotice": "“{{title}}” failed",
     "newSchedule": "New Scheduled Task",
+    "newReminder": "New Reminder",
     "empty": {
       "run": "Tell {{who}} what you need in Chat. Background tasks that take time will appear here.",
       "sched": "Ask {{who}} in Chat for recurring work (for example, “Prepare the weekly report every Friday afternoon”), or click “New Scheduled Task” below.",
@@ -17,7 +18,7 @@
       "sched": "Turn on “{{name}}” in Features first to propose schedules in Chat with {{who}}, or click “New Scheduled Task” below."
     },
     "emptyCode": "No active agent sessions yet. Claude Code and Codex sessions will appear here once started.",
-    "emptyReminders": "Tell {{who}} in Chat when to remind you (for example, “Remind me to drink water in ten minutes”). Reminders still to come will appear here.",
+    "emptyReminders": "Tell {{who}} in Chat when to remind you (for example, “Remind me to drink water in ten minutes”). You can also click “New Reminder” below. Reminders still to come will appear here.",
     "openChat": "Open Chat",
     "codeOff": "Agent Sessions isn’t on yet. Turn it on in Features › Agent Sessions to view Claude Code and Codex sessions here.",
     "agentOff": "Tasks & Schedules isn’t on yet. Turn it on in Features so the Operator can accept assigned tasks and run scheduled ones.",
@@ -91,7 +92,7 @@
       "conversation_unavailable": "The linked chat is no longer available; edit the task and choose a chat again",
       "missed": "The computer was off or asleep at its time and for 6 hours after it, so this run was skipped. Click “Run Now” to do it now",
       "plugin_off": "Tasks & Schedules was off at its time, so this run was skipped. Click “Run Now” to do it now",
-      "time_passed": "That time has passed. Click “Run Now” to do it now, or give a new time in Chat"
+      "time_passed": "That time has passed. Click “Edit” and choose a new “Date”"
     },
     "failedRetry": "Couldn’t finish the action, and the cause is unknown; try again later",
     "untitledConv": "Untitled chat",
@@ -167,7 +168,8 @@
   },
   "draft": {
     "noTitle": "Enter a title",
-    "noBrief": "Enter the instructions"
+    "noBrief": "Enter the instructions",
+    "timePassed": "That time has already passed"
   },
   "steps": {
     "title": "Steps",
@@ -188,7 +190,9 @@
   "editor": {
     "title": {
       "edit": "Edit Scheduled Task",
-      "new": "New Scheduled Task"
+      "new": "New Scheduled Task",
+      "editReminder": "Edit Reminder",
+      "newReminder": "New Reminder"
     },
     "micro": {
       "new": "New Schedule",
@@ -201,21 +205,23 @@
     "gone": "The original option is unavailable",
     "unread": "Couldn’t load",
     "titleExample": "e.g. Daily code change summary",
+    "reminderExample": "e.g. Drink water",
+    "does": "When it’s time",
+    "tell": "Remind me",
+    "work": "Let the Operator do it",
     "instruction": "Instructions",
     "instructionNote": "Used every time it runs",
     "instructionPlaceholder": "Instructions for the scheduled task",
     "trigger": "Trigger",
     "trig": {
-      "daily": "On Specific Days",
-      "weekly": "Once a Week",
+      "once": "Once",
+      "days": "On Specific Days",
       "session_done": "After Agent Session",
       "session_done_hint": "Runs only after a Claude Code or Codex session the Operator started ends; sessions you open in your own terminal don’t count."
     },
     "time": "Time",
-    "days": {
-      "daily": "Repeat on",
-      "weekly": "Run on"
-    },
+    "date": "Date",
+    "days": "Repeat on",
     "weekday": "{{day}}",
     "triggerTool": "Tool",
     "anyTool": "Any",

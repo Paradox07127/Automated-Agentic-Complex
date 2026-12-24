@@ -7,6 +7,7 @@
     },
     "failedNotice": "「{{title}}」失败了",
     "newSchedule": "新建定时任务",
+    "newReminder": "新建提醒",
     "empty": {
       "run": "在对话中向{{who}}交代需要处理的事项，耗时较长的后台任务将列于此处",
       "sched": "在对话中向{{who}}提出周期性需求（如「每周五下午整理周报」），或点击下方「新建定时任务」，定时计划将列于此处",
@@ -17,7 +18,7 @@
       "sched": "请先在「功能」中开启「{{name}}」，即可在对话中向{{who}}提出定时需求，或点击下方「新建定时任务」直接创建"
     },
     "emptyCode": "尚无运行中的智能体会话。启动 Claude Code 或 Codex 会话后将自动显示于此",
-    "emptyReminders": "在对话中告诉{{who}}何时提醒（如「十分钟后提醒我喝水」），尚未到点的提醒将列于此处",
+    "emptyReminders": "在对话中告诉{{who}}何时提醒（如「十分钟后提醒我喝水」）。也可点击下方「新建提醒」。尚未到点的提醒将列于此处",
     "openChat": "打开对话",
     "codeOff": "智能体会话尚未开启。请在「功能 › 智能体会话」中开启，开启后将在此显示 Claude Code 与 Codex 会话。",
     "agentOff": "派发任务与定时任务尚未开启。请在「功能」中开启，开启后{{ta}}即可接收派发任务并自动执行定时任务。",
@@ -90,7 +91,7 @@
       "conversation_unavailable": "原关联对话已不可用，请编辑任务重新选择对话",
       "missed": "到点时电脑关着或在睡眠，过了 6 小时这次就不做了。可点「立即运行」现在做",
       "plugin_off": "到点时「派发任务与定时任务」关着，这次没有做。可点「立即运行」现在做",
-      "time_passed": "时间已经过去。可点「立即运行」现在做，或在对话里说一个新的时间"
+      "time_passed": "时间已经过去。请点「编辑」，在「日期」里选新的时间"
     },
     "failedRetry": "操作未完成，原因未知，请稍后重试",
     "untitledConv": "未命名对话",
@@ -165,7 +166,8 @@
   },
   "draft": {
     "noTitle": "请填写标题",
-    "noBrief": "请填写指令"
+    "noBrief": "请填写指令",
+    "timePassed": "所选时间已经过去"
   },
   "steps": {
     "title": "步骤",
@@ -185,7 +187,9 @@
   "editor": {
     "title": {
       "edit": "编辑定时任务",
-      "new": "新建定时任务"
+      "new": "新建定时任务",
+      "editReminder": "编辑提醒",
+      "newReminder": "新建提醒"
     },
     "micro": {
       "new": "新建定时",
@@ -198,21 +202,23 @@
     "gone": "原选项当前不可用",
     "unread": "未能读取",
     "titleExample": "例如：每日代码变更小结",
+    "reminderExample": "例如：喝水",
+    "does": "到时间",
+    "tell": "提醒我",
+    "work": "让{{ta}}去做",
     "instruction": "执行指令",
     "instructionNote": "每次触发均按此指令执行",
     "instructionPlaceholder": "提供给定时任务的执行指令",
     "trigger": "触发",
     "trig": {
-      "daily": "按星期重复",
-      "weekly": "每周一次",
+      "once": "一次",
+      "days": "按星期重复",
       "session_done": "智能体会话结束后",
       "session_done_hint": "只在{{ta}}派出去的 Claude Code、Codex 会话结束后触发，你自己在终端开的会话不算。"
     },
     "time": "时间",
-    "days": {
-      "daily": "重复星期",
-      "weekly": "执行星期"
-    },
+    "date": "日期",
+    "days": "重复星期",
     "weekday": "周{{day}}",
     "triggerTool": "触发工具",
     "anyTool": "不限",

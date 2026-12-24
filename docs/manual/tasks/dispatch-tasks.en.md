@@ -71,7 +71,7 @@ To create one yourself:
 
 1. On the “Scheduled” tab, click “New Scheduled Task”.
 2. Write the “Title” and the “Instructions”. Each time it runs, she follows these words.
-3. Choose a “Trigger”: “On Specific Days”, “Once a Week”, or “After Agent Session”. For something to do only once, tell her in chat.
+3. Choose a “Trigger”: “Once”, “On Specific Days”, or “After Agent Session”.
 4. Choose “Folder Access” if needed: which material she may read. Click “Add Folder” to choose a folder for her to read, then a folder for her output.
 5. Choose a “Linked Chat” if needed: the chat topic the results are added to. Without one, it is a scheduled task on its own.
 6. Click “Save Schedule”.

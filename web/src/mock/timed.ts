@@ -43,7 +43,7 @@ export const routes: MockRoute[] = [
     path: '/timed',
     handler: ({ body }) => {
       const b = body as Partial<Timed> & Pick<Timed, 'text'>;
-      const item = entry({ ...b, at: b.clock ? atS(18, 30) : null, id: `schedule-${seq++}`, created_at: NOW_S });
+      const item = entry({ ...b, at: b.clock ? atS(18, 30) : (b.at ?? null), id: `schedule-${seq++}`, created_at: NOW_S });
       timed = [...timed, item];
       return ok({ entry: item }, 201);
     },

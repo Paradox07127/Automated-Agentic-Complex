@@ -120,6 +120,20 @@
   box-shadow: 0 0 0 1px var(--ef-field-border);
 }
 
+.date {
+  box-sizing: border-box;
+  color-scheme: light;
+  height: 32px;
+  padding: 0 14px 0 16px;
+  border: 0;
+  border-radius: 999px;
+  font: 500 14px var(--ef-font-num);
+  color: var(--ef-dropdown-text);
+  background: var(--ef-dropdown-field);
+  box-shadow: 0 0 0 1px var(--ef-field-border);
+}
+
+.date:focus,
 .dd select:focus {
   outline: none;
   box-shadow: 0 0 0 2px var(--ef-accent);

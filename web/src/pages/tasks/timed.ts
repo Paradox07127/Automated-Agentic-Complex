@@ -69,7 +69,7 @@ export function useScopeChoices(enabled: boolean, now: number) {
 /** The conversations a schedule may report to. */
 export const convChoices = (list: WireConversation[]) => list.filter((c) => !c.archived).map((c): Choice => ({ id: c.id, label: c.title || i18next.t('tasks:schedules.untitledConv') }));
 
-export type TimedPayload = Partial<Pick<Timed, 'clock' | 'days'>> & Pick<Timed, 'scope_id' | 'conversation_id'> & { event?: TimedEvent; text: string; instruction: string };
+export type TimedPayload = Partial<Pick<Timed, 'clock' | 'days' | 'scope_id' | 'conversation_id'>> & Pick<Timed, 'does' | 'text'> & { at?: number; event?: TimedEvent; instruction?: string };
 
 /** The writes of the list; each toasts its outcome and reads the list again, failed or not. */
 export function useTimedWrites() {
@@ -113,11 +113,10 @@ export function useTimedWrites() {
     save: async (id: string | null, body: TimedPayload) => {
       const create = async () => {
         // agentd answers a resent key with its first reply, so a create it did take is not made twice.
-        const sent = { ...body, does: 'work' };
-        const text = JSON.stringify(sent);
+        const text = JSON.stringify(body);
         if (unsaved.current?.body !== text) unsaved.current = { body: text, key: crypto.randomUUID() };
         const headers = { 'Idempotency-Key': unsaved.current.key };
-        const send = () => post<TimedEntryResponse>('/timed', sent, headers);
+        const send = () => post<TimedEntryResponse>('/timed', body, headers);
         let r: TimedEntryResponse;
         try {
           r = await send();

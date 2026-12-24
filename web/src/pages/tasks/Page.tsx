@@ -23,10 +23,11 @@ import { addFolder } from '../settings/api';
 import { Btn, Empty, focusNext, isTyping, overlayOpen, ReadIssue, SearchField, Skel, Tabs, useKeepFocus } from '../../ui';
 import { Ground, PowerState } from '../../ui/game';
 import { isEnded, stateVisual, type Task } from '../../domain';
+import type { Timed } from '../../domain/timed';
 import { route as chatRoute } from '../chat/route';
 import { useCharacters } from '../chat/useChatData';
 import { BottomBar, canNote } from './Bottom';
-import { draftOf, NEW_DRAFT, payloadOf, problemOf, type EditDraft } from './draft';
+import { draftOf, newDraft, payloadOf, problemOf, type EditDraft } from './draft';
 import { Editor } from './Editor';
 import { TypeIcon } from './Glyphs';
 import { ItemDetail } from './ItemDetail';
@@ -36,7 +37,7 @@ import { doneGroups, endedTasks, endState, matches, schedGroups, type RowGroup }
 import { ScheduleDetail } from './ScheduleDetail';
 import { TaskDetail } from './TaskDetail';
 import { useClipIn } from './motion';
-import { convChoices, dayText, timeText, useScopeChoices, useTimed, useTimedWrites } from './timed';
+import { convChoices, timeText, useScopeChoices, useTimed, useTimedWrites } from './timed';
 import { useTaskDesk } from './useTaskDesk';
 import blank from './Empty.module.css';
 import styles from './Page.module.css';
@@ -106,6 +107,8 @@ export function TasksPage() {
   const ended = useMemo(() => (view ? endedTasks(view) : []), [view]);
   const hits = useMemo(() => ended.filter((t) => matches(t, q.trim())), [ended, q]);
   const scheds = (agentOn && timed.data?.work) || [];
+  const allReminders = timed.data?.reminders ?? [];
+  const entries = [...allReminders, ...scheds];
   // The task a note is being written to stays in the detail when it leaves the list: what the user typed would go with it.
   const noted = useRef<Task | null>(null);
   const gone = note && view && noted.current?.id === params.sel && !view.tasks.some((t) => t.id === params.sel) ? noted.current : null;
@@ -114,19 +117,19 @@ export function TasksPage() {
   const endedSel = params.tab === 'run' && selEnded && !desk.runs.some((g) => g.rows.some((r) => r.id === params.sel || r.keys?.includes(params.sel!)));
   // A bare `sel` picks the tab it belongs to.
   const tab: TasksTab = (params.tab === 'sched' && !remindersOn ? undefined : endedSel ? 'done' : params.tab)
-    ?? (scheds.some((s) => s.id === params.sel) || (!params.sel && !agentOn && !plugins.coding_sessions) ? 'sched' : selEnded ? 'done' : 'run');
+    ?? (entries.some((s) => s.id === params.sel) || (!params.sel && !agentOn && !plugins.coding_sessions) ? 'sched' : selEnded ? 'done' : 'run');
   const groups: RowGroup[] = useMemo(() => {
     if (tab === 'sched') return schedGroups(scheds, now);
     if (!view) return [];
     if (tab === 'run') return desk.runs;
     return doneGroups(hits.slice(0, limit), now);
   }, [tab, scheds, view, desk.runs, hits, limit, now]);
-  const ids = groups.flatMap((g) => g.rows.map((r) => r.id));
-  const reminders = tab === 'sched' ? (timed.data?.reminders ?? []) : [];
+  const reminders = tab === 'sched' ? allReminders : [];
+  const ids = [...reminders.map((r) => r.id), ...groups.flatMap((g) => g.rows.map((r) => r.id))];
   // A `sel` naming an open item picks the row that holds it.
   const keyed = params.sel && !ids.includes(params.sel) ? groups.flatMap((g) => g.rows).find((r) => r.keys?.includes(params.sel!))?.id : undefined;
   // An explicit `sel` that is not in the tab selects nothing; the detail says so. 已完成 knows it past the search and the page shown.
-  const sel = params.sel ? (keyed ?? (gone || ids.includes(params.sel) || (tab === 'done' && selEnded) ? params.sel : null)) : (ids[0] ?? null);
+  const sel = params.sel ? (keyed ?? (gone || ids.includes(params.sel) || (tab === 'done' && selEnded) ? params.sel : null)) : (groups[0]?.rows[0]?.id ?? ids[0] ?? null);
   const task = tab !== 'sched' && sel ? (view?.tasks.find((t) => t.id === sel) ?? gone) : null;
   shown.current = task?.id ?? null;
   noted.current = task;
@@ -140,7 +143,7 @@ export function TasksPage() {
   };
   const item = tab === 'run' && sel && !task ? (view?.pending.find((p) => p.id === sel) ?? null) : null;
   const openTurn = dev ? (turn: string) => go({ page: 'diag', tab: 'turns', turn }) : undefined;
-  const schedule = tab === 'sched' && sel ? (scheds.find((s) => s.id === sel) ?? null) : null;
+  const schedule = tab === 'sched' && sel ? (entries.find((s) => s.id === sel) ?? null) : null;
   const lastJob = schedule ? view?.tasks.find((x) => x.id === schedule.last_job_id) : undefined;
   const waiting = desk.runs.some((g) => g.key === 'wait');
   // 立即运行 waits only on what blocks it now: a scope no longer in force or not read, not the last run's error.
@@ -179,9 +182,9 @@ export function TasksPage() {
   const pendError = tab === 'run' && !listError ? pend.error : null;
   const restError = tab !== 'sched' && !listError ? desk.list.rest?.error : null;
   const unread = [listError, pendError, restError].some((e) => e && !isPluginOff(e));
-  const empty = !loading && !unread && ids.length === 0 && reminders.length === 0 && (tab !== 'done' || !q.trim());
+  const empty = !loading && !unread && ids.length === 0 && (tab !== 'done' || !q.trim());
 
-  const problem = draft ? problemOf(draft) : null;
+  const problem = draft ? problemOf(draft, now) : null;
   const dirty = draft != null && JSON.stringify(draft) !== base;
   const open = (d: EditDraft) => {
     setDraft(d);
@@ -294,14 +297,18 @@ export function TasksPage() {
   const pick = useCallback((id: string) => latest.current.goTo({ tab: latest.current.tab, sel: id }), []);
   const setTab = (t: string) => goTo({ tab: t as TasksTab, sel: undefined });
   const stopTask = view?.tasks.find((t) => t.id === stopId);
+  const cancel = (c: Timed) => {
+    void writes.cancel(c);
+    if (c.id === sel) put({ tab: 'sched', sel: undefined });
+  };
   const delSched = del ? scheds.find((s) => s.id === del) : undefined;
-  const edited = scheds.find((s) => s.id === draft?.id);
-  const keptTime = edited && draftOf(edited).trig === 'kept' ? { label: timeText(edited) ?? dayText(edited.at! * 1000, now), at: edited.at && edited.at * 1000 } : null;
-  const newKey = !agentOn ? null : tab === 'sched' ? (
-    <Btn variant="ghost" size="lg" go data-new="" onClick={() => open(NEW_DRAFT)}>
-      {t('page.newSchedule')}
+  const edited = entries.find((s) => s.id === draft?.id);
+  const keptTime = edited && draftOf(edited).trig === 'kept' ? timeText(edited) : null;
+  const newKey = tab === 'sched' ? (
+    <Btn variant="ghost" size="lg" go data-new="" onClick={() => open(newDraft(agentOn ? 'work' : 'tell', now))}>
+      {t(agentOn ? 'page.newSchedule' : 'page.newReminder')}
     </Btn>
-  ) : (
+  ) : !agentOn ? null : (
     <Btn variant="ghost" size="lg" go kbd={keyText('⌘N')} onClick={() => openTaskChat()}>
       {t('common:actions.assignTask')}
     </Btn>
@@ -332,7 +339,7 @@ export function TasksPage() {
     <div className={styles.scroll} data-g="listBody">
       {codeOff}
       {tab !== 'sched' && agentOff}
-      {reminders.length > 0 && <ReminderGroup rows={reminders} start={0} now={now} busy={writes.busy} onCancel={(c) => void writes.cancel(c)} />}
+      {reminders.length > 0 && <ReminderGroup rows={reminders} now={now} busy={writes.busy} selected={draft ? null : sel} onSelect={pick} onCancel={cancel} />}
       {groups.map((g, gi) => (
         <Group key={g.key} group={g} start={groups.slice(0, gi).reduce((n, x) => n + x.rows.length, reminders.length)} selected={draft ? null : sel} onSelect={pick} />
       ))}
@@ -360,7 +367,7 @@ export function TasksPage() {
   );
 
   const detailBody = draft ? (
-    <Editor draft={draft} dirty={dirty} onChange={setDraft} scopes={scopes.data ?? (scopes.isError ? null : undefined)} conversations={convs.data ?? (convs.isError ? null : undefined)} canPick={getBridge().capabilities.nativeFilePicker} onAddScope={() => void addScope()} problem={problem} now={now} kept={keptTime} />
+    <Editor draft={draft} dirty={dirty} onChange={setDraft} scopes={scopes.data ?? (scopes.isError ? null : undefined)} conversations={convs.data ?? (convs.isError ? null : undefined)} canPick={getBridge().capabilities.nativeFilePicker} onAddScope={() => void addScope()} problem={problem} canWork={agentOn} now={now} kept={keptTime} />
   ) : task && view && desk.actions ? (
     <TaskDetail key={task.id} task={task} desk={desk} who={who} convTitle={convTitle} note={note} onWrite={pin} onNote={openNote} focus={keyed ? (params.sel ?? undefined) : undefined} onOpenTurn={openTurn} />
   ) : item && desk.actions ? (
@@ -380,7 +387,7 @@ export function TasksPage() {
     />
   ) : (
     <div className={blank.empty} style={{ gridRow: '1 / -1' }}>
-      {!loading && !listError && (tab !== 'sched' || agentOn) && <Empty size="compact" title={params.sel && !sel ? t('page.pick.notFound') : tab === 'sched' ? t('page.pick.sched') : t('page.pick.task')} />}
+      {!loading && !listError && (tab !== 'sched' || agentOn || params.sel) && <Empty size="compact" title={params.sel && !sel ? t('page.pick.notFound') : tab === 'sched' ? t('page.pick.sched') : t('page.pick.task')} />}
     </div>
   );
 
@@ -467,7 +474,7 @@ export function TasksPage() {
         onRunNow={() => schedule && void writes.runNow(schedule)}
         runOff={scopeGone ? t('page.scopeGone') : scopeUnread ? t('page.scopeUnread') : null}
         runBusy={!!schedule && writes.busy(schedule.id)}
-        onDelete={() => schedule && setDel(schedule.id)}
+        onDelete={() => schedule && (schedule.does === 'work' ? setDel(schedule.id) : cancel(schedule))}
       />
       <StopConfirm
         open={!!stopTask}

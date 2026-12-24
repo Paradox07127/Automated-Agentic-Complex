@@ -437,7 +437,7 @@ describe('the list follows agentd', () => {
     const due = { id: 'c-1', does: 'tell', text: '关台灯', at: NOW / 1000 + 60, clock: null, days: null, event: null, revision: 1 };
     const { emit } = installBridge((_, p) => (p === '/timed' ? { status: 200, body: { timed: [{ ...due, state }] } } : null));
     mountTasksPage('&tab=sched');
-    await screen.findByText('关台灯');
+    await screen.findAllByText('关台灯');
     state = 'due';
     act(() => emit('timed'));
     await waitFor(() => expect(screen.queryByText('关台灯')).toBeNull());

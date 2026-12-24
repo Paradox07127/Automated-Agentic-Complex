@@ -1,4 +1,4 @@
-// Work set for later (MissionInfoNode): ON/OFF, its time on the location line, the last run; the failed last run as a red band, the next run as the TimerNode band, the instruction and what it uses.
+// A reminder or work set for later (MissionInfoNode): ON/OFF, its time on the location line, the last run; the failed last run as a red band, the next run as the TimerNode band, the instruction and what it uses.
 import { Trans, useTranslation } from 'react-i18next';
 import type { Timed } from '../../domain/timed';
 import { Btn, KV, SecHead, Switch } from '../../ui';
@@ -58,7 +58,7 @@ export function ScheduleDetail({ s, now, scopes, convTitle, onToggle, onEdit, on
                 )}
               </>
             ) : (
-              t('schedule.neverRun')
+              s.does === 'work' && t('schedule.neverRun')
             )}
           </span>
         </div>
@@ -97,34 +97,38 @@ export function ScheduleDetail({ s, now, scopes, convTitle, onToggle, onEdit, on
             )}
           </div>
         )}
-        <p className={styles.desc}>{s.instruction}</p>
-        <SecHead title={t('schedule.config')} />
-        <KV
-          items={[
-            {
-              key: t('editor.scope'),
-              value: (
-                <>
-                  {unread ? t('editor.unread') : s.scope_id ? (scope?.label ?? (scopes ? t('schedule.scopeGone') : '—')) : t('editor.noScope')}
-                  {!unread && expires && <span className="num"> │ {t('schedule.expires', { month: expires.getMonth() + 1, day: expires.getDate() })}</span>}
-                </>
-              ),
-            },
-            {
-              key: t('editor.conv'),
-              value: (
-                <>
-                  {s.conversation_id ? t('schedule.conv', { title: convTitle(s.conversation_id) ?? t('common:nav.chat') }) : t('editor.noConv')}
-                  {s.conversation_id && (
-                    <Btn size="sm" variant="text" onClick={() => onGoChat(s.conversation_id!)}>
-                      {t('common:actions.open')}
-                    </Btn>
-                  )}
-                </>
-              ),
-            },
-          ]}
-        />
+        {s.does === 'work' && (
+          <>
+            <p className={styles.desc}>{s.instruction}</p>
+            <SecHead title={t('schedule.config')} />
+            <KV
+              items={[
+                {
+                  key: t('editor.scope'),
+                  value: (
+                    <>
+                      {unread ? t('editor.unread') : s.scope_id ? (scope?.label ?? (scopes ? t('schedule.scopeGone') : '—')) : t('editor.noScope')}
+                      {!unread && expires && <span className="num"> │ {t('schedule.expires', { month: expires.getMonth() + 1, day: expires.getDate() })}</span>}
+                    </>
+                  ),
+                },
+                {
+                  key: t('editor.conv'),
+                  value: (
+                    <>
+                      {s.conversation_id ? t('schedule.conv', { title: convTitle(s.conversation_id) ?? t('common:nav.chat') }) : t('editor.noConv')}
+                      {s.conversation_id && (
+                        <Btn size="sm" variant="text" onClick={() => onGoChat(s.conversation_id!)}>
+                          {t('common:actions.open')}
+                        </Btn>
+                      )}
+                    </>
+                  ),
+                },
+              ]}
+            />
+          </>
+        )}
       </div>
     </>
   );

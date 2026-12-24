@@ -17,7 +17,7 @@ export const canNote = (task: Task) => task.engine === null && !isEnded(task);
 
 interface BottomBarProps {
   empty: boolean;
-  /** 派发任务 / 新建定时任务; null while 派发任务与定时任务 is off. */
+  /** 派发任务 / 新建定时任务 / 新建提醒; null where nothing can be added. */
   newKey: ReactNode;
   draft: EditDraft | null;
   problem: string | null;
@@ -99,13 +99,15 @@ export function BottomBar(p: BottomBarProps) {
   } else if (schedule) {
     right = (
       <>
-        <IconBtn icon="del" label={t('bottom.deleteSchedule')} onClick={p.onDelete} />
+        <IconBtn icon="del" label={schedule.does === 'work' ? t('bottom.deleteSchedule') : t('reminders.cancel', { text: schedule.text })} onClick={p.onDelete} />
         <Btn variant="ghost" size="lg" onClick={p.onEdit}>
           {t('common:actions.edit')}
         </Btn>
-        <Btn variant="secondary" size="lg" tail="play" loading={p.runBusy} disabled={p.runOff != null} disabledReason={p.runOff ?? undefined} onClick={p.onRunNow}>
-          {t('bottom.runNow')}
-        </Btn>
+        {schedule.does === 'work' && (
+          <Btn variant="secondary" size="lg" tail="play" loading={p.runBusy} disabled={p.runOff != null} disabledReason={p.runOff ?? undefined} onClick={p.onRunNow}>
+            {t('bottom.runNow')}
+          </Btn>
+        )}
       </>
     );
   }

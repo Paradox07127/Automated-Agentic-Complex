@@ -23,13 +23,15 @@ Other ways to say it:
 - “Remind me to water the plants at 9 on Mondays and Thursdays”
 - “Remind me when Claude is done”
 
+You can also fill one in yourself: in [Tasks › Scheduled](app:tasks/sched) click “New Reminder” (with “Tasks & Schedules” on, click “New Scheduled Task” and choose “Remind me”), write a title, and choose “Once”, “On Specific Days” or “After Agent Session”.
+
 Select some text, press {key:hk_sel} and click “Remind”. You can choose in 10 minutes, in 1 hour, or 9 tomorrow.
 
 A reminder can repeat every day, or only on the days of the week you choose. It cannot repeat by month; ask her to remind you once on that day next month. When she should do something herself at that time, and not only tell you, use a [scheduled task](../tasks/dispatch-tasks.en.md).
 
 ## See, change, cancel
 
-Reminders that have not gone off yet are at the top of [Tasks › Scheduled](app:tasks/sched), each with a cancel button. The next reminder on Home, and the system notification of a due one, open this list too.
+Reminders that have not gone off yet are at the top of [Tasks › Scheduled](app:tasks/sched), each with a cancel button. Click one to see its next time, pause it with the switch, or click “Edit” to change its words and time. The next reminder on Home, and the system notification of a due one, open this list too.
 
 You can also ask her “What reminders do I have?” and she lists them. To cancel or change a time, just say so: “Move the meeting one to 10”, “Cancel the water reminder”. A repeating one can rest for a while: “Pause the medicine reminder this week”. The list then shows it as “Paused”; tell her when to start it again.
 

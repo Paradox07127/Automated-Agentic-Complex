@@ -117,7 +117,7 @@ const Row = memo(function Row({ row, index, selected, onSelect }: RowProps) {
   );
 }, sameRow);
 
-function ReminderRow({ c, index, now, busy, onCancel }: { c: Timed; index: number; now: number; busy: boolean; onCancel: (c: Timed) => void }) {
+function ReminderRow({ c, index, now, busy, selected, onSelect, onCancel }: { c: Timed; index: number; now: number; busy: boolean; selected: boolean; onSelect: (id: string) => void; onCancel: (c: Timed) => void }) {
   const { t } = useTranslation(['tasks', 'common']);
   const ref = useRowIn<HTMLDivElement>(index);
   const when = reminderWhen(c, now);
@@ -125,15 +125,21 @@ function ReminderRow({ c, index, now, busy, onCancel }: { c: Timed; index: numbe
     <div ref={ref} className={styles.cell}>
       <Cell
         data-g="cell"
+        data-row={c.id}
         category="timed"
+        selected={selected}
+        onClick={() => onSelect(c.id)}
         icon={<KitGlyph name="mission" size={34} />}
         title={c.text}
         sub={when}
         tip={`${c.text} │ ${when}`}
         right={
-          <Btn size="sm" variant="ghost" label={t('reminders.cancel', { text: c.text })} loading={busy} onClick={() => onCancel(c)}>
-            {t('common:actions.cancel')}
-          </Btn>
+          // A click on the key does not also select the row.
+          <span onClick={(e) => e.stopPropagation()}>
+            <Btn size="sm" variant="ghost" label={t('reminders.cancel', { text: c.text })} loading={busy} onClick={() => onCancel(c)}>
+              {t('common:actions.cancel')}
+            </Btn>
+          </span>
         }
       />
     </div>
@@ -152,13 +158,13 @@ function Chapter({ title, count, children }: { title: string; count: number; chi
   );
 }
 
-/** 提醒: what and when, and 取消 on the row; a row selects nothing. */
-export function ReminderGroup({ rows, start, now, busy, onCancel }: { rows: readonly Timed[]; start: number; now: number; busy: (id: string) => boolean; onCancel: (c: Timed) => void }) {
+/** 提醒: what and when, and 取消 on the row. */
+export function ReminderGroup({ rows, now, busy, selected, onSelect, onCancel }: { rows: readonly Timed[]; now: number; busy: (id: string) => boolean; selected: string | null; onSelect: (id: string) => void; onCancel: (c: Timed) => void }) {
   const { t } = useTranslation('tasks');
   return (
     <Chapter title={t('reminders.group')} count={rows.length}>
       {rows.map((c, i) => (
-        <ReminderRow key={c.id} c={c} index={start + i} now={now} busy={busy(c.id)} onCancel={onCancel} />
+        <ReminderRow key={c.id} c={c} index={i} now={now} busy={busy(c.id)} selected={c.id === selected} onSelect={onSelect} onCancel={onCancel} />
       ))}
     </Chapter>
   );
