@@ -142,6 +142,11 @@ it.each([
   mount('重新检测 AI 引擎');
   await choose(/^重新检测 AI 引擎/);
   await waitFor(() => expect(lastToast()?.[0]).toMatch(words));
+  const { action } = lastToast()![1]!;
+  expect(action?.label).toBe(on ? undefined : '前往开启');
+  if (on) return;
+  action!.onClick!();
+  expect(window.location.hash).toContain('item=plugins.light_ai');
 });
 
 it('search reads no tasks, sessions or conversations while their plug-ins are off', async () => {

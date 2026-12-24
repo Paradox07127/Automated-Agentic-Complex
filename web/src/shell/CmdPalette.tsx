@@ -26,9 +26,9 @@ import { runtimeProblem } from '../pages/settings/runtimeProblem';
 import { openTaskChat } from './chatInput';
 import { useDevMode } from './devMode';
 import { navigate } from './nav';
-import { usePlugins } from './plugins';
+import { pluginKey, usePlugins } from './plugins';
 import { ask, offline, timedOut } from './say';
-import { pluginBlock } from './switches';
+import { pluginBlock, switchRoute } from './switches';
 import { toast } from './toast';
 import type { PageRoute } from './types';
 import styles from './CmdPalette.module.css';
@@ -61,8 +61,10 @@ async function recheck(qc: QueryClient) {
     if (!rt) toast(i18next.t('shell:palette.recheck.noEngine'), { severity: 'danger' });
     else if (rt.authenticated === false) toast(i18next.t('shell:palette.recheck.notSignedIn', { name: rt.name }), { severity: 'warning' });
     else if (!view.ready) {
-      const why = view.error ? runtimeProblem(view.error, (await qc.fetchQuery(SAVED_QUERY)).saved).label : null;
-      toast(why ? i18next.t('shell:palette.recheck.notReadyWhy', { name: rt.name, why }) : i18next.t('shell:palette.recheck.notReady', { name: rt.name }), { severity: 'warning' });
+      const why = view.error ? runtimeProblem(view.error, view.selected, (await qc.fetchQuery(SAVED_QUERY)).saved) : null;
+      // Any other fix is on the page this landed on.
+      const off = why?.fix?.row === pluginKey('light_ai') && { action: { label: why.fix.action, onClick: () => navigate(switchRoute('light_ai')) } };
+      toast(why ? i18next.t('shell:palette.recheck.notReadyWhy', { name: rt.name, why: why.label }) : i18next.t('shell:palette.recheck.notReady', { name: rt.name }), { severity: 'warning', ...off });
     } else toast(i18next.t('shell:palette.recheck.ready', { name: rt.name }), { severity: 'success' });
   } catch (e) {
     toast(i18next.t('shell:palette.recheck.fail', { reason: errText(e) }), { severity: 'danger' });
