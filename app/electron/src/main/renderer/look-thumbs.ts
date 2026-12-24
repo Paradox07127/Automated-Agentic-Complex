@@ -1,10 +1,9 @@
-// The wardrobe's picture of each look of the character on the desktop: drawn by the renderer apart from what the desktop
-// shows (C3 `capture_looks`), kept by character, package and look list, and served as `characters/<id>/looks/<look id>.png`.
+// The wardrobe's picture of each look of the character on the desktop, as the look comes: drawn by the renderer apart from
+// what the desktop shows (C3 `capture_looks`), kept by character, package and look list, and served as `characters/<id>/looks/<look id>.png`.
 import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { Backoff } from '../../common/agentd.ts';
-import type { ModValues } from '../../common/looks.ts';
 import { PushSource } from '../../common/push.ts';
 import { HOST, SCHEME } from '../../common/ui.ts';
 import type { HostLink } from './link.ts';
@@ -21,9 +20,6 @@ interface LookSource {
   package: string;
   overlay: string | null;
   looks: { id: string; kind?: string }[];
-  /** The layers the desktop hides and her mod settings by look, which the pictures are drawn with. */
-  hiddenLayers?: string[];
-  modSettings?: Record<string, ModValues>;
 }
 
 interface LookThumbsOptions {
@@ -86,13 +82,12 @@ export class LookThumbs {
     }
   }
 
-  /** The package file, its size and time, each look with the time of its import report, which a new import of it changes,
-   *  and its mod settings, and the hidden layers. */
+  /** The package file, its size and time, each look with the time of its import report, which a new import of it changes. */
   private stamp(s: LookSource): string {
     const st = statSync(s.package, { throwIfNoEntry: false });
     const looks = s.looks.map((l) => [l.id, l.kind ?? '', s.overlay === null ? 0
-      : statSync(join(s.overlay, 'provenance', `outfit-${l.id}.json`), { throwIfNoEntry: false })?.mtimeMs ?? 0, s.modSettings?.[l.id] ?? {}]);
-    return hash(JSON.stringify([s.package, st?.size ?? 0, st?.mtimeMs ?? 0, looks, s.hiddenLayers ?? []]));
+      : statSync(join(s.overlay, 'provenance', `outfit-${l.id}.json`), { throwIfNoEntry: false })?.mtimeMs ?? 0]);
+    return hash(JSON.stringify([s.package, st?.size ?? 0, st?.mtimeMs ?? 0, looks]));
   }
 
   /** Pictures of her other versions and look lists go. */
@@ -112,9 +107,7 @@ export class LookThumbs {
     if (this.running || this.failed.has(dir) || Date.now() < (this.retries.get(dir)?.at ?? 0) || !link.connected || link.hidden || link.currentCharacter !== s.character) return;
     this.running = true;
     mkdirSync(dir, { recursive: true });
-    const mods = Object.fromEntries(looks.flatMap(({ id }) => (s.modSettings?.[id] !== undefined ? [[id, s.modSettings[id]]] : [])));
-    link.captureLooks({ package: s.package, overlay: s.overlay, character: s.character, ...LOOK_THUMB_SIZE, looks,
-      ...(s.hiddenLayers?.length ? { hidden_layers: s.hiddenLayers } : {}), ...(Object.keys(mods).length > 0 ? { mod_settings: mods } : {}) }).then((written) => {
+    link.captureLooks({ package: s.package, overlay: s.overlay, character: s.character, ...LOOK_THUMB_SIZE, looks }).then((written) => {
       this.o.log(`look thumbs ${s.character}: ${written.length} of ${looks.length} drawn`);
       this.retries.delete(dir);
       if (written.length > 0) this.events.send({ character: s.character });

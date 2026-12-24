@@ -375,8 +375,6 @@ export interface C2a {
     width: number;
     height: number;
     looks: Array<{ id: string; file: string }>;
-    hidden_layers?: string[];
-    mod_settings?: Record<string, Record<string, number>>;
   };
   control_action: {
     v: 1;

@@ -346,8 +346,10 @@ function readDoc(...parts: string[]): unknown {
 function looksOf(ctx: OpsContext, root: string, id: string, pkg: CharacterPackage, outfits: unknown): Json {
   const avatar = ctx.avatar;
   if (!avatar || avatar.currentCharacter !== id) return {};
-  const thumbs = ctx.lookThumbs?.urls({ character: id, package: pkg.path, overlay: pkg.overlayDir, looks: avatar.appearances.map((a) => ({ id: a.id, kind: a.kind })),
-    hiddenLayers: avatar.hiddenLayers, modSettings: ctx.looks?.modSettings(id) ?? {} }) ?? {};
+  const worn = avatar.currentAppearance;
+  const layers = avatar.layers.filter((l) => l.appearances === undefined || (worn !== null && l.appearances.includes(worn)))
+    .map((l) => ({ id: l.id, name: l.name, visible: !avatar.hiddenLayers.includes(l.id) }));
+  const thumbs = ctx.lookThumbs?.urls({ character: id, package: pkg.path, overlay: pkg.overlayDir, looks: avatar.appearances.map((a) => ({ id: a.id, kind: a.kind })) }) ?? {};
   const records = outfitRecords(outfits), imported = importTimes(records);
   const missing = avatar.appearances.length === 0 ? [] : records.filter((r) => !avatar.appearances.some((a) => a.id === r.appearance));
   const appearances = avatar.appearances.map((a) => ({ id: a.id, name: a.name, desc: a.desc ?? '', ...(a.kind && { kind: a.kind }),

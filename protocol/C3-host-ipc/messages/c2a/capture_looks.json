@@ -65,12 +65,6 @@
         ],
         "additionalProperties": false
       }
-    },
-    "hidden_layers": {
-      "$ref": "../hidden_layers.json"
-    },
-    "mod_settings": {
-      "$ref": "../mod_table.json"
     }
   },
   "required": [
