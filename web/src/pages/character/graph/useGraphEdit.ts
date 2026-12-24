@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getBridge, type ChainEdit, type ChainLinks, type ChainPlacement, type MotionOverrideAdjusted, type MotionOverrides } from '../../../bridge';
 import i18next from '../../../i18n';
 import type { Toast } from '../../../shell/feedback';
-import { settled } from '../../../shell/toast';
+import { changedRows, settled } from '../../../shell/toast';
 import { editFailure } from './chainReasons';
 import { shortName, type MotionGraph } from './graph';
 
@@ -69,11 +69,11 @@ export function useGraphEdit(d: GraphEditDeps) {
     hist.current = next;
     setH(next);
   };
-  /** The marks that say a change was refused: at `mark`, or none and the toast. */
-  const refused = (e: unknown, mark: string | null): Marks => {
+  /** The marks that say a change was refused: at `mark`, or none and the toast, which stays until `about` is saved. */
+  const refused = (e: unknown, mark: string | null, about: string[]): Marks => {
     const text = i18next.t('motions:graph.refused', { reason: editFailure(e) });
     if (mark !== null) return { [mark]: text };
-    deps.current.toast(text, { severity: 'danger', about: [`graph:${d.character}`] });
+    deps.current.toast(text, { severity: 'danger', about });
     return {};
   };
   /** The newest override set while one is being sent. */
@@ -120,10 +120,11 @@ export function useGraphEdit(d: GraphEditDeps) {
         await null; // the caller records its step first
         const sent = latest.current;
         const sentAt = hist.current;
+        const rows = changedRows(`graph:${d.character}`, taken, sent);
         skipped = (await getBridge().avatar.motionOverrides.set(d.character, sent)).adjusted;
         taken = sent;
         takenAt = sentAt;
-        settled([`graph:${d.character}`]);
+        settled(rows);
         deps.current.onOver(taken);
       }
       const marks: Marks = Object.fromEntries(skipped.map((a) => [`${a.kind === 'pool' ? 'pools' : 'blend'}\n${a.key}`, adjustedText(a)]));
@@ -131,20 +132,21 @@ export function useGraphEdit(d: GraphEditDeps) {
       if (skipped.length > 0 && JSON.stringify(marks) !== JSON.stringify(overMarks)) d.toast(i18next.t('motions:settings.skipped', { count: skipped.length }), { severity: 'warning' });
     } catch (e) {
       put(takenAt);
-      setOverMarks(refused(e, markOf.current));
+      setOverMarks(refused(e, markOf.current, changedRows(`graph:${d.character}`, taken, latest.current)));
     } finally {
       latest.current = null;
       setShown(null);
     }
   };
 
-  /** Runs `f` once the chain edits before it are done; false when it failed, which it says as sendOver does. */
-  const inTurn = (f: () => Promise<void>, mark: string | null): Promise<boolean> => {
+  /** Runs `f`, which does `what`, once the chain edits before it are done; false when it failed, which it says as sendOver does. */
+  const inTurn = (f: () => Promise<void>, mark: string | null, what: string): Promise<boolean> => {
+    const about = [`graph:${d.character}:${what}`];
     setBusy(true);
     const mine = turn.current.then(f).then(
-      () => (settled([`graph:${d.character}`]), setLinkMarks({}), true),
+      () => (settled(about), setLinkMarks({}), true),
       async (e: unknown) => {
-        setLinkMarks(refused(e, mark));
+        setLinkMarks(refused(e, mark, about));
         await deps.current.reread();
         return false;
       },
@@ -181,7 +183,7 @@ export function useGraphEdit(d: GraphEditDeps) {
     const step = steps[by > 0 ? at : at - 1]!;
     const side = by > 0 ? 1 : 0;
     if ('over' in step) void sendOver(step.over[side], null);
-    else if (!(await inTurn(async () => void (await apply([], step.links[side])), null))) return;
+    else if (!(await inTurn(async () => void (await apply([], step.links[side])), null, `step\n${step.time}`))) return;
     put({ steps, at: at + by });
   };
 
@@ -202,9 +204,9 @@ export function useGraphEdit(d: GraphEditDeps) {
       return inTurn(async () => {
         if (e.op !== 'set') return place(e);
         push(`hold\n${e.clip}`, { links: await apply([e]) });
-      }, mark);
+      }, mark, editMark(e));
     },
-    restore: () => inTurn(async () => push(null, { links: await apply([], {}) }), null),
+    restore: () => inTurn(async () => push(null, { links: await apply([], {}) }), null, 'restore'),
     undo: () => void move(-1),
     redo: () => void move(1),
   };

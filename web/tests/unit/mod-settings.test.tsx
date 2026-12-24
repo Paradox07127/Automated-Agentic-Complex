@@ -6,6 +6,7 @@ import { MOD_SETTINGS } from '../../src/mock/fixtures';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { OperatorProps } from '../../src/pages/character/Operator';
+import { toast as pushToast, ToastHost } from '../../src/shell/toast';
 import { OperatorPage } from './operatorPage';
 import { isDisabled } from './dom';
 import { WithQuery } from './withQuery';
@@ -109,12 +110,28 @@ describe('角色页 · 模组设置', () => {
   });
 
   it('puts a failed change back and says why', async () => {
-    vi.spyOn(bridge.avatar.modSettings, 'set').mockRejectedValueOnce({ code: 'failed', detail: '与角色的连接已断开' });
     const toast = vi.fn();
     await wear('imported_summer', toast);
+    pick('裙长', '短');
+    await waitFor(() => expect(toast).toHaveBeenCalledOnce());
+    vi.spyOn(bridge.avatar.modSettings, 'set').mockRejectedValueOnce({ code: 'failed', detail: '与角色的连接已断开' });
     pick('配色', '黑');
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('「配色」未能更改：与角色的连接已断开，已还原为「原色」', { severity: 'danger', about: ['mod:si'] }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('「配色」未能更改：与角色的连接已断开，已还原为「原色」', { severity: 'danger', about: ['mod:si:imported_summer:color'] }));
     await waitFor(() => expect(chosen('配色')).toBe('原色'));
+  });
+
+  it('keeps the notice of a change that failed while another row is saved, until that change is', async () => {
+    vi.spyOn(bridge.avatar.modSettings, 'set').mockRejectedValueOnce({ code: 'failed', detail: '与角色的连接已断开' });
+    await wear('imported_summer', pushToast);
+    render(<ToastHost />);
+    const notice = () => screen.queryByText(/^「配色」未能更改/);
+    pick('配色', '黑');
+    await waitFor(() => expect(notice()).not.toBeNull());
+    pick('裙长', '短');
+    await screen.findByText(/^「裙长」/);
+    expect(notice()).not.toBeNull();
+    pick('配色', '黑');
+    await waitFor(() => expect(notice()).toBeNull());
   });
 
   it.each([

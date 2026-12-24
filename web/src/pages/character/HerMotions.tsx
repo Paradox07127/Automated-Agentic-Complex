@@ -66,20 +66,21 @@ export function HerMotions(p: HerMotionsProps) {
       again();
     });
   };
-  const fail = (key: 'keep' | 'unkeep' | 'remove' | 'rename' | 'add', reason: string, id: string) => p.toast(t(`herMotions.failed.${key}`, { reason }), { severity: 'danger', about: [`motion:${id}`] });
+  const rowOf = (key: 'keep' | 'unkeep' | 'remove' | 'rename' | 'add', id: string) => `motion:${key === 'unkeep' ? 'keep' : key}:${id}`;
+  const fail = (key: Parameters<typeof rowOf>[0], reason: string, id: string) => p.toast(t(`herMotions.failed.${key}`, { reason }), { severity: 'danger', about: [rowOf(key, id)] });
   const over = (id: string) => () => {
     setBusyId((cur) => (cur === id ? null : cur));
     again();
   };
   const keep = (m: MotionsLibraryItemResponse) => {
     setBusyId(m.id);
-    void keepHerMotion(m.id, !m.kept).then(() => settled([`motion:${m.id}`]), (e: unknown) => fail(m.kept ? 'unkeep' : 'keep', herMotionReason(e), m.id)).finally(over(m.id));
+    void keepHerMotion(m.id, !m.kept).then(() => settled([rowOf('keep', m.id)]), (e: unknown) => fail(m.kept ? 'unkeep' : 'keep', herMotionReason(e), m.id)).finally(over(m.id));
   };
   const add = (m: MotionsLibraryItemResponse) => {
     setAddingId(m.id);
     void getBridge().character.addHerMotion(p.character, m.id, m.title).then((r) => {
       if (!r.ok) return fail('add', motionImportReason(r.reason, r.detail), m.id);
-      settled([`motion:${m.id}`]);
+      settled([rowOf('add', m.id)]);
       p.toast(t('herMotions.added', { title: r.action.title }));
       again();
       tableChanged();
@@ -88,14 +89,14 @@ export function HerMotions(p: HerMotionsProps) {
   const drop = (id: string) => {
     setBusyId(id);
     void forgetHerMotion(id).then(() => {
-      settled([`motion:${id}`]);
+      settled([rowOf('remove', id)]);
       if (id === selected.current) p.onSelect(null);
     }, (e: unknown) => fail('remove', herMotionReason(e), id)).finally(over(id));
   };
 
   const rename = (id: string, title: string) => {
     setBusyId(id);
-    void nameHerMotion(id, title).then(() => settled([`motion:${id}`]), (e: unknown) => fail('rename', herMotionReason(e), id)).finally(over(id));
+    void nameHerMotion(id, title).then(() => settled([rowOf('rename', id)]), (e: unknown) => fail('rename', herMotionReason(e), id)).finally(over(id));
   };
 
   const rows = list.data?.rows ?? [];

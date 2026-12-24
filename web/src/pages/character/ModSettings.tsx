@@ -44,6 +44,7 @@ const onOff = (s: ModSettingRow) => {
 };
 
 const CHANGE = ['mod-settings'];
+const rowOf = (c: Change, id: string) => `mod:${c.character}:${c.appearance}:${id}`;
 
 /** Read once each time the pane opens: `avatar_outfit` can change the values meanwhile. */
 const valuesQuery = (character: string) => ({
@@ -71,12 +72,16 @@ export function ModSettings({ character, appearance: { id }, settings, ro, toast
       });
     },
     onSuccess: (res, c) => {
-      settled([`mod:${c.character}`]);
+      settled(Object.keys(c.values).map((id) => rowOf(c, id)));
       qc.setQueryData(valuesQuery(c.character).queryKey, (was: typeof stored.data) => was && { appearances: { ...was.appearances, [c.appearance]: res.values } });
       previewLookChanged();
       if (res.adjusted.length === 0) toast(c.done);
     },
-    onError: (e, c) => toast(c.fail(shellReason(e)), { severity: 'danger', about: [`mod:${c.character}`] }),
+    onError: (e, c) => {
+      const saved = qc.getQueryData<typeof stored.data>(valuesQuery(c.character).queryKey)?.appearances[c.appearance];
+      const lost = c.settings.filter((s) => s.id in c.values && c.values[s.id] !== (saved?.[s.id] ?? s.default));
+      toast(c.fail(shellReason(e)), { severity: 'danger', about: lost.map((s) => rowOf(c, s.id)) });
+    },
   });
   const pending = useMutationState({ filters: { mutationKey: CHANGE, status: 'pending' }, select: (m) => m.state.variables as Change });
   const [at, setAt] = useState<string>();

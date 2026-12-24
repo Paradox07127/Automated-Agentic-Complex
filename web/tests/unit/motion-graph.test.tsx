@@ -1,5 +1,5 @@
 import { focusManager } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
@@ -8,6 +8,7 @@ import { CharacterPage } from '../../src/pages/character/Page';
 import { isDisabled } from './dom';
 import type { ConfirmSpec, Toast } from '../../src/shell/feedback';
 import { setNavRouter } from '../../src/shell/nav';
+import { toast as pushToast, ToastHost } from '../../src/shell/toast';
 import { FIDGET, IDLE, PAT, PONDER, PONDER_END, PONDER_LOOP, THINK, WAVE, canvas, click, inspector, mount as mountGraph, node, nodes, openFold, pick, pose, still, toView, trigger } from './graphPage';
 import { mountPage } from './mountPage';
 
@@ -98,6 +99,23 @@ describe('动作编排 › 改结构', () => {
     await step('撤销');
     await waitFor(() => expect(toast).toHaveBeenLastCalledWith('没有改成：无法写入动作设置文件', { severity: 'danger', about: [expect.stringMatching(/^graph:/)] }));
     expect(MOTION_GRAPH.chains[PONDER]!.map((s) => s.clip)).toEqual([PONDER, FIDGET, PONDER_LOOP, WAVE]);
+  });
+
+  it('keeps the notice of an undo that was refused while something else is saved, until it is undone', async () => {
+    toast.mockImplementation(pushToast);
+    render(<ToastHost />);
+    await insertFidget();
+    vi.spyOn(bridge.avatar.motionChain, 'apply').mockRejectedValueOnce({ code: 'failed', detail: '无法写入动作设置文件' });
+    await step('撤销');
+    const notice = () => screen.queryByText('没有改成：无法写入动作设置文件');
+    await waitFor(() => expect(notice()).not.toBeNull());
+    await replaceEnd(WAVE);
+    expect(notice()).not.toBeNull();
+    await step('撤销');
+    await waitFor(() => expect(ponderNodes()).toEqual([PONDER, FIDGET, PONDER_LOOP, PONDER_END]));
+    expect(notice()).not.toBeNull();
+    await step('撤销');
+    await waitFor(() => expect(notice()).toBeNull());
   });
 
   it('undoes only the change made here when her pack had edits already', async () => {

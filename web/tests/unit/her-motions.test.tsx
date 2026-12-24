@@ -6,9 +6,11 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { MockRoute } from '../../src/mock';
+import type { Toast } from '../../src/shell/feedback';
 import { componentsBody } from '../../src/mock/components';
 import { GenerateTry } from '../../src/pages/character/GenerateTry';
 import { HerMotions } from '../../src/pages/character/HerMotions';
+import { toast as pushToast, ToastHost } from '../../src/shell/toast';
 import { hashQuery } from '../../src/ui/pageQuery';
 import { pluginsOn, pluginsReset } from './plugins';
 import type { ServiceRecord } from '../../../protocol/ui-bridge/shell.mts';
@@ -70,10 +72,10 @@ afterEach(() => {
 });
 
 /** The page holds the pick, as Operator does. */
-function Her() {
+function Her({ toast: say = toast }: { toast?: Toast }) {
   const [selected, setSelected] = useState<string | null>(null);
   const onSelect = (m: { id: string; seconds: number; prompt: string } | null) => (picked(m), setSelected(m?.id ?? null));
-  return <HerMotions character="si" stamp={0} toast={toast} selected={selected} onSelect={onSelect} onTable={shownInTable} />;
+  return <HerMotions character="si" stamp={0} toast={say} selected={selected} onSelect={onSelect} onTable={shownInTable} />;
 }
 
 const Try = ({ character = 'si' }) => <GenerateTry character={character} toast={toast} stamp={0} selected={null} onSelect={picked} onTable={shownInTable} />;
@@ -138,6 +140,27 @@ describe('角色的动作', () => {
     await click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除' }));
     expect(remove).toHaveBeenCalledWith('si', 'generated_spin');
     expect(calls).toEqual([]);
+  });
+
+  it('keeps the notice of a rename that failed when the motion is kept, until it is renamed', async () => {
+    render(<><Her toast={pushToast} /><ToastHost /></>);
+    await list();
+    const id = 'gm-000000000000000c';
+    const rename = async () => {
+      await click(within(item(id)).getByRole('button', { name: '重命名' }));
+      fireEvent.change(within(screen.getByRole('dialog')).getByRole('textbox'), { target: { value: '挥手' } });
+      await click(within(screen.getByRole('dialog')).getByRole('button', { name: '保存' }));
+    };
+    const failure = () => screen.queryAllByText(/失败|没有|未能/).filter((el) => el.closest('[aria-live]'));
+    vi.spyOn(bridge.agentd, 'request').mockRejectedValueOnce({ code: 'failed', detail: 'down' });
+    await rename();
+    await waitFor(() => expect(failure()).toHaveLength(1));
+    await click(within(item(id)).getByRole('button', { name: '收藏' }));
+    await waitFor(() => expect(library.find((r) => r.id === id)?.kept).toBe(true));
+    expect(failure()).toHaveLength(1);
+    await show('收藏');
+    await rename();
+    await waitFor(() => expect(failure()).toHaveLength(0));
   });
 
   it('leaves a motion made for an older body only to delete', async () => {

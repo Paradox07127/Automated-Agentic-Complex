@@ -3,7 +3,7 @@ import { shellReason } from '../../domain/errorText';
 import { useQuery } from '@tanstack/react-query';
 import { getBridge, type ImportedMotionEntry, type MotionRemoveResult, type MotionRenameResult } from '../../bridge';
 import i18next from '../../i18n';
-import { toast } from '../../shell/toast';
+import { settled, toast } from '../../shell/toast';
 import type { RegionSource } from '../../ui';
 import { motionImportReason } from './labels';
 
@@ -33,25 +33,26 @@ export function useMotionLibrary({ character, onChanged }: { character: string; 
   const byId = useMemo(() => Object.fromEntries((data ?? []).map((m) => [m.id, m])), [data]);
   const refetch = () => void list.refetch();
 
-  const edit = (what: 'rename' | 'remove', call: Promise<MotionRenameResult | MotionRemoveResult>) => {
-    const failed = (reason: string) => i18next.t(`features:character.motionLibrary.${what}Failed`, { reason });
+  const edit = (what: 'rename' | 'remove', id: string, call: Promise<MotionRenameResult | MotionRemoveResult>) => {
+    const about = [`imported:${character}:${what}:${id}`];
+    const failed = (reason: string) => toast(i18next.t(`features:character.motionLibrary.${what}Failed`, { reason }), { severity: 'danger', about });
     setBusy(true);
     call.finally(() => setBusy(false)).then(
       (r) => {
-        if (r.ok) {
-          refetch();
-          onChanged();
-        } else toast(failed(motionImportReason(r.reason, r.detail)), { severity: 'danger' });
+        if (!r.ok) return failed(motionImportReason(r.reason, r.detail));
+        settled(about);
+        refetch();
+        onChanged();
       },
-      (e: unknown) => toast(failed(shellReason(e)), { severity: 'danger' }),
+      (e: unknown) => failed(shellReason(e)),
     );
   };
 
   return {
     character,
     byId,
-    rename: (id, title) => edit('rename', getBridge().character.renameMotion(character, id, title)),
-    remove: (id) => edit('remove', getBridge().character.removeMotion(character, id)),
+    rename: (id, title) => edit('rename', id, getBridge().character.renameMotion(character, id, title)),
+    remove: (id) => edit('remove', id, getBridge().character.removeMotion(character, id)),
     busy,
     list,
     refetch,

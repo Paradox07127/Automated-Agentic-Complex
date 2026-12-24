@@ -6,7 +6,7 @@ export const SETTLE_MS = 400;
 interface Store<T, R> {
   put: (next: T) => Promise<R>;
   saved: (answer: R) => void;
-  failed: (e: unknown) => void;
+  failed: (e: unknown, sent: T) => void;
 }
 
 /** Settings stored as they change: `cur` shows a change at once, and it is sent after `wait` ms ('blur': on flush), or when the pane closes. */
@@ -35,7 +35,7 @@ export function useAutosave<S extends object | undefined, R>(stored: S, store: S
     };
     const sent: Promise<boolean> = latest.current.put(next).then(
       (answer) => settle(true, () => latest.current.saved(answer)),
-      (e: unknown) => settle(false, () => latest.current.failed(e)),
+      (e: unknown) => settle(false, () => latest.current.failed(e, next)),
     );
     newest.current = sent;
     return sent;

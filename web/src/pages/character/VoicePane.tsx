@@ -9,7 +9,7 @@ import { voiceInterface } from '../../../../protocol/ui-bridge/services.mts';
 import { ttsText, voiceUnsupported, VOICE_PROVIDERS } from '../../domain/voiceState';
 import type { WireCharacterVoice, WireCharacterVoiceSave, WireGsvApiVoice, WireOpenaiVoice, WireVoiceTuning } from '../../domain/wire';
 import type { Toast } from '../../shell/feedback';
-import { settled } from '../../shell/toast';
+import { changedRows, settled } from '../../shell/toast';
 import i18next from '../../i18n';
 import { FixActions } from '../../features/fix';
 import { TroubleLink } from '../../features/help';
@@ -189,7 +189,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast }: VoiceBody
   }, []);
 
   const voiceQuery = ['character', 'voice', character];
-  const about = [`voice:${character}`];
+  const about = (next: Saved) => changedRows(`voice:${character}`, voice, next);
   const saves = useAutosave<Saved, Saved>(
     { tuning: voice.tuning, gsv_api: voice.gsv_api, openai_speech: unsent ?? voice.openai_speech },
     {
@@ -204,14 +204,14 @@ function VoiceBody({ character, voice, provider, volume, tab, toast }: VoiceBody
         return put<Saved>(`/characters/${seg(character)}/voice`, body);
       },
       saved: (r) => {
-        settled(about);
+        settled(about(r));
         // agentd derives her voice and its language from an interface's voice; a read that began before this save would bring the old values back.
         const reread = JSON.stringify([r.gsv_api, r.openai_speech]) !== JSON.stringify([voice.gsv_api, voice.openai_speech]) || qc.isFetching({ queryKey: voiceQuery, exact: true }) > 0;
         qc.setQueryData<WireCharacterVoice>(voiceQuery, (old) => old && { ...old, ...r });
         if (reread) void qc.invalidateQueries({ queryKey: voiceQuery });
       },
-      failed: (e) => {
-        toast(t('voice.saveFailed', { error: failText(e) }), { severity: 'danger', about });
+      failed: (e, next) => {
+        toast(t('voice.saveFailed', { error: failText(e) }), { severity: 'danger', about: about(next) });
         void qc.invalidateQueries({ queryKey: voiceQuery });
       },
     },

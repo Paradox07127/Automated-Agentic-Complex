@@ -9,6 +9,7 @@ import type { WireVoiceTuning } from '../../src/domain/wire';
 import type { MockRoute } from '../../src/mock/types';
 import { VoicePane } from '../../src/pages/character/VoicePane';
 import type { Toast } from '../../src/shell/feedback';
+import { toast as pushToast, ToastHost } from '../../src/shell/toast';
 import { setPlugins } from './plugins';
 import { FakeAudio, UNSET_TUNING, played, type AudioNode } from './fakeAudio';
 
@@ -114,6 +115,24 @@ describe('声线 saves as it changes', () => {
     expect(slider.value).toBe('6');
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^保存声线失败：./), { severity: 'danger', about: [expect.stringMatching(/^voice:/)] }));
     expect(slider.value).toBe('0');
+  });
+
+  it('keeps the notice of a refused save while another value is saved', async () => {
+    let down = true;
+    const route: MockRoute = { method: 'PUT', path: '/characters/:character_id/voice', handler: ({ body }) => (down ? { status: 500, body: { error: 'disk_full' } } : { status: 200, body: { gsv_api: null, openai_speech: null, ...(body as object) } }) };
+    await open({ tab: 'cfg', toast: pushToast, routes: [route] });
+    render(<ToastHost />);
+    const notice = () => screen.queryByText(/^保存声线失败：/);
+    await change(await screen.findByRole('slider', { name: '响度补偿' }), '6');
+    await waitFor(() => expect(notice()).not.toBeNull());
+    down = false;
+    await click(screen.getByRole('button', { name: /^高级参数/ }));
+    await change(screen.getByRole('slider', { name: '随机性' }), '1');
+    await waitFor(() => expect(puts()).toHaveLength(2));
+    await act(async () => {});
+    expect(notice()).not.toBeNull();
+    await change(screen.getByRole('slider', { name: '响度补偿' }), '6');
+    await waitFor(() => expect(notice()).toBeNull());
   });
 });
 

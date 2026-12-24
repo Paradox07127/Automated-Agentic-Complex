@@ -54,7 +54,7 @@ const open = (overrides: Record<string, unknown> = {}, defaults?: object) => sho
 const openFailing = async (held: Promise<void> = Promise.resolve()) => {
   const toast = vi.fn();
   await show([binding({})[0]!, { method: 'PUT', path: '/characters/:character_id/binding', handler: async () => (await held, { status: 503, body: { error: 'unavailable' } }) }], toast);
-  return () => waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^保存设定失败：/), { severity: 'danger', about: ['persona:si'] }));
+  return () => waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^保存设定失败：/), { severity: 'danger', about: [expect.stringMatching(/^persona:si/)] }));
 };
 
 const puts = () =>
@@ -90,16 +90,22 @@ afterEach(() => {
 });
 
 describe('角色 › 设定', () => {
-  it('a save that works takes down the notice of the one that failed', async () => {
+  it('the notice of failed saves goes once all of them are saved, not when another field is', async () => {
     const routes = binding({});
     let down = true;
     await show([routes[0]!, { ...routes[1]!, handler: (r) => (down ? { status: 503, body: { error: 'unavailable' } } : routes[1]!.handler(r)) }], pushToast);
     render(<ToastHost />);
+    const again = async (label: string, value: string) => edit(screen.queryByRole('textbox', { name: label }) ?? (await opened(label)), value);
+    const notice = () => screen.queryByText(/^保存设定失败：/);
     await edit(await opened('性格'), '急躁。');
-    expect(await screen.findByText(/^保存设定失败：/)).toBeTruthy();
+    await waitFor(() => expect(notice()).not.toBeNull());
+    await edit(await opened('身份'), '新的身份。');
     down = false;
-    await edit(screen.queryByRole('textbox', { name: '性格' }) ?? (await opened('性格')), '急躁。');
-    await waitFor(() => expect(screen.queryByText(/^保存设定失败：/)).toBeNull());
+    await again('身份', '新的身份。');
+    await waitFor(() => expect(row('identity').querySelector('[data-value]')?.textContent).toBe('新的身份。'));
+    expect(notice()).not.toBeNull();
+    await again('性格', '急躁。');
+    await waitFor(() => expect(notice()).toBeNull());
   });
 
   it('saves a changed row on leaving it, with the overrides already saved', async () => {

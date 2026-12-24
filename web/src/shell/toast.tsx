@@ -5,7 +5,7 @@ import { keepsPage } from './pageInUse';
 import styles from './Toast.module.css';
 
 export interface ToastOptions extends Omit<ToastProps, 'message' | 'onClose'> {
-  /** The rows whose save failed, or `chat` for a try there: once one of them is `settled` the notice goes. */
+  /** The rows whose save failed, or `chat` for a try there: once all of them are `settled` the notice goes. */
   about?: readonly string[];
 }
 
@@ -27,21 +27,35 @@ i18next.on('languageChanged', () => useQueue.setState((s) => ({ items: s.items.f
 const isUndo = (x: ToastOptions) => x.action?.label === i18next.t('common:actions.undo');
 
 /** A new 撤销 toast replaces the one still showing: only the latest change can be undone from here. The same failure again
- *  replaces its first notice. The newest failures stay until closed, and the newest other notice shows beside them. */
+ *  replaces its first notice and stands for the rows of both. The newest failures stay until closed, and the newest other notice shows beside them. */
 export const toast: PushToast = (message, opts = {}) => {
   seq += 1;
-  const item = { id: seq, message, ...opts };
+  const id = seq;
   useQueue.setState((s) => {
+    const about = [...(s.items.find((x) => staysOpen(x) && x.message === message)?.about ?? []), ...(opts.about ?? [])];
+    const item = { id, message, ...opts, about };
     const items = [...s.items.filter((x) => !(isUndo(item) && isUndo(x)) && !(staysOpen(x) && x.message === message)), item];
     const open = items.filter(staysOpen).slice(-MAX), brief = items.filter((x) => !staysOpen(x)).slice(-Math.max(1, MAX - open.length));
     return { items: items.filter((x) => open.includes(x) || brief.includes(x)) };
   });
 };
 
-/** These rows are saved: takes down the notices that one of them was not. */
+/** These rows are saved: a notice goes with the last of its rows. */
 export function settled(rows: readonly string[]): void {
-  useQueue.setState((s) => ({ items: s.items.filter((x) => !x.about?.some((row) => rows.includes(row))) }));
+  useQueue.setState((s) => ({
+    items: s.items.flatMap((x) => {
+      const about = x.about?.filter((row) => !rows.includes(row));
+      return x.about?.length && !about?.length ? [] : [{ ...x, about }];
+    }),
+  }));
 }
+
+/** The rows `<of>:<part>:<key>` whose values differ between two sets of values. */
+export const changedRows = (of: string, was: object, next: object): string[] =>
+  Object.entries(next).flatMap(([part, values]: [string, object | null]) => {
+    const old = (was as Record<string, Record<string, unknown> | null | undefined>)[part] ?? {}, now = (values ?? {}) as Record<string, unknown>;
+    return Object.keys({ ...old, ...now }).filter((k) => JSON.stringify(old[k]) !== JSON.stringify(now[k])).map((k) => `${of}:${part}:${k}`);
+  });
 
 function dismiss(id: number): void {
   useQueue.setState((s) => ({ items: s.items.filter((x) => x.id !== id) }));
