@@ -862,6 +862,16 @@ over('a rebuilt model installs once no switch is under way, cannot be cancelled 
   assert.deepEqual([meanwhile, f.restarts, f.rosters, f.switcher.held, readdirSync(MODELS(f))], [[true, false], ['reload held=true'], 1, false, []]);
 });
 
+over('the files picked for an import come back as a token before any of them is read', async (f) => {
+  catalog(f, ['si']);
+  f.picks = [['/Box.vrm'], null];
+  const { ok, drop } = await f.import({ step: 'inspect', folder: false });
+  assert.deepEqual([ok, typeof drop, f.tools], [true, 'string', []]);
+  await f.import({ step: 'inspect', drop });
+  assert.deepEqual(f.tools.map((t) => t.slice(0, 3)), [['model_tool.py', 'inspect', '/Box.vrm']]);
+  assert.equal((await f.import({ step: 'inspect', folder: false })).reason, 'cancelled');
+});
+
 over('one song inspected with one motion is its music; the page drops it or picks another, and beside a dance it is the dance\'s', async (f) => {
   f.tool = (_script, args) => (args[0] === 'inspect' ? done(args[1]!.endsWith('.glb') ? modelLine({ also: ['motion', 'dance'] })
     : { kind: args[1]!.endsWith('.bvh') ? 'motion' : 'dance' }) : done({ ok: true, action: { id: 'm' } }));

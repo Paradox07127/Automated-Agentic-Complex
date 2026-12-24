@@ -288,6 +288,10 @@ describe('home status row', () => {
     await mountRead();
     expect(cell().textContent).toBe('屏幕感知已暂停');
     cleanup();
+    as({ quiet: false, quietUntil: null, hidden: true });
+    await mountRead();
+    expect(cell().textContent).toBe('屏幕感知已暂停');
+    cleanup();
     as({ quiet: false, quietUntil: null });
     await mountRead();
     expect(cell().title).toBe('在看');

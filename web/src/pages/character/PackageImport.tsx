@@ -120,18 +120,11 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
       picker.current = 0;
       setPicking(null);
     };
-    const focused = () => {
-      back();
-      wait();
-    };
-    // The panel takes the focus while the user picks; the read starts when it comes back.
     if (pick) {
       picker.current = n;
       setPicking(request.folder ? 'folder' : 'files');
-      window.addEventListener('focus', focused, { once: true });
     } else wait();
     const answered = () => {
-      window.removeEventListener('focus', focused);
       window.clearTimeout(timer);
       back();
       return mine();
@@ -139,6 +132,7 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
     getBridge().character.import(request, files).then(
       (r) => {
         if (!answered()) return;
+        if ('drop' in r) return read({ step: 'inspect', drop: r.drop });
         setPhase(null);
         if (r.ok) {
           if (r.packages.length + r.files.length === 0) return say(i18next.t('character:importer.none'));

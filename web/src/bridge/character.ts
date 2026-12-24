@@ -202,8 +202,10 @@ export type CharacterOps = ImportStateOps & {
   /** New wardrobe pictures of `character`'s looks are on disk: list again to get their `thumb`. */
   onLooks(cb: (e: { character: string }) => void): Unsubscribe;
   switchTo(id: string): Promise<CharacterSwitchResult>;
-  /** The one import of any file: tells what each file holds and writes nothing. `files` are those of a drop on the page. */
-  import(request: InspectRequest | { step: 'inspect' }, files?: File[]): Promise<ImportInspection>;
+  /** The one import of any file: tells what each file holds and writes nothing. `files` are those of a drop on the page.
+   *  A `folder` request answers the panel's choice unread, as the `drop` to inspect next. */
+  import(request: { step: 'inspect'; task: string; index: number; member: string } | { step: 'inspect'; folder?: never }, files?: File[]): Promise<ImportInspection>;
+  import(request: InspectRequest | { step: 'inspect' }, files?: File[]): Promise<ImportInspection | { ok: true; drop: string }>;
   /** Installs the packages `items` of an inspection, in turn, an installed one replaced only where `replace`; the import events
    *  title each `第 i/N 个：名字`. */
   import(request: { step: 'start'; task: string; items: { index: number; replace: boolean }[] }): Promise<PackageInstallResult>;

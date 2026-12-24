@@ -667,6 +667,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const guide = ctx.surface === 'onboarding';
       paths = await picker.filesOrFolder({ title, message: title, extensions: guide ? CHARACTER_DROP_EXTENSIONS : IMPORT_EXTENSIONS, folder: pick, fromDownloads: guide });
       if (signal.aborted || paths.length === 0) throw fail('cancelled');
+      // Answered before the files are read, which takes seconds: only so does the page know the panel is gone.
+      return { ok: true, drop: handDroppedImport(ctx, paths) };
     }
     base ??= await currentCharacter(ctx);
     const files: InspectedFile[] = [], picture = pictures();

@@ -16,7 +16,7 @@
     "pending": "Will be written at {{time}}",
     "open": "Still Open",
     "suggestions": "Suggested Next Steps",
-    "off": "Reports are off. Turn them on and the Operator writes one every day and every week and sorts your agent sessions into projects, sending the records to the model you chose; time on the desktop, stances, motions and touches are recorded from then on.",
+    "off": "Reports are off. Turn them on and the Operator writes one every day and every week and sorts your agent sessions into projects, sending the records to the model you chose.",
     "turnOn": "Turn On Reports"
   },
   "errors": {

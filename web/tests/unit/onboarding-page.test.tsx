@@ -192,9 +192,9 @@ describe('首次设置', () => {
     fireEvent.click(await screen.findByRole('button', { name: /导入/ }));
     const dialog = await screen.findByRole('dialog', { name: /^导入 \d+ 个文件$/ });
     const steps = () => run.mock.calls.map((c: unknown[]) => (c[0] as { step: string }).step);
-    expect(steps()).toEqual(['inspect']);
+    expect(steps()).toEqual(['inspect', 'inspect']);
     fireEvent.click(within(dialog).getByRole('button', { name: /^导入 \d+ 个$/ }));
-    await waitFor(() => expect(steps()).toEqual(['inspect', 'start']));
+    await waitFor(() => expect(steps()).toEqual(['inspect', 'inspect', 'start']));
   });
 
   it('asks the system for a permission only when its 请求授权 is pressed, then opens the drag card when that did not grant it', async () => {

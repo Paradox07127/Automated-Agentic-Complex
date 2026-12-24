@@ -324,11 +324,12 @@ describe('the character page', () => {
     render(<Harness />);
     fireEvent.click(screen.getByRole('button', { name: '开始' }));
     // The first picker is back; its inspection still runs.
-    act(() => void window.dispatchEvent(new Event('focus')));
+    await act(async () => answers[0]!({ ok: true, drop: 'd1' }));
+    expect(await screen.findByRole('dialog', { name: '正在读取…' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '开始' }));
-    await act(async () => answers[0]!({ ok: true, task: 't1', files: [], packages: first }));
-    expect(screen.queryByRole('dialog')).toBeNull();
-    await act(async () => answers[1]!({ ok: true, task: 't2', files: [], packages: second }));
+    await act(async () => answers[1]!({ ok: true, task: 't1', files: [], packages: first }));
+    expect(screen.queryByRole('dialog', { name: /^导入/ })).toBeNull();
+    await act(async () => answers[2]!({ ok: true, task: 't2', files: [], packages: second }));
     expect(row(0).textContent).toContain('较旧');
     expect(replace(0)?.getAttribute('aria-checked')).toBe('false');
   });

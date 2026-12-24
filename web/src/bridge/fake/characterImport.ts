@@ -96,7 +96,7 @@ export function fakeCharacterImport({ progressed, importMotion }: ReturnType<typ
       return reason === null ? { ...base, outcome: 'installed' } : { ...base, outcome: 'error' in c ? 'failed' : 'skipped', reason };
     }) };
   };
-  type Request = { step: string; task?: string; rebuild?: string; name?: string; items?: { index: number; replace: boolean }[];
+  type Request = { step: string; task?: string; rebuild?: string; folder?: boolean; name?: string; items?: { index: number; replace: boolean }[];
     index?: number; as?: string; music?: boolean; takes?: number[] };
   const run = async (r: Request, files?: File[]) => {
     if (r.step === 'cancel') {
@@ -105,6 +105,7 @@ export function fakeCharacterImport({ progressed, importMotion }: ReturnType<typ
       return { ok: true };
     }
     if (r.step === 'inspect' && r.task === undefined) {
+      if (r.folder !== undefined) return { ok: true, drop: 'picked' };
       if (files) return inspected({ files: dropped(files), packages: [] });
       const again = mine.find((c) => c.id === r.rebuild);
       return again ? inspected({ files: [SOURCE], packages: [] }, again.id) : inspected({ files: [], packages: PACKAGES });

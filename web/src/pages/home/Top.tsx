@@ -43,12 +43,12 @@ function service(s: RuntimeService): [Lamp, string] {
   return s.state ? processState(s.state.kind) : ['idle', i18next.t('common:status.loading')];
 }
 
-/** 屏幕感知 from the desktop state her wheel reads: 免打扰 pauses it. Undefined while it is on and no state has come. */
+/** 屏幕感知 from the desktop state her wheel reads: 免打扰 pauses it, and so does hiding her. Undefined while it is on and no state has come. */
 function observing(on: boolean, s: DesktopState | null): [Lamp, string] | undefined {
   if (!on) return ['idle', i18next.t('common:status.off')];
   if (!s) return undefined;
-  if (!s.quiet) return ['ok', i18next.t('home:status.observe.watching')];
-  return ['paused', s.quietUntil === null ? i18next.t('common:status.paused') : i18next.t('home:status.observe.pausedUntil', { time: formatClock(s.quietUntil) })];
+  if (!s.quiet && !s.hidden) return ['ok', i18next.t('home:status.observe.watching')];
+  return ['paused', s.hidden || s.quietUntil === null ? i18next.t('common:status.paused') : i18next.t('home:status.observe.pausedUntil', { time: formatClock(s.quietUntil) })];
 }
 
 /** AI 引擎 while the chat route cannot answer: not signed in, not set up, or else unavailable; undefined while it can. */
