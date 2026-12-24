@@ -56,15 +56,15 @@ This is only a preview. It doesn't change her usual expressions, and there are n
 
 You can import BVH, glTF, GLB, VRMA and FBX. MMD's VMD files are dances; import them in [Dance](mmd.md). When a file holds several motions, the window lists each with its name and length, all ticked; untick the ones you don't want.
 
-1. In "Library", click "Import…", then "Import Motion…".
-2. Choose a motion file.
-3. You are then asked whether to add background music. Choose an audio file, or cancel to skip it; the motion is imported either way.
-4. Wait for the progress to finish. She reloads once.
+1. In "Library", click "Import…".
+2. Choose a motion file. The window shows who it is imported for.
+3. For background music, click "Choose Music…" in the window; skip this if you want none.
+4. Click "Import" and wait for the progress to finish. She reloads once.
 
 When it says "Imported", you're done. Back in "Library", the new motion has the "Imported" mark.
 
 > [!TIP]
-> You can also drag a `.bvh` or `.vrma` file onto her on the desktop. Drag it together with an audio file to add music. One motion at a time. For other formats, use the steps above.
+> You can also drag a `.bvh` or `.vrma` file onto her on the desktop. Drag it together with an audio file to add music. Every motion in the file is imported, and one undo takes them all back. For other formats, use the steps above.
 
 Imported motions play only when you click them; she won't do them on her own. To have her do one on her own, add it to a trigger in the [Motion Editor](motion-graph.md).
 

@@ -34,7 +34,7 @@ related: motions, profile, switch-character, import-pack
 应用能读 EFMI 格式的模组，也就是里面有 `mod.ini` 的一个文件夹，或者装着它的 ZIP。
 
 1. 先[切换](switch-character.md)到这个模组对应的角色。模组只能用在它对应的角色身上。
-2. 模组是压缩包的话，先解压。
+2. 下载的是 ZIP 就不用解压。RAR、7z 和带密码的压缩包要先解压。
 3. 在「服装」里点「导入外观模组…」，选下载的 ZIP，或者里面有 `mod.ini` 的那个文件夹（Windows 上点旁边的「导入文件夹…」来选）。
 4. 等它做完。她会重新加载一次，这期间不能切换角色。
 

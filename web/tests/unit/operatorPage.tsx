@@ -22,7 +22,6 @@ export function OperatorPage(over: Partial<OperatorProps>) {
       actions={MOTIONS}
       motionsUnread={false}
       onMotionsChanged={noop}
-      motionImport={{ running: false, note: null, run: noop }}
       library={{ character: '', byId: {}, rename: noop, remove: noop, busy: false, list: { status: 'success', data: [] }, refetch: noop }}
       onImportPackage={noop}
       onRemovePackage={noop}

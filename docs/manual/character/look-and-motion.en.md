@@ -34,7 +34,7 @@ If this tab isn't there, the Operator has no weapon.
 The app reads mods in the EFMI format: a folder with a `mod.ini` in it, or a ZIP that holds one.
 
 1. First [switch](switch-character.md) to the Operator the mod is for. A mod works only on its own Operator.
-2. If the mod is an archive, unpack it first.
+2. Leave a ZIP as it is. Unpack a RAR, a 7z or an archive with a password first.
 3. Under "Outfits", click "Import Mod…" and choose the ZIP you downloaded, or the folder that has the `mod.ini` in it (on Windows, click "Import Folder…" beside it for a folder).
 4. Wait for it to finish. She reloads once, and you can't switch Operators during this time.
 
