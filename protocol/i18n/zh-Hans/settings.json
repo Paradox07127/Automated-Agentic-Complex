@@ -11,7 +11,10 @@
       "label": "通用"
     },
     "behavior": {
-      "label": "角色与桌面"
+      "label": "角色"
+    },
+    "desktop": {
+      "label": "桌面"
     },
     "render": {
       "label": "画面"
@@ -419,7 +422,6 @@
     "outbound": "外发",
     "masking": "遮蔽与排除",
     "appearance": "外观",
-    "desktop": "桌面显示",
     "engine": "AI 引擎",
     "account": "账号",
     "model": "模型",

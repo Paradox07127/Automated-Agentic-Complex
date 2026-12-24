@@ -3,7 +3,7 @@ id: behavior
 group: her
 title: 她平时会做什么
 order: 10
-target: {"page":"settings","group":"behavior","item":"beh.stay"}
+target: {"page":"settings","group":"desktop","item":"beh.stay"}
 related: move, touch, sleep, window-play, focus
 ---
 
@@ -43,11 +43,11 @@ related: move, touch, sleep, window-play, focus
 
 ## 不想让她走来走去
 
-把[活动模式](app:settings/behavior/beh.stay)改成「原地停驻」。她只待在你放的位置，照样会坐下、看书和回应你，但挡住你时也不会让开。默认是「自由活动」。
+把[活动模式](app:settings/desktop/beh.stay)改成「原地停驻」。她只待在你放的位置，照样会坐下、看书和回应你，但挡住你时也不会让开。默认是「自由活动」。
 
 ## 表情、视线和衣物
 
-都在[设置 › 角色与桌面](app:settings/behavior/beh.mouse)，对所有角色生效。
+都在[设置 › 角色](app:settings/behavior/beh.mouse)，对所有角色生效。
 
 | 设置 | 效果 | 默认 |
 | --- | --- | --- |

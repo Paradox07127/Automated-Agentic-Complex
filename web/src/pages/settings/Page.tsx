@@ -26,7 +26,7 @@ import { runtimeView, SettingsCtx, type PageReset, type Reloadable, type Setting
 import type { Target } from './fields';
 import { switchingText } from './flip';
 import { AboutGroup } from './groups/About';
-import { BehaviorGroup, RenderGroup } from './groups/Character';
+import { BehaviorGroup, DesktopGroup, RenderGroup } from './groups/Character';
 import { GeneralGroup } from './groups/General';
 import { KernelGroup } from './groups/Kernel';
 import { engineStop } from './groups/EngineState';
@@ -46,6 +46,7 @@ import styles from './Page.module.css';
 const GROUPS: Record<GroupId, ComponentType> = {
   general: GeneralGroup,
   behavior: BehaviorGroup,
+  desktop: DesktopGroup,
   render: RenderGroup,
   kernel: KernelGroup,
   privacy: SeeGroup,
@@ -335,7 +336,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
         <div className={styles.frost} aria-hidden="true">
           <Ground tone="frost" />
         </div>
-        {(nativeRo || group === 'behavior' || group === 'render') && <ReadIssue shell q={data.native} what={features ? t('common:nav.features') : groupLabel(group)} />}
+        {(nativeRo || group === 'behavior' || group === 'desktop' || group === 'render') && <ReadIssue shell q={data.native} what={features ? t('common:nav.features') : groupLabel(group)} />}
         {group === 'kernel' && !switching && (
           <>
             <ReadIssue q={data.runtime} what={groupLabel(group)} />

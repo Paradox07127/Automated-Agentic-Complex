@@ -3,7 +3,7 @@ id: behavior
 group: her
 title: What she does on her own
 order: 10
-target: {"page":"settings","group":"behavior","item":"beh.stay"}
+target: {"page":"settings","group":"desktop","item":"beh.stay"}
 related: move, touch, sleep, window-play, focus
 ---
 
@@ -43,11 +43,11 @@ For how she gets out of your way when she covers something, see [Playing with wi
 
 ## Stop her from walking around
 
-Set [Movement Mode](app:settings/behavior/beh.stay) to **Stay in Place**. She then stays only where you put her. She still sits down, reads and answers you, but she does not move aside when she covers something. The default is **Free Roam**.
+Set [Movement Mode](app:settings/desktop/beh.stay) to **Stay in Place**. She then stays only where you put her. She still sits down, reads and answers you, but she does not move aside when she covers something. The default is **Free Roam**.
 
 ## Expressions, gaze and clothing
 
-All in [Settings › Operator & Desktop](app:settings/behavior/beh.mouse). They apply to every Operator.
+All in [Settings › Operator](app:settings/behavior/beh.mouse). They apply to every Operator.
 
 | Setting | Effect | Default |
 | --- | --- | --- |

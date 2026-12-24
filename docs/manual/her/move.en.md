@@ -3,7 +3,7 @@ id: move
 group: her
 title: Move her and change her size
 order: 1
-target: {"page":"settings","group":"behavior","item":"beh.stay"}
+target: {"page":"settings","group":"desktop","item":"beh.stay"}
 related: wheel, window-play, hide
 ---
 
@@ -22,7 +22,7 @@ Pressing on the top of her head counts as a [head pat](touch.en.md). To drag her
 
 ## Make her stay still
 
-Open [Settings › Operator & Desktop › Movement Mode](app:settings/behavior/beh.stay):
+Open [Settings › Desktop › Movement Mode](app:settings/desktop/beh.stay):
 
 | Option | What she does |
 | --- | --- |
@@ -33,7 +33,7 @@ When you right-click her, **Free Roam** under **Spot & Size** is the same switch
 
 ## Walking sounds
 
-When she walks and turns, her shoes, clothes and accessories make sounds. In [Settings › Operator & Desktop › Walking Sounds](app:settings/behavior/beh.steps) you can turn them off. The [volume](app:settings/behavior/beh.stepsVolume) and the [floor](app:settings/behavior/beh.stepsGround), wood or concrete, are under “More” below it.
+When she walks and turns, her shoes, clothes and accessories make sounds. In [Settings › Operator › Walking Sounds](app:settings/behavior/beh.steps) you can turn them off. The [volume](app:settings/behavior/beh.stepsVolume) and the [floor](app:settings/behavior/beh.stepsGround), wood or concrete, are under “More” below it.
 
 ## Make her bigger or smaller
 
@@ -43,7 +43,7 @@ When she walks and turns, her shoes, clothes and accessories make sounds. In [Se
 
 ## Show only her upper body
 
-Right-click her and turn on **Upper Body** under **Display**, or choose it in [Framing](app:settings/behavior/beh.framing). She is fixed to the bottom edge of the screen, as if on a video call with you:
+Right-click her and turn on **Upper Body** under **Display**, or choose it in [Framing](app:settings/desktop/beh.framing). She is fixed to the bottom edge of the screen, as if on a video call with you:
 
 - You can only drag her left and right. She does not walk and does not sit on windows.
 - Set her size, height and angle in **Display › Adjust Upper Body**. Turn on **Cover the Dock** (on Windows, **Cover the Taskbar**) so she can reach the very bottom edge of the screen. For what each slider does, see [Full body, upper body and photos](../look/camera.en.md).

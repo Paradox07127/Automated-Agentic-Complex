@@ -129,7 +129,7 @@
       "tasks": "Assigned tasks: pending, running, and scheduled",
       "features": "Turn each feature on or off",
       "inbox": "Recent messages, and what changed in each version",
-      "settings": "General, Operator & Desktop, Graphics, AI Engine, Privacy & Data and Shortcuts",
+      "settings": "General, Operator, Desktop, Graphics, AI Engine, Privacy & Data and Shortcuts",
       "diag": "Check the status and logs of every part"
     }
   },

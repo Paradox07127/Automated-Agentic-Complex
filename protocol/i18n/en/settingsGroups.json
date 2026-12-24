@@ -372,7 +372,7 @@
       "turnOn": "Turns on: {{names}}",
       "turnOff": "Turns off: {{names}}",
       "other": "Back to default: {{names}}",
-      "note": "Unchanged: AI engine, accounts, API Keys and tokens, service addresses, usage limits, display language, start at login, Operator & Desktop, Graphics, exclusion list, allowed folders, and chats and memories (apart from the linked data cleared above).",
+      "note": "Unchanged: AI engine, accounts, API Keys and tokens, service addresses, usage limits, display language, start at login, Operator, Desktop, Graphics, exclusion list, allowed folders, and chats and memories (apart from the linked data cleared above).",
       "done": "Default settings restored",
       "desc": "Resets feature switches, voice, notifications, privacy, shortcuts and appearance; accounts, service addresses, Operator, graphics, chats and memories aren’t affected",
       "button": "Reset to Default",
@@ -420,14 +420,6 @@
       }
     },
     "shortcutFailed": "Couldn’t change the desktop shortcut. Check whether a file with the same name is on the desktop.",
-    "capHide": {
-      "infoWindows": "With Always, the Operator is in no screenshot, screen recording or screen share (still visible on this computer). This covers the picture only: the Operator’s voice is still recorded, so turn on Do Not Disturb before you record. With Never, the Operator is still left out during Live Desktop Collaboration, to see what is behind them",
-      "info": "Hides once automatically when screen recording or sharing is detected or a meeting app uses the microphone, and comes back afterwards. Recording with another app while you talk can’t be detected; detecting a recording needs the Accessibility permission",
-      "infoKey": "Hides once automatically when screen recording or sharing is detected or a meeting app uses the microphone, and comes back afterwards; press {{key}} to show sooner. Recording with another app while you talk can’t be detected; detecting a recording needs the Accessibility permission",
-      "subtitle": "Hides the Operator and bubbles from recordings and shares",
-      "desc": "Hides the Operator and their bubbles while you record or share the screen, or are in a meeting app’s call.",
-      "descWindows": "Keeps the Operator and their bubbles out of screenshots, and out of the picture while you record or share the screen."
-    },
     "appearance": "Appearance",
     "appTheme": {
       "desc": "With System, the window turns dark when your computer does.",
@@ -461,9 +453,6 @@
       "subtitle": "Follow the Chat: replies in the language of your latest message",
       "textOnly": "Breeze cannot speak Japanese, so Japanese replies are text only"
     },
-    "desktop": "Desktop Display",
-    "switchTitleDesc": "After you switch Operators, a short entrance with the Operator’s name plays on the desktop.",
-    "switchTitleInfo": "Briefly shows the Operator’s name in the middle of the screen when you switch Operators",
     "startup": "Startup",
     "login": {
       "onWindows": "Open at startup is on in the system’s Startup Apps",

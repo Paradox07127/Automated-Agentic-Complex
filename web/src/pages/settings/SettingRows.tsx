@@ -3,6 +3,7 @@ import { shellReason } from '../../domain/errorText';
 import { useTranslation } from 'react-i18next';
 import type { SettingValue } from '../../bridge';
 import { getBridge } from '../../bridge';
+import { capHideText } from '../../bridge/platformText';
 import i18next from '../../i18n';
 import type { Toast } from '../../shell/feedback';
 import { Btn, DevMark, Fold, OrbitPad, Pill, SRow, type OrbitAxis } from '../../ui';
@@ -67,7 +68,7 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
     const held = by !== false;
     const restarts = r.restart === 'avatar';
     const waits = restarts && pending.has(id);
-    const tip = [rowTip(id), restarts ? i18next.t('ui:effectTag.character.title') : undefined].filter(Boolean).join(' │ ');
+    const tip = [id === 'capHide' ? capHideText(String(n.saved.hk_hide ?? n.rows.hk_hide?.default ?? '')) : rowTip(id), restarts ? i18next.t('ui:effectTag.character.title') : undefined].filter(Boolean).join(' │ ');
     const impact = CUSTOM_ROWS.rows[id];
     const cost = impact && t(`renderLoad.impact.${impact}`);
     return (

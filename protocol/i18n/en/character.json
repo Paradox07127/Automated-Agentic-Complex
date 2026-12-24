@@ -63,10 +63,12 @@
   },
   "sections": {
     "behavior": {
+      "touch": "Touch & Gaze",
+      "show": "Presentation"
+    },
+    "desktop": {
       "common": "Common",
       "window": "Window Interaction",
-      "touch": "Touch & Gaze",
-      "show": "Presentation",
       "overlay": "Desktop Overlays"
     },
     "render": {
@@ -109,7 +111,10 @@
       "selfShadow": "Cast shadows from hair and clothing onto the Operator",
       "lights": "Use Operator-specific lighting for the face and outfit",
       "bustFov": "Higher shows a wider view"
-    }
+    },
+    "capHide": "Hides the Operator and their bubbles while you record or share the screen, or are in a meeting app’s call.",
+    "capHideWindows": "Keeps the Operator and their bubbles out of screenshots, and out of the picture while you record or share the screen.",
+    "switchTitle": "After you switch Operators, a short entrance with the Operator’s name plays on the desktop."
   },
   "rowTip": {
     "beh": {
@@ -122,7 +127,11 @@
       "scale": "50% halves both dimensions. Only desktop rendering changes. Hit areas, animation speed and the FPS limit stay the same.",
       "detail": "Simplifies larger body, hair and clothing meshes to the selected percentage. The actual total can be higher to preserve seams, faces and partial outfit replacements.",
       "texLimit": "Limits the longest side of compressed textures with multiple levels. Small patterns may look softer up close. Original files stay intact."
-    }
+    },
+    "capHide": "Hides once automatically when screen recording or sharing is detected or a meeting app uses the microphone, and comes back afterwards. Recording with another app while you talk can’t be detected; detecting a recording needs the Accessibility permission",
+    "capHideWindows": "With Always, the Operator is in no screenshot, screen recording or screen share (still visible on this computer). This covers the picture only: the Operator’s voice is still recorded, so turn on Do Not Disturb before you record. With Never, the Operator is still left out during Live Desktop Collaboration, to see what is behind them",
+    "capHideKey": "Hides once automatically when screen recording or sharing is detected or a meeting app uses the microphone, and comes back afterwards; press {{key}} to show sooner. Recording with another app while you talk can’t be detected; detecting a recording needs the Accessibility permission",
+    "switchTitle": "Briefly shows the Operator’s name in the middle of the screen when you switch Operators"
   },
   "viewCube": {
     "label": "View cube",

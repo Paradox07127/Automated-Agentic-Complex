@@ -23,7 +23,7 @@ related: menu-icon, click-through, avatar-missing
 
 ## 录屏和共享屏幕时
 
-[录屏或共享屏幕时把她藏起来](app:settings/general/capHide)在 Mac 上默认是「一直」，在 Windows 上默认是「不隐藏」。选「一直」时，两个系统的效果不一样：
+[录屏或共享屏幕时把她藏起来](app:settings/desktop/capHide)在 Mac 上默认是「一直」，在 Windows 上默认是「不隐藏」。选「一直」时，两个系统的效果不一样：
 
 | Mac | Windows |
 | --- | --- |

@@ -24,7 +24,7 @@ const PLAIN = {
   icon_settings_account: 'privacy',
   icon_settings_key: 'keys',
   icon_settings_other: 'info',
-  icon_settings_computer: 'tool',
+  icon_settings_computer: 'monitor',
   ui_main_menu_notice_btn: 'bell',
   ui_main_menu_mail_btn: 'mail',
   icon_profile_voice: 'voice',

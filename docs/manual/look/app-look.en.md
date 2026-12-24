@@ -36,7 +36,7 @@ These settings change the app's own windows. To set how finely she is drawn, see
 
 ## Name animation when you switch Operators
 
-[Title Animation on Operator Switch](app:settings/general/switchTitle) is on by default: when you [switch to another Operator](../character/switch-character.en.md), the new Operator's name appears in the middle of the screen and disappears once she shows up. Turn it off if you do not need it.
+[Title Animation on Operator Switch](app:settings/desktop/switchTitle) is on by default: when you [switch to another Operator](../character/switch-character.en.md), the new Operator's name appears in the middle of the screen and disappears once she shows up. Turn it off if you do not need it.
 
 ## Common questions
 

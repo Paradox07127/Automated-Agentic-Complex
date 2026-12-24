@@ -24,6 +24,6 @@ Until the new Operator has loaded, the current one stays on the desktop, keeps t
 | Your topics with her on the Chat page | Memories about you that all Operators share |
 | Memories only between you and her | Running tasks |
 
-When you switch, her name shows briefly in the middle of the screen. If you don't want it, turn off [Title Animation on Operator Switch](app:settings/general/switchTitle).
+When you switch, her name shows briefly in the middle of the screen. If you don't want it, turn off [Title Animation on Operator Switch](app:settings/desktop/switchTitle).
 
 **The switch didn't finish**: the old Operator is still on the desktop. Click "Retry". If the same Operator always fails, [import](import-pack.en.md) her Operator pack again.

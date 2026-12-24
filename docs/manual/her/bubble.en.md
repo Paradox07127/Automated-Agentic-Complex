@@ -3,7 +3,7 @@ id: bubble
 group: her
 title: The bubbles and icons beside her
 order: 11
-target: {"page":"settings","group":"behavior","item":"beh.bubble"}
+target: {"page":"settings","group":"desktop","item":"beh.bubble"}
 related: quick-input, notifications, reminders, dispatch-tasks, hide
 ---
 
@@ -99,7 +99,7 @@ Completed tasks, errors and reminders then use system notifications. See [Notifi
 
 ## Make it the way you like
 
-In **Desktop Overlays** in [Settings › Operator & Desktop](app:settings/behavior/beh.rail):
+In **Desktop Overlays** in [Settings › Desktop](app:settings/desktop/beh.rail):
 
 | Setting | Default | What happens when you turn it off or change it |
 | --- | --- | --- |

@@ -3,7 +3,7 @@ id: camera
 group: look
 title: 全身、半身和拍照
 order: 3
-target: {"page":"settings","group":"behavior","item":"beh.framing"}
+target: {"page":"settings","group":"desktop","item":"beh.framing"}
 related: move, wheel, picture, window-play
 ---
 
@@ -11,7 +11,7 @@ related: move, wheel, picture, window-play
 
 ## 全身还是半身
 
-在[展示方式](app:settings/behavior/beh.framing)里选，或右键点她，在「展示」里开关「半身」。
+在[展示方式](app:settings/desktop/beh.framing)里选，或右键点她，在「展示」里开关「半身」。
 
 | 选项 | 她会怎样 |
 | --- | --- |

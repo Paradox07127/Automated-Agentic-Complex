@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import { get } from '../../../bridge/agentd';
 import type { StateResponse } from '../../../bridge/agentd-routes.generated';
-import { capHideText } from '../../../bridge/platformText';
 import { RadioDot, RadioDotGroup, Switch } from '../../../ui';
 import { bridgeReason } from '../api';
 import { useControls } from '../controls';
@@ -80,7 +79,6 @@ export function GeneralGroup() {
   const noGlass = native?.statuses.winBg;
   const opaque = optionsOf(native?.rows.winBg).filter((o) => o.value === 'opaque');
   const glass = model.value('winBg') === 'glass';
-  const hkHide = String(model.value('hk_hide') ?? native?.rows.hk_hide?.default ?? '');
   return (
     <>
       <SetSection title={t('general.appearance')}>
@@ -125,11 +123,6 @@ export function GeneralGroup() {
           info={t('general.replyLang.info')}
           control={c.choice('replyLang', REPLY_LANGUAGE)}
         />
-      </SetSection>
-
-      <SetSection title={t('general.desktop')}>
-        <SetRow id="capHide" title={labelOf('capHide')} subtitle={t('general.capHide.subtitle')} desc={t('general.capHide.desc')} info={capHideText(hkHide)} control={c.choice('capHide')} />
-        <SetRow id="switchTitle" title={labelOf('switchTitle')} desc={t('general.switchTitleDesc')} info={t('general.switchTitleInfo')} control={c.toggle('switchTitle')} />
       </SetSection>
 
       <SetSection title={t('general.startup')}>

@@ -24,6 +24,6 @@ related: import-pack, look-and-motion, profile, memory
 | 对话页里和她的话题 | 她们都知道的、关于你的记忆 |
 | 只属于你和她的记忆 | 正在运行的任务 |
 
-换角色时，屏幕中央会短暂显示她的名字。不想看，关掉[换角色时显示名字动画](app:settings/general/switchTitle)。
+换角色时，屏幕中央会短暂显示她的名字。不想看，关掉[换角色时显示名字动画](app:settings/desktop/switchTitle)。
 
 **切换没有完成**：桌面上还是原来的角色，点「重试」。总是同一个角色不行，重新[导入](import-pack.md)她的角色包。

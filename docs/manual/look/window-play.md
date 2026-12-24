@@ -3,7 +3,7 @@ id: window-play
 group: look
 title: 和窗口互动
 order: 2
-target: {"page":"settings","group":"behavior","item":"beh.sit"}
+target: {"page":"settings","group":"desktop","item":"beh.sit"}
 related: move, behavior, camera, click-through
 ---
 
@@ -11,13 +11,13 @@ related: move, behavior, camera, click-through
 
 ## 她会做什么
 
-开关都在[设置 › 角色与桌面](app:settings/behavior/beh.sit)的「窗口互动」里，对所有角色生效。
+开关都在[设置 › 桌面](app:settings/desktop/beh.sit)的「窗口互动」里，「拖动惯性」在「设置 › 角色」里，都对所有角色生效。
 
 | 她做的事 | 由哪一行决定 | 默认 |
 | --- | --- | --- |
-| 自己坐到窗口顶上，窗口移动时跟着走 | [允许坐在窗口顶部](app:settings/behavior/beh.sit) | 开 |
-| 站在窗口旁边，伸手扶着 | [允许扶靠窗口边缘](app:settings/behavior/beh.lean) | 开 |
-| 你把她放到窗口侧边，她把窗口推开一点 | [允许她轻推窗口](app:settings/behavior/beh.push) | 关 |
+| 自己坐到窗口顶上，窗口移动时跟着走 | [允许坐在窗口顶部](app:settings/desktop/beh.sit) | 开 |
+| 站在窗口旁边，伸手扶着 | [允许扶靠窗口边缘](app:settings/desktop/beh.lean) | 开 |
+| 你把她放到窗口侧边，她把窗口推开一点 | [允许她轻推窗口](app:settings/desktop/beh.push) | 关 |
 | 被你拖动时，身体跟着摆 | [拖动惯性](app:settings/behavior/beh.inertia) | 开 |
 | 走到窗口后面一小段，再从边上探出身来 | 没有单独的开关 | 开 |
 
@@ -31,7 +31,7 @@ related: move, behavior, camera, click-through
 
 ## 让她推窗口
 
-1. 打开[允许她轻推窗口](app:settings/behavior/beh.push)。
+1. 打开[允许她轻推窗口](app:settings/desktop/beh.push)。
 2. 在 Mac 上，到[系统权限](app:settings/privacy/perms)允许「辅助功能」。Windows 不用。
 3. 把她拖到窗口的左边或右边，松手。
 
@@ -39,7 +39,7 @@ related: move, behavior, camera, click-through
 
 ## 她挡住你时
 
-[活动模式](app:settings/behavior/beh.stay)选「自由活动」时，她会自己让开：
+[活动模式](app:settings/desktop/beh.stay)选「自由活动」时，她会自己让开：
 
 | 她挡住了 | 她会怎样 |
 | --- | --- |
@@ -70,7 +70,7 @@ related: move, behavior, camera, click-through
 
 ## 常见问题
 
-**她从来不坐窗口、不探头**：看[活动模式](app:settings/behavior/beh.stay)是不是「原地停驻」，展示方式是不是「半身」。你在打字时，她也不会坐上去。
+**她从来不坐窗口、不探头**：看[活动模式](app:settings/desktop/beh.stay)是不是「原地停驻」，展示方式是不是「半身」。你在打字时，她也不会坐上去。
 
 **推不动窗口**：先看开关和 Mac 的「辅助功能」，再看窗口是不是最大化了。松手时要让她站在窗口的侧边，不是中间。
 

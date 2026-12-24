@@ -11,7 +11,10 @@
       "label": "General"
     },
     "behavior": {
-      "label": "Operator & Desktop"
+      "label": "Operator"
+    },
+    "desktop": {
+      "label": "Desktop"
     },
     "render": {
       "label": "Graphics"
@@ -426,7 +429,6 @@
     "outbound": "Outbound",
     "masking": "Masking & Exclusions",
     "appearance": "Appearance",
-    "desktop": "Desktop Display",
     "engine": "AI Engine",
     "account": "Account",
     "model": "Model",

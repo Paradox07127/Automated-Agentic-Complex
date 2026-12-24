@@ -3,7 +3,7 @@ id: camera
 group: look
 title: Full body, upper body and photos
 order: 3
-target: {"page":"settings","group":"behavior","item":"beh.framing"}
+target: {"page":"settings","group":"desktop","item":"beh.framing"}
 related: move, wheel, picture, window-play
 ---
 
@@ -11,7 +11,7 @@ Choose whether she shows her full body or only her upper body, turn the camera t
 
 ## Full body or upper body
 
-Choose in [Framing](app:settings/behavior/beh.framing), or right-click her and turn **Upper Body** on or off under **Display**.
+Choose in [Framing](app:settings/desktop/beh.framing), or right-click her and turn **Upper Body** on or off under **Display**.
 
 | Option | What she does |
 | --- | --- |

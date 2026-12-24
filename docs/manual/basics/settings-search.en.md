@@ -30,14 +30,14 @@ Settings of a feature that is off don't show up. Turn the feature on first on th
 
 There are two ways, and they cover different things.
 
-**Restore This Page’s Defaults**: at the bottom left of [Operator & Desktop](app:settings/behavior) and [Graphics](app:settings/render) only. It changes just the page in front of you: it first lists what will change and runs only after you click “Reset to default”.
+**Restore This Page’s Defaults**: at the bottom left of [Operator](app:settings/behavior), [Desktop](app:settings/desktop) and [Graphics](app:settings/render) only. It changes just the page in front of you: it first lists what will change and runs only after you click “Reset to default”.
 
 **Restore Default Settings**: in [Settings › About](app:settings/about/reset). It first lists what will change and runs only after you confirm. All ordinary settings are restored; those on the right stay:
 
 | Restored | Not touched |
 | --- | --- |
 | On/off switches of all features, all 8 global shortcuts | Operators, chats and memories |
-| Voice service choice, volume, Proactive Interaction, Do Not Disturb Hours | Operator & Desktop, Graphics |
+| Voice service choice, volume, Proactive Interaction, Do Not Disturb Hours | Operator, Desktop, Graphics |
 | Privacy options such as screenshots and masking, except the Exclusion List | AI Engine, accounts, API Keys and usage limits |
 | Notifications, reports, updates | Service addresses, folders with access, Exclusion List |
 | Appearance, Interface Scale, her reply language | Interface language, Open at Login, desktop shortcut |

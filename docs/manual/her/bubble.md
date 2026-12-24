@@ -3,7 +3,7 @@ id: bubble
 group: her
 title: 她身边的气泡和图标
 order: 11
-target: {"page":"settings","group":"behavior","item":"beh.bubble"}
+target: {"page":"settings","group":"desktop","item":"beh.bubble"}
 related: quick-input, notifications, reminders, dispatch-tasks, hide
 ---
 
@@ -99,7 +99,7 @@ related: quick-input, notifications, reminders, dispatch-tasks, hide
 
 ## 改成你喜欢的样子
 
-在[设置 › 角色与桌面](app:settings/behavior/beh.rail)的「桌面浮层」里：
+在[设置 › 桌面](app:settings/desktop/beh.rail)的「桌面浮层」里：
 
 | 设置 | 默认 | 关掉或改了会怎样 |
 | --- | --- | --- |

@@ -11,7 +11,10 @@
       "label": "一般"
     },
     "behavior": {
-      "label": "オペレーターとデスクトップ"
+      "label": "オペレーター"
+    },
+    "desktop": {
+      "label": "デスクトップ"
     },
     "render": {
       "label": "グラフィック"
@@ -419,7 +422,6 @@
     "outbound": "外部送信",
     "masking": "伏せ字と除外",
     "appearance": "外観",
-    "desktop": "デスクトップでの表示",
     "engine": "AIエンジン",
     "account": "アカウント",
     "model": "モデル",

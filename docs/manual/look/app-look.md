@@ -36,7 +36,7 @@ related: picture, reply-language, settings-search, switch-character
 
 ## 换角色时的名字动画
 
-[换角色时显示名字动画](app:settings/general/switchTitle)默认开着：你[换一个角色](../character/switch-character.md)，屏幕中央会显示新角色的名字，她出现后就消失。觉得多余就关掉。
+[换角色时显示名字动画](app:settings/desktop/switchTitle)默认开着：你[换一个角色](../character/switch-character.md)，屏幕中央会显示新角色的名字，她出现后就消失。觉得多余就关掉。
 
 ## 常见问题
 

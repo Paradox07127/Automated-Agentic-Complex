@@ -57,7 +57,7 @@ export interface SettingsCtxValue {
   attention?: Readonly<Record<string, string>>;
   goRow: (id: string) => void;
   goPage: Go;
-  /** 恢复这一页的默认值 of 画面 and 角色与桌面, shown in the page's foot; absent outside the page. */
+  /** 恢复这一页的默认值 of 角色, 桌面 and 画面, shown in the page's foot; absent outside the page. */
   pageReset?: PageReset | null;
   setPageReset?: (r: PageReset | null) => void;
 }

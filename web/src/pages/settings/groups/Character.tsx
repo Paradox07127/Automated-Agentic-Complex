@@ -52,6 +52,10 @@ export function BehaviorGroup() {
   return <CharGroup tab="behavior" />;
 }
 
+export function DesktopGroup() {
+  return <CharGroup tab="desktop" />;
+}
+
 export function RenderGroup() {
   return <CharGroup tab="render" />;
 }

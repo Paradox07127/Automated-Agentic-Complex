@@ -3,7 +3,7 @@ id: window-play
 group: look
 title: Playing with windows
 order: 2
-target: {"page":"settings","group":"behavior","item":"beh.sit"}
+target: {"page":"settings","group":"desktop","item":"beh.sit"}
 related: move, behavior, camera, click-through
 ---
 
@@ -11,13 +11,13 @@ She treats your windows as furniture on the desktop: she sits on them, holds on 
 
 ## What she does
 
-The switches are under **Window Interaction** in [Settings › Operator & Desktop](app:settings/behavior/beh.sit). They apply to all Operators.
+The switches are under **Window Interaction** in [Settings › Desktop](app:settings/desktop/beh.sit); Drag Inertia is in **Settings › Operator**. They apply to all Operators.
 
 | What she does | Set by | Default |
 | --- | --- | --- |
-| Sits on top of a window by herself, and moves with it when the window moves | [Allow Sitting on Window Tops](app:settings/behavior/beh.sit) | On |
-| Stands next to a window and holds on to it | [Allow Leaning on Window Edges](app:settings/behavior/beh.lean) | On |
-| When you put her at the side of a window, she pushes the window a little | [Allow Operator to Nudge Windows](app:settings/behavior/beh.push) | Off |
+| Sits on top of a window by herself, and moves with it when the window moves | [Allow Sitting on Window Tops](app:settings/desktop/beh.sit) | On |
+| Stands next to a window and holds on to it | [Allow Leaning on Window Edges](app:settings/desktop/beh.lean) | On |
+| When you put her at the side of a window, she pushes the window a little | [Allow Operator to Nudge Windows](app:settings/desktop/beh.push) | Off |
 | Her body swings while you drag her | [Drag Inertia](app:settings/behavior/beh.inertia) | On |
 | Walks a little way behind a window, then leans out from the side | No switch of its own | On |
 
@@ -31,7 +31,7 @@ When she sits on a window by herself, she fades out where she is, then fades in 
 
 ## Let her push windows
 
-1. Turn on [Allow Operator to Nudge Windows](app:settings/behavior/beh.push).
+1. Turn on [Allow Operator to Nudge Windows](app:settings/desktop/beh.push).
 2. On a Mac, allow **Accessibility** in [System Permissions](app:settings/privacy/perms). Windows does not need this.
 3. Drag her to the left or right side of a window and let go.
 
@@ -39,7 +39,7 @@ The window moves a small step to the other side. Maximized and full-screen windo
 
 ## When she is in your way
 
-When [Movement Mode](app:settings/behavior/beh.stay) is **Free Roam**, she gets out of the way by herself:
+When [Movement Mode](app:settings/desktop/beh.stay) is **Free Roam**, she gets out of the way by herself:
 
 | She covers | What she does |
 | --- | --- |
@@ -70,7 +70,7 @@ All of this is automatic; there is no switch. Reminders during full screen use s
 
 ## Common questions
 
-**She never sits on windows or peeks out**: Check whether [Movement Mode](app:settings/behavior/beh.stay) is **Stay in Place**, and whether Framing is **Upper Body**. She also does not get up on a window while you type.
+**She never sits on windows or peeks out**: Check whether [Movement Mode](app:settings/desktop/beh.stay) is **Stay in Place**, and whether Framing is **Upper Body**. She also does not get up on a window while you type.
 
 **She cannot push windows**: First check the switch and, on a Mac, **Accessibility**. Then check whether the window is maximized. When you let go, she must stand at the side of the window, not in the middle.
 

@@ -3,10 +3,11 @@
 import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
 import i18next, { tKey } from '../../i18n';
 
-export type CharTab = 'behavior' | 'render';
+export type CharTab = 'behavior' | 'desktop' | 'render';
 
 type SectionId =
-  | 'behavior/common' | 'behavior/window' | 'behavior/touch' | 'behavior/show' | 'behavior/overlay'
+  | 'behavior/touch' | 'behavior/show'
+  | 'desktop/common' | 'desktop/window' | 'desktop/overlay'
   | 'render/quality' | 'render/light' | 'render/camera' | 'render/weather';
 
 interface CharSection {
@@ -23,11 +24,11 @@ type Dotted<S> = S extends `${infer A}/${infer B}` ? `${A}.${B}` : never;
 type SectionKey = Dotted<SectionId>;
 
 export const CHAR_SECTIONS: readonly CharSection[] = [
-  section('behavior', 'behavior/common', ['beh.stay', 'beh.framing', 'avatar_click']),
-  section('behavior', 'behavior/window', ['beh.sit', 'beh.lean', 'beh.push', 'beh.inertia'], 'behavior/windowInteraction'),
-  section('behavior', 'behavior/touch', ['beh.touch', 'beh.pinch', 'beh.greet', 'beh.mouse']),
-  section('behavior', 'behavior/show', ['beh.watch', 'beh.physics', 'beh.importedPhysics', 'beh.clothLightness', 'beh.steps', 'beh.stepsVolume', 'beh.stepsGround', 'beh.face'], 'behavior/expression'),
-  section('behavior', 'behavior/overlay', ['beh.rail', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint'], 'behavior/overlays'),
+  section('behavior', 'behavior/touch', ['avatar_click', 'beh.touch', 'beh.pinch', 'beh.greet', 'beh.mouse']),
+  section('behavior', 'behavior/show', ['beh.watch', 'beh.inertia', 'beh.physics', 'beh.importedPhysics', 'beh.clothLightness', 'beh.steps', 'beh.stepsVolume', 'beh.stepsGround', 'beh.face'], 'behavior/expression'),
+  section('desktop', 'desktop/common', ['beh.stay', 'beh.framing', 'capHide']),
+  section('desktop', 'desktop/window', ['beh.sit', 'beh.lean', 'beh.push'], 'desktop/windowInteraction'),
+  section('desktop', 'desktop/overlay', ['beh.rail', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint', 'switchTitle'], 'desktop/overlays'),
   section('render', 'render/quality', ['rnd.quality', 'rnd.fps', 'rnd.batt', 'rnd.scale', 'rnd.aa', 'rnd.detail', 'rnd.texLimit', 'rnd.bloom', 'rnd.particles', 'rnd.ground',
     'rnd.lights', 'rnd.selfShadow', 'rnd.shadow', 'rnd.texture', 'rnd.sharpen']),
   section('render', 'render/light', ['rnd.lightYaw', 'rnd.lightPitch', 'rnd.lightStrength', 'rnd.outline']),

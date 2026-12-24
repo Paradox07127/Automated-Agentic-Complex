@@ -3,7 +3,7 @@ id: move
 group: her
 title: 拖动她、调大小
 order: 1
-target: {"page":"settings","group":"behavior","item":"beh.stay"}
+target: {"page":"settings","group":"desktop","item":"beh.stay"}
 related: wheel, window-play, hide
 ---
 
@@ -22,7 +22,7 @@ related: wheel, window-play, hide
 
 ## 让她待着不动
 
-打开[设置 › 角色与桌面 › 活动模式](app:settings/behavior/beh.stay)：
+打开[设置 › 桌面 › 活动模式](app:settings/desktop/beh.stay)：
 
 | 选项 | 她会怎样 |
 | --- | --- |
@@ -33,7 +33,7 @@ related: wheel, window-play, hide
 
 ## 走动的声音
 
-她走路和转身时会发出鞋子、衣物和挂件的声音。打开[设置 › 角色与桌面 › 走动声音](app:settings/behavior/beh.steps)，可以关掉它。[音量](app:settings/behavior/beh.stepsVolume)和[地面](app:settings/behavior/beh.stepsGround)在下面的「更多」里，地面可以从木地板换成混凝土。
+她走路和转身时会发出鞋子、衣物和挂件的声音。打开[设置 › 角色 › 走动声音](app:settings/behavior/beh.steps)，可以关掉它。[音量](app:settings/behavior/beh.stepsVolume)和[地面](app:settings/behavior/beh.stepsGround)在下面的「更多」里，地面可以从木地板换成混凝土。
 
 ## 变大、变小
 
@@ -43,7 +43,7 @@ related: wheel, window-play, hide
 
 ## 只露半身
 
-右键点她，在「展示」里打开「半身」，或者在[展示方式](app:settings/behavior/beh.framing)里选。她会固定在屏幕底边，像在和你视频：
+右键点她，在「展示」里打开「半身」，或者在[展示方式](app:settings/desktop/beh.framing)里选。她会固定在屏幕底边，像在和你视频：
 
 - 只能左右拖，不走动，也不坐窗口。
 - 大小、高度和角度在「展示 › 调整半身」里调。打开「盖住程序坞」（Windows 是「盖住任务栏」），她能贴到屏幕最底边。每个滑块的作用见[全身、半身和拍照](../look/camera.md)。

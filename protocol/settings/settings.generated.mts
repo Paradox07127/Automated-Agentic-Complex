@@ -160,7 +160,7 @@ const TABLE = [
   {
     "key": "hide_on_screen_capture",
     "id": "capHide",
-    "page": "general/desktop",
+    "page": "desktop/common",
     "kind": "choice",
     "options": [
       "always",
@@ -168,15 +168,17 @@ const TABLE = [
     ],
     "default": "always",
     "windowsDefault": "never",
-    "restart": "none"
+    "restart": "none",
+    "keep": true
   },
   {
     "key": "switch_title",
     "id": "switchTitle",
-    "page": "general/desktop",
+    "page": "desktop/overlays",
     "kind": "toggle",
     "default": true,
-    "restart": "none"
+    "restart": "none",
+    "keep": true
   },
   {
     "key": "voice_hotkey",
@@ -528,7 +530,7 @@ const TABLE = [
   {
     "key": "stay_mode",
     "id": "beh.stay",
-    "page": "behavior/common",
+    "page": "desktop/common",
     "kind": "choice",
     "options": [
       "stay",
@@ -541,7 +543,7 @@ const TABLE = [
   {
     "key": "framing",
     "id": "beh.framing",
-    "page": "behavior/common",
+    "page": "desktop/common",
     "kind": "choice",
     "options": [
       "full",
@@ -583,7 +585,7 @@ const TABLE = [
   {
     "key": "sit_on_windows",
     "id": "beh.sit",
-    "page": "behavior/windowInteraction",
+    "page": "desktop/windowInteraction",
     "kind": "toggle",
     "default": true,
     "restart": "none",
@@ -592,7 +594,7 @@ const TABLE = [
   {
     "key": "lean_on_edges",
     "id": "beh.lean",
-    "page": "behavior/windowInteraction",
+    "page": "desktop/windowInteraction",
     "kind": "toggle",
     "default": true,
     "restart": "none",
@@ -601,7 +603,7 @@ const TABLE = [
   {
     "key": "allow_window_push",
     "id": "beh.push",
-    "page": "behavior/windowInteraction",
+    "page": "desktop/windowInteraction",
     "kind": "toggle",
     "default": false,
     "restart": "none",
@@ -646,7 +648,7 @@ const TABLE = [
   {
     "key": "drag_inertia",
     "id": "beh.inertia",
-    "page": "behavior/windowInteraction",
+    "page": "behavior/expression",
     "kind": "toggle",
     "default": true,
     "restart": "none",
@@ -680,7 +682,7 @@ const TABLE = [
   {
     "key": "desktop_presence",
     "id": "beh.rail",
-    "page": "behavior/overlays",
+    "page": "desktop/overlays",
     "kind": "toggle",
     "default": true,
     "restart": "none",
@@ -689,7 +691,7 @@ const TABLE = [
   {
     "key": "desktop_bubble",
     "id": "beh.bubble",
-    "page": "behavior/overlays",
+    "page": "desktop/overlays",
     "kind": "toggle",
     "default": true,
     "restart": "none",
@@ -698,7 +700,7 @@ const TABLE = [
   {
     "key": "desktop_bubble_opacity",
     "id": "beh.bubbleOpacity",
-    "page": "behavior/overlays",
+    "page": "desktop/overlays",
     "kind": "slider",
     "min": 0.6,
     "max": 1,
@@ -711,7 +713,7 @@ const TABLE = [
   {
     "key": "desktop_hover_hints",
     "id": "beh.hint",
-    "page": "behavior/overlays",
+    "page": "desktop/overlays",
     "kind": "toggle",
     "default": true,
     "restart": "none",
@@ -977,7 +979,7 @@ const TABLE = [
   {
     "key": "avatar_click",
     "id": "avatar_click",
-    "page": "behavior/common",
+    "page": "behavior/touch",
     "kind": "choice",
     "options": [
       "interact",

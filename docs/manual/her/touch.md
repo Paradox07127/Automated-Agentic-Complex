@@ -31,7 +31,7 @@ related: move, quick-input, usage-cap
 
 ## 设置
 
-都在[设置 › 角色与桌面](app:settings/behavior/beh.touch)。
+都在[设置 › 角色](app:settings/behavior/beh.touch)，只有「悬浮快捷键提示」在「设置 › 桌面」。
 
 | 设置 | 作用 | 默认 |
 | --- | --- | --- |
@@ -40,7 +40,7 @@ related: move, quick-input, usage-cap
 | [注视鼠标指针](app:settings/behavior/beh.mouse) | 视线跟着鼠标 | 开 |
 | [唤醒或解锁时问候](app:settings/behavior/beh.greet) | 你离开一阵再回来时，她看你一眼或打招呼，见[她平时会做什么](behavior.md) | 开 |
 | [点击角色](app:settings/behavior/avatar_click) | 选「打开快速输入」后，点她马上弹出输入框，她不说话。连点两下仍然打开对话 | 角色互动 |
-| [悬浮快捷键提示](app:settings/behavior/beh.hint) | 停在她身上时浮出按键 | 开 |
+| [悬浮快捷键提示](app:settings/desktop/beh.hint) | 停在她身上时浮出按键 | 开 |
 
 ## 常见问题
 

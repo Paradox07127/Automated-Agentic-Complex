@@ -23,7 +23,7 @@ If you do not remember the key:
 
 ## While recording or sharing the screen
 
-[Hide While Screen Recording or Sharing](app:settings/general/capHide) is set to Always by default on a Mac and to Never on Windows. With Always, it works differently on the two systems:
+[Hide While Screen Recording or Sharing](app:settings/desktop/capHide) is set to Always by default on a Mac and to Never on Windows. With Always, it works differently on the two systems:
 
 | Mac | Windows |
 | --- | --- |

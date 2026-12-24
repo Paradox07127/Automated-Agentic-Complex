@@ -35,9 +35,9 @@ export function asksForNotifications(platform: ShellPlatform = shellPlatform()):
   return platform !== 'windows';
 }
 
-/** 通用's 截图时隐藏 note: capture protection on Windows; on macOS a hide on recording, naming the key that shows her again when one is set. */
+/** 录屏或共享屏幕时把她藏起来's ⓘ note: capture protection on Windows; on macOS a hide on recording, naming the key that shows her again when one is set. */
 export function capHideText(hideKey: string, platform: ShellPlatform = shellPlatform()): string {
-  return hideKey && platform === 'mac' ? i18next.t('settingsGroups:general.capHide.infoKey', { key: hotkeyText(hideKey, platform) }) : i18next.t('settingsGroups:general.capHide.info');
+  return hideKey && platform === 'mac' ? i18next.t('character:rowTip.capHideKey', { key: hotkeyText(hideKey, platform) }) : i18next.t('character:rowTip.capHide');
 }
 
 /** A folder under the user's home, short: `%LOCALAPPDATA%\…` on Windows, `~/Library/…` on macOS. */

@@ -31,7 +31,7 @@ You do not need to click her for good morning or a birthday wish: she says it th
 
 ## Settings
 
-All in [Settings › Operator & Desktop](app:settings/behavior/beh.touch).
+All in [Settings › Operator](app:settings/behavior/beh.touch), except Shortcut Hints on Hover, which is in **Settings › Desktop**.
 
 | Setting | What it does | Default |
 | --- | --- | --- |
@@ -40,7 +40,7 @@ All in [Settings › Operator & Desktop](app:settings/behavior/beh.touch).
 | [Look at the Mouse Pointer](app:settings/behavior/beh.mouse) | Her eyes follow the mouse | On |
 | [Greet on Wake or Unlock](app:settings/behavior/beh.greet) | When you come back after a while away, she glances at you or says hello. See [What she does on her own](behavior.en.md) | On |
 | [Clicking the Operator](app:settings/behavior/avatar_click) | With **Open Quick Input** chosen, clicking her opens the input box at once and she says nothing. A double-click still opens the chat | Operator Interaction |
-| [Shortcut Hints on Hover](app:settings/behavior/beh.hint) | Buttons appear when the mouse rests on her | On |
+| [Shortcut Hints on Hover](app:settings/desktop/beh.hint) | Buttons appear when the mouse rests on her | On |
 
 ## Common questions
 
