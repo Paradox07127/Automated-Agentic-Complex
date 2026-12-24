@@ -5,7 +5,7 @@ Usage: gate_daemon.py ensure | serve | status [--json] | link <worktree> | pack 
 ensure  starts serve in the background, from the runner checkout, and prints the tiers that are red; land.py runs it after
         each landing.
 serve   runs three tiers on three threads, each in a worktree and under a lock of its own; a FAIL reruns once:
-        commit  once a night after 01:00, the commit profile on main without the result cache. land.py moves
+        commit  once a night after 01:00, the dev profile on main without the result cache. land.py moves
                 refs/endfield/green; a red night takes it away until the next landing.
         mac     once a night after that, while this Mac has had no input for IDLE_S: the mac profile on green, --changed since
                 refs/endfield/green-mac. Input stops it; the suites that passed stay in the cache and it goes on that night.
@@ -15,7 +15,7 @@ serve   runs three tiers on three threads, each in a worktree and under a lock o
         When main's gate_daemon.py changes, serve stops the mac tier, lets the Windows one finish and runs the new one.
 link    gives a worktree the main checkout's ignored inputs and a cloned agent/.venv, synced to the hashed Python locks.
 pack    builds main in .claude/worktrees/pk. For publishing, the commit must be in refs/endfield/green-win; pack runs the
-        commit profile and, when refs/endfield/green-mac lacks the commit, the mac profile first. --local signs without
+        dev profile and, when refs/endfield/green-mac lacks the commit, the mac profile first. --local signs without
         notarizing and checks nothing; --beta packs on the beta update channel; --profile builds with that release profile.
 State lives in <main checkout>/.local/gate-daemon/: status.json, events.jsonl, landed.jsonl, flaky.jsonl, daemon.log, logs/.
 """
@@ -296,7 +296,7 @@ class Daemon:
         if not link.exists():
             link.symlink_to(store)
 
-    def run_gate(self, checkout, logs_name, *extra, profile='commit', stop=None):
+    def run_gate(self, checkout, logs_name, *extra, profile='dev', stop=None):
         """Runs gate.py in a runner checkout; returns (passed, red suite ids, receipt path). A true stop() raises Stopped."""
         command = [sys.executable, '-I', str(checkout / 'tools/qa/gate.py'), '--profile', profile,
                    '--checkout', str(checkout), '--logs', str(self.logs / logs_name), *extra]
@@ -397,7 +397,7 @@ class Daemon:
     def daily_run(self, sha):
         self.update(current=dict(sha=sha, kind='daily', started_at=utc()))
         try:
-            passed, red, receipt = self.judge(sha, 'daily', 'commit', '--no-cache')
+            passed, red, receipt = self.judge(sha, 'daily', 'dev', '--no-cache')
             if passed:
                 self.greened(sha)
             elif rev(self.root, GREEN):
@@ -417,7 +417,7 @@ class Daemon:
         self.update(current_mac=dict(sha=sha, kind='mac', started_at=utc()))
         try:
             passed, red, receipt = self.judge(sha, 'mac', 'mac', *(['--changed', base] if base else []), stop=stop)
-            # Without private/suites.json the mac profile has no suite: it verified nothing a later run may diff from.
+            # Without private/gate-suites.json the mac profile has no suite: it verified nothing a later run may diff from.
             if passed and ((done := json.loads(Path(receipt).read_text(encoding='utf-8')))['suites'] or done['skipped_suites']):
                 git(self.root, 'update-ref', GREEN_MAC, sha)
             self.finish('mac', sha, passed, red, receipt)
@@ -513,7 +513,7 @@ class Daemon:
                                log=str(logs / 'sync.log'))
                     self.win_retry_at = time.monotonic() + WIN_RETRY_S
                     return
-                doc = gate.load_suites(self.gw / 'tools/qa/suites.json', self.gw / 'private/suites.json')
+                doc = gate.load_suites(self.gw / 'tools/qa/suites.json', self.gw / 'private/gate-suites.json')
                 suites = gate.profile_suites(doc, 'win-ci')
                 # win_full: when the last run without the result cache started.
                 started = utc()
@@ -786,7 +786,7 @@ def pack(daemon, profile=None, local=False, beta=False):
             print(f'pack {sha[:12]}: {GREEN_WIN} lacks this commit. The runner checks it while the Windows host is on and '
                   'its GPU is free: see gate_daemon.py status; --local builds for this Mac without the checks')
             return 1
-        passed, red, receipt = daemon.judge(sha, 'pack', 'commit')
+        passed, red, receipt = daemon.judge(sha, 'pack', 'dev')
         if passed:
             daemon.greened(sha)
             if not contains(GREEN_MAC):

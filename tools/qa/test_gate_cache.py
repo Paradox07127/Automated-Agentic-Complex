@@ -45,30 +45,23 @@ SUITES = {
                 'tools/platform/'],
     'no_suite': [],
     'suites': {
-        'a': stub_suite('a', paths=['a/'], exclude=['a/unused/']),
-        'b': stub_suite('b', paths=['b/']),
-        'n': stub_suite('n'),
-        'f': stub_suite('f', paths=['f/'], fatal=True),
-        'dep': stub_suite('dep', paths=['d/']),
-        'user': stub_suite('user', paths=['u/'], requires=['dep']),
-        'l': stub_suite('l', paths=['l/']),
-        'slow': dict(stub_suite('slow', paths=['l/']), run=['bash', '-c', 'echo slow >> {repo}/../ran; sleep 60']),
-        'm': {'paths': ['m/'], 'run': ['{agentd_python}', '-I', '-B', '-m', 'unittest', 'discover', '-s', '.', '-p', '{module}'],
+        'a': stub_suite('a', tiers=['p', 'inputs'], paths=['a/'], exclude=['a/unused/']),
+        'b': stub_suite('b', tiers=['p'], paths=['b/']),
+        'n': stub_suite('n', tiers=['p']),
+        'f': stub_suite('f', tiers=['p'], paths=['f/']),
+        'dep': stub_suite('dep', tiers=['p'], paths=['d/']),
+        'user': stub_suite('user', tiers=['p'], paths=['u/'], requires=['dep']),
+        'l': stub_suite('l', tiers=['p', 'stopped'], paths=['l/'], lock='stub'),
+        'slow': dict(stub_suite('slow', tiers=['stopped'], paths=['l/'], lock='stub', requires=['l']), run=['bash', '-c', 'echo slow >> {repo}/../ran; sleep 60']),
+        'm': {'tiers': ['modules'], 'paths': ['m/'], 'run': ['{agentd_python}', '-I', '-B', '-m', 'unittest', 'discover', '-s', '.', '-p', '{module}'],
               'modules': {'dirs': ['m'], 'patterns': ['test_*.py']}, 'parse': 'unittest_modules', 'max_skipped': 0,
               'line': 'M: Ran {tests} tests in {modules} modules'},
-        't': dict(stub_suite('t', paths=['t/']),
+        't': dict(stub_suite('t', tiers=['inputs'], paths=['t/']),
                   run=['bash', '-c', 'echo t >> {repo}/../ran; echo "$RANDOM" > t/x.txt']),
     },
-    'profiles': {
-        'p': {'phases': [{'lanes': [['a', 'b', 'n', 'f'], ['dep', 'user']]},
-                         {'lanes': [[{'lock': 'stub', 'label': 'stub-{name}', 'suites': ['l']}]]}]},
-        'inputs': {'phases': [{'lanes': [['a', 't']]}]},
-        'modules': {'phases': [{'lanes': [['m']]}]},
-        'stopped': {'phases': [{'lanes': [[{'lock': 'stub', 'label': 'stub-{name}', 'suites': ['l', 'slow']}]]}]},
-    },
 }
-STORED = {'a', 'b', 'dep', 'user', 'l'}
-ALWAYS = {'n', 'f'}
+STORED = {'a', 'b', 'f', 'dep', 'user', 'l'}
+ALWAYS = {'n'}
 
 
 class Cache(unittest.TestCase):
@@ -178,24 +171,26 @@ class Cache(unittest.TestCase):
             self.assertEqual(self.gate(*again, profile='modules').returncode, int(red))
             self.assertEqual(self.ran, modules if red else {'one'})
 
-    def test_a_suite_reading_the_release_library_reruns_when_its_current_json_changes_and_no_other_does(self):
+    def test_a_suite_reruns_when_a_file_it_reads_outside_git_changes_or_a_variable_names_another_and_no_other_does(self):
         doc = json.loads(json.dumps(SUITES))
-        doc['suites']['agentd-smoke'] = stub_suite('agentd-smoke', paths=['s/'])
-        doc['profiles']['library'] = {'phases': [{'lanes': [['a', 'agentd-smoke']]}]}
+        doc['suites'] = {'a': dict(doc['suites']['a'], tiers=['library']), 'reads': stub_suite(
+            'reads', tiers=['library'], paths=['b/'], inputs={'.local/library/current.json': ['AAC_CHARACTER_CATALOG']})}
         write(self.root / 'tools/qa/suites.json', json.dumps(doc, indent=1))
-        write(self.root / 's/x.txt', 's\n')
-        write(self.root / 'private/release/release.json', json.dumps(
-            {'schema': 'endfield-release-config/v1', 'character_catalog': '.local/library/current.json'}))
         for args in (['add', '-A'], ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'library']):
             subprocess.run(['git', '-C', str(self.root), *args], check=True, capture_output=True)
-        catalog = self.root / '.local/library/current.json'
-        write(catalog, '{"revision": "1"}\n')
+        catalog, other = self.root / '.local/library/current.json', Path(self.tmp.name, 'other.json')
+        write(catalog, '1')
         first = self.gate(profile='library')
         self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
-        self.assertEqual(self.ran, {'a', 'agentd-smoke'})
-        write(catalog, '{"revision": "2"}\n')
+        self.assertEqual(self.ran, {'a', 'reads'})
+        write(catalog, '2')
         self.assertEqual(self.gate(profile='library').returncode, 0)
-        self.assertEqual(self.ran, {'agentd-smoke'})
+        self.assertEqual(self.ran, {'reads'})
+        with mock.patch.dict(os.environ, AAC_CHARACTER_CATALOG=str(other)):
+            for text, ran in (('3', {'a', 'reads'}), ('4', {'reads'})):  # every AAC_ value is in each key
+                write(other, text)
+                self.assertEqual(self.gate(profile='library').returncode, 0)
+                self.assertEqual(self.ran, ran)
 
     def test_a_run_that_edits_a_suite_input_fails_and_stores_only_the_suites_whose_inputs_held(self):
         result = self.gate(profile='inputs')
@@ -211,7 +206,7 @@ class Cache(unittest.TestCase):
         self.gate()
         self.assertNotIn('a', self.ran)
 
-    def test_a_run_stopped_in_a_lock_block_keeps_the_suites_that_passed_there(self):
+    def test_a_run_stopped_while_it_holds_a_lock_keeps_the_suites_that_passed(self):
         ran = Path(self.tmp.name, 'ran')
         run = subprocess.Popen([sys.executable, '-I', str(self.root / 'tools/qa/gate.py'), '--checkout', str(self.root),
                                 '--logs', str(self.logs), '--profile', 'stopped'], stdout=subprocess.DEVNULL,

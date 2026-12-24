@@ -1,7 +1,6 @@
 """Check the test files a worktree can actually run, including local additions and removals."""
 import fnmatch
 import glob
-import json
 from pathlib import Path
 import re
 import subprocess
@@ -34,17 +33,16 @@ def unplaced(tracked, suites, repo):
 
 class SuiteCoverageTest(unittest.TestCase):
     def test_every_tracked_test_file_has_a_suite(self):
-        suites = json.loads((REPO / 'tools/qa/suites.json').read_text(encoding='utf-8'))['suites']
-        self.assertEqual(unplaced(checkout_files(REPO), suites, REPO), [])
+        self.assertEqual(unplaced(checkout_files(REPO), gate.load_suites()['suites'], REPO), [])
 
-    @unittest.skipUnless((REPO / 'private/suites.json').exists(), 'a public checkout lacks the private suites')
+    @unittest.skipUnless((REPO / 'private').is_dir(), 'a public checkout lacks the private suites')
     def test_every_tracked_private_test_file_has_a_suite(self):
         # That repository is committed once a day: the gate runs the files on disk, deleted ones out and new ones in.
         self.assertEqual(unplaced(gate.private_test_files(REPO), gate.load_suites()['suites'], REPO), [])
 
     def test_every_path_a_suite_names_exists(self):
         # A path that went away keeps the suite from rerunning when what replaced it changes.
-        private = (REPO / 'private/suites.json').exists()
+        private = (REPO / 'private').is_dir()
         for sid, suite in gate.load_suites()['suites'].items():
             for path in suite.get('paths', []):
                 if private or Path(path).parts[:1] != ('private',):
@@ -67,8 +65,8 @@ class SuiteCoverageTest(unittest.TestCase):
         literal = re.compile(r"""['"`]((?:\.\./)+[\w@.*{-][\w@./*{},-]*)(?:\?[\w&=]*)?['"`]""")
         suites = gate.load_suites()['suites']
         for sid, roots in runs.items():
-            if sid not in suites:  # defined in private/suites.json, which a public checkout lacks
-                self.assertFalse((REPO / 'private/suites.json').exists(), sid)
+            if sid not in suites:  # defined in private/gate-suites.json, which a public checkout lacks
+                self.assertFalse((REPO / 'private').is_dir(), sid)
                 continue
             suite = suites[sid]
             for name in sorted(t for t in tracked if gate._under(t, roots) and t.endswith(('.ts', '.tsx', '.mjs'))):

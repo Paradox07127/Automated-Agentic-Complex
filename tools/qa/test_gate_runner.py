@@ -1,4 +1,5 @@
 """gate.py against stub trees: a copy of the runner with a suites.json of stub suites."""
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -40,19 +41,13 @@ SUITES = {
     'full_on': ['tools/qa/gate.py', 'tools/release/gate_receipt.py', 'tools/release/source_fingerprint.py',
                 'tools/platform/'],
     'suites': {
-        'unit': {'paths': ['agent/agentd/'], 'run': ['{agentd_python}', '-I', '-m', 'unittest', 'discover', '-s', '.',
+        'unit': {'tiers': ['dev', 'p'], 'paths': ['agent/agentd/', 'agent/agentd/tests/'], 'run': ['{agentd_python}', '-I', '-m', 'unittest', 'discover', '-s', '.',
                                                      '-p', '{module}'],
                  'modules': {'dirs': ['agent/agentd/tests'], 'patterns': ['test_*.py']}, 'parse': 'unittest_modules',
                  'line': 'UNIT: Ran {tests} tests in {modules} modules'},
-        'build': shell('build', 'true', paths=['build/']),
-        'consumer': shell('consumer', 'true', paths=['consumer/'], requires=['build']),
-        'win': shell('win', 'true', paths=['win/'], os=['windows']),
-    },
-    'profiles': {
-        'p': {'phases': [{'lanes': [['unit']]}]},
-        'dev': {'from': 'p', 'empty_changes': 'none'},
-        'requires': {'phases': [{'lanes': [['build', 'consumer']]}]},
-        'win': {'phases': [{'lanes': [['win']]}]},
+        'build': shell('build', 'true', tiers=['build'], paths=['build/']),
+        'consumer': shell('consumer', 'true', tiers=['requires'], paths=['consumer/'], requires=['build']),
+        'win': shell('win', 'true', tiers=['win'], paths=['win/'], os=['windows']),
     },
 }
 
@@ -67,7 +62,8 @@ def tree(root):
     write(root / 'tools/qa/suites.json', json.dumps(SUITES, indent=1))
     write(root / 'agent/agentd/tests/test_a.py', unit_module(2))
     write(root / 'agent/agentd/tests/test_b.py', unit_module(1))
-    write(root / '.gitignore', '/.local/\n__pycache__/\n')
+    write(root / 'private/gate-suites.json', '{"suites": {}}')
+    write(root / '.gitignore', '/.local/\n/private/gate-suites.json\n__pycache__/\n')
     for args in (['init', '-q', '-b', 'main'], ['add', '-A'],
                  ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'stub']):
         subprocess.run(['git', '-C', str(root), *args], check=True, capture_output=True)
@@ -134,10 +130,9 @@ class StubTree(unittest.TestCase):
 
     def test_changed_runs_a_private_suite_whose_ignored_files_are_newer_than_the_base(self):
         write(self.root / '.git/info/exclude', '/private/\n')
-        write(self.root / 'private/suites.json', json.dumps({'suites': {'private-p': {
-            'paths': ['private/renderer/p/'], 'run': [sys.executable, '-I', '-c', 'pass'], 'parse': 'exit',
-            'line': {'pass': 'PRIVATE-P ok', 'fail': 'PRIVATE-P fail'}}},
-            'profiles': {'p': {'phases': [{'lanes': [['private-p']]}]}}}))
+        write(self.root / 'private/gate-suites.json', json.dumps({'suites': {'private-p': {
+            'tiers': ['p'], 'paths': ['private/renderer/p/'], 'run': [sys.executable, '-I', '-c', 'pass'], 'parse': 'exit',
+            'line': {'pass': 'PRIVATE-P ok', 'fail': 'PRIVATE-P fail'}}}}))
         write(self.root / 'docs/n.md', 'note\n')
         source = self.root / 'private/renderer/p/x.py'
         write(source, 'x = 1\n')
@@ -166,9 +161,8 @@ class StubTree(unittest.TestCase):
         write(self.root / 'include/c.h', '#include "inner.h"\n')
         write(self.root / 'include/inner.h', 'typedef struct { int a; int b; } c_t;\n')
         doc = dict(SUITES, suites=dict(SUITES['suites'], swift=dict(run=['swift', 'test', '--scratch-path', '.build/gate'],
-                                                                     cwd='pkg', parse='exit',
-                                                                     line={'pass': 'SWIFT ok', 'fail': 'SWIFT fail'})),
-                   profiles=dict(SUITES['profiles'], swift={'phases': [{'lanes': [['swift']]}]}))
+                                                                     tiers=['swift'], cwd='pkg', parse='exit',
+                                                                     line={'pass': 'SWIFT ok', 'fail': 'SWIFT fail'})))
         write(self.root / 'tools/qa/suites.json', json.dumps(doc, indent=1))
         env = dict(os.environ, AGENTD_PYTHON=sys.executable, PATH=f'{bin_dir}:{os.environ["PATH"]}')
         for change in (None, None, 'typedef struct { int a; int pad; int b; } c_t;\n'):
@@ -194,8 +188,7 @@ class StubTree(unittest.TestCase):
 
     def test_sigterm_kills_the_running_suite_and_exits_143(self):
         pid_file = Path(self.tmp.name, 'slow.pid')
-        doc = dict(SUITES, suites=dict(SUITES['suites'], slow=shell('slow', f'echo $$ > {pid_file}; while :; do sleep 0.05; done')),
-                   profiles=dict(SUITES['profiles'], slow={'phases': [{'lanes': [['slow']]}]}))
+        doc = dict(SUITES, suites=dict(SUITES['suites'], slow=shell('slow', f'echo $$ > {pid_file}; while :; do sleep 0.05; done', tiers=['slow'])))
         write(self.root / 'tools/qa/suites.json', json.dumps(doc, indent=1))
         env = dict(os.environ, AGENTD_PYTHON=sys.executable, AAC_LOCK_DIR=str(Path(self.tmp.name, 'locks')))
         run = subprocess.Popen([sys.executable, '-I', str(self.root / 'tools/qa/gate.py'), '--checkout', str(self.root),
@@ -221,10 +214,9 @@ class CheckoutLock(unittest.TestCase):
     """Runs that would write the same files take turns: two in one checkout, and two worktrees' private suites."""
     MARK = ['bash', '-c', 'echo start >> "$1/marks"; sleep 1; echo end >> "$1/marks"', '_', '{repo}/../../..']
     SUITES = {'full_on': [], 'no_suite': [],
-              'suites': {'mark': dict(run=MARK, parse='exit', line={'pass': 'MARK ok', 'fail': 'MARK fail'}),
-                         'build': dict(run=MARK, cwd=gate.PRIVATE_CWD + 'b', parse='exit',
-                                       line={'pass': 'BUILD ok', 'fail': 'BUILD fail'})},
-              'profiles': {'mark': {'phases': [{'lanes': [['mark']]}]}, 'build': {'phases': [{'lanes': [['build']]}]}}}
+              'suites': {'mark': dict(tiers=['mark'], run=MARK, parse='exit', line={'pass': 'MARK ok', 'fail': 'MARK fail'}),
+                         'build': dict(tiers=['build'], run=MARK, cwd=gate.PRIVATE_CWD + 'b', parse='exit',
+                                       line={'pass': 'BUILD ok', 'fail': 'BUILD fail'})}}
 
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()), 'main').resolve()
@@ -269,7 +261,13 @@ class Select(unittest.TestCase):
         # Screenshots a session leaves outside every suite reach nothing; inside a suite's paths they still count.
         self.assertEqual(gate.select(self.DOC, ['agent/x.py', 'wheel-shots/a.png']), ({'a', 'any'}, None))
         self.assertEqual(gate.select(self.DOC, ['web/src/a.PNG']), ({'w', 'ci', 'any'}, None))
-        self.assertEqual(gate.select(self.DOC, []), (None, 'no changed files'))
+
+    def test_a_file_in_a_tests_directory_reaches_only_a_suite_with_a_path_in_there(self):
+        reads = lambda path, *paths: gate.reads({'paths': paths}, path)
+        self.assertFalse(reads('agent/tests/test_a.py', 'agent/'))
+        self.assertFalse(reads('app/Tests/Unit/a.swift', 'app/'))
+        for path in ('agent/tests/', 'agent/tests/fixtures/', 'agent/tests/fixtures/a.json'):
+            self.assertTrue(reads('agent/tests/fixtures/a.json', 'agent/', path), path)
 
     def test_text_alone_reaches_only_the_text_suite_and_a_changed_key_or_code_the_suites_that_read_it(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -289,6 +287,45 @@ class Select(unittest.TestCase):
             self.assertEqual(picked(table, 'agent/x.py'), {'text', 'a', 'any'})
             write(root / table, '{"send": {"now": "Send", "later": "Send later"}}')
             self.assertEqual(picked(table, types), {'ci', 'any'})
+
+
+class Schedule(unittest.TestCase):
+    def run_suites(self, *suites):
+        """(results, skipped, [(suite or lock, what)] in order) of stub suites, the first of which had the longest last run."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            for number, suite in enumerate(suites):
+                suite.setdefault('run', ['bash', '-c', f'echo {suite["id"]} start >> marks; sleep 0.3; echo {suite["id"]} end >> marks'])
+                suite.update(parse='exit', line={})
+                write(gate.cache_dir(root) / suite['id'] / '0.json', json.dumps({'seconds': len(suites) - number}))
+
+            @contextlib.contextmanager
+            def held(name, label, directory):
+                with open(root / 'marks', 'a', encoding='utf-8') as file:
+                    file.write(f'{name} lock\n')
+                yield 0.0
+            with mock.patch.object(gate.fifo_lock, 'held', held):
+                results, skipped = gate.run_suites(list(suites), {'repo': str(root), 'logs': str(root / 'logs'), 'agentd_python': 'x'})
+            return results, skipped, [tuple(line.split()) for line in (root / 'marks').read_text(encoding='utf-8').splitlines()]
+
+    def test_two_suites_that_write_one_directory_never_overlap_and_others_do(self):
+        at = self.run_suites(dict(id='a', writes=['x']), dict(id='b', writes=['y', 'x']), dict(id='c', writes=['z']))[2].index
+        self.assertLess(at(('a', 'end')), at(('b', 'start')))
+        self.assertLess(at(('c', 'start')), at(('a', 'end')))
+
+    def test_the_ready_gpu_suites_run_one_by_one_under_one_hold(self):
+        marks = self.run_suites(dict(id='first'), dict(id='a', lock='gpu'), dict(id='b', lock='gpu'),
+                                dict(id='late', lock='gpu', requires=['first', 'b']))[2]
+        self.assertEqual([mark for mark in marks if mark[0] != 'first'],
+                         [('gpu', 'lock'), ('a', 'start'), ('a', 'end'), ('b', 'start'), ('b', 'end'),
+                          ('gpu', 'lock'), ('late', 'start'), ('late', 'end')])
+
+    def test_what_requires_a_failed_suite_is_skipped_with_all_that_requires_it(self):
+        results, skipped, marks = self.run_suites(dict(id='c', requires=['b']), dict(id='b', requires=['a']),
+                                                  dict(id='a', run=['bash', '-c', 'echo a ran >> marks; exit 1']), dict(id='other'))
+        self.assertEqual({sid: result.status for sid, result in results.items()}, {'a': 'FAIL', 'other': 'PASS'})
+        self.assertEqual(skipped, {'b': 'a', 'c': 'b'})
+        self.assertEqual({name for name, _ in marks}, {'a', 'other'})
 
 
 class XctestSum(unittest.TestCase):
@@ -322,7 +359,7 @@ class Checks(unittest.TestCase):
 
 class CacheKey(unittest.TestCase):
     def key(self, root, suite):
-        return gate.cache_keys({}, [[[('suite', suite)]]], root, {'agentd_python': sys.executable}, {})[suite['id']]
+        return gate.cache_keys({}, [suite], root, {'agentd_python': sys.executable}, {})[suite['id']]
 
     def test_a_file_under_an_ignored_path_changes_the_key(self):
         suite = {'id': 'p', 'paths': ['local/characters/'], 'run': ['true'], 'parse': 'exit'}

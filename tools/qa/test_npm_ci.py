@@ -31,11 +31,11 @@ class NpmCiTest(unittest.TestCase):
     def lock(self, text):
         (self.package / 'package-lock.json').write_text(text, encoding='utf-8')
 
-    def install(self, **env):
+    def install(self, force=''):
         """(exit code, whether npm ran)"""
         calls = self.tmp / 'calls'
         calls.unlink(missing_ok=True)
-        env = dict(os.environ, PATH=f'{self.tmp}/bin:{os.environ["PATH"]}', **env)
+        env = dict(os.environ, PATH=f'{self.tmp}/bin:{os.environ["PATH"]}', AAC_NPM_FORCE=force)
         done = subprocess.run([sys.executable, '-I', str(NPM_CI), str(self.package)], env=env, capture_output=True, text=True)
         return done.returncode, calls.exists()
 
@@ -48,7 +48,7 @@ class NpmCiTest(unittest.TestCase):
         self.assertEqual([self.install(), self.install()], [(0, True), (0, False)])
         self.lock('one')
         self.assertEqual(self.install(), (0, True))
-        self.assertEqual(self.install(AAC_NPM_FORCE='1'), (0, True))
+        self.assertEqual(self.install(force='1'), (0, True))
         installed = self.package / 'node_modules/.package-lock.json'
         # As `npm install --no-save` of another version leaves it.
         installed.write_text('other', encoding='utf-8')

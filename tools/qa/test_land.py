@@ -61,7 +61,6 @@ print('GATE FAIL' if red else 'GATE PASS')
 sys.exit(1 if red else 0)
 '''
 SUITES = {'suites': {name: {'parse': 'exit'} for name in ('swift', 'web-unit', 'web-ci', 'repo-scan')}}
-SUITES['profiles'] = {'dev': {'phases': [{'lanes': [list(SUITES['suites'])]}]}}
 
 
 class LandTest(unittest.TestCase):

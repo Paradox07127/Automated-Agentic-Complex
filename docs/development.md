@@ -175,7 +175,7 @@ python -I app\helpers\windows\tests\replay.py
 
 用 `python3 -I tools/qa/gate.py --profile public` 运行公开 CI 的检查，无需私有素材和 GPU。改动 agentd、Electron 或网页交互时，再按上文验证相应功能。
 
-在开发工作树里运行 `python3 -I tools/qa/gate.py --profile dev --checkout "$PWD" --changed main`。门禁按 `tools/qa/suites.json` 和本地套件清单选择受影响的套件及前置步骤。只改测试时，开发档可以单独运行受影响的 Python 模块、Web 单测、浏览器用例或 Electron 单测。Python 会同时运行引用这些模块的测试。改动共用输入或删除文件可能触发整套，改门禁执行器或出现未知路径可能触发全档。
+在开发工作树里运行 `python3 -I tools/qa/gate.py --profile dev --checkout "$PWD" --changed main`。门禁按 `tools/qa/suites.json` 和本地套件清单选择受影响的套件及前置步骤。`tests/`、`Tests/` 目录里的文件只影响 `paths` 指到那个目录里的套件。同时跑 6 个套件，上次用时长的先开始。只改测试时可以单独运行受影响的 Python 模块、Web 单测、浏览器用例或 Electron 单测。Python 会同时运行引用这些模块的测试。改动共用输入或删除文件可能触发整套，改门禁执行器或出现未知路径会跑整个开发档。
 
 `--only a,b` 运行指定套件及前置步骤。JSON 回执标明本次是否局部运行及复用了哪些结果。用 `--no-cache` 强制实跑。移动目录或修改链接后运行 `python3 -I tools/qa/check_paths.py`。`python3 -I tools/qa/line_budget.py` 列出各部分的行数和比上个版本的增减，不影响通过条件。
 
@@ -183,4 +183,4 @@ python -I app\helpers\windows\tests\replay.py
 
 改动用 `python3 -I tools/qa/land.py` 合入 `main`：它把候选叠在 `main` 上跑开发档，失败的套件重跑一次（已通过的测试模块不再跑），通过就快进。合入检查的 PASS 就是结论，不再验第二遍，`refs/endfield/green` 随 `main` 前移。
 
-主线执行器（`python3 -I tools/qa/gate_daemon.py ensure` 启动，`status` 查看）每晚做一次完整检查：不用缓存跑提交档，失败就重跑一次。还是红就发通知，`refs/endfield/green` 撤下，直到下一次合入或通过。每个红的档（Windows 的也是），`status` 和下一次合入的输出都列出套件、日志和上次通过之后的提交。之后在电脑空闲时跑需要屏幕和显卡的 Mac 档，有鼠标键盘操作就停下。这些套件只判断画面的内容、数量和先后，耗时打印出来，不影响结果。
+主线执行器（`python3 -I tools/qa/gate_daemon.py ensure` 启动，`status` 查看）每晚做一次完整检查：不用缓存跑整个开发档，失败就重跑一次。还是红就发通知，`refs/endfield/green` 撤下，直到下一次合入或通过。每个红的档（Windows 的也是），`status` 和下一次合入的输出都列出套件、日志和上次通过之后的提交。之后在电脑空闲时跑需要屏幕和显卡的 Mac 档，有鼠标键盘操作就停下。这些套件只判断画面的内容、数量和先后，耗时打印出来，不影响结果。

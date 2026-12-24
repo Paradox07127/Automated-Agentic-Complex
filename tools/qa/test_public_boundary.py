@@ -19,7 +19,7 @@ import xplat_guard
 REFERENCE = re.compile(r'(?<![\w./-])private/')
 # The extension points public code looks for when they exist.
 ALLOWED_REFERENCES = (
-    'private/suites.json',
+    'private/gate-suites.json',
     'private/release/release.json',
     'private/windows/host.json',
     'private/renderer',  # the renderer's sources; a public checkout builds without them

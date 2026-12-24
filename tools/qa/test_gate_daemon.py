@@ -146,7 +146,7 @@ class GateDaemonTest(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
 
-    def test_the_whole_commit_profile_runs_once_a_night_and_a_red_one_shows_in_status_and_takes_green_away(self):
+    def test_the_whole_dev_profile_runs_once_a_night_and_a_red_one_shows_in_status_and_takes_green_away(self):
         self.daemon.tick()
         self.assertEqual((self.calls()[0]['head'], self.ref(gate_daemon.GREEN)), (self.c0, self.c0))
         self.assertIn('--no-cache', self.calls()[0]['argv'])
@@ -235,8 +235,7 @@ class GateDaemonTest(unittest.TestCase):
         self.daemon.mac_tick(threading.Event())
         self.assertEqual((self.profiles().count('mac'), self.ref(gate_daemon.GREEN_MAC)), (2, self.c0))
 
-    WIN_DOC = {'suites': {}, 'profiles': {'win-ci': {'phases': [
-        {'lanes': [['win-sync', 'protocol-win'], ['helper-win']]}, {'lanes': [[{'suites': ['electron-e2e-win']}]]}]}}}
+    WIN_DOC = {'suites': {sid: {'tiers': ['win-ci']} for sid in ('protocol-win', 'helper-win')}}
 
     def win_run(self, sync=0, tests=(), gpu=0, ends=lambda: None, desktop=(), tick=False):
         """win_run on c0 with a stub Windows host whose GPU is gpu percent busy: sync exits sync; each test leaves a receipt
@@ -345,7 +344,7 @@ class GateDaemonTest(unittest.TestCase):
         self.assertEqual(self.calls(), [])  # the Windows checks are missing, and only the runner makes them
         self.git('update-ref', gate_daemon.GREEN_WIN, 'main')
         self.assertEqual(gate_daemon.pack(self.daemon), 1)
-        self.assertEqual(set(self.profiles()), {'commit'})
+        self.assertEqual(set(self.profiles()), {'dev'})
         self.assertFalse((self.ctl / 'built').exists())
         self.assertEqual(gate_daemon.pack(self.daemon, local=True), 0)
         self.assertTrue((self.ctl / 'built').exists())

@@ -3,15 +3,20 @@
 
 Usage: gate.py --profile <name> [--checkout <dir>] [--logs <dir>] [--only a,b | --changed <base>] [--no-cache]
 --only also runs the suites those require. --changed runs the suites whose paths hold a file changed since <base>, or
-modified after it where git ignores the path; a changed file that no suite and no_suite lists runs the full profile, and
-so does no change unless the profile sets "empty_changes": "none". A text file ("text", and an i18n table with the keys it
-had) reaches only the suite text. --no-cache reads no stored result.
-Prints each suite's result lines in profile order, `receipt: <path>` and GATE PASS or GATE FAIL; exits 1 on failure.
+modified after it where git ignores the path, and of a suite with modules only the changed test modules and those that name
+them; a changed file that no suite and no_suite lists runs the full profile, and no change runs nothing. A text file
+("text", and an i18n table with the keys it had) reaches only the suite text. --no-cache reads no stored result.
+Prints each suite's result lines in table order, `receipt: <path>` and GATE PASS or GATE FAIL; exits 1 on failure.
 
-suites.json: a profile with "from" takes that profile's phases, "swap" replacing suites. private/suites.json, when there,
-adds suites and lanes; its phases follow the public ones when a lock block or a "requires" links the two. A suite must
-come after those it requires. "os" lists the systems it runs on (default macos); "host": "win" runs it through HOST_RUNNER
-on the Windows host, in win-* profiles only. "fatal" skips the rest of its lane, or with "gate" every later phase.
+suites.json and this machine's own PRIVATE_SUITES_FILE are one table of suites. A profile is the suites with its name in
+"tiers" (default ["dev"]) and those they require. Of a suite:
+  requires  suites that run before it; when one fails it is skipped
+  writes    directories it builds in: two suites that name the same one never run at once
+  lock      "gpu": it runs under that lock of this Mac, which the ready suites that need it hold together
+  inputs    {file git ignores that it reads: [environment variables that name another in its place]}
+  like      takes COPIED from that suite where it has none of its own
+  os        the systems it runs on (default macos); "host": "win" runs it through HOST_RUNNER on the Windows host
+PLACES suites run at once, those with the longest last run first.
 A PASS is reused for the same inputs (cache_keys) from <main checkout>/.local/cache/gate-results/, which all worktrees share.
 A suite with modules that fails keeps those that passed there too, and the next run on the same inputs runs the rest.
 Locks (tools/platform/fifo_lock.py) are taken in the order gate, gpu, private-build.
@@ -47,14 +52,13 @@ import release
 import source_fingerprint
 
 SUITES_FILE = HERE / 'suites.json'
-PRIVATE_SUITES_FILE = RUNNER_ROOT / 'private/suites.json'
+PRIVATE_SUITES_FILE = RUNNER_ROOT / 'private/gate-suites.json'
 HOST_RUNNER = 'private/remote/winhost.py'
 NZ = 'FAIL: suite above exited non-zero'
 VERDICT = re.compile(r'FAIL|[1-9][0-9]* (failure|failed)')
-LOCKED_NEEDS = {'window', 'gpu'}
+COPIED = ('paths', 'run', 'modules', 'exclude', 'env', 'parse')
 PRIVATE_BUILD = 'private-build'
 PRIVATE_CWD = PRIVATE_SUITES_FILE.parent.name + '/'
-SYSTEMS = {'macos', 'windows'}
 SYSTEM = 'windows' if os.name == 'nt' else 'macos'
 # Companion's own agentd port; no gate suite may use it.
 FORBIDDEN_PORT = '48800'
@@ -62,14 +66,12 @@ CACHE_DAYS = 14
 DRIFT_LIMIT = 20
 # Build output under a path git ignores (private/renderer/core/build): keying on it would change the key on every build.
 UNHASHED_DIRS = {*source_fingerprint.EXCLUDED_PARTS, 'build', 'obj', '.venv'}
-# Suites that read the character library the checkout's release profile names; their keys cover its current.json.
-LIBRARY_SUITES = {'agentd-smoke', 'charbuild-sources', 'charbuild-chain', 'player-core', 'metal-native-pack', 'metal-host',
-                  'renderer-private', 'generated-motion-library', 'renderer-win-present'}
 # Seconds a suite (each module of a suite with modules) may run.
 SUITE_TIMEOUT = 1800
 # A module of a modules suite is stopped at 10 times its last run, at least MODULE_FLOOR s, at most SUITE_TIMEOUT.
 MODULE_FLOOR = 120
 JOBS = 6
+PLACES = 1 if os.name == 'nt' else min(6, os.cpu_count())
 CASE_LINES = 8
 RUNNING = set()
 
@@ -84,7 +86,6 @@ class SuiteResult:
     failures: object = None
     skipped: object = None
     seconds: float = 0.0
-    lock: object = None
     log: object = None
     cached: object = None
     build_wait_s: float = 0.0
@@ -213,83 +214,26 @@ NZ_PARSERS = {'tail1', 'last_passfail', 'xctest_sum', 'host_link'}
 
 
 def suites_files():
-    return [SUITES_FILE] + ([PRIVATE_SUITES_FILE] if PRIVATE_SUITES_FILE.exists() else [])
+    return [SUITES_FILE] + ([PRIVATE_SUITES_FILE] if PRIVATE_SUITES_FILE.parent.is_dir() else [])
 
 
 def load_suites(path=SUITES_FILE, private=PRIVATE_SUITES_FILE):
     doc = json.loads(Path(path).read_text(encoding='utf-8'))
-    for profile in doc['profiles'].values():
-        if 'from' in profile:
-            swap = profile.pop('swap', {})
-            sub = lambda item: (dict(item, suites=[swap.get(sid, sid) for sid in item['suites']])
-                                if isinstance(item, dict) else swap.get(item, item))
-            profile['phases'] = [dict(phase, lanes=[[sub(item) for item in lane] for lane in phase['lanes']])
-                                 for phase in doc['profiles'][profile.pop('from')]['phases']]
-    if Path(private).exists():
-        extra = json.loads(Path(private).read_text(encoding='utf-8'))
-        for sid, suite in extra['suites'].items():
-            if sid in doc['suites']:
-                raise ValueError(f'{private}: suite {sid} is already in {path}')
-            doc['suites'][sid] = suite
-        for name, profile in extra['profiles'].items():
-            phases = doc['profiles'].setdefault(name, {**profile, 'phases': []})['phases']
-            public = [item for phase in phases for lane in phase['lanes'] for item in lane]
-            own = [item for phase in profile['phases'] for lane in phase['lanes'] for item in lane]
-            # Lock blocks keep their order, and a private suite that requires a public one runs after it.
-            if any(isinstance(item, dict) for item in public + own) or \
-                    set(public) & {need for sid in own for need in doc['suites'][sid].get('requires', [])}:
-                phases += profile['phases']
-                continue
-            for i, phase in enumerate(profile['phases']):
-                if i < len(phases):
-                    phases[i] = dict(phases[i], lanes=phases[i]['lanes'] + phase['lanes'])
-                else:
-                    phases.append(phase)
+    if Path(private).parent.is_dir():
+        own = json.loads(Path(private).read_text(encoding='utf-8'))['suites']
+        if both := own.keys() & doc['suites'].keys():
+            raise ValueError(f'{private}: {", ".join(sorted(both))} is already in {path}')
+        doc['suites'].update(own)
     if FORBIDDEN_PORT in json.dumps(doc):
         raise ValueError(f'{path}: port {FORBIDDEN_PORT} is Companion\'s; gate suites may not use it')
     for sid, suite in doc['suites'].items():
-        suite['id'] = sid
-        if suite.get('parse') not in PARSERS:
-            raise ValueError(f'{sid}: unknown parse {suite.get("parse")!r}')
-        if not set(suite.get('needs', [])) <= LOCKED_NEEDS:
-            raise ValueError(f'{sid}: unknown needs {suite["needs"]}')
-        if files := suite.get('build_inputs'):
-            if not suite.get('needs') or suite.get('cwd') or suite.get('modules'):
-                raise ValueError(f'{sid}: build_inputs requires a window or GPU command run from the checkout root')
-            if any(not path.startswith((PRIVATE_CWD, '.local/cache/')) or '..' in Path(path).parts for path in files):
-                raise ValueError(f'{sid}: build_inputs must be relative paths under {PRIVATE_CWD} or .local/cache/')
-        if not set(suite.get('requires', [])) <= set(doc['suites']):
-            raise ValueError(f'{sid}: requires unknown suites {suite["requires"]}')
-        if not set(suite.get('os', ['macos'])) <= SYSTEMS:
-            raise ValueError(f'{sid}: unknown os {suite["os"]}')
-        if suite.get('host') not in (None, 'win') or (suite.get('host') and 'windows' not in suite.get('os', [])):
-            raise ValueError(f'{sid}: host may only be "win", for a suite whose os holds windows')
-    for name, profile in doc['profiles'].items():
-        seen = []
-        for phase in profile['phases']:
-            earlier = set(seen)
-            for lane in phase['lanes']:
-                done = set(earlier)
-                for item in lane:
-                    block = item if isinstance(item, dict) else None
-                    for sid in block['suites'] if block else [item]:
-                        if sid not in doc['suites']:
-                            raise ValueError(f'profile {name}: unknown suite {sid}')
-                        if doc['suites'][sid].get('host') == 'win' and not name.startswith('win-'):
-                            raise ValueError(f'profile {name}: {sid} runs on the Windows host, so only a win-* profile may run it')
-                        locked = bool(LOCKED_NEEDS & set(doc['suites'][sid].get('needs', [])))
-                        if locked and not (block and block['lock'] == 'gpu'):
-                            raise ValueError(f'profile {name}: {sid} needs a window or the gpu, so it must sit in a gpu block')
-                        if not locked and block and block['lock'] == 'gpu':
-                            raise ValueError(f'profile {name}: {sid} needs no window or gpu, so it takes no gpu lock')
-                        if missing := set(doc['suites'][sid].get('requires', [])) - done:
-                            raise ValueError(f'profile {name}: {sid} requires {", ".join(sorted(missing))}, which must '
-                                             'run before it: earlier in its lane or in an earlier phase')
-                        done.add(sid)
-                        seen.append(sid)
-        if len(seen) != len(set(seen)):
-            raise ValueError(f'profile {name}: a suite appears twice')
+        base = doc['suites'][suite['like']] if 'like' in suite else {}
+        suite.update({key: base[key] for key in COPIED if key in base and key not in suite}, id=sid)
     return doc
+
+
+def profiles(doc):
+    return sorted({name for suite in doc['suites'].values() for name in suite.get('tiers', ['dev'])})
 
 
 def receipt_path(lines):
@@ -301,8 +245,9 @@ def red_suites(receipt):
 
 
 def profile_suites(doc, name):
-    return [sid for phase in doc['profiles'][name]['phases'] for lane in phase['lanes'] for item in lane
-            for sid in (item['suites'] if isinstance(item, dict) else [item])]
+    """The ids of the profile's suites, in table order."""
+    found = with_requires(doc['suites'], {sid for sid, suite in doc['suites'].items() if name in suite.get('tiers', ['dev'])})
+    return [sid for sid in doc['suites'] if sid in found]
 
 
 def _under(path, entries):
@@ -310,10 +255,15 @@ def _under(path, entries):
     return any(path == entry or (entry.endswith('/') and path.startswith(entry)) for entry in entries)
 
 
+TESTS = re.compile(r'(?:.*?/)?[Tt]ests/')
+
+
 def reads(suite, path):
-    return _under(path, suite.get('paths', ())) and not any(
-        path.startswith(pattern) if pattern.endswith('/') else fnmatch.fnmatchcase(path, pattern)
-        for pattern in suite.get('exclude', ()))
+    """Whether path is an input of the suite. A file in a tests/ directory is one only of a suite with a path in there."""
+    tests = TESTS.match(path)
+    return _under(path, [entry for entry in suite.get('paths', ()) if not tests or entry.startswith(tests[0]) or entry == path]) \
+        and not any(path.startswith(pattern) if pattern.endswith('/') else fnmatch.fnmatchcase(path, pattern)
+                    for pattern in suite.get('exclude', ()))
 
 
 IMAGES = ('.png', '.jpg', '.jpeg', '.gif', '.webp')
@@ -338,10 +288,8 @@ def reworded(repo, base, changed):
 
 def select(doc, changed, profile=None, reworded=()):
     """(ids of the suites the changed files reach and require, None) or (None, why the full profile runs)."""
-    if not changed:
-        return None, 'no changed files'
     for path in changed:
-        if path in ('tools/qa/suites.json', 'private/suites.json') or _under(path, doc.get('full_on', [])):
+        if path in ('tools/qa/suites.json', 'private/gate-suites.json') or _under(path, doc.get('full_on', [])):
             return None, f'{path} changes the gate'
     suites = doc['suites']
     picked = {sid for sid, suite in suites.items() if 'paths' not in suite or '.' in suite['paths']}
@@ -407,7 +355,7 @@ def delegated(suite):
     if suite.get('host') != 'win' or os.name == 'nt':
         return suite
     rest = {key: value for key, value in suite.items() if key not in ('modules', 'cwd', 'env', 'nice', 'line')}
-    return dict(rest, os=[SYSTEM], run=[sys.executable, '-I', '{repo}/' + HOST_RUNNER, 'test', '--checkout', '{repo}',
+    return dict(rest, os=[SYSTEM], writes=['the Windows host'], run=[sys.executable, '-I', '{repo}/' + HOST_RUNNER, 'test', '--checkout', '{repo}',
                            suite['id']], parse='remote')
 
 
@@ -526,13 +474,15 @@ def suite_environ():
     return {k: v for k, v in os.environ.items() if k != release.PROFILE_ENV}
 
 
-def builds_privately(suite):
-    return suite.get('cwd', '').startswith(PRIVATE_CWD) or bool(LOCKED_NEEDS & set(suite.get('needs', [])))
+def alone(suite):
+    """What no other suite may use while this one runs. A waiter for PRIVATE_BUILD or the gpu lock would only fill a place."""
+    return {*suite.get('writes', ()), *([PRIVATE_BUILD] if suite.get('cwd', '').startswith(PRIVATE_CWD) else ()),
+            *([suite['lock']] if 'lock' in suite else ())}
 
 
 @contextlib.contextmanager
 def private_build(suite, ctx):
-    if os.name == 'nt' or not builds_privately(suite):
+    if os.name == 'nt' or not (suite.get('cwd', '').startswith(PRIVATE_CWD) or suite.get('build_inputs')):
         yield 0.0
         return
     repo = Path(ctx['repo'])
@@ -675,148 +625,69 @@ def evaluate(suite, output, code, modules=None):
     return SuiteResult(suite['id'], lines, 'PASS' if passed else 'FAIL', code, tests, parsed.get('failures'), skipped)
 
 
-def plan(doc, profile_name, only, only_reason='not in --only'):
-    """The profile's phases of lanes of items: ('suite', suite), ('block', block, [suite]) or ('skip', suite, reason, [id])."""
-    resolve = lambda sid: delegated(doc['suites'][sid])
-
-    def item(suite):
-        if only is not None and suite['id'] not in only:
-            return ('skip', suite, only_reason, [suite['id']])
-        if SYSTEM not in suite.get('os', ['macos']):
-            return ('skip', suite, f'not on {SYSTEM}', [suite['id']])
-        return ('suite', suite)
-
-    phases = []
-    for phase in doc['profiles'][profile_name]['phases']:
-        lanes = []
-        for lane in phase['lanes']:
-            items = []
-            for entry in lane:
-                if isinstance(entry, dict):
-                    inner = [item(resolve(sid)) for sid in entry['suites']]
-                    run = [i[1] for i in inner if i[0] == 'suite']
-                    items += [('block', entry, run)] if run else []
-                    items += [i for i in inner if i[0] == 'skip']
-                else:
-                    items.append(item(resolve(entry)))
-            lanes.append(items)
-        phases.append(lanes)
-    return phases
+def plan(doc, profile, only=None, only_reason='not in --only'):
+    """([the profile's suites to run here], [{id, reason} of its others])"""
+    run, skipped = [], []
+    for sid in profile_suites(doc, profile):
+        suite = delegated(doc['suites'][sid])
+        if only is not None and sid not in only:
+            skipped.append(dict(id=sid, reason=only_reason))
+        elif SYSTEM not in suite.get('os', ['macos']):
+            skipped.append(dict(id=sid, reason=f'not on {SYSTEM}'))
+        else:
+            run.append(suite)
+    return run, skipped
 
 
-def planned(phases):
-    return [suite for lanes in phases for items in lanes for entry in items if entry[0] != 'skip'
-            for suite in ([entry[1]] if entry[0] == 'suite' else entry[2])]
+def last_seconds(folder, sid):
+    """How long the newest stored PASS of the suite took; a suite without one counts as the longest."""
+    # Another run's store_results may delete a file at any moment.
+    with contextlib.suppress(FileNotFoundError):
+        if newest := max((folder / sid).glob('*[0-9a-f].json'), key=lambda path: path.stat().st_mtime, default=None):
+            return json.loads(newest.read_text(encoding='utf-8'))['seconds']
+    return float('inf')
 
 
-def follows(earlier, later):
-    """Whether `later` waits for `earlier`, of an earlier phase, though it requires none of its suites."""
-    paths = [path for suite in later['suites'] for path in suite.get('paths', [])]
-    return (any(suite.get('fatal') == 'gate' for suite in earlier['suites']) or bool(earlier['locks'] & later['locks'])
-            or any(suite.get('cwd') and ('.' in paths or _under(suite['cwd'].rstrip('/') + '/', paths))
-                   for suite in earlier['suites']))
+def run_suites(suites, ctx, hits=None, finished=lambda result: None, passed=None):
+    """({id: SuiteResult}, {id: the failed or skipped suite it requires}) of the suites, hits (cache_hits) among them; passed:
+    passed_modules. finished gets each result as it ends."""
+    results, skipped, passed, repo = dict(hits or {}), {}, passed or {}, Path(ctx['repo'])
+    ids = {suite['id'] for suite in suites}
+    needs = {suite['id']: [need for need in suite.get('requires', ()) if need in ids] for suite in suites}
+    left = [suite for suite in suites if suite['id'] not in results]
+    last = {suite['id']: last_seconds(cache_dir(repo), suite['id']) for suite in left}
+    left.sort(key=lambda suite: -last[suite['id']])
+    running = {}
 
-
-def schedule(phases):
-    """The items in profile order, each with the indices of the items it `waits` for."""
-    nodes = []
-    for p, lanes in enumerate(phases):
-        for lane, items in enumerate(lanes):
-            for entry in items:
-                suites = [] if entry[0] == 'skip' else [entry[1]] if entry[0] == 'suite' else entry[2]
-                locks = ({entry[1]['lock']} if entry[0] == 'block' else set()) | \
-                    ({PRIVATE_BUILD} if any(builds_privately(suite) for suite in suites) else set())
-                nodes.append(dict(phase=p, lane=(p, lane), entry=entry, suites=suites, locks=locks))
-    owner = {suite['id']: n for n, node in enumerate(nodes) for suite in node['suites']}
-    for n, node in enumerate(nodes):
-        node['waits'] = {m for m in range(n) if nodes[m]['lane'] == node['lane']}
-        node['waits'] |= {owner[need] for suite in node['suites'] for need in suite.get('requires', [])
-                          if need in owner and owner[need] != n}
-        node['waits'] |= {m for m in range(n) if nodes[m]['phase'] < node['phase'] and follows(nodes[m], node)}
-    return nodes
-
-
-def run_profile(phases, ctx, hits=None, finished=None, passed=None):
-    """(lines, results, skipped suites, passed, seconds per phase); finished gets each suite's result as it ends; passed:
-    passed_modules."""
-    hits, passed, nodes = hits or {}, passed or {}, schedule(phases)
-    width = max([1, *map(len, phases)])
-    done, running, spans, failed, stopped, abort = {}, {}, {}, set(), {}, None
-
-    def run_one_of(suite, lock=None):
-        if suite['id'] in hits:
-            return hits[suite['id']]
-        result = dataclasses.replace(run_suite(suite, ctx, passed.get(suite['id'])), lock=lock)
-        if finished:
-            finished(result)
-        return result
-
-    def run(entry):
-        if entry[0] == 'suite':
-            return [run_one_of(entry[1])]
-        block = entry[1]
-        with fifo_lock.held(block['lock'], fill(block['label'], ctx), cache_dir(Path(ctx['repo'])).parent):
-            return [run_one_of(suite, block['lock']) for suite in entry[2]]
-    with ThreadPoolExecutor(width) as pool:
-        while len(done) < len(nodes):
-            for n, node in enumerate(nodes):
-                if n in done or n in running.values() or not node['waits'] <= done.keys():
-                    continue
-                entry, names = node['entry'], [suite['id'] for suite in node['suites']]
-                fatal = f'after fatal {abort[0].id}' if abort and abort[1] < node['phase'] else None
-                if not fatal and entry[0] != 'skip' and node['lane'] in stopped:
-                    fatal = f'after fatal {stopped[node["lane"]]}'
-                if fatal:
-                    names = names or entry[3]
-                    done[n] = [(('skip', entry[1] if entry[0] == 'suite' else None, fatal, names), [])]
-                    failed.update(names)
-                    continue
-                if entry[0] == 'skip':
-                    done[n] = [(entry, [])]
-                    continue
-                unmet = {suite['id']: bad[0] for suite in node['suites']
-                         if (bad := [need for need in suite.get('requires', []) if need in failed])}
-                skips = [(('skip', suite, f'after failed {unmet[suite["id"]]}', [suite['id']]), [])
-                         for suite in node['suites'] if suite['id'] in unmet]
-                left = [suite for suite in node['suites'] if suite['id'] not in unmet]
-                if not left:
-                    done[n] = skips
-                    failed.update(unmet)
-                elif all(suite['id'] in hits for suite in left):
-                    done[n] = skips + [(entry, [hits[suite['id']] for suite in left])]
-                    failed.update(unmet)
-                elif len(running) < width:
-                    failed.update(unmet)
-                    node['skips'], node['began'] = skips, time.monotonic()
-                    node['ran'] = entry if entry[0] == 'suite' else ('block', entry[1], left)
-                    running[pool.submit(run, node['ran'])] = n
+    def run(batch):
+        lock = batch[0].get('lock')
+        with fifo_lock.held(lock, f'gate {" ".join(suite["id"] for suite in batch)}', cache_dir(repo).parent) \
+                if lock else contextlib.nullcontext():
+            for suite in batch:
+                result = run_suite(suite, ctx, passed.get(suite['id']))
+                finished(result)
+                yield result
+    with ThreadPoolExecutor(PLACES) as pool:
+        while left or running:
+            for suite in list(left):
+                failed = [need for need in needs[suite['id']]
+                          if need in skipped or need in results and results[need].status == 'FAIL']
+                if failed:
+                    skipped[suite['id']] = failed[0]
+                    left.remove(suite)
+            ready = [suite for suite in left if all(need in results for need in needs[suite['id']])]
+            for suite in ready:
+                busy = set().union(*(alone(other) for batch in running.values() for other in batch))
+                if suite in left and len(running) < PLACES and not alone(suite) & busy:
+                    batch = [other for other in ready if other.get('lock') == suite['lock'] and not alone(other) & busy] \
+                        if 'lock' in suite else [suite]
+                    left = [other for other in left if other not in batch]
+                    running[pool.submit(lambda batch=batch: list(run(batch)))] = batch
             if running:
                 for future in wait(running, return_when=FIRST_COMPLETED)[0]:
-                    n = running.pop(future)
-                    node, results = nodes[n], future.result()
-                    spans[n] = (node['began'], time.monotonic())
-                    done[n] = node['skips'] + [(node['ran'], results)]
-                    failed.update(result.id for result in results if result.status == 'FAIL')
-                    entry = node['entry']
-                    if entry[0] == 'suite' and results[0].status == 'FAIL' and entry[1].get('fatal'):
-                        stopped[node['lane']] = entry[1]['id']
-                        if entry[1]['fatal'] == 'gate':
-                            abort = abort or (results[0], node['phase'])
-    outcome = [pair for n in range(len(nodes)) for pair in done[n]]
-    abort = abort and abort[0]
-    phase_seconds = []
-    for p in range(len(phases)):
-        ran = [spans[n] for n in spans if nodes[n]['phase'] == p]
-        phase_seconds.append(round(max(end for _, end in ran) - min(start for start, _ in ran), 1) if ran else 0.0)
-    lines, results, skipped = [], [], []
-    for entry, done in outcome:
-        if entry[0] == 'skip':
-            skipped += [dict(id=sid, reason=entry[2]) for sid in entry[3]]
-        results += done
-        lines += [line for result in done for line in result.lines]
-    if abort:
-        lines = list(abort.lines)
-    return lines, results, skipped, all(result.status == 'PASS' for result in results), phase_seconds
+                    del running[future]
+                    results.update((result.id, result) for result in future.result())
+    return results, skipped
 
 
 def git(root, *args):
@@ -940,46 +811,16 @@ def clean_index(repo):
             if meta.startswith(('100644 ', '100755 '))}
 
 
-def library_digest(repo):
-    """Cache inputs only. Some suites always use the local library, even when another uses an override."""
-    local = Path(repo, 'private/release/release.json')
-    profile = local if local.is_file() else Path(repo, 'app/packaging/release.json')
-    default = '.local/library/current.json'
-    paths = [repo / default, (repo / 'private').resolve().parent / default]
-    if catalog := json.loads(profile.read_text(encoding='utf-8')).get('character_catalog'):
-        paths.append(repo / catalog)
-    for var in ('AAC_CHARACTER_CATALOG', 'AAC_CARDTABLE_LIBRARY', 'AAC_TABLE_LIBRARY'):
-        if override := os.environ.get(var):
-            cwd = 'renderer/host' if var == 'AAC_TABLE_LIBRARY' else 'charbuild/tests'
-            paths.append(repo / 'private' / cwd / override)
-    digests = []
-    for path in paths:
-        try:
-            digests.append(sha256(path))
-        except OSError:
-            digests.append('absent')
-    return digests
-
-
-def table_inputs(repo, sid):
-    """A cached skip expires when the optional table package is installed or replaced."""
-    if sid == 'metal-host':
-        override, cwd = 'AAC_TABLE_PROPS', 'renderer/host'
-    elif sid == 'charbuild-chain':
-        override, cwd = 'AAC_PROPS_PACKAGE', 'charbuild/tests'
-    else:
-        return None
-    if custom := os.environ.get(override):
-        paths = [repo / 'private' / cwd / custom]
-    else:
-        paths = [root / '.local/props/cardtable.acchar' for root in (repo, (repo / 'private').resolve().parent)]
-    return [path.stat().st_mtime_ns if path.is_file() else None for path in paths]
+def read_inputs(repo, suite, digest):
+    """[[path, digest or None]] of the suite's inputs, in repo and where its private directory is really, which some tests start from."""
+    paths = [root / path for path in suite.get('inputs', {}) for root in dict.fromkeys([repo, (repo / 'private').resolve().parent])]
+    paths += [repo / suite.get('cwd', '.') / os.environ[name] for names in suite.get('inputs', {}).values()
+              for name in names if os.environ.get(name)]
+    return [digest(path) if path.is_file() else None for path in paths]
 
 
 def private_test_files(repo):
     root = repo / 'private'
-    if not (root / 'suites.json').is_file():
-        return
     for directory, dirs, names in os.walk(root):
         dirs[:] = [name for name in dirs if name != '.git' and name not in UNHASHED_DIRS]
         for name in fnmatch.filter(names, 'test_*.py'):
@@ -988,14 +829,12 @@ def private_test_files(repo):
                 yield path.relative_to(repo).as_posix()
 
 
-def cache_keys(doc, phases, repo, ctx, tools, *, inputs=None, index=None, digests=None, host=False):
-    """{suite id: key} of the suites whose PASS may be reused; host: the Windows host sees none of the environment."""
-    suites = [suite for suite in planned(phases)
-              if suite.get('paths') and not suite.get('fatal') and (host or not suite.get('host'))]
+def cache_keys(doc, suites, repo, ctx, tools, *, inputs=None, index=None, digests=None, host=False):
+    """{suite id: key} of those of suites whose PASS may be reused, the ones with paths; host: the Windows host sees none of the environment."""
+    resolved = {suite['id']: suite for suite in suites}
+    suites = [suite for suite in suites if suite.get('paths') and (host or not suite.get('host'))]
     if not suites:
         return {}
-    resolved = {s['id']: s for lanes in phases for items in lanes for e in items
-                for s in (e[2] if e[0] == 'block' else [e[1]])}
     needed, todo = {}, list(suites)
     while todo:
         suite = todo.pop()
@@ -1009,7 +848,7 @@ def cache_keys(doc, phases, repo, ctx, tools, *, inputs=None, index=None, digest
         names = [name for name in listing.decode().split('\0') if name]
         known.update(blob_ids(repo, [name for name in names if Path(repo, name).is_file()], known))
         tracked = {name: known.get(name) for name in names}
-        if (repo / 'private/suites.json').is_file():
+        if (repo / 'private').is_dir():
             tracked.update(dict.fromkeys(private_test_files(repo), True))
             tracked.update({path: (repo / path).exists() for suite in doc['suites'].values()
                             for path in suite.get('paths', []) if Path(path).parts[:1] == ('private',)})
@@ -1022,11 +861,10 @@ def cache_keys(doc, phases, repo, ctx, tools, *, inputs=None, index=None, digest
                   env=sorted((k, v) for k, v in env.items() if k.startswith('AAC_') or k == 'AGENTD_PYTHON'))
     if inputs is not None:
         inputs.update(files=files, tracked=tracked, gate=dict(common['gate']))
-    library = library_digest(repo) if LIBRARY_SUITES & needed.keys() else None
+    digest = source_fingerprint.remembered(digests)
     own = {sid: hashlib.sha256(json.dumps(dict(
-                common, suite=suite, tracked=tracked if '.' in suite.get('paths', []) else None, table=table_inputs(repo, sid),
-                files=[[p, b] for p, b in files.items() if reads(suite, p)],
-                **({'library': library} if sid in LIBRARY_SUITES else {})),
+                common, suite=suite, tracked=tracked if '.' in suite.get('paths', []) else None,
+                inputs=read_inputs(repo, suite, digest), files=[[p, b] for p, b in files.items() if reads(suite, p)]),
                 sort_keys=True).encode()).hexdigest()
            for sid, suite in needed.items()}
 
@@ -1051,10 +889,9 @@ def passed_modules(keys, folder):
     return stored_entries(keys, folder, '.modules.json')
 
 
-def cache_hits(phases, keys, folder):
+def cache_hits(suites, keys, folder):
     """{suite id: SuiteResult} of the stored results to reuse; a suite that another suite to run requires runs too."""
     stored = stored_entries(keys, folder, '.json')
-    suites = planned(phases)
     while needed := {need for s in suites if s['id'] not in stored for need in s.get('requires', [])} & set(stored):
         for sid in needed:
             del stored[sid]
@@ -1106,8 +943,8 @@ def main(argv=None):
     # The plan and the cache keys read the sources the run tests, so they wait for the lock with it.
     with checkout_lock(repo, args.profile) as queued:
         doc = load_suites()
-        if args.profile not in doc['profiles']:
-            parser.error(f'--profile must be one of {", ".join(doc["profiles"])}')
+        if args.profile not in profiles(doc):
+            parser.error(f'--profile must be one of {", ".join(profiles(doc))}')
         named = set(args.only.split(',')) if args.only else set()
         only = with_requires(doc['suites'], named & set(doc['suites'])) | named if args.only else None
         selection = None
@@ -1124,18 +961,16 @@ def main(argv=None):
                                                         listing('ls-files', '--others', '--exclude-standard'))
                                     for path in output.splitlines() if path}
                                    | private_changes(repo, doc, args.changed))
-            only, full = select(doc, changed_files, args.profile, reworded(repo, args.changed, changed_files))
-            if not changed_files and doc['profiles'][args.profile].get('empty_changes') == 'none':
-                only, full = set(), None
+            only, full = select(doc, changed_files, args.profile, reworded(repo, args.changed, changed_files)) \
+                if changed_files else (set(), None)
             selection = dict(base=args.changed, changed=changed_files[:200], full=full)
-            if args.profile == 'dev' and only:
-                for sid in only:
-                    select_test_modules(doc['suites'][sid], repo, changed_files)
-        phases = plan(doc, args.profile, only, 'not reached by the changes' if args.changed else 'not in --only')
+            for sid in only or ():
+                select_test_modules(doc['suites'][sid], repo, changed_files)
+        suites, skipped = plan(doc, args.profile, only, 'not reached by the changes' if args.changed else 'not in --only')
         known = set(profile_suites(doc, args.profile))
         if named - known:
             parser.error(f'--only names suites not in {args.profile}: {", ".join(sorted(named - known))}')
-        if only is None and not planned(phases):
+        if only is None and not suites:
             parser.error(f'profile {args.profile} has no suite that runs on {SYSTEM}')
         head = []
         if selection:
@@ -1151,12 +986,12 @@ def main(argv=None):
         ctx = dict(repo=str(repo), logs=str(logs), agentd_python=agentd_python, name=repo.name, fresh='1' if args.no_cache else '')
         tools = toolchain()
         initial_inputs, digests = {}, {}
-        keys = cache_keys(doc, phases, repo, ctx, tools, inputs=initial_inputs, index=clean_index(repo), digests=digests)
+        keys = cache_keys(doc, suites, repo, ctx, tools, inputs=initial_inputs, index=clean_index(repo), digests=digests)
         folder = cache_dir(repo)
-        hits = {} if args.no_cache else cache_hits(phases, keys, folder)
+        hits = {} if args.no_cache else cache_hits(suites, keys, folder)
         kept = {} if args.no_cache else {sid: names for sid, names in passed_modules(keys, folder).items() if sid not in hits}
         if hits:
-            head.append(f'CACHE: {len(hits)} of {len(planned(phases))} suites reused')
+            head.append(f'CACHE: {len(hits)} of {len(suites)} suites reused')
         head += [f'CACHE: {len(names)} modules of {sid} passed before on the same inputs' for sid, names in kept.items()]
         # This machine's load, one minute's average; Windows has none.
         load = lambda: round(os.getloadavg()[0], 1) if hasattr(os, 'getloadavg') else None
@@ -1174,18 +1009,21 @@ def main(argv=None):
             # The runner stops a mac run when somebody uses this Mac: what passed is not run again when it goes on.
             kill_running()
             if source_fingerprint.compute(repo)[1] == f0:
-                now = cache_keys(doc, phases, repo, ctx, tools, index=clean_index(repo))
+                now = cache_keys(doc, suites, repo, ctx, tools, index=clean_index(repo))
                 store_results(ended, keys, folder, origin, {sid for sid, key in keys.items() if now.get(sid) == key})
             os._exit(128 + signum)
         on_stop(stopped_keeping)
-        lines, results, skipped, passed, phases_s = run_profile(phases, ctx, hits, ended.append, kept)
+        found, unmet = run_suites(suites, ctx, hits, ended.append, kept)
         on_stop(stopped)
         ended = time.monotonic()
-        lines = head + lines
+        results = [found[suite['id']] for suite in suites if suite['id'] in found]
+        skipped += [dict(id=sid, reason=f'after failed {need}') for sid, need in unmet.items()]
+        passed = all(result.status == 'PASS' for result in results)
+        lines = head + [line for result in results for line in result.lines]
         digests = {}
         final_files, f1 = source_fingerprint.compute(repo, digests=digests)
         final_inputs = {}
-        final_keys = cache_keys(doc, phases, repo, ctx, tools, inputs=final_inputs, index=clean_index(repo),
+        final_keys = cache_keys(doc, suites, repo, ctx, tools, inputs=final_inputs, index=clean_index(repo),
                                 digests=digests) if f1 == f0 else None
         same = f1 == f0 and final_keys == keys
         if not same:
@@ -1202,8 +1040,8 @@ def main(argv=None):
             if final_keys is None:
                 lines.append('SOURCES-CHANGED test paths: not compared (shipping inputs changed)')
             else:
-                suites = sorted(sid for sid in keys.keys() | final_keys.keys() if keys.get(sid) != final_keys.get(sid))
-                lines.append(f'SOURCES-CHANGED affected suites ({len(suites)}): {json.dumps(suites[:DRIFT_LIMIT])}')
+                affected = sorted(sid for sid in keys.keys() | final_keys.keys() if keys.get(sid) != final_keys.get(sid))
+                lines.append(f'SOURCES-CHANGED affected suites ({len(affected)}): {json.dumps(affected[:DRIFT_LIMIT])}')
         store_results(results, keys, folder, origin,
                       {sid for sid, key in keys.items() if final_keys and final_keys.get(sid) == key})
         passed = passed and same
@@ -1221,7 +1059,7 @@ def main(argv=None):
             logs_kept=keep or not passed, suites=[dataclasses.asdict(dataclasses.replace(r, modules=None)) for r in results],
             skipped_suites=skipped, selection=selection,
             cache=dict(enabled=not args.no_cache, reused=[r.id for r in results if r.cached]),
-            timing=dict(queue_s=round(queued, 1), setup_s=setup_s, phases_s=phases_s, teardown_s=round(time.monotonic() - ended, 1),
+            timing=dict(queue_s=round(queued, 1), setup_s=setup_s, teardown_s=round(time.monotonic() - ended, 1),
                         load_start=load_start, load_end=load()))
         stored = gate_receipt.write(receipt, logs if keep else None, gate_receipt.store_dir(repo))
         if not keep and passed:

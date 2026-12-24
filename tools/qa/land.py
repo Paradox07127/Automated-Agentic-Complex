@@ -91,10 +91,10 @@ def gate(worktree, log, only=None):
 
 
 def unpassed(receipt):
-    """The suites of the receipt that did not pass: the red ones, then those skipped behind a failed or fatal one."""
+    """The suites of the receipt that did not pass: the red ones, then those skipped behind a failed one."""
     data = json.loads(Path(receipt).read_text(encoding='utf-8'))
     ids = [s['id'] for s in data.get('suites', []) if s.get('status') != 'PASS']
-    behind = [s['id'] for s in data.get('skipped_suites', []) if s.get('reason', '').startswith(('after failed ', 'after fatal '))]
+    behind = [s['id'] for s in data.get('skipped_suites', []) if s.get('reason', '').startswith('after failed ')]
     return list(dict.fromkeys(ids + behind))
 
 
@@ -249,7 +249,7 @@ class Batch:
         if probe:
             # A later request may introduce a new suite. An empty --only would accidentally run --changed.
             known = set(profile_suites(load_suites(self.stack / 'tools/qa/suites.json',
-                                                   self.stack / 'private/suites.json'), 'dev'))
+                                                   self.stack / 'private/gate-suites.json'), 'dev'))
             only = [sid for sid in only if sid in known]
         if probe and not only:
             result = True, [], None
