@@ -421,3 +421,13 @@ it('MotionTokenRow keeps a newer number when an earlier save answers late, and o
   type('听从路线的程度', '3');
   expect(sent.at(-1)).toEqual({ steps: 6, text_weight: 2.5, path_weight: 3 });
 });
+
+it('恢复默认 whose first read fails says that nothing was put back', async () => {
+  const save = vi.spyOn(window.agenticComplex!.settings, 'save');
+  request.mockResolvedValue({ status: 503, body: { error: 'unavailable' } } as never);
+  render(<Harness d={d}><ResetRow /></Harness>);
+  await click(screen.getByRole('button', { name: '恢复默认' }));
+  expect(await screen.findByText(/^没有恢复任何设置：读不到当前设置/)).toBeTruthy();
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(save).not.toHaveBeenCalled();
+});

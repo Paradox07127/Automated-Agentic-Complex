@@ -383,7 +383,8 @@
       "button": "Reset to Default",
       "cantReadCurrent": "Couldn’t read the current settings",
       "noteOffline": "The background service isn’t running, so when the Operator speaks first, Do Not Disturb hours, reply language, web access, questions and approvals, history retention and Daily Report settings won’t be reset this time.",
-      "failed": "The other settings couldn’t be reset: {{error}}"
+      "failed": "The other settings couldn’t be reset: {{error}}",
+      "unread": "Nothing was reset: the current settings could not be read ({{error}})"
     },
     "retention": "Data Retention",
     "archiveDesc": "How long run records and status logs are kept; run details for 30 days at most (the 7-day trend charts use this data)",

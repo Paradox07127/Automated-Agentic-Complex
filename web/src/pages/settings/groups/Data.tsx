@@ -146,7 +146,7 @@ export function ResetRow() {
     // The key is off until `native` is read.
     const { rows } = native!;
     const defaults = defaultsOf(native!);
-    const plain = agentdOff ? [] : await readReset().catch((e) => (failed(e), null));
+    const plain = agentdOff ? [] : await readReset().catch((e) => (model.notify({ message: t('data.reset.unread', { error: failure(e).text }), severity: 'danger' }), null));
     if (!plain) return;
     const changes = Object.entries(defaults).filter(([id, v]) => model.vals[id] !== v);
     if (changes.length + plain.length === 0) return model.notify({ message: t('data.reset.alreadyDefault') });
