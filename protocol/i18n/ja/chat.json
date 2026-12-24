@@ -3,7 +3,7 @@
     "messages": "メッセージ",
     "notOnDesk": "オペレーターがデスクトップにいません",
     "older": "以前のメッセージを読み込む",
-    "thisChat": "現在の会話"
+    "thisChat": "現在のトピック"
   },
   "gate": {
     "off": "AIチャットはまだ有効になっていません。「機能」でONにすると、オペレーターがメッセージに返答し、会話履歴を保存します。"
@@ -16,9 +16,9 @@
     "meta": "{{name}} │ {{count}} ターン"
   },
   "composer": {
-    "noAttach": "{{reason}}。ファイルの添付に必要です",
-    "archived": "アーカイブ済みの会話",
-    "restore": "会話を復元",
+    "noAttach": "ファイルを添付できません。{{reason}}",
+    "archived": "アーカイブ済みのトピック",
+    "restore": "トピックを復元",
     "tooLong": "{{max}} 文字を超えています。短くしてから送信してください",
     "attachFailed": "ファイルを添付できませんでした：{{reason}}",
     "maxFilesShort": "最大 {{max}} 件まで",
@@ -26,7 +26,7 @@
     "imageTooBig": "画像が {{max}} MiB を超えています",
     "notAttached_other": "{{count}} 件のファイルを添付できませんでした",
     "notAttachedWhy_other": "{{count}} 件のファイルを添付できませんでした：{{reason}}",
-    "filesWait_other": "{{count}} 件のファイルはこのメッセージと一緒に送信されませんでした：前のメッセージから残ったファイルを添付済みで、1 件のメッセージに添付できるのは 1 組までです。トレイに残り、次のメッセージと一緒に送信されます。不要なら削除できます",
+    "filesWait_other": "{{count}} 件のファイルはこのメッセージと一緒に送信されませんでした：前のメッセージから残ったファイルを添付済みで、1 件のメッセージに添付できるのは 1 組までです。ファイルは入力欄の上に残り、次のメッセージと一緒に送信されます。不要なら削除できます",
     "addFile": "ファイルまたは画像を追加",
     "attachLook": "現在の画面読み取りを添付",
     "removeFile": "{{name}} を削除",
@@ -44,22 +44,22 @@
     "placeholder": "メッセージ",
     "waitOperator": "オペレーターの実行が終わると送信できます",
     "noModel": "利用できるモデルがありません",
-    "noModelReason": "「設定 › AIエンジン」で Claude Code / Codex にログインするか、Pi の API Keyを設定してください",
-    "noModelPiKey": "使用中の内蔵エンジン Pi に {{provider}} の API Keyがないため、返信できません。「設定する」からキーを入力してください",
-    "noModelPiKeyOr": "使用中の内蔵エンジン Pi に {{provider}} の API Keyがないため、返信できません。「設定する」からキーを入力するか、「設定 › AIエンジン › 誰が答えるか」でログイン済みの {{name}} に戻してください",
-    "setUp": "設定する"
+    "noModelReason": "「設定 › AIエンジン」で Claude Code / Codex にログインするか、Pi の API Key を設定してください",
+    "noModelPiKey": "使用中の内蔵エンジン Pi に {{provider}} の API Key がないため、返答できません。「設定へ」からキーを入力してください",
+    "noModelPiKeyOr": "使用中の内蔵エンジン Pi に {{provider}} の API Key がないため、返答できません。「設定へ」からキーを入力するか、「設定 › AIエンジン › 誰が答えるか」でログイン済みの {{name}} に戻してください",
+    "setUp": "設定へ"
   },
   "send": {
     "attachFailed": "添付ファイルを追加できませんでした：{{reason}}",
     "scopeGone": "作業フォルダが利用できないため、今回の送信には含まれませんでした",
-    "listUnread": "送信していません：会話一覧を読み込めなかったため、送り先の会話がわかりません。入力内容は残っています。上の「再試行」を押してから、もう一度送信してください。"
+    "listUnread": "送信していません：トピック一覧を読み込めなかったため、送り先のトピックがわかりません。入力内容は残っています。上の「再試行」を押してから、もう一度送信してください。"
   },
   "command": {
     "handled": "処理しました"
   },
   "dialogs": {
     "deleteTitle": "「{{title}}」を削除しますか？",
-    "deleteBody_other": "この会話の {{count}} ターン分の記録も削除され、元に戻せません。",
+    "deleteBody_other": "このトピックの {{count}} ターン分の記録も削除され、元に戻せません。",
     "deleteHint": "一時的に隠すだけなら、アーカイブを選べます。",
     "archiveInstead": "アーカイブにする",
     "swapTitle": "「{{name}}」に切り替えますか？",
@@ -73,7 +73,7 @@
     "label": "トピック",
     "titleField": "トピック名",
     "home": "デフォルト",
-    "homeNote": "デスクトップも",
+    "homeNote": "デスクトップの会話もここ",
     "messages_other": "{{count}} ターン",
     "contactTitle": "{{name}}、{{messages}}",
     "unread_other": "未読 {{count}} 件",
@@ -108,7 +108,7 @@
     "thinkingLong": "{{name}} はまだ返答を書いています。遅いモデルやローカルモデルでは1分以上かかることがあります。書き終わるとここに表示されます。",
     "asks_other": "タスクページで見る │ 回答待ち {{count}} 件",
     "textOnly": "テキストのみ：音声モデルがまだありません │ 「機能 › ボイス」でダウンロード",
-    "turnGone": "この会話はもうありません。削除された可能性があります"
+    "turnGone": "このやりとりはもうありません。削除された可能性があります"
   },
   "examples": {
     "morning": "おはよう！",
@@ -162,7 +162,7 @@
     "label": "サイド応答",
     "tag": "サイド",
     "readOnly": "読み取り専用",
-    "front": "↑ 当時の実行中タスク：{{title}}",
+    "front": "↑ 進行中のタスク：{{title}}",
     "note": "サイド応答は読み取り専用で、ファイルを変更しません"
   },
   "taskCard": {
@@ -181,14 +181,14 @@
     "resumeFailed": "続行できませんでした",
     "queueFailed": "タスクを依頼できませんでした",
     "queued": "タスクを依頼しました：{{title}}",
-    "newFailed": "新しい会話を作成できませんでした",
+    "newFailed": "新しいトピックを作成できませんでした",
     "pinFailed": "ピン留めできませんでした",
     "pinned": "「{{title}}」をピン留めしました",
     "unpinFailed": "ピン留めを解除できませんでした",
     "unpinned": "「{{title}}」のピン留めを解除しました",
     "renameFailed": "名前を変更できませんでした",
     "renamed": "「{{title}}」に名前を変更しました",
-    "restoreFailed": "会話を復元できませんでした",
+    "restoreFailed": "トピックを復元できませんでした",
     "restored": "「{{title}}」を復元しました",
     "archiveFailed": "アーカイブできませんでした",
     "undoFailed": "元に戻せませんでした",
@@ -198,9 +198,9 @@
     "swapFailed": "オペレーターを切り替えられませんでした",
     "swapping": "「{{name}}」を呼び出しています…",
     "swapped": "「{{name}}」に切り替えました",
-    "activateFailed": "会話を切り替えられませんでした",
+    "activateFailed": "トピックを切り替えられませんでした",
     "kernelReady": "AIエンジンの準備ができました",
-    "mainKernelNotReady": "再チェック：メインのAIエンジンはまだ準備できていません",
+    "mainKernelNotReady": "再チェック：AIエンジンはまだ準備できていません",
     "kernelNotReady": "再チェック：AIエンジンはまだ準備できていません",
     "copiedMessage": "メッセージをコピーしました",
     "copyMessageFailed": "メッセージをコピーできませんでした",
@@ -214,7 +214,7 @@
     "kernelNotReady": "AIエンジンの準備ができていません"
   },
   "reads": {
-    "conversations": "会話",
+    "conversations": "トピック",
     "turns": "会話の記録",
     "tasks": "タスク",
     "roster": "オペレーター一覧",

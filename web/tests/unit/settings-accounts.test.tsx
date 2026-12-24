@@ -31,7 +31,7 @@ it('uses, reconnects or signs out the ChatGPT account whose button was pressed',
   expect(items[0]!.textContent).toContain('使用中');
   await click(within(items[1]!).getByRole('button', { name: '使用' }));
   await click(within(items[2]!).getByRole('button', { name: '重新连接' }));
-  await click(within(items[1]!).getByRole('button', { name: '退出' }));
+  await click(within(items[1]!).getByRole('button', { name: '退出登录' }));
   expect(request.mock.calls.filter((c) => c[0] === 'POST' && String(c[1]).startsWith('/model/chatgpt/')).map((c) => [c[1], c[2]])).toEqual([
     ['/model/chatgpt/select', { profile_id: 'p2' }],
     ['/model/chatgpt/start', { profile_id: 'p3' }],

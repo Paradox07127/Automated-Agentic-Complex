@@ -159,7 +159,7 @@ export function paletteItems(
     { key: 'quick-input', group: actionGroup, label: t('shell:palette.quickInput.label'), shortcut: keys.hk_quick, words: t('shell:palette.quickInput.words'), ...desktop('quickInput', t('shell:palette.quickInput.hint')) },
     { key: 'look', group: actionGroup, label: t('plugins:screen_reading'), shortcut: keys.hk_look, words: t('shell:palette.look.words'), ...blocked(pluginBlock('screen_reading', plugins), () => desktop('look', t('shell:palette.look.hint'))) },
     { key: 'quiet', group: actionGroup, words: t('shell:palette.quiet.words'), ...(quietOn
-      ? { label: t('surfaces:ring.quietEnd'), hint: t('surfaces:ring.quietEndDesc'), run: { kind: 'quietEnd' as const } }
+      ? { label: t('shell:palette.quiet.endLabel'), hint: t('surfaces:ring.quietEndDesc'), run: { kind: 'quietEnd' as const } }
       : { label: t('shell:palette.quiet.label'), hint: t('shell:palette.quiet.hint'), run: { kind: 'quiet' as const } }) },
     { key: 'recheck', group: actionGroup, label: t('shell:palette.recheck.label'), words: t('shell:palette.recheck.words'), ...(!plugins.light_ai ? closed(offReason('light_ai')) : { hint: settingPath('kernel'), run: { kind: 'recheck' as const } }) },
     { key: 'assign', group: actionGroup, label: t('common:actions.assignTask'), shortcut: '⌘N', words: t('shell:palette.assign.words'), ...blocked(pluginBlock('personal_agent', plugins), () => ({ hint: t('common:nav.chat'), run: { kind: 'assign' as const } })) },

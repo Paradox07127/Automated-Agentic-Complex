@@ -3,7 +3,7 @@
   "group": "插件",
   "hint": "{{name}} · {{reads}}",
   "input": {
-    "screenshot": "那一屏",
+    "screenshot": "最前面的窗口",
     "selection": "选中的文字",
     "typed": "你打的字"
   },
@@ -33,14 +33,14 @@
   "install": {
     "title": "安装插件「{{name}}」",
     "from": "来自",
-    "needs": "要开着",
+    "needs": "需要",
     "perm": "系统权限",
-    "sends": "会往外送",
+    "sends": "外发内容",
     "cost": "花费",
     "where": "出现在",
     "file": "本地文件",
     "permNone": "不需要",
-    "whereValue": "快速输入「/」 · 命令面板",
+    "whereValue": "快速输入「/」 · 搜索",
     "confirm": "安装并开启",
     "confirmWith": "连同{{names}}一起安装并开启",
     "done": "已安装「{{name}}」",
@@ -53,7 +53,7 @@
   },
   "outbound": {
     "kernel": "对话内容",
-    "shot": "你按下时那一屏的截图",
+    "shot": "使用时最前面窗口的文字（读不到文字时用截图）",
     "wintext": "选中的文字"
   },
   "detail": {
@@ -62,28 +62,28 @@
     "computed": "按它用到的输入算出",
     "remove": "移除插件…",
     "removeTitle": "移除「{{name}}」？",
-    "removeBody": "会删掉它和它的设置，不能撤销。",
+    "removeBody": "插件及其设置将一并删除，且无法撤销。",
     "removeConfirm": "移除",
     "removed": "已移除「{{name}}」",
-    "removeFailed": "没能移除：{{reason}}。插件还在，可以稍后再试",
-    "saveFailed": "没存上：{{reason}}。可以稍后再试",
+    "removeFailed": "未能移除：{{reason}}。插件还在，可以稍后再试",
+    "saveFailed": "未能保存：{{reason}}。可以稍后再试",
     "broken": "插件包读不了：{{reason}}",
     "brokenTag": "读不了",
     "quick": "快速输入",
     "quickValue": "打「/」列出的「{{names}}」",
-    "palette": "命令面板",
+    "palette": "搜索",
     "paletteValue": "「{{names}}」",
     "namesSep": "」「",
     "edit": "编辑…"
   },
   "quick": {
     "needTyped": "「{{name}}」要你在后面打一句话再发",
-    "needSelection": "「{{name}}」要先选中一段文字，再打开快速输入",
-    "failed": "没发出去：{{reason}}",
+    "needSelection": "「{{name}}」需要选中的文字：请先选中一段文字，再按「读取当前选中文本」的快捷键打开快速输入",
+    "failed": "未能发送：{{reason}}",
     "none": "没有开着的插件动作",
     "noMatch": "没有叫「{{text}}」的插件动作",
     "loading": "正在读取插件动作…",
-    "readFailed": "没能读取插件动作：{{reason}}。按 ⏎ 再试一次，或按 esc 把这句当普通消息发送"
+    "readFailed": "未能读取插件动作：{{reason}}。按 ⏎ 再试一次；或先按 esc 收起列表，再按 ⏎ 把这句当普通消息发送"
   },
   "palette": {
     "detail": "打开「{{name}}」的详情",

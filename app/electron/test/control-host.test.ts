@@ -492,7 +492,7 @@ test('an act whose checks outlast agentd\'s wait for it is not sent', async () =
     };
     const r = await h.ask('desktop_act', { snapshot_id: id, action: 'insert_text', text: 'bread' });
     assert.deepEqual([r.error?.code, r.error?.dispatched], ['user_typing', false], JSON.stringify(r));
-    assert.equal(r.error?.message, '观察已失效，请重新观察');
+    assert.equal(r.error?.message, '观察和确认窗口耗时过长，本次操作没有发送；请重新观察后再试');
     assert.equal(h.sent('control.act').length, 0);
   } finally { h.cleanup(); }
 });

@@ -214,7 +214,7 @@
     "projectPlaceholder": "プロジェクト名（空欄ならすべて）",
     "scope": "アクセス範囲",
     "scopeNote": {
-      "repeat": "選んだ範囲のみ読み取り、期限切れで自動停止"
+      "repeat": "選んだ範囲のみ読み取り、期限切れになると自動で一時停止します"
     },
     "noScope": "アクセス範囲なし",
     "conv": "関連する会話",
@@ -254,7 +254,7 @@
   },
   "bottom": {
     "tip": "保存後、「定期」の一覧で確認できます",
-    "saveSchedule": "定期で保存",
+    "saveSchedule": "定期タスクを保存",
     "openInChat": "会話で開く",
     "noteContinue": "説明を追加して続ける",
     "note": "説明を追加",
@@ -274,13 +274,14 @@
     "exitCode": "{{check}} │ 終了コード {{code}}",
     "notStarted": "未開始",
     "stopped": "停止済み │ <num>{{time}}</num> │ 書き込み済みのファイルは残ります。このタスクは続行できません",
-    "stoppedContinue": "停止済み │ <num>{{time}}</num> │ 書き込み済みのファイルは残ります。補足を入力するとこのタスクを続行できます",
+    "stoppedContinue": "停止済み │ <num>{{time}}</num> │ 書き込み済みのファイルは残ります。説明を追加するとこのタスクを続行できます",
     "interrupted": "バックグラウンドサービスの再起動で中断 │ <num>{{time}}</num>",
     "interruptedPluginOff": "「タスクとスケジュール」をオフにしたため中断 │ <num>{{time}}</num>",
+    "interruptedOther": "中断 │ <num>{{time}}</num>",
     "queued": "順番待ち：現在のフォアグラウンドタスクが終わると自動で開始します",
     "result": "タスクの結果",
     "session": "セッション",
-    "lastLines": "直近 6 行 │ すべての出力はターミナルで確認してください",
+    "lastLines": "直近 6 行",
     "noOutput": "出力はまだありません",
     "sendLabel": "エージェントセッションにメッセージを送る",
     "sendPlaceholder": "このセッションに追加の指示を送る…",
@@ -312,11 +313,11 @@
       "confirm": "バージョンを戻す",
       "body": "前の版の内容を v{{next}} として書き戻します。v{{version}} は版の履歴に残ります。"
     },
-    "opened": "開いた",
+    "opened": "開きました",
     "noFiles": "この版に成果物ファイルはありません",
     "strip": "納品されたもの",
     "sub": "{{version}}、{{seen}} │ セルをクリックで開く",
-    "seenYes": "確認済み",
+    "seenYes": "開きました",
     "seenNo": "まだ開いていません"
   },
   "session": {

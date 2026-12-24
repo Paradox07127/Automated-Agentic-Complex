@@ -14,7 +14,7 @@
     "resume": "Resume recording",
     "cappedTitle": "Adjust it in Settings › AI Engine › Usage Limit",
     "capped": "Paused by usage limit",
-    "dayCappedTitle": "Goes on tomorrow",
+    "dayCappedTitle": "Resumes tomorrow",
     "dayCapped": "No memory runs left today",
     "lastRun": "Last processed {{time}}",
     "neverRun": "Not processed yet",
@@ -55,7 +55,7 @@
     "quieted": "Won’t be mentioned: {{text}} │ The memory is kept",
     "unquieted": "Can be mentioned again: {{text}}",
     "reinforced": "This memory already exists; it’s been strengthened",
-    "added": "Added 1 memory │ Source: Stated by User",
+    "added": "Added 1 memory",
     "paused": "Paused recording new memories and organizing Projects; existing memories are still used. The daily report goes on, without the chats of this time. Screen observing goes on; to stop it, turn off Screen Awareness in Features",
     "resumed": "Memory recording resumed",
     "exportedOne": "Exported {{who}}’s memories",
@@ -175,7 +175,7 @@
   },
   "papers": {
     "deleteTitle": "Delete this memory?",
-    "deleteNoCite": "Once deleted, it won’t be used again or recorded again from the same source. Past chats are not deleted with it; she may still read your own words there.",
+    "deleteNoCite": "Once deleted, it won’t be used again or recorded again from the same source. Past chats are not deleted with it; the Operator may still read your own words there.",
     "deleteFinal": "This can’t be undone.",
     "gone": {
       "delete": "This entry and the items below come from the same screen observation summary; deleting it also deletes that summary and the linked memories, and this can’t be undone."
@@ -220,7 +220,7 @@
     "sessionCount_one": "<num>{{count}}</num> session",
     "sessionCount_other": "<num>{{count}}</num> sessions",
     "noSessions": "No linked sessions yet",
-    "viewInBrief": "View in Report ›",
+    "viewInBrief": "View in Daily Report ›",
     "unnamed": "Other sessions",
     "noDays": "No daily progress yet"
   },
@@ -243,7 +243,7 @@
     "noEvents": "No work segments organized yet",
     "noEventsDesc": "Keep Screen Awareness on while working in your apps; organized segments will appear here automatically.",
     "noRaw": "No readable screen observations right now",
-    "noRawDesc": "In Features, check that Read Window Text is on and the app isn’t on the exclude list; system Screen Recording and Accessibility permissions are in Settings › Privacy & Data.",
+    "noRawDesc": "In Features, check that Read Window Text is on and the app isn’t on the exclusion list; system Screen Recording and Accessibility permissions are in Settings › Privacy & Data.",
     "openSettings": "Open Privacy Settings",
     "expiryTip": "Once raw observations expire, only the organized work segments are kept",
     "more": "Load Earlier Records",
@@ -306,9 +306,9 @@
       }
     },
     "kind": {
-      "about": "You",
+      "about": "Profile",
       "pref": "Pref",
-      "deal": "Deal",
+      "deal": "Agreed",
       "exp": "Past",
       "other": "Clue"
     },

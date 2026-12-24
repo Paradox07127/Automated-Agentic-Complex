@@ -65,7 +65,7 @@ describe('diag read failures', () => {
     install('/diag/state');
     mount('');
     const row = await waitFor(() => document.querySelector<HTMLElement>('[data-row="agentd"]') ?? Promise.reject(new Error('no agentd row')));
-    await waitFor(() => expect(row.textContent).toContain('无法读取后台状态'));
+    await waitFor(() => expect(row.textContent).toContain('无法读取后台服务状态'));
     expect(row.textContent).not.toContain('无响应');
     expect(screen.queryByText('后台服务正在恢复')).toBeNull();
   });

@@ -137,8 +137,8 @@ export function LiveScreen() {
   );
 
   const needsKey = !(saved || shared) || editing;
-  const offReason = !enabled ? t('liveScreen.off') : needsKey ? t('liveScreen.needKey') : t('shared.cantOperate');
-  const status = !enabled ? t('liveScreen.off') : credential.isError ? failure(credential.error).text
+  const offReason = agentdOff ? t('shared.agentdOff') : !enabled ? t('liveScreen.off') : needsKey ? t('liveScreen.needKey') : t('shared.cantOperate');
+  const status = agentdOff ? t('shared.agentdOff') : !enabled ? t('liveScreen.off') : credential.isError ? failure(credential.error).text
     : credential.isPending ? t('liveScreen.reading') : needsKey && !active ? t('liveScreen.needKey')
     : error === 'paused' ? t('liveScreen.paused')
     : error === 'idle' || error === 'expired' ? t('liveScreen.ended')

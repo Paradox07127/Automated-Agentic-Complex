@@ -107,7 +107,7 @@
     "render_model_detail": "Model Triangles",
     "render_texture_limit": "Texture Resolution",
     "render_bloom": "Bloom",
-    "render_particles": "Character Particles",
+    "render_particles": "Operator Particles",
     "render_self_shadow": "Self Shadows",
     "render_extra_lights": "Extra Lights"
   },
@@ -118,15 +118,15 @@
     },
     "live_appearance": {
       "game": "Game",
-      "page": "Match page"
+      "page": "Match Page"
     },
     "live_provider": {
       "gpt-realtime-2.1-mini": "Realtime 2.1 Mini",
       "gpt-realtime-2.1": "Realtime 2.1"
     },
     "live_scope": {
-      "display": "Whole screen",
-      "window": "Current window"
+      "display": "Whole Screen",
+      "window": "Current Window"
     },
     "stay_mode": {
       "stay": "Stay in Place",
@@ -142,10 +142,10 @@
     },
     "render_quality": {
       "ultra": "Very High (Supersampling)",
-      "high": "High (Detailed shadows)",
+      "high": "High (Detailed Shadows)",
       "medium": "Medium (Balanced)",
-      "low": "Low (Reduced load)",
-      "light": "Light (Minimum load)",
+      "low": "Low (Reduced Load)",
+      "light": "Light (Minimum Load)",
       "custom": "Custom"
     },
     "render_aa": {
@@ -155,9 +155,9 @@
       "smaa": "Spatial SMAA"
     },
     "render_shadow": {
-      "2048": "Ultra (2048)",
+      "2048": "Very High (2048)",
       "1024": "High (1024)",
-      "512": "Med (512)"
+      "512": "Medium (512)"
     },
     "render_texture_filter": {
       "1": "Original",
@@ -204,7 +204,7 @@
     },
     "render_camera_auto_closeup": {
       "off": "Off",
-      "session": "While a Task Runs"
+      "session": "While Chat Is Open"
     },
     "render_camera_track": {
       "off": "In Place",

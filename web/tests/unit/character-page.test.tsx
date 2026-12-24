@@ -160,11 +160,11 @@ it('follows the avatar process: stopped, a package it cannot load, running again
   expect(screen.getByRole('button', { name: '重启角色画面' })).toBeTruthy();
   // A restart would fail again.
   await push({ state: 'failed', backoff: null, code: 'pack_clip_missing', detail: 'missing clips/idle.bin' });
-  const row = (await screen.findByText('这个角色包载不进去')).closest('[role="alert"]') as HTMLElement;
+  const row = (await screen.findByText('无法载入这个角色包')).closest('[role="alert"]') as HTMLElement;
   expect(within(row).getByRole('button', { name: '重新导入' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: '重启角色画面' })).toBeNull();
   await push({ state: 'running', code: null, detail: null });
-  await waitFor(() => expect(screen.queryByText('这个角色包载不进去')).toBeNull());
+  await waitFor(() => expect(screen.queryByText('无法载入这个角色包')).toBeNull());
 });
 
 it('says she is hidden, not stopped, and 显示角色 shows her instead of restarting', async () => {

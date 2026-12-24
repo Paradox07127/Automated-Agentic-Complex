@@ -17,7 +17,7 @@
       "brief": "Message"
     },
     "failed": "{{title}}: {{reason}}",
-    "speechFailed": "Could not speak this reply: {{why}}",
+    "speechFailed": "Couldn't speak this reply: {{why}}",
     "justNow": "Just now",
     "adjustLimit": "Adjust Limit",
     "snooze15": "Snooze 15 Min",
@@ -37,9 +37,9 @@
     "sentToOperator": "Sent to the Operator",
     "dropFailed": "Couldn't open Quick Input: {{reason}}",
     "stopFailed": "Couldn't stop: {{reason}}",
-    "stopIgnored": "Couldn't stop this reply: the background service didn't end it and is still writing it. Wait for it to finish, or choose Stop in the topic's menu on the Chat page.",
+    "stopIgnored": "Couldn't stop this reply: the background service didn't end it and is still writing it. Wait for it to finish, or open the topic on the Chat page and click Stop by the message box.",
     "drop": {
-      "tag": "Handed to Operator",
+      "tag": "Dropped on the Operator",
       "ask": "Ask the Operator…",
       "read": "Read File",
       "analyze": "Analyze File",
@@ -97,17 +97,17 @@
     "talkHold": "Recording… release to send",
     "talkTap": "Recording… click again to send",
     "micDenied": "Not connected: no microphone permission. Click to turn it on in Settings › Privacy & Data › System Permissions.",
-    "voiceOff": "Unavailable for now: the background service or voice component isn't ready, the Hold to Talk shortcut is invalid, or this device doesn't support it. Check the shortcut in Features, or restart the app and try again",
+    "voiceOff": "Unavailable for now: the background service isn't running, Voice is off, or the voice component isn't available on this device. Turn on Voice in Features; if it's already on, restart the app and try again",
     "lookOff": "Off: turn on Read My Screen in Features",
     "quietUntil": "Do Not Disturb until {{time}}",
     "label": "Operator Quick Actions",
     "collabVoice": "Voice to Collaboration",
-    "openPanel": "Collaboration bar",
+    "openPanel": "Collaboration Bar",
     "talkHoldDraft": "Dictating… release to review",
     "talkTapDraft": "Dictating… click again to review",
     "actionFailed": "Action failed: {{reason}}",
     "say": "Say something to the Operator",
-    "holdToTalk": "Hold to talk",
+    "holdToTalk": "Hold to Talk",
     "lookScreen": "Let the Operator see the screen",
     "agentdOff": "Not connected: the background service isn’t running. Try again in a moment; if it doesn’t come back, right-click the app’s icon in the menu bar and choose “Restart Background Service and Operator”",
     "agentdOffWindows": "Not connected: the background service isn’t running. Try again in a moment; if it doesn’t come back, right-click the app’s icon in the system tray and choose “Restart Background Service and Operator”"
@@ -132,7 +132,7 @@
     "zoom": "Zoom"
   },
   "annotate": {
-    "close": "Close annotation",
+    "close": "Close Annotation",
     "dismissFailed": "Couldn't close annotation: {{reason}}"
   },
   "photo": {
@@ -208,7 +208,7 @@
     "label": "Operator's Quick Wheel",
     "standby": "Standing By",
     "noPoses": "This version doesn't support poses",
-    "noGift": "This Operator's gift motion from the original game isn't imported yet",
+    "noGift": "This Operator has no original gift motion imported yet",
     "goChat": "Open Chat",
     "goChatDesc": "Opens Chat in the main window",
     "play": "Play",
@@ -240,7 +240,7 @@
     "framing": "Upper Body",
     "adjustCamera": "Adjust Camera",
     "adjustBust": "Adjust Upper Body",
-    "adjustBustDesc": "Adjust camera, head height, size, and height above the edge",
+    "adjustBustDesc": "Adjust camera, head height, size, and height above the bottom edge",
     "roam": "Free Roam",
     "roamOn": "On: the Operator moves freely around the screen",
     "roamOff": "Let the Operator move freely around the screen",
@@ -276,10 +276,10 @@
     "goMmd": "Open Dance",
     "goMmdDesc": "Manage dances and the setlist",
     "collaborate": "Collaborate",
-    "stopShare": "Stop collaborating",
+    "stopShare": "Stop Collaborating",
     "shareHint": "Uses saved scope │ Billed separately",
     "shareHidden": "Show the desktop Operator first",
-    "actionsUnread": "Couldn't read the Operator's motion list, so gifts are off for now. Close the wheel and open it again to read it again"
+    "actionsUnread": "Couldn't read the Operator's motion list, so gifts are off for now. Close the Quick Wheel and reopen it to try again"
   },
   "comm": {
     "lost": "The connection to the background service dropped, so this reply may be incomplete. See the full reply in Chat in the main window, or send again",
@@ -291,7 +291,7 @@
       "compacting": "Tidying Context",
       "subagent": "Assigning Subtasks",
       "background": "Working in Background",
-      "unknown": "Unknown State"
+      "unknown": "Status Unknown"
     },
     "approval": "An Action Needs Your Approval",
     "tool": {
@@ -358,7 +358,7 @@
     },
     "noModel": "Go to Settings › AI Engine to sign in or enter a model API Key",
     "notSentKept": "Nothing was sent; your text is kept in the box",
-    "sendsWhenBack": "Your line is sent once it is back",
+    "sendsWhenBack": "Your message will be sent automatically once the service is back",
     "noModelTitle": "No Model Set Up",
     "runtimeUnreadTitle": "Couldn't Check the Model",
     "runtimeUnread": "Reason: {{reason}}. You can still send; choose Retry to check again.",
@@ -428,8 +428,8 @@
     "transcribing": "Transcribing",
     "responding": "Responding",
     "paused": "Paused",
-    "error": "Check collaboration settings",
-    "focus": "Open collaboration bar"
+    "error": "Interrupted; check settings",
+    "focus": "Open Collaboration Bar"
   },
   "track": {
     "needOne": "A question waits for your answer"

@@ -8,7 +8,7 @@
   "unread_other": "{{count}} unread",
   "unreadMessage_one": "{{count}} unread",
   "unreadMessage_other": "{{count}} unread",
-  "allRead": "All read",
+  "allRead": "Mark All as Read",
   "caughtUp": "All caught up",
   "new": "New",
   "tag": "Current",

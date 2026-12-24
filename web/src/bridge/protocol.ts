@@ -77,7 +77,7 @@ export interface GuideOps {
 export type OnboardingStep = 1 | 2 | 3 | 4;
 
 interface OnboardingOps {
-  /** Marks onboarding_done and closes the guide; `completed` (完成, not 跳过引导) opens 主页 and has her greet. Rejects when
+  /** Marks onboarding_done and closes the guide; `completed` (完成, not 跳过首次设置) opens 主页 and has her greet. Rejects when
    *  config.json cannot be written. */
   finish(completed: boolean): Promise<null>;
 }

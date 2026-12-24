@@ -22,7 +22,7 @@
       "scheme": "地址须以 http:// 或 https:// 开头",
       "invalid": "地址里的主机名或端口无效，端口须在 1–65535 之间",
       "parts": "地址不得包含用户名、密码、查询参数或片段标识符",
-      "loopback": "本机命令须填写回环地址与端口号",
+      "loopback": "使用「本机命令」时，地址须指向本机并带端口号，例如 http://127.0.0.1:8000",
       "https": "请改用 https://：不加密的 http:// 只能用于本机或局域网",
       "command": "请填写启动命令"
     },
@@ -31,7 +31,7 @@
     "notHttps": "字段 {{path}} 须为 https 地址或本机 http 地址",
     "voiceProvider": "已保存的「语音接口」不是可选的选项。请在「功能」重新选择「语音接口」",
     "missingField": "缺少字段 {{key}}",
-    "badJson": "JSON 无效",
+    "badJson": "文件内容已损坏，无法读取",
     "catalogNeedsHost": "找不到角色画面程序，所以无法读取配置、无法显示角色。请重新安装应用后重试",
     "textRule": "须为一段文字"
   },
@@ -45,7 +45,7 @@
     "defaultAction": "打开「屏幕识读」或「电脑操作」后，{{ta}}会查看或操作你指定的窗口。"
   },
   "desktopAction": {
-    "quickInputArgs": "quickInput 的参数应是 {scopeId, files}",
+    "quickInputArgs": "快速输入未能处理这次请求，请重试",
     "ritual": {
       "working": "{{ta}}正在处理上一轮对话，请稍候",
       "speaking": "{{ta}}正在说话，请稍后再试",
@@ -85,7 +85,7 @@
     "unsupported": "当前版本角色不支持动作设置",
     "timeout": "角色画面没有响应，请稍后重试；仍不行请重启应用",
     "disconnected": "与{{ta}}的连接已断开",
-    "invalid": "{{ta}}没有该动作编排链",
+    "invalid": "{{ta}}没有该动作链",
     "notSaved": "正在切换角色，设置未保存"
   },
   "notify": {
@@ -108,11 +108,11 @@
       "micAllowed": "麦克风已授权，可重新按住语音输入",
       "recognitionFailed": "语音识别出错，消息未发送",
       "notStarted": "语音输入未能启动",
-      "micLost": "麦克风已断开，请在设置里换一个或重新插上，再按一次",
+      "micLost": "麦克风已断开，请在「功能 › 语音」里换一个或重新插上，再按一次",
       "micDenied": "没有麦克风权限，请在系统设置里允许 Agentic Complex 使用麦克风后再试",
       "modelNeeded": "需要先下载语音识别模型，请在{{ta}}旁的卡片上选择下载，完成后再按住说话",
       "downloading": "语音识别模型还在下载，完成后再按住说话",
-      "unavailable": "语音输入暂时用不了，请稍后再试；一直这样的话，请到设置里确认语音输入已开启",
+      "unavailable": "语音输入暂时用不了，请稍后再试；仍不行请重启应用",
       "busy": "上一次语音输入还没结束，请稍等片刻再按",
       "stopped": "语音输入已中断，这句话没有发送"
     },
@@ -130,7 +130,7 @@
       "codexLogin": "AI 引擎未登录：请在终端运行 codex login 后重试",
       "claudeLogin": "AI 引擎未登录：请在终端运行 claude auth login 后重试",
       "runtimeMissing": "没有找到可用的 AI 引擎，请在「设置 › AI 引擎」安装或选择一个后重试",
-      "protocolUnavailable": "AI 引擎协议不可用，请更新对应 CLI 工具后重新检测"
+      "protocolUnavailable": "当前 AI 引擎程序无法使用，请更新后在「设置 › AI 引擎」重新检测"
     },
     "rejected": {
       "no_commitments": "当前暂不支持创建提醒",
@@ -164,7 +164,7 @@
       "browser_unknown": "无法确认该浏览器窗口是否为无痕模式",
       "browser": "浏览器窗口须开启「附带截图」",
       "ax_permission": "请授予「辅助功能」权限，或开启「附带截图」",
-      "paused": "屏幕观察已暂停"
+      "paused": "屏幕已锁定或休眠、「屏幕识读」未开启，或设置刚有变动"
     }
   },
   "cards": {

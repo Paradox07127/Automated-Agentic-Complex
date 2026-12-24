@@ -19,7 +19,7 @@
     "escapeTwice": "Press Esc twice in any app to stop",
     "interrupted": "Stopped",
     "yielding": "Waiting for you to finish",
-    "micHint": "Hold to talk, or click to start",
+    "micHint": "Hold to Talk, or click to start",
     "micMute": "Mute",
     "micUnmute": "Listen again",
     "micWaits": "Not listening now",
@@ -28,7 +28,7 @@
     "onDisplay": "Collaborating on the whole screen",
     "prompt": "Ask or tell me what to do",
     "send": "Send",
-    "mic": "Hold to talk",
+    "mic": "Hold to Talk",
     "finish": "Done",
     "stop": "End",
     "listening": "Listening",
@@ -88,14 +88,14 @@
     "noLink": "The Operator view is not connected (config error)",
     "notLinked": "The Operator view is not connected yet",
     "timeout": "The Operator view is not responding",
-    "disconnected": "Disconnected from the Operator",
+    "disconnected": "Lost the connection to the Operator",
     "motionsUnsupported": "This Operator version doesn’t support motion settings",
     "changed": "The Operator has changed; this change was not applied",
     "busy": "The Operator is busy with another motion",
     "notPlayable": "This motion can’t be played on its own",
     "notConnected": "The Operator isn’t connected yet",
     "switchingOrImporting": "The Operator is switching, or another import is still running",
-    "noLibraryDir": "No Operator folder set up",
+    "noLibraryDir": "No Operator library folder set up",
     "staleScan": "The scan result has expired; import again",
     "danceOff": "Dance is off: turn on “Dance” in Features"
   },
@@ -126,7 +126,7 @@
     "failed": "Couldn’t switch to this pose"
   },
   "catalog": {
-    "invalidJson": "Invalid JSON"
+    "invalidJson": "An Operator data file is damaged and can’t be read"
   },
   "child": {
     "logUnopened": "Can’t open the log {{path}}"
@@ -141,8 +141,8 @@
     "notReady": "The desktop overlays aren’t ready yet",
     "tableNotOpened": "The card table couldn’t open: {{why}}",
     "tableWhy": {
-      "noCharacter": "there is no character yet",
-      "noProps": "the card table art isn’t downloaded yet; get it in Features › Cards with the Character",
+      "noCharacter": "there is no Operator yet",
+      "noProps": "the card table art isn’t downloaded yet; get it in Features › Cards with the Operator",
       "unsupported": "the Operator view can’t show the card table",
       "unknownRoom": "the requested table isn’t recognized",
       "busy": "the Operator view is busy; try again shortly",
@@ -186,14 +186,14 @@
       "scope_root": "Choose a folder the Operator can read",
       "scope_output": "Choose a folder the Operator writes its output to",
       "session_cwd": "Choose the session’s working folder",
-      "voice_base": "Choose the folder that holds the base model files",
+      "voice_base": "Choose the folder that holds the voice base model files",
       "plugin_folder": "Choose a plug-in folder"
     },
     "scopeFile": "Choose a file the Operator can read (text, code, PDF, Office documents, images)",
     "files": "Files",
     "mocapVideo": "Choose a video file for motion capture",
     "video": "Video",
-    "runtime": "Choose the Operator runtime’s executable",
+    "runtime": "Choose the AI engine’s executable",
     "voiceModel": "Choose a Breeze model file (.gguf)",
     "voiceModelType": "Model files",
     "plugin": "Choose a plug-in package (.acplugin) or plug-in folder",
@@ -220,8 +220,8 @@
     "cameraUnavailable": "The Operator is hidden or doesn’t support Adjust Camera"
   },
   "avatar": {
-    "linkLost": "The connection to the Operator dropped",
-    "notConnectedNow": "The Operator isn’t connected",
+    "linkLost": "Lost the connection to the Operator",
+    "notConnectedNow": "The Operator isn’t connected yet",
     "motionsNotStored": "Couldn’t write the motion settings file"
   },
   "character": {
@@ -249,7 +249,7 @@
     "exitCode": "Exit code {{code}}",
     "helperFailed": "Couldn’t switch to that session because a system component didn’t respond. Restart the app and try again.",
     "notRunning": "{{name}} is not running",
-    "desktopActivated": "This session wasn’t found in Desktop; brought Desktop to the front",
+    "desktopActivated": "This session wasn’t found in Claude Desktop; brought Claude Desktop to the front",
     "noApp": "No app found for process {{pid}}",
     "processGone": "The session's process has exited; its terminal may be closed",
     "foregroundRefused": "Windows did not let the session's window come to the front; click it in the taskbar",
@@ -258,7 +258,7 @@
   "open": {
     "artifactGone": "The file may have been moved, deleted or replaced. Ask the Operator to check the result again.",
     "notFound": "File or folder not found",
-    "backendDown": "The background service isn’t responding, so you can’t jump there now",
+    "backendDown": "The background service isn’t responding, so you can’t jump there now. Check the background service and try again",
     "noSession": "Session not found",
     "noJump": "There’s no way to jump to this session",
     "confirmRun": "Run this command in the terminal?\n\n{{command}}",
@@ -270,8 +270,8 @@
     "openFailed": "Could not open System Settings automatically; please open Privacy settings manually",
     "usage": {
       "NSAppleEventsUsageDescription": "Reads the site open in your front browser, as set in Settings, or runs a command you confirmed in Terminal.",
-      "NSMicrophoneUsageDescription": "Turns your voice into text while you hold to talk.",
-      "NSSpeechRecognitionUsageDescription": "Turns your voice into text on this Mac while you hold to talk."
+      "NSMicrophoneUsageDescription": "Turns your voice into text while you use voice input.",
+      "NSSpeechRecognitionUsageDescription": "Turns your voice into text on this Mac while you use voice input."
     }
   },
   "preview": {
@@ -286,10 +286,10 @@
     "notListening": "Port {{port}} didn’t start listening within {{seconds}} s"
   },
   "settings": {
-    "shortcutFailed": "Can’t change the desktop shortcut"
+    "shortcutFailed": "Couldn’t update the desktop shortcut. Check permissions and try again"
   },
   "packaged": {
-    "invalidDistribution": "Invalid distribution config",
+    "invalidDistribution": "The app’s installation files are damaged. Download and install the app again",
     "configNotJson": "The config file is not valid JSON and was left unchanged: {{path}}",
     "webUiUnusable": "The interface component can’t be used. Download the full installer again; for the portable version, extract all of it before opening."
   },
@@ -298,8 +298,8 @@
     "unknownAction": "The Operator doesn’t have this motion",
     "switching": "Switching Operators",
     "modBusy": "Switching Operators; try again shortly",
-    "modRefused": "The Operator didn’t apply these appearance mod settings (the current appearance may have no switch table)",
-    "socketDirUnsafe": "The socket folder is not a plain folder of this user: {{dir}}",
+    "modRefused": "The Operator didn’t apply these appearance mod settings (the current appearance may have no mod switches)",
+    "socketDirUnsafe": "The folder used to connect to the Operator view isn’t safe (it isn’t a regular folder owned by you): {{dir}}",
     "listTooLong": "This Operator’s motion list is too long to read",
     "notSaved": "Switching Operators; the settings weren’t saved",
     "notPlaying": "No motion is playing",
@@ -329,7 +329,7 @@
     "found": "Version {{version}} Is Available",
     "foundDetail": "Click “Download” to fetch the update in the background. You’ll be asked before restarting to install.",
     "older": "Latest Stable Version Is {{version}} (Older Than Current)",
-    "olderDetail": "You’re running a beta build. Click “Download” to switch back to stable and downgrade to {{version}}. The older version may not be able to read data this version has written, and to come back you will need to install the beta again.",
+    "olderDetail": "You’re running a development build. Click “Download” to switch back to stable and downgrade to {{version}}. The older version may not be able to read data this version has written. To come back, set Update Channel to Development under Settings › About.",
     "download": "Download",
     "later": "Later",
     "downloadFailed": "Update Download Failed",
@@ -358,6 +358,7 @@
     "desktopBusy": "Wait for the other desktop task to finish",
     "observationInvalid": "The last look is no longer valid. Look again",
     "observationStale": "The last look expired or the window moved",
+    "actTooLate": "Checking the window took too long, so the action was not sent. Look again and retry",
     "clickNeedsElement": "To click a control, look at the window first to get its ID",
     "textNeedsElement": "Needs a control ID and text of at most 4096 bytes",
     "pointOutside": "The point must be inside the target window",
@@ -376,13 +377,13 @@
     "keyRefused": "This key combination acts outside the target window (such as quitting or switching apps, or system search) and is not sent",
     "rangeInvalid": "Give a text, or a start and a length, within the control's text",
     "selectUnsupported": "This control does not support selecting text; do not drag instead",
-    "foregroundRequired": "Point actions work only on a target window in front; focus is not switched for you",
+    "foregroundRequired": "The target window is not in front or does not have the keyboard focus, so nothing was done. Ask the user to bring it to the front, then look again",
     "occluded": "Another window covers the target, or it cannot be checked",
     "imageTooLarge": "The screenshot is larger than one tool call allows",
     "nativeFailed": "The desktop control component failed",
     "targetRunningApp": "Name a running app by bundle_id or pid",
     "privateWindow": "This is a private window; it is not read or operated",
-    "pageUnreadable": "Couldn’t read this page’s address to check the exclusions. Try again once the page has loaded",
+    "pageUnreadable": "Couldn’t read this page’s address to check the exclusion list. Try again once the page has loaded",
     "appExcluded": "This app is excluded",
     "titleUnreadable": "Cannot read the window title to check the title exclusions",
     "titleExcluded": "This window title is excluded",
@@ -406,16 +407,16 @@
   "liveEntry": {
     "window": "While collaborating, the Operator sees and operates only the current window.",
     "display": "While collaborating, the Operator sees and operates the whole screen. With several displays, the one under the pointer is shown large and the others small beside it; when your request is about another display, the Operator turns to it.",
-    "cost": "After you start, this computer keeps a picture ready and the system’s screen recording mark stays on. Images from this scope are sent to your real-time model only when needed and incur separate API charges. Change the scope under Features › Live Desktop Collaboration › Collaboration Scope, and end anytime from the Quick Wheel or collaboration bar.",
+    "cost": "After you start, this computer keeps a picture ready and the system’s screen recording mark stays on. Images from this scope are sent to the selected real-time model only when needed. Images and requests are billed separately as API usage. Change the scope under Features › Live Desktop Collaboration › Collaboration Scope, and end anytime from the Quick Wheel or collaboration bar.",
     "start": "Start Collaborating",
     "disabled": "Enable Live Desktop Collaboration on the Features page first.",
     "paused": "The Operator is hidden, so collaboration can’t start. Show the Operator first.",
-    "grants": "Couldn’t confirm screen access, so private fields can’t be checked and collaboration didn’t start. Try again shortly and allow screen recording and accessibility in system settings.",
-    "grantsWindows": "Couldn’t confirm screen access, so private fields can’t be checked and collaboration didn’t start. Try again shortly.",
-    "key": "Check the separate API Key for live collaboration in Settings.",
+    "grants": "Couldn’t confirm screen access, so private areas can’t be checked and collaboration didn’t start. Try again shortly, and allow Screen Recording and Accessibility in System Settings.",
+    "grantsWindows": "Couldn’t confirm screen access, so private areas can’t be checked and collaboration didn’t start. Try again shortly.",
+    "key": "Check the separate API Key under Features › Live Desktop Collaboration.",
     "connection": "Could not connect. Check your network and collaboration settings.",
     "limit": "Check your API usage and balance, then try again.",
-    "denied": "Your account cannot use this model. Pick another one in Settings.",
+    "denied": "Your account cannot use the selected model. Pick another one under Features › Live Desktop Collaboration.",
     "busy": "End the current session before starting another.",
     "ended": "Collaboration ended."
   }

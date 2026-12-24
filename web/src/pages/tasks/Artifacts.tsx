@@ -1,4 +1,4 @@
-// 产物 as the mission's reward strip at the bottom of the detail (交付的东西): one item cell per file of the latest version
+// 产物 as the mission's reward strip at the bottom of the detail (交付内容): one item cell per file of the latest version
 // with its version in the corner, bright until opened; the pointed-at file's name and how far you got with it beside them.
 // A cell's right-click menu opens, reveals, copies its path or writes the previous version back.
 import { useState, type KeyboardEvent, type MouseEvent } from 'react';

@@ -5,23 +5,23 @@
   },
   "load_failed": {
     "reason": "The Operator view couldn’t load this Operator",
-    "next": "Check the details in the log; if it keeps happening, re-import this Operator pack"
+    "next": "Check the details in the log; if it keeps happening, re-import this Operator Pack"
   },
   "pack_rejected": {
-    "reason": "The Operator pack didn’t pass the Operator view’s checks",
-    "next": "Re-import this Operator pack"
+    "reason": "The Operator Pack didn’t pass the Operator view’s checks",
+    "next": "Re-import this Operator Pack"
   },
   "pack_frame_missing": {
-    "reason": "The Operator pack is missing its render data file",
-    "next": "Re-import this Operator pack"
+    "reason": "The Operator Pack is missing its render data file",
+    "next": "Re-import this Operator Pack"
   },
   "pack_clip_missing": {
-    "reason": "The Operator pack is missing a motion file it needs",
-    "next": "Re-import this Operator pack"
+    "reason": "The Operator Pack is missing a motion file it needs",
+    "next": "Re-import this Operator Pack"
   },
   "expression_mapping_unadaptable": {
-    "reason": "The Operator pack’s expression settings don’t work with this version of the app",
-    "next": "Update the app, or re-import this Operator pack"
+    "reason": "The Operator Pack’s expression settings don’t work with this version of the app",
+    "next": "Update the app, or re-import this Operator Pack"
   },
   "gpu_unavailable": {
     "reason": "This computer’s graphics card can’t run the Operator view right now",
@@ -37,51 +37,51 @@
   },
   "unknown_character": {
     "reason": "This Operator isn’t in the Operator library",
-    "next": "Re-import this Operator pack"
+    "next": "Re-import this Operator Pack"
   },
   "catalog_character_identity_mismatch": {
     "reason": "The Operator library entry points to another Operator’s pack",
-    "next": "Re-import this Operator pack"
+    "next": "Re-import this Operator Pack"
   },
   "missing_or_escaping_file": {
-    "reason": "The Operator pack is missing files, or a file points outside the pack",
-    "next": "Re-import this Operator pack"
+    "reason": "The Operator Pack is missing files, or a file points outside the pack",
+    "next": "Re-import this Operator Pack"
   },
   "invalid_persona_or_lore": {
-    "reason": "The persona or background data in the Operator pack is damaged",
-    "next": "Re-import this Operator pack"
+    "reason": "The persona or background data in the Operator Pack is damaged",
+    "next": "Re-import this Operator Pack"
   },
   "missing_character_definition": {
-    "reason": "The Operator pack is missing its character definition file",
-    "next": "Import a complete Operator pack instead"
+    "reason": "The Operator Pack is missing its Operator definition file",
+    "next": "Import a complete Operator Pack instead"
   },
   "invalid_json": {
-    "reason": "A file in the Operator pack is damaged and can’t be read",
-    "next": "Re-import this Operator pack"
+    "reason": "A file in the Operator Pack is damaged and can’t be read",
+    "next": "Re-import this Operator Pack"
   },
   "invalid_character_id": {
-    "reason": "The Operator pack’s Operator identifier is malformed or already used by another Operator",
-    "next": "Import a valid Operator pack instead"
+    "reason": "The Operator Pack’s Operator identifier is malformed or already used by another Operator",
+    "next": "Import a valid Operator Pack instead"
   },
   "invalid_character_version": {
-    "reason": "The Operator pack’s version number is invalid",
-    "next": "Import a valid Operator pack instead"
+    "reason": "The Operator Pack’s version number is invalid",
+    "next": "Import a valid Operator Pack instead"
   },
   "missing_display_name": {
-    "reason": "The Operator pack is missing the Operator’s name",
-    "next": "Import a valid Operator pack instead"
+    "reason": "The Operator Pack is missing the Operator’s name",
+    "next": "Import a valid Operator Pack instead"
   },
   "character_definition_too_large": {
-    "reason": "The Operator pack’s character definition file is too large",
-    "next": "Import a valid Operator pack instead"
+    "reason": "The Operator Pack’s Operator definition file is too large",
+    "next": "Import a valid Operator Pack instead"
   },
   "invalid_package": {
-    "reason": "The Operator pack is damaged or in the wrong format",
-    "next": "Re-import this Operator pack"
+    "reason": "The Operator Pack is damaged or in the wrong format",
+    "next": "Re-import this Operator Pack"
   },
   "nothing_to_undo": {
     "reason": "There is no Operator Pack change to undo",
-    "next": "A change can be undone for 7 days, until the next one"
+    "next": "A change can’t be undone once 7 days have passed or a newer change is made"
   },
   "cleanup_unfinished": {
     "reason": "The deletion of this Operator’s memories hasn’t finished",
@@ -96,12 +96,12 @@
     "next": "Upgrade again"
   },
   "runtime_symlink": {
-    "reason": "The Operator pack contains links or shortcuts",
-    "next": "Import an Operator pack without links instead"
+    "reason": "The Operator Pack contains links or shortcuts",
+    "next": "Import an Operator Pack without links instead"
   },
   "unsupported_package_file": {
-    "reason": "The selected file isn’t an Operator pack",
-    "next": "Select an Operator pack file and try again"
+    "reason": "The selected file isn’t an Operator Pack",
+    "next": "Select an Operator Pack file and try again"
   },
   "duplicate_character_in_selection": {
     "reason": "The selection has several packs of the same Operator; only one of them was imported",
@@ -117,7 +117,7 @@
   },
   "alias_collision": {
     "reason": "The Operator’s alias conflicts with an installed Operator",
-    "next": "Delete the conflicting Operator first, or use another Operator pack"
+    "next": "Delete the conflicting Operator first, or use another Operator Pack"
   },
   "unsupported_model": {
     "reason": "This model file can’t be imported",
@@ -129,7 +129,7 @@
   },
   "missing_base": {
     "reason": "The Operator that lends the model its motions and lighting isn’t in the library",
-    "next": "Import that Operator pack first, or choose another Operator"
+    "next": "Import that Operator Pack first, or choose another Operator"
   },
   "unsupported_archive": {
     "reason": "Only ZIP archives are supported, or this ZIP is damaged",
@@ -180,8 +180,8 @@
     "next": "Click Retry"
   },
   "preview_pack_load_failed": {
-    "reason": "The live preview couldn’t load this Operator pack",
-    "next": "Re-import this Operator pack"
+    "reason": "The live preview couldn’t load this Operator Pack",
+    "next": "Re-import this Operator Pack"
   },
   "preview_request_invalid": {
     "reason": "The live preview received a request it can’t carry out",
@@ -197,7 +197,7 @@
   },
   "preview_failed": {
     "reason": "The live preview failed to display",
-    "next": "Open the live preview again; if it keeps happening, re-import this Operator pack, and if it still fails, check the log"
+    "next": "Open the live preview again; if it keeps happening, re-import this Operator Pack, and if it still fails, check the log"
   },
   "superseded": {
     "reason": "This request was replaced by a later one",
@@ -257,14 +257,14 @@
   },
   "switch_failed": {
     "reason": "The Operator didn’t switch",
-    "next": "Switch back to the previous Operator, or re-import this Operator pack and switch again"
+    "next": "Switch back to the previous Operator, or re-import this Operator Pack and switch again"
   },
   "role_not_saved": {
     "reason": "The chosen Operator couldn’t be saved, so nothing was switched",
     "next": "Check the free disk space, then try again"
   },
   "import_failed": {
-    "reason": "The Operator pack wasn’t imported",
+    "reason": "The Operator Pack wasn’t imported",
     "next": "Check that the file is complete and import it again; if it still fails, open the details and copy the diagnostics"
   },
   "config_unreadable": {
@@ -285,7 +285,7 @@
   },
   "no_library": {
     "reason": "The background service has no Operator library",
-    "next": "Import an Operator pack"
+    "next": "Import an Operator Pack"
   },
   "character_changed": {
     "reason": "The Operator’s state has changed",
@@ -332,8 +332,8 @@
     "next": "Test the voice service again; if it still fails, check Voice Synthesis in Features"
   },
   "blacklist_unreadable": {
-    "reason": "The exclude list can’t be read; until it’s fixed, the Operator sees no windows",
-    "next": "Save the exclude list again in Features › Screen Awareness"
+    "reason": "The exclusion list can’t be read; until it’s fixed, the Operator sees no windows",
+    "next": "Save the exclusion list again in Features › Screen Awareness"
   },
   "timeout": {
     "reason": "This request waited too long without a reply and timed out",
@@ -389,7 +389,7 @@
   },
   "context_too_long": {
     "reason": "This request is too long for the model to read",
-    "next": "Start a new conversation, or switch to a model that reads longer content in Settings › AI Engine"
+    "next": "Start a new topic, or switch to a model that reads longer content in Settings › AI Engine"
   },
   "model_unavailable": {
     "reason": "The model service can’t find the selected model; it may have been retired or renamed",
@@ -400,7 +400,7 @@
     "next": "Try again; if it keeps happening, switch models in Settings › AI Engine"
   },
   "model_tools_unsupported": {
-    "reason": "The selected model doesn’t support tool calls, so the character can’t use it",
+    "reason": "The selected model doesn’t support tool calls, so the Operator can’t use it",
     "next": "Switch to a model that supports tool calls in Settings › AI Engine"
   },
   "local_model_offline": {
@@ -408,7 +408,7 @@
     "next": "Start it (for example Ollama or LM Studio), then test the connection again in Settings › AI Engine"
   },
   "context_window_too_small": {
-    "reason": "This model can read only a little at once, so her character notes and tool descriptions were cut off",
+    "reason": "This model can read only a little at once, so the Operator’s persona and the tool descriptions were cut off",
     "next": "In Ollama’s settings, raise Context length to 16384 or more, then test the connection again in Settings › AI Engine"
   },
   "no_llm": {
@@ -445,7 +445,7 @@
   },
   "sdk_unavailable": {
     "reason": "The program that runs the chat is missing a part it needs",
-    "next": "Check again in Settings › AI Engine; if it still fails, reinstall it"
+    "next": "Check again in Settings › AI Engine; if it still fails, reinstall the app"
   },
   "pi_runtime_unavailable": {
     "reason": "The built-in chat program couldn’t start",

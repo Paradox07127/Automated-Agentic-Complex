@@ -83,7 +83,7 @@
       "lean": "靠近窗口边缘时扶住窗口",
       "mouse": "视线跟随光标",
       "inertia": "拖动时身体随之摆动",
-      "importedPhysics": "播放 MMD 舞蹈、生成动作和视频动捕时，防止衣物和头发穿模，使其自然下垂并随动作摆动",
+      "importedPhysics": "播放导入的舞蹈和动作、生成动作和视频动捕时，防止衣物和头发穿模，使其自然下垂并随动作摆动",
       "clothLightness": "数值越高，衣物与飘带越容易随动作扬起",
       "steps": "走路、转身时播放鞋子、衣物和挂件的声音",
       "stepsVolume": "100% 为游戏里的音量",
@@ -112,7 +112,7 @@
   },
   "rowTip": {
     "beh": {
-      "importedPhysics": "仅作用于导入的舞蹈和动作，不影响{{ta}}自带动作；会增加少量处理器占用"
+      "importedPhysics": "仅作用于导入的舞蹈和动作、生成动作和视频动捕，不影响{{ta}}自带动作；会增加少量处理器占用"
     },
     "rnd": {
       "quality": "轻量使用 50% 渲染比例，低档和中档用 85%，高和极高用 100%。切换预设也会调整模型、贴图、画面增强、阴影、泛光和角色粒子，锐化归零。帧率、天气和纹理过滤单独设置。",
@@ -290,7 +290,7 @@
     "nothing": "没有要导入的角色包",
     "install_other": "导入 {{count}} 个",
     "list": "角色包",
-    "left": "「{{name}}」搬不到新版本，需要原来的模组文件夹",
+    "left": "「{{name}}」无法迁移到新版本，需要原来的模组文件夹",
     "own": "会换掉你自己的模型，留着用来重做的原文件也会删除",
     "damaged": "已安装的角色包损坏，导入的外观和动作可能带不过来",
     "noteJoin": "；",
@@ -323,7 +323,7 @@
       "current": "当前",
       "desk": "在桌面",
       "damaged": "角色包损坏",
-      "unloadable": "画面载不进这个角色包"
+      "unloadable": "角色包无法载入"
     },
     "reimportOf": "重新导入 {{name}}",
     "reimport": "重新导入",
@@ -334,7 +334,7 @@
     "back": "返回总览",
     "outfits_other": "外观 {{count}} 套",
     "motions_other": "导入动作 {{count}} 个",
-    "installed": "{{date}} 装上",
+    "installed": "{{date}} 安装",
     "own": "自己的模型",
     "ownBy": "自己的模型 · {{author}}",
     "rebuildOf": "重做 {{name}}",
@@ -348,7 +348,7 @@
   },
   "mods": {
     "adjusted": {
-      "defaulted": "当前角色包未包含该配置值，已按默认值渲染",
+      "defaulted": "当前角色包没有这个设置值，已按默认值显示",
       "unsupported": "当前角色模型不支持该开关"
     },
     "group": {
@@ -377,7 +377,7 @@
     "noPlay": "由行为触发 │ 不支持单独预览",
     "media": {
       "face": "表情",
-      "camera": "相机",
+      "camera": "镜头",
       "bgm": "背景音乐"
     },
     "missing": "缺少资源",
@@ -396,6 +396,8 @@
       "generated": "{{ta}}做的"
     },
     "when": "触发时机",
+    "importedTrigger": "导入 {{format}} · 手动播放",
+    "generatedTrigger": "生成 · 手动播放",
     "lasting": "持续",
     "len": "{{s}} s",
     "multi": "多选",
@@ -409,7 +411,7 @@
     "removeAsk": {
       "title_other": "删除 {{count}} 个动作？",
       "confirm": "删除",
-      "failed": "没删完：{{title}} 删除失败，{{reason}}"
+      "failed": "未全部删除：{{title}} 删除失败，{{reason}}"
     }
   },
   "look": {
@@ -431,7 +433,7 @@
     "delete": "删除…",
     "weapon": "武器",
     "showWeapon": "显示武器",
-    "importMod": "导入​外观​模组",
+    "importMod": "导入\u200b外观\u200b模组",
     "removeTitle": "删除「{{name}}」",
     "removeNote": "将删除此外观及其模组设置，角色会重新加载；7 天内、下次改动前可以在角色包「···」里撤销",
     "wardrobe": "{{ta}}的衣柜",
@@ -452,10 +454,10 @@
     "records": "人事档案",
     "retryIn": "将在 {{seconds}} 秒后重试",
     "restart": "重启角色画面",
-    "unloadable": "这个角色包载不进去",
-    "unloadableOf": "「{{name}}」的角色包载不进去",
-    "switchAway": "换回别的角色",
-    "reimportHint": "请选一个新的角色包文件：选原来那个文件会被当作已装好而跳过，角色仍然载不进去",
+    "unloadable": "无法载入这个角色包",
+    "unloadableOf": "无法载入「{{name}}」的角色包",
+    "switchAway": "改用其他角色",
+    "reimportHint": "请选一个新的角色包文件：选原来那个文件会被视为已安装而跳过，角色仍然无法载入",
     "switching": "正在切换至 {{name}}",
     "inputPaused": "加载资源",
     "still": "当前仍为 {{name}}",
@@ -518,7 +520,7 @@
     "missing": "{{reason}} │ 不支持预览",
     "looping": "循环中 │ {{label}}",
     "playing": "桌面播放中 │ {{label}}",
-    "hidden": "播放失败：{{ta}}仍处于隐藏状态，请先通过角色菜单显示{{ta}}",
+    "hidden": "播放失败：{{ta}}仍处于隐藏状态，请先在托盘菜单选「显示角色」",
     "unconfirmed": "播放失败：{{ta}}没有响应，请确认{{ta}}已显示后再试",
     "stopFailed": "停止失败：{{reason}}"
   },
@@ -541,10 +543,10 @@
     "cleanup": {
       "removed": "已卸载 {{label}}，{{status}}",
       "of": "{{label}} 的卸载清理，{{status}}",
-      "complete": "普通记忆和状态已清理",
-      "superseded": "此轮清理授权已失效",
-      "state": "普通记忆已清理，状态仍待清理",
-      "facts": "普通记忆清理未完成，状态仍待清理",
+      "complete": "记忆和状态已清理",
+      "superseded": "这次清理已作废",
+      "state": "记忆已清理，状态仍待清理",
+      "facts": "记忆清理未完成，状态仍待清理",
       "unknown": "清理进度尚未确认",
       "unconfirmed": "{{label}} 的清理进度尚未确认",
       "retry": "重试清理",
@@ -557,7 +559,7 @@
     "keep": "保留",
     "switched": "已切换到 {{name}}",
     "restarting": "正在重启角色画面…",
-    "restartFailed": "未能重启角色：{{reason}}",
+    "restartFailed": "未能重启角色画面：{{reason}}",
     "removeFailed": "卸载未完成：{{reason}}",
     "removedUnclean": "已卸载 {{name}}，但数据清理未完成",
     "removed": "已卸载 {{name}}",
@@ -661,7 +663,7 @@
     "pluginOff": "开启语音功能后即可试听并调整声线。",
     "notes": "声线说明",
     "advancedDefault": "全部使用服务默认",
-    "advancedSummary": "随机性、候选数、采样步数、引导强度 · {{state}}",
+    "advancedSummary": "{{state}}",
     "defaultProfile": "默认",
     "advancedSet_other": "已自定义 {{count}} 项",
     "sec": {
@@ -671,7 +673,7 @@
     "desc": {
       "interface": "语音服务请在「功能 › 语音」中切换；此处仅调整当前角色的声线配置。",
       "model": "角色包自带的声音模型。",
-      "reference": "语音合成时模仿的音色样本；点击播放按钮可试听原声。",
+      "reference": "语音合成时模仿的音色样本。",
       "referenceText": "请一字不差地填写参考音频中的台词，用于对齐发音。",
       "referenceLang": "选择参考音频对应的语种。",
       "weights": "语音服务器上的模型文件路径，两项均需填写。",
@@ -874,7 +876,7 @@
       "credit": "需要署名"
     },
     "mine": "我有权使用这个模型",
-    "same": "已经装了同一个角色包",
+    "same": "已安装相同的角色包",
     "none": "没有找到能导入的文件",
     "noBase": "没有一个已装角色能给这个模型提供动作",
     "noCharacter": "先导入一个角色，才能导入动作和外观",

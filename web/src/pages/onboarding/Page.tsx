@@ -153,7 +153,7 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
         <EdgeDeco />
         <div className={styles.win}>
           <PageHeaderSlot
-            // The step cells go back a step, and 跳过引导 leaves: the guide's own window opens no 主页.
+            // The step cells go back a step, and 跳过首次设置 leaves: the guide's own window opens no 主页.
             {...(elsewhere ? {} : { up: 'none' as const })}
             tabs={
               !elsewhere && (

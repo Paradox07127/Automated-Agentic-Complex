@@ -93,7 +93,7 @@ describe('角色页 · 导入外观', () => {
     expect(tab.getAttribute('aria-selected')).toBe('true');
     expect(await screen.findByRole('group', { name: '模组设置' })).toBeTruthy();
     expect(screen.getByText(/已导入/).closest('[role="status"]')?.textContent).toContain('已导入「野外装」，已按类别整理 6 个开关项');
-    expect(screen.getByRole('list', { name: /野外装/ }).textContent).toContain('该开关已在模组中固定');
+    expect(screen.getByRole('list', { name: /野外装/ }).textContent).toContain('导入后已固定，不能切换');
     fireEvent.click(screen.getByRole('tab', { name: '服装' }));
     expect((await look('野外装')).getByRole('button', { pressed: true })).toBeTruthy();
     // The banner belongs to 模组设置 while she wears it.

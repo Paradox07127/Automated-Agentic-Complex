@@ -12,7 +12,7 @@
     "cardEnh": "{{card}}, {{enh}}",
     "cardTemp": "{{card}}, temporary",
     "hp": "Carrot points {{hp}}/{{max}}",
-    "plate": "Player info of {{name}}"
+    "plate": "Player info: {{name}}"
   },
   "suit": {
     "spades": "spades",
@@ -53,8 +53,8 @@
     "leave": "Leave"
   },
   "leaving": {
-    "title": "Leave before the game ends?",
-    "body": "This game is dropped: no progress is kept and nobody wins.",
+    "title": "Leave before the match ends?",
+    "body": "If you leave, this match is void: no progress is kept and nobody wins or loses.",
     "stay": "Keep Playing"
   },
   "reason": {
@@ -65,7 +65,7 @@
     "read": "Couldn’t load the table: {{reason}}. Try again or reopen the table.",
     "noGame": "This match has already ended. Table state refreshed.",
     "illegal": "That action is not allowed right now. Table state refreshed.",
-    "other": "{{reason}} Table state refreshed."
+    "other": "{{reason}}. Table state refreshed."
   },
   "cap": "Point cap {{n}}",
   "tip": {
@@ -75,7 +75,7 @@
     "noCards": "Deck is empty",
     "full": "Hand is full"
   },
-  "artMissing": "Card artwork is not installed; hands are shown as text.",
+  "artMissing": "This app doesn’t include card artwork, so hands are shown as text.",
   "shop": {
     "title": "Shop",
     "sub": "Spend witch gold here",
@@ -112,13 +112,13 @@
     }
   },
   "pick": {
-    "skip": "Give up",
+    "skip": "Skip",
     "confirm": "Confirm",
     "chooseCard": "Select a card",
     "deckNow": "Cards in deck:",
     "pack": {
       "title": "Card pack",
-      "line": "Select {{n}} card(s) to put into your deck"
+      "line": "Select {{n}} card to add to your deck"
     },
     "peek": {
       "title": "Select a card",
@@ -194,7 +194,7 @@
   },
   "info": {
     "title": "Player info",
-    "label": "Player info of {{name}}",
+    "label": "Player info: {{name}}",
     "hp": "Carrot points",
     "gold": "Witch gold",
     "points": "Points",

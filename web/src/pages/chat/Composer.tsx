@@ -60,7 +60,7 @@ export interface ComposerProps {
   modelError?: string | null;
   /** Pi lacks the key of its saved `provider`; `other` is a signed-in engine it could go back to. */
   piKey?: { provider: string; other: string | null } | null;
-  /** Archived conversations cannot send; they offer 「恢复对话」. */
+  /** Archived conversations cannot send; they offer 「恢复话题」. */
   history: boolean;
   /** agentd is busy and this topic is not her active one: agentd cannot make it active until she is done. */
   busy: boolean;

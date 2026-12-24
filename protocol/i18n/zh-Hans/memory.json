@@ -20,7 +20,7 @@
     "neverRun": "尚未整理",
     "lastRunFailed": "未能读取上次整理时间：{{reason}}",
     "off": {
-      "projects": "{{names}}尚未开启。请在「功能」中同时开启{{all}}，开启后将自动整理您的工作项目。",
+      "projects": "{{names}}尚未开启。请在「功能」中同时开启{{all}}，开启后将自动整理你的工作项目。",
       "recording": "记忆记录已暂停，当前不再整理新的工作项目。请把本页右上角的「自动记录」切到「开」以恢复。",
       "screen_awareness": "屏幕感知尚未开启。请在「功能 › 屏幕感知」中开启，开启后将读取屏幕内容并整理为工作片段。",
       "light_ai": "AI 对话已关闭，不会记录新的记忆；已有的记忆仍可查看、导出和删除。在「功能」中开启后即可继续记录并整理。"
@@ -55,7 +55,7 @@
     "quieted": "已设为不再提及：{{text}} │ 记忆仍保留",
     "unquieted": "已恢复提及：{{text}}",
     "reinforced": "已存在该条记忆，已强化权重",
-    "added": "已新增 1 条记忆 │ 来源「用户陈述」",
+    "added": "已新增 1 条记忆",
     "paused": "已暂停记录新记忆和整理「项目」，既有记忆仍正常使用。日报照常生成，但不含暂停期间的对话。屏幕观察不受影响；不想让{{ta}}看屏幕，请到「功能」关闭「屏幕感知」",
     "resumed": "已恢复记忆记录",
     "exportedOne": "已导出 {{who}} 的记忆",
@@ -73,13 +73,13 @@
     }
   },
   "how": {
-    "asserted": "由您在对话中直接陈述",
-    "observed": "由屏幕观察记录提取，尚未经过您确认",
+    "asserted": "由你在对话中直接陈述",
+    "observed": "由屏幕观察记录提取，尚未经过你确认",
     "inferred": "由系统推断生成",
-    "confirmedObserved": "来自屏幕观察，经您确认保留",
-    "confirmedInferred": "由系统推断，经您确认保留",
+    "confirmedObserved": "来自屏幕观察，经你确认保留",
+    "confirmedInferred": "由系统推断，经你确认保留",
     "manual": "由手动添加，并非来自对话或观察",
-    "confirmedManual": "由您亲自填写或修改"
+    "confirmedManual": "由你亲自填写或修改"
   },
   "cat": {
     "pref": "偏好",
@@ -90,7 +90,7 @@
   "fact": {
     "name": "称呼：{{text}}",
     "birthday": "生日：{{text}}",
-    "confirmedHow": "经系统推断，并由您确认保留"
+    "confirmedHow": "经系统推断，并由你确认保留"
   },
   "day": {
     "today": "今天",
@@ -103,12 +103,12 @@
     "idle": "最久未用"
   },
   "errors": {
-    "invalid_text": "内容为空或超过 500 字符",
+    "invalid_text": "内容为空或超过 500 个字符",
     "unknown_character": "该角色已不在角色列表中。请从角色列表重新打开记忆，或改记为共享记忆"
   },
   "plate": {
     "label": "档案：{{name}}",
-    "noName": "尚未记录您的称呼",
+    "noName": "尚未记录你的称呼",
     "nameNote": "{{ta}}这样称呼你",
     "noNameHint": "在对话中提及一次即可自动记录"
   },
@@ -123,8 +123,8 @@
   "archive": {
     "scope": "当前仅显示 {{who}} 的专属记忆",
     "deleteFailed": "未能删除：{{reason}}",
-    "emptyTitle": "尚未记录您的相关信息",
-    "emptyDesc": "您在对话中表达的偏好、约定与经历将记录于此；发送「记住……」可立即写入记忆。",
+    "emptyTitle": "尚未记录你的相关信息",
+    "emptyDesc": "你在对话中表达的偏好、约定与经历将记录于此；发送「记住……」可立即写入记忆。",
     "goChat": "前往对话",
     "noMatch": "无匹配的记忆条目",
     "clearFilter": "清除条件",
@@ -203,7 +203,7 @@
     "clearItem_other": "{{cat}} <num>{{count}}</num> 条"
   },
   "projects": {
-    "none": "尚无项目记录。后台服务整理您的工作会话后，项目进展将自动汇总于此",
+    "none": "尚无项目记录。后台服务整理你的工作会话后，项目进展将自动汇总于此",
     "noMatch": "无匹配的项目",
     "sessions": "会话 <num>{{n}}</num>",
     "search": "搜索项目",

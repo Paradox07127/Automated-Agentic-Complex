@@ -8,17 +8,17 @@
     "start": "Start collaborating",
     "stop": "Stop collaborating",
     "starting": "Connecting. You can stop at any time.",
-    "watching": "Connected. Type or speak in the floating panel.",
+    "watching": "Connected. Type or speak in the collaboration bar.",
     "stopping": "Ending the collaboration.",
-    "waiting": "Connected. Ask in the panel. The screen is read only when needed.",
+    "waiting": "Connected. Ask in the collaboration bar. The screen is read only when needed.",
     "capture": "Can’t capture the screen. A shared window may be closed or minimized, or the graphics card hit an error. Start again and check screen recording permission.",
     "captureWindows": "Can’t capture the screen. A shared window may be closed or minimized, or the graphics card hit an error. Start again.",
-    "off": "Enable live desktop collaboration and apply changes.",
-    "paused": "Show the character first.",
+    "off": "Turn on Live Desktop Collaboration first.",
+    "paused": "Show the Operator first.",
     "ended": "Session ended. Start again when needed.",
     "key": "Check the OpenAI API Key.",
     "needKey": "Save an OpenAI API Key here or in AI Engine first.",
-    "keyName": "Live desktop collaboration",
+    "keyName": "Live Desktop Collaboration",
     "keyDesc": "Enter one here, or save an OpenAI key in AI Engine.",
     "keyShared": "Uses the OpenAI key from AI Engine. You can enter a separate one.",
     "keyOwn": "Uses the separate key saved here.",
@@ -31,9 +31,9 @@
     "stopToTest": "End the collaboration before testing.",
     "session": "Collaboration session",
     "storageError": "Unlock your system credential store and try again.",
-    "limit": "Check your usage or try again later.",
+    "limit": "Out of quota or sending requests too fast. Check your usage.",
     "denied": "This key cannot access the model.",
-    "failed": "Check your connection and key, then retry.",
+    "failed": "Couldn’t connect. Check your network and key, then retry.",
     "windowCost": "The current window goes to OpenAI when needed, with the rest of the screen blacked out. API charges apply.",
     "displayCost": "The screen goes to OpenAI when needed; with several displays, mainly the one under the pointer. API charges apply.",
     "scopeDesc": "Applies from the next start. A display layout change ends collaboration.",
@@ -94,7 +94,7 @@
     },
     "testFailNote": {
       "unreachable": "Nothing answered at this address. Make sure the service is running and the address is right, then test again",
-      "other": "The reason is unknown. Test again later; if it still fails, copy the details from Settings › About › Copy Diagnostic Info and report it"
+      "other": "The reason is unknown. Test again later; if it still fails, copy the details from Settings › About › Copy Diagnostics and report it"
     }
   },
   "about": {
@@ -172,7 +172,7 @@
       "summary": "{{granted}} granted │ {{missing}} missing",
       "allGranted": "All granted",
       "missingDesc": "Without these permissions, these features won’t work: {{features}}",
-      "desc": "System permissions the abilities need",
+      "desc": "System permissions the features need",
       "list": "Permissions",
       "notConfirmed": "Not confirmed yet",
       "usedFor": "Used for {{features}}",
@@ -247,7 +247,7 @@
     "index": {
       "reading": "Loading",
       "notSetUp": "Not set up",
-      "failed": "Couldn’t read: {{reason}}",
+      "failed": "Couldn’t load: {{reason}}",
       "updatedAt": "Updated {{time}}"
     },
     "verb": {
@@ -265,7 +265,7 @@
     "canceled": "Download of {{title}} canceled; nothing was changed",
     "progress": "{{title}} download progress",
     "section": "Components",
-    "readFailed": "Couldn’t read",
+    "readFailed": "Couldn’t load",
     "refresh": "Refresh",
     "firstUse": {
       "title": "Download {{title}} first?",
@@ -300,14 +300,14 @@
       "gpuMemoryWindows": "VRAM",
       "gpuMemory": "GPU memory",
       "unavailable": "Can't read",
-      "reading": "Reading",
+      "reading": "Loading",
       "parts": {
         "avatar": "Operator",
         "agentd": "Background Service",
         "shell": "App windows",
         "voice": "Voice",
         "motion": "Motion Generation Service",
-        "mocap": "Mocap Service",
+        "mocap": "Motion Capture Service",
         "llm": "Model Service",
         "others": "Other apps"
       },
@@ -349,17 +349,17 @@
       "turnOn": "Turns on: {{names}}",
       "turnOff": "Turns off: {{names}}",
       "other": "Back to default: {{names}}",
-      "note": "Unchanged: AI engine, accounts, API Keys and tokens, service addresses, usage limits, display language, start at login, Character & Desktop, Graphics, exclusions, allowed folders, and chats and memories (apart from the linked data cleared above).",
+      "note": "Unchanged: AI engine, accounts, API Keys and tokens, service addresses, usage limits, display language, start at login, Operator & Desktop, Graphics, exclusion list, allowed folders, and chats and memories (apart from the linked data cleared above).",
       "done": "Default settings restored",
       "desc": "Resets feature switches, voice, notifications, privacy, shortcuts and appearance; accounts, service addresses, Operator, graphics, chats and memories aren’t affected",
       "button": "Reset to Default",
       "cantReadCurrent": "Couldn’t read the current settings",
-      "noteOffline": "The background service isn’t running, so when she speaks first, Do Not Disturb hours, reply language, web access, questions and approvals, history retention and brief settings won’t be reset this time.",
+      "noteOffline": "The background service isn’t running, so when the Operator speaks first, Do Not Disturb hours, reply language, web access, questions and approvals, history retention and Daily Report settings won’t be reset this time.",
       "failed": "The other settings couldn’t be reset: {{error}}"
     },
     "retention": "Data Retention",
     "archiveDesc": "How long run records and status logs are kept; run details for 30 days at most (the 7-day trend charts use this data)",
-    "datadirDesc": "Where settings, logs and character files are stored on this computer",
+    "datadirDesc": "Where settings, logs and Operator files are stored on this computer",
     "folderOpened": "Opened the data folder",
     "folderUnsupported": "Opening the data folder isn’t supported here",
     "folderFailed": "Couldn’t open the data folder: {{reason}}. Try again later; if it keeps failing, copy the diagnostic info in About",
@@ -399,10 +399,10 @@
     "shortcutFailed": "Couldn’t change the desktop shortcut. Check whether a file with the same name is on the desktop.",
     "capHide": {
       "infoWindows": "Hides the Operator from screen recordings and screen sharing (still visible on this computer). This covers the picture only: the Operator’s voice is still recorded, so turn on Do Not Disturb before you record",
-      "info": "Hides once automatically when screen recording or sharing is detected",
-      "infoKey": "Hides once automatically when screen recording or sharing is detected; press {{key}} to show again",
-      "subtitle": "The Operator and bubbles stay out of recordings and shares",
-      "desc": "While you record or share the screen, the Operator and its bubbles stay out of the picture."
+      "info": "Hides once automatically when screen recording or sharing is detected; it can’t be detected while the microphone or camera is in use",
+      "infoKey": "Hides once automatically when screen recording or sharing is detected; press {{key}} to show again. It can’t be detected while the microphone or camera is in use",
+      "subtitle": "Hides the Operator and bubbles from recordings and shares",
+      "desc": "Hides the Operator and their bubbles while you record or share the screen."
     },
     "appearance": "Appearance",
     "appTheme": {
@@ -437,7 +437,7 @@
       "subtitle": "Follow the Chat: replies in the language of your latest message",
       "textOnly": "Breeze cannot speak Japanese, so Japanese replies are text only"
     },
-    "desktop": "Desktop",
+    "desktop": "Desktop Display",
     "switchTitleDesc": "After you switch Operators, a short entrance with the Operator’s name plays on the desktop.",
     "switchTitleInfo": "Briefly shows the Operator’s name in the middle of the screen when you switch Operators",
     "startup": "Startup",
@@ -473,7 +473,7 @@
     "rechecked": "Checked again. Claude Code approval integration: {{state}}",
     "recheckFailed": "Couldn’t check the Claude Code approval integration again: {{error}}. Try “Check Again” in a moment",
     "uninstallFailed": "Couldn’t uninstall the Claude Code approval integration: {{error}}",
-    "title": "Claude Code Desktop Approval",
+    "title": "Claude Code Desktop Approvals",
     "desc": "Only for approving Claude Code’s permission requests on the desktop",
     "stepsLabel": "Claude Code approval integration install steps",
     "runInTerminal": "Run in Terminal",
@@ -495,11 +495,11 @@
       "dshLogin": "Uses the account signed in to the DeepSeek app",
       "api_key": "Uses the API Key saved below (billed by usage)",
       "own": "Uses whichever sign-in works, and says so above",
-      "info": "A ChatGPT account can be signed in to Codex in the terminal, to Codex in this app, or to Pi; any one of them is enough. Another one is used only while the one you picked is signed out, and never a pay-per-use API key. Use API Credentials uses the key saved below (billed by usage)."
+      "info": "A ChatGPT account can be signed in to Codex in the terminal, to Codex in this app, or to Pi; any one of them is enough. Another one is used only while the one you picked is signed out, and never a pay-per-use API key. “Use API Credentials” uses the key saved below (billed by usage)."
     },
     "acpOwnLogin": "Uses the ACP agent’s own sign-in; after picking an agent, you can sign in here",
     "mainModelDesc": "Leave empty to use the AI engine’s default model",
-    "effortInfo": "Higher levels answer complex questions better, but are slower and use more quota. App Default: your chats use the AI engine’s own setting, and lines she starts herself use Low, which is faster and cheaper.",
+    "effortInfo": "Higher levels answer complex questions better, but are slower and use more quota. App Default: your chats use the AI engine’s own setting, and lines the Operator starts use Low, which is faster and cheaper.",
     "pickAcpFirst": "Pick an ACP agent first",
     "usedUsd": "Spent today",
     "usedTokens": "Tokens used today",
@@ -543,7 +543,7 @@
     "more": "More",
     "today": "Today {{used}} / cap {{cap}}",
     "todayNoCap": "Today {{used}} │ no cap set",
-    "noUsage": "Today's use not read",
+    "noUsage": "Couldn’t read today’s usage",
     "using": "{{saved}} is signed out, so {{now}} is used for now",
     "way": {
       "pi": "the app’s ChatGPT account ({{name}})",
@@ -582,7 +582,7 @@
     },
     "feature": {
       "domain_tools": "Files & outputs",
-      "memory_write_and_journal": "Long-term memory",
+      "memory_write_and_journal": "Long-term memory & records",
       "automatic_memory_observation_proactive": "Auto memory & context",
       "goal_and_job_interaction": "Background tasks",
       "parallel_background_tasks": "Parallel tasks",
@@ -594,8 +594,8 @@
     "notReady": "Not ready: {{reason}}",
     "autoSelected": "Auto-selected",
     "supports": "Supports",
-    "noFeatures": "Save and refresh to see what this engine supports",
-    "busy": "A task is running; switching engines or changing settings will interrupt it"
+    "noFeatures": "Save and refresh to see what this AI engine supports",
+    "busy": "A task is running; switching AI engines or changing settings will interrupt it"
   },
   "kernelLogin": {
     "openedDeepseek": "Opened the DeepSeek app. Sign in there",
@@ -639,14 +639,14 @@
   "background": {
     "withheld": "{{names}} cannot turn off their own tools, so they take no background work",
     "standIn": "This AI engine cannot turn off its own tools, so the built-in engine Pi does the background work with the service it is connected to",
-    "desc": "Used for background tasks, deciding when to speak, reading the screen, memory and briefs; chat and computer control use the AI engine above",
+    "desc": "Used for background tasks, deciding when to speak, reading the screen, memory and reports; chat and computer control use the AI engine above",
     "followMain": "Same as AI Engine",
     "model": "Name of the model for background work"
   },
   "keys": {
     "desc": {
-      "ptt": "Only this one can use Right ⌥ by itself",
-      "pttWindows": "Only this one can use Right Ctrl (or Right Alt) by itself",
+      "ptt": "Only this shortcut can use Right ⌥ on its own",
+      "pttWindows": "Only this shortcut can use Right Ctrl (or Right Alt) on its own",
       "sel": "Reads the clipboard when no text is selected; doesn’t read secure input or excluded windows"
     },
     "invalidWindows": "{{combo}} can’t be a shortcut: it must include Ctrl or Alt, or use F1–F12",
@@ -659,7 +659,7 @@
     "noInputMonitoring": "Right ⌥ isn’t working: this app isn’t allowed Input Monitoring. Click here to allow it, or use a key combination instead",
     "backHome": "Back to Home",
     "globalSection": "Global Shortcuts",
-    "globalInfo": "Work in any app without switching back to the main window. Shortcuts shown in the wheel, menus and hover hints always match these.",
+    "globalInfo": "Work in any app without switching back to the main window. Shortcuts shown in the Quick Wheel, menus and hover hints always match these.",
     "clashWindows": "Conflicts with the system’s input method switch",
     "clash": "Conflicts with the macOS input source switch",
     "useFix": "Use {{combo}}",
@@ -677,7 +677,7 @@
     "noKeyNeeded": "Local connections need no key",
     "thinkInfo": "Higher levels reason more thoroughly and answer complex questions better, but take longer and use more tokens. App Default answers without extra thinking on the built-in engine.",
     "servedWindow": "This model can now read {{n}} tokens at once",
-    "servedWindowSmall": "That is too few for her character notes to fit: in Ollama’s settings, raise Context length to 16384 or more"
+    "servedWindowSmall": "That is too few for the Operator’s persona to fit: in Ollama’s settings, raise Context length to 16384 or more"
   },
   "chatgpt": {
     "inUse": "In use",
@@ -700,7 +700,7 @@
     "title": "How Notices Arrive"
   },
   "see": {
-    "keysDesc": "Counts presses only, not which keys",
+    "keysDesc": "Counts key presses and clicks, not which keys",
     "notSaved": "Didn’t save “{{label}}”: {{error}}",
     "unreadTitle": "{{label}}: the background setting hasn’t been read yet",
     "unread": "Not read",
@@ -721,13 +721,13 @@
     "shotsUsed": "Sent in the last 24 hours: {{used}} / {{limit}}.",
     "briefWeekly": "Written after {{time}} each week for the week before",
     "briefHour": {
-      "desc": "Both reports wait until this time",
+      "desc": "Daily and weekly reports are written after this time",
       "info": "Uses the system time zone. Pick a time your computer is usually on: if it’s off then, the report is written when it next starts that day or later. Reports use the model and count toward model usage."
     },
-    "maskSection": "Masking and Exclusions",
+    "maskSection": "Masking & Exclusions",
     "maskInfo": "While Screen Awareness is on, chats carry the names and times of today’s 5 most used apps; excluded apps are left out. The contents of private windows are not read, except the picture you choose for video motion capture.",
     "masked": "Masked this launch: <list/>",
-    "maskDesc": "Masks keys, emails, phone, card and ID numbers she reads; in what you type or say, only keys. Not in screenshots"
+    "maskDesc": "Masks keys, emails, phone, card and ID numbers the Operator reads; in what you type or say, only keys. Not in screenshots"
   },
   "secrets": {
     "mocapFail": {
@@ -759,7 +759,7 @@
     "backendOn": "On: motions the Operator’s library lacks are generated live by the motion generation service during chat",
     "backendOff": "Off: chat uses only the Operator’s own motions; the motion generation service is only for manual previews",
     "realtime": "Live Motion Generation in Chat",
-    "realtimeInfo": "When on, the model can add motion tags where they fit; the Operator’s own clips still play first, and it falls back automatically on disconnects or timeouts.",
+    "realtimeInfo": "When on, the model can call for a motion where it fits; the Operator’s own motions still play first, and it falls back automatically on disconnects or timeouts.",
     "ambient": "New Motions While Idle",
     "ambientDesc": "When you’re not busy, the Operator sometimes makes up a small new motion; only while plugged in",
     "ambientInfo": "Uses the motion generation service in the background, about once every 10 minutes at most, and only while plugged in. The motions the Operator makes up appear under Operator’s Motions on the Operator page’s Generate tab.",
@@ -791,7 +791,7 @@
     },
     "mode": {
       "off": "Off",
-      "app": "Built In",
+      "app": "Built-In",
       "url": "Address",
       "local": "Local Command"
     },
@@ -800,11 +800,11 @@
     "interface": {
       "breeze": "Expressive Chinese and English speech, on the built-in engine (downloads its model the first time) or on a Breeze server you run",
       "gsv": "Works with the original GPT-SoVITS speech API (/tts), also used by gsv.cpp, MLX and the accelerated versions",
-      "openai": "An online or self-hosted speech service: enter your provider’s address without a path, e.g. https://api.example.com. Her lines are sent to that provider, which charges at its own prices"
+      "openai": "An online or self-hosted speech service: enter your provider’s address without a path, e.g. https://api.example.com. The Operator’s lines are sent to that provider, which charges at its own prices"
     },
     "openaiVoice": {
       "title": "Voice",
-      "desc": "The current Operator has no voice on this interface, so her replies aren’t read aloud",
+      "desc": "The current Operator has no voice on this interface, so their replies aren’t read aloud",
       "choose": "Choose a Voice"
     },
     "section": "Services",
@@ -824,7 +824,7 @@
     "pluginOff": "Disabled: feature is off",
     "checking": "Checking",
     "reachable": "Reachable",
-    "unreachable": "Unreachable",
+    "unreachable": "Can’t connect",
     "installed": "Installed",
     "notInstalled": "Not installed",
     "connectMode": "{{name}} connection type",
@@ -837,7 +837,7 @@
     "interfaceLabel": "Voice synthesis API",
     "runMode": "Run Mode",
     "runModeOf": "{{name}} run mode",
-    "engineInfo": "The first time it’s needed, you’re asked before about 2.6 GB of base model downloads.",
+    "engineInfo": "The first time it’s needed, the app asks before downloading the base model (about 2.6 GB).",
     "download": "Download",
     "baseProgress": "Base model download progress",
     "baseMissing_one": "The folder is missing {{count}} base model file",
@@ -912,7 +912,7 @@
     "sourceInfo": "Automatic tries Hugging Face first and uses the mirror if it doesn’t answer within 5 seconds. Both serve the same files, checked after each download.",
     "licence": "Breeze’s model weights are released under BreezeBlue’s non-commercial licence, for non-commercial use only.",
     "licenceLink": "Read the licence",
-    "unloadDesc": "The model loads when she is about to speak, and its memory is freed after this long without speech",
+    "unloadDesc": "The model loads when the Operator is about to speak, and its memory is freed after this long without speech",
     "unloadInfo": "The first line after that starts a second or two later. “Never” keeps the model once it is loaded, until you quit the app. Takes effect at once.",
     "soundsDesc": "Adds a laugh, sigh or cough now and then",
     "soundsInfo": "Works with Breeze only, in Chinese and English replies, not Japanese. The chat text never shows these sounds.",
@@ -961,7 +961,7 @@
     "rangeDelete": "Delete range {{n}}"
   },
   "voiceTest": {
-    "bad_stream": "The reply isn’t a valid voice stream",
+    "bad_stream": "The response isn’t a valid audio stream",
     "no_voice": "The current Operator has no voice style",
     "passed": "Passed │ First audio in {{ms}} ms │ No sound played",
     "ttsOff": "Voice synthesis isn’t enabled",
@@ -971,8 +971,8 @@
     "noKeyNote": "The service refused the test because no API Key is saved. Paste the key your provider gave you, save it, then test again",
     "keyRefused": "Invalid API Key",
     "keyRefusedNote": "The service refused this API Key. Check the key your provider gave you, paste and save it again, then test again",
-    "notOpenai": "Not an OpenAI-compatible voice interface",
-    "notOpenaiNote": "The address answered, but it has no /v1/models as an OpenAI-compatible interface does, so nothing was read aloud. Check that this is the service’s OpenAI-compatible address, fix it, then test again",
+    "notOpenai": "Not an OpenAI-compatible voice API",
+    "notOpenaiNote": "The address answered, but it has no /v1/models as an OpenAI-compatible API does, so nothing was read aloud. Check that this is the service’s OpenAI-compatible address, fix it, then test again",
     "keyUnreadable": "The saved API Key can’t be read",
     "keyUnreadableNote": "The background service couldn’t read the API Key saved on this computer, so nothing was tested. Paste the key above and test again; if that doesn’t work, restart the app"
   },
@@ -991,33 +991,33 @@
     "speakUp": "Proactive Remarks",
     "descActive": "Offers hints when it sees something it can help with or a related thought",
     "descAsked": "Replies only when you start a chat; task results and reminders still arrive",
-    "info": "Balanced: speaks up only when it matters more. Frequent: a lower bar, more proactive comments and more proactive actions. In both, the same thing isn’t brought up again until you speak. Both need Features › Screen Awareness on. To stay fully silent, turn off “{{mute}}” above.",
+    "info": "Balanced: speaks up only when it matters more. Frequent: a lower bar, more proactive remarks, and more actions such as walking around. In both, the same thing isn’t brought up again until you speak. Both need Features › Screen Awareness on. To stay fully silent, turn off “{{mute}}” above.",
     "readOnly": "The background service can’t be written right now"
   },
   "webAccess": {
     "level": {
       "off": "Off",
       "search": "Search Only",
-      "search_and_fetch": "Read Pages"
+      "search_and_fetch": "Search and Read"
     },
     "saveFailed": "Search service not saved: {{error}}",
-    "viaKernel": "the current engine’s own",
+    "viaKernel": "the current AI engine’s own",
     "searchService": "Search Service",
     "builtIn": "built-in",
-    "noSearch": "The current engine has no search of its own; set up a search service to use it",
+    "noSearch": "The current AI engine has no search of its own; set up a search service to use it",
     "searchVia": "Search: {{via}}",
     "fetchVia": "Read pages: {{via}}",
-    "codexSame": "With Codex, Search Only and Read Pages do the same: Codex’s own search already opens pages",
+    "codexSame": "With Codex, Search Only and Search and Read do the same: Codex’s own search already opens pages",
     "url": "Service Address",
     "key": "API Key"
   },
   "soundOutput": {
-    "desc": "Her voice, footsteps and dance music play on this device",
+    "desc": "The Operator’s voice, footsteps and dance music play on this device",
     "readFailed": "Couldn’t read the list of sound devices. Open this list again to retry"
   },
   "micDevice": {
-    "desc": "Which microphone hold-to-talk listens through",
-    "info": "If the chosen microphone isn't connected, the system default is used. Changes apply from the next time you hold to talk; the microphone is on only while you hold.",
+    "desc": "Which microphone voice input listens through",
+    "info": "If the chosen microphone isn’t connected, the system default is used. Changes apply from your next voice input; the microphone is on only while recording.",
     "system": "System default ({{name}})",
     "systemUnnamed": "System default",
     "missing": "{{name}} (not connected, using system default)",
@@ -1025,7 +1025,7 @@
     "previous": "The device chosen before",
     "noPermission": "No microphone permission; turn it on first",
     "readFailed": "Couldn’t read the list of microphones. Check that a microphone is connected, then open this list again to retry",
-    "none": "No microphone found, so hold-to-talk can’t record. Connect a microphone; this updates by itself once it’s connected"
+    "none": "No microphone found, so voice input can’t record. Connect a microphone; this updates by itself once it’s connected"
   },
   "token": {
     "saved": "Token saved",

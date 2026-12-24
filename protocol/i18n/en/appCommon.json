@@ -23,7 +23,7 @@
       "scheme": "The URL must start with http:// or https://",
       "invalid": "The host or port in the URL isn’t valid; a port is from 1 to 65535",
       "parts": "The URL can’t contain a user name, password, query or fragment",
-      "loopback": "A local command needs a loopback address with a port",
+      "loopback": "With Local Command, the address must point to this computer and include a port, such as http://127.0.0.1:8000",
       "https": "Use https:// here: plain http:// only works on this computer or the local network",
       "command": "Enter the start command"
     },
@@ -32,7 +32,7 @@
     "notHttps": "Field {{path}} is not an https address or an http address on this computer",
     "voiceProvider": "The saved Voice interface isn’t one of the available options. Choose the Voice interface again in Features",
     "missingField": "Missing field {{key}}",
-    "badJson": "Invalid JSON",
+    "badJson": "The file is damaged and can’t be read",
     "catalogNeedsHost": "The Operator view program can’t be found, so the settings couldn’t be loaded and no Operator can be shown. Reinstall the app, then try again",
     "textRule": "Must be text"
   },
@@ -46,7 +46,7 @@
     "defaultAction": "With Read My Screen or Computer Control on, the Operator views or operates the window you name."
   },
   "desktopAction": {
-    "quickInputArgs": "quickInput takes {scopeId, files}",
+    "quickInputArgs": "Quick Input couldn’t handle this request; try again",
     "ritual": {
       "working": "The Operator is still working on the last message; please wait",
       "speaking": "The Operator is speaking; try again later",
@@ -60,7 +60,7 @@
     "title": "Shortcut Not Registered",
     "voiceTitle": "Hold to Talk Shortcut Not Registered",
     "taken": "{{name}} may be in use by another app; pick another in Settings › Shortcuts",
-    "pending": "No system reply, {{keys}} unconfirmed. Hold it to test; else restart app"
+    "pending": "The system didn’t reply, so {{keys}} isn’t confirmed. Hold it to test; if it fails, restart the app"
   },
   "diagnostics": {
     "platform": "Platform {{os}}",
@@ -77,10 +77,10 @@
   },
   "motionChain": {
     "rejected": {
-      "missing": "This motion is missing its files",
+      "missing": "This motion is missing its resource files",
       "unknown_action": "The Operator doesn’t have this motion",
       "not_playable": "This motion can’t be played on its own",
-      "busy": "The Operator is playing another motion"
+      "busy": "The Operator is busy with another motion"
     },
     "switching": "Switching Operators",
     "unsupported": "This Operator version doesn’t support motion settings",
@@ -109,11 +109,11 @@
       "micAllowed": "Microphone access granted; hold to talk again",
       "recognitionFailed": "Speech recognition failed; message not sent",
       "notStarted": "Voice input couldn’t start",
-      "micLost": "The microphone is gone; pick another in Settings or plug it back in, then press again",
+      "micLost": "The microphone is gone; pick another in Features › Voice or plug it back in, then press again",
       "micDenied": "No microphone access. Allow Agentic Complex to use the microphone in your system settings, then try again",
       "modelNeeded": "The speech recognition model needs to be downloaded first. Choose Download on the card beside your Operator, then hold to talk",
       "downloading": "The speech recognition model is still downloading; hold to talk again once it’s done",
-      "unavailable": "Voice input isn’t available right now. Try again in a moment; if this keeps happening, check that voice input is on in Settings",
+      "unavailable": "Voice input isn’t available right now. Try again in a moment; if it still doesn’t work, restart the app",
       "busy": "The last voice input hasn’t finished yet; wait a moment and press again",
       "stopped": "Voice input stopped; this wasn’t sent"
     },
@@ -131,7 +131,7 @@
       "codexLogin": "AI engine not signed in: run codex login in a terminal and try again",
       "claudeLogin": "AI engine not signed in: run claude auth login in a terminal and try again",
       "runtimeMissing": "No usable AI engine was found. Install or choose one in Settings › AI Engine, then try again",
-      "protocolUnavailable": "The AI engine protocol is unavailable; update the CLI and check again"
+      "protocolUnavailable": "The current AI engine can’t be used; update it, then check again in Settings › AI Engine"
     },
     "rejected": {
       "no_commitments": "Creating reminders isn’t supported yet",
@@ -165,7 +165,7 @@
       "browser_unknown": "Couldn’t tell whether this browser window is private",
       "browser": "A browser window needs “Attach Screenshots” on",
       "ax_permission": "Allow Accessibility, or turn on “Attach Screenshots”",
-      "paused": "Screen watching is paused"
+      "paused": "The screen is locked or asleep, Read My Screen is off, or its settings just changed"
     }
   },
   "cards": {
@@ -194,8 +194,8 @@
       "downloading": "Downloading Voice Synthesis Model",
       "downloadingText": "Replies in text until the download finishes",
       "failed": "Voice Synthesis Model Download Failed",
-      "importMissing_one": "The folder is missing {{count}} base model file",
-      "importMissing_other": "The folder is missing {{count}} base model files",
+      "importMissing_one": "The folder is missing {{count}} voice base model file",
+      "importMissing_other": "The folder is missing {{count}} voice base model files",
       "failures": {
         "disk_space": "Not enough disk space",
         "download": "Network download failed",
@@ -215,9 +215,9 @@
     "offline": "Background service not running",
     "speechFailed": "Couldn’t read the reply aloud. Click for the voice settings",
     "onlyListed": "“Allow List Only” is gone, and Screen Awareness is off",
-    "onlyListedText": "There is only the exclude list now: everything not on it is read, by Read My Screen, Live Desktop Collaboration and Computer Control too. In Features › Screen Awareness, add what should stay unread to the exclude list, then turn Screen Awareness on again",
-    "oldTitles": "The exclude list has window titles in an old form; write them again",
-    "oldTitlesText": "A window title is now plain words. Until you write them again, no window is read. In Features › Screen Awareness, remove the ones marked “old form” from the exclude list, then add the words to exclude"
+    "onlyListedText": "There is only the exclusion list now: everything not on it is read, by Read My Screen, Live Desktop Collaboration and Computer Control too. In Features › Screen Awareness, add what should stay unread to the exclusion list, then turn Screen Awareness on again",
+    "oldTitles": "The exclusion list has window titles in an old form; write them again",
+    "oldTitlesText": "A window title is now plain words. Until you write them again, no window is read. In Features › Screen Awareness, remove the ones marked “old form” from the exclusion list, then add the words to exclude"
   },
   "mask": {
     "privateKey": "[hidden: private key]",

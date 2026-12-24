@@ -30,7 +30,7 @@
     },
     "untitled": {
       "task": "未命名任务",
-      "run": "角色运行失败",
+      "run": "AI 引擎运行失败",
       "turn": "该轮对话未能完成",
       "session": "智能体会话出错"
     },
@@ -95,7 +95,7 @@
       "open": "{{name}} {{value}}，{{to}}",
       "onDesk": "桌面陪伴时长",
       "none": "无记录",
-      "atComputer": "前台使用",
+      "atComputer": "在电脑前",
       "scrOff": "屏幕感知已关闭，未记录使用时长",
       "said": "{{ta}}发言",
       "saidNote": "主动 {{self}} │ 回复 {{reply}}",

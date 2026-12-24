@@ -24,12 +24,12 @@
     "warningJoin": "; ",
     "failed": "Appearance import failed: {{reason}}",
     "removed": "Deleted “{{name}}”",
-    "removeFailed": "Could not delete appearance: {{reason}}"
+    "removeFailed": "Couldn’t delete appearance: {{reason}}"
   },
   "switch": {
     "refused": {
       "not_implemented": "This version does not support switching Operators here",
-      "unavailable": "The Operator is not connected yet"
+      "unavailable": "The Operator isn’t connected yet"
     },
     "title": "Switch to {{name}}?",
     "confirm": "Switch",
@@ -47,8 +47,8 @@
   },
   "rows": {
     "light": {
-      "title": "Key Light Direction",
-      "desc": "Drag the dot to aim the key light; double-click to reset",
+      "title": "Main Light Direction",
+      "desc": "Drag the dot to aim the main light; double-click to reset",
       "yaw": "Horizontal",
       "pitch": "Vertical"
     },
@@ -71,7 +71,7 @@
     },
     "render": {
       "quality": "Graphics & Performance",
-      "light": "Key Light & Outline",
+      "light": "Main Light & Outline",
       "camera": "Camera",
       "weather": "Weather"
     },
@@ -85,7 +85,7 @@
       "lean": "Holds onto a window when near its edge",
       "mouse": "Eyes follow the pointer",
       "inertia": "The body sways as you drag",
-      "importedPhysics": "In MMD dances, generated motions, and video mocap, prevents clothes and hair from clipping into the body so they drape naturally and sway with motion",
+      "importedPhysics": "In imported dances and motions, generated motions, and video mocap, prevents clothes and hair from clipping into the body so they drape naturally and sway with motion",
       "clothLightness": "Higher lets clothes and ribbons lift more easily with motion",
       "steps": "Plays the sounds of shoes, clothes and accessories when walking and turning",
       "stepsVolume": "100% is the volume in the game",
@@ -105,7 +105,7 @@
       "scale": "Lower scales soften edges without changing the Operator’s size",
       "detail": "Adjust model detail for clothing, hair, and body while preserving facial detail",
       "texLimit": "Limit large textures to save graphics memory",
-      "bloom": "Soften the light around bright areas",
+      "bloom": "Add a soft glow around bright areas",
       "particles": "Show outfit and motion particles independently of weather",
       "selfShadow": "Cast shadows from hair and clothing onto the Operator",
       "lights": "Use Operator-specific lighting for the face and outfit",
@@ -114,14 +114,14 @@
   },
   "rowTip": {
     "beh": {
-      "importedPhysics": "Affects only imported dances and motions; the Operator’s own motions stay the same. Uses a little more CPU."
+      "importedPhysics": "Affects only imported dances and motions, generated motions, and video mocap; the Operator’s own motions stay the same. Uses a little more CPU."
     },
     "rnd": {
       "quality": "Render scale is 50% on Light, 85% on Low and Medium and 100% on High and Very High. Presets adjust model and texture detail, anti-aliasing, shadows, bloom and particles, and reset sharpening. FPS, weather and texture filtering stay unchanged.",
       "aa": "SSAA uses the most graphics power. TAA may leave trails during fast motion. SMAA processes only the current frame. Off leaves jagged edges.",
       "texture": "Higher filtering keeps patterns clear at an angle. Lower Texture Resolution to save graphics memory.",
       "scale": "50% halves both dimensions. Only desktop rendering changes. Hit areas, animation speed and the FPS limit stay the same.",
-      "detail": "Applies to larger body, hair and clothing meshes. The total can exceed the target to preserve seams, faces and partial outfit replacements.",
+      "detail": "Simplifies larger body, hair and clothing meshes to the selected percentage. The actual total can be higher to preserve seams, faces and partial outfit replacements.",
       "texLimit": "Limits the longest side of compressed textures with multiple levels. Small patterns may look softer up close. Original files stay intact."
     }
   },
@@ -187,7 +187,7 @@
     "stop": "Stopping the expression",
     "search": "Search Expressions",
     "searchPlaceholder": "Search by name",
-    "none": "This Operator pack contains no expressions",
+    "none": "This Operator Pack contains no expressions",
     "noMatch": "No expressions match “{{q}}”",
     "holding": "Expression on the preview",
     "onPreview": "Showing on the preview",
@@ -196,7 +196,7 @@
   "generate": {
     "reason": {
       "invalid": "The motion generation service could not accept this description; please rephrase and try again",
-      "offline": "The background service is not running",
+      "offline": "The background service isn’t running",
       "setup": "The motion generation service is not set up or unreachable; check Features › Motion Generation",
       "access": "The motion generation service refused access; check its key and permissions in Features › Motion Generation",
       "address": "There is no motion generation service at the address given; check the address in Features › Motion Generation",
@@ -207,7 +207,7 @@
       "retarget_failed": "The generated motion could not be adapted to this Operator"
     },
     "play": "Playing the generated motion",
-    "turnOn": "Turn On",
+    "turnOn": "Turn On in Features",
     "connect": "Connect",
     "prompt": "Motion Description",
     "placeholder": "Wave happily, then spin around once",
@@ -238,11 +238,11 @@
     "oldBody": "Made for an older model of the Operator; it can only be deleted",
     "removeNote": "Once deleted, this motion cannot be restored and the Operator will no longer perform it.",
     "failed": {
-      "keep": "Could not favorite: {{reason}}",
-      "unkeep": "Could not remove favorite: {{reason}}",
-      "remove": "Could not delete: {{reason}}",
-      "play": "Could not play motion: {{reason}}",
-      "add": "Could not add to Library: {{reason}}",
+      "keep": "Couldn’t favorite: {{reason}}",
+      "unkeep": "Couldn’t remove favorite: {{reason}}",
+      "remove": "Couldn’t delete: {{reason}}",
+      "play": "Couldn’t play motion: {{reason}}",
+      "add": "Couldn’t add to Library: {{reason}}",
       "rename": "Couldn’t rename: {{reason}}"
     },
     "reason": {
@@ -276,7 +276,7 @@
     "busy": "The last change hasn’t finished yet",
     "running": "Importing…",
     "rename": "Rename",
-    "removeNote": "You can undo this under “···” of the Operator Package for 7 days, until the next change; the Operator will reload"
+    "removeNote": "You can undo this under “···” of the Operator Pack for 7 days, until the next change; the Operator will reload"
   },
   "packages": {
     "relation": {
@@ -291,10 +291,10 @@
       "join": " and ",
       "text": "The {{parts}} you imported will carry over to the new version"
     },
-    "nothing": "No Operator packs to import",
+    "nothing": "No Operator Packs to import",
     "install_one": "Import {{count}}",
     "install_other": "Import {{count}}",
-    "list": "Operator packs",
+    "list": "Operator Packs",
     "left": "“{{name}}” can’t carry over to the new version without its original mod folder",
     "own": "This replaces your own model and also deletes the original file kept to rebuild it",
     "damaged": "The installed pack is damaged; imported appearances and motions may not carry over",
@@ -328,7 +328,7 @@
       "current": "Current",
       "desk": "On Desktop",
       "damaged": "Pack Damaged",
-      "unloadable": "View Can’t Load This Pack"
+      "unloadable": "Pack Won’t Load"
     },
     "reimportOf": "Re-import {{name}}",
     "reimport": "Re-import",
@@ -355,7 +355,7 @@
   },
   "mods": {
     "adjusted": {
-      "defaulted": "The current Operator pack doesn’t include this value, so the default is shown",
+      "defaulted": "The current Operator Pack doesn’t include this value, so the default is shown",
       "unsupported": "The current Operator model doesn’t support this switch"
     },
     "group": {
@@ -403,14 +403,16 @@
       "generated": "Generated"
     },
     "when": "Trigger timing",
-    "lasting": "Loop",
+    "importedTrigger": "Imported {{format}} · Play manually",
+    "generatedTrigger": "Generated · Play manually",
+    "lasting": "Ongoing",
     "len": "{{s}} s",
     "multi": "Select",
     "import": "Import…",
     "picked_one": "<b>{{count}}</b> selected",
     "picked_other": "<b>{{count}}</b> selected",
     "pickAll": "Select all",
-    "pickNone": "Cancel",
+    "pickNone": "Cancel selection",
     "pickFirst": "Tick the motions to delete first",
     "removePicked": "Delete selected",
     "ownLocked": "Built-in motions can’t be deleted",
@@ -444,7 +446,7 @@
     "showWeapon": "Show Weapon",
     "importMod": "Import Appearance Mod",
     "removeTitle": "Delete “{{name}}”",
-    "removeNote": "Deletes this appearance and its mod settings; the Operator will reload. You can undo this under “···” of the Operator Package for 7 days, until the next change",
+    "removeNote": "Deletes this appearance and its mod settings; the Operator will reload. You can undo this under “···” of the Operator Pack for 7 days, until the next change",
     "wardrobe": "Operator’s Wardrobe",
     "worn": "Wearing: {{name}}",
     "switchCount_one": "{{count}} switch",
@@ -465,10 +467,10 @@
     "records": "Dossier",
     "retryIn": "Retrying in {{seconds}} s",
     "restart": "Restart Operator View",
-    "unloadable": "This Operator pack won’t load",
-    "unloadableOf": "{{name}}’s Operator pack won’t load",
+    "unloadable": "This Operator Pack won’t load",
+    "unloadableOf": "{{name}}’s Operator Pack won’t load",
     "switchAway": "Switch to Another Operator",
-    "reimportHint": "Pick a new Operator pack file: the same file counts as already installed and is skipped, so it still won’t load",
+    "reimportHint": "Pick a new Operator Pack file: the same file counts as already installed and is skipped, so it still won’t load",
     "switching": "Switching to {{name}}",
     "inputPaused": "Loading resources",
     "still": "Still {{name}}",
@@ -478,15 +480,15 @@
     "hidden": "Operator Hidden",
     "show": "Show Operator",
     "hide": "Hide Operator",
-    "pack": "Operator Package",
-    "voice": "Voice",
+    "pack": "Operator Pack",
+    "voice": "Voice Style",
     "voiceLine": "{{lang}} · {{voice}}",
     "lang": {
       "zh": "Chinese",
       "en": "English",
       "ja": "Japanese"
     },
-    "packMenu": "Package actions",
+    "packMenu": "Operator Pack actions",
     "plateVoice": "{{label}} · {{voice}}"
   },
   "stage": {
@@ -531,7 +533,7 @@
     "missing": "{{reason}} │ Can’t be previewed",
     "looping": "Looping │ {{label}}",
     "playing": "Playing on Desktop │ {{label}}",
-    "hidden": "Couldn’t play: the Operator is still hidden. Show it from the Operator menu first.",
+    "hidden": "Couldn’t play: the Operator is still hidden. Choose “Show Operator” from the tray menu first.",
     "unconfirmed": "Couldn’t play: the Operator didn’t respond. Make sure the Operator is shown, then try again.",
     "stopFailed": "Couldn’t stop: {{reason}}"
   },
@@ -543,10 +545,10 @@
     "line": {
       "morning": "Morning",
       "poke": "Clicked",
-      "sitting": "Break",
+      "sitting": "Break Reminder",
       "night": "Night",
       "done": "Done",
-      "due": "Due",
+      "due": "Reminder",
       "approve": "Approval"
     }
   },
@@ -555,7 +557,7 @@
       "removed": "Uninstalled {{label}}; {{status}}",
       "of": "Uninstall cleanup for {{label}}: {{status}}",
       "complete": "memories and state cleared",
-      "superseded": "the permission for this cleanup has expired",
+      "superseded": "this cleanup no longer applies",
       "state": "memories cleared, state still to be cleared",
       "facts": "memory cleanup didn’t finish, state still to be cleared",
       "unknown": "cleanup progress isn’t confirmed yet",
@@ -571,7 +573,7 @@
     "keep": "Keep",
     "switched": "Switched to {{name}}",
     "restarting": "Restarting the Operator view…",
-    "restartFailed": "Couldn’t restart the Operator: {{reason}}",
+    "restartFailed": "Couldn’t restart the Operator view: {{reason}}",
     "removeFailed": "Uninstall didn’t finish: {{reason}}",
     "removedUnclean": "Uninstalled {{name}}, but cleanup didn’t finish",
     "removed": "Uninstalled {{name}}",
@@ -581,8 +583,8 @@
       "last": " This is the last Operator; after uninstalling, no Operator appears on the desktop.",
       "current": " It switches to another Operator first.",
       "confirm": "Uninstall",
-      "alarm_one": "The Operator pack will be deleted from this computer; you can undo this for 7 days, until the next change",
-      "alarm_other": "The Operator packs will be deleted from this computer; you can undo this for 7 days, until the next change"
+      "alarm_one": "The Operator Pack will be deleted from this computer; you can undo this for 7 days, until the next change",
+      "alarm_other": "The Operator Packs will be deleted from this computer; you can undo this for 7 days, until the next change"
     },
     "batch": {
       "line": "{{name}}: {{reason}}",
@@ -601,7 +603,7 @@
     },
     "exportFailed": "Export didn’t finish: {{reason}}",
     "exported": "Exported to {{file}}",
-    "exportedNoVoice": "Exported to {{file}}, without the voice",
+    "exportedNoVoice": "Exported to {{file}}, without the voice style",
     "export": {
       "note": "These were imported. Clear anything you don’t want to export. The Operator’s own appearances and motions are always exported.",
       "outfit": "Appearances",
@@ -634,15 +636,15 @@
       "unreachable": "Can’t connect",
       "bad_stream": "The response isn’t a valid audio stream",
       "timeout": "The request timed out",
-      "no_voice": "The current Operator has no voice",
+      "no_voice": "The current Operator has no voice style",
       "no_tts": "Voice Synthesis is off",
       "base_not_ready": "Voice base model isn’t ready; download or import it in Features › Voice",
       "other": "Reason unknown. Click Test under Features › Voice to check the voice service; if it still fails, copy diagnostic info in Settings › About"
     },
     "previewFailed": "Preview failed: {{reason}}",
     "previewBroke": "This preview did not finish: the voice engine stopped. It restarts on its own; press Preview again",
-    "refFailed": "Could not play reference audio: {{error}}",
-    "saveFailed": "Could not save voice: {{error}}",
+    "refFailed": "Couldn’t play reference audio: {{error}}",
+    "saveFailed": "Couldn’t save voice style: {{error}}",
     "line": "Preview Line",
     "linePlaceholder": "Type a line to preview",
     "emotion": "Preview Emotion",
@@ -664,7 +666,7 @@
     "noReference": "No reference audio available",
     "gptWeights": "GPT Weights",
     "sovitsWeights": "SoVITS Weights",
-    "weightsPlaceholder": "Model file path on the server, or local engine voice name",
+    "weightsPlaceholder": "Model file path on the server, or local engine voice style name",
     "wavPlaceholder": "WAV audio path on the server",
     "referenceText": "Reference Text",
     "referenceLang": "Reference Language",
@@ -677,7 +679,7 @@
     "synthesis": "Voice Synthesis",
     "toSetup": "Go to Setup",
     "pluginOff": "Turn on Voice to preview and adjust voice styles.",
-    "notes": "Voice notes",
+    "notes": "Voice style notes",
     "advancedDefault": "All service defaults",
     "advancedSummary": "{{state}}",
     "defaultProfile": "Default",
@@ -688,9 +690,9 @@
       "style": "Style"
     },
     "desc": {
-      "interface": "Switch the speech service in Features › Voice; here you only tune this Operator’s voice.",
-      "model": "The voice model included with the Operator package.",
-      "reference": "The voice sample imitated during synthesis; press Play to audition it.",
+      "interface": "Switch the speech service in Features › Voice; here you only tune this Operator’s voice style.",
+      "model": "The voice model included with the Operator Pack.",
+      "reference": "The voice sample imitated during synthesis.",
       "referenceText": "The exact words spoken in the reference audio, used for pronunciation alignment.",
       "referenceLang": "The language spoken in the reference audio.",
       "weights": "Model files on the speech server; both paths are required.",
@@ -699,7 +701,7 @@
     },
     "paramDesc": {
       "temperature": "Controls delivery variation: higher sounds more expressive but less predictable; lower stays steady and consistent.",
-      "top_k": "Limits how many pronunciation candidates are considered at each step: lower is steadier, higher allows more variety.",
+      "top_k": "Limits how many pronunciation candidates are considered at each step: lower is steadier, higher is more expressive but more error-prone.",
       "sample_steps": "Refinement passes for audio quality: more steps produce finer detail but synthesize more slowly.",
       "cfg_rate": "Controls how closely output matches the reference voice: higher follows reference timbre more tightly, but setting it too high can sound strained."
     }
@@ -729,9 +731,9 @@
     "edit": "Edit “{{label}}”",
     "remove": "Delete catchphrase {{n}}",
     "saved": "Persona saved",
-    "saveFailed": "Could not save persona: {{reason}}",
-    "restore": "Restore package text",
-    "asPackage": "Already matches the package default",
+    "saveFailed": "Couldn’t save persona: {{reason}}",
+    "restore": "Restore Operator Pack text",
+    "asPackage": "Already matches the Operator Pack text",
     "more": "More for “{{label}}”",
     "blank": "Nothing yet; click to write",
     "inMemory": "Change “{{label}}” in Memory"
@@ -865,7 +867,7 @@
       "name": "Name",
       "author": "Author",
       "license": "License",
-      "looks": "Outfits",
+      "looks": "Appearances",
       "motions": "Motions",
       "expressions": "Expressions",
       "swings": "Hair and Skirt",

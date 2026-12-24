@@ -13,7 +13,7 @@
     "what": "daily report",
     "all": "Daily and Weekly Reports",
     "empty": "No daily report for this day",
-    "pending": "Written at {{time}}",
+    "pending": "Will be written at {{time}}",
     "open": "Still Open",
     "suggestions": "Suggested Next Steps",
     "off": "Reports are off. Turn them on and the Operator writes one every day and every week and sorts your agent sessions into projects, sending the records to the model you chose; time on the desktop, stances, motions and touches are recorded from then on.",
@@ -25,13 +25,13 @@
     "emptyDay": "No errors this day",
     "kind": {
       "task": "Task",
-      "run": "AI engine run",
+      "run": "AI Engine Run",
       "turn": "Chat",
       "session": "Agent Session"
     },
     "untitled": {
       "task": "Untitled Task",
-      "run": "Operator run failed",
+      "run": "AI engine run failed",
       "turn": "This chat turn didn’t finish",
       "session": "Agent session error"
     },
@@ -74,8 +74,8 @@
     "outcome": "Result",
     "noOutcome": "No result yet",
     "nextSteps": "Next Steps",
-    "episode": "Activity Episode",
-    "episodeGone": "This activity episode no longer exists",
+    "episode": "Activity Segment",
+    "episodeGone": "This activity segment no longer exists",
     "summaryGone": "This session summary no longer exists or couldn’t be loaded"
   },
   "stats": {
@@ -98,7 +98,7 @@
       "open": "{{name}} {{value}}, {{to}}",
       "onDesk": "On Desktop",
       "none": "No record",
-      "atComputer": "Active time",
+      "atComputer": "At computer",
       "scrOff": "Screen Awareness is off; active time isn’t recorded",
       "said": "Operator Lines",
       "saidNote": "Proactive {{self}} │ Replies {{reply}}",
@@ -133,7 +133,7 @@
     },
     "her": {
       "noStates": "No desktop stance records for the Operator yet.",
-      "self": "Proactive Lines",
+      "self": "Proactive Remarks",
       "reply": "Replies",
       "spoken": "Spoken Aloud",
       "touch": "Touches",
@@ -185,7 +185,7 @@
         "email": "Email",
         "phone": "Phone",
         "private_key": "Private keys",
-        "card": "Cards",
+        "card": "Bank cards",
         "id_card": "ID numbers",
         "ssn": "SSN"
       }
@@ -207,19 +207,19 @@
       "6": "Sat"
     },
     "cal": {
-      "title": "Talk Calendar │ {{from}} – {{to}}",
-      "tip": "Talk {{count}}× │ Operator started {{self}} │ Replies {{reply}}",
+      "title": "Chat Calendar │ {{from}} – {{to}}",
+      "tip": "Chats {{count}} │ Operator started {{self}} │ Replies {{reply}}",
       "none": "No record",
       "mean": "Daily avg. {{value}}",
       "peak": "Peak: {{date}} ({{value}})",
       "less": "Less",
       "more": "More",
       "day": "Date",
-      "count": "Talks"
+      "count": "Chats"
     },
     "group": {
       "work": "Work",
-      "comm": "Talk",
+      "comm": "Communication",
       "fun": "Fun",
       "other": "Other"
     },

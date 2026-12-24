@@ -89,7 +89,7 @@ describe('the first line of a character with no topic', () => {
     expect(s.of('voice_a')).toHaveLength(1);
     type(thread, '还有一件事');
     await act(async () => listed());
-    await within(topics()).findAllByText('新对话');
+    await within(topics()).findAllByText('新话题');
     await act(async () => answered());
     expect(box(thread).value).toBe('还有一件事');
     press(thread);

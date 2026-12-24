@@ -46,7 +46,7 @@ describe('快速输入 「/」', () => {
 
   it.each([
     ['/翻一句话', '「翻一句话」要你在后面打一句话再发'],
-    ['/日语', '「日语翻译」要先选中一段文字，再打开快速输入'],
+    ['/日语', '「日语翻译」需要选中的文字：请先选中一段文字，再按「读取当前选中文本」的快捷键打开快速输入'],
   ])('sends nothing for %s without what it reads, and says what is missing', async (text, missing) => {
     const q = await typed(text);
     await options();
@@ -86,7 +86,7 @@ describe('快速输入 「/」', () => {
     expect(reading.say).not.toHaveBeenCalled();
     cleanup();
     const failed = await typed('/翻一句话 hello', null, [() => ({ status: 500, body: { error: 'internal_error' } })]);
-    expect(await screen.findByText(/^没能读取插件动作：.*按 ⏎ 再试一次/)).toBeTruthy();
+    expect(await screen.findByText(/^未能读取插件动作：.*按 ⏎ 再试一次/)).toBeTruthy();
     await failed.enter();
     expect(await options()).toEqual([expect.stringContaining('翻一句话')]);
     expect(failed.say).not.toHaveBeenCalled();

@@ -1,51 +1,52 @@
 {
   "tours": {
     "home": {
-      "1": "This is Home. Use the left keys for main pages. On desktop, hover the Operator to talk, type, or read screen, and right-click for the Quick Wheel.",
+      "1": "This is Home. Use the buttons on the left for the main pages. On desktop, hover the Operator to talk, type, or use Read My Screen, and right-click for the Quick Wheel.",
       "2": "The right column holds quick tools and section shortcuts. Locked items are off—click one to enable it on the Features page.",
-      "3": "「Notices」 at the top left holds news, the manual and troubleshooting; 「Mailbox」 beside it keeps recent messages and what changed in each version. The top desktop status strip tracks pending cards and Do Not Disturb."
+      "3": "“Notices” at the top left holds news, the manual and troubleshooting; “Mailbox” beside it keeps recent messages and what changed in each version. The app icon in the menu bar shows items waiting for you and Do Not Disturb.",
+      "3Windows": "“Notices” at the top left holds news, the manual and troubleshooting; “Mailbox” beside it keeps recent messages and what changed in each version. The app icon at the lower right of the taskbar shows items waiting for you and Do Not Disturb."
     },
     "chat": {
       "1": "Type here and press Return to send; hold {key:hk_ptt} for voice input, or press {key:hk_quick} on desktop for Quick Input.",
       "2": "Topics on the left are saved per Operator. Drag files into the input box or onto the desktop Operator to ask about them directly.",
-      "3": "No model is configured yet: click 「Set Up」 to sign in or enter an API Key under Settings › AI Engine."
+      "3": "No model is configured yet: click “Set Up” to sign in or enter an API Key under Settings › AI Engine."
     },
     "character": {
       "1": "Appearance, motions, voice, persona, and Dance are all here—use the right vertical rail to switch sections.",
-      "2": "Click here to browse and switch Operators; open 「Manage」 in the dialog to import, export, or remove Operator Packs.",
-      "3": "Preview or arrange poses and dances under 「Motions」 and 「Dance」, or trigger them anytime from the desktop Quick Wheel."
+      "2": "Click here to browse and switch Operators; open “Manage” in the dialog to import, export, or remove Operator Packs.",
+      "3": "Preview or arrange motions and dances under “Motions” and “Dance”, or trigger them anytime from the desktop Quick Wheel."
     },
     "settings": {
-      "1": "General preferences, graphics, AI Engine, and privacy are grouped here; toggle capabilities on the 「Features」 page.",
+      "1": "General preferences, graphics, AI Engine, and privacy are grouped here; toggle capabilities on the “Features” page.",
       "2": "Type keywords here to jump straight to any setting or feature without browsing each group."
     },
     "memory": {
       "1": "Here is the profile and memories I keep about you. Click any item to edit or delete it if something looks off.",
-      "2": "「Recap」 organizes your desktop activity into a timeline and records only while Screen Awareness is enabled."
+      "2": "“Recap” organizes your desktop activity into a timeline and records only while Screen Awareness is enabled."
     },
     "features": {
       "1": "This is the feature map: click any card to view details or toggle it; yellow wires indicate prerequisites are ready.",
       "2": "Use the right panel to tune options and see where each feature is triggered—Quick Wheel, hover actions, or shortcuts."
     },
     "teach-voice": {
-      "1": "This is the 「Voice」 toggle. Turning it on lets the Operator speak replies aloud and enables Hold to Talk.",
+      "1": "This is the “Voice” toggle. Turning it on lets the Operator speak replies aloud and enables Hold to Talk.",
       "2": "Choose the voice synthesis service here to control the Operator’s speech engine and voice output.",
       "3": "All set. Hold {key:hk_ptt} to speak to me, and release to transcribe and send."
     },
     "teach-import": {
-      "1": "Click here to open the 「All Operators」 panel.",
-      "2": "Click 「Manage」 to enter 「Manage Operators」.",
-      "3": "Click 「Import…」 and select one or more .acchar packs, or your own models (VRM, PMX and others).",
+      "1": "Click here to open the “All Operators” panel.",
+      "2": "Click “Manage” to enter “Manage Operators”.",
+      "3": "Click “Import…” and select one or more Operator Packs (.acchar), or your own models (VRM, PMX and others).",
       "4": "Imported Operators appear here—click any Operator to bring them onto your desktop."
     },
     "teach-model": {
-      "1": "This is the 「AI Chat」 toggle. Enable it to chat and save memories; if it is off, turn it on first.",
-      "2": "Shows the active AI engine and readiness. If not ready, follow the link beside it to sign in or configure an account.",
-      "3": "Once connected, open the 「Chat」 page or press {key:hk_quick} to start talking with me."
+      "1": "This is the “AI Chat” toggle. Enable it to chat and save memories; if it is off, turn it on first.",
+      "2": "Shows the active AI Engine and whether it is ready. If not, follow the link beside it to sign in or configure an account.",
+      "3": "Once connected, open the “Chat” page or press {key:hk_quick} to start talking with me."
     },
     "teach-kernel": {
-      "1": "Open 「Who Answers」 here to switch to the Claude Code, Codex, or other compatible agent installed and signed in on this computer.",
-      "2": "After you save and the background service restarts, I will run on the external AI engine you picked, with no separate API Key needed."
+      "1": "Open “Who Answers” here to switch to the Claude Code, Codex, or other compatible agent installed and signed in on this computer.",
+      "2": "Your choice applies right away: from the next message on, I run on the external AI Engine you picked, with no separate API Key needed."
     }
   },
   "run": {

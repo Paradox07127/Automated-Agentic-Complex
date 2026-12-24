@@ -16,9 +16,9 @@
     "label": "诊断页签"
   },
   "renderWhy": {
-    "unavailable": "当前窗口环境无法接收角色帧数据",
-    "notRunning": "角色画面未运行 │ 未上报帧数据",
-    "noFrames": "角色画面未上报帧数据",
+    "unavailable": "当前窗口无法读取角色画面的帧率",
+    "notRunning": "角色画面未运行 │ 没有帧率数据",
+    "noFrames": "暂时没有角色画面的帧率数据",
     "paused": "画面暂停中",
     "pausedFor": "画面暂停中 │ {{reason}}",
     "suspend": {
@@ -57,7 +57,7 @@
     "unavailable": "{{name}}不可用",
     "limited": "{{name}}受限",
     "noReason": "后台服务未返回原因",
-    "other": "原因未知，可点本页上方的「复制诊断信息」",
+    "other": "原因未知，可点本页底部的「复制诊断信息」",
     "reason": {
       "settings_unreadable": "无法读取配置文件",
       "no_tts": "未配置语音合成，当前仅展示文字",
@@ -70,7 +70,7 @@
       "not_configured": "未配置语音合成服务",
       "start_failed": "语音模块启动失败",
       "breeze_model_absent": "尚未安装 Breeze 语音模型",
-      "http_401": "语音合成服务拒绝了密钥，请检查 API 密钥",
+      "http_401": "语音合成服务拒绝了密钥，请检查 API Key",
       "http_503": "语音合成服务暂时不可用，请稍后再试",
       "connection_lost": "与语音合成服务的连接已断开，下一句会自动重试"
     },
@@ -89,7 +89,7 @@
   "confirm": {
     "all": {
       "title": "全部重启？",
-      "note": "依次重启后台服务与角色画面。进行中的任务将中断，重启后不会自动重新运行。",
+      "note": "同时重启后台服务与角色画面。进行中的任务将中断，重启后不会自动重新运行。",
       "label": "全部重启"
     },
     "agentd": {
@@ -131,11 +131,11 @@
     "link": "服务",
     "run": "运行",
     "screenOff": "屏幕录制未授权",
-    "screenOffTextOnly": "屏幕录制未授权 │ 观察功能仅读取窗口文本，不截取画面",
+    "screenOffTextOnly": "屏幕录制未授权 │ 屏幕感知仅读取窗口文本，不截取画面",
     "restartIn_other": "{{count}} 秒后自动重启",
     "agentd": {
       "goneSince": "自 {{time}} 起无响应",
-      "unreadable": "无法读取后台状态",
+      "unreadable": "无法读取后台服务状态",
       "upFor": "运行 {{time}} │ 连接正常",
       "linkOk": "连接正常"
     },
@@ -148,7 +148,7 @@
     },
     "avatar": {
       "name": "角色画面",
-      "overBudget_other": "近 60 秒 P95 超出预算 {{count}} 秒",
+      "overBudget_other": "近 60 秒内有 {{count}} 秒 P95 超出预算",
       "steady": "帧率稳定",
       "hidden": "当前未显示{{ta}}"
     },
@@ -188,7 +188,7 @@
     "blocked": "被拦",
     "hold": {
       "off": "主动发言已关闭",
-      "meeting": "会议中",
+      "meeting": "会议或屏幕共享中",
       "offstage": "用户不在或{{ta}}已隐藏",
       "quiet": "用户正忙",
       "focus": "专注模式中，仅播报重要提醒",
@@ -224,7 +224,7 @@
     "legend_other": "{{metric}} │ 近 <num>{{count}}</num> 分钟",
     "restartingMark": "◌ 正在重启…",
     "restarting": "正在重启",
-    "backoff_other": "退避 {{count}} 秒后重试",
+    "backoff_other": "{{count}} 秒后重试",
     "uptime": "运行 {{time}}",
     "chartLabel_other": "{{name}} {{metric}}，近 {{count}} 分钟",
     "warnAt": "注意 {{value}}",
@@ -249,7 +249,7 @@
     },
     "channel": {
       "compatible": "兼容接口",
-      "unknown": "未知渠道"
+      "unknown": "未知通道"
     },
     "call": {
       "character_agent": "角色运行",
@@ -288,7 +288,7 @@
     "toTurns": "对话轮次 ›"
   },
   "reads": {
-    "state": "后台状态",
+    "state": "后台服务状态",
     "week": "近 7 天的统计"
   }
 }

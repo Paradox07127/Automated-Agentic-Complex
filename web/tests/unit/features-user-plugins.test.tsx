@@ -37,7 +37,7 @@ describe('功能 canvas from GET /plugins', () => {
       expect(panel.textContent).toContain('按它用到的输入算出');
       await act(async () => void fireEvent.click(within(panel).getByRole('button', { name: '移除插件…' })));
       const ask = await screen.findByRole('dialog', { name: /移除「截图翻译」/ });
-      expect(ask.textContent).toContain('不能撤销');
+      expect(ask.textContent).toContain('无法撤销');
       await act(async () => void fireEvent.click(within(ask).getByRole('button', { name: '移除' })));
       await waitFor(() => expect(node(USER_PLUGIN.id)).toBeNull());
     });
@@ -95,7 +95,7 @@ describe('功能 canvas from GET /plugins', () => {
       fireEvent.change(within(form).getByRole('textbox', { name: '名字' }), { target: { value: '解释' } });
       fireEvent.change(within(form).getByRole('textbox', { name: '问法' }), { target: { value: '解释这一段' } });
       await act(async () => void fireEvent.click(within(form).getByRole('button', { name: '保存' })));
-      await screen.findByText(/^没存上/);
+      await screen.findByText(/^未能保存/);
       expect((within(form).getByRole('textbox', { name: '问法' }) as HTMLTextAreaElement).value).toBe('解释这一段');
     });
 
@@ -141,7 +141,7 @@ describe('功能 canvas from GET /plugins', () => {
       await act(async () => void fireEvent.click(key));
       expect(request.mock.calls.filter(([method]) => method === 'DELETE')).toHaveLength(1);
       await act(async () => answer!());
-      await screen.findByText(/^没能移除/);
+      await screen.findByText(/^未能移除/);
       expect(node(USER_PLUGIN.id)).not.toBeNull();
     });
   });
@@ -156,7 +156,7 @@ describe('功能 canvas from GET /plugins', () => {
     await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '导入插件…' })));
     const pop = await screen.findByRole('dialog', { name: '安装插件「礼貌改写」' });
     expect(pop.textContent).toContain('已装的 0.1.0，它的设置保留');
-    expect(pop.textContent).toContain('这一版新增：屏幕录制、你按下时那一屏的截图');
+    expect(pop.textContent).toContain('这一版新增：屏幕录制、使用时最前面窗口的文字（读不到文字时用截图）');
     expect(pop.textContent).toContain('屏幕录制 · 未授权');
   });
 
@@ -200,7 +200,7 @@ describe('功能 canvas from GET /plugins', () => {
       reads = [];
       await act(async () => void answer!());
       if (how === 'taken') await waitFor(() => expect(reads).toContain('A'));
-      else await screen.findAllByText(/^没存上/);
+      else await screen.findAllByText(/^未能保存/);
       await act(async () => {
         await new Promise((r) => setTimeout(r, 20));
       });

@@ -219,7 +219,7 @@ it('edits the card of a character made from a model, whose fields are empty', as
 it.each([
   ['the memory that holds it', { text: '小林', fact_id: 'f1' }, '小林', { sel: 'f1' }],
   ['档案 while only her card names you', { text: '管理员', fact_id: null }, '管理员', { view: 'about' }],
-  ['档案 while nothing names you', { text: '', fact_id: null }, '尚未记录您的称呼', { view: 'about' }],
+  ['档案 while nothing names you', { text: '', fact_id: null }, '尚未记录你的称呼', { view: 'about' }],
 ])('对你的称呼 is only shown, and opens %s', async (_, title, shown, query) => {
   // model_tool.py CARD's editable fields name no user.
   await show(binding({}, { identity: '', personality: '', relationship: '', tone_rules: [], catchphrases: [] }, title));

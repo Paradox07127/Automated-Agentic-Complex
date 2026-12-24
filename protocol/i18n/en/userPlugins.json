@@ -3,7 +3,7 @@
   "group": "Plug-ins",
   "hint": "{{name}} · {{reads}}",
   "input": {
-    "screenshot": "the screen",
+    "screenshot": "the front window",
     "selection": "selected text",
     "typed": "what you type"
   },
@@ -33,14 +33,14 @@
   "install": {
     "title": "Install plug-in “{{name}}”",
     "from": "From",
-    "needs": "Needs on",
+    "needs": "Needs",
     "perm": "Permissions",
     "sends": "Sends out",
     "cost": "Cost",
     "where": "Shows up in",
     "file": "Local file",
     "permNone": "None",
-    "whereValue": "Quick input “/” · Command palette",
+    "whereValue": "Quick Input “/” · Search",
     "confirm": "Install and turn on",
     "confirmWith": "Install and turn on with {{names}}",
     "done": "Installed “{{name}}”",
@@ -53,7 +53,7 @@
   },
   "outbound": {
     "kernel": "Conversation",
-    "shot": "A screenshot of the screen when you press it",
+    "shot": "The front window’s text when you use it (a screenshot if no text can be read)",
     "wintext": "Selected text"
   },
   "detail": {
@@ -69,21 +69,21 @@
     "saveFailed": "Not saved: {{reason}}. Try again later",
     "broken": "The plug-in package cannot be read: {{reason}}",
     "brokenTag": "Unreadable",
-    "quick": "Quick input",
+    "quick": "Quick Input",
     "quickValue": "“{{names}}” in the “/” list",
-    "palette": "Command palette",
+    "palette": "Search",
     "paletteValue": "“{{names}}”",
     "namesSep": "”, “",
     "edit": "Edit…"
   },
   "quick": {
     "needTyped": "“{{name}}” needs a line typed after it",
-    "needSelection": "“{{name}}” needs selected text: select some, then open quick input",
+    "needSelection": "“{{name}}” needs selected text: select some, then press the Read Selected Text shortcut to open Quick Input",
     "failed": "Not sent: {{reason}}",
     "none": "No plug-in action is on",
     "noMatch": "No plug-in action called “{{text}}”",
     "loading": "Loading plug-in actions…",
-    "readFailed": "Couldn't load plug-in actions: {{reason}}. Press ⏎ to try again, or esc to send it as a regular message."
+    "readFailed": "Couldn’t load plug-in actions: {{reason}}. Press ⏎ to try again, or press esc to close the list, then ⏎ to send it as a regular message."
   },
   "palette": {
     "detail": "Open {{name}} details",

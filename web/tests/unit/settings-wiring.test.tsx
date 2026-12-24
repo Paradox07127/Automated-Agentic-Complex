@@ -340,7 +340,7 @@ it('creates a scope from two picked folders and revokes by scope_id', async () =
   await click(screen.getByRole('button', { name: '撤销授权' }));
   // agentd's revoke stops every run and clears what the continuous observation and the memory journal hold, not only this scope's.
   const ask = screen.getByRole('alertdialog').textContent;
-  for (const what of ['用到这个文件夹的任务与对话都将中止', '记忆整理记录中的原文引用将被清除']) expect(ask).toContain(what);
+  for (const what of ['用到这个文件夹的任务与对话都将中止', '记忆整理记录中的原文引用，以及用过这个文件夹的任务的结果标题与摘要，都将被清除']) expect(ask).toContain(what);
   await click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '撤销授权' }));
   expect(sent('POST', `/agent/scopes/${d.scopes[0]!.scope_id}/revoke`)).toEqual({});
 });

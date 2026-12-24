@@ -123,6 +123,7 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, focus, on
         : task.started_at != null
           ? t('detail.startedUsed', { time: formatClock(task.started_at), used: formatDuration((endAt ?? desk.now) - task.started_at) })
           : t('detail.notStarted');
+  const why = extras?.interruptedReason;
   const v = task.verify;
   const ran = v ? (v.exit_code != null ? t('detail.exitCode', { check: verifyText(v), code: v.exit_code }) : verifyText(v)) : '';
 
@@ -167,7 +168,7 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, focus, on
         )}
         {task.status === 'interrupted' && (
           <p className={styles.desc} data-dim="" role="status">
-            <Trans t={t} i18nKey={extras?.interruptedReason === 'plugin_off' ? 'detail.interruptedPluginOff' : 'detail.interrupted'} values={{ time }} components={{ num: <span className="num" /> }} />
+            <Trans t={t} i18nKey={why === 'plugin_off' ? 'detail.interruptedPluginOff' : why === 'process_restarted' || why === 'shutdown' ? 'detail.interrupted' : 'detail.interruptedOther'} values={{ time }} components={{ num: <span className="num" /> }} />
           </p>
         )}
         {task.status === 'queued' && (

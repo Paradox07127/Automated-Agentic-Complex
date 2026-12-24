@@ -23,7 +23,7 @@
     "wait": "Awaiting Approval",
     "skip": "Skipped",
     "text": "Text Only",
-    "unk": "Unknown State"
+    "unk": "Status Unknown"
   },
   "date": {
     "day": "{{weekday}} {{month}}/{{date}}",
@@ -64,14 +64,14 @@
       "write": "Write",
       "edit": "Edit",
       "move": "Move",
-      "search": "Search",
-      "fetch": "Fetch"
+      "search": "Web Search",
+      "fetch": "Fetch Page"
     },
     "name": {
       "in": "Input",
       "ctx": "Context",
       "judge": "Judge",
-      "model": "Model",
+      "model": "Think",
       "line": "Reply",
       "tts": "Voice",
       "motion": "Motion"
@@ -111,23 +111,23 @@
     "toolOutput": "Tool Output",
     "toolOutputFailed": "Tool Output (Failed)",
     "ask": {
-      "pending": "Pending",
-      "retired": "Revoked",
+      "pending": "Awaiting Approval",
+      "retired": "Closed",
       "denied": "Denied",
       "allowed": "Allowed",
-      "choseAllow": "Chose “Allow”",
-      "choseAllowSession": "Chose “Allow for This Chat”",
+      "choseAllow": "Chose “Approve”",
+      "choseAllowSession": "Approved with “Allow similar actions for this session”",
       "choseDeny": "Chose “Deny”",
       "oneAction": "One action",
       "toConfirm": "awaiting confirmation",
       "undecided": "Undecided",
-      "viaCard": "The user answered on the desktop confirmation card",
+      "viaCard": "The user answered on a confirmation card",
       "viaDialog": "The user answered in the system dialog",
       "viaDrop": "Decided automatically from the files the user dropped; the user was not asked"
     },
     "unasked": {
       "user_declined": "The user declined the confirmation card; not run",
-      "user_dismissed": "The user closed the confirmation card; not run",
+      "user_dismissed": "The confirmation card was closed; not run",
       "approval_expired": "The confirmation card expired; not run"
     },
     "model": {
@@ -167,15 +167,15 @@
   },
   "stepRows": {
     "picked": "◀ Picked",
-    "waiting": "Approval {{ms}}",
+    "waiting": "Awaiting Approval {{ms}}",
     "firstToken": "First token {{ms}}"
   },
   "logs": {
     "source": {
-      "agentd": "Service",
-      "companion": "Main app",
+      "agentd": "Background Service",
+      "companion": "Main App",
       "avatar": "Operator",
-      "helper": "System helper",
+      "helper": "System Helper",
       "services": "External Services",
       "voiceBreeze": "Breeze Engine",
       "voice": "GPT-SoVITS Engine",
@@ -228,13 +228,13 @@
     "revealFailedWindows": "Couldn’t show the logs in File Explorer: {{reason}}. Copy the path beside “Folder” in the sidebar and open it yourself.",
     "copiedLines_one": "Copied {{count}} line",
     "copiedLines_other": "Copied {{count}} lines",
-    "readFailed": "Read Failed",
+    "readFailed": "Couldn’t Load",
     "live": "Live",
     "agentdDown": "Background service not running",
     "noEvents": "No trace events were kept for this turn",
     "pickTurn": "Select a turn to see its steps",
     "turnHere": "A turn’s steps appear here",
-    "today": "Today",
+    "today": "Today (loaded)",
     "todayLines_one": "<num>{{n}}</num> line",
     "todayLines_other": "<num>{{n}}</num> lines",
     "todayErrors_one": "<num>{{count}}</num> error",
@@ -257,7 +257,7 @@
     "reveal": "Show in Finder",
     "revealWindows": "Show in File Explorer",
     "turnTitle": "Turn {{no}}",
-    "closeTurn": "Close This Turn"
+    "closeTurn": "Close Turn Details"
   },
   "list": {
     "none": "No chat turns in the last 24 hours",
@@ -278,16 +278,16 @@
     "res": {
       "all": "All",
       "fail": "Failed",
-      "cut": "Interr.",
-      "live": "Live"
+      "cut": "Halted",
+      "live": "Active"
     },
     "recent": "Turns in the Last 24 Hours"
   },
   "detail": {
     "label": "Turn Details",
     "openInChat": "Open in Chat",
-    "related_one": "Logs around this turn │ {{count}} line",
-    "related_other": "Logs around this turn │ {{count}} lines",
+    "related_one": "Errors and warnings around this turn │ {{count}} line",
+    "related_other": "Errors and warnings around this turn │ {{count}} lines",
     "relatedMore": "See this turn’s context in Logs ›",
     "conv": "Chat “{{title}}”",
     "duration": "Duration",

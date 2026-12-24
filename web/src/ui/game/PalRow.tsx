@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import styles from './PalRow.module.css';
 
-/** 命令面板的结果行（百科列表行缩到 34 高） */
+/** 搜索窗口的结果行（百科列表行缩到 34 高） */
 export interface PalRowProps {
   id: string;
   icon?: ReactNode;

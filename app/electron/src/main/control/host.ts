@@ -645,7 +645,7 @@ export class ControlHost {
       throwIfAborted(signal);
       if (userTyping()) throw new ControlError('user_typing', 'userTookInput');
       // Too late without any input of the user: the code is the same for agentd, the text must not blame the user.
-      if (this.ports.now() - received > ACT_SEND_MS) throw new ControlError('user_typing', 'observationInvalid');
+      if (this.ports.now() - received > ACT_SEND_MS) throw new ControlError('user_typing', 'actTooLate');
     } catch (e) {
       dropOwnRead();
       throw e;

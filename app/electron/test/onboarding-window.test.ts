@@ -39,7 +39,7 @@ function closing(dir: string, config: Record<string, unknown>) {
   return { ops, ends, told, restarts: () => restarts, config: () => JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')) };
 }
 
-test('完成 and 跳过引导 keep the settings, mark the guide done and close it', async () => {
+test('完成 and 跳过首次设置 keep the settings, mark the guide done and close it', async () => {
   const dir = tempDir();
   try {
     for (const completed of [true, false]) {

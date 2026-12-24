@@ -112,7 +112,7 @@ setTimeout(() => process.exit(78), 1500);`);
       captureDir: s.dir, prefix: s.prefix, onFailed: (why) => told.push(why) });
     r.start();
     const failure = { code: 'expression_mapping_unadaptable', detail: 'player core: Unadaptable original expression mapping' };
-    const reason = '角色包的表情设置与当前版本的 app 不兼容';
+    const reason = '角色包的表情设置与当前版本的应用不兼容';
     assert.ok(await until(5, () => failures.length === 1), JSON.stringify(told));
     assert.equal(r.state.kind, 'running', 'before it exits');
     assert.deepEqual(told, [reason]);

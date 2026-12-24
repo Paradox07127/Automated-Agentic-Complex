@@ -36,7 +36,7 @@ it('a reply names the memories taken from it, also those taken later, and opens 
 describe('a line and its files are never lost or sent unasked', () => {
   it('⌘N on an archived topic, which has no input, puts the words typed in ⌘K into her active one, unsent', async () => {
     const b = chatBridge();
-    const thread = await mountChat(`&conv=${C6}`, '已归档对话');
+    const thread = await mountChat(`&conv=${C6}`, '已归档话题');
     act(() => openTaskChat('整理会议纪要'));
     await waitFor(() => expect(box(thread).value).toBe('整理会议纪要'));
     expect(document.activeElement).toBe(box(thread));
@@ -106,10 +106,10 @@ describe('a line and its files are never lost or sent unasked', () => {
 
   it('while the list of topics cannot be read, a line opens no new topic and stays in the input', async () => {
     const b = chatBridge([{ method: 'GET', path: '/conversations', handler: () => ({ status: 500, body: { error: 'internal_error' } }) }]);
-    const thread = await mountChat('', /^读取对话失败/);
+    const thread = await mountChat('', /^读取话题失败/);
     type(thread, '在吗');
     press(thread);
-    expect(await screen.findByText(/未发送：对话列表没能读取/)).toBeTruthy();
+    expect(await screen.findByText(/未发送：话题列表没能读取/)).toBeTruthy();
     expect(b.calls.filter((c) => c.method === 'POST' && c.path.startsWith('/conversations'))).toEqual([]);
     expect(box(thread).value).toBe('在吗');
   });

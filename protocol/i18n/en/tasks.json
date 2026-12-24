@@ -93,8 +93,8 @@
       "everyDay": "Every day {{time}}",
       "days": "Every {{days}} {{time}}",
       "daySep": ", ",
-      "sessionDone": "After any {{tool}} session ends",
-      "sessionDoneIn": "After any {{tool}} │ {{project}} session ends"
+      "sessionDone": "After a session ends │ {{tool}}",
+      "sessionDoneIn": "After a session ends │ {{tool}} │ {{project}}"
     },
     "day": {
       "today": "Today",
@@ -146,7 +146,7 @@
     "left": "{{time}} left"
   },
   "board": {
-    "toolRunning": "Running Tool │ {{tool}}",
+    "toolRunning": "Running a Tool │ {{tool}}",
     "idleFor": "Idle │ {{time}}",
     "wait": {
       "approval": "Waiting for your approval",
@@ -223,8 +223,8 @@
     "conv": "Linked Chat",
     "noConv": "Standalone scheduled task",
     "next": {
-      "session": "Next: when a {{tool}} session ends",
-      "sessionIn": "Next: when a {{tool}} session in {{project}} ends",
+      "session": "Next: when a session ends │ {{tool}}",
+      "sessionIn": "Next: when a session ends │ {{tool}} │ {{project}}",
       "at": "Next: {{when}} │ in {{left}}"
     }
   },
@@ -280,10 +280,11 @@
     "stoppedContinue": "Stopped │ <num>{{time}}</num> │ Files written so far are kept; add a note to continue this task",
     "interrupted": "Interrupted when the Background Service restarted │ <num>{{time}}</num>",
     "interruptedPluginOff": "Interrupted when Tasks & Schedules was turned off │ <num>{{time}}</num>",
+    "interruptedOther": "Interrupted │ <num>{{time}}</num>",
     "queued": "Queued: starts on its own when the current foreground task ends",
     "result": "Task result",
     "session": "Session",
-    "lastLines": "Last 6 lines │ See the full output in Terminal",
+    "lastLines": "Last 6 lines",
     "noOutput": "No output yet",
     "sendLabel": "Message the agent session",
     "sendPlaceholder": "Send more instructions to this session…",

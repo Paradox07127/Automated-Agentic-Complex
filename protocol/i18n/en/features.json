@@ -35,7 +35,7 @@
       "sameFiles": "Won't ask again: changes to {{files}}",
       "other": "Won't ask again: {{detail}}"
     },
-    "folderKept": "Won't ask again for later tasks in this folder. Revoke it in Folders with Access",
+    "folderKept": "Won’t ask again for later tasks in this folder (with Read only, tasks that change files still ask). Revoke it in Folders with Access",
     "cwdFrom": {
       "explicit": "Folder given",
       "focusSession": "From focused session {{session}} ({{state}})",
@@ -47,7 +47,7 @@
     "dangerRule": {
       "sudo": "Runs as administrator",
       "pipe_to_shell": "Runs downloaded content straight in the terminal",
-      "rm_recursive": "Force-deletes folders and everything in them",
+      "rm_recursive": "Deletes folders and everything in them",
       "recursive_permissions": "Changes permissions or owner of everything in a folder",
       "disk": "Writes to or erases a disk directly",
       "find_delete": "Finds and deletes files in bulk",
@@ -116,7 +116,7 @@
     "signedIn": "Signed in",
     "reason": {
       "notInstalled": "No executable found. Install it, then click “Check Again”",
-      "noEntry": "The AI engine’s entry is unavailable. Update this command-line tool in a terminal, then click “Check Again”",
+      "noEntry": "The app can’t use this command-line tool. Update it in a terminal, then click “Check Again”",
       "noLoginCommand": "No automatic sign-in command. Sign in as the tool’s docs describe, then click “Check Again”"
     },
     "runLead": "Run in a terminal",
@@ -138,11 +138,11 @@
       }
     },
     "note": {
-      "label": "Your request (applies to this card only)",
+      "label": "Additional instructions (this card only)",
       "placeholder": "e.g. keep two decimal places for amounts",
       "useKernel": "Use the selected AI engine",
       "useKernelNamed": "Use the selected AI engine ({{name}})",
-      "empty": "Write your request first"
+      "empty": "Write your additional instructions first"
     }
   },
   "trace": {
@@ -224,6 +224,7 @@
       "bones_filled": "The motion file lacks some bones; they follow the bones next to them",
       "unmapped_bones": "Some bones do not match the Operator’s skeleton and were left out",
       "expressions_not_applied": "Some expressions in the motion do not match the Operator’s face and were left out",
+      "face_budget": "The facial data is over the limit, so no expressions or lip sync were imported",
       "bone_moves_ignored": "Bone scaling or shifts in the motion were not applied",
       "look_at_ignored": "The gaze in the motion was not applied",
       "fingers_rest": "The motion has no finger movement; the fingers keep a natural pose",
@@ -231,7 +232,7 @@
       "ignored_file": "Files not used ({{count}}): {{files}}"
     },
     "motionImport": {
-      "too_many_actions": "The motion table is full (192); delete motions you don’t use, then import again",
+      "too_many_actions": "The motion library is full (192); delete motions you don’t use, then import again",
       "too_many_media": "Motion media is full (128); delete motions you don’t use, then import again",
       "bad_vmd": "Can’t read this VMD file; try another file or export it again",
       "too_long": "Motion is longer than the 360-second limit; use a shorter motion",
@@ -265,6 +266,7 @@
       "missing_channel": "The mod lacks data the current Operator’s model needs; the files may be incomplete. Download it again or try another mod",
       "texture_mismatch": "Can’t tell which model part a mod texture belongs to. Try another mod or wait for a later version",
       "nothing_to_import": "The mod changes no texture or model on the current Operator, so nothing would look different. Try another mod",
+      "eff_inside": "The selected folder has an EFF-format mod inside it. Select the folder that holds that mod’s mod.ini",
       "not_this_character": "This mod isn’t for the current Operator. Switch to that Operator before importing, or try another mod",
       "unsupported_texture_format": "The mod has a texture format this version doesn’t support yet. Try another mod or wait for a later version",
       "unsupported_geometry": "The mod changes the model in a way this version doesn’t support yet. Try another mod or wait for a later version",
@@ -277,7 +279,7 @@
       "index_format": "The mod’s model index format isn’t supported in this version yet. Try another mod or wait for a later version",
       "unknown_bone": "The mod uses bones the current Operator doesn’t have; it may be for another Operator. Check the target Operator or try another mod",
       "duplicate_bone": "Bones the mod adds share names with the Operator’s bones, which this version can’t handle yet. Try another mod or wait for a later version",
-      "duplicate_submesh": "Two settings in the mod replace the same model part, so neither can win. Try another mod or wait for a later version",
+      "duplicate_submesh": "Two settings in the mod replace the same model part, so it isn’t clear which one takes priority. Try another mod or wait for a later version",
       "skin_matrices_layout": "The current Operator’s bone data layout doesn’t fit this mod’s model yet. Wait for a later version",
       "channel_size": "The mod’s model data has the wrong length; the file may be damaged. Download it again or try another mod",
       "texture_size": "A mod texture file has an unexpected size; it may be damaged. Download it again or try another mod",
@@ -294,7 +296,7 @@
     "outfitImportNamed": {
       "unmapped_component": "“{{name}}” in the mod doesn’t match the current Operator’s model; it may be for another Operator. Check the target Operator or try another mod",
       "texture_mismatch": "Can’t tell which model part the mod texture “{{name}}” belongs to. Try another mod or wait for a later version",
-      "ambiguous_ini": "Can’t tell which .ini to use at “{{name}}” in the mod. Keep only the part you want to import, then try again"
+      "ambiguous_ini": "The .ini settings at “{{name}}” in the mod conflict, so it isn’t clear which to use. Keep only the part you want to import, then try again"
     },
     "outfitGeometry": {
       "custom_shader_output": "“{{name}}” in the mod builds its model with a custom shader, which this version doesn’t support yet. Try another mod or wait for a later version",
@@ -334,7 +336,7 @@
       "normals_recomputed": "The mod model’s normals were recalculated; lighting may differ slightly from the original mod",
       "outline_normals_recomputed": "The mod model’s outline normals were recalculated; outlines may differ slightly from the original mod",
       "color0_ignored": "The mod model’s vertex colors were not applied",
-      "setting_fixed": "This switch is fixed in the mod and can’t be changed",
+      "setting_fixed": "Mod switch “{{name}}” is fixed after import and can’t be changed",
       "variant_unplaced": "Some texture variants had no matching part; not imported",
       "segment_unmappable": "Some parts don’t match the current Operator’s model; not imported",
       "setting_ignored": "Mod setting “{{name}}” not imported: {{reason}}",
@@ -376,16 +378,17 @@
       "archive": "Only ZIP is supported. Unpack the archive first, then select the whole folder",
       "broken": "The archive is damaged or incomplete and can’t be read. Download it again",
       "format": "This kind of model file can’t be imported yet. Save it as VRM, PMX, FBX or GLB in a modeling app",
-      "unknown_file": "Unknown kind of file. You can import Operator packs, VRM, PMX, FBX, GLB, appearance mods, motions and dances",
+      "unknown_file": "Unknown kind of file. You can import Operator Packs, VRM, PMX, FBX, GLB, appearance mods, motions and dances",
       "no_source": "This Operator’s original file wasn’t kept; import the model again",
-      "no_base": "Import an Operator pack first; your model uses its motions",
+      "timeout": "This took too long and was stopped. Shrink the textures or reduce the polygon count, then try again",
+      "no_base": "Import an Operator Pack first; your model uses its motions",
       "not_permitted": "The author doesn’t allow changes to this model. Continue only if it’s yours or the author agrees",
       "base": {
         "no_material": "This Operator has no {{kind}} material",
         "clip": "This Operator’s motions are in an old format",
         "imported": "This Operator was made from your own model too, so it can’t lend its motions",
         "no_body": "This Operator is text-only and has no body",
-        "damaged": "This Operator pack is damaged"
+        "damaged": "This Operator Pack is damaged"
       },
       "kind": {
         "face": "face",
@@ -427,12 +430,12 @@
     },
     "importStage": {
       "read": "Reading files",
-      "sample": "Interpolating keyframes",
-      "retarget": "Retargeting bones",
+      "sample": "Working out the motion",
+      "retarget": "Fitting to the Operator",
       "compose": "Composing appearance",
       "write": "Writing Operator Pack",
       "validate": "Validating",
-      "publish": "Publishing",
+      "publish": "Saving on this computer",
       "textures": "Converting textures",
       "motions": "Adapting motions",
       "package": "Packing",
@@ -457,8 +460,8 @@
       "remove": "Delete Motion"
     },
     "motionLibrary": {
-      "renameFailed": "Rename didn’t finish: {{reason}}",
-      "removeFailed": "Delete didn’t finish: {{reason}}"
+      "renameFailed": "Couldn’t rename: {{reason}}",
+      "removeFailed": "Couldn’t delete: {{reason}}"
     },
     "generatedFormat": "Generated"
   },
@@ -474,12 +477,12 @@
     "modelFailed": "Couldn’t connect │ {{detail}}",
     "modelFailedWhy": "Couldn’t connect: {{why}}",
     "actions": {
-      "copy_diagnostics": "Copy diagnostics",
+      "copy_diagnostics": "Copy Diagnostics",
       "reveal_logs": "Open log folder",
       "open_diag": "Open Diagnostics",
       "retest_voice": "Test voice service again",
       "retest_model": "Test model connection again",
-      "open_import": "Import Operator pack",
+      "open_import": "Import Operator Pack",
       "open_kernel": "Open AI Engine settings",
       "open_voice_settings": "Open Voice Synthesis settings",
       "open_permissions": "Open system permissions",
@@ -489,7 +492,7 @@
     },
     "ask": "Ask the Operator",
     "askDraft": "An error just came up: {{reason}} ({{code}}). What happened, and how do I fix it?",
-    "readsWhenBack": "Everything is read again once it’s back"
+    "readsWhenBack": "This reloads automatically once it’s back"
   },
   "guides": {
     "localModels": {
@@ -498,7 +501,7 @@
     },
     "motionImport": {
       "title": "External Motions & MMD Dance Import",
-      "subtitle": "VMD, BVH, glTF, VRMA, FBX retargeting and full MMD stage playback"
+      "subtitle": "Import VMD, BVH, glTF, VRMA and FBX motions for the Operator, and play full dances on stage"
     }
   },
   "help": {

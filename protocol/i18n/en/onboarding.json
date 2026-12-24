@@ -23,14 +23,14 @@
     "textOnly": "text replies only",
     "pttReady": "Hold to Talk permissions ready",
     "pttOff": "Hold to Talk not set up yet",
-    "note": "Skipping opens no main window; the app keeps running from its icon in the menu bar. Click the icon, then Open App. You can change all of this in Settings at any time, or open this guide again from Settings › About › Run First-Time Setup Again.",
-    "noteWindows": "Skipping opens no main window; the app keeps running from its icon in the lower right of the taskbar. Click the icon, then Open App. You can change all of this in Settings at any time, or open this guide again from Settings › About › Run First-Time Setup Again.",
+    "note": "Skipping opens no main window; the app keeps running from its icon in the menu bar. Click the icon, then Open App. You can change all of this in Settings at any time, or open First-Time Setup again from Settings › About › Run First-Time Setup Again.",
+    "noteWindows": "Skipping opens no main window; the app keeps running from its icon in the lower right of the taskbar. Click the icon, then Open App. You can change all of this in Settings at any time, or open First-Time Setup again from Settings › About › Run First-Time Setup Again.",
     "continue": "Continue Setup"
   },
   "backend": {
     "checking": "Checking the background service",
     "ready": "Background service",
-    "offline": "Background service isn’t running",
+    "offline": "The background service isn’t running",
     "diagnosticsError": "Background diagnostics unavailable",
     "refused": "Background access refused",
     "restarting": "Restarting the background service",
@@ -41,13 +41,13 @@
     "char": {
       "label": "Operator",
       "title": "Choose an Operator",
-      "lead": "Choose an Operator to stay on your desktop—hover to interact and right-click for the Quick Wheel. You can also import your own model (VRM, PMX, GLB, glTF, FBX); it uses the motions of an Operator Pack, so import a pack first. You can skip this and choose later in Operator."
+      "lead": "Choose an Operator to stay on your desktop—hover to interact and right-click for the Quick Wheel. You can also import your own model (VRM, PMX, GLB, glTF, FBX); it uses the motions of an Operator Pack, so import a pack first. You can skip this and choose later on the Operator page."
     },
     "chat": {
       "label": "AI Engine",
       "title": "Set Up the AI Engine",
-      "lead": "The AI engine runs chat, memory and what she does on her own. Choose one and connect an account; the connection is then tested automatically (using a small amount of account quota). You can skip this to stay in desktop-companion mode and configure it later under Settings › AI Engine. It needs an Operator to work: if you skipped the previous step, import one on the Operator page first.",
-      "caution": "Note: chat, memory and what she does on her own all use tokens. Set a spending limit with your provider; you can also set a daily limit under Settings › AI Engine (it pauses background work only, not chat). An API key works like a payment card: never share it or show it in a screenshot, and revoke it with your provider at once if it may have leaked."
+      "lead": "The AI engine runs chat, memory and proactive interaction. Choose one and connect an account; the connection is then tested automatically (using a small amount of account quota). You can skip this to stay in desktop-companion mode and configure it later under Settings › AI Engine. It needs an Operator to work: if you skipped the previous step, import one on the Operator page first.",
+      "caution": "Note: chat, memory and proactive interaction all use tokens. Set a spending limit with your provider; you can also set a daily limit under Settings › AI Engine (it pauses background work only, not chat). An API Key works like a payment card: never share it or show it in a screenshot, and revoke it with your provider at once if it may have leaked."
     },
     "voice": {
       "label": "Voice",
@@ -64,7 +64,7 @@
     "state": {
       "ready": "Ready",
       "readyOwn": "Ready │ Uses the account signed in on this computer",
-      "signed_out": "Signed out",
+      "signed_out": "Not signed in",
       "unsupported": "Unsupported version",
       "missing": "Not installed"
     },
@@ -72,7 +72,7 @@
     "whoLocal": "Conversations go through {{name}} to its model service, and the account {{name}} is signed in with pays: from its subscription quota, or by usage.",
     "localInfo": "To pay nothing and keep conversations on this computer, install Ollama (ollama.com) or LM Studio, download a model in it, then choose Pi as the AI engine and Compatible API as the Model Provider, and fill in its address (http://127.0.0.1:11434/v1 for Ollama, http://127.0.0.1:1234/v1 for LM Studio). Everyday chat (7B–9B quantized) needs 16 GB unified memory or 8 GB VRAM; screen reading and tool use (14B–32B) need 32 GB unified memory or 16–24 GB VRAM.",
     "checking": "Checking…",
-    "unread": "Unavailable",
+    "unread": "Couldn’t read",
     "needsAccount": "Needs an account",
     "switched": "AI engine switched to {{name}}; chat now runs on it"
   },
@@ -93,9 +93,9 @@
   "chat": {
     "localCommand": "A command on this computer starts it now. Saving an address here replaces that command; saving it empty turns the model off.",
     "modelId": "Model ID",
-    "keyTooShort": "API Key is too short and was not saved",
+    "keyTooShort": "The API Key is too short and wasn’t saved",
     "keySaved": "API Key saved",
-    "keyFailed": "Could not save API Key: {{reason}}",
+    "keyFailed": "Couldn’t save the API Key: {{reason}}",
     "keyStoredWindows": "Encrypted and stored only on this PC for your Windows account, and never shown again",
     "keyStored": "Stored only in your system Keychain and never shown again",
     "keyNotSaved": "Not saved yet",
@@ -115,7 +115,7 @@
     "connectToTest": "Connect an account before testing",
     "connectFirst": "Connect an account first",
     "test": "Test",
-    "modelsFailed": "Could not load the model list; enter a model ID manually: {{reason}}"
+    "modelsFailed": "Couldn’t load the model list; enter a model ID manually: {{reason}}"
   },
   "blocker": {
     "missing_key": "API Key not entered or account not signed in",
@@ -130,7 +130,7 @@
   },
   "save": {
     "failed": "Couldn’t save “{{label}}”: {{reason}}",
-    "restartApp": "Saved. {{list}} takes effect after restarting Agentic Complex",
+    "restartApp": "Saved. Restart Agentic Complex to apply: {{list}}",
     "noResponse": "Couldn’t save “{{label}}”: the settings service isn’t responding",
     "kernelFailed": "Couldn’t switch the AI engine: {{reason}}"
   },
@@ -145,8 +145,8 @@
     "foldVoiceOff": "Turn on Voice in Features to configure: Operator Voice Output, Hold to Talk",
     "foldChatOff": "Turn on chat to configure: Operator Voice Output, Hold to Talk",
     "readsAloud": "{{name}}'s Voice Output",
-    "silentDesc": "Operators without a voice pack reply in text only and do not fall back to system speech",
-    "noVoice": "{{name}} has no voice pack; text only",
+    "silentDesc": "Operators without a voice style reply in text only and do not fall back to system speech",
+    "noVoice": "{{name}} has no voice style; text only",
     "aloud": "Speak Aloud",
     "textOnly": "Text Only",
     "providerInfo": "All Operators share one voice provider, configurable in Features › Voice.",
@@ -163,10 +163,10 @@
     "waitsForCharacter": "The test speaks in an Operator’s voice, and no Operator is imported yet. Go back to the Operator step and import one to test here",
     "testing": "Testing…",
     "testOk": "Voice ready │ {{seconds}} s",
-    "downloadFailed": "Could not start downloading the voice base model: {{reason}}",
-    "breezeDownloadFailed": "Could not start downloading the voice model: {{reason}}",
-    "cancelFailed": "Could not cancel the download: {{reason}}",
-    "downloadCanceled": "Voice base model download canceled",
+    "downloadFailed": "Couldn’t start downloading the voice base model: {{reason}}",
+    "breezeDownloadFailed": "Couldn’t start downloading the voice model: {{reason}}",
+    "cancelFailed": "Couldn’t cancel the download: {{reason}}",
+    "downloadCanceled": "Download canceled",
     "readFailed": "Couldn’t read the voice model’s download progress: {{reason}}. The download may still be running; this page keeps checking, or come back to it later"
   },
   "perm": {
@@ -183,12 +183,12 @@
     "textOnly": "Text replies only",
     "running": "{{name}} is running on the desktop",
     "noOperator": "No Operator chosen",
-    "chatOff": "Off (desktop company only)",
+    "chatOff": "Off (desktop companion only)",
     "connected": "Connected │ {{service}}",
     "configured": "Set up │ {{service}}",
     "noAccount": "No account connected",
     "setUp": "Set Up",
-    "noVoice": "No voice included (text only)",
+    "noVoice": "No voice style (text only)",
     "voiceOff": "Voice is off",
     "voiceReady": "{{name}} ready",
     "ptt": "Hold to Talk",
@@ -204,7 +204,7 @@
     "touch": "Interaction and touch reactions",
     "rightClick": "Right-click the Operator",
     "wheel": "Quick Wheel",
-    "openChat": "Open chat",
+    "openChat": "Open Quick Input",
     "quickInput": "Quick Input",
     "goConfigure": "Set Up"
   },

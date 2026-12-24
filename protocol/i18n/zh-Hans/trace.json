@@ -111,19 +111,19 @@
       "retired": "已收回",
       "denied": "已拒绝",
       "allowed": "已允许",
-      "choseAllow": "选择「允许」",
-      "choseAllowSession": "选择「本对话都允许」",
+      "choseAllow": "选择「批准」",
+      "choseAllowSession": "批准，并勾选「本会话都允许同类操作」",
       "choseDeny": "选择「拒绝」",
       "oneAction": "一次操作",
       "toConfirm": "待确认",
       "undecided": "待确定",
-      "viaCard": "用户通过桌面确认卡片操作",
+      "viaCard": "用户在确认卡片上操作",
       "viaDialog": "用户通过系统弹窗操作",
       "viaDrop": "按用户拖入的文件自动判定，没有询问用户"
     },
     "unasked": {
       "user_declined": "用户拒绝了确认卡片，没有执行",
-      "user_dismissed": "用户关掉了确认卡片，没有执行",
+      "user_dismissed": "确认卡片已关闭，没有执行",
       "approval_expired": "确认卡片已过期，没有执行"
     },
     "model": {
@@ -223,7 +223,7 @@
     "noEvents": "该轮次未保留追踪事件",
     "pickTurn": "请选择轮次查看执行轨迹",
     "turnHere": "此处将显示单轮执行轨迹",
-    "today": "今天",
+    "today": "今天（已载入）",
     "todayLines_other": "<num>{{n}}</num>行",
     "todayErrors_other": "错误<num>{{count}}</num>",
     "keys": {
@@ -269,7 +269,7 @@
   "detail": {
     "label": "本轮详情",
     "openInChat": "在对话中打开",
-    "related_other": "本轮前后日志 │ {{count}} 行",
+    "related_other": "本轮前后的错误与警告 │ {{count}} 行",
     "relatedMore": "在日志中查看本轮上下文 ›",
     "conv": "对话「{{title}}」",
     "duration": "用时",

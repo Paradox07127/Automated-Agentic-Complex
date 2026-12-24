@@ -22,7 +22,7 @@ export const ADJUSTED: Record<string, string> = labelTable(['required', 'missing
 const OUTFIT_IMPORT_REASON: Record<string, string> = labelTable(
   [
     'unsupported_mod', 'merged_skeleton', 'unsafe_path', 'unmapped_component', 'missing_channel', 'texture_mismatch',
-    'nothing_to_import', 'not_this_character', 'unsupported_texture_format', 'unsupported_geometry', 'geometry_invalid', 'channel_unresolved',
+    'nothing_to_import', 'eff_inside', 'not_this_character', 'unsupported_texture_format', 'unsupported_geometry', 'geometry_invalid', 'channel_unresolved',
     'geometry_too_large', 'duplicate_appearance', 'ambiguous_ini', 'absent_template_mesh', 'absent_template_submesh', 'index_format', 'unknown_bone', 'duplicate_bone',
     'duplicate_submesh', 'skin_matrices_layout', 'channel_size', 'texture_size', 'buffer_size', 'mod_too_large', 'encrypted', 'bad_zip', 'bad_names',
     'busy', 'validate_failed',
@@ -55,7 +55,7 @@ export const outfitImportReason = (reason: string, detail: string | undefined): 
   const named = geometry ? OUTFIT_GEOMETRY[first] : OUTFIT_IMPORT_NAMED[reason];
   const name = geometry || reason === 'texture_mismatch' ? second : first;
   if (named && name) return named(name);
-  if (reason === 'unsupported_mod' && first === 'nothing_to_import') return OUTFIT_IMPORT_REASON.nothing_to_import!;
+  if (reason === 'unsupported_mod' && (first === 'nothing_to_import' || first === 'eff_inside')) return OUTFIT_IMPORT_REASON[first]!;
   const own = OUTFIT_IMPORT_REASON[reason] ?? ((reason === 'internal' || reason === 'failed') && detail ? detail : null);
   return own ?? (failureEntry(reason) ? hostReason(reason) : i18next.t('features:character.outfitImportUnknown'));
 };

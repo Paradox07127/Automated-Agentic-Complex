@@ -83,7 +83,7 @@ describe('the import confirm', () => {
   it('names an outfit the update would leave behind and leaves 覆盖 off until its folder is chosen or the user turns it on', async () => {
     const { dialog } = await confirm([{ ...CANDIDATES[1]!, index: 0, installedImports: { outfits: 2, motions: 0 }, outfitsLeft: [{ id: 'mod_ink', name: '水墨' }] } as PackageCandidate]);
     const on = () => within(dialog).getByRole('switch').getAttribute('aria-checked');
-    expect(dialog.textContent).toContain('「水墨」搬不到新版本，需要原来的模组文件夹');
+    expect(dialog.textContent).toContain('「水墨」无法迁移到新版本，需要原来的模组文件夹');
     expect(on()).toBe('false');
     const folder = vi.spyOn(bridge.character, 'outfitFolder').mockResolvedValueOnce({ ok: false, reason: 'cancelled' })
       .mockResolvedValue({ ok: true, appearance: { id: 'mod_ink', name: '水墨' }, warnings: [] });
@@ -309,11 +309,11 @@ describe('the character page', () => {
     const confirm = within(screen.getByRole('alertdialog', { name: `卸载 ${name}？` }));
     await click(confirm.getByRole('switch'));
     await click(confirm.getByRole('button', { name: '卸载' }));
-    expect(await screen.findByText(`已卸载 ${name}，普通记忆已清理，状态仍待清理`)).toBeTruthy();
+    expect(await screen.findByText(`已卸载 ${name}，记忆已清理，状态仍待清理`)).toBeTruthy();
     expect((await bridge.character.list()).some((c) => c.id === id)).toBe(false);
     await click(screen.getByRole('button', { name: '重试清理' }));
     expect(remove).toHaveBeenLastCalledWith({ id, intent });
-    expect(await screen.findByText(`${name} 的卸载清理，普通记忆和状态已清理`)).toBeTruthy();
+    expect(await screen.findByText(`${name} 的卸载清理，记忆和状态已清理`)).toBeTruthy();
   });
 
   it('only the latest of two inspections shows, with its own 覆盖 choices', async () => {

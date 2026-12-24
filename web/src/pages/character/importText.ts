@@ -9,7 +9,7 @@ const model = <K extends string>(ids: readonly K[]) => labelTable(ids, (id) => t
 
 /** model_tool's reasons with a sentence of their own, by what comes after `unsupported_model:`. */
 const REASON: Record<string, string> =
-  model(['no_skeleton', 'motion', 'no_mesh', 'encrypted', 'too_large', 'too_many_files', 'proportions', 'clip_not_finite', 'format', 'unknown_file', 'no_source', 'archive', 'broken'] as const);
+  model(['no_skeleton', 'motion', 'no_mesh', 'encrypted', 'too_large', 'too_many_files', 'proportions', 'clip_not_finite', 'format', 'unknown_file', 'no_source', 'timeout', 'archive', 'broken'] as const);
 const SAME: Record<string, string> = { no_model: 'no_mesh', archive: 'broken', archive_format: 'archive', archive_names: 'archive', pmx_version: 'format', extension: 'format' };
 
 const list = (names: readonly string[]) => names.join(i18next.t('appCommon:listSeparator'));

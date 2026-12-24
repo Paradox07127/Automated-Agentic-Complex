@@ -43,7 +43,7 @@
     "item": "{{kind}}：{{title}} {{at}}",
     "itemUnread": "{{kind}}：{{title}} {{at}} {{unread}}",
     "empty": "新着メッセージはありません",
-    "readAll": "すべて既読",
+    "readAll": "すべて既読にする",
     "all": "すべて表示",
     "prev": "前へ",
     "next": "次へ"

@@ -22,8 +22,8 @@
     }
   },
   "disc": {
-    "dangerHit": "Matches a risk rule: {{rule}}",
-    "goAnswer": "Go to Answer",
+    "dangerHit": "Matches a danger rule: {{rule}}",
+    "goAnswer": "Answer",
     "itemLabel": "{{kind}}: {{title}}",
     "pendingCount_one": "{{count}} pending",
     "pendingCount_other": "{{count}} pending"

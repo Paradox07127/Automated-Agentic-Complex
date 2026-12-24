@@ -19,7 +19,6 @@ DXGI_CODES = {name: code for code, name in DXGI_FORMATS.items()}
 # An uncompressed DDS without a DX10 header: DDPF_RGB (flag 0x40) with 32 bits in R, G, B, A byte order.
 RGBA_MASKS = (32, 0xff, 0xff00, 0xff0000, 0xff000000)
 BEM_MAGIC = b'BEM\0PKG\0'
-EFF_INSIDE = 'unsupported_mod:里面有 EFF 格式的模组（[Mod] format=），请选它 mod.ini 所在的那个文件夹'
 CONTROL = {'if', 'elif', 'else', 'endif'}
 # The exporter's `; [mesh:<part>] [vertex_count:N]` comment above a draw call.
 PART = re.compile(r'\[mesh:([^\]]*)\]')
@@ -882,7 +881,7 @@ def load_mod(root):
             if e.key == 'filename':e.value = e.value.replace('\\', '/')
         for s in own:owner.setdefault(s.name.lower(), ini)
         sections += own
-    if any(s.name.lower() == 'mod' and s.get('format') is not None for s in sections):raise ValueError(EFF_INSIDE)
+    if any(s.name.lower() == 'mod' and s.get('format') is not None for s in sections):raise ValueError('unsupported_mod:eff_inside')
     files, missing = {}, []
     for s in sections:
         for e in s.entries:

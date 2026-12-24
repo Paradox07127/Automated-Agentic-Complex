@@ -11,7 +11,7 @@
       "label": "General"
     },
     "behavior": {
-      "label": "Character & Desktop"
+      "label": "Operator & Desktop"
     },
     "render": {
       "label": "Graphics"
@@ -97,15 +97,15 @@
     "neededGranted": "All needed permissions granted",
     "screenRecording": {
       "label": "Screen Recording",
-      "tip": "Lets the app capture the screen. Read My Screen, attached screenshots, Screen Awareness and Computer Control all need it; without it they can’t capture what’s on screen."
+      "tip": "Lets the app capture the screen. Read My Screen, attached screenshots, Screen Awareness, Computer Control and Live Desktop Collaboration all need it; without it they can’t capture what’s on screen."
     },
     "accessibility": {
       "label": "Accessibility",
-      "tip": "Lets the app read the text in window controls and click and type in app windows not on the exclude list; without it, window text can’t be read and Computer Control can’t act. System Settings calls it System & App Protection Override from macOS 27.3."
+      "tip": "Lets the app read the text in window controls and click and type in app windows not on the exclusion list; without it, window text can’t be read and Computer Control can’t act. System Settings calls it System & App Protection Override from macOS 27.3."
     },
     "microphone": {
       "label": "Microphone & Speech Recognition",
-      "tip": "Records audio while you hold to talk and turns it into text; without it, only keyboard input works."
+      "tip": "Records audio for voice input (hold or tap to talk) and Live Desktop Collaboration and turns it into text; without it, only keyboard input works."
     },
     "inputMonitoring": {
       "label": "Input Monitoring",
@@ -155,7 +155,7 @@
   "marks": {
     "attention": "Needs Attention",
     "deletes": "Turning Off Deletes Data",
-    "restart": "⟳ Applies After Restart"
+    "restart": "⟳ Applies After Service Restart"
   },
   "search": {
     "placeholder": "Search settings",
@@ -208,7 +208,7 @@
   },
   "voiceSlow": {
     "title": "Turn on Operator Voice Output anyway?",
-    "note": "This computer has no suitable dedicated graphics card, so Voice will be slow: each line may take five or six seconds to start.",
+    "note": "This computer has no suitable dedicated graphics card, so speech synthesis may be slow: each line may take five or six seconds to start.",
     "confirm": "Turn On Anyway"
   },
   "awarenessOff": {
@@ -251,9 +251,9 @@
     "switched": "Now using {{name}}",
     "recheckFailed": "Check failed: the background service isn’t responding",
     "stuck": {
-      "installed": "Checked: {{name}} executable still not found (stopped at “Installed”)",
-      "entry": "Checked: {{name}} entry still unavailable (stopped at “Entry Ready”)",
-      "signedIn": "Checked: {{name}} still not signed in (stopped at “Signed In”)"
+      "installed": "Checked: {{name}} executable still not found",
+      "entry": "Checked: {{name}} connection entry still unavailable",
+      "signedIn": "Checked: {{name}} still not signed in"
     },
     "notReady": "Checked: {{name}} is not ready yet",
     "notReadyWhy": "Checked: {{name}} is not ready yet │ {{problem}}",
@@ -265,7 +265,7 @@
     "waiting": "Waiting for {{waits}} to finish, then restarting the background service to {{what}}",
     "waits": {
       "reply": "the conversation",
-      "live": "the live collaboration",
+      "live": "the live desktop collaboration",
       "task": "a task",
       "coding": "a coding session"
     },
@@ -335,15 +335,15 @@
     "purgeConfirm": "Add and Delete",
     "removed": "Removed “{{value}}”; it will be read normally again",
     "removeFailed": "Couldn’t remove “{{value}}”",
-    "restoreTitle": "Restore the default exclude list?",
+    "restoreTitle": "Restore the default exclusions?",
     "restoreNote": "Adds back the preset exclusions (password managers, messaging apps, bank and payment sites). Your own entries stay as they are.",
     "restored_one": "Restored {{count}} default exclusion",
     "restored_other": "Restored {{count}} default exclusions",
     "restoredNone": "All default exclusions are already there",
-    "restoreFailed": "Couldn’t restore the default exclude list",
+    "restoreFailed": "Couldn’t restore the default exclusions",
     "onlyListed": "Allow List Only",
     "title": "Excluded Apps and Sites",
-    "descIncognito": "Listed apps, sites and private windows are not read or sent out, except in a picture you pick for motion capture. Records already kept are only hidden, and show again when you remove the entry",
+    "descIncognito": "Listed apps, sites and private windows are not read or sent out, except in a window or screen you pick for motion capture. Records already kept are only hidden, and show again when you remove the entry",
     "type": "Exclude Type",
     "value": "What to Exclude",
     "purge": "Also delete what’s kept",
@@ -371,7 +371,7 @@
     "colFilter": "Before sending",
     "colDest": "Where it goes",
     "notOn": "Off",
-    "deny": "Exclude list: {{n}}",
+    "deny": "Exclusion list: {{n}}",
     "ttsService": "Speech synthesis service",
     "motionService": "Motion generation service",
     "mocapService": "Motion capture service",
@@ -383,9 +383,9 @@
     "goNode": "{{label}}: {{state}}, go to setting",
     "shotsToday": "Last 24 hours {{used}}/{{limit}}",
     "erase": {
-      "recent": "Deletes screen observations from the last 15 minutes, hour or today, with their activity summaries, derived memories and the daily and weekly reports that used them; can’t be undone",
+      "recent": "Deletes screen observations from the last 15 minutes, hour or today, with their activity summaries and derived memories. Daily and weekly reports that used them are deleted too and need to be generated again; can’t be undone",
       "act": "Deletes every screen observation, the action timeline, activity summaries, derived memories, all daily and weekly reports and chat turn steps; can’t be undone. Left alone, screenshots are kept 2 hours, observed text 24 hours, and activity summaries and work segments up to 30 days",
-      "all": "Deletes memories, chats, tasks, activity records, chat turn steps and logs, keeping settings and API Keys; can’t be undone"
+      "all": "Deletes memories, chats, tasks, captured and generated motions, folder access, activity records, chat turn steps and logs, keeping other settings and API Keys; can’t be undone"
     },
     "external": "Outside programs",
     "timeline": "Apps, window titles and website domains of the last 24 hours"
@@ -400,7 +400,7 @@
     "revokeWarning": "Takes effect right away",
     "revokeList": {
       "runs": "Running tasks and chats that use this folder stop",
-      "memory": "Quotes in memory organizing records are removed"
+      "memory": "Quotes in memory organizing records, and the result titles and summaries of tasks that used this folder, are removed"
     },
     "revokeNote": "After revoking, the Operator can no longer read these folders.",
     "revoke": "Revoke",
@@ -414,9 +414,9 @@
     "left": "{{duration}} left",
     "untilRevoked": "Until revoked",
     "default": "Default",
-    "defaultScope": "Default folder access",
+    "defaultScope": "Default folder",
     "setDefault": "Make Default",
-    "empty": "No folder granted yet; the Operator can only read files you give it in chat"
+    "empty": "No folder granted yet; the Operator can only read files you give them in chat"
   },
   "sections": {
     "chat": "Chat & Voice",
@@ -474,7 +474,7 @@
     "hooks": "Claude Code Desktop Approvals",
     "brief_weekly": "Enable Weekly Report",
     "briefHour": "Report Time",
-    "exclude": "Exclude List",
+    "exclude": "Exclusion List",
     "kcur": "Current AI Engine",
     "kernel": "AI Engine",
     "acpAgent": "ACP Agent",
@@ -510,7 +510,7 @@
     "motionToken": "Motion Generation Service Token",
     "svc_mocap": "Motion Capture Service",
     "mocapToken": "Motion Capture Service Token",
-    "svc_llm": "Self-Hosted Model API (Compatible API)",
+    "svc_llm": "Self-Hosted Model API (OpenAI-Compatible)",
     "archive": "History Retention",
     "datadir": "Data Folder",
     "delrecent": "Clear Recent Observations",
@@ -519,7 +519,7 @@
     "delall": "Delete All Local Data",
     "ver": "Version",
     "desktopShortcut": "Desktop Shortcut",
-    "copydiag": "Copy Diagnostic Info",
+    "copydiag": "Copy Diagnostics",
     "logdir": "Log Folder",
     "onb": "Run First-Time Setup Again",
     "fonts": "Font Licenses",
@@ -585,7 +585,7 @@
     "brief_weekly": "report weekly report",
     "briefHour": "report daily weekly time",
     "mask": "redact mask key email",
-    "exclude": "exclude list window title",
+    "exclude": "exclusion list exclude list window title",
     "appTheme": "dark light match system appearance theme",
     "winBg": "frosted glass transparent opaque background appearance vibrancy",
     "glassAlpha": "frosted transparency strength background appearance",
@@ -610,7 +610,7 @@
     "reasoning": "pi compatible reasoning",
     "mainModel": "model default model",
     "mainEffort": "effort reasoning thinking",
-    "background": "purpose background tasks judge screen memory journal brief model engine",
+    "background": "purpose background tasks judge screen memory journal daily report model engine",
     "piApproval": "tool approval approve confirm approval card bash powershell write edit pi_tool_approval",
     "maxCost": "budget limit cost max_budget_usd",
     "runsrc": "cli built-in",
@@ -726,7 +726,7 @@
       "detail": "Model Triangles LOD",
       "texLimit": "Texture Resolution GPU",
       "bloom": "Bloom",
-      "particles": "Character Particles VFX",
+      "particles": "Operator Particles VFX",
       "selfShadow": "Self Shadows",
       "lights": "Extra Lights"
     },
@@ -752,20 +752,20 @@
   },
   "band": {
     "light_ai": {
-      "desc": "Chat with the Operator from Chat, desktop Quick Input, or voice, remember what you say, and check in proactively.",
+      "desc": "Chat with the Operator from Chat, desktop Quick Input, or voice. The Operator remembers what matters and checks in proactively.",
       "tip": "Everyday chat, memory and proactive interaction all depend on this switch (whichever AI engine you choose). Chat content is sent to the selected AI engine and model and billed by the model’s actual usage; set up a model account first. When off, the Operator can’t chat."
     },
     "voice": {
-      "desc": "Hear the Operator speak replies aloud, and hold your shortcut or click Voice Input on hover to talk.",
+      "desc": "Hear the Operator speak replies aloud, and hold your shortcut or the “Hold to Talk” hover button to talk.",
       "tip": "The Operator's voice is made by the provider chosen in Features › Voice, shared by all Operators; Hold to Talk needs microphone permission. When off, only text is shown."
     },
     "screen_awareness": {
-      "desc": "Quietly tracks your active window and work for proactive chats, Recap, and Daily Report; pause anytime from the right-click wheel.",
-      "tip": "When on, the front window and an activity summary are read on this computer continuously, using little CPU; each chat turn sends the model your kind of activity and inferred state, the front app’s name with the kinds and shortcut keys of your latest actions, today’s computer time and breaks, and the names of your 5 most used apps; window titles, web pages, typed text and anything more are sent only when turned on below. Needs Accessibility and Screen Recording permissions; without Accessibility, window text can’t be read. When off, there are fewer moments for proactive interaction and the Daily Report has no computer or app time.",
-      "tipWindows": "When on, the front window and an activity summary are read on this computer continuously, using little CPU; each chat turn sends the model your kind of activity and inferred state, the front app’s name with the kinds and shortcut keys of your latest actions, today’s computer time and breaks, and the names of your 5 most used apps; window titles, web pages, typed text and anything more are sent only when turned on below. When off, there are fewer moments for proactive interaction and the Daily Report has no computer or app time."
+      "desc": "Automatically tracks your active window and work for proactive chats, Recap, and Daily Report; pause anytime from the Quick Wheel.",
+      "tip": "When on, the front window and an activity summary are read on this computer continuously, using little CPU; each chat turn sends the model your kind of activity and inferred state, today’s computer time and breaks, and the names of your 5 most used apps. The front app’s name, the kinds and shortcut keys of your latest actions, window titles, web pages, typed text and anything more are sent only when the matching item below is on. Needs Accessibility and Screen Recording permissions; without Accessibility, window text can’t be read. When off, there are fewer moments for proactive interaction and the Daily Report has no computer or app time.",
+      "tipWindows": "When on, the front window and an activity summary are read on this computer continuously, using little CPU; each chat turn sends the model your kind of activity and inferred state, today’s computer time and breaks, and the names of your 5 most used apps. The front app’s name, the kinds and shortcut keys of your latest actions, window titles, web pages, typed text and anything more are sent only when the matching item below is on. When off, there are fewer moments for proactive interaction and the Daily Report has no computer or app time."
     },
     "screen_reading": {
-      "desc": "Press the shortcut or the hover key “Let the character see the screen”, and the Operator reads the front window once and answers. Selected text and the clipboard work too.",
+      "desc": "Press the shortcut or the hover button “Let the Operator see the screen”, and the Operator reads the front window once and answers. Selected text and the clipboard work too.",
       "tip": "Reads the front window, selected text or clipboard only when you press the shortcut or a button, or ask about the screen while holding to talk; nothing is collected continuously. Each read uses the model at least once, and once more to look at a screenshot when one is attached. Reading text and buttons needs Accessibility permission; without it, window text can’t be read. With “Attach Screenshots” on, a window without readable text is sent as a screenshot: that needs Screen Recording permission and uses 1 of the daily screenshots.",
       "tipWindows": "Reads the front window, selected text or clipboard only when you press the shortcut or a button, or ask about the screen while holding to talk; nothing is collected continuously. Each read uses the model at least once, and once more to look at a screenshot when one is attached. With “Attach Screenshots” on, a window without readable text is sent as a screenshot: that uses 1 of the daily screenshots."
     },
@@ -778,43 +778,43 @@
       "tip": "At the set daily or weekly time, your chats, agent sessions and the activity summaries of Screen Awareness are summed up into a report. Each report uses the model, a few more times when it retries after a failure. Without Screen Awareness on, the report covers only chats and agent sessions, and computer and app time stay blank; while memory recording is paused, chats from that time don’t go into the report."
     },
     "computer_use": {
-      "desc": "Ask in Chat or Live Collaboration to have the Operator click and type for you; once on, it can act in app windows and web pages not on the exclude list, but not in private windows.",
-      "tip": "Computer Control needs Accessibility and Screen Recording. With “Attach Screenshots” on, a screenshot of the window is sent to the model that controls the computer; with it off, only text and buttons are used, so a window without readable controls can’t be operated. Live collaboration uses its own key and checks controls and selections locally. Turning it off stops actions at once.",
-      "tipWindows": "With “Attach Screenshots” on, a screenshot of the window is sent to the model that controls the computer; with it off, only text and buttons are used, so a window without readable controls can’t be operated. Live collaboration uses its own key and checks controls and selections locally. Turning it off stops actions at once."
+      "desc": "Ask in Chat or Live Desktop Collaboration to have the Operator click and type for you; once on, this works in app windows and web pages not on the exclusion list, but not in private windows.",
+      "tip": "Computer Control needs Accessibility and Screen Recording. With “Attach Screenshots” on, a screenshot of the window is sent to the model that controls the computer; with it off, only text and buttons are used, so a window without readable controls can’t be operated. Live Desktop Collaboration uses its own key and checks controls and selections locally. Turning it off stops actions at once.",
+      "tipWindows": "With “Attach Screenshots” on, a screenshot of the window is sent to the model that controls the computer; with it off, only text and buttons are used, so a window without readable controls can’t be operated. Live Desktop Collaboration uses its own key and checks controls and selections locally. Turning it off stops actions at once."
     },
     "personal_agent": {
       "desc": "Ask in Chat or create scheduled tasks on Tasks to have the Operator run longer work in the background or on a schedule.",
-      "tip": "Hand complex tasks to the background or set up recurring scheduled tasks. At least one folder must be granted; the Operator can only read files in the granted folders below. Runs are billed by the model’s actual usage. Tasks running when you turn it off pause, and go on when you turn it on again."
+      "tip": "Hand complex tasks to the background or set up recurring scheduled tasks. At least one folder must be granted. Tasks may change files: one handed to Claude Code or Codex asks for your approval first, and once you allow changes in a folder, later tasks there don’t ask again. Runs are billed by the model’s actual usage. Tasks running when you turn it off pause, and go on when you turn it on again."
     },
     "external_access": {
-      "desc": "Lets other agents on this computer connect via MCP or the CLI to exchange messages and reminders with the Operator.",
-      "tip": "Lets other agents on this computer connect through MCP or the CLI and work with the Operator; no extra system permission needed. Each external call uses the model quota you’ve already set up."
+      "desc": "Lets other agents on this computer connect via MCP or the command line to have the Operator pass on messages, propose reminders, and look up memories and recent activity.",
+      "tip": "Lets other agents on this computer connect through MCP or the command line: have the Operator speak or gesture, propose reminders and memories (you confirm them), and look up saved memories. With Record Action Timeline on, they can also look up the past day’s apps, window titles and sites. No extra system permission needed; model quota is used only when the Operator passes on a notice in their own words."
     },
     "motion_generation": {
-      "desc": "Type a one-line prompt in Operator › Motions › Generate or from the right-click wheel to create and preview new motions.",
+      "desc": "Type a one-line prompt in Operator › Motions › Generate to create and preview new motions; Play › Motion Generation on the Quick Wheel opens it.",
       "tip": "Makes Operator animations from a text description, calling only the external motion generation service you host (usually on a machine with a GPU). Set the service URL and token in Features › Motion Generation."
     },
     "dance": {
-      "desc": "Drop .vmd or MMD dance files onto the desktop Operator, or import in Operator › Dance, to dance with music.",
+      "desc": "Drop .vmd and other MMD dance files onto the desktop Operator, or import in Operator › Dance, to dance with music.",
       "tip": "Reads only the dance, music and camera files you import, on this computer: no model calls, nothing is sent out, and no system permission is needed. Turning it off stops a dance that is playing; your dance library stays."
     },
     "card_game": {
-      "desc": "Once on, pick Play › Cards from the right-click wheel to open the table and play twenty-one with the Operator.",
-      "tip": "Game rules run locally with no model account needed, and board state is never sent out; if a model is set up, the Operator may use it for a short remark when buying certain shop blessings (billed by model usage). Turning it off ends the current game."
+      "desc": "Once on, pick Play › Cards on the Quick Wheel to open the table and play twenty-one with the Operator.",
+      "tip": "Game rules run locally with no model account needed, and board state is never sent out; if a model is set up, it is used for a short remark when the Operator buys certain shop blessings (billed by model usage). Turning it off ends the current game."
     },
     "screen_live": {
-      "desc": "Start from Play › Collaborate on the right-click wheel to ask the Operator to explain, guide, or act live.",
-      "tip": "OpenAI bills for shared views and submitted text. Dictation stays on your device until you send the text. Screen text is not automatically redacted. Actions require Computer Control."
+      "desc": "Start sharing from Play › Collaborate on the Quick Wheel, then ask the Operator by voice or text to explain, guide or act live.",
+      "tip": "The views you share and the text you send go to OpenAI and are billed by usage. Speech is transcribed on this computer; only the text is sent, after you confirm it. Text on screen is not automatically redacted. Acting for you also requires Computer Control."
     },
     "motion_capture": {
-      "desc": "Import a video in Operator › Dance › Video Motion Capture or from the right-click wheel to apply its body, hand, and face motion.",
+      "desc": "Import a video in Operator › Dance › Video Motion Capture to apply its body, hand, and face motion; Play › Video Motion Capture on the Quick Wheel opens it.",
       "tip": "Reads body pose, 3D fingers and facial gaze from a video and, after anime-style retargeting, drives the current Operator directly. The motion capture service is called only when you extract a video or start a live follow. A live follow reads the window or screen you pick, excluded apps and private windows included; with a remote service, those pictures go to that computer. In Features › Video Motion Capture, connect a fast local or a remote high-precision GPU motion capture service.",
       "tipWindows": "Reads body pose, 3D fingers and facial gaze from a video and, after anime-style retargeting, drives the current Operator directly. The motion capture service is called only when you extract a video or start a live follow. A live follow reads the window or screen you pick, excluded apps and private windows included; with a remote service, those pictures go to that computer. In Features › Video Motion Capture, connect a fast local (needs an NVIDIA graphics card) or a remote high-precision GPU motion capture service."
     }
   },
   "webSearch": {
     "removeNote": "Without it, the Operator can’t search the web through this service until you add a key again.",
-    "switchNote": "Switching to another search service deletes the saved key. The new service needs its own key."
+    "switchNote": "Switching to another search service deletes the saved key. Set up the new one: an address for SearXNG, a key for the others."
   },
   "rowDesc": {
     "logdir": "Opens the folder with the app’s logs, for troubleshooting",
@@ -839,11 +839,11 @@
     "hk_look": "The Operator reads the front window once and answers",
     "hk_hide": "Hides the Operator from the desktop; press again to show the Operator again",
     "hk_pass": "Clicks pass through the Operator to the window below; press again to stop",
-    "hk_wheel": "Opens a wheel of common actions beside the Operator",
+    "hk_wheel": "Opens the Quick Wheel of common actions beside the Operator",
     "webAccess": "Whether the Operator may search the web and read pages",
     "webSearchProvider": "The service the Operator searches the web with",
     "webSearchUrl": "The address of your own SearXNG; saved when you press Enter or click elsewhere",
-    "webSearchKey": "The key for the search service you picked; saved when you press Enter or click elsewhere",
+    "webSearchKey": "The API Key for the search service you picked; saved when you press Enter or click elsewhere",
     "voiceMode": "Where this voice service runs",
     "lookScale": "How large the Operator appears on your desktop",
     "quietRange": "Do Not Disturb turns on by itself during this time"
@@ -865,8 +865,8 @@
       "off": "Turning off…"
     },
     "why": {
-      "offline": "Background service not connected",
-      "reading": "Reading feature state",
+      "offline": "Background service not running",
+      "reading": "Loading feature state",
       "prerequisite": "Turn on first: {{names}}",
       "account": "AI engine not ready",
       "service": "{{names}} not connected"
@@ -919,7 +919,7 @@
     "state": {
       "lit": "On",
       "off": "Off",
-      "lock": "Needs prereq."
+      "lock": "Needs feature"
     },
     "any": "Any",
     "legend": {
@@ -929,20 +929,20 @@
     },
     "plugin": "Plug-in",
     "effect": {
-      "light_ai": "Talks with you, remembers what you say",
+      "light_ai": "Chats with you and remembers what matters",
       "voice": "Speaks replies; hold or click to talk",
       "screen_awareness": "Tracks active window for chats & reports",
-      "screen_reading": "Reads the front window and answers",
-      "daily_brief": "Writes daily and weekly summaries",
+      "screen_reading": "On request, reads the front window and answers",
+      "daily_brief": "Writes daily and weekly reports on schedule",
       "coding_sessions": "Follows the tasks of your coding agents",
       "personal_agent": "Runs longer jobs & schedules in background",
-      "computer_use": "Clicks and types in apps and web pages",
-      "external_access": "Lets other agents here talk to the Operator",
+      "computer_use": "Clicks & types, except excluded or private windows",
+      "external_access": "Other agents can pass messages & look up records",
       "motion_generation": "Makes the Operator a new motion from one sentence",
       "motion_capture": "Applies a video's motion to the Operator",
-      "card_game": "Right-click Play › Cards for twenty-one",
+      "card_game": "Quick Wheel › Play › Cards: twenty-one",
       "dance": "Drop MMD files or play from Dance",
-      "screen_live": "Share screen live to explain or act"
+      "screen_live": "Share your screen; the Operator explains or acts"
     },
     "needs": "Needs",
     "drives": "Enables",
@@ -956,10 +956,10 @@
     "where": "Shows up in",
     "whereOff": "Shows up once on in",
     "place": {
-      "palette": "Command palette",
-      "ring": "Right-click wheel",
-      "dock": "Desktop hover keys",
-      "quick": "Quick input",
+      "palette": "$t(common:nav.quickSearch)",
+      "ring": "Quick Wheel",
+      "dock": "Desktop hover buttons",
+      "quick": "Quick Input",
       "hotkey": "Global shortcuts",
       "topbar": "Top bar",
       "elsewhere": "Elsewhere"
@@ -968,7 +968,7 @@
       "light_ai": {
         "page": "Full chat page and topic list",
         "profile": "The $t(common:nav.profile) tab",
-        "keys": "The $t(common:nav.chat) key",
+        "keys": "The $t(common:nav.chat) button",
         "ring": "$t(surfaces:ring.goChat)",
         "palette": "$t(common:nav.chat)",
         "kernel": "Engine picker in Settings › AI Engine"
@@ -977,20 +977,20 @@
         "mic": "Mic button beside the input",
         "pane": "$t(common:nav.voice) pane (preview & tune)",
         "quick": "Mic button (voice input)",
-        "dock": "$t(surfaces:shared.voiceInput) button (hold or tap to talk)",
-        "stop": "The $t(common:nav.voice) and $t(home:right.stopSpeech) keys",
-        "hotkey": "Hold to talk / tap to talk",
+        "dock": "“$t(surfaces:dock.holdToTalk)” button (hold or tap)",
+        "stop": "The $t(common:nav.voice) and $t(home:right.stopSpeech) buttons",
+        "hotkey": "Hold to Talk / Tap to Talk",
         "palette": "$t(common:nav.voice)"
       },
       "screen_awareness": {
         "tabs": "The $t(common:nav.recap) and $t(common:nav.projects) tabs",
-        "key": "The $t(common:nav.recap) key",
+        "key": "The $t(common:nav.recap) button",
         "ring": "$t(surfaces:ring.quiet) (no screen watching while it is on)",
         "brief": "The $t(overview:stats.side.apps) tab and the exclusion list"
       },
       "screen_reading": {
-        "home": "The $t(plugins:screen_reading) key",
-        "dock": "“$t(surfaces:dock.lookScreen)” key (hover the Operator)",
+        "home": "The $t(plugins:screen_reading) button",
+        "dock": "“$t(surfaces:dock.lookScreen)” button (hover the Operator)",
         "quick": "$t(surfaces:quickInput.attachWindow) toggle",
         "palette": "$t(plugins:screen_reading)",
         "hotkey": "Read the screen, read the selection"
@@ -1008,12 +1008,12 @@
       "personal_agent": {
         "tasks": "The $t(tasks:page.tabs.sched) tab",
         "attach": "Input + to add files, or drop files on the Operator",
-        "home": "The $t(home:right.sched) key",
+        "home": "The $t(home:right.sched) button",
         "palette": "$t(common:actions.assignTask) {{key}}"
       },
       "computer_use": {
         "banner": "The “$t(shell:computerUse.title)” banner shows while the Operator acts",
-        "none": "No key of its own: ask the Operator in chat or in a task"
+        "none": "No button of its own: ask the Operator in chat or in a task"
       },
       "external_access": {
         "count": "Counted in pending items and reminders",
@@ -1032,17 +1032,17 @@
       "dance": {
         "rail": "$t(common:nav.dance) cell on the right rail (import & setlist)",
         "ring": "$t(common:nav.motions) › $t(surfaces:ring.dances) for quick setlist playback",
-        "drop": "Drop .vmd or MMD files onto the desktop Operator",
+        "drop": "Drop .vmd and other MMD files onto the desktop Operator",
         "palette": "$t(common:nav.dance)",
-        "home": "The $t(common:nav.dance) key"
+        "home": "The $t(common:nav.dance) button"
       },
       "card_game": {
-        "home": "The $t(surfaces:ring.goPlay) key",
+        "home": "The $t(surfaces:ring.goPlay) button",
         "ring": "$t(surfaces:ring.play) › $t(surfaces:ring.goPlay) (opens the card table)"
       },
       "screen_live": {
-        "home": "The $t(surfaces:ring.collaborate) key",
-        "ring": "$t(surfaces:ring.play) › $t(surfaces:ring.collaborate) (start), or $t(surfaces:ring.stopShare)"
+        "home": "The $t(surfaces:ring.collaborate) button",
+        "ring": "$t(surfaces:ring.play) › $t(surfaces:ring.collaborate) (start sharing); “$t(surfaces:ring.stopShare)” while it is on"
       }
     },
     "facts": "Permissions & cost",
@@ -1071,7 +1071,7 @@
     "tagState": {
       "lit": "On",
       "off": "Off",
-      "lock": "Needs prereq."
+      "lock": "Needs feature"
     },
     "hint": "Drag nodes to move · scroll to pan · Ctrl + scroll to zoom",
     "guide": "Deployment guide",
@@ -1090,7 +1090,7 @@
     "memory": "Memory Use",
     "high": "High",
     "ok": "Normal",
-    "reading": "Reading",
+    "reading": "Loading",
     "unavailable": "Unavailable"
   }
 }

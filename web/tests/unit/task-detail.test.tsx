@@ -80,3 +80,14 @@ it('恢复至 v1 asks first, then writes that file back once', async () => {
   await act(async () => land());
   await screen.findByText(/现为 v3/);
 });
+
+it.each([
+  ['process_restarted', '后台服务重启时已中断'],
+  ['shutdown', '后台服务重启时已中断'],
+  ['plugin_off', '关闭「派发任务与定时任务」时已中断'],
+  ['memory_changed', '任务已中断'],
+])('an interrupted task names what stopped it: %s', async (reason, text) => {
+  installBridge((_, p) => (p.endsWith('/detail') ? Promise.resolve({ status: 200, body: { run_ids: [], steps: [], failed: null, interrupted_reason: reason } }) : null));
+  mountTaskDetail({ ...pick(TASKS, T3), status: 'interrupted' });
+  await waitFor(() => expect(screen.getAllByRole('status').map((s) => s.textContent!.split(' │ ')[0])).toContain(text));
+});

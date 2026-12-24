@@ -4,14 +4,14 @@
     "voice": "音声",
     "desktop": "デスクトップ入力",
     "gift": "ユーザー操作",
-    "proactive": "自発的",
+    "proactive": "自発的な交流",
     "tap": "タッチ",
     "background": "バックグラウンドタスク"
   },
   "srcGroup": {
     "all": "すべてのソース",
     "user": "ユーザー入力（音声を含む）",
-    "proactive": "自発的",
+    "proactive": "自発的な交流",
     "tap": "タッチ",
     "background": "バックグラウンドタスク"
   },
@@ -44,7 +44,7 @@
       "voice": "音声",
       "desktop": "デスクトップ入力",
       "gift": "ユーザー操作",
-      "proactive": "自発的",
+      "proactive": "自発的な交流",
       "tap": "タッチ",
       "background": "バックグラウンドタスク"
     },
@@ -64,12 +64,12 @@
       "write": "書込",
       "edit": "編集",
       "move": "移動",
-      "search": "検索",
-      "fetch": "取得"
+      "search": "ウェブ検索",
+      "fetch": "ページ取得"
     },
     "name": {
       "in": "受信",
-      "ctx": "文脈",
+      "ctx": "コンテキスト",
       "judge": "判断",
       "model": "推論",
       "line": "返答",
@@ -99,7 +99,7 @@
       "model": "モデル",
       "stop": "終了理由",
       "firstToken": "初回トークン",
-      "cost": "コスト"
+      "cost": "費用"
     },
     "gateBlocked": "ゲート：ブロック",
     "gatePassed": "ゲート：通過",
@@ -111,19 +111,19 @@
       "retired": "取り下げ",
       "denied": "拒否済み",
       "allowed": "許可済み",
-      "choseAllow": "「許可」を選択",
-      "choseAllowSession": "「この会話では常に許可」を選択",
+      "choseAllow": "「承認」を選択",
+      "choseAllowSession": "「このセッションでは同様の操作をすべて許可」にチェックして承認",
       "choseDeny": "「拒否」を選択",
       "oneAction": "操作 1 件",
       "toConfirm": "確認待ち",
       "undecided": "未確定",
-      "viaCard": "ユーザーがデスクトップの確認カードで操作",
+      "viaCard": "ユーザーが確認カードで操作",
       "viaDialog": "ユーザーがシステムダイアログで操作",
       "viaDrop": "ユーザーがドロップしたファイルをもとに自動判定（ユーザーへの確認なし）"
     },
     "unasked": {
       "user_declined": "ユーザーが確認カードを拒否したため、実行していません",
-      "user_dismissed": "ユーザーが確認カードを閉じたため、実行していません",
+      "user_dismissed": "確認カードが閉じられたため、実行していません",
       "approval_expired": "確認カードの期限が切れたため、実行していません"
     },
     "model": {
@@ -154,7 +154,7 @@
       "completed": "オペレーター表示が完了",
       "cancelled": "キャンセル済み",
       "expired": "期限切れ",
-      "rejected": "オペレーター表示が拒否",
+      "rejected": "オペレーター表示で拒否",
       "blocked": "実行不可"
     }
   },
@@ -165,7 +165,7 @@
   },
   "logs": {
     "source": {
-      "agentd": "サービス",
+      "agentd": "バックグラウンドサービス",
       "companion": "アプリ本体",
       "avatar": "オペレーター",
       "helper": "システム補助",
@@ -223,7 +223,7 @@
     "noEvents": "このターンのトレースイベントは保存されていません",
     "pickTurn": "ターンを選ぶと実行の流れを表示します",
     "turnHere": "ここにターンの実行の流れが表示されます",
-    "today": "今日",
+    "today": "今日（読み込み分）",
     "todayLines_other": "<num>{{n}}</num> 行",
     "todayErrors_other": "エラー<num>{{count}}</num>",
     "keys": {
@@ -243,7 +243,7 @@
     "reveal": "Finder で表示",
     "revealWindows": "エクスプローラーで表示",
     "turnTitle": "ターン {{no}}",
-    "closeTurn": "このターンを閉じる"
+    "closeTurn": "ターン詳細を閉じる"
   },
   "list": {
     "none": "直近 24 時間に会話ターンはありません",
@@ -269,7 +269,7 @@
   "detail": {
     "label": "ターン詳細",
     "openInChat": "会話で開く",
-    "related_other": "このターン前後のログ │ {{count}} 行",
+    "related_other": "このターン前後のエラーと警告 │ {{count}} 行",
     "relatedMore": "ログでこのターンの前後を見る ›",
     "conv": "会話「{{title}}」",
     "duration": "所要時間",

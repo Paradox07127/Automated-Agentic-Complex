@@ -18,7 +18,7 @@
     "interrupt": "停止",
     "escapeTwice": "在任意应用中连按两次 Esc 即可停止",
     "interrupted": "已停止",
-    "yielding": "等待您操作完成后继续",
+    "yielding": "等待你操作完成后继续",
     "micHint": "按住说话，或点击开始",
     "micMute": "静音",
     "micUnmute": "恢复聆听",
@@ -126,7 +126,7 @@
     "failed": "未能切换至该姿态"
   },
   "catalog": {
-    "invalidJson": "JSON 无效"
+    "invalidJson": "角色数据文件已损坏，无法读取"
   },
   "child": {
     "logUnopened": "无法打开日志 {{path}}"
@@ -138,7 +138,7 @@
     "frontWindow": "前台窗口"
   },
   "desktop": {
-    "notReady": "桌面悬浮层尚未就绪",
+    "notReady": "桌面浮层尚未就绪",
     "tableNotOpened": "牌桌没能打开：{{why}}",
     "tableWhy": {
       "noCharacter": "还没有角色",
@@ -172,7 +172,7 @@
   },
   "configReset": {
     "title": "设置文件损坏，已恢复默认设置",
-    "detail": "快捷键、功能开关等偏好已恢复为默认值，您的角色与对话记录不受影响。损坏的原文件已另存备份，点击「打开所在文件夹」即可定位查看。功能开关也回到默认：AI 对话、语音和舞蹈开着，屏幕感知等其余功能关着；在下次启动前重新打开，之前保存的观察数据会保留。",
+    "detail": "快捷键、功能开关等偏好已恢复为默认值，你的角色与对话记录不受影响。损坏的原文件已另存备份，点击「打开所在文件夹」即可定位查看。功能开关也回到默认：AI 对话、语音和舞蹈开着，屏幕感知等其余功能关着；在下次启动前重新打开，之前保存的观察数据会保留。",
     "show": "打开所在文件夹"
   },
   "diskFull": {
@@ -192,15 +192,15 @@
     "files": "文件",
     "mocapVideo": "选择用于动作捕捉的视频文件",
     "video": "视频",
-    "runtime": "选择角色运行时的可执行文件",
+    "runtime": "选择 AI 引擎的可执行文件",
     "voiceModel": "选择 Breeze 模型文件（.gguf）",
     "voiceModelType": "模型文件",
     "plugin": "选择插件包（.acplugin）或插件文件夹",
     "pluginType": "插件包"
   },
   "look": {
-    "unanswered": "「$t(plugins:screen_reading)」现在没法回答",
-    "unansweredWhy": "点这里去功能页，打开「$t(plugins:light_ai)」"
+    "unanswered": "「$t(plugins:screen_reading)」暂时无法回答",
+    "unansweredWhy": "点击前往「功能」页，开启「$t(plugins:light_ai)」"
   },
   "capture": {
     "saved": "已保存截图"
@@ -241,14 +241,14 @@
     "standIn": "{{name}} 的角色包已损坏，这次先由 {{other}} 出现。到「角色」页重新导入即可修复"
   },
   "files": {
-    "exportWithText": "确认含正文导出本轮记录？导出文件将包含完整发言与台词原文，仅保存至您指定的位置。"
+    "exportWithText": "确认导出本轮记录（含正文）？导出文件将包含完整发言与台词原文，仅保存至你指定的位置。"
   },
   "jump": {
     "cantStart": "无法启动 {{file}}",
     "exitCode": "退出码 {{code}}",
     "helperFailed": "未能跳转到该会话：系统组件没有响应。请重启应用后再试",
     "notRunning": "{{name}} 未运行",
-    "desktopActivated": "Desktop 中未找到该会话，已激活 Desktop",
+    "desktopActivated": "Claude Desktop 中未找到该会话，已切换到 Claude Desktop",
     "noApp": "未找到进程 {{pid}} 所属应用",
     "processGone": "会话的进程已退出，它所在的终端可能已关闭",
     "foregroundRefused": "Windows 未允许将会话窗口切换至前台，请在任务栏中手动点击该窗口",
@@ -257,20 +257,20 @@
   "open": {
     "artifactGone": "文件可能已被移动、删除或替换，请让{{ta}}重新检查结果。",
     "notFound": "未找到指定的文件或文件夹",
-    "backendDown": "后台服务未响应，暂时无法跳转，请检查后台状态后重试",
+    "backendDown": "后台服务没有响应，暂时无法跳转，请检查后台服务状态后重试",
     "noSession": "未找到该会话",
     "noJump": "当前会话无可用跳转方式",
     "confirmRun": "确认在终端运行以下命令？\n\n{{command}}",
     "terminalError": "终端出错：{{error}}",
     "terminalAutomation": "请在系统设置中允许 Agentic Complex 控制终端",
-    "macTerminalError": "Terminal 出错：{{error}}"
+    "macTerminalError": "终端出错：{{error}}"
   },
   "permissions": {
     "openFailed": "无法自动打开系统设置，请手动前往系统隐私设置进行授权",
     "usage": {
-      "NSAppleEventsUsageDescription": "按设置读取前台浏览器域名或在「终端」里运行您确认的命令。",
-      "NSMicrophoneUsageDescription": "按住语音输入时采集语音并转换为文字。",
-      "NSSpeechRecognitionUsageDescription": "按住语音输入时在本机将语音转换为文字。"
+      "NSAppleEventsUsageDescription": "按设置读取前台浏览器域名或在「终端」里运行你确认的命令。",
+      "NSMicrophoneUsageDescription": "使用语音输入时采集语音并转换为文字。",
+      "NSSpeechRecognitionUsageDescription": "使用语音输入时在本机将语音转换为文字。"
     }
   },
   "preview": {
@@ -288,7 +288,7 @@
     "shortcutFailed": "未能更新桌面快捷方式，请检查权限后重试"
   },
   "packaged": {
-    "invalidDistribution": "无效的发行配置",
+    "invalidDistribution": "安装文件已损坏，请重新下载并安装应用",
     "configNotJson": "配置文件不是有效的 JSON 格式，未作修改：{{path}}",
     "webUiUnusable": "界面组件无法加载。请重新下载完整安装包；若使用便携版，请完整解压后再启动。"
   },
@@ -297,8 +297,8 @@
     "unknownAction": "{{ta}}无此动作",
     "switching": "正在切换角色",
     "modBusy": "正在切换角色，请稍后再试",
-    "modRefused": "{{ta}}未应用该组外观模组设置（当前外观可能不含开关表）",
-    "socketDirUnsafe": "socket 目录不是本用户的普通目录：{{dir}}",
+    "modRefused": "{{ta}}未应用该组外观模组设置（当前外观可能没有模组开关）",
+    "socketDirUnsafe": "角色画面的通信文件夹不安全（不是当前用户的普通文件夹）：{{dir}}",
     "listTooLong": "当前角色的动作列表过长，无法读取",
     "notSaved": "正在切换角色，设置未保存",
     "notPlaying": "当前没有正在播放的动作",
@@ -328,9 +328,9 @@
     "found": "发现新版本 {{version}}",
     "foundDetail": "点击「下载」将在后台获取更新包，完成后再询问是否重启安装。",
     "older": "稳定版最新版本为 {{version}}（低于当前版本）",
-    "olderDetail": "当前运行的是开发版。点击「下载」将切换回稳定版并降级至 {{version}}。旧版本可能读不了这个版本写下的数据；之后想回到开发版，需要重新安装开发版。",
+    "olderDetail": "当前运行的是开发版。点击「下载」将切换回稳定版并降级至 {{version}}。旧版本可能读不了这个版本写下的数据；之后想回到开发版，在「设置 › 关于」将「更新渠道」改回「开发版」即可。",
     "download": "下载",
-    "later": "稍后提醒",
+    "later": "稍后再说",
     "downloadFailed": "下载更新失败",
     "downloaded": "新版本 {{version}} 已下载完成",
     "downloadedDetail": "选择「立即重启更新」将退出并安装；选择「下次打开时更新」将在下次启动应用时自动安装。",
@@ -356,14 +356,15 @@
     "desktopBusy": "另一项任务正在操作电脑，请等待其完成后重试",
     "observationInvalid": "观察已失效，请重新观察",
     "observationStale": "观察已过期或窗口已移动",
-    "clickNeedsElement": "点击控件需要先通过页面观察获取目标控件标识",
+    "actTooLate": "观察和确认窗口耗时过长，本次操作没有发送；请重新观察后再试",
+    "clickNeedsElement": "点击控件前需要先观察窗口，取得目标控件标识",
     "textNeedsElement": "需要目标控件标识及不超过 4096 字节的文本",
     "pointOutside": "坐标必须位于目标窗口范围内",
     "axPermission": "辅助功能权限未授予：请在系统设置的「隐私与安全性 › 系统与App保护覆盖」中允许本应用（旧版 macOS 为「辅助功能」）",
     "axPermissionWindows": "无法操作这个窗口：它可能以管理员身份运行。请以管理员身份运行本应用，或换一个窗口",
     "targetMoved": "目标进程、窗口或几何位置已改变，请重新观察",
     "elementGone": "需要重新观察后获取目标控件标识",
-    "windowStale": "窗口状态已过期，请先重新执行页面观察",
+    "windowStale": "窗口状态已过期，请先重新观察窗口",
     "secureElement": "出于安全策略，不操作密码输入框",
     "secureInput": "当前处于安全输入状态，已暂停电脑操作",
     "actionRefused": "控件未响应此操作，请重新观察结果后再决定下一步",
@@ -374,7 +375,7 @@
     "keyRefused": "该组合键会影响目标窗口之外（如退出或切换应用、系统搜索），已拦截",
     "rangeInvalid": "请提供目标控件文本内的片段，或有效的起始位置与长度",
     "selectUnsupported": "该控件不支持选中文字；不要用拖动代替",
-    "foregroundRequired": "坐标操作仅适用于位于前台的目标窗口，系统不会主动切换焦点",
+    "foregroundRequired": "目标窗口不在前台，或键盘焦点不在该窗口，本次操作未执行；请让用户将该窗口切到前台，再重新观察",
     "occluded": "目标位置被其他窗口遮挡或无法验证",
     "imageTooLarge": "截图尺寸超出单次工具限制",
     "nativeFailed": "桌面控制组件执行失败",
@@ -410,10 +411,10 @@
     "paused": "{{ta}}正隐藏着，无法开始协作。请先显示{{ta}}，再试一次。",
     "grants": "无法确认能否读取屏幕，因此无法核对隐私区域，协作未开始。请稍后重试，并在系统设置中允许录屏和辅助功能。",
     "grantsWindows": "无法确认能否读取屏幕，因此无法核对隐私区域，协作未开始。请稍后重试。",
-    "key": "请在设置的实时桌面协作中检查独立的 API 密钥。",
+    "key": "请在「功能 › 实时桌面协作」中检查独立的 API Key。",
     "connection": "无法连接桌面协作，请检查网络和协作设置。",
     "limit": "请检查 API 用量和余额，稍后再试。",
-    "denied": "账号无法使用所选模型。请在设置中切换协作模型。",
+    "denied": "账号无法使用所选模型。请在「功能 › 实时桌面协作」中切换协作模型。",
     "busy": "协作已开始，请先结束当前协作。",
     "ended": "本次协作已结束。"
   }

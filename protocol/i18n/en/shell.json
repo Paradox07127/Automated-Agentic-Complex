@@ -38,21 +38,22 @@
     },
     "quiet": {
       "label": "Do Not Disturb for 30 Min",
+      "endLabel": "End Do Not Disturb",
       "hint": "Pause non-urgent reminders until it ends",
       "words": "quiet dnd do not disturb silence mute",
       "done": "Do Not Disturb on for 30 minutes; reminders paused",
       "fail": "Couldn’t turn on Do Not Disturb: {{reason}}"
     },
     "recheck": {
-      "label": "Recheck AI Engine",
+      "label": "Check AI Engine Again",
       "words": "kernel runtime recheck ai engine",
-      "noEngine": "Recheck failed: no AI engine is selected. Pick one in Settings › AI Engine",
-      "notSignedIn": "Rechecked: {{name}} is not signed in",
-      "notReady": "Rechecked: {{name}} is not ready yet",
-      "notReadyWhy": "Rechecked: {{name}} is not ready yet │ {{why}}",
-      "ready": "Rechecked: {{name}} is ready",
-      "fail": "Recheck failed: {{reason}}",
-      "checking": "Rechecking the AI engine…"
+      "noEngine": "Couldn’t check again: no AI engine is selected. Pick one in Settings › AI Engine",
+      "notSignedIn": "Checked again: {{name}} is not signed in",
+      "notReady": "Checked again: {{name}} is not ready yet",
+      "notReadyWhy": "Checked again: {{name}} is not ready yet │ {{why}}",
+      "ready": "Checked again: {{name}} is ready",
+      "fail": "Couldn’t check again: {{reason}}",
+      "checking": "Checking the AI engine again…"
     },
     "stopTask": {
       "label": "Stop Task │ {{title}}",
@@ -91,14 +92,14 @@
     "found_other": "Found {{count}} items",
     "hit": {
       "state": "{{kind}} · {{state}}",
-      "chat_one": "{{kind}} · {{count}} message",
-      "chat_other": "{{kind}} · {{count}} messages",
+      "chat_one": "{{kind}} · {{count}} turn",
+      "chat_other": "{{kind}} · {{count}} turns",
       "file": "Delivered file"
     },
     "ask": {
       "label": "Ask the Operator: {{text}}",
       "hint": "Sends to the current topic",
-      "fail": "Could not send: {{reason}}",
+      "fail": "Couldn’t send: {{reason}}",
       "timedOut": "“{{text}}” may already have been sent, but the background service did not answer in time; check the Chat page first and send it again only if it is not there",
       "look": "Open Chat"
     },
@@ -106,7 +107,7 @@
       "label": "Assign a task: {{text}}",
       "hint": "Runs in the background",
       "done": "Task “{{title}}” assigned",
-      "fail": "Could not assign the task: {{reason}}",
+      "fail": "Couldn’t assign the task: {{reason}}",
       "timedOut": "Task “{{title}}” may already have been sent, but the background service did not answer in time; check the Tasks page first and assign it again only if it is not there",
       "lost": "Task “{{title}}” may already have been sent, but the connection to the background service was lost; check the Tasks page first and assign it again only if it is not there",
       "look": "Open Tasks"
@@ -119,17 +120,17 @@
     "searchAll": "Search everything",
     "use": {
       "search": "Find pages, features, tasks, memory and actions here",
-      "home": "Current Operator status and quick entry points",
+      "home": "Current Operator status and a way into every feature",
       "overview": "What the Operator did and what happened that day",
       "character": "Switch Operators, outfits, motions, voice and persona",
       "dance": "Import and play dances",
       "chat": "Talk with the Operator and look back on past chats",
       "memory": "What the Operator remembers and items awaiting confirmation",
       "tasks": "Assigned tasks: pending, running, and scheduled",
-      "features": "Turn each ability on or off",
+      "features": "Turn each feature on or off",
       "inbox": "Recent messages, and what changed in each version",
-      "settings": "General, Character & Desktop, Graphics, AI Engine, Privacy & Data and Shortcuts",
-      "diag": "Check that every part is running"
+      "settings": "General, Operator & Desktop, Graphics, AI Engine, Privacy & Data and Shortcuts",
+      "diag": "Check the status and logs of every part"
     }
   },
   "computerUse": {

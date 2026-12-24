@@ -246,7 +246,7 @@ describe('快速输入 under the bubble', () => {
   it('sends 8000 characters; one more stays in the box, with why', async () => {
     const { say, type, key } = await openInput();
     type('长'.repeat(8001));
-    expect(screen.getByRole('alert').textContent).toContain('内容超过 8000 字');
+    expect(screen.getByRole('alert').textContent).toContain('内容超过 8000 个字符');
     await key('Enter');
     expect(say).not.toHaveBeenCalled();
     type('长'.repeat(8000));

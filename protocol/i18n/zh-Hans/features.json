@@ -35,7 +35,7 @@
       "sameFiles": "本会话后续不再询问：对 {{files}} 的改动",
       "other": "本会话后续不再询问：{{detail}}"
     },
-    "folderKept": "批准后，以后在这个文件夹里派活不再询问；可在「授权访问目录」撤销",
+    "folderKept": "批准后，以后在这个目录里派发任务不再询问（选「只读」时，需要改动文件的任务仍会询问）；可在「授权访问目录」撤销",
     "cwdFrom": {
       "explicit": "指定的目录",
       "focusSession": "取自焦点会话 {{session}}（{{state}}）",
@@ -87,7 +87,7 @@
       "goTerminal": "前往终端 ↗"
     },
     "question": {
-      "waited": "等了 {{time}}",
+      "waited": "已等待 {{time}}",
       "option": "{{label}}，{{description}}",
       "answered": "✓ 已回答",
       "options": "选项",
@@ -116,7 +116,7 @@
     "signedIn": "已登录",
     "reason": {
       "notInstalled": "未检测到可执行文件，安装后请点击「重新检测」",
-      "noEntry": "AI 引擎入口不可用，请在终端里更新该命令行工具后点击「重新检测」",
+      "noEntry": "本应用无法使用这个命令行工具，请在终端里更新它后点击「重新检测」",
       "noLoginCommand": "无自动登录命令，请按工具文档完成登录后点击「重新检测」"
     },
     "runLead": "在终端执行",
@@ -222,6 +222,7 @@
       "bones_filled": "动作文件缺少部分骨骼，已按相邻骨骼推算",
       "unmapped_bones": "部分骨骼与角色骨架不对应，未应用",
       "expressions_not_applied": "部分表情与角色的脸不对应，未应用",
+      "face_budget": "表情数据超出上限，表情和口型没有导入",
       "bone_moves_ignored": "动作中骨骼的缩放或位移未应用",
       "look_at_ignored": "动作中的视线未应用",
       "fingers_rest": "动作不含手指动作，手指保持自然姿势",
@@ -229,7 +230,7 @@
       "ignored_file": "有 {{count}} 个文件没有用上：{{files}}"
     },
     "motionImport": {
-      "too_many_actions": "动作表已满（192 条），请先删除不用的动作再导入",
+      "too_many_actions": "动作库已满（192 条），请先删除不用的动作再导入",
       "too_many_media": "动作配套媒体已满（128 条），请先删除不用的动作再导入",
       "bad_vmd": "无法读取该 VMD 文件，请换一个文件或重新导出",
       "too_long": "动作时长超过 360 秒上限，请换一个更短的动作",
@@ -263,6 +264,7 @@
       "missing_channel": "模组缺少当前角色模型所需的数据通道，文件可能不完整；请重新下载或更换模组",
       "texture_mismatch": "无法识别模组贴图对应的模型部件；请更换模组或等待后续版本支持",
       "nothing_to_import": "该模组未对当前角色应用任何贴图或模型变更，导入后无视觉变化；请更换模组",
+      "eff_inside": "所选文件夹里还套着一个 EFF 格式的模组，请直接选择它的 mod.ini 所在的文件夹",
       "not_this_character": "该模组不适用于当前角色；请切换至对应角色后再导入，或更换模组",
       "unsupported_texture_format": "模组包含当前版本暂不支持的贴图格式；请更换模组或等待后续版本支持",
       "unsupported_geometry": "模组使用的模型修改方式当前版本暂不支持；请更换模组或等待后续版本支持",
@@ -292,7 +294,7 @@
     "outfitImportNamed": {
       "unmapped_component": "模组中的「{{name}}」无法匹配当前角色模型，可能适用于其他角色；请确认目标角色或更换模组",
       "texture_mismatch": "无法识别模组贴图「{{name}}」对应的模型部件；请更换模组或等待后续版本支持",
-      "ambiguous_ini": "模组中「{{name}}」处包含多个 .ini 配置文件，无法确定应使用哪一个；请仅保留需导入的部分后重试"
+      "ambiguous_ini": "模组中「{{name}}」处的 .ini 配置有冲突，无法确定应使用哪一个；请仅保留需导入的部分后重试"
     },
     "outfitGeometry": {
       "custom_shader_output": "模组中的「{{name}}」使用自定义着色器生成模型，当前版本暂不支持；请更换模组或等待后续版本支持",
@@ -334,7 +336,7 @@
       "normals_recomputed": "模组模型法线已重新计算，光影效果可能与原模组略有差异",
       "outline_normals_recomputed": "模组模型描边法线已重新计算，描边效果可能与原模组略有差异",
       "color0_ignored": "模组模型的顶点颜色未应用",
-      "setting_fixed": "该开关已在模组中固定，不支持切换",
+      "setting_fixed": "模组的开关「{{name}}」导入后已固定，不能切换",
       "variant_unplaced": "部分贴图变体未找到对应部件，未导入",
       "segment_unmappable": "部分部件无法匹配当前角色模型，未导入",
       "setting_ignored": "模组设置「{{name}}」未导入：{{reason}}",
@@ -376,6 +378,7 @@
       "format": "这种模型文件还不能导入。请用建模软件另存成 VRM、PMX、FBX 或 GLB",
       "unknown_file": "不认识这种文件。可以导入角色包、VRM、PMX、FBX、GLB、外观模组、动作和舞蹈",
       "no_source": "没有留下这个角色的原文件，请重新导入模型",
+      "timeout": "处理时间过长，已停止。请缩小贴图或减少面数后再试",
       "no_base": "先导入一个角色包，你的模型要用其中的动作",
       "not_permitted": "作者不允许改动这个模型。只有它是你的，或作者同意时才继续",
       "base": {
@@ -425,12 +428,12 @@
     },
     "importStage": {
       "read": "读取文件",
-      "sample": "插值关键帧",
-      "retarget": "重定向骨骼",
+      "sample": "计算动作",
+      "retarget": "适配角色身体",
       "compose": "合成外观",
       "write": "写入角色包",
       "validate": "校验",
-      "publish": "发布",
+      "publish": "保存到本机",
       "textures": "转换贴图",
       "motions": "调整动作",
       "package": "打包",
@@ -465,7 +468,7 @@
     "copyUnsupported": "当前环境暂不支持复制诊断信息",
     "logsOpened": "已打开日志目录",
     "logsUnsupported": "当前环境暂不支持打开日志目录",
-    "voicePassed": "语音服务测试通过 │ 首包延迟 {{ms}} ms",
+    "voicePassed": "语音服务测试通过 │ 首段语音用时 {{ms}} ms",
     "voiceFailed": "语音服务测试未通过",
     "voiceFailedWhy": "语音服务测试未通过：{{why}}",
     "modelPassed": "已连通 │ {{detail}}",
@@ -496,7 +499,7 @@
     },
     "motionImport": {
       "title": "外部动作、舞蹈工程与 MMD 导入",
-      "subtitle": "VMD / BVH / glTF / VRMA / FBX 重定向与整包舞蹈舞台播放"
+      "subtitle": "导入 VMD、BVH、glTF、VRMA、FBX 动作给角色用，整套舞蹈可在舞台上播放"
     }
   },
   "help": {
@@ -532,7 +535,7 @@
     "stale": {
       "offline": "没能更新公告：连不上文档网站。这里是上次保存的公告，联网后重新打开公告窗会再试",
       "site": "没能更新公告：文档网站返回的内容读不了。这里是上次保存的公告，稍后重新打开公告窗会再试",
-      "agentd": "没能更新公告：后台服务未响应。这里是上次保存的公告，稍后重新打开公告窗会再试"
+      "agentd": "没能更新公告：后台服务没有响应。这里是上次保存的公告，稍后重新打开公告窗会再试"
     },
     "common": "常见问题",
     "codeCopied": "已复制",

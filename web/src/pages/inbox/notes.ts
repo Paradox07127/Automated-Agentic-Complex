@@ -12,7 +12,7 @@ export interface Note {
 const MAIL = /<!--\s*mail:([\s\S]*?)-->/;
 const LANG = /<!--\s*lang:(zh|en|ja)\s*-->/g;
 const HEADING = /^(#{1,6})\s+(.+)$/;
-const DOWNLOAD = /^(下载|download)/i;
+const DOWNLOAD = /^(下载|download|ダウンロード)/i;
 const NOT_CHANGES = /^(已知问题|known issues|既知の問題|before you update|更新前|更新する前)/i;
 
 /** The title for `lang` in the note's `<!-- mail: zh | en | ja -->`; English where the language is missing, `name` (the release's own) without one. */

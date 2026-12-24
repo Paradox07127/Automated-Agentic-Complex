@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import styles from './PalList.module.css';
 
-/** 命令面板的浅色纸板（.k-pal）上的一组结果 */
+/** 搜索窗口的浅色纸板（.k-pal）上的一组结果 */
 interface PalListProps {
   label: string;
   children?: ReactNode;

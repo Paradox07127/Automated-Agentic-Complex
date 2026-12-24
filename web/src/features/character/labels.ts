@@ -40,7 +40,7 @@ export const motionImportReason = (reason: string, detail: string | undefined): 
   MOTION_IMPORT_REASON[reason] ?? ((reason === 'internal' || reason === 'failed') && detail ? detail : hostReason(reason));
 
 const MOTION_WARNING: Record<string, string> = labelTable(
-  ['bones_filled', 'unmapped_bones', 'expressions_not_applied', 'bone_moves_ignored', 'look_at_ignored', 'fingers_rest', 'other'] as const,
+  ['bones_filled', 'unmapped_bones', 'expressions_not_applied', 'face_budget', 'bone_moves_ignored', 'look_at_ignored', 'fingers_rest', 'other'] as const,
   (id) => i18next.t(`features:character.motionWarning.${id}`),
 );
 const MOTION_WARNING_AS: Record<string, string> = {

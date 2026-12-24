@@ -17,9 +17,9 @@
     "label": "Diagnostics tabs"
   },
   "renderWhy": {
-    "unavailable": "This window can’t receive the Operator’s frame data",
-    "notRunning": "Operator view not running │ no frame data sent",
-    "noFrames": "The Operator view sent no frame data",
+    "unavailable": "This window can’t read the Operator view’s frame rate",
+    "notRunning": "Operator view not running │ no frame rate",
+    "noFrames": "No frame rate from the Operator view yet",
     "paused": "Rendering paused",
     "pausedFor": "Rendering paused │ {{reason}}",
     "suspend": {
@@ -35,12 +35,12 @@
   "process": {
     "service": {
       "tts_api": {
-        "name": "GPT-SoVITS Interface",
-        "sub": "Connects to the GPT-SoVITS interface"
+        "name": "GPT-SoVITS API",
+        "sub": "Connects to the GPT-SoVITS API"
       },
       "tts_openai": {
-        "name": "OpenAI-Compatible Interface",
-        "sub": "Connects to the OpenAI-compatible interface"
+        "name": "OpenAI-Compatible API",
+        "sub": "Connects to the OpenAI-compatible API"
       },
       "tts_breeze": {
         "name": "Breeze server",
@@ -51,7 +51,7 @@
         "sub": "Connects to the motion generation service"
       },
       "mocap": {
-        "name": "Mocap Service",
+        "name": "Motion Capture Service",
         "sub": "Connects to the video motion capture service"
       },
       "llm": {
@@ -61,7 +61,7 @@
     },
     "voice": {
       "voice": "GPT-SoVITS Engine",
-      "voiceText": "Voice Text Front End"
+      "voiceText": "Voice Text Frontend"
     },
     "withReason": "{{state}}: {{reason}}",
     "refused": "Connection Refused"
@@ -76,7 +76,7 @@
     "unavailable": "{{name}} unavailable",
     "limited": "{{name}} limited",
     "noReason": "The background service gave no reason",
-    "other": "Reason unknown. Use Copy Diagnostics at the top of this page",
+    "other": "Reason unknown. Use Copy Diagnostics at the bottom of this page",
     "reason": {
       "settings_unreadable": "Can’t read the settings file",
       "no_tts": "No voice synthesis set up; showing text only",
@@ -108,7 +108,7 @@
   "confirm": {
     "all": {
       "title": "Restart Everything?",
-      "note": "Restarts the background service, then the Operator view. Tasks in progress stop and won’t run again on their own after the restart.",
+      "note": "Restarts the background service and the Operator view together. Tasks in progress stop and won’t run again on their own after the restart.",
       "label": "Restart All"
     },
     "agentd": {
@@ -131,13 +131,13 @@
   },
   "now": {
     "voiceReconnected": "Voice service reconnected",
-    "voiceReconnectedSilent": "Voice service reconnected, but she won’t speak yet: {{why}}",
+    "voiceReconnectedSilent": "Voice service reconnected, but the Operator won’t speak yet: {{why}}",
     "voiceReconnectFailed": "Failed to reconnect voice service: {{why}}",
     "voiceReconnectOff": "Voice wasn’t reconnected: voice is off. Turn it on in Settings to use it",
     "voiceReconnectProbing": "Still checking the voice service; this row updates on its own when it’s done",
     "linkReads": "<long>Services</long><num>{{ok}}</num>OK<sl></sl>Errors<bad>{{bad}}</bad>",
     "live": "Live",
-    "readFailed": "Read failed",
+    "readFailed": "Couldn’t load",
     "asOf": " │ as of <num>{{time}}</num>",
     "keys": {
       "switchTab": "Switch Tab",
@@ -150,7 +150,7 @@
     "link": "Services",
     "run": "Runtime",
     "screenOff": "Screen Recording not allowed",
-    "screenOffTextOnly": "Screen Recording not allowed │ observation reads window text only and takes no screenshots",
+    "screenOffTextOnly": "Screen Recording not allowed │ Screen Awareness reads window text only and takes no screenshots",
     "restartIn_one": "Restarts on its own in {{count}} second",
     "restartIn_other": "Restarts on its own in {{count}} seconds",
     "agentd": {
@@ -205,11 +205,11 @@
     }
   },
   "gate": {
-    "name": "Proactive Speech",
+    "name": "Proactive Remarks",
     "blocked": "Held Back",
     "hold": {
-      "off": "Proactive speech off",
-      "meeting": "In a meeting",
+      "off": "Proactive remarks off",
+      "meeting": "In a meeting or sharing the screen",
       "offstage": "User away or Operator hidden",
       "quiet": "User busy",
       "focus": "Focus mode on, important notices only",
@@ -221,7 +221,7 @@
       "comments_spent": "No comments left for today; they go on tomorrow"
     },
     "waitsFor": "Waiting for {{what}}",
-    "today": "Proactive Lines Today",
+    "today": "Proactive Remarks Today",
     "blockedCount": "Held back <num>{{n}}</num>",
     "quiet": {
       "name": "Do Not Disturb Hours",
@@ -230,7 +230,7 @@
     },
     "week": {
       "summary": "Last 7 days: <num>{{shown}}</num> proactive │ <num>{{responded}}</num> answered (<num>{{rate}}</num>) │ <num>{{accepted}}</num> suggestions taken",
-      "table": "Responses to proactive speech, last 7 days",
+      "table": "Responses to proactive remarks, last 7 days",
       "trigger": "Trigger",
       "shown": "Proactive",
       "responded": "Answered",
@@ -285,7 +285,7 @@
       "observation_vision": "Reading the screen",
       "observation_summary": "Observation summaries",
       "user_vision": "Reading your images",
-      "proactive_decide": "Proactive",
+      "proactive_decide": "Proactive decisions",
       "thought": "Thoughts",
       "look": "Looking at the screen",
       "repeat": "Spotting repeated work",

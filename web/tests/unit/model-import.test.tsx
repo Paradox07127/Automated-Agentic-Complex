@@ -8,6 +8,7 @@ import type { HeldFile, HeldModel, PackageCandidate } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { useConversion } from '../../src/features/character/conversion';
+import { importReason } from '../../src/pages/character/importText';
 import { motionDone } from '../../src/pages/character/labels';
 import { usePackageImport, type ImportOptions } from '../../src/pages/character/PackageImport';
 import { CharacterPage } from '../../src/pages/character/Page';
@@ -93,6 +94,14 @@ it('comes back to the model with the reason when its conversion fails, so it can
   expect(key('导入')).toBeTruthy();
 });
 
+it.each([
+  [{ code: 'duplicate_appearance', detail: 'Rain: Rain', as: 'outfit' as const }, /^该模组已导入/],
+  [{ code: 'unsupported_mod', detail: 'Rain: unsupported_mod:eff_inside', as: 'outfit' as const }, /请直接选择它的 mod\.ini 所在的文件夹$/],
+  [{ code: 'unsupported_model:timeout', detail: '300 s' }, /^处理时间过长，已停止/],
+])('says the known cause of a failed import and what to do about it: %o', (failure, text) => {
+  expect(importReason(failure)).toEqual({ text: expect.stringMatching(text) });
+});
+
 it('changes only the model whose file is picked, whatever else was set meanwhile, and stays usable when the source changed', async () => {
   const members = { ...MODEL, members: ['box.vrm', 'light.vrm', 'dark.vrm'] };
   const newer: PackageCandidate = { index: 1, source: '/x', file: 'x', id: 'cedar', name: '较新', incomingVersion: '2', installedVersion: '1', relation: 'newer', installedImports: { outfits: 0, motions: 0 }, outfitsLeft: [], ownModel: false };
@@ -166,6 +175,8 @@ it('says in words what of a motion it left out or filled in', async () => {
   const { toast } = await open(held({ kind: 'motion', file: 'wave.vrma', model: null }), () => ({ ok: true, actions: [action], failed: [] }));
   await press(key('导入'));
   await waitFor(() => expect(toast).toHaveBeenCalledWith('已导入「挥手」（VRMA）。部分表情与角色的脸不对应，未应用；动作文件缺少部分骨骼，已按相邻骨骼推算；有 1 个文件没有用上：「readme.txt」'));
+  action.warnings = ['face_budget'];
+  expect(motionDone(action)).toBe('已导入「挥手」（VRMA）。表情数据超出上限，表情和口型没有导入');
   action.warnings = [];
   expect(motionDone(action)).toBe('已导入「挥手」（VRMA）');
 });

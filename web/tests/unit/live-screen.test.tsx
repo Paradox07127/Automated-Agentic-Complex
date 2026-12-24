@@ -76,3 +76,9 @@ it('keeps 结束协作 when the stop returned but sharing is still on', async ()
   await click(button('结束协作'));
   expect(button('结束协作')).toBeTruthy();
 });
+
+it('names the background service, not its own switch, while the service is off', () => {
+  render(<SettingsHost agentdOff><LiveScreen /></SettingsHost>);
+  expect(screen.getAllByText('后台服务未运行').length).toBeGreaterThan(0);
+  expect(screen.queryByText('请先开启实时桌面协作。')).toBeNull();
+});

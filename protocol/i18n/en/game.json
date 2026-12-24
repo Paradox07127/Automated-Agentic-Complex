@@ -37,20 +37,20 @@
     "sad": "Sad",
     "surprised": "Surprised",
     "sleepy": "Sleepy",
-    "low": "Down"
+    "low": "Low"
   },
   "news": {
     "unreadOf": "{{index}} / {{total}} unread",
     "item": "{{kind}}: {{title}} {{at}}",
     "itemUnread": "{{kind}}: {{title}} {{at}} {{unread}}",
     "empty": "No new messages",
-    "readAll": "Read All",
+    "readAll": "Mark All as Read",
     "all": "View all",
     "prev": "Previous",
     "next": "Next"
   },
   "headStrip": {
-    "damaged": "The Operator pack is damaged; re-import it to fix it",
+    "damaged": "The Operator Pack is damaged; re-import it to fix it",
     "switching": "Switching",
     "current": "{{name}} │ Current",
     "notRunning": "The Operator isn’t running",

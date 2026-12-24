@@ -38,6 +38,7 @@
     },
     "quiet": {
       "label": "免打扰 30 分钟",
+      "endLabel": "结束免打扰",
       "hint": "暂停非紧急提醒，到期自动恢复",
       "words": "quiet dnd 安静 勿扰",
       "done": "已进入免打扰 30 分钟，提醒暂停",
@@ -90,7 +91,7 @@
     "found_other": "找到 {{count}} 项",
     "hit": {
       "state": "{{kind}} · {{state}}",
-      "chat_other": "{{kind}} · {{count}} 条消息",
+      "chat_other": "{{kind}} · {{count}} 轮",
       "file": "交付的文件"
     },
     "ask": {

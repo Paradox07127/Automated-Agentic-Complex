@@ -50,7 +50,7 @@ export interface TaskExtras {
   steps: PlanStep[];
   /** Why the last run failed. */
   failure: ReturnType<typeof runFailure>;
-  /** Why an interrupted job stopped: process_restarted, shutdown, plugin_off. */
+  /** Why an interrupted job stopped: process_restarted, shutdown, plugin_off, or a change to what it had read (memory_changed). */
   interruptedReason: string | null;
 }
 

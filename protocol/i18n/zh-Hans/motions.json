@@ -17,16 +17,16 @@
     "adjusted": {
       "unknown_pool": "角色包中不存在该动作池，或该动作池不可修改",
       "unknown_clip": "存在角色包未包含的动作片段",
-      "excluded_family": "部分片段的起始或结束姿态处于已排除姿态族，运行时不会触发",
+      "excluded_family": "部分片段的起始或结束姿态不受支持，不会播放",
       "no_return": "部分动作链末端无法回到基础站姿",
       "stance_mismatch": "部分动作片段的姿态与动作池不一致"
     },
     "noPlay": "当前版本暂不支持桌面播放",
-    "noGraph": "该角色包尚未生成动作图，请重新构建角色包",
+    "noGraph": "该角色包没有动作图，请导入新版角色包",
     "loading": "正在读取动作",
     "changing": "上一处改动还没完成",
     "skipped_other": "{{count}} 项未生效",
-    "playing": "正在桌面端播放「{{name}}」",
+    "playing": "正在桌面上播放「{{name}}」",
     "playFailed": "播放失败：{{reason}}",
     "keepOne": "动作池至少须保留一条动作链",
     "noRepeat_other": "最近 {{count}} 条不重复"
@@ -317,7 +317,7 @@
     },
     "cut": {
       "whole": "整段播完",
-      "loop": "一圈结束时可以走"
+      "loop": "一圈结束时可切换"
     },
     "frame_other": "动作链 · {{count}} 段",
     "frameTimed_other": "动作链 · {{count}} 段 · 约 {{time}}",
@@ -354,7 +354,7 @@
       "1": "顺",
       "2": "可",
       "3": "勉强",
-      "4": "会硬切"
+      "4": "会跳切"
     },
     "fromRole": "从「{{role}}」进来",
     "fromBase": "从{{name}}进来",
@@ -372,7 +372,7 @@
     "bySec": "秒数",
     "byLoop": "圈数",
     "drawnBy": "谁会触发这条链",
-    "gameNote": "游戏片段保留游戏自己的长度、速度、混合和停留时长。这里只能改这条链出现多少。",
+    "gameNote": "游戏片段的长度、速度、进入混合和停留时长保持游戏原值，不可修改。",
     "ownNote": "混合只在两边姿势本来就接得上时起作用；接不上的地方照样要补过渡，不会用混合糊过去。",
     "previewOne": "单独预览",
     "removeChain": "从图里拿掉",

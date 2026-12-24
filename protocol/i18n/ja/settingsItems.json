@@ -1,6 +1,6 @@
 {
   "items": {
-    "live_appearance": "デスクトップの注釈",
+    "live_appearance": "デスクトップ注釈のスタイル",
     "live_provider": "協力用モデル",
     "live_scope": "協力の範囲",
     "live_open_mic": "協力中は聞き続ける",
@@ -107,7 +107,7 @@
     "render_model_detail": "モデルのポリゴン数",
     "render_texture_limit": "テクスチャ解像度",
     "render_bloom": "ブルーム",
-    "render_particles": "キャラクターの粒子効果",
+    "render_particles": "オペレーターの粒子効果",
     "render_self_shadow": "セルフシャドウ",
     "render_extra_lights": "追加ライト"
   },
@@ -204,7 +204,7 @@
     },
     "render_camera_auto_closeup": {
       "off": "OFF",
-      "session": "タスク実行中"
+      "session": "会話ページの表示中"
     },
     "render_camera_track": {
       "off": "その場",
@@ -215,7 +215,7 @@
       "breeze_cpp": "Breeze │ アプリ内蔵",
       "breeze_api": "Breeze サーバー",
       "gsv_api": "GPT-SoVITS API",
-      "openai_speech": "OpenAI互換API"
+      "openai_speech": "OpenAI 互換 API"
     },
     "voice_unload_after": {
       "1": "1分後",

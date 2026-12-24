@@ -3,7 +3,7 @@
     "messages": "消息",
     "notOnDesk": "{{ta}}不在桌面上",
     "older": "加载更早的消息",
-    "thisChat": "当前对话"
+    "thisChat": "当前话题"
   },
   "gate": {
     "off": "AI 对话尚未开启。请在「功能」中开启，开启后{{ta}}即可回复消息并保存对话记录。"
@@ -16,17 +16,17 @@
     "meta": "{{name}} · {{count}} 轮"
   },
   "composer": {
-    "noAttach": "{{reason}}，无法附带文件",
-    "archived": "已归档对话",
-    "restore": "恢复对话",
-    "tooLong": "内容超过 {{max}} 字，请精简后再发送",
+    "noAttach": "无法附带文件。{{reason}}",
+    "archived": "已归档话题",
+    "restore": "恢复话题",
+    "tooLong": "内容超过 {{max}} 个字符，请精简后再发送",
     "attachFailed": "文件附加失败：{{reason}}",
     "maxFilesShort": "最多可附带 {{max}} 个文件",
     "maxFiles": "最多可附带 {{max}} 个文件",
     "imageTooBig": "图片大小超过 {{max}} MiB",
     "notAttached_other": "{{count}} 个文件未能附加",
     "notAttachedWhy_other": "{{count}} 个文件未能附加：{{reason}}",
-    "filesWait_other": "{{count}} 个文件未随这句发出：这句已附带上一句留下的文件，一句只能附带一组。它们仍在托盘，会随下一句发出；不需要时可移除",
+    "filesWait_other": "{{count}} 个文件未随本条消息发送：本条消息已附带上一条消息留下的文件，每条消息只能附带一组。这些文件仍保留在输入框上方，会随下一条消息发送；不需要时可移除",
     "addFile": "添加文件或图片",
     "attachLook": "附带当前屏幕识读",
     "removeFile": "移除 {{name}}",
@@ -45,21 +45,21 @@
     "waitOperator": "{{ta}}执行结束后可发送",
     "noModel": "无可用模型",
     "noModelReason": "请在「设置 › AI 引擎」中登录 Claude Code / Codex，或为 Pi 配置 API Key",
-    "noModelPiKey": "当前用的内置引擎 Pi 还没有 {{provider}} 的 API Key，所以回不了话。点「前往配置」填入 Key",
-    "noModelPiKeyOr": "当前用的内置引擎 Pi 还没有 {{provider}} 的 API Key，所以回不了话。点「前往配置」填入 Key，或在「设置 › AI 引擎 › 谁来回答」换回已登录的 {{name}}",
+    "noModelPiKey": "当前使用的内置引擎 Pi 尚未配置 {{provider}} 的 API Key，因此无法回复。请点击「前往配置」填入 API Key",
+    "noModelPiKeyOr": "当前使用的内置引擎 Pi 尚未配置 {{provider}} 的 API Key，因此无法回复。请点击「前往配置」填入 API Key，或在「设置 › AI 引擎 › 谁来回答」换回已登录的 {{name}}",
     "setUp": "前往配置"
   },
   "send": {
     "attachFailed": "附件未能附加：{{reason}}",
     "scopeGone": "工作目录已不可用，本次发送未附带该目录",
-    "listUnread": "未发送：对话列表没能读取，不知道该发到哪个对话。输入的内容已保留；请点上方的「重试」，再发送一次。"
+    "listUnread": "未发送：话题列表没能读取，不知道该发到哪个话题。输入的内容已保留；请点上方的「重试」，再发送一次。"
   },
   "command": {
     "handled": "已处理"
   },
   "dialogs": {
     "deleteTitle": "确认删除「{{title}}」？",
-    "deleteBody_other": "该对话中的 {{count}} 轮记录将被一并删除，且无法恢复。",
+    "deleteBody_other": "该话题中的 {{count}} 轮记录将被一并删除，且无法恢复。",
     "deleteHint": "如仅需暂时隐藏，可选择归档。",
     "archiveInstead": "改为归档",
     "swapTitle": "切换角色「{{name}}」出场？",
@@ -162,7 +162,7 @@
     "label": "旁路对话回答",
     "tag": "旁路",
     "readOnly": "只读",
-    "front": "↑ 触发时前台：{{title}}",
+    "front": "↑ 进行中的任务：{{title}}",
     "note": "旁路只读，不修改文件"
   },
   "taskCard": {
@@ -181,14 +181,14 @@
     "resumeFailed": "未能继续执行",
     "queueFailed": "未能派发任务",
     "queued": "已派发任务：{{title}}",
-    "newFailed": "未能新建对话",
+    "newFailed": "未能新建话题",
     "pinFailed": "未能置顶",
     "pinned": "已置顶「{{title}}」",
     "unpinFailed": "未能取消置顶",
     "unpinned": "已取消置顶「{{title}}」",
     "renameFailed": "未能重命名",
     "renamed": "已重命名为「{{title}}」",
-    "restoreFailed": "未能恢复对话",
+    "restoreFailed": "未能恢复话题",
     "restored": "已恢复「{{title}}」",
     "archiveFailed": "未能归档",
     "undoFailed": "未能撤销",
@@ -198,9 +198,9 @@
     "swapFailed": "未能切换出场角色",
     "swapping": "正在换「{{name}}」出场…",
     "swapped": "已切换「{{name}}」出场",
-    "activateFailed": "未能切换对话",
+    "activateFailed": "未能切换话题",
     "kernelReady": "AI 引擎已就绪",
-    "mainKernelNotReady": "重新检测：主 AI 引擎仍未就绪",
+    "mainKernelNotReady": "重新检测：AI 引擎仍未就绪",
     "kernelNotReady": "重新检测：AI 引擎仍未就绪",
     "copiedMessage": "已复制消息",
     "copyMessageFailed": "未能复制消息",
@@ -209,12 +209,12 @@
     "chooseMic": "选择麦克风"
   },
   "reasons": {
-    "invalid_text": "内容为空或超过 {{max}} 字符",
+    "invalid_text": "内容为空或超过 {{max}} 个字符",
     "invalid_title": "标题长度须为 1–{{max}} 个字符",
     "kernelNotReady": "AI 引擎未就绪"
   },
   "reads": {
-    "conversations": "对话",
+    "conversations": "话题",
     "turns": "对话记录",
     "tasks": "任务",
     "roster": "角色列表",

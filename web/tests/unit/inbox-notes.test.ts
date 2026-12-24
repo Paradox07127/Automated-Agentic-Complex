@@ -29,6 +29,7 @@ const MARKED = `<!-- mail: 新界面 | New interface -->
 - **设定 (Settings)** is redrawn.
 - 恢复默认 works.
 `;
+const JAPANESE = '\n<!-- lang:ja -->\n## ダウンロード\n\n- 携帯版。\n\n## 新機能\n\n- 設定を描き直しました。\n';
 
 it('shows the part of the display language, English where there is none, and counts its changes', () => {
   const zh = readNote(MARKED, 'App 1.2', 'zh-Hans');
@@ -38,6 +39,7 @@ it('shows the part of the display language, English where there is none, and cou
   const en = readNote(MARKED, 'App 1.2', 'en');
   expect(en).toEqual({ title: 'New interface', text: "## What's new\n\n- **设定 (Settings)** is redrawn.\n- 恢复默认 works.", count: 2 });
   expect(readNote(MARKED, 'App 1.2', 'ja')).toEqual(en);
+  expect(readNote(MARKED + JAPANESE, 'App 1.2', 'ja')).toMatchObject({ text: '## 新機能\n\n- 設定を描き直しました。', count: 1 });
 });
 
 it('shows a body without marks whole, under the release’s own name', () => {

@@ -254,7 +254,10 @@ export function MotionSwitches(p: MotionSwitchesProps) {
               <SecHead title={g.name} />
               {g.rows.map(({ a }) => {
                 const on = p.value(a);
-                const why = [a.trigger, a.requiredReason].filter(Boolean).join(' │ ');
+                // The package keeps these two lines in Chinese (import_vmd.py, motion_import), whatever the interface language.
+                const format = /^导入 (.+) · 手动播放$/.exec(a.trigger ?? '')?.[1];
+                const trigger = format ? t('motionTable.importedTrigger', { format }) : /^生成 · 手动播放$/.test(a.trigger ?? '') ? t('motionTable.generatedTrigger') : a.trigger;
+                const why = [trigger, a.requiredReason].filter(Boolean).join(' │ ');
                 const refused = p.refused?.id === a.id && p.refused.text;
                 return (
                   <SRow

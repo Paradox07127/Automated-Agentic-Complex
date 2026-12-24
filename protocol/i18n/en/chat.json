@@ -3,7 +3,7 @@
     "messages": "Messages",
     "notOnDesk": "The Operator isn’t on the desktop",
     "older": "Load Earlier Messages",
-    "thisChat": "This chat"
+    "thisChat": "This topic"
   },
   "gate": {
     "off": "AI Chat isn’t on yet. Turn it on in Features so the Operator can reply to messages and save chat history."
@@ -16,9 +16,9 @@
     "meta": "{{name}} │ Turns: {{count}}"
   },
   "composer": {
-    "noAttach": "{{reason}}; files can’t be attached",
-    "archived": "Archived chat",
-    "restore": "Restore Chat",
+    "noAttach": "Files can’t be attached. {{reason}}",
+    "archived": "Archived topic",
+    "restore": "Restore Topic",
     "tooLong": "Messages can be at most {{max}} characters. Please shorten it and send again.",
     "attachFailed": "Couldn’t attach the file: {{reason}}",
     "maxFilesShort": "up to {{max}} files allowed",
@@ -28,8 +28,8 @@
     "notAttached_other": "{{count}} files couldn’t be attached",
     "notAttachedWhy_one": "{{count}} file couldn’t be attached: {{reason}}",
     "notAttachedWhy_other": "{{count}} files couldn’t be attached: {{reason}}",
-    "filesWait_one": "{{count}} file wasn’t sent with this message: it already carried the files left from the earlier message, and a message carries one set. It stays in the tray and goes with your next message; remove it if you don’t need it",
-    "filesWait_other": "{{count}} files weren’t sent with this message: it already carried the files left from the earlier message, and a message carries one set. They stay in the tray and go with your next message; remove them if you don’t need them",
+    "filesWait_one": "{{count}} file wasn’t sent with this message: it already carried the files left from the earlier message, and a message carries one set. It stays above the input box and goes with your next message; remove it if you don’t need it",
+    "filesWait_other": "{{count}} files weren’t sent with this message: it already carried the files left from the earlier message, and a message carries one set. They stay above the input box and go with your next message; remove them if you don’t need them",
     "addFile": "Add File or Image",
     "attachLook": "Include Read My Screen",
     "removeFile": "Remove {{name}}",
@@ -55,15 +55,15 @@
   "send": {
     "attachFailed": "Couldn’t attach the files: {{reason}}",
     "scopeGone": "The work folder is no longer available and wasn’t included in this message",
-    "listUnread": "Not sent: your chats couldn’t be loaded, so there’s no chat to send this to. Your text is kept; select Retry above, then send again."
+    "listUnread": "Not sent: your topics couldn’t be loaded, so there’s no topic to send this to. Your text is kept; select Retry above, then send again."
   },
   "command": {
     "handled": "Done"
   },
   "dialogs": {
     "deleteTitle": "Delete “{{title}}”?",
-    "deleteBody_one": "The {{count}} turn in this chat will be deleted with it and can’t be restored. ",
-    "deleteBody_other": "All {{count}} turns in this chat will be deleted with it and can’t be restored. ",
+    "deleteBody_one": "The {{count}} turn in this topic will be deleted with it and can’t be restored. ",
+    "deleteBody_other": "All {{count}} turns in this topic will be deleted with it and can’t be restored. ",
     "deleteHint": "To just hide it for now, archive it instead.",
     "archiveInstead": "Archive Instead",
     "swapTitle": "Switch to {{name}}?",
@@ -171,7 +171,7 @@
     "label": "Side reply",
     "tag": "Side",
     "readOnly": "Read-only",
-    "front": "↑ Running then: {{title}}",
+    "front": "↑ Task in progress: {{title}}",
     "note": "Side replies are read-only and don’t change files"
   },
   "taskCard": {
@@ -190,14 +190,14 @@
     "resumeFailed": "Couldn’t continue",
     "queueFailed": "Couldn’t assign the task",
     "queued": "Task assigned: {{title}}",
-    "newFailed": "Couldn’t start a new chat",
+    "newFailed": "Couldn’t start a new topic",
     "pinFailed": "Couldn’t pin",
     "pinned": "Pinned “{{title}}”",
     "unpinFailed": "Couldn’t unpin",
     "unpinned": "Unpinned “{{title}}”",
     "renameFailed": "Couldn’t rename",
     "renamed": "Renamed to “{{title}}”",
-    "restoreFailed": "Couldn’t restore the chat",
+    "restoreFailed": "Couldn’t restore the topic",
     "restored": "Restored “{{title}}”",
     "archiveFailed": "Couldn’t archive",
     "undoFailed": "Couldn’t undo",
@@ -207,9 +207,9 @@
     "swapFailed": "Couldn’t switch the Operator",
     "swapping": "Bringing {{name}} out…",
     "swapped": "Switched to {{name}}",
-    "activateFailed": "Couldn’t switch chats",
+    "activateFailed": "Couldn’t switch topics",
     "kernelReady": "The AI engine is ready",
-    "mainKernelNotReady": "Checked again: the main AI engine still isn’t ready",
+    "mainKernelNotReady": "Checked again: the AI engine still isn’t ready",
     "kernelNotReady": "Checked again: the AI engine still isn’t ready",
     "copiedMessage": "Message copied",
     "copyMessageFailed": "Couldn’t copy the message",
@@ -223,7 +223,7 @@
     "kernelNotReady": "The AI engine isn’t ready"
   },
   "reads": {
-    "conversations": "chats",
+    "conversations": "topics",
     "turns": "messages",
     "tasks": "tasks",
     "roster": "the Operator list",
