@@ -8,6 +8,7 @@ manifest. They are used in place (gsv_server only reads them), on the CPU device
 Metal's buffer accounting; the failed load runs on the GPU, as ggml-metal aborts at exit while any buffer of the freed
 models is still allocated. macOS only; skipped without the files.
 """
+import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import math
@@ -168,7 +169,7 @@ class ServerPunctuationTest(unittest.TestCase):
             RecordingSidecar.texts.clear()
             try:
                 urllib.request.urlopen(urllib.request.Request(f'http://127.0.0.1:{port}/tts', body), timeout=60).read()
-            except OSError:  # not listening yet, or the refused target text
+            except (OSError, http.client.HTTPException):  # not listening yet, or the refused target text
                 pass
             time.sleep(0.2)
         return RecordingSidecar.texts[:2]

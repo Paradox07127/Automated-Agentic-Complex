@@ -612,7 +612,7 @@ def fill_models():
     from voice.base_model import recognizer_model
     model = recognizer_model(lambda: 'auto', MODELS)
     model.start()
-    while model.state().name in ('downloading', 'verifying'):
+    while model.state().state in ('downloading', 'verifying'):
         time.sleep(0.5)
     return model.state()
 

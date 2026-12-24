@@ -52,7 +52,7 @@ def spoken(checks, culture, sentence, path):
 
 
 def long_recording(checks, wav):
-    checks.expect((got := replay.fill_models()).name == 'ready', 'MODELS holds the speech model', got)
+    checks.expect((got := replay.fill_models()).state == 'ready', 'MODELS holds the speech model', got)
     with replay.session(checks, 'long recording', AC_HELPER_MODELS_DIR=str(replay.MODELS), AC_HELPER_MIC_WAV=wav) as helper:
         helper.ask('mic.start', session='long', locale='zh-CN', level_events=True, end_silence_ms=1500, live_preview=True)
         loud = [time.monotonic()]  # when a loud mic.level came
