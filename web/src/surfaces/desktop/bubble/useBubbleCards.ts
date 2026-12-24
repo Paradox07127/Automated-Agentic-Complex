@@ -17,7 +17,8 @@ type Notice<V extends Variant> = Extract<StackCard, { kind: 'notice' }> & { vari
 type DropCard = Notice<'drop'>;
 
 const newest = <T extends StackCard>(cards: T[]): T | null => cards.reduce<T | null>((a, c) => (a && a.at >= c.at ? a : c), null);
-const newestNotice = <V extends Variant>(cards: StackCard[], variant: V) => newest(cards.filter((c): c is Notice<V> => c.kind === 'notice' && c.variant === variant && !c.collapsed));
+/** The one card of `variant` the bubble shows, unless an approval, a question or a dropped file takes its place. */
+export const newestNotice = <V extends Variant>(cards: StackCard[], variant: V) => newest(cards.filter((c): c is Notice<V> => c.kind === 'notice' && c.variant === variant && !c.collapsed));
 
 /** agentd's read scope over the drop's files; null without files, with the personal agent off, or with none it can read. */
 async function scopeOf(card: DropCard, agent: boolean): Promise<DropScope | null> {

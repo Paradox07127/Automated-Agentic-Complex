@@ -11,6 +11,7 @@ import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import { StatusMark, type MarkShape } from '../../ui/game/StatusMark';
 import { isAskCard } from '../../features/approval';
 import { bubbleAlpha } from './bubble/alpha';
+import { newestNotice } from './bubble/useBubbleCards';
 import { liveLabel } from './cmd/actions';
 import type { Bar } from './comm/commReducer';
 import { useComm } from './comm/useComm';
@@ -104,7 +105,7 @@ export function ChipRoot() {
   );
   const asks = cards.filter(isAskCard);
   const asking = asks.filter((c) => !c.collapsed).length;
-  const told = new Set(cards.flatMap((c) => (c.kind === 'notice' && c.variant === 'reminder' && !c.collapsed ? Object.keys(c.timed_revisions ?? {}) : [])));
+  const told = new Set(asking > 0 || newestNotice(cards, 'drop') ? [] : Object.keys(newestNotice(cards, 'reminder')?.timed_revisions ?? {}));
   const shown = !anchor.docked;
   // Her hover buttons are open: only the marks stay.
   const near = state?.dockOpen === true;

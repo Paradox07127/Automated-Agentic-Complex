@@ -114,7 +114,7 @@ it('a reminder her bubble shows is not marked again; one put away or folded is',
   const h = mount();
   const due = (id: string) => ({ id, at: 1, state: 'due' as const });
   await h.push.presence({ pending: pendingOf({ reminders: [due('a'), due('b')] }) });
-  const card = (ids: string[], collapsed = false) => ({ id: 'rem', kind: 'notice', variant: 'reminder', at: 1, title: '喝水', collapsed, timed_revisions: Object.fromEntries(ids.map((id) => [id, 1])) }) as never;
+  const card = (ids: string[], collapsed = false, at = 1) => ({ id: `rem-${at}`, kind: 'notice', variant: 'reminder', at, title: '喝水', collapsed, timed_revisions: Object.fromEntries(ids.map((id) => [id, 1])) }) as never;
   const icon = () => screen.queryByRole('button', { name: /^提醒/ })?.getAttribute('aria-label');
   expect(icon()).toBe('提醒 2 条');
   await h.push.cards(card(['a', 'b']));
@@ -122,6 +122,13 @@ it('a reminder her bubble shows is not marked again; one put away or folded is',
   await h.push.cards(card(['a', 'seen']));
   expect(icon()).toBe('提醒 1 条');
   await h.push.cards(card(['a', 'b'], true));
+  expect(icon()).toBe('提醒 2 条');
+  // The bubble shows the newest reminder card alone, and none under an approval or a dropped file.
+  await h.push.cards(card(['a']), card(['b'], false, 2));
+  expect(icon()).toBe('提醒 1 条');
+  await h.push.cards(card(['a', 'b']), { id: 'a1', kind: 'approval', at: 2, item: { id: 'a1' } } as never);
+  expect(icon()).toBe('提醒 2 条');
+  await h.push.cards(card(['a', 'b']), { id: 'd1', kind: 'notice', variant: 'drop', at: 2, title: '', items: [] } as never);
   expect(icon()).toBe('提醒 2 条');
 });
 
