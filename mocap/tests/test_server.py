@@ -40,7 +40,7 @@ class MocapServerTests(unittest.TestCase):
         self.token = 'test-mocap-token'
         self.enterContext(mock.patch.object(server, 'InstantHmrBackend', MockBackend))
         self.enterContext(mock.patch.object(server, '_decode', bytes))
-        self.srv = ThreadingHTTPServer(('127.0.0.1', 0), server.make_handler(MockBackend(), self.token))
+        self.srv = server.Server(('127.0.0.1', 0), server.make_handler(MockBackend(), self.token))
         self.port = self.srv.server_address[1]
         self.thread = threading.Thread(target=self.srv.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True)
         self.thread.start()
@@ -79,6 +79,10 @@ class MocapServerTests(unittest.TestCase):
             serve_forever = serve
         with mock.patch.object(server, 'Server', Started), mock.patch('builtins.print'):
             self.assertEqual(server.main(['--port', '0', *argv]), 0)
+
+    def test_it_starts_without_asking_the_dns_for_its_own_name(self):
+        with mock.patch('socket.getfqdn', side_effect=AssertionError('asked the DNS')):
+            server.Server(('127.0.0.1', 0), None).server_close()
 
     def test_service_started_with_a_token_file_checks_authorization(self):
         def requests():
@@ -246,7 +250,7 @@ class NoWeightsTests(unittest.TestCase):
     def test_a_service_without_weights_reports_them_missing(self):
         with tempfile.TemporaryDirectory() as empty:
             backend = server.InstantHmrBackend(weights_dir=Path(empty))
-        srv = ThreadingHTTPServer(('127.0.0.1', 0), server.make_handler(backend, None))
+        srv = server.Server(('127.0.0.1', 0), server.make_handler(backend, None))
         self.addCleanup(srv.server_close)
         threading.Thread(target=srv.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True).start()
         self.addCleanup(srv.shutdown)

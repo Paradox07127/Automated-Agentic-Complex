@@ -1,5 +1,4 @@
 from collections import OrderedDict, deque
-from http.server import ThreadingHTTPServer
 import sys
 import threading
 import time
@@ -26,6 +25,7 @@ from daemon.switches import SwitchesMixin
 from daemon.timed_work import TimedMixin
 from daemon.tracing import TracingMixin
 from daemon.turns import TurnsMixin
+from infra.local_server import LocalServer
 from character.feed import Feed
 from character.focus import Focus
 from character.gate import Gate
@@ -56,11 +56,11 @@ _DEFAULT_CHARACTER = object()
 
 class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, ContextMixin, SwitchesMixin, IngestMixin,
                    CharacterSwitchMixin, RitualsGlueMixin, MemorySyncMixin, TracingMixin, DiagnosticsMixin,
-                   LifecycleMixin, ThreadingHTTPServer):
+                   LifecycleMixin, LocalServer):
     state_dir = None
     daemon_threads = True
     # A page opens several independent reads at once. Buffer that burst until accept() catches up.
-    request_queue_size = max(32, ThreadingHTTPServer.request_queue_size)
+    request_queue_size = max(32, LocalServer.request_queue_size)
     max_connections = 32
     request_idle_timeout = 15  # seconds waiting for socket I/O, including a blocked stream write
 

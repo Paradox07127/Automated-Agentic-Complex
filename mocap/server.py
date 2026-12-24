@@ -27,6 +27,7 @@ import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 from urllib.parse import parse_qsl, urlsplit
 
 from websockets.exceptions import ConnectionClosed, InvalidHandshake
@@ -260,7 +261,9 @@ class Server(ThreadingHTTPServer):
         if exclusive is not None:
             self.allow_reuse_address = False
             self.socket.setsockopt(socket.SOL_SOCKET, exclusive, 1)
-        super().server_bind()
+        # HTTPServer's own asks the DNS for this address's name: half a minute on a Mac whose DNS does not answer.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 def _stop(signum, frame):

@@ -53,6 +53,10 @@ class ServerTest(unittest.TestCase):
         self.addCleanup(self.httpd.shutdown)
         self.url = f'http://127.0.0.1:{self.httpd.server_address[1]}'
 
+    def test_it_starts_without_asking_the_dns_for_its_own_name(self):
+        with mock.patch('socket.getfqdn', side_effect=AssertionError('asked the DNS')):
+            server.serve(self.backend, TOKEN, '127.0.0.1', 0, 4).server_close()
+
     def call(self, path, body=None, token=TOKEN, raw=None):
         data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
         req = urllib.request.Request(self.url+path, data=data, method='POST' if data is not None else 'GET')

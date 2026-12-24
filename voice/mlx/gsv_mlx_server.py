@@ -11,6 +11,7 @@ import struct
 import sys
 import tempfile
 import time
+from socketserver import TCPServer
 from urllib.parse import parse_qs, urlsplit
 
 import mlx.core as mx
@@ -50,6 +51,13 @@ def params(body):
             "fragment_interval": num("fragment_interval", 0.3), "top_k": num("top_k", 15), "top_p": num("top_p", 1.0),
             "temperature": num("temperature", 1.0), "repetition_penalty": num("repetition_penalty", 1.35),
             "stream": str(body.get("stream", False)).lower() in ("true", "1")}
+
+
+class Server(ThreadingHTTPServer):
+    def server_bind(self):
+        # HTTPServer's own asks the DNS for this address's name: half a minute on a Mac whose DNS does not answer.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 def main():
@@ -186,7 +194,7 @@ def main():
             self.wfile.write(b"%x\r\n" % len(data) + data + b"\r\n")
             self.wfile.flush()
 
-    server = ThreadingHTTPServer((a.host, a.port), Handler)
+    server = Server((a.host, a.port), Handler)
     log(f"listening on {a.host}:{a.port}")
     server.serve_forever()
 

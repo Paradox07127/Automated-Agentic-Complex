@@ -3,7 +3,7 @@ import base64
 import contextlib
 import hashlib
 import hmac
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 import json
 import logging
 import os
@@ -18,6 +18,7 @@ import webbrowser
 import httpx
 
 from fsutil import atomic_write_json
+from infra.local_server import LocalServer
 from infra.secrets import ModelError
 from infra.platform import lock_file, unlock_file
 from infra.tokens import ensure_state_dir, read_token, secret_fd
@@ -123,7 +124,7 @@ class ChatGPTAuth:
                     self.end_headers()
                     self.wfile.write(body)
 
-            self.listener = ThreadingHTTPServer(("127.0.0.1", 0), Callback)
+            self.listener = LocalServer(("127.0.0.1", 0), Callback)
             self.listener.daemon_threads = True
             redirect = f"http://127.0.0.1:{self.listener.server_port}/auth/callback"
             state, nonce, verifier = (secrets.token_urlsafe(32) for _ in range(3))

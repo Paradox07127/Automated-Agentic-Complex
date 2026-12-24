@@ -20,6 +20,7 @@ import traceback
 from concurrent.futures import ThreadPoolExecutor, wait
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 from urllib.parse import urlsplit
 
 import numpy as np
@@ -144,6 +145,13 @@ class Worker:
             return self.jobs[-1]
 
 
+class Server(ThreadingHTTPServer):
+    def server_bind(self):
+        # HTTPServer's own asks the DNS for this address's name: half a minute on a Mac whose DNS does not answer.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 def serve(backend, token, host, port, default_steps):
     """A bound server, not yet serving, over backend."""
     expected, worker = f'Bearer {token}'.encode(), Worker()
@@ -233,7 +241,7 @@ def serve(backend, token, host, port, default_steps):
             self._send(200, buf.getvalue(), 'application/octet-stream',
                        [('X-Generate-Ms', f'{generate_ms:.1f}'), ('X-Encode-Ms', f'{encode_ms:.1f}'), ('X-Seed', str(request['seed']))])
 
-    return ThreadingHTTPServer((host, port), Handler)
+    return Server((host, port), Handler)
 
 
 def exit_with(parent):

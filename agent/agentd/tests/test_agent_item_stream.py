@@ -32,7 +32,7 @@ class AgentItemStreamTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         root = Path(self.tmp.name)
-        with patch('daemon.agentd_server.ThreadingHTTPServer.__init__', return_value=None):
+        with patch('daemon.agentd_server.LocalServer.__init__', return_value=None):
             self.server = AgentdServer(('127.0.0.1', 0), 'fixture-hook', 'fixture-ui')
         self.addCleanup(self.stop_server)
         s = self.server
