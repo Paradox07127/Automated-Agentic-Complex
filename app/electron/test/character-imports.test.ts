@@ -807,6 +807,21 @@ over('one song inspected with one motion is its music; the page drops it or pick
   assert.equal(await start(true), '/other.flac');
 });
 
+over('each ticked motion of a file becomes an action, one that fails leaves the others, and she reloads once', async (f) => {
+  const takes = ['Idle', 'Wave', 'Walk'].map((name, index) => ({ index, name, duration_s: 1 }));
+  f.tool = (_script, args) => (args[0] === 'inspect' ? done({ kind: 'motion', takes }) : args.includes('--take=0') ? refused('{"reason": "too_long", "detail": ""}\n') : done({ ok: true, action: { id: 'm' } }));
+  const { task } = await f.import({ step: 'inspect' }, ['/moves.glb']);
+  const start = (ticked: number[]) => f.import({ step: 'start', task, index: 0, as: 'motion', character: 'si', music: false, takes: ticked }) as Promise<unknown>;
+  const reply = await start([0, 1, 2]) as { actions: unknown[]; failed: { title: string; reason: string }[] };
+  assert.deepEqual([reply.actions.length, reply.failed.map((x) => [x.title, x.reason])], [2, [['moves · Idle', 'too_long']]]);
+  assert.deepEqual(f.ran('import').map((a) => a.slice(a.indexOf('--take=0') === -1 ? -3 : -2)), [
+    ['--take=0', '--title=moves · Idle'], ['/moves.glb', '--take=1', '--title=moves · Wave'], ['--take=2', '--title=moves · Walk', '--same-change']]);
+  assert.equal(f.restarts.length, 1);
+  assert.equal((await start([0]) as Imported).reason, 'too_long');
+  await assert.rejects(start([]), /bad_args/);
+  assert.equal(f.restarts.length, 1);
+});
+
 over('a drop of many files with large pictures sends the page at most 64 MB of them and still lists every file', async (f) => {
   f.tool = (_script, args) => {
     const thumbnail = join(arg(args, '--scratch'), 'thumbnail.png');

@@ -816,6 +816,7 @@
   },
   "importer": {
     "chooseMusic": "音楽を選択…",
+    "noTake": "モーションを 1 つ以上選択してください",
     "title": "「{{name}}」をインポート",
     "rebuildTitle": "「{{name}}」を作り直す",
     "titleMany_other": "{{count}} 個のファイルをインポート",

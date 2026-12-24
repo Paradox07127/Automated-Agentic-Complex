@@ -816,6 +816,7 @@
   },
   "importer": {
     "chooseMusic": "选择音乐…",
+    "noTake": "请至少选择一段动作",
     "title": "导入「{{name}}」",
     "rebuildTitle": "重做「{{name}}」",
     "titleMany_other": "导入 {{count}} 个文件",

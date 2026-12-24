@@ -129,9 +129,22 @@ it('imports an appearance for the character it was confirmed for, and does not d
   expect(wear).not.toHaveBeenCalled();
 });
 
+it('lists the motions of a file with several, imports the ticked ones and says which did not come', async () => {
+  const takes = ['Idle', 'Wave', 'Walk'].map((name, index) => ({ index, name, durationS: 2 }));
+  const action = { id: 'glb_moves', title: 'moves · Idle', durationS: 2, hasBgm: false, format: 'glb', warnings: [] };
+  const { calls, toast } = await open(held({ kind: 'motion', file: 'moves.glb', model: null, takes }),
+    () => ({ ok: true, actions: [action], failed: [{ title: 'moves · Walk', reason: 'too_long', detail: '' }] }));
+  for (const name of ['Idle', 'Wave', 'Walk']) await press(screen.getByRole('checkbox', { name: new RegExp(name) }));
+  expect(key('导入').getAttribute('aria-disabled')).toBe('true');
+  for (const name of ['Walk', 'Idle']) await press(screen.getByRole('checkbox', { name: new RegExp(name) }));
+  await press(key('导入'));
+  expect(calls).toHaveBeenLastCalledWith({ step: 'start', task: 't1', index: 0, as: 'motion', character: 'si', music: false, takes: [2, 0] });
+  await waitFor(() => expect(toast.mock.calls.map(([text]) => text).join()).toMatch(/成功 1、跳过 0、失败 1；moves · Walk：/));
+});
+
 it('shows the song that came with a motion, starts with it, without it once removed, and with another one chosen', async () => {
   const action = { id: 'glb_walk', title: '走路', durationS: 2, hasBgm: true, format: 'glb', warnings: [] };
-  const { calls } = await open(held({ file: 'walk.glb', also: ['motion', 'dance'], bgm: 'song.mp3' }), (r) => (r.step === 'music' ? { ok: true, bgm: 'other.wav' } : { ok: true, action }));
+  const { calls } = await open(held({ file: 'walk.glb', also: ['motion', 'dance'], bgm: 'song.mp3' }), (r) => (r.step === 'music' ? { ok: true, bgm: 'other.wav' } : { ok: true, actions: [action], failed: [] }));
   const starts = async (music: boolean) => {
     await press(key('导入'));
     expect(calls).toHaveBeenLastCalledWith({ step: 'start', task: 't1', index: 0, as: 'motion', character: 'si', music });
@@ -150,7 +163,7 @@ it('shows the song that came with a motion, starts with it, without it once remo
 
 it('says in words what of a motion it left out or filled in', async () => {
   const action = { id: 'vrma_wave', title: '挥手', durationS: 2, hasBgm: false, format: 'vrma', warnings: ['expressions_not_applied', 'toe_synthesized', 'ignored_file: readme.txt'] };
-  const { toast } = await open(held({ kind: 'motion', file: 'wave.vrma', model: null }), () => ({ ok: true, action }));
+  const { toast } = await open(held({ kind: 'motion', file: 'wave.vrma', model: null }), () => ({ ok: true, actions: [action], failed: [] }));
   await press(key('导入'));
   await waitFor(() => expect(toast).toHaveBeenCalledWith('已导入「挥手」（VRMA）。部分表情与角色的脸不对应，未应用；动作文件缺少部分骨骼，已按相邻骨骼推算；有 1 个文件没有用上：「readme.txt」'));
   action.warnings = [];

@@ -835,6 +835,7 @@
   },
   "importer": {
     "chooseMusic": "Choose Music…",
+    "noTake": "Select at least one motion",
     "title": "Import “{{name}}”",
     "rebuildTitle": "Rebuild “{{name}}”",
     "titleMany_one": "Import {{count}} File",

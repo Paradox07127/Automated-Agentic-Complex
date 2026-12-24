@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { HeldFile, HeldKind, HeldModel, ImportInspection, PackageCandidate, PackageRelation } from '../../bridge/character';
 import { parseFailure } from '../../domain/errorText';
+import { minSec } from '../../domain/time';
 import { cancelConversion, installing, useConversion } from '../../features/character/conversion';
 import { importPct, importStageLabel, useImportState } from '../../features/character/useImportState';
 import i18next, { pronounOf } from '../../i18n';
@@ -13,14 +14,15 @@ import { GameSeg, LoadBar, PanelHead, Pop } from '../../ui/game';
 import { baseReason, formatText, importReason, leftOutGroups, licenseText, originText, type ImportFailure } from './importText';
 import { sizeText, voiceLanguage } from './labels';
 import { CODE_NAME, PROFILE_CHIPS, PROFILE_KEYS } from './profileLabels';
+import rows from '../mmd/ImportDialog.module.css';
 import styles from './PackageImport.module.css';
 
 export type Held = Pick<Extract<ImportInspection, { ok: true }>, 'task' | 'files' | 'packages'>;
 export type Readable = Exclude<PackageCandidate, { error: string }>;
 
 /** What the user set for one file: `as` the kind it is imported as; for a model its name, whose motions and light it takes, and
- *  whether they said they may use one whose author forbids changes; for a motion its music. */
-export interface FileChoice { as: HeldKind | null; name: string; base: string; mine: boolean; bgm: string | null }
+ *  whether they said they may use one whose author forbids changes; for a motion its music and, of a file with several, the ticked ones. */
+export interface FileChoice { as: HeldKind | null; name: string; base: string; mine: boolean; bgm: string | null; takes: number[] }
 export interface Choices { replace: Record<number, boolean>; files: Record<number, FileChoice> }
 
 export interface ImportPlan {
@@ -47,6 +49,7 @@ export const firstChoice = (f: HeldFile): FileChoice => ({
   base: f.model?.base ?? '',
   mine: false,
   bgm: f.bgm ?? null,
+  takes: f.takes?.map((x) => x.index) ?? [],
 });
 
 export const withChoice = (choices: Choices, index: number, c: Partial<FileChoice>): Choices =>
@@ -94,6 +97,7 @@ function fileOff(f: HeldFile, c: FileChoice, who: string | null): string | null 
   if (c.as === null) return importReason(f.error ?? { code: 'unsupported_model:unreadable' }).text;
   if (c.as !== 'model' && inGuide()) return i18next.t('character:importer.later');
   if (c.as === 'dance') return getPlugins().dance ? null : offReason('dance');
+  if (c.as === 'motion' && f.takes && c.takes.length === 0) return i18next.t('character:importer.noTake');
   if (c.as !== 'model') return who === null ? i18next.t('character:importer.noCharacter') : null;
   if (f.error) return importReason(f.error).text;
   if (c.base === '') return f.model?.bases?.length ? noBase() : i18next.t('features:character.modelImport.no_base');
@@ -383,6 +387,23 @@ function FileView(p: FileViewProps) {
                   }]),
                 ]}
               />
+            )}
+            {choice.as === 'motion' && !inGuide() && file.takes && (
+              <fieldset className={rows.group}>
+                <legend className={rows.head}>{t('importer.fields.motions')}</legend>
+                <ul className={rows.bodies}>
+                  {file.takes.map(({ index, name, durationS }) => (
+                    <li key={index} className={rows.body}>
+                      <label className={rows.pick}>
+                        <input type="checkbox" className={rows.box} checked={choice.takes.includes(index)}
+                          onChange={(e) => onChoice({ takes: e.target.checked ? [...choice.takes, index] : choice.takes.filter((i) => i !== index) })} />
+                        <span className={rows.label}>{name}</span>
+                        <span className={rows.dur}>{minSec(Math.round(durationS))}</span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </fieldset>
             )}
           </>
         )}

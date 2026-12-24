@@ -100,7 +100,7 @@ def animation_rows(package): return read_json(pack_folder(package)[1] / "animati
 def now(): return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
 
 
-def precheck(package, source):
+def precheck(package, source, take=0):
     runtime, pack = pack_folder(package)
     rows = sum(len(read_json(pack / section / "actions.json")["actions"]) for section in ("animation", "interaction"))
     if rows >= HOST_ROWS: fail("too_many_actions", "%s already has %d action rows; the host loads at most %d" % (package.id, rows, HOST_ROWS))
@@ -117,7 +117,7 @@ def precheck(package, source):
         if seconds > limit: fail("too_long", "the motion lasts %.1f s; at most %d s" % (seconds, limit))
         if seconds <= 0: fail("bad_vmd", "the motion has a single frame")
     else:
-        try: motion_import(".pipeline").probe_file(source, fmt)
+        try: motion_import(".pipeline").probe_file(source, fmt, take)
         except ValueError as error: source_failure(error)
     if fmt == "generated": return fmt
     rig = read_json(package.root / read_json(runtime / package.native_entry["actor_archive"]["file"])["rig"]["file"])
@@ -433,7 +433,7 @@ def run(args):
     zipped = args.source.suffix.lower() == ".zip"
     if not zipped:
         body, morph, camera, bgm, bgm_start, ignored = inputs(args, [args.source, *args.extra])
-        fmt = precheck(package, body)
+        fmt = precheck(package, body, args.take)
     title = args.title or args.source.stem
     take = motion_import(".take")
     with import_lock(library) as stages, library.remembered(package) as undo:
@@ -446,7 +446,7 @@ def run(args):
         try:
             if zipped:
                 body, morph, camera, bgm, bgm_start, ignored = inputs(args, [*extract(args.source, unpacked), *args.extra])
-                fmt = precheck(package, body)
+                fmt = precheck(package, body, args.take)
             if fmt in ("gltf", "vrma"):
                 glb.mkdir()
                 try: body = motion_import(".gltf").packed(body, glb)
@@ -481,14 +481,14 @@ def run(args):
                     music_source = sources / keep(bgm, sources)
                     kept_music = music_source if fresh else None
             else:
-                given = dict(format=fmt, source=name(body), take=0,
+                given = dict(format=fmt, source=name(body), take=args.take,
                              bgm=(name(bgm), bgm_start) if bgm else None, foot_lock=True)
                 if any(e["removed_at"] is None and e["action"] in present and inputs_of(e, TAKE_INPUTS) == given for e in imports["imports"]):
                     fail("already_imported", "%s already has an import of %s" % (package.id, body.name))
             staged = on_stage(package, stage)
             try:
                 parts = motion_import(".pipeline").import_file(
-                    staged, body, fmt, stage, title=title, bgm=music_source, bgm_start=bgm_start,
+                    staged, body, fmt, stage, take=args.take, title=title, bgm=music_source, bgm_start=bgm_start,
                     camera=camera, morph=morph, progress=progress, identity=identity)
             except ValueError as error:
                 if "motion_already_imported" in str(error): fail("already_imported", error)
@@ -505,7 +505,7 @@ def run(args):
                               failures={})
             else:
                 record = dict(action=parts["action"]["id"], clip=parts["action"]["clip"], format=parts["format"], title=title,
-                              source=kept(body), take=0, foot_lock=True,
+                              source=kept(body), take=args.take, foot_lock=True,
                               bgm=dict(kept(bgm), offset_s=bgm_start) if bgm else None,
                               zip=kept(args.source) if zipped else None,
                               created_at=created, removed_at=None)
@@ -691,6 +691,7 @@ def main():
 
     sub = command("import", "library", "source")
     sub.add_argument("--bgm", type=Path); sub.add_argument("--title")
+    sub.add_argument("--take", type=int, default=0, help="which of the file's motions, from 0")
     sub.add_argument("--bgm-start", type=float)
     sub.add_argument("--extra", type=Path, action="append", default=[])
     sub.add_argument("--morph", type=Path); sub.add_argument("--camera", type=Path)

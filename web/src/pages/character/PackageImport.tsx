@@ -313,15 +313,16 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
         continue;
       }
       if (choice.as === 'motion') {
-        const r = await getBridge().character.import({ step: 'start', task: held.task, index, as: 'motion', character: her, music: choice.bgm !== null });
+        const r = await getBridge().character.import({ step: 'start', task: held.task, index, as: 'motion', character: her, music: choice.bgm !== null, ...(file.takes && { takes: choice.takes }) });
         if (r.ok) {
-          t.done++;
+          t.done += r.actions.length;
+          t.failed.push(...r.failed.map((x) => detail(x.title, inLine(failed(x.reason, x.detail, 'motion')))));
           page.current.onChanged([]);
-          if (only) {
+          if (only && r.actions.length + r.failed.length === 1) {
             setPhase(null);
-            return toast(motionDone(r.action));
+            return toast(motionDone(r.actions[0]!));
           }
-          if (r.action.warnings.length > 0) t.notes.push(detail(name, motionDone(r.action)));
+          for (const action of r.actions) if (action.warnings.length > 0) t.notes.push(detail(action.title, motionDone(action)));
         } else if (refused(name, failed(r.reason, r.detail, 'motion'))) return;
         continue;
       }

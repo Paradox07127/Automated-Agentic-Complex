@@ -30,7 +30,7 @@ from character_library import ID, SUFFIX, VERSION, Library, Package, PackageErro
 from character_tool import BAD_PACKAGE, MAX_PICTURE, WORK
 from infra.platform import lock_file, long_path, machine_memory, own_memory, plain_path
 from motion.zip_import import AUDIO, Failure, fail
-from motion_tool import Progress, content_module, now
+from motion_tool import Progress, content_module, motion_import, now
 
 STAGES = (("read", .15), ("textures", .25), ("motions", .4), ("package", .2))
 SCHEMA = "endfield-model-import/v1"
@@ -212,14 +212,22 @@ def run_inspect(args):
     return out
 
 
+def takes(path):
+    """The motions of a file that holds several."""
+    try: found = motion_import(".pipeline").probe_file(path)["takes"]
+    except ValueError: return {}  # its import says why
+    return dict(takes=[dict(index=take["index"], name=short(take["name"]), duration_s=take["duration_s"]) for take in found]) if len(found) > 1 else {}
+
+
 def inspected(args, folder):
     path = args.source
     try: held = holds(path, args.member)
     except (Failure, ValueError) as error: return dict(kind=None, error=dict(zip(("code", "detail"), failure(error))))
     if held.kind is None: return dict(kind=None, error=dict(code="unsupported_model:unknown_file", detail=path.name))
-    if held.kind != "model": return dict(kind=held.kind)
+    several = takes(path) if "motion" in (held.kind, *held.also) else {}
+    if held.kind != "model": return dict(kind=held.kind, also=held.also, **several)
     member = held.member
-    out = dict(kind=held.kind, **(dict(also=held.also) if held.also else {}), format=PurePosixPath(member).suffix.lower()[1:],
+    out = dict(kind=held.kind, **(dict(also=held.also) if held.also else {}), **several, format=PurePosixPath(member).suffix.lower()[1:],
                members=sorted({member, *held.models[:ITEMS - 1]}), member=member,
                info=dict(name=None, author=None, version=None, comment=None, license={}, may_change=None, thumbnail=None),
                body=dict(bones=False, missing=[], expressions=0, eyes=False, swings=False), left_out=[], missing_textures=[], triangles=0, bytes=held.bytes)

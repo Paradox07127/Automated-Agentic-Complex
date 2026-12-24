@@ -77,16 +77,16 @@ export function fakeImports(character: () => string) {
     return done();
   };
   /** `character.import` of a motion file: a second's import, for the character it started on. */
-  const importMotion = (title: string, hasBgm: boolean) => {
+  const importMotion = (file: string, hasBgm: boolean, takes: string[] | undefined) => {
     const list = imported();
-    return progressed('motion', title, 1000, () => {
+    return progressed('motion', file, 1000, () => ({ ok: true as const, failed: [], actions: (takes?.map((name) => `${file} · ${name}`) ?? [file]).map((title) => {
       const action = { id: `bvh_sample_${++motionsMade}`, title, durationS: 12.5, hasBgm, format: 'bvh', warnings: [] };
       list.push({
         id: action.id, label: title, enabled: true, section: 'idle', trigger: '导入 BVH · 手动播放', durationS: action.durationS, missingReason: null, playable: true,
         media: { bgm: hasBgm, face: false, camera: false },
       });
-      return { ok: true as const, action };
-    });
+      return action;
+    }) }));
   };
   const motions: Pick<AgenticComplexBridge['character'], 'addHerMotion' | 'listImportedMotions' | 'renameMotion' | 'removeMotion' | 'importState' | 'onImport'> = {
     addHerMotion: (c, id, title) => {

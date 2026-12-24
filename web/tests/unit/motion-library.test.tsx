@@ -36,7 +36,7 @@ function bvhLibrary() {
   vi.spyOn(bridge.character, 'import').mockImplementation((async (r: { step: string }) => {
     if (r.step === 'inspect') return { ok: true, task: 't1', files: [{ index: 0, file: 'walk.bvh', kind: 'motion', also: [], model: null, error: null }], packages: [] };
     lib = [{ ...BVH }];
-    return { ok: true, action: { id: ID, title: BVH.title, durationS: BVH.durationS, hasBgm: false, format: 'bvh', warnings: [] } };
+    return { ok: true, actions: [{ id: ID, title: BVH.title, durationS: BVH.durationS, hasBgm: false, format: 'bvh', warnings: [] }], failed: [] };
   }) as never);
   vi.spyOn(bridge.character, 'listImportedMotions').mockImplementation(async () => ({ ok: true, motions: lib.map((m) => ({ ...m })) }));
   vi.spyOn(bridge.avatar, 'actions').mockImplementation(async () => [

@@ -57,7 +57,7 @@ export class DropHandover {
 
   private async importMotion(files: DroppedMotion): Promise<void> {
     const reply = await this.o.importMotion(files);
-    if (reply.ok === true) this.o.desktop()?.notice(i18n.t('appMain:drop.motionImported', { title: String((reply.action as { title?: unknown }).title) }), true);
+    if (reply.ok === true) this.o.desktop()?.notice(i18n.t('appMain:drop.motionImported', { title: String((reply.actions as { title: string }[])[0]!.title) }));
     else if (reply.reason !== 'cancelled') this.o.desktop()?.notice(i18n.t('appMain:drop.importFailed', { detail: String(reply.detail) }));
   }
 }

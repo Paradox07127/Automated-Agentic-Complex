@@ -92,6 +92,9 @@ export interface ImportedMotion {
  * `reason`: `cancelled`, or motion_tool's code (`too_many_actions`, `too_many_media`, `bad_vmd`, `too_long`, `missing_bones`, `busy`, `validate_failed`, `internal`, `unsupported_format`, `bad_source`, `no_animation`, `unmapped_skeleton`, `already_imported`); `detail` says what went wrong. */
 export type MotionImportResult = { ok: true; action: ImportedMotion } | { ok: false; reason: string; detail?: string };
 
+/** A motion file's import: an action for each of its motions; `failed` names those that did not come while others did. */
+export type MotionFileResult = { ok: true; actions: ImportedMotion[]; failed: { title: string; reason: string; detail: string }[] } | { ok: false; reason: string; detail?: string };
+
 /** An appearance's import (`character.outfitFolder`: from the mod folder the user picks): on success the avatar loads again with it.
  * A cancel answers `{ok: false, reason: 'cancelled'}`, as the other imports do; a failure rejects with a BridgeError whose code is outfit_tool's
  * reason (`texture_mismatch`, `unmapped_component`, `validate_failed`, `busy`, …). */

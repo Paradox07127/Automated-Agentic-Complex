@@ -63,7 +63,8 @@ function dropped(files: File[]): HeldFile[] {
   const names = files.map((f) => f.name), song = names.find((n) => /\.(wav|mp3)$/i.test(n)), rest = names.filter((n) => n !== song);
   return rest.map((file, index) => {
     const motion = /\.(bvh|glb|gltf|vrma|fbx)$/i.test(file);
-    return { index, file, kind: motion ? 'motion' : 'outfit', also: [], model: null, error: null, ...(motion && song && rest.length === 1 && { bgm: song }) };
+    return { index, file, kind: motion ? 'motion' : 'outfit', also: [], model: null, error: null, ...(motion && song && rest.length === 1 && { bgm: song }),
+      ...(/\.(glb|fbx)$/i.test(file) && { takes: ['Idle', 'Wave', 'Walk'].map((name, i) => ({ index: i, name, durationS: 2.4 + 3 * i })) }) };
   });
 }
 
@@ -96,7 +97,7 @@ export function fakeCharacterImport({ progressed, importMotion }: ReturnType<typ
     }) };
   };
   type Request = { step: string; task?: string; rebuild?: string; name?: string; items?: { index: number; replace: boolean }[];
-    index?: number; as?: string; music?: boolean };
+    index?: number; as?: string; music?: boolean; takes?: number[] };
   const run = async (r: Request, files?: File[]) => {
     if (r.step === 'cancel') {
       if (converting === null || converting.task !== r.task) return { ok: false };
@@ -112,7 +113,10 @@ export function fakeCharacterImport({ progressed, importMotion }: ReturnType<typ
     const { packages, rebuild } = last;
     if (r.items) return install(r.items, packages);
     if (r.step === 'music') return { ok: true, bgm: 'song.wav' };
-    if (r.as === 'motion') return importMotion(last.files[r.index!]!.file.replace(/\.[^.]*$/, ''), r.music === true).catch(busyReply);
+    if (r.as === 'motion') {
+      const { file, takes } = last.files[r.index!]!;
+      return importMotion(file.replace(/\.[^.]*$/, ''), r.music === true, takes?.filter((x) => r.takes!.includes(x.index)).map((x) => x.name)).catch(busyReply);
+    }
     if (r.as === 'outfit') return progressed('outfit', last.files[r.index!]!.file, still ? 0 : 400, outfit.make).catch(busyReply);
     const conversion = (converting = { task: r.task!, stopped: false });
     return progressed('package', r.name!, still ? 0 : 8000, () => {

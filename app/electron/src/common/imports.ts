@@ -94,14 +94,18 @@ export interface HeldFile {
   /** A model's own fields, also those read before an `error` that keeps it from being imported. */
   model: Json | null;
   error: { code: string; detail: string } | null;
+  /** The motions of a file that holds several. */
+  takes?: { index: number; name: string; durationS: number }[];
 }
 
 /** model_tool inspect's result; `picture` turns the path of the thumbnail into what the page shows. */
 export function inspectedFile(o: Json, picture: (path: unknown) => string | null): HeldFile {
-  const kind = o.kind as HeldKind | null, error = (o.error ?? null) as HeldFile['error'];
-  if (kind !== 'model') return { kind, also: [], model: null, error };
+  const kind = o.kind as HeldKind | null, also = (o.also ?? []) as HeldKind[], error = (o.error ?? null) as HeldFile['error'];
+  const takes = (o.takes as Json[] | undefined)?.map((x) => ({ index: x.index as number, name: x.name as string, durationS: x.duration_s as number }));
+  const several = takes && { takes };
+  if (kind !== 'model') return { kind, also, model: null, error, ...several };
   const { may_change: mayChange, thumbnail, ...info } = o.info as Json;
-  return { kind, also: (o.also ?? []) as HeldKind[], error, model: { format: o.format, members: o.members, member: o.member,
+  return { kind, also, error, ...several, model: { format: o.format, members: o.members, member: o.member,
     info: { ...info, mayChange, thumbnail: picture(thumbnail) }, body: o.body, leftOut: o.left_out,
     missingTextures: o.missing_textures, triangles: o.triangles, bytes: o.bytes, bases: o.bases, base: o.base } };
 }

@@ -151,8 +151,8 @@ class VmdImportTests(unittest.TestCase):
             with self.subTest(name),mock.patch.object(morph,'TOLERANCES',limit):
                 parts=pipeline.import_file(stage,body,'vmd',stage.overlay)
                 self.assertEqual((parts['warnings'],parts['tracks']['face'] is None),(warnings,name=='large'))
-    def vrma(self,name,expressions):
-        """31 frames of a humanoid turning its spine; each expression rises from 0 to 1."""
+    def vrma(self,name,expressions,takes=1):
+        """takes times 31 frames of a humanoid turning its spine; each expression rises from 0 to 1."""
         from test_bvh_import import cmu_joints
         joints=cmu_joints();at={j[0]:i for i,j in enumerate(joints)}
         nodes=[dict(name=n,translation=o,children=[at[j[0]] for j in joints if j[1]==n]) for n,_,o in joints]+[dict(name=n) for n in expressions]
@@ -167,7 +167,7 @@ class VmdImportTests(unittest.TestCase):
         bones=dict(dict(hips='Hips',spine='Spine',neck='Neck',head='Head'),**{s.lower()+k:s+v for s in ('Left','Right') for k,v in sides.items()})
         doc=dict(asset=dict(version='2.0'),nodes=nodes,buffers=[dict(byteLength=len(blob))],bufferViews=views,accessors=accessors,
                  animations=[dict(samplers=[dict(input=0,output=i+1) for i in range(len(tracks))],
-                                  channels=[dict(sampler=i,target=dict(node=t[0],path=t[1])) for i,t in enumerate(tracks)])],
+                                  channels=[dict(sampler=i,target=dict(node=t[0],path=t[1])) for i,t in enumerate(tracks)])]*takes,
                  extensionsUsed=['VRMC_vrm_animation'],extensions=dict(VRMC_vrm_animation=dict(humanoid=dict(humanBones={k:dict(node=at[v]) for k,v in bones.items()}),
                      expressions=dict(preset={n:dict(node=len(joints)+i) for i,n in enumerate(expressions)}))))
         text=json.dumps(doc).encode();text+=b' '*(-len(text)%4);path=self.root/name

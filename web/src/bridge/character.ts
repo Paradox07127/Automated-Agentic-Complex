@@ -1,5 +1,5 @@
 // The bridge's `character` ops: the roster, switching, and the packages, motions, outfits and MMD list a character holds.
-import type { ImportedMotionsResult, MotionImportResult, MotionPlaylist, MotionRemoveResult, MotionRenameResult,
+import type { CharacterLayer, ImportedMotionsResult, MotionFileResult, MotionImportResult, MotionPlaylist, MotionRemoveResult, MotionRenameResult,
   OutfitImportResult, OutfitRemoveResult } from './avatarDetails';
 import type { ImportStateOps } from './mmd';
 import type { Unsubscribe } from './protocol';
@@ -168,6 +168,8 @@ export interface HeldFile {
   error: { code: string; detail: string } | null;
   /** The name of a motion's music. */
   bgm?: string;
+  /** The motions of a file that holds several. */
+  takes?: { index: number; name: string; durationS: number }[];
 }
 
 type Refused = { ok: false; reason: string; detail?: string };
@@ -207,8 +209,8 @@ export type CharacterOps = ImportStateOps & {
   import(request: { step: 'start'; task: string; index: number; as: 'model'; name: string; base: string }): Promise<ModelImportResult>;
   /** Asks for the music of the motion `index` and answers its name. */
   import(request: { step: 'music'; task: string; index: number }): Promise<{ ok: true; bgm: string } | Refused>;
-  /** Adds the motion, with its music when `music`, or the appearance to the current character; `character_changed` when she is not `character`. */
-  import(request: { step: 'start'; task: string; index: number; as: 'motion'; character: string; music: boolean }): Promise<MotionImportResult>;
+  /** Adds the motion (of a file with several, those of `takes`), with its music when `music`, or the appearance to the current character; `character_changed` when she is not `character`. */
+  import(request: { step: 'start'; task: string; index: number; as: 'motion'; character: string; music: boolean; takes?: number[] }): Promise<MotionFileResult>;
   import(request: { step: 'start'; task: string; index: number; as: 'outfit'; character: string }): Promise<OutfitImportResult | Refused>;
   /** The files `indices` handed to the dance page together as `drop`. */
   import(request: { step: 'start'; task: string; indices: number[]; as: 'dance' }): Promise<{ ok: true; drop: string } | Refused>;

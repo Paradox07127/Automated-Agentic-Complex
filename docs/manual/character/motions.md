@@ -54,7 +54,7 @@ related: motion-graph, motion-generation, mmd, look-and-motion
 
 ## 导入动作文件
 
-能导入 BVH、glTF、GLB、VRMA 和 FBX。MMD 的 VMD 文件属于舞蹈，在[舞蹈](mmd.md)里导入。
+能导入 BVH、glTF、GLB、VRMA 和 FBX。MMD 的 VMD 文件属于舞蹈，在[舞蹈](mmd.md)里导入。文件里有好几段动作时，窗口会列出每一段的名字和时长，默认全选，不要的取消勾选即可。
 
 1. 在「动作库」点「导入…」，再点「导入动作…」。
 2. 选一个动作文件。

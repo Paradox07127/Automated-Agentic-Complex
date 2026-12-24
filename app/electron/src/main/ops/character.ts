@@ -37,7 +37,7 @@ import type { CharacterPackage } from '../character-package.ts';
 import { type AvatarHost, LIBRARY, libraryMotion, MOTION_EDITS } from './avatar.ts';
 import type { OpsContext, PageOps, ToolResult } from './context.ts';
 import type { OpAnswer } from '../../common/op-types.ts';
-import type { ImportedMotion, MmdDetail, MotionImportResult, PackageCleanup } from '../../../../../web/src/bridge/protocol.ts';
+import type { ImportedMotion, MmdDetail, MotionFileResult, PackageCleanup } from '../../../../../web/src/bridge/protocol.ts';
 import { watch } from './events.ts';
 import { holdingMotions, idleCharacter, reloadAvatar } from './holding.ts';
 import { configStore } from '../config-store.ts';
@@ -233,14 +233,27 @@ async function newMotion(ctx: OpsContext, character: string, result: Json): Prom
   return motion;
 }
 
-/** motion_tool's import of what `choose` answers (null: cancelled) into the current character (`expected`: editing). */
-export function importMotion(ctx: OpsContext, choose: () => Promise<{ source: string; bgm: string | null } | null>,
-  expected: string | null = null): Promise<MotionImportResult> {
-  return replying(() => choosing(ctx, expected, choose, async ({ source, bgm }, library, character) => {
-    const action = await imports(ctx).tracker.run('motion', motionImportTitle(source), async (progress) => newMotion(ctx, character, await run(ctx, 'motion_tool',
-      ['import', ...forHer(library, character), '--source', source, ...(bgm === null ? [] : ['--bgm', bgm])], progress, quitting.signal)),
-    () => reloadAvatar(ctx));
-    return { ok: true as const, action };
+/** motion_tool's import of what `choose` answers (null: cancelled) into the current character (`expected`: editing). A `takes` that
+ *  fails leaves the others; when all do, it is the first one's failure. */
+export function importMotion(ctx: OpsContext, choose: () => Promise<{ source: string; bgm: string | null; takes?: { index: number; name: string }[] } | null>,
+  expected: string | null = null): Promise<MotionFileResult> {
+  return replying(() => choosing(ctx, expected, choose, async ({ source, bgm, takes }, library, character) => {
+    const name = motionImportTitle(source);
+    const parts = takes?.map((take) => ({ title: `${name} · ${take.name}`, args: [`--take=${take.index}`, `--title=${name} · ${take.name}`] })) ?? [{ title: name, args: [] }];
+    const actions: ImportedMotion[] = [], failed: ({ title: string } & MotionFailure)[] = [];
+    await imports(ctx).tracker.run('motion', name, async (progress) => {
+      for (const [i, { title, args }] of parts.entries()) {
+        try {
+          actions.push(await newMotion(ctx, character, await run(ctx, 'motion_tool', ['import', ...forHer(library, character), '--source', source,
+            ...(bgm === null ? [] : ['--bgm', bgm]), ...args, ...(actions.length > 0 ? ['--same-change'] : [])],
+          (p) => progress({ ...p, fraction: (i + p.fraction) / parts.length }), quitting.signal)));
+        } catch (e) {
+          failed.push({ title, ...motionFailure(e) });
+        }
+      }
+      if (actions.length === 0) throw fail(failed[0]!.reason, failed[0]!.detail);
+    }, () => reloadAvatar(ctx));
+    return { ok: true as const, actions, failed };
   }));
 }
 
@@ -897,7 +910,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     const { character } = request;
     if ((kind === 'motion' || kind === 'outfit') && typeof character !== 'string') return null;
     switch (kind) {
-      case 'motion': return importMotion(ctx, async () => ({ source: file.path, bgm: (request.music === true && file.bgm) || null }), character as string);
+      case 'motion': {
+        const ticked = request.takes, takes = file.held.takes?.filter((take) => Array.isArray(ticked) && ticked.includes(take.index));
+        if (takes?.length === 0) return null;
+        return importMotion(ctx, async () => ({ source: file.path, bgm: (request.music === true && file.bgm) || null, ...(takes && { takes }) }), character as string);
+      }
       // The dance page's mmd.scan takes the files together, as those of a drop.
       case 'dance': return { ok: true, drop: handDroppedDance(ctx, known.map((f) => f.path)) };
       case 'outfit': return importOutfit(ctx, async () => file.path, character as string);

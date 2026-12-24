@@ -126,6 +126,20 @@ class MotionToolTests(unittest.TestCase):
         return pack(newer)
 
     @needs_numpy
+    def test_each_motion_of_a_file_is_an_action_of_its_own_and_undo_takes_them_back_together(self):
+        from test_vmd_import import VmdImportTests
+        library, motion = self.installed()
+        file = VmdImportTests.vrma(self, "moves.vrma", [], takes=2)
+        told = self.success(tool_command("model_tool.py", "inspect", file, "--library", library.root, "--scratch", self.root / "scratch"))
+        self.assertEqual([take["index"] for take in told["takes"]], [0, 1])
+        for index, more in ((0, []), (1, ["--same-change"])):
+            motion("import", "--source", file, "--take", index, "--title", "moves · %d" % index, *more)
+        titles = lambda: [row["title"] for row in motion("list")["motions"]]
+        self.assertEqual(titles(), ["moves · 0", "moves · 1"])
+        library.undo(library.last_change()["id"], None)
+        self.assertEqual(titles(), [])
+
+    @needs_numpy
     def test_a_bvh_with_the_name_of_a_vmd_keeps_the_vmds_music_through_its_import_and_removal(self):
         import motion_tool
         from test_bvh_import import cmu_bvh_text
