@@ -323,9 +323,8 @@ class TurnsMixin:
     def glance(self, trace, span):
         """Her eyes, head and, when permitted, body turn to the front window; why not, else None. trace: a turn's or None."""
         spatial = self.spatial
-        # capture is None without screen awareness and screen reading
         scene, places, window_id = spatial.window_scene.last, spatial.body_state.places, None
-        if self.capture is not None:
+        if plugins.on("screen_awareness") or plugins.on("screen_reading"):
             window_id = self.attention.front_window_id() if self.attention is not None \
                 else scene["front"]["window_id"] if scene and scene["front"] else None
         window = next((w for w in scene["windows"] if w["window_id"] == window_id), None) if scene else None

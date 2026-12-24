@@ -32,15 +32,18 @@ export function oneChatSwitch(config: Readonly<Record<string, unknown>>): Record
  */
 export type Subsystem = typeof PLUGINS[number]['shell']['subsystems'][number];
 
-/** The plug-ins in use while a restart waits: of those agentd runs with, not one switched off in config.json's `plugins` (`saved`);
- *  舞蹈, which starts nothing, as saved. */
-export const pluginsInUse = (running: Plugins, saved: Record<string, unknown> | null): Plugins =>
-  Object.fromEntries(PLUGIN_IDS.map((id) => [id, (saved?.[id] ?? DEFAULT_PLUGINS[id]) === true && (running[id] || id === 'dance')])) as Record<PluginId, boolean>;
+const savedOn = (id: PluginId, saved: Record<string, unknown> | null): boolean => (saved?.[id] ?? DEFAULT_PLUGINS[id]) === true;
 
-/** agentd reads, keeps or sends the user's things for these by itself until it ends. */
-const READERS: readonly PluginId[] = ['screen_reading', 'screen_awareness', 'daily_brief', 'coding_sessions', 'external_access'];
-/** Whether one of READERS is off now though agentd runs with it: its restart must not wait. */
-export const readsOn = (running: Plugins, now: Plugins): boolean => READERS.some((id) => running[id] && !now[id]);
+/** What agentd runs with once it has read config.json's `plugins` (`saved`) again: the switches that need no restart as saved. */
+export const followed = (running: Plugins, saved: Record<string, unknown> | null): Plugins =>
+  Object.fromEntries(PLUGINS.map((p) => [p.id, p.restart === 'none' ? savedOn(p.id, saved) : running[p.id]])) as Record<PluginId, boolean>;
+
+/** The plug-ins in use while a restart waits: of those agentd runs with, not one switched off in config.json's `plugins` (`saved`). */
+export const pluginsInUse = (running: Plugins, saved: Record<string, unknown> | null): Plugins =>
+  Object.fromEntries(PLUGIN_IDS.map((id) => [id, running[id] && savedOn(id, saved)])) as Record<PluginId, boolean>;
+
+/** Whether agentd goes on reading and keeping the user's screen until its restart: that must not wait. */
+export const readsOn = (running: Plugins, now: Plugins): boolean => running.screen_awareness && !now.screen_awareness;
 
 /** Whether a plug-in that is on runs: one part of each of its `requires` runs too (agentd infra/plugins.py `resolve`). */
 const runs = (id: PluginId, plugins: Plugins): boolean =>

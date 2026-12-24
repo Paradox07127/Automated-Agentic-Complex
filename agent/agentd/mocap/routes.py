@@ -44,9 +44,6 @@ def route(h, method, path):
     clip = MOCAP_FILES_PATH.fullmatch(path)
     if path not in ("/mocap/settings", "/mocap/health", "/mocap/capture", "/mocap/live/stream") and clip is None:
         return False
-    if svc is None:
-        h.json(503, {"error": "no_mocap"})
-        return True
     if clip is not None:
         files = svc.store.files(clip[1])
         h.json(*(404, {"error": "unknown_mocap_clip"}) if files is None else (200, files))

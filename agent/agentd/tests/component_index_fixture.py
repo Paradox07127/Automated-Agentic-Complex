@@ -22,18 +22,20 @@ def listing(entries, url=INDEX_URL):
 
 
 class Response(io.BytesIO):
-    def __init__(self, data):
-        super().__init__(data)
-        self.status = 200
+    def __init__(self, data, start=0):
+        super().__init__(data[start:])
+        self.status = 206 if start else 200
         self.headers = email.message.Message()
+        self.headers["Content-Range"] = f"bytes {start}-{len(data) - 1}/{len(data)}"
 
 
 class FakeOpener:
-    """A urllib opener over {url: bytes}; an unknown url answers 404. gate: an Event a url in held waits for."""
+    """A urllib opener over {url: bytes}; an unknown url answers 404. gate: an Event a url in held waits for. cut: the first
+    answer ends after so many bytes and none follows."""
 
-    def __init__(self, files, held=(), gate=None):
-        self.files, self.held, self.gate = dict(files), set(held), gate
-        self.urls = []
+    def __init__(self, files, held=(), gate=None, cut=None):
+        self.files, self.held, self.gate, self.cut = dict(files), set(held), gate, cut
+        self.urls, self.starts = [], []
 
     def open(self, request, timeout=None):
         url = request.full_url
@@ -42,4 +44,8 @@ class FakeOpener:
             self.gate.wait(10)
         if url not in self.files:
             raise urllib.error.HTTPError(url, 404, "not found", email.message.Message(), io.BytesIO())
-        return Response(self.files[url])
+        start = int(request.get_header("Range", "bytes=0-")[len("bytes="):-1])
+        self.starts.append(start)
+        if self.cut is not None:
+            return Response(self.files.pop(url)[:self.cut])
+        return Response(self.files[url], start)

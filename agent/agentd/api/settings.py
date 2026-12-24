@@ -139,14 +139,13 @@ class SettingsMixin:
         self.json(200, switches)
 
     def _running_get(self):
-        """What a restart would cut off. A voice model's download is left out: the next agentd goes on with it."""
+        """What a restart would cut off; not a download, which the next agentd goes on with."""
         server, agent, sessions = self.server, self.server.character_agent, self.server.sessions
         running = {
             "reply": server.busy() or bool(server._live_lines),
             "live": server.live.active(),
             "task": agent is not None and agent.jobs is not None and bool(agent.jobs.store.list(states=("running",), limit=1)),
             "coding": sessions is not None and any(session.busy for session in list(sessions.sessions.values())),
-            "download": any(job["state"] not in ("done", "failed") for job in server.component_store.jobs()),
         }
         self.json(200, {"running": [name for name, on in running.items() if on]})
 
@@ -204,7 +203,7 @@ class SettingsMixin:
         self.server.gate.reset_settings()
         changed = self._plain_settings()
         if changed:
-            self.server.save_runtime(dict(changed.values()))
+            self.server.character_agent.configure(dict(changed.values()))
         reset_settings(self.server.memory)
         self._settings_reset_get()
 

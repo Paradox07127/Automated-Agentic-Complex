@@ -9,7 +9,7 @@ import {
   proxyVariables, restartDelay, stateText, systemProxyUrl, TIMING,
 } from '../../common/agentd.ts';
 import type { Config } from '../../common/config.ts';
-import { type Plugins, shellPlan } from '../../common/plugins.ts';
+import { followed, type Plugins, shellPlan } from '../../common/plugins.ts';
 import { errorLineFailure, exitCause, running, spawnWithLog, stopChild } from '../child.ts';
 import { appendLog, logPath, recordError } from '../log.ts';
 import { cliScript, hookScript } from '../../common/onboarding.ts';
@@ -272,6 +272,12 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
 
   get plugins(): Plugins {
     return this.config.plugins;
+  }
+
+  /** agentd has read config.json's `plugins` (`saved`) again. */
+  takeSwitches(saved: Record<string, unknown> | null): void {
+    this.config = { ...this.config, plugins: followed(this.config.plugins, saved) };
+    this.writeBinScripts();
   }
 
   protected changed(): void { this.options.onStatus?.(this.current); }

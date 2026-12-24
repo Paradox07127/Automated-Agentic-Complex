@@ -23,6 +23,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from infra.schema import load, problems
 from infra.secrets import MemorySecrets
+from mocap.service import MocapService
+from mocap.settings import MocapSettings
 from support import enable_plugins, dev_character
 from brain.egress import EgressPolicy  # noqa: E402
 from brain.provider import Mouth  # noqa: E402
@@ -363,6 +365,8 @@ class C6SchemaTest(unittest.TestCase):
         server.runs.finish("native-extract", "completed")
         server.runs.keep_detail("native-extract", {"sources": [], "proposals": []}, lambda: True, outcome="committed")
         server.component_store = ComponentStore(state / "components")
+        server.mocap = MocapService(MocapSettings(state, MemorySecrets()), lambda: server.characters.package(server.character),
+                                    state / "mocap-cache", state / "motion-cache")
         server.sessions = SessionManager(server.broker, lambda *a, **k: None, state, "http://127.0.0.1:48810",
                                          HOOK, 60, store=self.db)
         own = OwnSession("codex", "/Users/demo/work/orbit", "整理周报")
@@ -467,6 +471,8 @@ class C6SchemaTest(unittest.TestCase):
         server.tts_credentials = {s: TtsCredential(state / f"{s}-token", MemorySecrets()) for s in SERVICES.values()}
         server.live_key = LiveCredential(state, MemorySecrets())
         server.component_store = ComponentStore(state / "components")
+        server.mocap = MocapService(MocapSettings(state, MemorySecrets()), lambda: server.characters.package(server.character),
+                                    state / "mocap-cache", state / "motion-cache")
         server.component_index = ComponentIndex("http://127.0.0.1:9/index.json", COMPONENT_PLATFORM)
         server.bindings = Bindings(state, server.characters, lambda: "game")
         server.voice_tuning = VoiceTuning(state)

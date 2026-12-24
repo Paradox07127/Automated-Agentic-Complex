@@ -12,7 +12,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from brain.egress import EgressPolicy  # noqa: E402
 from character_agent.services.product_guide import read_capabilities, read_diagnostics  # noqa: E402
 from brain.release_mail import ReleaseMail  # noqa: E402
-from character_agent.services.settings import RuntimeSettings  # noqa: E402
 from daemon.error_record import FILE as ERROR_FILE  # noqa: E402
 from infra import plugins  # noqa: E402
 import support  # noqa: E402
@@ -39,7 +38,7 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
             }) + "\n",
             encoding="utf-8",
         )
-        self.server.state_dir = self.root
+        self.server.state_dir, self.server.mocap = self.root, SimpleNamespace(available=lambda: False)
         # Even if egress redaction is turned off globally, app_diagnostics_read MUST still redact!
         self.server.egress = EgressPolicy(redact=False)
 
@@ -156,11 +155,10 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
                 self.assertEqual(turns["turns"][-1].get("guide_actions"), final["guide_actions"])
 
     def test_undo_works_with_every_plug_in_that_needs_the_agent_off(self):
-        self.server.state_dir, self.server.character_agent = self.root, None
-        self.addCleanup(setattr, self.server, "character_agent", self.controller)
-        self.assertEqual(self.request("POST", "/settings/undo", {"changes": {"muted": ["comment"], "reply_language": "ja"}}), (204, None))
+        with patch.dict(plugins.resolved, dict.fromkeys(plugins.DEFAULTS, False)):
+            self.assertEqual(self.request("POST", "/settings/undo", {"changes": {"muted": ["comment"], "reply_language": "ja"}}), (204, None))
         self.assertEqual(self.server.gate.muted, {"comment"})
-        self.assertEqual(RuntimeSettings(self.root, lambda provider: None).snapshot()["reply_language"], "ja")
+        self.assertEqual(self.controller.settings.snapshot()["reply_language"], "ja")
 
     def test_a_synced_notice_is_read_back_over_http(self):
         bundle = {"version": "1", "notices": [{"id": "n-route", "title": "路由测试公告", "body": "已同步", "date": "2026-12-20"}]}

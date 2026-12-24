@@ -89,6 +89,13 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertFalse([t for t in set(threading.enumerate()) - before if t.name.startswith("live-")])
         self.assertFalse([d for e, d in [(i["event"], i["data"]) for i in self.server.feed.since(0)] if e == "live"])
 
+    def test_switching_the_plug_in_off_ends_the_session(self):
+        self.provide("scripted")
+        self.server.set_avatar(True, "user")
+        self.assertEqual(self.request("POST", "/live/start")[0], 200)
+        self.server.on_switch["screen_live"](False)
+        self.assertFalse(self.server.live.active())
+
     def visual_request(self, sid, goal="帮我看这个页面"):
         status, _ = self.request("POST", "/live/input", dict(session_id=sid, phase="text", mode="auto", text=goal))
         self.assertEqual(status, 200)

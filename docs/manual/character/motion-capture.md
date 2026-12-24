@@ -24,7 +24,7 @@ related: mmd, motion-generation, filters
 
 ## 打开并安装
 
-1. 在[功能 › 视频动捕](app:features/plugins.motion_capture)点「开启」，等几秒，后台服务会自己重启。
+1. 在[功能 › 视频动捕](app:features/plugins.motion_capture)点「开启」，马上生效。
 2. 在[动捕服务](app:features/svc_mocap)里，连接方式默认是「应用内置」。在「动捕组件」一行点「安装」。
 3. 看一遍弹出的说明，点「下载并安装」。
 4. 装好后，在「测试连接」一行点「测试」。写着「已连通」，就好了。

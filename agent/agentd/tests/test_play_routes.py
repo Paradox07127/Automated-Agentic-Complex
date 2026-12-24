@@ -81,6 +81,15 @@ class PlayRoutesTest(unittest.TestCase):
         self.assertIsNone(table.game)
         self.assertEqual(self.feed()[-1], ("leave", False))
 
+    def test_switching_the_plug_in_off_ends_the_game_and_closes_the_table(self):
+        support.enable_plugins(self, "card_game")
+        start(self.server)
+        self.server.on_switch["card_game"](False)
+        self.assertIsNone(self.server.card_table.game)
+        self.assertEqual(self.feed()[-1], ("leave", False))
+        [room] = [i["data"] for i in self.server.feed.since(0) if i["event"] == "room" and i["data"].get("close")]
+        self.assertTrue(room["close"])
+
     def test_every_route_answers_plugin_off_and_starts_no_game(self):
         with patch.dict(plugins.resolved, card_game=False):
             for method, path in ROUTES:

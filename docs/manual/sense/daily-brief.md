@@ -79,7 +79,7 @@ related: screen-awareness, coding-sessions, review, usage-cap
 
 ## 关掉它
 
-在[功能 › 每日简报](app:features/plugins.daily_brief)关掉开关，等几秒。她不再写日报和周报，也不再记录自己在桌面的时长、姿态、动作和触碰；[项目](review.md)会停用。统计照样能看。
+在[功能 › 每日简报](app:features/plugins.daily_brief)关掉开关，马上生效。她不再写日报和周报，也不再记录自己在桌面的时长、姿态、动作和触碰；[项目](review.md)会停用。统计照样能看。
 
 ## 常见问题
 

@@ -245,9 +245,7 @@ export function agentdArguments(config: Config, ctx: LaunchContext): string[] {
   if (ctx.settingsDefaulted === true) args.push('--settings-defaulted');
   if (ctx.uiLanguage !== undefined) args.push('--ui-language', ctx.uiLanguage);
   for (const id of PLUGIN_IDS) args.push(config.plugins[id] ? '--plugin-on' : '--plugin-off', id);
-  if (config.plugins.screen_reading || config.plugins.computer_use) {
-    args.push('--computer-control-socket', controlEndpoint(config.supportDir, ctx.platform, ctx.uid));
-  }
+  args.push('--computer-control-socket', controlEndpoint(config.supportDir, ctx.platform, ctx.uid));
   for (const id of SERVICE_IDS) {
     const s = config.services[id];
     if (s.mode === 'off' || !serviceInUse(id, config.voiceProvider)) continue;

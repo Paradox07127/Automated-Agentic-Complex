@@ -6,6 +6,7 @@ import re
 import shutil
 import time
 
+from infra import plugins
 from infra.platform import COMPONENT_PLATFORM, child_environment, make_private_dir, plain_path
 from voice.providers.local_proc import (FAILED, HOST, READY, STOPPED, Supervisor, _cause, _Ended, _output, _Stopped,
                                         health)
@@ -46,7 +47,7 @@ class Server(Supervisor):
             self.stream(-1)
 
     def _held(self):
-        return self._closed or self.payload() is None
+        return self._closed or not plugins.on("motion_capture") or self.payload() is None
 
     def _command(self, payload):
         # -B: the app's folder, which the script is in, is signed and stays as it is.

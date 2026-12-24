@@ -7,30 +7,45 @@ import type { OpsContext } from '../ops/context.ts';
 import { settingsOps } from '../ops/settings.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
+/** A plug-in's switch that agentd takes over without a restart. */
+const isLiveSwitch = (key: string) => key.startsWith('plugins.') && rowById(key)?.restart === 'none';
+
 /** agentd's `/feed` `settings_save`: config.json values by key that she changed in her turn `run_id`, saved as a settings page
- *  saves them; `POST /settings/saved` answers. A restart they need waits until that turn has ended and she is silent. */
+ *  saves them; `POST /settings/saved` answers. A plug-in switched off and a restart can cut her off: agentd takes either only when
+ *  that turn has ended and she is silent. */
 export function settingsCommands(ctx: OpsContext, o: { speaking(): boolean; post(path: string, body: unknown): Promise<unknown>; log(line: string): void }):
 (e: StreamEvent) => void {
-  const save = settingsOps({ ...ctx, supervisor: ctx.supervisor && { ...ctx.supervisor, restartSoon: () => {} } })['settings.save']!;
-  /** The saved rows by the run whose end restarts agentd for them. */
-  const owed = new Map<string, string[]>();
+  const told = { ...ctx, supervisor: ctx.supervisor && { ...ctx.supervisor, restartSoon: () => {} } };
+  const save = settingsOps(told)['settings.save']!;
+  /** A save that agentd and the shell follow later. */
+  const write = settingsOps({ ...told, agentd: null, settingsChanged: () => {} })['settings.save']!;
+  /** By the run whose end they wait for: the keys agentd then reads again and the saved rows it restarts for. */
+  const owed = new Map<string, { keys: string[]; rows: string[] }>();
   const run = async (c: { request_id: string; run_id: string | null; values: Record<string, SettingValue> }) => {
     const changes = Object.fromEntries(Object.entries(c.values).map(([key, value]) => [idsOfKeys([key])[0] ?? key, value]));
-    const saved = await Promise.resolve(save([changes], new PageSession(() => {}))).catch((e: unknown) => ({ restart: 'none', error: errorText(e), message: undefined }));
-    if (saved.restart === 'backend' && c.run_id !== null) owed.set(c.run_id, [...owed.get(c.run_id) ?? [], ...Object.keys(changes).filter((id) => rowById(id)?.restart === 'backend')]);
+    const keys = Object.keys(c.values), later = c.run_id !== null && keys.some(isLiveSwitch);
+    const saved = await Promise.resolve((later ? write : save)([changes], new PageSession(() => {}))).catch((e: unknown) => ({ restart: 'none', error: errorText(e), message: undefined }));
+    if (c.run_id !== null && saved.error === undefined && (later || saved.restart === 'backend')) {
+      const before = owed.get(c.run_id), rows = saved.restart === 'backend' ? Object.keys(changes).filter((id) => rowById(id)?.restart === 'backend') : [];
+      owed.set(c.run_id, { keys: [...before?.keys ?? [], ...(later ? keys : [])], rows: [...before?.rows ?? [], ...rows] });
+    }
     const error = saved.message ?? saved.error;
-    o.log(`FEED settings_save keys=${Object.keys(c.values).join(',')} error=${error ?? 'none'}`);
+    o.log(`FEED settings_save keys=${keys.join(',')} error=${error ?? 'none'}`);
     await o.post('/settings/saved', { request_id: c.request_id, ...(error !== undefined && { error }) });
   };
   return (e) => {
     if (e.event === 'settings_save') run(JSON.parse(e.data)).catch((error: unknown) => o.log(`FEED settings_save not answered: ${errorText(error)}`));
     if (e.event !== 'agent_run' || owed.size === 0) return;
-    const { run_id: id, phase } = parseJson(e.data) as { run_id: string; phase: string }, rows = owed.get(id);
-    if (rows === undefined || !RUN_ENDS.includes(phase)) return;
+    const { run_id: id, phase } = parseJson(e.data) as { run_id: string; phase: string }, after = owed.get(id);
+    if (after === undefined || !RUN_ENDS.includes(phase)) return;
     owed.delete(id);
     void (async () => {
       while (o.speaking()) await sleep(500);
-      ctx.supervisor?.restartSoon(rows);
+      if (after.keys.length > 0) {
+        await o.post('/settings/changed', { ui_language: ctx.uiLanguage() });
+        ctx.settingsChanged(after.keys);
+      }
+      if (after.rows.length > 0) ctx.supervisor?.restartSoon(after.rows);
     })();
   };
 }

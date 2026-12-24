@@ -26,7 +26,7 @@ def start(server, args, store_db, mouth):
     start_optional(server, "components", server.component_store.clean)
     server.character_voice_enabled = args.character is not None and server.bindings.voice(args.character) is not None
     if plugins.on("motion_generation"):
-        server.motion.prewarm(server.motion.settings.backend if args.character is None else effective(server)["motion"]["driver"])
+        server.on_switch["motion_generation"](True)
     if args.character is not None:
         server.state = CharacterState(store_db, lambda cid: repository.load_card(cid).get("state_profile"))
         server.state.retention = server.history_retention

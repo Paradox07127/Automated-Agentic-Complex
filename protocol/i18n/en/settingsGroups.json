@@ -73,7 +73,6 @@
     "token": "Token",
     "notReadBackend": "The background service’s settings haven’t been read yet",
     "readBackendFailed": "Couldn’t read the background service’s settings: {{error}}. Leave this page and come back to try again",
-    "readBackendNoService": "Couldn’t read the background service’s settings: the background service hasn’t set up this service yet, usually because the plug-in was just turned on and the background service hasn’t restarted. They’re read again by themselves once it restarts",
     "model": "Model",
     "table": {
       "kernel": "AI Engine",

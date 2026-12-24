@@ -21,13 +21,13 @@ test('her changes in chat and the page\'s are all kept; agentd restarts for them
   { speaking: () => speaking, post: async (_path, body) => { posted.push(body); }, log: () => {} });
   const feed = (event: string, data: object) => receive({ event, id: '1', data: JSON.stringify(data) });
 
-  feed('settings_save', { request_id: 'a', run_id: 'r1', values: { 'plugins.daily_brief': true, mute: true } });
+  feed('settings_save', { request_id: 'a', run_id: 'r1', values: { 'plugins.screen_awareness': true, mute: true } });
   feed('settings_save', { request_id: 'b', run_id: 'r1', values: { proactive_speech: false } });
   saveSettings(path, { voice_volume: 0.5 });
   assert.ok(await until(2, () => posted.length === 2));
   assert.deepEqual(posted, [{ request_id: 'a' }, { request_id: 'b' }]);
-  assert.deepEqual(config(), { python: '/usr/bin/python3', plugins: { voice: false, daily_brief: true }, mute: true, proactive_speech: false, voice_volume: 0.5 });
-  assert.deepEqual(told.sort(), ['mute', 'plugins.daily_brief', 'proactive_speech']);
+  assert.deepEqual(config(), { python: '/usr/bin/python3', plugins: { voice: false, screen_awareness: true }, mute: true, proactive_speech: false, voice_volume: 0.5 });
+  assert.deepEqual(told.sort(), ['mute', 'plugins.screen_awareness', 'proactive_speech']);
 
   feed('agent_run', { run_id: 'r1', phase: 'running' });
   feed('agent_run', { run_id: 'other', phase: 'completed' });
@@ -36,7 +36,21 @@ test('her changes in chat and the page\'s are all kept; agentd restarts for them
   assert.equal(restarts.flat().join(), '');
   speaking = false;
   assert.ok(await until(2, () => restarts.length > 0));
-  assert.equal(restarts.flat().join(), 'plugins.daily_brief');
+  assert.equal(restarts.flat().join(), 'plugins.screen_awareness');
+
+  // A switch that needs no restart: her reply about it is not cut off either.
+  speaking = true;
+  posted.length = told.length = 0;
+  feed('settings_save', { request_id: 'd', run_id: 'r3', values: { 'plugins.screen_reading': true } });
+  assert.ok(await until(2, () => posted.length === 1));
+  feed('agent_run', { run_id: 'r3', phase: 'completed' });
+  await new Promise((resolve) => { setTimeout(resolve, 50); });
+  assert.deepEqual([(config() as { plugins: object }).plugins, posted, told],
+    [{ voice: false, screen_awareness: true, screen_reading: true }, [{ request_id: 'd' }], []]);
+  speaking = false;
+  assert.ok(await until(2, () => told.length > 0));
+  assert.deepEqual([posted, told, restarts.length], [[{ request_id: 'd' }, { ui_language: 'zh-Hans' }], ['plugins.screen_reading'], 1]);
+  posted.length = 2;
 
   writeFileSync(path, 'not json');
   feed('settings_save', { request_id: 'c', run_id: 'r2', values: { mute: false } });

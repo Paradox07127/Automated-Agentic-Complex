@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+import threading
 import time
 from types import SimpleNamespace
 import unittest
@@ -17,6 +18,7 @@ from brain.egress import EgressPolicy  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from character.proactive import Proactive  # noqa: E402
 from character_agent.services.semantic import SemanticVision  # noqa: E402
+from daemon import switches  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.start_observation import build_capture  # noqa: E402
 from infra import plugins  # noqa: E402
@@ -50,9 +52,10 @@ class LiveSettingsTest(unittest.TestCase):
         self.plugins(True)
 
     def plugins(self, on):
-        enabled = patch.dict(plugins.resolved, {"screen_awareness": on, "coding_sessions": on})
-        enabled.start()
-        self.addCleanup(enabled.stop)
+        for state in (plugins.switches, plugins.resolved):
+            enabled = patch.dict(state, {"screen_awareness": on, "coding_sessions": on})
+            enabled.start()
+            self.addCleanup(enabled.stop)
 
     def notice(self, body):
         payload = json.dumps(body).encode()
@@ -131,16 +134,50 @@ class LiveSettingsTest(unittest.TestCase):
         self.plugins(False)
         self.put(**dict.fromkeys(PLUGINS, True))
         self.assertFalse(any(self.server.consent.snapshot()[0].values()))
-        self.server.capture = None  # neither screen awareness nor screen reading: no capture
-        self.put(share_window_text=True, share_screenshots=True)
+        shared = {"share_window_text": True, "share_screenshots": True}
+        self.put(**shared)
+        self.assertFalse(any(self.server.consent.snapshot()[0].values()))
+        self.put(**shared, plugins={"screen_reading": True})
+        self.assertEqual({kind for kind, on in self.server.consent.snapshot()[0].items() if on}, {"window_text", "screenshots"})
+        self.put(**shared, plugins={"screen_reading": False})
         self.assertFalse(any(self.server.consent.snapshot()[0].values()))
 
-    def test_the_dance_switch_and_no_other_plugin_takes_effect_live(self):
-        with patch.dict(plugins.resolved, dance=True, voice=True), patch.dict(plugins.switches):
-            self.put(plugins={"dance": False, "voice": False})
-            self.assertEqual((plugins.on("dance"), plugins.on("voice")), (False, True))
-            self.put(plugins={"dance": True})
-            self.assertTrue(plugins.on("dance"))
+    def test_a_plugin_that_needs_no_restart_follows_its_switch_and_takes_along_what_requires_it(self):
+        seen = []
+        self.server.on_switch.update({plugin: lambda on, plugin=plugin: seen.append((plugin, on))
+                                      for plugin in ("dance", "screen_live", "computer_use", "voice")})
+        with patch.dict(plugins.switches), patch.dict(plugins.resolved):
+            plugins.resolve({"screen_live", "computer_use"}, {"light_ai"})
+            self.put(plugins={"dance": False, "voice": False, "screen_live": False, "computer_use": True})
+            self.assertEqual([plugins.on(i) for i in ("dance", "voice", "screen_live", "computer_use")], [False, True, False, False])
+            self.assertEqual(sorted(seen), [("computer_use", False), ("dance", False), ("screen_live", False)])
+            self.put(plugins={"screen_live": True})
+            self.assertEqual([plugins.on(i) for i in ("dance", "screen_live", "computer_use")], [False, True, True])
+            self.put(plugins={"screen_live": True})
+        self.assertEqual(sorted(seen[3:]), [("computer_use", True), ("screen_live", True)])
+
+    def test_of_two_notices_at_once_the_later_save_holds(self):
+        reading, go = threading.Event(), threading.Event()
+        read = switches.saved_plugins
+
+        def slow(path):
+            saved = read(path)
+            if threading.current_thread() is older:
+                reading.set()
+                go.wait(5)
+            return saved
+        with patch.dict(plugins.switches), patch.dict(plugins.resolved), patch.object(switches, "saved_plugins", slow):
+            self.saved(json.dumps({"plugins": {"screen_live": True}}))
+            older = threading.Thread(target=self.server.apply_saved_settings, args=("zh-Hans",))
+            older.start()
+            reading.wait(5)
+            self.saved(json.dumps({"plugins": {"screen_live": False}}))
+            newer = threading.Thread(target=self.server.apply_saved_settings, args=("zh-Hans",))
+            newer.start()
+            newer.join(0.3)
+            go.set()
+            older.join(5), newer.join(5)
+            self.assertFalse(plugins.on("screen_live"))
 
     def test_an_unreadable_config_or_a_wrong_body_changes_nothing(self):
         self.put(mute=True)

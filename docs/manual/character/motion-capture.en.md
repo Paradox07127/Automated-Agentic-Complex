@@ -24,7 +24,7 @@ It needs a motion capture component, which you install with one click in the set
 
 ## Turn it on and install
 
-1. In [Features › Video Motion Capture](app:features/plugins.motion_capture), click "Turn On" and wait a few seconds; the background service restarts by itself.
+1. In [Features › Video Motion Capture](app:features/plugins.motion_capture), click "Turn On". It takes effect at once.
 2. In [Motion Capture Service](app:features/svc_mocap), the connection mode is "Built In" by default. On the "Motion Capture Component" row, click "Install".
 3. Read the notes that pop up, and click "Download and Install".
 4. When it's installed, click "Test" on the "Test Connection" row. When it says "Connected", you're done.

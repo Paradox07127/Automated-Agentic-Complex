@@ -23,7 +23,7 @@ related: motions, motion-graph, motion-capture
 ## 打开并连接
 
 1. 先按下面的「部署动作生成服务」把服务装好。
-2. 在[功能 › 动作生成](app:features/plugins.motion_generation)点「开启」，等几秒，后台服务会自己重启。
+2. 在[功能 › 动作生成](app:features/plugins.motion_generation)点「开启」，马上生效。
 3. 在[动作生成服务](app:features/svc_motion)里选连接方式，填好后点「保存」。
 4. 在[令牌](app:features/motionToken)里粘贴服务的令牌，点「保存」。
 5. 点「测试连接」。它会真的生成一小段动作，看到「通过」和生成延迟，就连上了。

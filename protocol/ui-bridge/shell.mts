@@ -48,7 +48,7 @@ export type AppActionName = typeof APP_ACTIONS[number];
 export interface UpdateOffer { version: string; state: 'found' | 'downloading' | 'ready'; fraction: number }
 
 /** agentd's `GET /running`: what a restart of it would cut off. */
-export type RestartWait = 'reply' | 'live' | 'task' | 'coding' | 'download';
+export type RestartWait = 'reply' | 'live' | 'task' | 'coding';
 
 /** The id of the 最近消息 entry that tells of a new version; it opens 关于. */
 export const UPDATE_MESSAGE = 'app-update';

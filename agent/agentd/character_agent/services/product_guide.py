@@ -483,16 +483,19 @@ def apply_config_changes(server, changes, run_id=None):
         until = math.inf if changes["quiet_until"] is None else changes["quiet_until"]
         server.set_quiet_until(until if until > server.clock() else None)
     if "reply_language" in changes:
-        server.save_runtime({"reply_language": changes["reply_language"]})
+        server.character_agent.configure({"reply_language": changes["reply_language"]})
     if changes.get("mute", server.muted) != server.muted:
         server.set_mute(changes["mute"])
     if "proactive_speech" in changes:
         server.gate.set_interaction(changes["proactive_speech"], server.interaction)
     if own := [key for key in changes if key not in ("plugins", *SHELL_SETTINGS)]:
         server.feed.publish("settings_changed", {"keys": own})
-    restarts = "voice_provider" in changes or changes.get("plugins", {}).keys() - {"dance"}
-    return {"applied": True, "changed": changes, **({"note": "It takes effect when the app restarts its background "
-                                                     "service by itself after this reply."} if restarts else {})}
+    switched, note = changes.get("plugins", {}).keys(), {}
+    if "voice_provider" in changes or switched - set(plugins.LIVE):
+        note = {"note": "It takes effect when the app restarts its background service by itself after this reply."}
+    elif switched:
+        note = {"note": "It takes effect right after this reply."}
+    return {"applied": True, "changed": changes, **note}
 
 
 class ProductGuideTurn(ToolSource):

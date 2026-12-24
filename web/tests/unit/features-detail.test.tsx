@@ -8,7 +8,7 @@ import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import i18n from '../../src/i18n';
 import { FeaturesPage } from '../../src/pages/features/Page';
-import { sendsOf } from '../../src/pages/settings/Band';
+import { bandTip, sendsOf } from '../../src/pages/settings/Band';
 import { getPlugins, pluginKey } from '../../src/shell/plugins';
 import { ToastHost } from '../../src/shell/toast';
 import { pluginsOn, pluginsReset, pluginsSaved, setPlugins } from './plugins';
@@ -108,6 +108,10 @@ describe('Screen Awareness\'s records while it is off', () => {
 });
 
 describe('what a feature sends out', () => {
+  it('says of each switch that restarts the backend that it does, and of no other', () => {
+    for (const p of PLUGINS) expect(bandTip(p.id).includes('重启'), p.id).toBe(p.restart === 'backend');
+  });
+
   it('counts the front window Read My Screen hands the model, whatever Screen Awareness\'s own window-text switch says', () => {
     const off = (k: string) => (['wintext', 'shot', 'web', 'typing', 'actions', 'bgshot'].includes(k) ? false : k === 'grain' ? 'status' : undefined);
     expect(sendsOf('screen_reading', off)).toEqual([i18n.t('settings:outbound.wintext')]);

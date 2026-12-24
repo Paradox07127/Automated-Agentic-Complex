@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AgentdCallError } from '../../../bridge/agentd';
 import i18next from '../../../i18n';
 import { usePlugins } from '../../../shell/plugins';
 import { settled } from '../../../shell/toast';
@@ -59,14 +58,7 @@ function useServiceSecret<S extends { token_set: boolean }>(on: boolean, read: (
     setReadFailed(null);
     read().then(
       (r) => live && setSrc(r),
-      (e) =>
-        live &&
-        setReadFailed(
-          // agentd started before the plug-in went on has no such service until it restarts, which reads again.
-          e instanceof AgentdCallError && (e.code === 'no_motion' || e.code === 'no_mocap')
-            ? i18next.t('settingsGroups:shared.readBackendNoService')
-            : i18next.t('settingsGroups:shared.readBackendFailed', { error: failure(e).text }),
-        ),
+      (e) => live && setReadFailed(i18next.t('settingsGroups:shared.readBackendFailed', { error: failure(e).text })),
     );
     return () => {
       live = false;

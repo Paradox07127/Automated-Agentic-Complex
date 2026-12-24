@@ -2,23 +2,32 @@ from infra.plugins_generated import PLUGINS
 
 DEFAULTS = {entry["id"]: entry["default"] for entry in PLUGINS}
 REQUIRES = {entry["id"]: entry["requires"] for entry in PLUGINS}
+LIVE = [entry["id"] for entry in PLUGINS if entry["restart"] == "none"]
 switches = DEFAULTS.copy()
 resolved = DEFAULTS.copy()
 
 
 def resolve(enabled, disabled):
     switches.update({key: key not in disabled and (key in enabled or default) for key, default in DEFAULTS.items()})
-    resolved.update(switches)
-    held = True
+    resolved.update(_runs())
+
+
+def follow(saved):
+    """Takes over the saved switches that need no restart. {id: whether it runs now} of the plug-ins that began or ended."""
+    switches.update({key: on for key in LIVE if type(on := saved.get(key)) is bool})
+    now = _runs()
+    changed = {key: on for key, on in now.items() if on != resolved[key]}
+    resolved.update(now)
+    return changed
+
+
+def _runs():
+    """The switches, with every plug-in off that lacks one it requires."""
+    runs, held = switches.copy(), True
     while held:
-        held = [key for key, items in REQUIRES.items() if resolved[key] and unmet(items)]
-        resolved.update(dict.fromkeys(held, False))
-
-
-def follow_live(saved):
-    """Takes over the switches that need no restart: nothing in agentd starts with them."""
-    on = saved.get("dance")
-    switches["dance"] = resolved["dance"] = on if type(on) is bool else DEFAULTS["dance"]
+        held = [key for key, items in REQUIRES.items() if runs[key] and unmet(items, runs.get)]
+        runs.update(dict.fromkeys(held, False))
+    return runs
 
 
 def on(plugin_id: str) -> bool:

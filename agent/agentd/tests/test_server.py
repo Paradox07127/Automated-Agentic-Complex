@@ -30,6 +30,7 @@ from brain.language import ReplyLanguage  # noqa: E402
 import codex_hook_forward  # noqa: E402
 from personal.episodes import Episodes  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
+from daemon import start_sessions  # noqa: E402
 from daemon.arguments import parse_args  # noqa: E402
 from infra.tokens import read_token, write_secret  # noqa: E402
 from infra.paths import COMPANION_BUNDLE  # noqa: E402
@@ -224,6 +225,15 @@ class ServerTest(unittest.TestCase):
         hook.join(5)
         self.assertEqual(result["body"], {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {
             "behavior": "allow", "updatedPermissions": [{**rule, "destination": "session"}]}}})
+
+    def test_switching_coding_sessions_off_denies_what_the_users_own_session_still_asks(self):
+        self.server.sessions = SimpleNamespace(sessions={}, native_ids=dict, close=lambda _: None)
+        hook, result, _ = self.ask_in_background("npm test", [])
+        with unittest.mock.patch.object(start_sessions, "remove_approval_hook"):
+            start_sessions.stop_following(self.server)
+        hook.join(5)
+        self.assertEqual(result["body"]["hookSpecificOutput"]["decision"]["behavior"], "deny")
+        self.assertEqual((self.server.broker.pending(), self.server.registry.snapshot()["sessions"]), ([], []))
 
     def test_bypass_suggestion_offers_no_session_choice(self):
         bypass = {"type": "setMode", "mode": "bypassPermissions", "destination": "session"}

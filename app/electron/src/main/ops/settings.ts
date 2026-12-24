@@ -78,11 +78,12 @@ export function settingsOps(ctx: OpsContext): PageOps {
   const wipeLocal = () => ctx.log(`settings wipe local data: files=${wipeLocalFiles(ctx.config.supportDir!)}`);
   /** The config keys whose effect failed. */
   const run = async (effect: ReturnType<typeof planSave>['effects'][number]): Promise<string[]> => {
-    /** `keys` unless the running agentd took the change; one that does not run reads them at its start. */
+    /** `keys` unless the running agentd took the change; one that does not run yet reads them once it is ready. */
     const tell = async (keys: string[], method: string, route: string, body: object): Promise<string[]> => {
       if (!ctx.agentd) return [];
+      const runs = !ctx.supervisor || ctx.supervisor.state().kind === 'running';
       const status = await ctx.agentd.request(method, route, body).then((r) => r.status, () => 0);
-      if (status === 200) return [];
+      if (status === 200 || !runs) return [];
       ctx.log(`settings save ${method} ${route} status=${status}`);
       return keys;
     };

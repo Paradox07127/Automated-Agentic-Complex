@@ -26,6 +26,7 @@ from traces.trace_store import TURN_TRACE
 from character.gate import Gate
 from character.interactions import preset
 from personal.memory import Memory
+from api.integration import SESSION as INTEGRATION
 from models import plugin_state
 from plugins.store import UserPlugins
 from infra import paths, plugins
@@ -105,8 +106,6 @@ def main(secret_store=None):
     plugins.resolve(args.plugin_on, args.plugin_off)
     light = plugins.on("light_ai")
     awareness = plugins.on("screen_awareness")
-    needs_runtime = light or awareness or any(plugins.on(i) for i in (
-        "screen_reading", "screen_live", "daily_brief", "personal_agent"))
     interaction = preset(args.interaction_preset)
     state_dir = Path(args.state_dir)
     ensure_state_dir(state_dir)
@@ -126,7 +125,7 @@ def main(secret_store=None):
     hook_token = read_token(hook_path)
     ui_token = secrets.token_urlsafe(24)
     events_token = secrets.token_urlsafe(24)
-    integration_token = secrets.token_urlsafe(24) if plugins.on("external_access") else None
+    integration_token = secrets.token_urlsafe(24)
     repository = args.repository
     db = paths.agentd_db(state_dir)
     try:
@@ -138,7 +137,7 @@ def main(secret_store=None):
     memory = Memory(store_db, lock=store_lock)
     from models.model_backends import ModelSettings
     from brain.provider import Mouth
-    models = ModelSettings(state_dir, secret_store, llm_url=args.llm_url) if needs_runtime else None
+    models = ModelSettings(state_dir, secret_store, llm_url=args.llm_url)
     from motion.edits import MotionEdits
     from motion.settings import MotionSettings
     from mocap.settings import MocapSettings
@@ -147,12 +146,10 @@ def main(secret_store=None):
     moved = {
         "motion": (service_endpoint(args, "motion"), motion_settings.clear_token),
         "mocap": (service_endpoint(args, "mocap"), mocap_settings.clear_token),
+        "llm": (service_endpoint(args, "llm"), lambda: models.clear_key("compatible")),
     }
-    if models is not None:
-        moved["llm"] = (service_endpoint(args, "llm"), lambda: models.clear_key("compatible"))
     clear_moved_credentials(state_dir, moved)
-    if models is not None:
-        models.key_saved = lambda: record_endpoint(state_dir, "llm", service_endpoint(args, "llm"))
+    models.key_saved = lambda: record_endpoint(state_dir, "llm", service_endpoint(args, "llm"))
     from brain.egress import EgressPolicy
     egress = EgressPolicy(redact=args.redact)
     from models.usage import UsageMeter
@@ -219,7 +216,7 @@ def main(secret_store=None):
     if plugins.on("daily_brief"):
         start_optional(server, "worklog", server.character_agent.worklog.start)
     enter("behavior")
-    start_sessions.follow_clients(server, args)
+    start_sessions.follow_clients(server)
     start_behavior.start(server, store_db)
     # shutdown_cleanly waits for serve_forever to return, so it cannot run inside the handler
     stop = lambda *_: threading.Thread(target=server.shutdown_cleanly).start()  # noqa: E731
@@ -227,16 +224,32 @@ def main(secret_store=None):
     signal.signal(signal.SIGINT, stop)
     if args.exit_with_parent:
         watch_parent_process(parent, lambda: threading.Thread(target=server.shutdown_cleanly).start())
-    if light and args.character is not None and server.character_agent is not None:
+    if light and args.character is not None:
         start_agent.warm_chat(server.character_agent)
+    runtime = paths.ui_runtime(state_dir)
+
+    def publish(path, key, token):
+        write_secret(path, json.dumps({"schema": 1, "base_url": f"http://127.0.0.1:{server.server_port}", key: token}, indent=2))
+
+    def let_agents_in(on):
+        # A null integration_token tells the program outside agents run that 外部智能体接入 is off.
+        publish(paths.integration_runtime(state_dir), "integration_token", integration_token if on else None)
+        if not on:
+            for card in server.broker.pending():
+                if card["session_id"] == INTEGRATION:
+                    server.broker.cancel_session(card["source"], INTEGRATION)
+    server.on_switch["external_access"] = let_agents_in
     enter("publishing")
     # once every route answers: tools wait for these files before their first request
-    runtime = paths.ui_runtime(state_dir)
-    base_url = f"http://127.0.0.1:{server.server_port}"
-    for path, key, token in ((runtime, "ui_token", ui_token), (paths.events_runtime(state_dir), "events_token", events_token),
-                             (paths.integration_runtime(state_dir), "integration_token", integration_token)):
-        # A null integration_token tells the program outside agents run that 外部智能体接入 is off.
-        write_secret(path, json.dumps({"schema": 1, "base_url": base_url, key: token}, indent=2))
+    publish(runtime, "ui_token", ui_token)
+    publish(paths.events_runtime(state_dir), "events_token", events_token)
+    let_agents_in(plugins.on("external_access"))
+    try:
+        server.apply_saved_settings(server.ui_language)  # what was saved while it started
+    except (OSError, ValueError):
+        LOG.warning("config.json unreadable: the settings stay as they were at the start")
+    if silenced:
+        server.gate.set_interaction(False, server.interaction)
     enter("ready")
     LOG.info("STARTUP total=%d %s", round((stages[-1][1] - stages[0][1]) * 1000),
              " ".join(f"{name}={round((next(t for n, t in stages[i:] if not n.startswith(name)) - start) * 1000)}"

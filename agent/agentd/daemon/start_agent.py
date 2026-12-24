@@ -3,6 +3,7 @@ import logging
 import threading
 
 from character_agent.harness.transport import HarnessError
+from daemon.start_storage import open_tally
 from infra import plugins
 
 LOG = logging.getLogger("daemon.main")
@@ -41,17 +42,34 @@ def finish_old_deletions(db, lock, runs):
 def start(server, args, store_db, secret_store, enter):
     enter("character_agent.load")
     finish_old_deletions(store_db, store_db.lock, server.runs)
-    if server.models is not None:
-        from character_agent.integration import CharacterAgentController
-        server.character_agent = CharacterAgentController(server, server.state_dir, harness_sites=args.harness_sites,
-                                                          secrets=secret_store, enter=enter)
-        server.runs.expire()  # the retention setting can be read from here on
-        server.usage.limits = server.character_agent.settings.snapshot
-        from character_agent.services.runtime_notice import RuntimeNotice
-        server.runtime_notice = RuntimeNotice(server.character_agent.engine.runtime_snapshot, server.feed.publish)
-        server.models.auth.on_change = server.character_agent.engine.mended
+    from character_agent.integration import CharacterAgentController
+    server.character_agent = CharacterAgentController(server, server.state_dir, harness_sites=args.harness_sites,
+                                                      secrets=secret_store, enter=enter)
+    server.runs.expire()  # the retention setting can be read from here on
+    server.usage.limits = server.character_agent.settings.snapshot
+    from character_agent.services.runtime_notice import RuntimeNotice
+    server.runtime_notice = RuntimeNotice(server.character_agent.engine.runtime_snapshot, server.feed.publish)
+    server.models.auth.on_change = server.character_agent.engine.mended
+
+    def write_briefs(on):
+        agent = server.character_agent
+        if on:
+            from character_agent.services.worklog import WorkLogService
+            if server.tally is None:
+                open_tally(server)
+            agent.worklog = WorkLogService(agent)
+            agent.worklog.start()
+        else:
+            agent.worklog.close()
+            agent.worklog = None
+        if server.signals is not None:
+            server.signals.worklog = server.worklog if on else None
+        # off, both end; on, what she does now begins to count
+        server.desk.span("visible", server.avatar["visible"])
+        server.desk.span("edge", server.spatial.director.diag()["parked"])
+    server.on_switch["daily_brief"] = write_briefs
     enter("character_agent.discovery")
     if plugins.on("light_ai") and server.character_agent.settings.snapshot()["backend"] != "pi":
         server.character_agent.engine.discovery.warm()  # the runtime probes take seconds; the main window reads them first
-    if server.capture is not None and server.capture.vision is not None:
+    if server.capture.vision is not None:
         server.capture.vision.service = server.character_agent.semantic

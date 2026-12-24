@@ -15,12 +15,13 @@ import { pageTitle, useLandingFocus } from './nav';
 import { PageExit } from './pageExit';
 import { getBridge, type DesktopState } from '../bridge';
 import { dropRecordReads } from '../data/accessReset';
+import { rereadPlugins } from '../data/agentdUp';
 import { CAPABILITIES_QUERY } from '../data/capabilities';
 import { PageReads } from '../features/fix';
 import { OPEN_HELP } from '../features/help';
 import type { CodexOpenDetail } from '../features/codex/types';
 import { GuideLayer, loadGuideRun } from '../guide/GuideLayer';
-import { getPlugins, setRunningPlugins } from './plugins';
+import { setRunningPlugins } from './plugins';
 import { prefetchIdle, prefetchPage } from './prefetch';
 import { findRoute, useVisibleRoutes } from './registry';
 import { ToastHost } from './toast';
@@ -80,13 +81,13 @@ export function Layout() {
     [],
   );
 
-  // 免打扰 changed: what she does under it and what the record pages show of it are read again.
+  // 免打扰 changed: what she does under it and what the record pages show of it are read again. So is what a plug-in switched without a
+  // restart answers.
   const qc = useQueryClient();
   useEffect(() => {
     let last: DesktopState | null = null;
     return getBridge().desktop.onState((s) => {
-      // 舞蹈 alone is switched without a restart of agentd.
-      setRunningPlugins({ ...getPlugins(), dance: s.plugins.includes('dance') });
+      if (last && s.plugins.join() !== last.plugins.join()) rereadPlugins(qc);
       if (last && (s.quiet !== last.quiet || s.quietUntil !== last.quietUntil)) dropRecordReads(qc);
       last = s;
     });

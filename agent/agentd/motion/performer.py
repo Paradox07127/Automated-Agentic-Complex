@@ -103,6 +103,7 @@ class Performer:
         self._varying = False
         self._owed = {}
         self._owing = False
+        self._ended = 0  # times the feature was switched off
         self._recent = deque(maxlen=RECENT)
         self._requests = {}
         self._requesting = False
@@ -112,6 +113,19 @@ class Performer:
         self._sending = 0
         self._background = False
         self._service = threading.Condition(self._lock)
+
+    def serve(self, url):
+        """The service to ask from now on; None, as the feature goes off, drops what was asked of it."""
+        with self._lock:
+            self.service_url = url
+            if url is None:
+                self._ended += 1
+                self._pending = None
+                self._owed.clear()
+
+    def _still_asked(self, ended):
+        if self._ended != ended:
+            raise ServiceError("plugin_off")
 
     def start(self, parts, generation, trace_id, remember=True, asked=False):
         """parts: a marker's [(prompt, seconds)], done in a row as one motion; a newer one replaces one still waiting
@@ -287,12 +301,13 @@ class Performer:
         done(motion_id, reason, ms_between(began, self.clock()))
 
     def _library_variant(self, parts, source, wanted):
-        token, package = self.settings.token(), self.package()
+        ended, token, package = self._ended, self.settings.token(), self.package()
         retarget, model = self._retarget_for(package, token)
         clip, checks, _ = self._made(parts, retarget, model, lambda sent, **options: self._background_generate(
             wanted, token, sent, **options), lambda: TRY_BUDGET)
         if checks:
             raise ServiceError("quality")
+        self._still_asked(ended)
         self._put_row(package, clip, parts, source)
         return clip.id
 
@@ -599,7 +614,7 @@ class Performer:
     def try_motion(self, prompt, seconds):
         """POST /motions/try: the user's own words generated, retargeted and stored, on the caller's thread;
         {id, package, length_s}. ServiceError with its reason, or generate_failed / retarget_failed."""
-        parts, stage = [(prompt, seconds)], "generate"
+        parts, stage, ended = [(prompt, seconds)], "generate", self._ended
         try:
             token = self.settings.token()
             stage = "retarget"
@@ -612,13 +627,14 @@ class Performer:
                                          self._foreground_generate(left, token, sent, **options), left)
             if "skin" in checks:
                 raise ServiceError("retarget_failed")
+            self._still_asked(ended)
         except Exception as error:
             raise ServiceError(_reason(error, f"{stage}_failed")) from error
         self._put_row(package, clip, parts, "try", checks)
         return _motion(clip.id, retarget.rig_package, clip.length_s, clip.tracks is not None)
 
     def _perform(self, parts, generation, trace_id, began, texts, asked):
-        stage = "retarget"
+        stage, ended = "retarget", self._ended
         try:
             token = self.settings.token()
             self._this_turn(generation)
@@ -643,6 +659,7 @@ class Performer:
                     "target_toe_min_cm": quality["target_toe_min_cm"], "pelvis_end": quality["pelvis_end"],
                     **_skin_attrs(quality), "total_ms": ms_between(began, self.clock())})
                 return
+            self._still_asked(ended)
             travels = clip.tracks is not None
             motion = _motion(clip.id, retarget.rig_package, clip.length_s, travels)
             spec = _perform_spec(f"b-{clip.id}", "motion", motion, generation, trace_id, asked=asked)
@@ -685,7 +702,7 @@ class Performer:
 
     def _generate(self, body, began):
         stage, trace_id, checked = "retarget", request_trace(body["request_id"]), {}
-        kind, seconds = body["kind"], body["seconds"]
+        kind, seconds, ended = body["kind"], body["seconds"], self._ended
         try:
             self._in_time(began, REQUEST_BUDGET)
             token = self.settings.token()
@@ -717,6 +734,7 @@ class Performer:
             if checks:
                 checked = {**checked, "checks": checks, **_skin_attrs(clip.quality)}
                 raise ServiceError("quality")
+            self._still_asked(ended)
             self.store.put(clip.id, clip.meta, clip.keys, _document(clip.tracks))
             self._answer(body, {"ok": True, "motion": _motion(clip.id, retarget.rig_package, clip.length_s, False)})
         except Exception as error:

@@ -59,7 +59,6 @@ const REASONS = [
   'video_not_found',
   'unsupported_video_format',
   'invalid_video_size',
-  'no_mocap',
   'permission_denied',
   'weights_missing',
 ] as const;

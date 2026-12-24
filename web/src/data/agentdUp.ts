@@ -5,19 +5,22 @@ import { CAPABILITIES_QUERY } from './capabilities';
 
 export const agentdUp = (s: Pick<RuntimeSnapshot, 'agentd_connection'>) => s.agentd_connection === 'connected';
 
-/**
- * Each time the shell connects to agentd, re-reads every query that failed, and which features it runs. Pages open while agentd starts or restarts, and
- * their reads (retry off) would keep 「agentd is unreachable」 until a manual 重试.
- */
+/** Re-reads every query that failed, and which features agentd runs: one that was off or not there answers now. */
+export function rereadPlugins(client: QueryClient): void {
+  // A read still on its way went out before the change and may yet fail; a refetch alone would join it.
+  const onTheirWay = client.getQueryCache().findAll({ fetchStatus: 'fetching' });
+  void client.cancelQueries({ fetchStatus: 'fetching' }).then(() =>
+    client.refetchQueries({ predicate: (q) => q.state.status === 'error' || onTheirWay.includes(q) || q.queryHash === hashKey(CAPABILITIES_QUERY.queryKey) }));
+}
+
+/** rereadPlugins each time the shell connects to agentd: pages open while agentd starts or restarts, and their reads (retry off) would keep
+ *  「agentd is unreachable」 until a manual 重试. */
 export function refetchFailedWhenAgentdUp(client: QueryClient, onRuntime: (cb: (s: RuntimeSnapshot) => void) => Unsubscribe): Unsubscribe {
   let up = true;
   return onRuntime((s) => {
     const now = agentdUp(s);
     if (now && !up) {
-      // A read still on its way went to the agentd that stopped and may yet fail; a refetch alone would join it.
-      const onTheirWay = client.getQueryCache().findAll({ fetchStatus: 'fetching' });
-      void client.cancelQueries({ fetchStatus: 'fetching' }).then(() =>
-        client.refetchQueries({ predicate: (q) => q.state.status === 'error' || onTheirWay.includes(q) || q.queryHash === hashKey(CAPABILITIES_QUERY.queryKey) }));
+      rereadPlugins(client);
       // A model settings read that succeeded may differ in the agentd that started, `has_key` among them.
       void client.invalidateQueries({ queryKey: ['settings', 'models'] });
     }

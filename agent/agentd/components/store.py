@@ -18,7 +18,10 @@ from voice.base_model import BaseModel, load_manifest
 LOG = logging.getLogger(__name__)
 INSTALLED = "installed.json"
 LOCK = ".lock"  # held around each read-modify-write of installed.json and each move into the store
-STAGING = ".staging"
+STAGING = ".staging"  # <id>/<sha256 start>/: an install's download, which the next one of that archive goes on with
+SHA_START = 12  # hex digits: Windows paths under it can near their limit
+STAGED_S = 7 * 86400  # one that nothing went on with for so long is dropped
+UNFINISHED = {"disk_space", "download", "io"}  # what a later try of the same archive can get past
 ASIDE = ".replaced-"
 ARCHIVE = "component.tar.gz"
 UNPACKED = "component"
@@ -85,7 +88,11 @@ class Store:
         sync_directory(self.root)
 
     def clean(self):
-        """At startup; nothing in a directory without installed.json, which may not be a store."""
+        """At startup; but for old downloads nothing in a directory without installed.json, which may not be a store."""
+        for left in (self.root / STAGING).glob("*"):
+            written = [path.lstat().st_mtime for path in left.glob("[0-9a-f]" * SHA_START + "/*")]
+            if time.time() - max(written, default=0) > STAGED_S:
+                _remove(left)
         if not (self.root / INSTALLED).is_file():
             return
         with self._locked():
@@ -94,7 +101,7 @@ class Store:
                 if not child.is_dir() or child.is_symlink():
                     continue
                 if child.name not in installed:
-                    if child.name != STAGING and not child.name.startswith(ASIDE) and not ID.fullmatch(child.name):
+                    if not child.name.startswith(ASIDE) and not ID.fullmatch(child.name):
                         continue
                     LOG.info("components: removing leftover %s", child)
                     _remove(child)
@@ -149,10 +156,14 @@ class Store:
         return True
 
     def cancel(self, id):
-        """False when none runs. It installs nothing unless it had already moved into place."""
+        """False when none runs. It installs nothing unless it had already moved into place, and what it brought goes."""
         with self._lock:
             job = self._jobs.get(id)
-            if job is None or job.cancelled or not job.thread.is_alive():
+            if job is None or not job.thread.is_alive():
+                if ID.fullmatch(id):
+                    _remove(self.root / STAGING / id)
+                return False
+            if job.cancelled:
                 return False
             job.cancelled = True
         return True
@@ -185,19 +196,22 @@ class Store:
             job.state, job.fraction, job.reason = state, fraction, reason
 
     def _run(self, job, entry):
-        staging = self.root / STAGING / f"{entry['id']}-{entry['version']}"
+        staging = self.root / STAGING / entry["id"] / entry["sha256"][:SHA_START]
+        reason = None
         try:
-            _remove(staging)
-            staging.mkdir(parents=True)
+            staging.mkdir(parents=True, exist_ok=True)
+            for other in staging.parent.iterdir():
+                if other != staging:
+                    _remove(other)
             reason = self._download(job, entry, staging) or self._place(job, entry, staging / UNPACKED)
         except OSError:
             reason = "io"
         except Exception as error:
             reason = f"error:{type(error).__name__}"
             LOG.exception("components: install of %s failed", entry["id"])
-        finally:
-            _remove(staging)
         with self._lock:
+            if job.cancelled or reason not in UNFINISHED:
+                _remove(staging.parent)
             cancelled = job.cancelled
             if cancelled and self._jobs.get(job.id) is job:
                 del self._jobs[job.id]

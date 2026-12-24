@@ -264,6 +264,11 @@ class OwnComputerWiringTest(unittest.TestCase):
             until(self, lambda: calls, timeout=3)
             time.sleep(.05)
             self.assertEqual(calls, [(session.session_id, "desktop_release")], status)
+        calls.clear()
+        self.manager.use_desktop(None)  # computer_use switched off
+        until(self, lambda: len(calls) == 3, timeout=3)
+        self.assertEqual({name for _, name in calls}, {"desktop_cancel"})
+        self.assertEqual(self.manager.process_argv(session, ["codex"]), ["codex"])
 
 
 # A deterministic CLI stand-in exercises the SAME session/process/MCP loop; no second model is involved.

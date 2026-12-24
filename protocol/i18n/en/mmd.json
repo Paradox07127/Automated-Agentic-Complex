@@ -157,7 +157,6 @@
       "video_not_found": "The video file can’t be found. Choose it again",
       "unsupported_video_format": "This video format isn’t supported. Use MP4, MOV, WebM, MKV or AVI",
       "invalid_video_size": "The video file is empty or larger than 256 MB",
-      "no_mocap": "The background service hasn’t enabled video mocap",
       "permission_denied": "No screen recording permission: allow this app to record the screen in the system settings’ privacy settings, then try again",
       "weights_missing": "The mocap service has no model weights"
     },

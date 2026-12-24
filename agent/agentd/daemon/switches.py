@@ -39,14 +39,6 @@ class SwitchesMixin:
             # a shell that connects again later must not write what was answered as not saved
             self.feed.redact(lambda item: None if item is asked else item)
 
-    def save_runtime(self, values):
-        """Changes settings of the character agent, also while no plug-in runs it."""
-        if self.character_agent is not None:
-            self.character_agent.configure(values)
-        else:
-            from character_agent.services.settings import change_stored
-            change_stored(self.state_dir, values)
-
     def page_text_allowed(self):
         return self.consent.snapshot()[0]["page_text"]
 
@@ -170,39 +162,43 @@ class SwitchesMixin:
         return permissions, epoch
 
     def apply_saved_settings(self, ui_language):
-        saved = saved_settings(self.privacy_config, SAVED_LIVE)
-        self.apply_live_settings({**saved, "ui_language": ui_language})
-        plugins.follow_live(saved_plugins(self.privacy_config))
+        with self._live_lock:
+            saved = saved_settings(self.privacy_config, SAVED_LIVE)
+            changed = plugins.follow(saved_plugins(self.privacy_config))
+            self.apply_live_settings({**saved, "ui_language": ui_language})
+            for plugin, on in changed.items():
+                if (switched := self.on_switch.get(plugin)) is not None:
+                    switched(on)
 
     def apply_live_settings(self, settings):
         interaction = preset(settings["interaction_preset"])
-        with self._live_lock:
-            self.gate.set_interaction(settings["proactive_speech"], interaction)
-            self.interaction = interaction
-            self.spatial.set_interaction(interaction)
-            if settings["mute"] != self.muted:
-                self.set_mute(settings["mute"])
-            self.voice_volume = settings["voice_volume"]
-            if settings["ui_language"] != self.ui_language and self.character_agent is not None:
-                self.character_agent.reply_language.follow(settings["ui_language"])
-            self.ui_language = settings["ui_language"]
-            if self.egress is not None:
-                self.egress.set_redact(settings["redact_sensitive"])
-            awareness, capture = plugins.on("screen_awareness"), self.capture
-            # the capture lock before the consent lock, the order CaptureManager._allowed takes them in
-            with (capture._lock if capture is not None else contextlib.nullcontext()), self.consent.lock:
-                self.share_page_text = awareness and settings["share_page_text"]
-                self.share_typed_text = awareness and settings["share_typed_text"]
-                self.share_agent_sessions = plugins.on("coding_sessions") and settings["share_agent_sessions"]
-                self.share_screenshots = settings["share_screenshots"]
-                self.share_background_screenshots = awareness and settings["share_background_screenshots"]
-                if capture is not None:
-                    capture.share_text = settings["share_window_text"]
-                    if not (self.share_screenshots or self.share_background_screenshots):
-                        capture.vision = None
-                    elif capture.vision is None:
-                        from character_agent.services.semantic import SemanticVision
-                        capture.vision = SemanticVision(self.character_agent.semantic)
+        self.gate.set_interaction(settings["proactive_speech"], interaction)
+        self.interaction = interaction
+        self.spatial.set_interaction(interaction)
+        if settings["mute"] != self.muted:
+            self.set_mute(settings["mute"])
+        self.voice_volume = settings["voice_volume"]
+        if settings["ui_language"] != self.ui_language and self.character_agent is not None:
+            self.character_agent.reply_language.follow(settings["ui_language"])
+        self.ui_language = settings["ui_language"]
+        if self.egress is not None:
+            self.egress.set_redact(settings["redact_sensitive"])
+        awareness, capture = plugins.on("screen_awareness"), self.capture
+        reads = awareness or plugins.on("screen_reading")
+        # the capture lock before the consent lock, the order CaptureManager._allowed takes them in
+        with (capture._lock if capture is not None else contextlib.nullcontext()), self.consent.lock:
+            self.share_page_text = awareness and settings["share_page_text"]
+            self.share_typed_text = awareness and settings["share_typed_text"]
+            self.share_agent_sessions = plugins.on("coding_sessions") and settings["share_agent_sessions"]
+            self.share_screenshots = reads and settings["share_screenshots"]
+            self.share_background_screenshots = awareness and settings["share_background_screenshots"]
+            if capture is not None:
+                capture.share_text = reads and settings["share_window_text"]
+                if not (self.share_screenshots or self.share_background_screenshots):
+                    capture.vision = None
+                elif capture.vision is None:
+                    from character_agent.services.semantic import SemanticVision
+                    capture.vision = SemanticVision(self.character_agent.semantic)
         self.sync_privacy()
 
     def privacy_preview(self, revoked=()):

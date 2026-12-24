@@ -160,6 +160,12 @@ class Registry:
             remember(self._removed_sessions, key, True, HISTORY)
             self._refocus(self.clock())
 
+    def keep_sessions(self, keys):
+        with self.cv:
+            self.sessions = {key: session for key, session in self.sessions.items() if key in keys}
+            self.desktop_retired = {key: row for key, row in self.desktop_retired.items() if key in keys}
+            self._refocus(self.clock())
+
     def tick(self, now=None):
         now = self.clock() if now is None else now
         with self.cv:

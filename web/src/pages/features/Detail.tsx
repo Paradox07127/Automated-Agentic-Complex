@@ -13,7 +13,7 @@ import { guideOf, SHOWCASE_ITEMS } from '../../features/codex/showcase';
 import { startTour } from '../../guide/GuideLayer';
 import { Btn, InfoTip, KV, Pill, SRow, SRowCompactScope, StatusTag } from '../../ui';
 import { FeatureIcon } from '../../ui/game';
-import { sendsOf, Why } from '../settings/Band';
+import { bandTip, sendsOf, Why } from '../settings/Band';
 import { useSettings } from '../settings/ctx';
 import { useFeature } from '../settings/featureState';
 import { usePluginFlip, switchingOf } from '../settings/flip';
@@ -204,7 +204,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
           <div className={styles.dt}>
             <h3 className={styles.dname}>
               {nameOf(id)}
-              <InfoTip>{t(`band.${id}.tip`)}</InfoTip>
+              <InfoTip>{bandTip(id)}</InfoTip>
               <Pill tone={TAG_TONE[state]}>{t(`featureBoard.tagState.${state}`)}</Pill>
               {switching ? (
                 <StatusTag state="waiting" label={t(switching.on ? 'feature.switching.on' : 'feature.switching.off')} />

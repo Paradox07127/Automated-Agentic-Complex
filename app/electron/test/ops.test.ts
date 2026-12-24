@@ -171,8 +171,8 @@ test('settings.save writes only what changed, says what was not applied, and a f
     saved: saved({ hotkey: (...a) => { hotkeys.push(a); }, touch: () => { throw new Error('touch port broke'); } }),
     loginItem: { enabled: () => login, set: (on) => { if (on) login = on; } }, installs: { chosen: (keys: string[]) => { chosen.push(keys); } } as unknown as Installs })));
   assert.equal(await save({ 'beh.pat': false }), 'op_failed');
-  assert.deepEqual(await save({ mute: true, login: true, 'plugins.daily_brief': true, hk_quick: '⌃⌥K' }),
-    { restart: 'backend', values: { login: true, mute: true, 'plugins.daily_brief': true, hk_quick: '⌃⌥K' }, notApplied: [] });
+  assert.deepEqual(await save({ mute: true, login: true, 'plugins.screen_awareness': true, hk_quick: '⌃⌥K' }),
+    { restart: 'backend', values: { login: true, mute: true, 'plugins.screen_awareness': true, hk_quick: '⌃⌥K' }, notApplied: [] });
   assert.deepEqual([login, hotkeys], [true, [['hotkey_quick_input', 'control+option+k']]]);
   assert.deepEqual(await save({ login: false }), { restart: 'none', values: { login: false }, notApplied: ['login'] });
   for (const bad of [{ python: '/x' }, { appTheme: 'nope' }, { hk_quick: '⌃⌥H' }]) {
@@ -180,7 +180,7 @@ test('settings.save writes only what changed, says what was not applied, and a f
     assert.deepEqual([reply.error, typeof reply.message], ['refused', 'string']);
   }
   const { python, mute, plugins, settings_defaulted } = configOf(dir);
-  assert.deepEqual([python, mute, plugins, settings_defaulted], ['/usr/bin/python3', true, { voice: false, daily_brief: true }, true]);
+  assert.deepEqual([python, mute, plugins, settings_defaulted], ['/usr/bin/python3', true, { voice: false, screen_awareness: true }, true]);
   // A value picked again counts as a choice too; a refused one does not.
   chosen.length = 0;
   await save({ mute: true });
@@ -231,6 +231,13 @@ test('each saved switch reaches the running agentd and renderer, or the save say
     // Turned off, a sharing switch has agentd delete what it kept.
     if (['web', 'wintext', 'typing', 'sessions', 'shot', 'bgshot'].includes(row.id) && now === true) assert.ok(heard.includes('/context/privacy/sync'));
   }
+});
+
+test('a setting saved while agentd starts is no failure, as agentd reads it when it is ready, and one that is ready already hears of it', async (t) => {
+  const heard: string[] = [];
+  const call = caller(opsContext(scratch(t), { agentd: fakeAgentd((_m, path) => { heard.push(path); return { status: 503 }; }), supervisor: supervisor({ state: () => ({ kind: 'starting' }) }) }));
+  assert.deepEqual(await call('settings.save', { 'plugins.card_game': true }), { restart: 'none', values: { 'plugins.card_game': true }, notApplied: [] });
+  assert.deepEqual(heard, ['/settings/changed']);
 });
 
 test('the renderer hears a saved sound output at once', async (t) => {

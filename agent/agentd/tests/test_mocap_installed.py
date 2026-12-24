@@ -4,10 +4,12 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 import unittest
 import urllib.request
 
 import support
+from infra import plugins
 from infra.platform import COMPONENT_PLATFORM
 from mocap.installed import Server
 
@@ -28,6 +30,7 @@ srv.serve_forever()
 
 class ServerTest(unittest.TestCase):
     def setUp(self):
+        support.enable_plugins(self, "motion_capture")
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         root = Path(directory.name)
@@ -65,3 +68,18 @@ class ServerTest(unittest.TestCase):
             urllib.request.urlopen(url + "/v1/health", timeout=1)
         with self.server.running() as url:  # and again after an idle stop
             self.assertEqual(urllib.request.urlopen(url + "/v1/health", timeout=5).status, 200)
+
+    def test_switched_off_while_it_starts_it_stays_stopped(self):
+        self.server.script.write_text("import time; time.sleep(60)", encoding="utf-8")
+        got = []
+
+        def use():
+            with self.server.running() as url:
+                got.append(url)
+        waiting = threading.Thread(target=use, daemon=True)
+        waiting.start()
+        support.until(self, lambda: self.server.status().server_pid is not None)
+        plugins.resolved["motion_capture"] = False
+        self.server.stop()
+        waiting.join(5)
+        self.assertEqual((got, self.server.status().state), ([None], "stopped"))

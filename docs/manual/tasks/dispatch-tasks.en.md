@@ -97,6 +97,7 @@ A scheduled task with “Folder Access” pauses by itself when the access expir
 | --- | --- |
 | She is hidden | Tasks go on, and scheduled tasks start as usual. She reports finished work when she comes back |
 | The screen is locked | Tasks go on. She does not speak the report of finished work. The sound follows your setting in “Notifications”. Cards and messages still arrive, and you see them after you unlock |
+| You turn off “Tasks & Schedules” | Running tasks pause, and go on when you turn it on again |
 | The app quits | Running tasks are marked “Interrupted” and can go on. Tasks in line continue the next time you open the app |
 | The app is not open, or the computer is asleep, when a scheduled task is due | If you open it within 6 hours, the task runs once to catch up. After more than 6 hours, this run is skipped |
 

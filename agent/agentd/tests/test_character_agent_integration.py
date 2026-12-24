@@ -14,8 +14,10 @@ from brain.egress import EgressPolicy
 from brain.provider import Mouth
 from character_agent import turn_context
 from character_agent.integration import CharacterAgentController
+from character_agent.services.jobs import JobStore
 from character_agent.services.settings import RuntimeSettings
 from components.index import Index
+from daemon import start_sessions
 from infra import plugins
 from models.usage import NO_LIMITS
 from personal.history import PAGE_MAX
@@ -1004,6 +1006,25 @@ class ScopedCancelTests(unittest.TestCase):
         if running:
             self.wait(lambda: job['run_id'] in self.sessions)
         return job
+
+    def test_switched_off_tasks_pause_and_go_on_once_it_is_on_again(self):
+        self.server.state_dir = self.fixture.root
+        with patch('sessions.own.ClaudeProcess', test_server.FakeProcess), patch.dict(plugins.resolved):
+            start_sessions.start(self.server, SimpleNamespace(computer_control_socket=None), self.fixture.db, 'hook')
+            self.server.dispatcher.propose('claude', str(self.fixture.root), 'tidy up')
+            [card] = self.server.broker.pending()
+            self.server.broker.decide(card['request_id'], card['generation'], 'allow')
+            task = lambda: self.server.tasks.get(card['request_id'])
+            self.wait(lambda: task()['state'] == 'running')
+            job = self.job(self.a)
+            state = lambda: JobStore(self.server.memory).get(job['job_id'])['state']
+            for on, expected in (False, 'interrupted'), (True, 'running'):
+                plugins.resolved.update(personal_agent=on, coding_sessions=False)
+                self.server.on_switch['personal_agent'](on)
+                self.wait(lambda: state() == task()['state'] == expected)
+            [session] = self.server.sessions.sessions.values()
+            self.assertEqual(len(session.backend.sent), 1)
+            self.server.sessions.close(0)
 
     def foreground(self, ident='foreground', generation=7, scope_id=None):
         runtime, knowledge = self.c._ensure_runtime(), self.c.knowledge()

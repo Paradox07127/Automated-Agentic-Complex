@@ -41,16 +41,11 @@ from observation.user_now import UserNow
 from observation.user_state import BeforeAway
 from traces.motion_lane import MotionLane
 from traces.stage_times import StageTimes
-from infra import plugins
 from infra.localtime import wall
 from voice.voice_provider import NoVoice
 
 PROACTIVE_LINES = 64
 DIAG_ITEMS = 512
-
-
-class NoLive:
-    active = stop = reached = staticmethod(lambda *_, **__: False)
 
 
 class StateView:
@@ -350,7 +345,10 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.motion = None
         self.mocap = None
         self.card_table = None
-        self.live = self._live_sessions() if plugins.on("screen_live") else NoLive()
+        self.live = self._live_sessions()
+        self.on_switch = {"card_game": lambda on: on or self._leave_table("plugin_off"),
+                          "screen_live": lambda on: on or self.live.stop("plugin_off")}
+        """Plug-in id -> what else its switch does while agentd runs, called with whether it runs now."""
         self.session_logs = None
         self.spatial_thread = None
         self._line_cancel = threading.Event()

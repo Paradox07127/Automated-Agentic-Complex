@@ -74,6 +74,50 @@ class StoreTest(unittest.TestCase):
         self.assertEqual((job["state"], job["reason"]), ("failed", "disk_space"))
         self.assertNothingInstalled()
 
+    def test_a_download_cut_off_goes_on_where_it_stopped_after_a_restart_and_a_cancel_drops_it(self):
+        entry = self.add(*archive())
+        with mock.patch("voice.transfer.BACKOFF_S", 0):
+            _, job = self.install(entry, self.store(cut=1000))
+        self.assertEqual((job["state"], job["reason"]), ("failed", "download"))
+        store = self.store()
+        store.clean()
+        self.install(entry, store)
+        self.assertEqual(store._opener.starts, [1000])
+        self.assertEqual(store.installed()[0]["broken"], None)
+        self.assertEqual(list((self.root / ".staging").iterdir()), [])
+
+        with mock.patch("voice.transfer.BACKOFF_S", 0):
+            store, _ = self.install(entry, self.store(cut=1000))
+        self.assertFalse(store.cancel(entry["id"]))
+        self.assertEqual(list((self.root / ".staging").iterdir()), [])
+
+    def test_a_cancel_deletes_nothing_but_a_download(self):
+        store, _ = self.install(self.add(*archive()))
+        photos = self.root.parent / "Photos"
+        photos.mkdir()
+        for id in (str(photos), "..", "../../Photos", ".", ""):
+            self.assertFalse(store.cancel(id))
+        self.assertTrue(photos.is_dir())
+        self.assertEqual(store.installed()[0]["broken"], None)
+
+    def test_a_download_nothing_went_on_with_for_a_week_is_dropped(self):
+        entry = self.add(*archive())
+        with mock.patch("voice.transfer.BACKOFF_S", 0):
+            self.install(entry, self.store(cut=1000))
+        with mock.patch("components.store.time.time", lambda: 8 * 86400 + os.stat(self.root).st_mtime):
+            Store(self.root).clean()
+        self.assertEqual(list((self.root / ".staging").glob("*/*")), [])
+
+    def test_clean_goes_on_past_files_it_does_not_know_among_the_downloads(self):
+        self.install(self.add(*archive()))
+        old, stray = self.root / "engine.gsv" / "0.9.0", self.root / ".staging" / "service.mocap-1.0.0"
+        old.mkdir()
+        (stray / "component").mkdir(parents=True)
+        (stray / "component.tar.gz.partial").write_bytes(b"half")
+        (self.root / ".staging" / ".DS_Store").write_bytes(b"")
+        Store(self.root).clean()
+        self.assertEqual((list((self.root / ".staging").iterdir()), old.exists()), ([], False))
+
     def test_clean_keeps_folders_the_store_did_not_make(self):
         (self.root / "Photos2019").mkdir(parents=True)
         (self.root / "Photos2019" / "a.jpg").write_bytes(b"jpg")
@@ -83,13 +127,13 @@ class StoreTest(unittest.TestCase):
         store, _ = self.install(self.add(*archive()))
         Store(self.root).clean()
         self.assertEqual(sorted(p.name for p in self.root.iterdir()),
-                         [".lock", "Photos2019", "engine.gsv", "installed.json"])
+                         [".lock", ".staging", "Photos2019", "engine.gsv", "installed.json"])
         self.assertEqual(store.installed()[0]["broken"], None)
 
     def assertNothingInstalled(self):
         self.assertFalse((self.root / "installed.json").exists())
         self.assertEqual([p.name for p in self.root.iterdir() if p.name not in (".lock", ".staging")], [])
-        self.assertEqual(list((self.root / ".staging").iterdir()), [])
+        self.assertFalse([p for p in (self.root / ".staging").rglob("*") if p.name.endswith(".partial") or p.name == "component"])
 
 
 class RoutesTest(unittest.TestCase):
@@ -129,7 +173,7 @@ class RoutesTest(unittest.TestCase):
         self.assertEqual(self.request("POST", "/components/install", {"id": "engine.gsv", "version": "1.0.0"}),
                          (409, {"error": "busy"}))
         self.server.sessions = SimpleNamespace(sessions={"own:1": SimpleNamespace(busy=True)})
-        self.assertEqual(self.request("GET", "/running"), (200, {"running": ["coding", "download"]}))
+        self.assertEqual(self.request("GET", "/running"), (200, {"running": ["coding"]}))
         self.server.sessions = None
         self.gate.set()
         support.until(self, lambda: self.request("GET", "/components")[1]["jobs"][0]["state"] == "done")

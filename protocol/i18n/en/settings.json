@@ -269,15 +269,15 @@
   },
   "applyBar": {
     "readOnly": "AI settings are read-only for now",
-    "switching": "Restarting the background service to {{what}}; this usually takes under a minute",
+    "switching": "Restarting the background service to {{what}}; this takes a few seconds",
     "waiting": "Waiting for {{waits}} to finish, then restarting the background service to {{what}}",
     "waits": {
       "reply": "the conversation",
       "live": "the live collaboration",
       "task": "a task",
-      "coding": "a coding session",
-      "download": "a download"
+      "coding": "a coding session"
     },
+    "note": " Switching it restarts the background service for a few seconds; a conversation, task or coding session in progress finishes first. A feature that reads or sends content stops as soon as you turn it off.",
     "restartNow": "Restart Now",
     "switchOn": "turn on “{{name}}”",
     "switchOff": "turn off “{{name}}”",
@@ -771,43 +771,43 @@
   "band": {
     "light_ai": {
       "desc": "Chat with the Operator from Chat, desktop Quick Input, or voice, remember what you say, and check in proactively.",
-      "tip": "Everyday chat, memory and proactive interaction all depend on this switch (whichever AI engine you choose). Chat content is sent to the selected AI engine and model and billed by the model’s actual usage; set up a model account first. When off, the Operator can’t chat. Takes effect after the background service restarts."
+      "tip": "Everyday chat, memory and proactive interaction all depend on this switch (whichever AI engine you choose). Chat content is sent to the selected AI engine and model and billed by the model’s actual usage; set up a model account first. When off, the Operator can’t chat."
     },
     "voice": {
       "desc": "Hear the Operator speak replies aloud, and hold your shortcut or click Voice Input on hover to talk.",
-      "tip": "The Operator's voice is made by the provider chosen in Features › Voice, shared by all Operators; Hold to Talk needs microphone permission. When off, only text is shown. Takes effect after the background service restarts."
+      "tip": "The Operator's voice is made by the provider chosen in Features › Voice, shared by all Operators; Hold to Talk needs microphone permission. When off, only text is shown."
     },
     "screen_awareness": {
       "desc": "Quietly tracks your active window and work for proactive chats, Recap, and Daily Report; pause anytime from the right-click wheel.",
-      "tip": "When on, the front window and an activity summary are read on this computer continuously, using little CPU; each chat turn sends the model your kind of activity and inferred state, the front app’s name with the kinds and shortcut keys of your latest actions, today’s computer time and breaks, and the names of your 5 most used apps; window titles, web pages, typed text and anything more are sent only when turned on below. On macOS, needs Accessibility and Screen Recording permissions; without Accessibility, window text can’t be read. When off, there are fewer moments for proactive interaction and the Daily Report has no computer or app time. Takes effect after the background service restarts."
+      "tip": "When on, the front window and an activity summary are read on this computer continuously, using little CPU; each chat turn sends the model your kind of activity and inferred state, the front app’s name with the kinds and shortcut keys of your latest actions, today’s computer time and breaks, and the names of your 5 most used apps; window titles, web pages, typed text and anything more are sent only when turned on below. On macOS, needs Accessibility and Screen Recording permissions; without Accessibility, window text can’t be read. When off, there are fewer moments for proactive interaction and the Daily Report has no computer or app time."
     },
     "screen_reading": {
       "desc": "Press the shortcut or the hover key “Let the character see the screen”, and the Operator reads the front window once and answers. Selected text and the clipboard work too.",
-      "tip": "Reads the front window, selected text or clipboard only when you press the shortcut or a button, or ask about the screen while holding to talk; nothing is collected continuously. Each read uses the model at least once, and once more to look at a screenshot when one is attached. On macOS, reading text and buttons needs Accessibility permission; without it, window text can’t be read. With “Attach Screenshots” on, a window without readable text is sent as a screenshot: that needs Screen Recording permission and uses 1 of the daily screenshots. Takes effect after the background service restarts."
+      "tip": "Reads the front window, selected text or clipboard only when you press the shortcut or a button, or ask about the screen while holding to talk; nothing is collected continuously. Each read uses the model at least once, and once more to look at a screenshot when one is attached. On macOS, reading text and buttons needs Accessibility permission; without it, window text can’t be read. With “Attach Screenshots” on, a window without readable text is sent as a screenshot: that needs Screen Recording permission and uses 1 of the daily screenshots."
     },
     "coding_sessions": {
       "desc": "Reads local Claude Code and Codex sessions so you can track progress on Tasks and approve requests on the desktop. Installing Claude Code Desktop Approvals adds one rule to Claude Code’s user settings; uninstalling it or turning this off removes only that rule.",
-      "tip": "When on, the Claude Code and Codex session logs on this computer are read to follow their progress. This includes what you type to them, which is used for session records and reports whether or not Allow Reading Text Being Typed is on. After installing the approval integration once in a terminal, you can approve Claude Code’s permission requests on the desktop, while Codex still asks in its own window. That integration is written into Claude Code’s own settings file (~/.claude/settings.json); Codex’s settings aren’t changed. Uninstall it from Claude Code Desktop Approvals, or turn this feature off, and it is removed from that file once the background service restarts. Session details are kept on this computer for 48 hours; turning it off clears what was kept once the background service restarts. Takes effect after the background service restarts."
+      "tip": "When on, the Claude Code and Codex session logs on this computer are read to follow their progress. This includes what you type to them, which is used for session records and reports whether or not Allow Reading Text Being Typed is on. After installing the approval integration once in a terminal, you can approve Claude Code’s permission requests on the desktop, while Codex still asks in its own window. That integration is written into Claude Code’s own settings file (~/.claude/settings.json); Codex’s settings aren’t changed. Uninstall it from Claude Code Desktop Approvals, or turn this feature off, and it is removed from that file. Requests still waiting for approval when you turn it off are denied. Session details are kept on this computer for 48 hours; turning it off clears what was kept."
     },
     "daily_brief": {
       "desc": "Writes daily and weekly reports on schedule and records the Operator’s desktop time, stances and motions. While it is off, the statistics on the Daily Report page still show.",
-      "tip": "At the set daily or weekly time, your chats, agent sessions and the activity summaries of Screen Awareness are summed up into a report. Each report uses the model, a few more times when it retries after a failure. Without Screen Awareness on, the report covers only chats and agent sessions, and computer and app time stay blank; while memory recording is paused, chats from that time don’t go into the report. Takes effect after the background service restarts."
+      "tip": "At the set daily or weekly time, your chats, agent sessions and the activity summaries of Screen Awareness are summed up into a report. Each report uses the model, a few more times when it retries after a failure. Without Screen Awareness on, the report covers only chats and agent sessions, and computer and app time stay blank; while memory recording is paused, chats from that time don’t go into the report."
     },
     "computer_use": {
       "desc": "Ask in Chat or Live Collaboration to have the Operator click and type for you; once on, it can act in app windows and web pages not on the exclude list, but not in private windows.",
-      "tip": "On macOS, Computer Control needs Accessibility and Screen Recording. With “Attach Screenshots” on, a screenshot of the window is sent to the model that controls the computer; with it off, only text and buttons are used, so a window without readable controls can’t be operated. Live collaboration uses its own key and checks controls and selections locally. Turning it on takes effect after the background service restarts; turning it off stops actions at once."
+      "tip": "On macOS, Computer Control needs Accessibility and Screen Recording. With “Attach Screenshots” on, a screenshot of the window is sent to the model that controls the computer; with it off, only text and buttons are used, so a window without readable controls can’t be operated. Live collaboration uses its own key and checks controls and selections locally. Turning it off stops actions at once."
     },
     "personal_agent": {
       "desc": "Ask in Chat or create scheduled tasks on Tasks to have the Operator run longer work in the background or on a schedule.",
-      "tip": "Hand complex tasks to the background or set up recurring scheduled tasks. At least one folder must be granted; the Operator can only read files in the granted folders below. Runs are billed by the model’s actual usage. Takes effect after the background service restarts."
+      "tip": "Hand complex tasks to the background or set up recurring scheduled tasks. At least one folder must be granted; the Operator can only read files in the granted folders below. Runs are billed by the model’s actual usage. Tasks running when you turn it off pause, and go on when you turn it on again."
     },
     "external_access": {
       "desc": "Lets other agents on this computer connect via MCP or the CLI to exchange messages and reminders with the Operator.",
-      "tip": "Lets other agents on this computer connect through MCP or the CLI and work with the Operator; no extra system permission needed. Each external call uses the model quota you’ve already set up. Takes effect after the background service restarts."
+      "tip": "Lets other agents on this computer connect through MCP or the CLI and work with the Operator; no extra system permission needed. Each external call uses the model quota you’ve already set up."
     },
     "motion_generation": {
       "desc": "Type a one-line prompt in Operator › Motions › Generate or from the right-click wheel to create and preview new motions.",
-      "tip": "Makes Operator animations from a text description, calling only the external motion generation service you host (usually on a machine with a GPU). Set the service URL and token in Features › Motion Generation. Takes effect after the background service restarts."
+      "tip": "Makes Operator animations from a text description, calling only the external motion generation service you host (usually on a machine with a GPU). Set the service URL and token in Features › Motion Generation."
     },
     "dance": {
       "desc": "Drop .vmd or MMD dance files onto the desktop Operator, or import in Operator › Dance, to dance with music.",
@@ -815,7 +815,7 @@
     },
     "card_game": {
       "desc": "Once on, pick Play › Cards from the right-click wheel to open the table and play twenty-one with the Operator.",
-      "tip": "Game rules run locally with no model account needed, and board state is never sent out; if a model is set up, the Operator may use it for a short remark when buying certain shop blessings (billed by model usage). Turning it off ends the current game. Takes effect after the background service restarts."
+      "tip": "Game rules run locally with no model account needed, and board state is never sent out; if a model is set up, the Operator may use it for a short remark when buying certain shop blessings (billed by model usage). Turning it off ends the current game."
     },
     "screen_live": {
       "desc": "Start from Play › Collaborate on the right-click wheel to ask the Operator to explain, guide, or act live.",
@@ -823,7 +823,7 @@
     },
     "motion_capture": {
       "desc": "Import a video in Operator › Dance › Video Motion Capture or from the right-click wheel to apply its body, hand, and face motion.",
-      "tip": "Reads body pose, 3D fingers and facial gaze from a video and, after anime-style retargeting, drives the current Operator directly. The motion capture service is called only when you extract a video or start a live follow. A live follow reads the window or screen you pick, excluded apps and private windows included; with a remote service, those pictures go to that computer. In Features › Video Motion Capture, connect a fast local (on Windows, needs an NVIDIA graphics card) or a remote high-precision GPU motion capture service. Takes effect after the background service restarts."
+      "tip": "Reads body pose, 3D fingers and facial gaze from a video and, after anime-style retargeting, drives the current Operator directly. The motion capture service is called only when you extract a video or start a live follow. A live follow reads the window or screen you pick, excluded apps and private windows included; with a remote service, those pictures go to that computer. In Features › Video Motion Capture, connect a fast local (on Windows, needs an NVIDIA graphics card) or a remote high-precision GPU motion capture service."
     }
   },
   "webSearch": {

@@ -258,7 +258,7 @@ class Signals:
         return localized(LINES, self.semantic.reply())
 
     def _version(self):
-        return self.worklog.character(), self.worklog.generation
+        return self.worklog and (self.worklog.character(), self.worklog.generation)
 
     def _summary_allowed(self, summary):
         sid = summary['session_key']

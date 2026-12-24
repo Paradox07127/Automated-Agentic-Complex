@@ -238,6 +238,22 @@ class PerformerTest(MotionCase):
         self.assertTrue(wait_for(lambda: len(self.traced) == 3))
         self.assertEqual(self.texts, [{}, {}, {}])
 
+    def test_switched_off_while_a_motion_generates_she_does_neither_it_nor_the_one_waiting(self):
+        gate = threading.Event()
+        performer = self.performer(gate=gate)
+        for remember in (True, False):
+            with self.subTest(remember=remember):
+                gate.clear(), self.traced.clear(), self.client.calls.clear()
+                performer.start([("waves her right hand happily", 3.0)], 4, "trace-1", remember)
+                self.assertTrue(wait_for(lambda: self.client.calls))
+                performer.start([("bows deeply", 3.0)], 4, "trace-2", remember)
+                performer.serve(None)
+                performer.serve(SERVICE_URL)  # on again: what was asked before stays dropped
+                gate.set()
+                self.assertTrue(wait_for(lambda: self.traced and not performer.generating()))
+                self.assertEqual(([kind for kind, *_ in self.traced], len(self.client.calls), self.behaviors()),
+                                 (["motion.fallback"], 1, []))
+
     def test_an_offer_from_the_motion_thread_waits_out_the_snapshot_locks(self):
         spatial, registry = self.server.spatial, self.server.registry
         with spatial._lock, registry.cv:  # as GET /events takes them for its snapshot

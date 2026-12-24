@@ -72,7 +72,6 @@
     "token": "令牌",
     "notReadBackend": "尚未读取后台服务配置",
     "readBackendFailed": "未能读取后台服务配置：{{error}}。离开此页再回来即可重试",
-    "readBackendNoService": "未能读取后台服务配置：后台服务尚未启用这项服务，通常是插件刚开启、后台服务还没重启。后台服务重启后会自动重新读取",
     "model": "模型",
     "table": {
       "kernel": "AI 引擎",

@@ -79,7 +79,7 @@ Daily and weekly reports are kept at most 30 days, or shorter when [History Rete
 
 ## Turn it off
 
-In [Features › Daily Report](app:features/plugins.daily_brief), turn the switch off and wait a few seconds. She writes no more reports, and no longer records her time on the desktop, stances, motions and touches; [Projects](review.md) stops working. The statistics still show.
+In [Features › Daily Report](app:features/plugins.daily_brief), turn the switch off. It takes effect at once. She writes no more reports, and no longer records her time on the desktop, stances, motions and touches; [Projects](review.md) stops working. The statistics still show.
 
 ## Common questions
 

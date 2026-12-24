@@ -23,7 +23,7 @@ It needs a motion generation service. The app doesn't include one, and there is 
 ## Turn it on and connect
 
 1. First install the service as in "Deploy the motion generation service" below.
-2. In [Features › Motion Generation](app:features/plugins.motion_generation), click "Turn On" and wait a few seconds; the background service restarts by itself.
+2. In [Features › Motion Generation](app:features/plugins.motion_generation), click "Turn On". It takes effect at once.
 3. In [Motion Generation Service](app:features/svc_motion), choose a connection mode, fill it in, and click "Save".
 4. In [Motion Generation Service Token](app:features/motionToken), paste the service's token and click "Save".
 5. Click "Test Connection". It really generates a short motion. When you see "Passed" and the generation time, you are connected.

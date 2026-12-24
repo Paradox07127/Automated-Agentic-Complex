@@ -13,6 +13,7 @@ import unittest
 AGENTD = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(AGENTD), str(AGENTD / "tests")]
 
+from infra.plugins_generated import PLUGINS  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from test_user_store_migrations import V2_MOVED  # noqa: E402
 
@@ -74,23 +75,50 @@ def probe():
         return []
 
     def serve(server):
+        if saved := os.environ.get("TEST_SAVED"):  # by the shell, while agentd starts
+            Path(sys.argv[sys.argv.index("--privacy-config") + 1]).write_text(saved, encoding="utf-8")
         while server.startup_stage != "ready":
             time.sleep(.01)
         assert paths.ui_runtime(state).is_file()
-        for thread in threading.enumerate():
-            if thread.name == "mcp-entry-removal":
-                thread.join(10)
         code, caps = request(server, "GET", "/capabilities")
         assert code == 200
         agent = server.character_agent
         today = time.strftime("%Y-%m-%d")
-        snapshot = {"caps": caps, "degraded": server.degraded,
+        snapshot = {"caps": caps, "degraded": server.degraded, "mute": server.muted, "sent": server.egress.user_text("sk-ant-" + "a1B2" * 12),
                     "brief": [request(server, "GET", f"/brief/{query}")[0] for query in (f"day?date={today}", f"range?from={today}&to={today}")]}
         if os.environ.get("TEST_USER_COARSE"):
             assert request(server, "POST", "/user/coarse", {"ts": time.time(), "idle_s": 0})[0] == 200
             snapshot["attention_db"] = paths.attention_db(state).exists()
             snapshot["privacy_rules"] = paths.blacklist(state).exists()
-            snapshot["ambient_capture"] = server.capture is not None
+            snapshot["shared"] = server.consent.snapshot()[0]
+        if os.environ.get("TEST_SWITCH"):
+            config = Path(sys.argv[sys.argv.index("--privacy-config") + 1])
+            ways = {"card_game": "/play/blackjack", "screen_live": "/live/state", "motion_capture": "/mocap/settings",
+                    "motion_generation": "/motion/settings", "personal_agent": "/agent/scopes", "coding_sessions": "/sessions",
+                    "daily_brief": "/observation/briefs"}
+
+            def now():
+                return {"runs": [i for i in plugins.LIVE if plugins.on(i)],
+                        "answers": {i: request(server, "GET", path)[0] for i, path in ways.items()},
+                        "outside": [json.loads(paths.integration_runtime(state).read_text(encoding="utf-8"))["integration_token"] is not None,
+                                    request(server, "GET", "/integration/motions", token=server.integration_token)[0]],
+                        "reads": sorted(kind for kind, on in server.consent.snapshot()[0].items() if on),
+                        "cards": len(server.broker.pending()),
+                        "works": {"sessions": server.sessions is not None, "jobs": agent.jobs is not None,
+                                  "brief": agent.worklog is not None and any(t.name == "worklog" for t in threading.enumerate()),
+                                  "thoughts": [server.signals.worklog is server.worklog, server.signals.sessions is server.sessions]},
+                        "tally": server.tally is not None, "counts": sorted(server.desk._running),
+                        "desktop": server.computer_control is not None, "generates": server.motion.service_url}
+
+            server.set_avatar(True, "user")
+            snapshot["switched"] = [now()]
+            for on in (True, False, True):
+                config.write_text(json.dumps({"share_window_text": True, "plugins": dict.fromkeys(plugins.LIVE, on)}), encoding="utf-8")
+                assert request(server, "POST", "/settings/changed", {"ui_language": "en"}) == (200, {"ok": True})
+                snapshot["switched"].append(now())
+                if on:
+                    reminder = {"text": "tea", "due_at": time.time() + 600}
+                    assert request(server, "POST", "/integration/reminders", reminder, token=server.integration_token)[0] == 202
         if os.environ.get("TEST_CONTEXT"):
             now = time.time()
             for i in range(121):
@@ -264,11 +292,33 @@ class PluginStartupTest(unittest.TestCase):
                     self.assertEqual(db.execute("SELECT COUNT(*) FROM conversations").fetchone()[0], topics)
             self.assertFalse((state / "trace-archive").exists())
 
+    def test_a_switch_that_needs_no_restart_gives_what_a_start_with_it_gives(self):
+        live = [entry["id"] for entry in PLUGINS if entry["restart"] == "none"]
+        run = lambda way: self.snapshot(  # noqa: E731
+            *[arg for i in live for arg in (way, i)], "--computer-control-socket", str(Path(tempfile.gettempdir()) / "none.sock"),
+            "--motion-url", "http://127.0.0.1:9", settings={"share_window_text": True}, TEST_SWITCH="1")["switched"]
+        [off, begun, ended, again], [on, *_] = run("--plugin-off"), run("--plugin-on")
+        # What was counted of her days goes on showing in the statistics.
+        self.assertEqual([state.pop("tally") for state in (on, off, begun, ended, again)], [True, False, True, True, True])
+        self.assertEqual((off["runs"], on["runs"], off["counts"], on["counts"]), ([], live, [], ["visible"]))
+        self.assertEqual((off["answers"], off["outside"], off["reads"], off["desktop"], off["generates"]),
+                         (dict.fromkeys(on["answers"], 409), [False, 409], [], False, None))
+        self.assertEqual((on["answers"], on["outside"], on["reads"], on["desktop"], on["generates"]),
+                         (dict.fromkeys(on["answers"], 200), [True, 200], ["window_text"], True, "http://127.0.0.1:9"))
+        self.assertEqual([begun, ended, again], [on, off, on])
+
+    def test_what_is_saved_while_agentd_starts_holds_once_it_is_ready(self):
+        run = lambda mute, saved: self.snapshot(settings={"mute": mute, "redact_sensitive": mute},  # noqa: E731
+                                                TEST_SAVED=json.dumps({"mute": saved, "redact_sensitive": saved}))
+        on, off = run(False, True), run(True, False)
+        self.assertEqual((on["mute"], off["mute"]), (True, False))
+        self.assertNotEqual(on["sent"], off["sent"])
+
     def test_live_alone_initializes_window_privacy_without_observers(self):
         state = self.snapshot("--plugin-on", "screen_live", "--plugin-off", "screen_awareness",
                               "--plugin-off", "screen_reading", TEST_USER_COARSE="1")
         self.assertTrue(state["privacy_rules"])
-        self.assertFalse(state["ambient_capture"])
+        self.assertFalse(any(state["shared"].values()))
         self.assertFalse(state["attention_db"])
         self.assertEqual(state["brief"], [200, 200])
 

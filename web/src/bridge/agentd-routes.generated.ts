@@ -2840,7 +2840,7 @@ export interface SettingsResetResponse { rows: string[] }
 export interface SettingsChangedResponse { ok: true }
 
 /** protocol/C6-agentd-api/schemas/running.json */
-export interface RunningResponse { running: Array<'reply' | 'live' | 'task' | 'coding' | 'download'> }
+export interface RunningResponse { running: Array<'reply' | 'live' | 'task' | 'coding'> }
 
 /** protocol/C6-agentd-api/schemas/avatar-visibility.json */
 export interface AvatarVisibilityResponse { visible: boolean; reason: string | null; since: string }

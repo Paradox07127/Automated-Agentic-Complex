@@ -80,7 +80,10 @@ const STATE: DesktopState = {
   pips: { voice: 'on' }, plugins: [],
 };
 
-it('reads what agentd recorded again after 免打扰 changed: 流水线 shows it', async () => {
+it.each([
+  ['what agentd recorded again after 免打扰 changed: 流水线 shows it', ['diag', 'state'], true, { quiet: true }],
+  ['a page its plug-in was off for again once that is switched on without a restart', ['live', 'context'], false, { plugins: ['screen_live' as const] }],
+])('reads %s', async (_, queryKey, answers, change) => {
   const bridge = createFakeBridge({ surface: 'main', still: true });
   window.agenticComplex = bridge;
   let send: (s: DesktopState) => void = () => {};
@@ -89,14 +92,14 @@ it('reads what agentd recorded again after 免打扰 changed: 流水线 shows it
     return () => {};
   });
   const client = createQueryClient();
-  const diag = vi.fn(() => Promise.resolve({}));
-  new QueryObserver(client, { queryKey: ['diag', 'state'], queryFn: diag }).subscribe(() => {});
+  const read = vi.fn(() => answers ? Promise.resolve({}) : Promise.reject(new Error('plugin_off')));
+  new QueryObserver(client, { queryKey, queryFn: read }).subscribe(() => {});
   mount({}, '/', client);
   await screen.findByRole('navigation', { name: '主导航' });
   await act(async () => send(STATE));
-  const n = diag.mock.calls.length;
-  await act(async () => send({ ...STATE, quiet: true }));
-  await vi.waitFor(() => expect(diag).toHaveBeenCalledTimes(n + 1));
+  const n = read.mock.calls.length;
+  await act(async () => send({ ...STATE, ...change }));
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(n + 1));
 });
 
 it('a page opened by a key press is named in its heading, which takes the focus, and in the window title', async () => {

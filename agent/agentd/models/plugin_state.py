@@ -42,7 +42,7 @@ def _motion(server):
 
 
 def _mocap(server):
-    if server.mocap is None:
+    if not plugins.on("motion_capture"):
         return capabilities.item("off")
     if not server.mocap.available():
         return capabilities.item("unavailable", "no_service")

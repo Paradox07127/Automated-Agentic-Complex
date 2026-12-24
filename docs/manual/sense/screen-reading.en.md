@@ -28,7 +28,7 @@ The quickest way: bring the window to the front and press {key:hk_look} once. Sh
 ## Turn it on
 
 1. In [Features › Read My Screen](app:features/plugins.screen_reading), click “Turn On”. It is off by default.
-2. Wait a few seconds. The background service restarts by itself, and the feature works once it has restarted.
+2. The switch takes effect at once, with no restart.
 3. On a Mac, go to [Settings › Privacy & Data › System Permissions](app:settings/privacy/perms), find “Screen Recording”, click “Open System Settings” and allow Agentic Complex. To let her read text and buttons and draw boxes, allow “Accessibility” the same way. Come back and click “Check Again”.
 
 ![Once it is on, the screenshot switch and the two hotkeys are here](../../images/screen-reading-settings.webp)
@@ -117,7 +117,7 @@ How it differs from the other features:
 
 ## Common questions
 
-**Nothing happens when I press {key:hk_look}**: if you just turned the feature on, wait a few seconds for the background service to restart. Then check in [Features › Read My Screen](app:features/hk_look) whether the key was changed or is taken by another program.
+**Nothing happens when I press {key:hk_look}**: check in [Features › Read My Screen](app:features/hk_look) whether the key was changed or is taken by another program.
 
 **It says “Read My Screen didn’t finish”**: the reason follows.
 
@@ -136,7 +136,7 @@ How it differs from the other features:
 
 **She cannot point to a place**: first check whether it is a browser, then whether “Accessibility” is granted on the Mac.
 
-**It is on but does nothing**: if the Features page says “After restart”, the background service has not finished restarting. Wait a few seconds. If it stays that way, right-click the app icon and choose “Restart Background Service and Operator”.
+**It is on but does nothing**: right-click the app icon and choose “Restart Background Service and Operator”.
 
 ## Next
 

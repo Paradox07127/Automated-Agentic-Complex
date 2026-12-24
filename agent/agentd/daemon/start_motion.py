@@ -3,7 +3,7 @@ from urllib.parse import urlsplit
 
 from character.binding import effective
 from components.store import Store as ComponentStore
-from infra import paths, plugins
+from infra import paths
 from infra.platform import MODEL_MEMORY, port_program
 from infra.service_http import ServiceError
 from infra.urls import is_loopback
@@ -63,9 +63,9 @@ class HandedOff:
         return getattr(self.client, name)
 
 
-def vram_handoff(server, args, generation):
+def vram_handoff(server, args):
     """For local motion generation beside breeze_cpp with its speech model in graphics memory (Windows); else None."""
-    if not (generation and args.motion_url and is_loopback(args.motion_url) and args.voice_provider == "breeze_cpp"
+    if not (args.motion_url and is_loopback(args.motion_url) and args.voice_provider == "breeze_cpp"
             and args.breeze_server and MODEL_MEMORY == "win_vram_gib"):
         return None
     port = urlsplit(args.motion_url).port or 80
@@ -78,8 +78,7 @@ def start(server, args, motion_settings, mocap_settings):
     from mocap.installed import COMPONENT, Server as InstalledMocap
     from mocap.service import MocapService
     state_dir = server.state_dir
-    generation = plugins.on("motion_generation")
-    server.vram_handoff = vram_handoff(server, args, generation)
+    server.vram_handoff = vram_handoff(server, args)
     server.motion = Performer(motion_settings, server.registry.publish_event,
                               lambda: server.characters.package(server.character), state_dir / "motion-cache",
                               offer=server.spatial.offer, stage=lambda: server.spatial.motion_stage(), trace=server._trace,
@@ -87,14 +86,19 @@ def start(server, args, motion_settings, mocap_settings):
                               titles=lambda: server.characters.motion_titles(server.character),
                                off=lambda: {} if server.spatial.chooser is None
                                else {key for key, on in server.spatial.chooser.switches.items() if not on},
-                              client=server.vram_handoff,
-                              service_url=args.motion_url if generation else None)
+                              client=server.vram_handoff)
     server.spatial.asked_acting = server.motion.acting
-    if generation:
-        from motion.ambient import Ambient
-        server.spatial.director.ambient = Ambient(server.motion, lambda: effective(server)["motion"]["driver"],
-                                                  lambda: server.turn_generation,
-                                                  lambda: server.user_now.snapshot()["stage"])
+    from motion.ambient import Ambient
+    ambient = Ambient(server.motion, lambda: effective(server)["motion"]["driver"], lambda: server.turn_generation,
+                      lambda: server.user_now.snapshot()["stage"])
+
+    def generate(on):
+        server.motion.serve(args.motion_url if on else None)
+        server.spatial.director.ambient = ambient if on else None
+        if on:
+            server.motion.prewarm(server.motion.settings.backend if server.character is None
+                                  else effective(server)["motion"]["driver"])
+    server.on_switch["motion_generation"] = generate
     server.component_store = ComponentStore(
         args.component_store or paths.local_support_dir(state_dir) / "components",
         on_end=lambda id, changed: server.feed.publish("components_changed", {"id": id, "changed": changed}))
@@ -103,5 +107,9 @@ def start(server, args, motion_settings, mocap_settings):
                                 state_dir / "motion-cache",
                                 service_url=args.mocap_url,
                                 installed=InstalledMocap(state_dir / "mocap-run", lambda: server.component_store.payload(COMPONENT))
-                                if args.mocap_app else None) \
-        if plugins.on("motion_capture") else None
+                                if args.mocap_app else None)
+
+    def follow(on):
+        if not on and server.mocap.installed is not None:
+            threading.Thread(target=server.mocap.installed.stop, name="mocap-stop", daemon=True).start()
+    server.on_switch["motion_capture"] = follow

@@ -23,6 +23,10 @@ const OUTBOUND_LABEL: Readonly<Record<string, () => string>> = {
   agent_sessions: () => i18next.t('plugins:coding_sessions'),
 };
 
+/** What a plug-in's ⓘ says: what it uses and costs, and that its switch restarts the backend where it does. */
+export const bandTip = (id: PluginId): string =>
+  i18next.t(`settings:band.${id}.tip`) + (PLUGINS.find((p) => p.id === id)!.restart === 'backend' ? i18next.t('settings:applyBar.note') : '');
+
 /** What a plug-in sends out (plugins.json `outbound`), less what its finer switches hold back now. */
 export function sendsOf(plugin: PluginId, value: (id: string) => unknown): string[] {
   const p = PLUGINS.find((x) => x.id === plugin)!;
@@ -84,7 +88,7 @@ export function Band({ plugin, fold, open, children }: { plugin: PluginId; fold:
         <div>
           <h4 className={band.bt}>
             <span id={`set-${id}-title`}>{labelOf(id)}</span>
-            <InfoTip>{t(`band.${plugin}.tip`)}</InfoTip>
+            <InfoTip>{bandTip(plugin)}</InfoTip>
             {waits && (
               <span className={styles.mark} data-k="re">
                 {t('marks.restart')}

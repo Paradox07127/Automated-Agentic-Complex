@@ -56,9 +56,10 @@ export function useFeature(plugin: PluginId): Feature {
   const runtimeServices = useContext(FeatureServices);
   const q = usePluginsState();
   if (model.vals[pluginKey(plugin)] !== true) return state('off');
-  if (!plugins[plugin]) return state('restart');
+  const entry = PLUGINS.find((p) => p.id === plugin)!;
+  if (!plugins[plugin] && entry.restart === 'backend') return state('restart');
   // The shell reports a kind its platform has not got as `unsupported`.
-  const need = (PLUGINS.find((p) => p.id === plugin)!.permissions as readonly string[]).filter((k) => {
+  const need = (entry.permissions as readonly string[]).filter((k) => {
     const s = perms.find((p) => p.kind === k)?.state;
     return s === 'denied' || s === 'notDetermined';
   });

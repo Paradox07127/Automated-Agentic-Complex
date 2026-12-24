@@ -477,8 +477,8 @@ const services = new Map(SERVICE_IDS.map((id) => [id, new ServiceSupervisor({
   onStatus: () => runtimeChanged(),
 })]));
 /** 重启后台, 重启子进程 and a saved record start the services (all, or `only`) again with config.json read again; a
- *  settings save (`changed`) only those config.json changed. */
-function restartServices(what: string, only?: ServiceId | 'changed'): void {
+ *  settings save (`changed`) only those of `ids` config.json changed. */
+function restartServices(what: string, only?: ServiceId | 'changed', ids: readonly ServiceId[] = SERVICE_IDS): void {
   let fresh: Config;
   try {
     fresh = readConfig();
@@ -487,7 +487,7 @@ function restartServices(what: string, only?: ServiceId | 'changed'): void {
     return;
   }
   for (const [id, service] of services) {
-    if (only === 'changed') void service.restartIfChanged(fresh);
+    if (only === 'changed') void (ids.includes(id) && service.restartIfChanged(fresh));
     else if (only === undefined || id === only) void service.restart(fresh);
   }
 }
@@ -517,7 +517,7 @@ const supervisor = new AgentdSupervisor({
         if (agentdState !== state) return;
         pushToTalk?.refreshLocale();
       });
-      installs.run(() => agentdState === state).catch((e: unknown) => companionLog(`components a choice needs not downloaded: ${errorText(e)}`));
+      downloadNeeded();
       void observation.load().then(() => menus.refreshIcon());
       reports.agentdReady();
       if (hotkeysReading !== null) syncHotkeys();
@@ -572,6 +572,11 @@ const installs = startInstalls({
   save: (values) => { saveSettings(configPath, values); settingsChanges.changed(Object.keys(values)); }, wishes: wishFile(supportDir, companionLog),
   changed: (list) => runtime.set({ installs: list }), restart: (what) => agentdRestart.restartSoon(what),
 });
+/** Downloads what a choice that is on needs, while this agentd runs. */
+function downloadNeeded(): void {
+  const state = agentdState;
+  installs.run(() => agentdState === state).catch((e: unknown) => companionLog(`components a choice needs not downloaded: ${errorText(e)}`));
+}
 const pluginsNow = () => pluginsInUse(supervisor.plugins, asObject(peekObject().plugins));
 const plan = (): ReadonlySet<Subsystem> => shellPlan(pluginsNow());
 /** The platform addon: on macOS the preview's Mach rendezvous with the renderer and the desktop panels' `setPreventsActivation`,
@@ -703,12 +708,17 @@ store.subscribe((e) => void handleNudge(e, hostLink, helper, { helperY: traits()
 store.subscribe(annotations.receive);
 store.subscribe((e) => handleSettingsChanged(e, settingsKeysChanged));
 function settingsKeysChanged(keys: string[]): void {
+  const switched = keys.some((key) => key.startsWith('plugins.'));
+  if (switched) supervisor.takeSwitches(asObject(peekObject().plugins));
   settingsChanges.changed(keys);
   if (keys.includes('reply_language') || keys.includes('ui_language')) pushToTalk?.refreshLocale();
-  if (keys.some((key) => key.startsWith('plugins.'))) {
+  if (switched) {
+    // The two whose plug-in needs no restart of agentd.
+    restartServices('plug-in switch', 'changed', ['motion', 'mocap']);
     if (collaborating && !pluginsNow().screen_live) void collaborate('stop');
     syncPlugins();
     if (hotkeysReading !== null) syncHotkeys();
+    if (keys.includes('plugins.card_game') && agentdState.kind === 'running') downloadNeeded();
   }
   if (keys.includes('plugins.dance')) {
     if (danceOn({ config: { path: configPath } })) void mmdSync?.sync.follow(switcher.current);

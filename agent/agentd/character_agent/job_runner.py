@@ -21,7 +21,7 @@ class JobRunner:
     def __init__(self, controller):
         self.controller, self.server, self.state_dir = controller, controller.server, controller.state_dir
         self.settings, self.engine, self.store = controller.settings, controller.engine, controller.store
-        self.workspace, self.tools, self.interactions = controller.workspace, controller.tools, controller.interactions
+        self.tools, self.interactions = controller.tools, controller.interactions
         self._lock = controller._lock
 
     def recover(self):
@@ -161,7 +161,7 @@ class JobRunner:
                    'conflicts with the user\'s latest request, follow the user.')
         private = False
         if p['scope_id']:
-            scope = self.workspace.get_scope(p['scope_id'])
+            scope = self.controller.workspace.get_scope(p['scope_id'])
             if scope['kind'] == 'output':
                 # Its harness's own tools work in an empty folder of its own, so reading the user's files asks first.
                 private = True
@@ -173,7 +173,7 @@ class JobRunner:
                 system += ('\nAuthorized material, to read with your own file tools: '
                            + s.egress.observed(', '.join([f['path'] for f in scope.get('files', [])] + [r['path'] + '/' for r in scope['roots']])) + '.')
                 system += '\nYou may read the authorized material as needed. Use task_plan only when the job must produce files: list them in outputs, then write them. When you answer from material, put the answer in the result.'
-            system +=('\nartifact_write puts files in ' + s.egress.observed(self.workspace.output_folder(p['scope_id'], job['run_id']))
+            system +=('\nartifact_write puts files in ' + s.egress.observed(self.controller.workspace.output_folder(p['scope_id'], job['run_id']))
                        + '; when you write any, the first sentence names that folder and the files.')
         else:
             system += '\nThis job has no authorized folder: deliver text in the result, without task_plan or file tools. If files were asked for, deliver the content as text and say the user must pick folders in settings before it can be written to files.'
@@ -192,7 +192,7 @@ class JobRunner:
         runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir),
             lambda definitions, own_tools: self.engine._session_factory(definitions, config, job['run_id'],
                                                                  private_workspace=private),
-            self.workspace, tasks=s.tasks, backend=config['backend'], model=self.engine._model(config),
+            self.controller.workspace, tasks=s.tasks, backend=config['backend'], model=self.engine._model(config),
             event_sink=lambda event: self.controller._event(event, work_kind='background', job_id=job['job_id']),
             run_store=self.store, tools=self.tools, effort=config['effort'], egress=s.egress)
         offer = runtime.offer('background', knowledge,
@@ -239,10 +239,10 @@ class JobRunner:
         job = jobs.store.get(ident, private=True)
         if job is None: raise ValueError('unknown_job')
         missing_checkpoint = self.store.load_checkpoint(run_id=job['run_id']) is None
-        if missing_checkpoint and (self.tools.ledger.effects(job['run_id']) or self.workspace.run_artifacts(job['run_id'])):
+        if missing_checkpoint and (self.tools.ledger.effects(job['run_id']) or self.controller.workspace.run_artifacts(job['run_id'])):
             raise ValueError('checkpoint_missing')
         start_fresh = missing_checkpoint and not job['payload'].get('resume_run_id')
-        if job['payload']['scope_id']: self.workspace.validate_scope(job['payload']['scope_id'])
+        if job['payload']['scope_id']: self.controller.workspace.validate_scope(job['payload']['scope_id'])
         if use_current_backend: self.engine._auto_select()
         config = self.settings.snapshot() if use_current_backend else None
         self.engine.background(self.settings.of_job(config or job['payload']['config']))  # raises when nothing may run it

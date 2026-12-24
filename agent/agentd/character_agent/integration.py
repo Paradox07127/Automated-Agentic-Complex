@@ -107,8 +107,7 @@ class CharacterAgentController:
             discard_log_db(runner_root / 'codex')
         self.settings = RuntimeSettings(state_dir, lambda provider: server.models.on_this_computer(provider))
         self.web_search = WebSearchSettings(state_dir, MemorySecrets() if secrets is None else secrets)
-        self.workspace = (WorkspaceService(paths.character_files(self.state_dir), egress=server.egress)
-                          if plugins.on("personal_agent") else None)
+        self.workspace = None  # opened with the first jobs, then kept
         self.runtime = None
         self._closing = False
         memory, self.store = server.memory, server.runs
@@ -150,11 +149,7 @@ class CharacterAgentController:
         self.jobs = self.deliveries = None
         self.job_runner = JobRunner(self)
         if plugins.on("personal_agent"):
-            self.jobs = JobCoordinator(JobStore(memory), self.job_runner._execute_job, self._cancel_job,
-                                       emit=self.job_runner._job_event)
-            self.deliveries = DeliveryService(memory, self.store, server.tasks, self.jobs.store,
-                emit=lambda event: server.feed.publish("delivery", event), validate_scope=self.workspace.validate_scope,
-                scope_lock=self.workspace.lock)
+            self._open_jobs()
         enter("character_agent.job_recover")
         self.job_runner.recover()
         self._runner_cleanup_stop = threading.Event()
@@ -162,6 +157,33 @@ class CharacterAgentController:
             kwargs={'stopped': self._runner_cleanup_stop.is_set}, name='idle-runner-cleanup', daemon=True)
         if plugins.on("light_ai"):
             self._runner_cleanup.start()
+
+    def _open_jobs(self):
+        server, memory = self.server, self.server.memory
+        if self.workspace is None:
+            self.workspace = WorkspaceService(paths.character_files(self.state_dir), egress=server.egress)
+        self.jobs = JobCoordinator(JobStore(memory), self.job_runner._execute_job, self._cancel_job,
+                                   emit=self.job_runner._job_event)
+        self.deliveries = DeliveryService(memory, self.store, server.tasks, self.jobs.store,
+            emit=lambda event: server.feed.publish("delivery", event), validate_scope=self.workspace.validate_scope,
+            scope_lock=self.workspace.lock)
+
+    def take_jobs(self, on):
+        """personal_agent was switched: off, its jobs pause; on again, they go on."""
+        if on:
+            self._open_jobs()
+            self.job_runner.recover()
+            for job in self.jobs.store.list(states=('interrupted',), limit=None):
+                if (job['result'] or {}).get('reason') == 'plugin_off':
+                    try:
+                        self.job_runner.resume_job(job['job_id'])
+                    except ValueError as error:  # it stays interrupted, for the user to go on with
+                        logging.getLogger(__name__).info('job %s not resumed: %s', job['job_id'], error)
+        else:
+            self.jobs.close()
+            self.jobs = self.deliveries = None
+            self.job_runner.recover()
+        self.renew()
 
     def _waiting_interaction(self, run_id, job_id):
         checkpoint = self.store.load_checkpoint(run_id=run_id)
@@ -431,7 +453,7 @@ class CharacterAgentController:
                 if not data['job_id'] and row['conversation_id'] != self.server.history.conversations.active:
                     raise ValueError('conversation_not_active')
                 if data['character_id'] != self.server.character: raise ValueError('interaction_character_changed')
-                if (data['scope_id'] or data['job_id']) and self.workspace is None:
+                if (data['scope_id'] or data['job_id']) and self.jobs is None:
                     raise ValueError('plugin_off')
                 if data['scope_id']: self.workspace.validate_scope(data['scope_id'])
                 checkpoint = self.store.load_checkpoint(run_id=row['run_id'])
@@ -502,7 +524,7 @@ class CharacterAgentController:
             if any(not permissions.get(r,False) for r in requirements): return False
             try:
                 scopes = {v for t in row.get('threads', []) for v in t.get('scope_ids', [])}
-                if scopes and self.workspace is None: return False
+                if scopes and self.jobs is None: return False
                 for scope in scopes: self.workspace.validate_scope(scope)
             except ValueError: return False
             return True
@@ -1105,7 +1127,7 @@ class CharacterAgentController:
         runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir),
             lambda definitions, own_tools: self.engine._session_factory(definitions, config, actor_id,
                 native_tools=own_tools and own_tools_in_chat(config['backend'])),
-            self.workspace, tasks=self.server.tasks if plugins.on('personal_agent') else None, backend=config['backend'], model=self.engine._model(config),
+            self.workspace if self.jobs else None, tasks=self.server.tasks if self.jobs else None, backend=config['backend'], model=self.engine._model(config),
             event_sink=self._event, run_store=self.store, tools=self.tools, effort=config['effort'],
             egress=self.server.egress,
             fresh_turns=actor_id is not None and config['backend'] != 'pi',

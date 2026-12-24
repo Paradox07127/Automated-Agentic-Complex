@@ -555,6 +555,13 @@ class SessionManager:
         write_secret(path, json.dumps({"mcpServers": {SERVER_NAME: config}}))
         return [*argv, "--mcp-config", str(path)]
 
+    def use_desktop(self, control):
+        """The desktop tools of the sessions from now on; None ends what they do there."""
+        if control is None:
+            for session in list(self.sessions.values()):
+                self.cancel_computer(session, "plugin_off")
+        self.computer_control = control
+
     def cancel_computer(self, session, reason):
         if self.computer_control is not None:
             desktop.release_session(self.computer_control, session.session_id, reason)

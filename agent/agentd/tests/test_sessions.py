@@ -9,6 +9,7 @@ import threading
 import time
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 import unittest.mock
 
 from support import deny_blacklist, enable_plugins, exists, kill, serve_in_thread, until
@@ -284,7 +285,9 @@ class SessionsTest(unittest.TestCase):
         enable_plugins(self, "personal_agent")
         db = open_store(Path(self.tmp.name) / "started.sqlite")
         self.addCleanup(db.close)
-        start_sessions.start(self.server, SimpleNamespace(computer_control_socket=None), db, HOOK)
+        self.server.sessions, engine = None, SimpleNamespace(program=lambda target: None)
+        with patch.object(self.server, "character_agent", SimpleNamespace(engine=engine)):
+            start_sessions.start(self.server, SimpleNamespace(computer_control_socket=None), db, HOOK)
         manager = self.server.sessions
         self.addCleanup(manager.close)
         manager.argv = fake_argv

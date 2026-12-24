@@ -13,7 +13,9 @@ MANIFEST = "protocol/plugins/plugins.json"
 PLACES = ("chat", "memory", "home", "tasks", "dailyReport", "operator", "settings", "dance", "palette", "ring", "dock",
           "quick", "hotkey", "topbar", "elsewhere")
 SHAPE = {"type": "array", "items": strict(
-    id=TEXT, default={"type": "boolean"}, icon=TEXT,
+    id=TEXT, default={"type": "boolean"},
+    # What a switch of it restarts: "backend" when agentd builds something with it that only a start can.
+    restart={"enum": ["none", "backend"]}, icon=TEXT,
     # The 功能 page's sections; user plug-ins go into a "custom" one no built-in takes.
     section={"enum": ["chat", "tasks", "create", "external", "screen"]},
     # "<place>.<key>": what the plug-in adds there while on.

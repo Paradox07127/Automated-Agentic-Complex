@@ -178,12 +178,6 @@ class RuntimeRouteTests(unittest.TestCase):
         self.assertFalse(self.server.observation_paused())  # the quiet hours that turned it on are off
         self.assertEqual(self.controller.settings.snapshot(),
                          {**before, 'reply_language': 'auto', 'history_retention': 'keep', 'pi_tool_approval': True})
-        self.server.character_agent, self.server.state_dir = None, self.root  # AI 对话 is off
-        old = {'backend': 'codex', 'runtime_source': 'local', 'reply_language': 'en',
-               'routes': {'memory': {'backend': 'pi', 'acp_agent': None, 'model': None, 'effort': None}}}
-        self.controller.settings.path.write_text(json.dumps(old), encoding='utf-8')
-        self.assertEqual(reset('POST'), (200, {'rows': []}))
-        self.assertEqual(json.loads(self.controller.settings.path.read_text(encoding='utf-8')), {**old, 'reply_language': 'auto'})
 
     def test_revoking_a_folder_takes_back_its_runs_and_deliveries_even_when_its_default_cannot_be_cleared(self):
         inputs = self.root / 'inputs'; inputs.mkdir()

@@ -177,6 +177,11 @@ test('<support>/bin holds the hook script only with coding sessions on, and the 
       assert.deepEqual(readdirSync(bin).sort(), ['native-host', ...scripts].sort());
       for (const name of scripts) assert.ok(readFileSync(join(bin, name), 'utf8').includes(process.execPath));
     }
+    // Switched without a restart: agentd goes on, and one that crashes comes back with the switch.
+    const pid = supervisor.pid!;
+    supervisor.takeSwitches({ external_access: true, coding_sessions: true, screen_awareness: true });
+    assert.deepEqual([readdirSync(bin).sort(), supervisor.pid], [['native-host', hook, cli].sort(), pid]);
+    assert.deepEqual([supervisor.plugins.external_access, supervisor.plugins.screen_awareness], [true, false]);
   });
 });
 
@@ -299,7 +304,7 @@ test('a restart for a saved switch waits for a task, says so, and comes once it 
   await pass(1000);
   assert.deepEqual([runs, shown], [1, [['plugins.voice'], []]]);
   over('running');
-  found = ['download'];
+  found = ['reply'];
   restartSoon(['kernel']);
   await pass(300);
   restart();

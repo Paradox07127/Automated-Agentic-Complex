@@ -11,6 +11,7 @@ from personal.memory import RELEVANT, bigrams, overlap
 from route_registry import INTEGRATION_REMINDER_PATH
 from traces.trace_store import new_trace_id
 
+SESSION = "integration"  # the approval cards' session
 KIND = "integration_notice"
 SAY_KIND = "integration_say"
 GESTURE_SECONDS = 3
@@ -128,7 +129,7 @@ def _propose_reminder(h, body):
     if server.commitments is None:
         return h.json(503, {"error": "no_commitments"})
     summary = f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(due_at))} {text}"
-    request = server.broker.open(body.get("source", "external"), "integration", "reminder", tool_summary=summary,
+    request = server.broker.open(body.get("source", "external"), SESSION, "reminder", tool_summary=summary,
                                  window=REMINDER_WINDOW)
     proposals = server.integration_proposals
     with _lock:

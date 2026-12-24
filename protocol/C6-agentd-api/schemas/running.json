@@ -8,8 +8,7 @@
           "reply",
           "live",
           "task",
-          "coding",
-          "download"
+          "coding"
         ]
       }
     }
@@ -22,7 +21,7 @@
     {
       "running": [
         "task",
-        "download"
+        "coding"
       ]
     }
   ]

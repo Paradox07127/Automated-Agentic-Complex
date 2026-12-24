@@ -28,7 +28,7 @@ def route(h, method, path):
             return h.json(404, {"error": "not_running"})
     elif path == "/components/remove":
         component, release = h.body()["id"], None
-        if component == COMPONENT and server.mocap is not None and server.mocap.installed is not None:
+        if component == COMPONENT and server.mocap.installed is not None:
             release = server.mocap.installed.stop  # it holds the files open; once removed, nothing starts it again
         elif component == "voice.gsv" and server.voice_kind == "gsv_cpp":
             release = server.voice.close

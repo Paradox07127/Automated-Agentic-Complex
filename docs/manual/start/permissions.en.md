@@ -38,7 +38,7 @@ Windows does not show a window asking for the microphone, and its list has no se
 
 ## Turn a feature on or off
 
-On the [Features](app:features) page, click **Turn On** or **Turn Off**. About a second later the Background Service restarts by itself and the new setting takes effect. The restart takes only a few seconds, and her chats and memories stay.
+On the [Features](app:features) page, click **Turn On** or **Turn Off**. Most features take effect at once. A few restart the Background Service, and their introduction says so: the restart takes a few seconds, waits for running work to finish first, and her chats and memories stay.
 
 Before you turn a feature on, its description says which permissions it needs, whether it costs money, and where its data goes.
 

@@ -3,6 +3,7 @@ export const PLUGINS = [
   {
     "id": "light_ai",
     "default": true,
+    "restart": "backend",
     "icon": "g-chat",
     "section": "chat",
     "entries": [
@@ -51,6 +52,7 @@ export const PLUGINS = [
   {
     "id": "voice",
     "default": true,
+    "restart": "backend",
     "icon": "voice",
     "section": "chat",
     "entries": [
@@ -103,6 +105,7 @@ export const PLUGINS = [
   {
     "id": "personal_agent",
     "default": false,
+    "restart": "none",
     "icon": "g-task",
     "section": "tasks",
     "entries": [
@@ -147,6 +150,7 @@ export const PLUGINS = [
   {
     "id": "computer_use",
     "default": false,
+    "restart": "none",
     "icon": "hand",
     "section": "tasks",
     "entries": [
@@ -181,6 +185,7 @@ export const PLUGINS = [
   {
     "id": "motion_generation",
     "default": false,
+    "restart": "none",
     "icon": "star",
     "section": "create",
     "entries": [
@@ -221,6 +226,7 @@ export const PLUGINS = [
   {
     "id": "motion_capture",
     "default": false,
+    "restart": "none",
     "icon": "play",
     "section": "create",
     "entries": [
@@ -255,6 +261,7 @@ export const PLUGINS = [
   {
     "id": "dance",
     "default": true,
+    "restart": "none",
     "icon": "radio",
     "section": "create",
     "entries": [
@@ -282,6 +289,7 @@ export const PLUGINS = [
   {
     "id": "card_game",
     "default": false,
+    "restart": "none",
     "icon": "grid",
     "section": "create",
     "entries": [
@@ -310,6 +318,7 @@ export const PLUGINS = [
   {
     "id": "coding_sessions",
     "default": false,
+    "restart": "none",
     "icon": "file",
     "section": "external",
     "entries": [
@@ -350,6 +359,7 @@ export const PLUGINS = [
   {
     "id": "external_access",
     "default": false,
+    "restart": "none",
     "icon": "hub",
     "section": "external",
     "entries": [
@@ -386,6 +396,7 @@ export const PLUGINS = [
   {
     "id": "screen_reading",
     "default": false,
+    "restart": "none",
     "icon": "search",
     "section": "screen",
     "entries": [
@@ -433,6 +444,7 @@ export const PLUGINS = [
   {
     "id": "screen_live",
     "default": false,
+    "restart": "none",
     "icon": "eye",
     "section": "screen",
     "entries": [
@@ -466,6 +478,7 @@ export const PLUGINS = [
   {
     "id": "screen_awareness",
     "default": false,
+    "restart": "backend",
     "icon": "look",
     "section": "screen",
     "entries": [
@@ -532,6 +545,7 @@ export const PLUGINS = [
   {
     "id": "daily_brief",
     "default": false,
+    "restart": "none",
     "icon": "history",
     "section": "screen",
     "entries": [
