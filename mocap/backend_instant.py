@@ -9,6 +9,7 @@ import numpy as np
 
 from .face_mapper import HeadRoiFaceTracker
 from .sequence import pack_sequence
+from .smoothing import LegSmoother, PoseSmoother, steady_whole
 
 FPS = 30  # of every analyzed video
 PERSON_SCORE = 0.30  # detector score that starts following somebody
@@ -101,7 +102,6 @@ class InstantHmrBackend:
             sys.path.insert(0, str(self.instanthmr_dir))
         from instanthmr import InstantHMR
         from instanthmr.inference import DETECTOR_TO_GT_BOX
-        from instanthmr.smoothing import PoseFilter
 
         def options(threads):
             opts = ort.SessionOptions()
@@ -157,7 +157,6 @@ class InstantHmrBackend:
         self._joints_only.only_execute_path_to_fetches = True
         self._hmr = hmr
         self._cv2 = cv2
-        self._pose_filter_cls = PoseFilter
         self._gt_box = DETECTOR_TO_GT_BOX
         self._loaded = True
 
@@ -203,22 +202,6 @@ class InstantHmrBackend:
         inter = np.clip(np.minimum(a[2:], boxes[:, 2:]) - np.maximum(a[:2], boxes[:, :2]), 0, None).prod(axis=1)
         area = (a[2:] - a[:2]).prod() + (boxes[:, 2:] - boxes[:, :2]).prod(axis=1) - inter
         return inter / np.maximum(area, 1e-12)
-
-    @staticmethod
-    def _gaussian_smooth_2d(out):
-        if len(out) < 3:
-            return out
-        w = np.array([0.10, 0.22, 0.36, 0.22, 0.10], dtype=np.float32)
-        for _ in range(2):
-            pad = np.pad(out, ((2, 2), (0, 0)), mode='edge')
-            out = (
-                w[0] * pad[:-4]
-                + w[1] * pad[1:-3]
-                + w[2] * pad[2:-2]
-                + w[3] * pad[3:-1]
-                + w[4] * pad[4:]
-            )
-        return out
 
     @staticmethod
     def _hysteresis_contacts(speeds, ys, floor_y):
@@ -329,19 +312,21 @@ class InstantHmrBackend:
         size = np.array([w / (region[2] - region[0]), h / (region[3] - region[1])] * 2)
         return size, np.array([region[0], region[1]] * 2) * size
 
-    def _frame_joints(self, bgr, box, pose_filter, t, region=WHOLE, video=WHOLE):
-        """(MHR-70 joints in RH Y-up metres, camera xy) of the person in `box`; `box`, `region` and `video` are in fractions of the
-        whole picture, `bgr` is its part `region` and `video` the part that the camera filmed."""
+    def _frame_pose(self, bgr, box, region=WHOLE, video=WHOLE):
+        """((MHR parameters, shape, camera xy in RH Y-up metres), which of the 70 joints are in `video`) of the person in `box`; `box`,
+        `region` and `video` are in fractions of the whole picture, `bgr` is its part `region` and `video` the part that the
+        camera filmed."""
         size, origin = self._scale(bgr, region)
         est = self._fit_body(bgr, box * size - origin, video * size - origin)
-        params = pose_filter([box], est['mhr_params'], t)
-        xyz = self._hmr.body.run(['joints_3d'], {'mhr_params': params, 'shape_params': est['shape_params']}, self._joints_only)[0][0]
-        # InstantHMR MHR-70 uses camera space (y down, z away) -> convert to RH Y-up meters
-        xyz_rh = np.asarray(xyz, dtype=np.float32).copy()
-        xyz_rh[:, 1] *= -1.0
-        xyz_rh[:, 2] *= -1.0
-        cam_xy = np.array([float(est['cam_trans'][0][0]), -float(est['cam_trans'][0][1])], dtype=np.float32)
-        return xyz_rh, cam_xy
+        flat = (est['joints_2d'][0] + origin[:2]) / size[:2]
+        seen = ((flat >= video[:2]) & (flat <= video[2:])).all(axis=1)
+        return (est['mhr_params'][0], est['shape_params'][0], est['cam_trans'][0][:2] * [1, -1]), seen
+
+    def _joints(self, params, shape, place):
+        """The MHR-70 joints in RH Y-up metres."""
+        xyz = self._hmr.body.run(['joints_3d'], {'mhr_params': params[None], 'shape_params': shape[None]}, self._joints_only)[0][0]
+        # InstantHMR MHR-70 uses camera space (y down, z away)
+        return (xyz * [1, -1, -1] + [*place, 0]).astype(np.float32)
 
     def _find_video(self, before, luma):
         """The box, in fractions, of the largest part that differs between two pictures of one window, and how much each pixel
@@ -370,30 +355,31 @@ class InstantHmrBackend:
 
     def analyze(self, video_path, *, max_seconds):
         self._ensure_loaded()
-        pose_filter = self._pose_filter_cls('one-euro')
-
-        seq_xyz = []
-        cam_trans_xy = []
+        parts, filled = [], []  # the poses, apart for each person followed, and for each frame whether somebody is followed
         st = {'person': {}, 'change': None}
-        box = np.array(WHOLE)
         fps, dt = FPS, 1.0 / FPS
 
         with closing(_decode_video_frames(video_path, max_seconds)) as frames:
             for i, bgr in enumerate(frames):
-                if not self._find_person(bgr, st, i * dt) and st['person']:
-                    kept = dict(st['person'])
-                    st['person'].clear()  # each frame gets a pose, so whoever else is there is better than an empty place
-                    if not self._find_person(bgr, st, i * dt):
-                        st['person'].update(kept)
-                box = st['person'].get('bbox', box)
-                xyz_rh, cam_xy = self._frame_joints(bgr, box, pose_filter, i * dt)
-                seq_xyz.append(xyz_rh)
-                cam_trans_xy.append(cam_xy)
+                self._find_person(bgr, st, i * dt)
+                person = st['person']
+                filled.append(bool(person))
+                if not person:
+                    continue
+                if 'known' not in person:
+                    person['known'] = True
+                    parts.append([])
+                pose, seen = self._frame_pose(bgr, person['bbox'])
+                parts[-1].append((pose, seen))
+        if not parts:
+            raise ValueError('no_person')
 
-        trans_smooth = self._gaussian_smooth_2d(np.asarray(cam_trans_xy, dtype=np.float32))
-        joints3d = np.stack(seq_xyz, axis=0)
-        joints3d[:, :, 0] += trans_smooth[:, 0:1]
-        joints3d[:, :, 1] += trans_smooth[:, 1:2]
+        joints3d = []
+        for part in parts:
+            legs = LegSmoother()
+            joints3d += [legs(self._joints(*pose), seen, dt) for pose, (_, seen) in zip(steady_whole([pose for pose, _ in part], dt), part)]
+        # A frame without anybody repeats the pose before it, and those at the start the first one.
+        joints3d = np.stack(joints3d)[np.maximum(np.cumsum(filled) - 1, 0)]
         min_foot_y = float(np.percentile(np.minimum(joints3d[:, 13, 1], joints3d[:, 14, 1]), 15))
         vl = np.linalg.norm(np.diff(joints3d[:, 13], axis=0, prepend=joints3d[:1, 13]), axis=-1) * fps
         vr = np.linalg.norm(np.diff(joints3d[:, 14], axis=0, prepend=joints3d[:1, 14]), axis=-1) * fps
@@ -466,9 +452,9 @@ class InstantHmrBackend:
                   'region': [round(float(v), 5) for v in wanted]}
         if not found:
             return {**answer, 'analyze_ms': round((time.perf_counter() - t0) * 1000.0, 2)}
-        new_person = 'pose_filter' not in person
+        new_person = 'smoother' not in person
         if new_person:
-            person.update(pose_filter=self._pose_filter_cls('one-euro'), contact_l=False, contact_r=False, hold_l=0, hold_r=0)
+            person.update(smoother=PoseSmoother(), legs=LegSmoother(), contact_l=False, contact_r=False, hold_l=0, hold_r=0)
             if st['face'] is not None:
                 st['face'].reset()
         face = None
@@ -478,8 +464,9 @@ class InstantHmrBackend:
             size, origin = self._scale(bgr, region)
             face = self._face_pool.submit(st['face'].step_bgr, bgr, person_bbox=person['bbox'] * size - origin, dt=dt)
 
-        xyz_rh, cam_xy = self._frame_joints(bgr, person['bbox'], person['pose_filter'], t, region, video)
-        xyz_rh[:, :2] += cam_xy
+        pose, seen = self._frame_pose(bgr, person['bbox'], region, video)
+        since = t - person.get('ankles_t', t - dt)
+        xyz_rh = person['legs'](self._joints(*person['smoother'](*pose, since)), seen, since)
 
         # Causal hysteresis contact detector
         ankles = xyz_rh[[13, 14]]

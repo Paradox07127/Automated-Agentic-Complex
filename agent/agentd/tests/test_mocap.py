@@ -155,6 +155,14 @@ class MocapRoutesTests(unittest.TestCase):
             bcode, _ = _req(self.server, "POST", "/mocap/capture", {"video_path": "/nonexistent/file.mp4"})
             self.assertEqual(bcode, 400)
 
+    def test_a_video_without_a_person_is_refused_by_that_name(self):
+        self.settings.update({"token": self.token})
+        video = Path(self.tmp.name) / "Empty.mp4"
+        video.write_bytes(b"nobody")
+        with patch.dict(plugins.resolved, motion_capture=True):
+            code, raw = _req(self.server, "POST", "/mocap/capture", {"video_path": str(video)})
+        self.assertEqual((code, json.loads(raw)), (400, {"error": "no_person"}))
+
     def _live(self):
         """A socket of the live route, agentd serving on a real port."""
         server = AgentdServer(("127.0.0.1", 0), "hook", support.UI)

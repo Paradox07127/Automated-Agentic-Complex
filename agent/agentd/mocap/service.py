@@ -71,8 +71,13 @@ class MocapClient:
                                  too_large="mocap_response_too_large")[0])
 
     def analyze(self, url, token, video_bytes, *, timeout=ANALYZE_TIMEOUT, **query):
-        return call(f"{url.rstrip('/')}/v1/analyze?{urlencode(query)}", token, timeout, video_bytes, limit=MAX_CLIP_BYTES,
-                    too_large="mocap_response_too_large", content_type="application/octet-stream")[0]
+        try:
+            return call(f"{url.rstrip('/')}/v1/analyze?{urlencode(query)}", token, timeout, video_bytes, limit=MAX_CLIP_BYTES,
+                        too_large="mocap_response_too_large", content_type="application/octet-stream")[0]
+        except ServiceError as err:
+            if err.reason == "http_400" and _json_object(err.__cause__.read(MAX_HEALTH_BYTES)).get("error") == "no_person":
+                raise ServiceError("no_person") from err
+            raise
 
     def stream(self, url, token):
         from websockets.exceptions import InvalidStatus, WebSocketException

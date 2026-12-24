@@ -15,7 +15,7 @@ def _capture(h, svc):
     except ServiceError as error:
         if error.reason == "no_service":
             status = 409
-        elif error.reason in ("video_not_found", "unsupported_video_format", "invalid_video_size"):
+        elif error.reason in ("video_not_found", "unsupported_video_format", "invalid_video_size", "no_person"):
             status = 400
         else:
             status = 502

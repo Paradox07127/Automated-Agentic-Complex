@@ -32,7 +32,7 @@ def _backend():
 
     def fit(bgr, box, camera):
         be.fitted.append(box)
-        return {'mhr_params': np.zeros((1, 4)), 'shape_params': np.zeros((1, 4)), 'cam_trans': np.zeros((1, 3))}
+        return {'joints_2d': np.zeros((1, 70, 2)), 'mhr_params': np.zeros((1, 204)), 'shape_params': np.zeros((1, 4)), 'cam_trans': np.zeros((1, 3))}
     be._det = types.SimpleNamespace(get_inputs=lambda: [types.SimpleNamespace(name='images')], run=detect)
     be._det_size, be._grid, be._strides = SIZE, np.zeros((8, 2)), np.ones((8, 1))
     be._cv2 = types.SimpleNamespace(resize=lambda img, size, interpolation=None: np.zeros((size[1], size[0]) + img.shape[2:]),
@@ -41,7 +41,6 @@ def _backend():
         run=lambda names, feeds, opts: [np.zeros((1, 70, 3), np.float32)]))
     be._fit_body = fit
     be._look_for_video = lambda st, bgr: st.update(be.video)
-    be._pose_filter_cls = lambda kind: (lambda boxes, params, t: params)
     be._joints_only = None
     be._loaded = True
     return be
@@ -92,6 +91,18 @@ class FollowPersonTests(unittest.TestCase):
             joints[0, [13, 14], 1] = ankles_y
             npz = self.clip(*[((DANCER, 0.9),)] * 8, joints=joints)
             np.testing.assert_array_equal(npz['foot_contacts'], np.full((8, 4), contact))
+
+    def test_a_clip_with_nobody_in_it_is_refused(self):
+        with self.assertRaisesRegex(ValueError, 'no_person'):
+            self.clip(*[()] * 8)
+
+    def test_a_clip_stays_with_the_person_whom_the_detector_misses_for_a_moment(self):
+        here, away = ((DANCER, 0.9), (MIRROR, 0.6)), ((MIRROR, 0.6),)
+        npz = self.clip((), *[here] * 5, *[away] * 5, *[here] * 5)
+        self.assertEqual(len(npz['joints3d']), 16)  # one pose for each frame, also for the first, which shows nobody
+        self.assertEqual(len(self.be.fitted), 15)
+        for box in self.be.fitted:
+            self.assertLess(abs((box[0] + box[2]) / 2 - DANCER[0]), 20)
 
     def test_nobody_in_the_picture_gives_no_joints(self):
         answer, _ = self.show()

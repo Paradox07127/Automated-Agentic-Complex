@@ -34,11 +34,13 @@ def _face(phase):
 
 
 class MockBackend:
-    """A standing body swaying and waving; it looks at no picture."""
+    """A standing body swaying and waving; it looks at no picture, and finds nobody in the video b'nobody'."""
     device = 'cpu'
     weights_ready = face_ready = True
 
     def analyze(self, video_path, *, max_seconds):
+        if video_path.read_bytes() == b'nobody':
+            raise ValueError('no_person')
         return pack_sequence([_pose(p) for p in np.linspace(0.0, 2.0 * math.pi, 30)], np.ones((30, 4), np.float32), 30)
 
     @staticmethod

@@ -150,6 +150,7 @@
       "video_not_found": "找不到该视频文件，请重新选择",
       "unsupported_video_format": "不支持该视频格式，请使用 MP4、MOV、WebM、MKV 或 AVI",
       "invalid_video_size": "视频文件为空或超过 256 MB",
+      "no_person": "视频里没有找到人，请换一个能看清人物的视频",
       "permission_denied": "未获得屏幕录制权限：请在系统设置的隐私设置中允许本应用录制屏幕，然后重试",
       "weights_missing": "动捕服务缺少模型权重"
     },
