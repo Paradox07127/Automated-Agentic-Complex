@@ -100,3 +100,6 @@ export const IMAGE_FILE_TYPES = ['png', 'jpg', 'jpeg', 'gif', 'webp'];
 /** `character.removePackage`'s reason when the damaged or healthy package is not what the page read: nothing is removed,
  *  the page reads the roster again and asks anew. */
 export const CATALOG_CHANGED = 'catalog_changed';
+
+/** How long a restarted process may take to run again before the pages say it did not: a slow computer needs a minute. */
+export const RESTART_WAIT_MS = 90_000;

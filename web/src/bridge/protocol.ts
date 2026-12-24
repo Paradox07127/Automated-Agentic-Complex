@@ -217,7 +217,7 @@ export interface AgenticComplexBridge {
   supervisor: {
     /** The readings `usage` left, at least 10 s apart, oldest first, of the last 30 minutes. */
     state(): Promise<Partial<Record<Exclude<UsagePartId, 'shell'>, ProcessReading[]>>>;
-    /** Resolves once the process runs again; rejects when it does not start, or not within 30 s. */
+    /** Resolves once the process runs again; rejects when it does not start, or not within `RESTART_WAIT_MS`. */
     restart(target: SupervisorTarget): Promise<void>;
     /** The machine's CPU, memory and GPU now, and the app's processes' share; main surface only, rejects without the helper. */
     usage(): Promise<SystemUsage>;

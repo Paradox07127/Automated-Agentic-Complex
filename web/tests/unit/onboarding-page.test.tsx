@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import type { AgenticComplexBridge, HttpMethod } from '../../src/bridge/protocol';
+import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { CHATGPT, MODELS } from '../../src/mock/fixtures/modelSettings';
 import type { WireDiagState } from '../../src/domain';
 import { runtime } from '../../src/mock/runtime';
@@ -391,16 +392,33 @@ describe('首次设置', () => {
     await waitFor(() => expect(action).toHaveBeenCalledWith('open_onboarding'));
   });
 
-  it('waits for the restarted background service, not the old one still answering, and stops waiting after a minute', async () => {
+  it('waits for the restarted background service, not the old one still answering, and stops waiting after 90 s', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     open({}, (fake) => ({ settings: { ...fake.settings, save: async (c) => ({ ...(await fake.settings.save(c)), restart: 'backend' }) } }));
     await toStep(2);
     await waitFor(() => expect(isDisabled(screen.getByRole('button', { name: '测试' }))).toBe(false));
     fireEvent.click(screen.getByRole('switch', { name: 'AI 对话' }));
     await screen.findByText('正在重启后台服务');
-    await act(() => vi.advanceTimersByTimeAsync(5000));
+    await act(() => vi.advanceTimersByTimeAsync(80_000));
     expect(screen.queryAllByText('正在重启后台服务')).not.toEqual([]);
-    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
     expect(screen.queryAllByText('后台服务尚未完成重启')).not.toEqual([]);
+  });
+
+  it('says at once that the restarted background service could not start', async () => {
+    let push: (state: RuntimeSnapshot['processes']['agentd']['state']) => void = () => {};
+    open({}, (fake) => ({
+      settings: { ...fake.settings, save: async (c) => ({ ...(await fake.settings.save(c)), restart: 'backend' }) },
+      app: { ...fake.app, onRuntime: (cb) => {
+        void createFakeBridge({ surface: 'main', still: true }).app.runtime().then((s) => { push = (state) => cb({ ...s, processes: { ...s.processes, agentd: { ...s.processes.agentd, state } } }); push('running'); });
+        return () => {};
+      } },
+    }));
+    await toStep(2);
+    await waitFor(() => expect(isDisabled(screen.getByRole('button', { name: '测试' }))).toBe(false));
+    fireEvent.click(screen.getByRole('switch', { name: 'AI 对话' }));
+    await screen.findByText('正在重启后台服务');
+    act(() => push('failed'));
+    expect((await screen.findAllByText('后台服务尚未完成重启')).length).toBeGreaterThan(0);
   });
 });

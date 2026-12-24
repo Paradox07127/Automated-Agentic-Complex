@@ -6,12 +6,12 @@ import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import i18next from '../../i18n';
 import { toast } from '../../shell/toast';
 import { diagView } from '../settings/diag';
+import { RESTART_WAIT_MS } from '../../../../protocol/ui-bridge/shell.mts';
 
 export type GuideBackendStatus = 'checking' | 'ready' | 'offline' | 'diagnosticsError' | 'refused' | 'restarting' | 'restartPending';
 
 const POLL_MS = 1000;
 const CONNECT_LIMIT_MS = 10_000;
-const RESTART_LIMIT_MS = 60_000;
 
 export const backendReachable = (status: GuideBackendStatus) => status === 'ready' || status === 'diagnosticsError';
 
@@ -28,7 +28,7 @@ function failedCheck(error: unknown): GuideBackendStatus {
 /** The onboarding surface has no feed connection; it polls diagnostics while agentd is away or restarts, and reads them again at each
  *  change of its process the shell reports (the first imported character restarts it). */
 export function useGuideBackend() {
-  /** The start time of the agentd a restart replaces; `late` once none came in its place in time. */
+  /** The start time of the agentd a restart replaces; `late` once none came in its place in time, or it could not start. */
   const [restart, setRestart] = useState<{ before: number | null; late: boolean } | null>(null);
   const connectUntil = useRef(Date.now() + CONNECT_LIMIT_MS);
   const q = useKeptError(useDiagState({
@@ -47,11 +47,8 @@ export function useGuideBackend() {
   useEffect(() => {
     if (!restart) return;
     if (!waiting) return setRestart(null);
-    if (restart.late) return;
-    const t = window.setTimeout(() => {
-      setRestart({ ...restart, late: true });
-      toast(i18next.t('onboarding:backend.notRestarted'), { severity: 'warning' });
-    }, RESTART_LIMIT_MS);
+    if (restart.late) return void toast(i18next.t('onboarding:backend.notRestarted'), { severity: 'warning' });
+    const t = window.setTimeout(() => setRestart({ ...restart, late: true }), RESTART_WAIT_MS);
     return () => window.clearTimeout(t);
   }, [restart, waiting]);
 
@@ -64,11 +61,15 @@ export function useGuideBackend() {
 
   const agentd = useRuntimeSnapshot()?.processes.agentd;
   const process = agentd && `${agentd.state}:${agentd.pid}`;
+  const failed = agentd?.state === 'failed';
   const was = useRef(process);
   useEffect(() => {
-    if (was.current !== undefined && was.current !== process) refresh();
+    if (was.current !== undefined && was.current !== process) {
+      refresh();
+      if (failed) setRestart((r) => r && { ...r, late: true });
+    }
     was.current = process;
-  }, [process, refresh]);
+  }, [process, failed, refresh]);
 
   return { status, diag: q.data ?? null, refresh, retry, waitForRestart };
 }

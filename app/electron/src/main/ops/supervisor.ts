@@ -5,7 +5,7 @@ import { type ChildState, stateText } from '../../common/agentd.ts';
 import { sleep } from '../../common/sleep.ts';
 import type { PageOps, OpsContext } from './context.ts';
 import type { HelperResults } from '../../common/ops.generated.ts';
-import { type RestartWait, SERVICE_IDS, type ServiceId } from '../../../../../protocol/ui-bridge/shell.mts';
+import { RESTART_WAIT_MS, type RestartWait, SERVICE_IDS, type ServiceId } from '../../../../../protocol/ui-bridge/shell.mts';
 
 /** `restart` runs at once; `restartSoon` runs it once calls to `restartSoon` pause for 0.3 s and, unless `now`, nothing in agentd
  *  is left that it would cut off (`running`, asked again each second). A `restart` takes a pending `restartSoon` with it. One per
@@ -126,8 +126,6 @@ export class ProcessHistory {
     };
   }
 }
-
-const RESTART_WAIT_MS = 30_000;
 
 /** `restart`s a child and resolves once it runs as a new process; rejects when it fails to start, or after RESTART_WAIT_MS. */
 async function back(state: () => ChildState, pid: () => number | undefined, restart: () => void): Promise<null> {
