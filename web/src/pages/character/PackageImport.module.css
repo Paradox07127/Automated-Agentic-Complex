@@ -1,7 +1,8 @@
 /* The import window in the yellow-headed popup: one file laid open, or one row per file. */
 
 .body,
-.view {
+.view,
+.cols > div {
   display: flex;
   flex-direction: column;
   gap: var(--ef-sp-12);
@@ -16,6 +17,14 @@
 
 .body[aria-busy] {
   opacity: 0.6;
+}
+
+/* What the user is asked beside the facts, one under the other when narrow. */
+.cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  align-items: start;
+  gap: var(--ef-sp-12) var(--ef-sp-24);
 }
 
 /* Her picture, then her name over its tags. */
@@ -169,8 +178,8 @@
 }
 
 .list {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
   gap: var(--ef-sp-4);
   margin: 0;
   padding: 0;

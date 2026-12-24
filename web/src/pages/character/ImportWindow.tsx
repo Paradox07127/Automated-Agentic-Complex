@@ -169,42 +169,46 @@ function PackageView({ c, on, reading, onReplace, onFolder }: { c: Readable; on:
           </>
         }
       />
-      {c.outfitsLeft.map((o) => (
-        <div key={o.id} className={styles.ask} data-tone="warn">
-          <p>{t('packages.left', { name: o.name })}</p>
-          <Btn size="sm" disabled={reading} disabledReason={t('importer.reading')} onClick={() => onFolder(o.id)}>
-            {t('look.chooseFolder')}
-          </Btn>
+      <div className={styles.cols}>
+        <div>
+          {c.outfitsLeft.map((o) => (
+            <div key={o.id} className={styles.ask} data-tone="warn">
+              <p>{t('packages.left', { name: o.name })}</p>
+              <Btn size="sm" disabled={reading} disabledReason={t('importer.reading')} onClick={() => onFolder(o.id)}>
+                {t('look.chooseFolder')}
+              </Btn>
+            </div>
+          ))}
+          {(why || replaceable(c)) && (
+            <div className={styles.ask}>
+              <p>{why}</p>
+              {replaceable(c) && <ReplaceRow c={c} on={on} onChange={onReplace} />}
+            </div>
+          )}
+          {cells.length > 0 && <KV look="cells" items={cells.map((label) => ({ key: t(`profile.${PROFILE_KEYS[label]}`), value: field(label) }))} />}
+          <KV
+            items={[
+              { key: t('name.version'), value: shown(versions(c)) },
+              ...(a
+                ? [
+                    { key: t('importer.fields.size'), value: sizeText(a.bytes) },
+                    { key: t('importer.fields.looks'), value: shown(a.appearances.map((x) => x.name ?? x.id).join(t('packages.kept.join'))) },
+                    { key: t('importer.fields.motions'), value: t('importer.motions', { count: a.motions }) },
+                    { key: t('importer.fields.expressions'), value: t('importer.expressions', { count: a.expressions }) },
+                    { key: t('importer.fields.voice'), value: shown(a.voiceLanguages.map(voiceLanguage).join(t('packages.kept.join'))) },
+                    ...(a.origin ? [{ key: t('importer.fields.origin'), value: shown(originText(a.origin)) }] : []),
+                  ]
+                : []),
+            ]}
+          />
         </div>
-      ))}
-      {(why || replaceable(c)) && (
-        <div className={styles.ask}>
-          <p>{why}</p>
-          {replaceable(c) && <ReplaceRow c={c} on={on} onChange={onReplace} />}
-        </div>
-      )}
-      {cells.length > 0 && <KV look="cells" items={cells.map((label) => ({ key: t(`profile.${PROFILE_KEYS[label]}`), value: field(label) }))} />}
-      <KV
-        items={[
-          { key: t('name.version'), value: shown(versions(c)) },
-          ...(a
-            ? [
-                { key: t('importer.fields.size'), value: sizeText(a.bytes) },
-                { key: t('importer.fields.looks'), value: shown(a.appearances.map((x) => x.name ?? x.id).join(t('packages.kept.join'))) },
-                { key: t('importer.fields.motions'), value: t('importer.motions', { count: a.motions }) },
-                { key: t('importer.fields.expressions'), value: t('importer.expressions', { count: a.expressions }) },
-                { key: t('importer.fields.voice'), value: shown(a.voiceLanguages.map(voiceLanguage).join(t('packages.kept.join'))) },
-                ...(a.origin ? [{ key: t('importer.fields.origin'), value: shown(originText(a.origin)) }] : []),
-              ]
-            : []),
-        ]}
-      />
-      {a && (
-        <section className={styles.sec}>
-          <PanelHead look="bar" title={t('importer.fields.who', { ta: pronounOf(genderOf(c)) })} />
-          <p className={styles.persona}>{a.persona || NONE}</p>
-        </section>
-      )}
+        {a && (
+          <section className={styles.sec}>
+            <PanelHead look="bar" title={t('importer.fields.who', { ta: pronounOf(genderOf(c)) })} />
+            <p className={styles.persona}>{a.persona || NONE}</p>
+          </section>
+        )}
+      </div>
     </div>
   );
 }
@@ -292,43 +296,47 @@ function ModelView({ file, model, choice, onChoice, onMember, reading, rebuild }
           <Select label={t('importer.fields.member')} value={model.member} disabled={reading} options={memberOptions(model.members)} onChange={onMember} />
         </div>
       )}
-      {file.error && <Reason failure={file.error} />}
-      {read && info.mayChange === false && (
-        <div className={styles.ask} data-tone="warn">
-          <p>{t('features:character.modelImport.not_permitted')}</p>
-          <span className={styles.act}>
-            <span aria-hidden="true">{t('importer.mine')}</span>
-            <Switch checked={choice.mine} label={t('importer.mine')} onChange={(mine) => onChoice({ mine })} />
-          </span>
+      <div className={styles.cols}>
+        <div>
+          {file.error && <Reason failure={file.error} />}
+          {read && info.mayChange === false && (
+            <div className={styles.ask} data-tone="warn">
+              <p>{t('features:character.modelImport.not_permitted')}</p>
+              <span className={styles.act}>
+                <span aria-hidden="true">{t('importer.mine')}</span>
+                <Switch checked={choice.mine} label={t('importer.mine')} onChange={(mine) => onChoice({ mine })} />
+              </span>
+            </div>
+          )}
+          {read && (model.bases?.length ? (
+            <div className={styles.pick}>
+              <span aria-hidden="true">{t('importer.fields.base')}</span>
+              <Select label={t('importer.fields.base')} value={choice.base} disabled={reading} options={baseOptions(model.bases)} onChange={(base) => onChoice({ base })} />
+            </div>
+          ) : (
+            <div className={styles.ask} data-tone="warn">
+              <p>{t('features:character.modelImport.no_base')}</p>
+            </div>
+          ))}
+          {read && model.bases?.length && !model.bases.some((b) => b.usable) ? (
+            <div className={styles.ask} data-tone="warn">
+              <p>{noBase()}</p>
+            </div>
+          ) : null}
+          {missing.length > 0 && (
+            <Fold label={t('importer.fields.missing')} count={missing.length} defaultOpen>
+              <ul className={styles.files}>{missing.map((n) => <li key={n}>{n}</li>)}</ul>
+            </Fold>
+          )}
+          <LeftOut codes={model.leftOut} />
+          {info.comment && (
+            <Fold label={t('importer.fields.comment')}>
+              <p className={styles.comment}>{info.comment}</p>
+            </Fold>
+          )}
         </div>
-      )}
-      {read && (model.bases?.length ? (
-        <div className={styles.pick}>
-          <span aria-hidden="true">{t('importer.fields.base')}</span>
-          <Select label={t('importer.fields.base')} value={choice.base} disabled={reading} options={baseOptions(model.bases)} onChange={(base) => onChoice({ base })} />
-        </div>
-      ) : (
-        <div className={styles.ask} data-tone="warn">
-          <p>{t('features:character.modelImport.no_base')}</p>
-        </div>
-      ))}
-      {read && model.bases?.length && !model.bases.some((b) => b.usable) ? (
-        <div className={styles.ask} data-tone="warn">
-          <p>{noBase()}</p>
-        </div>
-      ) : null}
-      <KV items={fields} />
-      {missing.length > 0 && (
-        <Fold label={t('importer.fields.missing')} count={missing.length} defaultOpen>
-          <ul className={styles.files}>{missing.map((n) => <li key={n}>{n}</li>)}</ul>
-        </Fold>
-      )}
-      <LeftOut codes={model.leftOut} />
-      {info.comment && (
-        <Fold label={t('importer.fields.comment')}>
-          <p className={styles.comment}>{info.comment}</p>
-        </Fold>
-      )}
+        <KV items={fields} />
+      </div>
     </>
   );
 }
@@ -425,6 +433,8 @@ export function ImportWindow(p: ImportWindowProps) {
   const shown = only ?? entries.find((e) => e.id === open);
   const plan = planOf(held, choices, who);
   const count = plan.items.length + plan.files.length;
+  // One motion, dance or outfit, or a file that cannot be read, has a line or two to show.
+  const short = only !== undefined && (only.bad || held.files.some((f) => choices.files[f.index]!.as !== 'model'));
   const close = (label: string) => (
     <Btn variant="secondary" minWidth={132} tail="close" onClick={p.onCancel}>
       {label}
@@ -451,7 +461,7 @@ export function ImportWindow(p: ImportWindowProps) {
   );
   const title = shown ? t(p.rebuild !== null ? 'importer.rebuildTitle' : 'importer.title', { name: shown.name }) : t('importer.titleMany', { count: entries.length });
   return (
-    <Pop open title={title} width={540} keepOnScrim onClose={p.onCancel} actions={actions}>
+    <Pop open title={title} width={short ? 540 : 'wide'} keepOnScrim onClose={p.onCancel} actions={actions}>
       <div className={styles.body} data-import="" aria-busy={p.reading || undefined}>
         {p.failure && <Reason failure={p.failure} />}
         {shown ? shown.view : (

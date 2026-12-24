@@ -14,7 +14,7 @@ export interface PopProps {
   actions?: ReactNode;
   onClose?: () => void;
   keepOnScrim?: boolean;
-  width?: 380 | 400 | 540;
+  width?: 380 | 400 | 540 | 'wide';
 }
 
 export function Pop(props: PopProps) {
