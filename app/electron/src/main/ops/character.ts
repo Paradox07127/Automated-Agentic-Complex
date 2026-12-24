@@ -249,15 +249,19 @@ export function importMotion(ctx: OpsContext, choose: () => Promise<{ source: st
     const actions: ImportedMotion[] = [], failed: ({ title: string } & MotionFailure)[] = [];
     await imports(ctx).tracker.run('motion', name, async (progress) => {
       for (const [i, { title, args }] of parts.entries()) {
+        if (signal.aborted) break;
         try {
           actions.push(await newMotion(ctx, character, await run(ctx, 'motion_tool', ['import', ...forHer(library, character), '--source', source,
             ...(bgm === null ? [] : ['--bgm', bgm]), ...args, ...(actions.length > 0 ? ['--same-change'] : [])],
-          (p) => progress({ ...p, fraction: (i + p.fraction) / parts.length }), quitting.signal)));
+          (p) => {
+            if (conversion) conversion.installing = p.stage === 'publish';
+            progress({ ...p, fraction: (i + p.fraction) / parts.length });
+          }, signal)));
         } catch (e) {
-          failed.push({ title, ...motionFailure(e) });
+          if (!signal.aborted) failed.push({ title, ...motionFailure(e) });
         }
       }
-      if (actions.length === 0) throw fail(failed[0]!.reason, failed[0]!.detail);
+      if (actions.length === 0) throw signal.aborted ? fail('cancelled') : fail(failed[0]!.reason, failed[0]!.detail);
     }, () => reloadAvatar(ctx));
     return { ok: true as const, actions, failed };
   }));
@@ -854,12 +858,22 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     if (checked?.token === task) checked = null;
   }
 
-  /** Converts the model outside the switch, which a page may use meanwhile, then installs the package holding it. */
-  async function importModel(library: string, task: string, name: string, base: string,
-    from: { source: string; member: string } | { rebuild: string }): Promise<Json> {
+  /** `body` as the run that `cancelImport` stops by `task`. */
+  async function stoppable<T>(task: string, body: (conversion: Conversion) => Promise<T>): Promise<T> {
     if (converting !== null) throw fail('busy', BUSY());
     const { promise: ended, resolve: end } = Promise.withResolvers<void>();
-    const conversion: Conversion = converting = { task, stop: new AbortController(), installing: false, ended };
+    converting = { task, stop: new AbortController(), installing: false, ended };
+    try {
+      return await body(converting);
+    } finally {
+      converting = null;
+      end();
+    }
+  }
+
+  /** Converts the model outside the switch, which a page may use meanwhile, then installs the package holding it. */
+  async function importModel(library: string, conversion: Conversion, name: string, base: string,
+    from: { source: string; member: string } | { rebuild: string }): Promise<Json> {
     const signal = AbortSignal.any([conversion.stop.signal, quitting.signal]);
     const rebuilt = 'rebuild' in from ? [from.rebuild] : [];
     let hold: CharacterHold | null = null, lost = {};
@@ -894,8 +908,6 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       throw e;
     } finally {
       (hold as CharacterHold | null)?.release();
-      converting = null;
-      end();
     }
   }
 
@@ -921,7 +933,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       case 'motion': {
         const ticked = request.takes, takes = file.held.takes?.filter((take) => Array.isArray(ticked) && ticked.includes(take.index));
         if (takes?.length === 0) return null;
-        return importMotion(ctx, async () => ({ source: file.path, bgm: (request.music === true && file.bgm) || null, ...(takes && { takes }) }), character as string);
+        return stoppable(task, (conversion) => importMotion(ctx,
+          async () => ({ source: file.path, bgm: (request.music === true && file.bgm) || null, takes: takes ?? null }), character as string, conversion));
       }
       // The dance page's mmd.scan takes the files together, as those of a drop.
       case 'dance': return { ok: true, drop: handDroppedDance(ctx, known.map((f) => f.path)) };
@@ -929,13 +942,14 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       case 'model': {
         const name = rebuild?.name ?? motionTitle(request.name), base = motionID(request.base);
         if (name === null || base === null) return null;
-        return importModel(dirname(catalog), task, name, base, rebuild ? { rebuild: rebuild.id } : { source: file.path, member: file.held.model!.member as string });
+        return stoppable(task, (conversion) => importModel(dirname(catalog), conversion, name, base,
+          rebuild ? { rebuild: rebuild.id } : { source: file.path, member: file.held.model!.member as string }));
       }
       default: return null;
     }
   }
 
-  /** Stops the conversion `task` and answers once its processes and files are gone; false once it installs, or when none runs. */
+  /** Stops the import `task` and answers once its processes and files are gone; false once it installs, or when none runs. */
   async function cancelImport(task: string): Promise<{ ok: boolean }> {
     if (converting === null || converting.task !== task || converting.installing) return { ok: false };
     const { stop, ended } = converting;

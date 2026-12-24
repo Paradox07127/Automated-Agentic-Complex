@@ -153,6 +153,7 @@ class MotionToolTests(unittest.TestCase):
 
     @needs_numpy
     def test_a_motion_that_waits_keeps_its_id_from_a_new_one_and_never_takes_it_back_from_another(self):
+        from character_library import MOTION_MAP
         from test_vmd_import import VmdImportTests, authored_rig
         library, motion = self.installed(); index = library.import_index("fixture", "motion")
         file = VmdImportTests.vrma(self, "moves.vrma", [], takes=3)
@@ -166,10 +167,22 @@ class MotionToolTests(unittest.TestCase):
         self.assertEqual(take(0), "vrma_moves"); first = doc()["imports"][0]; motion("remove", "--action", "vrma_moves"); wait("vrma_moves")
         self.assertEqual(take(1), "vrma_moves-2"); update()
         self.assertEqual(shown(), {"0": "vrma_moves", "1": "vrma_moves-2"})
-        motion("remove", "--action", "vrma_moves"); wait("vrma_moves-2"); update()
-        self.assertEqual(shown(), {"0": "vrma_moves-2-2", "1": "vrma_moves-2"})
+        for action, cut in (("vrma_moves", False), ("vrma_moves-2-2", True)):  # cut: the overlay does not tell which clips it has
+            with self.subTest(cut=cut):
+                motion("remove", "--action", action); wait("vrma_moves-2")
+                if cut: (library.package("fixture").overlay / MOTION_MAP).write_bytes(b"{")
+                update()
+                self.assertEqual(shown(), {"0": "vrma_moves-2-2", "1": "vrma_moves-2"})
 
     @needs_numpy
+    def test_the_next_start_deletes_the_copies_no_record_names(self):
+        from test_vmd_import import VmdImportTests
+        library, motion = self.installed(); kept, dances = library.import_index("fixture", "motion").parent, library.root / "mmd-library/sources"
+        motion("import", "--source", VmdImportTests.vrma(self, "moves.vrma", []), "--title", "moves"); dances.mkdir(parents=True)
+        for folder in (kept, dances):
+            for name in ("left.vrma", "moves.vrma.partial"): (folder / name).write_bytes(b"x")
+        with library._locked(): library._prune_locked(self.fail)
+        self.assertEqual((sorted(p.name for p in kept.iterdir()), list(dances.iterdir())), (["imports.json", "moves.vrma"], []))
 
     @needs_numpy
     def test_a_bvh_with_the_name_of_a_vmd_keeps_the_vmds_music_through_its_import_and_removal(self):

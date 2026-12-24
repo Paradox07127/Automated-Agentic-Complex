@@ -589,6 +589,15 @@ class Library:
                 if path.name.startswith(".new-"): old = path.stat().st_mtime < time.time() - 86400  # of an import that may still run
                 else: old = path.name != str(current["revision"]) or (state := self._undo_state()) is not None and self._expired(state)
                 if old: remove(path)
+        for stages in (self.root / name for name in (".outfit-stage", ".vmd-stage")):
+            if not _plain_entry(stages, stat.S_ISDIR) or not _plain_entry(stages / ".lock", stat.S_ISREG): continue
+            with suppress(BlockingIOError), (stages / ".lock").open("a", encoding="utf-8") as lock:
+                lock_file(lock, blocking=False)
+                for path in stages.iterdir():
+                    if path.name != ".lock": remove(path)  # of an import that was killed
+                if stages.name == ".vmd-stage":
+                    import motion_tool
+                    motion_tool.sweep(self, report)
         waiting = []
         for cid, entry in installed.items():
             if all(_plain_entry(path, stat.S_ISDIR) for path in (self.root / "user", self.root / "user" / cid)):

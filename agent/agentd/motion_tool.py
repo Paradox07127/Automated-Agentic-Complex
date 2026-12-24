@@ -16,12 +16,13 @@ import os
 from pathlib import Path
 import shutil
 import signal
+import stat
 import struct
 import sys
 
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
-from character_library import LAST, Library, PackageError, package_failure, read_json, write_json
+from character_library import LAST, Library, PackageError, _plain_entry, package_failure, read_json, write_json
 from infra.platform import lock_file, plain_path
 from motion.zip_import import AUDIO, Failure, classify, extract, fail, placed, walk
 
@@ -252,17 +253,26 @@ def live_entry(doc, action):
     return next((e for e in doc["entries"] if e["id"] == action and e["removed_at"] is None), None)
 
 
+def unnamed(sources, live):
+    """Delete the files of sources that live does not name; one in use stays until the next time."""
+    for path in sources.iterdir():
+        if path.is_file() and path.name not in live:
+            with contextlib.suppress(OSError): path.unlink()
+
+
 def save_mmd(library, doc):
     folder = library.root / "mmd-library"
     sources = folder / "sources"; sources.mkdir(parents=True, exist_ok=True)
     write_json(folder / "index.json", doc)
+    reclaim_mmd(sources, doc)
+
+
+def reclaim_mmd(sources, doc):
     # Nobody knows which files an unread row keeps.
     if doc["unread"]: return
     live = {entry[key]["file"] for entry in doc["entries"] if entry["removed_at"] is None
             for key in (*VMD_INPUTS, "bgm") if entry[key] is not None}
-    for path in sources.iterdir():
-        if path.name not in live:
-            with contextlib.suppress(OSError): path.unlink()
+    unnamed(sources, live)
 
 
 def entry_paths(library, entry):
@@ -588,8 +598,18 @@ def mmd_media(args):
 def reclaim(sources, imports):
     live = {entry[key]["file"] for entry in imports["imports"]
             for key in ("source", "bgm", "zip") if entry[key] is not None}
-    for path in sources.iterdir():
-        if path.is_file() and path.name != "imports.json" and path.name not in live: path.unlink()
+    unnamed(sources, live | {"imports.json"})
+
+
+def sweep(library, report):
+    """Delete the copies of motions and dances no record names, which a killed import leaves; the caller holds import_lock's lock."""
+    plain = lambda path: all(_plain_entry(p, stat.S_ISDIR) for p in (path, *path.parents) if p.is_relative_to(library.root))
+    folders = [(library.root / "mmd-library/sources", lambda folder: reclaim_mmd(folder, load_mmd(library))),
+               *((folder, lambda folder: reclaim(folder, library.read_imports(folder.parents[1].name, "motion"))) for folder in library.root.glob("user/*/imports/motion"))]
+    for folder, clear in folders:
+        if not plain(folder): continue
+        try: clear(folder)
+        except (OSError, ValueError, LookupError, TypeError) as error: report("library prune left %s: %s" % (plain_path(folder), error))
 
 
 def named(index, rows, key, action, title):

@@ -823,6 +823,20 @@ over('each ticked motion of a file becomes an action, one that fails leaves the 
   assert.equal(f.restarts.length, 1);
 });
 
+over('a cancel during a file of several motions keeps those that are in, starts none after it and lets another import begin', async (f) => {
+  const takes = ['Idle', 'Wave', 'Walk'].map((name, index) => ({ index, name, duration_s: 1 }));
+  f.tool = (_script, args, _progress, signal) => (args[0] === 'inspect' ? done({ kind: 'motion', takes }) : args.includes('--take=0') ? done({ ok: true, action: { id: 'm' } })
+    : new Promise((resolve) => { signal!.addEventListener('abort', () => resolve(refused('stopped'))); }));
+  const { task } = await f.import({ step: 'inspect' }, ['/moves.glb']);
+  const start = (ticked: number[]) => f.import({ step: 'start', task, index: 0, as: 'motion', character: 'si', music: false, takes: ticked }) as Promise<unknown>;
+  const first = start([0, 1, 2]) as Promise<{ actions: unknown[]; failed: unknown[] }>;
+  assert.ok(await until(2, () => f.ran('import').length === 2));
+  assert.deepEqual(await f.import({ step: 'cancel', task }), { ok: true });
+  const { actions, failed } = await first;
+  assert.deepEqual([actions.length, failed, f.ran('import').length, f.restarts.length], [1, [], 2, 1]);
+  assert.equal((await f.import({ step: 'inspect' }, ['/moves.glb']) as { ok?: boolean }).ok, true);
+});
+
 over('a file dropped on her imports every motion in it as one change, and the notice counts them', async (f) => {
   const takes = ['Idle', 'Wave', 'Walk'].map((name, index) => ({ index, name, duration_s: 1 }));
   f.tool = (_script, args) => (args[0] === 'inspect' ? done({ kind: 'motion', takes }) : args.includes('--take=1') ? refused('{"reason": "too_long", "detail": ""}\n') : done({ ok: true, action: { id: 'm' } }));

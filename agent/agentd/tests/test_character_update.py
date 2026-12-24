@@ -251,6 +251,13 @@ class CharacterUpdateTests(unittest.TestCase):
             self.assertEqual((other["appearance"], other["warnings"]), (dict(id="mod_rain-%d" % n, name="Rain %d" % n), ["beside:" + before]))
         self.assertEqual([(look, cloth(look)) for look in self.worn()], [("mod_rain", b"one"), ("mod_rain-2", b"2"), ("mod_rain-3", b"3")])
 
+    def test_the_next_start_deletes_what_a_killed_import_unpacked_and_leaves_that_of_one_that_runs(self):
+        left = self.library.root / ".outfit-stage" / outfit_tool.SOURCE / ".zip"
+        with outfit_tool.locked(self.library):
+            left.mkdir(parents=True)
+            Library.prune(self.library.root / "current.json", lambda line: None); self.assertTrue(left.is_dir())
+        left.mkdir(parents=True)
+        Library.prune(self.library.root / "current.json", lambda line: None); self.assertFalse(left.parent.exists())
 
     def test_a_zip_with_a_name_that_leads_out_of_it_is_refused_and_writes_nothing(self):
         before = tree(self.root)

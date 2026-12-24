@@ -280,6 +280,17 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
       if (t.done > 0 || t.pending.length > 0) page.current.onChanged(t.installed);
       if (only && t.done === 1 && !('error' in of)) made = { id: of.id, name: of.name, art: of.about?.head ?? undefined, gender: genderOf(of), rebuilt: false, lost: t.lost, gone: t.gone, leftOut: [] };
     }
+    /** After a cancel, `left` things more of the plan stay undone; true when nothing is done and the window goes. */
+    const stopped = (left: number) => {
+      if (t.done + t.failed.length + t.pending.length === 0) {
+        setPhase(null);
+        toast(i18next.t('character:packages.canceled'));
+        return true;
+      }
+      t.skipped += left + dances.length;
+      dances = [];
+      return false;
+    };
     let dances = plan.files.filter((x) => x.choice.as === 'dance').map((x) => x.file.index);
     const files = plan.files.filter((x) => x.choice.as !== 'dance');
     for (const [at, { file, choice }] of files.entries()) {
@@ -302,27 +313,30 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
           t.pending.push(detail(name, catalogSyncWarning()));
           page.current.onChanged([]);
         } else if (r.reason === 'cancelled') {
-          if (only || t.done + t.failed.length + t.pending.length === 0) {
-            setPhase(null);
-            return toast(i18next.t('character:packages.canceled'));
-          }
-          t.skipped += files.length - at + dances.length;
-          dances = [];
+          if (stopped(files.length - at)) return;
           break;
         } else if (refused(name, failed(r.reason, r.detail))) return;
         continue;
       }
       if (choice.as === 'motion') {
-        const r = await getBridge().character.import({ step: 'start', task: held.task, index, as: 'motion', character: her, music: choice.bgm !== null, ...(file.takes && { takes: choice.takes }) });
+        const r = await converting(held.task, () => getBridge().character.import({ step: 'start', task: held.task, index, as: 'motion', character: her, music: choice.bgm !== null, ...(file.takes && { takes: choice.takes }) }));
         if (r.ok) {
+          const left = (file.takes ? choice.takes.length : 1) - r.actions.length - r.failed.length;
           t.done += r.actions.length;
           t.failed.push(...r.failed.map((x) => detail(x.title, inLine(failed(x.reason, x.detail, 'motion')))));
           page.current.onChanged([]);
-          if (only && r.actions.length + r.failed.length === 1) {
+          if (only && left === 0 && r.actions.length + r.failed.length === 1) {
             setPhase(null);
             return toast(motionDone(r.actions[0]!));
           }
           for (const action of r.actions) if (action.warnings.length > 0) t.notes.push(detail(action.title, motionDone(action)));
+          if (left > 0) {
+            stopped(left + files.length - at - 1);
+            break;
+          }
+        } else if (r.reason === 'cancelled') {
+          if (stopped(files.length - at)) return;
+          break;
         } else if (refused(name, failed(r.reason, r.detail, 'motion'))) return;
         continue;
       }
