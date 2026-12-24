@@ -317,19 +317,18 @@ class Run:
             if time.monotonic() > deadline: raise Failure('DevTools port %d did not answer' % self.args.cdp_port)
             time.sleep(0.5)
         self.result['targets_at_start'] = [dict(type=t.get('type'), url=t.get('url'), title=t.get('title')) for t in targets]
-        main = self.main_target(targets)
-        if main is None:
-            for t in targets:
+        main, asked, deadline = self.main_target(targets), False, time.monotonic() + 30
+        while main is None and time.monotonic() < deadline:
+            for t in () if asked else cdp.targets(self.args.cdp_port):
                 if t.get('type') != 'page' or not t.get('webSocketDebuggerUrl'): continue
                 page = cdp.Page(t['webSocketDebuggerUrl'])
-                opened = page.evaluate("window.agenticComplex?.window?.openMain && "
-                                       "(window.agenticComplex.window.openMain('/home'), true)")
+                # A page that still loads has no bridge yet.
+                asked = page.evaluate("window.agenticComplex?.window?.openMain && "
+                                      "(window.agenticComplex.window.openMain('/home'), true)")
                 page.close()
-                if opened: break
-            deadline = time.monotonic() + 30
-            while main is None and time.monotonic() < deadline:
-                time.sleep(0.5)
-                main = self.main_target(cdp.targets(self.args.cdp_port))
+                if asked: break
+            time.sleep(0.5)
+            main = self.main_target(cdp.targets(self.args.cdp_port))
         if main is None: raise Failure('no main window page among the DevTools targets')
         self.page = cdp.Page(main['webSocketDebuggerUrl'], PAGE_TIMEOUT)
         self.page.on_event = self.on_event
@@ -425,8 +424,9 @@ class Run:
             row = db.execute("SELECT trace_id FROM trace_events WHERE id > ? AND kind = 'input.received'"
                              " AND json_extract(event, '$.attrs.source') = 'text' ORDER BY id LIMIT 1", (after_row,)).fetchone()
             if row is None: return []
-            return [dict(json.loads(e), kind=kind, status=status, t_wall=at, _text=t) for kind, status, at, e, t in
-                    db.execute('SELECT kind, status, t_wall, event, text FROM trace_events WHERE trace_id = ? ORDER BY id', (row[0],))]
+            columns = ('trace_id', 'producer', 'producer_epoch', 'kind', 'status', 't_wall')
+            return [dict(json.loads(e), _text=t, **dict(zip(columns, rest))) for e, t, *rest in db.execute(
+                f'SELECT event, text, {", ".join(columns)} FROM trace_events WHERE trace_id = ? ORDER BY id', (row[0],))]
         except sqlite3.Error as e:
             self.trace_error = str(e)
             return []
@@ -486,11 +486,11 @@ class Run:
         result, error = self.try_bridge('await b.character.switchTo(%s)' % json.dumps(cid))
         result = result or dict(ok=False, reason='exception', detail=error)
         took = round(time.time() - began, 3)
-        at, m = self.wait_log(r'HOSTLINK character_changed id=%s ms=(\d+)' % re.escape(cid), 60, after=began)
+        at, m = self.wait_log(r'AVATAR agentd character=%s changed' % re.escape(cid), 60, after=began)
         ok = bool(result.get('ok') and m)
         error = None if ok else json.dumps(result, ensure_ascii=False) if not result.get('ok') else \
-            'no HOSTLINK character_changed id=%s within 60 s' % cid
-        self.step('switch.' + cid, ok, error, duration_s=took, result=result, renderer_ms=int(m.group(1)) if m else None,
+            'agentd did not change to %s within 60 s' % cid
+        self.step('switch.' + cid, ok, error, duration_s=took, result=result,
                   avatar_state=self.avatar_state())
 
     def avatar_state(self):
