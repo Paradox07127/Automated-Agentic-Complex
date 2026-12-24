@@ -27,6 +27,11 @@
   gap: var(--ef-sp-12) var(--ef-sp-24);
 }
 
+/* One question alone goes over the facts. */
+.cols:has(> div:first-child > :only-child) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 /* Her picture, then her name over its tags. */
 .who {
   display: flex;
