@@ -328,6 +328,7 @@ class ApprovalModeTest(PermissionCase):
                     self.assertIsNotNone(self.card(source, **self.bash('ls')))
         self.assertEqual(self.looked, [])
 
+    @patch('character_agent.services.approvals.CODEX_SHELL_POSIX', True)
     def test_a_yes_for_the_conversation_covers_the_same_action_there_and_no_dangerous_one(self):
         told, card = self.answered('allow_session', 'run', **self.bash('git status'))
         self.assertEqual((told, card['options'], card['session_scope']),

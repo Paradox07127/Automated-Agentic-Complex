@@ -98,7 +98,7 @@ class ApprovalBrokerTest(unittest.TestCase):
         self.assertIsNone(session_grant("Edit", {"file_path": str(Path.home() / "a.txt")}, [str(Path.home())]))
         settings = os.path.realpath("/x/.claude")
         self.assertIsNone(session_grant("Edit", {"file_path": settings + "/settings.json"}, [settings]))
-        tree = settings + "/worktrees/one"
+        tree = os.path.join(settings, "worktrees", "one")
         self.assertEqual(session_grant("Edit", {"file_path": tree + "/a.py"}, [tree])[0], ("edit", tree))
         self.assertIsNone(session_grant("Edit", {"file_path": tree + "/.claude/settings.json"}, [tree]))
         self.assertIsNone(session_grant("Edit", {"file_path": tree + "/a.py"}, [os.path.realpath("/x")]))

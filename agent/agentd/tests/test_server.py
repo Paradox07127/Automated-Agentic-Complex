@@ -201,8 +201,9 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(result["body"], allow)  # no rule for Claude Code to go by
         ask = lambda tool, tool_input, **more: self.hook("claude", "PermissionRequest", tool_name=tool, tool_input=tool_input, **more)
         self.assertEqual(ask("Bash", {"command": "git log docs"}), (200, allow))
-        self.server.broker.granted.add(("claude", "A", ("edit", "/w")))
-        self.assertEqual(ask("Edit", {"file_path": "/w/sub/a.py"}, cwd="/w/sub"), (200, allow))
+        folder = os.path.realpath("/w")
+        self.server.broker.granted.add(("claude", "A", ("edit", folder)))
+        self.assertEqual(ask("Edit", {"file_path": os.path.join(folder, "sub", "a.py")}, cwd=os.path.join(folder, "sub")), (200, allow))
         for command, session, options in (("git stash drop", "A", ["allow", "deny"]), ("git log --output=a", "A", ["allow", "allow_session", "deny"]),
                                           ("git log", "B", ["allow", "allow_session", "deny"])):
             with self.subTest(command, session=session):
