@@ -195,6 +195,7 @@ The Fix column lists the actions the interface offers for the code. `cli_exit_<n
 | `internal_error` | agentd | The background service hit an error while handling this request | Check the log | Open Diagnostics, Open log folder, Copy Diagnostics |
 | `agentd_exit` | agentd | The background service quit unexpectedly | Check the log; the app usually restarts it by itself, and if it never comes back, copy the diagnostics | Open log folder, Copy Diagnostics |
 | `local_data_newer_version` | agentd | Local data comes from a newer version of the app, which this version can’t read | Use Delete All Local Data in Settings › Privacy & Data, or reinstall the newer version of the app | Open data settings |
+| `store_damaged` | agentd | The file with your conversations, memories and reminders is damaged, so the background service can’t start | If you have a backup, quit the app and put it in the file’s place; if not, use Delete All Local Data in Settings › Privacy & Data to start over | Open data settings |
 | `no_disk_space` | agentd | The disk is full, so the background service can’t start | Free up some space, then restart the background service | Open Diagnostics |
 | `delete_incomplete` | agentd | Some model files couldn’t be deleted; another program may have them open | Delete again in a moment; if it still fails, restart the app and delete again | — |
 | `http_4xx` | agentd | The background service didn’t accept this request | Check what you entered and try again; if it keeps happening, copy the diagnostics | Copy Diagnostics |

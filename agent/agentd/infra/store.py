@@ -378,18 +378,23 @@ def open_activity(path):
     return open_derived(path, ACTIVITY_VERSION, setup)
 
 
+def sound(path):
+    """Whether every page of the file reads; writes nothing."""
+    with closing(sqlite3.connect(f"{Path(path).resolve().as_uri()}?mode=ro", uri=True)) as db:
+        try:
+            return db.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+        except sqlite3.DatabaseError as error:
+            if not _damaged(error):
+                raise
+            return False
+
+
 def check_derived(paths):
     """Reads each open derived file whole; a damaged one starts over empty at the next open."""
     for path in paths:
-        with closing(sqlite3.connect(path)) as db:
-            try:
-                sound = db.execute("PRAGMA quick_check").fetchone()[0] == "ok"
-            except sqlite3.DatabaseError as error:
-                if not _damaged(error):
-                    raise
-                sound = False
-            if not sound:
-                LOG.warning("%s is damaged; it starts over empty at the next start", os.path.basename(path))
+        if not sound(path):
+            LOG.warning("%s is damaged; it starts over empty at the next start", os.path.basename(path))
+            with closing(sqlite3.connect(path)) as db:
                 db.execute("PRAGMA user_version = 0")
 
 

@@ -1,10 +1,12 @@
 """agentd answers /health while it starts, and runs without an optional subsystem that fails."""
+import contextlib
 import http.client
 import json
 import os
 from pathlib import Path
 import shutil
 import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -14,6 +16,7 @@ import unittest
 AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
 
+from infra.store import open_store  # noqa: E402
 from support import home_env, saved_config  # noqa: E402
 
 # Runs main() with a task recovery that waits for a file and a memory pipeline that fails to start, as asked by env.
@@ -172,6 +175,29 @@ class MainStartupTest(unittest.TestCase):
         self.assertIn(b"another agentd is still running", second.stdout)
         self.assertEqual({path.name: path.read_bytes() for path in self.state.glob("*-runtime.json")}, files)
         self.assertEqual(request(self.port, "GET", "/state", self.ui)[0], 200)
+
+    def test_a_damaged_main_store_ends_it_with_a_code_of_its_own_and_stays_as_it_was(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = Path(folder) / "agentd.sqlite"
+            with contextlib.closing(sqlite3.connect(store)) as db:
+                db.execute("CREATE TABLE facts (text TEXT)")
+                db.executemany("INSERT INTO facts VALUES (?)", [("x" * 4000,)] * 9)
+                db.commit()
+            whole = store.read_bytes()
+            store.unlink()
+            with contextlib.closing(open_store(store)) as db:  # one page that only a later step of the start reads
+                page = db.execute("SELECT rootpage FROM sqlite_master WHERE name = 'episodes'").fetchone()[0]
+                size = db.execute("PRAGMA page_size").fetchone()[0]
+            later = bytearray(store.read_bytes())
+            later[(page - 1) * size:page * size] = b"x" * size
+            for name, left in (("rubbish", b"not a database " * 512), ("cut short", whole[:len(whole) // 2]), ("one page", bytes(later))):
+                with self.subTest(name):
+                    store.write_bytes(left)
+                    ended = subprocess.run([sys.executable, "-I", str(AGENTD / "server.py"), "--port", "0", "--state-dir", folder],
+                                           env=home_env(folder), stdin=subprocess.DEVNULL,
+                                           capture_output=True, text=True, encoding="utf-8", timeout=20)
+                    self.assertRegex(ended.stderr.splitlines()[-1], "error: store_damaged: .*agentd.sqlite")
+                    self.assertEqual((ended.returncode, store.read_bytes()), (2, left))
 
     def test_memory_start_failure_leaves_agentd_running_and_named_in_health(self):
         self.start(TEST_BREAK_MEMORY="1")

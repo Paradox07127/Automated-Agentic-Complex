@@ -98,6 +98,7 @@
     {"code": "internal_error", "component": "agentd", "severity": "error", "retry": true, "actions": ["open_diag", "reveal_logs", "copy_diagnostics"]},
     {"code": "agentd_exit", "component": "agentd", "severity": "error", "retry": true, "actions": ["reveal_logs", "copy_diagnostics"]},
     {"code": "local_data_newer_version", "component": "agentd", "severity": "error", "actions": ["open_data_settings"]},
+    {"code": "store_damaged", "component": "agentd", "severity": "error", "actions": ["open_data_settings"]},
     {"code": "no_disk_space", "component": "agentd", "severity": "error", "actions": ["open_diag"]},
     {"code": "delete_incomplete", "component": "agentd", "severity": "error", "actions": []},
     {"code": "http_4xx", "component": "agentd", "severity": "error", "actions": ["copy_diagnostics"]},

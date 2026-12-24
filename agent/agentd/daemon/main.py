@@ -5,6 +5,7 @@ from pathlib import Path
 import secrets
 import shutil
 import signal
+import sqlite3
 import sys
 import threading
 import time
@@ -32,7 +33,7 @@ from plugins.store import UserPlugins
 from infra import paths, plugins
 from infra.localtime import wall
 from infra.platform import lock_file, make_private_tree
-from infra.store import NewerStoreError, check_derived, open_store, path_of
+from infra.store import NewerStoreError, check_derived, open_store, path_of, sound
 from infra.tokens import ensure_state_dir, read_token, write_secret
 
 LOG = logging.getLogger(__name__)
@@ -90,11 +91,6 @@ def hold_state_dir(state_dir):
 
 def main(secret_store=None):
     stages = [("open", time.perf_counter())]
-
-    def enter(stage):
-        server.startup_stage = stage
-        stages.append((stage, time.perf_counter()))
-
     os.umask(0o077)
     # on Windows the pipes would be in the ANSI code page, which lacks characters a user's name can have
     sys.stdout.reconfigure(encoding="utf-8"); sys.stderr.reconfigure(encoding="utf-8")
@@ -102,6 +98,20 @@ def main(secret_store=None):
     logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)  # one INFO line per request, with its URL
     args = parse_args()
+    try:
+        run(args, secret_store, stages)
+    except sqlite3.DatabaseError as error:
+        db = paths.agentd_db(Path(args.state_dir))
+        if sound(db):  # another file's damage is no reason to replace this one
+            raise
+        refuse("store_damaged", f"{db}: {error}")
+
+
+def run(args, secret_store, stages):
+    def enter(stage):
+        server.startup_stage = stage
+        stages.append((stage, time.perf_counter()))
+
     plugins.resolve(args.plugin_on, args.plugin_off)
     light = plugins.on("light_ai")
     awareness = plugins.on("screen_awareness")

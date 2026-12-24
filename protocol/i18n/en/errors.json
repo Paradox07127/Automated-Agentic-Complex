@@ -307,6 +307,10 @@
     "reason": "Local data comes from a newer version of the app, which this version can’t read",
     "next": "Use Delete All Local Data in Settings › Privacy & Data, or reinstall the newer version of the app"
   },
+  "store_damaged": {
+    "reason": "The file with your conversations, memories and reminders is damaged, so the background service can’t start",
+    "next": "If you have a backup, quit the app and put it in the file’s place; if not, use Delete All Local Data in Settings › Privacy & Data to start over"
+  },
   "no_disk_space": {
     "reason": "The disk is full, so the background service can’t start",
     "next": "Free up some space, then restart the background service"
