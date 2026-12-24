@@ -21,7 +21,7 @@ from test_character_agent_runtime import FakeSession
 class SemanticTests(unittest.TestCase):
     def setUp(self):
         enable_plugins(self)
-        self.tmp = tempfile.TemporaryDirectory(); self.root = Path(self.tmp.name)
+        self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup); self.root = Path(self.tmp.name)
         with patch('socketserver.TCPServer.server_bind'), patch('socketserver.TCPServer.server_activate'), patch.object(AgentdServer,'_tick_loop'):
             s = self.server = AgentdServer(('127.0.0.1',48810),'hook','ui')
         s.character = 'aster'  # these fixtures start as aster and switch to birch
@@ -42,7 +42,7 @@ class SemanticTests(unittest.TestCase):
 
     def tearDown(self):
         # server_close cancels the closing turns, which still write to the run store and the workspace.
-        self.server.server_close(); self.c.close(); self.c.store.close(); self.c.workspace.close(); self.db.close(); self.tmp.cleanup()
+        self.server.server_close(); self.c.close(); self.c.store.close(); self.c.workspace.close(); self.db.close()
 
     def source(self, text='报告偏好：先给证据，再给结论。', reply='建议改用更短的报告。', ident='turn-one', ago=660):
         """A conversation line said ago seconds back; by default the conversation has gone quiet and the next extraction reads it."""

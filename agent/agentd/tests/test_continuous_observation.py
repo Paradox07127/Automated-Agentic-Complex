@@ -28,12 +28,11 @@ class ObservationTests(unittest.TestCase):
     setUp=fixture.SemanticTests.setUp
     factory=fixture.SemanticTests.factory
 
-    def tearDown(self):
-        if self.server.attention is not None:self.server.attention.close()
-        fixture.SemanticTests.tearDown(self)
+    tearDown=fixture.SemanticTests.tearDown
 
     def attend(self):
         self.server.attention=AttentionStore(self.root/'attention.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')))
+        self.addCleanup(self.server.attention.close)
         return self.server.attention
 
     def ready(self):

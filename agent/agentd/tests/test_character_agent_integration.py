@@ -1209,9 +1209,9 @@ class JobReportTests(IntegrationFixture):
             else:
                 yield from chat(session, prompt, options)
         self.script = work
-        job = self.controller.submit_job('整理资料', '整理资料', '整理资料', self.scope_id())
-        until(self, lambda: self.controller.jobs.store.get(job['job_id'])['state'] not in ('queued', 'running'), HANG)
-        [task] = self.controller.deliveries.tasks_page(limit=5)['tasks']
+        self.controller.submit_job('整理资料', '整理资料', '整理资料', self.scope_id())
+        # The delivery is stored after the job's state.
+        [task] = until(self, lambda: [t for t in self.controller.deliveries.tasks_page(limit=5)['tasks'] if t['delivery']], HANG)
         self.assertEqual((task['state'], [a['path'] for a in task['delivery']['artifacts']]), ('succeeded', ['notes.md']))
         self.assertEqual(self.server.tasks.get(task['task_id'])['state'], 'succeeded')
         self.server.stack_view.refresh()

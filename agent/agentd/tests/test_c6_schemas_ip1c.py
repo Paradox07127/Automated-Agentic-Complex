@@ -75,7 +75,8 @@ class WriteBodiesTest(unittest.TestCase):
                             status=201)
         ident = created["schedule"]["schedule_id"]
         self.call("PUT", f"/schedules/{ident}", {"enabled": True})
-        self.call("POST", f"/schedules/{ident}/run", status=202)
+        with patch.object(type(self.agent.engine), "_pi_available", return_value=True):
+            self.call("POST", f"/schedules/{ident}/run", status=202)
         self.call("DELETE", f"/schedules/{ident}")
         self.call("POST", "/integration/motion", {"phrase": "nods her head", "seconds": 2}, token=c6.INTEGRATION)
         self.call("POST", "/integration/reminders", {"text": "交周报", "due_at": time.time() + 3600}, token=c6.INTEGRATION,
