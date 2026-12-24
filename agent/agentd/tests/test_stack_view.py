@@ -221,6 +221,13 @@ class StackViewTest(unittest.TestCase):
         self.assertEqual([c["id"] for c in self.view.view()["cards"]], ["announce-2", "announce-3"])
         self.assertEqual([x["id"] for x in self.inbox.view()["recent"]], ["announce-3", "announce-2"])
 
+    def test_silencing_the_usage_alerts_leaves_the_notes_of_outside_programs(self):
+        self.settings["modes"]["brief"] = "silent"
+        for seq, kind in enumerate(("usage_near_cap", "integration_notice", "integration_say"), 1):
+            self.view.announce(announce(seq, kind=kind))
+        self.assertEqual({k: c["presentation"]["mode"] for k, c in self.cards().items()},
+                         {"announce-2": "card", "announce-3": "card"})
+
     def test_a_missed_reminder_is_a_reminder_card_that_waits_to_be_shown(self):
         self.sources.rows["commitments"] = [{"id": "c1", "text": "开会", "state": "armed", "revision": 1}]
         self.view.announce(announce(1, kind="reminder_missed", level="P1", state="terminal", origin="c9"))

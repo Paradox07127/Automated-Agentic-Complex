@@ -18,7 +18,7 @@ Open [Settings › General](app:settings/general/n_done) and choose row by row u
 | Completed | A focus timer ends, or a task given to Claude Code or Codex is done | Card Only |
 | Awaiting Approval | An action waits for your approval | Card and Sound |
 | Error | A task fails | Card and Sound |
-| Usage Alerts | Today's usage goes over 80% of the daily limit, once a day; progress of tasks and notes from connected outside programs follow this row too | Card Only |
+| Usage Alerts | Today's usage goes over 80% of the daily limit, once a day; progress of tasks follows this row too | Card Only |
 | Reminder | A reminder you set is due | Card and Sound |
 
 If you don't see "Awaiting Approval" or "Error", the features that use them are not on yet. Below the list it says "N more types can be set once their features are on".
@@ -32,6 +32,8 @@ The three options:
 | No Alert | Completed, Error and Usage Alerts show no card and make no sound. Awaiting Approval makes no sound, but its card still shows, so nothing gets stuck |
 
 When she finishes a task by herself in the background, she mentions it in the chat and leaves a card: whether it makes a sound follows the "Completed" row, and with "No Alert" the card still shows. A failed one follows the "Error" row. All results are on the [Tasks](app:tasks/done) page, so nothing is lost. Reminders have their own delivery rules; see [Reminders](../talk/reminders.en.md).
+
+When she does not read out a note from a [connected outside program](../tasks/external-agents.en.md), it stays as a card without a sound; the rows above do not control it.
 
 ## Use System Notifications
 
