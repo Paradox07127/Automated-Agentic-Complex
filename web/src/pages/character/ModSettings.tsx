@@ -6,6 +6,7 @@ import { Btn, Chips, ReadIssue, SecHead, SRow } from '../../ui';
 import { FootBar } from '../../ui/game';
 import { useAppTheme } from './useAppTheme';
 import type { Toast } from '../../shell/feedback';
+import { settled } from '../../shell/toast';
 import { shellReason } from '../../domain/errorText';
 import type { ModSettingRow } from './modSettingsTable';
 import { RowControl } from '../settings/controls';
@@ -70,11 +71,12 @@ export function ModSettings({ character, appearance: { id }, settings, ro, toast
       });
     },
     onSuccess: (res, c) => {
+      settled([`mod:${c.character}`]);
       qc.setQueryData(valuesQuery(c.character).queryKey, (was: typeof stored.data) => was && { appearances: { ...was.appearances, [c.appearance]: res.values } });
       previewLookChanged();
       if (res.adjusted.length === 0) toast(c.done);
     },
-    onError: (e, c) => toast(c.fail(shellReason(e)), { severity: 'danger' }),
+    onError: (e, c) => toast(c.fail(shellReason(e)), { severity: 'danger', about: [`mod:${c.character}`] }),
   });
   const pending = useMutationState({ filters: { mutationKey: CHANGE, status: 'pending' }, select: (m) => m.state.variables as Change });
   const [at, setAt] = useState<string>();

@@ -113,7 +113,7 @@ describe('角色页 · 模组设置', () => {
     const toast = vi.fn();
     await wear('imported_summer', toast);
     pick('配色', '黑');
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('「配色」未能更改：与角色的连接已断开，已还原为「原色」', { severity: 'danger' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('「配色」未能更改：与角色的连接已断开，已还原为「原色」', { severity: 'danger', about: ['mod:si'] }));
     await waitFor(() => expect(chosen('配色')).toBe('原色'));
   });
 

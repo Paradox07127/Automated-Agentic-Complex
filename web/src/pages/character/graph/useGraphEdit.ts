@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getBridge, type ChainEdit, type ChainLinks, type ChainPlacement, type MotionOverrideAdjusted, type MotionOverrides } from '../../../bridge';
 import i18next from '../../../i18n';
 import type { Toast } from '../../../shell/feedback';
+import { settled } from '../../../shell/toast';
 import { editFailure } from './chainReasons';
 import { shortName, type MotionGraph } from './graph';
 
@@ -72,7 +73,7 @@ export function useGraphEdit(d: GraphEditDeps) {
   const refused = (e: unknown, mark: string | null): Marks => {
     const text = i18next.t('motions:graph.refused', { reason: editFailure(e) });
     if (mark !== null) return { [mark]: text };
-    deps.current.toast(text, { severity: 'danger' });
+    deps.current.toast(text, { severity: 'danger', about: [`graph:${d.character}`] });
     return {};
   };
   /** The newest override set while one is being sent. */
@@ -122,6 +123,7 @@ export function useGraphEdit(d: GraphEditDeps) {
         skipped = (await getBridge().avatar.motionOverrides.set(d.character, sent)).adjusted;
         taken = sent;
         takenAt = sentAt;
+        settled([`graph:${d.character}`]);
         deps.current.onOver(taken);
       }
       const marks: Marks = Object.fromEntries(skipped.map((a) => [`${a.kind === 'pool' ? 'pools' : 'blend'}\n${a.key}`, adjustedText(a)]));
@@ -140,7 +142,7 @@ export function useGraphEdit(d: GraphEditDeps) {
   const inTurn = (f: () => Promise<void>, mark: string | null): Promise<boolean> => {
     setBusy(true);
     const mine = turn.current.then(f).then(
-      () => (setLinkMarks({}), true),
+      () => (settled([`graph:${d.character}`]), setLinkMarks({}), true),
       async (e: unknown) => {
         setLinkMarks(refused(e, mark));
         await deps.current.reread();

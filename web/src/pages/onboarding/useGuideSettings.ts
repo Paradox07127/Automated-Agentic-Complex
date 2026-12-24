@@ -9,7 +9,7 @@ import type { WireRuntimeSettings } from '../../domain';
 import { runtimeErrorOr } from '../../domain/runtimeError';
 import { pluginKey } from '../../shell/plugins';
 import i18next from '../../i18n';
-import { toast } from '../../shell/toast';
+import { settled, toast } from '../../shell/toast';
 import { failure, MODELS_QUERY, readAcpAgents, readLocalKernels, readProviders, saveRuntime, testModels, type LocalKernel } from '../settings/api';
 import { runtimeView, type SettingsCtxValue } from '../settings/ctx';
 import { diagView } from '../settings/diag';
@@ -158,15 +158,16 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
       return writeSettings(client, { [id]: v }).then(
         (res) => {
           if (res.error) {
-            notify({ message: i18next.t('onboarding:save.failed', { label: labelOf(id), reason: saveRefused(res) }), severity: 'danger' });
+            notify({ message: i18next.t('onboarding:save.failed', { label: labelOf(id), reason: saveRefused(res) }), severity: 'danger', about: [id] });
             return false;
           }
+          settled([id]);
           if (res.restart === 'backend') restarts();
           if (res.notApplied.length) notify({ message: i18next.t('onboarding:save.restartApp', { list: res.notApplied.map(labelOf).join(i18next.t('onboarding:listSep')) }), severity: 'warning' });
           return true;
         },
         () => {
-          notify({ message: i18next.t('onboarding:save.noResponse', { label: labelOf(id) }), severity: 'danger' });
+          notify({ message: i18next.t('onboarding:save.noResponse', { label: labelOf(id) }), severity: 'danger', about: [id] });
           return false;
         },
       );
@@ -220,13 +221,14 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
           (r) => {
             merge('runtime', r);
             touched();
+            settled(['kernel']);
             const { using } = r.routes.chat;
             notify({
               message: using ? usingText(runtimeView(r), r, using) : i18next.t('onboarding:kernel.switched', { name: k ? k.name : i18next.t('onboarding:kernel.pi') }),
               ...(!runtime?.auto_selected && { action: { label: i18next.t('common:actions.undo'), onClick: () => pickAgain.current(was) } }),
             });
           },
-          (e: unknown) => notify({ message: i18next.t('onboarding:save.kernelFailed', { reason: failure(e).text }), severity: 'danger' }),
+          (e: unknown) => notify({ message: i18next.t('onboarding:save.kernelFailed', { reason: failure(e).text }), severity: 'danger', about: ['kernel'] }),
         )
         .finally(() => setPicking(false));
     },

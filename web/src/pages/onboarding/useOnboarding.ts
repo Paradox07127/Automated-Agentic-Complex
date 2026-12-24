@@ -9,7 +9,7 @@ import i18next from '../../i18n';
 import { usePackageImport } from '../character/PackageImport';
 import { STEP_IDS } from './copy';
 import { setRunningPlugins } from '../../shell/plugins';
-import { toast } from '../../shell/toast';
+import { settled, toast } from '../../shell/toast';
 
 /** The open step, so that a reload of the window stays on it; a new window starts at 1. */
 const STEP_KEY = 'onboarding.step';
@@ -61,7 +61,7 @@ export function useOnboarding() {
       setSwitching(true);
       client.setQueryData<CharacterEntry[]>(ROSTER_KEY, (list) => list?.map((c) => ({ ...c, active: c.id === id })));
       void switchCharacter(id)
-        .then((f) => f && toast(i18next.t('onboarding:op.switchFailed', { reason: f.reason }), { severity: 'danger' }))
+        .then((f) => (f ? toast(i18next.t('onboarding:op.switchFailed', { reason: f.reason }), { severity: 'danger', about: ['character'] }) : settled(['character'])))
         .finally(() => {
           setSwitching(false);
           readCharacters();

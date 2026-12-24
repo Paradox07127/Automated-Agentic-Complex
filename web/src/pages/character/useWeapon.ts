@@ -5,6 +5,7 @@ import { ROSTER_KEY } from '../../data/roster';
 import { shellReason } from '../../domain/errorText';
 import i18next from '../../i18n';
 import type { Toast } from '../../shell/feedback';
+import { settled } from '../../shell/toast';
 import { previewLookChanged } from '../../features/character/usePreview';
 
 /** Whether her weapon shows, with this page's last click ahead of the roster until it is answered, and the call that changes it;
@@ -20,10 +21,11 @@ export function useWeapon(ch: CharacterEntry | undefined, toast: Toast) {
       .then(
         () => {
           previewLookChanged();
+          settled([`weapon:${character}`]);
           toast(i18next.t(shown ? 'character:weapon.shown' : 'character:weapon.hidden'));
           return qc.invalidateQueries({ queryKey: ROSTER_KEY });
         },
-        (e: unknown) => toast(i18next.t('character:weapon.failed', { reason: shellReason(e) }), { severity: 'danger' }),
+        (e: unknown) => toast(i18next.t('character:weapon.failed', { reason: shellReason(e) }), { severity: 'danger', about: [`weapon:${character}`] }),
       )
       .finally(() => setAsked((a) => (a === mine ? undefined : a)));
   };

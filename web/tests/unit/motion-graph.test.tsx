@@ -96,7 +96,7 @@ describe('动作编排 › 改结构', () => {
     await replaceEnd(WAVE);
     vi.spyOn(bridge.avatar.motionChain, 'apply').mockRejectedValueOnce({ code: 'failed', detail: '无法写入动作设置文件' });
     await step('撤销');
-    await waitFor(() => expect(toast).toHaveBeenLastCalledWith('没有改成：无法写入动作设置文件', { severity: 'danger' }));
+    await waitFor(() => expect(toast).toHaveBeenLastCalledWith('没有改成：无法写入动作设置文件', { severity: 'danger', about: [expect.stringMatching(/^graph:/)] }));
     expect(MOTION_GRAPH.chains[PONDER]!.map((s) => s.clip)).toEqual([PONDER, FIDGET, PONDER_LOOP, WAVE]);
   });
 

@@ -6,6 +6,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import type { MockRoute } from '../../src/mock/types';
 import { PersonaPane } from '../../src/pages/character/PersonaPane';
 import type { Toast } from '../../src/shell/feedback';
+import { toast as pushToast, ToastHost } from '../../src/shell/toast';
 
 const DEFAULTS = {
   identity: '示例工业公司的外勤人员。',
@@ -53,7 +54,7 @@ const open = (overrides: Record<string, unknown> = {}, defaults?: object) => sho
 const openFailing = async (held: Promise<void> = Promise.resolve()) => {
   const toast = vi.fn();
   await show([binding({})[0]!, { method: 'PUT', path: '/characters/:character_id/binding', handler: async () => (await held, { status: 503, body: { error: 'unavailable' } }) }], toast);
-  return () => waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^保存设定失败：/), { severity: 'danger' }));
+  return () => waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^保存设定失败：/), { severity: 'danger', about: ['persona:si'] }));
 };
 
 const puts = () =>
@@ -89,6 +90,18 @@ afterEach(() => {
 });
 
 describe('角色 › 设定', () => {
+  it('a save that works takes down the notice of the one that failed', async () => {
+    const routes = binding({});
+    let down = true;
+    await show([routes[0]!, { ...routes[1]!, handler: (r) => (down ? { status: 503, body: { error: 'unavailable' } } : routes[1]!.handler(r)) }], pushToast);
+    render(<ToastHost />);
+    await edit(await opened('性格'), '急躁。');
+    expect(await screen.findByText(/^保存设定失败：/)).toBeTruthy();
+    down = false;
+    await edit(screen.queryByRole('textbox', { name: '性格' }) ?? (await opened('性格')), '急躁。');
+    await waitFor(() => expect(screen.queryByText(/^保存设定失败：/)).toBeNull());
+  });
+
   it('saves a changed row on leaving it, with the overrides already saved', async () => {
     await open({ identity: '自设的身份。' });
     await edit(await opened('性格'), '急躁。');

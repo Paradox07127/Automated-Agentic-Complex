@@ -9,6 +9,7 @@ import { voiceLamp, voiceSource } from '../../domain/voiceState';
 import { ImportRun } from '../../features/character/ImportRun';
 import { useImportState } from '../../features/character/useImportState';
 import { usePlugins } from '../../shell/plugins';
+import { settled } from '../../shell/toast';
 import { Btn, CharacterArt, Empty, ErrBar, Field, Icon, Select, Spinner, useGameClip } from '../../ui';
 import { GameFrame, StatusLamp } from '../../ui/game';
 import { failure, readCatalog, saveModels } from '../settings/api';
@@ -225,9 +226,10 @@ function AccountRows({ g, onKey, onService }: { g: GuideSettings; onKey: () => v
           setKeys((n) => n + 1);
           reload('models');
           onKey();
+          settled(['guideKey']);
           model.notify({ message: t('chat.keySaved'), severity: 'success' });
         },
-        (e: unknown) => model.notify({ message: t('chat.keyFailed', { reason: failure(e).text }), severity: 'danger' }),
+        (e: unknown) => model.notify({ message: t('chat.keyFailed', { reason: failure(e).text }), severity: 'danger', about: ['guideKey'] }),
       )
       .finally(() => setSaving(false));
   };

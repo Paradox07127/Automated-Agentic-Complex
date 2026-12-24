@@ -44,7 +44,7 @@ describe('角色页 · 武器', () => {
     render(<Op toast={toast} />, { wrapper: WithQuery });
     fireEvent.click(screen.getByRole('tab', { name: '武器' }));
     fireEvent.click(weapon());
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('武器显示未更改：与角色的连接已断开', { severity: 'danger' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('武器显示未更改：与角色的连接已断开', { severity: 'danger', about: ['weapon:si'] }));
     await waitFor(() => expect(weapon().getAttribute('aria-checked')).toBe('true'));
   });
 });

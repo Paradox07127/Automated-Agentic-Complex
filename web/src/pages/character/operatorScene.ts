@@ -12,8 +12,8 @@ export interface SceneReport {
 
 export const firstPick = (actions: AvatarAction[]) => actions.find((a) => !a.requiredReason && a.playable !== false && !a.missing)?.id ?? actions[0]?.id ?? '';
 
-export const failed = (what: string, toast: Toast) => (e: unknown) => {
-  toast(i18next.t('character:scene.failed', { what, reason: shellReason(e) }), { severity: 'danger' });
+export const failed = (what: string, toast: Toast, about?: readonly string[]) => (e: unknown) => {
+  toast(i18next.t('character:scene.failed', { what, reason: shellReason(e) }), { severity: 'danger', ...(about && { about }) });
 };
 
 export function useSceneReport(scene: RefObject<HTMLElement | null>, deck: boolean, report: ((s: SceneReport) => void) | undefined) {

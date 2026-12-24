@@ -17,6 +17,7 @@ import { KitGlyph, type GameTab } from '../../ui/game';
 import { useCharEntrance, useDrawer, useSwitchFade } from './charMotion';
 import { Commit } from './Commit';
 import type { ConfirmSpec, Toast } from '../../shell/feedback';
+import { settled } from '../../shell/toast';
 import { CharKeys, HeadStrip, packBusy } from './HeadStrip';
 import { bodyDoing, motionImportReason } from '../../features/character/labels';
 import { ExpressionList } from './ExpressionList';
@@ -164,11 +165,12 @@ export function Operator(p: OperatorProps) {
       .then(
         () => {
           look.setId(l.id);
+          settled(['outfit']);
           if (!quiet) p.toast(t('operator.wore', { name: l.name }));
           return true;
         },
         (e: unknown) => {
-          failed(t('operator.wear'), p.toast)(e);
+          failed(t('operator.wear'), p.toast, ['outfit'])(e);
           return false;
         },
       );

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { get, put, seg } from '../../bridge/agentd';
 import type { CharacterBindingResponse } from '../../bridge/agentd-routes.generated';
 import type { Toast } from '../../shell/feedback';
+import { settled } from '../../shell/toast';
 import { navigate } from '../../shell/nav';
 import { Icon, Menu, ReadIssue, Skel, type MenuItem } from '../../ui';
 import { KitGlyph, PanelHead } from '../../ui/game';
@@ -53,6 +54,7 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
   // A PUT replaces the overrides whole, so each waits for the one before and starts from what it saved.
   const queue = useRef<Promise<unknown>>(Promise.resolve());
 
+  const about = [`persona:${character}`];
   /** Saves `next` of the saved overrides whole; none left clears the persona override. */
   const save = (next: (saved: Partial<Persona>) => Partial<Persona>): Promise<boolean> => {
     const run = queue.current.then(() => {
@@ -60,11 +62,12 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
       return put<CharacterBindingResponse>(`/characters/${seg(character)}/binding`, { persona: Object.keys(overrides).length ? { overrides } : null }).then(
         (b) => {
           qc.setQueryData(key, b.persona);
+          settled(about);
           toast(t('persona.saved'));
           return true;
         },
         (e: unknown) => {
-          toast(t('persona.saveFailed', { reason: explain(e).text }), { severity: 'danger' });
+          toast(t('persona.saveFailed', { reason: explain(e).text }), { severity: 'danger', about });
           return false;
         },
       );

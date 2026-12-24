@@ -112,7 +112,7 @@ describe('声线 saves as it changes', () => {
     const slider = (await screen.findByRole('slider', { name: '响度补偿' })) as HTMLInputElement;
     await change(slider, '6');
     expect(slider.value).toBe('6');
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^保存声线失败：./), { severity: 'danger' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^保存声线失败：./), { severity: 'danger', about: [expect.stringMatching(/^voice:/)] }));
     expect(slider.value).toBe('0');
   });
 });
