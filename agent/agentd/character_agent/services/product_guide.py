@@ -14,7 +14,7 @@ from infra import plugins
 from infra.platform import OS_NAME
 from infra.plugins_generated import PLUGINS
 from models import capabilities, plugin_state
-from observation.privacy import QUIET_MAX, SPECS
+from observation.privacy import QUIET_MAX, SPECS, saved_plugins, saved_value
 from personal.history import terms
 from tool_gateway.registry import ToolSource, tool, tool_error
 
@@ -429,12 +429,17 @@ def validate_guide_actions(raw_actions):
     return cards
 
 
-def _with_prerequisites(switches):
-    expanded = dict(switches)
+def _saved_switches(server):
+    """The plug-in switches in config.json, ahead of agentd's own until it restarts."""
+    return {**plugins.DEFAULTS, **saved_plugins(server.privacy_config)}
+
+
+def _with_prerequisites(server, switches):
+    saved, expanded = _saved_switches(server), dict(switches)
     pending = [plugin_id for plugin_id, on in switches.items() if on]
     for plugin_id in pending:
         for item in plugins.unmet(plugins.REQUIRES.get(plugin_id, ()),
-                                  lambda part: expanded.get(part, plugins.switched(part))):
+                                  lambda part: expanded.get(part, saved[part])):
             first = item.split("|")[0]
             expanded[first] = True
             pending.append(first)
@@ -457,9 +462,10 @@ def _before(controller, changes):
     now, server = read_settings(controller), controller.server
     before = {key: now[key] for key in changes if key not in ("plugins", "quiet_minutes", "voice_provider")}
     if "voice_provider" in changes:
-        before["voice_provider"] = server.bindings.voice_provider
+        before["voice_provider"] = saved_value(server.privacy_config, "voice_provider")
     if "plugins" in changes:
-        before["plugins"] = {plugin_id: plugins.switched(plugin_id) for plugin_id in changes["plugins"]}
+        saved = _saved_switches(server)
+        before["plugins"] = {plugin_id: saved[plugin_id] for plugin_id in changes["plugins"]}
     if "quiet_minutes" in changes:
         until = server.quiet_until if server.observation_paused() else 0
         before["quiet_until"] = None if until == math.inf else until
@@ -546,7 +552,7 @@ class ProductGuideTurn(ToolSource):
             return tool_error("invalid_arguments")
         if any(start == end for start, end in args.get("quiet_ranges", ())):
             return tool_error("invalid_quiet_ranges")
-        changes = {**args, "plugins": _with_prerequisites(args["plugins"])} if args.get("plugins") else args
+        changes = {**args, "plugins": _with_prerequisites(self.server, args["plugins"])} if args.get("plugins") else args
         before = _before(self.controller, changes)
         result = apply_config_changes(self.server, changes, self.run_id)
         if "error" not in result:

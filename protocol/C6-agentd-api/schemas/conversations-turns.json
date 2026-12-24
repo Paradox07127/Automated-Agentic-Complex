@@ -113,6 +113,10 @@
                 },
                 "changes": {
                   "type": "object"
+                },
+                "done": {
+                  "type": "boolean",
+                  "description": "undo_settings: it was pressed and put the changes back."
                 }
               },
               "required": [

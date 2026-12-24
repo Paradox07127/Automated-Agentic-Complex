@@ -52,8 +52,22 @@ test('her changes in chat and the page\'s are all kept; agentd restarts for them
   assert.deepEqual([posted, told, restarts.length], [[{ request_id: 'd' }, { ui_language: 'zh-Hans' }], ['plugins.screen_reading'], 1]);
   posted.length = 2;
 
+  // An undo comes from no turn of hers: once it is answered, only her voice holds the restart.
+  speaking = true;
+  feed('settings_save', { request_id: 'undo', run_id: null, values: { 'plugins.screen_awareness': false, mute: false } });
+  assert.ok(await until(2, () => posted.length === 3));
+  await new Promise((resolve) => { setTimeout(resolve, 50); });
+  assert.equal(restarts.length, 1);
+  speaking = false;
+  assert.ok(await until(2, () => restarts.length === 2));
+  assert.deepEqual(restarts[1], ['plugins.screen_awareness']);
+  feed('settings_save', { request_id: 'silent', run_id: null, values: { proactive_speech: true } });
+  assert.ok(await until(2, () => posted.length === 4));
+  await new Promise((resolve) => { setTimeout(resolve, 50); });
+  assert.equal(restarts.length, 2);
+
   writeFileSync(path, 'not json');
   feed('settings_save', { request_id: 'c', run_id: 'r2', values: { mute: false } });
-  assert.ok(await until(2, () => posted.length === 3));
-  assert.deepEqual([posted[2], readFileSync(path, 'utf8')], [{ request_id: 'c', error: 'config_unreadable' }, 'not json']);
+  assert.ok(await until(2, () => posted.length === 5));
+  assert.deepEqual([posted[4], readFileSync(path, 'utf8')], [{ request_id: 'c', error: 'config_unreadable' }, 'not json']);
 });

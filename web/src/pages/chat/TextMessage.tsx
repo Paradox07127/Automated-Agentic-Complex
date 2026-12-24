@@ -80,7 +80,7 @@ export const TextMessage = memo(function TextMessage({ mine, at, text, roleName,
       <Who name={mine ? t('message.user') : roleName} at={at} via={via} />
       <Bubble kind={mine ? 'me' : 'her'} head={mine ? undefined : headUrl} name={roleName} first={first} tabIndex={-1} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
         {(text || streaming) && <MessageText text={text} streaming={streaming} />}
-        {!mine && !streaming && guideActions.length > 0 && <GuideActions actions={guideActions} />}
+        {!mine && !streaming && guideActions.length > 0 && <GuideActions turnId={turnId} actions={guideActions} />}
         {ended && <p className={styles.ended}>{failure ? <ReplyFailure {...failure} /> : `■ ${ended}`}</p>}
       </Bubble>
       {!mine && (learned.length > 0 || textOnly) && (

@@ -1750,6 +1750,7 @@ export interface ConversationsTurnsResponse {
       tab?: string;
       prompt?: string;
       changes?: Record<string, unknown>;
+      done?: boolean;
     }>;
     learned?: Array<{ id: string; text: string }>;
     quote?: null | { text: string; app: string | null };
@@ -3842,19 +3843,7 @@ export interface BehaviorSwitchesRequest {
 export interface SettingsChangedRequestRequest { ui_language: 'zh-Hans' | 'en' | 'ja' }
 
 /** protocol/C6-agentd-api/schemas/settings-undo-request.json */
-export interface SettingsUndoRequestRequest {
-  changes: {
-    plugins?: Record<string, boolean>;
-    proactive_speech?: boolean;
-    muted?: string[];
-    quiet_until?: number | null;
-    quiet_enabled?: boolean;
-    quiet_ranges?: Array<number[]>;
-    mute?: boolean;
-    voice_provider?: string;
-    reply_language?: string;
-  };
-}
+export interface SettingsUndoRequestRequest { turn_id: string }
 
 /** protocol/C6-agentd-api/schemas/settings-saved-request.json */
 export interface SettingsSavedRequestRequest { request_id: string; error?: string }

@@ -219,7 +219,7 @@ it('asking her again after a lost connection sends the words under the same key,
 it('a follow-up card pressed again after a lost connection keeps its key too', async () => {
   let lost = false;
   const spy = serve((m, p) => (m === 'POST' && p === '/say' && !lost ? ((lost = true), { status: 0, body: null, error: { code: 'offline' } }) : null));
-  render(<GuideActions actions={[{ kind: 'ask_followup', label: '再讲讲', prompt: '再讲讲' }]} />);
+  render(<GuideActions actions={[{ kind: 'ask_followup', label: '再讲讲', prompt: '再讲讲' }]} />, { wrapper: WithQuery });
   await act(async () => fireEvent.click(screen.getByRole('button', { name: /再讲讲/ })));
   await act(async () => lastToast()![1]!.action!.onClick!());
   const [first, second] = posts(spy, '/say');
@@ -227,10 +227,10 @@ it('a follow-up card pressed again after a lost connection keeps its key too', a
   expect(key(second!)).toBe(key(first!));
 });
 
-it('undoing what she changed sends the old values once, and stays possible when it fails', async () => {
+it('undoing what she changed stays possible when it fails, and is done once', async () => {
   let failing = true;
   const spy = serve((m, p) => (m === 'POST' && p === '/settings/undo' ? (failing ? { status: 409, body: { error: 'setting_not_saved' } } : { status: 204, body: null }) : null));
-  render(<GuideActions actions={[{ kind: 'undo_settings', label: '撤销', changes: { mute: false } }]} />);
+  render(<GuideActions turnId="line-1" actions={[{ kind: 'undo_settings', label: '撤销', changes: { mute: false } }]} />, { wrapper: WithQuery });
   const press = () => act(async () => fireEvent.click(screen.getByRole('button', { name: /撤销/ })));
   await press();
   expect(lastToast()?.[0]).toContain('没能撤销');
@@ -238,7 +238,7 @@ it('undoing what she changed sends the old values once, and stays possible when 
   await press();
   expect(lastToast()?.[0]).toBe('已撤销');
   await press();
-  expect(posts(spy, '/settings/undo').map((c) => c[2])).toEqual([{ changes: { mute: false } }, { changes: { mute: false } }]);
+  expect(posts(spy, '/settings/undo').map((c) => c[2])).toEqual([{ turn_id: 'line-1' }, { turn_id: 'line-1' }]);
 });
 
 it('a task sent again after a lost connection keeps its key, and takes a new one once agentd has it', async () => {

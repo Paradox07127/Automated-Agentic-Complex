@@ -12,26 +12,37 @@ const isLiveSwitch = (key: string) => key.startsWith('plugins.') && rowById(key)
 
 /** agentd's `/feed` `settings_save`: config.json values by key that she changed in her turn `run_id`, saved as a settings page
  *  saves them; `POST /settings/saved` answers. A plug-in switched off and a restart can cut her off: agentd takes either only when
- *  that turn has ended and she is silent. */
+ *  that turn has ended (`run_id` null: the user's undo, no turn) and she is silent. */
 export function settingsCommands(ctx: OpsContext, o: { speaking(): boolean; post(path: string, body: unknown): Promise<unknown>; log(line: string): void }):
 (e: StreamEvent) => void {
   const told = { ...ctx, supervisor: ctx.supervisor && { ...ctx.supervisor, restartSoon: () => {} } };
   const save = settingsOps(told)['settings.save']!;
   /** A save that agentd and the shell follow later. */
   const write = settingsOps({ ...told, agentd: null, settingsChanged: () => {} })['settings.save']!;
-  /** By the run whose end they wait for: the keys agentd then reads again and the saved rows it restarts for. */
-  const owed = new Map<string, { keys: string[]; rows: string[] }>();
+  /** The keys agentd then reads again and the saved rows it restarts for. */
+  type After = { keys: string[]; rows: string[] };
+  const owed = new Map<string, After>();
+  const follow = async (after: After) => {
+    while (o.speaking()) await sleep(500);
+    if (after.keys.length > 0) {
+      await o.post('/settings/changed', { ui_language: ctx.uiLanguage() });
+      ctx.settingsChanged(after.keys);
+    }
+    if (after.rows.length > 0) ctx.supervisor?.restartSoon(after.rows);
+  };
   const run = async (c: { request_id: string; run_id: string | null; values: Record<string, SettingValue> }) => {
     const changes = Object.fromEntries(Object.entries(c.values).map(([key, value]) => [idsOfKeys([key])[0] ?? key, value]));
     const keys = Object.keys(c.values), later = c.run_id !== null && keys.some(isLiveSwitch);
     const saved = await Promise.resolve((later ? write : save)([changes], new PageSession(() => {}))).catch((e: unknown) => ({ restart: 'none', error: errorText(e), message: undefined }));
-    if (c.run_id !== null && saved.error === undefined && (later || saved.restart === 'backend')) {
-      const before = owed.get(c.run_id), rows = saved.restart === 'backend' ? Object.keys(changes).filter((id) => rowById(id)?.restart === 'backend') : [];
+    const rows = saved.restart === 'backend' ? Object.keys(changes).filter((id) => rowById(id)?.restart === 'backend') : [];
+    if (c.run_id !== null && saved.error === undefined && (later || rows.length > 0)) {
+      const before = owed.get(c.run_id);
       owed.set(c.run_id, { keys: [...before?.keys ?? [], ...(later ? keys : [])], rows: [...before?.rows ?? [], ...rows] });
     }
     const error = saved.message ?? saved.error;
     o.log(`FEED settings_save keys=${keys.join(',')} error=${error ?? 'none'}`);
     await o.post('/settings/saved', { request_id: c.request_id, ...(error !== undefined && { error }) });
+    if (c.run_id === null && rows.length > 0) await follow({ keys: [], rows });
   };
   return (e) => {
     if (e.event === 'settings_save') run(JSON.parse(e.data)).catch((error: unknown) => o.log(`FEED settings_save not answered: ${errorText(error)}`));
@@ -39,13 +50,6 @@ export function settingsCommands(ctx: OpsContext, o: { speaking(): boolean; post
     const { run_id: id, phase } = parseJson(e.data) as { run_id: string; phase: string }, after = owed.get(id);
     if (after === undefined || !RUN_ENDS.includes(phase)) return;
     owed.delete(id);
-    void (async () => {
-      while (o.speaking()) await sleep(500);
-      if (after.keys.length > 0) {
-        await o.post('/settings/changed', { ui_language: ctx.uiLanguage() });
-        ctx.settingsChanged(after.keys);
-      }
-      if (after.rows.length > 0) ctx.supervisor?.restartSoon(after.rows);
-    })();
+    void follow(after);
   };
 }

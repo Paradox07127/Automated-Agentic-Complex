@@ -1,6 +1,7 @@
-import { act, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
+import { createQueryClient } from '../../src/data/queryClient';
 import type { MockRoute } from '../../src/mock';
 import { NOW, WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { C1 } from '../../src/mock/fixtures/ids';
@@ -115,6 +116,42 @@ it('a stopped, failed or waiting reply without words still offers the undo of wh
   expect(await within(row).findByRole('button', { name: /撤销/ })).toBeTruthy();
 });
 
+it('an undo pressed once stays used up after leaving the page and coming back', async () => {
+  const at = NOW / 1000 - 60;
+  let done = false;
+  const b = chatBridge([
+    { method: 'GET', path: '/conversations/:id/turns', handler: () => ({ status: 200, body: { before: null, turns: [
+      { id: 1, turn_id: 'line-1', user_text: '静音', event_id: 'e', character_id: 'aster', persona_revision: null, source: 'text', started_at: at, ended_at: at + 2, conversation_id: C1, reply: '好了', state: 'completed',
+        guide_actions: [{ kind: 'undo_settings', label: '撤销', changes: { mute: false }, ...(done && { done }) }] },
+    ] } }) },
+    { method: 'POST', path: '/settings/undo', handler: () => ((done = true), { status: 204, body: null }) },
+  ]);
+  const client = createQueryClient();
+  const undo = async () => within(await mountChat('', '静音', client)).findByRole<HTMLButtonElement>('button', { name: /撤销/ });
+  const off = (k: HTMLButtonElement) => k.disabled || k.getAttribute('aria-disabled') === 'true';
+  const key = await undo();
+  expect(off(key)).toBe(false);
+  await act(async () => fireEvent.click(key));
+  await waitFor(() => expect(off(key)).toBe(true));
+  expect(b.of('POST', '/settings/undo')).toEqual([{ turn_id: 'line-1' }]);
+  cleanup();
+  // Already the first picture, from what the page kept.
+  expect(off(await undo())).toBe(true);
+});
+
+it('reads many replies with no words in few requests, each short enough for the shell', async () => {
+  const at = NOW / 1000 - 60, ids = Array.from({ length: 100 }, (_, i) => `line-${String(i).padStart(31, '0')}`);
+  const stored: MockRoute = { method: 'GET', path: '/conversations/:id/turns', handler: () => ({ status: 200, body: { before: null, turns: ids.map((turn_id, i) => (
+    { event_id: 'e', character_id: 'aster', persona_revision: null, source: 'text', started_at: at, ended_at: at + 2, conversation_id: C1, state: 'completed', id: i + 1, turn_id, user_text: turn_id, reply: '' })) } }) };
+  const traces: MockRoute = { method: 'GET', path: '/trace/turns', handler: ({ query }) => ({ status: 200, body: { turns: query.getAll('turn_id').map((turn_id) => ({ turn_id, turn_state: 'completed' })) } }) };
+  const b = chatBridge([stored, traces]);
+  await mountChat('', ids[99]!);
+  const paths = () => b.calls.map((c) => c.path).filter((p) => p.startsWith('/trace/turns'));
+  await waitFor(() => expect(new Set(paths().flatMap((p) => new URLSearchParams(p.split('?')[1]).getAll('turn_id'))).size).toBe(100));
+  expect(paths().length).toBe(3);
+  expect(Math.max(...paths().map((p) => p.length))).toBeLessThan(2048);
+});
+
 it('a stored reply with no words shows only once its trace settled as completed, not while it asks the user', async () => {
   const at = NOW / 1000 - 60;
   const turn = { event_id: 'e', character_id: 'aster', persona_revision: null, source: 'text', started_at: at, ended_at: at + 2, conversation_id: C1, state: 'completed' };
@@ -124,11 +161,13 @@ it('a stored reply with no words shows only once its trace settled as completed,
     { ...turn, id: 2, turn_id: 'line-asks', user_text: '第二句', reply: '' },
   ] } }) };
   const traces: MockRoute = { method: 'GET', path: '/trace/turns', handler: ({ query }) => ({ status: 200, body: {
-    turns: Object.entries(states).filter(([id]) => (query.get('turn_id') ?? id) === id).map(([turn_id, turn_state]) => ({ turn_id, turn_state })),
+    turns: Object.entries(states).filter(([id]) => query.getAll('turn_id').includes(id)).map(([turn_id, turn_state]) => ({ turn_id, turn_state })),
   } }) };
   const b = chatBridge([stored, traces]);
   const thread = await mountChat('', '第二句');
   await waitFor(() => expect(within(thread).getAllByText(/模型这次没有返回任何内容/)).toHaveLength(1));
+  // One read however many there are: agentd drops connections past its limit.
+  expect(b.calls.filter((c) => c.path.startsWith('/trace/turns'))).toHaveLength(1);
   states['line-asks'] = 'completed';
   b.emit('line', { line_id: 'line-asks', text_delta: '', final: true, conversation_id: C1 });
   await waitFor(() => expect(within(thread).getAllByText(/模型这次没有返回任何内容/)).toHaveLength(2));

@@ -167,10 +167,18 @@ class SettingsMixin:
         self._no_content()
 
     def _settings_undo_post(self, body):
-        """Puts back what one reply of hers changed (the undo_settings action below it)."""
-        result = apply_config_changes(self.server, body["changes"])
-        if "error" in result:
-            return self.json(409, {"error": result["error"]["code"]})
+        """Puts back, once, what the reply `turn_id` changed (the undo_settings action below it)."""
+        runs, turn_id = self.server.runs, body["turn_id"]
+        actions = runs.guide_actions_for_runs([turn_id]).get(turn_id, [])
+        undo = next((action for action in actions if action["kind"] == "undo_settings"), None)
+        if undo is None:
+            return self.json(404, {"error": "not_found"})
+        if not undo.get("done"):
+            result = apply_config_changes(self.server, undo["changes"])
+            if "error" in result:
+                return self.json(409, {"error": result["error"]["code"]})
+            undo["done"] = True
+            runs.keep_guide_actions(turn_id, actions)
         self._no_content()
 
     def _proactive_settings_get(self):
