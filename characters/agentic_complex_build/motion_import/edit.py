@@ -57,8 +57,8 @@ def edit_package(package, stage, *, action, only_music=False):
         archive = read_json(root/archive_name)
         [item] = [x for x in archive['clips'] if x['name'] == clip]
         metadata = read_json(root/listed(item['file']))
-        # Every file to delete is checked before the first is; a release package ships without oracle files.
-        doomed = [listed(metadata['keys']['file']), listed(item['file']), listed(metadata['oracle']['file'])]
+        # Every file to delete is checked before the first is.
+        doomed = [listed(metadata['keys']['file']), listed(item['file'])]
         media = read_json(root/media_name) if pack_rows.listed(pack, 'animation', 'motion-media.json') else None
         faceless = []
         if media is not None:

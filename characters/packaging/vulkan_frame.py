@@ -7,10 +7,11 @@ import copy
 import json
 import struct
 
+from character import pack_rows
 import neutral_package
 import package_format as fmt
-from vulkan_actors import Character, actor_records, need, sole_records
 import vulkan_producers as producers
+from vulkan_producers import need
 
 NONE = fmt.NONE
 E = fmt.ENUMS
@@ -21,63 +22,30 @@ def rkey(r):return '%s:%s:%s' % (r.get('category'), r.get('set'), r.get('binding
 
 # ---- formats ---------------------------------------------------------------------------------------------
 
-DXGI = dict(UNKNOWN=0, R32G32B32A32_FLOAT=2, R32G32B32A32_UINT=3, R32G32B32_FLOAT=6, R32G32B32_UINT=7, R16G16B16A16_FLOAT=10,
-            R32G32_FLOAT=16, R32G32_UINT=17, R32G8X24_TYPELESS=19, D32_FLOAT_S8X24_UINT=20, R32_FLOAT_X8X24_TYPELESS=21,
-            R10G10B10A2_UNORM=24, R11G11B10_FLOAT=26, R8G8B8A8_UNORM=28, R8G8B8A8_UNORM_SRGB=29, R16G16_FLOAT=34, R32_TYPELESS=39,
-            D32_FLOAT=40, R32_FLOAT=41, R32_UINT=42, R8G8_UNORM=49, R16_TYPELESS=53, R16_FLOAT=54, D16_UNORM=55, R16_UNORM=56,
-            R16_UINT=57, R8_UNORM=61, BC1_UNORM=71, BC1_UNORM_SRGB=72, BC3_UNORM=77, BC3_UNORM_SRGB=78, BC4_UNORM=80, BC5_UNORM=83,
-            B8G8R8A8_UNORM=87, BC6H_UF16=95, BC6H_SF16=96, BC7_UNORM=98, BC7_UNORM_SRGB=99)
-# Metal and Vulkan names -> (texture, RTV/DSV, SRV) DXGI names; None where there is no RTV/DSV.
-COLOR = {('rgba8Unorm', 'R8G8B8A8_UNORM'): 'R8G8B8A8_UNORM', ('rgba8Unorm_srgb', 'R8G8B8A8_SRGB'): 'R8G8B8A8_UNORM_SRGB',
-         ('rgb10a2Unorm', 'A2B10G10R10_UNORM_PACK32'): 'R10G10B10A2_UNORM', ('rgba16Float', 'R16G16B16A16_SFLOAT'): 'R16G16B16A16_FLOAT',
-         ('rgba32Float', 'R32G32B32A32_SFLOAT'): 'R32G32B32A32_FLOAT', ('rg11b10Float', 'B10G11R11_UFLOAT_PACK32'): 'R11G11B10_FLOAT',
-         ('r32Float', 'R32_SFLOAT'): 'R32_FLOAT', ('rg8Unorm', 'R8G8_UNORM'): 'R8G8_UNORM', ('r8Unorm', 'R8_UNORM'): 'R8_UNORM',
-         ('r16Float', 'R16_SFLOAT'): 'R16_FLOAT', ('r16Unorm', 'R16_UNORM'): 'R16_UNORM', ('rg16Float', 'R16G16_SFLOAT'): 'R16G16_FLOAT',
-         ('bgra8Unorm', 'B8G8R8A8_UNORM'): 'B8G8R8A8_UNORM'}
-FORMATS = {name: (d, d, d) for names, d in COLOR.items() for name in names}
-FORMATS.update({'depth32Float_stencil8': ('R32G8X24_TYPELESS', 'D32_FLOAT_S8X24_UINT', 'R32_FLOAT_X8X24_TYPELESS'),
-                'depth32Float': ('R32_TYPELESS', 'D32_FLOAT', 'R32_FLOAT'), 'depth16Unorm': ('R16_TYPELESS', 'D16_UNORM', 'R16_UNORM')})
-BLOCK = {'BC1_RGB_UNORM_BLOCK': 'BC1_UNORM', 'BC1_RGBA_UNORM_BLOCK': 'BC1_UNORM', 'BC1_RGB_SRGB_BLOCK': 'BC1_UNORM_SRGB',
-         'BC1_RGBA_SRGB_BLOCK': 'BC1_UNORM_SRGB', 'BC3_UNORM_BLOCK': 'BC3_UNORM', 'BC3_SRGB_BLOCK': 'BC3_UNORM_SRGB',
-         'BC4_UNORM_BLOCK': 'BC4_UNORM', 'BC5_UNORM_BLOCK': 'BC5_UNORM', 'BC6H_UFLOAT_BLOCK': 'BC6H_UF16', 'BC6H_SFLOAT_BLOCK': 'BC6H_SF16',
-         'BC7_UNORM_BLOCK': 'BC7_UNORM', 'BC7_SRGB_BLOCK': 'BC7_UNORM_SRGB'}
-FORMATS.update({name: (d, None, d) for name, d in BLOCK.items()})
-DEPTH = {'depth32Float_stencil8', 'depth32Float', 'depth16Unorm'}
-STENCIL = {'depth32Float_stencil8'}
-# Vertex attribute formats -> (DXGI name, components, component type).
-VERTEX = {'R32_SFLOAT': ('R32_FLOAT', 1, 'FLOAT'), 'R32G32_SFLOAT': ('R32G32_FLOAT', 2, 'FLOAT'), 'R32G32B32_SFLOAT': ('R32G32B32_FLOAT', 3, 'FLOAT'),
-          'R32G32B32A32_SFLOAT': ('R32G32B32A32_FLOAT', 4, 'FLOAT'), 'R32_UINT': ('R32_UINT', 1, 'UINT'), 'R32G32_UINT': ('R32G32_UINT', 2, 'UINT'),
-          'R32G32B32_UINT': ('R32G32B32_UINT', 3, 'UINT'), 'R32G32B32A32_UINT': ('R32G32B32A32_UINT', 4, 'UINT')}
-INDEX_FORMAT = {2: DXGI['R16_UINT'], 4: DXGI['R32_UINT']}
-BIND_SHADER_RESOURCE, BIND_RENDER_TARGET, BIND_DEPTH_STENCIL = 0x8, 0x20, 0x40
-MISC_TEXTURECUBE = 0x4
-
-
-def target_formats(name):
-    """(texture, RTV/DSV, SRV) DXGI values, bind flags, is depth, has stencil of a graph target format."""
-    need(name in FORMATS and FORMATS[name][1] is not None, 'target format %s has no D3D11 render target mapping' % name)
-    texture, view, srv = (DXGI[f] for f in FORMATS[name]); depth = name in DEPTH
-    return texture, view, srv, BIND_SHADER_RESOURCE | (BIND_DEPTH_STENCIL if depth else BIND_RENDER_TARGET), depth, name in STENCIL
-
-
-def texture_format(name):
-    need(name in FORMATS and name not in DEPTH, 'texture encoding %s has no D3D11 format' % name)
-    return DXGI[FORMATS[name][0]]
+# Texture encodings: VkFormat, texels a block's side, bytes a block. BC1 without alpha takes the format with it.
+TEXTURES = {'R8_UNORM': (9, 1, 1), 'R8G8_UNORM': (16, 1, 2), 'R8G8B8A8_UNORM': (37, 1, 4), 'R8G8B8A8_SRGB': (43, 1, 4), 'B8G8R8A8_UNORM': (44, 1, 4),
+            'A2B10G10R10_UNORM_PACK32': (64, 1, 4), 'R16_UNORM': (70, 1, 2), 'R16_SFLOAT': (76, 1, 2), 'R16G16_SFLOAT': (83, 1, 4),
+            'R16G16B16A16_SFLOAT': (97, 1, 8), 'R32_SFLOAT': (100, 1, 4), 'R32G32B32A32_SFLOAT': (109, 1, 16), 'B10G11R11_UFLOAT_PACK32': (122, 1, 4),
+            'BC1_RGB_UNORM_BLOCK': (133, 4, 8), 'BC1_RGB_SRGB_BLOCK': (134, 4, 8), 'BC1_RGBA_UNORM_BLOCK': (133, 4, 8), 'BC1_RGBA_SRGB_BLOCK': (134, 4, 8),
+            'BC3_UNORM_BLOCK': (137, 4, 16), 'BC3_SRGB_BLOCK': (138, 4, 16), 'BC4_UNORM_BLOCK': (139, 4, 8), 'BC5_UNORM_BLOCK': (141, 4, 16),
+            'BC6H_UFLOAT_BLOCK': (143, 4, 16), 'BC6H_SFLOAT_BLOCK': (144, 4, 16), 'BC7_UNORM_BLOCK': (145, 4, 16), 'BC7_SRGB_BLOCK': (146, 4, 16)}
+# Render target formats of a frame graph (MTLPixelFormat names): VkFormat.
+TARGETS = dict(r8Unorm=9, rg8Unorm=16, rgba8Unorm=37, rgba8Unorm_srgb=43, bgra8Unorm=44, rgb10a2Unorm=64, r16Unorm=70, r16Float=76, rg16Float=83,
+               rgba16Float=97, r32Float=100, rgba32Float=109, rg11b10Float=122, depth16Unorm=124, depth32Float=126, depth32Float_stencil8=130)
+# Vertex attribute formats: VkFormat, components, component type.
+VERTEX = {'R32_SFLOAT': (100, 1, 'FLOAT'), 'R32G32_SFLOAT': (103, 2, 'FLOAT'), 'R32G32B32_SFLOAT': (106, 3, 'FLOAT'), 'R32G32B32A32_SFLOAT': (109, 4, 'FLOAT'),
+          'R32_UINT': (98, 1, 'UINT'), 'R32G32_UINT': (101, 2, 'UINT'), 'R32G32B32_UINT': (104, 3, 'UINT'), 'R32G32B32A32_UINT': (107, 4, 'UINT')}
+# Bytes an index -> VkIndexType.
+INDEX_TYPE = {2: 0, 4: 1}
 
 
 # ---- states ----------------------------------------------------------------------------------------------
 
-COMPARE = {0: 8, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8}
-COMPARE_NAMES = {'never': 1, 'less': 2, 'equal': 3, 'lessEqual': 4, 'greater': 5, 'notEqual': 6, 'greaterEqual': 7, 'always': 8}
-STENCIL_OP = {u: u+1 for u in range(8)}
-# Unity BlendMode -> D3D11_BLEND.
-BLEND = {0: 1, 1: 2, 2: 9, 3: 3, 4: 10, 5: 5, 6: 4, 7: 7, 8: 8, 9: 11, 10: 6}
-# D3D11 alpha factors take no *_COLOR: SRC_COLOR, INV_SRC_COLOR, DEST_COLOR, INV_DEST_COLOR -> the *_ALPHA one.
-ALPHA_FACTOR = {3: 5, 4: 6, 9: 7, 10: 8}
-BLEND_OP = {u: u+1 for u in range(5)}
-CULL = {0: 1, 1: 2, 2: 3}
-FILL_SOLID, DEPTH_WRITE_ZERO, DEPTH_WRITE_ALL = 3, 0, 1
-DEFAULT_TARGET_BLEND = dict(blend_enable=0, src_blend=2, dest_blend=1, blend_op=1, src_blend_alpha=2, dest_blend_alpha=1, blend_op_alpha=1, render_target_write_mask=15)
+# Unity CompareFunction (0 off) -> VkCompareOp. Its stencil and blend operations and its cull mode are Vulkan's values.
+COMPARE = {0: 7, **{u: u-1 for u in range(1, 9)}}
+COMPARE_NAMES = ('never', 'less', 'equal', 'lessEqual', 'greater', 'notEqual', 'greaterEqual', 'always')
+# Unity BlendMode -> VkBlendFactor.
+BLEND = {0: 0, 1: 1, 2: 4, 3: 2, 4: 5, 5: 6, 6: 3, 7: 8, 8: 9, 9: 14, 10: 7}
 
 
 def integer(value, label):
@@ -92,24 +60,20 @@ def lookup(table, value, label):
 
 
 def color_mask(unity):
-    """Unity R=8 G=4 B=2 A=1 -> D3D11 RED=1 GREEN=2 BLUE=4 ALPHA=8."""
+    """Unity R=8 G=4 B=2 A=1 -> VkColorComponentFlags R=1 G=2 B=4 A=8."""
     return (unity >> 3 & 1) | (unity >> 2 & 1) << 1 | (unity >> 1 & 1) << 2 | (unity & 1) << 3
 
 
-def blend_desc(state, color_count):
-    fields = state['fields']; out = dict(alpha_to_coverage_enable=int(integer(fields.get('alphaToMask'), 'alphaToMask') != 0), independent_blend_enable=1)
-    for k, v in DEFAULT_TARGET_BLEND.items():out[k] = [v]*8
+def blend_state(state, color_count):
+    out = []
     for i in range(color_count):
         b = state['blend'].get('rtBlend%d' % i); need(b is not None, 'missing source blend state rtBlend%d' % i)
         n = {k: integer(b.get(k), 'blend '+k) for k in ('srcBlend', 'destBlend', 'srcBlendAlpha', 'destBlendAlpha', 'blendOp', 'blendOpAlpha', 'colMask')}
-        need(n['blendOp'] in BLEND_OP and n['blendOpAlpha'] in BLEND_OP, 'unsupported advanced blend operation %d/%d' % (n['blendOp'], n['blendOpAlpha']))
-        values = dict(blend_enable=int(not (n['srcBlend'] == 1 and n['destBlend'] == 0 and n['srcBlendAlpha'] == 1 and n['destBlendAlpha'] == 0 and n['blendOp'] == 0 and n['blendOpAlpha'] == 0)),
-                      src_blend=lookup(BLEND, n['srcBlend'], 'blend factor'), dest_blend=lookup(BLEND, n['destBlend'], 'blend factor'),
-                      blend_op=BLEND_OP[n['blendOp']], blend_op_alpha=BLEND_OP[n['blendOpAlpha']], render_target_write_mask=color_mask(n['colMask']))
-        for k in ('src_blend_alpha', 'dest_blend_alpha'):
-            f = lookup(BLEND, n['srcBlendAlpha' if k == 'src_blend_alpha' else 'destBlendAlpha'], 'blend factor'); values[k] = ALPHA_FACTOR.get(f, f)
-        for k, v in values.items():out[k][i] = v
-    return out
+        need(n['blendOp'] in range(5) and n['blendOpAlpha'] in range(5), 'unsupported advanced blend operation %d/%d' % (n['blendOp'], n['blendOpAlpha']))
+        enabled = [n[k] for k in ('srcBlend', 'destBlend', 'srcBlendAlpha', 'destBlendAlpha', 'blendOp', 'blendOpAlpha')] != [1, 0, 1, 0, 0, 0]
+        factor = lambda k: lookup(BLEND, n[k], 'blend factor')
+        out += [int(enabled), factor('srcBlend'), factor('destBlend'), n['blendOp'], factor('srcBlendAlpha'), factor('destBlendAlpha'), n['blendOpAlpha'], color_mask(n['colMask'])]
+    return dict(alpha_to_coverage=int(integer(state['fields'].get('alphaToMask'), 'alphaToMask') != 0), attachments=out+[0]*(64-len(out)))
 
 
 def stencil_values(state):
@@ -120,36 +84,27 @@ def stencil_values(state):
     return [state['stencil'][f] for f in faces]
 
 
-def depth_stencil_desc(state, has_depth, has_stencil):
-    fields = state['fields']
-    ref = integer(fields.get('stencilRef'), 'stencilRef'); need(0 <= ref <= 255, 'stencilRef out of range')
-    out = dict(depth_enable=int(has_depth), depth_write_mask=DEPTH_WRITE_ZERO, depth_func=8, stencil_enable=int(has_stencil),
-               stencil_read_mask=255, stencil_write_mask=255, stencil_ref=ref)
+def depth_stencil_state(state, has_depth, has_stencil):
+    fields = state['fields']; always = COMPARE[0]
+
+    def byte(k):
+        v = integer(fields.get(k), k); need(0 <= v <= 255, '%s out of range' % k); return v
+    ref = byte('stencilRef')
+    out = dict(depth_test=int(has_depth), depth_write=0, depth_compare=always, stencil_test=int(has_stencil), front=[0, 0, 0, always, 255, 255, ref], back=[0, 0, 0, always, 255, 255, ref])
     if has_depth:
-        out['depth_func'] = lookup(COMPARE, integer(fields.get('zTest'), 'zTest'), 'compare function')
-        out['depth_write_mask'] = DEPTH_WRITE_ALL if integer(fields.get('zWrite'), 'zWrite') else DEPTH_WRITE_ZERO
-    faces = stencil_values(state) if has_stencil else [None, None]
-    for prefix, face in zip(('front', 'back'), faces):
-        if face is None:out.update({prefix+'_fail_op': 1, prefix+'_depth_fail_op': 1, prefix+'_pass_op': 1, prefix+'_func': 8}); continue
-        out[prefix+'_fail_op'] = lookup(STENCIL_OP, integer(face.get('fail'), 'stencil fail'), 'stencil op')
-        out[prefix+'_depth_fail_op'] = lookup(STENCIL_OP, integer(face.get('zFail'), 'stencil zFail'), 'stencil op')
-        out[prefix+'_pass_op'] = lookup(STENCIL_OP, integer(face.get('pass'), 'stencil pass'), 'stencil op')
-        out[prefix+'_func'] = lookup(COMPARE, integer(face.get('comp'), 'stencil comp'), 'compare function')
-    if has_stencil:
-        for k in ('stencilReadMask', 'stencilWriteMask'):
-            v = integer(fields.get(k), k); need(0 <= v <= 255, '%s out of range' % k)
-            out['stencil_read_mask' if k == 'stencilReadMask' else 'stencil_write_mask'] = v
+        out['depth_compare'] = lookup(COMPARE, integer(fields.get('zTest'), 'zTest'), 'compare function'); out['depth_write'] = int(integer(fields.get('zWrite'), 'zWrite') != 0)
+    for side, face in zip(('front', 'back'), stencil_values(state) if has_stencil else ()):
+        ops = [integer(face.get(k), 'stencil '+k) for k in ('fail', 'pass', 'zFail')]; need(all(o in range(8) for o in ops), 'unmapped stencil op %s' % ops)
+        out[side] = [*ops, lookup(COMPARE, integer(face.get('comp'), 'stencil comp'), 'compare function'), byte('stencilReadMask'), byte('stencilWriteMask'), ref]
     return out
 
 
-def rasterizer_desc(state, front_facing):
-    fields = state['fields']
+def rasterizer_state(state, front_facing):
+    fields = state['fields']; cull = integer(fields.get('culling'), 'culling')
     need(front_facing in ('clockwise', 'counterClockwise'), 'explicit pass front face required')
     need('offsetUnits' in fields and 'offsetFactor' in fields, 'missing source depth bias')
-    return dict(fill_mode=FILL_SOLID, cull_mode=lookup(CULL, integer(fields.get('culling'), 'culling'), 'cull mode'),
-                front_counter_clockwise=int(front_facing == 'counterClockwise'), depth_bias=integer(fields['offsetUnits'], 'offsetUnits'),
-                depth_bias_clamp=0.0, slope_scaled_depth_bias=float(fields['offsetFactor']), depth_clip_enable=int(integer(fields.get('zClip'), 'zClip') != 0),
-                scissor_enable=0, multisample_enable=0, antialiased_line_enable=0)
+    need(cull in range(3) and integer(fields.get('zClip'), 'zClip'), 'unsupported cull mode or depth clip')
+    return dict(cull_mode=cull, front_face=int(front_facing == 'clockwise'), depth_bias=float(integer(fields['offsetUnits'], 'offsetUnits')), depth_bias_slope=float(fields['offsetFactor']))
 
 
 def simple_state(color_count):
@@ -161,21 +116,18 @@ def simple_state(color_count):
 
 # ---- samplers --------------------------------------------------------------------------------------------
 
-ADDRESS = {'repeat': 1, 'mirrorRepeat': 2, 'clampToEdge': 3}
+ADDRESS = {'repeat': 0, 'mirrorRepeat': 1, 'clampToEdge': 2}
 FLOAT32_MAX = 3.402823466e+38
 
 
-def sampler_desc(spec):
+def sampler_state(spec):
     need(spec['min_filter'] in ('nearest', 'linear') and spec['mag_filter'] in ('nearest', 'linear') and spec['mip_filter'] in ('notMipmapped', 'nearest', 'linear'), 'invalid sampler filter')
-    aniso = int(spec.get('max_anisotropy', 1)); need(1 <= aniso <= 16, 'invalid sampler anisotropy')
+    need(int(spec.get('max_anisotropy', 1)) == 1, 'unsupported sampler anisotropy')
     lod_min, lod_max = float(spec['lod_min']), float(spec['lod_max']); need(0 <= lod_min <= lod_max, 'invalid sampler LOD range')
-    if aniso > 1:filter = 0x55
-    else:filter = (0x10 if spec['min_filter'] == 'linear' else 0)|(0x04 if spec['mag_filter'] == 'linear' else 0)|(0x01 if spec['mip_filter'] == 'linear' else 0)
-    compare = spec.get('compare')
-    if compare is not None:filter |= 0x80
-    address = [lookup(ADDRESS, spec.get('address_mode_'+axis) or spec['address_mode'], 'address mode') for axis in 'uvw']
-    return dict(filter=filter, address_u=address[0], address_v=address[1], address_w=address[2], mip_lod_bias=0.0, max_anisotropy=aniso,
-                comparison_func=lookup(COMPARE_NAMES, compare, 'compare function') if compare is not None else 1, border_color=[0.0]*4,
+    compare = spec.get('compare'); need(compare is None or compare in COMPARE_NAMES, 'unmapped compare function %r' % compare)
+    return dict(mag_filter=int(spec['mag_filter'] == 'linear'), min_filter=int(spec['min_filter'] == 'linear'), mipmap_mode=int(spec['mip_filter'] == 'linear'),
+                **{'address_'+axis: lookup(ADDRESS, spec.get('address_mode_'+axis) or spec['address_mode'], 'address mode') for axis in 'uvw'},
+                compare_enable=int(compare is not None), compare_op=COMPARE_NAMES.index(compare) if compare else 0,
                 min_lod=lod_min, max_lod=0.0 if spec['mip_filter'] == 'notMipmapped' else min(lod_max, FLOAT32_MAX))
 
 
@@ -189,15 +141,6 @@ def carrier_sampler(carrier):
 
 # ---- textures (TextureLayout.swift:15-61) ------------------------------------------------------------------------
 
-def block(name):
-    if name in ('BC1_RGB_UNORM_BLOCK', 'BC1_RGB_SRGB_BLOCK', 'BC1_RGBA_UNORM_BLOCK', 'BC1_RGBA_SRGB_BLOCK', 'BC4_UNORM_BLOCK'):return 4, 8
-    if name in ('BC3_UNORM_BLOCK', 'BC3_SRGB_BLOCK', 'BC5_UNORM_BLOCK', 'BC6H_UFLOAT_BLOCK', 'BC6H_SFLOAT_BLOCK', 'BC7_UNORM_BLOCK', 'BC7_SRGB_BLOCK'):return 4, 16
-    sizes = {'R8_UNORM': 1, 'R8G8_UNORM': 2, 'R16_UNORM': 2, 'R16_SFLOAT': 2, 'A2B10G10R10_UNORM_PACK32': 4, 'B10G11R11_UFLOAT_PACK32': 4,
-             'B8G8R8A8_UNORM': 4, 'R8G8B8A8_UNORM': 4, 'R8G8B8A8_SRGB': 4, 'R32_SFLOAT': 4, 'R16G16_SFLOAT': 4, 'R16G16B16A16_SFLOAT': 8, 'R32G32B32A32_SFLOAT': 16}
-    need(name in sizes, 'unsupported source texture encoding %s' % name)
-    return 1, sizes[name]
-
-
 def encoding(spec):
     """rd_format_name, or the original v1 loader's TextureFormat values (Manifest.swift:90-101)."""
     if spec.get('rd_format_name'):return spec['rd_format_name']
@@ -208,14 +151,14 @@ def encoding(spec):
 
 
 def texture_layout(spec, data):
-    """D3D11 subresources (mip + face * mips) as TextureLayout.slices: offset, row/slice pitch, byte count."""
+    """The subresources (mip + face * mips) as TextureLayout.slices: offset, row/slice pitch, byte count."""
     w, h, d, mips = spec['width'], spec['height'], spec.get('depth') or 1, spec['mip_count']
     need(0 < w <= 16384 and 0 < h <= 16384 and 0 < d <= 2048 and 0 < mips <= 15, 'invalid texture dimensions/mips')
     dimension = spec.get('dimension'); cube = dimension == 'Cube' or spec.get('face_count') == 6; array = dimension == '2DArray'
     faces = 6 if cube else (spec.get('array_length') or 0) if array else 1
     need(0 < faces <= 2048 and (spec.get('face_count') or (6 if cube else 1)) == (6 if cube else 1) and (not cube or w == h) and (not array or d == 1)
          and dimension in (None, 'Cube', '2D', '3D', '2DArray'), 'unsupported texture dimension')
-    bw, bb = block(encoding(spec)); need(bw == 1 or d == 1, 'compressed 3D texture unsupported')
+    need(encoding(spec) in TEXTURES, 'unsupported source texture encoding %s' % encoding(spec)); vk, bw, bb = TEXTURES[encoding(spec)]; need(bw == 1 or d == 1, 'compressed 3D texture unsupported')
     need(mips <= max(w, h, d).bit_length(), 'mip count exceeds full chain')
     listed = spec.get('mips'); need(listed is None or len(listed) == mips, 'incomplete mip descriptors')
     out = []; offset = 0
@@ -229,7 +172,8 @@ def texture_layout(spec, data):
                 need(m['level'] == level and m['width'] == mw and m['height'] == mh and m['offset'] == offset and m['size'] == count, 'mip layout differs from encoded payload')
             out.append(dict(offset=offset, row_pitch=row, slice_pitch=image, byte_count=count)); offset += count
     need(offset == len(data), 'texture payload has trailing bytes')
-    return dict(dimension='Cube' if cube else '2DArray' if array else '3D' if dimension == '3D' else '2D', faces=faces, subresources=out)
+    return dict(dimension='Cube' if cube else '2DArray' if array else '3D' if dimension == '3D' else '2D', faces=faces, subresources=out,
+                format=vk, block_texels=bw, block_bytes=bb)
 
 
 # ---- graph rewrites --------------------------------------------------------------------------------------
@@ -291,11 +235,6 @@ VK_CATEGORY = E['VkCategory']
 # SPIR-V vertex input type -> component type.
 INPUT_TYPES = {name+n: ctype for name, ctype in (('vec', 'FLOAT'), ('uvec', 'UINT'), ('ivec', 'SINT')) for n in '234'}
 INPUT_TYPES.update(float='FLOAT', uint='UINT', int='SINT')
-# Unity vertex channel -> (semantic, index) of the input it feeds (TEXCOORD n is channel 4 + n).
-CHANNELS = {'POSITION': 0, 'NORMAL': 1, 'TANGENT': 2, 'COLOR': 3, 'BLENDWEIGHTS': 12, 'BLENDINDICES': 13}
-CHANNEL_SEMANTICS = {**{c: (name, 0) for name, c in CHANNELS.items()}, **{4+n: ('TEXCOORD', n) for n in range(8)}}
-
-
 
 class Package:
     """`blob_name(data, file, made)` is the package entry a blob record of data names: file, when given, holds the data; made is the name
@@ -362,9 +301,8 @@ class VulkanBuilder:
 
     def build(self):
         for t in self.graph['targets']:
-            texture, view, srv, bind, depth, stencil = target_formats(t['format'])
-            self.targets[t['id']] = self.pkg.add('targets', dict(name=self.pkg.string(t['id']), width=t['width'], height=t['height'], texture_format=texture,
-                                                                 view_format=view, srv_format=srv, bind_flags=bind, is_depth=int(depth), has_stencil=int(stencil)))
+            self.targets[t['id']] = self.pkg.add('targets', dict(name=self.pkg.string(t['id']), width=t['width'], height=t['height'], format=lookup(TARGETS, t['format'], 'target format'),
+                                                                 is_depth=int(t['format'].startswith('depth')), has_stencil=int(t['format'].endswith('stencil8'))))
         need(not set(self.targets) & {t['id'] for t in self.graph['textures']}, 'graph target and texture share an id')
         for t in self.graph['textures']:self.textures[t['id']] = self.texture(t['resource'], t['id'])
         for index, p in enumerate(self.graph['passes']):self.add_pass(index, p)
@@ -380,8 +318,8 @@ class VulkanBuilder:
             self.texture_keys[key] = self.pkg.add('textures', dict(
                 name=self.pkg.string(name or spec.get('name')), dimension=E['TextureDimension'][layout['dimension']], width=spec['width'], height=spec['height'],
                 depth=spec.get('depth') or 1 if layout['dimension'] == '3D' else 1, mip_count=spec['mip_count'], array_size=layout['faces'],
-                format=texture_format(encoding(spec)), misc_flags=MISC_TEXTURECUBE if layout['dimension'] == 'Cube' else 0, blob=self.pkg.blob(data, resource['file']),
-                first_subresource=first, subresource_count=len(layout['subresources'])))
+                **{k: layout[k] for k in ('format', 'block_texels', 'block_bytes')}, blob=self.pkg.blob(data, resource['file']), first_subresource=first,
+                subresource_count=len(layout['subresources'])))
         return self.texture_keys[key]
 
     def program(self, stage, spirv):
@@ -446,9 +384,9 @@ class VulkanBuilder:
         return r
 
     def states(self, state, p):
-        return (self.pkg.shared('blend_states', blend_desc(state, len(p['colors']))),
-                self.pkg.shared('depth_stencil_states', depth_stencil_desc(state, bool(p.get('depth')), bool(p.get('stencil')))),
-                self.pkg.shared('rasterizer_states', rasterizer_desc(state, p['front_facing'])))
+        return (self.pkg.shared('blend_states', blend_state(state, len(p['colors']))),
+                self.pkg.shared('depth_stencil_states', depth_stencil_state(state, bool(p.get('depth')), bool(p.get('stencil')))),
+                self.pkg.shared('rasterizer_states', rasterizer_state(state, p['front_facing'])))
 
     def product_draw(self, pass_index, p):
         """Product PS (private/renderer/windows/hlsl) over the original fullscreen VS; reads bind to t0.. in order."""
@@ -458,7 +396,7 @@ class VulkanBuilder:
         for slot, r in enumerate(p['reads']):
             self.pkg.add('bindings', dict(stage=E['Stage']['pixel'], set=0, binding=slot, source=E['BindingSource']['target'], index=self.target(r)))
         self.pkg.add('draws', dict(kind=E['DrawKind']['product'], vs_program=vs, ps_program=NONE, input_layout=NONE, first_vertex_buffer=0, vertex_buffer_count=0,
-                                   index_blob=NONE, index_format=0, index_count=0, vertex_count=3, blend_state=blend, depth_stencil_state=depth, rasterizer_state=raster,
+                                   index_blob=NONE, index_type=0, index_count=0, vertex_count=3, blend_state=blend, depth_stencil_state=depth, rasterizer_state=raster,
                                    mesh=NONE, source_draw=-1, first_binding=first, binding_count=len(p['reads'])))
 
     def draw(self, pass_index, p, kind, index, stages, resources, geometry, state, carriers, mesh):
@@ -470,13 +408,13 @@ class VulkanBuilder:
             stage = 'vertex' if s['stage'] == 0 else 'pixel'
             programs[stage] = self.program(stage, s['program'])
             self.bind(pass_index, p, kind, index, s, stage, programs[stage][1], by_key, carriers, mesh)
-        layout, first_vb, vb_count, index_blob, index_format, index_count, vertex_count = NONE, 0, 0, NONE, 0, 0, 3
+        layout, first_vb, vb_count, index_blob, index_type, index_count, vertex_count = NONE, 0, 0, NONE, 0, 0, 3
         if geometry is not None:
             layout, first_vb, vb_count = self.vertex_input(p, kind, index, programs['vertex'], geometry)
-            index_blob, index_format, index_count, vertex_count = self.indices(geometry, '%s %s %d' % (p['id'], kind, index))
+            index_blob, index_type, index_count, vertex_count = self.indices(geometry, '%s %s %d' % (p['id'], kind, index))
         blend, depth, raster = self.states(state, p)
         self.pkg.add('draws', dict(kind=E['DrawKind'][kind], vs_program=programs['vertex'][0], ps_program=programs['pixel'][0], input_layout=layout,
-                                   first_vertex_buffer=first_vb, vertex_buffer_count=vb_count, index_blob=index_blob, index_format=index_format,
+                                   first_vertex_buffer=first_vb, vertex_buffer_count=vb_count, index_blob=index_blob, index_type=index_type,
                                    index_count=index_count, vertex_count=vertex_count, blend_state=blend, depth_stencil_state=depth, rasterizer_state=raster,
                                    mesh=self.pkg.string(mesh), source_draw=index if kind == 'source' else -1, first_binding=first_binding,
                                    binding_count=len(self.pkg.tables['bindings'])-first_binding))
@@ -488,7 +426,7 @@ class VulkanBuilder:
             record = dict(stage=E['Stage'][stage], set=b['set'], binding=b['binding'])
             if category == 'separate_samplers':
                 spec = self.sampler(p, kind, index, s, key, keys.get(key), carriers)
-                self.pkg.add('bindings', dict(record, source=E['BindingSource']['sampler'], index=self.pkg.shared('samplers', sampler_desc(spec)))); continue
+                self.pkg.add('bindings', dict(record, source=E['BindingSource']['sampler'], index=self.pkg.shared('samplers', sampler_state(spec)))); continue
             need(key in keys, 'pass %s %s %d: %s binding %s absent in the frozen source stage' % (p['id'], kind, index, stage, key))
             resource = resources.get(key)
             if category in ('ubos', 'ssbos'):
@@ -545,30 +483,27 @@ class VulkanBuilder:
         for n in names:semantics |= E['Semantic'].get(SEMANTICS.get(n), 0)
         record = dict(draw_kind=E['DrawKind'][kind], draw_index=index, category=E['Category'][b['category']], set=b['set'], binding=b['binding'],
                       semantics=semantics, mesh=self.pkg.string(mesh), post_role=E['PostRole'][post_role(names, fields['byte_count'], p['phase'])],
-                      name=self.pkg.string(','.join(names)), bind_flags=0, misc_flags=0, structure_byte_stride=0, srv_format=0, srv_num_elements=0, srv_flags=0,
-                      **{'pass': pass_index}, **fields)
+                      name=self.pkg.string(','.join(names)), **{'pass': pass_index}, **fields)
         if ident in self.addresses:
             need(self.pkg.tables['dynamic_addresses'][self.addresses[ident]] == record, 'address %s bound with two views' % (ident,)); return self.addresses[ident]
         self.addresses[ident] = self.pkg.add('dynamic_addresses', record); return self.addresses[ident]
 
     def vertex_input(self, p, kind, index, vs, geometry):
-        """Input layout by SPIR-V Location, one slot per input in location order; DXGI formats and semantics from the source buffers.
-        A narrower buffer takes the input defaults."""
+        """Input layout by SPIR-V Location, a vertex buffer per input in location order. A narrower buffer takes the input defaults."""
         program, reflection = vs; label = '%s %s %d' % (p['id'], kind, index)
         attributes = {}
         for a in geometry['attributes']:need(a['location'] not in attributes, 'duplicate attribute location at %s' % label); attributes[a['location']] = a
         first_element = len(self.pkg.tables['input_elements']); first_vb = len(self.pkg.tables['vertex_buffers']); elements = []
-        for slot, location in enumerate(sorted(reflection['inputs'])):
+        for location in sorted(reflection['inputs']):
             a = attributes.get(location); shader_type = INPUT_TYPES[reflection['inputs'][location]]
             if a is None:self.vertex_errors.append((label, location, 'no source buffer at this location')); continue
             need(a['format'] in VERTEX, 'unsupported vertex format %s at %s' % (a['format'], label))
-            dxgi, components, ctype = VERTEX[a['format']]
+            vk, components, ctype = VERTEX[a['format']]
             if ctype != shader_type:self.vertex_errors.append((label, location, 'component type %s feeds %s' % (ctype, shader_type)))
             data = self.read(a)
             need(a['stride'] == 4*components and len(data) == a['stride']*geometry['vertex_count'], 'invalid vertex layout at %s location %d' % (label, a['location']))
-            need(a.get('source_channel') in CHANNEL_SEMANTICS, 'source attribute at %s location %d has Unity channel %s' % (label, location, a.get('source_channel')))
-            semantic, semantic_index = CHANNEL_SEMANTICS[a['source_channel']]
-            elements.append(dict(location=location, semantic_name=self.pkg.string(semantic), semantic_index=semantic_index, format=DXGI[dxgi], input_slot=slot, aligned_byte_offset=0))
+            need(a.get('source_channel') in range(14), 'source attribute at %s location %d has Unity channel %s' % (label, location, a.get('source_channel')))
+            elements.append(dict(location=location, channel=a['source_channel'], format=vk))
             self.pkg.add('vertex_buffers', dict(blob=self.pkg.blob(data, a['file']), stride=a['stride'], byte_count=len(data)))
         for el in elements:self.pkg.add('input_elements', el)
         layout = self.pkg.shared('input_layouts', dict(program=program, first_element=first_element, element_count=len(elements)))
@@ -576,53 +511,45 @@ class VulkanBuilder:
 
     def indices(self, geometry, label):
         n, width, vertices = geometry['index_count'], geometry['index_component_bytes'], geometry['vertex_count']
-        need(vertices > 0 and n > 0 and n % 3 == 0 and width in INDEX_FORMAT, 'invalid index stream at %s' % label)
+        need(vertices > 0 and n > 0 and n % 3 == 0 and width in INDEX_TYPE, 'invalid index stream at %s' % label)
         data = self.read(geometry['indices']); need(len(data) == n*width, 'index buffer length differs from index count at %s' % label)
         need(isinstance(data, range) or max(struct.unpack('<%d%s' % (n, 'H' if width == 2 else 'I'), data)) < vertices, 'index outside vertex stream at %s' % label)
-        return self.pkg.blob(data, geometry['indices']['file']), INDEX_FORMAT[width], n, vertices
+        return self.pkg.blob(data, geometry['indices']['file']), INDEX_TYPE[width], n, vertices
 
 
-def drawn_meshes(character):
-    """The meshes whose draws the package keeps: the actor's palette meshes, its weather particle meshes and its independent entities'
-    palette meshes (producers.entity_meshes)."""
-    return {m['mesh'] for m in character.meshes} | character.weather_meshes | producers.entity_meshes(character)
+def drawn_meshes(root, pack):
+    """The meshes whose draws the package keeps: those of the palette contract, of the weapon presentations and of the independent
+    entities, and the weather's particle layers. Any other has no bones to draw with."""
+    interaction = lambda name: json.loads(path.read_bytes()) if (path := pack_rows.find(root, pack, 'interaction', name)) else {}
+    palettes = [json.loads(pack_rows.resolve(root, pack_rows.single(pack, 'animation', 'palette_contract')).read_bytes())]
+    palettes += [json.loads((root/e['palette']['file']).read_bytes()) for e in interaction('composites.json').get('entities', ())]
+    return {row['mesh'] for doc in [*palettes, dict(meshes=interaction('weather-particles.json').get('layers', ()))] for row in doc['meshes']} \
+        | {mesh for w in interaction('weapon-presentations.json').get('weapons', ()) for mesh in w['meshes']}
 
 
-def instance_records(pkg):
-    """Mesh -> the blob of its instance record; main and atlas addresses of a mesh must hold the same bytes."""
-    out = {}
-    for a in pkg.tables['dynamic_addresses']:
-        if a['semantics'] & E['Semantic']['PerDraw']:
-            mesh, blob = pkg.text(a['mesh']), a['default_blob']
-            need(out.setdefault(mesh, blob) == blob, 'main/atlas instance records disagree for %s' % mesh)
-    return out
-
-
-def table(root, record, version, clips, spirv, read, blob_name):
-    """The vulkan/frame.bin of the character of the package at root's native bundle record, its clip records in the order of `clips`. spirv:
-    VulkanBuilder's; read(ref): the bytes of the entry a reference {file} names; blob_name: Package's."""
-    character = Character(root, record); scene, product = neutral_package.split(json.loads(read(record['graph'])))
+def table(root, record, spirv, read, blob_name):
+    """The vulkan/frame.bin of the character of the package at root's native bundle record. spirv: VulkanBuilder's; read(ref): the bytes of
+    the entry a reference {file} names; blob_name: Package's."""
+    scene, product = neutral_package.split(json.loads(read(record['graph']))); manifest, pack = (json.loads(read(record[k])) for k in ('source', 'presentation'))
     targets, passes = package_passes(scene, product); graph = dict(scene, output=product['output'], targets=targets, passes=passes)
     # Product passes reuse the original LUT fullscreen VS.
     [lut] = [f for p in passes if p['phase'] == 'lut' for f in p.get('fullscreen') or []]
     product_vs = next(s['program'] for s in lut['stages'] if s['stage'] == 0); _, reflection = spirv('vertex', product_vs)
     need(not reflection['bindings'] and not reflection['inputs'], 'product VS must bind nothing')
-    builder = VulkanBuilder(graph, character.manifest, spirv, read, product_vs, drawn_meshes(character), blob_name); pkg = builder.build()
+    builder = VulkanBuilder(graph, manifest, spirv, read, product_vs, drawn_meshes(root, pack), blob_name); pkg = builder.build()
     # Rows no draw binds: the renderer binds a mod's textures in place of a draw's own.
-    for r in [*(character.manifest.get('texture_variants') or []), *(d['cutout'] for d in character.manifest['draws'] if 'cutout' in d)]:builder.texture(r)
-    for r in actor_records(pkg, character, clips, instance_records(pkg))+sole_records(pkg, character):pkg.add('actors', r)
+    for r in [*(manifest.get('texture_variants') or []), *(d['cutout'] for d in manifest['draws'] if 'cutout' in d)]:builder.texture(r)
     bins = {a['byte_count'] for a in pkg.tables['dynamic_addresses'] if '_GlobalBinningBuffer' in pkg.text(a['name']).split(',')}
     need(len(bins) == 1, '_GlobalBinningBuffer needs one buffer size, has %s' % sorted(bins))
-    for r in producers.producer_records(pkg, producers.load_config(character, graph, bins.pop())):pkg.add('producers', r)
-    return pkg.serialize(dict(width=graph['width'], height=graph['height'], output_target=builder.target(graph['output']),
-                              character=pkg.string(record['id']), package_version=pkg.string(version)))
+    for r in producers.producer_records(pkg, producers.load_config(root, record, pack, graph, bins.pop())):pkg.add('producers', r)
+    return pkg.serialize(dict(width=graph['width'], height=graph['height'], output_target=builder.target(graph['output'])))
 
 
 def shipped_programs(t, names):
     """VulkanBuilder's `spirv` of the programs of a frame table's rows t, whose blob records name `names`: their bytes stand as a range of
     their size."""
     category, kind = ({v: k for k, v in E[e].items()} for e in ('VkCategory', 'BindingKind')); layouts = {x['program']: x for x in t['input_layouts']}
-    component = {DXGI[d]: next(k for k, v in INPUT_TYPES.items() if v == c) for d, _, c in VERTEX.values()}; out = {}
+    component = {vk: next(k for k, v in INPUT_TYPES.items() if v == c) for vk, _, c in VERTEX.values()}; out = {}
     for i, p in enumerate(t['programs']):
         rows = [dict(b, category=category[b['category']], kind=kind[b['kind']]) for b in t['program_bindings'][p['first_binding']:p['first_binding']+p['binding_count']]]
         layout = layouts.get(i, dict(first_element=0, element_count=0)); elements = t['input_elements'][layout['first_element']:layout['first_element']+layout['element_count']]
@@ -633,11 +560,10 @@ def shipped_programs(t, names):
     return lambda stage, program: out[program]
 
 
-def rebuild(root, record, put, version=None):
-    """`table` of the package at root with the programs, the clips and, for version None, the package version of the table it ships. put(raw, name) stores bytes no entry holds as the
-    entry `name` or a name like it and returns their reference {file}. The stage's files are not in the package: their size is all the
-    table takes."""
-    header, t = fmt.read_table((root/record[fmt.VULKAN[0]]['file']).read_bytes()); K = E['ActorKind']; names = [fmt.text(t['strings'], b['file']) for b in t['blobs']]
+def rebuild(root, record, put):
+    """`table` of the package at root with the programs of the table it ships. put(raw, name) stores bytes no entry holds as the entry `name` or a name
+    like it and returns their reference {file}. The stage's files are not in the package: their size is all the table takes."""
+    _, t = fmt.read_table((root/record[fmt.VULKAN[0]]['file']).read_bytes()); names = [fmt.text(t['strings'], b['file']) for b in t['blobs']]
     stage = {n: range(b['size']) for n, b in zip(names, t['blobs']) if n.startswith(fmt.STAGE)}
     read = lambda ref: stage.get(ref['file']) or (root/ref['file']).read_bytes()
     sized, made = {}, {}
@@ -650,5 +576,4 @@ def rebuild(root, record, put, version=None):
             held = next((n for n in sized.get(len(data), ()) if (root/n).is_file() and (root/n).read_bytes() == data), None)
             made[data] = held or put(data, 'vulkan/'+name)['file']
         return made[data]
-    clips = [fmt.text(t['strings'], r['name']) for r in t['actors'] if r['kind'] == K['clip']]
-    return table(root, record, version or fmt.text(t['strings'], header['package_version']), clips, shipped_programs(t, names), read, blob_name)
+    return table(root, record, shipped_programs(t, names), read, blob_name)

@@ -12,11 +12,11 @@ import package_format as pf  # noqa: E402
 
 
 def frame(blob, data):
-    """vulkan/frame.bin of character t 1.0.0 with one blob record naming blob."""
-    strings = b'\0t\x001.0.0\0'+blob.encode()+b'\0'
+    """vulkan/frame.bin with one blob record naming blob."""
+    strings = b'\0'+blob.encode()+b'\0'
     tables = {t: [] for t in pf.TABLES}
-    tables.update(strings=strings, blobs=[dict(size=len(data), file=9)])
-    return pf.write_table(dict(character=1, package_version=3), tables)
+    tables.update(strings=strings, blobs=[dict(size=len(data), file=1)])
+    return pf.write_table({}, tables)
 
 
 def package(root):

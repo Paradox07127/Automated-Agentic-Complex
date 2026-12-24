@@ -193,24 +193,14 @@ def encode_clip(rig_doc, name, q, t, sample_rate, provenance, tangent_mode='line
 
 
 def append_clip(package, stage, archive_name, rig_doc, name, q, t, sample_rate, provenance, tangent_mode='linear'):
-    import numpy as np
     archive = read_json(package.root/archive_name)
     need(name not in {c['name'] for c in archive['clips']}, 'motion_already_imported')
     clips = str(PurePosixPath(archive_name).parent/'clips'); folder = package.root/clips; folded = clip_name(name).casefold()
     need(not folder.is_dir() or all(p.name.rpartition('.')[0].casefold() != folded for p in folder.iterdir()), 'clip_name_collision:'+name)
     metadata, keys = encode_clip(rig_doc, name, q, t, sample_rate, provenance, tangent_mode=tangent_mode)
-    frames, nodes = q.shape[:2]; times = np.arange(frames)/sample_rate
     out = stage/clips; out.mkdir(parents=True, exist_ok=True)
     (out/(name+'.keys')).write_bytes(keys)
-    oracle = bytearray(b'EFPOSE01'); samples=[]
-    for frame in sorted({0, frames//2, frames-1}):
-        offset = len(oracle)
-        for i, node in enumerate(rig_doc['nodes']):
-            oracle.extend(struct.pack('<10f', *t[frame,i], *q[frame,i], *node['scale']))
-        samples.append(dict(time=float(times[frame]), offset=offset, node_count=nodes, stride=40))
-    (out/(name+'.oracle')).write_bytes(oracle)
-    metadata = dict(metadata, keys=dict(file=f'{clips}/{name}.keys'), oracle=dict(file=f'{clips}/{name}.oracle'), samples=samples,
-                    independent_game_oracle=False)
+    metadata = dict(metadata, keys=dict(file=f'{clips}/{name}.keys'))
     write_json(out/(name+'.json'), metadata)
     archive['clips'].append(dict(file=f'{clips}/{name}.json', name=name, length=metadata['length'], loop=False, curve_count=len(metadata['curves'])))
     write_json(stage/archive_name, archive)

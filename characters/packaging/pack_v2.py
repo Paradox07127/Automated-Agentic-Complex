@@ -34,9 +34,6 @@ SHA = re.compile(r'[0-9a-f]{64}')
 STRING = re.compile(r'(?<=")[^"\\\n]+(?=")')
 ACTOR_SCHEMA = 'metal-actor-source-export-v1'
 STAGES = {0: 'vs', 1: 'ps'}
-SOLES = ['l_heel', 'l_toe', 'r_heel', 'r_toe']
-VOWELS = ['a', 'i', 'u', 'e', 'o']
-KIND = pf.ENUMS['ActorKind']
 DRAW = pf.ENUMS['DrawKind']
 # The order in which users name a payload they share; frame.bin blob records come last.
 SOURCE, GRAPH, PROGRAMS, ACTOR, OTHER, FRAME = range(6)
@@ -71,44 +68,35 @@ def refs(value, path=()):
         for i, v in enumerate(value): yield from refs(v, path+(i,))
 
 
-# String offset fields of the tables (windows_package.Package.debug); an appearance actor's first, parent and node are strings too.
-STRING_FIELDS = ('name', 'phase', 'mesh', 'semantic_name', 'entry')
+# String offset fields of the tables.
+STRING_FIELDS = ('name', 'phase', 'mesh', 'entry')
 
 
-def frame_v6(data, names, version):
-    """The frame.bin of data with blob records whose file is names[old file], the header's package_version the string
-    `version`, and a strings table holding each string a field names once."""
+def renamed_frame(data, names):
+    """The frame.bin of data with blob records whose file is names[old file] and a strings table holding each string a field names once."""
     h, rows = pf.read_table(data)
     old, strings, at = rows['strings'], bytearray(b'\0'), {'': 0}
 
     def put(s):
         if s not in at: at[s] = len(strings); strings.extend(s.encode()+b'\0')
         return at[s]
-
-    def move(o):
-        return pf.NONE if o == pf.NONE else put(text(old, o))
-    fields = {f for f, _, _ in pf.STRUCTS['Header'].fields}
-    head = dict({k: v for k, v in h.items() if k in fields}, version=pf.VERSION, character=move(h['character']), package_version=put(version))
     for t in pf.TABLES[1:]:
         for r in rows[t]:
             if t == 'blobs':
                 r['file'] = put(names[text(old, r['file'])]); continue
             for f in STRING_FIELDS:
-                if f in r: r[f] = move(r[f])
-            if t == 'actors' and r['kind'] == KIND['appearance']:
-                for f in ('first', 'parent', 'node'): r[f] = move(r[f])
-    return pf.write_table(head, dict(rows, strings=strings))
+                if f in r and r[f] != pf.NONE: r[f] = put(text(old, r[f]))
+    return pf.write_table(h, dict(rows, strings=strings))
 
 
 class Conversion:
-    """The packing of the package tree at path; version: the package version its frame.bin takes, that of its character.json by default."""
-    def __init__(self, path, version=None):
+    """The packing of the package tree at path."""
+    def __init__(self, path):
         self.path = Path(path)
         files = {p.relative_to(self.path).as_posix(): p for p in sorted(self.path.rglob('*')) if p.is_file()}
         self.data = {n: p.read_bytes() for n, p in files.items() if not CHAIN_ONLY.fullmatch(n)}
         self.content = {n: hashlib.sha256(data).hexdigest() for n, data in self.data.items()}
         self.docs = {n: json.loads(data) for n, data in self.data.items() if n.endswith('.json')}
-        self.version = version or self.docs['character.json']['version']
 
     def users(self):
         """[family, entry, names] of each reference to a payload, by family; names: its name and qualified names in ladder order, None
@@ -339,23 +327,8 @@ class Conversion:
             uses[a['default_blob']].append([folder+'%s/%s.bin' % (material, name), folder+'%s/%s.%s.bin' % (material, segment(text(strings, a['mesh'])), name)])
         for x in t['textures']:
             if x['blob'] != pf.NONE: uses[x['blob']].append(['vulkan/textures/%s.tex' % segment(text(strings, x['name']))])
-        kinds = {v: k for k, v in KIND.items()}
-        for a in t['actors']:
-            kind = kinds.get(a['kind']); name = segment(text(strings, a['name']))
-            for f in ('blob', 'aux_blob', 'oracle_blob'):
-                if a[f] == pf.NONE: continue
-                if kind == 'clip' and f == 'aux_blob': n = 'vulkan/actor/clip/%s.wrap' % name
-                elif kind == 'clip' and f == 'oracle_blob': n = 'vulkan/actor/clip/%s.oracle' % name
-                elif kind == 'mesh' and f == 'aux_blob': n = 'vulkan/actor/mesh/%s.visibility' % name
-                elif kind == 'mesh' and f == 'oracle_blob': n = 'vulkan/actor/mesh/%s.appearances' % name
-                elif kind == 'vowel': n = 'vulkan/actor/vowel/%s.bin' % (VOWELS[a['index']] if a['index'] < len(VOWELS) else 'vowel%d' % a['index'])
-                elif kind == 'sole': n = 'vulkan/actor/sole/%s.bin' % (SOLES[a['index']] if a['index'] < len(SOLES) else 'sole%d' % a['index'])
-                else: n = 'vulkan/actor/%s/%s.%s.bin' % (kind, name, f)
-                uses[a[f]].append([n])
         for k, d in enumerate(t['draws']):
             if d['index_blob'] != pf.NONE: uses[d['index_blob']].append(['vulkan/meshes/%s/indices.bin' % segment(text(strings, d['mesh']))])
-        for p in t['producers']:
-            if p['blob'] != pf.NONE: uses[p['blob']].append(['vulkan/producers/%s.bin' % segment(text(strings, p['name']))])
         for i, b in enumerate(t['blobs']):
             for names in uses.get(i) or [None]: add(FRAME, text(strings, b['file']), names)
 
@@ -413,7 +386,7 @@ class Conversion:
             text = PROGRAM.sub(lambda m: SHA.sub(lambda p: self.program_ids[p[0]], m[0]), data.decode())
             return STRING.sub(lambda m: names.get(m[0], m[0]), text).encode()
         out = {names[n]: renamed(data) if n in self.docs else data for n, data in self.data.items()}
-        if self.frame: out['vulkan/frame.bin'] = frame_v6(self.data['vulkan/frame.bin'], names, self.version)
+        if self.frame: out['vulkan/frame.bin'] = renamed_frame(self.data['vulkan/frame.bin'], names)
         self.report = dict(package=self.path.name, entries=len(out), bytes=sum(len(b) for b in out.values()))
         return out
 

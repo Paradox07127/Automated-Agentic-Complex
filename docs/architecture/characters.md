@@ -23,10 +23,10 @@ python3 packaging/native_bundle.py verify DIRECTORY
 ```
 
 - 包根的 `bundle.json` 里，角色的条目只用 `{"file": ...}` 指向它的文档（`presentation`、`actor_archive`、`source`、`library`、`graph`、`lighting`，可选 `library_ssaa1` 和 `vulkan_frame`），没有 `sha256`、`byte_count`、`files`。表现文档 `presentation.json` 在包根，它的行（`render`、`animation.palette_contract`、`animation.data`、`interaction.data`）也只用 `file`，写从包根起的条目名（如 `animation/actions.json`）：读者按条目名打开，检查它的 JSON 和字段；加载包时不算哈希。文档之间不用 SHA-256 互相绑定（frame graph 不带 `manifest_sha256`，表现文档不带 source 身份）；文档按名字查找而找不到时报错，错误里写明文档和名字。
-- 动作 clip 的文件是 `actor/clips/<动作名>.{json,keys,oracle}`，表情 clip 是 `animation/facial-clips/<timeline>.<name>.json`（没有 timeline 时 `<name>.json`）。名字必须匹配 `^[A-Za-z0-9_.-]{1,120}$`，同一目录里不分大小写不重名；写入时不满足就报 `unsafe_clip_name` 或 `clip_name_collision`。
+- 动作 clip 的文件是 `actor/clips/<动作名>.{json,keys}`，表情 clip 是 `animation/facial-clips/<timeline>.<name>.json`（没有 timeline 时 `<name>.json`）。名字必须匹配 `^[A-Za-z0-9_.-]{1,120}$`，同一目录里不分大小写不重名；写入时不满足就报 `unsafe_clip_name` 或 `clip_name_collision`。
 - `verify` 和 `prune` 接受解开的包（包根有 `character.json`，引用写从包根起的条目名）或 bundle 目录（引用从文档所在目录起，写了 `sha256` 的会核对）。有打包文件没有任何运行时文档引用到时，`verify` 报错；导入报告 `provenance/*.json`（服装、VMD、动作导入）按名字被读取，算作引用到。它还检查默认外观下默认动作完全备好。包里没有 coverage 收据。改包的工具在重新列出文件之前调用 `prune`：它删掉没有运行时文档引用到的文件和因此变空的目录。
 - 以 `stage/` 开头的条目名指每个角色共用的展示台（墙、地、网格）的贴图和网格。它们编在渲染器程序里，角色包里没有。
-- 条目还可以有 `vulkan_frame`：Windows 渲染器的帧表 `vulkan/frame.bin`（magic `EFWVKP01`，程序是游戏原版 SPIR-V），放在包里，`vulkan/` 下的其余数据（`actor`、`materials`、`shaders` 等）按名字存放，程序按名字指向，不以 SHA-256 为键；格式定义在 `characters/packaging/package_format.py`。条目有它时，`verify` 要求帧表的 magic 和版本是 `package_format.MAGIC`、`VERSION`，表头记的长度与文件相符、各表都在文件内，每条 blob 记录的名字通过 `blob_name_ok` 并指向角色目录里一个列出的文件。blob 记录只有名字和大小，没有 SHA-256；大小由 Windows 渲染器加载时检查。
+- 条目还可以有 `vulkan_frame`：Windows 渲染器的帧表 `vulkan/frame.bin`（magic `EFWVKP01`，程序是游戏原版 SPIR-V，格式和渲染状态记 Vulkan 的值），放在包里，`vulkan/` 下的其余数据（`materials`、`shaders` 等）按名字存放，程序按名字指向，不以 SHA-256 为键；格式定义在 `characters/packaging/package_format.py`。条目有它时，`verify` 要求帧表的 magic 和版本是 `package_format.MAGIC`、`VERSION`，表头记的长度与文件相符、各表都在文件内，每条 blob 记录的名字通过 `blob_name_ok` 并指向角色目录里一个列出的文件。blob 记录只有名字和大小，没有 SHA-256；大小由 Windows 渲染器加载时检查。
 
 ## 动作生成服务
 

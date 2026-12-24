@@ -34,7 +34,7 @@ def motion_fixture(root, cid="fixture", rig=None):
     source = put("source/manifest.json", {"schema": "endfield-native-character-manifest-v1", "draws": []})
     lengths = {"idle": (1.0, True)}
     clips = [dict(put("actor/clips/%s.json" % name, {"schema": "metal-actor-clip-v1", "name": name,
-        "keys": put("actor/clips/%s.keys" % name, b"EFKEY001"), "oracle": put("actor/clips/%s.oracle" % name, b"EFPOSE01")}),
+        "keys": put("actor/clips/%s.keys" % name, b"EFKEY001")}),
         name=name, length=length, loop=loop) for name, (length, loop) in lengths.items()]
     archive = put("actor/manifest.json", {"schema": "metal-actor-source-export-v1",
         "rig": put("actor/rig.json", rig or {"schema": "metal-actor-rig-v1", "nodes": []}),

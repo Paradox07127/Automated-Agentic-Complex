@@ -20,13 +20,12 @@ def ref(file):return dict(file=file)
 
 
 def frame(blobs):
-    """A vulkan/frame.bin of character `t` of package version 1.0.0 whose records are one blob per (name, bytes) and a target
-    `color`."""
-    strings = bytearray(b'\0t\0color\x001.0.0\0'); records = []
+    """A vulkan/frame.bin whose records are one blob per (name, bytes) and a target `color`."""
+    strings = bytearray(b'\0color\0'); records = []
     for name, data in blobs:
         records.append(dict(size=len(data), file=len(strings))); strings += name.encode()+b'\0'
-    tables = {t: [] for t in pf.TABLES}; tables.update(strings=strings, blobs=records, targets=[dict(name=3)])
-    return pf.write_table(dict(character=1, package_version=16), tables)
+    tables = {t: [] for t in pf.TABLES}; tables.update(strings=strings, blobs=records, targets=[dict(name=1)])
+    return pf.write_table({}, tables)
 
 
 def presentation():

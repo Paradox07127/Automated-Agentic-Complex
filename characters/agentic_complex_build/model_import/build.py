@@ -289,10 +289,6 @@ def move_clips(work, fit, before, contacts):
         # The keys are written once, in place: clips that share them must sample them alike.
         count, once = done[entry]; need(once == clips.held(wrap), 'unsupported_base:curve_wrap:'+row['name'])
         if row['curve_count']:row['curve_count'] = count
-        # The table is in the keys now, and the poses it was checked against are the base body's.
-        if stale := [k for k in ('curves', 'oracle') if document.get(k)]:
-            for k in stale:del document[k]
-            work.write(row['file'], document)
     work.write(name, manifest); work.write(manifest['rig']['file'], dict(work.rig, nodes=fit.rest))
 
 
@@ -339,7 +335,7 @@ def write(base, model, character, name, card, out, version='1.0.0', tell=lambda 
                           (work.native_name, work.native), ('character.json', definition), ('persona/card.json', dict(card, name=name)),
                           ('persona/lore.json', dict(budget_tokens=0, entries=[]))):
             work.write(path, doc)
-        tell('package'); work.place(entry['vulkan_frame']['file']).write_bytes(vulkan_frame.rebuild(work.root, entry, work.put, version))
+        tell('package'); work.place(entry['vulkan_frame']['file']).write_bytes(vulkan_frame.rebuild(work.root, entry, work.put))
         # The bundle's files inventory lists the base's entries, the dropped ones too.
         named = package_format.package_files(work.root, {k: v for k, v in work.native.items() if k != 'files'})
         container.write(out, {n: p if (p := work.stage/n).is_file() else (work.root/n).read_bytes() for n in {work.native_name, *named}})

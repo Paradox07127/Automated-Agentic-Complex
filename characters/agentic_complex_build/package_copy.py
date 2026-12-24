@@ -10,7 +10,7 @@ import zlib
 from character_library import Package, container, skip_file_manager_files
 from resource_store import clone_or_copy
 
-# The longest slug: an imported clip's entries (actor/clips/imported_vmd_<slug>-<n>.oracle) stay well under the 120-character name limit.
+# The longest slug: an imported clip's entries (actor/clips/imported_vmd_<slug>-<n>.keys) stay well under the 120-character name limit.
 SLUG_MAX = 40
 
 

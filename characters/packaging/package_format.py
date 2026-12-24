@@ -17,10 +17,9 @@ import re
 import struct
 import sys
 
-# Formats stay DXGI values and states D3D11 descriptions (the loader translates); each DynamicAddress keeps its fields with the six
-# D3D11 view fields (bind_flags .. srv_flags) 0, a ubo's byte_count the block size of the SPIR-V that binds it.
+# Formats and states hold Vulkan's own values.
 MAGIC = b'EFWVKP01'
-VERSION = 6
+VERSION = 7
 NONE = 0xFFFFFFFF
 # The frame table's field of a bundle entry and its path in the folder that holds graph/; its blob records name files of that folder.
 VULKAN = ('vulkan_frame', 'vulkan/frame.bin')
@@ -65,71 +64,51 @@ class Struct:
 # Tables in file order. `strings` is raw bytes (count = byte length).
 TABLES = ['strings', 'blobs', 'targets', 'textures', 'subresources', 'programs', 'program_bindings', 'input_layouts', 'input_elements',
           'samplers', 'blend_states', 'depth_stencil_states', 'rasterizer_states', 'passes', 'color_attachments', 'pass_reads',
-          'draws', 'vertex_buffers', 'bindings', 'dynamic_addresses', 'producers', 'actors']
+          'draws', 'vertex_buffers', 'bindings', 'dynamic_addresses', 'producers']
 
 STRUCTS = {
-    # character and package_version: the strings of the package id and version.
-    'Header': Struct('Header', 'magic:u8[8] version:u32 header_bytes:u32 file_bytes:u32 width:u32 height:u32 output_target:u32 character:u32 '
-                     'package_version:u32 ' + ' '.join('%s_offset:u32 %s_count:u32' % (t, t) for t in TABLES)),
+    'Header': Struct('Header', 'magic:u8[8] version:u32 header_bytes:u32 file_bytes:u32 width:u32 height:u32 output_target:u32 ' + ' '.join('%s_offset:u32 %s_count:u32' % (t, t) for t in TABLES)),
     # `file` names the blob by its path in the character directory (blob_name_ok); C++ checks the size on load.
     'Blob': Struct('Blob', 'size:u64 file:u32'),
-    'Target': Struct('Target', 'name:u32 width:u32 height:u32 texture_format:u32 view_format:u32 srv_format:u32 bind_flags:u32 is_depth:u32 has_stencil:u32'),
-    'Texture': Struct('Texture', 'name:u32 dimension:u32 width:u32 height:u32 depth:u32 mip_count:u32 array_size:u32 format:u32 misc_flags:u32 '
+    'Target': Struct('Target', 'name:u32 width:u32 height:u32 format:u32 is_depth:u32 has_stencil:u32'),
+    # A texel block of the format is block_texels wide and high and block_bytes long.
+    'Texture': Struct('Texture', 'name:u32 dimension:u32 width:u32 height:u32 depth:u32 mip_count:u32 array_size:u32 format:u32 block_texels:u32 block_bytes:u32 '
                       'blob:u32 first_subresource:u32 subresource_count:u32'),
-    # D3D11 subresource order: mip + face * mip_count.
+    # In the order mip + face * mip_count.
     'Subresource': Struct('Subresource', 'offset:u32 row_pitch:u32 slice_pitch:u32 byte_count:u32'),
     'InputLayout': Struct('InputLayout', 'program:u32 first_element:u32 element_count:u32'),
-    'Sampler': Struct('Sampler', 'filter:u32 address_u:u32 address_v:u32 address_w:u32 mip_lod_bias:f32 max_anisotropy:u32 comparison_func:u32 '
-                      'border_color:f32[4] min_lod:f32 max_lod:f32'),
-    # D3D11_BLEND_DESC; arrays index RenderTarget[0..7].
-    'BlendState': Struct('BlendState', 'alpha_to_coverage_enable:u32 independent_blend_enable:u32 blend_enable:u32[8] src_blend:u32[8] dest_blend:u32[8] '
-                         'blend_op:u32[8] src_blend_alpha:u32[8] dest_blend_alpha:u32[8] blend_op_alpha:u32[8] render_target_write_mask:u32[8]'),
-    'DepthStencilState': Struct('DepthStencilState', 'depth_enable:u32 depth_write_mask:u32 depth_func:u32 stencil_enable:u32 stencil_read_mask:u32 '
-                                'stencil_write_mask:u32 front_fail_op:u32 front_depth_fail_op:u32 front_pass_op:u32 front_func:u32 '
-                                'back_fail_op:u32 back_depth_fail_op:u32 back_pass_op:u32 back_func:u32 stencil_ref:u32'),
-    'RasterizerState': Struct('RasterizerState', 'fill_mode:u32 cull_mode:u32 front_counter_clockwise:u32 depth_bias:i32 depth_bias_clamp:f32 '
-                              'slope_scaled_depth_bias:f32 depth_clip_enable:u32 scissor_enable:u32 multisample_enable:u32 antialiased_line_enable:u32'),
-    # The DSV is depth_target (or stencil_target where the pass has no depth); both name the same target when both exist.
+    'Sampler': Struct('Sampler', 'mag_filter:u32 min_filter:u32 mipmap_mode:u32 address_u:u32 address_v:u32 address_w:u32 compare_enable:u32 compare_op:u32 '
+                      'min_lod:f32 max_lod:f32'),
+    # attachments: a VkPipelineColorBlendAttachmentState for each color of the pass, then zeros.
+    'BlendState': Struct('BlendState', 'alpha_to_coverage:u32 attachments:u32[64]'),
+    # front and back: a VkStencilOpState each.
+    'DepthStencilState': Struct('DepthStencilState', 'depth_test:u32 depth_write:u32 depth_compare:u32 stencil_test:u32 front:u32[7] back:u32[7]'),
+    'RasterizerState': Struct('RasterizerState', 'cull_mode:u32 front_face:u32 depth_bias:f32 depth_bias_slope:f32'),
+    # depth_target and stencil_target name the same target when both exist.
     'Pass': Struct('Pass', 'name:u32 phase:u32 kind:u32 first_color:u32 color_count:u32 depth_target:u32 depth_load:u32 depth_store:u32 depth_clear:f32 '
                    'stencil_target:u32 stencil_load:u32 stencil_store:u32 stencil_clear:u32 first_read:u32 read_count:u32 has_viewport:u32 '
                    'viewport:f32[4] first_draw:u32 draw_count:u32'),
     'ColorAttachment': Struct('ColorAttachment', 'target:u32 load:u32 store:u32 clear:f32[4]'),
     'PassRead': Struct('PassRead', 'source:u32 index:u32'),
-    # Input slot i of the draw's layout reads vertex buffer first_vertex_buffer + i, offset 0. `mesh` (here and in
+    # Element i of the draw's layout reads vertex buffer first_vertex_buffer + i from its start; index_type a VkIndexType. `mesh` (here and in
     # DynamicAddress) is the string offset of the mesh name; source_draw is the source manifest draw, -1 for none.
     'Draw': Struct('Draw', 'kind:u32 vs_program:u32 ps_program:u32 input_layout:u32 first_vertex_buffer:u32 vertex_buffer_count:u32 index_blob:u32 '
-                   'index_format:u32 index_count:u32 vertex_count:u32 blend_state:u32 depth_stencil_state:u32 rasterizer_state:u32 mesh:u32 '
+                   'index_type:u32 index_count:u32 vertex_count:u32 blend_state:u32 depth_stencil_state:u32 rasterizer_state:u32 mesh:u32 '
                    'source_draw:i32 first_binding:u32 binding_count:u32'),
     'VertexBuffer': Struct('VertexBuffer', 'blob:u32 stride:u32 byte_count:u32'),
-    # A buffer the C++ uploads each frame (DYNAMIC, Map WRITE_DISCARD), starting from default_blob.
+    # A buffer the C++ uploads each frame, starting from default_blob; a ubo's byte_count is the block size of the SPIR-V that binds it.
     'DynamicAddress': Struct('DynamicAddress', 'pass:u32 draw_kind:u32 draw_index:u32 category:u32 set:u32 binding:u32 byte_count:u32 byte_width:u32 '
-                             'default_blob:u32 semantics:u32 mesh:u32 post_role:u32 bind_flags:u32 misc_flags:u32 structure_byte_stride:u32 '
-                             'srv_format:u32 srv_num_elements:u32 srv_flags:u32 name:u32'),
+                             'default_blob:u32 semantics:u32 mesh:u32 post_role:u32 name:u32'),
     # One producer input per record, by ProducerKind (vulkan_producers.py producer_records): the field use
     # and the `values` layout of each kind are listed there.
-    'Producer': Struct('Producer', 'kind:u32 name:u32 index:u32 node:u32 blob:u32 count:u32 values:f32[16]'),
-    # Actor data by ActorKind (vulkan_actors.py actor_records); flags are ActorFlag bits, blobs index `blobs`.
-    # appearance: name the C3 id, index its ordinal (0 the default), first/parent/node the strings of its display name, kind
-    # and desc (NONE when the pack gives none). A mesh's clip_visibility table (aux_blob, u32 clip ordinals) holds clips only;
-    # with appearance_gate its oracle_blob lists the u32 appearance ordinals it is drawn in, without it every appearance.
-    # face_control, face_delta and vowel stand in older packages only; the reader skips them.
-    # sole is optional (the rig profile's sole points; a package without them draws no contact shadow): index 0..3 the L heel,
-    # L toe tip, R heel, R toe tip; blob the u32 rig node, f32 x, y, z (node-local) and f32 weight of each skin binding, count
-    # their number; without skin blob NONE, count 0, node the rig node and values[0..2] the node-local point.
-    # clip: blob the key file as the actor archive stores it, EFKEY002 (codec 0 or 1, aux_blob u8 pre/post wrap per curve) or,
-    # with efkey001, EFKEY001 (aux_blob per curve u16 node, u8 attribute, u8 component, u8 pre wrap, u8 post wrap, 2 zero bytes,
-    # u32 key count, u32 byte offset); values length, frame rate. A time window of another clip has parent the source clip
-    # ordinal, blob and aux_blob NONE, values[2..3] the source time range. oracle_blob NONE and count 0 for a clip without oracle.
-    'Actor':Struct('Actor', 'kind:u32 name:u32 index:u32 parent:u32 node:u32 blob:u32 aux_blob:u32 oracle_blob:u32 first:u32 count:u32 '
-                    'flags:u32 values:f32[16]'),
+    'Producer': Struct('Producer', 'kind:u32 name:u32 index:u32 node:u32 count:u32 values:f32[16]'),
     # spirv_blob: the game's original SPIR-V; entry: the name of its one OpEntryPoint.
     'VkProgram': Struct('VkProgram', 'stage:u32 spirv_blob:u32 first_binding:u32 binding_count:u32 name:u32 entry:u32'),
     # From SPIR-V reflection, by (set, binding): category a VkCategory, kind a BindingKind (cb for ubos, structured for ssbos), stride
     # the ssbo's runtime array stride, block_bytes the ubo block size.
     'VkProgramBinding': Struct('VkProgramBinding', 'category:u32 set:u32 binding:u32 kind:u32 stride:u32 block_bytes:u32'),
-    # Input slot i of the draw reads vertex buffer first_vertex_buffer + i into the SPIR-V input `location`; semantic_name and
-    # semantic_index name the Unity vertex channel the source feeds it (TEXCOORD n for channel 4 + n).
-    'VkInputElement': Struct('VkInputElement', 'location:u32 semantic_name:u32 semantic_index:u32 format:u32 input_slot:u32 aligned_byte_offset:u32'),
+    # The SPIR-V input `location` and the Unity vertex channel its buffer holds.
+    'VkInputElement': Struct('VkInputElement', 'location:u32 channel:u32 format:u32'),
     # The descriptor (set, binding) of the stage's program; a product draw reads pass read i at set 0, binding i.
     'VkBinding': Struct('VkBinding', 'stage:u32 set:u32 binding:u32 source:u32 index:u32'),
 }
@@ -137,20 +116,19 @@ TABLE_STRUCTS = {'blobs': 'Blob', 'targets': 'Target', 'textures': 'Texture', 's
                  'program_bindings': 'VkProgramBinding', 'input_layouts': 'InputLayout', 'input_elements': 'VkInputElement', 'samplers': 'Sampler',
                  'blend_states': 'BlendState', 'depth_stencil_states': 'DepthStencilState', 'rasterizer_states': 'RasterizerState',
                  'passes': 'Pass', 'color_attachments': 'ColorAttachment', 'pass_reads': 'PassRead', 'draws': 'Draw',
-                 'vertex_buffers': 'VertexBuffer', 'bindings': 'VkBinding', 'dynamic_addresses': 'DynamicAddress', 'producers': 'Producer', 'actors': 'Actor'}
+                 'vertex_buffers': 'VertexBuffer', 'bindings': 'VkBinding', 'dynamic_addresses': 'DynamicAddress', 'producers': 'Producer'}
 
 # Enumerations written into the package; the C++ header carries the same values.
 ENUMS = {
     'Stage': {'vertex': 0, 'pixel': 1},
-    'BindingKind': {'cb': 0, 'structured': 1, 'raw': 2, 'tex2d': 3, 'tex3d': 4, 'cube': 5, 'tex2darray': 6, 'sampler': 7},
+    'BindingKind': {'cb': 0, 'structured': 1, 'tex2d': 2, 'tex3d': 3, 'cube': 4, 'tex2darray': 5, 'sampler': 6},
     'TextureDimension': {'2D': 0, '3D': 1, 'Cube': 2, '2DArray': 3},
-    'PassKind': {'render': 0, 'depth_copy': 1, 'premultiply': 2, 'coverage_split': 3, 'max_edges': 4, 'unpremultiply': 5,
-                 'linearize_post': 6, 'downsample_l1': 7, 'clear_only': 8, 'downsample_add': 9},
+    'PassKind': {'render': 0, 'depth_copy': 1, 'linearize_post': 2, 'downsample_l1': 3, 'clear_only': 4, 'downsample_add': 5},
     'Load': {'dontCare': 0, 'load': 1, 'clear': 2},
     'Store': {'dontCare': 0, 'store': 1},
     'ReadSource': {'target': 0, 'texture': 1},
     'DrawKind': {'source': 0, 'auxiliary': 1, 'fullscreen': 2, 'product': 3},
-    'BindingSource': {'static_blob': 0, 'dynamic': 1, 'target': 2, 'texture': 3, 'sampler': 4},
+    'BindingSource': {'dynamic': 0, 'target': 1, 'texture': 2, 'sampler': 3},
     'Category': {'ubos': 0, 'ssbos': 1},
     # SPIR-V reflection categories of a VkProgramBinding.
     'VkCategory': {'ubos': 0, 'ssbos': 1, 'separate_images': 2, 'separate_samplers': 3},
@@ -161,22 +139,10 @@ ENUMS = {
                      'shadow_sphere': 8, 'bins': 9, 'post_look': 10, 'time': 11, 'charinfo': 13, 'charinfo_light': 14,
                      'charinfo_light_place': 15},
     'ToneMapping': {'aces_modified': 0},
-    'ActorKind': {'rig_node': 0, 'mesh': 1, 'bone': 2, 'clip': 3, 'oracle_sample': 4, 'head': 5, 'appearance': 6, 'face_control': 7,
-                  'face_delta': 8, 'vowel': 9, 'sole': 10},
-    # scene: a mesh of a 3D stage (palette `scene`), drawn only where the renderer shows that stage. particle: a mesh the
-    # palette contract drives per particle (`particle_palette`); without a particle runtime it is never drawn.
-    # weapon: a mesh of a weapon presentation (vulkan_actors.py weapon_meshes): parent the weapon id, node the rig node
-    # it hangs on, values its column-major local matrix there, and its bone records node NONE with the fixed skin matrix.
-    'ActorFlag': {'has_source_id': 1, 'head_basis': 2, 'clip_visibility': 4, 'loop': 8, 'scene': 16, 'appearance_gate': 32, 'particle': 64,
-                  'efkey001': 128, 'weapon': 256},
 }
 
 
 def table_struct(name):return STRUCTS[TABLE_STRUCTS[name]]
-
-
-# Each (table, field) of a record field that indexes `blobs`.
-BLOB_FIELDS = [(t, f) for t in TABLES[1:] for f, _, _ in table_struct(t).fields if f.endswith('blob')]
 
 
 def read_table(data):
@@ -186,6 +152,7 @@ def read_table(data):
     head = STRUCTS['Header']
     if len(data) < head.size:raise ValueError('frame table is shorter than its header')
     h = head.unpack(data)
+    if h['version'] != VERSION:raise ValueError('frame table is format %d, not %d' % (h['version'], VERSION))
     if h['header_bytes'] != head.size or h['file_bytes'] != len(data):
         raise ValueError('frame table is %d bytes with a header of %d, its header says %d and %d' % (len(data), head.size, h['file_bytes'], h['header_bytes']))
     tables = {}

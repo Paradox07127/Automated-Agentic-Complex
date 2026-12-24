@@ -4,7 +4,6 @@ from pathlib import Path
 import struct
 import sys
 import tempfile
-import types
 import unittest
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[2])]
@@ -34,9 +33,11 @@ class EntityDraws(unittest.TestCase):
             (presentation/'interaction/composites.json').write_text(json.dumps(dict(
                 schema='endfield-runtime-composites/v1', ownerMesh='owner', bindings=[],
                 entities=[dict(id='prop', palette=dict(file='interaction/entities/prop/palette.json'))])))
-            character = types.SimpleNamespace(root=presentation, meshes=[dict(mesh='owner')], weather_meshes={'rain'},
-                                              pack=dict(interaction=dict(data=[dict(file='interaction/composites.json')])))
-            meshes = vf.drawn_meshes(character)
+            (presentation/'interaction/weather-particles.json').write_text(json.dumps(dict(layers=[dict(mesh='rain')])))
+            (presentation/'contract.json').write_text(json.dumps(dict(meshes=[dict(mesh='owner')])))
+            pack = dict(animation=dict(palette_contract=dict(file='contract.json')),
+                        interaction=dict(data=[dict(file='interaction/composites.json'), dict(file='interaction/weather-particles.json')]))
+            meshes = vf.drawn_meshes(presentation, pack)
         manifest = dict(draws=[source_draw(m) for m in ('owner', 'entity:prop/body', 'rain', 'weapon')])
         graph = dict(targets=[dict(id='color', format='rgba8Unorm', width=4, height=4)], textures=[], semantic_textures={}, sampler_overrides={},
                      passes=[dict(id='scene', phase='scene', kind='render', colors=[dict(target='color', load='clear', store='store')], reads=[],

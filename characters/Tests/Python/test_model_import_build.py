@@ -38,25 +38,12 @@ class ModelImportBuild(unittest.TestCase):
 
     def test_a_bases_reference_never_writes_outside_the_copy(self):
         with tempfile.TemporaryDirectory() as folder:
-            stage, outside = Path(folder)/'stage', Path(folder)/'outside'; stage.mkdir(); outside.mkdir(); keys = (outside/'clip.oracle').as_posix()
+            stage, outside = Path(folder)/'stage', Path(folder)/'outside'; stage.mkdir(); outside.mkdir(); keys = (outside/'clip.keys').as_posix()
             # The package reads an absolute name as the entry below its root.
             work, move = self.copy(stage, keys, [keys.lstrip('/')])
             with self.assertRaisesRegex(ValueError, '^unsupported_base:entry_name:'):move()
             with self.assertRaisesRegex(ValueError, '^unsupported_base:entry_name:'):work.write((outside/'doc.json').as_posix(), {})
             self.assertEqual(list(outside.iterdir()), [])
-
-    def test_a_clip_moved_onto_a_model_no_longer_names_the_poses_of_the_base_body(self):
-        with tempfile.TemporaryDirectory() as folder:
-            stage = Path(folder); _, move = self.copy(stage, 'a.keys', ['a.keys'], oracle=dict(file='a.oracle'), samples=[dict(node_count=3)]); move()
-            self.assertNotIn('oracle', json.loads((stage/'a.json').read_text(encoding='utf-8')))
-
-    def test_a_clip_with_its_curve_table_in_its_document_moves_as_one_with_it_in_its_keys(self):
-        clip, moved = dict(frame_rate=30, length=1/30), []
-        for held in (dict(clip, curve_wrap=[1, 1]), dict(clip, raw=keys_v2.decode(RAW), curves=keys_v2.curve_table(RAW, [1, 1]))):
-            with tempfile.TemporaryDirectory() as folder:
-                stage = Path(folder); _, move = self.copy(stage, 'a.keys', ['a.keys'], **held); move()
-                moved.append(((stage/'a.keys').read_bytes(), *(json.loads((stage/n).read_text(encoding='utf-8')) for n in ('a.json', 'actor_archive.json'))))
-        self.assertEqual(*moved)
 
 
 if __name__ == '__main__':

@@ -1,20 +1,82 @@
 """The producer records of the Windows frame table (vulkan_frame.py) under the render-target convention unity-d3d11-rt-v1.
 
 load_config gathers the camera, time, detail page (CharInfo) lighting, self-shadow, local-light bins and post look inputs from the
-character's render config, lighting documents and frame graph; producer_records writes them. Math is vulkan_actors' fp32 reference.
+character's render config, lighting documents and frame graph; producer_records writes them. Every + - * / and sqrt rounds to float32 as
+written, sums run left to right without FMA, and sin/cos/tan/atan are taken in double and rounded once, as the renderers do.
 """
 import json
 import math
+import struct
 
 from character import pack_rows
 import package_format as fmt
-import vulkan_actors as ax
-from vulkan_actors import f, sin, cos, tan, atan, vadd, vsub, vscale, cross, normalize, document, qact, qaxis, need
 
 E = fmt.ENUMS
 NONE = fmt.NONE
+_F32 = struct.Struct('<f')
+
+
+def need(ok, message):
+    if not ok:raise ValueError('vulkan_frame: '+message)
+
+
+def f(x):return _F32.unpack(_F32.pack(x))[0]
+
+
+def fbits(word):return _F32.unpack(struct.pack('<I', word))[0]
+
+
+def sqrt(x):return f(math.sqrt(x))
+
+
+def sin(x):return f(math.sin(x))
+
+
+def cos(x):return f(math.cos(x))
+
+
+def tan(x):return f(math.tan(x))
+
+
+def atan(x):return f(math.atan(x))
+
+
+def vadd(a, b):return [f(x+y) for x, y in zip(a, b)]
+
+
+def vsub(a, b):return [f(x-y) for x, y in zip(a, b)]
+
+
+def vscale(a, s):return [f(x*s) for x in a]
+
+
+def dot(a, b):
+    s = f(a[0]*b[0])
+    for x, y in zip(a[1:], b[1:]):s = f(s+f(x*y))
+    return s
+
+
+def cross(a, b):return [f(f(a[1]*b[2])-f(a[2]*b[1])), f(f(a[2]*b[0])-f(a[0]*b[2])), f(f(a[0]*b[1])-f(a[1]*b[0]))]
+
+
+def normalize(v):return vscale(v, f(1/sqrt(dot(v, v))))
+
+
+def qact(q, v):
+    """v + w t + q.xyz x t with t = 2 (q.xyz x v)."""
+    u = q[:3]; t = vscale(cross(u, v), 2.0)
+    return vadd(vadd(v, vscale(t, q[3])), cross(u, t))
+
+
+def qaxis(angle, axis):
+    half = f(angle*0.5); s = sin(half); return [f(axis[0]*s), f(axis[1]*s), f(axis[2]*s), cos(half)]
+
+
+def document(root, ref):return json.loads((root/ref['file']).read_bytes())
+
+
 RADIANS = f(0.01745329238474369)
-DEGREES = ax.fbits(0x42652ee1)
+DEGREES = fbits(0x42652ee1)
 SOURCE_SCREEN = (3840, 2160)
 # ActorSession.nominalShaderDeltaSeconds: the capture's frame 60 has shader time 61/30 (frame_inputs.time_seconds).
 SHADER_RATE = 30
@@ -35,11 +97,11 @@ def show_endpoint(s):
                 near=f(s['near']), far=f(s['far']), orbit_pivot=follow)
 
 
-def load_config(character, graph, bins_bytes):
-    """Producer inputs from the character's render config, lighting package and frame graph (ProductLighting.swift)."""
-    root = character.root; lighting = document(root, character.record['lighting'])
+def load_config(root, record, pack, graph, bins_bytes):
+    """Producer inputs from the render config, lighting documents and frame graph of the character of the package at root (ProductLighting.swift)."""
+    lighting = document(root, record['lighting'])
     need(lighting['schema'] == 'metal-product-lighting/v1', 'unsupported product lighting')
-    camera = json.loads(pack_rows.resolve(root, pack_rows.single(character.pack, 'render', 'config')).read_bytes())['camera']
+    camera = json.loads(pack_rows.resolve(root, pack_rows.single(pack, 'render', 'config')).read_bytes())['camera']
     endpoints = [dict(slot=e['slot'], position=vec(e['position']), look_at=vec(e['look_at']), vertical_fov=f(e['reference_vertical_fov']),
                       reference_aspect=f(e['reference_aspect']), near=f(e['near']), far=f(e['far']), orbit_pivot=vec(e['look_at'])) for e in (camera['overview'], camera['document'])]
     endpoints.append(show_endpoint(camera['show_cam']))
@@ -51,7 +113,7 @@ def load_config(character, graph, bins_bytes):
     env = document(root, lighting['environment'])
     exposure = f(f(d['exposure'])*f(2**post.get('camera_exposure_bias_ev', 0)))
     spheres = document(root, lighting['sphere_source'])['spheres']
-    nodes = character.rig['nodes']; sources = {n['source_id']: n['index'] for n in nodes if n['source_id']}
+    nodes = document(root, document(root, record['actor_archive'])['rig'])['nodes']; sources = {n['source_id']: n['index'] for n in nodes if n['source_id']}
     model = [n for n in nodes if n['parent'] == 0 and n['source_id']] if not nodes[0]['source_id'] else [nodes[0]]; need(len(model) == 1, 'expected one source model under the rig root')
     shadow_spheres = []
     for s in spheres:
@@ -101,7 +163,7 @@ def producer_records(pkg, config):
     K = E['ProducerKind']; out = []
     def record(kind, values=(), name=None, index=0, node=NONE, count=0):
         v = list(values); need(len(v) <= 16, 'producer record overflow')
-        out.append(dict(kind=K[kind], name=pkg.string(name) if name is not None else NONE, index=index, node=node, blob=NONE, count=count, values=v+[0.0]*(16-len(v))))
+        out.append(dict(kind=K[kind], name=pkg.string(name) if name is not None else NONE, index=index, node=node, count=count, values=v+[0.0]*(16-len(v))))
     record('convention', name='unity-d3d11-rt-v1')
     for i, e in enumerate(config['endpoints']):
         record('camera_endpoint', e['position']+e['look_at']+[e['vertical_fov'], e['reference_aspect'], e['near'], e['far']]+e['orbit_pivot']+e['light_bias'], e['slot'], i)
@@ -167,7 +229,7 @@ def unity_gamma_to_linear(v):
     return 1.0 if v == 1 else f(math.pow(v, f(2.2)))
 
 
-UNITY_PI = ax.fbits(0x40490fdb)
+UNITY_PI = fbits(0x40490fdb)
 
 
 def spot_cos(degrees):
@@ -230,12 +292,3 @@ def charinfo_config(root, record, intensity, nodes):
     rim = value('charAutoRimColor', 4)[:3] if flag('charAutoRimEnable') else [0.0, 0.0, 0.0]
     return dict(page=record['page'], bias=value('charCameraFollowMainLightBias', 2), intensity=intensity, range_bias=value('charMainLightRangeBias', 1)[0],
                 rim=rim+[value('charAutoRimIntensity', 1)[0]], rows=rows, lights=charinfo_lights(groups, record['page'], nodes))
-
-
-def entity_meshes(character):
-    """The palette meshes of the independent entities (player_composites.h) when the pack lists interaction/composites.json, each named
-    entity:<id>/... in the draws and addresses as in its entity's palette.json."""
-    path = pack_rows.find(character.root, character.pack, 'interaction', 'composites.json')
-    if path is None:return set()
-    doc = json.loads(path.read_bytes()); need(doc['schema'] == 'endfield-runtime-composites/v1', 'unsupported composites contract')
-    return {m['mesh'] for e in doc['entities'] for m in document(character.root, e['palette'])['meshes']}
