@@ -160,6 +160,19 @@ class ModelToolTests(unittest.TestCase):
         self.assertEqual(held("Rain/mod.ini", "a.vmd", "Box.vrm"), ("model", ["dance", "outfit"]))
         self.assertEqual(held("Rain/DISABLED.ini", "Rain/desktop.ini"), (None, []))
 
+    def test_a_model_whose_animation_cannot_be_read_is_still_a_model(self):
+        import struct
+        self.base(); data = self.vrm().read_bytes(); size = struct.unpack_from("<I", data, 12)[0]
+        doc = json.loads(data[20:20 + size]); at = len(doc["accessors"])
+        doc["accessors"] += [dict(componentType=5126, count=2, type="SCALAR"), dict(componentType=5126, count=2, type="VEC4")]
+        channel = dict(sampler=0, target=dict(node=0, path="rotation"))
+        for animation in (dict(channels=[channel], samplers=[dict(input=at, output=at + 1)]), dict(channels=[])):
+            text = json.dumps(dict(doc, animations=[animation])).encode(); text += b" " * (-len(text) % 4)
+            path = self.root / "moving.glb"
+            path.write_bytes(struct.pack("<4s4I", b"glTF", 2, 20 + len(text) + len(data) - 20 - size, len(text), 0x4E4F534A) + text + data[20 + size:])
+            code, told = self.run_tool("inspect", path, "--library", self.library.root, "--scratch", self.scratch)
+            self.assertEqual((code, told.get("kind"), told.get("also")), (0, "model", ["motion"]))
+
     def test_clean_deletes_only_what_an_ended_run_left(self):
         for name in (model_tool.WORK + "ended", model_tool.WORK + "running", "of-the-user"): (self.scratch / name).mkdir(parents=True)
         with (self.scratch / (model_tool.WORK + "running") / ".lock").open("a", encoding="utf-8") as lock:

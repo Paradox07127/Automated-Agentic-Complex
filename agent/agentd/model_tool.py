@@ -216,8 +216,8 @@ def run_inspect(args):
 def takes(path):
     """The motions of a file that holds several."""
     try: found = motion_import(".pipeline").probe_file(path)["takes"]
-    except ValueError: return {}  # its import says why
-    return dict(takes=[dict(index=take["index"], name=short(take["name"]), duration_s=take["duration_s"]) for take in found]) if len(found) > 1 else {}
+    except (*BAD_FILE, OSError): return {}  # its import says why
+    return dict(takes=[dict(index=take["index"], name=short(str(take["name"])), duration_s=take["duration_s"]) for take in found]) if len(found) > 1 else {}
 
 
 def inspected(args, folder):
