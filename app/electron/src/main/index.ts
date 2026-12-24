@@ -6,7 +6,7 @@ import {
   type NativeImage, type Rectangle, type WebContents,
 } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, release } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import routes from '../../../../protocol/ui-bridge/routes.json' with { type: 'json' };
@@ -1711,8 +1711,9 @@ void app.whenReady().then(async () => {
   setInterval(() => dropOldPasted(supportDir), 24 * 3600_000);
   try {
     dropImportFiles(supportDir);
+    for (const gone of ['motion.jsonl', 'motion.1.jsonl']) rmSync(join(supportDir, 'logs', gone), { force: true });
   } catch (e) {
-    log(`import files not deleted: ${errorText(e)}`);
+    log(`old files not deleted: ${errorText(e)}`);
   }
   setNotificationId(app);
   // Before the helper starts, which reads whether this id's notifications are allowed.
