@@ -2,6 +2,9 @@
 import { afterEach, expect, it } from 'vitest';
 import errors from '../../../protocol/errors/errors.json' with { type: 'json' };
 import domain from '../../../protocol/i18n/zh-Hans/domain.json' with { type: 'json' };
+import { AgentdCallError } from '../../src/bridge/agentd';
+import { failText } from '../../src/pages/character/BreezeVoice';
+import { failure } from '../../src/pages/settings/api';
 import { failureLine, explain, shellReason } from '../../src/domain/errorText';
 import { failedOf } from '../../src/domain/replyFailure';
 import i18n from '../../src/i18n';
@@ -24,6 +27,17 @@ it.each([['en', 'The motion could not be saved'], ['ja', 'モーションを保�
 it('a reply that failed because the model on this computer is not running says so, with the raw cause apart', () => {
   const f = failedOf({ failure: { code: 'local_model_offline', detail: 'connect ECONNREFUSED' }, error: null });
   expect(f).toEqual({ reason: expect.stringContaining('本机的模型服务没有运行'), code: 'local_model_offline', detail: 'connect ECONNREFUSED' });
+});
+
+it('settings and the voice page add what agentd wrote, never the English the shell sends when agentd is gone or the row changed', () => {
+  const call = (status: number, code: string, detail: string) => new AgentdCallError(status, code, detail, null, detail);
+  for (const e of [call(0, 'offline', 'agentd is unreachable'), call(0, 'timeout', 'agentd did not answer in time'), call(409, 'version_conflict', 'version 3')]) {
+    expect(failure(e).text).toBe(explain(e).text);
+    expect(failText(e)).toBe(explain(e).text);
+  }
+  const refused = call(400, 'made_up', '参考音频没有声音');
+  expect(failure(refused).text).toContain('参考音频没有声音');
+  expect(failText(refused)).toBe('参考音频没有声音');
 });
 
 const agentdCall = (status: number, code: string, body: unknown = null) =>

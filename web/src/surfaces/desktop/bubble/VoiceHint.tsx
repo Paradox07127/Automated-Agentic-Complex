@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 import { getBridge } from '../../../bridge';
 import { cancelVoiceBase, importVoiceBase, retryVoiceBase } from '../../../bridge/agentd';
 import type { DesktopStackCard } from '../../../bridge/protocol';
 import type { Act } from '../../../domain/cardAction';
+import { explain } from '../../../domain/errorText';
 import { Btn } from '../../../ui';
 import { LoadBar } from '../../../ui/game/LoadBar';
 import bubble from './Bubble.module.css';
@@ -20,7 +20,7 @@ export function VoiceHint({ card, act }: { card: Extract<DesktopStackCard, { var
   const base = card.id === 'voice-base';
   const run = (what: 'download' | 'retry' | 'import' | 'cancel', start: () => Promise<unknown>) => {
     setState('busy');
-    start().then(() => setState('idle'), (e: unknown) => setState({ what, text: errorText(e) }));
+    start().then(() => setState('idle'), (e: unknown) => setState({ what, text: explain(e).text }));
   };
   const download = () => (base ? run(ask ? 'download' : 'retry', retryVoiceBase) : act({ type: 'download', id: card.id }));
   const importFolder = () =>
@@ -28,7 +28,7 @@ export function VoiceHint({ card, act }: { card: Extract<DesktopStackCard, { var
       (folder) => {
         if (folder) run('import', () => importVoiceBase(folder));
       },
-      (e: unknown) => setState({ what: 'import', text: errorText(e) }),
+      (e: unknown) => setState({ what: 'import', text: explain(e).text }),
     );
   return (
     <>

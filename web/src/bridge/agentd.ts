@@ -4,6 +4,7 @@ import { getBridge } from './index';
 import type { AgentdHeaders, AgentdResponse, HttpMethod, PickedHandle } from './protocol';
 import type { ActiveRun, Task } from '../domain';
 import { quiet, runCancel } from '../domain/bodies';
+import { isConflict } from '../domain/errorText';
 import type {
   WireBreezeReference, WireBreezeVoice, WireCharacterVoice, WireVoice, WireVoiceBaseModel, WireVoiceModels, WireVoicePreview,
   WireVoiceReference, WireVoiceTest, WireVoiceTuning,
@@ -55,6 +56,10 @@ export class AgentdCallError extends Error {
     this.body = body;
   }
 }
+
+/** What agentd itself wrote about a refusal; a conflict has the page's words, and a detail without a status is the shell's, in English. */
+export const agentdDetail = (e: unknown): string | undefined =>
+  e instanceof AgentdCallError && e.status > 0 && !isConflict(e) ? e.detail : undefined;
 
 /** Raw bridge request; agentd reads a write without a body as `{}`. */
 export function request<T>(method: HttpMethod, path: string, body?: unknown, headers?: AgentdHeaders): Promise<AgentdResponse<T>> {

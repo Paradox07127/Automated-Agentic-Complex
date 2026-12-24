@@ -1,4 +1,4 @@
-import { AgentdCallError, del, get, post, put, seg } from '../../bridge/agentd';
+import { AgentdCallError, agentdDetail, del, get, post, put, seg } from '../../bridge/agentd';
 import { bridgeFailure, explain } from '../../domain/errorText';
 import { getBridge } from '../../bridge';
 import type {
@@ -202,5 +202,6 @@ export function failure(e: unknown, unknown: string = i18next.t('settings:api.re
   const { text, code } = explain(e, OWN);
   if (!(e instanceof AgentdCallError)) return { text, reason: text };
   const reason = code ? unknown : text;
-  return { text: e.detail ? `${reason}\n${e.detail}` : reason, reason };
+  const detail = agentdDetail(e);
+  return { text: detail ? `${reason}\n${detail}` : reason, reason };
 }

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { AgentdCallError, del, post, put, readBreezeReferences, readBreezeVoice, readVoiceReference, seg } from '../../bridge/agentd';
+import { AgentdCallError, agentdDetail, del, post, put, readBreezeReferences, readBreezeVoice, readVoiceReference, seg } from '../../bridge/agentd';
 import { usePcmPlayer } from './usePcmPlayer';
 import { decodeMono, toBase64 } from '../../domain/pcm';
 import { voiceUnsupported } from '../../domain/voiceState';
@@ -9,7 +9,7 @@ import type { WireBreezeReference, WireBreezeTuning, WireBreezeVoice } from '../
 import i18next from '../../i18n';
 import { Confirm, type Toast } from '../../shell/feedback';
 import { navigate } from '../../shell/nav';
-import { Btn, Empty, ErrBar, Field, Fold, IconBtn, Pill, PresetField, SecHead, Skel, Slider, SRow } from '../../ui';
+import { Btn, Empty, ErrBar, Field, Fold, IconBtn, Pill, PresetField, ReadIssue, SecHead, Skel, Slider, SRow } from '../../ui';
 import { explain } from '../../domain/errorText';
 import { useAppTheme } from './useAppTheme';
 import { SETTLE_MS, useAutosave } from './useAutosave';
@@ -37,7 +37,7 @@ export const refsKey = (character: string, lang: Lang) => ['character', 'voice',
 export const voiceKey = (character: string) => ['character', 'voice', character, 'breeze', 'tuning'];
 
 /** agentd's own sentence for the refusal, when it has one (speech.py voice save). */
-export const failText = (e: unknown) => (e instanceof AgentdCallError && e.detail) || explain(e).text;
+export const failText = (e: unknown) => agentdDetail(e) || explain(e).text;
 
 const failed = (what: string, e: unknown) => i18next.t('character:breeze.failed', { what, error: failText(e) });
 
