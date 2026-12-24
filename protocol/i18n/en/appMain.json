@@ -239,7 +239,7 @@
     "chooseAudio": "Choose Audio",
     "chooseAudioMessage": "Choose the audio file to play in sync with this dance",
     "importFiles": "Choose What to Import",
-    "standIn": "{{name}}’s Operator Pack can’t be used, so {{other}} is here for now. Import it again on the Operator page",
+    "standIn": "{{name}}’s Operator Pack can’t be used, so {{other}} is here for now. See the Operator page for what to do",
     "dances_one": "{{count}} dance",
     "dances_other": "{{count}} dances"
   },

@@ -238,7 +238,7 @@
     "chooseAudio": "选择配套音频",
     "chooseAudioMessage": "选择与该舞蹈同步播放的音频文件",
     "importFiles": "选择要导入的文件",
-    "standIn": "{{name}} 的角色包现在用不了，这次先由 {{other}} 出现。到「角色」页重新导入即可",
+    "standIn": "{{name}} 的角色包现在用不了，这次先由 {{other}} 出现。到「角色」页看怎么处理",
     "dances_other": "{{count}} 支舞"
   },
   "files": {
