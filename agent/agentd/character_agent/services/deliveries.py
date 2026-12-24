@@ -4,6 +4,7 @@ import hashlib
 import json
 import time
 
+from brain.markers import unmarked
 from character_agent.services.jobs import job_record
 from character_agent.services.workspace import RUN_ARTIFACTS
 from sessions.tasks import DONE_BEFORE
@@ -62,7 +63,7 @@ def _page(rows, cursor, limit, scope, key):
 def _delivery(cursor, row):
     value = dict(zip((column[0] for column in cursor.description), row))
     value.update(json.loads(value.pop('payload')))
-    value.setdefault('summary', '')
+    value['summary'] = unmarked(value.get('summary', ''))
     value.setdefault('artifacts', [])
     for artifact in value['artifacts']: artifact.setdefault('opened_at', None)
     value['redacted'] = bool(value['redacted'])

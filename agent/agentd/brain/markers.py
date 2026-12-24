@@ -15,6 +15,7 @@ MAX_LINK_TARGET = 300  # longest "(target)" held back as a Markdown link's; a lo
 _KINDS = ("intent", "emotion", "motion", "point")
 _MARKER = re.compile(r"^(intent|emotion|motion|point):(.*)$")
 _CUT = re.compile(r"\[(intent|emotion|motion|point):[^\]]*$")
+_MARKED = re.compile(r"\[(?:intent|emotion|motion|point):[^\[\]\n]*\]")
 _ELEMENT = re.compile(r"^#(\d{1,4})$")
 MOTION_TEXT = re.compile(r"[^\[\]|>\n]{1,160}")  # an act in English, or the name of one of her motions
 _MOTION = re.compile(rf"^({MOTION_TEXT.pattern})\|(\d+(?:\.\d+)?)$")
@@ -42,6 +43,11 @@ def _target_end(after):
 def unsounded(text):
     shown = Unsounded()
     return shown.feed(text) + shown.close()
+
+
+def unmarked(text):
+    """A whole answer as the user reads it: no markers, none cut off at its end, no inline sounds; links stay."""
+    return unsounded(_CUT.sub("", _MARKED.sub("", text))).strip()
 
 
 class Unsounded:

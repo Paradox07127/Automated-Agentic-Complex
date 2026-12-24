@@ -32,7 +32,7 @@ class DeliveryTests(unittest.TestCase):
     def tearDown(self):
         self.runs.close(); self.task_db.close(); self.db.close(); self.tmp.cleanup()
 
-    def produce_job(self, *, conversation='conversation'):
+    def produce_job(self, *, conversation='conversation', reply='The report is ready.'):
         self.now += 1
         job = self.jobs.submit('Report', {'character_id': 'aster', 'source_run_id': 'parent-run',
             'user_request': 'PRIVATE USER INPUT', 'instruction': 'x', 'scope_id': 'scope'},
@@ -46,10 +46,14 @@ class DeliveryTests(unittest.TestCase):
                                              'absolute_path': str(self.root / 'report.md'), 'version': 1}]}
         self.tasks.transition(task_id, 'succeeded', result=result)
         self.runs.finish(job['run_id'], 'completed', task_id=task_id, result=result)
-        self.jobs.settle(job['job_id'], 'succeeded', {'task_id': task_id, 'reply': 'The report is ready.'},
+        self.jobs.settle(job['job_id'], 'succeeded', {'task_id': task_id, 'reply': reply},
                          expected_run_id=job['run_id'])
         result = self.service.produce(job['run_id'])
         return {**job, 'task_id': task_id}, result
+
+    def test_a_summary_is_read_without_her_markers_and_sounds_and_keeps_other_brackets_and_links(self):
+        _, delivery = self.produce_job(reply='[motion:wave the hand|2]好了(laugh)，见[报告](report.md)和[注]。[intent:gr')
+        self.assertEqual(delivery['summary'], '好了，见[报告](report.md)和[注]。')
 
     def test_finished_work_is_done_when_it_ends(self):
         job, delivery = self.produce_job()

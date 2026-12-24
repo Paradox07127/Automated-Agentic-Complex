@@ -24,8 +24,6 @@ export interface LiveReply {
   side: boolean;
   /** `line` text_delta so far. */
   text: string;
-  /** `agent_item` assistant_text deltas, shown until the line brings text. */
-  items: string;
   final: boolean;
   error: string | null;
   /** Its run's failed `agent_run` (classify_failure() in harness/transport.py); the line itself carries only `error`. */
@@ -67,7 +65,7 @@ const joined = (parts: LineUpdate[]): LineUpdate => ({ ...(Object.assign({}, ...
 
 const TERMINAL = new Set(['completed', 'failed', 'cancelled', 'interrupted']);
 /** The feed events this page reads: replies, run items and ends, interactions, deliveries, memories and topics. */
-const EVENTS = new Set(['line', 'agent_item', 'agent_run', 'agent_interaction', 'delivery', 'background_job', 'turn_accepted', 'memory', 'conversation']);
+const EVENTS = new Set(['line', 'agent_run', 'agent_interaction', 'delivery', 'background_job', 'turn_accepted', 'memory', 'conversation']);
 
 type Data = Record<string, unknown>;
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -153,13 +151,6 @@ export function useChatFeed(conv: string | null, running: readonly RunningTurn[]
         case 'conversation':
           on.current.list();
           return;
-        case 'agent_item': {
-          const run = str(d.run_id);
-          if (d.kind !== 'assistant_text' || d.status !== 'delta' || d.work_kind !== 'foreground' || !run) return;
-          const ours = (r: LiveReply) => r.run_id === run && !r.final;
-          setReplies((rs) => (rs.some(ours) ? rs.map((r) => (ours(r) ? { ...r, items: r.items + (str(d.text_delta) ?? '') } : r)) : rs));
-          return;
-        }
         case 'agent_run': {
           const phase = str(d.phase);
           const run = str(d.run_id);
@@ -198,10 +189,10 @@ export function useChatFeed(conv: string | null, running: readonly RunningTurn[]
     if (down) setReplies((rs) => rs.map(endWith(STOPPED)));
   }, [down]);
 
-  const add = useCallback((r: Omit<LiveReply, 'text' | 'items' | 'final' | 'error' | 'cancelled'>) => {
+  const add = useCallback((r: Omit<LiveReply, 'text' | 'final' | 'error' | 'cancelled'>) => {
     pendingSends.current.add(r.line_id);
     setRunEnd(null);
-    setReplies((rs) => [...rs, { ...r, text: '', items: '', final: r.note != null, error: null, cancelled: false }]);
+    setReplies((rs) => [...rs, { ...r, text: '', final: r.note != null, error: null, cancelled: false }]);
   }, []);
 
   /** Puts `r` on the entry added under the local `id`, in place; `null` takes the entry back out. */

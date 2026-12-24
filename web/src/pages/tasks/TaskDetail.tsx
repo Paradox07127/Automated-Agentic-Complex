@@ -7,7 +7,6 @@ import { getBridge } from '../../bridge';
 import { formatDuration, type Question, type Task } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { verifyText } from '../../domain/errorText';
-import { unmarked } from '../../domain/markers';
 import { canContinue, NoteBox } from '../../features/task';
 import { Btn, Field, Fold, Pill, Region, SecHead, type PillProps } from '../../ui';
 import { KitGlyph } from '../../ui/game';
@@ -126,7 +125,6 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, focus, on
           : t('detail.notStarted');
   const v = task.verify;
   const ran = v ? (v.exit_code != null ? t('detail.exitCode', { check: verifyText(v), code: v.exit_code }) : verifyText(v)) : '';
-  const summary = task.summary ? unmarked(task.summary, true).trim() : undefined;
 
   return (
     <>
@@ -178,9 +176,9 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, focus, on
             <span>{t('detail.queued')}</span>
           </div>
         )}
-        {summary && (
+        {task.summary && (
           <section className={styles.res} aria-label={t('detail.result')}>
-            <MessageText text={summary} />
+            <MessageText text={task.summary} />
           </section>
         )}
         {liveSession && (

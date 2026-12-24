@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { appNow } from '../../bridge/clock';
-import { unmarked } from '../../domain/markers';
 import { canRetry, failedOf } from '../../domain/replyFailure';
 import { Bubble } from '../../ui/game';
 import type { SendResult } from './Composer';
@@ -82,7 +81,7 @@ export function LiveTail({ replies, roleName, headUrl, frontTitle, runEnd, onFro
   return (
     <>
       {replies.map((r, i) => {
-        const text = r.text || unmarked(r.items, r.final);
+        const text = r.text;
         const failed = !r.cancelled && r.error ? failedOf(r) : null;
         const thinking = r.note == null && !r.final && !text && !r.failure;
         // agentd takes a quote only of a turn in its history: one answered by a server line_id, kept when its line ends.
