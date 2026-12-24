@@ -90,7 +90,8 @@ test('a config.json that is no JSON is replaced only by a launch that works, whi
   writeFileSync(copy, 'an earlier one');
   assert.equal((await preparePackaged(app.options, NO_TOOL))!.configSetAside, copy);
   assert.equal(readFileSync(copy, 'utf8'), text);
-  assert.equal(readJSON(configPath).character_catalog, library);
+  // The choice in the damaged file is lost, and may have been to keep her off the web.
+  assert.deepEqual([readJSON(configPath).character_catalog, readJSON(configPath).web_access], [library, 'off']);
 });
 
 test('a config.json without agentd_port, or with one of the wrong type, still opens the app\'s pages, says why and loads once it is put right', async (t) => {
@@ -125,6 +126,10 @@ test('what an earlier agentd kept of the user\'s choices moves into config.json,
   await preparePackaged(app.options, NO_TOOL);
   assert.deepEqual(readJSON(configPath), { ...first, reply_language: 'ja', web_access: 'off', history_retention: '30d',
     motion_realtime: false, motion_steps: 6, motion_path_weight: 1.5 });
+  writeFileSync(join(state, 'character-runtime.json'), JSON.stringify({ web_access: 'search_and_fetch' }));
+  writeFileSync(configPath, '{');
+  await preparePackaged(app.options, NO_TOOL);
+  assert.equal(readJSON(configPath).web_access, 'search_and_fetch');
 });
 
 test('the rub on her head follows the touch switch, which is on where an earlier version had either on', async (t) => {

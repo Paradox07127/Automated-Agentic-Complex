@@ -123,7 +123,7 @@ def parse_args(argv=None):
     except (OSError, ValueError):
         # no switch is known: this run shares nothing and startup_privacy deletes nothing
         args.settings_unread, config = True, None
-        saved = saved_settings(None, SAVED_LIVE)
+        saved = {**saved_settings(None, SAVED_LIVE), "web_access": "off"}
     switches = {**saved_table(config, "plugins"), **dict.fromkeys(args.plugin_on, True), **dict.fromkeys(args.plugin_off, False)}
     args.plugin_on, args.plugin_off = ({key for key, on in switches.items() if on is way} for way in (True, False))
     services = saved_table(config, "services")

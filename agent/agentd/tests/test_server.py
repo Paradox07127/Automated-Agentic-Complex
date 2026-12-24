@@ -316,6 +316,13 @@ class ArgsTest(unittest.TestCase):
         self.assertEqual((args.share_screen_text, args.share_screenshots, args.share_typed_text),
                          (False, False, False))
 
+    def test_a_damaged_config_json_keeps_her_off_the_web(self):
+        with tempfile.TemporaryDirectory() as directory:
+            flags = support.saved_config(directory)
+            self.assertEqual(parse_args(flags).web_access, "search")
+            Path(flags[1]).write_text("{", encoding="utf-8")
+            self.assertEqual(parse_args(flags).web_access, "off")
+
     def test_the_services_the_voice_and_the_plug_ins_come_from_config_json(self):
         away = "https://speech.example/v1"
         services = {"tts_api": {"mode": "local", "url": "http://127.0.0.1:9880", "command": ["serve"]},

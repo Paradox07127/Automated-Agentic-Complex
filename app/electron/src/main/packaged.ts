@@ -227,6 +227,8 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
     motion_realtime: motion.backend === undefined ? undefined : motion.backend !== 'game',
     motion_steps: sent.steps, motion_text_weight: sent.text_weight, motion_path_weight: sent.path_weight,
   })) if (value !== undefined && !Object.hasOwn(config, key)) config[key] = value;
+  // The set-aside config may have kept her off the web.
+  if (configSetAside !== null) config.web_access ??= 'off';
   const text = configText(config);
   if (original !== text) {
     if (configSetAside !== null) {
