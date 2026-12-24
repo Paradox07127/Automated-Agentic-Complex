@@ -1,5 +1,5 @@
 // The bridge's `character` ops: the roster, switching, and the packages, motions, outfits and MMD list a character holds.
-import type { CharacterLayer, ImportedMotionsResult, MotionImportResult, MotionPlaylist, MotionRemoveResult, MotionRenameResult,
+import type { ImportedMotionsResult, MotionImportResult, MotionPlaylist, MotionRemoveResult, MotionRenameResult,
   OutfitImportResult, OutfitRemoveResult } from './avatarDetails';
 import type { ImportStateOps } from './mmd';
 import type { Unsubscribe } from './protocol';
@@ -47,8 +47,8 @@ export interface CharacterEntry {
   portrait?: string;
   /** The current character only: the user's outfits her package lacks; `folder`: their mod folder is kept, and this version cannot take it. */
   missingOutfits?: { id: string; name: string; folder: boolean }[];
-  /** The current character only, and only when her appearance has outfit layers. */
-  layers?: CharacterLayer[];
+  /** The current character only, and only when she has a weapon. */
+  weaponShown?: boolean;
   /** Bytes of every file of hers: her package and what the library keeps of the user's imports. */
   bytes?: number;
   /** Those of `bytes` that stay when she is uninstalled without her data. */

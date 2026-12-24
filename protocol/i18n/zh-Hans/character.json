@@ -21,11 +21,10 @@
   "rail": {
     "label": "角色分区"
   },
-  "layers": {
-    "failed": "服装分层未完成：{{reason}}",
-    "shown": "已显示「{{name}}」",
-    "hidden": "已隐藏「{{name}}」",
-    "allShown": "已全部显示"
+  "weapon": {
+    "failed": "武器显示未更改：{{reason}}",
+    "shown": "已显示武器",
+    "hidden": "已隐藏武器"
   },
   "motionImport": {
     "done": "已导入「{{title}}」（{{format}}）",
@@ -455,9 +454,8 @@
     "modsFailed": "读取模组设置失败：{{error}}",
     "deleting": "删除中…",
     "delete": "删除…",
-    "layers": "服装分层",
-    "allShown": "已全部显示",
-    "showAll": "全部显示",
+    "weapon": "武器",
+    "showWeapon": "显示武器",
     "importMod": "导入​外观​模组",
     "removeTitle": "删除「{{name}}」",
     "removeNote": "将删除此外观及其模组设置，角色会重新加载；7 天内、下次改动前可以在角色包「···」里撤销",
@@ -518,7 +516,7 @@
     "requesting": "正在请求实时预览",
     "tab": {
       "outfits": "服装",
-      "show": "分层",
+      "weapon": "武器",
       "mods": "模组开关",
       "chain": "动作编排",
       "library": "动作库",

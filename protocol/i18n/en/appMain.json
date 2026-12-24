@@ -324,10 +324,9 @@
     "appearanceBusy": "The Operator isn’t connected, or is switching appearance",
     "appearanceFailed": "Appearance switch failed: {{reason}}",
     "loadFailed": "loading failed",
-    "noLayers": "This Operator has no layers to hide",
-    "noLayer": "This Operator doesn’t have this layer",
-    "layersBusy": "The Operator isn’t connected, or is switching outfit layers",
-    "layersFailed": "Outfit layer switch failed: {{reason}}"
+    "noWeapon": "This Operator has no weapon",
+    "weaponBusy": "The Operator isn’t connected, or is switching the weapon display",
+    "weaponFailed": "Weapon display switch failed: {{reason}}"
   },
   "renderer": {
     "noExecutableWindows": "A component of the Operator view is missing. Reinstall the app",

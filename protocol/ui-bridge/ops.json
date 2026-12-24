@@ -51,7 +51,7 @@
     "avatar.onActionProgress": {"on": ["main"], "kind": "watch"},
     "avatar.setActionSwitches": {"on": ["main"]},
     "avatar.setAppearance": {"on": ["main"]},
-    "avatar.setLayers": {"on": ["main"]},
+    "avatar.setWeapon": {"on": ["main"]},
     "avatar.preview.show": {"on": ["main"]},
     "avatar.preview.hide": {"on": ["main"]},
     "avatar.preview.sequence": {"on": ["main"]},

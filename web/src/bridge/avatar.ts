@@ -75,8 +75,8 @@ export type AvatarOps = MotionAvatarOps & {
   /** `character` is the one the page shows; another current character rejects with `character_changed`, as do the calls below that take one. */
   setActionSwitches(character: string, switches: Record<string, boolean>): Promise<AvatarSwitchReply>;
   setAppearance(id: string): Promise<void>;
-  /** Hides `hide` and shows `show`; her other layers, every appearance's, stay as they are; main surface only. */
-  setLayers(character: string, change: { hide: string[]; show: string[] }): Promise<void>;
+  /** Shows or hides the weapon some motions put in her hands; main surface only. */
+  setWeapon(character: string, shown: boolean): Promise<void>;
   /** Plays the MMD list from item `start` (default 0), skipping the items the current character cannot play; not on onboarding. */
   playPlaylist(o?: { start?: number }): Promise<PlaylistPlayResult>;
   stopPlaylist(): Promise<{ ok: true }>;

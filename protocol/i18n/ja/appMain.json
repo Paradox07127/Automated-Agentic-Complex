@@ -324,10 +324,9 @@
     "appearanceBusy": "オペレーターが未接続か、外見を切り替え中です",
     "appearanceFailed": "外見の切り替えに失敗しました：{{reason}}",
     "loadFailed": "読み込み失敗",
-    "noLayers": "このオペレーターには非表示にできるレイヤーがありません",
-    "noLayer": "このオペレーターにこのレイヤーはありません",
-    "layersBusy": "オペレーターが未接続か、衣装レイヤーを切り替え中です",
-    "layersFailed": "衣装レイヤーの切り替えに失敗しました：{{reason}}"
+    "noWeapon": "このオペレーターには武器がありません",
+    "weaponBusy": "オペレーターが未接続か、武器の表示を切り替え中です",
+    "weaponFailed": "武器の表示の切り替えに失敗しました：{{reason}}"
   },
   "renderer": {
     "noExecutableWindows": "オペレーター表示のコンポーネントがありません。アプリを再インストールしてください",

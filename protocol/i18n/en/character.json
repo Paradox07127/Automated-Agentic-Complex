@@ -21,11 +21,10 @@
   "rail": {
     "label": "Operator sections"
   },
-  "layers": {
-    "failed": "Outfit layers didn’t finish: {{reason}}",
-    "shown": "Showing “{{name}}”",
-    "hidden": "Hid “{{name}}”",
-    "allShown": "Showing all"
+  "weapon": {
+    "failed": "Weapon display not changed: {{reason}}",
+    "shown": "Weapon shown",
+    "hidden": "Weapon hidden"
   },
   "motionImport": {
     "done": "Imported “{{title}}” ({{format}})",
@@ -467,9 +466,8 @@
     "modsFailed": "Couldn’t read the mod settings: {{error}}",
     "deleting": "Deleting…",
     "delete": "Delete…",
-    "layers": "Outfit Layers",
-    "allShown": "All shown",
-    "showAll": "Show All",
+    "weapon": "Weapon",
+    "showWeapon": "Show Weapon",
     "importMod": "Import Appearance Mod",
     "removeTitle": "Delete “{{name}}”",
     "removeNote": "Deletes this appearance and its mod settings; the Operator will reload. You can undo this under “···” of the Operator Package for 7 days, until the next change",
@@ -532,7 +530,7 @@
     "requesting": "Requesting the live preview",
     "tab": {
       "outfits": "Outfits",
-      "show": "Layers",
+      "weapon": "Weapon",
       "mods": "Mod Switches",
       "chain": "Motion editor",
       "library": "Library",

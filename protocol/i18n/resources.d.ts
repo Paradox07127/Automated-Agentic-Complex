@@ -549,10 +549,9 @@ export interface Resources {
       "appearanceBusy": "角色未连接，或正在切换外观",
       "appearanceFailed": "外观切换失败：{{reason}}",
       "loadFailed": "加载失败",
-      "noLayers": "当前角色没有可隐藏的图层",
-      "noLayer": "当前角色不含该图层",
-      "layersBusy": "角色未连接，或正在切换服装分层",
-      "layersFailed": "服装分层切换失败：{{reason}}"
+      "noWeapon": "当前角色没有武器",
+      "weaponBusy": "角色未连接，或正在切换武器显示",
+      "weaponFailed": "武器显示切换失败：{{reason}}"
     },
     "renderer": {
       "noExecutableWindows": "角色画面的组件缺失，请重新安装应用",
@@ -675,11 +674,10 @@ export interface Resources {
     "rail": {
       "label": "角色分区"
     },
-    "layers": {
-      "failed": "服装分层未完成：{{reason}}",
-      "shown": "已显示「{{name}}」",
-      "hidden": "已隐藏「{{name}}」",
-      "allShown": "已全部显示"
+    "weapon": {
+      "failed": "武器显示未更改：{{reason}}",
+      "shown": "已显示武器",
+      "hidden": "已隐藏武器"
     },
     "motionImport": {
       "done": "已导入「{{title}}」（{{format}}）",
@@ -1109,9 +1107,8 @@ export interface Resources {
       "modsFailed": "读取模组设置失败：{{error}}",
       "deleting": "删除中…",
       "delete": "删除…",
-      "layers": "服装分层",
-      "allShown": "已全部显示",
-      "showAll": "全部显示",
+      "weapon": "武器",
+      "showWeapon": "显示武器",
       "importMod": "导入​外观​模组",
       "removeTitle": "删除「{{name}}」",
       "removeNote": "将删除此外观及其模组设置，角色会重新加载；7 天内、下次改动前可以在角色包「···」里撤销",
@@ -1172,7 +1169,7 @@ export interface Resources {
       "requesting": "正在请求实时预览",
       "tab": {
         "outfits": "服装",
-        "show": "分层",
+        "weapon": "武器",
         "mods": "模组开关",
         "chain": "动作编排",
         "library": "动作库",

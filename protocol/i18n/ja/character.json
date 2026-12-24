@@ -21,11 +21,10 @@
   "rail": {
     "label": "オペレーターの区分"
   },
-  "layers": {
-    "failed": "衣装レイヤーの変更が完了しませんでした：{{reason}}",
-    "shown": "「{{name}}」を表示しました",
-    "hidden": "「{{name}}」を非表示にしました",
-    "allShown": "すべて表示しました"
+  "weapon": {
+    "failed": "武器の表示を変更できませんでした：{{reason}}",
+    "shown": "武器を表示しました",
+    "hidden": "武器を非表示にしました"
   },
   "motionImport": {
     "done": "「{{title}}」（{{format}}）をインポートしました",
@@ -455,9 +454,8 @@
     "modsFailed": "MOD設定を読み込めませんでした：{{error}}",
     "deleting": "削除中…",
     "delete": "削除…",
-    "layers": "衣装レイヤー",
-    "allShown": "すべて表示中",
-    "showAll": "すべて表示",
+    "weapon": "武器",
+    "showWeapon": "武器を表示",
     "importMod": "外見​MOD​を​インポート",
     "removeTitle": "「{{name}}」を削除",
     "removeNote": "この外見と MOD 設定を削除し、オペレーターを再読み込みします。次の変更までの 7 日間は、オペレーターパックの「···」から元に戻せます",
@@ -518,7 +516,7 @@
     "requesting": "リアルタイムプレビューを要求中",
     "tab": {
       "outfits": "衣装",
-      "show": "レイヤー",
+      "weapon": "武器",
       "mods": "MODスイッチ",
       "chain": "モーション編成",
       "library": "ライブラリ",

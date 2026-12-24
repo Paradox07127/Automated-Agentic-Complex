@@ -37,7 +37,7 @@ import { blockedReason, deckLine, groupMotions, useMotions } from './useMotions'
 import type { MotionImport } from './useMotionImport';
 import type { MotionLibrary } from '../../features/character/useMotionLibrary';
 import { useImportState } from '../../features/character/useImportState';
-import { useLayers } from './useLayers';
+import { useWeapon } from './useWeapon';
 import { useLook, useRosterFollowsLook } from '../../features/character/useLook';
 import { useOutfitImport } from './useOutfitImport';
 import { useSectionSwitch } from './useSectionSwitch';
@@ -194,7 +194,7 @@ export function Operator(p: OperatorProps) {
   const appearances = ch?.appearances ?? [];
   const lookRow = appearances.find((l) => l.id === look.id) ?? appearances[0];
   const lookId = lookRow?.id ?? '';
-  const { layers, setLayer, showAll } = useLayers(ch, p.current, p.toast);
+  const { shown: weaponShown, setWeapon } = useWeapon(ch, p.toast);
 
   const manage = pane === 'manage';
   const overview = at === 'overview';
@@ -207,7 +207,7 @@ export function Operator(p: OperatorProps) {
   const profile = useQuery({ queryKey: ['character', 'profile', p.current], queryFn: () => get<PackageProfile>(`/characters/${seg(p.current)}/profile`), enabled: overview && p.current !== '' }).data ?? null;
   const mods = Object.hasOwn(modTable.looks, lookId) ? modTable.looks[lookId] : undefined;
   const modTab = mods != null || modTable.failed != null;
-  const lt = (lookTab === 'mod' && !modTab) || (lookTab === 'show' && layers.length === 0) ? 'look' : lookTab;
+  const lt = (lookTab === 'mod' && !modTab) || (lookTab === 'weapon' && weaponShown === undefined) ? 'look' : lookTab;
   place.current = `${at}/${pane}/${lt}`;
   // A pick goes when the character or the tab changes: the bar never plays another character's motion.
   const onGenerate = pane === 'motion' && motionTab === 'generate';
@@ -232,7 +232,7 @@ export function Operator(p: OperatorProps) {
     at === 'look'
       ? [
           { id: 'look', label: t('operator.tab.outfits'), icon: 'backpack_icon' },
-          ...(layers.length > 0 ? [{ id: 'show', label: t('operator.tab.show'), icon: 'icon_hide' as const }] : []),
+          ...(weaponShown !== undefined ? [{ id: 'weapon', label: t('operator.tab.weapon'), icon: 'icon_hide' as const }] : []),
           ...(modTab ? [{ id: 'mod', label: t('operator.tab.mods'), icon: 'ui_main_menu_option_btn' as const }] : []),
         ]
       : [
@@ -341,9 +341,8 @@ export function Operator(p: OperatorProps) {
           missing={ch?.missingOutfits ?? []}
           lookId={lookId}
           onWear={(l) => void wear(l)}
-          layers={layers}
-          onLayer={setLayer}
-          onShowAll={showAll}
+          weaponShown={weaponShown}
+          onWeapon={(shown) => setWeapon(p.current, shown)}
           mods={mods}
           modsUnreadable={modTable.unreadable}
           modsFailed={modTable.failed}

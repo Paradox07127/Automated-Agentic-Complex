@@ -9,25 +9,21 @@ RECEIPT_PATH = "/avatar/looks/receipts"
 WAIT_S = 10.0  # s agentd waits for a set_appearance reply
 KEPT = 32
 APPEARANCE_FIELDS = ("id", "name", "kind", "desc")
-LAYER_FIELDS = ("id", "name", "appearances")
 
 OUTFITS_LIST_TOOL = {"name": "avatar_outfits_list", "description":
-    "List what your current character can wear with avatar_outfit: appearances [{id, name, kind, desc}], layers "
-    "[{id, name, appearances}] you can hide or show, mod_settings {appearance id: {settings: [{id, name, values, "
-    "default}]}} of the appearances that have mod switches, and current {appearance, values}: what you wore and its "
-    "switch values after your last avatar_outfit, or null before one.",
+    "List what your current character can wear with avatar_outfit: appearances [{id, name, kind, desc}], "
+    "mod_settings {appearance id: {settings: [{id, name, values, default}]}} of the appearances that have mod "
+    "switches, and current {appearance, values}: what you wore and its switch values after your last avatar_outfit, "
+    "or null before one.",
     "input_schema": {"type": "object", "properties": {}, "additionalProperties": False}}
 
 _ID = {"type": "string", "minLength": 1, "maxLength": 64}
 OUTFIT_TOOL = {"name": "avatar_outfit", "description":
-    "Change your own outfit when it fits the conversation: give at least one of appearance, layers and mods, with ids and "
+    "Change your own outfit when it fits the conversation: give at least one of appearance and mods, with ids and "
     "values from avatar_outfits_list. It is remembered as if the user had picked it. Returns what you now wear; with ok false "
     "do not describe the change as done.",
     "input_schema": {"type": "object", "properties": {
         "appearance": {**_ID, "description": "An appearance id to wear."},
-        "layers": {"type": "object", "description": "Layer ids to hide and to show; the other layers stay as they are.",
-                   "properties": {"hide": {"type": "array", "items": _ID}, "show": {"type": "array", "items": _ID}},
-                   "additionalProperties": False},
         "mods": {"type": "object", "description": "Switch values of one appearance's mod settings; the switches left "
                  "out keep their value.",
                  "properties": {"appearance": _ID, "values": {"type": "object", "maxProperties": 64,
@@ -48,7 +44,7 @@ def _values(value):
 
 def _change(args):
     """The `looks` event's change for well-formed avatar_outfit args; None for others."""
-    if not isinstance(args, dict) or not set(args) <= {"appearance", "layers", "mods", "reason"} or set(args) == {"reason"} \
+    if not isinstance(args, dict) or not set(args) <= {"appearance", "mods", "reason"} or set(args) == {"reason"} \
             or not isinstance(args.get("reason"), str) or not 1 <= len(args["reason"]) <= 200:
         return None
     change = {}
@@ -56,15 +52,6 @@ def _change(args):
         if not _id(args["appearance"]):
             return None
         change["appearance"] = args["appearance"]
-    if "layers" in args:
-        layers = args["layers"]
-        if not isinstance(layers, dict) or not set(layers) <= {"hide", "show"}:
-            return None
-        hide, show = layers.get("hide", []), layers.get("show", [])
-        if not all(isinstance(ids, list) and all(map(_id, ids)) for ids in (hide, show)) or not hide + show \
-                or set(hide) & set(show):
-            return None
-        change["layers"] = {"hide": hide, "show": show}
     if "mods" in args:
         mods = args["mods"]
         if not isinstance(mods, dict) or set(mods) != {"appearance", "values"} or not _id(mods["appearance"]) \
@@ -79,9 +66,6 @@ def _refusal(change, listed):
     appearances = {a["id"] for a in listed["appearances"]}
     if "appearance" in change and change["appearance"] not in appearances:
         return "unknown_appearance"
-    layers = {layer["id"] for layer in listed["layers"]}
-    if "layers" in change and not set(change["layers"]["hide"] + change["layers"]["show"]) <= layers:
-        return "unknown_layer"
     if "mod_settings" in change:
         mods = change["mod_settings"]
         if mods["appearance"] not in appearances:
@@ -121,7 +105,6 @@ class Looks:
             current = self._current
         return {"character": package.id,
                 "appearances": [{k: a[k] for k in APPEARANCE_FIELDS if k in a} for a in (pack or {}).get("appearances", [])],
-                "layers": [{k: layer[k] for k in LAYER_FIELDS if k in layer} for layer in (pack or {}).get("layers", [])],
                 "mod_settings": table["appearances"],
                 "current": {"appearance": current["appearance"], "values": current["values"]}
                 if current is not None and current["character"] == package.id else None}

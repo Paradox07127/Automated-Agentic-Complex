@@ -2,11 +2,11 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import { QueryClientContext } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
 import { pad2 } from '../../../../protocol/ui-bridge/time.mts';
-import { getBridge, type CharacterAppearance, type CharacterEntry, type CharacterLayer } from '../../bridge';
+import { getBridge, type CharacterAppearance, type CharacterEntry } from '../../bridge';
 import { AgentdCallError } from '../../bridge/agentd';
 import { ROSTER_KEY } from '../../data/roster';
 import { Btn, ErrBar, Fold, Pill, SecHead, SRow, Switch } from '../../ui';
-import { FitAdd, FitCell, FootBar, MicroLabel, SelPlate } from '../../ui/game';
+import { FitAdd, FitCell, MicroLabel, SelPlate } from '../../ui/game';
 import { useAppTheme } from './useAppTheme';
 import { Confirm, type Toast } from '../../shell/feedback';
 import { outfitImportWarning } from './labels';
@@ -21,7 +21,7 @@ import imp from './LookImport.module.css';
 import styles from './LookPane.module.css';
 import rowStyles from '../../ui/PaneRow.module.css';
 
-export type LookTab = 'look' | 'show' | 'mod';
+export type LookTab = 'look' | 'weapon' | 'mod';
 
 interface LookPaneProps {
   tab: LookTab;
@@ -31,9 +31,8 @@ interface LookPaneProps {
   missing: NonNullable<CharacterEntry['missingOutfits']>;
   lookId: string;
   onWear: (l: CharacterAppearance) => void;
-  layers: CharacterLayer[];
-  onLayer: (id: string, on: boolean, name: string) => void;
-  onShowAll: () => void;
+  weaponShown: boolean | undefined;
+  onWeapon: (shown: boolean) => void;
   mods: ModSettingRow[] | undefined;
   modsUnreadable: boolean;
   modsFailed: string | null;
@@ -149,7 +148,6 @@ export function LookPane(p: LookPaneProps) {
   const [removingId, setRemovingId] = useState<string | null>(null);
   const outfitBusy = outfit.state === 'busy' || outfit.removing;
   const landedOnMod = p.mods != null && outfit.landed?.id === p.lookId;
-  const hidden = p.layers.filter((l) => !l.visible).length;
   const keyOff = p.ro ?? (outfit.state === 'busy' ? t('heads.importing') : outfit.removing ? t('look.removing') : importing.running ? t('look.otherImport') : null);
   const running = importing.running && importing.kind === 'outfit';
   const worn = p.appearances.find((l) => l.id === p.lookId);
@@ -276,27 +274,13 @@ export function LookPane(p: LookPaneProps) {
           </div>
         </>
       )}
-      {p.tab === 'show' && (
-        <>
-          <div className={styles.scroll}>
-            <SecHead title={t('look.layers')} />
-            <div className={`${styles.list} ${styles.plate}`} data-theme={theme ?? 'dark'} role="group" aria-label={t('look.layers')}>
-              {p.layers.map((l) => (
-                <div key={l.id} data-layer={l.id}>
-                  <SRow id={`layer-${l.id}`} title={l.name} className={rowStyles.row} control={<Switch label={l.name} checked={l.visible} onChange={(on) => p.onLayer(l.id, on, l.name)} />} />
-                </div>
-              ))}
-            </div>
+      {p.tab === 'weapon' && p.weaponShown !== undefined && (
+        <div className={styles.scroll}>
+          <SecHead title={t('look.weapon')} />
+          <div className={`${styles.list} ${styles.plate}`} data-theme={theme ?? 'dark'}>
+            <SRow id="weapon" title={t('look.showWeapon')} className={rowStyles.row} control={<Switch label={t('look.showWeapon')} checked={p.weaponShown} onChange={p.onWeapon} />} />
           </div>
-          <FootBar
-            label={t('look.actions')}
-            actions={
-              <Btn size="sm" variant="secondary" disabled={hidden === 0} disabledReason={t('look.allShown')} onClick={p.onShowAll}>
-                {t('look.showAll')}
-              </Btn>
-            }
-          />
-        </>
+        </div>
       )}
       {p.tab === 'mod' && p.mods && (
         <>

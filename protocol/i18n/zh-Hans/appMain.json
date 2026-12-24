@@ -324,10 +324,9 @@
     "appearanceBusy": "角色未连接，或正在切换外观",
     "appearanceFailed": "外观切换失败：{{reason}}",
     "loadFailed": "加载失败",
-    "noLayers": "当前角色没有可隐藏的图层",
-    "noLayer": "当前角色不含该图层",
-    "layersBusy": "角色未连接，或正在切换服装分层",
-    "layersFailed": "服装分层切换失败：{{reason}}"
+    "noWeapon": "当前角色没有武器",
+    "weaponBusy": "角色未连接，或正在切换武器显示",
+    "weaponFailed": "武器显示切换失败：{{reason}}"
   },
   "renderer": {
     "noExecutableWindows": "角色画面的组件缺失，请重新安装应用",

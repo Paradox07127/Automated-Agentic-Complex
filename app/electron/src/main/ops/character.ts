@@ -16,6 +16,7 @@ import { type ImportProgress, ImportTracker } from '../../common/import-state.ts
 import { isObject } from '../../common/json.ts';
 import { MmdSync, mmdSyncArgs, mmdSyncResult } from '../../common/mmd-sync.ts';
 import type { PageSession } from '../../common/page.ts';
+import { WEAPON } from '../../common/placement.ts';
 import { DEFAULT_PLUGINS } from '../../common/plugins.ts';
 import {
   BGM_EXTENSIONS, CHARACTER_DROP_EXTENSIONS, extensionOf, type HeldFile, heldPackage, IMPORT_EXTENSIONS, importedMotion, inspectedFile, MMD_SCAN_EXTENSIONS, mmdPlanArg,
@@ -322,14 +323,11 @@ function readDoc(...parts: string[]): unknown {
   }
 }
 
-/** The appearances and layers the renderer reported of `id`; nothing while it shows another character. `outfits`: her outfit
+/** The appearances and weapon the renderer reported of `id`; nothing while it shows another character. `outfits`: her outfit
  *  imports.json. */
 function looksOf(ctx: OpsContext, root: string, id: string, pkg: CharacterPackage, outfits: unknown): Json {
   const avatar = ctx.avatar;
   if (!avatar || avatar.currentCharacter !== id) return {};
-  const worn = avatar.currentAppearance;
-  const layers = avatar.layers.filter((l) => l.appearances === undefined || (worn !== null && l.appearances.includes(worn)))
-    .map((l) => ({ id: l.id, name: l.name, visible: !avatar.hiddenLayers.includes(l.id) }));
   const thumbs = ctx.lookThumbs?.urls({ character: id, package: pkg.path, overlay: pkg.overlayDir, looks: avatar.appearances.map((a) => ({ id: a.id, kind: a.kind })),
     hiddenLayers: avatar.hiddenLayers, modSettings: ctx.looks?.modSettings(id) ?? {} }) ?? {};
   const records = outfitRecords(outfits), imported = importTimes(records);
@@ -339,7 +337,7 @@ function looksOf(ctx: OpsContext, root: string, id: string, pkg: CharacterPackag
     ...(a.kind === 'imported' && imported.has(a.id) && { importedAt: imported.get(a.id) }) }));
   // outfit_tool source_dir.
   const folder = (appearance: string) => existsSync(join(root, 'user', id, 'imports', 'outfit', appearance.replace(/^mod_/, '')));
-  return { appearances, ...(layers.length > 0 && { layers }),
+  return { appearances, ...(avatar.layers.some((l) => l.id === WEAPON) && { weaponShown: !avatar.hiddenLayers.includes(WEAPON) }),
     ...(missing.length > 0 && { missingOutfits: missing.map((r) => ({ id: r.appearance, name: r.name, folder: folder(r.appearance) })) }) };
 }
 

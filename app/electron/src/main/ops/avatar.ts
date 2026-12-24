@@ -174,7 +174,7 @@ export function avatarOps(ctx: OpsContext): PageOps {
       return task;
     };
   };
-  const switchTurn = inTurn(), layerTurn = inTurn();
+  const switchTurn = inTurn(), weaponTurn = inTurn();
   const fallback = () => ctx.library?.launched || null;
   const statsSource: EventSource = {
     subscribe: (onEvent) => {
@@ -293,16 +293,13 @@ export function avatarOps(ctx: OpsContext): PageOps {
         return null;
       });
     },
-    'avatar.setLayers': ([of, change]) => {
+    'avatar.setWeapon': ([of, shown]) => {
       const expected = characterArg(of);
-      const c = asObject(change) ?? {};
-      const ids = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string' && x !== '');
-      if (!ids(c.hide) || !ids(c.show)) throw new BridgeFailure('invalid_args', '{hide, show: layer ids}');
-      const hide = c.hide, show = c.show;
+      if (typeof shown !== 'boolean') throw new BridgeFailure('invalid_args', 'shown: boolean');
       // The renderer takes one change at a time.
-      return layerTurn(() => bridged(async () => {
+      return weaponTurn(() => bridged(async () => {
         sameCharacter(expected, current());
-        await looks('avatar.setLayers').setLayers({ hide, show });
+        await looks('avatar.setWeapon').setWeapon(shown);
         return null;
       }));
     },

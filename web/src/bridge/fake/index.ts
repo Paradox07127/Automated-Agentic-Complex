@@ -25,7 +25,7 @@ import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
 import { fakeAnnotate, fakeCamera, fakeCards, fakeGrant, fakeResize, PHOTO_DEMO } from './overlays';
 import { mockRoutes } from '../../mock';
 import { MOTIONS } from '../../mock/character';
-import { CHARACTER_LAYERS, CHARACTER_LOOKS, CHARACTERS, GENDERS, NO_VOICE, NOW, PACKAGE_FACTS, PIPELINE, RENDER_STATS, SWITCH_REJECT } from '../../mock/fixtures';
+import { CHARACTER_LOOKS, CHARACTERS, GENDERS, NO_VOICE, NOW, PACKAGE_FACTS, PIPELINE, RENDER_STATS, SWITCH_REJECT } from '../../mock/fixtures';
 import { CAPABILITIES } from '../../mock/diag';
 import { onTableChange } from '../../mock/play';
 import { TABLE_EVENT } from '../../surfaces/desktop/cards/api';
@@ -280,8 +280,8 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   // One list for every character, as native's `motion_playlist`.
   let playlist: MotionPlaylist = { items: [], loop: 'off', speed: 1 };
   let playing: number | null = null;
-  // The hidden outfit layers last set by `avatar.setLayers`, per character as native keeps them.
-  const hiddenLayers: Record<string, string[]> = {};
+  // The characters whose weapon `avatar.setWeapon` hid.
+  const weaponHidden = new Set<string>();
   let tries = 0;
   const saved: Record<SettingId, SettingValue> = {};
   const services = fakeServices();
@@ -432,9 +432,9 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         avatar.appearance = id;
         publish();
       },
-      setLayers: async (c, { hide, show }) => {
+      setWeapon: async (c, shown) => {
         mine(c);
-        hiddenLayers[c] = [...new Set([...(hiddenLayers[c] ?? []).filter((id) => !show.includes(id)), ...hide])];
+        weaponHidden[shown ? 'delete' : 'add'](c);
       },
       playPlaylist: async (o) => {
         const start = o?.start ?? 0;
@@ -466,7 +466,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         ...art(c.id, 'head'), ...art(c.id, 'portrait'),
         appearances: [...(CHARACTER_LOOKS[c.id] ?? []).map((l) => ({ ...l, ...(l.kind === 'imported' ? { warnings: [] } : {}), ...thumb(c.id, l.id) })), ...outfit.looks(c.id)],
         ...(c.id === character && outfit.missing.size > 0 ? { missingOutfits: [...outfit.missing.values()] } : {}),
-        ...(c.id === character ? { layers: CHARACTER_LAYERS.map((l) => ({ ...l, visible: !(hiddenLayers[c.id] ?? []).includes(l.id) })) } : {}),
+        ...(c.id === character ? { weaponShown: !weaponHidden.has(c.id) } : {}),
         ...(hashQuery().get('pkg') === 'unloadable' ? UNLOADABLE[c.id as keyof typeof UNLOADABLE] : {}),
       })), ...(hashQuery().get('pkg') === 'damaged' ? [{ ...DAMAGED }] : []), ...importing.roster(character).filter((c) => !removed.has(c.id))],
       onLooks: () => none,

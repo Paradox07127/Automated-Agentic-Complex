@@ -6,19 +6,18 @@ import type { AvatarLooks } from '../renderer/looks.ts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 interface LooksCommandOptions {
-  looks: Pick<AvatarLooks, 'setAppearance' | 'setLayers' | 'saveModSettings' | 'modSettings'>;
+  looks: Pick<AvatarLooks, 'setAppearance' | 'saveModSettings' | 'modSettings'>;
   link: Pick<HostLink, 'currentCharacter' | 'currentAppearance'>;
   post(path: string, body: unknown): Promise<{ status: number }>;
   log(line: string): void;
 }
 
-/** agentd's `/feed` `looks` event: her own change of appearance, layers or one appearance's mod switches, checked by agentd
+/** agentd's `/feed` `looks` event: her own change of appearance or one appearance's mod switches, checked by agentd
  *  against `character`. */
 interface FeedLooks {
   request_id: string;
   character: string;
   appearance?: string;
-  layers?: { hide: string[]; show: string[] };
   mod_settings?: { appearance: string; values: ModValues };
 }
 
@@ -29,7 +28,6 @@ async function run(o: LooksCommandOptions, c: FeedLooks): Promise<void> {
   if (character !== null && reason === null) {
     try {
       if (c.appearance !== undefined) await o.looks.setAppearance(c.appearance);
-      if (c.layers !== undefined) await o.looks.setLayers(c.layers);
       if (c.mod_settings !== undefined) {
         const { appearance, values } = c.mod_settings;
         // The switches she leaves out keep what the user or she chose before.

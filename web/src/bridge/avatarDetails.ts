@@ -1,4 +1,4 @@
-// `avatar.details()`, `avatar.actions()`, `avatar.setActionSwitches()`, outfit layer and playlist reply types, re-exported by protocol.ts.
+// `avatar.details()`, `avatar.actions()`, `avatar.setActionSwitches()` and playlist reply types, re-exported by protocol.ts.
 
 /** The avatar host's last C3 `pipeline`. */
 interface AvatarPipelineDetails {
@@ -52,13 +52,6 @@ export interface AvatarAction {
   media?: { bgm: boolean; face: boolean; camera: boolean };
   /** The clips her programs do not play while the switch is off. */
   clips?: string[];
-}
-
-/** An outfit layer of the appearance the current character wears (`CharacterEntry.layers`). */
-export interface CharacterLayer {
-  id: string;
-  name: string;
-  visible: boolean;
 }
 
 /** `character.getPlaylist`/`setPlaylist`: the one MMD list of every character (config.json `motion_playlist`). */

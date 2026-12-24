@@ -1,6 +1,5 @@
-"""avatar_outfits_list and avatar_outfit: she changes her own worn appearance, layers or mod switches through Companion,
+"""avatar_outfits_list and avatar_outfit: she changes her own worn appearance or mod switches through Companion,
 which answers each `/feed` `looks` event with POST /avatar/looks/receipts."""
-import json
 import threading
 
 import support
@@ -9,22 +8,12 @@ from character_library import Library
 import test_character_agent_integration as integration
 from mod_settings_fixture import TABLE, modded
 
-LAYERS = [{"id": "cape", "name": "披风", "meshes": ["body"], "appearances": ["default", "mod_a"]}]
-
-
-def with_layers(root, layers):
-    """modded()'s source with a top-level layers[] in its presentation.json."""
-    path = root / "presentation.json"
-    pack = json.loads(path.read_text(encoding="utf-8"))
-    path.write_bytes((json.dumps({**pack, "layers": layers}, ensure_ascii=False, sort_keys=True) + "\n").encode())
-
 
 class AvatarOutfitToolTest(integration.IntegrationFixture):
     def setUp(self):
         super().setUp()
         source, library = self.root / "source", self.root / "library"
         modded(source, TABLE)
-        with_layers(source, LAYERS)
         Library(library).install(support.pack(source))
         self.addCleanup(setattr, self.server, "characters", self.server.characters)
         self.addCleanup(setattr, self.server, "character", self.server.character)
@@ -49,11 +38,11 @@ class AvatarOutfitToolTest(integration.IntegrationFixture):
         return self.looks()[-1], joined
 
     def test_a_valid_call_publishes_one_looks_event_and_returns_its_receipt(self):
-        event, joined = self.change({"appearance": "mod_a", "layers": {"hide": ["cape"]},
+        event, joined = self.change({"appearance": "mod_a",
                                      "mods": {"appearance": "mod_a", "values": {"coat": 1}}, "reason": "下雨了"})
         self.assertRegex(event["request_id"], r"^[0-9a-f]{16}$")
         self.assertEqual(event, {"seq": event["seq"], "request_id": event["request_id"], "character": "fixture",
-                                 "appearance": "mod_a", "layers": {"hide": ["cape"], "show": []},
+                                 "appearance": "mod_a",
                                  "mod_settings": {"appearance": "mod_a", "values": {"coat": 1}}})
         receipt = {"request_id": event["request_id"], "ok": True, "appearance": "mod_a", "values": {"coat": 1, "color": 0}}
         self.assertEqual(self.request("POST", "/avatar/looks/receipts", receipt), (200, {"applied": True}))

@@ -109,6 +109,9 @@ export function savedAppearance(state: Record<string, unknown>, character: strin
   return typeof id === 'string' ? id : null;
 }
 
+/** The one layer her renderer lists (C3 `layers`): the weapon some motions put in her hands. */
+export const WEAPON = 'weapon';
+
 /** The character's remembered hidden layers. */
 export function savedHiddenLayers(state: Record<string, unknown>, character: string): string[] | null {
   const hidden = perCharacter(state, 'hidden_layers', character);

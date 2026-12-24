@@ -5,7 +5,7 @@ import type { AgentdApi } from '../../common/c6.ts';
 import {
   type ModReceipt, type ModValues, storedModSettings, settingRows, withModSettings, modArgument,
 } from '../../common/looks.ts';
-import { savedAppearance, savedHiddenLayers } from '../../common/placement.ts';
+import { savedAppearance, savedHiddenLayers, WEAPON } from '../../common/placement.ts';
 import { agentdSwitchPorts, type SwitchPorts } from '../../common/switch.ts';
 import { configStore } from '../config-store.ts';
 import { recordError } from '../log.ts';
@@ -147,19 +147,16 @@ export class AvatarLooks {
     if (link.currentCharacter !== character || link.currentAppearance !== id) throw failed(i18n.t('appMain:looks.appearanceFailed', { reason: said(reason) }));
   }
 
-  /** Hides `hide` and shows `show` in the whole hidden set (every appearance's layers), returns once she
-   *  reports it; a failure leaves the old set. */
-  async setLayers(change: { hide: string[]; show: string[] }): Promise<void> {
-    const link = this.o.link, character = link.currentCharacter, ids = link.layers.map((l) => l.id);
-    if (character === null || ids.length === 0) throw failed(i18n.t('appMain:looks.noLayers'));
-    if (![...change.hide, ...change.show].every((h) => ids.includes(h))) throw failed(i18n.t('appMain:looks.noLayer'));
-    const hidden = [...new Set([...link.hiddenLayers.filter((h) => !change.show.includes(h)), ...change.hide])];
-    const same = (a: string[]) => new Set(a).size === new Set(hidden).size && a.every((h) => hidden.includes(h));
-    if (same(link.hiddenLayers)) return;
-    if (link.layersSwitching || !link.sendSetLayers(hidden)) throw failed(i18n.t('appMain:looks.layersBusy'));
+  /** Shows or hides the weapon some motions put in her hands; returns once she reports it, and a failure leaves it as it was. */
+  async setWeapon(shown: boolean): Promise<void> {
+    const link = this.o.link, character = link.currentCharacter;
+    if (character === null || !link.layers.some((l) => l.id === WEAPON)) throw failed(i18n.t('appMain:looks.noWeapon'));
+    const done = () => link.hiddenLayers.includes(WEAPON) !== shown;
+    if (done()) return;
+    if (link.layersSwitching || !link.sendSetLayers(shown ? [] : [WEAPON])) throw failed(i18n.t('appMain:looks.weaponBusy'));
     const reason = await this.reply('layers', (e) => (e.kind === 'layers' && e.event.kind !== 'list'
       ? (e.event.kind === 'changed' ? 'ok' : e.event.reason) : null));
-    if (link.currentCharacter !== character || !same(link.hiddenLayers)) throw failed(i18n.t('appMain:looks.layersFailed', { reason: said(reason) }));
+    if (link.currentCharacter !== character || !done()) throw failed(i18n.t('appMain:looks.weaponFailed', { reason: said(reason) }));
   }
 
   modSettings(character: string): Record<string, ModValues> {

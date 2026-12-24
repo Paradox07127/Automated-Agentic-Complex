@@ -55,11 +55,5 @@ export const PACKAGE_FACTS: Readonly<Record<string, { installedAt: number; impor
   cedar: { installedAt: new Date(2025, 10, 30, 11, 5).getTime(), imports: { outfits: 1, motions: 1 } },
 };
 
-/** Outfit layers of the current character's appearance (`CharacterEntry.layers`); the fake bridge sets `visible`. */
-export const CHARACTER_LAYERS: Array<{ id: string; name: string }> = [
-  { id: 'coat', name: '外套' },
-  { id: 'cape', name: '披风' },
-];
-
 /** The prepare rejection switching to 陈千语 hits (CharacterSwitch hands the reason to the UI). */
 export const SWITCH_REJECT = { id: 'cedar', stage: 'avatar', reason: '加载资源失败：资源包缺少待机动作 idle_01' } as const;

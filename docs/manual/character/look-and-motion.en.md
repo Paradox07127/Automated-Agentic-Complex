@@ -15,15 +15,14 @@ Click an outfit under "Outfits", and she puts it on on the desktop. The one with
 
 Outfits marked "MOD" are appearance mods you imported; the others come with the Operator pack. When the pack has only one outfit, only one is shown here.
 
-## Hide part of an outfit
+## Hide the weapon
 
-Some Operators' outfits come in layers, such as a jacket or accessories. Then there is an extra "Layers" tab at the top:
+Some motions put a weapon in her hands. To hide it:
 
-1. Click "Layers".
-2. Turn off the layer you want to hide.
-3. To show everything, click "Show All" at the bottom.
+1. Click the "Weapon" tab at the top.
+2. Turn off "Show Weapon".
 
-If this tab isn't there, the outfit she wears now can't be split.
+If this tab isn't there, the Operator has no weapon.
 
 ## Import an appearance mod
 

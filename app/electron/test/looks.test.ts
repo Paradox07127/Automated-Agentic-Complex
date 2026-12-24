@@ -22,7 +22,7 @@ import { opsContext, supervisor } from './ops-context.ts';
 import { sleep, until } from './wait.ts';
 
 const APPEARANCES = [{ id: 'default', name: '默认' }, { id: 'summer', name: '夏装', kind: 'imported' }];
-const LAYERS = [{ id: 'coat', name: '外套' }, { id: 'hat', name: '帽子' }];
+const LAYERS = [{ id: 'weapon', name: '武器' }];
 
 /** The mod switches of each appearance the fake draws, with their defaults. */
 const MOD_TABLES: Record<string, Record<string, number>> = { default: { coat: 0 }, summer: { coat: 0, color: 0 } };
@@ -150,26 +150,25 @@ test("a switch the renderer refuses, or does not answer, keeps the character and
   }
 });
 
-test('an appearance or layer change the renderer does not answer fails, and what was remembered stays', async () => {
-  const s = await stack({ state: { last_appearance: { aster: 'summer' }, hidden_layers: { aster: ['coat'] } }, waitsOut: 'set_appearance and set_layers' });
+test('an appearance or weapon change the renderer does not answer fails, and what was remembered stays', async () => {
+  const s = await stack({ state: { last_appearance: { aster: 'summer' }, hidden_layers: { aster: ['weapon'] } }, waitsOut: 'set_appearance and set_layers' });
   try {
     const a = await s.avatar();
     a.ignore.add('set_appearance').add('set_layers');
     assert.equal((await s.call('avatar.setAppearance', 'default')).ok, false);
-    assert.equal((await s.call('avatar.setLayers', 'aster', { hide: [], show: ['coat'] })).ok, false);
+    assert.equal((await s.call('avatar.setWeapon', 'aster', true)).ok, false);
     const { last_appearance: appearance, hidden_layers: hidden } = readState(s.support);
-    assert.deepEqual([appearance, hidden], [{ aster: 'summer' }, { aster: ['coat'] }]);
+    assert.deepEqual([appearance, hidden], [{ aster: 'summer' }, { aster: ['weapon'] }]);
   } finally {
     s.done();
   }
 });
 
-test('layer switches clicked faster than the renderer answers are all applied', async () => {
-  const s = await stack({ state: { hidden_layers: { aster: ['coat'] } } });
+test('weapon switches clicked faster than the renderer answers are all applied', async () => {
+  const s = await stack({ state: { hidden_layers: { aster: ['weapon'] } } });
   try {
     const a = await s.avatar();
-    const replies = await Promise.all([{ hide: [], show: ['coat'] }, { hide: ['coat'], show: [] }, { hide: [], show: ['coat'] }]
-      .map((change) => s.call('avatar.setLayers', 'aster', change)));
+    const replies = await Promise.all([true, false, true].map((shown) => s.call('avatar.setWeapon', 'aster', shown)));
     assert.deepEqual(replies.map((r) => r.ok), [true, true, true]);
     assert.deepEqual(a.hidden, []);
   } finally {
@@ -212,13 +211,13 @@ test('one switch runs at a time; of the choices made meanwhile only the last fol
 });
 
 test('a switch sends her remembered looks and keeps the other state.json and config.json keys', async () => {
-  const before = { last_display: { aster: 69733248 }, hidden_layers: { birch: ['hat'], aster: [] }, last_appearance: { birch: 'mod_1', aster: 'default' },
+  const before = { last_display: { aster: 69733248 }, hidden_layers: { birch: ['weapon'], aster: [] }, last_appearance: { birch: 'mod_1', aster: 'default' },
     window_scale: { birch: 1.25 }, last_character: 'aster' };
   const s = await stack({ state: before, config: { onboarding_done: true, mod_settings: { birch: { mod_1: { coat: 1 } } } } });
   try {
     const a = await s.avatar();
     assert.deepEqual(await s.call('character.switchTo', 'birch'), { ok: true, value: { ok: true } });
-    assert.deepEqual(a.sent('set_character')[0], { v: 1, type: 'set_character', id: 'birch', appearance: 'mod_1', hidden_layers: ['hat'], mod_settings: { mod_1: { coat: 1 } } });
+    assert.deepEqual(a.sent('set_character')[0], { v: 1, type: 'set_character', id: 'birch', appearance: 'mod_1', hidden_layers: ['weapon'], mod_settings: { mod_1: { coat: 1 } } });
     const { last_character: last, last_appearance: _, ...kept } = readState(s.support);
     const { last_character: _a, last_appearance: _b, ...others } = before;
     assert.deepEqual([last, kept, s.config().onboarding_done], ['birch', others, true]);
