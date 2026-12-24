@@ -22,9 +22,9 @@ related: ai-chat, memory, model-offline
 ## 设一个上限
 
 1. 打开[设置 › AI 引擎 › 用量上限](app:settings/kernel/capUsd)。
-2. 填「每日费用上限」（美元），或展开「更多」填[每日 Token 上限](app:settings/kernel/capTokens)。都不填就是不限制。
+2. 填「每日费用上限」（美元），或下面的[每日 Token 上限](app:settings/kernel/capTokens)。都不填就是不限制。
 
-填完马上生效。这一页顶上的「今日已用费用」写着今天用了多少。
+填完马上生效。今天用了多少，写在各自的上限旁边。
 
 ## 到了上限会怎样
 
@@ -40,8 +40,8 @@ related: ai-chat, memory, model-offline
 
 这里的金额是估算，以服务商的账单为准。
 
-- 没有公开价格的模型，按每百万 Token 输入 3 美元、输出 15 美元估。
-- 本机模型和 Codex 也按这个估价计入，所以实际没花钱也会显示金额。用它们时，设 Token 上限更合适。
+- 本机模型不算钱。本机地址把请求转给付费的联网模型时，也按本机算；这时请设 Token 上限。
+- Codex 和没有公开价格的联网模型，按每百万 Token 输入 3 美元、输出 15 美元估，所以走账号额度、没有另外花钱时也会显示金额。用它们时，设 Token 上限更合适。
 
 ## 常见问题
 

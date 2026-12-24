@@ -187,11 +187,14 @@ class RuntimeSettings:
         return self._one_background(chat, {purpose: {**{key: on(purpose)[key] for key in ENGINE}, "effort": effort}
                                            for purpose in ("understand", "background", "judge", "memory")})
 
+    def runs_here(self, engine):
+        """Whether the engine's model runs on this computer; None while that is not known."""
+        return engine["backend"] == "pi" and (engine["auth_source"] == "local_no_auth" or self.on_this_computer(engine["provider"]))
+
     def _one_background(self, config, purposes):
         """One that runs on this computer does all, else the one that reads the screen; purposes stay while that is not known."""
         screen = purposes["understand"]
-        here = [(engine["backend"] == "pi" and (engine["auth_source"] == "local_no_auth" or self.on_this_computer(engine["provider"])), engine)
-                for engine in purposes.values()]
+        here = [(self.runs_here(engine), engine) for engine in purposes.values()]
         local = next((engine for known, engine in here if known), None)
         unknown = None if local else next((engine for known, engine in here if known is None and engine != screen), None)
         work = local or unknown or screen

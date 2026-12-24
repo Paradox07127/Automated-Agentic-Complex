@@ -118,7 +118,8 @@ class Engine:
         """Counts one call of the engine config names, and returns what its trace step says of it."""
         usage = usage or {}
         provider, channel = account(config)
-        self.server.usage.record(model, purpose, SimpleNamespace(**usage), status=status, provider=provider, channel=channel,
+        self.server.usage.record(model, purpose, SimpleNamespace(**usage), status=status, local=bool(self.settings.runs_here(config)),
+                                 provider=provider, channel=channel,
                                  cost_usd=cost_usd, cost_source=None if cost_usd is None else "sdk_estimate")
         return usage_attrs(purpose, config["backend"], model, status, usage, cost_usd, duration_ms)
 

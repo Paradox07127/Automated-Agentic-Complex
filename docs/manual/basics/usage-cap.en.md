@@ -22,9 +22,9 @@ With an API Key, the provider charges by usage. When you sign in with Claude Cod
 ## Set a limit
 
 1. Open [Settings › AI Engine › Usage Limit](app:settings/kernel/capUsd).
-2. Fill in "Daily Spending Limit" (US dollars), or open "More" and fill in the [Daily Token Limit](app:settings/kernel/capTokens). Leave both empty for no limit.
+2. Fill in "Daily Spending Limit" (US dollars), or the [Daily Token Limit](app:settings/kernel/capTokens) below it. Leave both empty for no limit.
 
-It takes effect at once. "Spent today" at the top of this page shows how much you've used today.
+It takes effect at once. What you've used today stands beside each limit.
 
 ## What happens at the limit
 
@@ -40,8 +40,8 @@ Even without a limit, each kind of background work has a fixed number of runs a 
 
 The amounts here are estimates. Your provider's bill is what counts.
 
-- Models without a public price are estimated at 3 US dollars per million input tokens and 15 US dollars per million output tokens.
-- Local models and Codex are also counted at this estimate, so an amount shows even when you spent nothing. When you use them, a token limit works better.
+- Models on your computer cost nothing. A local address that forwards to a paid online model counts as local too; set a token limit there.
+- Codex and online models without a public price are estimated at 3 US dollars per million input tokens and 15 US dollars per million output tokens, so an amount shows even when an account's own quota covers it. When you use them, a token limit works better.
 
 ## Common problems
 

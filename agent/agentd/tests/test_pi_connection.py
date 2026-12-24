@@ -9,11 +9,12 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from infra.secrets import MemorySecrets, ModelError
+from infra.store import open_store
 from character_agent.harness.transport import join_reapers
 from character_agent.engine import Engine
 from character_agent.services.settings import DEFAULTS, RuntimeSettings
 from models.model_backends import ModelSettings
-from models.usage import UNPRICED_USD_PER_MTOK
+from models.usage import NO_LIMITS, UNPRICED_USD_PER_MTOK, UsageMeter
 
 # Fake runner: records every frame and its environment, answers ready and result.
 FAKE_RUNNER = r'''
@@ -141,6 +142,20 @@ class SessionTests(PiConnectionCase):
         self.models.llm_url = "https://gateway.example/v1"
         self.use("compatible", api_key="fake-key", model="m")
         self.assertEqual(rate(), UNPRICED_USD_PER_MTOK)
+
+    def test_only_a_model_on_this_computer_is_free_toward_the_daily_limit(self):
+        self.engine.settings.on_this_computer = self.models.on_this_computer
+        db = open_store(self.root / "agentd.sqlite")
+        self.addCleanup(db.close)
+        meter = self.engine.server.usage = UsageMeter(db, limits=lambda: {**NO_LIMITS, "daily_budget_usd": 5})
+        tokens = {"input_tokens": 2_000_000, "output_tokens": 0}
+        self.use("compatible", api_key="fake-key", model="m")
+        for config in (self.config(), self.config(auth_source="local_no_auth")):
+            self.engine.meter("character_agent", config, "m", "completed", tokens, None, 10)
+        self.assertEqual((meter.today()["estimated_usd"], meter.refusal("memory_extract")), (0, None))
+        self.models.llm_url = "https://gateway.example/v1"
+        self.engine.meter("character_agent", self.config(), "m", "completed", tokens, None, 10)
+        self.assertEqual((meter.today()["estimated_usd"], meter.refusal("memory_extract")), (6, "usage_cap"))
 
     def test_every_query_carries_the_current_token_and_nothing_reads_pi_login(self):
         self.use("chatgpt", model="gpt-5.5")
