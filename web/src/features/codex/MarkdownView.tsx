@@ -97,7 +97,8 @@ const lookOf = (place: MarkdownPlace): MarkdownLook => {
   const look: MarkdownLook = {
     codeClass: styles.code!,
     tableClass: styles.table!,
-    link: (of, href) => link(words(of, look), href, place),
+    // An address in a link's own text is only its words.
+    link: (of, href) => link(words(of, { ...look, url: (url) => url }), href, place),
     image: (src, alt) => {
       const name = /^(?:\.\.\/)+images\/([\w.-]+)$/.exec(src)?.[1];
       return name ? image(alt, name, place) : alt;

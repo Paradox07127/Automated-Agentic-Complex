@@ -26,3 +26,14 @@ it('a link opens nothing but a web page or a place this app has', () => {
   const root = show('[Volume](app:features/voice_volume) [Later](app:features/not_here) [Script](javascript:alert`1`) [Site](https://example.com/)');
   expect([...root.querySelectorAll('button, a')].map((e) => e.textContent)).toEqual(['Volume', 'Site']);
 });
+
+it('an address in a link\'s own text opens nothing of its own', () => {
+  const root = show('[https://good.example/a](https://other.example/b)');
+  expect([...root.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['https://good.example/a', 'https://other.example/b']]);
+});
+
+it('lists nest 20 deep, and what stands deeper is text', () => {
+  const root = show(`${'- '.repeat(1000)}x`);
+  expect(root.querySelectorAll('ul')).toHaveLength(20);
+  expect(root.textContent).toBe(`${'- '.repeat(980)}x`);
+});

@@ -52,6 +52,9 @@ const FENCE_END = /^\s*```\s*$/;
 const QUOTE = /^\s*>\s?(.*)$/s;
 const CALLOUT_TAG = /^\[!(NOTE|TIP|WARNING|IMPORTANT|CAUTION)\]\s*(.*)$/i;
 
+/** How deep lists may nest; a mark below that is text. */
+const NEST = 20;
+
 /** Whether `line` opens a ``` block, or closes the open one. */
 export const fenceFlips = (line: string, open: boolean) => (open ? FENCE_END : FENCE).test(line);
 
@@ -116,7 +119,7 @@ const indentOf = (line: string) => /^\s*/.exec(line)![0].replace(/\t/g, '    ').
 const isText = (line: string) => line.trim() !== '' && ![HEADING, RULE, QUOTE, ENTRY].some((re) => re.test(line));
 
 /** The list that starts at `lines[from]`, and the line after it. What stands deeper than an entry's mark belongs to the entry. */
-function listAt(lines: readonly string[], from: number): { list: Block; next: number } {
+function listAt(lines: readonly string[], from: number, nested: number): { list: Block; next: number } {
   const [, , number] = ENTRY.exec(lines[from]!)!;
   const depth = indentOf(lines[from]!);
   const items: string[][] = [];
@@ -145,14 +148,14 @@ function listAt(lines: readonly string[], from: number): { list: Block; next: nu
       items: items.map(([first, ...rest]) => {
         const task = TASK.exec(first!);
         const own = rest.reduce((least, l) => (l.trim() ? Math.min(least, l.length - l.trimStart().length) : least), Infinity);
-        return { done: task && task[1] !== ' ', blocks: parseBlocks([task ? first!.slice(task[0].length) : first!, ...rest.map((l) => l.slice(own))]) };
+        return { done: task && task[1] !== ' ', blocks: parseBlocks([task ? first!.slice(task[0].length) : first!, ...rest.map((l) => l.slice(own))], nested + 1) };
       }),
     },
     next: i,
   };
 }
 
-export function parseBlocks(text: string | readonly string[]): Block[] {
+export function parseBlocks(text: string | readonly string[], nested = 0): Block[] {
   const lines = typeof text === 'string' ? text.split('\n') : text;
   const out: Block[] = [];
   let i = 0;
@@ -195,8 +198,8 @@ export function parseBlocks(text: string | readonly string[]): Block[] {
         tone: !tag ? null : name === 'WARNING' || name === 'CAUTION' ? 'warn' : name === 'TIP' ? 'tip' : 'note',
         lines: tag ? [...(tag[2] ? [tag[2]] : []), ...quoted.slice(1)] : quoted,
       });
-    } else if (ENTRY.test(line)) {
-      const { list, next } = listAt(lines, i);
+    } else if (nested < NEST && ENTRY.test(line)) {
+      const { list, next } = listAt(lines, i, nested);
       out.push(list);
       i = next;
     } else if (divider) {
