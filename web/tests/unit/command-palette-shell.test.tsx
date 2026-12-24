@@ -454,3 +454,18 @@ it('while 免打扰 is on, its row ends it', async () => {
   await waitFor(() => expect(lastToast()?.[0]).toBe('免打扰已结束'));
   expect(spy.mock.calls.flatMap(([, p, body]) => (p.startsWith('/observation/') ? [[p, body]] : []))).toEqual([['/observation/quiet', { on: false }]]);
 });
+
+it('打牌 opens the table while the game is on; its switch comes first only when the words ask to turn it off', async () => {
+  await getBridge().settings.save({ 'plugins.card_game': true });
+  const spy = serve((m, p) => (p === '/play/blackjack' ? { status: 200, body: { game: null } } : p === '/play/blackjack/start' && m === 'POST' ? { status: 200, body: { game: null } } : null));
+  const { input } = mount('打牌');
+  await screen.findByRole('option', { name: /^关闭 和角色打牌/ });
+  const labels = () => screen.getAllByRole('option').map((o) => o.textContent!);
+  expect(labels()[0]).toMatch(/^打牌/);
+  expect(labels().at(-1)).toMatch(/^关闭 和角色打牌/);
+  fireEvent.change(input, { target: { value: '关闭 打牌' } });
+  expect(labels()[0]).toMatch(/^关闭 和角色打牌/);
+  fireEvent.change(input, { target: { value: '打牌' } });
+  await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+  await waitFor(() => expect(posts(spy, '/play/blackjack/start')).toHaveLength(1));
+});

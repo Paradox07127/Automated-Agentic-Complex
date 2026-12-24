@@ -36,6 +36,9 @@
       "hint": "前面のウィンドウを読み取る",
       "words": "look observe 画面 読み取り"
     },
+    "play": {
+      "words": "ブラックジャック カードゲーム blackjack 21"
+    },
     "quiet": {
       "label": "サイレント 30分",
       "endLabel": "サイレント終了",

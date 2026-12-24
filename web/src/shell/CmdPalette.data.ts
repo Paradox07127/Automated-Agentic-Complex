@@ -29,6 +29,8 @@ export interface PluginFlipRequest { kind: 'plugin'; id: PluginId; on: boolean; 
 export type PaletteRun =
   | { kind: 'nav'; target: NavTarget }
   | { kind: 'stop'; task: Task }
+  /** Opens the card table. */
+  | { kind: 'play' }
   | { kind: 'desktop'; op: 'look' | 'quickInput' | 'stopSpeech' }
   /** Its plug-in is off: shown disabled with the reason, sends nothing. */
   | { kind: 'off'; reason: string }
@@ -147,11 +149,15 @@ export function paletteItems(
     const hint = withIds.length ? t('settings:featureBoard.turnOnWith', { names: withIds.map(name).join(t('settings:listSep')) }) : t('common:nav.features');
     return { ...on, hint, run: { kind: 'plugin' as const, id, on: true, with: withIds } };
   };
+  // Rows that turn a feature off come last, or Enter on its name would switch it off; a query with a word for off wants just them.
+  const words = q.split(/\s+/);
+  const wantsOff = t('shell:palette.plugin.wordsOff').split(' ').some((w) => words.includes(w.toLowerCase()));
   // Each plug-in's switch, found by a query.
   const features = q ? PLUGINS.map((p) => ({ key: `flip-${p.id}`, group: actionGroup, ...flip(p.id) })) : [];
   const actions: PaletteItem[] = [
     { key: 'quick-input', group: actionGroup, label: t('shell:palette.quickInput.label'), shortcut: keys.hk_quick, words: t('shell:palette.quickInput.words'), ...desktop('quickInput', t('shell:palette.quickInput.hint')) },
     { key: 'look', group: actionGroup, label: t('plugins:screen_reading'), shortcut: keys.hk_look, words: t('shell:palette.look.words'), ...blocked(pluginBlock('screen_reading', plugins), () => desktop('look', t('shell:palette.look.hint'))) },
+    ...(pluginBlock('card_game', plugins) ? [] : [{ key: 'play', group: actionGroup, label: t('surfaces:ring.goPlay'), words: `${name('card_game')} ${t('shell:palette.play.words')}`, hint: t('surfaces:ring.goPlayDesc'), run: { kind: 'play' as const } }]),
     { key: 'quiet', group: actionGroup, words: t('shell:palette.quiet.words'), ...(quietOn
       ? { label: t('shell:palette.quiet.endLabel'), hint: t('surfaces:ring.quietEndDesc'), run: { kind: 'quietEnd' as const } }
       : { label: t('shell:palette.quiet.label'), hint: t('shell:palette.quiet.hint'), run: { kind: 'quiet' as const } }) },
@@ -172,8 +178,9 @@ export function paletteItems(
     { key: 'stop-speech', group: actionGroup, label: t('shell:palette.stopSpeech.label'), words: t('shell:palette.stopSpeech.words'), ...blocked(pluginBlock('voice', plugins), () => desktop('stopSpeech', t('shell:palette.stopSpeech.hint'))) },
     ...features,
   ]
-    .filter((a) => has(`${a.label} ${a.words}`))
+    .filter((a) => words.every((w) => `${a.label} ${a.words}`.toLowerCase().includes(w)))
     .map(({ words: _words, ...a }) => a);
+  const turnsOff = (a: PaletteItem) => !wantsOff && a.run.kind === 'plugin' && !a.run.on;
   // The user plug-ins' actions, the same list as 快速输入's 「/」: a query that starts with an action's name hands it the words after the
   // name; those whose name or plug-in holds the query are listed with nothing typed. One whose plug-in cannot run, or that needs a line
   // or a selection ⌘K does not have, is greyed with why.
@@ -266,7 +273,8 @@ export function paletteItems(
     : [];
   const queried = [...settings, ...codexHits, ...direct];
   // Enter runs the first row: an action the query names in full comes before the manual.
-  return [...pages, ...hits, ...actions, ...(named.some(exact) ? [...plugin, ...queried] : [...queried, ...plugin]), ...detail];
+  return [...pages, ...hits, ...actions.filter((a) => !turnsOff(a)), ...(named.some(exact) ? [...plugin, ...queried] : [...queried, ...plugin]), ...detail,
+    ...actions.filter(turnsOff).map((a) => ({ ...a, group: detailGroup }))];
 }
 
 /** A task's state as the tasks page's board names it. */

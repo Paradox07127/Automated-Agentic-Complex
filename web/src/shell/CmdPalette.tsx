@@ -20,7 +20,8 @@ import { Empty, Icon, Kbd, Spinner, useExitFade, useGameClip, useOverlayFocus } 
 import { FeatureIcon, FootBar, isKitGlyph, KitGlyph, PalRow } from '../ui/game';
 import { paletteItems, type PaletteItem, type PaletteRun, type PluginFlipRequest } from './CmdPalette.data';
 import { PLUGIN_TABLE_KEY, pluginActions, readPluginTable } from './pluginTable';
-import { look, lookTarget, openQuickInput, quiet, quietEnd, stopSpeech } from './desktopOps';
+import { failedOp, look, lookTarget, openQuickInput, quiet, quietEnd, stopSpeech } from './desktopOps';
+import { dealCards } from '../surfaces/desktop/cards/deal';
 import { runtimeProblem } from '../pages/settings/runtimeProblem';
 import { openTaskChat } from './chatInput';
 import { useDevMode } from './devMode';
@@ -156,6 +157,7 @@ export function CmdPalette({ routes, onClose, onFlip }: { routes: PageRoute[]; o
     onClose();
     if (r.kind === 'nav') navigate(r.target);
     else if (r.kind === 'desktop') void (r.op === 'look' ? look() : r.op === 'stopSpeech' ? stopSpeech() : openQuickInput());
+    else if (r.kind === 'play') void dealCards().catch(failedOp(item.label));
     else if (r.kind === 'quiet') void quiet();
     else if (r.kind === 'quietEnd') void quietEnd(item.label);
     else if (r.kind === 'plugin') onFlip(r);

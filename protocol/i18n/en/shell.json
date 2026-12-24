@@ -36,6 +36,9 @@
       "hint": "Read the front window",
       "words": "look observe screen read"
     },
+    "play": {
+      "words": "blackjack 21 play card game table"
+    },
     "quiet": {
       "label": "Do Not Disturb for 30 Min",
       "endLabel": "End Do Not Disturb",

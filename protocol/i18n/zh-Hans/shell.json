@@ -36,6 +36,9 @@
       "hint": "识读前台窗口",
       "words": "look observe 屏幕 识读"
     },
+    "play": {
+      "words": "21点 二十一点 牌桌 blackjack"
+    },
     "quiet": {
       "label": "免打扰 30 分钟",
       "endLabel": "结束免打扰",
