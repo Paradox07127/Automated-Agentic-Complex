@@ -12,7 +12,7 @@ from observation.capture import image_size
 from observation.summary import FIELD, MAX_TASKS
 from observation.frames import REJECT_KEEP
 from observation.timeline import KEEP_S, SEGMENT_S, typed_only
-from observation.privacy import same_scope, scope_signature, stored_grants
+from observation.privacy import scope_signature, stored_grants
 from infra.canonical_json import digest, dump
 from tool_gateway.registry import tool
 
@@ -66,12 +66,9 @@ class ObservationService:
             self.unread_before=math.nextafter(self.clock(),math.inf)
             if old not in held: self.memory.set_setting('observation_held_signatures',dump([*held,old]))
             return
-        if not all(same_scope(signature,kept) for signature in [old,*held]):
-            self.server.forget_stored()
-            self.server.mark_forgotten()
-        else:
-            # What is kept now, not a later narrower capture's grants, covers what was held back.
-            self.memory.set_setting('observation_permission_signature',scope_signature(kept if held else stored_grants(old)))
+        # What is kept now, not a later narrower capture's grants, covers what was held back.
+        scope=kept if self.server.forget_wider([old,*held],kept) or held else stored_grants(old)
+        self.memory.set_setting('observation_permission_signature',scope_signature(scope))
         self.memory.set_setting('observation_held_signatures',None)
 
     def consented(self, requires=()):

@@ -128,11 +128,6 @@ def merged(kinds):
     return frozenset("window_text" if kind == "page_text" else kind for kind in kinds)
 
 
-def same_scope(stored, kept):
-    granted = stored_grants(stored)
-    return granted is not None and granted <= kept
-
-
 class ConsentPolicy:
     def __init__(self, path, capabilities):
         self.path, self.capabilities = path, capabilities

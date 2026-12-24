@@ -20,6 +20,7 @@ from support import give_stores, add_episode, add_session, budget_store, enable_
 from observation.capture import CaptureManager
 from observation.timeline import COLUMNS, Timeline
 from character.gate import Gate
+from character.proactive_log import ProactiveLog
 from daemon.start_storage import merge_text_consents
 from observation.privacy import ConsentPolicy, saved_switch, scope_signature, switch_of
 from daemon.agentd_server import AgentdServer
@@ -190,6 +191,8 @@ class PrivacyRevocationTest(unittest.TestCase):
         self.server.share_typed_text=True;self.save(share_typed_text=True);self.server.sync_privacy();self.serve()
         now=time.time()
         open_timeline(self,self.root/'timeline.sqlite',self.attention.blacklist,self.server).ingest([typed(now,'SYNTHETIC_TYPED')])
+        with self.server.activity_db as activity:
+            activity.execute("INSERT INTO coding_entries (character_id,at,agent,session,role,text) VALUES ('c',?,'claude','s','stop','done')",(now,))
         s=self.server;s.episodes,s.memory=(kind(open_store(self.root/'domain.sqlite')) for kind in (Episodes,Memory))
         self.addCleanup(s.episodes.db.close);self.addCleanup(s.memory.db.close)
         both=add_episode(s.episodes,1,2,"t","d",[{"subject":"x"}],requires=["window_text","typed_text"])
@@ -198,6 +201,7 @@ class PrivacyRevocationTest(unittest.TestCase):
         s.memory.add("told via linked","asserted_by_user",evidence=[f"episode:{linked}@d"])
         s.memory.add("observed kept","observed_context",evidence=[f"episode:{kept}@d"])
         queries={"typed_values":(self.server.timeline.db,"SELECT COUNT(*) FROM timeline WHERE text IS NOT NULL"),
+                 "task_understanding":(s.activity_db,"SELECT COUNT(*) FROM coding_entries"),
                  "episodes":(s.episodes.db,"SELECT COUNT(*) FROM episodes"),
                  "facts":(s.memory.db,"SELECT COUNT(DISTINCT fact_id) FROM facts WHERE state = 'active'")}
         rows=lambda:{k:conn.execute(sql).fetchone()[0] for k,(conn,sql) in queries.items()}
@@ -210,7 +214,7 @@ class PrivacyRevocationTest(unittest.TestCase):
         after=rows()
         self.assertEqual({k:dry['counts'][k] for k in queries},{k:before[k]-after[k] for k in queries})
         self.assertEqual({k:dry['counts'][k] for k in queries},
-                         {"typed_values":1,"episodes":1,"facts":1})
+                         {"typed_values":1,"task_understanding":0,"episodes":1,"facts":1})
 
 
 KINDS=('window_text','screenshots','background_screenshots','typed_text','agent_sessions')
@@ -308,7 +312,7 @@ class StartupPrivacyTest(unittest.TestCase):
             return {kind for kind,on in s.consent.snapshot()[0].items() if on},warning.called
 
     ALL=(set(KINDS),set(KINDS),RAW)
-    NO_TEXT=({'screenshots','background_screenshots','typed_text','agent_sessions'},)*2+(set(),)
+    NO_TEXT=({'screenshots','background_screenshots','typed_text','agent_sessions'},)*2+({'sessions'},)
 
     def test_a_start_deletes_what_a_switch_that_is_off_covers_and_nothing_else(self):
         cases=(('every switch on',ON,KINDS,self.ALL),
@@ -316,6 +320,8 @@ class StartupPrivacyTest(unittest.TestCase):
                ('every switch off',OFF,KINDS,(set(),set(),set())),
                ('switches at their default, off, are not written',{},KINDS,(set(),set(),set())),
                ('the window text off',{**ON,switch_of('window_text'):False},KINDS,self.NO_TEXT),
+               ('the typed text off',{**ON,switch_of('typed_text'):False},KINDS,
+                ({'window_text','screenshots','background_screenshots','agent_sessions'},)*2+({'sessions'},)),
                ('the coding sessions off',{**ON,switch_of('agent_sessions'):False},KINDS,
                 ({'window_text','screenshots','background_screenshots','typed_text'},)*2+(set(),)),
                ('only the typed text on, as before',{**OFF,switch_of('typed_text'):True},['typed_text'],
@@ -325,10 +331,13 @@ class StartupPrivacyTest(unittest.TestCase):
             for awareness,brief in ((True,True),(False,False)):
                 with self.subTest(name,awareness=awareness,brief=brief):
                     self.keep(under)
+                    log=self.server.proactive_log=ProactiveLog(self.server.memory.db)
                     shared=self.start(awareness,brief,settings)
                     self.assertEqual((self.left(),shared[1]),(left,False))
+                    log.shown(f'{name} {awareness}','thought','t',None,'made since',None,None,time.time())
                     self.assertEqual(self.start(awareness,brief,settings),shared)
                     self.assertEqual(self.left(),left,'a second start')
+                    self.assertEqual(log.db.execute('SELECT text FROM proactive_log ORDER BY shown_at DESC LIMIT 1').fetchone(),('made since',))
 
     def test_a_start_that_does_not_know_the_switches_shares_and_deletes_nothing_and_the_next_that_does_decides(self):
         no_text={**ON,switch_of('window_text'):False}
@@ -349,6 +358,18 @@ class StartupPrivacyTest(unittest.TestCase):
                 for text in (gone,ON):
                     self.write(text);self.server.sync_privacy()
                     self.assertEqual(self.left(),self.ALL)
+
+    def test_a_thought_made_after_a_switch_went_off_while_running_is_still_there_after_a_start(self):
+        for awareness in (True,False):
+            with self.subTest(awareness=awareness):
+                self.keep();log=self.server.proactive_log=ProactiveLog(self.server.memory.db)
+                self.start(awareness,True,ON)
+                log.shown(f'before {awareness}','thought','t',None,'before',None,None,time.time()-60)
+                self.write(OFF);self.server.sync_privacy()
+                log.shown(f'after {awareness}','thought','t',None,'after',None,None,time.time())
+                self.start(awareness,True,OFF)
+                self.assertEqual([text for text, in log.db.execute("SELECT text FROM proactive_log WHERE id LIKE ? ORDER BY shown_at",(f'% {awareness}',))],['','after'])
+                log.db.execute('DELETE FROM proactive_log')
 
     def test_switches_unread_only_at_the_privacy_step_delete_what_they_do_not_cover_once_read(self):
         for gone in ('absent','{'):

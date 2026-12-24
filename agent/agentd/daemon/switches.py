@@ -6,7 +6,7 @@ import threading
 from character.interactions import preset
 from infra import plugins
 from infra.store import checkpoint
-from observation.privacy import read_consent, same_scope, saved_settings, saved_table, scope_signature, stored_grants
+from observation.privacy import read_consent, saved_settings, saved_table, scope_signature, stored_grants
 from infra.localtime import wall
 from traces.trace_store import TURN_TRACE, new_trace_id
 
@@ -59,16 +59,25 @@ class SwitchesMixin:
         if scope != self._stored_scope:
             self._forget_narrowed_thoughts()
             stored = self.memory.setting("observation_permission_signature")
-            if stored is not None and not same_scope(stored, scope):
-                self.forget_stored()
-                self.mark_forgotten()
+            if stored is not None and self.forget_wider([stored], scope):
+                self.keep_scope()
             self._stored_scope = scope
 
-    def forget_stored(self):
-        """Every picture, text and step kept of what was seen, whichever kind was taken back, also of a feature that is off now."""
-        for name, store in self.seen_stores.items():
-            if name in ("timeline", "coding", "frames"):
+    def forget_stored(self, coding=False):
+        """Every picture and text kept of what was seen, whichever kind was taken back, also of a feature that is off now;
+        the steps of the user's coding sessions only with `coding`: Agent Sessions alone governs them."""
+        for name in ("timeline", "frames", *(["coding"] if coding else [])):
+            if (store := self.seen_stores.get(name)) is not None:
                 store.clear()
+
+    def forget_wider(self, stored, kept):
+        """Forgets what was stored under scopes that `kept` does not cover, or that cannot be read; whether there were any."""
+        grants = [stored_grants(scope) for scope in stored]
+        if all(granted is not None and granted <= kept for granted in grants):
+            return False
+        self.forget_stored(coding=None in grants or "agent_sessions" not in kept)
+        self.mark_forgotten()
+        return True
 
     def mark_forgotten(self):
         """What was seen before now was excluded, or deleted without ending the runs that read it: a record of it that is
@@ -103,14 +112,16 @@ class SwitchesMixin:
             checkpoint(self.memory)
 
     def forget_switched_off(self, kept, wait=True):
-        self.forget_rescoped_observations()
         before = None if self.memory is None else self.memory.db.total_changes
-        self._forget_narrowed_thoughts()
         narrowed = self.narrowed_since_stored()
+        self.forget_rescoped_observations()
+        self._forget_narrowed_thoughts()
         if narrowed:
             self.forget_stored()
             self.mark_forgotten()
         self._forget_kinds((self.consent.capabilities().keys() - kept) | (narrowed or set()), wait)
+        if narrowed:
+            self.keep_scope()
         if self.memory is not None and self.memory.db.total_changes != before:
             checkpoint(self.memory)
 
@@ -173,6 +184,7 @@ class SwitchesMixin:
                 if self._live_lines:
                     self.cancel_turn("context_cleared")
                 self.consent.applied(revoked, read)
+                self.keep_scope()
         return permissions, epoch
 
     def apply_saved_settings(self, ui_language):
@@ -233,7 +245,8 @@ class SwitchesMixin:
         gone = self.episodes.delete_permissions(revoked, dry=True)
         with self.activity_db.lock:
             frames = self.activity_db.execute("SELECT COUNT(*) FROM observation_frames").fetchone()[0]
-        counts["task_understanding"] = frames + self.coding.clear(dry=True) + texts
+        steps = self.coding.clear(dry=True) if "agent_sessions" in revoked else 0
+        counts["task_understanding"] = frames + steps + texts
         counts["episodes"], counts["facts"] = len(gone), self.memory.derived_count(gone, revoked)
         return counts
 

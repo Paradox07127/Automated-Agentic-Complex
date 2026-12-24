@@ -266,7 +266,8 @@ class ObservationTests(unittest.TestCase):
                 self.switches()
                 self.assertEqual((self.shown(rows),self.o.tasks()),(set(),[]))
                 self.server.sync_privacy()
-                self.assertEqual((self.shown(rows),self.on_disk()),(set(),set()))
+                steps=set() if kind=='agent_sessions' else {'agent_sessions'}
+                self.assertEqual((self.shown(rows),self.on_disk()),(steps,steps))
                 self.assertEqual((self.o.get(self.image),self.o.tasks()),(None,[]))
                 new=self.record('new line');self.assertEqual(self.found('new line'),[new])
                 self.server.timeline.clear();self.server.coding.clear()
@@ -283,7 +284,7 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(self.shown(rows),set())
         self.server.sync_privacy()
         self.assertFalse(consent.mark.exists())
-        self.assertEqual((self.shown(rows),self.on_disk(),self.o.get(self.image)),(set(),set(),None))
+        self.assertEqual((self.shown(rows),self.on_disk(),self.o.get(self.image)),({'agent_sessions'},{'agent_sessions'},None))
 
     def test_a_start_under_a_narrower_scope_deletes_what_the_wider_one_kept_with_awareness_on_or_off(self):
         for awareness in (True,False):
@@ -295,7 +296,8 @@ class ObservationTests(unittest.TestCase):
                     timeline=self.server.idle_timeline=self.server.timeline;self.server.timeline=None  # what it stored stays
                     with patch.dict(plugins.resolved,{'screen_awareness':False}): self.server.forget_rescoped_observations()
                     self.server.timeline,self.server.idle_timeline=timeline,None
-                self.assertEqual((self.shown(rows),self.on_disk()),(set(),set()))
+                self.assertEqual((self.shown(rows),self.on_disk()),({'agent_sessions'},{'agent_sessions'}))
+                self.server.coding.clear()
 
     def test_a_scope_an_earlier_version_saved_is_read_once_and_rewritten(self):
         self.ready();setting=self.server.memory.setting

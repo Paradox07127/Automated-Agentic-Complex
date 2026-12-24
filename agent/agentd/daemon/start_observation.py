@@ -19,7 +19,7 @@ def build_capture(feed, attention, state_dir, share_text, budget_db, errors=None
 def startup_privacy(server):
     owed = server.consent.owed()
     if owed:
-        server.forget_stored()  # before a reader can start; the first sync deletes the rest
+        server.forget_stored(coding="agent_sessions" in owed)  # before a reader can start; the first sync deletes the rest
         server.mark_forgotten()
         server.consent.revoke(owed)
     with server.consent.lock:
