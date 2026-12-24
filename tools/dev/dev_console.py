@@ -56,6 +56,7 @@ SUPPORT_DIR = RUN / 'support'
 CONFIG = SUPPORT_DIR / 'config.json'
 VOICE_ENGINE = RUN / 'voice-engine'
 LOCK_DIR = fifo_lock.lock_dir()
+NOTES = MAIN / 'notes/ui-feedback/index.md'
 GATE_STATUS = MAIN / '.local/gate-daemon/status.json'
 GATE_FLAKY = MAIN / '.local/gate-daemon/flaky.jsonl'
 GATE_DAEMON_LOGS = MAIN / '.local/gate-daemon/logs'
@@ -650,6 +651,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                              'ports': {'console': PORT, 'web': WEB_PORT, 'agentd': AGENTD_PORT, 'review': REVIEW_PORT},
                              'logs': {**{n: str(p) for n, p in LOGS.items()}, **{n: str(f()) for n, (_, f) in RECORDS.items()}},
                              'has_renderer': renderer,
+                             'open_notes': sum(line.startswith('- [ ]') for line in NOTES.read_text(encoding='utf-8').splitlines()) if NOTES.exists() else 0,
                              'agentd': agentd_health() if running else None,
                              'renderer': renderer_link(COMPONENTS['shell'].mark) if running and renderer else None})
         elif path == '/api/log' and (name := query.removeprefix('component=')) in {**LOGS, **RECORDS}:

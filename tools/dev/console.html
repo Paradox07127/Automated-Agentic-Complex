@@ -315,6 +315,7 @@ function describe(name, s) {
     const [label, tone] = PHASES[c.phase] ?? [c.phase, 'off'];
     const bits = [c.pid && `pid ${c.pid}`, c.phase === 'running' && c.started && uptime(c.started)];
     if (name === 'shell' && c.phase === 'gpuHold') bits.push(s.gpu_lock);
+    if (name === 'review' && s.open_notes) bits.push(`${s.open_notes} 条未处理`);
     return [label, tone, bits.filter(Boolean).join(' · '), ''];
   }
   if (name === 'renderer' && !s.has_renderer) return ['无源码', 'off', '纯文字角色', ''];
