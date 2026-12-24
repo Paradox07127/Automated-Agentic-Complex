@@ -192,7 +192,6 @@ class RuntimeTests(unittest.TestCase):
 
     def report_script(self):
         def script(session, prompt, options):
-            yield from session.use(options, 'task_plan', {'title': 'Compare sources', 'outputs': ['report.md']})
             yield from session.use(options, 'knowledge_search', {})
             yield from session.use(options, 'artifact_write', {'path': 'report.md',
                 'content': '# Conclusion\nQuiet room.\nSource: source.md'})
@@ -244,9 +243,6 @@ class RuntimeTests(unittest.TestCase):
 
     def unfinished_report(self):
         def script(session, prompt, options):
-            yield from session.use(options, 'task_plan', {'title': 'Compare sources', 'outputs': ['report.md']})
-            checkpoint = self.runtime.store.load_checkpoint(run_id=options['run_id'])
-            self.assertEqual(checkpoint['planned_outputs'], ['report.md'])
             yield from session.use(options, 'knowledge_search', {})
             yield from session.use(options, 'artifact_write', {'path': 'report.md',
                 'content': '# Conclusion\nQuiet room.\nSource: source.md'})
@@ -332,12 +328,11 @@ class RuntimeTests(unittest.TestCase):
             self.assertIsNone(self.run_agent(f'run-{index}', scope_id=scope).error)
         self.assertEqual([len(session.calls) for session in self.sessions], [3, 1])
 
-    def test_planned_files_of_any_kind_and_size_are_listed_and_only_a_file_the_user_named_must_exist(self):
+    def test_files_of_any_kind_and_size_are_listed_and_a_file_the_request_names_must_exist(self):
         files = {'report.pdf': b'%PDF-1.7\xff\x00', 'data.csv': b'a,b\n' * 500_000, 'chart.png': b'\x89PNG\x00'}
         written = {**files, **{f'part-{i:02d}.bin': b'\x00' * 10 for i in range(17)}}
 
         def script(session, prompt, options):
-            yield from session.use(options, 'task_plan', {'title': 'Report', 'outputs': list(files)})
             folder = Path(self.workspace.output_folder(self.scope, options['run_id']))
             folder.mkdir(parents=True)
             for name, data in written.items(): (folder / name).write_bytes(data)
@@ -353,35 +348,58 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(self.tasks.get(reply.task_id)['state'], 'failed')
         self.assertIn('data.csv', reply.text)
 
-    def test_a_file_the_user_named_must_be_written_by_the_task_or_an_earlier_run_of_it(self):
+    def test_a_named_file_must_be_written_by_the_task_or_an_earlier_run_of_it(self):
         def writes(*paths):
             def script(session, prompt, options):
-                yield from session.use(options, 'task_plan', {'title': 'Notes', 'outputs': ['a.md', 'sub/B.md', 'extra.csv']})
                 for path in paths:
                     yield from session.use(options, 'artifact_write', {'path': path, 'content': options['run_id']})
                 yield {'type': 'result', 'success': True, 'text': 'Done'}
             return script
+        named = {'artifacts': [{'path': 'a.md'}, {'path': 'sub/B.md'}]}
         for run, previous, paths, state in (('run-1', None, ['a.md'], 'failed'), ('run-2', 'run-1', ['sub/B.md'], 'succeeded'),
                                             ('run-3', 'run-2', ['sub/B.md'], 'succeeded')):
             with self.subTest(run):
                 self.script = writes(*paths)
-                reply = self.run_agent(run, text='Write a.md and b.md', resume_run_id=previous)
+                reply = self.run_agent(run, resume_run_id=previous, expected_outputs=None if previous else named)
                 self.assertIsNone(reply.error)
                 self.assertEqual(self.tasks.get(reply.task_id)['state'], state)
                 self.assertEqual([m['path'] for m in reply.result['missing']], ['sub/B.md'] if state == 'failed' else [])
 
-    def test_a_refused_plan_leaves_no_task(self):
+    def test_a_chat_without_a_folder_writes_a_file_and_reads_none_of_the_users(self):
         def script(session, prompt, options):
-            with self.assertRaisesRegex(ValueError, 'invalid_path'):
-                options['tool_handler']('task_plan', {'title': 'Report', 'outputs': ['../report.md']})
+            written.update((yield from session.use(options, 'artifact_write', {'path': 'note.md', 'content': '买牛奶'})))
+            read.update((yield from session.use(options, 'document_read', {'path': str(self.inputs / 'source.md')})))
             yield {'type': 'result', 'success': True, 'text': 'Done'}
+        self.script, written, read = script, {}, {}
+        reply = self.run_agent(scope_id=None)
+        self.assertIsNone(reply.error)
+        [artifact] = self.tasks.get(reply.task_id)['result']['artifacts']
+        self.assertEqual(artifact['absolute_path'], written['absolute_path'])
+        self.assertEqual(Path(written['absolute_path']).read_text(encoding='utf-8'), '买牛奶')
+        self.assertIn('＋', read['error']['message'])
+
+        def goes_on(session, prompt, options):
+            yield from session.use(options, 'artifact_write', {'path': 'note.md', 'content': '买牛奶、鸡蛋'})
+            yield {'type': 'result', 'success': True, 'text': 'Done'}
+        self.script = goes_on
+        scope = self.runtime.store.load_checkpoint(run_id='run-1')['scope_id']
+        self.assertIsNone(self.run_agent('run-2', scope_id=scope, resume_run_id='run-1').error)
+        [artifact] = self.workspace.run_artifacts('run-2')
+        self.assertEqual(artifact['version'], 2)
+        self.assertEqual([scope['kind'] for scope in self.workspace.list_scopes()], ['directory'])
+
+    def test_a_file_that_could_not_be_written_leaves_no_folder_and_no_task(self):
+        def script(session, prompt, options):
+            with self.assertRaisesRegex(ValueError, 'Supported formats'):
+                options['tool_handler']('artifact_write', {'path': 'report.xlsx', 'content': 'x'})
+            yield {'type': 'result', 'success': True, 'text': 'Here it is in words'}
         self.script = script
-        reply = self.run_agent()
+        reply = self.run_agent(scope_id=None)
         self.assertEqual((reply.error, reply.task_id), (None, None))
+        self.assertEqual([row[0] for row in self.workspace.db.execute("SELECT data FROM scopes WHERE id!=?", (self.scope,))], [])
 
     def test_scope_revoked_during_run_prevents_writes(self):
         def script(session, prompt, options):
-            yield from session.use(options, 'task_plan', {'title': 'Report', 'outputs': ['report.md']})
             self.workspace.revoke_scope(self.scope)
             yield from session.use(options, 'artifact_write', {'path': 'report.md', 'content': 'no'})
             yield {'type': 'result', 'success': True, 'text': 'Done'}
@@ -392,7 +410,7 @@ class RuntimeTests(unittest.TestCase):
     def test_cancel_reaches_adapter_and_prevents_late_write(self):
         entered, release = threading.Event(), threading.Event()
         def script(session, prompt, options):
-            yield from session.use(options, 'task_plan', {'title': 'Report', 'outputs': ['report.md']})
+            yield from session.use(options, 'artifact_write', {'path': 'draft.md', 'content': 'x'})
             session.interrupt_hook = release.set
             entered.set(); release.wait(3)
             yield from session.use(options, 'artifact_write', {'path': 'report.md', 'content': 'late'})
@@ -402,7 +420,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertTrue(entered.wait(2)); self.runtime.cancel('user_cancelled'); thread.join(2)
         release.set(); self.assertFalse(thread.is_alive())
         self.assertGreater(self.sessions[0].interrupted, 0)
-        self.assertEqual(self.workspace.run_artifacts('run-1'), [])
+        self.assertEqual([artifact['path'] for artifact in self.workspace.run_artifacts('run-1')], ['draft.md'])
         self.assertEqual(self.tasks.get(replies[0].task_id)['state'], 'cancelled')
 
     def test_duplicate_run_does_not_execute_again_or_corrupt_terminal_record(self):

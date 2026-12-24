@@ -74,7 +74,7 @@ function scopeLine(scope: { kind: string; detail: string | null }): string | nul
   return i18next.t('features:approval.scope.other', { detail });
 }
 
-/** Where a dispatch's directory came from (dispatch_tool.py _resolve_cwd). */
+/** Where a dispatch's directory came from (services/work.py _folder). */
 function cwdFrom(f: NonNullable<ApprovalDispatch['cwd_from']>): string {
   if (f.source === 'explicit') return i18next.t('features:approval.cwdFrom.explicit');
   if (f.source === 'focus') return i18next.t('features:approval.cwdFrom.focusSession', { session: f.display_session, state: f.state });
@@ -225,6 +225,7 @@ export function ApprovalCard({ approval, view, position, sessionReason, onDecide
           </label>
         )}
         {live && grants && <p className={styles.meta}>{grants}</p>}
+        {live && dispatch && <p className={styles.meta}>{t('approval.folderKept')}</p>}
         {live ? (
           <div data-stub="DecisionBar" className={bar.bar} data-dangerous={danger || undefined}>
             <div className={bar.what}>

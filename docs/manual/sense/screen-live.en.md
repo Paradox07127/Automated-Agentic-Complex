@@ -161,7 +161,7 @@ In a normal window of Chrome, Safari, Edge and other browsers she can click, fil
 
 ### Hand work to the background
 
-Say “Please organize these meeting notes in the background” and add the material. She hands it over at once and says what she handed over: only this text, without the screen picture. To check first, add “ask me first” to the request. It needs [Tasks & Schedules](app:features/plugins.personal_agent) and Computer Control turned on. Follow the progress on the [Tasks](app:tasks) page. The cost is that of the model used in the background.
+Say “Please organize these meeting notes in the background” and add the material. She hands it over at once and says what she handed over: only this text, without the screen picture. To check first, add “ask me first” to the request. It needs [Tasks & Schedules](app:features/plugins.personal_agent) and Computer Control turned on. When it is done, she tells you the result in the open chat, as soon as the collaboration ends. Follow the progress on the [Tasks](app:tasks) page. The cost is that of the model used in the background.
 
 ## Read tables and charts
 

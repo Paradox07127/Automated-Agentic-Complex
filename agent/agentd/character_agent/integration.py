@@ -167,9 +167,10 @@ class CharacterAgentController:
         self.deliveries = DeliveryService(memory, self.store, server.tasks, self.jobs.store,
             emit=lambda event: server.feed.publish("delivery", event), validate_scope=self.workspace.validate_scope,
             scope_lock=self.workspace.lock)
+        server.tasks.open = True
 
     def take_jobs(self, on):
-        """personal_agent was switched: off, its jobs pause; on again, they go on."""
+        """personal_agent was switched: off, her work pauses and its cards go; on again, her jobs go on."""
         if on:
             self._open_jobs()
             self.job_runner.recover()
@@ -180,7 +181,14 @@ class CharacterAgentController:
                     except ValueError as error:  # it stays interrupted, for the user to go on with
                         logging.getLogger(__name__).info('job %s not resumed: %s', job['job_id'], error)
         else:
-            self.jobs.close()
+            server = self.server
+            server.tasks.open = False
+            for card in server.broker.pending():
+                if card["kind"] == "dispatch":
+                    server.broker.cancel_session(card["source"], card["session_id"])
+            if server.sessions is not None:
+                server.sessions.pause_tasks("plugin_off")
+            self.jobs.close("plugin_off")
             self.jobs = self.deliveries = None
             self.job_runner.recover()
         self.renew()
@@ -198,8 +206,11 @@ class CharacterAgentController:
 
     def submit_job(self, title, user_request, instruction, scope_id=None, *, config=None,
                    character_id=None, source_run_id=None, expected_outputs=None, resume_run_id=None,
-                   conversation_id=_INFER_CONVERSATION, valid=lambda: True):
-        if self.jobs is None: raise ValueError('job_store_unavailable')
+                   conversation_id=_INFER_CONVERSATION, words_only=False, valid=lambda: True):
+        """words_only: the job reads nothing of its conversation, which it only reports to."""
+        jobs = self.jobs
+        if jobs is None: raise ValueError('job_store_unavailable')
+        if not self.server.tasks.open: raise ValueError('plugin_off')
         if not isinstance(user_request, str) or not 1 <= len(user_request) <= 8000 or not isinstance(instruction, str) or not 1 <= len(instruction) <= 8000:
             raise ValueError('invalid_job_instruction')
         if scope_id: self.workspace.validate_scope(scope_id)
@@ -218,28 +229,19 @@ class CharacterAgentController:
             require_conversation = is_conversation_id(conversation_id)
             if not valid():
                 raise ValueError('run_cancelled')
-        own = None if scope_id or resume_run_id else self.workspace.create_output_scope()['scope_id']
+        own = None if scope_id else self.workspace.create_output_scope()['scope_id']
         payload = {'user_request': user_request, 'instruction': instruction, 'scope_id': scope_id or own,
                    'config': config, 'character_id': character_id or self.server.character, 'consent_epoch': epoch,
                    'source_run_id': source_run_id, 'expected_outputs': expected_outputs}
         if resume_run_id: payload['resume_run_id'] = resume_run_id
+        if words_only: payload['words_only'] = True
         try:
-            job = self.jobs.store.submit(title, payload, conversation_id=conversation_id, source_turn_id=source_run_id,
+            job = jobs.store.submit(title, payload, conversation_id=conversation_id, source_turn_id=source_run_id,
                                          require_conversation=require_conversation)
         except BaseException:
             if own: self.workspace.discard_output_scope(own)
             raise
-        self.jobs.start(); return job
-
-    def _job_tasks(self):
-        with self.store.lock:
-            tasks = dict(map(tuple, self.store.db.execute(
-                'SELECT run_id,task_id FROM character_runs WHERE task_id IS NOT NULL')))
-        owned = {}
-        for job in self.jobs.store.list(limit=None, private=True):
-            for run_id in (job['run_id'], job['previous_run_id'], (job['payload'] or {}).get('resume_run_id')):
-                if run_id in tasks: owned.setdefault(tasks[run_id], job)
-        return owned
+        jobs.start(); return job
 
     def _cancel_job(self, ident):
         with self._lock:
@@ -455,10 +457,11 @@ class CharacterAgentController:
                 if data['character_id'] != self.server.character: raise ValueError('interaction_character_changed')
                 if (data['scope_id'] or data['job_id']) and self.jobs is None:
                     raise ValueError('plugin_off')
-                if data['scope_id']: self.workspace.validate_scope(data['scope_id'])
                 checkpoint = self.store.load_checkpoint(run_id=row['run_id'])
                 if checkpoint is None: raise ValueError('checkpoint_missing')
                 if not checkpoint.get('pending_tool'): raise ValueError('checkpoint_question_missing')
+                scope_id = checkpoint['scope_id']  # a run that wrote a file has one the question may not know
+                if scope_id: self.workspace.validate_scope(scope_id)
                 checkpoint['pending_tool']['result'] = {'answers': {key: [self.server.egress.user_text(value) for value in values]
                                                                     for key, values in row['answer']['answers'].items()}}
                 if not self.store.checkpoint(row['run_id'], checkpoint['task_id'], checkpoint):
@@ -471,20 +474,20 @@ class CharacterAgentController:
                 if data['job_id']:
                     value = self.job_runner.resume_job(data['job_id'], use_current_backend=True)
                     code = 202
-                elif checkpoint['task_id'] and data['scope_id'] and (checkpoint.get('expected_outputs') or checkpoint.get('planned_outputs')):
+                elif checkpoint['task_id'] and scope_id and checkpoint['expected_outputs']:
                     task = self.server.tasks.get(checkpoint['task_id'])
                     if not task or task['state'] != 'waiting_user':
                         raise ValueError('interaction_cancelled')
                     route = routes['background']
                     if not route['ready']: raise KernelNotReady(route['error'], route['backend'])
                     value = self.submit_job(task['title'][:200], checkpoint['goal'], checkpoint['goal'], config=self.settings.snapshot(),
-                        scope_id=data['scope_id'], character_id=data['character_id'], source_run_id=row['run_id'],
+                        scope_id=scope_id, character_id=data['character_id'], source_run_id=row['run_id'],
                         resume_run_id=row['run_id'], conversation_id=row['conversation_id'])
                     code = 202
                 else:
                     if self.busy(): raise ValueError('character_busy')
                     code, value = self.server.say(checkpoint['goal'],
-                        scope_id=data['scope_id'], resume_run_id=row['run_id'], ready_chat=routes['chat'])
+                        scope_id=scope_id, resume_run_id=row['run_id'], ready_chat=routes['chat'])
                 if code == 202:
                     continuation = {'run_id': value['run_id'],
                         'generation': value.get('generation', self.server.turn_generation),
@@ -888,6 +891,8 @@ class CharacterAgentController:
         return 202, {'run_id': run_id, 'cancellation_requested': True}
 
     def cancel(self, reason="cancelled", *, fact_ids=None, context_kind=None, scope_id=None, since=None):
+        if scope_id is not None and self.server.sessions is not None:
+            self.server.sessions.pause_tasks(reason, [root['path'] for root in self.workspace.get_scope(scope_id)['roots']])
         with self.server._turn_lock:
             return self._cancel(reason, fact_ids=fact_ids, context_kind=context_kind, scope_id=scope_id, since=since)
 

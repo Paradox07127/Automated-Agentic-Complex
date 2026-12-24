@@ -69,6 +69,16 @@ describe('home disc', () => {
     expect(act.onApprove).not.toHaveBeenCalledWith(b, expect.anything());
   });
 
+  it('work for Claude Code or Codex is approved on its full card, where the user says what it may do in the folder', () => {
+    const dispatch = { target: 'codex' as const, cwd: '/w/p', source: 'agent' as const, utterance: null, modes: ['read_only', 'workspace_write'], mode: 'read_only', cwd_from: null };
+    const a = { ...pick(APPROVALS, A2), approval_kind: 'dispatch' as const, dispatch };
+    const go = vi.fn();
+    render(<Disc title="圆盘" her={null} urgent={[a]} act={{ onApprove: vi.fn(async () => {}), onAnswer: vi.fn(async () => {}), onReply: vi.fn(async () => {}) }} go={go} onRetry={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: '批准' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '详情' }));
+    expect(go).toHaveBeenCalledExactlyOnceWith({ page: 'tasks', sel: a.id });
+  });
+
   it('sends one decision per request while its reply is out', () => {
     const a = pick(APPROVALS, A2);
     const act = { onApprove: vi.fn(() => new Promise<void>(() => {})), onAnswer: vi.fn(async () => {}), onReply: vi.fn(async () => {}) };

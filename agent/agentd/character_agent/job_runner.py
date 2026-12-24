@@ -14,6 +14,8 @@ from infra import paths, plugins
 from infra.localtime import local_time
 from traces.trace_store import TURN_TRACE, new_span_id
 
+ADDED_NOTE = ("The user has just said this about the work you are doing, and knows that you have it. Change the work as it asks, "
+              "then go on.\n\n")
 JOB_FAILURE_REASONS = frozenset({'auth_expired', 'credentials_rejected', 'rate_limited', 'quota_exhausted', 'native_login_required'})
 
 
@@ -57,6 +59,12 @@ class JobRunner:
     def _job_event(self, event):
         job = self.controller.jobs.store.get(event['job_id'], private=True)
         payload = (job or {}).get('payload') or {}
+        if event['state'] == 'succeeded' and job and job['state'] == 'succeeded' and \
+                any(word['unread'] for word in payload.get('added', ())):
+            if self.controller.jobs.stopped.is_set(): raise RuntimeError('scheduler_closed')  # the event comes again at the next start
+            try: return self.resume_job(job['job_id'])
+            except ValueError as refused:  # it cannot go on: what it did is told as its end
+                if str(refused) == 'plugin_off': raise  # the event comes again once tasks are on
         self.server.feed.publish('background_job', {**event, 'source':'task_notice', 'not_user_authorization':True,
             'run_id':job['run_id'] if job else None, 'conversation_id':job['conversation_id'] if job else None,
             'character_id':payload.get('character_id'), 'parent_run_id':payload.get('source_run_id')})
@@ -159,35 +167,30 @@ class JobRunner:
         system += ('\nBackground job: the user handed you this work and reads your result directly, so write one that stands on its own, '
                    'without speech, intent or motion markers. The assignment in the material is the main session\'s plan; where it '
                    'conflicts with the user\'s latest request, follow the user.')
-        private = False
-        if p['scope_id']:
-            scope = self.controller.workspace.get_scope(p['scope_id'])
-            if scope['kind'] == 'output':
-                # Its harness's own tools work in an empty folder of its own, so reading the user's files asks first.
-                private = True
-                system += ('\nThis job has no authorized folder. Files it must produce go to the app\'s own folder through artifact_write, '
-                           'which needs no approval; reading or changing the user\'s other files, or running a command, asks the user first. '
-                           'Use task_plan only when the job must produce files: list them in outputs, then write them. '
-                           'Otherwise deliver text in the result.')
-            else:
-                system += ('\nAuthorized material, to read with your own file tools: '
-                           + s.egress.observed(', '.join([f['path'] for f in scope.get('files', [])] + [r['path'] + '/' for r in scope['roots']])) + '.')
-                system += '\nYou may read the authorized material as needed. Use task_plan only when the job must produce files: list them in outputs, then write them. When you answer from material, put the answer in the result.'
-            system +=('\nartifact_write puts files in ' + s.egress.observed(self.controller.workspace.output_folder(p['scope_id'], job['run_id']))
-                       + '; when you write any, the first sentence names that folder and the files.')
+        scope = self.controller.workspace.get_scope(p['scope_id']) if p['scope_id'] else None
+        # Without a folder of the user's its harness's own tools work in an empty one, so reading the user's files asks first.
+        private = scope is None or scope['kind'] == 'output'
+        if private:
+            system += ('\nThis job has no folder of the user\'s. Reading or changing the user\'s files, or running a command, asks the user '
+                       'first.')
         else:
-            system += '\nThis job has no authorized folder: deliver text in the result, without task_plan or file tools. If files were asked for, deliver the content as text and say the user must pick folders in settings before it can be written to files.'
+            system += ('\nAuthorized material, to read with your own file tools as needed: '
+                       + s.egress.observed(', '.join([f['path'] for f in scope.get('files', [])] + [r['path'] + '/' for r in scope['roots']])) + '.')
+        system += ('\nFiles it must produce go to the app\'s own folder through artifact_write, which needs no approval; when you write any, '
+                   'the first sentence names that folder and the files. Without files to write, deliver text in the result.')
         if setting != 'harness':
             system += '\n' + turn_context.SYSTEM_RULE
         context = {'local_time': local_time(datetime.now().astimezone()), 'background_assignment': s.egress.user_text(p['instruction'])}
-        conversations = s.history.conversations
         try:
-            turns = conversations.turns(job['conversation_id'], limit=6, model=True)['turns']
+            turns = None if p.get('words_only') else \
+                s.history.conversations.turns(job['conversation_id'], limit=6, model=True)['turns']
         except ValueError:  # deleted, or a job of no conversation
             turns = None
         if turns is not None:
             context['recent_conversation'] = [{'user': s.egress.user_text(turn['user_text']), 'reply': s.egress.observed(turn['reply'])}
                                               for turn in turns]
+        if last := self.store.answer(job['previous_run_id'] or p.get('resume_run_id')):
+            context['what_you_handed_in_last'] = s.egress.observed(last)
         knowledge = self.controller.knowledge(character_id=cid)
         runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir),
             lambda definitions, own_tools: self.engine._session_factory(definitions, config, job['run_id'],
@@ -234,8 +237,34 @@ class JobRunner:
             with self._lock: self.controller._background_runtimes.pop(job['run_id'], None)
             self.tools.desktop.release(job['run_id'], 'run_end')
 
-    def resume_job(self, ident, *, text='', use_current_backend=False):
+    def send(self, ident, said, meant='', *, said_in=None):
+        """The user's word into a job, whatever it does now; what became of it is a key of services.work.SENT."""
+        jobs, words = self.controller.jobs, '\n'.join(filter(None, (said, meant)))
+        if jobs is None: raise ValueError('plugin_off')
+        run_id = jobs.store.get(ident)['run_id']
+        question = next((row for row in self.interactions.list() if row['kind'] == 'question' and row['state'] == 'pending'
+                         and row['run_id'] == run_id), None)
+        if question:
+            answers = {asked['id']: [words[:4000]] for asked in question['data']['questions']}
+            self.interactions.resume_answer(self.interactions.record_answer(question['request_id'], question['revision'], answers))
+            return 'answered'
+        state, word_id = jobs.store.add(ident, run_id, said, meant, said_in)
+        if state is None:
+            self.resume_job(ident, text=said, meant=meant, said_in=said_in)
+            return 'resumed'
+        if state == 'queued': return 'joined'
+        taken = []
+
+        def settled(accepted, code):  # again, with False, when the run drops a word it had accepted
+            jobs.store.mark_read(run_id, word_id, accepted)
+            taken.append(accepted)
+        runtime = self.controller._background_runtimes.get(run_id, (None, None))[1]
+        if runtime: runtime.steer(ADDED_NOTE + words, settled)
+        return 'joined' if taken == [True] else 'later'
+
+    def resume_job(self, ident, *, text='', meant='', said_in=None, use_current_backend=False):
         jobs = self.controller.jobs
+        if not self.server.tasks.open: raise ValueError('plugin_off')
         job = jobs.store.get(ident, private=True)
         if job is None: raise ValueError('unknown_job')
         missing_checkpoint = self.store.load_checkpoint(run_id=job['run_id']) is None
@@ -246,8 +275,8 @@ class JobRunner:
         if use_current_backend: self.engine._auto_select()
         config = self.settings.snapshot() if use_current_backend else None
         self.engine.background(self.settings.of_job(config or job['payload']['config']))  # raises when nothing may run it
-        _, epoch = self.server.sync_privacy()
-        value = jobs.store.resume(ident, text=text, config=config, consent_epoch=epoch, start_fresh=start_fresh)
+        epoch = self.server.consent.snapshot()[1]  # sync_privacy would wait for the turn lock, whose holder can wait for publish()
+        value = jobs.store.resume(ident, text=text, meant=meant, said_in=said_in, config=config, consent_epoch=epoch, start_fresh=start_fresh)
         # The job goes on without the answers its earlier runs still wait for; a worker may have started its new run already.
         self.interactions.retire_questions(ident, keep_run=value['run_id'])
         jobs.start(); return value

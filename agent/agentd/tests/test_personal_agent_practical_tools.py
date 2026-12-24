@@ -100,7 +100,7 @@ class EmbodiedResponseTests(unittest.TestCase):
             case.runtime.native_handler = lambda name, args, **kw: calls.append(name) or {'accepted': True, 'completed': False}
             # Offered to every mode but refused here, or never offered to this turn.
             refused = {'desktop_act': 'tool_not_allowed_in_mode', 'artifact_write': 'tool_not_allowed_in_mode',
-                       'memory_propose': 'tool_not_available', 'background_start': 'tool_not_available'}
+                       'memory_propose': 'tool_not_available', 'work_start': 'tool_not_available'}
             def respond(session, prompt, options):
                 for name in ('avatar_face', *refused):
                     value = options['tool_handler'](name, {})

@@ -122,9 +122,9 @@ A chat (`actions`) and a background job (`background`) start with the usual tool
 | `desktop` | `desktop_show`, `desktop_wait_user` | `none`, `native_panel` | `character` | `actions`, `read_only` |
 | `embodied` | `avatar_face`, `avatar_move`, `avatar_outfits_list`, `avatar_outfit` | `none` | `character` | `actions`, `embodied_only`; `avatar_outfit` only `actions` |
 | `workspace` | `artifact_write`, `artifact_read`, `document_read` | `scope` | `character`, `character_background` | `actions`, `background` |
-| `task` | `task_plan`, `artifact_read_previous` | `run_actions`, `scope` | `character`, `character_background` | `actions`, `background` |
+| `task` | `artifact_read_previous` | `run_actions`, `scope` | `character`, `character_background` | `actions`, `background` |
 | `memory` | `memory_propose` | `run_actions` | `character` | `actions` |
-| `orchestration` | `dispatch_session`, `dispatch_status`, `reminders_list`, `reminder_create`, `reminder_update`, `focus_start`, `focus_status`, `focus_stop`, `background_start`, `background_status`, `background_cancel`, `task_continue`, `schedule_propose`, `schedules_list`, `schedule_update` | `none`, `card`, `run_actions` | `character` | `actions` |
+| `orchestration` | `work_start`, `work_manage`, `reminders_list`, `reminder_create`, `reminder_update`, `focus_start`, `focus_status`, `focus_stop`, `schedule_create`, `schedules_list`, `schedule_update` | `none`, `card`, `run_actions` | `character` | `actions` |
 | `interaction` | `ask_user` | `none` | `character`, `character_background` | `actions`, `background` |
 | `web` | `web_search`, `web_fetch` | `none`, `card` | `character`, `character_background` | `actions`, `read_only`, `background` |
 

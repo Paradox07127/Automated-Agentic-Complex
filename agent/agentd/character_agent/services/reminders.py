@@ -30,7 +30,7 @@ class ReminderTurn:
                  {'offset': {'type': 'integer', 'minimum': 0, 'maximum': 10000},
                   'limit': {'type': 'integer', 'minimum': 1, 'maximum': 20},
                   'active_only': {'type': 'boolean', 'description': 'Only armed or triggered reminders; defaults to true.'}}),
-            tool('reminder_create', 'Notify the user later; to do work yourself on a schedule use schedule_propose. '
+            tool('reminder_create', 'Notify the user later; to do work yourself on a schedule use schedule_create. '
                  'Give one of due_in_seconds, due_at and trigger; ask if the time is unclear.',
                  {'text': {'type': 'string', 'minLength': 1, 'maxLength': 500}, 'due_at': due, 'due_in_seconds': due_in,
                   'repeat': {'type': 'string', 'enum': ['daily', 'weekdays'], 'description': 'At the local time of due_at.'},

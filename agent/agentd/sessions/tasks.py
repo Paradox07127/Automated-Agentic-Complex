@@ -27,7 +27,9 @@ def _row(row):
         task["state"] = "succeeded"
     result = task.pop("result_json")
     task["result"] = None if result is None else json.loads(result)
-    task["requested_by"] = None if task["requested_by"] is None else json.loads(task["requested_by"])
+    if task["requested_by"] is not None:
+        task["requested_by"] = json.loads(task["requested_by"])
+        task["requested_by"].pop("added", None)
     return task
 
 
@@ -42,7 +44,9 @@ class TaskLedger:
         self.db, self.clock = db, clock
         self.lock = threading.Lock() if lock is None else lock
         self.on_change = lambda task: None
-
+        # Whether work the user hands over may begin. Closed before what runs is stopped and the cards are withdrawn: what
+        # begins a piece reads it with the piece already where that stop finds it.
+        self.open = True
 
     def _get(self, task_id):
         return _row(self.db.execute(f"{SELECT} WHERE task_id = ?", (task_id,)).fetchone())
@@ -86,6 +90,30 @@ class TaskLedger:
         self.on_change(updated)
         return updated
 
+    def add(self, task_id, text, run_id=None):
+        """A word its session has not been sent; run_id: the turn that said it, else the one that asked for the work."""
+        with self.lock:
+            asked = json.loads(self.db.execute("SELECT COALESCE(requested_by, '{}') FROM tasks WHERE task_id = ?", (task_id,)).fetchone()[0])
+            asked["added"] = [*asked.get("added", ()), {"run_id": run_id or asked.get("run_id"), "text": text}]
+            self.db.execute("UPDATE tasks SET requested_by = ? WHERE task_id = ?", (json.dumps(asked, ensure_ascii=False), task_id))
+            self.db.commit()
+
+    def words(self, task_id):
+        with self.lock:
+            row = self.db.execute("SELECT json_extract(requested_by, '$.added') FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
+        return [word["text"] for word in json.loads(row and row[0] or "[]")]
+
+    def sent(self, task_id):
+        with self.lock:
+            self.db.execute("UPDATE tasks SET requested_by = json_remove(requested_by, '$.added') WHERE task_id = ?", (task_id,))
+            self.db.commit()
+
+    def once(self, task_id):
+        """Whether the user's yes was to this work alone, not to its folder; so was each yes that does not say it."""
+        with self.lock:
+            return self.db.execute("SELECT 1 FROM task_events WHERE task_id = ? AND kind = 'approved' AND"
+                                   " json_extract(attrs_json, '$.once') IS NOT 0", (task_id,)).fetchone() is not None
+
     def recover(self):
         with self.lock:
             rows = self.db.execute(f"SELECT task_id, state FROM tasks WHERE state IN ({', '.join('?' * len(RESTART))})",
@@ -121,16 +149,4 @@ class TaskLedger:
             # The latest event breaks ties of tasks changed within one Windows clock tick: every change writes one.
             rows = self.db.execute(f"{SELECT} ORDER BY updated_at DESC, (SELECT MAX(e.rowid) FROM task_events e"
                                    " WHERE e.task_id = tasks.task_id) DESC LIMIT ?", (limit,)).fetchall()
-        return [_row(row) for row in rows]
-
-    def agent_dispatches(self, character_id, *, task_id=None, limit=5):
-        where = "json_extract(requested_by, '$.kind') = 'agent' AND json_extract(requested_by, '$.character_id') = ?"
-        args = [character_id]
-        if task_id is not None:
-            where += " AND task_id = ?"
-            args.append(task_id)
-        with self.lock:
-            # rowid breaks ties: Windows' 15.6 ms clock gives tasks created together one created_at.
-            rows = self.db.execute(f"{SELECT} WHERE {where} ORDER BY created_at DESC, rowid DESC LIMIT ?",
-                                   (*args, limit)).fetchall()
         return [_row(row) for row in rows]

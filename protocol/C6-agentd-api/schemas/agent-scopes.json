@@ -75,6 +75,12 @@
           },
           "revoked": {
             "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "read_only",
+              "workspace_write"
+            ]
           }
         },
         "required": [

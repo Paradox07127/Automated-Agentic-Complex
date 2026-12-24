@@ -5,10 +5,10 @@ from brain.language import SYSTEM_RULE
 from brain.markers import unsounded
 from brain.persona import catchphrases_in, prompt_user, render_guide_examples, render_persona
 from character_agent.services.semantic import MARKER
+from character_agent.services.work import ENDED_FOR, OPEN, latest_step, works
 from infra import plugins
 from infra.platform import USER_MACHINE
 from observation.privacy import saved_switch
-from sessions.tasks import DONE_BEFORE
 from voice.voice_provider import ENGINE_INFO
 
 RULES = (
@@ -123,55 +123,23 @@ def _egressed(history, egress):
     return history
 
 
-WORK_STATES = {"proposed": "awaiting approval", "waiting_user": "waiting for an answer", "approved": "running", "running": "running",
-               "queued": "queued", "succeeded": "done", **dict.fromkeys(DONE_BEFORE, "done"), "failed": "failed",
-               "expired": "expired", "denied": "cancelled", "cancelled": "cancelled", "interrupted": "interrupted"}
-WORK_OPEN = ("proposed", "waiting_user", "approved", "running", "queued")  # in the order shown
-WORK_OPEN_FOR, WORK_ENDED_FOR = 7 * 86400, 86400  # seconds since its last change an item is listed
-WORK_LINES, WORK_ENDED = 10, 3
+WORK_OPEN_FOR = 7 * 86400  # seconds since its last change that open work is listed
+WORK_LINES = 10
 
 
 def her_work(controller, server, now):
-    """(a line for each of her tasks and background jobs, the approvals pending for work not among them)."""
-    recent = (f"title != '' AND updated_at >= CASE WHEN state IN ({', '.join(repr(s) for s in WORK_OPEN)}) THEN ? ELSE ? END",
-              (now - WORK_OPEN_FOR, now - WORK_ENDED_FOR))
-
-    def rows(store, columns, table, where, args):
-        with store.lock:
-            return store.db.execute(f"SELECT {columns} FROM {table} WHERE {where}", args).fetchall()
-    jobs = rows(controller.jobs.store, "title,state,updated_at,conversation_id,run_id,previous_run_id,"
-                "json_extract(payload,'$.resume_run_id')", "personal_jobs", *recent) if controller.jobs else []
-    tasks = rows(server.tasks, "title,state,updated_at,json_extract(requested_by,'$.conversation_id'),task_id,target,"
-                 "json_extract(requested_by,'$.character_id')", "tasks", *recent)
-    waiting = {card['run_id']: card for card in controller.interactions.pending_approvals(server.character)}
-    run_ids = [*waiting, *(run_id for job in jobs for run_id in job[4:] if run_id)]
-    task_ids = [task[4] for task in tasks]
-    runs = rows(controller.store, "run_id,task_id,conversation_id,character_id", "character_runs",
-                f"(run_id IN ({','.join('?' * len(run_ids))}) OR task_id IN ({','.join('?' * len(task_ids))}))"
-                " ORDER BY started_at", (*run_ids, *task_ids))
-    task_of = {run_id: task_id for run_id, task_id, *_ in runs if task_id}
-    owner = {task_id: (conversation_id, character_id) for _, task_id, conversation_id, character_id in runs}
-    items = [(title, state, at, conversation, None, {run_id}) for title, state, at, conversation, run_id, *_ in jobs]
-    owned = {task_of.get(run_id) for job in jobs for run_id in job[4:]}
-    for title, state, at, conversation, task_id, target, character in tasks:
-        if target == 'character':
-            conversation, character = owner.get(task_id, (None, ''))
-            target = None
-        if task_id not in owned and character in (None, server.character):
-            items.append((title, state, at, conversation, target, {r for r, task in task_of.items() if task == task_id}))
+    """(a line for each piece of her work, the approvals pending for work not among them)."""
+    listed = [work for work in works(controller) if now - work['at'] < (WORK_OPEN_FOR if work['state'] in OPEN else ENDED_FOR)]
     active = server.history.conversations.active
-    opened, ended = [], []
-    for title, state, at, conversation, target, ids in items:
-        card = next((waiting.pop(run_id) for run_id in ids if run_id in waiting), None)
-        said = f"waiting for the user to approve \"{card['title']}\", {card['waited_s'] // 60} min" if card else WORK_STATES[state]
-        line = f"- {title[:60]}" + (f" → {target}" if target else "") + f" ({said})" + \
-            (" (this conversation)" if conversation is not None and conversation == active else "")
-        if card or state in WORK_OPEN:
-            opened.append((-1 if card else WORK_OPEN.index(state), conversation != active, -at, line))
-        else:
-            ended.append((-at, line))
-    lines = [item[-1] for item in sorted(opened) + sorted(ended)[:WORK_ENDED]]
-    return lines[:WORK_LINES], list(waiting.values())
+    here = lambda work: work['conversation_id'] is not None and work['conversation_id'] == active  # noqa: E731
+    listed.sort(key=lambda work: (OPEN.index(work['state']) if work['state'] in OPEN else len(OPEN), not here(work), -work['at']))
+    lines, told = [], {run_id for work in listed for run_id in work['runs']}
+    for work in listed[:WORK_LINES]:
+        card, step = work['card'], latest_step(controller, work)
+        lines.append(f"- [{work['id']}] {work['title'][:60]}" + (f" → {work['engine']}" if work['engine'] else '')
+                     + f" ({work['state']}" + (f' to approve "{card["title"]}", {card["waited_s"] // 60} min' if card else '')
+                     + (f': {step}' if step else '') + ')' + (' (this conversation)' if here(work) else ''))
+    return lines, [card for card in controller.interactions.pending_approvals(server.character) if card['run_id'] not in told]
 
 
 def assemble_turn_context(controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
@@ -192,11 +160,13 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
         if asked:
             context += '\nYour open questions to the user: ' + '; '.join('"' + q + '"' for q in asked)
             directives.append('Your open questions listed in the material are not answered by this message; their cards stay open: '
-                              'reply to this message, and ask again only if it relates.')
+                              'reply to this message, and ask again only if it relates. When it does answer what your work '
+                              'waits for, pass it on with work_manage.')
     if trace.get('remember', True):
         work, waiting = her_work(controller, server, turn_started.timestamp())
         if work:
-            context += "\nYour work now (older items through the status tools):\n" + "\n".join(work)
+            context += "\nYour work now" + (" (work_manage reads one, passes the user's words into it or stops it)"
+                                            if "work_manage" in offered else "") + ":\n" + "\n".join(work)
         if waiting and not side:
             context += '\nYour work waits for the user to approve: ' + '; '.join(
                 f'"{card["title"]}" ({card["waited_s"] // 60} min)' for card in waiting)
@@ -318,7 +288,8 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     if scope_id:
         scope = controller.workspace.get_scope(scope_id)
         names = [f['path'] for f in scope.get('files', [])] + [r['path'] + '/' for r in scope['roots']]
-        context += '\nSelected material (read it with your own file tools, without asking which; copy each path exactly ' \
-                   'as written here, do not retype it, and do not list its folder): '
-        context += egress.observed(', '.join(names[:32])) + (f' ({len(names)} in all)' if len(names) > 32 else '')
+        if names:  # a chat goes on with the folder its files were written to: it holds nothing of the user's
+            context += '\nSelected material (read it with your own file tools, without asking which; copy each path exactly ' \
+                       'as written here, do not retype it, and do not list its folder): '
+            context += egress.observed(', '.join(names[:32])) + (f' ({len(names)} in all)' if len(names) > 32 else '')
     return system, before_input, history, unheard_text, context, quoted, directives

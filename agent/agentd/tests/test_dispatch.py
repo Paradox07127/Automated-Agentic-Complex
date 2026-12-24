@@ -46,12 +46,12 @@ class DispatchTest(unittest.TestCase):
             return waiters[-1]
 
         with mock.patch("sessions.dispatch.threading.Thread", record):
-            self.dispatcher().propose("claude", "/repo", "x")
+            self.dispatcher().propose("claude", "/repo", "x", "x")
             [card] = self.broker.pending()
             self.broker.decide(card["request_id"], card["generation"], "deny")
             dispatcher = self.dispatcher()
             dispatcher.window = 0.1
-            dispatcher.propose("claude", "/repo", "y")
+            dispatcher.propose("claude", "/repo", "y", "y")
         for waiter in waiters:
             waiter.join(2)
             self.assertFalse(waiter.is_alive())
@@ -65,10 +65,21 @@ class DispatchTest(unittest.TestCase):
         self.addCleanup(db.close)
         return TaskLedger(db)
 
+    def test_a_card_opened_just_as_tasks_are_switched_off_is_withdrawn(self):
+        dispatcher = self.dispatcher()
+        dispatcher.tasks = self.ledger()
+        dispatcher.tasks.open = False
+        with self.assertRaisesRegex(ValueError, "plugin_off"):
+            dispatcher.propose("codex", "/repo", "x", "x")
+        self.assertEqual((self.broker.pending(), dispatcher.tasks.list()), ([], []))
+
     def test_an_allow_that_names_no_mode_writes_nothing(self):
-        request = self.dispatcher().propose("codex", "/repo", "x")
-        self.broker.decide(request.request_id, request.generation, "allow")
+        allowed = []
+        self.dispatcher().propose("codex", "/repo", "x", "x", allowed=allowed.append)
+        [card] = self.broker.pending()
+        self.broker.decide(card["request_id"], card["generation"], "allow")
         self.assertTrue(self.sessions.done.wait(2))
+        self.assertEqual(allowed, [])
         self.assertEqual(self.sessions.modes, ["read_only"])
 
     def test_a_task_whose_session_cannot_start_failed(self):
@@ -77,10 +88,10 @@ class DispatchTest(unittest.TestCase):
         told, said = threading.Event(), []
         self.sessions.create = mock.Mock(side_effect=OSError("disk full"))
         self.sessions.announce = lambda announcement: (said.append(announcement["detail"]), told.set())
-        request = dispatcher.propose("codex", "/repo", "x")
-        self.broker.decide(request.request_id, request.generation, "allow")
+        task_id = dispatcher.propose("codex", "/repo", "x", "x", mode="workspace_write")
+        self.assertEqual(self.broker.pending(), [])
         self.assertTrue(told.wait(2))
-        task = dispatcher.tasks.get(request.request_id)
+        task = dispatcher.tasks.get(task_id)
         self.assertEqual((task["state"], task["result"]), ("failed", {"reason": "not_started"}))
         self.assertTrue(said[0])
 

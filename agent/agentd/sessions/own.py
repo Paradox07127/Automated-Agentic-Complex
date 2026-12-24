@@ -1,3 +1,4 @@
+import contextlib
 import itertools
 import hashlib
 import json
@@ -504,6 +505,7 @@ class SessionManager:
         self.tasks = None  # TaskLedger the dispatched sessions' tasks are in; None keeps no task rows
         self.on_change = lambda event: None
         self.on_codex_done = lambda session_id: None
+        self.folder_mode = lambda folder: "workspace_write"  # what the user lets dispatched work do there now; None: nothing
         self.closed = False
         # Absolute: claude runs with the project as cwd, where a relative --settings would not resolve.
         self.state_dir = state_dir.resolve()
@@ -609,49 +611,76 @@ class SessionManager:
     def create(self, target, cwd, prompt, origin=None, mode="read_only"):
         session = OwnSession(target, cwd, prompt, mode)
         session.origin = origin
-        session.dispatch_turn = origin is not None
         with self.lock:
-            self.sessions[session.session_id] = session
-            self.save(session)
-        if origin is not None:
-            self.move_task(origin, "running", session_id=session.session_id)  # before its turn can end
-        result = self.message(session.session_id, prompt)
-        if origin is not None and result not in ("started", "interrupted", "failed"):
+            refused = self._begin(session, prompt)
+            if refused is None:
+                self.sessions[session.session_id] = session
+                self.save(session)
+        if refused is None:
+            self._turn(session, prompt)
+        elif origin is not None:
             self.move_task(origin, "cancelled", result={"reason": "not_started"})
-            raise RuntimeError(f"dispatched session not started: {result}")
+            raise RuntimeError(f"dispatched session not started: {refused}")
         return session
 
-    def message(self, session_id, text):
+    def pass_on(self, session_id, text, run_id=None):
+        """As message(), and "noted" for a session at work: it goes on with the words when this turn is done.
+        run_id: the turn that said them."""
+        return self.message(session_id, text, run_id, note=True)
+
+    def message(self, session_id, text=None, run_id=None, *, note=False):
+        """text None: only what was passed on meanwhile."""
         with self.lock:
             if self.closed:
                 return "closed"
             session = self.sessions.get(session_id)
             if session is None: return "unknown"
             if session.archived: return "archived"
-            if session.busy:
+            if session.busy and not (note and self._tasked(session)):
                 return "busy"
-            session.busy = True
-            session.run = run = SessionRun()
-            goes_on = session.origin is not None and not session.dispatch_turn
-            backend = session.backend
-            if backend is not None and not backend.alive():
-                # A delayed reader-exit callback belongs to the old process, not this new turn.
-                backend = session.backend = None
-        created = False
+            if (refused := self._begin(session, text, run_id)) is not None:
+                return refused
+        return self._turn(session, text)
+
+    def _tasked(self, session):
+        return session.origin is not None and self.tasks is not None
+
+    def _begin(self, session, text, run_id=None):
+        """Under lock: None with the session's next turn begun, else why it was not. A dispatched session's words wait in its task
+        until a turn sends them: none is lost with a turn that is stopped first."""
+        if self.closed: return "closed"
+        if self._tasked(session):
+            if not self.tasks.open: return "plugin_off"
+            if self.folder_mode(session.cwd) not in (session.mode, "workspace_write") and not self.tasks.once(session.origin):
+                return "scope_revoked"
+            if text is not None: self.tasks.add(session.origin, text, run_id)
+            if session.busy: return "noted"
+            if not self.tasks.words(session.origin): return "idle"
+            if not session.dispatch_turn:
+                session.dispatch_turn = self.move_task(session.origin, "running", session_id=session.session_id, result=None)
+        session.busy, session.run = True, SessionRun()
+        if session.backend is not None and not session.backend.alive():
+            # A delayed reader-exit callback belongs to the old process, not this new turn.
+            session.backend = None
+        return None
+
+    def _turn(self, session, text):
+        run, backend, created = session.run, session.backend, False
         try:
-            if goes_on:
-                session.dispatch_turn = self.move_task(session.origin, "running", result=None)
             if backend is None:
                 backend = (ClaudeProcess if session.target == "claude" else CodexProcess)(self, session)
                 created = True
             with self.lock:
                 if not self.run_current(session, run):
                     raise SessionCancelled()
+                if self._tasked(session) and not (text := "\n".join(self.tasks.words(session.origin))):
+                    raise SessionCancelled()  # the user took them back meanwhile
                 session.backend = run.backend = backend
                 run.phase = "running"
                 self.add_line(session, "user", text)
                 self.progress(session, "thinking", None)
                 backend.send(text)
+                if self._tasked(session): self.tasks.sent(session.origin)
             return "started"
         except SessionCancelled:
             if created:
@@ -800,6 +829,11 @@ class SessionManager:
             except sqlite3.Error:
                 log.exception("own session %s: end of turn not stored", session.session_id)
         self.cancel_computer(session, "own_turn_end")
+        if (dispatched and status == "completed" or self._switched_off(session)) and self.tasks.words(session.origin):
+            session.dispatch_turn = dispatched  # the task runs on
+            # Apart from the reader thread this runs on, which the next turn's start waits for.
+            threading.Thread(target=self.message, args=(session.session_id,), daemon=True).start()
+            return
         if dispatched and status == "interrupted":
             self.move_task(session.origin, "cancelled", result={"reason": "interrupted"})
         if status == "interrupted":
@@ -833,6 +867,23 @@ class SessionManager:
         except ValueError:
             return False
         return True
+
+    def _switched_off(self, session):
+        """Whether its task paused with the plug-in, to go on with it."""
+        task = self.tasks.get(session.origin) if self._tasked(session) else None
+        return task is not None and (task["result"] or {}).get("reason") == "plugin_off"
+
+    def pause_tasks(self, reason, folders=None):
+        """End the dispatched turns, with folders only those in one of them."""
+        with self.lock:
+            paused = [s for s in self.sessions.values() if (s.busy or s.dispatch_turn)
+                      and (folders is None or any(map(Path(s.cwd).is_relative_to, folders)))
+                      and self.move_task(s.origin, "interrupted", result={"reason": reason})]
+            for session in paused:
+                session.dispatch_turn = False
+        for session in paused:
+            with contextlib.suppress(OSError, ValueError):  # its process is gone, which ends the turn
+                self.interrupt(session.session_id)
 
     def exited(self, session, backend):
         rc = backend.proc.returncode

@@ -86,6 +86,12 @@
         ],
         "additionalProperties": false
       }
+    },
+    "mode": {
+      "enum": [
+        "read_only",
+        "workspace_write"
+      ]
     }
   },
   "required": [

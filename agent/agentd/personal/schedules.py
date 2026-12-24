@@ -144,15 +144,13 @@ class Schedules:
                  now if enabled else None))
         return self.get(ident)
 
-    def update(self, ident, changes, *, expected=None):
+    def update(self, ident, changes):
         if not changes:
             raise ValueError('invalid_schedule')
         with self.lock, self.db:
             saved = self._get(ident)
             if saved is None:
                 raise ValueError('unknown_schedule')
-            if expected and any(saved[key] != value for key, value in expected.items()):
-                raise ValueError('schedule_changed')
             item = {**saved, **changes}
             trigger = _checked(item['title'], item['instruction'], item['trigger'])
             now = self.clock()

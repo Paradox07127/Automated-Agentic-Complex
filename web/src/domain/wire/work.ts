@@ -6,7 +6,7 @@ import type {
 
 export type WireApproval = ApprovalsResponse['approvals'][number];
 
-/** `agent`: she proposed it with dispatch_session; `utterance` is then the user's words that turn. */
+/** `agent`: she handed it over with work_start; `utterance` is then the user's words that turn. */
 export type DispatchSource = NonNullable<WireApproval['dispatch']>['source'];
 
 export type CwdFrom = NonNullable<NonNullable<WireApproval['dispatch']>['cwd_from']>;

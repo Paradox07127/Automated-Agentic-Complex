@@ -35,6 +35,7 @@
       "sameFiles": "今後は確認しません：{{files}} への変更",
       "other": "今後は確認しません：{{detail}}"
     },
+    "folderKept": "今後このフォルダでの作業は確認しません。「アクセスを許可したフォルダ」で取り消せます",
     "cwdFrom": {
       "explicit": "指定されたフォルダ",
       "focusSession": "フォーカス中のセッション {{session}}（{{state}}）から",

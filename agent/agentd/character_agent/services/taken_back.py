@@ -4,7 +4,7 @@ from character_agent.services.jobs import JobStore
 
 def blank_titles(server, run_ids, reason, *, jobs=None, interrupted=False):
     """What quotes these runs goes from the jobs, tasks and reports they made. jobs: the coordinator, None while no
-    background work runs. Returns the ids of the runs of jobs they sent."""
+    background work runs. Returns the ids of the runs of jobs they sent, and of runs stopped because they had read their words."""
     run_ids, quoted, dispatched = set(run_ids) - {None}, [], set()
     memory, tasks = server.memory, server.tasks
     store = jobs.store if jobs else JobStore(memory)
@@ -26,10 +26,20 @@ def blank_titles(server, run_ids, reason, *, jobs=None, interrupted=False):
         for job, runs, sent in quoted:
             store.db.execute("UPDATE personal_jobs SET title='',result=json_set(result,'$.reply','') WHERE job_id=?", (job['job_id'],))
             if sent:
-                store.db.execute("UPDATE personal_jobs SET payload=json_set(payload,'$.instruction','','$.user_request','') "
+                store.db.execute("UPDATE personal_jobs SET payload=json_set(payload,'$.instruction','','$.user_request','','$.added',json('[]')) "
                                  "WHERE job_id=?", (job['job_id'],))
                 dispatched |= runs
         store.db.commit()
+    stopped, renamed = set(), {}
+    for job, lines, read in store.take_back(run_ids):
+        # A run names its task by the whole request, the taken-back words with it.
+        renamed |= dict.fromkeys(server.runs.unsay(attempts[job['job_id']], [server.egress.user_text(line) for line in lines]), job['title'])
+        if not read: continue
+        if jobs is None:
+            store.settle(job['job_id'], 'interrupted' if interrupted else 'cancelled', {'reason': reason}, from_states=('waiting_user',))
+        else:
+            jobs.cancel(job['job_id'], reason, interrupted=interrupted, run_id=job['run_id'], generation=job['generation'])
+        stopped.add(job['run_id'])
     owned = run_ids.union(*(runs for _, runs, _ in quoted))
     with server.runs.lock:
         task_ids = {task_id for run_id, task_id in server.runs.db.execute(
@@ -37,13 +47,14 @@ def blank_titles(server, run_ids, reason, *, jobs=None, interrupted=False):
     task_ids.update((job['result'] or {}).get('task_id') for job, _, _ in quoted)
     task_ids.discard(None)
     with memory.lock:
+        memory.db.executemany('UPDATE tasks SET title=? WHERE task_id=?', [(title, task_id) for task_id, title in renamed.items()])
         memory.db.executemany("UPDATE tasks SET title='' WHERE task_id=?", [(task_id,) for task_id in task_ids])
         memory.db.executemany("UPDATE personal_deliveries SET title='' WHERE canonical_task_id=?",
             [('job:' + job['job_id'],) for job, _, _ in quoted] + [('task:' + task_id,) for task_id in task_ids])
         memory.db.commit()
     DeliveryService(memory, None, None, None, validate_scope=None,
                     emit=lambda event: server.feed.publish('delivery', event)).revoke(run_ids | dispatched)
-    server.worklog.forget_days({'task-role-' + task_id for task_id in task_ids}.__contains__)
+    server.worklog.forget_days({'task-role-' + task_id for task_id in (*task_ids, *renamed)}.__contains__)
     for job, _, _ in quoted:
         current = store.get(job['job_id']) or job
         server.feed.publish('background_job', {'job_id': job['job_id'], 'state': current['state'],
@@ -52,4 +63,4 @@ def blank_titles(server, run_ids, reason, *, jobs=None, interrupted=False):
     for task_id in task_ids:
         task = tasks.get(task_id)
         server.feed.publish('task', {'task_id': task_id, 'state': task['state'] if task else None})
-    return dispatched
+    return dispatched | stopped

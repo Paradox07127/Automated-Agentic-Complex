@@ -129,14 +129,13 @@ class WorkLogService:
     def __init__(self, controller, clock=time.time):
         self.controller, self.server, self.clock = controller, controller.server, clock
         self.log = self.server.worklog
+        self.tick_lock, self.write_lock = self.log.tick_lock, self.log.write_lock
         self.stopped = threading.Event()
         self.worker = None
-        self.tick_lock = threading.Lock()
         self.held, self.held_generation = {}, None
         self.refreshed = (None, 0)
         self.failed = {}  # (period, date) -> {code, attempts, at, retry_at} of the last write, None retry_at: no more
         self.writing = None  # the (period, date) being written
-        self.write_lock = threading.Lock()
 
     def start(self):
         if self.worker is not None:
@@ -294,7 +293,7 @@ class WorkLogService:
         system = system.format(title=f"{TITLE[0]}-{room(TITLE[1], reply)}", headline=room(HEADLINE, reply), suggestions=SUGGESTIONS)
         try:
             result = self.controller.semantic.run(purpose, system, {"material": material}, schema=schema,
-                                                  valid=lambda: self.log.generation == generation and not
+                                                  valid=lambda: self.log.generation == generation and not self.stopped.is_set() and not
                                                   (self.server.screen_paused() if automatic else self.server.observation_paused()))
         except ValueError as error:
             return str(error), None, None, reply
@@ -333,6 +332,8 @@ class WorkLogService:
 
     def summarize_due(self, now):
         for period, date, partial in self._days_due(now):
+            if self.stopped.is_set():
+                return
             with self.write_lock:
                 code = self._write(period, date, partial)
             if code in CAPS or code in UNAVAILABLE:

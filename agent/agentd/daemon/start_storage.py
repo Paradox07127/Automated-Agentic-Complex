@@ -62,6 +62,7 @@ def open_stores(server, store_db, memory, lists):
     server.worklog = WorkLog(store_db, lambda: server.character, lock=lock, blacklist=lists)
     server.worklog.on_gone = lambda: server.feed.publish("observation_brief", {"state": "deleted"})
     server.tasks = TaskLedger(store_db, lock=lock)
+    server.tasks.open = plugins.on("personal_agent")
     server.tasks.on_change = lambda t: server.feed.publish("task", {"task_id": t["task_id"], "state": t["state"]})
 
 

@@ -95,6 +95,29 @@ class WorkLogL3Test(worklog_case.WorkLogCase):
         self.assertEqual(due(7, 3), [])
         self.assertEqual(due(7, 12), [("week", "2026-11-30", False)])
 
+    def test_switched_off_while_it_writes_it_asks_nothing_more_and_a_new_one_waits_for_it(self):
+        for days in range(3): self.l1(f"d{days}", T0 - days * 24 * HOUR, "修 HostLink 断线")
+        self.now = T0 + 2 * 24 * HOUR
+        asked, go, client = threading.Event(), threading.Event(), Client([reply()] * 20)
+        answer = client.run
+        def run(*args, **options):
+            value = answer(*args, **options)
+            asked.set(); go.wait(5)
+            return value
+        client.run, self.service.deep = run, client
+        self.service.worker = threading.Thread(target=self.service.tick, args=(self.now,)); self.service.worker.start()
+        self.addCleanup(self.service.worker.join, 5); self.addCleanup(go.set)
+        self.assertTrue(asked.wait(5))
+        self.service.close()
+        new = type(self.service)(self.service.controller, clock=lambda: self.now)
+        new.tick(self.now)
+        self.assertEqual(len(client.calls), 1)
+        go.set(); self.service.worker.join(5)
+        self.assertEqual((len(client.calls), [said["state"] for _, said in self.told]), (1, ["running", "completed"]))
+        self.assertEqual(self.service._call("worklog_deep", "", {}, {}, self.log.generation)[0], "semantic_cancelled")
+        new.tick(self.now)
+        self.assertGreater(len(client.calls), 1)
+
     def test_a_day_that_keeps_failing_does_not_hold_back_the_week(self):
         self.log.put_day("day", "2026-12-04", {"headline": "h", "body": reply(), "inject": "",
                                                "partial": False, "sources": [], "requires": []})

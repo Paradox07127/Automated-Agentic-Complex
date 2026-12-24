@@ -184,6 +184,13 @@ class WorkSignalsTest(unittest.TestCase):
                                agent='claude', session_key=ident)
                           for ident, day in (('a', '2026-10-31'), ('b', '2026-11-01'), ('c', '2026-11-02'))]
 
+    def test_a_brief_switched_off_as_the_repeat_check_reads_it_ends_the_check(self):
+        self.repeat_data()
+        def off(*args, **options): self.signals.worklog = None
+        self.gate.check = off
+        self.tick(6 * 3600)
+        self.assertEqual(self.client.calls, [])
+
     def test_repeat_summaries_are_not_sent_once_consent_changes_while_queued(self):
         def revoke():
             self.allowed = False

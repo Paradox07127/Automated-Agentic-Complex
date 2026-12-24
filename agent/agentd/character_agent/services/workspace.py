@@ -236,6 +236,29 @@ class WorkspaceService:
             self.db.commit()
         return data
 
+    def folder_scope(self, folder, *, moded=False):
+        """The nearest of the user's folders that holds this one, the last given of the same; None while the user has given none.
+        Its mode is what Claude Code and Codex may do there; moded: only a folder the user chose one for."""
+        held = [(len(Path(root['path']).parts), scope) for scope in self.list_scopes()
+                if scope['kind'] == 'directory' and not scope['revoked'] and (not moded or 'mode' in scope)
+                for root in scope['roots'] if Path(folder).is_relative_to(root['path'])]
+        return max(held, key=lambda found: found[0], default=(0, None))[1]
+
+    def folders(self):
+        return [root['path'] for scope in self.list_scopes() if scope['kind'] == 'directory' and not scope['revoked']
+                for root in scope['roots']]
+
+    def allow_folder(self, folder, mode=None):
+        """Keep the user's yes to this folder: work there no longer asks until they take it back."""
+        with self.lock:
+            scope = self.folder_scope(folder)
+            if scope is None or scope['roots'] != [{'path': folder}]:
+                scope = self.create_scope([folder])
+            if mode is not None:
+                self.db.execute("UPDATE scopes SET data=json_set(data,'$.mode',?) WHERE id=?", (mode, scope['scope_id']))
+                self.db.commit()
+            return self.get_scope(scope['scope_id'])
+
     def create_output_scope(self):
         scope_id = secrets.token_hex(16)
         # Joined, not resolved: validate_scope refuses it once any part under the state directory is a link.
@@ -300,11 +323,17 @@ class WorkspaceService:
                 'absolute_path': str(Path(self.get_scope(row['scope_id'])['output']['path']) /
                                      self._run_path(row['run_id'], row['path']))}
 
-    def write_artifact(self, scope_id, run_id, path, content, *, is_current=lambda: True, previous_run_id=None):
+    @staticmethod
+    def text_file(path, content):
+        """(its path, its bytes); raises for what is no text file."""
         path = _text_path(path)
         data = content.encode()
         if len(data) > MAX_BYTES: raise WorkspaceError('invalid_content')
         if '\x00' in content: raise WorkspaceError('unsupported_encoding')
+        return path, data
+
+    def write_artifact(self, scope_id, run_id, path, content, *, is_current=lambda: True, previous_run_id=None):
+        path, data = self.text_file(path, content)
         return self._write(scope_id, run_id, path, data, is_current=is_current, previous_run_id=previous_run_id)
 
     def _write(self, scope_id, run_id, path, data, *, is_current=lambda: True, previous_run_id=None):
@@ -436,9 +465,10 @@ class WorkspaceService:
     def tool_definitions(self):
         text = {'type': 'string'}
         return [
-            {'name': 'artifact_write', 'description': 'Write a UTF-8 text, data, or source-code deliverable in this run\'s output directory; it never overwrites the user\'s originals. '
-                'Writing a path again replaces its content; the user can go back to the content before. Returns the path and version.',
-             'input_schema': _schema({'path': {**text, 'description': 'File path relative to the output directory, e.g. "summary.md".'},
+            {'name': 'artifact_write', 'description': 'Write a UTF-8 text, data, or source-code file for the user. It goes to the app\'s own folder, needs no folder or approval and never '
+                'overwrites the user\'s originals. Writing a path again replaces its content; the user can go back to the content before. '
+                'Returns absolute_path: tell the user the file\'s name and the folder it is in.',
+             'input_schema': _schema({'path': {**text, 'description': 'The file\'s name, or a path under that folder, e.g. "summary.md".'},
                                      'content': {'type': 'string', 'maxLength': MAX_BYTES, 'description': 'The complete file content.'}}, ['path', 'content'])},
             {'name': 'artifact_read', 'description': 'Read back an artifact written in this run before you check or revise it. It reads only this run\'s outputs, not the user\'s originals.',
              'input_schema': _schema({'path': text}, ['path'])},

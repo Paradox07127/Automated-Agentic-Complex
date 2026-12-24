@@ -10,9 +10,8 @@ from tool_gateway.computer_use import ComputerControlConfig
 
 DESKTOP = ['desktop_status', 'desktop_observe', 'desktop_act']
 EMBODIED = ['avatar_face', 'avatar_move', 'avatar_outfits_list', 'avatar_outfit']
-ORCHESTRATION = ['reminders_list', 'reminder_create', 'reminder_update', 'dispatch_session', 'dispatch_status', 'schedule_propose', 'schedules_list', 'schedule_update',
-                 'background_start', 'background_status', 'background_cancel', 'task_continue',
-                 'focus_start', 'focus_status', 'focus_stop']
+ORCHESTRATION = ['reminders_list', 'reminder_create', 'reminder_update', 'work_start', 'work_manage', 'schedule_create', 'schedules_list',
+                 'schedule_update', 'focus_start', 'focus_status', 'focus_stop']
 
 
 class RegistryOfferTests(integration.IntegrationFixture):
@@ -68,7 +67,7 @@ class RegistryOfferTests(integration.IntegrationFixture):
         self.server.computer_control = ComputerControlConfig('/absent.sock')
         self.line('整理资料', scope_id=self.scope_id())
         self.assertEqual(start(), {'knowledge_search', 'knowledge_read', 'memory_propose', 'reminder_create', 'app_docs_search',
-                                   'app_config_change', 'avatar_move', 'ask_user'})
+                                   'app_config_change', 'avatar_move', 'ask_user', 'artifact_write', 'work_start', 'work_manage'})
         self.assertGreater(len(self.definitions[-1]), 30)
         self.controller.prepare('side-1', 'hello', threading.Event(), self.server.turn_generation, 'text',
                                 {'remember': True, 'reset': None, 'history': None}, side=True)

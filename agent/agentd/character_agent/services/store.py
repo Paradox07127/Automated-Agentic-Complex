@@ -135,6 +135,17 @@ class RunStore:
             self.db.commit()
             self.db.truncate_wal()
 
+    def unsay(self, run_ids, lines):
+        """Take these lines out of what the checkpoints of the runs say the user asked. The tasks of the runs."""
+        with self.lock:
+            tasks = {self.get(run_id)['task_id'] for run_id in run_ids if self.get(run_id)} - {None}
+            for run_id in run_ids:
+                for goal, in self.db.execute("SELECT json_extract(data,'$.goal') FROM character_checkpoints WHERE run_id=?", (run_id,)).fetchall():
+                    for line in lines: goal = goal and goal.replace(line, '')
+                    self.db.execute("UPDATE character_checkpoints SET data=json_set(data,'$.goal',?) WHERE run_id=?", (goal, run_id))
+            self.db.commit()
+        return tasks
+
     def items(self, run_id):
         with self.lock:
             rows = [dict(row) for row in self.db.execute(
@@ -142,6 +153,19 @@ class RunStore:
             for row in rows:
                 row['steps'] = json.loads(row['steps']) if row['steps'] is not None else None
             return rows
+
+    def answer(self, run_id):
+        """What the run said last, its notes on the way aside."""
+        return next((item['text'] for item in reversed(self.items(run_id))
+                     if item['kind'] == 'assistant_text' and item['phase'] != 'commentary'), '')
+
+    def latest_step(self, run_id):
+        """The last thing a run said or the last tool it called, None before either."""
+        with self.lock:
+            row = self.db.execute("SELECT CASE kind WHEN 'tool_call' THEN name||COALESCE(': '||summary,'') ELSE text END "
+                                  "FROM character_run_items WHERE run_id=? AND (kind='tool_call' OR kind='assistant_text' AND text!='') "
+                                  "ORDER BY seq DESC LIMIT 1", (run_id,)).fetchone()
+        return row and row[0]
 
     def tool_events(self, run_id):
         with self.lock:

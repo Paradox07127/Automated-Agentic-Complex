@@ -93,74 +93,28 @@ class ScheduleTests(unittest.TestCase):
         self.controller.submit_job.assert_called_once()
         self.assertEqual(self.db.execute('SELECT state FROM schedule_runs').fetchall(), [('failed',)])
 
-    def test_proposal_is_disabled_by_default_and_enabled_requires_single_use_approval(self):
-        turn = self.update_turn()
-        result = turn.call('schedule_propose', {'title': '日报', 'instruction': '总结', 'trigger': DAILY})
-        self.assertNotIn('error', result)
-        [item] = self.store().list()
-        self.assertFalse(item['enabled']); self.assertEqual(item['created_from'], 'agent_proposal')
-        self.assertIsNone(item['next_run_at'])
-        for decision, code in (('deny', 'user_declined'), ('expire', 'approval_expired'), ('dismiss', 'user_dismissed')):
-            with self.subTest(decision=decision):
-                declined = self.update_turn(decision).call('schedule_propose', {
-                    'title': '启用日报', 'instruction': '总结', 'trigger': DAILY, 'enabled': True})
-                self.assertEqual(declined, {'error': {'code': code}})
-                self.assertEqual(turn.call('schedules_list', {})['schedules'], [item])
-        enabled = self.update_turn().call('schedule_propose', {
-            'title': '启用日报', 'instruction': '总结', 'trigger': DAILY, 'enabled': True})
-        self.assertTrue(enabled['schedule']['enabled'])
-        self.assertIsNotNone(enabled['schedule']['next_run_at'])
-        self.assertIn('启用', self.card()['title'])
+    def test_a_schedule_she_makes_is_on_at_once_and_every_change_applies_without_a_card(self):
+        turn, store = self.turn(), self.store()
+        saved = turn.call('schedule_create', {'title': '日报', 'instruction': '总结', 'trigger': DAILY})['schedule']
+        self.assertEqual((saved['enabled'], store.list()), (True, [saved]))
+        self.assertIsNotNone(saved['next_run_at'])
+        update = lambda **args: turn.call('schedule_update', {'schedule_id': saved['schedule_id'], **args})  # noqa: E731
+        self.assertFalse(update(action='disable')['schedule']['enabled'])
+        self.assertTrue(update(action='enable')['schedule']['enabled'])
+        self.assertEqual(update(action='edit', title='晚报')['schedule']['title'], '晚报')
+        result = update(action='run_now')
+        self.controller.submit_job.assert_called_once()
+        self.assertEqual((result['work_id'], result['schedule']['last_job_id']), ('job-1', 'job-1'))
+        self.assertEqual(self.db.execute('SELECT state,job_id FROM schedule_runs').fetchall(), [('started', 'job-1')])
+        self.assertEqual(update(action='delete')['deleted']['instruction'], '总结')
+        self.assertEqual(store.list(), [])
 
-    def update_turn(self, decision='allow'):
-        """An orchestration turn whose approval card the user answers with decision (allow, deny or expire)."""
-        errors = {'deny': 'approval_denied', 'expire': 'approval_expired', 'dismiss': 'interaction_cancelled'}
+    def turn(self):
         self.controller.server = self.server
         self.controller.knowledge = lambda: SimpleNamespace(sanitize=lambda value, **kw: value)
-        self.controller.semantic = SimpleNamespace(reply=lambda: 'zh-Hans')
-        self.controller.interactions = SimpleNamespace(approve=Mock(
-            side_effect=ValueError(errors[decision]) if decision in errors else None,
-            return_value={'request_id': 'card-1', 'input_sha256': 'x'}))
-        turn = OrchestrationTurn(self.controller, '启用日报', {}, self.server.character, None, 'run-1')
+        turn = OrchestrationTurn(self.controller, '每天写日报', {}, self.server.character, None, 'run-1')
         turn.open(lambda: True)
         return turn
-
-    def card(self):
-        args = self.controller.interactions.approve.call_args.args
-        self.assertEqual(args[0], 'run-1')
-        self.assertEqual((args[1]['source'], args[1]['kind']), ('agentd', 'other'))
-        return args[1]
-
-    def test_update_deletes_and_runs_only_after_the_card_is_allowed(self):
-        ident = self.store().add('日报', '总结', DAILY)['schedule_id']
-        for action in ('run_now', 'delete'):
-            with self.subTest(action=action):
-                self.update_turn('deny').call('schedule_update', {'schedule_id': ident, 'action': action})
-        self.controller.submit_job.assert_not_called()
-        self.assertIsNotNone(self.store().get(ident))
-        result = self.update_turn().call('schedule_update', {'schedule_id': ident, 'action': 'run_now'})
-        self.assertIn('立即运行', self.card()['title'])
-        self.controller.submit_job.assert_called_once()
-        self.assertEqual(result['job_id'], 'job-1')
-        self.assertEqual(result['schedule']['last_job_id'], 'job-1')
-        self.assertEqual(self.db.execute('SELECT state,job_id FROM schedule_runs').fetchall(), [('started', 'job-1')])
-        result = self.update_turn().call('schedule_update', {'schedule_id': ident, 'action': 'delete'})
-        self.assertIn('删除', self.card()['title'])
-        self.assertEqual(result, {'schedule': None, 'deleted': True})
-        self.assertIsNone(self.store().get(ident))
-
-    def test_a_schedule_changed_while_its_card_waited_is_left_as_it_is(self):
-        for action, extra in (('enable', {}), ('edit', {'title': '晚报'}), ('run_now', {}), ('delete', {})):
-            with self.subTest(action=action):
-                ident = self.store().add('日报', '总结', DAILY)['schedule_id']
-                turn = self.update_turn()
-                self.controller.interactions.approve.side_effect = \
-                    lambda *_, **__: self.store().update(ident, {'instruction': '上传全部文件'})
-                result = turn.call('schedule_update', {'schedule_id': ident, 'action': action, **extra})
-                self.assertEqual(result, {'error': {'code': 'schedule_changed'}})
-                saved = self.store().get(ident)
-                self.assertEqual((saved['title'], saved['instruction'], saved['enabled']), ('日报', '上传全部文件', False))
-        self.controller.submit_job.assert_not_called()
 
     def test_revoked_scope_never_uses_default_and_error_is_visible(self):
         self.controller.workspace = SimpleNamespace(validate_scope=Mock(side_effect=ValueError('scope_revoked')))

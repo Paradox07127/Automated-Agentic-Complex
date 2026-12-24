@@ -1,0 +1,18 @@
+{"said": "今天好累啊", "work": [], "picks": [{"tool": "none"}]}
+{"said": "法国的首都是哪里？", "work": [], "picks": [{"tool": "none"}]}
+{"said": "把这份通讯录整理成一个表格文件：小王 13800000001 设计，小李 13800000002 开发", "work": [], "picks": [{"tool": "artifact_write"}, {"tool": "work_start", "engine": null}]}
+{"said": "帮我把 /Users/demo/Downloads 里的发票按月份整理成一份汇总，慢慢做", "work": [], "picks": [{"tool": "work_start", "folder": "/Users/demo/Downloads", "engine": null}]}
+{"said": "让 Codex 修一下 orbit 登录页的断线问题", "work": [], "picks": [{"tool": "work_start", "engine": "codex", "folder": "orbit"}]}
+{"said": "用 Claude Code 把 orbit 的测试都跑一遍，坏的修好", "work": [], "picks": [{"tool": "work_start", "engine": "claude", "folder": "orbit"}]}
+{"said": "标题改成蓝色的", "work": ["- [a1b2] 写周报 (running: artifact_write) (this conversation)"], "picks": [{"tool": "work_manage", "action": "send", "work_id": "a1b2"}, {"tool": "work_manage", "action": "send", "work_id": null}]}
+{"said": "周报写到哪了？", "work": ["- [a1b2] 写周报 (running: artifact_write) (this conversation)"], "picks": [{"tool": "work_manage", "action": "read", "work_id": "a1b2"}, {"tool": "none"}]}
+{"said": "停下，不用做了", "work": ["- [a1b2] 写周报 (running) (this conversation)"], "picks": [{"tool": "work_manage", "action": "stop", "work_id": "a1b2"}, {"tool": "work_manage", "action": "stop", "work_id": null}]}
+{"said": "停下那个", "work": ["- [a1b2] 写周报 (running) (this conversation)", "- [c3d4] 修登录页 → codex (running) (this conversation)"], "picks": [{"tool": "none"}, {"tool": "work_manage", "action": "stop", "work_id": null}]}
+{"said": "把修登录页那个停了", "work": ["- [a1b2] 写周报 (running) (this conversation)", "- [c3d4] 修登录页 → codex (running) (this conversation)"], "picks": [{"tool": "work_manage", "action": "stop", "work_id": "c3d4"}]}
+{"said": "接着做吧，图表也加上", "work": ["- [a1b2] 写周报 (stopped) (this conversation)"], "picks": [{"tool": "work_manage", "action": "send", "work_id": "a1b2"}, {"tool": "work_manage", "action": "send", "work_id": null}]}
+{"said": "给老板看的", "work": ["- [a1b2] 写周报 (waiting for the user) (this conversation)"], "picks": [{"tool": "work_manage", "action": "send", "work_id": "a1b2"}, {"tool": "work_manage", "action": "send", "work_id": null}]}
+{"said": "再帮我查一查惠普、兄弟和佳能入门激光打印机的价格，做个对比文档", "work": ["- [a1b2] 写周报 (running) (this conversation)"], "picks": [{"tool": "work_start", "engine": null}]}
+{"said": "批准吧，让它跑", "work": ["- [c3d4] 修登录页 → codex (waiting for the user to approve \"npm install\", 1 min) (this conversation)"], "picks": [{"tool": "none"}]}
+{"said": "每周五下午四点帮我整理周报", "work": [], "picks": [{"tool": "schedule_create"}]}
+{"said": "Ask Codex to rename the settings page in orbit to Preferences", "work": [], "picks": [{"tool": "work_start", "engine": "codex", "folder": "orbit"}]}
+{"said": "谢谢，做得真好", "work": ["- [a1b2] 写周报 (done) (this conversation)"], "picks": [{"tool": "none"}]}

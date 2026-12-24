@@ -40,7 +40,7 @@ class HiddenSessionReaders(test_server.FeedServerCase):
         return self.server.attention.blacklist
 
     def readers(self):
-        from character_agent.services.dispatch_tool import DispatchTurn
+        from character_agent.services.work import WorkTurn, latest_step
         from observation.desktop_presence import _session_rows
         text = {"signal": json.dumps([s for s in self.server.registry.snapshot()["sessions"] if self.server._signals_allowed(s)]),
                 "day summary": json.dumps(self.server.day_session_summary(time.strftime("%Y-%m-%d"))),
@@ -49,13 +49,24 @@ class HiddenSessionReaders(test_server.FeedServerCase):
                 "context": self.server.context(),
                 "desktop presence": json.dumps(_session_rows(self.server))}
         db = sqlite3.connect(":memory:"); self.addCleanup(db.close)
-        db.execute("CREATE TABLE own_sessions(cwd)"); db.execute("CREATE TABLE tasks(cwd)")
+        db.execute("CREATE TABLE own_sessions(cwd)"); db.execute("CREATE TABLE tasks(cwd,target)")
         ledger, self.server.tasks = self.server.tasks, types.SimpleNamespace(lock=threading.Lock(), db=db)
-        controller = types.SimpleNamespace(server=self.server, settings=types.SimpleNamespace(workspace=lambda: self.state))
-        turn = DispatchTurn(controller, "x", "run", "aster")
-        text["dispatch by project"] = json.dumps(turn._resolve_cwd({"project": "gardenproj"}).get("cwd"))
-        text["dispatch by focus"] = json.dumps(turn._resolve_cwd({}).get("cwd"))
-        self.server.tasks = ledger
+        controller = types.SimpleNamespace(server=self.server, settings=types.SimpleNamespace(workspace=lambda: self.state),
+                                           workspace=types.SimpleNamespace(folders=list))
+        turn = WorkTurn(controller, "x", "x", {}, "aster", None, "run")
+        text["work by folder name"] = json.dumps(turn._folder("gardenproj"))
+        text["work by focus"] = json.dumps(turn._folder(None))
+        folders = {name: str(self.state / "x" / name) for name in ("orchardproj", "gardenproj")}
+        self.server.tasks = types.SimpleNamespace(get=lambda ident: {"cwd": folders[ident], "mode": "read_only", "result": None})
+        manager = self.server.sessions
+        self.server.sessions = types.SimpleNamespace(
+            sessions={name: types.SimpleNamespace(session_id=name, native_id=name.replace("proj", "session"), cwd=cwd, last_line="in " + name)
+                      for name, cwd in folders.items()},
+            lines=lambda ident, after: ([{"role": "agent", "text": "did " + ident}], 1))
+        works = [dict(id=name, kind="session", title="x", state="running", engine="claude", session_id=name, card=None, runs=[]) for name in folders]
+        text["her running work"] = json.dumps([latest_step(controller, work) for work in works])
+        text["her work read back"] = json.dumps([{**turn._read(work), "work_id": None} for work in works])
+        self.server.tasks, self.server.sessions = ledger, manager
         return text
 
     def shown(self):
@@ -65,7 +76,7 @@ class HiddenSessionReaders(test_server.FeedServerCase):
         self.server.attention, self.server.state_dir = None, self.state
         lists = Blacklist(self.state / "blacklist.json"); lists.add("app_names", "Slack"); lists.add("title_patterns", "^payroll")
         self.assertGreaterEqual(self.shown(), {"/sessions", "diagnostics", "context", "desktop presence",
-                                               "dispatch by project"})
+                                               "work by folder name", "her running work", "her work read back"})
         lists.add("app_names", "claude")
         for name, text in self.readers().items():
             self.assertNotIn("garden", text, name); self.assertNotIn("orchard", text, name)

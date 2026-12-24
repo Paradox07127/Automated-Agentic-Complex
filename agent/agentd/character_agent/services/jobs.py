@@ -15,6 +15,7 @@ def encode(value):
 
 
 LOG = logging.getLogger(__name__)
+PAUSES = ('shutdown', 'plugin_off')  # reasons that stop only what runs, for it to go on
 PUBLISH_RETRY = 5  # seconds before a job event nobody took is sent again
 JOB_COLUMNS = ('job_id', 'goal_id', 'title', 'state', 'run_id', 'previous_run_id',
                'payload', 'result', 'created_at', 'updated_at', 'conversation_id', 'source_turn_id', 'generation')
@@ -28,10 +29,25 @@ def job_record(row, private=False):
     del result['goal_id']
     result['result'] = json.loads(result['result']) if result['result'] else None
     if private:
-        result['payload'] = json.loads(result['payload']) if result['payload'] else None
+        payload = result['payload'] = json.loads(result['payload']) if result['payload'] else None
+        for word in (payload or {}).get('added', ()):
+            payload['user_request'] += _said(word)
+            payload['instruction'] += _said(word) + ('\n' + word['meant'] if word['meant'] else '')
     else:
         result.pop('payload')
     return result
+
+
+def _said(word):
+    return '\nThe user adds this time: ' + word['said']
+
+
+def _add(payload, said, meant, run_id, unread=False):
+    """run_id: the turn that said it; unread: the run under way has not read it. Its id."""
+    word = {'id': uuid.uuid4().hex, 'run_id': run_id, 'said': said, 'meant': meant, 'unread': unread}
+    payload['added'] = [*payload.get('added', ()), word]
+    if len(payload['user_request']) + sum(len(_said(word)) for word in payload['added']) > 16000: raise ValueError('job_revision_too_large')
+    return word['id']
 
 
 class JobStore:
@@ -144,19 +160,61 @@ class JobStore:
             self.db.commit()
         return bool(changed)
 
-    def resume(self, ident, *, text='', config=None, consent_epoch=None, start_fresh=False):
+    def add(self, ident, run_id, said, meant, said_in=None):
+        """The user's word for a job that has not ended: a running one goes on with it once run_id ends.
+        (the job's state, the word's id); the state is None once it has ended."""
+        with self.lock:
+            row = self.db.execute("SELECT state,payload FROM personal_jobs WHERE job_id=? AND run_id=? AND state IN ('queued','running')",
+                                  (ident, run_id)).fetchone()
+            if row is None: return None, None
+            payload = json.loads(row[1])
+            word_id = _add(payload, said, meant, said_in, unread=row[0] == 'running')
+            self.db.execute('UPDATE personal_jobs SET payload=? WHERE job_id=?', (encode(payload), ident)); self.db.commit()
+        return row[0], word_id
+
+    def mark_read(self, run_id, word_id, read):
+        """Whether run_id, while it is under way, has read a word added to its job."""
+        with self.lock:
+            row = self.db.execute("SELECT job_id,payload FROM personal_jobs WHERE run_id=? AND state='running'", (run_id,)).fetchone()
+            if row is None: return
+            payload = json.loads(row[1])
+            for word in payload['added']:
+                if word['id'] == word_id: word['unread'] = not read
+            self.db.execute('UPDATE personal_jobs SET payload=? WHERE job_id=?', (encode(payload), row[0])); self.db.commit()
+
+    def take_back(self, run_ids):
+        """Forget the words these turns added, for a coding session too. Of each job that held some: (the job, the lines gone from its request, whether the run
+        under way has read one)."""
+        found = []
+        with self.lock:
+            for ident, state, raw in self.db.execute("SELECT job_id,state,payload FROM personal_jobs "
+                                                     "WHERE json_extract(payload,'$.added') IS NOT NULL").fetchall():
+                payload = json.loads(raw)
+                gone = [word for word in payload['added'] if word['run_id'] in run_ids]
+                if not gone: continue
+                payload['added'] = [word for word in payload['added'] if word not in gone]
+                self.db.execute('UPDATE personal_jobs SET payload=? WHERE job_id=?', (encode(payload), ident))
+                found.append((self.get(ident), [_said(word) for word in gone],
+                              state in ('running', 'waiting_user') and not all(word['unread'] for word in gone)))
+            for ident, raw in self.db.execute("SELECT task_id,requested_by FROM tasks "
+                                              "WHERE json_extract(requested_by,'$.added') IS NOT NULL").fetchall():
+                asked = json.loads(raw)
+                asked['added'] = [word for word in asked['added'] if word['run_id'] not in run_ids]
+                self.db.execute('UPDATE tasks SET requested_by=? WHERE task_id=?', (encode(asked), ident))
+            self.db.commit()
+        return found
+
+    def resume(self, ident, *, text='', meant='', said_in=None, config=None, consent_epoch=None, start_fresh=False):
         if len(text) > 8000: raise ValueError('invalid_job_revision')
         with self.lock:
             row = self.db.execute('SELECT state,run_id,payload FROM personal_jobs WHERE job_id=?', (ident,)).fetchone()
             if row is None: raise ValueError('unknown_job')
-            if row[0] not in ('interrupted', 'failed', 'waiting_user', 'succeeded', *DONE_BEFORE) or row[2] is None: raise ValueError('job_not_resumable')
+            if row[0] not in ('interrupted', 'failed', 'cancelled', 'waiting_user', 'succeeded', *DONE_BEFORE) or row[2] is None: raise ValueError('job_not_resumable')
             payload = json.loads(row[2])
             # A taken-back turn's words were blanked from what it dispatched: only the user's new words can go on.
             if not payload.get('user_request') and not text.strip(): raise ValueError('job_not_resumable')
-            if text.strip():
-                payload['user_request'] = payload['user_request'] + '\nThe user adds this time: ' + text
-                payload['instruction'] = payload['instruction'] + '\nThe user adds this time: ' + text
-                if len(payload['user_request']) > 16000: raise ValueError('job_revision_too_large')
+            for word in payload.get('added', ()): word['unread'] = False
+            if text.strip(): _add(payload, text, meant, said_in)
             if config is not None: payload['config'] = config
             if consent_epoch is not None: payload['consent_epoch'] = consent_epoch
             payload['start_fresh'] = start_fresh
@@ -197,8 +255,7 @@ class JobCoordinator:
 
     def start(self):
         with self.lock:
-            if self.stopped.is_set(): raise ValueError('scheduler_closed')
-            if not self.workers:
+            if not self.workers and not self.stopped.is_set():  # stopped, a job in line goes on at the next start
                 self.workers = [threading.Thread(target=self._work, name='personal-job-' + str(i), daemon=True) for i in range(self.concurrency)]
                 for worker in self.workers: worker.start()
             self.store.notify()
@@ -257,7 +314,7 @@ class JobCoordinator:
     def cancel(self, ident, reason='user_cancelled', *, interrupted=False, run_id=None, generation=None):
         with self.lock:
             changed = self.store.settle(ident, 'interrupted' if interrupted else 'cancelled', {'reason': reason},
-                from_states=('queued', 'running', 'waiting_user') if run_id is not None else ('running',) if reason == 'shutdown' else ('queued', 'running', 'interrupted', 'waiting_user'),
+                from_states=('queued', 'running', 'waiting_user') if run_id is not None else ('running',) if reason in PAUSES else ('queued', 'running', 'interrupted', 'waiting_user'),
                 expected_run_id=run_id, expected_generation=generation)
             for active_run, (job_id, cancel) in self.cancels.items():
                 if job_id == ident and (run_id is None or changed and active_run == run_id):
@@ -270,11 +327,11 @@ class JobCoordinator:
 
     def cancel_all(self, reason):
         for job in self.store.list(states=('queued', 'running', 'interrupted', 'waiting_user'), limit=None):
-            if reason == 'shutdown' and job['state'] in ('queued', 'waiting_user'): continue
-            self.cancel(job['job_id'], reason, interrupted=reason == 'shutdown')
+            if reason in PAUSES and job['state'] in ('queued', 'waiting_user'): continue
+            self.cancel(job['job_id'], reason, interrupted=reason in PAUSES)
 
-    def close(self):
+    def close(self, reason='shutdown'):
         with self.lock:
             self.stopped.set(); self.store.notify()
-        self.cancel_all('shutdown')
+        self.cancel_all(reason)
         for worker in self.workers: worker.join(timeout=3)

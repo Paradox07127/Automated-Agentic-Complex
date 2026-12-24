@@ -255,8 +255,7 @@ class SessionsTest(unittest.TestCase):
         tasks = self.ledger()
         self.request("POST", "/hook/claude", {"hook_event_name": "UserPromptSubmit", "session_id": "ext",
                                               "cwd": self.tmp.name, "prompt": "hi"}, token=HOOK)
-        req = self.server.dispatcher.propose("codex", self.tmp.name, "看看测试", source="text")
-        self.assertTrue(req.request_id)
+        self.server.dispatcher.propose("codex", self.tmp.name, "看看测试", "看看测试")
         card = self.request("GET", "/approvals")[1]["approvals"][0]
         self.request("POST", f"/approvals/{card['request_id']}/decision",
                      {"decision": "allow", "generation": card["generation"]})
@@ -280,6 +279,20 @@ class SessionsTest(unittest.TestCase):
         self.wait(lambda: len(self.announcements()) == 3)
         self.assertEqual(self.announcements()[-1]["kind"], "dispatch_failed")
         self.assertEqual(tasks.get(card["request_id"])["state"], "failed")
+
+    def test_a_word_to_a_session_at_work_is_its_next_turn_and_the_task_ends_once(self):
+        enable_plugins(self, "personal_agent")
+        tasks, manager = self.ledger(), self.server.sessions
+        for index, target in enumerate(("claude", "codex"), 1):
+            with self.subTest(target):
+                task_id = self.server.dispatcher.propose(target, self.tmp.name, "写文件", "写文件", mode="read_only")
+                [card] = self.wait(self.server.broker.pending)
+                session_id = tasks.get(task_id)["session_id"]
+                self.assertEqual(manager.pass_on(session_id, "标题改成蓝色"), "noted")
+                self.server.broker.decide(card["request_id"], card["generation"], "deny")
+                self.wait(lambda: tasks.get(task_id)["state"] == "succeeded")
+                self.wait(lambda: len(self.announcements()) == index)
+                self.assertEqual(self.announcements()[-1]["detail"], "答：标题改成蓝色")
 
     def test_a_reminder_for_codex_comes_due_when_her_own_codex_is_done(self):
         enable_plugins(self, "personal_agent")

@@ -67,6 +67,8 @@ class WorkLog:
         self.db, self.character, self.clock, self.blacklist = db, character, clock, blacklist
         self.lock = threading.Lock() if lock is None else lock
         self.generation = 0
+        # Here and not in the service, which each switch of the plug-in builds again: the one before may still write.
+        self.tick_lock, self.write_lock = threading.Lock(), threading.Lock()
         self.on_gone = lambda: None  # called without the lock after a delete that took rows
 
     def _judged(self, table, ident):

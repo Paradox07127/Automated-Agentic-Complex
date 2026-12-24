@@ -1,9 +1,11 @@
 import { useMemo } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
+import { getBridge } from '../../../bridge';
 import { appNow } from '../../../bridge/clock';
 import type { CardAction } from '../../../domain';
 import { approvalView, dangerRuleText, useApprove, type ApprovalStackItem } from '../../../features/approval';
 import { isUrgent } from '../../../domain';
+import { navRoute } from '../../../shell/nav';
 import { Btn } from '../../../ui/Btn';
 import { CloseKey, PopWin } from '../../../ui/game';
 import { useCountdown } from '../../../ui/useCountdown';
@@ -39,12 +41,14 @@ interface ConfirmCardProps {
   note: string | null;
 }
 
-/** 要你批准: a dangerous 批准 takes a second press; ✕ folds it into the status mark's 待批准 n. */
+/** 要你批准: a dangerous 批准 takes a second press; ✕ folds it into the status mark's 待批准 n. Work for a coding engine opens its full
+ *  card instead, which asks what it may do. */
 export function ConfirmCard({ card, more, tail, act, note }: ConfirmCardProps) {
   const { t } = useTranslation(['surfaces', 'common', 'features', 'plugins']);
   const v = approvalView(card);
   const allow = v.action('allow');
   const deny = v.action('deny');
+  const dispatch = card.kind === 'approval' && card.item.approval_kind === 'dispatch';
   // agentd's stack keeps `seconds_left` as of the read that listed the card, which may be long before it shows here.
   const deadline = card.kind === 'approval' ? card.item.fetched_at + card.item.seconds_left * 1000 : card.item.expires_at;
   const leftNow = useMemo(() => (deadline == null ? null : Math.max(0, (deadline - appNow()) / 1000)), [deadline]);
@@ -74,7 +78,11 @@ export function ConfirmCard({ card, more, tail, act, note }: ConfirmCardProps) {
                 {t('common:actions.deny')}
               </Btn>
             )}
-            {allow && (
+            {dispatch ? (
+              <Btn variant="primary" size="md" minWidth={150} onClick={() => getBridge().window.openMain(navRoute({ page: 'tasks', sel: card.id }))}>
+                {t('common:actions.details')}
+              </Btn>
+            ) : allow && (
               <Btn variant="primary" size="md" minWidth={150} onClick={approve.press}>
                 {approve.name}
                 {approve.tail}

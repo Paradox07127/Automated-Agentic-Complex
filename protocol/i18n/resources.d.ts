@@ -3221,6 +3221,7 @@ export interface Resources {
         "sameFiles": "本会话后续不再询问：对 {{files}} 的改动",
         "other": "本会话后续不再询问：{{detail}}"
       },
+      "folderKept": "批准后，以后在这个文件夹里派活不再询问；可在「授权访问目录」撤销",
       "cwdFrom": {
         "explicit": "指定的目录",
         "focusSession": "取自焦点会话 {{session}}（{{state}}）",

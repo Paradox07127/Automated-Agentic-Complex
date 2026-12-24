@@ -577,7 +577,8 @@ class DesktopStream(unittest.TestCase):
             self.notice("ready")
             self.assertEqual(self.live.input(confirm, None)[0], 409)
         self.assertEqual(self.controller.submit_job.call_args.args, (goal, goal, goal))
-        self.assertIsNone(self.controller.submit_job.call_args.kwargs["conversation_id"])
+        asked = self.controller.submit_job.call_args.kwargs
+        self.assertEqual(("conversation_id" in asked, asked["words_only"]), (False, True))  # told in the open conversation, reading none of it
         self.assertEqual(self.provider.texts, [])
         self.assertFalse(self.calls)
         self.live.job_updated("unrelated", "failed")

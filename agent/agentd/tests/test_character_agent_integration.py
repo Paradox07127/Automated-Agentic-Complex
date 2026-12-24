@@ -15,6 +15,7 @@ from brain.provider import Mouth
 from character_agent import turn_context
 from character_agent.integration import CharacterAgentController
 from character_agent.services.jobs import JobStore
+from character_agent.services.orchestration import OrchestrationTurn
 from character_agent.services.settings import RuntimeSettings
 from components.index import Index
 from daemon import start_sessions
@@ -190,7 +191,7 @@ class IntegrationTests(IntegrationFixture):
             if 'background_assignment' in prompt:
                 yield from session.use(options, 'ask_user', {'questions': [{'id': 'use', 'question': 'private-background-question'}]})
             else:
-                yield from session.use(options, 'background_start', {'title': '核查', 'instruction': '先询问用途'})
+                yield from session.use(options, 'work_start', {'title': '核查', 'instruction': '先询问用途'})
             yield from chat(session, prompt, options)
         self.script = script
         submitted, _ = self.line('在后台查一下资料，先询问用途')
@@ -347,8 +348,8 @@ class IntegrationTests(IntegrationFixture):
             self.line('忙完了吗？')
         prompt = self.sessions[-1].calls[-1]['prompt']
         self.assertEqual([line for line in prompt.split('\n') if any(t in line for t in ('整理发票', '修登录页', '写周报', '上周的事'))],
-                         ['- 整理发票 (waiting for the user to approve "发送邮件", 2 min) (this conversation)',
-                          '- 修登录页 → claude (running)', '- 写周报 (done) (this conversation)'])
+                         [f'- [{waiting["job_id"]}] 整理发票 (waiting for the user to approve "发送邮件", 2 min) (this conversation)',
+                          '- [coding] 修登录页 → claude (running)', '- [character-done] 写周报 (done) (this conversation)'])
         self.assertEqual(prompt.count('发送邮件'), 1)
 
     def test_taken_back_words_leave_no_delivery_of_what_they_named_or_what_went_on_from_them(self):
@@ -430,8 +431,10 @@ class IntegrationTests(IntegrationFixture):
                 while not release.wait(.01) and not options['cancelled'](): pass
                 yield {'type': 'result', 'success': not options['cancelled'](), 'text': '资料检查已返回', 'usage': {}}
             else:
-                yield from session.use(options, 'task_plan', {'title': '后台资料整理', 'outputs': ['report.md']})
-                yield from session.use(options, 'background_start', {'title': '核查资料', 'instruction': '只读核查已授权资料'})
+                with patch.object(self.controller.workspace, 'write_artifact', side_effect=ValueError('disk full')), \
+                        self.assertRaisesRegex(ValueError, 'disk full'):
+                    options['tool_handler']('artifact_write', {'path': 'report.md', 'content': 'x'})
+                yield from session.use(options, 'work_start', {'title': '核查资料', 'instruction': '只读核查已授权资料'})
                 yield {'type': 'result', 'success': True, 'text': '已启动后台任务，可以继续聊天。', 'usage': {}}
         self.script = work
         body, events = self.line('在后台整理资料，先告诉我已经启动', scope_id=self.scope_id())
@@ -452,7 +455,7 @@ class IntegrationTests(IntegrationFixture):
 
     def test_a_job_no_engine_may_run_says_why_when_it_is_asked_for_and_when_the_engine_changed_while_it_waited(self):
         def script(session, prompt, options):
-            answers.append(options['tool_handler']('background_start', {'title': '整理', 'instruction': '整理资料'}))
+            answers.append(options['tool_handler']('work_start', {'title': '整理', 'instruction': '整理资料'}))
             yield from chat(session, prompt, options)
         self.script, answers = script, []
         refused = Mock(side_effect=ValueError('acp_agent_unlockable'))
@@ -473,7 +476,7 @@ class IntegrationTests(IntegrationFixture):
             if options['run_id'].startswith('bg-'):
                 yield {'type': 'result', 'success': True, 'text': '已读'}
                 return
-            options['tool_handler']('background_start', {'title': '读网页', 'instruction': '读 https://hers.example/'})
+            options['tool_handler']('work_start', {'title': '读网页', 'instruction': '读 https://hers.example/'})
             yield from chat(session, prompt, options)
         self.script, said, web_turn = script, [], self.controller._web_turn
         def recorded(*args, job_id=None, **kwargs):
@@ -607,7 +610,7 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(self.controller._ensure_runtime().model, 'pi-again')
 
     def test_proactive_role_uses_harness_but_has_no_action_tools(self):
-        results = self.calling('artifact_write', 'desktop_act', 'task_plan')
+        results = self.calling('artifact_write', 'desktop_act', 'work_start')
         conn, response = self.open_feed()
         self.server.start_line('proactive-test', '轻声问候', source='proactive')
         events = self.lines_until_final(response); conn.close()
@@ -617,10 +620,10 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(names & set(results), set())  # she sees only the tools her mode allows
         self.assertEqual({name: result['error']['code'] for name, result in results.items()},
                          {'artifact_write': 'tool_not_allowed_in_mode', 'desktop_act': 'tool_not_available',
-                          'task_plan': 'tool_not_allowed_in_mode'})
+                          'work_start': 'tool_not_allowed_in_mode'})
         system = self.sessions[-1].calls[-1]['system_prompt']
         self.assertNotIn('<main_session>', system)
-        self.assertNotIn('task_plan', system)
+        self.assertNotIn('work_start', system)
         self.assertNotIn('app_', system)  # no tool of the app guide is offered here
 
     def test_product_question_is_answered_through_authenticated_http(self):
@@ -672,7 +675,7 @@ class IntegrationTests(IntegrationFixture):
     def test_input_while_foreground_works_is_answered_by_a_side_session(self):
         conn, response = self.open_feed(); self.addCleanup(conn.close)
         task = self.busy_foreground()
-        results = self.calling('task_plan')
+        results = self.calling('artifact_write')
         status, side = self.request('POST', '/say', {'text': '顺便问一下今天几号'})
         self.assertEqual(status, 202, side)
         text, final = self.reply_of(response, side['line_id'])
@@ -683,7 +686,7 @@ class IntegrationTests(IntegrationFixture):
         self.assertIn('整理资料 TASK', call['prompt'])
         self.assertNotIn('<main_session>', call['system_prompt'])
         self.assertNotIn('app_config_change', call['system_prompt'])
-        self.assertEqual(results['task_plan']['error']['code'], 'tool_not_allowed_in_mode')
+        self.assertEqual(results['artifact_write']['error']['code'], 'tool_not_allowed_in_mode')
         self.gates['TASK'].set()
         until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=HANG)
         self.assertEqual(len(history_rows(self.server.history)), 2)
@@ -1007,24 +1010,263 @@ class ScopedCancelTests(unittest.TestCase):
             self.wait(lambda: job['run_id'] in self.sessions)
         return job
 
-    def test_switched_off_tasks_pause_and_go_on_once_it_is_on_again(self):
+    def test_switched_off_tasks_and_words_added_to_them_pause_and_go_on_once_it_is_on_again(self):
         self.server.state_dir = self.fixture.root
         with patch('sessions.own.ClaudeProcess', test_server.FakeProcess), patch.dict(plugins.resolved):
             start_sessions.start(self.server, SimpleNamespace(computer_control_socket=None), self.fixture.db, 'hook')
-            self.server.dispatcher.propose('claude', str(self.fixture.root), 'tidy up')
+            self.server.dispatcher.propose('claude', str(self.fixture.root), 'tidy up', 'tidy up')
             [card] = self.server.broker.pending()
             self.server.broker.decide(card['request_id'], card['generation'], 'allow')
             task = lambda: self.server.tasks.get(card['request_id'])
             self.wait(lambda: task()['state'] == 'running')
             job = self.job(self.a)
-            state = lambda: JobStore(self.server.memory).get(job['job_id'])['state']
-            for on, expected in (False, 'interrupted'), (True, 'running'):
-                plugins.resolved.update(personal_agent=on, coding_sessions=False)
-                self.server.on_switch['personal_agent'](on)
-                self.wait(lambda: state() == task()['state'] == expected)
-            [session] = self.server.sessions.sessions.values()
-            self.assertEqual(len(session.backend.sent), 1)
+            stored = lambda: JobStore(self.server.memory).get(job['job_id'], private=True)
+            for coding in (True, False):  # the coding sessions stay with it, or go with her tasks
+                with self.subTest(coding_sessions=coding):
+                    self.wait(lambda: task()['session_id'] and stored()['run_id'] in self.sessions)
+                    manager, ident = self.server.sessions, task()['session_id']
+                    session = manager.sessions[ident]
+                    self.wait(lambda: session.backend and session.backend.sent)
+                    backend, sent = session.backend, len(session.backend.sent)
+                    self.assertEqual(manager.pass_on(ident, 'make it blue'), 'noted')
+                    self.c.jobs.store.add(job['job_id'], stored()['run_id'], 'make it blue', '')
+                    plugins.resolved.update(personal_agent=False, coding_sessions=coding)
+                    self.server.on_switch['personal_agent'](False)
+                    self.wait(lambda: stored()['state'] == task()['state'] == 'interrupted')
+                    manager.turn_ended(session, 'completed', 'done', run=session.run)  # it ended before the stop reached it
+                    self.assertEqual(manager.message(ident), 'plugin_off' if coding else 'closed')
+                    self.assertEqual((len(backend.sent), task()['state']), (sent, 'interrupted'))
+                    plugins.resolved.update(personal_agent=True)
+                    self.server.on_switch['personal_agent'](True)
+                    self.wait(lambda: stored()['state'] == task()['state'] == 'running')
+                    session = self.server.sessions.sessions[ident]
+                    self.wait(lambda: session.backend and session.backend.sent[-1:] == ['make it blue\n继续'])
+                    self.assertEqual([word['unread'] for word in stored()['payload']['added']], [False] * (1 if coding else 2))
             self.server.sessions.close(0)
+
+    def test_a_job_that_ends_as_tasks_are_switched_off_takes_up_a_word_it_has_not_read_once_they_are_on_again(self):
+        for step in ('close', 'cancel_all'):  # before its worker is told to stop, and after
+            with self.subTest(step):
+                self.release.clear()
+                job, jobs = self.job(self.a), self.c.jobs
+                stored = lambda: JobStore(self.server.memory).get(job['job_id'], private=True)
+                jobs.store.add(job['job_id'], job['run_id'], 'make it blue', '')
+                go_on, told = getattr(jobs, step), threading.Event()
+
+                def tells(event):
+                    try: return self.c.job_runner._job_event(event)
+                    finally: told.set()
+
+                def ends_first(reason):
+                    told.clear(); self.release.set()
+                    self.wait(lambda: stored()['state'] == 'succeeded')
+                    if step == 'close':
+                        self.assertTrue(told.wait(3)); go_on(reason)
+                with patch.object(jobs, 'emit', tells), patch.object(jobs, step, ends_first):
+                    self.c.take_jobs(False)
+                self.assertEqual((stored()['state'], stored()['run_id']), ('succeeded', job['run_id']))
+                self.c.take_jobs(True)
+                self.wait(lambda: stored()['run_id'] != job['run_id'] and stored()['state'] == 'succeeded')
+                self.assertIn('make it blue', self.sessions[stored()['run_id']].calls[0]['prompt'])
+
+    def coding_work(self, process=test_server.FakeProcess, coding=True):
+        """Her tasks with coding sessions that only record what they are sent; the user lets them change files in the folder given back."""
+        for patched in (patch('sessions.own.ClaudeProcess', process),
+                        patch.dict(plugins.resolved, personal_agent=True, coding_sessions=coding)):
+            patched.start(); self.addCleanup(patched.stop)
+        self.server.state_dir = self.fixture.root
+        start_sessions.start(self.server, SimpleNamespace(computer_control_socket=None), self.fixture.db, 'hook')
+        self.addCleanup(lambda: self.server.sessions and self.server.sessions.close(0))
+        folder = self.fixture.root.resolve() / 'project'; folder.mkdir()
+        return str(folder), self.c.workspace.allow_folder(str(folder), 'workspace_write')['scope_id']
+
+    def switch(self, on, coding=True):
+        plugins.resolved.update(personal_agent=on, coding_sessions=coding)
+        self.server.on_switch['personal_agent'](on)
+
+    def tool(self, name, said='tidy up', run='chat-run', **args):
+        turn = OrchestrationTurn(self.c, said, self.c.settings.snapshot(), self.server.character, None, run)
+        turn.open(lambda: True)
+        return turn.call(name, args)
+
+    def coding_session(self, folder):
+        """(the work's id, the session that does it) once it was sent its assignment."""
+        ident = self.tool('work_start', title='tidy', instruction='tidy up', folder=folder, engine='claude', changes_files=True)['work_id']
+        def begun():
+            session = self.server.sessions.sessions.get(self.server.tasks.get(ident)['session_id'])
+            return session and session.backend and session.backend.sent and session
+        return ident, until(self, begun, 3)
+
+    def stopped(self, session):
+        """The CLI ends the turn it was told to stop."""
+        self.assertEqual(session.backend.interrupted, 1)
+        self.server.sessions.turn_ended(session, 'interrupted', None, run=session.run)
+
+    def test_a_job_goes_on_with_an_added_word_while_a_cancel_holds_the_turn_lock(self):
+        job, store = self.job(self.a), self.c.jobs.store
+        store.add(job['job_id'], job['run_id'], 'make it blue', '')
+        with self.server._turn_lock:  # a cancel then waits for the jobs' lock, which the one that ends holds
+            self.release.set()
+            self.wait(lambda: store.get(job['job_id'])['run_id'] != job['run_id'])
+
+    def test_work_the_user_allowed_as_tasks_were_switched_off_does_not_start_and_they_hear_it(self):
+        for coding in (True, False):
+            with self.subTest(coding_sessions=coding):
+                if coding: self.coding_work()
+                else: self.switch(True, False)
+                told, started, go = [], threading.Event(), threading.Event()
+                decided = self.server.dispatcher._decided
+                def held(*args): decided(*args); started.set(); go.wait(5)
+                announce = lambda said: told.append(said['kind'])  # noqa: E731
+                with patch.object(self.server.dispatcher, '_decided', held), patch.object(self.server.dispatcher.sessions, 'announce', announce):
+                    ident = self.server.dispatcher.propose('claude', str(self.fixture.root), 'tidy up', 'tidy up')
+                    [card] = self.server.broker.pending()
+                    self.server.broker.decide(card['request_id'], card['generation'], 'allow', mode='workspace_write')
+                    self.assertTrue(started.wait(5))
+                    self.switch(False, coding); go.set()
+                    self.wait(lambda: told)
+                self.assertEqual((told, self.server.tasks.get(ident)['state']), (['dispatch_failed'], 'cancelled'))
+                self.assertEqual([own for own in self.server.sessions.sessions.values() if own.backend] if coding else self.server.sessions,
+                                 [] if coding else None)
+
+    def test_nothing_begins_while_tasks_are_being_switched_off(self):
+        folder, _ = self.coding_work()
+        other = self.fixture.root.resolve() / 'other'; other.mkdir()
+        stopping, go, cancel_all = threading.Event(), threading.Event(), self.c.jobs.cancel_all
+        def held(reason): stopping.set(); go.wait(5); cancel_all(reason)
+        with patch.object(self.c.jobs, 'cancel_all', held):
+            off = threading.Thread(target=self.switch, args=(False,)); off.start()
+            self.assertTrue(stopping.wait(5))
+            answers = [self.tool('work_start', title='x', instruction='x', **where) for where in (
+                {'folder': folder, 'engine': 'claude'}, {'folder': str(other), 'engine': 'claude'}, {})]
+            go.set(); off.join(5)
+        self.assertEqual(answers, [{'error': {'code': 'plugin_off'}}] * 3)
+        self.assertEqual((self.server.broker.pending(), self.server.sessions.sessions, JobStore(self.server.memory).list()), ([], {}, []))
+
+    def test_switching_on_waits_for_no_session_and_one_stopped_before_it_was_sent_its_work_gets_it_then(self):
+        starting, go = threading.Event(), threading.Event()
+        self.addCleanup(go.set)
+        class Slow(test_server.FakeProcess):
+            def __init__(self, manager, session): starting.set(); go.wait(5); super().__init__(manager, session)
+        folder, _ = self.coding_work(Slow)
+        ident = self.tool('work_start', title='tidy', instruction='tidy up', folder=folder, engine='claude')['work_id']
+        self.assertTrue(starting.wait(5))
+        [session] = self.server.sessions.sessions.values()
+        self.switch(False); go.set()
+        self.wait(lambda: not session.busy)
+        go.clear(); starting.clear()
+        on = threading.Thread(target=self.switch, args=(True,), daemon=True); on.start()
+        self.assertTrue(starting.wait(5)); on.join(2)
+        self.assertFalse(on.is_alive(), 'the switch waits for the session to start')
+        go.set()
+        self.wait(lambda: session.backend and session.backend.sent)
+        self.assertEqual((session.backend.sent, self.server.tasks.get(ident)['state']), (['tidy up'], 'running'))
+
+    def test_a_session_goes_on_only_where_the_user_still_lets_it_work(self):
+        folder, scope = self.coding_work()
+        ident, session = self.coding_session(folder)
+        self.switch(False); self.stopped(session)
+        self.c.workspace.revoke_scope(scope)
+        for thread in self.started(lambda: self.switch(True)): thread.join(5)
+        refused = self.tool('work_manage', 'delete the old files', action='send', work_id=ident)
+        self.assertEqual((session.backend.sent, refused, self.server.tasks.get(ident)['state']),
+                         (['tidy up'], {'error': {'code': 'scope_revoked'}}, 'interrupted'))
+        self.c.workspace.allow_folder(folder, 'workspace_write')
+        for thread in self.started(lambda: [self.switch(on) for on in (False, True)]): thread.join(5)
+        self.assertEqual(session.backend.sent, ['tidy up'], 'refused work goes on by itself at a later switch')
+        self.assertEqual(self.server.tasks.get(ident)['result'], {'reason': 'scope_revoked'})
+        self.c.workspace.allow_folder(folder, 'read_only')
+        self.assertEqual(self.tool('work_manage', 'go on', action='send', work_id=ident), refused)
+        self.c.workspace.allow_folder(folder, 'workspace_write')
+        self.assertEqual(self.tool('work_manage', 'go on', action='send', work_id=ident)['state'], 'running')
+        self.assertEqual(session.backend.sent, ['tidy up', 'go on'])
+
+    def test_work_allowed_before_grants_were_noted_with_the_yes_still_takes_the_users_words(self):
+        folder, scope = self.coding_work()
+        ident, session = self.coding_session(folder)
+        self.server.sessions.turn_ended(session, 'completed', 'done', run=session.run)
+        self.c.workspace.revoke_scope(scope)
+        self.fixture.db.execute("UPDATE task_events SET attrs_json = json_remove(attrs_json, '$.once') WHERE task_id = ?", (ident,))
+        self.assertEqual(self.server.sessions.message(session.session_id, 'and the tests?'), 'started')
+
+    def started(self, call):
+        """The threads call begins."""
+        begun, start = [], threading.Thread.start
+        def record(thread): begun.append(thread); start(thread)
+        with patch.object(threading.Thread, 'start', record): call()
+        return [thread for thread in begun if not thread.name.startswith('personal-job')]
+
+    def test_taking_a_folder_back_stops_the_coding_session_at_work_in_it(self):
+        folder, scope = self.coding_work()
+        inside, beside = self.fixture.root.resolve() / 'project' / 'web', self.fixture.root.resolve() / 'projects'
+        for path in (inside, beside): path.mkdir()
+        self.c.workspace.allow_folder(str(beside), 'workspace_write')
+        (ident, session), (other, unaffected) = self.coding_session(str(inside)), self.coding_session(str(beside))
+        self.assertEqual(self.request('/agent/scopes/' + scope + '/revoke', {})[0], 200)
+        self.stopped(session)
+        self.assertEqual([self.server.tasks.get(work)['state'] for work in (ident, other)], ['interrupted', 'running'])
+        self.assertEqual((unaffected.busy, unaffected.backend.interrupted), (True, 0))
+
+    def test_a_word_for_a_coding_session_goes_with_what_the_user_deletes_also_while_tasks_are_off(self):
+        folder, _ = self.coding_work()
+        ident, session = self.coding_session(folder)
+        def by_memory(run):
+            self.c.store.begin(run, self.a, self.server.character, 0)
+            self.c.store.finish(run, 'completed', dependencies=[{'source': 'memory', 'id': 'fact'}])
+            return lambda: self.c.cancel('memory_deleted', fact_ids=['fact'])
+        def said_in(conversation, run):
+            self.server.history.record(turn_id=run, source='text', character_id=self.server.character, persona_revision=None, user_text='x',
+                                       reply='y', state='completed', started_at=1, conversation_id=conversation)
+        def by_conversation(run):
+            topics = self.server.history.conversations
+            topic = topics.create()['id']; said_in(topic, run)
+            return lambda: topics.delete(topic, {'expected_version': topics.get(topic)['revision']}, runs=self.c.store)
+        def by_clear(run):
+            said_in(self.a, run)
+            return self.server.clear_history
+        for number, way in enumerate((by_memory, by_conversation, by_clear)):
+            for off in (False, True):
+                with self.subTest(way.__name__, off=off):
+                    run = f'say-{number}-{off}'
+                    delete = way(run)
+                    self.assertIn('message', self.tool('work_manage', 'SECRET', run=run, action='send', work_id=ident))
+                    if off:
+                        session.backend.interrupted = 0; self.switch(False); self.stopped(session)
+                    delete()
+                    kept = [self.fixture.db.execute('SELECT * FROM ' + table).fetchall() for table in ('tasks', 'task_events')]
+                    self.assertNotIn('SECRET', str([tuple(row) for rows in kept for row in rows]))
+                    end = lambda: self.server.sessions.turn_ended(session, 'completed', 'done', run=session.run)  # noqa: E731
+                    for thread in self.started(lambda: self.switch(True) if off else end()): thread.join(5)
+                    self.tool('work_manage', 'go on', action='send', work_id=ident)
+                    self.assertNotIn('SECRET', str(session.backend.sent))
+                    self.assertTrue(session.busy)
+
+    def test_a_job_that_ends_as_another_pauses_does_not_keep_that_one_from_going_on(self):
+        jobs, cancel = [self.job(self.a), self.job(self.a)], self.c.jobs.cancel
+        stored = lambda job: JobStore(self.server.memory).get(job['job_id'])  # noqa: E731
+        def pauses(ident, *args, **options):
+            paused = cancel(ident, *args, **options)
+            if not self.release.is_set():
+                self.release.set()
+                [ends] = [job for job in jobs if job['job_id'] != ident]
+                self.wait(lambda: stored(ends)['state'] == 'succeeded')
+            return paused
+        with patch.object(self.c.jobs, 'cancel', pauses):
+            self.c.take_jobs(False)
+        self.assertEqual(sorted(stored(job)['state'] for job in jobs), ['interrupted', 'succeeded'])
+        self.c.take_jobs(True)
+        self.wait(lambda: [stored(job)['state'] for job in jobs] == ['succeeded'] * 2)
+
+    def test_a_session_still_stopping_when_tasks_are_on_again_goes_on_with_the_words_it_has_not_read(self):
+        folder, _ = self.coding_work()
+        ident, session = self.coding_session(folder)
+        self.tool('work_manage', 'make it blue', action='send', work_id=ident)
+        self.switch(False)
+        for thread in self.started(lambda: self.switch(True)): thread.join(5)
+        self.assertEqual(session.backend.sent, ['tidy up'])
+        self.stopped(session)
+        self.wait(lambda: len(session.backend.sent) == 2)
+        self.assertEqual((session.backend.sent[1], self.server.tasks.get(ident)['state']), ('make it blue\n继续', 'running'))
 
     def foreground(self, ident='foreground', generation=7, scope_id=None):
         runtime, knowledge = self.c._ensure_runtime(), self.c.knowledge()
@@ -1221,7 +1463,7 @@ class JobReportTests(IntegrationFixture):
             elif '<event kind="job_report">' in prompt:
                 yield from chat(session, prompt, options)
             else:
-                yield from session.use(options, 'background_start', {'title': '整理资料', 'instruction': '只读整理已授权资料'})
+                yield from session.use(options, 'work_start', {'title': '整理资料', 'instruction': '只读整理已授权资料'})
                 yield {'type': 'result', 'success': True, 'text': '好，我交给后台整理了。', 'usage': {}}
         self.script = work
         conversation = self.server.history.conversations.active
@@ -1289,6 +1531,22 @@ class JobReportTests(IntegrationFixture):
             self.settled()
         self.assertEqual([item['data'] for item in self.server.feed.since(0)
                           if item['event'] == 'line' and item['data']['line_id'].startswith('job-report-')], [])
+
+    def test_work_handed_off_outside_a_chat_turn_is_told_in_the_open_conversation(self):
+        def work(session, prompt, options):
+            if 'background_assignment' in prompt: yield {'type': 'result', 'success': True, 'text': '订好了。', 'usage': {}}
+            else: yield from chat(session, prompt, options)
+        self.script = work
+        self.line('昨晚没睡好')
+        job = self.controller.submit_job('订会议室', '订会议室', '订会议室', words_only=True)
+        until(self, lambda: self.controller.jobs.store.get(job['job_id'])['state'] == 'succeeded', HANG)
+        self.server._schedules_due(None)
+        self.settled()
+        prompts = [call['prompt'] for session in self.sessions for call in session.calls]
+        [assignment] = [prompt for prompt in prompts if 'background_assignment' in prompt]
+        self.assertNotIn('昨晚没睡好', assignment)
+        [report] = [prompt for prompt in prompts if '<event kind="job_report">' in prompt]
+        self.assertIn('订好了。', report)
 
     def test_the_next_version_of_a_told_job_is_told_too(self):
         _, job = self.handed_off()

@@ -82,7 +82,8 @@ class SessionsMixin:
             result = manager.message(session_id, text)
         code, error = {"started": (202, None), "interrupted": (202, None), "busy": (409, "busy"),
                        "idle": (409, "idle"), "unknown": (404, "unknown_session"),
-                       "failed": (502, "start_failed"), "closed": (503, "shutting_down"), "archived": (409, "archived")}[result]
+                       "failed": (502, "start_failed"), "closed": (503, "shutting_down"), "archived": (409, "archived"),
+                       "plugin_off": (409, "plugin_off"), "scope_revoked": (409, "scope_revoked")}[result]
         return code, {"error": error} if error else {"state": "accepted"}
 
     def _not_own_or_unknown(self, session_id):

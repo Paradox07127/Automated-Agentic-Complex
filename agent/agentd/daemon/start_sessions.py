@@ -1,5 +1,6 @@
 import logging
 from pathlib import Path
+import threading
 
 from brain.language import localized
 from character.guide import SESSION as GUIDE_SESSION
@@ -22,9 +23,9 @@ def start(server, args, store_db, hook_token):
 
     def run_sessions():
         """The sessions coding_sessions and personal_agent share: there while either runs."""
-        jobs, before = plugins.on("personal_agent"), server.sessions
-        if not (jobs or plugins.on("coding_sessions")):
-            server.sessions = server.dispatcher.sessions = None
+        before = server.sessions
+        if not (plugins.on("personal_agent") or plugins.on("coding_sessions")):
+            server.sessions = None
             if before is not None:
                 before.close()
         elif before is None:
@@ -35,12 +36,15 @@ def start(server, args, store_db, hook_token):
             server.sessions.on_change = server.registry.on_session = lambda ev: server.feed.publish("session", ev)
             server.sessions.on_codex_done = lambda session_id: server.commitments is not None and server.commitments.fire(
                 "session_done", {"agent": "codex", "session_id": session_id})
-        server.dispatcher.tasks = server.tasks if jobs else None
-        if server.sessions is not None:
-            server.sessions.tasks = server.dispatcher.tasks
+            server.sessions.tasks = server.dispatcher.tasks = server.tasks
+            server.sessions.folder_mode = folder_mode
         if server.signals is not None:
             server.signals.sessions = server.sessions
         give_desktop()
+
+    def folder_mode(folder):
+        scope = server.character_agent.workspace.folder_scope(folder, moded=True)
+        return scope and scope["mode"]
 
     def give_desktop(_on=True):
         server.computer_control = control if plugins.on("screen_reading") or plugins.on("computer_use") else None
@@ -52,6 +56,13 @@ def start(server, args, store_db, hook_token):
             server.character_agent.tools.desktop.end_tasks("plugin_off")
         give_desktop()
 
+    def go_on(session_id, words):
+        if server.sessions.pass_on(session_id, words) == "scope_revoked":
+            with server.tasks.lock:  # no later switch goes on with it
+                store_db.execute("UPDATE tasks SET result_json = '{\"reason\": \"scope_revoked\"}'"
+                                 " WHERE session_id = ? AND state = 'interrupted'", (session_id,))
+                store_db.commit()
+
     def switch_jobs(on):
         if on:
             run_sessions()
@@ -60,17 +71,14 @@ def start(server, args, store_db, hook_token):
             with server.tasks.lock:
                 paused = store_db.execute("SELECT session_id FROM tasks WHERE state = 'interrupted'"
                                           " AND json_extract(result_json, '$.reason') = 'plugin_off'").fetchall()
-            for (session_id,) in paused:
-                server.sessions.message(session_id, localized(GO_ON, server.word_language()))
-            return
-        for card in server.broker.pending():
-            if card["kind"] == "dispatch":
-                server.broker.cancel_session(card["source"], card["session_id"])
-        for session in list(server.sessions.sessions.values()):
-            if session.busy and server.sessions.move_task(session.origin, "interrupted", result={"reason": "plugin_off"}):
-                server.sessions.interrupt(session.session_id)
-        server.character_agent.take_jobs(False)
-        run_sessions()
+            for session_id, in paused:
+                session = server.sessions.sessions.get(session_id)
+                # One stopped before it was sent anything has its assignment still waiting. Apart: a CLI takes seconds to start.
+                words = localized(GO_ON, server.word_language()) if session is not None and session.seq else None
+                threading.Thread(target=go_on, args=(session_id, words), daemon=True).start()
+        else:
+            server.character_agent.take_jobs(False)
+            run_sessions()
 
     def switch_coding(on):
         if not on:

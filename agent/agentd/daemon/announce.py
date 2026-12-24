@@ -272,14 +272,14 @@ class AnnounceMixin:
         scheduled = {run['job_id'] for run in store.jobs()}
         for job in reversed(jobs.results_since(self.clock() - JOB_REPORT_WITHIN)):
             source = (job.get('payload') or {}).get('source_run_id')
-            if not job['conversation_id'] or not source or job['job_id'] in scheduled:
+            if not job['conversation_id'] or job['job_id'] in scheduled:
                 continue
 
             def build(delivery, job=job, source=source):
                 conversations = self.history.conversations
                 if not conversations.exists(job['conversation_id']):
                     return None  # a job outlives the history the user cleared
-                turn = conversations.turn(job['conversation_id'], source, model=True)
+                turn = source and conversations.turn(job['conversation_id'], source, model=True)
                 return dispatch_report.build_job(job, turn and turn['reply'] or None, delivery, self.user_title())
 
             untold |= self._tell_job('job-report-' + job['run_id'], job,

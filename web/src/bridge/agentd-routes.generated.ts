@@ -1912,6 +1912,7 @@ export interface AgentScopesResponse {
     created_at: number;
     expires_at: number | null;
     revoked: boolean;
+    mode?: 'read_only' | 'workspace_write';
   }>;
 }
 
@@ -2624,6 +2625,7 @@ export interface AgentScopeResponse {
   created_at: number;
   expires_at: number | null;
   unsupported: Array<{ path: string; reason: 'unsupported_type' }>;
+  mode?: 'read_only' | 'workspace_write';
 }
 
 /** protocol/C6-agentd-api/schemas/agent-scope-revoked.json */

@@ -293,13 +293,12 @@ class _Run:
         self.cancel, self.is_current, self.remember, self.allow_actions = cancel, is_current, remember, allow_actions
         self.on_tool, self.active = on_tool, active
         self.expected_outputs, self.resume_run_id = expected_outputs, resume_run_id
-        self.asked = (expected_outputs or {}).get("artifacts", ())
-        self.planned_outputs, self.goal = None, text
+        self.goal = text
         self.task_id = self.previous = self.pending_tool = None
         self.earlier = ()  # the runs this one goes on from, oldest first
         self.unconfirmed = []  # tools of earlier runs whose effect was never confirmed
         self.begun = self.checkpointed = self.suspended = False
-        self.plan_revision, self.plan_seq, self.plan_title, self.plan_outputs = 0, None, '', {}
+        self.plan_revision, self.plan_seq = 0, None
         self.items = _Items(self)
 
     def __call__(self):
@@ -323,14 +322,6 @@ class _Run:
                 self.runtime.event_sink({'type': 'plan', 'run_id': self.run_id, 'conversation_id': self.active['conversation_id'],
                     'revision': self.plan_revision, 'title': title, 'steps': steps, 'status': status, 'source': source, 'at': time.time()})
 
-    def advance_plan(self, statuses):
-        changed = {path: status for path, status in statuses.items()
-                   if path in self.plan_outputs and self.plan_outputs[path] != status}
-        if changed:
-            self.plan_outputs.update(changed)
-            self.publish_plan(self.plan_title, [{'text': path, 'status': status} for path, status in self.plan_outputs.items()],
-                              'task_plan')
-
     def save_checkpoint(self):
         workspace = self.runtime.workspace
         with self.lock:
@@ -340,19 +331,19 @@ class _Run:
             self.checkpointed = True
             self.store.checkpoint(self.run_id, self.task_id, {"task_id": self.task_id, "goal": self.goal,
                 "scope_id": self.scope_id, "dependencies": self.knowledge.dependencies(),
-                "expected_outputs": self.expected_outputs, "planned_outputs": self.planned_outputs,
+                "expected_outputs": self.expected_outputs,
                 "artifacts": workspace.run_artifacts(self.run_id) if workspace is not None else [],
                 "backend": self.runtime.backend, "source_run_id": self.resume_run_id, "earlier_runs": self.earlier,
                 "pending_tool": self.pending_tool, "unconfirmed": self.unconfirmed})
 
-    def begin_task(self, title=None):
+    def begin_task(self):
         tasks = self.runtime.tasks
         with self.lock:
             if not self():
                 raise ValueError("cancelled")
             if self.task_id is None and tasks is not None:
                 self.task_id = "character-" + self.run_id
-                tasks.create(self.task_id, "character", str(self.runtime.state_dir), (title or self.text)[:200], "workspace_write")
+                tasks.create(self.task_id, "character", str(self.runtime.state_dir), self.text[:200], "workspace_write")
                 tasks.transition(self.task_id, "approved", result={"authority": "user_request_and_scope"})
                 tasks.transition(self.task_id, "running")
                 self.active["task_id"] = self.task_id
@@ -422,7 +413,6 @@ class _Run:
         result = {"ok": not missing and not unsure, "run_id": self.run_id, "backend": self.runtime.backend,
                   "artifacts": workspace.run_artifacts(self.run_id) if workspace is not None else [],
                   "missing": missing, "effects": effects}
-        self.advance_plan({artifact['path']: 'completed' for artifact in result['artifacts']})
         if missing:
             names = [m['path'] + (f"「{m['section']}」" if m['section'] else '') for m in missing]
             text = "\n\n".join(filter(None, (localized(MISSING, language).format(', '.join(names)), text)))
@@ -635,15 +625,13 @@ class PersonalAgentRuntime:
                 old_run = self.store.get(resume_run_id)
                 if old_run is None or old_run["character_id"] != character_id:
                     raise ValueError("checkpoint_character_changed")
-                if previous.get("scope_id") != scope_id:
+                if previous.get("scope_id") not in (None, scope_id):
                     raise ValueError("scope_changed")
                 if not knowledge.valid(previous.get("dependencies", [])):
                     raise ValueError("checkpoint_context_changed")
                 run.goal = previous["goal"]
                 run.earlier = (*previous.get("earlier_runs", ()), resume_run_id)
                 run.expected_outputs = expected_outputs or previous.get("expected_outputs")
-                run.planned_outputs = previous.get("planned_outputs")
-                run.plan_outputs = dict.fromkeys(run.planned_outputs or (), 'pending')
             previous = run.previous
             with self._lock:
                 if self._closed or cancel.is_set() or not is_current():
@@ -677,7 +665,6 @@ class PersonalAgentRuntime:
                 if previous and previous.get("task_id") and self.tasks:
                     self.tasks.resume_character(previous["task_id"])
                     run.task_id = previous["task_id"]
-                    run.plan_title = self.tasks.get(run.task_id)['title']
                     active["task_id"] = run.task_id
                     run.save_checkpoint()
             definitions = offer.definitions
@@ -710,7 +697,6 @@ class PersonalAgentRuntime:
                 context += "\nTask checkpoint (it authorizes no replay of actions; read earlier outputs with artifact_read_previous and write revisions in this run): " + json.dumps({
                     "goal": run.goal, "task_id": run.task_id, "previous_run_id": resume_run_id,
                     "previous_artifacts": previous.get("artifacts", []),
-                    "planned_outputs": run.planned_outputs,
                     "remaining_request": text}, ensure_ascii=False)
                 for tool in run.unconfirmed:
                     context += f"\nThe last step '{tool}' may already have been done: look at the screen before you repeat it."
@@ -745,7 +731,6 @@ class PersonalAgentRuntime:
                 if kind == "network":
                     run.emit("reconnected" if event["ok"] else "reconnecting")
                 elif kind == "plan":
-                    run.plan_outputs = {}
                     run.publish_plan(event['title'], event['steps'], event['source'])
                 elif kind == "ready":
                     actual_model = event.get('model') or actual_model

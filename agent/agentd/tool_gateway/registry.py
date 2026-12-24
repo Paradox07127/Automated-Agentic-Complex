@@ -30,7 +30,7 @@ class ToolSpec:
 # A mode that is not named here has few tools, and its runs hold them all.
 STARTS = {
     "actions": ("knowledge_search", "knowledge_read", "web_search", "web_fetch", "memory_propose", "reminder_create",
-                "app_docs_search", "app_config_change", "avatar_move", "ask_user"),
+                "app_docs_search", "app_config_change", "avatar_move", "ask_user", "work_start", "work_manage", "artifact_write"),
     "background": ("knowledge_search", "knowledge_read", "web_search", "web_fetch", "document_read", "artifact_write",
                    "artifact_read", "ask_user"),
 }
@@ -55,13 +55,11 @@ BUILTIN = {
     **_family("embodied", ("actions",), ("avatar_outfit",)),
     **_family("workspace", ("actions", "background"), (
         "artifact_write", "artifact_read", "document_read")),
-    **_family("task", ("actions", "background"), ("task_plan", "artifact_read_previous")),
+    **_family("task", ("actions", "background"), ("artifact_read_previous",)),
     **_family("memory", ("actions",), ("memory_propose",)),
     **_family("orchestration", ("actions",), (
-        "desktop_live", "schedule_propose", "schedules_list", "schedule_update",
-        "dispatch_session", "dispatch_status", "reminders_list", "reminder_create", "reminder_update",
-        "background_start", "background_status", "background_cancel", "task_continue",
-        "focus_start", "focus_stop")),
+        "desktop_live", "work_start", "work_manage", "schedule_create", "schedules_list", "schedule_update",
+        "reminders_list", "reminder_create", "reminder_update", "focus_start", "focus_stop")),
     **_family("orchestration", ("actions", "read_only"), ("focus_status",)),
     **_family("interaction", ("actions", "background"), ("ask_user",)),
     **_family("web", ("actions", "read_only", "background"), ("web_search", "web_fetch")),

@@ -7,13 +7,13 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import test_dispatch_tool
+import test_work_tools
 
 
 class DispatchReportTests(unittest.TestCase):
-    setUp = test_dispatch_tool.DispatchToolTests.setUp
-    factory = test_dispatch_tool.DispatchToolTests.factory
-    settled = test_dispatch_tool.DispatchToolTests.settled
+    setUp = test_work_tools.WorkToolTests.setUp
+    factory = test_work_tools.WorkToolTests.factory
+    settled = test_work_tools.WorkToolTests.settled
 
     def task(self, task_id):
         self.server.tasks.create(task_id, 'codex', str(self.project), '修 HostLink 断线', 'read_only',

@@ -31,11 +31,12 @@ interface DiscProps {
 const QUICK = 3;
 
 /** The first waiting item, decided here: an approval by 详情 │ 拒绝 │ 批准 as on every approval surface (a dangerous one
- *  only on a second press), a one-question choice by its options. */
+ *  only on a second press), a one-question choice by its options. Work for a coding engine is approved on its full card, which asks what it may do. */
 function Focus({ item, act, go }: { item: PendingItem; act: DiscProps['act']; go: Go }) {
   const { t } = useTranslation(['home', 'common']);
   const plugins = usePlugins();
-  const open = () => go(resolveWorkRoute(plugins, { kind: 'item', id: item.id }));
+  const dispatch = item.kind === 'approval' && item.approval_kind === 'dispatch';
+  const open = () => go(dispatch ? { page: 'tasks', sel: item.id } : resolveWorkRoute(plugins, { kind: 'item', id: item.id }));
   const dangerous = !!item.dangerous;
   const danger = dangerous ? dangerRuleText(item.danger_rule ?? '') : null;
   const one = item.kind === 'question' && item.interaction_kind === 'question' && item.questions.length === 1 ? item.questions[0] : undefined;
@@ -68,12 +69,14 @@ function Focus({ item, act, go }: { item: PendingItem; act: DiscProps['act']; go
       <div className={styles.focusActs} onKeyDown={approval ? onKeyDown : undefined}>
         {approval ? (
           <>
-            <Btn size="sm" variant="secondary" onClick={open}>{t('common:actions.details')}</Btn>
+            <Btn size="sm" variant={dispatch ? 'primary' : 'secondary'} onClick={open}>{t('common:actions.details')}</Btn>
             <Btn size="sm" variant="secondary" loading={busy} onClick={() => decide(false)}>{t('common:actions.deny')}</Btn>
-            <Btn size="sm" variant={dangerous ? 'danger' : 'primary'} loading={busy} onClick={approve.press}>
-              {approve.name}
-              {approve.tail}
-            </Btn>
+            {!dispatch && (
+              <Btn size="sm" variant={dangerous ? 'danger' : 'primary'} loading={busy} onClick={approve.press}>
+                {approve.name}
+                {approve.tail}
+              </Btn>
+            )}
           </>
         ) : item.kind === 'question' && one && one.options.length > 0 && one.options.length <= QUICK ? (
           one.options.map((o) => (

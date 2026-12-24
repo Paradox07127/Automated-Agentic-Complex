@@ -85,8 +85,7 @@ class TaskServerTest(unittest.TestCase):
 
     def dispatch(self):
         """propose → card → allow; the task once it runs and its session."""
-        req = self.server.dispatcher.propose("claude", self.tmp.name, "改一下 README", source="text")
-        request_id = req.request_id
+        request_id = self.server.dispatcher.propose("claude", self.tmp.name, "改一下 README", "改一下 README")
         [card] = self.request("GET", "/approvals")[1]["approvals"]
         self.assertEqual(self.tasks()[request_id]["state"], "proposed")
         decision = {"decision": "allow", "generation": card["generation"]}

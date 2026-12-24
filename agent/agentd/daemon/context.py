@@ -1,5 +1,4 @@
 import datetime
-import os
 import re
 import time
 
@@ -109,7 +108,7 @@ class ContextMixin:
         if directives is not None and interrupted:
             directives.append(interrupted)
             interrupted = ""
-        waiting = len(self.broker.pending())
+        waiting = sum(r["kind"] != "dispatch" for r in self.broker.pending())
         lines = (f"Local time: {local_time(now)}", snapshot["sessions"] and f"Sessions: {sessions}",
                  snapshot["focus"]["state"] != "idle" and f"Focus: {focus}{snapshot['focus']['state']}",
                  self._approvals_context(snapshot, titles, shows) if shared else waiting and f"Pending approvals: {waiting}",
@@ -120,14 +119,11 @@ class ContextMixin:
     def _approvals_context(self, snapshot, titles, shown):
         """shown(card): not of a session the user hides."""
         def card(r, limit):
-            if r["kind"] == "dispatch":
-                d = r["dispatch"] or {}
-                where = os.path.basename(d.get("cwd") or "") or "?"
-                return f"dispatch for {d.get('target')} to do \"{(d.get('prompt') or '')[:limit]}\" in {where}"
             return f"{names[r['display_session']]} wants {r['tool_name']}: {(r['tool_summary'] or '')[:limit]}"
 
-        pending = [r for r in self.broker.pending() if r["kind"] == "dispatch" or shown(r)]
-        ended = [r for r in self.broker.recent(APPROVAL_RECENT) if r["kind"] == "dispatch" or shown(r)][-APPROVAL_SHOWN:]
+        # A card of her own work is told with that work.
+        pending = [r for r in self.broker.pending() if r["kind"] != "dispatch" and shown(r)]
+        ended = [r for r in self.broker.recent(APPROVAL_RECENT) if r["kind"] != "dispatch" and shown(r)][-APPROVAL_SHOWN:]
         names = session_names(snapshot["sessions"] + pending + ended, titles)
         text = "Pending approvals ({}): {}".format(len(pending), "; ".join(
             card(r, 200) + (" (dangerous)" if r["dangerous"] else "") for r in pending)) if pending else ""

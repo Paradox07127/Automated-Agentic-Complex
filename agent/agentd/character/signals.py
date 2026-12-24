@@ -202,8 +202,7 @@ class Signals:
                     self._emit('run_quiet', row, lines['quiet'].format(agent=agent, target=target, minutes=minutes),
                                lines['quiet_offer'],
                                lines['quiet_reply'].format(project=session_names(rows)[row['display_session']]), now=now)
-            if self.worklog is not None:
-                self._repeat(now)
+            self._repeat(now)
 
     def returned(self, told=()):
         """told: the display_session ids her welcome line already names."""
@@ -258,7 +257,8 @@ class Signals:
         return localized(LINES, self.semantic.reply())
 
     def _version(self):
-        return self.worklog and (self.worklog.character(), self.worklog.generation)
+        worklog = self.worklog  # None at any moment: the brief's switch takes it away
+        return worklog and (worklog.character(), worklog.generation)
 
     def _summary_allowed(self, summary):
         sid = summary['session_key']
@@ -269,16 +269,15 @@ class Signals:
         return row['version'] == self._version() and all(self._summary_allowed(s) for s in row['evidence'])
 
     def _repeat(self, now):
-        moment = datetime.datetime.fromtimestamp(now)
-        if self._repeat_running or self._repeat_day == moment.date() \
+        moment, worklog, version = datetime.datetime.fromtimestamp(now), self.worklog, self._version()
+        if version is None or self._repeat_running or self._repeat_day == moment.date() \
                 or (moment.hour, moment.minute) < self.report_time \
                 or self._repeat_checked is not None and now - self._repeat_checked < REPEAT_RECHECK:
             return
         if self._refused('repeat', 'repeat', None) is not None:
             return
-        version = self._version()
         summaries = [s for n in range(7)
-                     for s in self.worklog.sessions_on((moment.date() - datetime.timedelta(days=n)).isoformat())
+                     for s in worklog.sessions_on((moment.date() - datetime.timedelta(days=n)).isoformat())
                      if s['state'] == 'completed' and self._summary_allowed(s)]
         if len({s['day'] for s in summaries}) < 3:
             self._repeat_checked = now

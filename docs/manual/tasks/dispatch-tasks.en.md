@@ -16,7 +16,7 @@ Hand the Operator work that takes time. She does it in the background and tells 
 2. **Turn on the switch**: [Features › Tasks & Schedules](app:features/plugins.personal_agent). Wait a few seconds. Then you can assign tasks in [Chat](app:chat).
 3. **Give her material** (optional): drag files or folders onto her, or click “＋” on the Chat page. This access expires after 24 hours.
 
-Without material, a task that has to deliver files writes them into the app’s own folder, and no card appears. A task that does not deliver files gives you back some text. She can still read the files in the [Workspace](app:settings/kernel/workspace) folder. To change your other files, run commands, or read files elsewhere, she first shows a card and waits for your approval. If you turned off [Ask Before Writing Files or Running Commands](app:settings/kernel/piApproval), she no longer asks.
+Without material, files written in chat or by a task go into the app’s own folder, and no card appears. She tells you the file name and the folder. A task that does not deliver files gives you back some text. She can still read the files in the [Workspace](app:settings/kernel/workspace) folder. To change your other files, run commands, or read files elsewhere, she first shows a card and waits for your approval. If you turned off [Ask Before Writing Files or Running Commands](app:settings/kernel/piApproval), she no longer asks.
 
 ## Give her a task
 
@@ -27,7 +27,7 @@ Without material, a task that has to deliver files writes them into the app’s 
 | Search | Press {key:hk_cmdk}, write what needs doing, and choose “Assign a task: …” |
 | Drag files | Drag them onto her and choose “Analyze File” or “Ask the Operator…”. See [Drop Files on Her](../her/drop-file.md) |
 
-When you ask her in chat to hand work to Claude Code or Codex, she first shows a confirmation card. The work starts only after you approve. If nobody answers the card within 10 minutes, it is dropped and the task does not run.
+Name a folder, or give its path, and she works there. Say “let Codex fix it” or “give it to Claude Code”, and they do the work. The first time a folder is used, she shows a card to ask you. For work by Claude Code or Codex you also choose whether it may only read or also change files. After you allow it, later work in that folder starts at once. If you chose read only, she asks again when the work has to change files. You approve this card on the [Tasks](app:tasks) page: on Home or beside her, click “Details” to get there. If nobody answers the card, it is dropped and the work does not start. To be asked again, revoke the folder in [Folders with Access](app:features/scope). If you also allowed a folder around it, your choice for that one applies from then on: to be asked again, revoke that one too.
 
 Once assigned, the task appears under “In Progress”. At most two run at the same time. The rest wait in line.
 
@@ -51,9 +51,10 @@ A yellow mark on a tab means something is waiting for you. Click a task, and the
 ### Add notes, stop and continue
 
 - **Done, but not right**: a finished task goes straight to “History” and needs no confirmation from you. Open it, click “Add Notes and Continue” and write what needs changing. She goes on with the next version. For work handed to Claude Code or Codex, the note goes to its own session, and she tells you again when it is done.
-- **Add Notes**: when a task stops to wait for your answer, click “Add Notes” (or press F) to add a line. She goes on with that line in mind. While she is working, the button is not there. To change direction, wait until she stops, then tell her.
-- **Stop Task**: files already written are kept. A task she does on the spot in chat, not moved to the background, can still go on after you stop it: click “Add Notes and Continue” in its details. Tasks run in the background (moved there by her in chat, assigned from Search, or started by a schedule) and tasks handed to Claude Code or Codex cannot go on after you stop them.
-- **Add Notes and Continue**: a task that is done, failed or was interrupted goes on with the note you write. If she was controlling the computer and one step was not confirmed, she looks at the screen before she goes on. When a file you asked for by its file name, such as report.md, was not written, the task counts as failed.
+- **Change it halfway**: just say it in chat, such as “make the title of the weekly report blue”. She passes your words to the work under way. If the engine cannot take them at that moment, it finishes its current round first and then makes the change. Claude Code and Codex also finish their current round first. When several tasks are open and she cannot tell which one you mean, she asks.
+- **Add Notes**: when a task stops to wait for your answer, click “Add Notes” (or press F) to add a line. She goes on with that line in mind. You can also tell her the answer in chat. While she is working, the button is not there: tell her in chat.
+- **Stop Task**: say “stop that one” in chat, or click “Stop Task” in the details. Files already written are kept. To go on after a stop, say “carry on” in chat. For a task she did on the spot in chat, you can also click “Add Notes and Continue” in its details.
+- **Add Notes and Continue**: a task that is done, failed or was interrupted goes on with the note you write. If she was controlling the computer and one step was not confirmed, she looks at the screen before she goes on.
 - **Manage sessions**: for work handed to Claude Code or Codex, click “⋯” to rename, archive or delete it. Deleting removes only the record in the app. Files in the working folder stay. A session that is running must be stopped first.
 
 ## Where the delivered files are
@@ -64,7 +65,7 @@ Material you dragged in is never changed. The files she writes are saved in the 
 
 ## Scheduled tasks
 
-Tell her “Prepare the weekly report every Friday afternoon”, and she makes a suggestion. A suggestion does not run by itself. Go to [Tasks › Scheduled](app:tasks/sched) and click “Turn On”, or click “Edit Before Turning On” first.
+Tell her “Prepare the weekly report every Friday afternoon”. She saves it turned on, and starts on her own when the time comes. To change its time, turn it off, delete it or run it now, just tell her too: it applies at once, without a card. If one was deleted by mistake, ask her to set it up again. [Tasks › Scheduled](app:tasks/sched) shows them all, and you can change them there yourself.
 
 To create one yourself:
 
@@ -97,7 +98,7 @@ A scheduled task with “Folder Access” pauses by itself when the access expir
 | --- | --- |
 | She is hidden | Tasks go on, and scheduled tasks start as usual. She reports finished work when she comes back |
 | The screen is locked | Tasks go on. She does not speak the report of finished work. The sound follows your setting in “Notifications”. Cards and messages still arrive, and you see them after you unlock |
-| You turn off “Tasks & Schedules” | Running tasks pause, and go on when you turn it on again |
+| You turn off “Tasks & Schedules” | At once, running tasks pause. They go on when you turn it on again, with any note they had not read yet. Cards that still ask you to start work are dropped: ask for that work again |
 | The app quits | Running tasks are marked “Interrupted” and can go on. Tasks in line continue the next time you open the app |
 | The app is not open, or the computer is asleep, when a scheduled task is due | If you open it within 6 hours, the task runs once to catch up. After more than 6 hours, this run is skipped |
 
@@ -113,10 +114,10 @@ A scheduled task with “Folder Access” pauses by itself when the access expir
 
 **There is no “Scheduled” on the Tasks page**: “Tasks & Schedules” is not on.
 
-**What happens when I revoke a folder**: click “Revoke” in [Folders with Access](app:features/scope). Tasks and chats that use that folder stop at once. Others are not affected. The titles of those tasks stay, and what they delivered is hidden. Quotes from it in memory records are removed too.
+**What happens when I revoke a folder**: click “Revoke” in [Folders with Access](app:features/scope). Tasks and chats that use that folder stop at once. Others are not affected. Work by Claude Code or Codex shows “Interrupted” and does not go on by itself: ask for it again in chat, and she asks you first. The titles of those tasks stay, and what they delivered is hidden. Quotes from it in memory records are removed too.
 
 **A scheduled task stopped by itself**: most likely its “Folder Access” expired, or its linked chat is gone. Click “Edit”, choose again, and turn the switch back on.
 
 **Can she click buttons on my computer for me**: not in tasks she runs by herself in the background. Ask her in chat instead. Tasks handed to Claude Code or Codex can, with Computer Control on. See [Computer Control](computer-use.md).
 
-**I stopped it but still want it done**: for a task she did on the spot in chat, not moved to the background, open its details and click “Add Notes and Continue”. Tasks run in the background (including those assigned from Search and those started by a schedule) and tasks handed to Claude Code or Codex cannot go on. Assign a new one.
+**I stopped it but still want it done**: tell her “carry on” in chat, and what to change.

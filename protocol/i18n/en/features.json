@@ -35,6 +35,7 @@
       "sameFiles": "Won't ask again: changes to {{files}}",
       "other": "Won't ask again: {{detail}}"
     },
+    "folderKept": "Won't ask again for later tasks in this folder. Revoke it in Folders with Access",
     "cwdFrom": {
       "explicit": "Folder given",
       "focusSession": "From focused session {{session}} ({{state}})",

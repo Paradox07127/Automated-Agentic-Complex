@@ -6,6 +6,7 @@ import time
 import uuid
 
 from character_agent.services.deliveries import forget_index
+from character_agent.services.jobs import JobStore
 
 COLUMNS = ("id", "event_id", "turn_id", "source", "character_id", "persona_revision", "user_text", "reply",
            "state", "started_at", "ended_at", "raw_reply")
@@ -198,6 +199,7 @@ class History:
                 run_ids = {row[0] for row in self.db.execute(
                     "SELECT turn_id FROM history_turns UNION SELECT run_id FROM personal_deliveries WHERE conversation_id IS NOT NULL"
                     f" UNION SELECT run_id FROM personal_job_runs WHERE conversation_id IS NOT NULL EXCEPT {live}")} - {None}
+                JobStore(self).take_back(run_ids)
                 if runs is not None:
                     runs.forget_runs(run_ids)
                 open_jobs = ("SELECT run_id FROM personal_job_runs WHERE job_id IN (SELECT job_id FROM personal_jobs WHERE state IN"
@@ -394,6 +396,7 @@ class Conversations:
                 for task_id in task_ids:
                     self.db.execute("DELETE FROM task_events WHERE task_id IN (SELECT task_id FROM tasks WHERE task_id=? AND target='character')", (task_id,))
                     self.db.execute("DELETE FROM tasks WHERE task_id=? AND target='character'", (task_id,))
+            JobStore(self).take_back(run_ids)
             if traces is not None:
                 traces.forget(run_ids)
             if runs is not None:
