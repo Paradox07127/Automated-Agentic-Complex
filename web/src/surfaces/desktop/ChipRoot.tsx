@@ -25,13 +25,10 @@ import { reasonOrOff } from './reason';
 import { MoodMark, moodWord } from './tags/MoodMark';
 import { ACTIVE, columnOf, count, doingOf, type PrimaryMark, uncarded } from './tags/presence';
 import { taskLines, usePlans } from './tags/usePlans';
-import { useRitual, type Ritual } from './tags/useRitual';
 import styles from './ChipRoot.module.css';
 
 /** A screen read lights the eye this long. */
 const LOOK_MS = 2000;
-
-const RITUALS = ['report', 'morning', 'birthday'] as const satisfies readonly MarkShape[];
 
 /** Up to the first 。！？!? or the line's end: the tip of 未读. */
 function firstSentence(text: string): string {
@@ -86,8 +83,6 @@ export function ChipRoot() {
   const plans = usePlans(plugins.personal_agent);
   const bar = useLine(still);
   const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
-  const ritual = useRitual(presence?.ritual ?? null);
-  const [claimed, setClaimed] = useState<Ritual | null>(null);
 
   // An approval the bubble shows on its paper card is not marked again; a listening voice card and a screen read are.
   const [cards, setCards] = useState<StackPayload['cards']>([]);
@@ -117,10 +112,9 @@ export function ChipRoot() {
   // agentd's clock: its time at the snapshot, plus the local time since it arrived.
   const received = useMemo(() => Date.now(), [presence]);
   const now = Date.now() + (presence?.sampled_at != null ? presence.sampled_at * 1000 - received : 0);
-  const unclaimed = ritual && !(claimed?.kind === ritual.kind && claimed.since === ritual.since) ? ritual : null;
   const live = state?.live;
   const collaboration = live?.on && !state?.hidden ? (live.pending ? 'review' : 'active') : undefined;
-  const column = columnOf(presence, bar, now, { collaboration, seen, unread: state?.unread?.count ?? 0, waiting: state?.waiting ?? 0, asking, listening, looked: looked != null, ritual: unclaimed });
+  const column = columnOf(presence, bar, now, { collaboration, seen, unread: state?.unread?.count ?? 0, waiting: state?.waiting ?? 0, asking, listening, looked: looked != null });
   const rootRef = useRef<HTMLDivElement>(null);
   useRegions(rootRef);
   useMountedLog('chip');
@@ -184,11 +178,6 @@ export function ChipRoot() {
           key: m.kind, shape: 'unread', label: t('chip.unread', { count: m.count }), tip: state?.unread ? firstSentence(state.unread.text) : t('chip.unread', { count: m.count }),
           count: m.count, onClick: () => void bridge.desktop.action('openUnread').catch(failNotice),
         };
-      case 'ritual': {
-        const known = RITUALS.find((k) => k === m.ritual);
-        const label = known ? t(`chip.ritual.${known}`) : t('chip.ritual.other');
-        return { key: m.kind, shape: known ?? 'report', label, tip: label, onClick: () => void bridge.desktop.action('claimRitual').then(() => setClaimed(unclaimed), failNotice) };
-      }
     }
   };
   const sign = (kind: (typeof column.signs)[number]): Item => {

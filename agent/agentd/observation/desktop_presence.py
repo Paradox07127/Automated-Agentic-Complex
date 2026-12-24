@@ -121,16 +121,10 @@ def snapshot(server, now=None):
     pending['reminders'] = reminders[:REMINDERS_SHOWN]
     # what is stuck until the user answers; an approval and the session it holds are one
     pending['waiting'] = len(waiting) + sum(s['status'] == 'needs_you' and s['id'] not in asking for s in shown)
-    ritual = None
-    if server.rituals is not None:
-        server.ritual_check()  # brings /feed up to date first, so both name the same kind and since
-        with server._ritual_lock:
-            if server._ritual_kinds:
-                ritual = {'kind': server._ritual_kinds[0], 'since': server._ritual_since}
     ended = [(row['effective_state'], row['since']) for row in work if row['effective_state'] in ('done', 'error')]
     agent = agent_state({'sessions': work}, waiting, ended, now)
     focus = server.focus.presence()
-    return {'sampled_at': now, 'role': role, 'sessions': shown[:SESSIONS_SHOWN], 'pending': pending, 'ritual': ritual,
+    return {'sampled_at': now, 'role': role, 'sessions': shown[:SESSIONS_SHOWN], 'pending': pending,
             # The page tells one failure or end from the next by its time; another state's moves with every tool.
             'agent': {'state': agent['state'], 'since': agent['since'] if agent['state'] in ('failed', 'done') else None},
             'focus': focus and {'until': focus['until']}, 'voice': {'muted': server.muted},

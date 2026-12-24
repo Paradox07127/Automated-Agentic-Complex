@@ -189,25 +189,6 @@
       ],
       "additionalProperties": false
     },
-    "ritual": {
-      "type": [
-        "object",
-        "null"
-      ],
-      "properties": {
-        "kind": {
-          "type": "string"
-        },
-        "since": {
-          "type": "number"
-        }
-      },
-      "required": [
-        "kind",
-        "since"
-      ],
-      "additionalProperties": false
-    },
     "agent": {
       "type": "object",
       "properties": {
@@ -272,7 +253,6 @@
     "role",
     "sessions",
     "pending",
-    "ritual",
     "agent",
     "focus",
     "voice",
@@ -332,10 +312,6 @@
           }
         ],
         "waiting": 2
-      },
-      "ritual": {
-        "kind": "report",
-        "since": 1793503000.0
       },
       "agent": {
         "state": "waiting_you",

@@ -8,20 +8,20 @@ from sessions.registry import remember
 
 LOG = logging.getLogger(__name__)
 
-# what a proactive line's reason code or a ritual's kind picks facts by; None: by activity alone
-FACT_QUERIES = {"back": "回来", "birthday": "生日", "morning": "早上 早安", "report": "今天 工作 汇报"}
+# what a proactive line's reason kind or code picks facts by; None: by activity alone
+FACT_QUERIES = {"back": "回来", "birthday": "生日", "morning": "早上 早安"}
 
 
 class MemorySyncMixin:
     def _fact_query(self, text, source, reason):
-        if source not in ("proactive", "ritual", "tap"):
+        if source not in ("proactive", "tap"):
             return text
         kind = reason and (reason.get("kind") or reason.get("code"))
         scene = self.activity()
         return " ".join(filter(None, (FACT_QUERIES.get(kind), scene and scene["activity"])))
 
     def _use_facts(self, trace, cancel, mouth, query, source):
-        derived = trace["remember"] and self.page_text_allowed() and source not in ("proactive", "ritual", "tap")
+        derived = trace["remember"] and self.page_text_allowed() and source not in ("proactive", "tap")
         facts = mouth.pick_facts(query, derived=derived, character_id=self.character)
         used = [(f["fact_id"], f["version"]) for f in facts["trusted"] + facts["low_trust"]]
         with self._write_lock:

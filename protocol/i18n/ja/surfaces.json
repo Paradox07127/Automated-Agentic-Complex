@@ -67,12 +67,6 @@
     "secondsLeft": "{{s}} 秒"
   },
   "chip": {
-    "ritual": {
-      "report": "今日の報告",
-      "morning": "おはよう",
-      "birthday": "誕生日",
-      "other": "お知らせ"
-    },
     "offlineCap": "未接続",
     "offlineTip": "バックグラウンドサービスが復旧しませんでした。クリックで診断を開く",
     "waiting_other": "未対応 {{count}} 件",

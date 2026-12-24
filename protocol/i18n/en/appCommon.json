@@ -47,10 +47,8 @@
   },
   "desktopAction": {
     "quickInputArgs": "Quick Input couldn’t handle this request; try again",
-    "ritual": {
+    "tap": {
       "working": "The Operator is still working on the last message; please wait",
-      "speaking": "The Operator is speaking; try again later",
-      "nothingToPlay": "No response to play this time",
       "noResponse": "No response from the Operator; try again later"
     },
     "cannotStop": "This Operator version can’t stop motions yet"

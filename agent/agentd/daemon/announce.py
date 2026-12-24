@@ -30,7 +30,7 @@ CARD_TELLS = ("dnd", "meeting", "fullscreen")  # the user is there and sees the 
 TERMINAL = frozenset({"dispatch_done", "dispatch_failed", "session_failed", "task_expired",
                       "task_interrupted", "reminder_set", "reminder_due", "reminder_missed"})
 ANSWER_AFTER = 3.0  # seconds she is free before a waiting answer goes on: that the user speaks is reported up to 2 s late
-RITUAL_EVERY = 30.0  # seconds; pending rituals can change by the clock alone
+REPORT_RETRY = 30.0  # seconds
 EXPIRE_EVERY = 60.0  # seconds; the timeline otherwise expires only when it opens
 REPORTED = ("dispatch_done", "dispatch_failed", "task_interrupted")
 RESTARTED = ("shutdown", "process_restarted")  # why a job was cut off, which the user did not ask for
@@ -92,7 +92,6 @@ class AnnounceMixin:
 
     def _tick_loop(self, interval):
         second = expiry = errors = 0.0  # time.monotonic() when each is due
-        ritual = time.monotonic() + RITUAL_EVERY
         summaries = self.summarizer = Summarizer(self) if plugins.on("screen_awareness") else None
         while not self._stopped.wait(interval if self.avatar["visible"] or self._announce_slots else 2 * interval):
             now, controller = time.monotonic(), self.character_agent
@@ -107,10 +106,6 @@ class AnnounceMixin:
                 if self._diag_clients:
                     with FAILURES("diag_check"):
                         self._diag_check()
-                if now >= ritual:
-                    ritual = now + RITUAL_EVERY
-                    with FAILURES("ritual_check"):
-                        self.ritual_check()
                 with FAILURES("commitments_due"):
                     if self._commitments_waiting():
                         self._commitments_due()
@@ -118,6 +113,8 @@ class AnnounceMixin:
                     marker = self._schedules_waiting() if plugins.on("personal_agent") else None
                     if marker is not None:
                         self._schedules_due(marker)
+                with FAILURES("greet_day"):
+                    self.greet_day()
                 if now >= expiry:
                     expiry = now + EXPIRE_EVERY
                     truncate_owed()
@@ -241,7 +238,7 @@ class AnnounceMixin:
         self._reports_marker, self._reports_retry_at = marker, float("inf")
         untold = [work for work in self._ended_work() if not self._tell_work(work)]
         if untold:
-            self._reports_retry_at = 0.0 if self._must_wait() else time.monotonic() + RITUAL_EVERY
+            self._reports_retry_at = 0.0 if self._must_wait() else time.monotonic() + REPORT_RETRY
 
     def _schedules_session_done(self, announcement):
         if self.closing:

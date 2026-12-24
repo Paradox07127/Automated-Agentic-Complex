@@ -373,7 +373,7 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 - Does: the status column beside her. On top is her face, whose tooltip tells Do Not Disturb, mute, focus, background tasks, the name and step of the task at hand, and GPU load, and which opens Tasks when there is one; below it are the icons that wait for the user, and the marks for recording, watching and collaboration, which always show. When agentd is not connected, it shows a plug; a click on the plug opens Diagnostics (not while agentd is recovering).
 - Entry: `stack.html#/chip`, `ChipRoot.tsx`.
-- Data: bridge `window.onPointer`, `window.setContentSize`, `window.openMain`, `desktop.action`, `desktop.notice`, `desktop.onState` (`useDesktopState`); `watchStack` (`bridge/stackWatch.ts`) reads agentd `/stack` and bridge `stack.onCards` and `feed.subscribe`, and gives the recording and look marks; `useComm`, `useRitual` and `usePlans` also use `feed.subscribe`; the shared hook `usePresence` takes bridge `desktop.onPresence`; the plug-in switches come from `usePlugins` in `shell/plugins`.
+- Data: bridge `window.onPointer`, `window.setContentSize`, `window.openMain`, `desktop.action`, `desktop.notice`, `desktop.onState` (`useDesktopState`); `watchStack` (`bridge/stackWatch.ts`) reads agentd `/stack` and bridge `stack.onCards` and `feed.subscribe`, and gives the recording and look marks; `useComm` and `usePlans` also use `feed.subscribe`; the shared hook `usePresence` takes bridge `desktop.onPresence`; the plug-in switches come from `usePlugins` in `shell/plugins`.
 - Tests: unit `status-chip`, `mood-plan`; e2e `desktop-panels`.
 
 #### `cmd`

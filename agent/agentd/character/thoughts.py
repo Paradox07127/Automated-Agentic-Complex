@@ -11,7 +11,7 @@ from brain.persona import PROMPT_USER, USER_SLOT
 from character_agent.services.semantic import room
 from infra.localtime import wall
 from infra.schema import TEXT, closed, nullable
-from sessions.day_summary import project_root
+from sessions.git_state import project_root
 
 CATEGORY = "thought"
 LEVEL = "P2"

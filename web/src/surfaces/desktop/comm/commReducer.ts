@@ -4,7 +4,7 @@ import i18next from '../../../i18n';
 import { canRetry, nextOf } from '../../../domain/replyFailure';
 import type { NavTarget } from '../../../shell/nav';
 
-/** `reason` of a proactive, ritual, tap or thought `line` (proactive.py `line_reason`, rituals_glue.py `tap`, `_proactive_publish`). */
+/** `reason` of a proactive, tap or thought `line` (proactive.py `line_reason`, rituals_glue.py `greet_day`, `tap`, `_proactive_publish`). */
 interface LineReason {
   code: string;
 }
@@ -234,5 +234,5 @@ function reduce(s: CommState, a: CommAction): CommState {
   }
 }
 
-/** /feedback counts proactive lines only; a ritual or tap line is a reply to a tap (turns.py `start_line`). */
+/** /feedback counts proactive lines only: a tap line answers the user, and the day's first greeting (`ritual`) asks for none. */
 export const asksFeedback = (r: LineReason | null) => r != null && r.code !== 'ritual' && r.code !== 'tap';

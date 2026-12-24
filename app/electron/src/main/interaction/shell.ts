@@ -1,6 +1,6 @@
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
-import { type DesktopActionPorts, ritualFailure } from '../../common/desktop-action.ts';
+import { type DesktopActionPorts, tapFailure } from '../../common/desktop-action.ts';
 import type { Actions } from '../../common/c3.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import { parseJson } from '../../common/json.ts';
@@ -31,7 +31,7 @@ interface InteractionOptions {
 interface Interaction {
   click(e: ClickEvent): void;
   rightDrag(e: RightDragEvent): void;
-  actions: Required<Pick<DesktopActionPorts, 'claimRitual' | 'gift' | 'freeRoam' | 'framing'>>;
+  actions: Required<Pick<DesktopActionPorts, 'gift' | 'freeRoam' | 'framing'>>;
 }
 
 export function interactionShell(o: InteractionOptions): Interaction {
@@ -39,14 +39,13 @@ export function interactionShell(o: InteractionOptions): Interaction {
   /** The last left click opened 快速输入: a double click's first half, unless the user meant it. */
   let opened = false;
 
-  const claimRitual = async (count: number | null, region: string | null): Promise<string | null> => {
+  const tap = async (count: number, region: string | null): Promise<string | null> => {
     const now = Date.now();
-    const json: Record<string, unknown> = { at: localIso(now, new Date(now).getTimezoneOffset()) };
-    if (count !== null) json.count = count;
+    const json: Record<string, unknown> = { at: localIso(now, new Date(now).getTimezoneOffset()), count };
     if (region !== null) json.region = region;
     const reply = await o.request('POST', '/interaction/tap', json).catch(() => null), status = reply?.status ?? 0;
-    o.log(`RITUAL tap status=${status}`);
-    return ritualFailure(status, reply && parseJson(reply.body), count);
+    o.log(`TAP status=${status}`);
+    return tapFailure(status, reply && parseJson(reply.body));
   };
 
   const leftClicked = (region: string | null) => {
@@ -64,7 +63,7 @@ export function interactionShell(o: InteractionOptions): Interaction {
       clicks = 0;
       if (!asking) {
         asking = true;
-        void claimRitual(count, count === 1 ? region : null).then((failure) => {
+        void tap(count, count === 1 ? region : null).then((failure) => {
           asking = false;
           if (failure !== null) o.desktop()?.notice(failure);
         });
@@ -99,7 +98,6 @@ export function interactionShell(o: InteractionOptions): Interaction {
     },
     rightDrag: (e) => (e.phase === 'down' ? rightClicked(e.at, true) : o.onRingPointer(e.phase, e.at)),
     actions: {
-      claimRitual: () => claimRitual(null, null),
       gift: async () => {
         const link = o.link;
         if (!link) throw new BridgeFailure('failed', i18n.t('appMain:shared.noLink'));

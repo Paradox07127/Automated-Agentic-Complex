@@ -889,11 +889,6 @@ class TurnsMixin:
                         if self._mouth_left == left:
                             self._streaming_lines -= 1
                             self._mouth_cv.notify_all()
-                if source == "ritual" and self.rituals is not None:
-                    try:
-                        self.rituals.settled(line_id, state)
-                    except sqlite3.Error as e:
-                        LOG.error("ritual settle failed: %s", type(e).__name__)
                 trace["done"] = True
                 if not trace.get("agent_line"):
                     self._unvoiced(trace, line_id, on_voiced)

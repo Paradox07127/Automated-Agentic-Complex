@@ -10,7 +10,6 @@ from character.reminder_offer import offer as reminder_offer
 from character.repeat_finder import find as find_repeat
 from character.thoughts import _thread, session_names
 from observation.user_now import ABSENT
-from personal.rituals import REPORT_TIME
 from sessions.check_result import parse
 from sessions.events import computer_use_app
 from sessions.registry import APPS, HISTORY, own_app_wait
@@ -18,6 +17,7 @@ from brain.language import localized
 
 EVERY = 5.0
 DAILY_CAP = 12
+REPEAT_FROM = (17, 30)  # local hour and minute from which a repeat is told
 REPEAT_RECHECK = 300  # seconds between evidence counts once a day is short of the three days a repeat needs
 RECHECKED = ('approval_wait', 'run_quiet')  # each tick finds these again while they hold; the others are told of once
 RUNNING = ('running_tool', 'thinking', 'compacting', 'subagent')
@@ -79,7 +79,7 @@ STRUCTURED = re.compile(r'\{|\[\s*[\[{"\]\d-]')
 class Signals:
     def __init__(self, gate, thoughts, registry, *, sessions=None, presence=lambda: "unknown",
                  allowed=lambda row: True, pending=lambda: [], clock=time.time, worklog=None,
-                 semantic, language, report_time=REPORT_TIME, egress, spawn=_thread,
+                 semantic, language, egress, spawn=_thread,
                  work_allowed=lambda row: True, look=lambda app: None):
         """language() -> the code of the ready-made lines' language."""
         self.gate, self.thoughts, self.registry = gate, thoughts, registry
@@ -90,7 +90,7 @@ class Signals:
         self._seen = collections.OrderedDict()
         self._told = ()  # the sessions her latest welcome line named
         self._day, self._count, self._tick_at = None, 0, None
-        self.worklog, self.semantic, self.language, self.report_time = worklog, semantic, language, report_time
+        self.worklog, self.semantic, self.language = worklog, semantic, language
         self.egress = egress
         self.spawn, self.work_allowed = spawn, work_allowed
         self._repeat_day = None
@@ -272,7 +272,7 @@ class Signals:
     def _repeat(self, now):
         moment, worklog, version = datetime.datetime.fromtimestamp(now), self.worklog, self._version()
         if version is None or self._repeat_running or self._repeat_day == moment.date() \
-                or (moment.hour, moment.minute) < self.report_time \
+                or (moment.hour, moment.minute) < REPEAT_FROM \
                 or self._repeat_checked is not None and now - self._repeat_checked < REPEAT_RECHECK:
             return
         if self._refused('repeat', 'repeat', None) is not None:

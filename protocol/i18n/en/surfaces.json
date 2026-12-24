@@ -68,12 +68,6 @@
     "secondsLeft": "{{s}} s"
   },
   "chip": {
-    "ritual": {
-      "report": "Today's Report",
-      "morning": "Good Morning",
-      "birthday": "Birthday",
-      "other": "Notice"
-    },
     "offlineCap": "Offline",
     "offlineTip": "Background service didn’t come back. Click to open Diagnostics.",
     "waiting_one": "{{count}} waiting for you",

@@ -1,4 +1,5 @@
 """Work she handed over that ended is told once, in the work's own conversation; her voice only where the moment allows it."""
+import datetime
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -8,6 +9,7 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from character_agent.harness.transport import HarnessError  # noqa: E402
+from personal.rituals import Rituals  # noqa: E402
 from support import HANG, until, user  # noqa: E402
 import test_character_agent_integration as integration  # noqa: E402
 import test_server  # noqa: E402
@@ -60,6 +62,21 @@ class WorkReportCase(integration.IntegrationFixture):
 
 
 class WorkReportTests(WorkReportCase):
+    def test_the_first_greeting_of_the_day_comes_after_the_results_that_wait(self):
+        self.server.gate.user = lambda: user(presence='away', stage='offstage')
+        for title in ('整理资料', '查航班'): self.job(title)
+        self.tick()
+        self.server.gate.user, self.server._greeting_owed = user, True
+        self.server.rituals = Rituals(self.server.memory.db, clock=lambda: datetime.datetime(2026, 10, 22, 8).timestamp(),
+                                      memory=self.server.memory, character=lambda: self.server.character)
+        for _ in range(4):
+            self.server.greet_day()  # her last line may end just before this look
+            if (marker := self.server._schedules_waiting()) is not None: self.server._schedules_due(marker)
+            until(self, lambda: not self.server._live_lines, HANG)
+        ends = [item['data']['reason']['code'] for item in self.server.feed.since(0)
+                if item['event'] == 'line' and item['data']['final'] and not item['data']['cancelled']]
+        self.assertEqual(ends, ['work_report', 'work_report', 'ritual'])
+
     def test_a_result_is_written_once_whatever_the_moment_and_said_only_where_it_allows(self):
         def dnd(on): self.server.gate.dnd = on
         def mute(on): self.server.muted = on

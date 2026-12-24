@@ -7,11 +7,9 @@ import time
 
 from infra.localtime import WEEKDAYS
 from personal import festivals
-from sessions.registry import WAITING
 
-KINDS = ("birthday", "morning", "report")  # highest priority first
-MORNING_FROM = 5  # local hour the morning greeting opens; the report time closes it
-REPORT_TIME = (17, 30)  # local hour and minute
+FROM_HOUR = 5  # local hour from which the day's first greeting may come
+MORNING_UNTIL = (17, 30)  # local hour and minute
 _MONTHS = {
     "january": 1, "jan": 1, "february": 2, "feb": 2, "march": 3, "mar": 3,
     "april": 4, "apr": 4, "may": 5, "june": 6, "jun": 6, "july": 7, "jul": 7,
@@ -26,15 +24,12 @@ BIRTHDAY = (
     re.compile(r"(?<!\d)(?:\d{4}[-/.])?(\d{1,2})[-/.](\d{1,2})(?!\d)"),
 )
 TEMPLATES = {
-    "birthday": ("{user_title} touched you, and today is their birthday.",
-                 "Wish them a happy birthday in one line: sincere, not too grand."),
-    "morning": ("This is the first time {user_title} has touched you today; it is {weekday} {time}.{festival}",
+    "birthday": ("{user_title} is at the computer, it is {weekday} {time}, and today is their birthday.{festival}",
+                 "Wish them a happy birthday in one line: sincere, not too grand. If you have not greeted them today, let "
+                 "the same line do it; do not announce the time."),
+    "morning": ("{user_title} is at the computer for the first time today; it is {weekday} {time}.{festival}",
                 "Give them the first greeting of the day in one line: good morning before noon, and once past noon a "
                 "greeting that fits the hour; you may add a little care about their day; do not announce the time."),
-    "report": ("{user_title} touched you, and it is time for today's end-of-day report. What happened today is in the "
-               "live material. Today you opened {own_sessions} sessions for them; still waiting: {waiting}.",
-               "Tell them in two or three sentences the main things done today and how far each got; if something is "
-               "still waiting, mention it. Do not read out times one by one, do not judge."),
 }
 FESTIVAL = " Today is {name}; you may wish them a happy festival in the same line."
 TAP = ("{user_title} reached out and lightly touched {place}.",
@@ -66,32 +61,36 @@ def _month_day(text):
 
 
 class Rituals:
-    def __init__(self, db, clock=time.time, *, memory, character, summary=None, on_change, arc=None, lock=None):
-        """arc(day): what was worked on, or None."""
-        self.db, self.clock, self.memory, self.summary, self.on_change = db, clock, memory, summary, on_change
-        self.arc, self.character = arc, character
+    """Her first greeting of the day: which kinds are due, and what has been said."""
+
+    def __init__(self, db, clock=time.time, *, memory, character, lock=None):
+        self.db, self.clock, self.memory, self.character = db, clock, memory, character
         self._lock = threading.RLock() if lock is None else lock
 
-    def pending(self):
-        return [kind for kind, _ in self._due()]
+    def due(self):
+        """The kinds one line says now, the one it is about first."""
+        local = datetime.datetime.fromtimestamp(self.clock())
+        if local.hour < FROM_HOUR:
+            return []
+        kinds = ["birthday"] if self._birthday(local) else []
+        if (local.hour, local.minute) < MORNING_UNTIL:
+            kinds.append("morning")
+        with self._lock:
+            said = {kind for kind, in self.db.execute("SELECT kind FROM ritual_log WHERE day = ?"
+                                                      " AND state IN ('completed', 'interrupted')", (_day(self.clock()),))}
+        return [kind for kind in kinds if kind not in said]
 
-    def pick(self, language=None):
-        return next(self._due(language), None)
+    def facts(self, language=None):
+        local = datetime.datetime.fromtimestamp(self.clock())
+        name = festivals.names(local.date(), language)
+        return {"weekday": WEEKDAYS[local.weekday()], "time": f"{local:%H:%M}",
+                "festival": FESTIVAL.format(name=name) if name else ""}
 
-    def begin(self, kind, line_id):
+    def said(self, kinds, line_id):
         now = self.clock()
-        with self._lock:
-            self.db.execute("INSERT INTO ritual_log (day, kind, line_id, state, at) VALUES (?, ?, ?, 'started', ?)",
-                            (_day(now), kind, line_id, now))
-            self.db.commit()
-
-    def settled(self, line_id, state):
-        with self._lock:
-            told = self.db.execute("UPDATE ritual_log SET state = ?, at = ? WHERE line_id = ?",
-                                   (state, self.clock(), line_id)).rowcount
-            self.db.commit()
-        if told:
-            self.on_change()
+        with self._lock, self.db:
+            self.db.executemany("INSERT INTO ritual_log (day, kind, line_id, state, at) VALUES (?, ?, ?, 'completed', ?)",
+                                [(_day(now), kind, line_id, now) for kind in kinds])
 
     def today(self):
         day = _day(self.clock())
@@ -100,35 +99,9 @@ class Rituals:
                                    " ORDER BY at, rowid", (day,)).fetchall()
         return [{"kind": kind, "line_id": line_id, "at": at} for kind, line_id, at in rows]
 
-    def _due(self, language=None):
-        local = datetime.datetime.fromtimestamp(self.clock())
-        day = local.date().isoformat()
-        if self._birthday(local) and not self._done("birthday", day):
-            yield "birthday", {}
-        evening = (local.hour, local.minute) >= REPORT_TIME
-        if not evening and local.hour >= MORNING_FROM and not self._done("morning", day):
-            name = festivals.names(local.date(), language)
-            yield "morning", {"weekday": WEEKDAYS[local.weekday()], "time": f"{local:%H:%M}",
-                              "festival": FESTIVAL.format(name=name) if name else ""}
-        if evening and not self._done("report", day):
-            summary = self.summary(day) if self.summary is not None else None
-            arc_text = self.arc(day) if self.arc is not None else None
-            counted = bool(summary) and any(summary.values())
-            if counted or arc_text:
-                if not counted:
-                    summary = {"own_sessions": 0, "waiting": []}
-                waiting = "; ".join(f"{w['name']} {w.get('word') or WAITING[w['state']]}" for w in summary["waiting"]) or "none"
-                yield "report", {"own_sessions": summary["own_sessions"], "waiting": waiting,
-                                 "arc": arc_text or "no record"}
-
     def _birthday(self, local):
         return any(fact["kind"] == "birthday" and not fact["quiet"] and _month_day(fact["text"]) == (local.month, local.day)
                    for fact in self.memory.visible(self.character()) if fact["source"] == "confirmed_by_user")
-
-    def _done(self, kind, day):
-        with self._lock:
-            return self.db.execute("SELECT 1 FROM ritual_log WHERE day = ? AND kind = ?"
-                                   " AND state IN ('completed', 'interrupted')", (day, kind)).fetchone() is not None
 
 
 def _day(t):

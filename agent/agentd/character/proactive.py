@@ -177,13 +177,14 @@ class Proactive:
         if self.judge is not None:
             self._dwell(body)
 
-    def back(self, away_s):
-        """The user is back after away_s seconds -> the display_session ids her line names."""
+    def back(self, away_s, greeted=False):
+        """The user is back after away_s seconds -> the display_session ids her line names.
+        greeted: the day's first greeting takes the place of that line."""
         with self._lock:
             self._returns += 1
             if away_s > WORK_FRESH:  # monotonic() stands still while the Mac sleeps: its blocked tasks look fresh
                 self._work_blocked = {}
-        return self._back_line(away_s, self.clock())
+        return () if greeted else self._back_line(away_s, self.clock())
 
     def _back_line(self, away_s, now):
         since = now - away_s

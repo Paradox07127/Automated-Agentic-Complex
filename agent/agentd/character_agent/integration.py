@@ -61,7 +61,7 @@ def run_trace(server, run_id):
 def turn_mode(trace, source, main_session, native):
     if trace.get('plugin'):
         return 'plugin'
-    return 'embodied_only' if main_session and trace.get('remember', True) and source in ('gift', 'ritual', 'tap', 'proactive') \
+    return 'embodied_only' if main_session and trace.get('remember', True) and source in ('gift', 'tap', 'proactive') \
         else 'actions' if native else 'read_only'
 
 

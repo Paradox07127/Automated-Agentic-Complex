@@ -22,13 +22,9 @@ The exact motions and lines come from the Operator Pack. Some Operators have man
 
 ## What she says when you click her
 
-She first checks whether there is something she should say. If not, she answers you with a casual line:
+She answers you with a casual line. Several clicks in a row count as one.
 
-1. Birthday wishes for you. Needs a birthday you confirmed in her [Memory](../talk/memory.en.md).
-2. Good morning. Said the first time you click her each day between 5:00 and 17:30. On holidays she mentions the holiday.
-3. A summary of the day. After 17:30, only when there is something recorded.
-
-Several clicks in a row count as one.
+You do not need to click her for good morning or a birthday wish: she says it the first time you are at the computer that day. See [What she does on her own](behavior.en.md). To hear what you did today, just ask her.
 
 > [!NOTE]
 > With a model connected, each time she speaks after a click sends one request to the model and uses a little of your quota. While she dances, during live collaboration, or while [AI Chat](app:features/plugins.light_ai) is off, clicking her only makes her move; she does not speak.

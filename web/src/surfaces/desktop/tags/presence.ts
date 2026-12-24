@@ -5,7 +5,6 @@ import i18next from '../../../i18n';
 import type { MoodKey } from './MoodMark';
 import type { NavTarget } from '../../../shell/nav';
 import { failOf, type Bar } from '../comm/commReducer';
-import type { Ritual } from './useRitual';
 
 /** Her run's states that count as in progress. */
 export const ACTIVE: ReadonlySet<string> = new Set(['thinking', 'running_tool', 'awaiting_approval', 'awaiting_input', 'compacting', 'subagent']);
@@ -80,7 +79,7 @@ export const nextPresence = (last: DesktopPresence | null, pushed: DesktopPresen
 const BODY_MOODS: ReadonlySet<string> = new Set(['normal', 'happy', 'sad', 'surprised', 'sleepy', 'low']);
 
 /** What waits on the user or is unseen, in the order the column takes them; offline stands alone. */
-type PrimaryKind = 'offline' | 'waiting' | 'error' | 'reminder' | 'unread' | 'ritual';
+type PrimaryKind = 'offline' | 'waiting' | 'error' | 'reminder' | 'unread';
 
 /** One unseen error: what tells it apart, why in one sentence (null: nothing more to say) and the page that shows it. */
 interface UnseenError {
@@ -95,8 +94,6 @@ export interface PrimaryMark {
   count: number;
   /** error: the errors it stands for, which stay until seen; the first is the one it tells and opens. */
   errors: UnseenError[];
-  /** ritual: its kind (birthday, morning, report). */
-  ritual: string | null;
 }
 
 /** What reads the user now, which always shows: a collaboration, a recording microphone, the screen being watched. */
@@ -124,8 +121,6 @@ interface ColumnInput {
   listening: boolean;
   /** A screen read just came back: the eye shows. */
   looked: boolean;
-  /** The ritual a tap would claim. */
-  ritual: Ritual | null;
 }
 
 const PRIMARY_MAX = 3;
@@ -133,8 +128,8 @@ const PRIMARY_MAX = 3;
 const RUNNING: ReadonlySet<string> = new Set(['thinking', 'running_tool', 'subagent', 'compacting', 'background']);
 
 /** Her face, what waits on the user (`primary`) and what reads the user (`signs`). `bar` is her main line, `now` agentd's clock in epoch ms. */
-export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number, { collaboration, seen, unread, waiting, asking, listening, looked, ritual }: ColumnInput): StatusColumn {
-  const mark = (kind: PrimaryKind, rest: Partial<PrimaryMark> = {}): PrimaryMark => ({ kind, count: 0, errors: [], ritual: null, ...rest });
+export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number, { collaboration, seen, unread, waiting, asking, listening, looked }: ColumnInput): StatusColumn {
+  const mark = (kind: PrimaryKind, rest: Partial<PrimaryMark> = {}): PrimaryMark => ({ kind, count: 0, errors: [], ...rest });
   if (p?.offline) return { mood: null, primary: [mark('offline')], signs: [] };
   const role = p?.role?.state ?? 'idle';
   const sessions = p?.sessions ?? [];
@@ -158,7 +153,6 @@ export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number
     errors.length > 0 ? mark('error', { errors }) : null,
     reminders > 0 ? mark('reminder', { count: reminders }) : null,
     unread > 0 ? mark('unread', { count: unread }) : null,
-    ritual ? mark('ritual', { ritual: ritual.kind }) : null,
   ].filter((m): m is PrimaryMark => m != null);
 
   const thinking = bar?.phase === 'thinking' || role === 'thinking';

@@ -20,7 +20,7 @@ PAGE_MAX = 200
 WINDOW_EVENT_CHARS = 8000
 HEARD = "state IN ('completed', 'interrupted')"
 FINISHED = "event_id NOT IN (SELECT value FROM json_each(?))"
-# A ready-made line has no persona revision. Of the rituals only the day's report is more than a greeting.
+# A ready-made line has no persona revision. No line has the source ritual any more; of the stored ones only a day's report told more than a greeting.
 EXCHANGE = ("persona_revision IS NOT NULL AND source != 'tap'"
             """ AND (source != 'ritual' OR user_text LIKE '<event kind="report"%')""")
 RUNNING = "running:"

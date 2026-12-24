@@ -274,7 +274,7 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     history = _egressed(history, egress)
     events = [turn[1]["content"] for turn, event in zip(history, on_event) if event]
     starts = [_OPENING.match(unsounded(MARKER.sub("", reply)).strip()) for reply in events[-OPENING_REPLIES:]]
-    openings = list(dict.fromkeys(hit.group() for hit in starts if hit)) if source in ("proactive", "ritual") else []
+    openings = list(dict.fromkeys(hit.group() for hit in starts if hit)) if source == "proactive" else []
     reminded = motion and (motion != "game" or phrases)
     asked = source in ("text", "voice")
     held = reminded and server.spatial.holds_posture(asked=asked)

@@ -8,7 +8,7 @@ export const DESKTOP_ACTIONS = [
   'resize',
   /** Her wheel's 拍照: the photo bar under her. */
   'photo',
-  'quit', 'resetBoxes', 'openStack', 'claimRitual', 'quickInput',
+  'quit', 'resetBoxes', 'openStack', 'quickInput',
   /** 说话 on her hover buttons, `arg` a PressPhase. */
   'talk',
   /** 停止 on her wheel: ends the user's play on her, whichever page or panel started it. */

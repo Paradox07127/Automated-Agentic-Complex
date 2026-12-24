@@ -67,12 +67,6 @@
     "secondsLeft": "{{s}} 秒"
   },
   "chip": {
-    "ritual": {
-      "report": "今日汇报",
-      "morning": "早安",
-      "birthday": "生日",
-      "other": "提示"
-    },
     "offlineCap": "未接入",
     "offlineTip": "后台服务没有恢复，点击打开诊断",
     "waiting_other": "待处理 {{count}} 项",

@@ -68,7 +68,6 @@ At the top is her face: her mood, or what she is doing. Hold the mouse over it t
 | Triangle with an exclamation mark | A task or action failed | See it and mark it as seen |
 | Bell | A reminder is due | Open the reminders |
 | Speech box | There are lines she said that you did not see | Show them again |
-| Report, sun, gift box | Today's Report, Good Morning, Birthday | Hear her say it |
 
 ### Listening or watching
 

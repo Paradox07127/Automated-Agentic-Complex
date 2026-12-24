@@ -24,6 +24,8 @@ She picks something to do by the time of day, how tired she is and what you are 
 
 When [Screen Awareness](app:features/plugins.screen_awareness) is on, she also matches what you are doing: you read an article, she picks up a book; you write code, she sits quietly or looks at your window.
 
+The first time you are at the computer after 5:00 each day, she says good morning, and mentions a holiday when it is one. On your birthday she wishes you a happy birthday instead; that needs a birthday you confirmed in her [Memory](../talk/memory.en.md). If Do Not Disturb is on, she is dancing or you are in full screen, she waits until that ends. If there is no chance that day, she skips it.
+
 When you are away for a long time, she falls asleep. See [When she sleeps](sleep.en.md).
 
 ## When you are busy

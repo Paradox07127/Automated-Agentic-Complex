@@ -1,5 +1,3 @@
-import datetime
-import json
 from pathlib import Path
 import sys
 import tempfile
@@ -11,9 +9,6 @@ import unittest.mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from daemon.agentd_server import AgentdServer  # noqa: E402
-from personal.rituals import Rituals  # noqa: E402
-from personal.memory import Memory  # noqa: E402
-from sessions.events import normalize_claude  # noqa: E402
 from sessions.own import SessionManager  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from sessions.tasks import TaskLedger  # noqa: E402
@@ -106,43 +101,6 @@ class TaskServerTest(unittest.TestCase):
         third = self.start()
         third.recover_tasks()
         self.assertEqual(self.announced(third), [])
-
-    def test_the_evening_report_reads_coding_sessions_only_with_consent(self):
-        at = datetime.datetime(2026, 10, 22, 10).astimezone()
-        own = {"session_id": "own:1", "cwd": "/w/alpha", "title": "fix", "state": "awaiting_input",
-               "last_line": None, "started_at": at.timestamp(), "updated_at": at.timestamp()}
-        # busy keeps the reaper off the fake until the cleanup takes it out again
-        self.server.sessions.sessions["own:1"] = type("Own", (), {"busy": True, "to_dict": lambda _: own})()
-        self.addCleanup(self.server.sessions.sessions.pop, "own:1")
-        self.server.registry.ingest(normalize_claude({
-            "hook_event_name": "Notification", "notification_type": "idle_prompt",
-            "session_id": "external-hook", "cwd": "/w/external-waiting",
-        }))
-        policy = Path(self.tmp.name) / "config.json"
-        self.server.privacy_config = policy
-        self.server.share_agent_sessions = True  # the saved config can still revoke the startup grant
-        db = open_store(self.path)
-        self.addCleanup(db.close)
-        ritual = Rituals(db, clock=lambda: at.replace(hour=20).timestamp(), summary=self.server.day_session_summary,
-                         memory=Memory(db), character=lambda: self.server.character, on_change=lambda: None)
-
-        def report():
-            kind, data = ritual.pick()
-            self.assertEqual(kind, "report")
-            self.assertEqual(data["own_sessions"], 1)
-            self.assertIn("alpha", data["waiting"])
-            return data
-
-        for share in (False, True):
-            with self.subTest(share=share):
-                policy.write_text(json.dumps({"observe_activity": True, "share_agent_sessions": share}), encoding="utf-8")
-                self.assertEqual("external-waiting" in report()["waiting"], share)
-
-        self.server.set_quiet_until(self.server.clock() + 120)
-        self.assertNotIn("external-waiting", report()["waiting"])
-        self.server.set_quiet_until(None)
-        with unittest.mock.patch.dict("infra.plugins.resolved", coding_sessions=False):
-            self.assertNotIn("external-waiting", report()["waiting"])
 
 
 if __name__ == "__main__":

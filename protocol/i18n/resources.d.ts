@@ -48,10 +48,8 @@ export interface Resources {
     },
     "desktopAction": {
       "quickInputArgs": "快速输入未能处理这次请求，请重试",
-      "ritual": {
+      "tap": {
         "working": "{{ta}}正在处理上一轮对话，请稍候",
-        "speaking": "{{ta}}正在说话，请稍后再试",
-        "nothingToPlay": "本次没有可播放的回应",
         "noResponse": "未能收到{{ta}}回应，请稍后再试"
       },
       "cannotStop": "当前版本角色暂不支持停止动作"
@@ -8359,12 +8357,6 @@ export interface Resources {
       "secondsLeft": "{{s}} 秒"
     },
     "chip": {
-      "ritual": {
-        "report": "今日汇报",
-        "morning": "早安",
-        "birthday": "生日",
-        "other": "提示"
-      },
       "offlineCap": "未接入",
       "offlineTip": "后台服务没有恢复，点击打开诊断",
       "waiting_other": "待处理 {{count}} 项",

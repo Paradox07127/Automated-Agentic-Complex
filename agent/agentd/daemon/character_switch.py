@@ -232,9 +232,6 @@ class CharacterSwitchMixin:
         showing = visible and not self.avatar["visible"]
         if hiding or showing:
             self._hides = self._spans(self._hides, math.inf if hiding else None)
-        if showing:
-            with self._ritual_lock:
-                self._ritual_kinds = None
         self.avatar = {"visible": visible, "reason": reason, "since": since}
         self.avatar_reported.set()
         self.user_now.set_overrides(hidden=not visible)

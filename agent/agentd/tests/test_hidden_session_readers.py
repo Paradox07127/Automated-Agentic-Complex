@@ -43,7 +43,6 @@ class HiddenSessionReaders(test_server.FeedServerCase):
         from character_agent.services.work import WorkTurn, latest_step
         from observation.desktop_presence import _session_rows
         text = {"signal": json.dumps([s for s in self.server.registry.snapshot()["sessions"] if self.server._signals_allowed(s)]),
-                "day summary": json.dumps(self.server.day_session_summary(time.strftime("%Y-%m-%d"))),
                 "/sessions": json.dumps(self.request("GET", "/sessions")[1]["sessions"]),
                 "diagnostics": json.dumps(self.server.diag_state()["sessions"]["sessions"]),
                 "context": self.server.context(),

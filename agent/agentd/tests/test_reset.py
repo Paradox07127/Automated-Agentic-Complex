@@ -66,8 +66,7 @@ class ResetTest(unittest.TestCase):
         support.give_stores(self, server, state)
         server.character_agent = KernelLines(server)
         server.broker.window = 5.0
-        server.rituals = Rituals(open_store(self.db), memory=server.memory, character=lambda: server.character,
-                                 on_change=lambda: None)
+        server.rituals = Rituals(open_store(self.db), memory=server.memory, character=lambda: server.character)
         server.sessions = server.dispatcher.sessions = SessionManager(
             server.broker, server.announce, state, f"http://127.0.0.1:{server.server_port}", HOOK,
             argv=fake_argv, store=open_store(self.db))
@@ -123,8 +122,7 @@ class ResetTest(unittest.TestCase):
         lock_fact(server.memory, fact)
         with server.memory.lock:
             server.memory.db.execute("INSERT INTO fact_sightings VALUES(?,'seed','2026-01-01',0.9)", (fact,)); server.memory.db.commit()
-        server.rituals.begin("morning","seed-ritual")
-        server.rituals.settled("seed-ritual","completed")
+        server.rituals.said(["morning"], "seed-ritual")
         server.memory.set_paused(False)
         server.attention.ingest({"ts": now, "idle_s": 0, "front": {"app": "Xcode", "window_id": 7}})
         server.attention.ingest_events([{"ts": now, "kind": "value", "app": "Xcode", "value": "写一半"}])

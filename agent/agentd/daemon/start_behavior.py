@@ -27,11 +27,7 @@ def thought_work(server, allowed, cwds):
 
 def start(server, store_db):
     light, awareness = plugins.on("light_ai"), plugins.on("screen_awareness")
-    server.rituals = Rituals(store_db, memory=server.memory, character=lambda: server.character,
-                             lock=store_db.lock,
-                             summary=lambda day: server.day_session_summary(day) if plugins.on("daily_brief") else None,
-                             arc=lambda day: server.day_arc(day) if plugins.on("daily_brief") else None,
-                             on_change=server.ritual_check)
+    server.rituals = Rituals(store_db, memory=server.memory, character=lambda: server.character, lock=store_db.lock)
 
     def work(cwds):
         return thought_work(server, lambda row: work_row_allowed(server, row), cwds) if plugins.on("daily_brief") else ""

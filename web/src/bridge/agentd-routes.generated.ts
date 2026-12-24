@@ -961,7 +961,6 @@ export interface DesktopPresenceResponse {
     reminders: Array<{ due_at: number; state: string }>;
     waiting: number;
   };
-  ritual: { kind: string; since: number } | null;
   agent: { state: string; since: number | null };
   focus: { until: number } | null;
   voice: { muted: boolean };

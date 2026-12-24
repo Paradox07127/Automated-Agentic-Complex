@@ -306,10 +306,12 @@ class SwitchesMixin:
             self.spatial.stage_event(event["name"])
         elif event["name"] == "user.typing":
             self.spatial.user_typing()
+        elif event["name"] == "user.enter.present":  # a start with the user here, or a return
+            self._greeting_owed = True
         elif event["name"] == "user.return":
             if not self.live.active():
                 self.returning.returned(event, self._greeted)
-            told = self.proactive.back(event["data"]["away_s"]) if self.proactive is not None else ()
+            told = self.proactive.back(event["data"]["away_s"], self.greeting_owed()) if self.proactive is not None else ()
             if self.signals is not None:
                 self.signals.returned(told)
 

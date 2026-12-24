@@ -5,12 +5,10 @@ import secrets
 from brain.language import localized
 from brain import persona
 from brain.persona import BASE_LANGUAGE, cue
+from character.moment import OWN
 from character.thoughts import THOUGHTS
-from daemon.named_sessions import named_sessions
 from personal.rituals import TAP, TAPS, TEMPLATES, pick_line
-from sessions import day_summary, threads
 from infra import plugins
-from infra.localtime import wall
 from voice.speech import TEXT_LANGUAGES
 
 TAP_REGION_TEXT = {
@@ -57,19 +55,12 @@ class RitualsGlueMixin:
                 return 200, {"kind": None}
             if self.live.active():
                 return 200, {"kind": None}
-            picked = scripted = None
+            scripted = None
             if self.mouth is None or not lane:
-                picked = self.rituals.pick() if self.rituals is not None else None
-                if picked:
-                    event = "greeting_morning" if picked[0] == "morning" else picked[0]
-                    scripted = self._scripted_line(event)
-                    if scripted is None:
-                        picked = None
-                if not picked and region in ("cheek_l", "cheek_r"):
+                if region in ("cheek_l", "cheek_r"):
                     scripted = self._scripted_line("cheek_pinch") or self._scripted_line("tap")
-                elif not picked:
-                    event = "head_pat" if region in ("head", "head_top", "hair") else "tap"
-                    scripted = self._scripted_line(event)
+                else:
+                    scripted = self._scripted_line("head_pat" if region in ("head", "head_top", "hair") else "tap")
                 if scripted is None:
                     return 200, {"kind": None}
             if self.busy() or self._live_lines:
@@ -77,27 +68,52 @@ class RitualsGlueMixin:
                 working = not speaking and (bool(self._live_lines) or
                                             self.character_agent is not None and self.character_agent.busy())
                 return 409, {"error": "busy", "while": "working" if working else "speaking"}
-            if scripted is None and self.rituals is not None:
-                picked = self.rituals.pick(language=self.word_language())
-            if picked is None:
-                facts, aim = TAP if count == 1 else TAPS
-                line_id = secrets.token_hex(6)
-                place = TAP_REGION_TEXT[region] if region is not None else "you"
-                facts = facts.format(count=count, place=place, user_title=self.user_title())
-                if self.start_line(line_id, cue("tap", facts, aim, region=region, count=count),
-                                   reason={"code": "tap"}, source="tap", scripted=scripted) is False:
-                    return 409, {"error": "busy", "while": "dancing"}
-                return 202, {"line_id": line_id, "kind": "tap"}
-            kind, data = picked
-            facts, aim = TEMPLATES[kind]
+            facts, aim = TAP if count == 1 else TAPS
             line_id = secrets.token_hex(6)
-            self.rituals.begin(kind, line_id)  # before the line: it may settle before start_line returns
-            if self.start_line(line_id, cue(kind, facts.format(**data, user_title=self.user_title()), aim),
-                               reason={"code": "ritual", "kind": kind}, source="ritual", scripted=scripted,
-                               material=f"Today so far: {data['arc']}" if kind == "report" else None) is False:
-                self.rituals.settled(line_id, "cancelled")
+            place = TAP_REGION_TEXT[region] if region is not None else "you"
+            facts = facts.format(count=count, place=place, user_title=self.user_title())
+            if self.start_line(line_id, cue("tap", facts, aim, region=region, count=count),
+                               reason={"code": "tap"}, source="tap", scripted=scripted) is False:
                 return 409, {"error": "busy", "while": "dancing"}
-        return 202, {"line_id": line_id, "kind": kind}
+        return 202, {"line_id": line_id, "kind": "tap"}
+
+    def greeting_owed(self):
+        """Whether the user is here and still waits for her first greeting of the day."""
+        if self.rituals is None:
+            return False
+        if self._greeting_owed and not self.rituals.due():
+            self._greeting_owed = False
+        return self._greeting_owed
+
+    def greet_day(self):
+        """Says the first greeting of the day as soon as she may speak and has told the results that wait; it is a welcome back like any other."""
+        may = lambda: self.gate.check("back") is None  # noqa: E731
+        if not self._greeting_owed or not may() or self._occupied() or self.spatial.dancing() or not self.greeting_owed() \
+                or plugins.on("personal_agent") and self._schedules_waiting() is not None:
+            return
+        kinds, scripted = self.rituals.due(), None
+        route = self.character_agent and self.character_agent.engine.public(wait=False)["routes"]["chat"]
+        if not route or not route["ready"]:
+            if route and (route["error"] or "").endswith(("_pending", "_checking")):
+                return
+            scripted = self._scripted_line("greeting_morning" if kinds[0] == "morning" else kinds[0])
+            if scripted is None:
+                self._greeting_owed = False
+                return
+
+        def recheck():
+            if may():
+                return True
+            self._greeting_owed = True
+            return False
+        facts, aim = TEMPLATES[kinds[0]]
+        facts = facts.format(**self.rituals.facts(self.word_language()), user_title=self.user_title())
+        line_id = secrets.token_hex(6)
+        self.gate.report("back", OWN, None, line_id)
+        self._greeting_owed, self._greeting_line = False, line_id  # one that fails is not tried again before the next return
+        if not self.claim_line(line_id, cue(kinds[0], facts, aim), recheck, {"code": "ritual", "kind": kinds[0]},
+                               scripted=scripted, on_voiced=lambda: self.rituals.said(kinds, line_id), own=True):
+            self._greeting_owed = True
 
     def gift(self, body):
         with self._switch_lock:
@@ -129,44 +145,6 @@ class RitualsGlueMixin:
             text = one if gift["count"] == 1 else many.format(count=gift["count"])
             if self.start_line(secrets.token_hex(6), text, source="gift", gift=gift, scripted=scripted) is not False:
                 self._gift_pending = None
-
-    def ritual_check(self):
-        if self.rituals is None:
-            return
-        with self._ritual_lock:
-            if not self.avatar["visible"]:
-                self._ritual_kinds = None
-                return
-            kinds = self.rituals.pending()
-            if kinds == self._ritual_kinds:
-                return
-            self._ritual_kinds, self._ritual_since = kinds, self.clock()
-            self.feed.publish("pending", {"kinds": kinds, "since": wall(self._ritual_since)})
-
-    def day_session_summary(self, day):
-        own = [] if self.sessions is None else [s.to_dict() for s in list(self.sessions.sessions.values())]
-        if self.external_session_activity_allowed():
-            result = day_summary.summarize(day, named_sessions(self), own)
-            if self.external_session_activity_allowed():
-                return result
-        return day_summary.summarize(day, {"sessions": []}, own)
-
-    def day_arc(self, day):
-        summary = self.worklog.day(day) if self.character_agent else None
-        if summary is not None and summary["state"] == "completed" \
-                and self.character_agent._permitted("days", summary):
-            body = summary["body"]
-            parts = [summary["headline"]] + [f"{p['project']}: {p['summary']}" if p["project"] else p["summary"]
-                                             for p in body.get("projects", [])]
-            if body.get("open_loops"):
-                parts.append("Still open: " + ", ".join(body["open_loops"]))
-            return ". ".join(part.rstrip("。.") for part in parts)[:threads.ARC_CHARS]
-        if not self.page_text_allowed():
-            return None
-        date = datetime.date.fromisoformat(day)
-        start, end = (datetime.datetime.combine(d, datetime.time()).timestamp()
-                      for d in (date, date + datetime.timedelta(days=1)))
-        return threads.day_arc(self.episodes.between(start, end, character_id=self.character))
 
     def _proactive_publish(self, event, data):
         if event != "thought":
@@ -222,7 +200,7 @@ class RitualsGlueMixin:
     def _text_only(self, source, language=True):
         """language False: whatever the language she speaks in."""
         return not self.character_voice_enabled or self.muted or not self.avatar["visible"] and source not in ("text", "voice", "gift") \
-            or source in ("ritual", "tap") and not self.gate.moment().touched \
+            or source == "tap" and not self.gate.moment().touched \
             or language and self.speech is not None and not self._speaks(TEXT_LANGUAGES.get(self.reply_language_now()))
 
     def voice_awaited(self):

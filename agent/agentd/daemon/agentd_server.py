@@ -301,9 +301,8 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self._feedback_seen = set()
         self._proactive_lines = deque(maxlen=PROACTIVE_LINES)
         self.rituals = None
-        self._ritual_kinds = []
-        self._ritual_since = None
-        self._ritual_lock = threading.Lock()
+        self._greeting_owed = False  # the user is here since the last look at her first greeting of the day
+        self._greeting_line = None  # line_id of the last one
         self._gift_pending = None
         self._last_scripted = {}
         self.history = None

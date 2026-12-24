@@ -23,8 +23,6 @@ export interface DesktopActionPorts {
   openStack(): void;
   openUnread(): void;
   collaborate?(request: CollaborationAction): Promise<void>;
-  /** Null when agentd took it, else why not. */
-  claimRitual?(): Promise<string | null>;
   resize(): void;
   photo(): void;
   talk?(phase: PressPhase, page: unknown): void;
@@ -85,11 +83,6 @@ export function desktopAction<P>(ports: DesktopActionPorts): Handler<P> {
       case 'openUnread': ports.openUnread(); break;
       case 'resize': ports.resize(); break;
       case 'photo': ports.photo(); break;
-      case 'claimRitual': {
-        const failure = await given(ports.claimRitual)();
-        if (failure !== null) throw new BridgeFailure('failed', failure);
-        break;
-      }
       case 'resetPosition': ports.resetPosition(); break;
       case 'quit': ports.quit(); break;
       case 'resetBoxes': ports.resetBoxes(); break;
@@ -130,14 +123,11 @@ export function dictation<P>(dictate: (phase: PressPhase, page: P) => Promise<He
   };
 }
 
-/** Null when nothing needs saying. `count` null: the ritual tag's tap; `status` 0: agentd did not answer. */
-export function ritualFailure(status: number, body: unknown, count: number | null): string | null {
-  if (status === 202) return null;
-  const o = asObject(body) ?? {};
-  if (status === 409 && o.while === 'working') return i18n.t('appCommon:desktopAction.ritual.working');
-  if (status === 409 && o.while === 'speaking') return count === null ? i18n.t('appCommon:desktopAction.ritual.speaking') : null;
-  if (status === 200) return count === null ? i18n.t('appCommon:desktopAction.ritual.nothingToPlay') : null;
-  return i18n.t('appCommon:desktopAction.ritual.noResponse');
+/** Null when nothing needs saying. `status` 0: agentd did not answer. */
+export function tapFailure(status: number, body: unknown): string | null {
+  const why = status === 409 ? asObject(body)?.while : null;
+  if (status === 202 || status === 200 || why === 'speaking') return null;
+  return i18n.t(why === 'working' ? 'appCommon:desktopAction.tap.working' : 'appCommon:desktopAction.tap.noResponse');
 }
 
 export class DesktopPlay {

@@ -94,7 +94,8 @@ def _definitions():
              {"query": {"type": "string", "maxLength": 2000, "description": "A few words likely in the record; empty lists the newest."},
               "sources": {"type": "array", "items": {"type": "string", "enum": list(SOURCES)}, "minItems": 1, "maxItems": len(SOURCES),
                           "description": "Default: memory, history, episodes, commitments (reminders). observations: their screen; "
-                                         "behavior, task_context: what they do now; days: reports of their work, by project."},
+                                         "behavior, task_context: what they do now; days: the daily and weekly reports of their work. Asked what they "
+                                         "did today or on a day, read days first, then observations."},
               "limit": {"type": "integer", "minimum": 1, "maximum": MAX_LIMIT},
               "max_chars": max_chars,
               "cursor": {"type": "string", "maxLength": 1024, "description": "The previous page's next_cursor."}}),

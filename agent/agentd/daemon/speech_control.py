@@ -265,6 +265,8 @@ class SpeechControlMixin:
             if row["line"]:
                 cut = line in self._live_lines and not line.is_set()
                 line.set()
+                if cut and kind in ("barge_in", "supersede") and line.line_id == self._greeting_line:
+                    self._greeting_owed = True  # said once she has answered them, unless its words had come
                 if line in self._live_lines and self.character_agent is not None:
                     self.character_agent.cancel("turn_cancelled")
             if sides:

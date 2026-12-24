@@ -46,10 +46,8 @@
   },
   "desktopAction": {
     "quickInputArgs": "快速输入未能处理这次请求，请重试",
-    "ritual": {
+    "tap": {
       "working": "{{ta}}正在处理上一轮对话，请稍候",
-      "speaking": "{{ta}}正在说话，请稍后再试",
-      "nothingToPlay": "本次没有可播放的回应",
       "noResponse": "未能收到{{ta}}回应，请稍后再试"
     },
     "cannotStop": "当前版本角色暂不支持停止动作"

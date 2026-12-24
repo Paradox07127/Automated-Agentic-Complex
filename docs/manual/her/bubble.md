@@ -68,7 +68,6 @@ related: quick-input, notifications, reminders, dispatch-tasks, hide
 | 三角感叹号 | 有任务或操作出错 | 查看，并标为已看 |
 | 铃铛 | 有到点的提醒 | 展开提醒 |
 | 对话框 | 有几句她说过、你没看到的话 | 重新显示 |
-| 报表、太阳、礼物盒 | 今日汇报、早安、生日 | 听她说 |
 
 ### 她正在听或看
 

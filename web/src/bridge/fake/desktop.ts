@@ -113,7 +113,6 @@ export function createFakeDesktop(
       role: { ...PRESENCE_ROLE, since: PRESENCE_ROLE.since / 1000, background: running ? [{ run_id: 'demo-background', title: '整理本周提交，写成给老板看的周报，再附上各项目的进度' }] : [], body: { activity: 'think', mood: 'normal' } },
       sessions: [],
       pending,
-      ritual: null,
       agent: { state: 'working', since: null },
       focus: null,
       voice: { muted: false },

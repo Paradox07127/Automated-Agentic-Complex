@@ -181,7 +181,7 @@ class DiagnosticsMixin:
     def _diag_rituals(self):
         if self.rituals is None:
             return {"pending": [], "today": []}
-        return {"pending": self.rituals.pending(),
+        return {"pending": self.rituals.due(),
                 "today": [{**entry, "at": wall(entry["at"])} for entry in self.rituals.today()]}
 
     def _diag_observation(self):

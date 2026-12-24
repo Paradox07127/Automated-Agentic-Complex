@@ -1,6 +1,7 @@
 """Never fetches and never reads file contents."""
 import functools
 import os
+from pathlib import Path
 import shutil
 import subprocess
 
@@ -27,3 +28,18 @@ def run(cwd, args, timeout, **options):
     env = {key: value for key, value in os.environ.items() if not key.upper().startswith("GIT_")}
     return subprocess.run(["git", "--no-optional-locks", *HARDENED, *args], cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                           capture_output=True, timeout=timeout, **options)
+
+
+def project_root(cwd):
+    probe = Path(cwd)
+    while not probe.is_dir() and probe != probe.parent:
+        probe = probe.parent
+    try:
+        found = run(str(probe), ("rev-parse", "--path-format=absolute", "--git-common-dir"), 5,
+                    text=True, encoding="utf-8")
+    except (OSError, subprocess.SubprocessError):
+        return cwd
+    if found is None:
+        return cwd
+    common = found.stdout.strip()
+    return os.path.dirname(common) if found.returncode == 0 and os.path.basename(common) == ".git" else cwd
