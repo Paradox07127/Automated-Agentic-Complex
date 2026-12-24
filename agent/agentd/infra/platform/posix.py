@@ -79,8 +79,30 @@ def new_group_options():
     return {"start_new_session": True}
 
 
+# Ends the groups it was told of once agentd, whose end of the pipe is the only one, is gone.
+GUARD = """groups=' '
+while read -r sign pid; do
+  if [ "$sign" = + ]; then groups="$groups$pid "; else groups="${groups%% $pid *} ${groups#* $pid }"; fi
+done
+[ -n "${groups# }" ] || exit
+for signal in TERM KILL; do for pid in $groups; do kill -$signal -- -$pid; done; sleep 2; done"""
+_guard, _groups, _guard_lock = None, set(), threading.Lock()
+
+
+def _tell_guard(*lines):
+    global _guard
+    if _guard is None or _guard.poll() is not None:
+        _guard = subprocess.Popen(["/bin/sh", "-c", GUARD], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.DEVNULL, bufsize=0, start_new_session=True)
+        lines = [f"+ {pid}\n" for pid in _groups]
+    for line in lines:
+        _guard.stdin.write(line.encode())
+
+
 def track_group(proc):
-    pass
+    with _guard_lock:
+        _groups.add(proc.pid)
+        _tell_guard(f"+ {proc.pid}\n")
 
 
 def signal_group(proc, force=False):
@@ -88,17 +110,10 @@ def signal_group(proc, force=False):
 
 
 def release_group(proc):
-    pass
-
-
-def stop_own_group():
-    if os.getpgrp() == os.getpid():
-        os.killpg(os.getpgrp(), signal.SIGTERM)
-
-
-def on_stop_signals(loop, callback, *args):
-    for sig in (signal.SIGTERM, signal.SIGINT):
-        loop.add_signal_handler(sig, callback, *args)
+    with _guard_lock:
+        if proc.pid in _groups:
+            _groups.remove(proc.pid)
+            _tell_guard(f"- {proc.pid}\n")
 
 
 class _UnixServer:

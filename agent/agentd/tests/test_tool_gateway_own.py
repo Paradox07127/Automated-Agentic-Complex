@@ -1,15 +1,16 @@
 """Own-session approvals open a card, and the user's answer reaches Codex."""
+from concurrent.futures import Future
 from pathlib import Path
 import tempfile
 import threading
 import unittest
-from unittest.mock import Mock
 
 from support import until
+from character_agent.harness.stdio import RunnerFailure
 from infra.store import open_store
 from sessions.approvals import ApprovalBroker
 from tool_gateway.computer_use import SERVER_NAME
-from sessions.own import CodexProcess, OwnSession, SessionManager, SessionRun
+from sessions.own import CodexBackend, OwnSession, SessionManager, SessionRun
 from test_computer_use import SOCKET_DIR, Native
 
 GRANTED = {"enabled": True, "reading": True, "stopped": False}
@@ -32,9 +33,8 @@ class OwnApprovalPolicyTest(unittest.TestCase):
         self.session.busy, self.session.run = True, SessionRun()
         self.session.run.phase = "running"
         self.session.run.started.set()  # close() waits for a start that no message() makes here
-        self.process = object.__new__(CodexProcess)
-        self.process.manager, self.process.session, self.process.write = self.manager, self.session, Mock()
-        self.process.changes = {}
+        self.backend = object.__new__(CodexBackend)
+        self.backend.manager, self.backend.session, self.backend.changes = self.manager, self.session, {}
 
     def tearDown(self):
         self.manager.close()
@@ -42,54 +42,48 @@ class OwnApprovalPolicyTest(unittest.TestCase):
         self.native.close()
         self.tmp.cleanup()
 
-    def elicitation(self, request_id):
-        return {"id": request_id, "method": "mcpServer/elicitation/request", "params": {
-            "threadId": "thread-1", "serverName": SERVER_NAME, "mode": "form",
-            "requestedSchema": {"type": "object", "properties": {}},
+    FORM = {"threadId": "thread-1", "serverName": SERVER_NAME, "mode": "form", "requestedSchema": {"type": "object", "properties": {}},
             "_meta": {"codex_approval_kind": "mcp_tool_call",
-                      "tool_params": {"action": "press", "snapshot_id": "s", "element_id": "e"}}}}
+                      "tool_params": {"action": "press", "snapshot_id": "s", "element_id": "e"}}}
 
-    def answer(self, message, decision):
-        """Run _approval and decide the card it opens."""
-        thread = threading.Thread(target=self.process._approval, args=(message, self.session.run), daemon=True)
-        thread.start()
+    def answer(self, method, params, decision):
+        """The card the request opens, and the reply once it is decided."""
+        reply = Future()
+        threading.Thread(target=self.backend._answer, args=(method, params, reply, self.session.run), daemon=True).start()
         [card] = until(self, self.broker.pending)
         self.assertTrue(self.broker.decide(card["request_id"], card["generation"], decision, None)[0])
-        thread.join(5)
-        return card
+        return card, reply.result(5)
 
     def test_desktop_with_computer_use_off_opens_card(self):
         self.status = {**GRANTED, "enabled": False}
-        card = self.answer(self.elicitation(2), "allow")
-        self.assertEqual(card["tool_name"], "desktop_control")
-        self.assertEqual(self.process.write.call_args.args[0], {"id": 2, "result": {"action": "accept", "content": {}}})
+        card, reply = self.answer("mcpServer/elicitation/request", self.FORM, "allow")
+        self.assertEqual((card["tool_name"], reply), ("desktop_control", {"action": "accept", "content": {}}))
 
     def test_other_server_elicitation_opens_card(self):
-        for request_id, decision, result in ((4, "allow", {"action": "accept", "content": {}}),
-                                             (5, "deny", {"action": "decline", "content": None})):
-            other = self.elicitation(request_id)
-            other["params"].update(serverName="other", message="Allow other/write?")
-            card = self.answer(other, decision)
-            self.assertEqual((card["tool_name"], card["options"]), ("elicitation", ["allow", "deny"]))
-            self.assertIn("Allow other/write?", card["tool_summary"])
-            self.assertEqual(self.process.write.call_args.args[0], {"id": request_id, "result": result})
+        other = {**self.FORM, "serverName": "other", "message": "Allow other/write?"}
+        page = {"mode": "url", "url": "https://example.com"}
+        for change, decision, answer in (({}, "allow", {"action": "accept", "content": {}}),
+                                         ({}, "deny", {"action": "decline", "content": None}),
+                                         (page, "allow", {"action": "accept", "content": None})):
+            card, reply = self.answer("mcpServer/elicitation/request", {**other, **change}, decision)
+            self.assertEqual((card["tool_name"], card["options"], reply), ("elicitation", ["allow", "deny"], answer))
+            for shown in ("Allow other/write?", change.get("url", "")):
+                self.assertIn(shown, card["tool_summary"])
         self.assertEqual(self.native.requests, [])
 
     def test_permissions_request_opens_card(self):
         permissions = {"network": {"enabled": True}}
         params = {"threadId": "thread-1", "turnId": "turn-1", "itemId": "item-1", "cwd": self.tmp.name,
                   "startedAtMs": 1, "reason": "needs the network", "permissions": permissions}
-        for request_id, decision, granted in ((6, "allow", permissions), (7, "deny", {})):
-            card = self.answer({"id": request_id, "method": "item/permissions/requestApproval", "params": params},
-                               decision)
+        for decision, granted in (("allow", permissions), ("deny", {})):
+            card, reply = self.answer("item/permissions/requestApproval", params, decision)
             self.assertEqual((card["tool_name"], card["options"]), ("permissions", ["allow", "deny"]))
             self.assertIn("needs the network", card["tool_summary"])
-            self.assertEqual(self.process.write.call_args.args[0],
-                             {"id": request_id, "result": {"permissions": granted, "scope": "turn"}})
+            self.assertEqual(reply, {"permissions": granted, "scope": "turn"})
 
     def test_unknown_server_request_fails_closed(self):
-        self.process._approval({"id": 8, "method": "item/unknown/requestApproval", "params": {}}, self.session.run)
-        self.assertEqual(self.process.write.call_args.args[0],
-                         {"id": 8, "error": {"code": -32601, "message": "unsupported"}})
+        reply = Future()
+        self.backend._answer("item/unknown/requestApproval", {}, reply, self.session.run)
+        self.assertIsInstance(reply.exception(5), RunnerFailure)
         self.assertEqual(self.broker.pending(), [])
         self.assertEqual(self.native.requests, [])

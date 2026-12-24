@@ -1,18 +1,18 @@
 import asyncio
-from collections import deque
 import json
-import os
 from pathlib import Path
-import sys
 
-if __package__ in (None, ""):
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from character_agent.harness.acp_runner import (CLAUDE_TOOL_ENV, SERVER, TOOL_PREFIX, WEB_DISALLOWED, BridgedRunner,
-                                                full_prompt)
-from character_agent.harness.codex_runner import RunnerFailure, StdioChild, run_main
-from character_agent.harness.tool_bridge import error_result
-from character_agent.harness.transport import classify_failure
+from infra.mcp_stdio import initialized
 
+from .runner import McpRunner, full_prompt
+from .stdio import RunnerFailure, StdioChild, refuse
+from .tool_bridge import error_result
+from .transport import classify_failure
+
+SERVER, TOOL_PREFIX = McpRunner.SERVER, McpRunner.TOOL_PREFIX
+WEB_DISALLOWED = {"off": ("WebSearch", "WebFetch"), "search": ("WebFetch",), "search_and_fetch": ()}
+# Claude Code ends a tool call that is silent for 30 minutes; a computer task is silent until it is done.
+CLAUDE_TOOL_ENV = {"CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT": "0"}
 CLI_ENV = {**CLAUDE_TOOL_ENV, "CLAUDE_CODE_SKIP_PROMPT_HISTORY": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
            # A request without a network is retried 300 times instead of 10. The two waits (ms) keep a busy service or a
            # used-up plan ending the turn as it does without the watchdog.
@@ -30,14 +30,6 @@ ACTING_TOOLS = {"Bash", "PowerShell", "Monitor", "REPL", "Read", "Glob", "Grep",
                 "Task", "Agent", "Workflow", "RemoteTrigger", "WebFetch", "WebSearch", "Artifact", "SendUserFile"}
 # The CLI's own tool that takes the answer --json-schema asks for.
 OUTPUT_TOOL = "StructuredOutput"
-PERMISSION_TOOL = "agentic_complex_permission"
-# --permission-prompt-tool is called with {tool_name, input, tool_use_id} and answers one text block of
-# {"behavior": "allow"} or {"behavior": "deny", "message": ...}.
-PERMISSION_DEFINITION = {"name": PERMISSION_TOOL, "description": "Ask the Agentic Complex user to approve a tool call",
-                         "inputSchema": {"type": "object", "properties": {
-                             "tool_name": {"type": "string"}, "input": {"type": "object"},
-                             "tool_use_id": {"type": "string"}},
-                             "required": ["tool_name", "input"]}}
 PERMISSION_OPTIONS = [{"option_id": "allow_once", "name": "Allow", "kind": "allow_once"},
                       {"option_id": "reject_once", "name": "Reject", "kind": "reject_once"}]
 
@@ -48,7 +40,7 @@ def cli_argv(cli, config):
         # User settings only: project/local CLAUDE.md and settings must not override the character persona.
         # Claude's own question and plan tools would reach the user only as an allow/deny card; it asks through ask_user.
         blocked = ("AskUserQuestion", "ExitPlanMode", *WEB_DISALLOWED[config.get("web_access", "off")])
-        argv += ["--permission-prompt-tool", TOOL_PREFIX + PERMISSION_TOOL, "--setting-sources", "user",
+        argv += ["--permission-prompt-tool", "stdio", "--setting-sources", "user",
                  "--disallowedTools", ",".join(blocked)]
     else:
         # --setting-sources does not reach plugins CLAUDE_CODE_PLUGIN_DIRS loads; --safe-mode keeps them off.
@@ -68,11 +60,7 @@ def result_usage(usage):
                                         "cache_creation_input_tokens", "cache_creation") if usage.get(key) is not None}
 
 
-def tool_key(name, args):
-    return name, json.dumps(args, sort_keys=True, ensure_ascii=False)
-
-
-def user_message(text, session_id):
+def user_message(text, session_id=None):
     return {"type": "user", "message": {"role": "user", "content": text}, "parent_tool_use_id": None,
             "session_id": session_id or "default"}
 
@@ -81,9 +69,10 @@ class ClaudeCli(StdioChild):
     UNAVAILABLE, EXITED, INVALID = "claude_cli_unavailable", "claude_cli_exited", "claude_invalid_protocol"
     TOO_LARGE, TIMEOUT = "claude_frame_too_large", "claude_control_timeout"
 
-    def __init__(self, argv, env, cwd, on_message, on_exit):
-        super().__init__(argv, env, cwd, on_exit)
-        self.on_message = on_message
+    def __init__(self, argv, env, cwd, on_message, *args, on_request=refuse, **options):
+        """on_request(request) answers what the CLI asks: a tool call of the app's own server, or a permission."""
+        super().__init__(argv, env, cwd, *args, **options)
+        self.on_message, self.on_request = on_message, on_request
 
     async def control(self, request, timeout=30):
         self.next_id += 1
@@ -96,7 +85,7 @@ class ClaudeCli(StdioChild):
         for future in self.pending.values():
             if not future.done():
                 future.set_exception(RunnerFailure(failure))
-        self.end_tree()
+        self.signal()
 
     def dispatch(self, message):
         if self.closed:
@@ -112,81 +101,89 @@ class ClaudeCli(StdioChild):
             else:
                 future.set_exception(RunnerFailure("claude_control_rejected"))
         elif kind == "control_request":
-            # Permission prompts are off and the runner registers no hook; anything the CLI asks is refused.
-            asyncio.create_task(self.refuse(message.get("request_id")))
+            self.serve(self.answer(message["request_id"], message["request"]))
         elif kind != "control_cancel_request":
             self.on_message(message)
 
-    async def refuse(self, request_id):
+    async def answer(self, request_id, request):
         try:
-            await self.write({"type": "control_response", "response": {"subtype": "error", "request_id": request_id,
-                                                                       "error": "Agentic Complex does not answer this request"}})
+            answer = {"subtype": "success", "response": await self.on_request(request)}
+        except Exception:
+            answer = {"subtype": "error", "error": "Agentic Complex does not answer this request"}
+        try:
+            await self.write({"type": "control_response", "response": {**answer, "request_id": request_id}})
         except RunnerFailure:
             pass
 
 
-class ClaudeRunner(BridgedRunner):
-    def __init__(self):
-        super().__init__()
+class ClaudeRunner(McpRunner):
+    NAME = "Claude Code"
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.native = bool(self.config.get("native_tools"))
+        self.tools = []
         self.inventory_verified = False
         self.extra_tools = []
-        self.aborted = False
-        self.tool_ids = {}
         self.seen_tool_ids = set()
         self.abandoned = 0
         self.total_cost_usd = 0.0
-        self.native = False
 
-    async def start_client(self, config):
-        self.config, self.native = config, bool(config.get("native_tools"))
-        env = {**os.environ, **CLI_ENV, **({} if self.native else ISOLATED_ENV)}
-        self.client = ClaudeCli(cli_argv(str(Path(config["cli_path"]).resolve()), config), env, self.work_dir(config),
-                                self.cli_message, self.cli_exited)
+    async def start_client(self):
+        env = {**self.env, **CLI_ENV, **({} if self.native else ISOLATED_ENV)}
+        self.client = ClaudeCli(cli_argv(str(Path(self.config["cli_path"]).resolve()), self.config), env, self.work_dir(),
+                                self.cli_message, self.exited, on_request=self.cli_request, pass_fds=self.pass_fds)
         await self.client.start()
 
     async def initialize(self, message):
         config = self.config
         self.model = config.get("model") or ""
-        command, args = await self.start_bridge(
-            [tool if definition.get("deferred") else {**tool, "_meta": ALWAYS_LOAD}
-             for definition, tool in zip(message["tools"], self.parse_tools(message["tools"]))] + ([PERMISSION_DEFINITION] if self.native else []),
-            ".agentic-complex-claude-")
+        self.tools = [tool if definition.get("deferred") else {**tool, "_meta": ALWAYS_LOAD}
+                      for definition, tool in zip(message["tools"], self.parse_tools(message["tools"]))]
         request = {"subtype": "initialize"}
         if message["system_prompt"]:
             request["systemPrompt"] = message["system_prompt"]
         info = await self.client.control(request, timeout=120)
         servers = await self.client.control({"subtype": "mcp_set_servers", "servers": {
-            SERVER: {"type": "stdio", "command": command, "args": args, "env": {}}}}, timeout=120)
+            SERVER: {"type": "sdk", "name": SERVER}}}, timeout=120)
         if SERVER not in (servers.get("added") or []) or (servers.get("errors") or {}).get(SERVER):
             raise RunnerFailure("claude_mcp_unavailable")
         extra = {"effort_applied": True} if config.get("effort") else {}
         self.emit({"type": "ready", "session_id": self.session_id, "model": self.model, "effort": config.get("effort"),
                    "tool_names": sorted(self.allowed_names), "tool_inventory_verified": self.inventory_verified,
                    "native_tools": self.native, "cli_version": info.get("claude_code_version"), **extra})
-        self.ready_sent = True
 
-    async def mcp_call(self, name, args):
-        run = self.active
-        if self.native and name == PERMISSION_TOOL and isinstance(args, dict):
-            allowed, reason = (False, None) if self.abandoned else await self.permission(args)
-            decision = {"behavior": "allow"} if allowed else \
+    async def cli_request(self, request):
+        if request["subtype"] == "can_use_tool":
+            allowed, reason = (False, None) if self.abandoned else await self.permission(request)
+            return {"behavior": "allow", "updatedInput": request["input"]} if allowed else \
                 {"behavior": "deny", "message": reason or "The user did not allow this"}
-            return {"content": [{"type": "text", "text": json.dumps(decision)}]}
+        if request["subtype"] != "mcp_message" or request["server_name"] != SERVER:
+            raise RunnerFailure("not_answered")
+        message = request["message"]
+        method, params = message.get("method"), message.get("params") or {}
+        if method == "tools/call":
+            result = await self.mcp_call(params["name"], params.get("arguments") or {},
+                                         (params.get("_meta") or {}).get("claudecode/toolUseId"))
+        else:
+            result = initialized(SERVER, params) if method == "initialize" else {"tools": self.tools} if method == "tools/list" else {}
+        return {"mcp_response": {"jsonrpc": "2.0", "id": message.get("id", 0), "result": result}}
+
+    async def mcp_call(self, name, args, call_id=None):
+        run = self.active
         if self.abandoned or run and "done" not in run:
             return error_result("run_cancelled")
         if run and not run["cancelled"] and not run["inventory"]:
             self.abort_turn(TOOL_INVENTORY_UNREPORTED)
             return error_result(TOOL_INVENTORY_UNREPORTED)
-        ids = self.tool_ids.get(tool_key(name, args))
-        return await super().mcp_call(name, args, ids.popleft() if ids else None)
+        return await super().mcp_call(name, args, call_id)
 
-    async def permission(self, args):
-        run, tool, raw = self.active, args.get("tool_name"), args.get("input")
-        if not run or run["cancelled"] or "done" not in run or not isinstance(tool, str):
+    async def permission(self, request):
+        run, tool, raw = self.active, request["tool_name"], request["input"]
+        if not self.native or not run or run["cancelled"] or "done" not in run:
             return False, None
         if tool.startswith(TOOL_PREFIX) and tool.removeprefix(TOOL_PREFIX) in self.allowed_names:
             return True, None
-        raw = raw if isinstance(raw, dict) else {}
         path, command = raw.get("file_path"), raw.get("command")
         option_id, reason = await self.permission_answer(run, {
             "title": (f"{tool}: {command}" if command else tool)[:500], "kind": None,
@@ -245,7 +242,6 @@ class ClaudeRunner(BridgedRunner):
             run["done"].set_result(message)
 
     def abort_turn(self, failure):
-        self.aborted = True
         self.client.abort(failure)
         run = self.active
         if run and "done" in run and not run["done"].done():
@@ -277,9 +273,7 @@ class ClaudeRunner(BridgedRunner):
                 continue
             name = block["name"].removeprefix(TOOL_PREFIX)
             self.seen_tool_ids.add(block["id"])
-            if name != block["name"] and name in self.allowed_names:
-                self.tool_ids.setdefault(tool_key(name, block["input"]), deque()).append(block["id"])
-            elif not run["cancelled"]:
+            if (name == block["name"] or name not in self.allowed_names) and not run["cancelled"]:
                 run["tools"][block["id"]] = block["name"]
                 summary = next((block["input"][key] for key in ("command", "file_path", "pattern")
                                 if isinstance(block["input"].get(key), str)), None)
@@ -312,26 +306,16 @@ class ClaudeRunner(BridgedRunner):
             self.emit({"type": "item", "run_id": run["id"], "item_id": item_id, "kind": "assistant_text",
                        "phase": "final", "status": "completed"})
 
-    def cli_exited(self, code):
-        if self.shutdown or self.aborted:
-            return
-        if not self.ready_sent:
-            if self.bridge is None:
-                self._accept({"type": "close"})
-            return
-        if self.active:
-            done = self.active.get("done")
-            if done and not done.done():
-                done.set_exception(RunnerFailure(code))
-            return
-        self.emit({"type": "error", "code": code, "failure": classify_failure(code), "message": "Claude Code exited"})
-        self._accept({"type": "close"})
+    def exited(self, failure):
+        super().exited(failure)
+        done = (self.active or {}).get("done")
+        if done and not done.done():
+            done.set_exception(RunnerFailure(failure))
 
     async def run(self, message):
         run = self.active
         run.update(text=[], text_items=[], completed=set(), errors=[], message=None, tools={}, inventory=self.native,
                    done=asyncio.get_running_loop().create_future())
-        self.tool_ids.clear()
         self.seen_tool_ids.clear()
         try:
             await self.client.write(user_message(full_prompt(message), self.session_id))
@@ -368,8 +352,6 @@ class ClaudeRunner(BridgedRunner):
             code = str(error) if isinstance(error, RunnerFailure) else type(error).__name__
             self.emit({"type": "error", "run_id": run["id"], "code": code, "failure": classify_failure(code),
                        "message": "Claude Code character harness failed"})
-            if self.client.closed:
-                self._accept({"type": "close"})
         finally:
             if self.active is run:
                 self.active = None
@@ -397,7 +379,3 @@ class ClaudeRunner(BridgedRunner):
             await self.client.control({"subtype": "interrupt"}, timeout=2)
         except RunnerFailure:
             task.cancel()
-
-
-if __name__ == "__main__":
-    run_main(ClaudeRunner())

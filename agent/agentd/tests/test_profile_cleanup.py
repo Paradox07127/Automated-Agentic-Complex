@@ -10,11 +10,11 @@ import time
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from character_agent.harness.cli_transports import CodexConfig, ManagedCodexSession
+from character_agent.harness.cli_transports import CodexConfig
 from character_agent.harness.profile_cleanup import purge_idle_runner_actors, purge_runner_indexes
 from character_agent.harness.transport import join_reapers
 from support import link_dir, linked_file
-from test_character_agent_transport import FAKE_RUNNER
+from test_character_agent_transport import FAKE_RUNNER, FakeSession
 
 # Every bridged harness config names the directory its own tools work in.
 WORK = {"workspace_dir": tempfile.gettempdir(), "native_tools": True}
@@ -65,8 +65,7 @@ class RunnerCleanupTests(unittest.TestCase):
 
     def session(self, ident):
         actor = self.runner / 'codex/jobs' / ident
-        session = ManagedCodexSession(CodexConfig(actor, 'fixture-model', 'fixture-key', cli_path=str(self.root / 'codex'), **WORK))
-        session.RUNNER = self.script
+        session = FakeSession(self.script, CodexConfig(actor, 'fixture-model', 'fixture-key', cli_path=str(self.root / 'codex'), **WORK))
         self.sessions.append(session)
         session._ensure('You are a personal assistant.')
         return session, actor
@@ -93,7 +92,7 @@ class RunnerCleanupTests(unittest.TestCase):
             'purge_idle_runner_actors(sys.argv[2]); purge_runner_indexes(sys.argv[2])',
             str(Path(__file__).resolve().parents[1]), str(self.runner)], capture_output=True, text=True, encoding='utf-8')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIsNone(active._proc.poll())
+        self.assertTrue(active.running)
         self.assertTrue(actor.is_dir())
         self.assertTrue(database.exists())
         self.assertEqual(database.read_bytes(), before)

@@ -1,38 +1,15 @@
 import asyncio
-import json
-import os
-from pathlib import Path
-import secrets
-import shutil
-import sys
 
-if __package__ in (None, ""):
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from character_agent.harness.codex_runner import CLIENT_INFO, JsonRpcChild, RpcError, Runner, RunnerFailure, run_main
-from character_agent.harness.tool_bridge import BridgeServer, error_result
-from character_agent.harness.transport import EFFORT_LEVELS, classify_failure, history_prompt
-from infra.platform import stop_own_group
+from .claude_runner import WEB_DISALLOWED
+from .codex_client import CLIENT_INFO
+from .runner import McpRunner, full_prompt
+from .stdio import JsonRpcChild, RpcError, RunnerFailure
+from .tool_bridge import BridgeServer
+from .transport import EFFORT_LEVELS, classify_failure
 
 INITIALIZE = {"protocolVersion": 1, "clientInfo": CLIENT_INFO, "clientCapabilities": {
     "fs": {"readTextFile": False, "writeTextFile": False}, "terminal": False, "auth": {"terminal": True}}}
-SERVER = "agentic_complex"
-TOOL_PREFIX = f"mcp__{SERVER}__"
-WEB_DISALLOWED = {"off": ("WebSearch", "WebFetch"), "search": ("WebFetch",), "search_and_fetch": ()}
-# Claude Code ends a tool call that is silent for 30 minutes; a computer task is silent until it is done.
-CLAUDE_TOOL_ENV = {"CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT": "0"}
-
-
-def full_prompt(message):
-    prompt, pending = message["prompt"], message.get("ask_user_result")
-    if pending:
-        question, answer = (json.dumps(pending[key], ensure_ascii=False).replace("</", "<\\/")
-                            for key in ("args", "result"))
-        prompt = ("Earlier in this conversation you asked the user a question with the ask_user tool, "
-                  "and the user has answered it.\n"
-                  f"<ask_user_question>\n{question}\n</ask_user_question>\n"
-                  f"<ask_user_answer>\n{answer}\n</ask_user_answer>\n\n"
-                  + prompt)
-    return history_prompt(prompt, message.get("history"))
+SERVER, TOOL_PREFIX = McpRunner.SERVER, McpRunner.TOOL_PREFIX
 
 
 def outcome(option):
@@ -41,7 +18,7 @@ def outcome(option):
 
 
 def result_usage(usage):
-    """ACP Usage onto the C8 result keys; as in Anthropic's usage, inputTokens excludes cache reads."""
+    """ACP Usage onto the keys of a result; as in Anthropic's usage, inputTokens excludes cache reads."""
     return {name: usage.get(key) or 0 for name, key in (
         ("input_tokens", "inputTokens"), ("output_tokens", "outputTokens"),
         ("cache_read_input_tokens", "cachedReadTokens"),
@@ -83,81 +60,27 @@ class AcpAgent(JsonRpcChild):
     async def write(self, message):
         await super().write({"jsonrpc": "2.0", **message})
 
-    async def disconnect(self):
+    async def disconnect(self, *patience):
         if self.close_session:
             try:
                 await self.request("session/close", {"sessionId": self.close_session}, timeout=2)
             except RunnerFailure:
                 pass
-        await super().disconnect()
+        await super().disconnect(*patience)
 
 
-class BridgedRunner(Runner):
-    def __init__(self):
-        super().__init__()
-        self.session_id = None
-        self.model = ""
-        self.ready_sent = False
-        self.workspace = None
+class AcpRunner(McpRunner):
+    NAME = "ACP agent"
+
+    def __init__(self, *args):
+        super().__init__(*args)
         self.bridge = None
-
-    def work_dir(self, config):
-        if config.get("native_tools"):
-            return config["workspace_dir"]
-        self.workspace = Path(config["state_dir"]).resolve() / "workspace" / secrets.token_hex(8)
-        self.workspace.mkdir(mode=0o700, parents=True)
-        return str(self.workspace)
-
-    async def start_bridge(self, tools, prefix):
-        self.bridge = BridgeServer(tools, self.mcp_call)
-        await self.bridge.start(prefix)
-        return self.bridge.command()
-
-    async def mcp_call(self, name, args, call_id=None):
-        if name not in self.allowed_names or not isinstance(args, dict):
-            return error_result("unknown_tool")
-        result = await self.tool(name, args, call_id)
-        return {"content": [block if block.get("type") in ("text", "image") else
-                            {"type": "text", "text": json.dumps(block, ensure_ascii=False, allow_nan=False)}
-                            for block in result["content"]], "isError": result["isError"]}
-
-    def _accept(self, message):
-        # The client heads its own tree, so a stop before ready ends it here; initialize() may be blocked on it.
-        if message.get("type") == "close" and not self.ready_sent and self.client and self.client.proc:
-            self.client.end_tree()
-        super()._accept(message)
-
-    async def main(self):
-        try:
-            await super().main()
-        finally:
-            if self.bridge:
-                self.bridge.close()
-            if self.workspace:
-                # On Windows an ended tree's processes release their files a moment after TerminateJobObject returns.
-                for _ in range(20):
-                    try:
-                        shutil.rmtree(self.workspace)
-                        break
-                    except OSError:
-                        await asyncio.sleep(.1)
-
-
-class AcpRunner(BridgedRunner):
-    def __init__(self):
-        super().__init__()
         self.prompt_prefix = None
         self.init_reply = None
 
-    def stdin_closed(self):
-        """A plain close, so the agent still gets session/close instead of a SIGTERM to the whole process group."""
-        if not self.ready_sent:
-            stop_own_group()
-
-    async def start_client(self, config):
-        self.config = config
-        self.client = AcpAgent(config["agent_command"], {**os.environ, **config["agent_env"]}, self.work_dir(config),
-                               self.agent_request, self.agent_notification, self.agent_exited)
+    async def start_client(self):
+        self.client = AcpAgent(self.config["agent_command"], {**self.env, **self.config["agent_env"]}, self.work_dir(),
+                               self.agent_request, self.agent_notification, self.exited, pass_fds=self.pass_fds)
         await self.client.start()
         self.init_reply = await self.client.request("initialize", INITIALIZE)
         if self.init_reply.get("protocolVersion") != 1:
@@ -165,7 +88,9 @@ class AcpRunner(BridgedRunner):
 
     async def initialize(self, message):
         config, init = self.config, self.init_reply
-        command, args = await self.start_bridge(self.parse_tools(message["tools"]), ".agentic-complex-acp-")
+        self.bridge = BridgeServer(self.parse_tools(message["tools"]), self.mcp_call)
+        await self.bridge.start(".agentic-complex-acp-")
+        command, args = self.bridge.command()
         session_capabilities = (init.get("agentCapabilities") or {}).get("sessionCapabilities") or {}
         capability = session_capabilities.get("systemPrompt")
         params = {"cwd": self.client.cwd, "mcpServers": [{"name": SERVER, "command": command, "args": args, "env": []}]}
@@ -213,7 +138,11 @@ class AcpRunner(BridgedRunner):
         self.emit({"type": "ready", "session_id": self.session_id, "model": self.model,
                    "tool_names": sorted(self.allowed_names), "tool_inventory_verified": False,
                    "agent_info": init.get("agentInfo"), "auth_methods": init.get("authMethods", []), **extra})
-        self.ready_sent = True
+
+    async def clean_up(self):
+        if self.bridge:
+            self.bridge.close()
+        await super().clean_up()
 
     async def set_option(self, config_id, value, options):
         reply = await self.client.request("session/set_config_option",
@@ -261,7 +190,7 @@ class AcpRunner(BridgedRunner):
             return
         update = params["update"]
         kind = update.get("sessionUpdate")
-        # agent_thought_chunk is private thinking, which no C8 frame carries.
+        # agent_thought_chunk is private thinking, which no event carries.
         if kind == "agent_message_chunk" and update["content"].get("type") == "text":
             text = update["content"]["text"]
             run["text"].append(text)
@@ -293,17 +222,6 @@ class AcpRunner(BridgedRunner):
         elif kind == "plan":
             self.emit({"type": "plan", "run_id": run["id"], "title": None, "source": "acp", "steps": [
                 {"text": entry["content"], "status": entry.get("status") or "pending"} for entry in update["entries"]]})
-
-    def agent_exited(self, code):
-        if self.shutdown or self.active:
-            return
-        if not self.ready_sent:
-            if self.init_reply is not None and self.bridge is None:
-                self._accept({"type": "close"})
-            return
-        self.emit({"type": "error", "code": code, "failure": classify_failure(code),
-                   "message": "ACP agent exited"})
-        self._accept({"type": "close"})
 
     async def run(self, message):
         run = self.active
@@ -345,8 +263,6 @@ class AcpRunner(BridgedRunner):
             self.emit({"type": "error", "run_id": run["id"], "code": code,
                        "failure": classify_failure(code, [error.detail] if isinstance(error, RpcError) else None),
                        "message": "ACP character harness failed"})
-            if self.client.closed:
-                self._accept({"type": "close"})
         finally:
             if self.active is run:
                 self.active = None
@@ -363,7 +279,3 @@ class AcpRunner(BridgedRunner):
             await self.client.write({"method": "session/cancel", "params": {"sessionId": self.session_id}})
         except RunnerFailure:
             task.cancel()
-
-
-if __name__ == "__main__":
-    run_main(AcpRunner())

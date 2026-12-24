@@ -3,8 +3,6 @@
 - File modes mean nothing: make_private_dir's DACL, which what is created inside inherits, keeps other users out.
 - A child is in its Job Object right after it starts, so a grandchild it starts before that escapes.
 - sync_directory does nothing: os.open cannot open a directory, and NTFS journals the rename itself.
-- stop_own_group does nothing: a runner is in agentd's job, which agentd ends.
-- A runner started with CREATE_NO_WINDOW gets no Ctrl-Break, so it stops on stdin EOF.
 - A pipe is opened for overlapped I/O: on a synchronous handle a pending read would block every write.
 """
 import _winapi
@@ -22,7 +20,6 @@ import msvcrt
 import os
 from pathlib import Path
 import secrets
-import signal
 import socket
 import stat
 import subprocess
@@ -272,14 +269,6 @@ def release_group(proc):
         job = _jobs.pop(proc, None)
     if job is not None:
         _kernel32.CloseHandle(job)
-
-
-def stop_own_group():
-    pass
-
-
-def on_stop_signals(loop, callback, *args):
-    signal.signal(signal.SIGBREAK, lambda signum, frame: loop.call_soon_threadsafe(callback, *args))
 
 
 class _PipeServer(windows_events.PipeServer):

@@ -1,359 +1,18 @@
 import asyncio
 from contextlib import closing
 import json
-import os
 from pathlib import Path
 import re
-import secrets
 import shutil
 import sqlite3
-import sys
-import threading
 
-if __package__ in (None, ""):
-    # The package parent, not this directory, whose http.py would shadow the standard library's.
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from character_agent.harness.tool_bridge import error_result
-from character_agent.harness.transport import MAX_FRAME, PROTOCOL_VERSION, classify_failure
 from fsutil import atomic_write_json, read_json
-from infra.platform import lock_file, new_group_options, on_stop_signals, release_group, signal_group, stop_own_group, track_group
-from tool_gateway.policy import WINDOWS
+from infra.platform import lock_file
 
-CLIENT_INFO = {"name": "agentic_complex_personal_agent", "version": "1"}
-
-
-class RunnerFailure(Exception):
-    pass
-
-
-class RpcError(RunnerFailure):
-    def __init__(self, code, error):
-        super().__init__(code)
-        self.error, self.detail = error, error.get("message") or ""
-
-
-class StdioChild:
-    UNAVAILABLE = EXITED = INVALID = TOO_LARGE = TIMEOUT = None
-    # Whether it heads a process tree of its own; else it ends with the runner's, which agentd ends.
-    OWN_TREE = True
-
-    def __init__(self, argv, env, cwd, on_exit):
-        self.argv, self.env, self.cwd, self.on_exit = argv, env, cwd, on_exit
-        self.proc = None
-        self.pending = {}
-        self.write_lock = asyncio.Lock()
-        self.next_id = 0
-        self.reader = None
-        self.closed = None
-
-    async def start(self):
-        try:
-            self.proc = await asyncio.create_subprocess_exec(*self.argv, cwd=self.cwd, env=self.env,
-                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
-                limit=MAX_FRAME, **(new_group_options() if self.OWN_TREE else {}))
-        except OSError:
-            raise RunnerFailure(self.UNAVAILABLE) from None
-        if self.OWN_TREE:
-            track_group(self.proc)
-        self.reader = asyncio.create_task(self.read())
-
-    async def write(self, message):
-        if self.closed:
-            raise RunnerFailure(self.closed)
-        raw = json.dumps(message, ensure_ascii=False, allow_nan=False).encode() + b"\n"
-        if len(raw) > MAX_FRAME:
-            raise RunnerFailure(self.TOO_LARGE)
-        async with self.write_lock:
-            try:
-                self.proc.stdin.write(raw)
-                await self.proc.stdin.drain()
-            except (BrokenPipeError, ConnectionResetError):
-                raise RunnerFailure(self.EXITED) from None
-
-    async def ask(self, key, message, timeout):
-        future = self.pending[key] = asyncio.get_running_loop().create_future()
-        try:
-            await self.write(message)
-            return await asyncio.wait_for(future, timeout)
-        except asyncio.TimeoutError:
-            raise RunnerFailure(self.TIMEOUT) from None
-        finally:
-            self.pending.pop(key, None)
-
-    async def read(self):
-        failure = self.EXITED
-        try:
-            while raw := await self.proc.stdout.readline():
-                message = json.loads(raw)
-                if not isinstance(message, dict):
-                    raise ValueError("not an object")
-                self.dispatch(message)
-        except (ValueError, TypeError, KeyError, AttributeError):
-            failure = self.INVALID
-        finally:
-            self.closed = failure
-            for future in self.pending.values():
-                if not future.done():
-                    future.set_exception(RunnerFailure(failure))
-            self.on_exit(failure)
-
-    def end_tree(self, force=False):
-        try:
-            if self.OWN_TREE:
-                signal_group(self.proc, force)
-            elif force:
-                self.proc.kill()
-            else:
-                self.proc.terminate()
-        except (ProcessLookupError, PermissionError):
-            pass
-        if force:
-            release_group(self.proc)
-
-    async def disconnect(self):
-        """proc.wait() also waits for the pipes, which a descendant may hold open, so the exit is read from returncode."""
-        if self.proc:
-            self.proc.stdin.close()
-            loop = asyncio.get_running_loop()
-            for grace, force in ((1, None), (2, False), (2, True)):
-                if force is not None and self.proc.returncode is None:
-                    self.end_tree(force)
-                deadline = loop.time() + grace
-                while self.proc.returncode is None and loop.time() < deadline:
-                    await asyncio.sleep(.05)
-            self.proc._transport.close()
-            # What the child started, such as its MCP servers, may outlive it.
-            self.end_tree(force=True)
-        if self.reader:
-            self.reader.cancel()
-
-
-async def refuse(_method, _params):
-    raise RunnerFailure("not_answered")
-
-
-class JsonRpcChild(StdioChild):
-    REFUSAL = REJECTED = None
-
-    def __init__(self, argv, env, cwd, on_request, on_notification, on_exit):
-        super().__init__(argv, env, cwd, on_exit)
-        self.on_request, self.on_notification = on_request, on_notification
-        self.handlers = set()
-
-    def error_code(self, _error):
-        return self.REJECTED
-
-    async def request(self, method, params, timeout=30):
-        self.next_id += 1
-        return await self.ask(self.next_id, {"id": self.next_id, "method": method, "params": params}, timeout)
-
-    def dispatch(self, message):
-        if "method" in message and "id" in message:
-            task = asyncio.create_task(self.answer(message))
-            self.handlers.add(task)
-            task.add_done_callback(self.handlers.discard)
-        elif "method" in message:
-            self.on_notification(message["method"], message.get("params") or {})
-        elif (future := self.pending.get(message.get("id"))) and not future.done():
-            if "error" in message:
-                future.set_exception(RpcError(self.error_code(message["error"]), message["error"]))
-            else:
-                future.set_result(message.get("result") or {})
-
-    async def answer(self, message):
-        try:
-            result = await self.on_request(message["method"], message.get("params") or {})
-            await self.write({"id": message["id"], "result": result})
-        except Exception:
-            try:
-                await self.write({"id": message["id"], "error": {"code": -32601, "message": self.REFUSAL}})
-            except RunnerFailure:
-                pass
-
-    async def disconnect(self):
-        for task in list(self.handlers):
-            task.cancel()
-        await super().disconnect()
-
-
-class Runner:
-    def __init__(self):
-        self.queue = asyncio.Queue(maxsize=512)
-        self.seq = 0
-        self.client = None
-        self.active = None
-        self.run_task = None
-        self.pending = {}
-        self.permissions = {}
-        self.allowed_names = set()
-        self.shutdown = False
-        self.config = {}
-
-    def emit(self, event):
-        self.seq += 1
-        raw = json.dumps({"v": PROTOCOL_VERSION, "seq": self.seq, **event},
-                         ensure_ascii=False, allow_nan=False).encode() + b"\n"
-        if len(raw) > MAX_FRAME:
-            raise RunnerFailure("frame_too_large")
-        sys.stdout.buffer.write(raw)
-        sys.stdout.buffer.flush()
-
-    def _accept(self, message):
-        if message.get("type") == "permission_result":
-            match = self.permissions.get(message.get("request_id"))
-            if match and match[0] == message.get("run_id") and not match[1].done():
-                match[1].set_result((message.get("option_id"), message.get("message")))
-            return
-        try:
-            self.queue.put_nowait(message)
-        except asyncio.QueueFull:
-            self.shutdown = True
-            if self.run_task:
-                self.run_task.cancel()
-
-    def read(self, loop):
-        try:
-            while raw := sys.stdin.buffer.readline(MAX_FRAME + 1):
-                if len(raw) > MAX_FRAME or not raw.endswith(b"\n"):
-                    raise ValueError("frame_too_large")
-                message = json.loads(raw)
-                if not isinstance(message, dict) or message.get("v") != PROTOCOL_VERSION:
-                    raise ValueError("invalid_protocol")
-                loop.call_soon_threadsafe(self._accept, message)
-        except (ValueError, OSError):
-            loop.call_soon_threadsafe(self._accept, {"type": "protocol_error"})
-        finally:
-            loop.call_soon_threadsafe(self._accept, {"type": "close"})
-            self.stdin_closed()
-
-    def stdin_closed(self):
-        """agentd may die while initialize() still waits for the native client, which must not outlive it: end this
-        dedicated process group without waiting for the main queue."""
-        stop_own_group()
-
-    async def tool(self, name, args, call_id=None, *, item_id=None, kind="tool_call"):
-        run = self.active
-        if run is None or run["cancelled"]:
-            return error_result("run_cancelled")
-        call_id = call_id or secrets.token_hex(12)
-        future = asyncio.get_running_loop().create_future()
-        self.pending[call_id] = (run["id"], future)
-        try:
-            self.emit({"type": "tool_request", "run_id": run["id"], "tool_call_id": call_id,
-                       "name": name, "args": args, "item_id": item_id or call_id, "kind": kind, "status": "started"})
-            answer = await future
-            if self.active is not run or run["cancelled"]:
-                return error_result("run_cancelled")
-            result, failed = answer["result"], answer["is_error"]
-            if isinstance(result, dict) and isinstance(result.get("content"), list):
-                return {**result, "isError": bool(failed or result.get("isError"))}
-            return {**error_result(json.dumps(result, ensure_ascii=False, allow_nan=False)), "isError": failed}
-        except asyncio.CancelledError:
-            return error_result("run_cancelled")
-        except (RunnerFailure, ValueError):
-            return error_result("tool_failed")
-        finally:
-            self.pending.pop(call_id, None)
-
-    def network(self, run, ok):
-        """Tells agentd once that the engine retries without a network, and once that it is back."""
-        if run.get("offline", False) == ok:
-            run["offline"] = not ok
-            self.emit({"type": "network", "run_id": run["id"], "ok": ok})
-
-    async def permission_answer(self, run, card):
-        """(None, None) on timeout or after cancel_active."""
-        request_id = secrets.token_hex(12)
-        future = asyncio.get_running_loop().create_future()
-        self.permissions[request_id] = (run["id"], future)
-        frame = {"type": "permission_request", "run_id": run["id"], "request_id": request_id, **card}
-        try:
-            try:
-                self.emit(frame)
-            except RunnerFailure:
-                self.emit({**frame, "raw_input": {"truncated": True}})
-            return await asyncio.wait_for(future, self.config.get("permission_timeout", WINDOWS["exact_call"]))
-        except asyncio.TimeoutError:
-            return None, None
-        finally:
-            self.permissions.pop(request_id, None)
-
-    def cancel_active(self, run_id):
-        if not self.active or self.active["id"] != run_id:
-            return False
-        self.active["cancelled"] = True
-        for _, future in self.pending.values():
-            future.cancel()
-        for _, future in self.permissions.values():
-            if not future.done():
-                future.set_result((None, None))
-        return True
-
-    def steer_result(self, message, code=None):
-        self.emit({"type": "steer_result", "run_id": message.get("run_id"), "steer_id": message.get("steer_id"),
-                   "accepted": code is None, "code": code})
-
-    def parse_tools(self, definitions):
-        self.allowed_names = {definition["name"] for definition in definitions}
-        return [{"name": definition["name"], "description": definition["description"],
-                 "inputSchema": definition["input_schema"]} for definition in definitions]
-
-    async def main(self):
-        loop = asyncio.get_running_loop()
-        threading.Thread(target=self.read, args=(loop,), daemon=True).start()
-        on_stop_signals(loop, self._accept, {"type": "close"})
-        try:
-            while not self.shutdown:
-                message = await self.queue.get()
-                kind = message.get("type")
-                if kind in ("prewarm", "init"):
-                    if self.client is None:
-                        await self.start_client(message["config"])
-                    if kind == "init":
-                        await self.initialize(message)
-                elif kind == "query":
-                    if self.client is None or self.active is not None:
-                        raise RunnerFailure("runner_busy_or_uninitialized")
-                    self.active = {"id": message["run_id"], "cancelled": False}
-                    self.run_task = asyncio.create_task(self.run(message))
-                elif kind == "tool_result":
-                    match = self.pending.get(message.get("tool_call_id"))
-                    if match and match[0] == message.get("run_id") and not match[1].done():
-                        match[1].set_result(message)
-                elif kind == "interrupt":
-                    asyncio.create_task(self.interrupt(message.get("run_id")))
-                elif kind == "steer":
-                    asyncio.create_task(self.steer(message))
-                elif kind == "close":
-                    break
-                else:
-                    raise RunnerFailure("invalid_protocol")
-        except Exception as error:
-            code = str(error) if isinstance(error, RunnerFailure) else type(error).__name__
-            self.emit({"type": "error", "code": code, "failure": classify_failure(code),
-                       "message": "Character harness could not start"})
-        finally:
-            self.shutdown = True
-            if self.active:
-                self.active["cancelled"] = True
-            for _, future in self.pending.values():
-                future.cancel()
-            if self.run_task:
-                self.run_task.cancel()
-                await asyncio.wait({self.run_task}, timeout=2)
-            if self.client is not None:
-                await self.client.disconnect()
-
-
-def run_main(runner):
-    try:
-        asyncio.run(runner.main())
-        sys.stdout.flush()
-    except (BrokenPipeError, KeyboardInterrupt):
-        pass
-    # The stdin reader thread may still block in readline; interpreter shutdown would abort on its lock.
-    os._exit(0)
-
+from .codex_client import DECLINED, AppServer, app_server_argv, granted, handshake
+from .runner import Runner
+from .stdio import RpcError, RunnerFailure, refuse
+from .transport import classify_failure
 
 DISABLED_FEATURES = ("shell_tool", "view_image", "apps", "plugins", "memories", "multi_agent",
                      "multi_agent_v2", "browser_use", "browser_use_external", "computer_use",
@@ -364,21 +23,6 @@ DISABLED_FEATURES = ("shell_tool", "view_image", "apps", "plugins", "memories", 
                      # Off by default, but each adds a tool when the user's Codex config turns it on.
                      "code_mode_only", "current_time_reminder", "deferred_executor", "executor_capability_discovery_v2",
                      "multi_env_copy_file", "send_message_to_user_async", "token_budget")
-
-
-def toml_value(value):
-    if isinstance(value, dict):
-        return "{" + ",".join(json.dumps(k) + "=" + toml_value(v) for k, v in value.items()) + "}"
-    if isinstance(value, list):
-        return "[" + ",".join(toml_value(v) for v in value) + "]"
-    return json.dumps(value, ensure_ascii=False, allow_nan=False)
-
-
-def app_server_argv(cli, settings):
-    argv = [cli]
-    for key, value in settings.items():
-        argv += ["-c", key + "=" + toml_value(value)]
-    return argv + ["app-server", "--listen", "stdio://"]
 
 
 def restricted_catalog(catalog):
@@ -429,7 +73,7 @@ def api_provider_settings(base_url):
 
 
 def discard_log_db(root):
-    """Codex always writes a TRACE log database holding tool output; keep it to one runner process."""
+    """Codex always writes a TRACE log database holding tool output; keep it to one session."""
     for entry in (root / "logs").glob("logs_*.sqlite*"):
         if entry.is_symlink() or entry.is_file():
             entry.unlink(missing_ok=True)
@@ -456,31 +100,6 @@ def file_identity(path):
     return [str(path.resolve()), stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns]
 
 
-class AppServer(JsonRpcChild):
-    UNAVAILABLE, EXITED, INVALID = "codex_runtime_unavailable", "codex_exited", "codex_invalid_protocol"
-    TOO_LARGE, TIMEOUT, REJECTED = "codex_frame_too_large", "codex_request_timeout", "codex_request_rejected"
-    REFUSAL = "Agentic Complex denied this request"
-    OWN_TREE = False
-
-    def __init__(self, argv, env, cwd, on_request):
-        # (method, params) of each notification, then None once the reader has stopped.
-        self.events = asyncio.Queue()
-        super().__init__(argv, env, cwd, on_request, lambda *event: self.events.put_nowait(event),
-                         lambda _failure: self.events.put_nowait(None))
-
-    async def next_event(self):
-        event = await self.events.get()
-        if event is None:
-            raise RunnerFailure(self.closed)
-        return event
-
-
-async def handshake(server, **options):
-    await server.request("initialize", {"clientInfo": CLIENT_INFO, "capabilities": {"experimentalApi": True}},
-                         **options)
-    await server.write({"method": "initialized"})
-
-
 async def preseed_backfill(cli, env, settings, home):
     """Fills the state database from an empty home: the user's own CODEX_HOME would copy all of its sessions into it."""
     shutil.rmtree(home, ignore_errors=True)
@@ -500,8 +119,10 @@ async def preseed_backfill(cli, env, settings, home):
 
 
 class CodexRunner(Runner):
-    def __init__(self):
-        super().__init__()
+    NAME = "Codex app-server"
+
+    def __init__(self, *args):
+        super().__init__(*args)
         self.thread_id = None
         self.turn_id = None
         self.model = None
@@ -517,20 +138,21 @@ class CodexRunner(Runner):
         try:
             out, _ = await asyncio.wait_for(process.communicate(), 10)
         except asyncio.TimeoutError:
-            process.kill()
-            await process.wait()
             raise RunnerFailure("codex_command_timeout") from None
+        finally:
+            if process.returncode is None:
+                process.kill()
         if process.returncode:
             raise RunnerFailure("codex_runtime_unavailable")
         return out.decode()
 
-    async def start_client(self, config):
-        self.config = config
+    async def start_client(self):
+        config = self.config
         root = Path(config["state_dir"]).resolve()
         for part in ("codex", "logs"):
             (root / part).mkdir(mode=0o700, exist_ok=True)
         discard_log_db(root)
-        env = dict(os.environ)
+        env = self.env
         if config["auth_mode"] == "api_key":
             env["CODEX_HOME"] = str(root / "codex")
             env["AAC_CODEX_API_KEY"] = config["api_key"]
@@ -602,7 +224,8 @@ class CodexRunner(Runner):
                 if not backfill_complete(self.settings["sqlite_home"]):
                     await preseed_backfill(cli, env, self.settings, root / "codex-preseed-home")
 
-        self.client = AppServer(app_server_argv(cli, self.settings), env, str(root / "workspace"), self.server_request)
+        self.client = AppServer(app_server_argv(cli, self.settings), env, str(root / "workspace"), self.server_request,
+                                self.exited, pass_fds=self.pass_fds)
         await self.client.start()
         await handshake(self.client)
         self.effective = (await self.client.request("config/read", {"includeLayers": False})).get("config", {})
@@ -656,49 +279,37 @@ class CodexRunner(Runner):
                    "tool_names": sorted(self.allowed_names),
                    "tool_inventory_verified": not native})
 
-    async def main(self):
-        try:
-            await super().main()
-        finally:
-            if self.config:
-                discard_log_db(Path(self.config["state_dir"]).resolve())
+    async def clean_up(self):
+        discard_log_db(Path(self.config["state_dir"]).resolve())
 
     def turn_of(self, params):
         run = self.active
         return run if run and not run["cancelled"] and params.get("threadId") == self.thread_id \
             and params.get("turnId") == self.turn_id else None
 
-    async def allowed(self, run, title, kind, location, raw_input):
+    async def approval(self, method, params):
+        """The reply to one of Codex's requests, after a card if it can have one."""
+        meta = params.get("_meta") or {}
+        # Codex cannot always say which turn an MCP server's question belongs to.
+        run = self.turn_of({**params, "turnId": self.turn_id} if "elicitation" in method and not params.get("turnId") else params)
+        accepted = granted(method, params) if run and self.config.get("native_tools") else None
+        if accepted is None:
+            return DECLINED[method]
+        kind, title, location, raw_input = "other", params.get("reason"), params.get("cwd"), params
+        if method == "item/commandExecution/requestApproval":
+            kind, title = "execute", params.get("command") or title
+        elif method == "item/fileChange/requestApproval":
+            kind, location = "edit", params.get("grantRoot")
+        elif method == "mcpServer/elicitation/request":
+            title = ": ".join(filter(None, (params.get("serverName"), params.get("message"), params.get("url"))))
+            raw_input = {**{key: params[key] for key in ("serverName", "message", "url") if key in params},
+                         **{key: meta[key] for key in ("tool_name", "tool_params") if key in meta}}
         option_id, _ = await self.permission_answer(run, {
             "title": title[:500] if isinstance(title, str) else "", "kind": kind,
             "locations": [location] if isinstance(location, str) else None, "raw_input": raw_input,
             "options": [{"option_id": "allow_once", "name": "Allow once", "kind": "allow_once"},
                         {"option_id": "reject_once", "name": "Reject", "kind": "reject_once"}]})
-        return option_id == "allow_once" and self.active is run and not run["cancelled"]
-
-    async def approval(self, method, params):
-        run = self.turn_of(params)
-        kind = {"item/commandExecution/requestApproval": "execute",
-                "item/fileChange/requestApproval": "edit"}.get(method, "other")
-        allowed = bool(run and self.config.get("native_tools")) and await self.allowed(
-            run, kind == "execute" and params.get("command") or params.get("reason"), kind,
-            params.get("grantRoot" if kind == "edit" else "cwd"), params)
-        if kind == "other":
-            return {"permissions": params.get("permissions", {}) if allowed else {}, "scope": "turn"}
-        return {"decision": "accept" if allowed else "decline"}
-
-    async def elicitation(self, params):
-        """Only Codex's MCP tool approval gets a card: a question card would answer after this request must be answered."""
-        run = self.turn_of({**params, "turnId": params.get("turnId") or self.turn_id})
-        schema, meta = params.get("requestedSchema"), params.get("_meta") or {}
-        approval = params.get("mode") == "form" and isinstance(schema, dict) and not schema.get("properties") \
-            and meta.get("codex_approval_kind") == "mcp_tool_call"
-        if approval and run and self.config.get("native_tools") and await self.allowed(
-                run, f"{params.get('serverName')}: {params.get('message') or ''}", "other", None,
-                {**{key: params[key] for key in ("serverName", "message") if key in params},
-                 **{key: meta[key] for key in ("tool_name", "tool_params") if key in meta}}):
-            return {"action": "accept", "content": {}}
-        return {"action": "decline", "content": None}
+        return accepted if option_id == "allow_once" and self.active is run and not run["cancelled"] else DECLINED[method]
 
     async def server_request(self, method, params):
         if method == "item/tool/call":
@@ -712,8 +323,7 @@ class CodexRunner(Runner):
                 elif item.get("type") == "image":
                     content.append({"type": "inputImage", "imageUrl": "data:" + item["mimeType"] + ";base64," + item["data"]})
             return {"success": not result["isError"], "contentItems": content}
-        if method in ("item/commandExecution/requestApproval", "item/fileChange/requestApproval",
-                      "item/permissions/requestApproval"):
+        if method in DECLINED:
             return await self.approval(method, params)
         if method == "item/tool/requestUserInput":
             run, turn_id = self.turn_of(params), self.turn_id
@@ -730,8 +340,6 @@ class CodexRunner(Runner):
                 if params.get('isBlocking', True) and self.active is run and self.turn_id == turn_id and not run['cancelled']:
                     await self.interrupt(run['id'])
                 raise RunnerFailure("user_answer_unavailable") from None
-        if method == "mcpServer/elicitation/request":
-            return await self.elicitation(params)
         raise RunnerFailure("unsupported_codex_request")
 
     async def run(self, message):
@@ -762,8 +370,7 @@ class CodexRunner(Runner):
             if run["cancelled"]:
                 # The cancel came while the turn started, when interrupt() had no turn id to send.
                 try:
-                    await self.client.request("turn/interrupt", {"threadId": self.thread_id, "turnId": self.turn_id},
-                                              timeout=2)
+                    await self.client.interrupt(self.thread_id, self.turn_id, timeout=2)
                 except RunnerFailure:
                     raise asyncio.CancelledError from None
             while True:
@@ -903,10 +510,6 @@ class CodexRunner(Runner):
             # By the time the request fails, run_task may be the next run's.
             task = self.run_task
             try:
-                await self.client.request("turn/interrupt", {"threadId": self.thread_id, "turnId": self.turn_id}, timeout=2)
+                await self.client.interrupt(self.thread_id, self.turn_id, timeout=2)
             except RunnerFailure:
                 task.cancel()
-
-
-if __name__ == "__main__":
-    run_main(CodexRunner())

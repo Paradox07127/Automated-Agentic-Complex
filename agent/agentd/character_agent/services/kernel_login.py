@@ -1,15 +1,16 @@
 """The kernels store the credentials: nothing here reads them."""
+import asyncio
 import json
 from pathlib import Path
-import queue
 import subprocess
 import threading
 import time
 import webbrowser
 
 from character_agent.harness import deepseek
-from character_agent.harness.codex_runner import CLIENT_INFO
+from character_agent.harness.codex_client import AppServer, app_server_argv, handshake
 from character_agent.harness.discovery import _probe
+from character_agent.harness.stdio import RpcError, RunnerFailure, on_loop, refuse
 from character_agent.harness.transport import NATIVE_HOME_VAR, runner_environment
 from fsutil import atomic_write_json, read_json
 from infra.platform import make_private_dir, new_group_options, release_group, signal_group, track_group
@@ -158,29 +159,33 @@ class KernelLogin:
         return proc
 
     def _codex(self, cli):
-        proc = self._spawn([cli, "app-server", "--listen", "stdio://"], self._env("codex"))
-        lines = _lines(proc)
-        try:
-            def call(ident, method, params):
-                proc.stdin.write((json.dumps({"id": ident, "method": method, "params": params}) + "\n").encode())
-                proc.stdin.flush()
-                message = _next(lines, lambda m: m.get("id") == ident, 30)
-                if "error" in message:
-                    raise LoginFailed("login_rejected")
-                return message["result"]
-            call(1, "initialize", {"clientInfo": CLIENT_INFO})
-            proc.stdin.write(b'{"method": "initialized"}\n')
-            started = call(2, "account/login/start", {"type": "chatgpt"})
-            if not self.open_url(started["authUrl"]):
-                raise LoginFailed("browser_unavailable")
-            done = _next(lines, lambda m: m.get("method") == "account/login/completed", TIMEOUT)["params"]
-            if not done.get("success"):
-                raise LoginFailed("login_denied")
-            account = call(3, "account/read", {}).get("account") or {}
-            atomic_write_json(self.home("codex") / "account.json",
-                              {"email": account.get("email"), "plan": account.get("planType")})
-        finally:
-            _stop({"proc": proc})
+        env = self._env("codex")
+
+        async def login():
+            server = AppServer(app_server_argv(cli, {}), env, str(self.root / "run" / "workspace"), refuse)
+            try:
+                await server.start()
+                await handshake(server, experimental=False)
+                started = await server.request("account/login/start", {"type": "chatgpt"})
+                if not await asyncio.to_thread(self.open_url, started["authUrl"]):
+                    raise LoginFailed("browser_unavailable")
+                async with asyncio.timeout(TIMEOUT):
+                    while (event := await server.next_event())[0] != "account/login/completed":
+                        pass
+                if not event[1].get("success"):
+                    raise LoginFailed("login_denied")
+                return (await server.request("account/read", {})).get("account") or {}
+            except (TimeoutError, RunnerFailure) as error:
+                raise LoginFailed("login_rejected" if isinstance(error, RpcError) else "login_timeout"
+                                  if str(error) in ("", AppServer.TIMEOUT) else "login_failed") from None
+            finally:
+                await server.disconnect(0, 0)
+        with self.lock:
+            task = self.attempt["task"] = on_loop(login())
+            if self.attempt.get("cancelled"):
+                task.cancel()
+        account = task.result()
+        atomic_write_json(self.home("codex") / "account.json", {"email": account.get("email"), "plan": account.get("planType")})
 
     def _claude(self, cli):
         proc = self._spawn([cli, "auth", "login", "--claudeai"], self._env("claude"))
@@ -210,9 +215,12 @@ class KernelLogin:
         return cancel
 
     def _wait(self, proc):
-        lines = _lines(proc)
+        output = threading.Thread(target=proc.stdout.read, daemon=True)
+        output.start()
         try:
-            _next(lines, lambda line: line is None, TIMEOUT, raw=True)
+            output.join(TIMEOUT)
+            if output.is_alive():
+                raise LoginFailed("login_timeout")
             try:
                 code = proc.wait(EXIT_WAIT)  # killed before it exits, a signed-in CLI would read as denied
             except subprocess.TimeoutExpired:
@@ -256,6 +264,8 @@ def _stop(attempt):
     proc = attempt.get("proc")
     if attempt.get("cancel"):
         attempt["cancel"].set()
+    if attempt.get("task"):
+        attempt["task"].cancel()
     if proc is None:
         return
     if proc.poll() is None:
@@ -265,35 +275,3 @@ def _stop(attempt):
             pass
     proc.wait()
     release_group(proc)
-
-
-def _lines(proc):
-    lines = queue.Queue()
-    def read():
-        for raw in proc.stdout:
-            lines.put(raw)
-        lines.put(None)
-    threading.Thread(target=read, daemon=True).start()
-    return lines
-
-
-def _next(lines, wanted, timeout, raw=False):
-    """The first line `wanted` accepts: a JSON object, or with `raw` the bytes, None at the end of output."""
-    deadline = time.monotonic() + timeout
-    while True:
-        try:
-            line = lines.get(timeout=max(0.0, deadline - time.monotonic()))
-        except queue.Empty:
-            raise LoginFailed("login_timeout") from None
-        if raw:
-            if wanted(line):
-                return line
-            continue
-        if line is None:
-            raise LoginFailed("login_failed")
-        try:
-            message = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(message, dict) and wanted(message):
-            return message

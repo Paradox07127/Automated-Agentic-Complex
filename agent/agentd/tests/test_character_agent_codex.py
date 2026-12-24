@@ -16,7 +16,7 @@ from unittest.mock import AsyncMock, patch
 
 from support import HANG, exists, program, serve_in_thread, until
 from character_agent.harness import codex_runner
-from character_agent.harness.codex_runner import RunnerFailure
+from character_agent.harness.stdio import RunnerFailure, on_loop
 from character_agent.harness.cli_transports import CodexConfig, ManagedCodexSession
 from character_agent.harness.discovery import runtime_version
 
@@ -108,8 +108,7 @@ class CodexPolicyTests(unittest.TestCase):
         # The key was read before the user saved another host, which cleared it.
         saved = {'backends': {'openai': {'base_url': 'https://new.example/v1/'}}}
         integration = SimpleNamespace(state_dir='/fixture', _selected_runtime=lambda config: {'entry_supported': True, 'path': '/fixture/codex'},
-                                      python='/fixture/python', server=SimpleNamespace(models=SimpleNamespace(
-                                          snapshot=lambda: saved)))
+                                      server=SimpleNamespace(models=SimpleNamespace(snapshot=lambda: saved)))
         common = dict(state_dir='/tmp/codex', api_key='old-key', model='m', **WORK)
         with self.assertRaisesRegex(ValueError, 'missing_provider_api_key'):
             _codex_session(integration, {'backend': 'codex', 'auth_source': 'api_key', 'effort': None}, common, [])
@@ -126,16 +125,15 @@ class CodexNativeConfigTests(unittest.IsolatedAsyncioTestCase):
                     "thread/start": {"thread": {"id": "thread-1"}}}[method]
         client = SimpleNamespace(start=AsyncMock(), write=AsyncMock(), disconnect=AsyncMock(),
                                  proc=SimpleNamespace(pid=4343), request=AsyncMock(side_effect=request))
-        subject = codex_runner.CodexRunner()
+        subject = codex_runner.CodexRunner({
+            "state_dir": directory, "model": "gpt-6.1-sol", "cli_path": sys.executable,
+            "auth_mode": "existing_login", "workspace_dir": directory, "native_tools": False, "web_access": "off"}, {})
         subject.emit = ready.append
         command = AsyncMock(side_effect=["codex-cli 0.171.0", json.dumps({"models": [{"slug": "gpt-6.1-sol"}]}), mcp_list])
         backfilled(directory)
         with patch.object(codex_runner, "AppServer", return_value=client) as server, \
                 patch.object(subject, "_command", command):
-            await subject.start_client({
-                "state_dir": directory, "model": "gpt-6.1-sol", "cli_path": sys.executable,
-                "auth_mode": "existing_login", "workspace_dir": directory, "native_tools": False,
-                "web_access": "off"})
+            await subject.start_client()
             await subject.initialize({"tools": [], "system_prompt": "Persona fixture."})
         argv = server.call_args.args[0]
         keys = [argv[i + 1].split("=", 1)[0] for i, value in enumerate(argv) if value == "-c"]
@@ -210,9 +208,9 @@ class RestrictedStartTests(unittest.IsolatedAsyncioTestCase):
     async def start(self, job):
         state = self.root / 'codex' / 'jobs' / job
         (state / 'workspace').mkdir(parents=True)
-        subject = codex_runner.CodexRunner()
-        await subject.start_client({'state_dir': str(state), 'shared_dir': str(self.root / 'codex'), 'model': 'gpt-6.1-sol',
-                                    'cli_path': self.cli, 'auth_mode': 'existing_login', 'native_tools': False})
+        subject = codex_runner.CodexRunner({'state_dir': str(state), 'shared_dir': str(self.root / 'codex'), 'model': 'gpt-6.1-sol',
+                                            'cli_path': self.cli, 'auth_mode': 'existing_login', 'native_tools': False}, dict(os.environ))
+        await subject.start_client()
         self.addAsyncCleanup(subject.client.disconnect)
         return subject
 
@@ -240,10 +238,16 @@ class RestrictedStartTests(unittest.IsolatedAsyncioTestCase):
 
 
 # An app server that answers turn/start late ("slow-start"), with the turn's failure on a lost response stream
-# ("stream-lost"), retries without a network and then answers ("offline"), or exits with code 3 right after ("exit"), or runs a long command that fails ("command"), and ends the turn once turn/interrupt names it.
+# ("stream-lost"), retries without a network and then answers ("offline"), or exits with code 3 right after ("exit"), or runs a long command that fails ("command"), and ends the turn once
+# turn/interrupt names it. As the real one, "slow-start" refuses that before it has said that the turn started.
 FAKE_APP_SERVER = r'''
-import json, sys, time
+import json, sys, threading, time
 def line(message): return json.dumps(message, separators=(",", ":")) + "\n"
+begun = sys.argv[1] != "slow-start"
+def begin():
+    global begun
+    begun = True
+    sys.stdout.write(line({"method": "turn/started", "params": {"threadId": "thread-1", "turn": {"id": "turn-1"}}})); sys.stdout.flush()
 for raw in sys.stdin:
     m = json.loads(raw)
     if m.get("method") == "thread/inject_items":
@@ -270,6 +274,9 @@ for raw in sys.stdin:
                 line({"method": "turn/completed", "params": {"threadId": "thread-1", "turn": {"id": "turn-1", "status": "completed"}}})
         sys.stdout.write(line({"id": m["id"], "result": {"turn": {"id": "turn-1"}}}) + ended); sys.stdout.flush()
         if sys.argv[1] == "exit": sys.exit(3)
+        if not begun: threading.Timer(.1, begin).start()
+    elif m.get("method") == "turn/interrupt" and not begun:
+        sys.stdout.write(line({"id": m["id"], "error": {"code": -32600, "message": "no active turn to interrupt"}})); sys.stdout.flush()
     elif m.get("method") == "turn/interrupt" and m["params"]["turnId"] == "turn-1":
         sys.stdout.write(line({"id": m["id"], "result": {}}) + line({"method": "turn/completed", "params": {
             "threadId": "thread-1", "turn": {"id": "turn-1", "status": "interrupted"}}})); sys.stdout.flush()
@@ -278,7 +285,7 @@ for raw in sys.stdin:
 
 class CodexTurnTests(unittest.IsolatedAsyncioTestCase):
     async def start(self, mode):
-        subject = codex_runner.CodexRunner()
+        subject = codex_runner.CodexRunner({"auth_mode": "existing_login"}, {})
         frames = []
         subject.emit = frames.append
         directory = tempfile.TemporaryDirectory()
@@ -287,7 +294,7 @@ class CodexTurnTests(unittest.IsolatedAsyncioTestCase):
                                                 dict(os.environ), directory.name, subject.server_request)
         await subject.client.start()
         self.addAsyncCleanup(subject.client.disconnect)
-        subject.thread_id, subject.model, subject.config = "thread-1", "model", {"auth_mode": "existing_login"}
+        subject.thread_id, subject.model = "thread-1", "model"
         subject.active = {"id": "run-1", "cancelled": False}
         subject.run_task = asyncio.create_task(subject.run({"prompt": "Synthetic", "history": None}))
         return subject, frames
@@ -298,7 +305,8 @@ class CodexTurnTests(unittest.IsolatedAsyncioTestCase):
         await subject.interrupt("run-1")
         # wait_for would cancel the run, which then ends as cancelled anyway.
         self.assertTrue((await asyncio.wait({subject.run_task}, timeout=30))[0])
-        self.assertEqual((frames[-1]["type"], frames[-1]["subtype"]), ("result", "cancelled"))
+        # The session id: Codex itself said that the turn is over, so it does not go on unseen.
+        self.assertEqual((frames[-1]["subtype"], frames[-1].get("session_id")), ("cancelled", "thread-1"))
 
     async def test_an_app_server_that_exits_mid_turn_is_a_program_exit_not_the_network(self):
         subject, frames = await self.start("exit")
@@ -460,6 +468,10 @@ class CodexLocalProtocolTests(unittest.TestCase):
                 finally:
                     release.set(); cancel.set(); worker.join(5)
 
+    @staticmethod
+    async def lose_pipe(client):
+        client.proc.stdin.close()
+
     def test_parent_pipe_loss_reaps_actual_app_server(self):
         for binary in binaries():
             with self.subTest(binary=binary), tempfile.TemporaryDirectory() as tmp:
@@ -470,8 +482,7 @@ class CodexLocalProtocolTests(unittest.TestCase):
                 try:
                     session._ensure("You are a personal assistant.")
                     pid = int(pid_file.read_text(encoding='utf-8'))
-                    session._proc.stdin.close()
-                    session._proc.wait(timeout=4)
+                    on_loop(self.lose_pipe(session._link.client)).result()
                     until(self, lambda: not exists(pid), 2, 'Codex app-server survived lost parent pipe')
                 finally:
                     session.close()
@@ -480,9 +491,12 @@ class CodexLocalProtocolTests(unittest.TestCase):
 class CodexLogDatabaseTests(unittest.IsolatedAsyncioTestCase):
     DATABASE = ("logs_2.sqlite", "logs_2.sqlite-wal", "logs_2.sqlite-shm")
 
-    async def test_log_database_lives_only_as_long_as_the_runner_process(self):
-        subject = codex_runner.CodexRunner()
+    async def test_log_database_lives_only_as_long_as_the_session(self):
         with tempfile.TemporaryDirectory() as directory:
+            subject = codex_runner.CodexRunner({
+                "state_dir": directory, "model": "gpt-6.1-sol", "cli_path": sys.executable, "auth_mode": "api_key",
+                "api_key": "", "base_url": "https://api.openai.com/v1"}, {})
+            subject.emit = lambda event: None
             logs = Path(directory) / "logs"
             logs.mkdir()
             for name in self.DATABASE + ("keep.txt",):
@@ -501,17 +515,12 @@ class CodexLogDatabaseTests(unittest.IsolatedAsyncioTestCase):
                                      request=AsyncMock(side_effect=lambda method, params: {
                                          "initialize": {}, "config/read": {"config": {}},
                                          "thread/start": {"thread": {"id": "thread-1"}}}[method]))
-            subject.read = lambda loop: None
-            subject.queue.put_nowait({"type": "init", "tools": [], "system_prompt": "", "config": {
-                "state_dir": directory, "model": "gpt-6.1-sol", "cli_path": sys.executable, "auth_mode": "api_key",
-                "api_key": "", "base_url": "https://api.openai.com/v1"}})
-            subject.queue.put_nowait({"type": "close"})
-            stdout = SimpleNamespace(buffer=SimpleNamespace(write=lambda raw: None, flush=lambda: None))
-            with patch.object(codex_runner.sys, "stdout", stdout), \
-                    patch.object(codex_runner, "AppServer", return_value=client), \
+            subject.queue.put_nowait({"type": "init", "tools": [], "system_prompt": ""})
+            subject.queue.put_nowait(None)
+            with patch.object(codex_runner, "AppServer", return_value=client), \
                     patch.object(subject, "_command", AsyncMock(side_effect=["codex-cli 0.166.0",
                         json.dumps({"models": [{"slug": "gpt-6.1-sol"}]}), "[]"])):
-                await asyncio.wait_for(subject.main(), 5)
+                await asyncio.wait_for(subject.live(), 5)
             self.assertEqual(seen["at_launch"], ["keep.txt"])
             self.assertTrue(seen["at_exit"])
             self.assertEqual(sorted(path.name for path in logs.iterdir()), ["keep.txt"])

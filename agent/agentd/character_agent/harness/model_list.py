@@ -1,4 +1,3 @@
-import asyncio
 import json
 import subprocess
 
@@ -9,8 +8,10 @@ from infra.secrets import ModelError
 from . import acp_agents
 from .acp_runner import AcpAgent, selects
 from .claude_runner import CLI_ENV, ISOLATED_ARGS, ISOLATED_ENV, STREAM_ARGS, ClaudeCli
-from .codex_runner import AppServer, RunnerFailure, api_provider_settings, app_server_argv, handshake, refuse
+from .codex_client import AppServer, app_server_argv, handshake
+from .codex_runner import api_provider_settings
 from .registry import acp_agent, acp_launch, pi_catalog, selected_cli
+from .stdio import RunnerFailure, on_loop, refuse
 from .transport import NATIVE_HOME_VAR, runner_environment
 
 # Seconds a listing is reused unless refreshed.
@@ -56,7 +57,7 @@ def codex(cli, env, cwd, settings):
         finally:
             await server.disconnect()
     try:
-        data = asyncio.run(listed())
+        data = on_loop(listed()).result()
     except RunnerFailure as error:
         raise ValueError(FAILED.get(str(error), "models_unavailable")) from None
     return [row(slug, model.get("displayName"),
@@ -68,14 +69,14 @@ def codex(cli, env, cwd, settings):
 
 def claude(cli, env, cwd):
     async def listed():
-        client = ClaudeCli([cli, *STREAM_ARGS, *ISOLATED_ARGS], env, cwd, lambda _message: None, lambda _failure: None)
+        client = ClaudeCli([cli, *STREAM_ARGS, *ISOLATED_ARGS], env, cwd, lambda _message: None)
         try:
             await client.start()
             return await client.control({"subtype": "initialize"})
         finally:
             await client.disconnect()
     try:
-        info = asyncio.run(listed())
+        info = on_loop(listed()).result()
     except RunnerFailure as error:
         raise ValueError(FAILED.get(str(error), "models_unavailable")) from None
     if (info.get("account") or {}).get("tokenSource") == "none":
@@ -95,7 +96,7 @@ def acp(command, env, session_meta):
             params = {"cwd": agent.cwd, "mcpServers": [], **({"_meta": session_meta} if session_meta else {})}
             return (await agent.request("session/new", params)).get("configOptions")
     try:
-        options = asyncio.run(listed())
+        options = on_loop(listed()).result()
     except RunnerFailure as error:
         raise ValueError(FAILED.get(str(error), "models_unavailable")) from None
     _, level, values = next(iter(selects(options, "thought_level")), (None, None, []))

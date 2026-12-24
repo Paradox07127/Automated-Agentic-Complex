@@ -32,7 +32,7 @@ class TaskServerTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.path = Path(self.tmp.name) / "agentd.sqlite"
-        process = unittest.mock.patch("sessions.own.ClaudeProcess", test_server.FakeProcess)
+        process = unittest.mock.patch("sessions.own.ClaudeBackend", test_server.FakeProcess)
         process.start()
         self.addCleanup(process.stop)
         self.server = self.start()

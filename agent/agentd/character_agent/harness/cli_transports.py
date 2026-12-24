@@ -1,8 +1,10 @@
 from dataclasses import KW_ONLY, dataclass, field
 from pathlib import Path
-import sys
 
 from .acp_agents import search_path
+from .acp_runner import AcpRunner
+from .claude_runner import ClaudeRunner
+from .codex_runner import CodexRunner
 from .transport import STARTUP_TIMEOUT, HarnessConfig, HarnessError, ManagedRunnerSession
 
 
@@ -13,7 +15,6 @@ class LocalConfig(HarnessConfig):
     model: str
     api_key: str = field(default="", repr=False)
     _: KW_ONLY
-    python: str = sys.executable
     startup_timeout: float = STARTUP_TIMEOUT
     auth_mode: str = "existing_login"
     native_home: str | None = None
@@ -32,8 +33,15 @@ class ClaudeConfig(LocalConfig):
     output_schema: dict | None = None
 
 
-class ManagedClaudeCodeSession(ManagedRunnerSession):
-    RUNNER = Path(__file__).with_name("claude_runner.py")
+class EngineSession(ManagedRunnerSession):
+    RUNNER = None
+
+    def _open(self, env, pass_fds):
+        return self.RUNNER(self.config.wire(), env, pass_fds)
+
+
+class ManagedClaudeCodeSession(EngineSession):
+    RUNNER = ClaudeRunner
 
 
 @dataclass(frozen=True)
@@ -49,8 +57,8 @@ class CodexConfig(LocalConfig):
     output_schema: dict | None = None
 
 
-class ManagedCodexSession(ManagedRunnerSession):
-    RUNNER = Path(__file__).with_name("codex_runner.py")
+class ManagedCodexSession(EngineSession):
+    RUNNER = CodexRunner
 
 
 @dataclass(frozen=True)
@@ -67,10 +75,8 @@ class AcpConfig(LocalConfig):
         return {**super().wire(), "agent_env": {"PATH": search_path(), **self.agent_env}}
 
 
-class ManagedAcpSession(ManagedRunnerSession):
-    # The runner may spend 2 s on session/close and 1 s more waiting for the agent to exit.
-    CLOSE_WAIT = 5
-    RUNNER = Path(__file__).with_name("acp_runner.py")
+class ManagedAcpSession(EngineSession):
+    RUNNER = AcpRunner
 
     def on_auth(self, ok):
         pass

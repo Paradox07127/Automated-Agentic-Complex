@@ -1,29 +1,31 @@
+import asyncio
+import concurrent.futures
 import contextlib
-import itertools
 import hashlib
 import json
 import logging
-import os
 from pathlib import Path
+import queue
 import secrets
 import sqlite3
-import subprocess
+import sys
 import threading
 import time
 
 from sessions.events import command_text, tool_summary
-from infra.platform import cli_command, new_group_options, release_group, signal_group, track_group
 from infra.tokens import write_secret
 from tool_gateway.computer_use import ComputerUseError, SERVER_NAME, validate as validate_desktop
 from tool_gateway import desktop
 from tool_gateway.policy import POLICY
 from brain.egress import EgressPolicy
 from brain.language import localized
+from character_agent.harness.claude_runner import ClaudeCli, user_message
+from character_agent.harness.codex_client import DECLINED, AppServer, granted, handshake
+from character_agent.harness.stdio import RpcError, RunnerFailure, on_loop
 from character_agent.harness.transport import without_own_env
 
 DETAIL_MAX = 4000
-STDERR_TAIL = 2000  # bytes of stderr kept since the process's current turn began
-STDERR_JOIN_S = 2.0  # seconds an exited process's stderr reader may take to reach the end
+STDERR_TAIL = 2000  # bytes of stderr kept since the process's last turn ended
 LINE_MAX = 200
 TITLE_MAX = 80
 LINES_KEPT = 500
@@ -37,10 +39,6 @@ MODES = {"read_only": {"claude": "default", "codex": "read-only"},
 # An ask rule outranks the allow rules of the user's and the checkout's settings.
 CLAUDE_ASK = {"read_only": ["Bash", "Edit", "Write", "MultiEdit", "NotebookEdit"], "workspace_write": []}
 LIVE_STATES = ("thinking", "running_tool", "awaiting_approval")
-DECLINES = {"item/commandExecution/requestApproval": {"decision": "decline"},
-            "item/fileChange/requestApproval": {"decision": "decline"},
-            "item/permissions/requestApproval": {"permissions": {}, "scope": "turn"},
-            "mcpServer/elicitation/request": {"action": "decline", "content": None}}
 TEXT = {
     "zh-Hans": {"turn_failed": "codex 回合启动失败（{error}）", "start_failed": "{target} 启动失败（{error}）",
                 "missing": "这台电脑上没有找到 {target}，装好它的命令行程序后再试",
@@ -58,7 +56,6 @@ TEXT = {
            "dispatch_done": "{target} の作業が終わりました"}}
 
 log = logging.getLogger(__name__)
-
 
 
 def real_argv(target, settings=None, resume=None, mode="read_only"):
@@ -120,35 +117,20 @@ class OwnSession:
                 "pinned": self.pinned, "archived": self.archived, "revision": self.revision}
 
 
-class _Process:
+class Backend:
+    """A session's CLI. What it says is handled in order on a thread of its own, as a line's store may wait and the engines'
+    loop may not."""
 
-    def __init__(self, manager, session, argv):
-        self.manager, self.session = manager, session
-        run = session.run
-        self._stderr = bytearray()
-        self._turned = False
+    def __init__(self, manager, session):
+        self.manager, self.session, run = manager, session, session.run
+        self.messages = queue.SimpleQueue()
         self.exit_reported = False  # set under the manager lock once exited() reports this process's end
-        # Its own process group, so stop() also reaches what the CLI starts.
-        try:
-            self.proc = subprocess.Popen(cli_command(argv), cwd=session.cwd, env=without_own_env(), stdin=subprocess.PIPE,
-                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1,
-                                         encoding="utf-8", errors="replace", **new_group_options())
-        except FileNotFoundError as error:
-            error.spawning = True
-            raise
-        self.write_lock = threading.Lock()
-        self.stop_lock = threading.Lock()
-        self.released = False
-        try:
-            track_group(self.proc)
-            self._stderr_thread = threading.Thread(target=self._read_stderr, daemon=True)
-            self._stderr_thread.start()
-            threading.Thread(target=self._read, daemon=True).start()
-        except BaseException:
-            self.proc.kill()
-            self.proc.wait()
-            release_group(self.proc)
-            raise
+        argv = manager.process_argv(session, manager.argv(session.target, str(manager.settings_paths[session.mode]),
+                                                          session.native_id, mode=session.mode))
+        self.client = self.connect(argv, without_own_env(), session.cwd, on_exit=lambda failure: self.messages.put(None),
+                                   stderr_tail=STDERR_TAIL, line_limit=sys.maxsize)
+        on_loop(self.client.start()).result()
+        threading.Thread(target=self._read, daemon=True).start()
         with manager.lock:  # published before the protocol handshake, so stop can reach it
             current = manager.run_current(session, run)
             if current:
@@ -157,102 +139,39 @@ class _Process:
             self.stop(0)
             raise SessionCancelled()
 
-    def _read_stderr(self):
-        with self.proc.stderr as stream:
-            while chunk := os.read(stream.fileno(), 4096):
-                self._stderr += chunk
-                del self._stderr[:-STDERR_TAIL]
-
     def stderr_tail(self):
-        return self.manager.egress.observed(bytes(self._stderr).decode("utf-8", "replace").strip())
-
-
-    def _begin_turn(self):
-        if self._turned:
-            self._stderr.clear()
-        self._turned = True
+        return self.manager.egress.observed(bytes(self.client.stderr).decode("utf-8", "replace").strip())
 
     def alive(self):
-        return self.proc.poll() is None
-
-    def write(self, obj):
-        with self.write_lock:
-            self.proc.stdin.write(json.dumps(obj, ensure_ascii=False) + "\n")
-            self.proc.stdin.flush()
+        # A program it left behind may hold its output open.
+        return self.client.closed is None and self.client.proc.returncode is None
 
     def _read(self):
-        try:
-            for line in self.proc.stdout:
-                try:
-                    message = json.loads(line)
-                except ValueError:
-                    continue
-                if not isinstance(message, dict):
-                    continue
-                try:
-                    self.handle(message)
-                except sqlite3.Error:
-                    log.exception("own session %s: transcript not stored", self.session.session_id)
-                    break
-                except Exception:
-                    log.exception("own session %s: message not handled", self.session.session_id)
-        finally:
-            self.proc.stdout.close()
-            with self.write_lock:
-                try:
-                    self.proc.stdin.close()
-                except OSError:
-                    pass
+        while (message := self.messages.get()) is not None:
             try:
-                self.stop(0)
-            except OSError as error:
-                log.warning("own session %s: process group not stopped: %s", self.session.session_id, error)
-            # The error detail is read from the tail; a child the CLI left running can hold stderr open, hence the cap.
-            self._stderr_thread.join(STDERR_JOIN_S)
-            self.manager.exited(self.session, self)
+                self.handle(message)
+            except sqlite3.Error:
+                log.exception("own session %s: transcript not stored", self.session.session_id)
+                break
+            except Exception:
+                log.exception("own session %s: message not handled", self.session.session_id)
+        self.stop(0)
+        self.manager.exited(self.session, self)
 
     def stop(self, timeout=5.0):
-        with self.stop_lock:
-            if self.released:
-                return
-            # The group is signalled even when its leader has exited: what the CLI started can outlive it.
-            try:
-                signal_group(self.proc)
-                try:
-                    self.proc.wait(max(0.0, timeout))
-                except subprocess.TimeoutExpired:
-                    pass
-                signal_group(self.proc, force=True)
-            except ProcessLookupError:
-                pass
-            except PermissionError:
-                try:
-                    self.proc.wait(1.0)  # Darwin answers EPERM while the group's leader is still exiting
-                except subprocess.TimeoutExpired:
-                    pass
-                if self.alive():
-                    raise
-                try:
-                    signal_group(self.proc, force=True)
-                except (ProcessLookupError, PermissionError):  # Darwin's EPERM again: only exiting members are left
-                    pass
-            self.proc.wait()
-            self.released = True
-            release_group(self.proc)
+        """Returns once its whole tree is gone; timeout: seconds it has to end by itself."""
+        on_loop(self.client.disconnect(0, timeout)).result()
 
 
-class ClaudeProcess(_Process):
-    def __init__(self, manager, session):
-        super().__init__(manager, session, manager.process_argv(session, manager.argv(
-            "claude", str(manager.settings_paths[session.mode]), session.native_id, mode=session.mode)))
+class ClaudeBackend(Backend):
+    def connect(self, argv, env, cwd, **options):
+        return ClaudeCli(argv, env, cwd, self.messages.put, **options)
 
     def send(self, text):
-        self._begin_turn()
-        self.write({"type": "user", "message": {"role": "user", "content": text}})
+        on_loop(self.client.write(user_message(text)))
 
     def interrupt(self):
-        self.write({"type": "control_request", "request_id": secrets.token_hex(4),
-                    "request": {"subtype": "interrupt"}})
+        on_loop(self.client.control({"subtype": "interrupt"}))
 
     def handle(self, event):
         kind = event.get("type")
@@ -276,101 +195,81 @@ class ClaudeProcess(_Process):
             self.manager.turn_ended(self.session, status, event.get("result"), backend=self)
 
 
-class CodexProcess(_Process):
+class CodexBackend(Backend):
     def __init__(self, manager, session):
-        self.ids = itertools.count(1)
-        self.pending = {}
-        self.turn_id = None
-        self.interrupt_pending = False
-        self.turn_lock = threading.Lock()
+        self.turn_id = None  # under the manager lock, as ended
+        self.ended = set()  # turns whose run was stopped before Codex named them
         self.changes = {}
-        super().__init__(manager, session, manager.process_argv(session, manager.argv("codex")))
+        super().__init__(manager, session)
         try:
-            self.call("initialize", {"clientInfo": {"name": "agentd", "version": "1"}})
-            self.write({"method": "initialized"})
+            # The name its rollouts are told from the user's own by (sessions/codex_log.py).
+            on_loop(handshake(self.client, {"name": "agentd", "version": "1"}, experimental=False)).result()
             # The approval policy and reviewer stay as the user's config.toml sets them.
             policy = {"sandbox": MODES[session.mode]["codex"]}
             if session.native_id:
-                result = self.call("thread/resume", {"threadId": session.native_id, **policy})
+                thread = self.request("thread/resume", {"threadId": session.native_id, **policy})
             else:
-                result = self.call("thread/start", {"cwd": session.cwd, **policy})
-            manager.set_native_id(session, result["thread"]["id"])
+                thread = self.request("thread/start", {"cwd": session.cwd, **policy})
+            manager.set_native_id(session, thread["thread"]["id"])
         except Exception:
             self.stop()
             raise
 
-    def call(self, method, params, timeout=30, *, run=None):
-        request_id, done = next(self.ids), threading.Event()
-        self.pending[request_id] = [done, None]
-        try:
-            with self.manager.lock:
-                current = self.session.run
-                if (run is not None and not self.manager.run_current(self.session, run)) or \
-                        (method in ("initialize", "thread/start", "thread/resume") and
-                         current is not None and current.cancelled.is_set()):
-                    raise SessionCancelled()
-                self.write({"id": request_id, "method": method, "params": params})
-            deadline = time.monotonic() + timeout
-            while not done.wait(min(0.05, max(0.0, deadline - time.monotonic()))):
-                if method != "turn/interrupt" and self.session.run is not None and self.session.run.cancelled.is_set():
-                    raise SessionCancelled()
-                if not self.alive():
-                    raise OSError("session process exited")
-                if time.monotonic() >= deadline:
-                    raise TimeoutError(method)
-            reply = self.pending[request_id][1]
-        finally:
-            self.pending.pop(request_id, None)
-        if "error" in reply:
-            raise RuntimeError(reply["error"].get("message", method))
-        return reply.get("result") or {}
+    def connect(self, argv, env, cwd, **options):
+        return AppServer(argv, env, cwd, self._asked, on_notification=lambda *event: self.messages.put((*event, None)), **options)
+
+    async def _asked(self, method, params):
+        """Its reply waits for a card; the queue keeps it behind the item it is about."""
+        reply = concurrent.futures.Future()
+        self.messages.put((method, params, reply))
+        return await asyncio.wrap_future(reply)
+
+    def request(self, method, params):
+        return on_loop(self.client.request(method, params)).result()
 
     def send(self, text):
-        self._begin_turn()
-        self.session.text = ""
-        threading.Thread(target=self._start_turn, args=(text, self.session.run), daemon=True).start()
+        self.session.text, self.turn_id = "", None
+        started = on_loop(self.client.request("turn/start", {"threadId": self.session.native_id,
+                                                             "input": [{"type": "text", "text": text}]}))
+        threading.Thread(target=self._started, args=(started, self.session.run), daemon=True).start()
 
-    def _start_turn(self, text, run):
+    def _started(self, started, run):
         try:
-            self.call("turn/start", {"threadId": self.session.native_id, "input": [{"type": "text", "text": text}]},
-                      run=run)
-        except SessionCancelled:
-            self.manager.turn_ended(self.session, "interrupted", None, backend=self, run=run)
-        except Exception as e:
-            self.manager.error_line(self.session, self.manager.text("turn_failed", error=type(e).__name__))
-            self.manager.turn_ended(self.session, "failed", None, backend=self, run=run)
+            turn_id = started.result()["turn"]["id"]
+        except RunnerFailure as error:
+            if self.client.closed:
+                return  # its end is told by exited()
+            with self.manager.lock:
+                if self.manager.run_current(self.session, run):
+                    self.manager.error_line(self.session, self.manager.text("turn_failed", error=type(error).__name__))
+                    self.manager.turn_ended(self.session, "failed", None, backend=self, run=run)
+            if not isinstance(error, RpcError):
+                self.stop(0)  # what it may still start would run unseen
+            return
+        with self.manager.lock:
+            if self.manager.run_current(self.session, run):
+                self.turn_id = turn_id
+            elif run.cancelled.is_set() and run.phase == "idle":
+                self.ended.add(turn_id)
+                if self.turn_id == turn_id:
+                    self.turn_id = None
+                on_loop(self.client.interrupt(self.session.native_id, turn_id))
 
     def interrupt(self):
-        with self.turn_lock:
-            if not self.turn_id:
-                # Before turn/started there is no turn to name; send it when one arrives.
-                self.interrupt_pending = True
-                return
-            turn_id = self.turn_id
-        threading.Thread(target=self._interrupt_turn, args=(turn_id,), daemon=True).start()
-
-    def _interrupt_turn(self, turn_id):
-        try:
-            self.call("turn/interrupt", {"threadId": self.session.native_id, "turnId": turn_id})
-        except (SessionCancelled, OSError, RuntimeError, TimeoutError):
-            pass
+        if self.turn_id:
+            on_loop(self.client.interrupt(self.session.native_id, self.turn_id))
+        else:  # Codex has not named the turn, and may not for long
+            self.manager.turn_ended(self.session, "interrupted", None, backend=self)
 
     def handle(self, message):
-        method, params = message.get("method"), message.get("params") or {}
-        if method is None:
-            slot = self.pending.get(message.get("id"))
-            if slot is not None:
-                slot[1] = message
-                slot[0].set()
-        elif "id" in message:
+        method, params, reply = message
+        if reply is not None:
             # The turn it was asked in: a card or an accept once that turn has ended would answer a stale request.
-            threading.Thread(target=self._approval, args=(message, self.session.run), daemon=True).start()
+            threading.Thread(target=self._answer, args=(method, params, reply, self.session.run), daemon=True).start()
         elif method == "turn/started":
-            with self.turn_lock:
-                self.turn_id = params["turn"]["id"]
-                interrupt, self.interrupt_pending = self.interrupt_pending, False
-            if interrupt:
-                self.interrupt()
+            with self.manager.lock:
+                if params["turn"]["id"] not in self.ended:
+                    self.turn_id = params["turn"]["id"]
         elif method == "item/agentMessage/delta":
             self.session.text += params.get("delta", "")
             self.manager.progress(self.session, "thinking", self.session.text)
@@ -386,10 +285,8 @@ class CodexProcess(_Process):
             if params["item"].get("text"):
                 self.manager.add_line(self.session, "agent", params["item"]["text"])
         elif method == "turn/completed":
-            with self.turn_lock:
-                if self.turn_id and params["turn"].get("id") != self.turn_id:
-                    return
-                self.turn_id, self.interrupt_pending = None, False
+            if params["turn"].get("id") != self.turn_id:
+                return
             self.changes.clear()
             status = params["turn"].get("status")
             self.manager.turn_ended(self.session, status, self.session.text if status == "completed" else None,
@@ -397,61 +294,63 @@ class CodexProcess(_Process):
             # After the end, which keeps a later request of that turn from opening a card.
             self.manager.broker.cancel_session(self.session.target, self.session.session_id)
 
-    def _approval(self, message, run):
+    def _answer(self, method, params, reply, run):
+        reply.set_running_or_notify_cancel()
         try:
-            self._answer(message, run)
+            answer = self._decision(method, params, run)
         except Exception:  # a request it cannot read is declined, never left unanswered
             log.exception("own session %s: approval request not answered", self.session.session_id)
-            self._decline(message)
+            answer = None
+        if answer is None and method not in DECLINED:
+            reply.set_exception(RunnerFailure("not_answered"))
+        else:
+            reply.set_result(answer or DECLINED[method])
 
-    def _answer(self, message, run):
-        method, params = message["method"], message.get("params") or {}
-        if method == "mcpServer/elicitation/request":
-            if params.get("serverName") == SERVER_NAME:
-                return self._desktop_form(message, run, params)
-            schema, url = params.get("requestedSchema"), params.get("mode") == "url"
-            if not url and isinstance(schema, dict) and schema.get("properties"):
-                return self._decline(message)
-            summary = "\n".join(str(params[key]) for key in ("serverName", "message", "url") if params.get(key))
-            return self._card(message, run, "elicitation", summary, lambda decision: {
-                "action": "accept", "content": None if url else {}} if decision == "allow" else DECLINES[method])
-        if method == "item/permissions/requestApproval":
-            permissions = params.get("permissions") or {}
-            shown = json.dumps(permissions, ensure_ascii=False)
-            if len(shown) > DETAIL_MAX:
-                return self._decline(message)  # allowing it would grant what the card cannot show
-            summary = "\n".join(filter(None, (shown, params.get("reason"))))
-            return self._card(message, run, "permissions", summary, lambda decision: {
-                "permissions": permissions if decision == "allow" else {}, "scope": "turn"})
-        if method not in DECLINES:
-            return self._decline(message)
-        tool = "command" if "commandExecution" in method else "fileChange"
-        command = command_text(params)
-        summary = command or params.get("command") or params.get("reason") or tool
-        # The request carries no change set; the item/started before it does.
-        changes = self.changes.get(params.get("itemId")) if tool == "fileChange" else None
+    def _decision(self, method, params, run):
+        """The reply to one of Codex's requests, after a card if it can have one; None declines it."""
+        if params.get("serverName") == SERVER_NAME:
+            return self._desktop_form(params, run)
+        accepted = granted(method, params)
+        if accepted is None:
+            return None
         scope = targets = None
-        if tool == "command" and command is not None:
-            targets = [command]
-        if changes:
-            if not all(isinstance(c, dict) and isinstance(c.get("path"), str) and isinstance(c.get("diff"), str)
-                       and isinstance(c.get("kind"), dict) and isinstance(c["kind"].get("type"), str) for c in changes):
-                raise ValueError("malformed fileChange changes")
-            summary = "\n\n".join(f"{c['kind']['type']} {c['path']}\n{c['diff']}" for c in changes)
-            targets = [p for c in changes for p in (c["path"], c["kind"].get("move_path")) if isinstance(p, str)]
-            # Without the change set the files cannot be judged, so the card stays single approval.
-            scope = {"kind": "same_files", "detail": "\n".join(c["path"] for c in changes), "updates": None}
-        replies = {"allow": "accept", "allow_session": "acceptForSession"}
-        self._card(message, run, tool, summary, lambda decision: {"decision": replies.get(decision, "decline")},
-                   session_scope=scope, targets=targets)
+        if method == "mcpServer/elicitation/request":
+            tool = "elicitation"
+            summary = "\n".join(str(params[key]) for key in ("serverName", "message", "url") if params.get(key))
+        elif method == "item/permissions/requestApproval":
+            tool, shown = "permissions", json.dumps(accepted["permissions"], ensure_ascii=False)
+            if len(shown) > DETAIL_MAX:
+                return None  # allowing it would grant what the card cannot show
+            summary = "\n".join(filter(None, (shown, params.get("reason"))))
+        elif method == "item/commandExecution/requestApproval":
+            tool, command = "command", command_text(params)
+            summary = command or params.get("command") or params.get("reason") or tool
+            targets = None if command is None else [command]
+        else:
+            tool = "fileChange"
+            # The request carries no change set; the item/started before it does.
+            changes = self.changes.get(params.get("itemId"))
+            summary = command_text(params) or params.get("reason") or tool
+            if changes:
+                if not all(isinstance(c, dict) and isinstance(c.get("path"), str) and isinstance(c.get("diff"), str)
+                           and isinstance(c.get("kind"), dict) and isinstance(c["kind"].get("type"), str) for c in changes):
+                    raise ValueError("malformed fileChange changes")
+                summary = "\n\n".join(f"{c['kind']['type']} {c['path']}\n{c['diff']}" for c in changes)
+                targets = [p for c in changes for p in (c["path"], c["kind"].get("move_path")) if isinstance(p, str)]
+                # Without the change set the files cannot be judged, so the card stays single approval.
+                scope = {"kind": "same_files", "detail": "\n".join(c["path"] for c in changes), "updates": None}
+        decision = self._card(run, tool, summary, session_scope=scope, targets=targets)
+        if decision == "allow_session" and scope:
+            return {"decision": "acceptForSession"}
+        return accepted if decision == "allow" else None
 
-    def _desktop_form(self, message, run, params):
+    def _desktop_form(self, params, run):
         """Codex 0.163's generated approval form for one of our desktop tools; any other form is declined."""
         control, meta = self.manager.computer_control, params.get("_meta")
         if control is None or not isinstance(meta, dict) or params.get("threadId") != self.session.native_id \
                 or params.get("mode") != "form" or meta.get("codex_approval_kind") != "mcp_tool_call" \
                 or params.get("requestedSchema") != {"type": "object", "properties": {}}:
-            return self._decline(message)
+            return None
         tool_params, status = meta.get("tool_params"), {}
         if self.session.mode == "workspace_write" and isinstance(tool_params, dict):
             try:
@@ -462,36 +361,26 @@ class CodexProcess(_Process):
         # With computer use on, the shell's executor decides: no second card for a well-formed desktop action.
         verdict = POLICY.desktop_elicitation(self.session.mode, status)
         self.manager.verdict(self.session, "desktop_act", verdict)
-        reply = lambda decision: {"action": "accept" if decision == "allow" else "decline", "content": {}}  # noqa: E731
         if verdict.method == "native_panel":
-            return self._reply(message, result=reply("allow" if self._current(run) else None))
-        summary = str(params.get("message") or "Desktop tool request")
-        if isinstance(tool_params, dict):
-            summary += "\n" + json.dumps(tool_params, ensure_ascii=False)
-        self._card(message, run, "desktop_control", summary, reply)
+            allowed = self._current(run)
+        else:
+            summary = str(params.get("message") or "Desktop tool request")
+            if isinstance(tool_params, dict):
+                summary += "\n" + json.dumps(tool_params, ensure_ascii=False)
+            allowed = self._card(run, "desktop_control", summary) == "allow"
+        return {"action": "accept", "content": {}} if allowed else None
 
-    def _card(self, message, run, tool, summary, result, **card):
-        """result(decision) is the reply to Codex; decision None without one, or once the request's turn is over."""
+    def _card(self, run, tool, summary, **card):
+        """The user's decision; None without one, or once the request's turn is over."""
         decision = self.manager.ask(self.session, tool, summary, run=run, **card)
-        current = self._current(run)
-        self._reply(message, result=result(decision if current else None))
-        if current:
-            self.manager.progress(self.session, "running_tool", None)
+        if not self._current(run):
+            return None
+        self.manager.progress(self.session, "running_tool", None)
+        return decision
 
     def _current(self, run):
         with self.manager.lock:
             return self.manager.run_current(self.session, run)
-
-    def _reply(self, message, **reply):
-        try:
-            self.write({"id": message["id"], **reply})
-        except (OSError, ValueError):
-            pass
-
-    def _decline(self, message):
-        decline = DECLINES.get(message["method"])
-        self._reply(message, **({"result": decline} if decline is not None else
-                                {"error": {"code": -32601, "message": "unsupported"}}))
 
 
 class SessionManager:
@@ -668,13 +557,15 @@ class SessionManager:
         run, backend, created = session.run, session.backend, False
         try:
             if backend is None:
-                backend = (ClaudeProcess if session.target == "claude" else CodexProcess)(self, session)
+                backend = (ClaudeBackend if session.target == "claude" else CodexBackend)(self, session)
                 created = True
             with self.lock:
                 if not self.run_current(session, run):
                     raise SessionCancelled()
                 if self._tasked(session) and not (text := "\n".join(self.tasks.words(session.origin))):
                     raise SessionCancelled()  # the user took them back meanwhile
+                if not backend.alive():
+                    raise RunnerFailure(backend.client.closed)  # exited() may have run while no session held it
                 session.backend = run.backend = backend
                 run.phase = "running"
                 self.add_line(session, "user", text)
@@ -696,7 +587,6 @@ class SessionManager:
                     ours = not backend.exit_reported
                 backend.stop(0)
                 if ours:
-                    backend._stderr_thread.join(STDERR_JOIN_S)
                     tail = backend.stderr_tail()
                 if tail:
                     log.warning("own session %s failed during start: %s", session.session_id, tail)
@@ -707,9 +597,10 @@ class SessionManager:
                     self.turn_ended(session, "interrupted", None, run=run)
                     return "interrupted"
                 session.backend = None
+                cause = e.__cause__ or e
                 # On POSIX a cwd that is gone gives this error too.
-                missing = getattr(e, "spawning", False) and Path(session.cwd).is_dir()
-                line = self.text("missing" if missing else "start_failed", target=session.target, error=type(e).__name__)
+                missing = isinstance(cause, FileNotFoundError) and Path(session.cwd).is_dir()
+                line = self.text("missing" if missing else "start_failed", target=session.target, error=type(cause).__name__)
                 self.error_line(session, line)
                 self.turn_ended(session, "failed", tail or line, run=run, result={"reason": "start_failed"})
                 return "failed"
@@ -818,6 +709,8 @@ class SessionManager:
             if backend is not None and (session.backend is not backend or not session.busy):
                 return
             session.busy = False
+            if backend is not None:
+                backend.client.stderr.clear()
             dispatched, session.dispatch_turn = session.dispatch_turn, False
             if session.run is not None:
                 session.run.phase = "idle"
@@ -886,7 +779,7 @@ class SessionManager:
                 self.interrupt(session.session_id)
 
     def exited(self, session, backend):
-        rc = backend.proc.returncode
+        rc = backend.client.proc.returncode
         with self.lock:  # message() cannot put a successor in between
             if self.closed or session.backend is not backend:
                 return

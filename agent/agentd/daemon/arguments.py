@@ -6,7 +6,7 @@ import sys
 
 from api.handler import C6_CONTRACT
 from brain import characters
-from character_agent.harness.transport import PROTOCOL_VERSION as C8_PROTOCOL
+from character_agent.harness.pi_transport import PROTOCOL_VERSION as C8_PROTOCOL
 from daemon.lifecycle import reset_local_data
 from daemon.switches import SAVED_LIVE
 from infra import paths, plugins

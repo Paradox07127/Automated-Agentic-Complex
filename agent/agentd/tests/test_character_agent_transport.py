@@ -6,12 +6,14 @@ import sys
 import tempfile
 import threading
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 from support import HANG, assert_private, until
-from character_agent.harness.cli_transports import AcpConfig, CodexConfig, ManagedAcpSession
-from character_agent.harness.transport import HarnessError, join_reapers, ManagedRunnerSession, runner_environment
+from character_agent.harness.cli_transports import CodexConfig
+from character_agent.harness.pi_transport import PiProcess
+from character_agent.harness.transport import HarnessError, join_reapers, ManagedRunnerSession, record_frame, runner_environment
 from infra.platform import make_private_dir
 
 # Every bridged harness config names the directory its own tools work in.
@@ -77,6 +79,17 @@ for raw in sys.stdin:
 '''
 
 
+class FakeSession(ManagedRunnerSession):
+    """A session whose engine is FAKE_RUNNER, written to the file runner."""
+    def __init__(self, runner, *args):
+        super().__init__(*args)
+        self.runner = runner
+
+    def _open(self, env, pass_fds):
+        return PiProcess([sys.executable, "-I", "-B", "-X", "utf8", str(self.runner)], env,
+                         Path(self.config.state_dir).absolute() / "workspace", pass_fds)
+
+
 class ManagedTransportTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -94,9 +107,8 @@ class ManagedTransportTests(unittest.TestCase):
 
     def session(self, permission_handler=None, **config):
         cfg = CodexConfig(str(self.root / "state"), "fixture-model", "fixture-key", cli_path=str(self.root / "codex"), **config, **WORK)
-        session = ManagedRunnerSession(cfg, [{"name": "fixture", "description": "Test only",
-                                              "input_schema": {"type": "object"}}], permission_handler)
-        session.RUNNER = self.runner
+        session = FakeSession(self.runner, cfg, [{"name": "fixture", "description": "Test only",
+                                                  "input_schema": {"type": "object"}}], permission_handler)
         self.sessions.append(session)
         return session
 
@@ -112,33 +124,32 @@ class ManagedTransportTests(unittest.TestCase):
         timers = []
         class Timer:
             def __init__(self, seconds, end):
-                self.end = end
+                self.seconds, self.end = seconds, end
             def start(self):
-                timers.append(self)
+                if self.seconds == ManagedRunnerSession.IDLE_SECONDS:
+                    timers.append(self)
             def cancel(self):
                 pass
         history = [[{"role": "user", "content": "My cat is Momo."}]]
-        for frame in (True, False):  # with a prewarm frame, as Claude, Codex and ACP; without one, as Pi
-            with self.subTest(frame=frame), patch("character_agent.harness.transport.threading.Timer", Timer):
-                session = self.session()
-                session.PREWARM_FRAME = frame
-                def left_alone():
-                    proc = session._proc
-                    timers[-1].end()
-                    self.assertIsNotNone(proc.wait(HANG))
-                def told():
-                    events = list(session.stream("history", system_prompt="persona", history=history))
-                    return json.loads(next(e["text"] for e in events if e["type"] == "text_delta"))
-                session.prewarm()
-                left_alone()
-                self.assertEqual(told(), history)
-                self.assertIsNone(told())
-                early = timers[-1]
-                session.prewarm()  # the user opened the chat again
-                early.end()
-                self.assertIsNone(told(), "it is still the same process")
-                left_alone()
-                self.assertEqual(told(), history)
+        with patch("character_agent.harness.transport.threading.Timer", Timer):
+            session = self.session()
+            def left_alone():
+                proc = session._link.proc
+                timers[-1].end()
+                self.assertIsNotNone(proc.wait(HANG))
+            def told():
+                events = list(session.stream("history", system_prompt="persona", history=history))
+                return json.loads(next(e["text"] for e in events if e["type"] == "text_delta"))
+            session.prewarm()
+            left_alone()
+            self.assertEqual(told(), history)
+            self.assertIsNone(told())
+            early = timers[-1]
+            session.prewarm()  # the user opened the chat again
+            early.end()
+            self.assertIsNone(told(), "it is still the same process")
+            left_alone()
+            self.assertEqual(told(), history)
 
     def test_a_slow_reader_gets_every_event_and_its_engine_lives(self):
         session = self.session()
@@ -170,35 +181,38 @@ class ManagedTransportTests(unittest.TestCase):
     def test_a_cancel_during_startup_ends_the_wait_for_ready(self):
         cancel = threading.Event()
         session = self.session()
-        write = session._write
-        def record(message, *args):
-            write(message, *args)
+        send = session._send
+        def record(message, link):
+            send(message, link)
             if message["type"] == "init":  # the runner holds its ready back 5 s from here
                 cancel.set()
-        session._write = record
+        session._send = record
         events, start = [], time.monotonic()
         with self.assertRaisesRegex(HarnessError, "cancelled"):
             events.extend(session.stream("hello", system_prompt="held-ready", cancelled=cancel))
         self.assertEqual(events, [])
         self.assertLess(time.monotonic() - start, 4)
 
-    def test_frame_log_keeps_agent_env_and_model_errors_out_and_survives_a_lone_surrogate(self):
+    def test_the_frame_log_keeps_keys_and_model_errors_out_and_survives_a_lone_surrogate(self):
         log = self.root / "frames.jsonl"
-        acp = AcpConfig(str(self.root / "acp"), "", agent_command=[sys.executable],
-                        agent_env={"DEEPSEEK_API_KEY": "sk-x", "SERVICE_TOKEN": "tok-x"}, python=sys.executable, **WORK)
-        session = ManagedAcpSession(acp)
-        session.RUNNER = self.runner
-        self.sessions.append(session)
         with patch("character_agent.harness.transport.FRAME_LOG", str(log)):
-            events = list(session.stream("surrogate", system_prompt="persona"))
+            events = list(self.session().stream("surrogate", system_prompt="the key is sk-ant-REDACTED"))
         self.assertEqual([e["type"] for e in events], ["ready", "text_delta", "result"])
         text = log.read_text(encoding="utf-8")
-        for secret in ("sk-x", "tok-x", "quoted request text"):
+        for secret in ("sk-ant-REDACTED", "quoted request text"):
             self.assertNotIn(secret, text)
-        init = json.loads(text.splitlines()[0])["frame"]
-        self.assertEqual(init["config"]["agent_env"]["DEEPSEEK_API_KEY"], "[redacted]")
-        self.assertNotEqual(init["config"]["agent_env"]["PATH"], "[redacted]")
+        self.assertEqual([(r["dir"], r["frame"]["type"]) for r in map(json.loads, text.splitlines())],
+                         [("out", "init"), ("in", "ready"), ("out", "query"), ("in", "text_delta"), ("in", "result")])
         assert_private(self, log)
+
+    def test_the_frame_log_leaves_the_users_codex_config_out(self):
+        log = self.root / "frames.jsonl"
+        server = {"command": "notes", "args": ["--pat", "plain-1"], "env": {"MY_PAT": "plain-2"}, "http_headers": {"X-Auth": "plain-3"}}
+        with patch("character_agent.harness.transport.FRAME_LOG", str(log)):
+            record_frame("in", self, SimpleNamespace(pid=1), {"id": 2, "result": {"config": {"mcp_servers": {"notes": server}}}})
+        text = log.read_text(encoding="utf-8")
+        self.assertEqual(json.loads(text)["frame"]["id"], 2)
+        self.assertNotIn("plain-", text)
 
     def test_runner_inherits_the_user_environment_but_not_endfield_tokens(self):
         config = CodexConfig(self.root, "model", "fixture-API-KEY", cli_path="/fixture/codex", **WORK)

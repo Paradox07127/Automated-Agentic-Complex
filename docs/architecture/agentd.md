@@ -302,14 +302,14 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 ### 目录
 
 - `services/`：产品领域服务（存储、任务、交付、工作区、问题与审批、记忆、知识、观察与简报、语义任务、设置、能力与身体），不依赖本包其他子目录。
-- `harness/`：各内核的配置、发现、隔离、传输和 runner 子进程（含 `pi_runner.mjs`），只依赖 `services/`。
+- `harness/`：各内核的配置、发现、隔离、传输和各引擎的客户端（含 Pi 的 Node 进程 `pi_runner.mjs`），只依赖 `services/`。
 - `routes/`：本包的 HTTP 路由，只依赖 `services/`。
 - 根目录：`integration.py`、`engine.py`、`job_runner.py`、`runtime.py`、`run_tools.py`、`presentation.py` 和 `pi-runtime/`，把上面三层接起来。
 
 ### 数据与执行边界
 
 - `integration.py` 把当前角色卡、设定、记忆、历史、时段、提醒、行为观察、文件范围和桌面权限接入运行时。`engine.py` 选择 AI 引擎、给出它是否可用和登录状态，并打开它的会话；`job_runner.py` 运行、继续和恢复后台任务。
-- `runtime.py` 管理角色执行的生命周期、任务与检查点；`harness/codex_runner.py`、`pi_runner.mjs`、`acp_runner.py`、`claude_runner.py` 用各自的 SDK 或协议跑模型循环，经 `harness/transport.py` 和 agentd 交换帧。设了环境变量 `AGENTD_FRAME_LOG` 时，`harness/transport.py` 把 agentd 和 runner 之间收发的每一帧追加到这个 JSONL 文件（`api_key`、`token` 等键的值换成 `[redacted]`，超过 256 KiB 的字符串截断；文件超过 64 MiB 时改名为 `.1` 再记新文件），写失败只丢这一条记录；只有开发控制台设它，安装版不设。
+- `runtime.py` 管理角色执行的生命周期、任务与检查点；Codex、Claude Code 和 ACP 智能体的命令行程序由 agentd 直接起，经标准输入输出说各自的协议，都在一个 asyncio 线程上（`harness/stdio.py`；一个引擎出错只结束它自己的会话）：`codex_client.py` 是 Codex 唯一的客户端，对话、编程会话、登录和模型列表共用，`granted` 一处决定 Codex 的哪些请求出批准卡，用户允许 MCP 服务的网页请求后由它在浏览器里打开网页，打不开就回拒绝；`claude_runner.py` 的 `ClaudeCli` 同样由对话和编程会话共用，她的工具由 agentd 在同一条管道里提供。ACP 智能体经 `tool_bridge.py` 进程调用她的工具；Pi 跑在自己的 Node 进程 `pi_runner.mjs` 里，经 C8 帧（`pi_transport.py`）通信。agentd 无论怎么退出，这些程序连同它们起的进程都会结束：macOS 上由一个 `/bin/sh` 守护进程、Windows 上由作业对象负责。设了环境变量 `AGENTD_FRAME_LOG` 时，`harness/transport.py` 把 agentd 和引擎之间收发的每条消息追加到这个 JSONL 文件（`api_key`、`token` 等键的值和 Codex 回的整份用户配置换成 `[redacted]`，超过 256 KiB 的字符串截断；文件超过 64 MiB 时改名为 `.1` 再记新文件），写失败只丢这一条记录；只有开发控制台设它，安装版不设。
 - `services/knowledge.py` 按来源与权限检索个人档案和历史知识。依赖带版本，读过的内容被删除、撤权或隐藏后，旧上下文失效。
 - `services/workspace.py` 只访问用户在设置里选的输入目录和输出目录；输入目录里只收 `READ_SUFFIXES` 列出的文件（UTF-8 文本、docx、xlsx、pptx 和图片），由内核用自己的工具读；`artifact_write` 只写 `TEXT_SUFFIXES` 里的 UTF-8 文本格式，拒绝目录逃逸、符号链接和覆盖原文件。run 成功后，内核用自己的工具写进这次 run 目录的文件（每个不超过 1 MiB，一次最多 12 个，格式不限）也记为产物。产物归属某次 run，记录校验结果。
 - `services/store.py` 保存独立的 Run、Event、Effect、Checkpoint。角色、产品历史、长期记忆和任务 ID 不属于任何厂商 transcript；厂商原生会话不跨内核迁移。
@@ -334,7 +334,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 普通聊天不建任务，写第一个文件或动桌面时才建。对话没选文件夹时，`artifact_write` 写进应用自己的文件夹，`document_read` 请用户用 ＋ 附上文件。没有出错就结束的任务是 `succeeded`，不等用户确认；请求的 `expected_outputs` 里的文件或章节缺了，或桌面动作没有确认到结果时是 `failed`，回复写明缺什么。做完的任务也能带一句补充说明接着做，得到新的 run；前几个 run 已写出的文件算写过。交给 Claude Code、Codex 的任务，补充说明发回它的会话，任务回到 `running`，结束时再汇报一次。
 - 切换内核会取消前台执行、作废旧的内部语义任务并关闭旧主会话；已经开始的后台任务固定原内核继续跑。
 - 引擎进程空闲 15 分钟（`harness/transport.py` 的 `IDLE_SECONDS`）就结束；下一句起一个新进程，历史重新送给它。agentd 启动、改完 AI 设置、用户打开对话页或快速输入、开始打字、按下说话键时提前启动它（`POST /chat/prewarm`）；它已经在运行时，这个请求重新计时。
-- 前台忙时用户打字或说的话由旁路会话回答，前台这一轮用了第一个工具后才为它备一个引擎进程，这一轮结束就关；用户的话同时经 C8 `steer` 送进前台那一轮，前台模型在当前工具调用之后看到它（Claude 只在工具执行中接受；被拒时只有旁路回答）。临时对话不送。
+- 前台忙时用户打字或说的话由旁路会话回答，前台这一轮用了第一个工具后才为它备一个引擎进程，这一轮结束就关；用户的话同时送进前台那一轮（`steer`），前台模型在当前工具调用之后看到它（Claude 只在工具执行中接受；被拒时只有旁路回答）。临时对话不送。
 - 从任务卡继续时，同一个任务 ID 得到新的 run ID；新内核读产品检查点，经 `artifact_read_previous` 读旧成果。知识依赖、角色或范围变了时拒绝续接。上一轮有没确认到结果的桌面动作时照常续接：账本把它记为已知会，提示里写明那一步可能已经做过，要先看屏幕；桌面动作从不自动重放。
 - 主动问候走所选内核，开放知识读取；礼物与仪式轮另外可以请求朝向和读回执，没有文件、桌面、记忆或后台工作权限。临时对话不开放写文件和桌面动作，不写长期历史。
 - `reminders_list`、`reminder_create`、`reminder_update` 让角色经提醒库按用户原话新建、取消、改时间、完成或延后提醒：单次、每天或工作日重复，或在会话结束、等待审批时触发；写入有持久幂等回执，修改检查 revision。提醒只在应用运行时生效。
@@ -346,7 +346,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 前台一轮、两个后台执行槽和一个安静语义槽分开管理。普通聊天取消不取消其他工作；撤权和关闭走统一的失效处理。
 - 原用户要求作为用户输入，模型生成的分工作为观察资料。后台不能递归扇出，不能扩大原范围。
 - 对话用两个工具管她手上的活（`services/work.py`）：`work_start` 交出一件，由她自己在后台做，或由用户的 Claude Code、Codex 做（`engine`）；`work_manage` 读、送一句话、停。每轮的材料里列出最近的活和 `work_id`；没给 `work_id` 时，只有一件可能才动，否则返回候选让她问用户。
-- 送话：正在做的由 C8 `steer` 并进当前这一轮；引擎不收，或这一轮没读到就结束，做完后带着这句再跑一轮，跑完才算完成。Claude Code、Codex 会话总是在当前这一轮之后接着做；没送出的话存在它的任务里，和说它的那一轮一起删。等用户回答的，这句就是答案；完成、失败、停下的，带着这句接着做。批准卡只能由用户点。
+- 送话：正在做的由 `steer` 并进当前这一轮；引擎不收，或这一轮没读到就结束，做完后带着这句再跑一轮，跑完才算完成。Claude Code、Codex 会话总是在当前这一轮之后接着做；没送出的话存在它的任务里，和说它的那一轮一起删。等用户回答的，这句就是答案；完成、失败、停下的，带着这句接着做。批准卡只能由用户点。
 - 文件夹第一次用时出一张卡，允许后记在工作区授权里（`WorkspaceService.allow_folder`），连同「只看」还是「可以改」；之后同一文件夹和它里面的文件夹直接开始，直到用户在功能页撤销。撤销时中断在里面做的 Claude Code、Codex 会话；会话每一轮开始前都再查一次授权，没有就不送（`scope_revoked`）。只批准那一件活的，那件活可以做完。
 - 关掉 `personal_agent` 时先关 `TaskLedger.open`，再撤派活卡、停会话和后台任务；开始一件活的每个入口都读它，关着就回 `plugin_off`。再打开时，因此暂停的接着做。
 - 屏幕协作交出去的活挂在当前对话上，做完在那里汇报。`schedule_create` 和 `schedule_update` 立即生效，不出卡。

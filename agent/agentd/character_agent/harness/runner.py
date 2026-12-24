@@ -1,0 +1,217 @@
+"""The link of a session to an engine whose program agentd speaks to itself: it runs on the engines' loop."""
+import asyncio
+import json
+from pathlib import Path
+import secrets
+import shutil
+import threading
+
+from tool_gateway.policy import WINDOWS
+
+from .stdio import RunnerFailure, on_loop
+from .tool_bridge import error_result
+from .transport import HarnessError, classify_failure, history_prompt
+
+
+class Runner:
+    NAME = None
+
+    def __init__(self, config, env, pass_fds=()):
+        """config: HarnessConfig.wire(); env: the program's own."""
+        self.config, self.env, self.pass_fds = config, env, pass_fds
+        self.queue = asyncio.Queue()
+        self.client = None
+        self.started = False  # start_client is done, and the end has not begun
+        self.active = None
+        self.run_task = None
+        self.pending = {}
+        self.permissions = {}
+        self.allowed_names = set()
+        self.serving = None
+        self.ended = threading.Event()
+        self.running = True
+
+    def start(self, receive):
+        self.emit = receive
+        on_loop(self.live())
+
+    def send(self, message):
+        if not self.running:
+            raise HarnessError("runner_not_running")
+        on_loop(self.queue.put(message))
+
+    def stop_run(self, run_id):
+        on_loop(self.queue.put({"type": "interrupt", "run_id": run_id}))
+
+    def close(self):
+        async def stop():
+            self.serving.cancel()
+        on_loop(stop())
+        self.ended.wait()
+
+    async def live(self):
+        self.serving = asyncio.create_task(self.serve())
+        try:
+            await asyncio.wait({self.serving})
+            self.running = self.started = False
+            if self.active:
+                self.active["cancelled"] = True
+            for _, future in self.pending.values():
+                future.cancel()
+            if self.run_task:
+                self.run_task.cancel()
+                await asyncio.wait({self.run_task}, timeout=2)
+            if self.client is not None:
+                await self.client.disconnect()
+            await self.clean_up()
+        finally:
+            self.ended.set()
+            self.emit(None)
+
+    async def clean_up(self):
+        pass
+
+    async def serve(self):
+        try:
+            await self.start_client()
+            self.started = True
+            while (message := await self.queue.get()) is not None:
+                kind = message["type"]
+                if kind == "init":
+                    await self.initialize(message)
+                elif kind == "query":
+                    self.active = {"id": message["run_id"], "cancelled": False}
+                    self.run_task = asyncio.create_task(self.run(message))
+                elif kind == "tool_result":
+                    match = self.pending.get(message["tool_call_id"])
+                    if match and match[0] == message["run_id"] and not match[1].done():
+                        match[1].set_result(message)
+                elif kind == "permission_result":
+                    match = self.permissions.get(message["request_id"])
+                    if match and match[0] == message["run_id"] and not match[1].done():
+                        match[1].set_result((message["option_id"], message.get("message")))
+                elif kind == "interrupt":
+                    self.client.serve(self.interrupt(message["run_id"]))
+                elif kind == "steer":
+                    self.client.serve(self.steer(message))
+        except Exception as error:
+            code = str(error) if isinstance(error, RunnerFailure) else type(error).__name__
+            self.emit({"type": "error", "code": code, "failure": classify_failure(code),
+                       "message": "Character harness could not start"})
+
+    def exited(self, failure):
+        """The program is gone. A start or a run hears it from what it waits for."""
+        if self.started and self.active is None:
+            self.emit({"type": "error", "code": failure, "failure": classify_failure(failure),
+                       "message": f"{self.NAME} exited"})
+            self.queue.put_nowait(None)
+
+    async def tool(self, name, args, call_id=None, *, item_id=None, kind="tool_call"):
+        run = self.active
+        if run is None or run["cancelled"]:
+            return error_result("run_cancelled")
+        call_id = call_id or secrets.token_hex(12)
+        future = asyncio.get_running_loop().create_future()
+        self.pending[call_id] = (run["id"], future)
+        try:
+            self.emit({"type": "tool_request", "run_id": run["id"], "tool_call_id": call_id,
+                       "name": name, "args": args, "item_id": item_id or call_id, "kind": kind, "status": "started"})
+            answer = await future
+            if self.active is not run or run["cancelled"]:
+                return error_result("run_cancelled")
+            result, failed = answer["result"], answer["is_error"]
+            if isinstance(result, dict) and isinstance(result.get("content"), list):
+                return {**result, "isError": bool(failed or result.get("isError"))}
+            return {**error_result(json.dumps(result, ensure_ascii=False, allow_nan=False)), "isError": failed}
+        except asyncio.CancelledError:
+            return error_result("run_cancelled")
+        finally:
+            self.pending.pop(call_id, None)
+
+    def network(self, run, ok):
+        """Tells the session once that the engine retries without a network, and once that it is back."""
+        if run.get("offline", False) == ok:
+            run["offline"] = not ok
+            self.emit({"type": "network", "run_id": run["id"], "ok": ok})
+
+    async def permission_answer(self, run, card):
+        """(None, None) on timeout or after cancel_active."""
+        request_id = secrets.token_hex(12)
+        future = asyncio.get_running_loop().create_future()
+        self.permissions[request_id] = (run["id"], future)
+        try:
+            self.emit({"type": "permission_request", "run_id": run["id"], "request_id": request_id, **card})
+            return await asyncio.wait_for(future, self.config.get("permission_timeout", WINDOWS["exact_call"]))
+        except asyncio.TimeoutError:
+            return None, None
+        finally:
+            self.permissions.pop(request_id, None)
+
+    def cancel_active(self, run_id):
+        if not self.active or self.active["id"] != run_id:
+            return False
+        self.active["cancelled"] = True
+        for _, future in self.pending.values():
+            future.cancel()
+        for _, future in self.permissions.values():
+            if not future.done():
+                future.set_result((None, None))
+        return True
+
+    def steer_result(self, message, code=None):
+        self.emit({"type": "steer_result", "run_id": message["run_id"], "steer_id": message["steer_id"],
+                   "accepted": code is None, "code": code})
+
+    def parse_tools(self, definitions):
+        self.allowed_names = {definition["name"] for definition in definitions}
+        return [{"name": definition["name"], "description": definition["description"],
+                 "inputSchema": definition["input_schema"]} for definition in definitions]
+
+
+class McpRunner(Runner):
+    """An engine that calls the app's tools over MCP and works in a directory of its own unless it has its own tools."""
+    SERVER = "agentic_complex"
+    TOOL_PREFIX = f"mcp__{SERVER}__"
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.session_id = None
+        self.model = ""
+        self.workspace = None
+
+    def work_dir(self):
+        if self.config.get("native_tools"):
+            return self.config["workspace_dir"]
+        self.workspace = Path(self.config["state_dir"]).resolve() / "workspace" / secrets.token_hex(8)
+        self.workspace.mkdir(mode=0o700, parents=True)
+        return str(self.workspace)
+
+    async def mcp_call(self, name, args, call_id=None):
+        if name not in self.allowed_names or not isinstance(args, dict):
+            return error_result("unknown_tool")
+        result = await self.tool(name, args, call_id)
+        return {"content": [block if block.get("type") in ("text", "image") else
+                            {"type": "text", "text": json.dumps(block, ensure_ascii=False, allow_nan=False)}
+                            for block in result["content"]], "isError": result["isError"]}
+
+    async def clean_up(self):
+        # On Windows an ended tree's processes release their files a moment after TerminateJobObject returns.
+        for _ in range(20 if self.workspace else 0):
+            try:
+                await asyncio.to_thread(shutil.rmtree, self.workspace)
+                break
+            except OSError:
+                await asyncio.sleep(.1)
+
+
+def full_prompt(message):
+    prompt, pending = message["prompt"], message.get("ask_user_result")
+    if pending:
+        question, answer = (json.dumps(pending[key], ensure_ascii=False).replace("</", "<\\/")
+                            for key in ("args", "result"))
+        prompt = ("Earlier in this conversation you asked the user a question with the ask_user tool, "
+                  "and the user has answered it.\n"
+                  f"<ask_user_question>\n{question}\n</ask_user_question>\n"
+                  f"<ask_user_answer>\n{answer}\n</ask_user_answer>\n\n"
+                  + prompt)
+    return history_prompt(prompt, message.get("history"))

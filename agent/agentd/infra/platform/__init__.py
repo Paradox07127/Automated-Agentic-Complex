@@ -3,7 +3,8 @@ r"""What a caller must know of the functions posix.py and windows.py each implem
 make_private_dir     refuses a symlink; PermissionError when it is not the user's.
 open_private_file    follows no symlink; mode 0600 when created; never inherited.
 lock_file            BlockingIOError, without blocking, when another open file holds it; closing the file releases it.
-track_group          call right after starting a child with new_group_options(); signal_group then ends its whole tree.
+track_group          call right after starting a child with new_group_options(); signal_group then ends its whole tree, and the
+                     tree ends with agentd, however that ends, until release_group.
 serve_ipc            for the current user only; needs the ProactorEventLoop on Windows.
 connect_ipc          one thread may wait in readline while others write.
 connect_ipc_until    recv returns b"" once the other end closes; socket.timeout at time.monotonic() == deadline.
@@ -87,9 +88,9 @@ if sys.platform == "win32":
     from infra.platform.windows import (child_environment, clone_file, connect_ipc, connect_ipc_until, connect_tcp,
                                         dir_lock_path, interrupt_socket, launch_desktop_app, lock_dir, lock_file,
                                         machine_memory, make_private_dir, make_private_tree, new_group_options,
-                                        on_stop_signals, open_private_file, own_memory, owned_by_current_user,
+                                        open_private_file, own_memory, owned_by_current_user,
                                         port_program, private_mode, read_ac_power, release_group, secret_store,
-                                        serve_ipc, set_private_mode, signal_group, start_menu_programs, stop_own_group,
+                                        serve_ipc, set_private_mode, signal_group, start_menu_programs,
                                         store_app_folders, sync_directory, track_group, unlock_file, user_app_dir,
                                         watch_parent)
 
@@ -120,10 +121,10 @@ else:
     from infra.platform.posix import (child_environment, clone_file, connect_ipc, connect_ipc_until, connect_tcp,
                                       dir_lock_path, interrupt_socket, launch_desktop_app, lock_dir, lock_file,
                                       machine_memory, make_private_dir, make_private_tree, new_group_options,
-                                      on_stop_signals, open_private_file, own_memory, owned_by_current_user,
+                                      open_private_file, own_memory, owned_by_current_user,
                                       port_program, private_ipc_endpoint, private_mode, read_ac_power, release_group,
                                       secret_store, serve_ipc, set_private_mode, signal_group, start_menu_programs,
-                                      stop_own_group, store_app_folders, sync_directory, track_group, unlock_file,
+                                      store_app_folders, sync_directory, track_group, unlock_file,
                                       user_app_dir, watch_parent)
 
     long_path = plain_path = name_alias = os.fspath

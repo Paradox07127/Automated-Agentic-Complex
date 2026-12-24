@@ -1,6 +1,8 @@
 """Real Pi SDK with a deterministic loopback model; no cloud/model-quality claim."""
+from collections import defaultdict
 from dataclasses import replace
 import functools
+import importlib.util
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -12,7 +14,7 @@ import threading
 import time
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from support import serve_in_thread, until
 from brain.egress import EgressPolicy
@@ -32,6 +34,11 @@ from models.model_backends import ModelSettings
 from personal.history import History
 from personal.memory import Memory
 from tool_gateway.gateway import ToolGateway
+
+_spec = importlib.util.spec_from_file_location(
+    "c8_validate", Path(__file__).resolve().parents[3] / "protocol/C8-harness-runner/validate.py")
+c8 = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(c8)
 
 
 class PiConfigTests(unittest.TestCase):
@@ -53,8 +60,7 @@ class PiTransportFailureTests(unittest.TestCase):
     def test_a_key_fetched_for_the_query_stays_out_of_the_failure_detail(self):
         session = ManagedPiSession(PiConfig('/tmp/pi-test', 'openai', 'fixture', api_key='private-api-key'))
         session.credential = lambda: 'refreshed-opaque-credential'
-        with patch('character_agent.harness.transport.ManagedRunnerSession._write'):
-            session._write({'type': 'query', 'run_id': 'run-1'})
+        session._send({'type': 'query', 'run_id': 'run-1'}, Mock())
         session._queue({'type': 'result', 'run_id': 'run-1', 'success': False, 'subtype': 'model_error',
                         'stop_reason': 'error', 'error_message': '401: key refreshed-opaque-credential is not valid'},
                        session._events)
@@ -186,12 +192,20 @@ class PiSDKTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         self.resources = []
+        self.frames = defaultdict(list)  # of each runner, by its pid
+        recorded = pi_transport.record_frame
+        def record(way, link, proc, frame):
+            self.frames[proc.pid].append(frame)
+            recorded(way, link, proc, frame)
+        recording = patch.object(pi_transport, 'record_frame', record)
+        recording.start(); self.addCleanup(recording.stop)
 
     def tearDown(self):
         for resource in reversed(self.resources): resource.close()
         # A runner still open holds files in the directory, and Windows refuses to delete them.
         join_reapers()
         self.tmp.cleanup()
+        for frames in self.frames.values(): self.assertIsNone(c8.check(frames))
 
     def model(self, *args, **kwargs):
         model = FixtureModel(*args, **kwargs); self.resources.append(model); return model

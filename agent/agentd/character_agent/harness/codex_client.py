@@ -1,0 +1,92 @@
+"""The one connection to Codex's app-server: her chat, her coding sessions, sign-in and the model list all use it."""
+import asyncio
+from collections import defaultdict
+import json
+from urllib.parse import urlsplit
+import webbrowser
+
+from .stdio import JsonRpcChild, RunnerFailure
+
+CLIENT_INFO = {"name": "agentic_complex_personal_agent", "version": "1"}
+DECLINED = {"item/commandExecution/requestApproval": {"decision": "decline"},
+            "item/fileChange/requestApproval": {"decision": "decline"},
+            "item/permissions/requestApproval": {"permissions": {}, "scope": "turn"},
+            "mcpServer/elicitation/request": {"action": "decline", "content": None}}
+
+
+def toml_value(value):
+    if isinstance(value, dict):
+        return "{" + ",".join(json.dumps(k) + "=" + toml_value(v) for k, v in value.items()) + "}"
+    if isinstance(value, list):
+        return "[" + ",".join(toml_value(v) for v in value) + "]"
+    return json.dumps(value, ensure_ascii=False, allow_nan=False)
+
+
+def app_server_argv(cli, settings):
+    argv = [cli]
+    for key, value in settings.items():
+        argv += ["-c", key + "=" + toml_value(value)]
+    return argv + ["app-server", "--listen", "stdio://"]
+
+
+class AppServer(JsonRpcChild):
+    UNAVAILABLE, EXITED, INVALID = "codex_runtime_unavailable", "codex_exited", "codex_invalid_protocol"
+    TOO_LARGE, TIMEOUT, REJECTED = "codex_frame_too_large", "codex_request_timeout", "codex_request_rejected"
+    REFUSAL = "Agentic Complex denied this request"
+
+    def __init__(self, argv, env, cwd, on_request, on_exit=lambda failure: None, on_notification=None, **options):
+        # (method, params) of each notification on_notification does not take, then None once the reader has stopped.
+        self.events = asyncio.Queue()
+        self.ask_user = on_request
+        self.begun = defaultdict(asyncio.Event)  # by turn id: turn/started has come
+        super().__init__(argv, env, cwd, self.reply, on_notification or (lambda *event: self.events.put_nowait(event)),
+                         lambda failure: (self.events.put_nowait(None), on_exit(failure)), **options)
+
+    def dispatch(self, message):
+        if message.get("method") == "turn/started":
+            self.begun[message["params"]["turn"]["id"]].set()
+        super().dispatch(message)
+
+    async def interrupt(self, thread_id, turn_id, timeout=30):
+        """Codex answers turn/start before the turn runs, and refuses to interrupt it until it has said that it started."""
+        try:
+            async with asyncio.timeout(timeout):
+                await self.begun[turn_id].wait()
+        except TimeoutError:
+            raise RunnerFailure(self.TIMEOUT) from None
+        await self.request("turn/interrupt", {"threadId": thread_id, "turnId": turn_id}, timeout)
+
+    async def reply(self, method, params):
+        reply = await self.ask_user(method, params)
+        # Codex leaves it to its client to open the page an MCP server asks for.
+        if method == "mcpServer/elicitation/request" and params.get("mode") == "url" and reply["action"] == "accept" and not (
+                urlsplit(params["url"]).scheme in ("http", "https") and await asyncio.to_thread(webbrowser.open, params["url"])):
+            return DECLINED[method]
+        return reply
+
+    async def next_event(self):
+        event = await self.events.get()
+        if event is None:
+            raise RunnerFailure(self.closed)
+        return event
+
+
+async def handshake(server, client_info=CLIENT_INFO, *, experimental=True, **options):
+    await server.request("initialize", {"clientInfo": client_info,
+                                        **({"capabilities": {"experimentalApi": True}} if experimental else {})}, **options)
+    await server.write({"method": "initialized"})
+
+
+def granted(method, params):
+    """The reply that allows what Codex asks for with this request; None: it gets no card and is declined."""
+    if method in ("item/commandExecution/requestApproval", "item/fileChange/requestApproval"):
+        return {"decision": "accept"}
+    if method == "item/permissions/requestApproval":
+        return {"permissions": params.get("permissions") or {}, "scope": "turn"}
+    if method == "mcpServer/elicitation/request":
+        if params.get("mode") == "url":
+            return {"action": "accept", "content": None}
+        # A card has no fields to fill in.
+        if not (params.get("requestedSchema") or {}).get("properties"):
+            return {"action": "accept", "content": {}}
+    return None

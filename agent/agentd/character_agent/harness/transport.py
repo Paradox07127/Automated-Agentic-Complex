@@ -1,7 +1,7 @@
 """One caller owns a stream; a separate reader serves its requests."""
 import contextvars
 from dataclasses import asdict
-import io
+import functools
 import json
 import logging
 import os
@@ -9,21 +9,18 @@ from pathlib import Path
 import queue
 import re
 import secrets
-import subprocess
 import threading
 import time
 from urllib.parse import urlsplit
 
 from brain.egress import redact
 from infra.localtime import wall
-from infra.platform import (child_environment, make_private_dir, new_group_options, open_private_file, release_group,
-                            signal_group, track_group)
+from infra.platform import child_environment, make_private_dir, open_private_file
 from infra.urls import is_loopback
 
 from .profile_cleanup import lock_runner_actor, release_runner_actor, remove_runner_actor
 
-PROTOCOL_VERSION = 1
-# Bytes of one frame: a native image reply must fit the 32 MiB authorized capture payload plus IPC framing.
+# Bytes of one message: a native image reply must fit the 32 MiB authorized capture payload plus its framing.
 MAX_FRAME = 40 * 1024 * 1024
 # Development only, with credentials redacted; unset, as in the installed app, nothing is recorded.
 FRAME_LOG = os.environ.get("AGENTD_FRAME_LOG")
@@ -241,16 +238,17 @@ def shortened(value):
     return value
 
 
-def record_frame(direction, session, proc, message):
+def record_frame(direction, speaker, proc, message):
+    """speaker: the object that speaks to the engine; its class names the engine in the log."""
     if FRAME_LOG is None:
         return
     # A model's error text may quote request content.
     frame = {key: value for key, value in message.items() if key != "error_message"}
-    if (frame.get("config") or {}).get("agent_env"):
-        env = {name: value if name == "PATH" else "[redacted]" for name, value in frame["config"]["agent_env"].items()}
-        frame["config"] = {**frame["config"], "agent_env": env}
+    if isinstance(frame.get("result"), dict) and "config" in frame["result"]:
+        # The user's whole Codex config: its MCP servers' credentials stand under names redact() cannot know.
+        frame["result"] = "[redacted]"
     line = redact(json.dumps({"at": wall(), "dir": direction, "pid": proc.pid, "frame": shortened(frame),
-                              "backend": type(session).__name__.removeprefix("Managed").removesuffix("Session")}),
+                              "backend": type(speaker).__name__}),
                   contacts=False)[0].replace("[已遮蔽:密钥]", "[redacted]")
     with _frame_log_lock:
         if os.path.exists(FRAME_LOG) and os.path.getsize(FRAME_LOG) > FRAME_LOG_BYTES:
@@ -265,27 +263,24 @@ def cancelled_now(value):
 
 
 class ManagedRunnerSession:
-    CLOSE_WAIT = 1
+    """A session's engine. _open(env, pass_fds) gives the link to it: start(receive), which receive hears each message of and
+    None at the end, send(message), stop_run(run_id), running, and close(), which returns once its processes are gone."""
     STEER_WAIT = 5
     IDLE_SECONDS = 900  # without a run, then its process ends; the next run starts one and sends the history
     UNAVAILABLE = "sdk_unavailable"
-    PREWARM_FRAME = True
-    RUNNER = None
-    # (ready frame) -> None, each time a runner starts.
+    # (ready event) -> None, each time an engine starts.
     on_ready = None
 
     def __init__(self, config, tool_definitions=(), permission_handler=None):
         self.config = config
         self.tool_definitions = list(tool_definitions)
         self.permission_handler = permission_handler
-        self._proc = None
+        self._link = None
         self._runner_actor = None
-        self._write_lock = threading.Lock()
         self._stream_lock = threading.Lock()
         self._state_lock = threading.RLock()
         self._events = queue.Queue()
         self._active = None
-        self._generation = 0
         self._system_prompt = None
         self._first_query = True
         self._ready = None
@@ -294,101 +289,70 @@ class ManagedRunnerSession:
         self._steers = {}
         self.session_id = None
 
-    def _write(self, message, proc=None):
-        raw = json.dumps({"v": PROTOCOL_VERSION, **message}, ensure_ascii=False, allow_nan=False).encode() + b"\n"
-        if len(raw) > MAX_FRAME:
-            raise HarnessError("frame_too_large")
-        with self._write_lock:
-            selected = proc or self._proc
-            if selected is None or selected.poll() is not None:
-                raise HarnessError("runner_not_running")
-            # Before the write: once written, the runner's reply can be recorded first and the log reads out of order.
-            record_frame("out", self, selected, message)
-            try:
-                selected.stdin.write(raw)
-            except (OSError, ValueError) as error:
-                raise HarnessError("runner_disconnected") from error
+    def _open(self, env, pass_fds):
+        raise NotImplementedError
 
-    def _reply(self, proc, message):
+    def _send(self, message, link):
+        link.send(message)
+
+    def _reply(self, link, message):
         try:
-            self._write(message, proc)
+            link.send(message)
         except HarnessError as error:
-            logging.getLogger(__name__).debug("Runner %s frame undelivered: %s", message["type"], error.code)
-
-    def _send_control(self, message, proc):
-        writer = threading.Thread(target=self._reply, args=(proc, message), name="character-runner-control",
-                                  daemon=True)
-        writer.start()
-        return writer
+            logging.getLogger(__name__).debug("Engine %s undelivered: %s", message["type"], error.code)
 
     def _queue(self, event, events):
         events.put(event)
 
-    def _read(self, proc, generation, events):
-        last_seq = 0
-        # The pipe itself is unbuffered: its readline makes one system call per byte.
-        stdout = io.BufferedReader(proc.stdout)
-        try:
-            while raw := stdout.readline(MAX_FRAME + 1):
-                if len(raw) > MAX_FRAME or not raw.endswith(b"\n"):
-                    raise ValueError("oversized_frame")
-                message = json.loads(raw)
-                if not isinstance(message, dict) or message.get("v") != PROTOCOL_VERSION:
-                    raise ValueError("invalid_protocol")
-                if message["seq"] <= last_seq:
-                    continue
-                last_seq = message["seq"]
-                record_frame("in", self, proc, message)
-                kind = message.get("type")
-                if kind == "tool_request":
-                    self._dispatch_tool(proc, generation, events, message)
-                elif kind == "permission_request":
-                    self._dispatch_permission(proc, generation, events, message)
-                elif kind == "extra_tools":
-                    logging.getLogger(__name__).info("%s lists more than the app's tools: %s", type(self).__name__,
-                                                     ", ".join(message["names"]))
-                elif kind == "steer_result":
-                    with self._state_lock:
-                        waiter = self._steers.get(message.get("steer_id"))
-                    if waiter is not None:
-                        waiter[1] = message
-                        waiter[0].set()
-                else:
-                    self._queue(message, events)
-        except (ValueError, OSError, TypeError, KeyError):
-            self._queue({"type": "error", "code": "runner_protocol_error", "message": "Invalid harness response"}, events)
-            self._terminate(proc)
-        finally:
+    def _receive(self, link, events, message):
+        if message is None:
             self._queue({"type": "eof"}, events)
             with self._state_lock:
-                if self._proc is proc and self._active is None and self._ready is not None:
+                if self._link is link and self._active is None and self._ready is not None:
                     self.close()
+            return
+        kind = message["type"]
+        if kind == "tool_request":
+            self._dispatch_tool(link, events, message)
+        elif kind == "permission_request":
+            self._dispatch_permission(link, events, message)
+        elif kind == "extra_tools":
+            logging.getLogger(__name__).info("%s lists more than the app's tools: %s", type(self).__name__,
+                                             ", ".join(message["names"]))
+        elif kind == "steer_result":
+            with self._state_lock:
+                waiter = self._steers.get(message.get("steer_id"))
+            if waiter is not None:
+                waiter[1] = message
+                waiter[0].set()
+        else:
+            self._queue(message, events)
 
-    def _admit(self, message, request_id, generation):
+    def _admit(self, link, message, request_id):
         """The active run the request is for; None when it is not running or was asked twice."""
         key = (message["type"], message["run_id"], request_id)
         with self._state_lock:
             active, seen = self._active, key in self._seen
             self._seen.add(key)
-            if seen or not active or active["id"] != message["run_id"] or not self._current(active, generation):
+            if seen or not active or active["id"] != message["run_id"] or not self._current(active, link):
                 return None
             return active
 
-    def _current(self, active, generation):
+    def _current(self, active, link):
         with self._state_lock:
-            return self._active is active and not active["cancelled"] and generation == self._generation
+            return self._active is active and not active["cancelled"] and self._link is link
 
     @staticmethod
     def _serve(active, work):
         threading.Thread(target=active["context"].copy().run, args=(work,), name="character-request",
                          daemon=True).start()
 
-    def _dispatch_tool(self, proc, generation, events, message):
+    def _dispatch_tool(self, link, events, message):
         call_id, run_id, name, args = (message[key] for key in ("tool_call_id", "run_id", "name", "args"))
         reply = {"type": "tool_result", "tool_call_id": call_id, "run_id": run_id}
-        active = self._admit(message, call_id, generation)
+        active = self._admit(link, message, call_id)
         if active is None:
-            self._reply(proc, {**reply, "result": {"error": "run_cancelled"}, "is_error": True})
+            self._reply(link, {**reply, "result": {"error": "run_cancelled"}, "is_error": True})
             return
         event = {"run_id": run_id, "tool_call_id": call_id, "name": name}
         fields = {key: message[key] for key in ('item_id', 'kind', 'phase', 'status', 'parent_item_id')
@@ -418,18 +382,18 @@ class ManagedRunnerSession:
                               parent_item_id=fields['item_id'])
             self._queue({"type": "tool_finished", **event, "result": result, **fields}, events)
             # A run that stops or waits for the user gets none: the engine would send it to the model before the interrupt.
-            if self._current(active, generation) and not cancelled_now(active["cancel_signal"]):
-                self._reply(proc, {**reply, "result": result, "is_error": failed})
+            if self._current(active, link) and not cancelled_now(active["cancel_signal"]):
+                self._reply(link, {**reply, "result": result, "is_error": failed})
 
         self._serve(active, work)
 
-    def _dispatch_permission(self, proc, generation, events, message):
+    def _dispatch_permission(self, link, events, message):
         request = {key: message.get(key) for key in
                    ("run_id", "request_id", "title", "kind", "locations", "raw_input", "options")}
         reply = {"type": "permission_result", "run_id": request["run_id"], "request_id": request["request_id"]}
-        active = self._admit(message, request["request_id"], generation)
+        active = self._admit(link, message, request["request_id"])
         if active is None:
-            self._reply(proc, {**reply, "option_id": None})
+            self._reply(link, {**reply, "option_id": None})
             return
         request["raw_input"] = preview_input(request["raw_input"])
         self._queue({"type": "permission_requested", **request}, events)
@@ -443,15 +407,12 @@ class ManagedRunnerSession:
                     logging.getLogger(__name__).warning("approval card failed: %s", type(error).__name__)
             if isinstance(option_id, tuple):
                 option_id, message = option_id
-            if not self._current(active, generation) or cancelled_now(active["cancel_signal"]) \
+            if not self._current(active, link) or cancelled_now(active["cancel_signal"]) \
                     or not isinstance(option_id, str):
                 option_id = None
-            self._reply(proc, {**reply, "option_id": option_id, **({"message": message} if message else {})})
+            self._reply(link, {**reply, "option_id": option_id, **({"message": message} if message else {})})
 
         self._serve(active, work)
-
-    def _command(self):
-        return [self.config.python, "-I", "-B", "-X", "utf8", str(self.RUNNER)]
 
     def _environment(self):
         env = runner_environment(self.config.state_dir, auth_mode=self.config.auth_mode)
@@ -466,51 +427,36 @@ class ManagedRunnerSession:
         for reaper in pending:
             reaper.join()
         with self._state_lock:
-            self._generation += 1
-            # The reader keeps its own runner's queue: a closed runner's last events cannot reach the next runner's.
+            # A link keeps its own queue: a closed engine's last events cannot reach the next one's.
             events = self._events = queue.Queue()
             self._seen = set()
-            proc = None
             try:
                 env = self._environment()
-                self._runner_actor = lock_runner_actor(state_dir)
-                options = new_group_options()
-                if self._runner_actor and self._runner_actor.dir_fds:
-                    options["pass_fds"] = (self._runner_actor.lock,)
-                proc = subprocess.Popen(self._command(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                        stderr=subprocess.DEVNULL, cwd=state_dir / "workspace", env=env, bufsize=0,
-                                        close_fds=True, **options)
-                track_group(proc)
+                lease = self._runner_actor = lock_runner_actor(state_dir)
+                link = self._open(env, (lease.lock,) if lease and lease.dir_fds else ())
             except OSError as error:
-                if proc is not None:
-                    proc.kill()
-                    proc.wait()
-                    proc.stdin.close()
-                    proc.stdout.close()
                 release_runner_actor(self._runner_actor)
                 self._runner_actor = None
                 raise HarnessError(self.UNAVAILABLE) from error
-            self._proc = proc
+            self._link = link
             self._system_prompt = system_prompt
             self._first_query = True
-            threading.Thread(target=self._read, args=(proc, self._generation, events), name="character-runner-reader",
-                             daemon=True).start()
-            return proc
+            link.start(functools.partial(self._receive, link, events))
+            return link
 
     def _ensure(self, system_prompt, cancelled=None):
         with self._state_lock:
-            running = self._proc is not None and self._proc.poll() is None
+            running = self._link is not None and self._link.running
             if running and self._system_prompt == system_prompt and self._ready is not None:
                 return self._ready
-            proc = self._proc if running and self._ready is None and self._system_prompt is None else None
-            if proc is not None:
+            link = self._link if running and self._ready is None and self._system_prompt is None else None
+            if link is not None:
                 self._system_prompt = system_prompt
-        if proc is None:
+        if link is None:
             self.close()
-            proc = self._spawn(system_prompt)
+            link = self._spawn(system_prompt)
         try:
-            self._write({"type": "init", "config": self.config.wire(), "system_prompt": system_prompt,
-                         "tools": self.tool_definitions}, proc)
+            self._send({"type": "init", "system_prompt": system_prompt, "tools": self.tool_definitions}, link)
             deadline = time.monotonic() + self.config.startup_timeout
             while time.monotonic() < deadline:
                 if cancelled_now(cancelled):
@@ -521,7 +467,7 @@ class ManagedRunnerSession:
                     continue
                 if event["type"] == "ready":
                     with self._state_lock:
-                        if self._proc is not proc:
+                        if self._link is not link:
                             raise HarnessError("runner_not_running")
                         self._ready = event
                         self.session_id = event.get("session_id")
@@ -538,24 +484,17 @@ class ManagedRunnerSession:
     @property
     def running(self):
         with self._state_lock:
-            return self._ready is not None and self._proc is not None and self._proc.poll() is None
+            return self._ready is not None and self._link is not None and self._link.running
 
     def prewarm(self):
         if not self._stream_lock.acquire(blocking=False):
             return
         try:
             with self._state_lock:
-                if self._proc is not None and self._proc.poll() is None:
-                    self._schedule_idle()
-                    return
-            self.close()
-            proc = self._spawn(None)
-            if self.PREWARM_FRAME:
-                try:
-                    self._write({"type": "prewarm", "config": self.config.wire()}, proc)
-                except BaseException:
-                    self.close()
-                    raise
+                running = self._link is not None and self._link.running
+            if not running:
+                self.close()
+                self._spawn(None)
             self._schedule_idle()
         finally:
             self._stream_lock.release()
@@ -584,15 +523,16 @@ class ManagedRunnerSession:
                       "context": contextvars.copy_context()}
             with self._state_lock:
                 self._active = active
-            self._write({"type": "query", "run_id": run_id, "prompt": prompt,
-                         "history": history if self._first_query else None,
-                         **({"ask_user_result": ask_user_result} if ask_user_result else {})})
+                link = self._link
+            if link is None:
+                raise HarnessError("runner_not_running")
+            self._send({"type": "query", "run_id": run_id, "prompt": prompt,
+                        "history": history if self._first_query else None,
+                        **({"ask_user_result": ask_user_result} if ask_user_result else {})}, link)
             self._first_query = False
             started = True
-            with self._state_lock:
-                late, proc = active["cancelled"] and self._active is active, self._proc
-            if late and proc is not None:
-                self._send_control({"type": "interrupt", "run_id": run_id}, proc)
+            if active["cancelled"]:  # interrupted before the engine knew the run
+                link.stop_run(run_id)
             interrupted_at = None
             while True:
                 if cancelled_now(cancelled) or active["cancelled"]:
@@ -647,7 +587,7 @@ class ManagedRunnerSession:
     def _schedule_idle(self):
         with self._state_lock:
             self._cancel_idle()
-            if self._proc is None:
+            if self._link is None:
                 return
             timer = threading.Timer(self.IDLE_SECONDS, lambda: self._retire_idle(timer))
             timer.daemon = True
@@ -660,16 +600,16 @@ class ManagedRunnerSession:
                 self.close()
 
     def steer(self, text, *, run_id):
-        """Sends `text` to the model inside run run_id (C8 steer). Returns (accepted, code), code None when accepted."""
+        """Sends `text` to the model inside run run_id. Returns (accepted, code), code None when accepted."""
         steer_id = secrets.token_hex(12)
         waiter = [threading.Event(), None]
         with self._state_lock:
-            active, proc = self._active, self._proc
-            if not active or active["cancelled"] or proc is None or run_id != active["id"]:
+            active, link = self._active, self._link
+            if not active or active["cancelled"] or link is None or run_id != active["id"]:
                 return False, "no_active_run"
             self._steers[steer_id] = waiter
         try:
-            self._write({"type": "steer", "run_id": run_id, "steer_id": steer_id, "text": text}, proc)
+            link.send({"type": "steer", "run_id": run_id, "steer_id": steer_id, "text": text})
             if not waiter[0].wait(self.STEER_WAIT):
                 return False, "steer_timeout"
         except HarnessError:
@@ -681,46 +621,15 @@ class ManagedRunnerSession:
 
     def interrupt(self):
         with self._state_lock:
-            active, proc = self._active, self._proc
-            if not active or active["cancelled"] or proc is None:
+            active, link = self._active, self._link
+            if not active or active["cancelled"] or link is None:
                 return
             active["cancelled"] = True
-            writer = self._send_control({"type": "interrupt", "run_id": active["id"]}, proc)
+        link.stop_run(active["id"])
 
-        def reap_if_blocked():
-            writer.join(self.CLOSE_WAIT)
-            with self._state_lock:
-                if writer.is_alive() and self._proc is proc and self._active is active:
-                    self.close()
-        threading.Thread(target=reap_if_blocked, name="character-interrupt-deadline", daemon=True).start()
-
-    @staticmethod
-    def _terminate(proc):
+    def _reap(self, link, lease):
         try:
-            for force in (False, True):
-                try:
-                    signal_group(proc, force=force)
-                except (ProcessLookupError, PermissionError):
-                    pass
-                try:
-                    proc.wait(timeout=2)
-                    return
-                except subprocess.TimeoutExpired:
-                    pass
-            logging.getLogger(__name__).warning("Runner %s outlived SIGKILL", proc.pid)
-        finally:
-            release_group(proc)
-
-    def _reap(self, proc, lease):
-        try:
-            try:
-                proc.wait(timeout=self.CLOSE_WAIT)
-            except subprocess.TimeoutExpired:
-                pass
-            # Also remove a CLI descendant left behind after a runner exited.
-            self._terminate(proc)
-            proc.stdin.close()
-            proc.stdout.close()
+            link.close()
             remove_runner_actor(self.config.state_dir, lease)
         finally:
             release_runner_actor(lease)
@@ -730,16 +639,15 @@ class ManagedRunnerSession:
     def close(self):
         with self._state_lock:
             self._cancel_idle()
-            proc, self._proc = self._proc, None
+            link, self._link = self._link, None
             lease, self._runner_actor = self._runner_actor, None
             if self._active:
                 self._active["cancelled"] = True
             self._ready = None
             self.session_id = None
-            if proc is not None:
-                reaper = threading.Thread(target=self._reap, args=(proc, lease), name="character-runner-reaper")
+            if link is not None:
+                reaper = threading.Thread(target=self._reap, args=(link, lease), name="character-runner-reaper")
                 # Started before the lock lets anyone find it: Thread.join refuses a thread not yet started.
                 with _reaping_lock:
                     _reapers[reaper] = Path(self.config.state_dir).absolute() if lease else None
                     reaper.start()
-                self._send_control({"type": "close"}, proc)

@@ -27,6 +27,12 @@ def _negotiated_version(params):
     return requested if requested in HANDSHAKE_PROTOCOL_VERSIONS else LATEST_HANDSHAKE_VERSION
 
 
+def initialized(name, params):
+    """The answer to an initialize request with these params."""
+    return {"protocolVersion": _negotiated_version(params), "capabilities": {"tools": {}},
+            "serverInfo": {"name": name, "version": "1"}}
+
+
 def serve_stdio(source, output, name, tools, call, max_request, on_initialize=lambda params: None):
     """call(name, arguments) of tools/call returns the result or a Later, and answers an unknown tool itself."""
     lock = threading.Lock()
@@ -34,8 +40,7 @@ def serve_stdio(source, output, name, tools, call, max_request, on_initialize=la
     def handle(method, params):
         if method == "initialize":
             on_initialize(params)
-            return {"protocolVersion": _negotiated_version(params), "capabilities": {"tools": {}},
-                    "serverInfo": {"name": name, "version": "1"}}
+            return initialized(name, params)
         if method == "ping":
             return {}
         if method == "tools/list":

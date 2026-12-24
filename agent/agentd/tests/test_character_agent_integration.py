@@ -1041,7 +1041,7 @@ class ScopedCancelTests(unittest.TestCase):
 
     def test_switched_off_tasks_and_words_added_to_them_pause_and_go_on_once_it_is_on_again(self):
         self.server.state_dir = self.fixture.root
-        with patch('sessions.own.ClaudeProcess', test_server.FakeProcess), patch.dict(plugins.resolved):
+        with patch('sessions.own.ClaudeBackend', test_server.FakeProcess), patch.dict(plugins.resolved):
             start_sessions.start(self.server, SimpleNamespace(computer_control_socket=None), self.fixture.db, 'hook')
             self.server.dispatcher.propose('claude', str(self.fixture.root), 'tidy up', 'tidy up')
             [card] = self.server.broker.pending()
@@ -1100,7 +1100,7 @@ class ScopedCancelTests(unittest.TestCase):
 
     def coding_work(self, process=test_server.FakeProcess, coding=True):
         """Her tasks with coding sessions that only record what they are sent; the user lets them change files in the folder given back."""
-        for patched in (patch('sessions.own.ClaudeProcess', process),
+        for patched in (patch('sessions.own.ClaudeBackend', process),
                         patch.dict(plugins.resolved, personal_agent=True, coding_sessions=coding)):
             patched.start(); self.addCleanup(patched.stop)
         self.server.state_dir = self.fixture.root

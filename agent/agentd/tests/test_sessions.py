@@ -230,7 +230,7 @@ class SessionsTest(unittest.TestCase):
         with unittest.mock.patch("threading.excepthook", errors.append):
             session = self.server.sessions.create("codex", self.tmp.name, "写文件")
             [card] = self.wait(self.server.broker.pending)
-            session.backend.proc.kill()
+            kill(session.backend.client.proc.pid)
             self.wait(lambda: not session.busy)
             self.assertEqual(self.server.broker.decide(card["request_id"], card["generation"], "allow"),
                              (False, "cancelled"))
@@ -275,7 +275,7 @@ class SessionsTest(unittest.TestCase):
         self.assertEqual(self.request("POST", path, {"text": "写文件"})[0], 202)
         self.wait(self.server.broker.pending)
         self.assertEqual(tasks.get(card["request_id"])["state"], "running")
-        self.server.sessions.sessions[own[0]["session_id"]].backend.proc.kill()
+        kill(self.server.sessions.sessions[own[0]["session_id"]].backend.client.proc.pid)
         self.wait(lambda: len(self.announcements()) == 3)
         self.assertEqual(self.announcements()[-1]["kind"], "dispatch_failed")
         self.assertEqual(tasks.get(card["request_id"])["state"], "failed")
@@ -318,7 +318,7 @@ class SessionsTest(unittest.TestCase):
         tmp = Path(self.tmp.name)
         script, log, go = tmp / "scripted_codex.py", tmp / f"{mode}.log", tmp / f"{mode}.go"
         script.write_text(SCRIPTED_CODEX, encoding="utf-8")
-        self.server.sessions.argv = lambda target, settings=None, resume=None: [
+        self.server.sessions.argv = lambda *_, **__: [
             sys.executable, str(script), mode, str(log), str(go)]
         return log, go
 

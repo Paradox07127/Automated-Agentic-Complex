@@ -94,7 +94,7 @@ def selected_cli(integration, config):
 
 
 def _cli_common(integration, config, common):
-    common.update(python=integration.python, cli_path=selected_cli(integration, config)["path"],
+    common.update(cli_path=selected_cli(integration, config)["path"],
                   auth_mode=config["auth_source"], effort=config["effort"], output_schema=config.get("_output_schema"))
     if config["auth_source"] == "product_login":
         common["native_home"] = str(integration.logins.home(config["backend"]))
@@ -145,7 +145,7 @@ def _acp_session(integration, config, common, definitions):
     if agent is None:
         raise ValueError("acp_agent_missing")
     command, env, session_meta, mode = acp_launch(integration, config, agent, common["native_tools"])
-    options = AcpConfig(**common, python=integration.python, agent_command=command,
+    options = AcpConfig(**common, agent_command=command,
         agent_env=env, session_meta=session_meta, mode=mode, effort=config["effort"])
     session = ManagedAcpSession(options, definitions,
         lambda request: integration._harness_permission(request, "acp_agent", agent["name"]))

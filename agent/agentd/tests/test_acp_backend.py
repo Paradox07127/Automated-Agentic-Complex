@@ -57,7 +57,7 @@ class AcpSessionTest(AcpHarnessCase):
         self.cards = []
         self.decision = None
         self.interactions = InteractionService(self.store, emit=self.card)
-        self.controller = SimpleNamespace(python=sys.executable, store=self.store, interactions=self.interactions, semantic=SimpleNamespace(reply=lambda: None),
+        self.controller = SimpleNamespace(store=self.store, interactions=self.interactions, semantic=SimpleNamespace(reply=lambda: None),
                                           _acp_logins={}, _runtime_changed=mock.Mock(), server=SimpleNamespace(_turn_trace=None, egress=EgressPolicy()))
         self.controller._harness_permission = MethodType(CharacterAgentController._harness_permission, self.controller)
 

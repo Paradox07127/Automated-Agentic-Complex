@@ -1,7 +1,6 @@
 import os
 from pathlib import Path
 import shutil
-import sys
 import time
 
 from character_agent.harness import acp_agents, deepseek
@@ -63,7 +62,6 @@ class Engine:
         self.server, self.state_dir, self.settings, self.web_search = server, state_dir, settings, web_search
         self._lock, self._harness_permission, self.busy, self._configure = lock, permission, busy, configure
         self.harness_sites = harness_sites or {}
-        self.python = sys.executable
         self.session_factory_override = session_factory
         self._auto_chosen = False
         self.discovery = (DiscoveryService(path=self.state_dir / "runtime-discovery.json", on_change=self._runtime_changed,

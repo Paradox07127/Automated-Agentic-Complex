@@ -1,4 +1,6 @@
+from concurrent.futures import Future
 import json
+import os
 from pathlib import Path
 import sqlite3
 import sys
@@ -6,11 +8,12 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sessions.approvals import ApprovalBroker  # noqa: E402
-from sessions.own import CodexProcess, OwnSession, SessionManager, SessionRun  # noqa: E402
+from sessions.own import ClaudeBackend, CodexBackend, OwnSession, SessionManager, SessionRun  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from sessions.tasks import TaskLedger  # noqa: E402
 from support import exists, kill, program  # noqa: E402
@@ -62,7 +65,11 @@ class ReaderTest(OwnSessionTestCase):
     def test_stderr_tail_is_masked_and_keeps_the_end_of_a_long_line(self):
         script = ("import sys; sys.stderr.write('key sk-ant-abc123secret refused\\n' + 'x' * 100000 + ' final reason');"
                   " sys.stderr.flush(); sys.exit(1)")
-        with self.assertLogs("sessions.own", "WARNING") as logs:
+        send = ClaudeBackend.send
+        def late(backend, text):  # it failed before the turn was sent
+            self.wait(lambda: backend.client.closed)
+            send(backend, text)
+        with self.assertLogs("sessions.own", "WARNING") as logs, patch.object(ClaudeBackend, "send", late):
             session = self.manager(script_argv(script)).create("claude", self.folder, "x")
             self.wait(lambda: self.announced)
         self.assertEqual((session.busy, session.state), (False, "error"))
@@ -70,13 +77,60 @@ class ReaderTest(OwnSessionTestCase):
         self.assertNotIn("sk-ant-abc123secret", said)
         self.assertTrue(self.announced[-1]["detail"].endswith("final reason"))
 
+    def test_a_cli_that_is_gone_before_its_session_holds_it_is_told(self):
+        manager, start = self.manager(script_argv("import sys; sys.exit(3)")), ClaudeBackend.__init__
+        exited, gone = manager.exited, threading.Event()
+        def tell(*args):
+            exited(*args)
+            gone.set()
+        manager.exited = tell
+        def late(*args):
+            start(*args)
+            gone.wait(5)
+        with patch.object(ClaudeBackend, "__init__", late):
+            session = manager.create("claude", self.folder, "x")
+        self.wait(lambda: self.announced)
+        self.assertEqual((session.busy, session.state), (False, "error"))
 
     def test_a_cli_that_exits_without_a_word_is_told_with_its_code(self):
         self.manager(script_argv("import sys; sys.stdin.readline(); sys.exit(3)")).create("claude", self.folder, "x")
         self.wait(lambda: self.announced)
         self.assertIn("3", self.announced[-1]["detail"])
 
+    def test_a_cli_found_on_path_gets_its_arguments_whole(self):
+        script = Path(self.folder) / "says_its_arguments.py"
+        script.write_text(SAYS_ITS_ARGUMENTS, encoding="utf-8")
+        program(self.folder, "claude", script)
+        args = [json.dumps({"command": "D:\\Tom & Jerry\\x.exe"}), "%PATH%", "a|b"]
+        with patch.dict(os.environ, {"PATH": f"{self.folder}{os.pathsep}{os.environ['PATH']}"}):
+            session = self.manager(lambda *_, **__: ["claude", *args]).create("claude", self.folder, "x")
+        self.wait(lambda: not session.busy)
+        self.assertEqual((session.state, session.last_line), ("done", json.dumps(args)))
 
+    def test_a_cli_that_died_between_turns_is_replaced_though_a_child_holds_its_output(self):
+        manager = self.manager(script_argv(ANSWERS_AND_DIES))
+        session = manager.create("claude", self.folder, "x")
+        self.wait(lambda: not session.busy)
+        first = session.backend.client
+        self.addCleanup(first.signal, True)
+        self.wait(lambda: first.proc.returncode is not None)
+        self.assertEqual(manager.message(session.session_id, "y"), "started")
+        self.wait(lambda: not session.busy)
+        self.assertEqual(session.state, "done")
+
+
+SAYS_ITS_ARGUMENTS = r'''
+import json, sys
+sys.stdin.readline()
+print(json.dumps({"type": "result", "result": json.dumps(sys.argv[1:])}), flush=True)
+sys.stdin.read()
+'''
+ANSWERS_AND_DIES = r'''
+import json, subprocess, sys
+sys.stdin.readline()
+subprocess.Popen([sys.executable, "-c", "import time; time.sleep(20)"], stdin=subprocess.DEVNULL)
+print(json.dumps({"type": "result", "result": "ok"}), flush=True)
+'''
 # The CLI stand-in starts a child that outlives it, writes its pid to argv[1], and exits.
 LEAVES_A_CHILD = r'''
 import os, subprocess, sys
@@ -104,6 +158,7 @@ class ProcessGroupTest(OwnSessionTestCase):
 # The CLI stand-in fails with a reason on stderr after one line of output.
 SAYS_AND_FAILS = r'''
 import json, sys
+print("a warning that is no message")
 sys.stdin.readline()
 sys.stderr.write("disk quota exceeded\n")
 sys.stderr.flush()
@@ -138,7 +193,7 @@ class UnwritableTranscriptTest(OwnSessionTestCase):
             session = manager.create("claude", self.folder, "x")
             self.wait(lambda: self.announced)
         self.assertIn("disk I/O error", "\n".join(logs.output))
-        self.assertIsNotNone(session.backend.proc.poll())
+        self.assertFalse(session.backend.alive())
         self.assert_released(manager, session)
         del manager.add_line  # the disk has room again
         again = manager.create("claude", self.folder, "y")
@@ -164,6 +219,51 @@ class AdmissionTest(OwnSessionTestCase):
                          [("failed", "start_failed"), ("cancelled", "not_started")])
 
 
+# A Codex that is stuck at its first turn/start until the second, then lets that turn begin ("late") or refuses it.
+STUCK_CODEX = r'''
+import json, sys
+def emit(message):
+    print(json.dumps(message), flush=True)
+def turn(kind, id, **fields):
+    emit({"method": "turn/" + kind, "params": {"threadId": "thr", "turn": {"id": id, **fields}}})
+stuck = None
+for line in sys.stdin:
+    message = json.loads(line)
+    method = message.get("method")
+    if method == "turn/start" and stuck is None:
+        stuck = message["id"]
+    elif method == "turn/start":
+        if sys.argv[1] == "late":
+            emit({"id": stuck, "result": {"turn": {"id": "t1"}}})
+            turn("started", "t1")
+            stop = json.loads(sys.stdin.readline())
+            assert (stop["method"], stop["params"]["turnId"]) == ("turn/interrupt", "t1"), stop
+            turn("completed", "t1", status="interrupted")
+        else:
+            emit({"id": stuck, "error": {"code": -1, "message": "refused"}})
+        emit({"id": message["id"], "result": {"turn": {"id": "t2"}}})
+        turn("started", "t2")
+        turn("completed", "t2", status="completed")
+    elif "id" in message:
+        emit({"id": message["id"], "result": {"thread": {"id": "thr"}}})
+'''
+
+
+class CodexStopTest(OwnSessionTestCase):
+    def test_stop_ends_a_turn_codex_has_not_begun_and_leaves_the_next_one_alone(self):
+        for mode in ("late", "refused"):
+            with self.subTest(mode):
+                manager = self.manager(lambda *_, **__: [sys.executable, "-c", STUCK_CODEX, mode])
+                session = manager.create("codex", self.folder, "x")
+                self.assertEqual(manager.interrupt(session.session_id), "interrupted")
+                self.wait(lambda: not session.busy, 1)
+                self.assertEqual(session.state, "idle")
+                self.assertEqual(manager.message(session.session_id, "y"), "started")
+                self.wait(lambda: not session.busy)
+                self.assertEqual((session.state, self.announced), ("done", []))
+                self.assertNotIn("error", [line["role"] for line in manager.lines(session.session_id, 0)[0]])
+
+
 class CodexApprovalTest(OwnSessionTestCase):
     def setUp(self):
         super().setUp()
@@ -173,30 +273,23 @@ class CodexApprovalTest(OwnSessionTestCase):
         self.manager_.sessions[self.session.session_id] = self.session
         self.session.busy, self.session.run = True, SessionRun()
         self.session.run.phase = "running"
-        self.backend = CodexProcess.__new__(CodexProcess)
+        self.backend = CodexBackend.__new__(CodexBackend)
         self.backend.manager, self.backend.session, self.backend.changes = self.manager_, self.session, {}
-        self.written = []
-        self.backend.write = self.written.append
 
     def answer(self, method, params, decision=None):
-        """Codex's request answered on its own thread; decision answers the card it opens, if any."""
-        message = {"id": 7, "method": method, "params": params}
-        thread = threading.Thread(target=self.backend._approval, args=(message, self.session.run))
-        thread.start()
+        """The reply to Codex's request; decision answers the card it opens, if any."""
+        reply = Future()
+        threading.Thread(target=self.backend._answer, args=(method, params, reply, self.session.run)).start()
         if decision is not None:
             self.wait(self.broker.pending)
             [card] = self.broker.pending()
             self.broker.decide(card["request_id"], card["generation"], decision)
-        thread.join(5)
-        self.assertFalse(thread.is_alive())
-        [reply] = self.written
-        self.assertEqual(reply["id"], 7)
-        return reply
+        return reply.result(5)
 
     def test_a_permissions_request_too_long_to_show_is_declined(self):
         permissions = {"fileSystem": {"write": [f"/repo/dir{i}" for i in range(1000)]}}
         reply = self.answer("item/permissions/requestApproval", {"reason": "needs write", "permissions": permissions})
-        self.assertEqual(reply["result"], {"permissions": {}, "scope": "turn"})
+        self.assertEqual(reply, {"permissions": {}, "scope": "turn"})
         self.assertEqual(self.broker.pending(), [])
 
     def test_only_the_desktop_servers_own_form_on_this_thread_gets_a_card(self):
@@ -208,18 +301,16 @@ class CodexApprovalTest(OwnSessionTestCase):
         for change in ({"serverName": "other", **fields}, fields, {"threadId": "thr-other"}, {"_meta": {}},
                        {"mode": "url", "url": "https://example.com"}):
             with self.subTest(change):
-                self.written.clear()
                 reply = self.answer("mcpServer/elicitation/request", {**form, **change})
-                self.assertEqual(reply["result"], {"action": "decline", "content": None})
+                self.assertEqual(reply, {"action": "decline", "content": None})
                 self.assertEqual(self.broker.pending(), [])
-        self.written.clear()
         reply = self.answer("mcpServer/elicitation/request", form, "deny")
-        self.assertEqual(reply["result"]["action"], "decline")
+        self.assertEqual(reply["action"], "decline")
 
     def test_a_request_handled_after_its_turn_ended_is_declined(self):
         self.manager_.turn_ended(self.session, "completed", None)
         reply = self.answer("item/commandExecution/requestApproval", {"itemId": "c1", "command": "ls"})
-        self.assertEqual(reply["result"], {"decision": "decline"})
+        self.assertEqual(reply, {"decision": "decline"})
         self.assertEqual(self.broker.pending(), [])
 
 

@@ -1,6 +1,4 @@
-"""The frames a C8 harness runner writes, for the runner tests."""
-import json
-
+"""The frames pi_runner.mjs writes, for its tests."""
 from infra import schema
 
 STR, BOOL, OBJECT, ARRAY = ({"type": kind} for kind in ("string", "boolean", "object", "array"))
@@ -8,7 +6,7 @@ ID = {"type": "string", "minLength": 1}
 STR_OR_NULL = {"type": ["string", "null"]}
 STRINGS = {"type": "array", "items": STR}
 STATUS = {"enum": ["started", "delta", "completed"]}
-FROM_AGENTD = {"prewarm", "init", "query", "tool_result", "permission_result", "interrupt", "steer", "close", "list_models"}
+FROM_AGENTD = {"init", "query", "tool_result", "permission_result", "interrupt", "steer", "close", "list_models"}
 
 
 def fields(optional=None, **required):
@@ -23,7 +21,6 @@ FROM_RUNNER = {
     "text_delta": fields(run_id=STR, text=STR, optional={"item_id": STR, "kind": STR, "status": STATUS}),
     # ok: whether a completed tool_call or tool_result succeeded.
     "item": fields(run_id=STR, item_id=STR, kind=STR, status=STATUS, optional={"ok": BOOL}),
-    "plan": fields(run_id=STR, title=STR_OR_NULL, source=STR, steps={"type": "array", "items": fields(text=STR, status=STR)}),
     "permission_request": fields(
         run_id=STR, request_id=ID, title=STR, kind=STR_OR_NULL, locations={"type": ["array", "null"], "items": STR},
         raw_input={"type": ["object", "null"]},
@@ -32,28 +29,26 @@ FROM_RUNNER = {
     "error": fields(code=STR, optional={"run_id": STR, "message": STR, "failure": OBJECT}),
     # ok false: the engine retries without a network; true: it is back.
     "network": fields(run_id=STR, ok=BOOL),
-    "extra_tools": fields(names=STRINGS),
     "steer_result": fields(run_id=STR, steer_id=STR, accepted=BOOL, code=STR_OR_NULL),
     "models": fields(providers=ARRAY, models=ARRAY),
 }
 
 
-def check(lines):
-    """The first problem of a session's lines in both directions, or None; agentd's own lines are not checked."""
+def check(frames):
+    """The first problem of a session's frames in both directions, or None; agentd's own frames are not checked."""
     last_seq, ready = 0, False
-    for n, line in enumerate(lines):
-        frame = json.loads(line)
+    for n, frame in enumerate(frames):
         kind = frame["type"]
         if kind in FROM_AGENTD:
             continue
         if kind not in FROM_RUNNER:
-            return f"line {n}: unknown type {kind!r}"
+            return f"frame {n}: unknown type {kind!r}"
         if frame["v"] != 1 or frame["seq"] <= last_seq:
-            return f"line {n}: v must be 1 and seq must increase"
-        if not ready and kind not in ("ready", "error", "extra_tools"):
-            return f"line {n}: {kind} before ready"
+            return f"frame {n}: v must be 1 and seq must increase"
+        if not ready and kind not in ("ready", "error"):
+            return f"frame {n}: {kind} before ready"
         problem = next(schema.problems(FROM_RUNNER[kind], frame), None)
         if problem:
-            return f"line {n}: {kind}: {problem}"
+            return f"frame {n}: {kind}: {problem}"
         last_seq, ready = frame["seq"], ready or kind == "ready"
     return None

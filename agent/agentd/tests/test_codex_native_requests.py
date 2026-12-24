@@ -3,9 +3,11 @@ import asyncio
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from character_agent.harness.codex_runner import AppServer, CodexRunner
+from character_agent.harness.codex_client import AppServer
+from character_agent.harness.codex_runner import CodexRunner
 
 
 class ProtocolFake(AppServer):
@@ -19,7 +21,7 @@ class ProtocolFake(AppServer):
 
 class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        self.runner = CodexRunner()
+        self.runner = CodexRunner({}, {})
         self.runner.thread_id, self.runner.turn_id = 'thread', 'turn'
         self.runner.active = {'id': 'run', 'cancelled': False}
         self.events = []
@@ -33,8 +35,7 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
         [frame] = [event for event in self.events if event['type'] == 'permission_request']
         self.assertEqual(frame['run_id'], 'run')
         self.assertEqual([option['option_id'] for option in frame['options']], ['allow_once', 'reject_once'])
-        self.runner._accept({'type': 'permission_result', 'run_id': 'run', 'request_id': frame['request_id'],
-                             'option_id': option_id})
+        self.runner.permissions[frame['request_id']][1].set_result((option_id, None))
         await task
         self.events.clear()
         return frame, self.client.writes.pop()
@@ -80,12 +81,24 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
             _, reply = await self.approval(ident, 'mcpServer/elicitation/request', self.elicitation(), option_id)
             self.assertEqual(reply, {'id': ident, 'result': {'action': 'decline', 'content': None}})
 
-    async def test_a_form_with_fields_or_a_url_declines_without_a_card(self):
+    async def test_a_servers_page_or_yes_or_no_question_reaches_the_user_card_and_a_form_with_fields_does_not(self):
         self.runner.config['native_tools'] = True
+        page = {'mode': 'url', 'url': 'https://example.com', 'elicitationId': 'e', '_meta': None}
+        accepted, declined = {'action': 'accept', 'content': None}, {'action': 'decline', 'content': None}
+        for option_id, url, opens, opened, result in (('allow_once', page['url'], True, 1, accepted),
+                                                      ('allow_once', page['url'], False, 1, declined),
+                                                      ('allow_once', 'file:///etc/passwd', True, 0, declined),
+                                                      ('reject_once', page['url'], True, 0, declined)):
+            with self.subTest((option_id, url, opens)), patch('webbrowser.open', return_value=opens) as browser:
+                frame, reply = await self.approval(43, 'mcpServer/elicitation/request',
+                                                   self.elicitation(**{**page, 'url': url}), option_id)
+                self.assertIn(url, frame['title'])
+                self.assertEqual([call.args for call in browser.call_args_list], [(url,)] * opened)
+                self.assertEqual(reply, {'id': 43, 'result': result})
+        _, reply = await self.approval(44, 'mcpServer/elicitation/request', self.elicitation(_meta=None), 'allow_once')
+        self.assertEqual(reply, {'id': 44, 'result': {'action': 'accept', 'content': {}}})
         form = {'type': 'object', 'properties': {'name': {'type': 'string'}}, 'required': ['name']}
-        for params in ({'requestedSchema': form}, {'mode': 'url', 'url': 'https://example.com', 'elicitationId': 'e'}):
-            with self.subTest(mode=params.get('mode', 'form')):
-                await self.declined('mcpServer/elicitation/request', self.elicitation(**params), {'action': 'decline', 'content': None})
+        await self.declined('mcpServer/elicitation/request', self.elicitation(requestedSchema=form), {'action': 'decline', 'content': None})
 
     async def test_an_elicitation_out_of_the_running_turn_declines_without_a_card(self):
         for case in ('thread', 'turn', 'inactive', 'cancelled', 'restricted'):

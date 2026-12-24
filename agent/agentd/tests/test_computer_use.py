@@ -287,7 +287,7 @@ for line in sys.stdin:
         assert request["params"]["sandbox"] == "workspace-write"
         emit({"id": request["id"], "result": {"thread": {"id": "desktop-thread"}}})
     elif method == "turn/start":
-        emit({"id": request["id"], "result": {}})
+        emit({"id": request["id"], "result": {"turn": {"id": "desktop-turn"}}})
         emit({"method": "turn/started", "params": {"threadId": "desktop-thread", "turn": {"id": "desktop-turn"}}})
         emit({"id": 100, "method": "mcpServer/elicitation/request", "params": {
             "serverName": "agentic_complex_desktop", "threadId": "desktop-thread", "mode": "form",

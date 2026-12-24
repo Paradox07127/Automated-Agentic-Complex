@@ -1,7 +1,6 @@
 """Real pi, ACP and Claude Code sessions driven by PersonalAgentRuntime: the run events and items the character's state
 is built from."""
 from pathlib import Path
-import sys
 from types import SimpleNamespace
 import unittest
 
@@ -21,7 +20,7 @@ from personal.history import History
 from personal.memory import Memory
 from sessions.tasks import TaskLedger
 from tool_gateway.gateway import ToolGateway
-from test_claude_runner import fake_cli
+from runner_fixture import fake_claude
 from test_character_agent_pi import HAS_SDK, NO_SDK, NODE, RUNTIME, FixtureModel
 
 
@@ -71,7 +70,7 @@ class AcpChainTest(Chain, AcpHarnessCase):
 
     def make_session(self, definitions, harness_tools):
         store = self.runtime.store
-        controller = SimpleNamespace(python=sys.executable, store=store, interactions=None, _acp_logins={}, _runtime_changed=lambda: None,
+        controller = SimpleNamespace(store=store, interactions=None, _acp_logins={}, _runtime_changed=lambda: None,
                                      _harness_permission=lambda request, source, name: None)
         config = {**DEFAULTS, **ACP}
         common = dict(state_dir=self.root / "runner" / "acp", api_key="", model="",
@@ -96,12 +95,11 @@ class ClaudeChainTest(Chain, unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.addCleanup(join_reapers)  # a runner still open holds the directory it works in
         self.root = Path(tmp.name)
-        self.cli, _ = fake_cli(self.root)
+        self.cli, _ = fake_claude(self.root)
 
     def make_session(self, definitions, harness_tools):
         self.first_tool = definitions[0]['name']
-        controller = SimpleNamespace(python=sys.executable,
-                                     _selected_runtime=lambda config: {'path': self.cli, 'entry_supported': True},
+        controller = SimpleNamespace(_selected_runtime=lambda config: {'path': self.cli, 'entry_supported': True},
                                      _harness_permission=lambda request, source, name: None)
         config = {**DEFAULTS, 'backend': 'claude', 'runtime_source': 'local'}
         common = dict(state_dir=self.root / 'runner' / 'claude', api_key='', model='',

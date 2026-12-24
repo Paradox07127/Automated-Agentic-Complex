@@ -1,7 +1,7 @@
 import json
 import re
 
-from character_agent.harness.codex_runner import CLIENT_INFO
+from character_agent.harness.codex_client import CLIENT_INFO
 from character_agent.services.observation import clip
 from sessions.claude_log import epoch
 from sessions.events import normalize_codex

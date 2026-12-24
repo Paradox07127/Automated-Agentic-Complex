@@ -1,4 +1,6 @@
+import io
 import json
+import logging
 from pathlib import Path
 import queue
 import re
@@ -10,9 +12,10 @@ from infra.secrets import ModelError
 from infra.urls import is_loopback
 
 from .pi_config import pi_runner_environment
-from .transport import (FAILURE_TEXT, HarnessError, ManagedRunnerSession, classify_failure,
-                        failure_detail)
+from .transport import (FAILURE_TEXT, MAX_FRAME, HarnessError, ManagedRunnerSession, classify_failure, failure_detail,
+                        record_frame)
 
+PROTOCOL_VERSION = 1  # of C8, the frames pi_runner.mjs speaks
 RUNNER = Path(__file__).with_name("pi_runner.mjs")
 # Words of the failures no retry fixes; the second list's only for a service on this computer.
 NO_RETRY = dict(FAILURE_TEXT)["model_tools_unsupported"]
@@ -61,9 +64,103 @@ def list_models(node, runtime_dir, state_dir, provider, models_path=None):
     return {"providers": frame["providers"], "models": frame["models"]}
 
 
+class PiProcess:
+    """The Node runner, as the link of a session."""
+    CLOSE_WAIT = 1
+
+    def __init__(self, argv, env, cwd, pass_fds):
+        self.proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=cwd,
+                                     env=env, bufsize=0, close_fds=True, pass_fds=pass_fds, **new_group_options())
+        track_group(self.proc)
+        self.write_lock = threading.Lock()
+
+    def start(self, receive):
+        threading.Thread(target=self.read, args=(receive,), name="character-runner-reader", daemon=True).start()
+
+    @property
+    def running(self):
+        return self.proc.poll() is None
+
+    def send(self, message):
+        raw = json.dumps({"v": PROTOCOL_VERSION, **message}, ensure_ascii=False, allow_nan=False).encode() + b"\n"
+        if len(raw) > MAX_FRAME:
+            raise HarnessError("frame_too_large")
+        with self.write_lock:
+            if not self.running:
+                raise HarnessError("runner_not_running")
+            # Before the write: once written, the runner's reply can be recorded first and the log reads out of order.
+            record_frame("out", self, self.proc, message)
+            try:
+                self.proc.stdin.write(raw)
+            except (OSError, ValueError) as error:
+                raise HarnessError("runner_disconnected") from error
+
+    def tell(self, message):
+        """Sends message from a thread of its own; a runner that does not read it within CLOSE_WAIT is ended."""
+        def work():
+            blocked = threading.Timer(self.CLOSE_WAIT, self.end)
+            blocked.start()
+            try:
+                self.send(message)
+            except HarnessError as error:
+                logging.getLogger(__name__).debug("Pi %s undelivered: %s", message["type"], error.code)
+            finally:
+                blocked.cancel()
+        threading.Thread(target=work, name="character-runner-control", daemon=True).start()
+
+    def stop_run(self, run_id):
+        self.tell({"type": "interrupt", "run_id": run_id})
+
+    def read(self, receive):
+        last_seq = 0
+        # The pipe itself is unbuffered: its readline makes one system call per byte.
+        stdout = io.BufferedReader(self.proc.stdout)
+        try:
+            while raw := stdout.readline(MAX_FRAME + 1):
+                if len(raw) > MAX_FRAME or not raw.endswith(b"\n"):
+                    raise ValueError("oversized_frame")
+                message = json.loads(raw)
+                if not isinstance(message, dict) or message.get("v") != PROTOCOL_VERSION:
+                    raise ValueError("invalid_protocol")
+                if message["seq"] <= last_seq:
+                    continue
+                last_seq = message["seq"]
+                record_frame("in", self, self.proc, message)
+                receive(message)
+        except (ValueError, OSError, TypeError, KeyError):
+            receive({"type": "error", "code": "runner_protocol_error", "message": "Invalid harness response"})
+            self.end()
+        finally:
+            receive(None)
+
+    def end(self):
+        for force in (False, True):
+            try:
+                signal_group(self.proc, force=force)
+            except (ProcessLookupError, PermissionError):
+                pass
+            try:
+                self.proc.wait(timeout=2)
+                return
+            except subprocess.TimeoutExpired:
+                pass
+        logging.getLogger(__name__).warning("Runner %s outlived SIGKILL", self.proc.pid)
+
+    def close(self):
+        self.tell({"type": "close"})
+        try:
+            self.proc.wait(timeout=self.CLOSE_WAIT)
+        except subprocess.TimeoutExpired:
+            pass
+        # Also a descendant left behind after the runner exited.
+        self.end()
+        release_group(self.proc)
+        self.proc.stdin.close()
+        self.proc.stdout.close()
+
+
 class ManagedPiSession(ManagedRunnerSession):
     UNAVAILABLE = "pi_runtime_unavailable"
-    PREWARM_FRAME = False
     RUNNER = RUNNER
     credential = None
     # The key the last query carried: the provider may echo it in its error text.
@@ -113,7 +210,7 @@ class ManagedPiSession(ManagedRunnerSession):
         model = next((m for m in entry.get("models") or () if m.get("id") == self.config.model), {})
         return self.config.base_url or model.get("baseUrl") or entry.get("baseUrl") or ""
 
-    def _write(self, message, proc=None):
+    def _send(self, message, link):
         if message["type"] == "query" and self.credential is not None:
             try:
                 message = {**message, "api_key": self.credential()}
@@ -122,14 +219,15 @@ class ManagedPiSession(ManagedRunnerSession):
                 raise HarnessError(str(error)) from None
         if message["type"] == "init":
             local = is_loopback(self._address())
-            message = {**message, "offline": dict(FAILURE_TEXT)["network"],
+            message = {**message, "config": self.config.wire(), "offline": dict(FAILURE_TEXT)["network"],
                        "no_retry": NO_RETRY + (NO_RETRY_LOCAL if local else ())}
             if local and self._user_entry:  # costs nothing; decided at each start, as the user can change the address
                 message["config"] = {**message["config"], "unpriced_usd_per_mtok": {"input": 0, "output": 0}}
-        super()._write(message, proc)
+        super()._send(message, link)
 
-    def _command(self):
-        return [self.config.node, str(self.RUNNER), self.config.runtime_dir]
+    def _open(self, env, pass_fds):
+        return PiProcess([self.config.node, str(self.RUNNER), self.config.runtime_dir], env,
+                         Path(self.config.state_dir).absolute() / "workspace", pass_fds)
 
     def _environment(self):
         return pi_runner_environment(self.config.state_dir)

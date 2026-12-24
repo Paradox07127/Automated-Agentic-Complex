@@ -1,4 +1,3 @@
-import asyncio
 import json
 from pathlib import Path
 import time
@@ -6,7 +5,7 @@ import time
 from fsutil import atomic_write_json
 from infra.platform import launch_desktop_app
 
-from .codex_runner import RunnerFailure
+from .stdio import RunnerFailure, on_loop
 
 AGENT_ID = "deepseek-harness"
 SEARCH_DIR = "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin"
@@ -70,7 +69,7 @@ def signed_in(command):
     """Signed out, the account route lists only the model the patch selects."""
     selected = json.dumps(["deepseek-account", json.loads(DSH_ACCOUNT_PATCH.read_text(encoding="utf-8"))[0]["config"]["model"]],
                           separators=(",", ":"))
-    return any(value != selected for value in asyncio.run(_account_models(command)))
+    return any(value != selected for value in on_loop(_account_models(command)).result())
 
 
 def wait_for_desktop_login(command, cancel, login_failed_cls, timeout):

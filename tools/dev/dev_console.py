@@ -72,7 +72,7 @@ RENDERER = 'private/renderer'
 
 
 def frame_log():
-    """The JSONL file agentd records its runners' frames in (AGENTD_FRAME_LOG, character_agent/harness/transport.py)."""
+    """The JSONL file agentd records what it and its AI engines send each other in (AGENTD_FRAME_LOG, character_agent/harness/transport.py)."""
     return STATE_DIR / 'harness-frames.jsonl'
 
 
@@ -467,7 +467,7 @@ def frame_lines():
         record = json.loads(raw)
         frame = {k: v for k, v in record['frame'].items() if k not in ('v', 'seq')}
         head = [record['at'], '→' if record['dir'] == 'out' else '←', record['backend'], f'pid={record["pid"]}',
-                str(frame.pop('type', '?')), *([f'run={frame.pop("run_id")}'] if 'run_id' in frame else [])]
+                str(frame.pop('type', None) or frame.pop('method', 'answer')), *([f'run={frame.pop("run_id")}'] if 'run_id' in frame else [])]
         blocks = {}
         for key, value in frame.items():
             text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, separators=(',', ':'))

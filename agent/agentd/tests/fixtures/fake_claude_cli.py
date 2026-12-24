@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
 """Scripted stand-in for `claude -p --input-format stream-json --output-format stream-json`; stdout is stream-json only.
 
-It answers control requests; mcp_set_servers starts its agentic_complex server and sends system/init (model
-claude-fake-1, the MCP tools, the built-in agents and plugin the real CLI lists) before its reply. Each turn starts with
+It answers control requests; mcp_set_servers lists the tools of the app's own server and sends system/init (model
+claude-fake-1, those tools, the built-in agents and plugin the real CLI lists) before its reply. Each turn starts with
 system/init again, as the real CLI's does. FAKE_CLAUDE_SCRIPT picks the turn:
 normal  streams "Hello ", calls the first MCP tool as toolu_1, streams "world", then a result with usage and cost;
 own_tools  runs its own Bash, then a Read that fails, and answers;
-permission  asks the --permission-prompt-tool about a Bash call and answers with the behavior it returned;
+permission  asks about a Bash call and answers with the behavior it was given;
 structured  says a word, then hands the answer for its --json-schema to its own StructuredOutput tool;
 offline  ten retries of a request that got no answer, then answers; busy  ten of a 529, then answers.
 FAKE_CLAUDE_LOG names a JSON-lines file that records the permission tool's replies.
 """
 import json
 import os
-import subprocess
 import sys
 import threading
 
@@ -21,7 +20,8 @@ SCRIPT = os.environ.get("FAKE_CLAUDE_SCRIPT", "normal")
 LOG = os.environ.get("FAKE_CLAUDE_LOG")
 SESSION = "11111111-2222-3333-4444-555555555555"
 write_lock = threading.Lock()
-state = {"mcp": None, "tools": [], "costs": 0.0}
+state = {"tools": [], "costs": 0.0}
+asked = {}
 
 
 def log(event, **fields):
@@ -56,24 +56,30 @@ def text_message(message_id, text, stop=True):
         stream({"type": "message_stop"})
 
 
-class Mcp:
-    def __init__(self, server):
-        self.proc = subprocess.Popen([server["command"], *server["args"]], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                     env={**os.environ, **server.get("env", {})})
-        self.next_id = 0
+def ask(request):
+    """The app's answer to a control request of the CLI's own."""
+    ident, slot = os.urandom(8).hex(), [threading.Event(), None]
+    asked[ident] = slot
+    send({"type": "control_request", "request_id": ident, "request": request})
+    slot[0].wait()
+    return slot[1]
 
-    def call(self, method, params=None):
-        self.next_id += 1
-        self.proc.stdin.write((json.dumps({"jsonrpc": "2.0", "id": self.next_id, "method": method,
-                                           "params": params or {}}) + "\n").encode())
-        self.proc.stdin.flush()
-        while True:
-            line = self.proc.stdout.readline()
-            if not line:
-                return None
-            message = json.loads(line)
-            if message.get("id") == self.next_id:
-                return message
+
+def mcp(method, params=None, **meta):
+    message = {"jsonrpc": "2.0", "id": len(asked), "method": method, "params": {**(params or {}), **meta}}
+    return ask({"subtype": "mcp_message", "server_name": "agentic_complex", "message": message})["response"]["mcp_response"]
+
+
+def set_server(request_id):
+    mcp("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "fake-claude", "version": "0.1.0"}})
+    state["tools"] = mcp("tools/list")["result"]["tools"]
+    log("tools", always={t["name"]: t.get("_meta", {}).get("anthropic/alwaysLoad", False) for t in state["tools"]})
+    init()
+    answer(request_id, {"added": ["agentic_complex"], "removed": [], "errors": {}})
+
+
+def answer(request_id, response):
+    send({"type": "control_response", "response": {"subtype": "success", "request_id": request_id, "response": response}})
 
 
 def result(**fields):
@@ -106,7 +112,7 @@ def turn():
         assistant("msg_1", [call])
         stream({"type": "message_delta", "delta": {"stop_reason": "tool_use"}})
         stream({"type": "message_stop"})
-        reply = state["mcp"].call("tools/call", {"name": name, "arguments": call["input"]})
+        reply = mcp("tools/call", {"name": name, "arguments": call["input"]}, _meta={"claudecode/toolUseId": call["id"]})
         send({"type": "user", "message": {"role": "user", "content": [
             {"type": "tool_result", "tool_use_id": "toolu_1", "content": reply["result"]["content"]}]},
             "parent_tool_use_id": None})
@@ -128,11 +134,10 @@ def turn():
         assistant("msg_2", [{"type": "tool_use", "id": "toolu_1", "name": "StructuredOutput", "input": answer}])
         result(result=json.dumps(answer), structured_output=answer, stop_reason="tool_use")
     elif SCRIPT == "permission":
-        tool = sys.argv[sys.argv.index("--permission-prompt-tool") + 1].removeprefix("mcp__agentic_complex__")
-        reply = state["mcp"].call("tools/call", {"name": tool, "arguments": {
-            "tool_name": "Bash", "input": {"command": "ls"}, "tool_use_id": "toolu_p"}})
-        log("permission_reply", reply=reply)
-        behavior = json.loads(reply["result"]["content"][0]["text"])["behavior"]
+        assert sys.argv[sys.argv.index("--permission-prompt-tool") + 1] == "stdio"
+        reply = ask({"subtype": "can_use_tool", "tool_name": "Bash", "input": {"command": "ls"}, "tool_use_id": "toolu_p"})
+        log("permission_reply", reply=reply["response"])
+        behavior = reply["response"]["behavior"]
         text_message("msg_1", behavior)
         result(result=behavior)
     else:
@@ -147,18 +152,14 @@ def main():
     for line in sys.stdin:
         message = json.loads(line)
         if message.get("type") == "control_request":
-            subtype = message["request"].get("subtype")
-            response = {"claude_code_version": "2.1.327-fake"} if subtype == "initialize" else {}
-            if subtype == "mcp_set_servers":
-                state["mcp"] = Mcp(message["request"]["servers"]["agentic_complex"])
-                state["mcp"].call("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
-                                                 "clientInfo": {"name": "fake-claude", "version": "0.1.0"}})
-                state["tools"] = state["mcp"].call("tools/list")["result"]["tools"]
-                log("tools", always={t["name"]: t.get("_meta", {}).get("anthropic/alwaysLoad", False) for t in state["tools"]})
-                init()
-                response = {"added": ["agentic_complex"], "removed": [], "errors": {}}
-            send({"type": "control_response", "response": {"subtype": "success", "request_id": message["request_id"],
-                                                           "response": response}})
+            if message["request"]["subtype"] == "mcp_set_servers":
+                threading.Thread(target=set_server, args=(message["request_id"],), daemon=True).start()
+            else:
+                answer(message["request_id"], {"claude_code_version": "2.1.327-fake"})
+        elif message.get("type") == "control_response":
+            slot = asked[message["response"]["request_id"]]
+            slot[1] = message["response"]
+            slot[0].set()
         elif message.get("type") == "user":
             threading.Thread(target=turn, daemon=True).start()
 

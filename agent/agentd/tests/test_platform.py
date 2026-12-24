@@ -22,6 +22,9 @@ HOLDER = ("import sys,time;sys.path.insert(0,{agentd!r});from infra.platform imp
 # Starts HOLDER as its own child, so killing the group must reach a grandchild.
 PARENT = ("import subprocess,sys,time;subprocess.Popen([sys.executable,'-I','-c',sys.argv[1],*sys.argv[2:]],"
           "creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0));time.sleep(600)")
+TRACKER = ("import subprocess,sys,time;sys.path.insert(0,{agentd!r});from infra.platform import new_group_options,track_group;"
+           "track_group(subprocess.Popen([sys.executable,'-I','-c',*sys.argv[1:]],stdin=subprocess.PIPE,**new_group_options()));"
+           "time.sleep(600)")
 
 
 def free(path):
@@ -53,6 +56,19 @@ class GroupTests(unittest.TestCase):
                     proc.kill()
                     proc.wait()
                 release_group(proc)
+
+    def test_a_program_that_is_killed_takes_the_trees_it_tracks_along(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            lock, ready = Path(tmp) / ".lock", Path(tmp) / "ready"
+            proc = subprocess.Popen([sys.executable, "-I", "-c", TRACKER.format(agentd=str(AGENTD)), PARENT,
+                                     HOLDER.format(agentd=str(AGENTD)), str(lock), str(ready)], stdin=subprocess.DEVNULL,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                self.assertTrue(wait_for(ready.exists, timeout=10), "grandchild never took the lock")
+            finally:
+                proc.kill()
+                proc.wait()
+            self.assertTrue(wait_for(lambda: free(lock), timeout=10), "grandchild outlived the program that tracked it")
 
 
 class EnvironmentTests(unittest.TestCase):

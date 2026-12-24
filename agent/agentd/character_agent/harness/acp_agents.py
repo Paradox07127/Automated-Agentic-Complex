@@ -10,8 +10,9 @@ import tempfile
 
 from infra.platform import agent_cli_dirs
 from . import deepseek
-from .acp_runner import CLAUDE_TOOL_ENV, INITIALIZE, AcpAgent
-from .codex_runner import RpcError, RunnerFailure, refuse
+from .acp_runner import INITIALIZE, AcpAgent
+from .claude_runner import CLAUDE_TOOL_ENV
+from .stdio import RpcError, RunnerFailure, on_loop, refuse
 from .transport import without_own_env
 
 _native, _managers = agent_cli_dirs()
@@ -201,7 +202,7 @@ async def _probe(command, env, timeout):
 
 
 def probe(command, env=None, timeout=10):
-    return asyncio.run(_probe(command, env, timeout))
+    return on_loop(_probe(command, env, timeout)).result()
 
 
 async def _auth_call(command, env, method, params, timeout, cancel):
@@ -226,8 +227,8 @@ async def _auth_call(command, env, method, params, timeout, cancel):
 def authenticate(command, env, method_id, timeout, cancel):
     """ACP authenticate with one of the agent's own (type "agent") methods; the agent opens the browser itself. None when
     signed in, else the agent's reason ("" without one)."""
-    return asyncio.run(_auth_call(command, env, "authenticate", {"methodId": method_id}, timeout, cancel))
+    return on_loop(_auth_call(command, env, "authenticate", {"methodId": method_id}, timeout, cancel)).result()
 
 
 def logout(command, env):
-    return asyncio.run(_auth_call(command, env, "logout", {}, 30, None)) is None
+    return on_loop(_auth_call(command, env, "logout", {}, 30, None)).result() is None
