@@ -35,7 +35,7 @@ When she is in DND, muted, hidden by you or keeping you company in a focus sessi
 > - What she remembers about you.
 > - Which apps you used in the last 24 hours, for how long, and their **window titles and website domains**. This is available only when both [Screen Awareness](app:features/plugins.screen_awareness) and [Record Action Timeline](app:features/actions) are on.
 >
-> Window titles can contain file names, email subjects or chat contacts. Once read, they go with that program to its own model.
+> Keys, email addresses, phone numbers, card numbers and ID numbers are masked first. Window titles can still contain file names, email subjects or chat contacts. Once read, they go with that program to its own model.
 
 What is never given out: what you type, the keys you press, and the body text of windows and web pages. Apps and websites on the [Exclusion List](../privacy/filters.en.md) and private windows do not appear either. While DND is on, nothing can be looked up.
 

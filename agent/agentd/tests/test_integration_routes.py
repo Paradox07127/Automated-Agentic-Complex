@@ -39,6 +39,7 @@ class IntegrationRoutesTest(unittest.TestCase):
         gate = Gate(enabled=True, db=db)
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI, events_token="events-token", gate=gate,
                                    integration_token=INTEGRATION)
+        self.server.egress = EgressPolicy()
         self.server.memory = Memory(db)
         self.server.commitments = Commitments(db)
         support.open_timeline(self, self.dir / "timeline.sqlite",
@@ -96,7 +97,6 @@ class IntegrationRoutesTest(unittest.TestCase):
         self.assertEqual((kept["id"], kept["text"], kept["due_at"]), (accepted["commitment_id"], "交周报", reminder["due_at"]))
 
     def test_a_reminder_nobody_allowed_in_time_leaves_one_message_and_no_reminder(self):
-        self.server.egress = EgressPolicy()
         with unittest.mock.patch("api.integration.REMINDER_WINDOW", .05):
             asked = self.call("POST", "/integration/reminders", {"text": "交周报", "due_at": time.time() + 3600, "source": "codex"})[1]
         state = lambda: self.call("GET", f"/integration/reminders/{asked['request_id']}")[1]["state"]  # noqa: E731
@@ -176,6 +176,19 @@ class IntegrationRoutesTest(unittest.TestCase):
             {"start": base + 600, "end": base + 1200, "apps": [
                 {"app": "Terminal", "seconds": 200, "titles": ["zsh"], "hosts": []},
                 {"app": "Code", "seconds": 100, "titles": ["README.md — Endfield"], "hosts": []}]}])
+
+    def test_what_other_programs_read_has_mail_addresses_and_keys_masked(self):
+        key = "sk-ant-api03-" + "A1b2C3d4" * 6
+        self.server.memory.add(f"用户的邮箱是 liang@example.org，密钥 {key}", "asserted_by_user")
+        base = (int(time.time()) // 600 - 2) * 600
+        self.server.timeline.ingest([self.record(base + 10, title=f"liang@example.org — 收件箱 {key}")])
+        found = self.call("GET", "/integration/memory?q=" + quote("用户的邮箱"))
+        seen = self.call("GET", f"/integration/timeline?since={base}&until={base + 900}")
+        self.assertIn("用户的邮箱是", found[1]["facts"][0]["text"])
+        self.assertIn("收件箱", seen[1]["segments"][0]["apps"][0]["titles"][0])
+        for answer in (found, seen):
+            self.assertNotIn("liang@example.org", str(answer))
+            self.assertNotIn(key, str(answer))
 
 
 if __name__ == "__main__":

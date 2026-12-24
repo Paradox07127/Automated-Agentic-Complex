@@ -176,7 +176,7 @@ def _memory_search(h, query):
     scored = sorted(((overlap(grams, bigrams(f["text"])), f) for f in facts),
                     key=lambda p: (-p[0], -p[1]["recorded_at"]))
     h.json(200, {"paused": False,
-                 "facts": [{"text": f["text"], "kind": f["kind"], "source": f["source"], "owner": f["owner"], "recorded_at": f["recorded_at"]}
+                 "facts": [{"text": h.server.egress.observed(f["text"]), "kind": f["kind"], "source": f["source"], "owner": f["owner"], "recorded_at": f["recorded_at"]}
                            for score, f in scored[:int(limit)] if score >= RELEVANT]})
 
 
@@ -210,10 +210,10 @@ def _timeline(h, query):
         return h.json(503, {"error": "no_timeline"})
     paused = server.observation_paused()
     h.json(200, {"since": since, "until": until, "paused": paused,
-                 "segments": _segments(server.timeline, since, until) if h._actions_recorded() and not paused else []})
+                 "segments": _segments(server.timeline, since, until, server.egress.observed) if h._actions_recorded() and not paused else []})
 
 
-def _segments(timeline, since, until):
+def _segments(timeline, since, until, mask):
     """A window record holds focus until the next one; typed text, targets, keys and trees stay out."""
     first = int(since // SEGMENT_S) * SEGMENT_S
     starts = range(first, math.ceil(until / SEGMENT_S) * SEGMENT_S, SEGMENT_S)
@@ -232,7 +232,7 @@ def _segments(timeline, since, until):
             name = record["app"] or ""
             app = apps[start].setdefault(name, {"app": name, "seconds": 0, "titles": [], "hosts": []})
             app["seconds"] += seconds
-            for field, value in (("titles", (record["window_title"] or "")[:TITLE_MAX]), ("hosts", record["url_host"])):
+            for field, value in (("titles", mask(record["window_title"] or "")[:TITLE_MAX]), ("hosts", record["url_host"])):
                 if value and value not in app[field] and len(app[field]) < TITLES:
                     app[field].append(value)
     return [{"start": start, "end": start + SEGMENT_S,
