@@ -216,23 +216,61 @@ class WhenTest(unittest.TestCase):
         self.show.refuse = lambda play: False
         self.assertEqual(self.show.run(1)[-1:], ["wave"])
 
-    def test_a_sentence_gesture_plays_over_the_motion_of_her_body(self):
+    def test_her_whole_body_makes_a_sentence_s_gesture_once_the_motion_that_plays_is_over(self):
         self.show.send(kind="event", key="user.greet")
         self.show.send(kind="voice", on=True)
         self.show.send(kind="clause", intent="explain")
-        self.assertEqual([(p.layer, p.clip) for p in self.show.plays if p.clip], [("base", "wave"), ("overlay", "point")])
-        self.assertEqual(self.show.body.clip(), "wave")
-        self.show.chooser.pack.contexts["intent.greet"] = ["wave"]
-        self.show.send(kind="clause", intent="greet")  # the next sentence's waits for this one's to end
-        self.show.run(1.1)
-        self.assertEqual(self.show.body.clip(self.show.body.overlay), "wave")
+        self.assertEqual(self.show.run(2.5), ["base_loop", "wave", "base_loop", "point"])
+        self.assertEqual(self.show.body.over_her, [])
+
+    def test_a_gesture_that_waited_goes_with_its_sentence(self):
+        for over in ({"kind": "clause_end", "intent": "explain"}, {"kind": "voice", "on": False}):
+            with self.subTest(over["kind"]):
+                self.show.send(kind="event", key="user.greet")
+                self.show.send(kind="voice", on=True)
+                self.show.send(kind="clause", intent="explain")
+                self.show.send(**over)
+                self.assertNotIn("point", self.show.run(8))
+                self.show.send(kind="voice", on=False)
+
+    def test_a_gesture_of_another_stance_begins_with_her_step_into_it(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        pack = acting_pack(root)
+        edit(pack, "animation/pose-families.json", lambda doc: doc.update(hub="relax"))
+        edit(pack, "animation/motion-graph.json", lambda doc: doc.update(edges=[]))
+        show = Show(MotionChooser(pack))
+        show.chooser.pack.contexts["intent.explain"] = ["wave"]
+        show.send(kind="clause", intent="explain")  # a clause is announced before its sound begins
+        self.assertEqual(show.run(3), ["relax_loop", "rise", "wave"])
+
+    def test_a_gesture_she_has_no_way_into_or_that_seats_her_is_left_out(self):
+        self.show.chooser.pack.contexts["intent.think"] = ["muse_loop", "sit_enter", "wave"]
+        self.show.send(kind="voice", on=True)
+        for _ in range(6):
+            self.show.send(kind="clause", intent="think")
+            self.show.run(4)
+        self.assertEqual({c for _, c in self.show.body.shown}, {"base_loop", "wave"})
 
     def test_a_gesture_in_speech_shows_the_loop_in_its_middle_once(self):
         self.show.chooser.pack.contexts["intent.think"] = ["doze_start"]
         self.show.send(kind="voice", on=True)
         self.show.send(kind="clause", intent="think")
         self.show.run(8)
-        self.assertEqual(self.show.body.over_her, [[0, "doze_start"], [1, "doze_loop"], [3, "doze_end"]])
+        self.assertEqual(self.show.body.shown[2:6],
+                         [[0, "lean_in"], [1, "doze_start"], [2, "doze_loop"], [4, "doze_end"]])
+
+    def test_she_speaks_on_the_stance_her_gestures_were_made_on(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        pack = acting_pack(root)
+        edit(pack, "animation/pose-families.json", lambda doc: doc.update(hub="relax"))
+        show = Show(MotionChooser(pack))
+        self.assertEqual(show.body.clip(), "relax_loop")
+        show.send(kind="voice", on=True)
+        self.assertEqual(show.run(8)[-2:], ["rise", "base_loop"])
+        show.send(kind="voice", on=False)
+        self.assertEqual(show.run(20)[-1], "relax_loop")
 
     def test_a_wave_that_loops_is_her_greeting_in_a_seat_too(self):
         chooser = self.show.chooser
@@ -245,15 +283,16 @@ class WhenTest(unittest.TestCase):
         self.show.send(kind="voice", on=True)
         for intent in ("think", "greet", "explain"):
             self.show.send(kind="clause", intent=intent)
-        self.show.run(4)
-        self.assertEqual([clip for _, clip in self.show.body.over_her], ["doze_start", "point"])
+        self.show.run(8)
+        shown = [clip for _, clip in self.show.body.shown]
+        self.assertEqual([c for c in shown if c in ("doze_start", "wave", "point")], ["doze_start", "point"])
 
     def test_her_gestures_in_a_long_speech_keep_the_pack_s_pause_between_them(self):
         pack = self.show.chooser.pack
         pack.contexts["speech.gesture"], pack.gesture_interval_s = ["wave", "cheer"], [5, 5]
         self.show.send(kind="voice", on=True)
         self.show.run(60)
-        shown = self.show.body.over_her
+        shown = [(at, clip) for at, clip in self.show.body.shown if clip != "base_loop"]
         self.assertGreater(len(shown), 5)
         for (at, clip), (then, _) in zip(shown, shown[1:]):
             self.assertAlmostEqual(then - at - pack.lengths[clip], 5, delta=0.01)

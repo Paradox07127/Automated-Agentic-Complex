@@ -1112,9 +1112,6 @@ class Spatial:
         if self._enter and not self._seated and self.stage() not in BLOCKING:
             self._enter = False
             chooser.send({"kind": "event", "key": "character.enter"}, now)
-        overlay = chooser.choose_overlay(now, gate)
-        if overlay is not None:
-            self._put(overlay, s, now)
         if now < self._retry_at or self._seated and self.director.loop_end is not None:  # she is about to stand up
             return
         play = chooser.choose(now, gate, self._attending(s))

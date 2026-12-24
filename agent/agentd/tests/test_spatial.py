@@ -708,15 +708,19 @@ class HandoverTest(SpatialCase):
         self.assertValid()
 
     def test_a_gesture_plays_to_its_end_also_when_her_speech_ends_before_it(self):
-        self.think()
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        self.connect("think", {"perform": True})
+        self.wear(MotionChooser(think_pack(root)))
         self.spatial.chooser.pack.contexts["intent.explain"] = ["think1_start"]
+        self.run_clock(1)
         self.step(speaking=True, voicing=True)
         self.spatial.motion({"kind": "voice", "on": True})
         self.spatial.motion_clause(("u", "c"), "explain")
         self.run_clock(0.5)
         self.spatial.motion({"kind": "voice", "on": False})  # what she observes says so a poll later
         self.run_clock(8)
-        self.assertEqual([clip for _, clip in self.figure.over_her], ["think1_start", "think1_loop", "think1_end"])
+        self.assertEqual([clip for _, clip in self.figure.shown][-4:], ["think1_start", "think1_loop", "think1_end", "base_loop"])
         self.assertValid()
 
     def test_what_she_does_in_her_seat_ends_through_its_own_clips_also_when_she_begins_to_speak(self):

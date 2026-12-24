@@ -219,7 +219,9 @@ class Pack:
         self.land = roles.get("land_start")
         self.families = PoseFamilies(table("animation/pose-families.json"))
         self.normal = self.families.bases[self.families.hub]
-        self.idle_bases = {self.normal, self.relax}
+        # The stance most of her speaking gestures begin and end in.
+        self.talk = self.families.bases.get("dialog", self.normal)
+        self.idle_bases = {self.normal, self.relax, self.talk}
         self.fixed_clips = self.idle_bases | {self.overview, self.from_overview} | self.families.bridge_clips \
             | self.families.base_clips
         if self.normal in self.entries:  # a package under construction reads this before its entries are written
@@ -632,8 +634,10 @@ class MotionChooser:
         self.directed, self.directed_mood = name, mood
 
     def _speaks(self):
-        self.gesture_at = None if not self.speaking else self.gesture_at \
-            or self.now + self._range(self.pack.gesture_interval_s, "gesture")
+        if not self.speaking:
+            self.gesture_at = self.clause = None
+        elif self.gesture_at is None:
+            self.gesture_at = self.now + self._range(self.pack.gesture_interval_s, "gesture")
 
     def fidget(self, mood=None):
         """Whether a fidget goes out of the loop her activity holds and back to it, at that loop's next end."""
@@ -687,8 +691,7 @@ class MotionChooser:
         if expired and play.step is None and play.ask is not None:
             self._done(play.ask)
         if play is self.overlay:
-            self.overlay = self.gesture_at = None
-            self._speaks()
+            self.overlay = None
         elif play in (self.next, self.play):
             if play.hold is not None and play.step is not None:  # what she held it for may last longer than it did
                 self.hold_due = self.hold_due or not play.released
@@ -751,7 +754,7 @@ class MotionChooser:
         return bool(self.pack.primary(intent) or self.pack.contexts.get("intent." + intent))
 
     def gesture_ready(self, intent):
-        return self.ready() and self.clip in self.pack.idle_bases and self.overlay is None and self.has(intent)
+        return self.ready() and self.clip in self.pack.idle_bases and self.has(intent)
 
     def welcomes(self):
         """Whether the user's return is still to be reacted to, or is just now."""
@@ -853,6 +856,8 @@ class MotionChooser:
                                       and not (activity == "wait" and self._aside(activity, self.last_input[1]))):
             self.shot = None
         self._count_idle()
+        if gate == "stage" or self.seat is not None:
+            self.clause = None  # she makes no gestures there
         if gate == "stage" or self.next is not None:
             return None
         play = self.play
@@ -868,23 +873,6 @@ class MotionChooser:
             return None
         return self._rest(play.lands, "after_exit" if play.until is None else "cycle_end")
 
-    def choose_overlay(self, now, gate=None):
-        """A gesture of her speech, over whatever her body does."""
-        p, now = self.pack, self.at(now)
-        intent, self.clause = self.clause, None
-        if gate == "stage" or self.seat is not None or self.posture != "stand":
-            return None
-        if intent is not None:
-            context = "intent." + intent
-            clip = self._draw(*self._pool(context), 3, "activity") or p.primary(intent)
-            return self._gesture(clip, ("gesture", intent), context) if clip and self._enabled(clip) else None
-        if gate is None and self.gesture_at is not None and now >= self.gesture_at and self.overlay is None:
-            self.gesture_at = now + self._range(p.gesture_interval_s, "gesture")
-            if self.ready():
-                clip = self._draw(*self._pool("speech.gesture"), 3, "gesture")
-                return clip and self._gesture(clip, ("gesture", None), "speech.gesture")
-        return None
-
     def greet_seated(self):
         """The wave or other greeting she gives from her seat, a nod where she has none."""
         p, greets = self.pack, "intent.greet"
@@ -893,13 +881,10 @@ class MotionChooser:
                                (p.contexts.get("intent.acknowledge", []), "intent.acknowledge")):
             clips = [c for c in clips if c is not None and self._drawable(c) and not p.loop(self._steps(c)[0][-1])]
             if clips:
-                play = self._gesture(self._draw(clips, [1] * len(clips), 1, "gesture"), ("gesture", "greet"), context)
-                play.seated = True
-                return play
+                clip = self._draw(clips, [1] * len(clips), 1, "gesture")
+                return Play(self._steps(clip)[0], context, ("gesture", "greet"), clip, context, "overlay",
+                            "now" if self.overlay is None else "after_exit", seated=True)
         return None
-
-    def _gesture(self, clip, kind, pool):
-        return Play(self._steps(clip)[0], pool, kind, clip, pool, "overlay", "now" if self.overlay is None else "after_exit")
 
     def _rest(self, base, start="now"):
         return Play([base], "base loop", lands=base, start=start)
@@ -912,10 +897,24 @@ class MotionChooser:
         if self.clip not in self.pack.idle_bases:
             return self._base_change()
         ask = self._ask_due("stand")
-        play = ask and self._answer(ask) or self.gate is None and self._own() or self._base_change()
+        play = ask and self._answer(ask) or self._speech_gesture() or self.gate is None and self._own() or self._base_change()
         if not play and self.gate is None and not self._responding() and (i := self._tier("stand")) is not None:
             play = self._tier_play(i)
         return play or (self.rest() if self.play is None else None)
+
+    def _speech_gesture(self):
+        """The gesture of the sentence she says or, without one, the next of a long speech. Her whole body makes it, as in the
+        game: over another clip's hips its upper body would lean with them."""
+        p, intent, self.clause = self.pack, self.clause, None
+        if intent is None:
+            if self.gate is not None or self.gesture_at is None or self.now < self.gesture_at:
+                return None
+            self.gesture_at = self.now + self._range(p.gesture_interval_s, "gesture")
+        pool = "speech.gesture" if intent is None else "intent." + intent
+        way = lambda c: p.posture(self._steps(c)[0][-1]) == "stand" and (  # noqa: E731
+            self._start_place(c) is not None or self.path(self.clip, c) is not None)
+        clip = self._draw(*self._pool(pool, way), 3, "gesture") or p.primary(intent)
+        return self._play(clip, pool, ("gesture", intent)) if clip and self._enabled(clip) and way(clip) else None
 
     def _own(self):
         """The motion of her activity or of her intent."""
@@ -936,11 +935,17 @@ class MotionChooser:
             e = p.entries.get(at)
             legs = p.chain(e.exit) if e is not None and e.exit else self._legs_to(at, p.normal)
             return Play(legs, "to base loop", lands=p.normal) if legs else self._rest(p.normal)
-        goal = p.normal if self._responding() else p.relax
+        goal = self._attentive() or p.relax
         if goal == at or self.attending is None or not self._enabled(goal) or goal == p.relax and self.now < self._quiet_until():
             return None
         legs = self._legs_to(at, goal)
         return Play(legs, "to base loop", lands=goal) if legs else None
+
+    def _attentive(self):
+        """The base loop she speaks or answers from, None while she does neither."""
+        if self.speaking or self.clip == self.pack.talk and self._responding():
+            return self.pack.talk
+        return self.pack.normal if self._responding() else None
 
     def _quiet_until(self):
         return max(self.rested, self.last_attention) + self.pack.lengths[self.pack.normal]
@@ -1115,7 +1120,7 @@ class MotionChooser:
 
     def _play(self, clip, pool, kind, **fields):
         """The way from what she shows into clip, clip's own chain with the loop it holds and the way out of it, and the way to
-        the base loop after it. None without a way in."""
+        the base loop after it. None without a way in. A gesture holds no loop: each goes round once."""
         p = self.pack
         into = self._legs_to(self.clip, clip)
         if into is None:
@@ -1123,10 +1128,12 @@ class MotionChooser:
         if clip in self.walks:
             return Play([clip], pool, kind, clip, pool, **fields)
         steps, hold, lands = self._steps(clip)
+        if kind[0] == "gesture":
+            hold = None
         if hold is not None:  # its end is asked for: only then the next motion is drawn, from the renderer's own base loop
             lands = p.normal
         elif lands is None:
-            lands = p.normal if self._responding() else self.clip
+            lands = self._attentive() or self.clip
         out = self._legs_to(steps[-1], lands)
         if out is None:
             lands, out = p.normal, self._legs_to(steps[-1], p.normal) or []
@@ -1162,8 +1169,9 @@ class MotionChooser:
             way = [c for c in way if c not in steps]
             if len(steps) + len(way) <= CHAIN_MAX + 1:
                 steps = way + steps if at == 0 else steps + way
-        entries = self.pack.entries
-        timed = {c: c in entries and entries[c].hold_seconds or LOOP_S for c in steps if c != fields["hold"] and self.pack.loop(c)}
+        entries, once = self.pack.entries, fields["kind"][0] == "gesture"
+        timed = {c: self.pack.lengths[c] if once else c in entries and entries[c].hold_seconds or LOOP_S
+                 for c in steps if c != fields["hold"] and self.pack.loop(c)}
         return Play(steps, timed=timed, stamp=self._situation(), **fields)
 
     # Doing nothing for long
@@ -1182,6 +1190,8 @@ class MotionChooser:
     def _rests(self):
         """She came back to rest, from where the tier whose clip ran waits for its next one, and each below it with it."""
         self.rested = self.now
+        if self.speaking:  # and her next gesture
+            self.gesture_at = self.now + self._range(self.pack.gesture_interval_s, "gesture")
         if self.shown_tier is None or self.tier_at is None:
             return
         (i, interval), self.shown_tier = self.shown_tier, None
@@ -1236,8 +1246,6 @@ class MotionChooser:
     def due(self, now):
         """The clock time at which choose() may have something new without a word from the renderer or an input, or None."""
         now, times, play, seat = self.at(now), [], self.play, self.seat
-        if self.gate is None and self.overlay is None and self.gesture_at is not None:
-            times.append(self.gesture_at)
         if self.gate != "stage" and self.next is None:
             tiers = lambda posture: [at for _, at in self._tier_times(posture)] \
                 if self.gate is None else []  # noqa: E731
@@ -1250,6 +1258,7 @@ class MotionChooser:
                               *(max(at, seat.look) for at in tiers(self.pack.posture(seat.loop)))]
             elif play is not None and play.rests:
                 times += [self._quiet_until(), *tiers("stand")]
+                times += [self.gesture_at] if self.gate is None and self.gesture_at is not None else []
             elif play is not None and play.until is not None:
                 times.append(play.until)
             elif play is not None and play.step == play.hold is not None:
@@ -1381,6 +1390,7 @@ class MotionChooser:
         out = [c for key, c in f.bridges.items() if key.split(">", 1)[0] == family]
         base = f.bases.get(family)
         for source in dict.fromkeys(x for x in (frm, base) if x is not None):
+            out += [p.moves[source, to] for to in sorted(p.idle_bases) if (source, to) in p.moves]
             for to, e in p.edges.get(source, {}).items():
                 kinds = e.get("kinds") or [e.get("kind")]
                 if p.start_posture(to) != stance:

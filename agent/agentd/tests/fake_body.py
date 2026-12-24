@@ -176,9 +176,6 @@ class Show:
 
     def choose(self):
         c = self.chooser
-        overlay = c.choose_overlay(self.now, self.gate)
-        if overlay is not None:
-            self.put(overlay)
         play = c.choose(self.now, self.gate, self.attending)
         if play is None:
             return
