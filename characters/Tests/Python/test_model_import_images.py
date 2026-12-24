@@ -9,7 +9,7 @@ import numpy as np
 import test_model_import as vrm_box
 from agentic_complex_build import texture_mips
 from agentic_complex_build.model_import import cutout, images, kit, parts
-import vulkan_outfit
+import vulkan_frame
 
 SHAPE = 100, 132
 
@@ -89,7 +89,7 @@ class ModelImages(unittest.TestCase):
         a = painted()
         for color in (True, False):
             blob = kit.texture(a, color); self.assertEqual(blob.rd_format_name, 'BC7_SRGB_BLOCK' if color else 'BC7_UNORM_BLOCK')
-            vulkan_outfit.texture_rows(dict(width=blob.width, height=blob.height, mip_count=len(blob.mips), rd_format_name=blob.rd_format_name), blob.data); want = a[::-1]
+            vulkan_frame.texture_layout(dict(width=blob.width, height=blob.height, mip_count=len(blob.mips), rd_format_name=blob.rd_format_name), blob.data); want = a[::-1]
             for level in levels(blob):self.assertEqual(level.shape[:2], want.shape[:2]); self.assertGreater(psnr(level[..., :3], want), 40 if want.shape == a.shape else 30); want = 255*parts.srgb(images.halved(light(want))/255) if color else images.halved(want)
             self.assertEqual(level.shape, (1, 1, 4))
 

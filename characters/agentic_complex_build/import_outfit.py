@@ -14,7 +14,7 @@ import numpy as np
 from character import pack_rows
 from character_library import read_json, write_json
 import package_format
-import vulkan_outfit
+import vulkan_frame
 from . import eff_mod, efmi_geometry, efmi_mod, mesh_codec, mod_settings, outfit_compose, texture_dhash, texture_mips
 from .package_copy import Entries, slug, unique
 
@@ -869,7 +869,7 @@ def write_package(package, copy, appearance, cloned, hidden, warnings, progress)
         copy.write(name, document)
     frame_ref = copy.entry.get(package_format.VULKAN[0])
     if frame_ref:
-        table = vulkan_outfit.extend((copy.root/frame_ref['file']).read_bytes(), copy.source, copy.graph, palette, pack, copy.rig, copy.read_blob, copy.put)
+        table = vulkan_frame.rebuild(copy.root, copy.entry, copy.put)
         (copy.stage/frame_ref['file']).parent.mkdir(parents=True, exist_ok=True); (copy.stage/frame_ref['file']).write_bytes(table)
     report = dict(schema='endfield-outfit-import/v1', character=package.id, version=package.version,
                   appearance=dict(id=appearance['id'], name=appearance['name']), source=appearance['source'], warnings=warnings)

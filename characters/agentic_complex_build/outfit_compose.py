@@ -242,8 +242,7 @@ def rekey_draws(table, index):
 
 
 def remove_meshes(source, graph, palette, gone):
-    """Delete the meshes `gone` accepts, renumbering every draw index left; returns the indices their draws had."""
-    removed = [i for i, d in enumerate(source['draws']) if gone(d['mesh'])]
+    """Delete the meshes `gone` accepts, renumbering every draw index left."""
     index = {i: n for n, i in enumerate(i for i, d in enumerate(source['draws']) if not gone(d['mesh']))}
     source['draws'] = [d for i, d in enumerate(source['draws']) if i in index]
     for schedule in graph['passes']:
@@ -258,16 +257,15 @@ def remove_meshes(source, graph, palette, gone):
     palette['meshes'] = [m for m in palette['meshes'] if not gone(m['mesh'])]
     for schedule in graph['passes']:
         if 'geometry' in schedule:schedule['geometry'] = [e for e in schedule['geometry'] if not gone(e['mesh'])]
-    return removed
 
 
 def remove_appearance(source, graph, palette, pack, appearance_id, mod_settings):
-    """(the indices its draws had, whether `mod_settings` lost its last appearance: the caller then deletes that file)."""
+    """Whether `mod_settings` lost its last appearance: the caller then deletes that file."""
     kinds = {a['id']: a.get('kind') for a in pack['appearances']}
     # Character.m requires the current appearance id to be listed, and `default` is the fallback.
     if appearance_id == 'default' or kinds.get(appearance_id) != 'imported':raise ValueError('not_imported')
     prefix = 'outfit:'+appearance_id+'/'
-    removed = remove_meshes(source, graph, palette, lambda mesh: mesh.startswith(prefix))
+    remove_meshes(source, graph, palette, lambda mesh: mesh.startswith(prefix))
     pack['appearances'] = [a for a in pack['appearances'] if a['id'] != appearance_id]
     everyone = [a['id'] for a in pack['appearances']]
     for entry in palette['meshes']:
@@ -279,11 +277,11 @@ def remove_appearance(source, graph, palette, pack, appearance_id, mod_settings)
     if 'texture_variants' in source:
         source['texture_variants'] = [v for v in source['texture_variants'] if not v['mesh'].startswith(prefix)]
         if not source['texture_variants']:del source['texture_variants']
-    if mod_settings is None:return removed, False
+    if mod_settings is None:return False
     mod_settings['appearances'].pop(appearance_id, None)
-    if mod_settings['appearances']:return removed, False
+    if mod_settings['appearances']:return False
     pack['interaction']['data'] = [dict(file=x) for x in pack_rows.names(pack, 'interaction') if x != MOD_SETTINGS]
-    return removed, True
+    return True
 
 
 def graft_appearance(source, graph, palette, pack, old, appearance_id, mod_settings, old_settings):

@@ -13,7 +13,7 @@ from ..common import need
 from . import chains, clips, cloth, cutout, face, kit, parts, shade, skeleton
 from character_library import container, read_json
 import package_format
-import vulkan_outfit
+import vulkan_frame
 
 APPEARANCE = 'model'
 EXPRESSIONS = 'animation/expression-availability.json'
@@ -263,8 +263,7 @@ def retold(work, character, model, fit, contacts, names):
     for r in work.pack['animation']['data']:
         if r['file'].endswith('.json') and 'character' in (doc := read_json(work.root/r['file'])):work.write(r['file'], dict(doc, character=character))
     lighting = read_json(work.root/work.entry['lighting']['file']); name = lighting['sphere_source']['file']
-    doc = read_json(work.root/name); doc['spheres'] = shadow_spheres(doc, model, fit); work.write(name, doc); node = {n['source_id']: n['index'] for n in fit.rest if n.get('source_id')}
-    return [(node[s['source_transform_id']], s['radius'], [s['local_offset'][k] for k in 'xyz']) for s in doc['spheres']]
+    doc = read_json(work.root/name); doc['spheres'] = shadow_spheres(doc, model, fit); work.write(name, doc)
 
 
 def base_soles(doc, fit):
@@ -276,19 +275,20 @@ def base_soles(doc, fit):
 
 
 def move_clips(work, fit, before, contacts):
-    """Rewrite every clip's keys for the new body; returns clip name -> (key entry, bytes, wrap bytes)."""
-    name = work.entry['actor_archive']['file']; manifest = read_json(work.root/name); keep = fit.kept(); done, out = {}, {}
+    """Rewrite every clip's keys for the new body."""
+    name = work.entry['actor_archive']['file']; manifest = read_json(work.root/name); keep = fit.kept(); done = {}
     for row in manifest['clips']:
         document = read_json(work.root/row['file']); entry = document['keys']['file']
         need('base' not in document and not document.get('curves'), 'unsupported_base:clip:'+row['name']); wrap = document.get('curve_wrap') or (0, 0)
         if entry not in done:
             raw, count = clips.moved((work.root/entry).read_bytes(), fit, keep, before, contacts, wrap); work.place(entry).write_bytes(raw)
-            done[entry] = raw, count, clips.held(wrap)
+            done[entry] = count, clips.held(wrap)
         # The keys are written once, in place: clips that share them must sample them alike.
-        raw, count, once = done[entry]; need(once == clips.held(wrap), 'unsupported_base:curve_wrap:'+row['name'])
+        count, once = done[entry]; need(once == clips.held(wrap), 'unsupported_base:curve_wrap:'+row['name'])
         if row['curve_count']:row['curve_count'] = count
-        out[row['name']] = entry, raw, bytes(wrap)*count
-    work.write(name, manifest); work.write(manifest['rig']['file'], dict(work.rig, nodes=fit.rest)); return out
+        # The poses it was checked against are the base body's.
+        if document.pop('oracle', None):work.write(row['file'], document)
+    work.write(name, manifest); work.write(manifest['rig']['file'], dict(work.rig, nodes=fit.rest))
 
 
 def write(base, model, character, name, card, out, version='1.0.0', tell=lambda stage: None):
@@ -307,13 +307,8 @@ def write(base, model, character, name, card, out, version='1.0.0', tell=lambda 
             i = by_id[b['source_transform_id']]; new, old = fit.rest[i]['position'], fit.nodes[i]['position']
             b['position'] = {k: new[c]+float(fit.scale)*(b['position'][k]-old[c]) for c, k in enumerate('xyz')}
         faces = face.fit(work, model, fit); offered(work); clones, drawn, fronts = add_meshes(work, model, fit, chosen, faces); cutout.write(work, model, drawn); outline(work, drawn, fronts)
-        frame = vulkan_outfit.extend((work.root/entry['vulkan_frame']['file']).read_bytes(), work.source, work.graph, work.palette, work.pack, work.rig,
-                                     work.read_blob, work.put)
         gone = lambda mesh: not mesh.startswith('outfit:'+APPEARANCE+'/') and not mesh.startswith(KEPT)
-        geometry = {p['id']: [g['mesh'] for g in p['geometry']] for p in work.graph['passes'] if 'geometry' in p}
-        old = [a['id'] for a in work.pack['appearances'] if a['id'] != APPEARANCE]
-        removed = outfit_compose.remove_meshes(work.source, work.graph, work.palette, gone)
-        frame = vulkan_outfit.drop_meshes(frame, gone, set(old), removed, geometry)
+        outfit_compose.remove_meshes(work.source, work.graph, work.palette, gone)
         names = {c: 'S_actor_'+character+'_'+c.split('/', 1)[1].split('_', 3)[3] for c in clones}
         for doc in (work.source['draws'], work.palette['meshes'], *(p.get('geometry', []) for p in work.graph['passes'])):
             for row in doc:row['mesh'] = names.get(row['mesh'], row['mesh'])
@@ -324,10 +319,8 @@ def write(base, model, character, name, card, out, version='1.0.0', tell=lambda 
         work.source.pop('texture_variants', None); work.palette['character'] = character
         work.pack.update(id=character, appearances=[dict(id='default', name=name)]); work.pack.pop('layers', None); work.pack.pop('source', None)
         tell('motions'); contacts = soles(model, fit, fit.carriers()); before = base_soles(read_json(work.root/'interaction/rig-profile.json'), fit)
-        spheres = retold(work, character, model, fit, contacts, list(names.values())); cloth.write(work, model, fit); moved = move_clips(work, fit, before, contacts)
+        retold(work, character, model, fit, contacts, list(names.values())); cloth.write(work, model, fit); move_clips(work, fit, before, contacts)
         body = clip_measure.Body(work.root); work.write(clip_measure.WALKS, clip_measure.stops(body, body.read(clip_measure.WALKS), anew=True))
-        frame = vulkan_outfit.rebody(frame, names, dict(nodes=fit.rest), work.palette, work.pack, contacts, spheres, moved, character, version, work.read_blob, work.put)
-        frame = vulkan_outfit.prune(frame, work.source); work.place(entry['vulkan_frame']['file']).write_bytes(frame)
         entry.update(id=character, default_appearance='default')
         definition = dict(schema='endfield-character-definition', schema_version=1, id=character, version=version, display=dict(name={'zh-Hans': name}), aliases=[],
                           origin=dict(kind='model', base=base.id, author=model.info.author, version=model.info.version, license=model.info.license),
@@ -341,8 +334,9 @@ def write(base, model, character, name, card, out, version='1.0.0', tell=lambda 
                           (work.native_name, work.native), ('character.json', definition), ('persona/card.json', dict(card, name=name)),
                           ('persona/lore.json', dict(budget_tokens=0, entries=[]))):
             work.write(path, doc)
+        tell('package'); work.place(entry['vulkan_frame']['file']).write_bytes(vulkan_frame.rebuild(work.root, entry, work.put, version))
         # The bundle's files inventory lists the base's entries, the dropped ones too.
-        tell('package'); named = package_format.package_files(work.root, {k: v for k, v in work.native.items() if k != 'files'})
+        named = package_format.package_files(work.root, {k: v for k, v in work.native.items() if k != 'files'})
         container.write(out, {n: p if (p := work.stage/n).is_file() else (work.root/n).read_bytes() for n in {work.native_name, *named}})
     return dict(scale=round(float(fit.scale), 4), left_out=model.left_out, license=model.info.license,
                 parts=[dict(name=p.name, kind=p.kind, material=model.materials[p.material].name, triangles=int(sum(m.sum() for _, m, _ in p.pieces))) for p in chosen],

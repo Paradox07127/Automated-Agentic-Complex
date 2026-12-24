@@ -22,7 +22,7 @@ from fsutil import replace
 from infra.platform import long_path
 from motion.zip_import import Failure, fail
 from motion_tool import Progress, content_module, now, publishing, unexpected
-from package_format import file_names
+from package_format import blob_names, file_names
 from resource_store import clone_or_copy
 
 # What a malformed import or a file missing from it raises.
@@ -77,24 +77,18 @@ def documents(package):
     d.palette = read_json(pack_rows.resolve(root, d.palette_name))
     d.settings_name = "interaction/mod-settings.json"
     d.settings = read_json(root / d.settings_name) if pack_rows.listed(d.pack, "interaction", "mod-settings.json") else None
-    d.dropped = []
     return d
 
 
 def extend_frame(d, package):
-    import vulkan_outfit
+    import vulkan_frame
     root, stage, name = package.root, package.overlay, d.entry["vulkan_frame"]["file"]
     named = set()
     # A package exported with an imported outfit has its draws in the table it ships.
     if any(a.get("kind") == "imported" for a in d.pack["appearances"] + package.shipped(d.pack_name)["appearances"]):
-        rig = read_json(root / read_json(root / d.entry["actor_archive"]["file"])["rig"]["file"])
-        table = (root / name).read_bytes()
-        for appearance, removed, geometry in d.dropped: table = vulkan_outfit.drop(table, appearance, removed, geometry)
-        table = vulkan_outfit.extend(table, d.source, d.graph, d.palette, d.pack, rig, lambda r: (root / r["file"]).read_bytes(),
-                                     content_module("package_copy").Entries(package).put)
-        if d.dropped: table = vulkan_outfit.prune(table, d.source)
+        table = vulkan_frame.rebuild(root, d.entry, content_module("package_copy").Entries(package).put)
         inside(stage, name).parent.mkdir(parents=True, exist_ok=True); inside(stage, name).write_bytes(table)
-        named = vulkan_outfit.blob_names(table) | {name}
+        named = blob_names(table) | {name}
     else: inside(stage, name).unlink(missing_ok=True)
     for path in [p for p in (stage / "vulkan").rglob("*") if p.is_file()]:
         if path.relative_to(stage).as_posix() not in named: path.unlink()
@@ -112,9 +106,7 @@ def unimport(package, appearances):
     before = set(file_names([d.source, d.graph]))
     settings = d.settings
     for appearance in appearances:
-        geometry = {p["id"]: [g["mesh"] for g in p.get("geometry") or []] for p in d.graph["passes"]}
-        draws, emptied = compose.remove_appearance(d.source, d.graph, d.palette, d.pack, appearance, settings)
-        d.dropped.append((appearance, draws, geometry))
+        emptied = compose.remove_appearance(d.source, d.graph, d.palette, d.pack, appearance, settings)
         inside(stage, "provenance/outfit-" + appearance + ".json").unlink(missing_ok=True)
         if emptied: inside(stage, d.settings_name).unlink(missing_ok=True); settings = None
     if settings is not None: write_json(inside(stage, d.settings_name), settings)

@@ -105,10 +105,10 @@ STRUCTS = {
     'DynamicAddress': Struct('DynamicAddress', 'pass:u32 draw_kind:u32 draw_index:u32 category:u32 set:u32 binding:u32 byte_count:u32 byte_width:u32 '
                              'default_blob:u32 semantics:u32 mesh:u32 post_role:u32 bind_flags:u32 misc_flags:u32 structure_byte_stride:u32 '
                              'srv_format:u32 srv_num_elements:u32 srv_flags:u32 name:u32'),
-    # One producer input per record, by ProducerKind (windows_reference_producers.py producer_records): the field use
+    # One producer input per record, by ProducerKind (vulkan_producers.py producer_records): the field use
     # and the `values` layout of each kind are listed there.
     'Producer': Struct('Producer', 'kind:u32 name:u32 index:u32 node:u32 blob:u32 count:u32 values:f32[16]'),
-    # Actor data by ActorKind (windows_actor_export.py actor_records); flags are ActorFlag bits, blobs index `blobs`.
+    # Actor data by ActorKind (vulkan_actors.py actor_records); flags are ActorFlag bits, blobs index `blobs`.
     # appearance: name the C3 id, index its ordinal (0 the default), first/parent/node the strings of its display name, kind
     # and desc (NONE when the pack gives none). A mesh's clip_visibility table (aux_blob, u32 clip ordinals) holds clips only;
     # with appearance_gate its oracle_blob lists the u32 appearance ordinals it is drawn in, without it every appearance.
@@ -165,7 +165,7 @@ ENUMS = {
                   'face_delta': 8, 'vowel': 9, 'sole': 10},
     # scene: a mesh of a 3D stage (palette `scene`), drawn only where the renderer shows that stage. particle: a mesh the
     # palette contract drives per particle (`particle_palette`); without a particle runtime it is never drawn.
-    # weapon: a mesh of a weapon presentation (windows_actor_export.py weapon_meshes): parent the weapon id, node the rig node
+    # weapon: a mesh of a weapon presentation (vulkan_actors.py weapon_meshes): parent the weapon id, node the rig node
     # it hangs on, values its column-major local matrix there, and its bone records node NONE with the fixed skin matrix.
     'ActorFlag': {'has_source_id': 1, 'head_basis': 2, 'clip_visibility': 4, 'loop': 8, 'scene': 16, 'appearance_gate': 32, 'particle': 64,
                   'efkey001': 128, 'weapon': 256},
@@ -199,8 +199,7 @@ def read_table(data):
 
 
 def write_table(header, tables):
-    """Frame table bytes of `header` and `tables` (read_table's): each table 16-byte aligned after the Header, as the Windows
-    package writer lays them out."""
+    """Frame table bytes of `header` and `tables` (read_table's): each table 16-byte aligned after the Header."""
     head = STRUCTS['Header']; layout = []; offset = head.size
     for t in TABLES:
         body = bytes(tables[t]) if t == 'strings' else b''.join(table_struct(t).pack(r) for r in tables[t])

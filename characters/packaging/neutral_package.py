@@ -51,8 +51,6 @@ def split(graph):
         known(p, PASS_KEYS, 'pass %s' % p['id'])
         for f in p.get('fullscreen') or []:
             known(f, FULLSCREEN_KEYS+ADAPTER_KEYS, 'fullscreen in pass %s' % p['id'])
-            order = list(f)
-            need(order == [k for k in order if k not in ADAPTER_KEYS]+[k for k in ADAPTER_KEYS if k in f], 'pass %s: adapters are not the last fullscreen keys' % p['id'])
             expected = vertex_adapter(p)
             need(f.pop('vertex_adapter', None) == expected, 'pass %s: vertex_adapter differs from the rule (%s)' % (p['id'], expected))
         if any('fragment_adapter' in f for f in p.get('fullscreen') or []):
@@ -81,7 +79,7 @@ def unfuse(g, uber, post):
     if adapter == FUSED_ADD:
         additive = g.get('presentation_additive'); blend = f['native_state']['blend']
         need(len(colors) == 2 and colors[1] == attachment(additive, 'dontCare'), 'additive uber-post colors differ from the adapter rule')
-        need(list(blend)[-1] == 'rtBlend1' and blend['rtBlend1'] == blend['rtBlend0'], 'additive uber-post rtBlend1 differs from the adapter rule')
+        need(blend['rtBlend1'] == blend['rtBlend0'], 'additive uber-post rtBlend1 differs from the adapter rule')
         del blend['rtBlend1']; fused['presentation_additive'] = additive
     else:need(len(colors) == 1 and 'presentation_additive' not in g, 'fused uber-post without the add adapter writes %d colors' % len(colors))
     uber['colors'] = [dict(colors[0], target=POST_GAMMA)]
