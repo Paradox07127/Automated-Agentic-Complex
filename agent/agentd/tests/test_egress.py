@@ -150,7 +150,3 @@ class EgressPolicyTest(unittest.TestCase):
         [sent] = semantic.calls
         self.assertNotIn('alice@example.com', sent['evidence']['observed'])
         self.assertEqual(policy.redactions, {'key': 1, 'email': 1, 'phone': 0, 'private_key': 0, 'card': 0, 'id_card': 0, 'ssn': 0})
-
-
-if __name__ == "__main__":
-    unittest.main()

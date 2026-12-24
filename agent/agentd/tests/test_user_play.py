@@ -107,7 +107,3 @@ class DanceLineTest(FeedServerCase):
         self.server.live = unittest.mock.Mock(active=lambda: False)
         self.server._announce_due()
         self.assertEqual(len(self.server.speech.calls), 1)
-
-
-if __name__ == "__main__":
-    unittest.main()

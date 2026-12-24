@@ -532,7 +532,3 @@ class MotionSettingsTest(unittest.TestCase):
         clips = self.clips(show)
         self.assertIn("stretch", clips)
         self.assertFalse({"nod", "shrug"} & clips)
-
-
-if __name__ == "__main__":
-    unittest.main()

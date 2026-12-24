@@ -117,7 +117,3 @@ class SeatRouteTest(unittest.TestCase):
         self.assertIsNone(self.server.card_table.game)
         self.assertEqual([{k: v for k, v in data.items() if k not in ("seq", "request_id")} for data in self.rooms()],
                          [OPEN, {"close": True}])
-
-
-if __name__ == "__main__":
-    unittest.main()

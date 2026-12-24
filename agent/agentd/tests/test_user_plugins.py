@@ -310,7 +310,3 @@ class ModeTest(unittest.TestCase):
         self.assertEqual(turn_mode(trace, "text", True, False), "plugin")
         every = SimpleNamespace(tool_definitions=lambda: [{"name": name} for name in BUILTIN])
         self.assertEqual(Offer("plugin", [every]).definitions, [])
-
-
-if __name__ == "__main__":
-    unittest.main()

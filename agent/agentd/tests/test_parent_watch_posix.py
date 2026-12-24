@@ -54,7 +54,3 @@ class ParentWatchPosixTests(unittest.TestCase):
         text = errors.read_text(encoding="utf-8", errors="replace")
         self.assertNotIn("Traceback", text)
         self.assertEqual(status, 0, text)
-
-
-if __name__ == "__main__":
-    unittest.main()

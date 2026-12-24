@@ -69,7 +69,3 @@ class SessionConfigTests(unittest.TestCase):
                     self.assertEqual(session.config.wire()["approval_mode"], mode)
                     session.on_approval_mode("ask")
                     self.assertEqual((told.call_args.args[0]["backend"], told.call_args.args[1]), (backend, "ask"))
-
-
-if __name__ == "__main__":
-    unittest.main()

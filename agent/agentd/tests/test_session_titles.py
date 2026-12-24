@@ -159,7 +159,3 @@ class SessionLogTitleTest(unittest.TestCase):
         self.write(self.claude_dir / "s.jsonl", claude("s", "late"))
         self.assertFalse(self.logs.running)
         self.assertEqual(self.server.registry.sessions, {})
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -4,7 +4,6 @@ from pathlib import Path
 import shutil
 import tempfile
 from types import SimpleNamespace
-import unittest
 from unittest import mock
 
 import support  # noqa: F401
@@ -111,7 +110,3 @@ class MotionEditorTest(test_spatial.ServerCase):
             body = self.read()
         links = self.server.motion_edits.links("hero")
         self.assertEqual((body["chains"], body["chain_links"], asked), ({"wave": []}, links, [links]))
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -797,7 +797,3 @@ class TurnFilesTest(WorkListCase):
             self.call('POST', '/agent/artifacts/revert', {'run_id': twice, 'path': 'report.md'}, status=200)
             self.assertEqual(Path(report['absolute_path']).read_text(encoding='utf-8'), '周报')
             self.assertEqual((self.controller.store.get(ident)['task_id'], ident in told), (None, False))
-
-
-if __name__ == '__main__':
-    unittest.main()

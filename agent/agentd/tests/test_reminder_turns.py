@@ -2,7 +2,6 @@
 from datetime import datetime, timezone
 from pathlib import Path
 import sys
-import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -45,7 +44,3 @@ class ReminderTurnTests(integration.IntegrationFixture):
                          and i['data']['kind'] == 'reminder_due' and i['data']['origin'] == armed['id']]
                 self.assertIn('喝水', due['headline'])
                 self.assertNotIn('silent', due)
-
-
-if __name__ == '__main__':
-    unittest.main()

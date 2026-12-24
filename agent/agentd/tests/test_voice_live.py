@@ -4,7 +4,6 @@ from pathlib import Path
 import sys
 import threading
 from types import SimpleNamespace
-import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -160,7 +159,3 @@ class VoiceLiveTest(HistoryServerCase):
         self.services["tts_api"] = {"mode": "off"}
         self.change("openai_speech")
         self.assertIs(self.server.voice, voice)
-
-
-if __name__ == "__main__":
-    unittest.main()

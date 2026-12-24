@@ -116,7 +116,3 @@ class ReleaseMailTests(unittest.TestCase):
                 self.assertEqual(path.read_bytes(), damaged or saved)
                 path.write_bytes(saved)
         self.assertEqual(self.mail().mark_read(["notice:b"])[-2:], ["notice:a", "notice:b"])
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -44,7 +44,3 @@ class ProactiveRoutesTest(unittest.TestCase):
                 self.assertEqual(Gate(db=db).quiet_settings, (True, ranges))
             finally:
                 self.server.server_close()
-
-
-if __name__ == "__main__":
-    unittest.main()

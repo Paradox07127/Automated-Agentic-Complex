@@ -76,7 +76,3 @@ class SpeechGainTest(unittest.TestCase):
         self.assertEqual(self.begin()["gain"], 0.25)
         self.server.voice_tuning.put("aster", {**EMPTY, "loudness_db": -12})
         self.assertEqual(self.begin()["gain"], 0.25 * 10 ** (-12 / 20))
-
-
-if __name__ == "__main__":
-    unittest.main()

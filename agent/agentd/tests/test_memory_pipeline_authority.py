@@ -90,6 +90,3 @@ class MemoryAuthorityTests(unittest.TestCase):
             result = self.pipeline.validate_day({'no_new_knowledge':False, 'memories':[
                 {'scope':'shared', 'kind':'name', 'text':title, 'evidence':[{'source_id':'history:one', 'quote':quote}]}]}, [source])
             self.assertEqual([item['reason'] for item in result['rejected']], reasons, (quote, title))
-
-
-if __name__ == '__main__': unittest.main()

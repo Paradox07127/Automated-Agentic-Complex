@@ -1110,7 +1110,3 @@ class ReconnectTest(unittest.TestCase):
         fresh, notices = self.reconnected_after(s, [], asked=False)
         self.assertFalse(support.wait_for(lambda: fresh.texts, timeout=.5))
         self.assertEqual((notices, s.live._live.turn), (["interrupted"], None))
-
-
-if __name__ == "__main__":
-    unittest.main()

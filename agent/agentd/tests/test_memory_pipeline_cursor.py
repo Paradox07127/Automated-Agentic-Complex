@@ -74,6 +74,3 @@ class MemoryCursorTests(unittest.TestCase):
         with patch.object(self.pipeline,'clock',lambda:time.time()+480):  # eleven minutes after that line
             self.assertIsNotNone(self.pipeline.run_once())
         self.assertEqual(len(self.sessions),1);self.assertFalse(self.pipeline.sources())
-
-
-if __name__=='__main__':unittest.main()

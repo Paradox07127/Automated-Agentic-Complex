@@ -114,7 +114,3 @@ class SpeechTest(unittest.TestCase):
         reader.join(2)
         self.assertEqual(ended, ["end"])
         self.assertEqual(next(stream, "end"), "end")
-
-
-if __name__ == "__main__":
-    unittest.main()

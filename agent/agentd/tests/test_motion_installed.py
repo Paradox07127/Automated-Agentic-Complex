@@ -2,7 +2,6 @@
 import json
 import os
 from pathlib import Path
-import unittest
 from unittest import mock
 
 import support
@@ -128,7 +127,3 @@ class InstalledMotionTest(base.MotionCase):
         self.assertEqual(self.request("POST", "/components/remove", {"id": COMPONENT})[0], 200)
         self.assertEqual((self.installed.status().server_pid, self.store.installed()), (None, []))
         self.assertEqual(self.request("POST", "/motion/test", {}), (200, {"ok": False, "reason": "no_service"}))
-
-
-if __name__ == "__main__":
-    unittest.main()

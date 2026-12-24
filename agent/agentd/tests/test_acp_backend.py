@@ -99,6 +99,3 @@ class AcpSessionTest(AcpHarnessCase):
                 self.assertEqual(card["options"], ["allow", "allow_session", "deny"])
                 self.assertEqual(self.agent_log("permission")[0]["answer"]["result"]["outcome"]["optionId"], agent_answer)
                 session.close()
-
-if __name__ == "__main__":
-    unittest.main()

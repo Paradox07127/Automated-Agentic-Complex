@@ -176,7 +176,3 @@ class FirstGreetingTest(test_server.FeedServerCase):
                         public=lambda wait=True, route=route: {"routes": {"chat": route}})):
                 self.assertEqual(self.returns(8) if not said else self.said(), said)
         self.assertEqual(self.server.mouth.calls, [])
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -231,7 +231,3 @@ class IntegrationRoutesTest(unittest.TestCase):
         for answer in (found, seen):
             self.assertNotIn("liang@example.org", str(answer))
             self.assertNotIn(key, str(answer))
-
-
-if __name__ == "__main__":
-    unittest.main()

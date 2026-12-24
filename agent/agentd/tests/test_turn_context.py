@@ -232,6 +232,3 @@ class TurnContextTests(unittest.TestCase):
         [[user, assistant]] = self.sessions[-1].calls[-1]['history']
         self.assertEqual(user['content'], '我的电话是 13812345678，token=typed42')
         self.assertEqual(assistant['content'], '屏幕上那个号码是 [已遮蔽:电话]')
-
-
-if __name__ == '__main__': unittest.main()

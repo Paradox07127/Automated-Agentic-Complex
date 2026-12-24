@@ -64,8 +64,3 @@ class VoiceSettingsTest(unittest.TestCase):
         self.assertEqual(fetch(self.server, "POST", "/voice/token", {"token": "next-breeze", "service": "tts_breeze"}),
                          (200, {"ok": True}))
         self.assertEqual((credentials["tts_breeze"].get(), relay.token), ("next-breeze", "next-breeze"))
-
-
-
-if __name__ == "__main__":
-    unittest.main()

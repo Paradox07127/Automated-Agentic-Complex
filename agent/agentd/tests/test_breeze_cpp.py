@@ -253,7 +253,3 @@ class BreezeEngineTest(unittest.TestCase):
         self.assertEqual([text for text, _ in server.voices],
                          ["这是一段测试用的参考文本。", "这是第二段参考文本。", "我自己的参考。"])
         self.assertEqual([fields["voice_id"] for fields in server.speeches], ["v1", "v2", "v3", "v1"])
-
-
-if __name__ == "__main__":
-    unittest.main()

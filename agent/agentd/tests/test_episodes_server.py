@@ -2,7 +2,6 @@
 import datetime
 from pathlib import Path
 import sys
-import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -71,7 +70,3 @@ class EpisodesServerTest(test_server.FeedServerCase):
         self.assertIsNotNone(work.put_day("day", DAY, report, generation=generation))
         self.assertEqual(self.request("DELETE", f"/episodes/{episode}")[0], 200)
         self.assertIsNone(work.put_day("day", DAY, report, generation=generation))
-
-
-if __name__ == "__main__":
-    unittest.main()

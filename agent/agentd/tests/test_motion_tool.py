@@ -367,6 +367,3 @@ class MotionToolTests(unittest.TestCase):
         edits.take_links(library, library.packages())
         self.assertEqual(edits.links("fixture"), links)
         self.assertTrue(action)
-
-
-if __name__ == "__main__": unittest.main()

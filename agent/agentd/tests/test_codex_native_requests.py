@@ -172,6 +172,3 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
     async def test_semantic_tasks_decline_approvals_without_asking(self):
         await self.declined('item/commandExecution/requestApproval', {'itemId': 'item', 'startedAtMs': 0, 'command': 'ls'},
                             {'decision': 'decline'})
-
-
-if __name__ == '__main__': unittest.main()

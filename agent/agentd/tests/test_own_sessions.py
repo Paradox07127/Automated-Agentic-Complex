@@ -459,7 +459,3 @@ class CodexApprovalTest(OwnSessionTestCase):
         reply = self.answer("item/commandExecution/requestApproval", {"itemId": "c1", "command": "ls"})
         self.assertEqual(reply, {"decision": "decline"})
         self.assertEqual(self.broker.pending(), [])
-
-
-if __name__ == "__main__":
-    unittest.main()

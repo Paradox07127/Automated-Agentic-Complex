@@ -32,7 +32,3 @@ class EmbodimentTests(unittest.TestCase):
         self.assertEqual((value['state'], value['tool_name']), ('awaiting_approval', 'Bash'))
         self.assertNotIn('rm -rf', json.dumps(value))
         self.assertEqual(project(self.store, 'aster', [], self.now)['state'], 'thinking')
-
-
-if __name__ == '__main__':
-    unittest.main()

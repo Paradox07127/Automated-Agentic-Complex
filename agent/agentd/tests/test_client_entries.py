@@ -77,7 +77,3 @@ class ClientEntriesTest(unittest.TestCase):
             self.skipTest(f"no symlinks here: {error}")
         client_entries.remove(self.bin)
         self.assertEqual((link.is_symlink(), kept.read_text(encoding="utf-8")), (True, left))
-
-
-if __name__ == "__main__":
-    unittest.main()

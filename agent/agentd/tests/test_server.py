@@ -1271,7 +1271,3 @@ class ContextEditTest(ObservedCase):
                 self.assertEqual((events[-1]["cancelled"], events[-1]["error"]), (True, "context_cleared"))
                 self.assertLess(len(events), 40)
                 self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=support.HANG))
-
-
-if __name__ == "__main__":
-    unittest.main()

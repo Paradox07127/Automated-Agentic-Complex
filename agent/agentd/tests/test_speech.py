@@ -524,7 +524,3 @@ class BreezePacingTest(unittest.TestCase):
         self.assertEqual(streams[ids[1]][-1]["event"], "cancelled")
         self.assertNotIn(ids[2], streams)
         self.assertTrue(engine.streams[1].closed.is_set())
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -111,7 +111,3 @@ class CliTest(unittest.TestCase):
         self.assertEqual((code, answer["error"]), (1, "external_access_off"))
         self.connect("stale")
         self.assertEqual(self.run_cli("timeline-query"), (1, {"error": "unauthorized"}))
-
-
-if __name__ == "__main__":
-    unittest.main()

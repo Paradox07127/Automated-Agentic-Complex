@@ -576,7 +576,3 @@ class UserStoreMigrationsTest(unittest.TestCase):
                 store.open_derived(path, 1)
         with closing(store.open_derived(path, 1)) as db:
             self.assertEqual(db.execute("SELECT x FROM kept").fetchall(), [("昨天的记录",)])
-
-
-if __name__ == "__main__":
-    unittest.main()

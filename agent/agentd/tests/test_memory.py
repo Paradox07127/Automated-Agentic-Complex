@@ -108,7 +108,3 @@ class MemoryTest(unittest.TestCase):
         self.memory.delete(tea)
         self.assertEqual([self.memory.search(words) for words in ("美式咖啡", "绿茶")], [[], []])
         self.assertEqual([i for i, _ in self.memory.search("冰水")], [coffee])
-
-
-if __name__ == "__main__":
-    unittest.main()

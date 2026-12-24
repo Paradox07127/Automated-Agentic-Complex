@@ -1,7 +1,6 @@
 """Playback receipts in the server: POST /speech/playback, and an interrupted line keeps only what was heard."""
 from pathlib import Path
 import sys
-import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -278,7 +277,3 @@ class TakenOverTest(PlaybackCase):
             kept.append(self.kept(line_id))
         self.assertEqual(kept, [kept[0]] * 3)
         self.assertEqual(kept[0][1], "interrupted")
-
-
-if __name__ == "__main__":
-    unittest.main()

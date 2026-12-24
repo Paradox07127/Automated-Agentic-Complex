@@ -26,6 +26,3 @@ class KernelWebTests(unittest.TestCase):
                 self.assertEqual(policy_settings(Path('/fixture/state'), Path('/fixture/shared'), None, config)['web_search'], value)
         config = {'model': 'default', 'native_tools': False, 'web_access': 'search_and_fetch', 'auth_mode': 'existing_login'}
         self.assertEqual(policy_settings(Path('/fixture/state'), Path('/fixture/shared'), Path('/fixture/catalog'), config)['web_search'], 'disabled')
-
-
-if __name__ == '__main__': unittest.main()

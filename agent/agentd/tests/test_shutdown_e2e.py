@@ -195,7 +195,3 @@ class ShutdownEndToEndTest(unittest.TestCase):
         for ident in (hers, coding):
             self.assertEqual(self.call("POST", f"/work/{ident}/send", {"text": "go on"})[1], {"id": ident, "sent": "resumed"})
         self.wait(at_work, 30, "the work did not go on")
-
-
-if __name__ == "__main__":
-    unittest.main()

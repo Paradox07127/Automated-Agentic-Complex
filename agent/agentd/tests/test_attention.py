@@ -376,7 +376,3 @@ class BlacklistChangeTest(unittest.TestCase):
                                    server.summaries.latest()])
         places["capture"] = dump([capture.window_text(), capture.view()])
         return places
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -4,7 +4,6 @@ from pathlib import Path
 import sys
 import tempfile
 import time
-import unittest
 from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -256,7 +255,3 @@ class ProactiveGlanceTest(test_character_agent_integration.IntegrationFixture):
         self.assertEqual(glance(), {"accepted": True})
         self.assertEqual([m["type"] for m in self.server.registry.intents_since(0) if m.get("event") == "behavior"],
                          ["observe", "face"])
-
-
-if __name__ == "__main__":
-    unittest.main()

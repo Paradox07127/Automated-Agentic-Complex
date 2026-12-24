@@ -286,7 +286,3 @@ class LiveRoutesTest(unittest.TestCase):
                 self.assertNotIn(asked, "\n".join(r.getMessage() for r in logged.records))
                 if name == "hidden":
                     self.assertEqual(self.request("POST", "/live/start"), (409, {"error": "paused"}))
-
-
-if __name__ == "__main__":
-    unittest.main()

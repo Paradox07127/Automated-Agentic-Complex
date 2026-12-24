@@ -2,7 +2,6 @@
 import datetime
 from pathlib import Path
 import sys
-import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from observation.blacklist import Blacklist
 import worklog_case
@@ -140,7 +139,3 @@ class WorkLogL1Test(worklog_case.WorkLogCase):
         self.assertEqual(len(self.rows()), 2)
         log.delete_permissions({"agent_sessions"})
         self.assertEqual(self.rows(), [])
-
-
-if __name__ == "__main__":
-    unittest.main()

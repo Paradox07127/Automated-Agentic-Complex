@@ -116,7 +116,3 @@ class MotionEditsTest(unittest.TestCase):
             self.assertTrue(self.chooser().switches["touch_tap"])
         self.config.write_text(json.dumps({"action_switches": {"aster": {"touch_tap": False}}}), encoding="utf-8")
         self.assertFalse(self.chooser().switches["touch_tap"])
-
-
-if __name__ == "__main__":
-    unittest.main()

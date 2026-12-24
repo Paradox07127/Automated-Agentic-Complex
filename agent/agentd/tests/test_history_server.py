@@ -6,7 +6,6 @@ import sys
 import tempfile
 import threading
 import time
-import unittest
 from unittest.mock import Mock, patch
 import uuid
 
@@ -370,7 +369,3 @@ class ClearTest(HistoryServerCase):
         self.assertEqual(self.server.history.unfinished, set())  # a line the clear outlived keeps nothing hidden
         self.server.trace.flush()
         self.assertEqual(self.server.activity_db.execute("SELECT COUNT(*) FROM trace_events").fetchone()[0], 0)
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -224,7 +224,3 @@ class LiveChatTest(unittest.TestCase):
         ChatModel(engine).test()
         [row] = usage.today()["by_call"].items()
         self.assertEqual((row[0], row[1]["calls"], row[1]["output_tokens"], row[1]["cost_usd"]), ("live_voice", 1, 7, .001))
-
-
-if __name__ == "__main__":
-    unittest.main()

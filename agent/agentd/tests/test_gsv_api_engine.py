@@ -109,7 +109,3 @@ class GsvApiEngineTest(unittest.TestCase):
                 with self.assertRaises(EngineError) as failed:
                     self.speak()
                 self.assertEqual(failed.exception.code, "bad_stream")
-
-
-if __name__ == "__main__":
-    unittest.main()

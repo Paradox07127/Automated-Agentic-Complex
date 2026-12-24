@@ -81,7 +81,3 @@ class ParentWatchWindowsTests(unittest.TestCase):
         parent.stdin.close()
         self.assertEqual(parent.wait(10), 0)
         self.assertTrue(self.gone(child))
-
-
-if __name__ == "__main__":
-    unittest.main()

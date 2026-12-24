@@ -122,7 +122,3 @@ class UserAtWork(unittest.TestCase):
         self.assertEqual([entry.get("error", {}).get("code") for entry in told], [None] * 5 + ["stopped"] * 2)
         self.assertIn("window is theirs", told[5]["error"]["message"])
         self.assertEqual(len(acts), 6)
-
-
-if __name__ == '__main__':
-    unittest.main()

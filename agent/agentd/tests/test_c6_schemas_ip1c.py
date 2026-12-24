@@ -147,7 +147,3 @@ class WriteBodiesTest(unittest.TestCase):
                   {"generation": card["generation"], "decision": "deny", "message": "放到草稿里"})
         asking.join(5)
         self.assertEqual(answers, [("denied", "放到草稿里")])
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -156,7 +156,3 @@ class TimedTest(unittest.TestCase):
         self.timed.update(item["id"], {"state": "off"})
         self.timed.failed(item, "busy", ahead=False, halt=False)
         self.assertEqual(self.timed.get(item["id"])["state"], "off")
-
-
-if __name__ == "__main__":
-    unittest.main()

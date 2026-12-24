@@ -182,6 +182,3 @@ class AgentItemStreamTests(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual((rows[0]['summary'], rows[0]['text'], rows[0]['status']), (None, '', 'completed'))
         self.assertEqual([p['revision'] for p in self.events('plan')], [1, 2])
-
-
-if __name__ == '__main__': unittest.main()

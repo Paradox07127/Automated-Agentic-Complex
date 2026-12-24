@@ -618,6 +618,3 @@ library = Library(sys.argv[2])
 if sys.argv[3]: library.install(sys.argv[3], replace=True)
 else: library.undo()
 """
-
-
-if __name__ == "__main__": unittest.main()

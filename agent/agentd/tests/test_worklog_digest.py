@@ -66,7 +66,3 @@ class WorkLogDigestTest(unittest.TestCase):
         for role, tool, content, told in steps:
             with self.subTest(role=role, tool=tool):
                 self.assertEqual(line(role, tool, content), told)
-
-
-if __name__ == "__main__":
-    unittest.main()

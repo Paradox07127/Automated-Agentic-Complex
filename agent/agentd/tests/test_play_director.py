@@ -74,7 +74,3 @@ class TableTest(unittest.TestCase):
                 self.assertEqual(said.count("cards"), 0 if take else 1, "the card leaves her deck under her hand")
                 timers.run()
                 self.assertEqual(said.count("cards"), 2)
-
-
-if __name__ == "__main__":
-    unittest.main()

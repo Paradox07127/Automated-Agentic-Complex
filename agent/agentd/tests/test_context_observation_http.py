@@ -3,7 +3,6 @@ import json
 from pathlib import Path
 import sys
 import time
-import unittest
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from observation.attention import AttentionStore
@@ -222,6 +221,3 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
         self.assertIsNone(store.detail('memory-run')['detail'])
         self.assertEqual(self.request('DELETE','/attention')[0],200)
         self.assertEqual(*self.runs('old-reader','recent-reader','last-line'))
-
-
-if __name__=='__main__':unittest.main()

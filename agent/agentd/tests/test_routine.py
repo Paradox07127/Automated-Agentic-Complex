@@ -95,7 +95,3 @@ class DayTest(unittest.TestCase):
                 self.assertEqual([m["target"]["window_id"] for m in self.registry.intents_since(0)
                                   if m.get("type") == "sit" and m["target"]],
                                  [202] if barrier is None else [])
-
-
-if __name__ == "__main__":
-    unittest.main()

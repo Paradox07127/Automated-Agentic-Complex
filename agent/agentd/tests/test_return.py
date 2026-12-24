@@ -175,8 +175,3 @@ class HiddenTest(ServerCase):
         self.server.registry.on_intent = lambda intent, withheld: asked.append(intent["state"])
         self.assertEqual(shown(True), 200)
         self.assertEqual(asked, ["thinking"])
-
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -42,7 +42,3 @@ class EmbodiedResponseTests(unittest.TestCase):
         finally:
             case.tearDown()
             case.doCleanups()
-
-
-if __name__ == '__main__':
-    unittest.main()

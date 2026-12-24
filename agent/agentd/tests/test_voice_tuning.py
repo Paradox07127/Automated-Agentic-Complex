@@ -186,7 +186,3 @@ class SpeechBodyTest(unittest.TestCase):
         self.assertNotIn("reference_id", first)
         self.assertFalse({"reference_id", "inference_overrides"} & set(second))
         self.assertEqual(third["reference_id"], "calm")
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -371,7 +371,3 @@ class TimedServerTest(unittest.TestCase):
         self.server._timed_due()
         self.assertEqual([a["kind"] for a in self.feed("announce")], [])
         self.assertEqual(self.server.timed.list(), [])
-
-
-if __name__ == "__main__":
-    unittest.main()

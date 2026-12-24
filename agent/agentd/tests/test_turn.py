@@ -5,7 +5,6 @@ import sys
 import threading
 import time
 from types import SimpleNamespace
-import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -398,7 +397,3 @@ class BreezeLineTest(test_server.FeedServerCase):
         for engine, sounds in (("breeze_cpp", False), ("gsv_api", True)):
             with self.subTest(provider=engine, sounds=sounds):
                 self.assertEqual(self.line(chunks, engine, sounds), (shown, ["哈哈，你好呀管理员。", "今天有点累。"], shown))
-
-
-if __name__ == "__main__":
-    unittest.main()

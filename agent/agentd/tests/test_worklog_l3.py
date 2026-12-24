@@ -412,7 +412,3 @@ class ChatInjectionTest(ServerFixture):
     def test_a_temporary_or_side_turn_gets_no_work_memory(self):
         self.assertNotIn('Work memory (', self.prompt('临时问一下', remember=False))
         self.assertNotIn('Work memory (', self.prompt('旁边问一下', side=True))
-
-
-if __name__ == "__main__":
-    unittest.main()

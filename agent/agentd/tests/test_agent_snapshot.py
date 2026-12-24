@@ -32,7 +32,3 @@ class AgentSnapshotTest(unittest.TestCase):
         # No reminder store runs here.
         self.assertEqual({part for part, body in snapshot.items() if body is None},
                          {"timed"})
-
-
-if __name__ == "__main__":
-    unittest.main()

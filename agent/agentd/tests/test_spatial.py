@@ -809,7 +809,3 @@ class BodyHolderTest(SpatialCase):
         self.run_clock(1)
         self.assertEqual([m["clip"] for m in self.performs()], [{"id": "base_loop"}])
         self.assertValid()
-
-
-if __name__ == "__main__":
-    unittest.main()

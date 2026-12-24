@@ -97,7 +97,3 @@ class TraceStoreTest(unittest.TestCase):
         full = read(True)
         self.assertEqual(full[0]["attrs"]["text"]["head"], "你看我这段代码哪")
         self.assertEqual(full[0]["text"], {"text": "你看我这段代码哪里有问题"})
-
-
-if __name__ == "__main__":
-    unittest.main()

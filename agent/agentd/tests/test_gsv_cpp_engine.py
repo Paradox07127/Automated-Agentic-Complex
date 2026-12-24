@@ -491,7 +491,3 @@ class SwitchTest(Case):
             self.assertTrue(server.set_character("silent"))
         states = [call.args[1]["state"] for call in published.call_args_list if call.args[0] == "voice_state"]
         self.assertEqual(states, ["off"])
-
-
-if __name__ == "__main__":
-    unittest.main()

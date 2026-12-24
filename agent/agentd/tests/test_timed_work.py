@@ -172,7 +172,3 @@ class TimedWorkTests(unittest.TestCase):
         self.assertEqual(fetch(self.server, 'POST', '/timed', WORK, headers={'Idempotency-Key': 'save-1'})[0], 201)
         self.assertEqual(len(self.timed.list()), 2)
         self.assertNotEqual(kept['id'], created['id'])
-
-
-if __name__ == '__main__':
-    unittest.main()

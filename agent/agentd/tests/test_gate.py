@@ -66,7 +66,3 @@ class GateStoreTest(unittest.TestCase):
         for gate in (g, self.restarted()):
             self.assertEqual(gate.changed_settings(), [])
             self.assertEqual((gate.quiet_settings[0], gate.muted, gate.check("comment")), (False, frozenset(), None))
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -69,7 +69,3 @@ class SaidNameTest(unittest.TestCase):
                            ("叫我小林", {"evidence_quote": "叫我小林", "allowed": False})):
             self.assertIn("error", self.propose(said, text=TITLE, **args), (said, args))
         self.assertEqual(self.names(), [])
-
-
-if __name__ == "__main__":
-    unittest.main()

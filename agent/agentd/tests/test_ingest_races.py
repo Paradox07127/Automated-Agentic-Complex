@@ -2,7 +2,6 @@ from pathlib import Path
 import sys
 import time
 import types
-import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -156,7 +155,3 @@ class IngestRacesTest(test_server.FeedServerCase):
         self.assertEqual(told(), [], "the renderer drops a later intent with an occurrence it had before")
         self.server.ingest(claude("SessionEnd", now))
         self.assertEqual(told(), [(None, "error", "claude:B")])
-
-
-if __name__ == "__main__":
-    unittest.main()

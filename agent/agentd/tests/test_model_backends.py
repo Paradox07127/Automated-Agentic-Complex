@@ -442,7 +442,3 @@ class ModelEndpointsTest(unittest.TestCase):
             self.assertAlmostEqual(today["cost_usd"], 0.01 * tests)
             capped = UsageMeter(db, limits=lambda: {**NO_LIMITS, "daily_budget_usd": 0.1})
             self.assertEqual((capped.today()["over_daily_cap"], capped.refusal("memory_extract")), (True, "usage_cap"))
-
-
-if __name__ == "__main__":
-    unittest.main()

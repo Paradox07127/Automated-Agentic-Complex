@@ -3,7 +3,6 @@ import json
 from pathlib import Path
 import sys
 import time
-import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -48,7 +47,3 @@ class DiagStateTest(TraceServerCase):
         item, = self.server.diag.since(seq)
         self.assertEqual((item["event"], set(item["data"])), ("blocks", {"seq", "body"}))
         self.assertEqual(item["data"]["body"]["mood"], "happy")
-
-
-if __name__ == "__main__":
-    unittest.main()

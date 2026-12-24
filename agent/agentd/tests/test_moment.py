@@ -53,7 +53,3 @@ class MomentTest(unittest.TestCase):
     def test_only_her_own_lines_stop_with_speaking_first_switched_off(self):
         gate = Gate(enabled=False)
         self.assertEqual([gate.check("line", level) for level in ("P0", "P1", "P2")], [None, None, "disabled"])
-
-
-if __name__ == "__main__":
-    unittest.main()

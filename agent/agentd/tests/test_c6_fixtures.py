@@ -556,7 +556,3 @@ class C6SchemaTest(unittest.TestCase):
                 status, real = fetch(self.server, "GET", path, token=TOKENS[route.tokens[0]] if route.tokens else None)
                 self.assertEqual(status, 200)
                 self.assert_schema(name, real)
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -181,7 +181,3 @@ class SessionRoutingTest(unittest.TestCase):
         self.assertEqual(s.provider.texts, [])
         self.assertTrue(any(name == "live.notice" and d["code"] == "interrupted" for name, d in s.events))
         self.assertTrue(s.live.state()["on"])
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -166,7 +166,3 @@ class RedactTreeTests(unittest.TestCase):
                 masked = redact_tree(tree)
                 self.assertNotIn("KEYBODY", masked)
                 self.assertTrue(masked.endswith('\n6 AXStaticText "好"'), masked)
-
-
-if __name__ == "__main__":
-    unittest.main()

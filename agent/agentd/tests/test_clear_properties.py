@@ -490,7 +490,3 @@ class ClearProperties(unittest.TestCase):
                     self.assertEqual(self.check(Run(world), (kind, pick), late), [])
                 finally:
                     world.close()
-
-
-if __name__ == "__main__":
-    unittest.main()

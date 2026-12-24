@@ -353,7 +353,3 @@ class RoutesTest(unittest.TestCase):
         self.assertEqual(list((self.root / ".staging").iterdir()), [], "what it brought goes")
         self.assertEqual(self.request("POST", "/components/install", {"id": "engine.gsv", "version": "1.0.0"})[0], 202)
         support.until(self, lambda: self.request("GET", "/components")[1]["jobs"][0]["state"] == "done")
-
-
-if __name__ == "__main__":
-    unittest.main()

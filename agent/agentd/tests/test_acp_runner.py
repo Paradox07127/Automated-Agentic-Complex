@@ -110,6 +110,3 @@ class AcpRunnerTest(unittest.TestCase):
         error, frames = runner.next("error")
         self.assertEqual((error["run_id"], error["code"]), ("run-1", "acp_agent_exited"))
         self.assertIn("partial", [f.get("text") for f in frames])
-
-if __name__ == "__main__":
-    unittest.main()

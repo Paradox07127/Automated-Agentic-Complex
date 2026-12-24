@@ -71,6 +71,3 @@ class MmdSongsTests(unittest.TestCase):
         self.put({"cut.vmd": "vmd_incomplete"})
         with self.assertRaises(Failure) as caught: self.scan("cut.vmd")
         self.assertEqual((caught.exception.reason, str(caught.exception)), ("vmd_incomplete", "cut.vmd"))
-
-
-if __name__ == "__main__": unittest.main()

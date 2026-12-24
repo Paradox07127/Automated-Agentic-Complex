@@ -156,7 +156,3 @@ class PrivacyWipeTest(unittest.TestCase):
         self.assertEqual(self.request("DELETE", "/attention")[0], 200)
         self.assertEqual(episodes.between(0, time.time()), [])
         self.assert_gone(marker)
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -3,7 +3,6 @@ import datetime
 import json
 from pathlib import Path
 import time
-import unittest
 from unittest.mock import MagicMock
 
 import support
@@ -333,7 +332,3 @@ class ScreenTasksTest(test_server.FeedServerCase):
         s.share_background_screenshots = False
         s.sync_privacy()
         self.assertEqual(s.summaries.summarized(), set())
-
-
-if __name__ == "__main__":
-    unittest.main()

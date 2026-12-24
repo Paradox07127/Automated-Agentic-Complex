@@ -79,7 +79,3 @@ class Review(unittest.TestCase):
             with self.subTest(role=role, state=state, wanted=wanted):
                 action = resolve(Command("click", ("Wi-Fi", *wanted), 1, 1), FRAME, switch(role, state))
                 self.assertEqual((action.switch, action.already), (target, target == (state == "1")))
-
-
-if __name__ == "__main__":
-    unittest.main()

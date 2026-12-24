@@ -314,7 +314,3 @@ class SettingsRouteTest(MotionCase):
             for _ in range(2):
                 self.assertEqual(self.request("GET", "/motion/settings")[1]["ranges"], {})
             self.assertEqual(called.call_count, 1)
-
-
-if __name__ == "__main__":
-    unittest.main()

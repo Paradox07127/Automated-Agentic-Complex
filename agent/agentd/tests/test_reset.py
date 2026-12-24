@@ -290,7 +290,3 @@ class ResetLocalDataTest(unittest.TestCase):
         self.assertEqual(code, 0, line)
         for path in (self.state / "agentd.sqlite", self.state / "agentd.sqlite-wal"):
             self.assertNotIn(marker.encode(), path.read_bytes() if path.exists() else b"")
-
-
-if __name__ == "__main__":
-    unittest.main()

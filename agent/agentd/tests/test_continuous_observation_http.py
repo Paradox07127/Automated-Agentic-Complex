@@ -6,7 +6,6 @@ from pathlib import Path
 import sys
 import threading
 import time
-import unittest
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import test_server
@@ -167,6 +166,3 @@ class ObservationHTTPTests(test_server.FeedServerCase):
         self.assertTrue(wait_for(lambda:ask()[1].get('state')=='completed',timeout=HANG))
         self.assertEqual(self.request('DELETE',f'{path}/{ident}'),(200,{'id':ident,'state':'dismissed'}))
         self.assertEqual((listed(),ask()[1]['state']),([],'dismissed'))
-
-
-if __name__=='__main__':unittest.main()

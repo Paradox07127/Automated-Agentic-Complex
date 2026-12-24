@@ -197,7 +197,3 @@ class NetGuardUrlTests(unittest.TestCase):
         for addr in ("93.184.216.34", "2606:4700::1111"):
             with self.subTest(addr=addr):
                 self.assertFalse(net_guard.blocked_ip(ipaddress.ip_address(addr)))
-
-
-if __name__ == "__main__":
-    unittest.main()

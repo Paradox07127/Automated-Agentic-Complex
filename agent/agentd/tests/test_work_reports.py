@@ -3,7 +3,6 @@ import datetime
 from pathlib import Path
 import sys
 from types import SimpleNamespace
-import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -242,7 +241,3 @@ class CodingReportTests(WorkReportCase):
         for reason, told in (('process_restarted', 1), ('plugin_off', 1)):
             self.coding('interrupted', '', reason); self.tick()
             self.assertEqual(len(self.told(self.conversation)), told)
-
-
-if __name__ == '__main__':
-    unittest.main()

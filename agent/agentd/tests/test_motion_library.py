@@ -242,7 +242,3 @@ class LibraryRouteTest(base.MotionCase):
         self.assertNotIn("dummy-private-motion-key-12345", added["detail"])
         self.assertIn("Traceback (most recent call last):", added["detail"])
         self.assertIn("ValueError: api_key=", added["detail"])
-
-
-if __name__ == "__main__":
-    unittest.main()

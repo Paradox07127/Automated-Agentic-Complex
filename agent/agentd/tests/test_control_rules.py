@@ -309,7 +309,3 @@ class CollaborationRules(unittest.TestCase):
             support.settle(self, "live-commands")
         launch.assert_not_called()
         self.assertIsNone(self.s.live._live.turn)
-
-
-if __name__ == "__main__":
-    unittest.main()

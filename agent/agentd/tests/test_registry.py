@@ -126,7 +126,3 @@ class MultiSessionTest(unittest.TestCase):
         self.assertEqual(reg.sessions[A].state, "running_tool")
         reg.ingest(claude("StopFailure", 20.0, error="api"))
         self.assertEqual(reg.sessions[A].state, "error")
-
-
-if __name__ == "__main__":
-    unittest.main()

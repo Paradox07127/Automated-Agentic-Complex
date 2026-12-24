@@ -264,7 +264,3 @@ class RoutesTest(unittest.TestCase):
         ident = view["cards"][0]["id"]
         self.assertEqual(self.request("POST", f"/stack/cards/{ident}/collapse", {}), {"ok": True})
         self.assertTrue(self.request("GET", "/stack")["cards"][0]["collapsed"])
-
-
-if __name__ == "__main__":
-    unittest.main()

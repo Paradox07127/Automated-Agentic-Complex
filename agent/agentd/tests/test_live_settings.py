@@ -202,7 +202,3 @@ class LiveSettingsTest(unittest.TestCase):
                 status, reply = self.notice(body)
                 self.assertEqual((status, reply["error"]), (400, "invalid_payload"))
         self.assertTrue(self.server.muted)
-
-
-if __name__ == "__main__":
-    unittest.main()

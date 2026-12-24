@@ -2,7 +2,6 @@
 from pathlib import Path
 import sys
 import time
-import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -62,7 +61,3 @@ class FocusToolTests(integration.IntegrationFixture):
         self.controller.prepare('gift-1', 'hello', Line(self.server), self.server.turn_generation, 'gift', trace)
         self.assertEqual(results[0]['error']['code'], 'tool_not_allowed_in_mode')
         self.assertFalse(self.server.focus.running())
-
-
-if __name__ == '__main__':
-    unittest.main()

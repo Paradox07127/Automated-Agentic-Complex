@@ -355,6 +355,3 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(len(done),1,'ingest hung on memory.lock')
         self.assertIsNotNone(done[0])
         self.assertFalse(self.server.observation_paused())
-
-
-if __name__=='__main__':unittest.main()

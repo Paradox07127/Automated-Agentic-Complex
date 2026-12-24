@@ -1,5 +1,4 @@
 """A run that waits for an answer inside a task outlives the plug-in: with tasks off, deleting what it read still reaches it."""
-import unittest
 from unittest.mock import patch
 
 from support import old_task
@@ -27,7 +26,3 @@ class TasksOffTests(IntegrationFixture):
         self.assertEqual(status, 200)
         self.assertEqual(self.controller.store.get(run_id)['state'], 'cancelled')
         self.assertEqual(self.db.execute('SELECT title FROM tasks').fetchone()[0], '整理')
-
-
-if __name__ == '__main__':
-    unittest.main()

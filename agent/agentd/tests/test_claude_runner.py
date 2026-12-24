@@ -304,6 +304,3 @@ class ClaudeIsolationAndProcessGroupTest(unittest.IsolatedAsyncioTestCase):
                         self.assertNotIn("ENABLE_TOOL_SEARCH", env)
                     else:
                         self.assertEqual(env.get("ENABLE_TOOL_SEARCH"), "false")
-
-if __name__ == "__main__":
-    unittest.main()

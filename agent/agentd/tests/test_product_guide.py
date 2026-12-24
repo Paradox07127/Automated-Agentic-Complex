@@ -4,7 +4,6 @@ from pathlib import Path
 import sys
 import threading
 from types import SimpleNamespace
-import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -186,7 +185,3 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
         status, synced = self.request("POST", "/release-mail/sync", {"source": "notices", "force": True})
         self.assertEqual((status, synced["ok"]), (200, True))
         self.assertEqual(self.request("GET", "/release-mail")[1]["notices"], bundle["notices"])
-
-
-if __name__ == "__main__":
-    unittest.main()

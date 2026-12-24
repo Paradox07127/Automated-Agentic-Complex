@@ -320,6 +320,3 @@ class DailyPassTests(unittest.TestCase):
             sent[character] = {s['source_id'] for call in self.calls for s in call['sources']}
             self.calls.clear()
         self.assertEqual(sent, {'c2': {hers}, 'c1': {*earlier, back}})
-
-
-if __name__ == '__main__': unittest.main()

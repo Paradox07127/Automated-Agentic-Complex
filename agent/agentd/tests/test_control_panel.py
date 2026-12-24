@@ -2,7 +2,6 @@
 import json
 import sys
 import tempfile
-import unittest
 from pathlib import Path
 from unittest.mock import patch
 
@@ -274,6 +273,3 @@ class ControlPanelTest(test_server.FeedServerCase):
         finish_old_deletions(self.history.db, runs)
         self.assertEqual([run['run_id'] for run in runs.list()], ['kept'])
         self.assertEqual(self.history.db.execute("SELECT 1 FROM conversation_settings WHERE key GLOB 'delete:*'").fetchall(), [])
-
-
-if __name__ == '__main__': unittest.main()

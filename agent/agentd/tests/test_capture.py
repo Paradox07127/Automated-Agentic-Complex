@@ -497,7 +497,3 @@ class CaptureServerTest(unittest.TestCase):
             self.assertEqual(self.post("/context/image", {"request_id": asked["request_id"], "window_id": 2, **body})[0], status)
         until(self, lambda: self.server.capture.result(asked["request_id"]) == "ready", timeout=10)
         self.assertEqual(self.vision.images, [good])
-
-
-if __name__ == "__main__":
-    unittest.main()

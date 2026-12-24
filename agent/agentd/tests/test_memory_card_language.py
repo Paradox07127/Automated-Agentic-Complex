@@ -2,7 +2,6 @@
 import json
 from pathlib import Path
 import sys
-import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -31,7 +30,3 @@ class MemoryCardLanguageTests(integration.IntegrationFixture):
             until(self, cards, timeout=3)
             card = cards()[0]['approval']
         self.assertEqual((card['title'], card['tool_summary']), ('記憶を忘れる', '内容: 报告先给结论'))
-
-
-if __name__ == '__main__':
-    unittest.main()

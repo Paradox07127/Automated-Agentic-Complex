@@ -17,7 +17,3 @@ class ApiUrlTest(unittest.TestCase):
             for url in urls:
                 with self.subTest(url=url):
                     self.assertEqual(api_url_problem(url), problem)
-
-
-if __name__ == "__main__":
-    unittest.main()

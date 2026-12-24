@@ -115,7 +115,3 @@ class StartupModesTest(unittest.TestCase):
             for path in (inside, subdir, state):
                 assert_private(self, path)
             self.assertEqual((access(root), access(outside), dir_link.lstat().st_mode), before)
-
-
-if __name__ == "__main__":
-    unittest.main()

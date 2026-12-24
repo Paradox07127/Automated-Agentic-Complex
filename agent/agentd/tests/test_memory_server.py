@@ -9,7 +9,6 @@ import sys
 import tempfile
 import threading
 import time
-import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -403,7 +402,3 @@ class DerivedFactsTest(MemoryServerCase):
         self.assertEqual({f["fact_id"] for f in self.facts()}, {"theirs", "common"})
         self.assertEqual(self.deleted(), set())  # no other fact is retracted along with them
         self.assertEqual(len(self.episodes.between(0, self.now)), 2)  # what was seen stays: only the memories were named
-
-
-if __name__ == "__main__":
-    unittest.main()

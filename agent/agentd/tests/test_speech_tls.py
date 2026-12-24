@@ -74,7 +74,3 @@ class SpeechTransportTest(unittest.TestCase):
         self.assertTrue(failed.wait(3))
         self.assertEqual(self.tts.bodies, [])
         self.assertEqual(self.tts.auth, [])
-
-
-if __name__ == '__main__':
-    unittest.main()

@@ -389,7 +389,3 @@ class ThoughtsTest(unittest.TestCase):
             self.assertNotIn(secret, sent)
         self.assertIn("coding", sent)
         self.assertIn("thinking", sent)
-
-
-if __name__ == "__main__":
-    unittest.main()

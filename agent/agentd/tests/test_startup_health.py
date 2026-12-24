@@ -221,7 +221,3 @@ class MainStartupTest(unittest.TestCase):
         self.assertEqual((tts["configured"], tts["provider"], tts["state"], tts["reason"]), (False, "none", "off", "start_failed"))
         self.stop()
         self.assertIn("voice start fixture", self.output)
-
-
-if __name__ == "__main__":
-    unittest.main()

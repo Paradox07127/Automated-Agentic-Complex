@@ -220,7 +220,3 @@ class WalkTest(WindowSceneCase):
                                  [(500, "left", 0)] if on else [])
                 for m in held:
                     self.assertTrue(2.0 <= m["expires_at_ms"] / 1000 - DAY <= 4.5)
-
-
-if __name__ == "__main__":
-    unittest.main()

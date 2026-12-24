@@ -175,6 +175,3 @@ class DanceToolTests(unittest.TestCase):
         revision = library.snapshot()["revision"]
         self.assertEqual((self.tool("clean")["characters"], library.snapshot()["revision"]), ([], revision))
         library.install(exported, replace=True); self.assertEqual(rows(), {"fixture_0"})
-
-
-if __name__ == "__main__": unittest.main()

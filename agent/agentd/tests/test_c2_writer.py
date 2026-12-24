@@ -146,7 +146,3 @@ class RelayTest(unittest.TestCase):
         self.assertIsNone(c2.check([json.dumps(line) for line in lines]))
         self.assertEqual([line["event"] for line in lines], ["speech.begin", "audio", "cancelled"])
         self.assertEqual((lines[-1]["reason"], lines[-1]["last_sample_sent"]), ("error", 4800))
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -680,7 +680,3 @@ class WorkToolTests(unittest.TestCase):
             self.settled()
             self.assertEqual(self.sessions[-1].responses[-1][2]['error']['code'], 'tool_not_allowed_in_mode')
         self.assertEqual((self.server.broker.pending(), self.manage('read', work_id=ident)['state']), ([], 'queued'))
-
-
-if __name__ == '__main__':
-    unittest.main()

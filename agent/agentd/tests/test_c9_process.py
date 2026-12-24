@@ -112,7 +112,3 @@ class StopTest(unittest.TestCase):
                     if time.monotonic() > deadline:
                         raise
                     time.sleep(0.2)
-
-
-if __name__ == "__main__":
-    unittest.main()
