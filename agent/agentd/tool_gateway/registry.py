@@ -29,7 +29,7 @@ class ToolSpec:
 
 # A mode that is not named here has few tools, and its runs hold them all.
 STARTS = {
-    "actions": ("knowledge_search", "knowledge_read", "web_search", "web_fetch", "memory_propose", "reminder_create",
+    "actions": ("knowledge_search", "knowledge_read", "web_search", "web_fetch", "memory_propose", "timed",
                 "app_docs_search", "app_config_change", "avatar_move", "ask_user", "work_start", "work_manage", "artifact_write"),
     "background": ("knowledge_search", "knowledge_read", "web_search", "web_fetch", "document_read", "artifact_write",
                    "artifact_read", "ask_user"),
@@ -59,9 +59,9 @@ BUILTIN = {
     # side: the reply to what the user says while she works; it may set down what needs no file and no screen.
     **_family("memory", ("actions", "side"), ("memory_propose",)),
     **_family("orchestration", ("actions", "side"), (
-        "reminders_list", "reminder_create", "reminder_update", "focus_start", "focus_stop", "focus_status")),
+        "timed", "focus_start", "focus_stop", "focus_status")),
     **_family("orchestration", ("actions",), (
-        "desktop_live", "work_start", "work_manage", "schedule_create", "schedules_list", "schedule_update")),
+        "desktop_live", "work_start", "work_manage")),
     **_family("interaction", ("actions", "background"), ("ask_user",)),
     **_family("web", ("actions", "read_only", "side", "background"), ("web_search", "web_fetch")),
     **_family("product_guide", ("actions", "read_only", "side"), (

@@ -70,6 +70,8 @@ Tasks that are running stop, and the background service restarts by itself.
 
 Apart from API Keys and sign-ins, the files are not encrypted. Anyone and any program using your account on this computer can read them, and backup software takes them along too.
 
+When an app update changes how reminders and scheduled tasks are stored, it first saves a copy of the old ones in the same folder as your chats. The copy is deleted after 14 days.
+
 ## Where it connects when you are not chatting
 
 - **Updates**: at startup and every 6 hours after that, it connects to GitHub. Turn this off in [Check for Updates Automatically](app:settings/about/update).

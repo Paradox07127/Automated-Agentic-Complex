@@ -73,12 +73,6 @@
                       "null"
                     ]
                   },
-                  "commitment_id": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  },
                   "task_id": {
                     "type": "string"
                   }
@@ -87,8 +81,7 @@
                   "kind",
                   "text",
                   "session_id",
-                  "trace_id",
-                  "commitment_id"
+                  "trace_id"
                 ],
                 "additionalProperties": false
               }
@@ -180,8 +173,7 @@
               "kind": "done",
               "text": "智能体会话 fix-login 已完成",
               "session_id": "6f1c2a9e",
-              "trace_id": null,
-              "commitment_id": null
+              "trace_id": null
             }
           }
         }

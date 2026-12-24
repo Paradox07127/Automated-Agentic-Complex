@@ -24,7 +24,6 @@ The rules are one table in [danger.py](../../agent/agentd/sessions/danger.py): a
 | Dispatch | `sessions/dispatch.py` → `broker.open(kind="dispatch")` | —. Prompts bypass danger classification. | `card` | Broker card | `dispatch.*` |
 | Codex `desktop_act` approval form (app-owned session) | `mcpServer/elicitation/request` in `own.py` | `POLICY.desktop_elicitation` | `native_panel`, `card` | When Companion reports Computer Control on, the form is accepted directly and Companion decides. Otherwise the broker presents a card. | `tool.verdict` |
 | Character `desktop_*` | Native handler in `integration.py` → `tools.desktop.call` | — | `none`, `native_panel` | Companion executor | `desktop.lease_*`. `desktop_act` and `desktop_task` write to the ledger. |
-| Character `schedule_update` (enable, disable, edit, delete or run a schedule now) | `OrchestrationTurn._schedule_update` in `orchestration.py` → `approvals.ask` | —. Every call shows a card. | `card` | Broker card | `approval.*` |
 | Character `app_config_change` (plug-in switches, speaking on her own, muted line kinds, Do Not Disturb and its hours, her voice, the voice engine, reply language; never keys, passwords or any other setting) | `ProductGuideTurn._change` in `product_guide.py` | —. Only in the user's own turn. Applied at once, without a card; an Undo button appears under the reply (`POST /settings/undo`). | `none` | — | — |
 | App-owned session `desktop_*` (MCP facade) | `tools/computer_use_mcp.py` | Companion decides | `native_panel` | Companion executor | — |
 | Approval for an AI Engine's own tools, including the user's own MCP servers | AI Engine runner permission request → `_harness_permission` in `integration.py` → `approvals.ask` | The `approval_mode` setting; see [Asking before acting](#asking-before-acting) | `card` | Broker card | `approval.*` |
@@ -135,7 +134,7 @@ A chat (`actions`) and a background job (`background`) start with the usual tool
 | `workspace` | `artifact_write`, `artifact_read`, `document_read` | `scope` | `character`, `character_background` | `actions`, `background` |
 | `task` | `artifact_read_previous` | `run_actions`, `scope` | `character`, `character_background` | `actions`, `background` |
 | `memory` | `memory_propose` | `run_actions` | `character` | `actions`, `side` |
-| `orchestration` | `desktop_live`, `work_start`, `work_manage`, `reminders_list`, `reminder_create`, `reminder_update`, `focus_start`, `focus_stop`, `schedule_create`, `schedules_list`, `schedule_update` | `none`, `card`, `run_actions` | `character` | `actions`; the reminder and focus tools also `side` |
+| `orchestration` | `desktop_live`, `work_start`, `work_manage`, `timed`, `focus_start`, `focus_stop` | `none`, `card`, `run_actions` | `character` | `actions`; `timed` and the focus tools also `side` |
 | `orchestration` | `focus_status` | `none` | `character` | `actions`, `read_only` |
 | `interaction` | `ask_user` | `none` | `character`, `character_background` | `actions`, `background` |
 | `web` | `web_search`, `web_fetch` | `none`, `card` | `character`, `character_background` | `actions`, `read_only`, `side`, `background` |

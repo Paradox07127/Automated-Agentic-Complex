@@ -1,6 +1,8 @@
+from contextlib import closing
 from datetime import date, datetime, timedelta
 import json
 from pathlib import Path
+import sqlite3
 import tempfile
 import unittest
 from types import SimpleNamespace
@@ -16,8 +18,11 @@ from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
 from personal.episodes import Episodes
 from personal.history import History
+from personal.brief_day import brief_day
 from personal.memory import Memory
+from personal.timed import merge
 from sessions.registry import Registry
+from test_user_store_migrations import old_entries
 from traces.trace_store import TraceStore, new_trace_id
 
 
@@ -57,7 +62,6 @@ class BriefDayTest(unittest.TestCase):
         self.handler.json = lambda code, body: (code, body)
 
     def brief(self):
-        from personal.brief_day import brief_day
         return brief_day(self.server, self.day, self.now)
 
     def clock(self, hours, day=0):
@@ -183,6 +187,17 @@ class BriefDayTest(unittest.TestCase):
         body = self.brief()
         self.assertEqual(body['items']['mask']['today'], 3)
         self.assertEqual(body['masked'], [{'key': 'email', 'count': 2}, {'key': 'key', 'count': 1}])
+
+    def test_a_reminder_cancelled_before_the_lists_were_merged_is_not_told_as_reminded(self):
+        path = self.tmp_root / 'old.sqlite'
+        with closing(sqlite3.connect(path)) as db, db:
+            old_entries(db)
+            db.execute('PRAGMA user_version = 3')
+        db = open_store(path, merge=merge)
+        self.addCleanup(db.close)
+        self.server.memory = Memory(db)
+        found = lambda day: {r['title'].split()[1] for r in brief_day(self.server, date(2026, 11, day), self.now)['reminders']}  # noqa: E731
+        self.assertEqual((found(4), found(6)), ({'done', 'missed'}, {'once', 'daily', 'weekdays'}))
 
     def test_a_day_opens_up_to_29_days_back(self):
         for back, code in ((29, 200), (30, 400)):

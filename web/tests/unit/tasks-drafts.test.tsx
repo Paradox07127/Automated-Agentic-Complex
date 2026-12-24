@@ -67,12 +67,12 @@ describe('a changed draft is not dropped without asking', () => {
 
   it('a change made while 保存定时 is on its way stays in the editor after it lands', async () => {
     let land!: (r: AgentdResponse<unknown>) => void;
-    await editor((method, path) => (path === '/schedules' && method === 'POST' ? new Promise((r) => (land = r)) : null));
+    await editor((method, path) => (path === '/timed' && method === 'POST' ? new Promise((r) => (land = r)) : null));
     fireEvent.change(within(form()!).getByLabelText('执行指令'), { target: { value: '把桌面层迁到新进程' } });
     fireEvent.keyDown(document, { key: 'Enter', metaKey: true });
     await waitFor(() => expect(land).toBeTruthy());
     fireEvent.change(title(), { target: { value: '迁移桌面层（第二版）' } });
-    await act(async () => land({ status: 201, body: { schedule: { schedule_id: 's-new' } } }));
+    await act(async () => land({ status: 201, body: { entry: { id: 's-new' } } }));
     expect(title().value).toBe('迁移桌面层（第二版）');
   });
 });

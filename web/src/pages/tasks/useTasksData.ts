@@ -132,7 +132,7 @@ export function useSessionLines(sessionId: string | null) {
 /** Events that change a task row, a pending item, a delivery, an approval or a coding session. */
 const BASE_EVENTS: ReadonlySet<string> = new Set(['delivery', 'background_job', 'agent_interaction', 'approval', 'task', 'session']);
 
-/** Those of them that start, step or end no run, so no schedule and no steps change with them. */
+/** Those of them that start, step or end no run, so no steps change with them. */
 const NO_RUN: ReadonlySet<string> = new Set(['delivery', 'agent_interaction', 'approval', 'task']);
 
 /** agent_run phases (runtime.py _emit) that happen inside a running run and change no row. */
@@ -141,8 +141,8 @@ const IN_RUN_PHASES: ReadonlySet<unknown> = new Set(['capabilities_checked', 'fi
 /** agent_run phases after which runtime.py announces nothing more of the run. */
 const END_PHASES: ReadonlySet<unknown> = new Set(['completed', 'failed', 'cancelled', 'interrupted']);
 
-/** `base`: a row may have changed; `extras`: an item of a run of the selected task arrived; `reminders`: one was set, went off or was settled. */
-type FeedChange = 'base' | 'extras' | 'reminders';
+/** `base`: a row may have changed; `extras`: an item of a run of the selected task arrived; `timed`: a reminder or work set for later changed. */
+type FeedChange = 'base' | 'extras' | 'timed';
 
 function parseRecord(data: string): Record<string, unknown> | null {
   try {
@@ -201,8 +201,7 @@ export function useTasksFeed(onChange: (what: FeedChange, runs: boolean) => unkn
     const off = getBridge().feed.subscribe(
       ({ event, data }) => {
         const o = parseRecord(data);
-        // One that goes off is announced; its `commitment` event waits until it is settled.
-        if (event === 'commitment' || (event === 'announce' && (o?.kind === 'reminder_due' || o?.kind === 'reminder_missed'))) return schedule('reminders');
+        if (event === 'timed') return schedule('timed');
         const runId = o?.run_id;
         if (event === 'plan' && typeof runId === 'string' && Array.isArray(o?.steps)) {
           const plan = { revision: o.revision as number, steps: planSteps(o.steps) };
@@ -236,7 +235,7 @@ export function useTasksFeed(onChange: (what: FeedChange, runs: boolean) => unkn
         setPlans({});
         runs = true;
         schedule('base');
-        schedule('reminders');
+        schedule('timed');
       },
     );
     return () => {

@@ -253,13 +253,13 @@ describe('the list follows agentd', () => {
   });
 
   it('a reminder leaves 定时 when it goes off', async () => {
-    let state = 'armed';
-    const due = { id: 'c-1', text: '关台灯', due_at: NOW / 1000 + 60, repeat: null, trigger: null, revision: 1 };
-    const { emit } = installBridge((_, p) => (p.startsWith('/commitments?') ? { status: 200, body: { commitments: state === 'armed' ? [{ ...due, state }] : [] } } : null));
+    let state = 'on';
+    const due = { id: 'c-1', does: 'tell', text: '关台灯', at: NOW / 1000 + 60, clock: null, days: null, event: null, revision: 1 };
+    const { emit } = installBridge((_, p) => (p === '/timed' ? { status: 200, body: { timed: [{ ...due, state }] } } : null));
     mountTasksPage('&tab=sched');
     await screen.findByText('关台灯');
-    state = 'triggered';
-    act(() => emit('announce', { kind: 'reminder_due' }));
+    state = 'due';
+    act(() => emit('timed'));
     await waitFor(() => expect(screen.queryByText('关台灯')).toBeNull());
   });
 

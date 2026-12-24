@@ -54,7 +54,7 @@ it('记忆 with AI 对话 off still reads the facts already stored, and no conso
 });
 
 // `/agent/interactions` is AI 对话's (PendingReads): a reply may wait for an approval with 派发任务 off.
-const OFF_READS = /^\w+ \/(agent\/(tasks|runs)|tasks|schedules|observation|memory\/tasks)(\/|\?|$)/;
+const OFF_READS = /^\w+ \/(agent\/(tasks|runs)|tasks|observation|memory\/tasks)(\/|\?|$)/;
 
 it('对话 with the plug-ins at their defaults reads nothing of 派发任务与定时任务, 屏幕感知 or 日报与简报', async () => {
   const { reads } = await open(ChatPage, '消息', 'region');

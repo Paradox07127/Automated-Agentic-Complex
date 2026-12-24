@@ -1,0 +1,25 @@
+{
+  "$ref": "timed-change-request.json",
+  "required": [
+    "text"
+  ],
+  "examples": [
+    {
+      "text": "喝水",
+      "at": 1793520000.0
+    },
+    {
+      "does": "work",
+      "text": "日报",
+      "instruction": "总结仓库变化",
+      "clock": "18:30",
+      "days": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    }
+  ]
+}

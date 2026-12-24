@@ -19,7 +19,7 @@ from infra.store import open_store  # noqa: E402
 from motion.performer import Performer  # noqa: E402
 from motion.settings import MotionSettings  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from personal.commitments import Commitments  # noqa: E402
+from personal.timed import Timed  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from tools import agentic_complex  # noqa: E402
 import support  # noqa: E402
@@ -42,7 +42,7 @@ class IntegrationRoutesTest(unittest.TestCase):
                                    integration_token=INTEGRATION)
         self.server.egress = EgressPolicy()
         self.server.memory = Memory(db)
-        self.server.commitments = Commitments(db)
+        self.server.timed = Timed(db)
         support.open_timeline(self, self.dir / "timeline.sqlite",
                               Blacklist(self.dir / "blacklist.json"), self.server)
         thread = support.serve_in_thread(self.server)
@@ -80,7 +80,7 @@ class IntegrationRoutesTest(unittest.TestCase):
         self.assertIn("交周报", card["tool_summary"])
         path, body = f"/approvals/{request_id}/decision", {"decision": decision, "generation": card["generation"]}
         self.assertEqual(self.call("POST", path, body)[0], 401)  # the program cannot answer its own card
-        self.assertEqual((self.call("GET", f"/integration/reminders/{request_id}")[1]["state"], self.server.commitments.list()),
+        self.assertEqual((self.call("GET", f"/integration/reminders/{request_id}")[1]["state"], self.server.timed.list()),
                          ("pending", []))
         self.assertEqual(self.request("POST", path, body)[0], 200)
         reminder = lambda: self.call("GET", f"/integration/reminders/{request_id}")[1]  # noqa: E731
@@ -90,12 +90,12 @@ class IntegrationRoutesTest(unittest.TestCase):
     def test_a_reminder_is_kept_only_after_the_user_allows_its_card(self):
         reminder = {"text": "交周报", "due_at": time.time() + 3600, "source": "codex"}
         denied = self.call("POST", "/integration/reminders", reminder)[1]
-        self.assertIsNone(self.decided(denied["request_id"], "deny", "declined")["commitment_id"])
-        self.assertEqual(self.server.commitments.list(), [])
+        self.assertIsNone(self.decided(denied["request_id"], "deny", "declined")["reminder_id"])
+        self.assertEqual(self.server.timed.list(), [])
         allowed = self.call("POST", "/integration/reminders", reminder)[1]
         accepted = self.decided(allowed["request_id"], "allow", "accepted")
-        [kept] = self.server.commitments.list()
-        self.assertEqual((kept["id"], kept["text"], kept["due_at"]), (accepted["commitment_id"], "交周报", reminder["due_at"]))
+        [kept] = self.server.timed.list()
+        self.assertEqual((kept["id"], kept["text"], kept["at"]), (accepted["reminder_id"], "交周报", reminder["due_at"]))
 
     def test_a_reminder_nobody_allowed_in_time_leaves_one_message_and_no_reminder(self):
         with unittest.mock.patch("api.integration.CARD_WINDOW", .05):
@@ -105,7 +105,7 @@ class IntegrationRoutesTest(unittest.TestCase):
         [row] = self.server.inbox.view()["recent"]
         self.assertIn("交周报", row["text"])
         self.assertIn("Codex", row["text"])
-        self.assertEqual(self.server.commitments.list(), [])
+        self.assertEqual(self.server.timed.list(), [])
 
     # memory
 

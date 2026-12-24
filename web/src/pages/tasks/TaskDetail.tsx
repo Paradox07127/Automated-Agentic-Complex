@@ -16,7 +16,7 @@ import { Clock, Warn } from './Glyphs';
 import { isEnded } from './model';
 import { AskPaper, openScopes, QuestionPaper, waitsOf } from './Papers';
 import { endState } from './rows';
-import { dayText } from './schedules';
+import { dayText } from './timed';
 import { SessionMenu } from './SessionMenu';
 import { Steps } from './Steps';
 import type { TaskDesk } from './useTaskDesk';

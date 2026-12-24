@@ -77,8 +77,7 @@ def give_stores(case, server, root=None):
     return db
 
 
-CHECKED = {"period": "day", "trigger_kind": "daily", "created_from": "user", "state": "started",
-           "status": "active"}  # columns a CHECK limits
+CHECKED = {"period": "day", "does": "tell", "state": "on", "status": "active"}  # columns a CHECK limits
 
 
 def fill_tables(path):

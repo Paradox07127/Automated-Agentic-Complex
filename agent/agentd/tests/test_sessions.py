@@ -18,7 +18,7 @@ from character_agent.harness.transport import without_own_env
 from sessions.approvals import ApprovalBroker
 from daemon import start_sessions
 from daemon.agentd_server import AgentdServer
-from personal.commitments import Commitments
+from personal.timed import Timed
 from sessions.own import IDLE_AFTER, OwnSession, SessionManager
 from infra.store import open_store
 from sessions.tasks import TaskLedger
@@ -303,10 +303,10 @@ class SessionsTest(unittest.TestCase):
         manager = self.server.sessions
         self.addCleanup(manager.close)
         manager.argv = fake_argv
-        reminders = self.server.commitments = Commitments(db)
-        waiting = reminders.add("看看结果", None, trigger={"kind": "session_done", "agent": "codex"})
+        reminders = self.server.timed = Timed(db)
+        waiting = reminders.add("看看结果", event={"kind": "session_done", "agent": "codex"})
         # The stored time, not due(): the server's own tick may take the reminder first.
-        due_at = lambda: db.execute("SELECT due_at FROM commitments WHERE id = ?", (waiting["id"],)).fetchone()[0]
+        due_at = lambda: reminders.get(waiting["id"])["at"]  # noqa: E731
         for target in ("claude", "codex"):
             self.assertIsNone(due_at())
             session = manager.create(target, self.tmp.name, "看看测试")

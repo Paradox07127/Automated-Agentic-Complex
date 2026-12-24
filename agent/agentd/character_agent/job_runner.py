@@ -43,14 +43,8 @@ class JobRunner:
             for ident in runs:
                 if ident not in delivered: self.controller.deliveries.produce(ident)
             memory.set_setting('personal_agent_started_at', repr(started))
-            off = memory.setting('personal_agent_off_at')
-            if off is not None:
-                server.schedules_store().skip_missed(float(off))
-                memory.set_setting('personal_agent_off_at', None)
         else:
             store = JobStore(memory)
-            if memory.setting('personal_agent_off_at') is None:
-                memory.set_setting('personal_agent_off_at', repr(server.clock()))
             reason = 'process_restarted' if plugins.switched('personal_agent') else 'plugin_off'
             started = memory.setting('personal_agent_started_at')
             if reason == 'plugin_off' and started is not None:

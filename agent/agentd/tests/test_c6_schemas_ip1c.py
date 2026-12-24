@@ -62,15 +62,14 @@ class WriteBodiesTest(unittest.TestCase):
         self.call("DELETE", "/blacklist", {"field": "app_names", "value": "Slack"})
         self.call("POST", "/blacklist/defaults")
 
-    def test_schedules_and_integrations(self):
-        created = self.call("POST", "/schedules", {"title": "周报", "instruction": "整理本周提交",
-                                                   "trigger": {"kind": "daily", "at": "09:00", "weekdays": [1, 2, 3]}},
-                            status=201)
-        ident = created["schedule"]["schedule_id"]
-        self.call("PUT", f"/schedules/{ident}", {"enabled": True})
+    def test_timed_work_and_integrations(self):
+        created = self.call("POST", "/timed", {"does": "work", "text": "周报", "instruction": "整理本周提交", "clock": "09:00",
+                                               "days": [1, 2, 3]}, status=201)
+        ident = created["entry"]["id"]
+        self.call("PUT", f"/timed/{ident}", {"clock": "10:00"})
         with patch.object(type(self.agent.engine), "_pi_available", return_value=True):
-            self.call("POST", f"/schedules/{ident}/run", status=202)
-        self.call("DELETE", f"/schedules/{ident}")
+            self.call("POST", f"/timed/{ident}/run", status=202)
+        self.call("DELETE", f"/timed/{ident}")
         self.call("POST", "/integration/motion", {"phrase": "nods her head", "seconds": 2}, token=c6.INTEGRATION)
         self.call("POST", "/integration/reminders", {"text": "交周报", "due_at": time.time() + 3600}, token=c6.INTEGRATION,
                   status=202)
@@ -102,13 +101,13 @@ class WriteBodiesTest(unittest.TestCase):
         pending = self.fixture.get("/approvals", c6.UI)[1]["approvals"][0]
         self.call("POST", f"/approvals/{pending['request_id']}/decision",
                   {"decision": "allow", "generation": pending["generation"]})
-        commitments = self.server.commitments
-        [first] = commitments.list()
-        self.call("POST", f"/commitments/{first['id']}/snooze", {"minutes": 10})
-        due = commitments.add("交周报", time.time() - 1)["id"]
-        triggered = commitments._move(due, "triggered", time.time())
-        self.call("POST", f"/commitments/{due}/seen", {"revision": triggered["revision"]})
-        self.call("POST", f"/commitments/{first['id']}/cancel")
+        timed = self.server.timed
+        first = next(item["id"] for item in timed.list() if item["text"] == "提醒喝水")
+        self.call("POST", f"/timed/{first}/snooze", {"minutes": 10})
+        timed.clock = lambda: time.time() + 700
+        [due] = timed.due()[0] or timed.due()[1]
+        self.call("POST", f"/timed/{first}/seen", {"revision": due["revision"]})
+        self.call("POST", f"/timed/{first}/complete")
         self.server.proactive_log.shown("line-1", "thought", "comment", None, "x", None, None, time.time())
         self.call("POST", "/feedback", {"line_id": "line-1", "value": "useful"})
         [task] = self.fixture.get("/task-understanding", c6.UI)[1]["tasks"]

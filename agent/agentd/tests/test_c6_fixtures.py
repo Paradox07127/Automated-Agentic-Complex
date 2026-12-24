@@ -29,7 +29,7 @@ from support import enable_plugins, dev_character
 from brain.egress import EgressPolicy  # noqa: E402
 from brain.provider import Mouth  # noqa: E402
 from character_agent.integration import CharacterAgentController  # noqa: E402
-from personal.commitments import Commitments  # noqa: E402
+from personal.timed import Timed  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 from sessions.own import OwnSession, SessionManager  # noqa: E402
 from personal.history import History  # noqa: E402
@@ -94,7 +94,7 @@ BAD_BODIES = {
     "privacy-sync.json": ({"revoke": ["camera"]}, "revoke[0]"),
     "approval-decision-request.json": ({"decision": "allow", "generation": 1, "note": "x"}, "note"),
     "session-start-request.json": ({"target": "gemini", "cwd": "/tmp", "prompt": "p"}, "target"),
-    "commitment-snooze-request.json": ({"minutes": 1441}, "minutes"),
+    "timed-snooze-request.json": ({"minutes": 1441}, "minutes"),
     "observation-quiet-request.json": ({"on": True, "until": float("inf")}, "until"),
 }
 # GET routes whose bodies need rows or files seed_reads does not make; no body of theirs is checked here.
@@ -218,7 +218,6 @@ class C6SchemaTest(unittest.TestCase):
         "agent-tasks.json": ("tasks",),
         "approvals.json": ("approvals",),
         "attention-summary.json": ("items",),
-        "commitments.json": ("commitments",),
         "conversations.json": ("conversations",),
         "conversations-turns.json": ("turns",),
         "desktop-presence.json": ("sessions",),
@@ -234,10 +233,10 @@ class C6SchemaTest(unittest.TestCase):
         "model-settings.json": ("chatgpt.profiles",),
         "observation-briefs.json": ("reports", "attempts"),
         "observation-sources.json": ("items",),
-        "schedules.json": ("schedules",),
         "session-lines.json": ("lines",),
         "sessions.json": ("sessions",),
         "state.json": ("sessions",),
+        "timed.json": ("timed",),
         "task-understanding.json": ("tasks",),
         "tasks.json": ("tasks",),
         "trace-events.json": ("events",),
@@ -309,13 +308,14 @@ class C6SchemaTest(unittest.TestCase):
         server.tasks.create("a" * 32, "character", self.tmp.name, "整理周报", "workspace_write")
         for task_state in ("approved", "running", "succeeded"):
             server.tasks.transition("a" * 32, task_state)
-        server.commitments = Commitments(self.db, lock=lock)
-        server.commitments.add("提醒喝水", time.time() + 3600)
-        server.schedules_store().add('日报', '总结仓库变化',
-            {'kind': 'daily', 'at': '18:30', 'weekdays': [1, 2, 3, 4, 5]}, enabled=True)
-        schedules = server.schedules_store()
-        failed = schedules.add('周报', '汇总本周完成的任务', {'kind': 'weekly', 'at': '17:00', 'weekday': 5}, scope_id='scope-1')
-        schedules.submitted(schedules.run_now(failed['schedule_id']), error='workspace_missing')
+        server.timed = Timed(self.db)
+        server.timed.add("提醒喝水", at=time.time() + 3600)
+        work = {"does": "work", "instruction": "总结仓库变化"}
+        server.timed.add("日报", clock="18:30", days=[1, 2, 3, 4, 5], **work)
+        server.timed.add("收尾检查", event={"kind": "session_done", "agent": "codex", "project": "Endfield", "every": True}, **work)
+        server.timed.add("提交", event={"kind": "approval_waiting", "minutes": 10})
+        failed = server.timed.add("周报", clock="17:00", days=[5], scope_id="scope-1", **work)
+        server.timed.failed(failed, "workspace_missing", ahead=True, halt=True)
         runs = controller.store
         runs.begin("run-1", conversation, server.character, 1, delivery_eligible=True)
         runs.finish("run-1", "completed", task_id="a" * 32, result={"artifacts": [

@@ -51,13 +51,12 @@ def asked(ident, kind="approval", run_id="run-1", text="忘记记忆"):
 
 
 def reminder(**extra):
-    return {"id": "c1", "revision": 2, "text": "交周报", "due_at": 990.0, "state": "triggered", "handled_at": None, "seen_at": None,
-            "repeat": None, **extra}
+    return {"id": "c1", "revision": 2, "text": "交周报", "at": 990.0, "state": "due", "handled_at": None, "seen_at": None, **extra}
 
 
 class Sources:
     def __init__(self):
-        self.rows = {"approvals": [], "questions": [], "tasks": [], "commitments": []}
+        self.rows = {"approvals": [], "questions": [], "tasks": [], "reminders": []}
 
     def __getattr__(self, name):
         def read():
@@ -67,7 +66,7 @@ class Sources:
             return value
         return read
 
-    def seen(self, commitment_id, revision):
+    def seen(self, timed_id, revision):
         pass
 
 
@@ -175,7 +174,7 @@ class StackViewTest(unittest.TestCase):
         self.sources.rows["tasks"] = [produced("noted", "被清的通知", "run-a"), produced("live", "被清的交付", "run-a"),
                                       produced("noted-b", "留下的通知", "run-b"), produced("live-b", "留下的交付", "run-b")]
         self.sources.rows["questions"] = [asked("a", run_id="run-a", text="被清的批准"), asked("b", run_id="run-b", text="留下的批准")]
-        self.sources.rows["commitments"] = [reminder()]
+        self.sources.rows["reminders"] = [reminder()]
         self.view.refresh()
         self.assertTrue(self.view.presented("d-noted", True) and self.view.presented("d-noted-b", True))
         self.view.forget_runs({"run-a"})
@@ -194,7 +193,7 @@ class StackViewTest(unittest.TestCase):
             self.settings["modes"].update(modes)
             self.assertEqual({k: c["presentation"]["mode"] for k, c in self.cards().items()}, shown)
         self.assertEqual({k: c["presentation"].get("note") for k, c in self.cards().items()}, {f"d-{n}": {
-            "kind": kind, "text": "周报", "session_id": None, "trace_id": None, "commitment_id": None, "task_id": "job:j1"}
+            "kind": kind, "text": "周报", "session_id": None, "trace_id": None, "task_id": "job:j1"}
             for n, kind in ((1, "done"), (2, "error"))})
         self.assertTrue(self.view.presented("d-2", True))
         self.view.refresh()
@@ -203,22 +202,25 @@ class StackViewTest(unittest.TestCase):
 
     def test_a_reminders_notification_hides_a_password_that_its_card_shows(self):
         self.settings["system"] = True
-        self.sources.rows["commitments"] = [reminder(text="改路由器，密码：hunter22secret")]
+        self.sources.rows["reminders"] = [reminder(text="改路由器，密码：hunter22secret")]
         self.view.refresh()
-        [card] = self.view.view()["cards"]
-        self.assertIn("hunter22secret", card["title"])
-        self.assertNotIn("hunter22secret", card["presentation"]["note"]["text"])
+        self.view.announce(announce(1, kind="reminder_due", level="P1", headline="日程提醒：改路由器，密码：hunter22secret", timed_revisions={"c9": 2}))
+        cards = self.view.view()["cards"]
+        self.assertEqual(len(cards), 2)
+        for card in cards:
+            self.assertIn("hunter22secret", card["title"])
+            self.assertNotIn("hunter22secret", card["presentation"]["note"]["text"])
 
     def test_a_reminder_seen_on_its_card_stays_until_the_user_settles_it(self):
-        self.sources.rows["commitments"] = [reminder()]
+        self.sources.rows["reminders"] = [reminder()]
         self.view.refresh()
-        self.sources.rows["commitments"] = [reminder(state="fulfilled", revision=3, seen_at=1000.0)]
+        self.sources.rows["reminders"] = [reminder(state="done", revision=3, seen_at=1000.0)]
         self.view.refresh()
-        self.assertEqual(self.cards()["rem-c1"]["commitment_revisions"], {"c1": 2})
-        self.sources.rows["commitments"] = [reminder(state="fulfilled", revision=3, seen_at=1000.0, handled_at=1001.0)]
+        self.assertEqual(self.cards()["rem-c1"]["timed_revisions"], {"c1": 2})
+        self.sources.rows["reminders"] = [reminder(state="done", revision=3, seen_at=1000.0, handled_at=1001.0)]
         self.view.refresh()
         self.assertEqual(self.cards(), {})
-        self.sources.rows["commitments"] = [reminder(state="fulfilled", revision=3, seen_at=1000.0)]
+        self.sources.rows["reminders"] = [reminder(state="done", revision=3, seen_at=1000.0)]
         self.view.refresh()  # as after a restart: no second alert
         self.assertEqual(self.cards(), {})
 
@@ -237,11 +239,14 @@ class StackViewTest(unittest.TestCase):
                          {"announce-2": "card", "announce-3": "card"})
 
     def test_a_missed_reminder_is_a_reminder_card_that_waits_to_be_shown(self):
-        self.sources.rows["commitments"] = [{"id": "c1", "text": "开会", "state": "armed", "revision": 1}]
-        self.view.announce(announce(1, kind="reminder_missed", level="P1", state="terminal", origin="c9"))
+        self.sources.rows["reminders"] = [reminder(state="on"), reminder(id="c9", state="missed")]
+        self.view.announce(announce(1, kind="reminder_missed", level="P1", state="terminal", timed_revisions={"c9": 2}))
         self.now += 3600  # she was still loading, or a fullscreen app was in front
         self.view.refresh()
         self.assertEqual(self.cards()["announce-1"]["variant"], "reminder")
+        self.sources.rows["reminders"][1]["handled_at"] = self.now  # put off or closed, here or on the page
+        self.view.refresh()
+        self.assertEqual(self.cards(), {})
 
 
 class RoutesTest(unittest.TestCase):

@@ -8,7 +8,7 @@ export type CardAction =
   | { type: 'archive'; id: string }
   /** 下载 or 重试 on the voice hint's recognition model card. */
   | { type: 'download'; id: string }
-  | { type: 'snooze'; id: string; commitments: string[]; minutes: 15 }
+  | { type: 'snooze'; id: string; reminders: string[]; minutes: 15 }
   /** Opens the main window at a target (shell/nav.ts). */
   | { type: 'open'; to: NavTarget; message: string };
 

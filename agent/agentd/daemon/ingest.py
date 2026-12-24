@@ -42,9 +42,10 @@ class IngestMixin:
                     registry.publish_event("session_reaction", {
                         "display_session": after.display_id, "state": after.state,
                         "turn_generation": registry.turn_generation, "occurrence_id": occurrence})
-        if self.commitments is not None:
+        if self.timed is not None:
             for outcome in done:
-                self.commitments.fire("session_done", {"agent": outcome["source"], "session_id": outcome["session_id"]})
+                self.timed.happened("session_done", agent=outcome["source"], session_id=outcome["session_id"],
+                                    project=row and row["cwd"], dispatched=False)
         if self.behavior is not None:
             for kind in ended:
                 self.behavior.event(kind)

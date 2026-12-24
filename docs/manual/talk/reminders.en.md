@@ -20,22 +20,23 @@ Other ways to say it:
 - “Remind me about the meeting at 9 tomorrow morning”
 - “Remind me to take my medicine at 8 every morning”
 - “Remind me to leave work at 6 pm on weekdays”
+- “Remind me to water the plants at 9 on Mondays and Thursdays”
 - “Remind me when Claude is done”
 
 Select some text, press {key:hk_sel} and click “Remind”. You can choose in 10 minutes, in 1 hour, or 9 tomorrow.
 
-Reminders repeat only every day or on weekdays, and can be set up to one year ahead. For weekly things, use [scheduled tasks](../tasks/dispatch-tasks.en.md). Monthly repeats are not supported yet; ask her to remind you once on that day next month (up to a year ahead).
+A reminder can repeat every day, or only on the days of the week you choose. It cannot repeat by month; ask her to remind you once on that day next month. When she should do something herself at that time, and not only tell you, use a [scheduled task](../tasks/dispatch-tasks.en.md).
 
 ## See, change, cancel
 
 Reminders that have not gone off yet are at the top of [Tasks › Scheduled](app:tasks/sched), each with a cancel button. The next reminder on Home, and the system notification of a due one, open this list too.
 
-You can also ask her “What reminders do I have?” and she lists them. To cancel or change a time, just say so: “Move the meeting one to 10”, “Cancel the water reminder”.
+You can also ask her “What reminders do I have?” and she lists them. To cancel or change a time, just say so: “Move the meeting one to 10”, “Cancel the water reminder”. A repeating one can rest for a while: “Pause the medicine reminder this week”. The list then shows it as “Paused”; tell her when to start it again.
 
 To put off a reminder that is due, click “Snooze 15 Min” in the bubble, or say “Snooze 10 minutes”.
 
 > [!NOTE]
-> For a reminder that repeats every day, this changes only this time. Later days keep the original time. To change the time for every day, say “From now on, make it 9”.
+> For a repeating reminder, this changes only this time. Later ones keep the original time. To change the time for all of them, say “From now on, make it 9”.
 
 ## When it is time
 
@@ -50,7 +51,7 @@ To put off a reminder that is due, click “Snooze 15 Min” in the bubble, or s
 | The screen is locked | She does not say it. The sound follows your “Notifications” settings. The bubble and “Messages” in the Mailbox show it as usual, and you see it after you unlock |
 | She is dancing | Bubble with a sound; she says it when the dance ends |
 | You are talking to her by voice | Bubble with a sound; she says it when you have finished |
-| The computer is asleep | The app does not wake it. If it wakes within 10 minutes after the time, she reminds you at once. More than 10 minutes late counts as missed, and after waking the bubble shows “Missed reminder” and the time it was set for |
+| The computer is asleep | The app does not wake it. If it wakes within 10 minutes after the time, she reminds you at once. More than 10 minutes late counts as missed, and after waking the bubble shows “Missed reminder” and the time it was set for; you can click “Snooze 15 Min” there too |
 
 > [!WARNING]
 > When the app is not running, reminders do not go off. More than 10 minutes late counts as missed. The next time you open the app, the bubble shows “Missed reminder” and the time it was set for. You can also see it under “Messages” in the [Mailbox](app:inbox). For anything important, also set a system alarm.

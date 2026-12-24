@@ -14,7 +14,9 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))
 
-from character_agent.services.orchestration import OrchestrationTurn  # noqa: E402
+from character_agent.services.focus_tool import FocusTurn  # noqa: E402
+from character_agent.services.timed_tool import TimedTurn  # noqa: E402
+from character_agent.services.work import WorkTurn  # noqa: E402
 from character_agent.services.workspace import WorkspaceService  # noqa: E402
 
 SYSTEM = ("You are a desktop companion in a chat with the user. Pick the one thing you do first for their message: call one tool, or "
@@ -49,7 +51,7 @@ def main():
     args = parser.parse_args()
     cases = [json.loads(line) for line in (HERE / "cases.jsonl").read_text(encoding="utf-8").splitlines()]
     chosen = [int(n) for n in args.only.split(",")] if args.only else range(1, len(cases) + 1)
-    tools = [*OrchestrationTurn.catalog(), *WorkspaceService.tool_definitions(None)]
+    tools = [*TimedTurn.catalog(), *FocusTurn.tool_definitions(), *WorkTurn.tool_definitions(), *WorkspaceService.tool_definitions(None)]
     system, spent, right, rows = SYSTEM + json.dumps(tools, ensure_ascii=False), 0, 0, []
     for number in chosen:
         case = cases[number - 1]

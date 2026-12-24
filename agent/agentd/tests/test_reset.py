@@ -19,7 +19,7 @@ import support  # noqa: E402
 from support import lock_fact, NO_LOG  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
-from personal.commitments import Commitments  # noqa: E402
+from personal.timed import Timed, merge  # noqa: E402
 from personal.rituals import Rituals
 from character.thoughts import Thoughts  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
@@ -183,13 +183,13 @@ class ResetLocalDataTest(unittest.TestCase):
 
     def test_runtime_settings_that_cannot_be_saved_leave_no_user_data_behind(self):
         db = open_store(self.state / "agentd.sqlite")
-        Commitments(db).add("喝水", time.time() + 600)
+        Timed(db).add("喝水", at=time.time() + 600)
         db.close()
         settings = RuntimeSettings(self.state, lambda provider: None)
         settings.save({**settings.snapshot(), "scope_id": "s"})
         with patch("character_agent.services.settings.atomic_write_json", side_effect=OSError), self.assertRaises(OSError):
             lifecycle.reset_local_data(self.state)
-        self.assertEqual(self.count("agentd.sqlite", "commitments"), 0)
+        self.assertEqual(self.count("agentd.sqlite", "timed"), 0)
 
     def test_the_names_for_the_user_that_an_older_build_kept_by_character_go_and_the_rest_of_her_choices_stay(self):
         path = self.state / "character-bindings.json"
@@ -232,7 +232,7 @@ class ResetLocalDataTest(unittest.TestCase):
 
     def test_a_user_store_from_a_newer_agentd_is_removed_whole(self):
         db = open_store(self.state / "agentd.sqlite")
-        Commitments(db).add("喝水", time.time() + 600)
+        Timed(db).add("喝水", at=time.time() + 600)
         db.execute("CREATE TABLE future_user_data (text TEXT)")
         db.execute("PRAGMA user_version = 99")
         db.commit()
@@ -249,11 +249,12 @@ class ResetLocalDataTest(unittest.TestCase):
         for path in self.state.rglob("*.sqlite*"):
             for word in (migrations.MARKER, "叫我小林", "修复导出分页"):
                 self.assertNotIn(word.encode(), path.read_bytes(), path.name)
-        open_store(self.state / "agentd.sqlite", move_out).close()
+        open_store(self.state / "agentd.sqlite", move_out, merge).close()
 
     def test_the_inbox_and_focus_files_set_aside_as_unreadable_go_too_and_one_that_stays_is_said(self):
         settings = self.state / "voice-tuning.json.unreadable"  # a setting's, which stays
-        aside = [self.state / name for name in ("inbox.json.unreadable", "inbox.json.unreadable-2", "focus.json.unreadable")]
+        aside = [self.state / name for name in ("inbox.json.unreadable", "inbox.json.unreadable-2", "focus.json.unreadable",
+                                             "agentd.before-update.sqlite")]
         others = [self.state / name for name in ("inbox.json.unreadable-notes", "inbox.json.unreadable.bak", "focus.json.unreadable.bak")]
         for path in (settings, *aside, *others):
             path.write_text("私密想法", encoding="utf-8")
@@ -267,22 +268,22 @@ class ResetLocalDataTest(unittest.TestCase):
 
     def test_a_table_it_does_not_know_stops_it_before_anything_is_deleted(self):
         db = open_store(self.state / "agentd.sqlite")
-        Commitments(db).add("喝水", time.time() + 600)
+        Timed(db).add("喝水", at=time.time() + 600)
         db.execute("CREATE TABLE future_user_data (text TEXT)")
         db.commit()
         db.close()
         code, line = reset_local_data(self.state)
         self.assertEqual((code, line), (1, {"error": "reset_schema_unclassified"}))
-        self.assertEqual(self.count("agentd.sqlite", "commitments"), 1)
+        self.assertEqual(self.count("agentd.sqlite", "timed"), 1)
 
     def test_a_reader_that_keeps_the_deleted_words_in_the_wal_makes_it_incomplete(self):
         marker = "reset-marker-" + "7a1d4b" * 8
         db = open_store(self.state / "agentd.sqlite")
         self.addCleanup(db.close)
         for _ in range(20):
-            Commitments(db).add(marker, time.time() + 600)
+            Timed(db).add(marker, at=time.time() + 600)
         db.execute("BEGIN")
-        db.execute("SELECT COUNT(*) FROM commitments").fetchone()  # its snapshot still has the marker rows
+        db.execute("SELECT COUNT(*) FROM timed").fetchone()  # its snapshot still has the marker rows
         code, line = reset_local_data(self.state)
         self.assertEqual((code, line.get("error")), (1, "reset_incomplete"), line)
         db.rollback()

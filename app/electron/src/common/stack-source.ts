@@ -25,7 +25,7 @@ interface AgentdCard extends Json {
   id: string;
   kind: string;
   presentation: { mode: 'sound' | 'card' | 'silent'; system_note: boolean;
-    note?: { kind: AnnounceKind; text: string; session_id: string | null; trace_id: string | null; commitment_id: string | null; task_id?: string } };
+    note?: { kind: AnnounceKind; text: string; session_id: string | null; trace_id: string | null; task_id?: string } };
 }
 
 /** `wire`: agentd's voice state, which builds the card again in another display language. */
@@ -143,7 +143,7 @@ export class StackSource implements EventSource {
   private postAsk({ id, kind, presentation }: AgentdCard): void {
     this.notified.add(id);
     void this.options.notifier.post({ id, kind: 'waiting', text: i18n.t(kind === 'question' ? 'appCommon:notify.question' : 'appCommon:notify.approval'),
-      sound: presentation.mode === 'sound', sessionId: null, traceId: null, commitmentId: null }).catch(() => false).then((posted) => {
+      sound: presentation.mode === 'sound', sessionId: null, traceId: null }).catch(() => false).then((posted) => {
       if (!posted && presentation.mode === 'sound') this.options.playSound();
     });
   }
@@ -157,11 +157,11 @@ export class StackSource implements EventSource {
       return;
     }
     this.notified.add(id);
-    if (note.kind === 'reminder' && note.commitment_id !== null) this.awayPaths.set(id, '/tasks?tab=sched');
+    if (note.kind === 'reminder') this.awayPaths.set(id, '/tasks?tab=sched');
     else if (note.task_id !== undefined) this.awayPaths.set(id, sessionsRoute(note.task_id));
     const epoch = this.epoch;
     void this.options.notifier.post({ id, kind: note.kind, text: note.text, sound: p.mode === 'sound', sessionId: note.session_id,
-      traceId: note.trace_id, commitmentId: note.commitment_id }).catch(() => false).then((posted) => {
+      traceId: note.trace_id }).catch(() => false).then((posted) => {
       if (epoch === this.epoch) void this.options.request('POST', `/stack/cards/${s}/presented`, { posted }).catch(() => {});
     });
   }
@@ -253,7 +253,7 @@ export class StackSource implements EventSource {
     if (!this.covered() || !this.options.systemNotes()) return draw();
     const id = `failure-${++this.failures}`;
     if (path !== undefined) this.awayPaths.set(id, path);
-    void this.options.notifier.post({ id, kind: 'error', text, sound: false, sessionId: null, traceId: null, commitmentId: null })
+    void this.options.notifier.post({ id, kind: 'error', text, sound: false, sessionId: null, traceId: null })
       .catch(() => false).then((posted) => { if (!posted) draw(); });
   }
 

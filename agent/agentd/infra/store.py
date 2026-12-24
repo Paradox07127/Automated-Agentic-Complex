@@ -5,6 +5,8 @@ from pathlib import Path
 import sqlite3
 import threading
 
+from infra import paths
+
 
 LOG = logging.getLogger(__name__)
 
@@ -32,15 +34,6 @@ SCHEMA = (
     'CREATE INDEX IF NOT EXISTS task_cards_status ON task_cards(character_id, status, last_at)',
     "CREATE TABLE IF NOT EXISTS day_summaries (id TEXT PRIMARY KEY, character_id TEXT NOT NULL, period TEXT NOT NULL CHECK (period IN ('day','week')), date TEXT NOT NULL, timezone TEXT NOT NULL, headline TEXT NOT NULL, body TEXT NOT NULL, inject TEXT NOT NULL, partial INTEGER NOT NULL, sources TEXT NOT NULL, requires TEXT NOT NULL, state TEXT NOT NULL, run_id TEXT, model TEXT, generated_at REAL NOT NULL)",
     'CREATE UNIQUE INDEX IF NOT EXISTS day_summaries_unique ON day_summaries(character_id, period, date)',
-    "CREATE TABLE IF NOT EXISTS schedules (schedule_id TEXT PRIMARY KEY, title TEXT NOT NULL, instruction TEXT NOT NULL,"
-    " trigger_kind TEXT NOT NULL CHECK (trigger_kind IN ('daily','weekly','session_done')), trigger_json TEXT NOT NULL,"
-    " enabled INTEGER NOT NULL DEFAULT 0, created_from TEXT NOT NULL CHECK (created_from IN ('user','agent_proposal')),"
-    " conversation_id TEXT, next_run_at REAL, last_run_at REAL, last_job_id TEXT, created_at REAL NOT NULL, updated_at REAL NOT NULL, scope_id TEXT,"
-    " accepted_at REAL)",
-    "CREATE INDEX IF NOT EXISTS schedules_due ON schedules(enabled,next_run_at)",
-    "CREATE TABLE IF NOT EXISTS schedule_runs (run_id TEXT PRIMARY KEY, schedule_id TEXT NOT NULL, due_at REAL NOT NULL,"
-    " started_at REAL, job_id TEXT, state TEXT NOT NULL CHECK (state IN ('started','skipped','missed','failed')), error TEXT)",
-    "CREATE INDEX IF NOT EXISTS schedule_runs_schedule ON schedule_runs(schedule_id,due_at)",
     "CREATE TABLE IF NOT EXISTS conversations (id TEXT PRIMARY KEY, title TEXT NOT NULL, pinned INTEGER NOT NULL DEFAULT 0,"
     " archived INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 1, created_at REAL NOT NULL, character_id TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS conversation_turns (event_id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL)",
@@ -111,12 +104,6 @@ SCHEMA = (
     " created_at REAL NOT NULL, updated_at REAL NOT NULL, result_json TEXT, requested_by TEXT)",
     "CREATE TABLE IF NOT EXISTS task_events (task_id TEXT NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL,"
     " at REAL NOT NULL, attrs_json TEXT, PRIMARY KEY (task_id, seq))",
-    # due_at NULL: waits for its trigger; series_at: a repeating one's own next time while due_at holds a snoozed one
-    "CREATE TABLE IF NOT EXISTS commitments (id TEXT PRIMARY KEY, text TEXT NOT NULL, due_at REAL,"
-    " state TEXT NOT NULL, created_at REAL NOT NULL, created_line TEXT, delivered_line TEXT,"
-    " updated_at REAL NOT NULL, revision INTEGER NOT NULL DEFAULT 1, repeat TEXT, trigger TEXT, seen_at REAL,"
-    " series_at REAL, handled_at REAL)",
-    "CREATE INDEX IF NOT EXISTS commitments_due ON commitments (due_at)",
     "CREATE TABLE IF NOT EXISTS idempotency_receipts (key TEXT PRIMARY KEY, request TEXT NOT NULL,"
     " answer TEXT NOT NULL, at REAL NOT NULL)",
     "CREATE TABLE IF NOT EXISTS gate_day (day TEXT PRIMARY KEY, count INTEGER NOT NULL, blocked INTEGER NOT NULL)",
@@ -138,6 +125,17 @@ SCHEMA = (
     " typed INTEGER NOT NULL, windows TEXT NOT NULL)",
     # rowid = screen_summaries.segment; body is history.terms() of the text joined by spaces
     "CREATE VIRTUAL TABLE IF NOT EXISTS screen_summaries_fts USING fts5(body, tokenize='unicode61')",
+)
+
+# at: its next time, NULL while it waits for its event; clock, days: the local HH:MM and ISO weekdays of a repeating one;
+# snoozed: at is a time this occurrence alone was put off to; the _at of seen and handled: of the last time it came due.
+TIMED = (
+    "CREATE TABLE IF NOT EXISTS timed (id TEXT PRIMARY KEY, does TEXT NOT NULL CHECK (does IN ('tell','work')), text TEXT NOT NULL,"
+    " instruction TEXT, at REAL, clock TEXT, days TEXT, event TEXT,"
+    " state TEXT NOT NULL CHECK (state IN ('on','due','done','missed','off')), snoozed INTEGER NOT NULL DEFAULT 0,"
+    " conversation_id TEXT, scope_id TEXT, last_run_at REAL, last_job_id TEXT, last_error TEXT, seen_at REAL, handled_at REAL,"
+    " revision INTEGER NOT NULL DEFAULT 1, created_at REAL NOT NULL, updated_at REAL NOT NULL)",
+    "CREATE INDEX IF NOT EXISTS timed_next ON timed (state, at)",
 )
 
 # What activity.sqlite holds: open_derived empties it when this number changes.
@@ -232,7 +230,7 @@ def truncate_owed():
 
 PRIVATE_PRAGMAS = ("journal_mode=WAL", "busy_timeout=5000", "journal_size_limit=4194304", "secure_delete=ON")
 
-USER_VERSION = 3
+USER_VERSION = 4
 MIGRATIONS = {2: ("ALTER TABLE commitments ADD COLUMN handled_at REAL",
                   *(f"ALTER TABLE model_usage DROP COLUMN {name}" for name in ("incomplete", "failed", "cancelled", "local")))}
 
@@ -251,9 +249,19 @@ class NewerStoreError(Exception):
         super().__init__(f"{path} is at user_version {version}; this agentd reads up to {USER_VERSION}")
 
 
-def open_store(path, split=None):
+def _back_up(db, path):
+    """The tables merge() reads and drops, in a file of their own."""
+    os.close(os.open(path, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600))  # sqlite keeps the mode of an empty file
+    db.execute("ATTACH ? AS before", (str(path),))
+    for table, in db.execute("SELECT name FROM main.sqlite_master WHERE type = 'table' AND name IN"
+                             " ('commitments', 'schedules', 'schedule_runs')").fetchall():
+        db.execute(f"CREATE TABLE before.{table} AS SELECT * FROM main.{table}")
+    db.execute("DETACH before")
+
+
+def open_store(path, split=None, merge=None):
     """NewerStoreError, the file untouched, when a newer agentd wrote it. split(db, path) moves out of a file from before
-    version 3, in the opening transaction, what other files hold now."""
+    version 3 what other files hold now; merge(db) makes the timed list of one from before version 4, whose tables _back_up copies first."""
     os.close(os.open(path, os.O_CREAT, 0o600))  # created private before SQLite opens it
     left = _wal_left(path)
     db = sqlite3.connect(str(path), check_same_thread=False, factory=StoreConnection)
@@ -283,13 +291,23 @@ def open_store(path, split=None):
             split(db, Path(path))
         for index in sorted(FTS):  # a deleted row's words leave the index pages too, not only the row
             db.execute(f"INSERT INTO {index}({index}, rank) VALUES('secure-delete', 1)")
-        db.execute(f"PRAGMA user_version = {USER_VERSION}")
+        if 0 < version < 4:
+            db.execute("PRAGMA user_version = 3")
     if loose:  # the VACUUM that takes the split tables' text out of the file is still due
         try:
             db.execute("VACUUM")
         except sqlite3.OperationalError as error:
             LOG.warning("agentd.sqlite not compacted, tried again at the next start: %s", error)
-    if left or loose:
+    if 0 < version < 4:
+        _back_up(db, paths.before_update(Path(path).parent))
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        for statement in TIMED:
+            db.execute(statement)
+        if 0 < version < 4:
+            merge(db)
+        db.execute(f"PRAGMA user_version = {USER_VERSION}")
+    if left or 0 < version < 4:
         db.truncate_wal()
     return db
 
@@ -403,13 +421,14 @@ def count_rows(path, table):
 # DataLifecycle refuses a table that is in none of these three sets.
 USER_DATA = frozenset(("history_turns", "own_sessions", "trace_events", "facts", "fact_uses", "fact_sightings", "fact_marks",
                        "character_state", "character_state_log", "ritual_log", "own_session_lines", "tasks",
-                       "task_events", "commitments", "schedules", "schedule_runs", "idempotency_receipts", "desk_log",
+                       "task_events", "timed", "idempotency_receipts", "desk_log",
                        "episodes", "screen_summaries",
                        "personal_goals", "personal_jobs", "personal_job_events", "personal_job_leases",
                        "agent_memory_processed", "memory_tombstones", "conversations", "conversation_turns",
                        "conversation_settings", "session_management", "personal_job_runs", "personal_deliveries",
                        "personal_delivery_events", "coding_entries", "observation_frames", "observation_analyses",
-                       "session_summaries", "task_cards", "day_summaries", "proactive_log"))
+                       "session_summaries", "task_cards", "day_summaries", "proactive_log",
+                       "commitments", "schedules", "schedule_runs"))  # the last three: before version 4
 FTS = frozenset(("history_fts", "episodes_fts", "facts_fts", "screen_summaries_fts"))
 # Settings and spent budgets survive reset: deletion must not reset a user's opt-out or evade a cap.
 RETAINED = frozenset(("memory_settings", "capture_budget", "model_usage", "gate_day", "gate_mute", "proactive_settings"))

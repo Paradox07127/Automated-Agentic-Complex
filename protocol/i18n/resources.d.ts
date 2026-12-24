@@ -133,7 +133,6 @@ export interface Resources {
         "protocolUnavailable": "当前 AI 引擎程序无法使用，请更新后在「设置 › AI 引擎」重新检测"
       },
       "rejected": {
-        "no_commitments": "当前暂不支持创建提醒",
         "no_llm": "对话功能未启用，消息未发送",
         "invalid_text": "输入内容过长，消息未发送",
         "no_pending_approval": "当前没有待批准的请求",
@@ -2271,7 +2270,7 @@ export interface Resources {
         "invalid_body": "请求被应用拦下，请重试；仍失败时请重启应用，并在「诊断」复制诊断信息",
         "handle_required": "刚才选的文件或文件夹已失效，请重新选择",
         "not_implemented": "当前平台暂不支持此操作",
-        "no_commitments": "提醒暂时不可用：后台服务仍在启动，或提醒记录未能加载。请稍后重试；仍不行时在「诊断」重启后台服务",
+        "no_timed": "提醒暂时不可用：后台服务仍在启动，或提醒记录未能加载。请稍后重试；仍不行时在「诊断」重启后台服务",
         "invalid_text": "内容为空或超出长度上限，请修改后重试",
         "no_pending_approval": "当前没有待批准的请求，无需拒绝",
         "ambiguous_approval": "存在多项待批准请求，请在「任务」页或桌面确认卡片中分别处理",
@@ -8598,7 +8597,7 @@ export interface Resources {
       },
       "deleteSchedule": {
         "title": "确认删除「{{title}}」？",
-        "body": "将一并删除关联的运行记录，且无法恢复。它已经派出的任务仍留在「进行中」和「历史记录」里。"
+        "body": "删除后无法恢复。它已经派出的任务仍留在「进行中」和「历史记录」里。"
       },
       "leave": {
         "title": "确认放弃未保存的更改？",
@@ -8639,7 +8638,10 @@ export interface Resources {
         "scope_revoked": "资料授权已撤销，请编辑任务重新选择资料范围",
         "unknown_scope": "原资料范围已不可用，请编辑任务重新选择资料范围",
         "scope_changed": "原资料已移动或替换，请编辑任务重新选择资料范围",
-        "schedule_conversation_unavailable": "原关联对话已不可用，请编辑任务重新选择对话"
+        "conversation_unavailable": "原关联对话已不可用，请编辑任务重新选择对话",
+        "missed": "到点时电脑关着或在睡眠，过了 6 小时这次就不做了。可点「立即运行」现在做",
+        "plugin_off": "到点时「派发任务与定时任务」关着，这次没有做。可点「立即运行」现在做",
+        "time_passed": "时间已经过去。可点「立即运行」现在做，或在对话里说一个新的时间"
       },
       "failedRetry": "操作未完成，原因未知，请稍后重试",
       "untitledConv": "未命名对话",
@@ -8691,12 +8693,10 @@ export interface Resources {
         "expired": "已过期"
       },
       "sched": {
-        "lastFailed": "上次运行失败",
-        "proposal": "{{ta}}建议",
+        "lastFailed": "上次没有做成",
         "on": "已启用",
         "next": "下次 {{when}}",
-        "afterSession": "会话结束后触发",
-        "nextNone": "下次 —"
+        "afterSession": "会话结束后触发"
       },
       "track": "追踪中",
       "groups": {
@@ -8789,21 +8789,13 @@ export interface Resources {
     },
     "schedule": {
       "toggle": "启用「{{title}}」",
-      "proposed": "{{trigger}} │ 由{{ta}}建议生成",
       "last": "上次 <b>{{when}}</b>",
       "openJob": "查看该次任务",
       "neverRun": "尚未运行",
-      "proposal": {
-        "body": "启用后将按计划自动执行。",
-        "bodyScope": "启用后将按计划自动执行，并读取「{{scope}}」。",
-        "enable": "启用",
-        "editFirst": "编辑后再启用"
-      },
-      "lastFailed": "上次运行失败",
+      "lastFailed": "上次没有做成",
       "lastFailedNote": "上次执行未能成功提交，请重试或前往诊断页查看详情",
       "repick": "重新选择资料",
       "next": "下一次 <b>{{when}}</b>",
-      "nextNone": "下一次 —",
       "left": "剩余 <b>{{left}}</b>",
       "config": "关联配置",
       "scopeGone": "原授权当前不可用",

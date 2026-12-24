@@ -146,7 +146,7 @@ export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number
   ];
   const errors = failures.filter((e): e is UnseenError => e !== false && !seen.has(e.key));
   // An armed one later today has not rung yet: the stack it opens lists only the ones due.
-  const reminders = (p?.pending?.reminders ?? []).filter((x) => x.state === 'triggered' || x.due_at * 1000 <= now).length;
+  const reminders = (p?.pending?.reminders ?? []).filter((x) => x.state === 'due' || x.at * 1000 <= now).length;
   const primary = [
     waiting > asking ? mark('waiting', { count: waiting }) : null,
     errors.length > 0 ? mark('error', { errors }) : null,

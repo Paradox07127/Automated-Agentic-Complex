@@ -4,7 +4,7 @@ import { mainRoute, sessionsRoute } from './stack-cards.ts';
 export type AnnounceKind = 'done' | 'waiting' | 'error' | 'brief' | 'reminder';
 
 export interface SystemNote {
-  id: string; kind: AnnounceKind; text: string; sound: boolean; sessionId: string | null; traceId: string | null; commitmentId: string | null;
+  id: string; kind: AnnounceKind; text: string; sound: boolean; sessionId: string | null; traceId: string | null;
 }
 
 const SETTING_KEYS: Record<AnnounceKind, string> = {

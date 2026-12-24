@@ -4,7 +4,7 @@ import type { MockRoute } from '../../mock/types';
 import { agentdError } from '../../../../protocol/ui-bridge/shell.mts';
 import { hashQuery } from '../../ui/pageQuery';
 
-const SNAPSHOT = { '/agent/snapshot': { interactions: { requests: [] }, tasks: { tasks: [] }, personal_tasks: { tasks: [], next_cursor: null }, deliveries: { deliveries: [], next_cursor: null }, commitments: { commitments: [] }, approvals: { approvals: [] } } };
+const SNAPSHOT = { '/agent/snapshot': { interactions: { requests: [] }, tasks: { tasks: [] }, personal_tasks: { tasks: [], next_cursor: null }, deliveries: { deliveries: [], next_cursor: null }, timed: { timed: [] }, approvals: { approvals: [] } } };
 const CONVERSATIONS = { '/conversations': { conversations: [], busy: false, character: '' } };
 /** By page: the reads that `?state=loading` leaves without an answer, with what `?state=empty` answers; null: as ever. */
 const PAGE_READS: Record<string, Record<string, object | null>> = {
@@ -13,7 +13,7 @@ const PAGE_READS: Record<string, Record<string, object | null>> = {
   chat: CONVERSATIONS,
   tasks: {
     '/agent/tasks': { tasks: [], next_cursor: null }, '/agent/deliveries': { deliveries: [], next_cursor: null }, '/tasks': { tasks: [] }, '/agent/runs': { runs: [] }, '/sessions': { sessions: [] },
-    '/approvals': { approvals: [] }, '/agent/interactions': { requests: [] }, '/schedules': { schedules: [] }, '/commitments': { commitments: [] },
+    '/approvals': { approvals: [] }, '/agent/interactions': { requests: [] }, '/timed': { timed: [] },
   },
   diag: { ...SNAPSHOT, '/diag/state': null, '/trace/turns': { turns: [] } },
   memory: { '/memory': { paused: false, facts: [], counts: { asserted_by_user: 0, observed_context: 0, inferred_hypothesis: 0, confirmed_by_user: 0 } }, '/memory/runs': { runs: [], paused: null }, '/memory/projects': { projects: [] } },

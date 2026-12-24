@@ -53,7 +53,7 @@ it('opens what waits: a folded approval in her bubble, else a question, a sessio
   await h.push.presence({ pending: pendingOf({ questions: [{ title: '用哪个分支？' }] }) });
   await press('待处理 2 项');
   expect(open.mock.lastCall![0]).toMatch(/^\/(tasks|overview)\?/);
-  await h.push.presence({ pending: pendingOf({ reminders: [{ due_at: 1, state: 'triggered' }] }) });
+  await h.push.presence({ pending: pendingOf({ reminders: [{ at: Date.now() / 1000 + 3600, state: 'due' }] }) });
   await press('提醒 1 条');
   expect(open.mock.lastCall![0]).toMatch(/reminders|sched/);
   expect(action).toHaveBeenCalledOnce();

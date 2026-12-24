@@ -308,6 +308,9 @@ class ObservationTests(unittest.TestCase):
                     self.assertEqual((kept(),on_disk(),len(opened)),(pictures,texts,opens),'its file is opened only once some of it is due')
         path.unlink();s._timeline_due=0.0;s.expire_stored(now)
         self.assertFalse(path.exists())
+        copy=paths.before_update(s.state_dir);copy.touch()
+        for days,stays in ((13,True),(15,False)):
+            s.expire_stored(now+days*86400);self.assertEqual(copy.exists(),stays)
 
     def test_quiet_ending_between_check_and_commit_does_not_deadlock_memory_lock(self):
         self.ready()

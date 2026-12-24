@@ -16,11 +16,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from daemon.split_store import move_out  # noqa: E402
 from character_agent.services.store import ADDED, RunStore  # noqa: E402
-from infra import store  # noqa: E402
+from infra import paths, store  # noqa: E402
 from infra.errors_generated import ERRORS  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from observation.summary import Summaries  # noqa: E402
+from personal.timed import Timed, merge  # noqa: E402
 from personal.worklog import WorkLog  # noqa: E402
 import support  # noqa: E402
 
@@ -67,6 +68,16 @@ V2_MOVED = (
     "CREATE TABLE trace_events (id INTEGER PRIMARY KEY, event_id TEXT NOT NULL UNIQUE, trace_id TEXT NOT NULL, turn_id TEXT,"
     " producer TEXT NOT NULL, producer_epoch INTEGER NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL,"
     " t_wall TEXT NOT NULL, t_recv_wall TEXT, day TEXT NOT NULL, stored_at REAL NOT NULL, event TEXT NOT NULL, text TEXT)")
+# The tables version 4 made one of, as version 3 had them.
+V3_TIMED = (
+    "CREATE TABLE schedules (schedule_id TEXT PRIMARY KEY, title TEXT NOT NULL, instruction TEXT NOT NULL,"
+    " trigger_kind TEXT NOT NULL CHECK (trigger_kind IN ('daily','weekly','session_done')), trigger_json TEXT NOT NULL,"
+    " enabled INTEGER NOT NULL DEFAULT 0, created_from TEXT NOT NULL CHECK (created_from IN ('user','agent_proposal')),"
+    " conversation_id TEXT, next_run_at REAL, last_run_at REAL, last_job_id TEXT, created_at REAL NOT NULL, updated_at REAL NOT NULL, scope_id TEXT,"
+    " accepted_at REAL)",
+    "CREATE TABLE schedule_runs (run_id TEXT PRIMARY KEY, schedule_id TEXT NOT NULL, due_at REAL NOT NULL,"
+    " started_at REAL, job_id TEXT, state TEXT NOT NULL CHECK (state IN ('started','skipped','missed','failed')), error TEXT)",
+    V1_COMMITMENTS.replace(" series_at REAL)", " series_at REAL, handled_at REAL)"))
 MARKER = "MOVED-WORDS-" + "7d1c02" * 6
 STATE_CURVES = ("character_state", "character_state_log")
 NOON = 1793800800.0  # the start of a ten-minute segment
@@ -80,13 +91,90 @@ def rows(path):
         return {name: sorted(map(repr, db.execute(f"SELECT * FROM {name}"))) for name in names}
 
 
+def local(day, hour, minute=0):
+    return time.mktime((2026, 11, day, hour, minute, 0, 0, 0, -1))
+
+
+def old_entries(db):
+    """Reminders and schedules of every kind, written as version 3 kept them."""
+    for statement in V3_TIMED:
+        db.execute(statement)
+    done = json.dumps({"kind": "session_done", "agent": None})
+    codex = json.dumps({"kind": "session_done", "agent": "codex", "session_id": "s1"})
+    for ident, due_at, state, updated, revision, repeat, trigger, seen, series, handled in (
+            ("once", local(6, 9), "armed", 1.0, 1, None, None, None, None, None),
+            ("daily", local(6, 9), "armed", 5.0, 3, "daily", None, 5.0, None, 5.0),
+            ("weekdays", local(6, 8, 30), "armed", 1.0, 1, "weekdays", None, None, None, None),
+            ("snoozed", local(5, 12, 10), "armed", 5.0, 4, "daily", None, None, local(6, 7), 5.0),
+            ("due", local(5, 11, 59), "triggered", 5.0, 2, None, None, None, None, None),
+            ("done", local(4, 9), "fulfilled", 5.0, 3, None, None, 5.0, None, None),
+            ("missed", local(4, 9), "missed", 5.0, 2, None, None, None, None, None),
+            ("cancelled", local(6, 9), "cancelled", 5.0, 2, None, None, None, None, None),
+            ("any session", None, "armed", 1.0, 1, None, done, None, None, None),
+            ("codex session", None, "armed", 1.0, 1, None, codex, None, None, None),
+            ("approval", None, "armed", 1.0, 1, None, json.dumps({"kind": "approval_waiting", "minutes": 10}), None, None, None)):
+        db.execute("INSERT INTO commitments (id, text, due_at, state, created_at, updated_at, revision, repeat, trigger, seen_at, series_at,"
+                   " handled_at) VALUES (?, ?, ?, ?, 1.0, ?, ?, ?, ?, ?, ?, ?)",
+                   (ident, "提醒 " + ident, due_at, state, updated, revision, repeat, trigger, seen, series, handled))
+    for ident, kind, trigger, enabled, next_run_at, scope in (
+            ("days", "daily", {"kind": "daily", "at": "18:30", "weekdays": [1, 3]}, 1, local(9, 18, 30), "scope-1"),
+            ("weekly", "weekly", {"kind": "weekly", "weekday": 5, "at": "17:00"}, 1, local(6, 17), None),
+            ("off", "daily", {"kind": "daily", "at": "08:00", "weekdays": [2]}, 0, None, None),
+            ("session", "session_done", {"kind": "session_done", "target": "claude", "project": "Endfield"}, 1, None, None),
+            ("sessions", "session_done", {"kind": "session_done", "target": None, "project": None}, 1, None, None)):
+        db.execute("INSERT INTO schedules VALUES (?, ?, ?, ?, ?, ?, 'agent_proposal', 'c1', ?, 3.0, 'job-1', 1.0, 2.0, ?, 1.0)",
+                   (ident, "任务 " + ident, "做 " + ident, kind, json.dumps(trigger), enabled, next_run_at, scope))
+    for run, schedule, state, error in (("r1", "days", "failed", "unavailable"), ("r2", "days", "started", None),
+                                        ("r3", "weekly", "started", None), ("r4", "weekly", "missed", None),
+                                        ("r5", "off", "failed", "scope_revoked")):
+        db.execute("INSERT INTO schedule_runs VALUES (?, ?, 1.0, 1.0, NULL, ?, ?)", (run, schedule, state, error))
+
+
+def expected_entries():
+    """Those of old_entries as the one list keeps them: {id: its columns but the times of creation and change}."""
+    empty = dict.fromkeys(("instruction", "at", "clock", "days", "event", "conversation_id", "scope_id", "last_run_at", "last_job_id",
+                           "last_error", "seen_at", "handled_at"))
+    tell = {**empty, "does": "tell", "state": "on", "snoozed": False, "revision": 1}
+    work = {**tell, "does": "work", "conversation_id": "c1", "last_run_at": 3.0, "last_job_id": "job-1"}
+    went = {"last_run_at": 5.0}
+    session = {"kind": "session_done"}
+    found = {
+        "once": {**tell, "at": local(6, 9)},
+        "daily": {**tell, **went, "at": local(6, 9), "clock": "09:00", "days": [1, 2, 3, 4, 5, 6, 7], "revision": 3, "seen_at": 5.0,
+                  "handled_at": 5.0},
+        "weekdays": {**tell, "at": local(6, 8, 30), "clock": "08:30", "days": [1, 2, 3, 4, 5]},
+        "snoozed": {**tell, **went, "at": local(5, 12, 10), "clock": "07:00", "days": [1, 2, 3, 4, 5, 6, 7], "snoozed": True, "revision": 4,
+                    "handled_at": 5.0},
+        "due": {**tell, **went, "at": local(5, 11, 59), "state": "on", "revision": 2},
+        "done": {**tell, **went, "at": local(4, 9), "state": "done", "revision": 3, "seen_at": 5.0},
+        "missed": {**tell, **went, "at": local(4, 9), "state": "missed", "revision": 2},
+        "cancelled": {**tell, "at": local(6, 9), "state": "done", "revision": 2},
+        "any session": {**tell, "event": session},
+        "codex session": {**tell, "event": {**session, "agent": "codex", "session_id": "s1"}},
+        "approval": {**tell, "event": {"kind": "approval_waiting", "minutes": 10}},
+        "days": {**work, "at": local(9, 18, 30), "clock": "18:30", "days": [1, 3], "scope_id": "scope-1"},
+        "weekly": {**work, "at": local(6, 17), "clock": "17:00", "days": [5], "last_error": "missed"},
+        "off": {**work, "state": "off", "clock": "08:00", "days": [2], "last_error": "scope_revoked"},
+        "session": {**work, "event": {**session, "agent": "claude", "project": "Endfield", "every": True}},
+        "sessions": {**work, "event": {**session, "every": True}}}
+    return {ident: {**item, "id": ident, "text": ("提醒 " if item["does"] == "tell" else "任务 ") + ident,
+                    "instruction": None if item["does"] == "tell" else "做 " + ident} for ident, item in found.items()}
+
+
+def entries(db):
+    return {item["id"]: {key: value for key, value in item.items() if key not in ("created_at", "updated_at")}
+            for item in Timed(db, clock=lambda: local(5, 12)).list()}
+
+
 def version_2(state, moved=2000):
     """The files version 2 left in state: a row in every user table, moved run records, two ten-minute summaries, and
     runs with their second record. Returns the user rows."""
     path = state / "agentd.sqlite"
     open_store(path).close()
-    user = support.fill_tables(path) - {"screen_summaries", *STATE_CURVES}
+    user = support.fill_tables(path) - {"screen_summaries", "timed", *STATE_CURVES}
     with closing(sqlite3.connect(path)) as db:
+        db.execute("DROP TABLE timed")
+        old_entries(db)
         for table in ("screen_summaries", "screen_summaries_fts"):
             db.execute(f"DROP TABLE {table}")
         for table in ("day_summaries", *STATE_CURVES):
@@ -160,18 +248,19 @@ class UserStoreMigrationsTest(unittest.TestCase):
                                " cache_read_input_tokens, output_tokens, cost_usd, failed, local)"
                                " VALUES ('2026-12-11', 'm', 'mouth', 3, 1, 0, 0, 2, 0.5, 1, 0)")
                     db.execute(f"PRAGMA user_version = {version}")
-                with closing(open_store(path, move_out)) as db:
-                    self.assertEqual(db.execute("SELECT state, handled_at FROM commitments").fetchall(), [("fulfilled", None)])
+                with closing(open_store(path, move_out, merge)) as db:
+                    self.assertEqual(db.execute("SELECT id, text, at, state, handled_at FROM timed").fetchall(),
+                                     [("c1", "喝水", 1.0, "done", None)])
                     self.assertEqual(db.execute("SELECT calls, cost_usd FROM model_usage").fetchall(), [(3, 0.5)])
                     self.assertFalse({"incomplete", "failed", "cancelled", "local"} & columns(db, "model_usage"))
                 self.assertEqual(user_version(path), store.USER_VERSION)
 
     def assert_split(self, state, user):
-        """The files in state after a start of version 3: every user row, the summaries, the runs with what they used."""
+        """The files in state after a start of this version: every user row, the summaries, the runs with what they used."""
         path = state / "agentd.sqlite"
         after = rows(path)
         self.assertEqual({name: after[name] for name in user}, user)
-        self.assertEqual(user_version(path), 3)
+        self.assertEqual(user_version(path), store.USER_VERSION)
         self.assertFalse({"trace_events", "observation_frames", "memory_agent_runs", "semantic_attempts"} & set(after))
         with closing(sqlite3.connect(path)) as db:
             self.assertEqual(db.execute("PRAGMA auto_vacuum").fetchone()[0], 2)
@@ -180,6 +269,7 @@ class UserStoreMigrationsTest(unittest.TestCase):
             left = Path(f"{path}{suffix}")
             self.assertNotIn(MARKER.encode(), left.read_bytes() if left.exists() else b"", suffix)
         with closing(open_store(path)) as db:
+            self.assertEqual(entries(db), expected_entries())
             summaries = Summaries(db, Blacklist(state / "blacklist.json"), lambda requires: True)
             self.assertEqual([row["text"] for row in summaries.latest()], ["回了邮件", "修复导出分页"])
             self.assertEqual(summaries.search("分页"), [{"segment": int(NOON), "text": "修复导出分页"}])
@@ -192,11 +282,70 @@ class UserStoreMigrationsTest(unittest.TestCase):
             self.assertIsNone(old["purpose"])  # its two days are over
             self.assertEqual([run["run_id"] for run in runs.list(purposes=("memory_extract",))], ["extract"])
 
+    def version_3(self):
+        open_store(self.path).close()
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("DROP TABLE timed")
+            old_entries(db)
+            db.execute("INSERT INTO memory_settings VALUES ('kept', '1')")
+            db.execute("PRAGMA user_version = 3")
+        return rows(self.path)
+
+    def test_every_reminder_and_schedule_goes_into_the_one_list_with_its_next_time(self):
+        before = self.version_3()
+        with closing(open_store(self.path, move_out, merge)) as db:
+            self.assertEqual(entries(db), expected_entries())
+        after = rows(self.path)
+        same = set(before) - {"commitments", "schedules", "schedule_runs"}
+        self.assertEqual({name: after[name] for name in same}, {name: before[name] for name in same})
+        self.assertEqual(set(after), same | {"timed"})
+        copy = paths.before_update(self.path.parent)
+        self.assertEqual(rows(copy), {name: before[name] for name in set(before) - same})
+        if sys.platform != "win32":
+            self.assertEqual(copy.stat().st_mode & 0o777, 0o600)
+
+    def test_a_merge_that_fails_at_any_statement_leaves_the_old_store_and_the_next_start_does_it_all(self):
+        before, execute, failed = self.version_3(), store.StoreConnection.execute, 0
+        while True:
+            left = failed + 1  # the statements that still run
+
+            def fails(db, statement, *args):
+                nonlocal left
+                left -= 1
+                if not left:
+                    raise sqlite3.OperationalError("disk I/O error")
+                return execute(db, statement, *args)
+            try:
+                with mock.patch.object(store.StoreConnection, "execute", fails):
+                    open_store(self.path, move_out, merge).close()
+            except sqlite3.OperationalError:
+                failed += 1
+                if user_version(self.path) == 3:
+                    self.assertEqual({name: found for name, found in rows(self.path).items() if name in before}, before)
+                    continue
+            break
+        self.assertGreater(failed, 25)
+        with closing(open_store(self.path, move_out, merge)) as db:
+            self.assertEqual(entries(db), expected_entries())
+
+    @unittest.skipIf(sys.platform == "win32", "the test needs time.tzset")
+    def test_a_repeating_reminder_set_in_another_time_zone_keeps_the_hour_it_was_set_for(self):
+        with support.zone("Asia/Shanghai"):
+            self.version_3()
+            nine = local(6, 9)
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("INSERT INTO memory_settings VALUES ('reminder_offsets', ?)", (json.dumps({str(nine): 8 * 3600}),))
+        with support.zone("America/New_York"), closing(open_store(self.path, move_out, merge)) as db:
+            timed = Timed(db, clock=lambda: local(5, 12))
+            timed.next_due()
+            daily = timed.get("daily")
+            self.assertEqual((daily["clock"], daily["at"]), ("09:00", local(6, 9)))
+
     def test_the_split_keeps_every_user_row_and_takes_the_run_records_off_the_disk(self):
         state = Path(self.tmp.name)
         user = version_2(state)
         size = self.path.stat().st_size
-        open_store(self.path, move_out).close()
+        open_store(self.path, move_out, merge).close()
         self.assertLess(self.path.stat().st_size, size / 4)
         self.assert_split(state, user)
 
@@ -221,14 +370,14 @@ class UserStoreMigrationsTest(unittest.TestCase):
             keep(statement)
             return execute(db, statement, *args)
         with mock.patch.object(store.StoreConnection, "execute", watched):
-            open_store(state / "agentd.sqlite", move_out).close()
+            open_store(state / "agentd.sqlite", move_out, merge).close()
         keep("closed")
         self.assertIn("VACUUM", seen.values())  # after the commit, before the file shrinks
         self.assertGreater(len(seen), 3)
         for number, statement in enumerate(seen.values(), 1):
             with self.subTest(statement):
                 killed = kept / str(number)
-                open_store(killed / "agentd.sqlite", move_out).close()
+                open_store(killed / "agentd.sqlite", move_out, merge).close()
                 self.assert_split(killed, user)
 
     def test_a_split_that_cannot_compact_the_file_opens_and_compacts_at_the_next_start(self):
@@ -241,10 +390,10 @@ class UserStoreMigrationsTest(unittest.TestCase):
                 raise sqlite3.OperationalError("database or disk is full")
             return execute(db, statement, *args)
         with mock.patch.object(store.StoreConnection, "execute", full), self.assertLogs("infra.store", "WARNING"):
-            open_store(self.path, move_out).close()
+            open_store(self.path, move_out, merge).close()
         after = rows(self.path)
         self.assertEqual({name: after[name] for name in user}, user)
-        open_store(self.path, move_out).close()
+        open_store(self.path, move_out, merge).close()
         self.assert_split(state, user)
 
     def test_reports_of_the_version_before_are_carried_over_with_what_their_sources_need(self):
@@ -270,7 +419,7 @@ class UserStoreMigrationsTest(unittest.TestCase):
                 db.execute("INSERT INTO observation_briefs VALUES (?, 'aster', ?, ?, 'UTC', 0, 0, ?, ?, 1, ?, ?, 0)",
                            (date, period, date, NOON, report, body, json.dumps([{"kind": kind, "id": ident} for kind, ident in sources])))
         lists = Blacklist(state / "blacklist.json")
-        with closing(open_store(self.path, move_out)) as db:
+        with closing(open_store(self.path, move_out, merge)) as db:
             log = WorkLog(db, lambda: "aster", blacklist=lists)
             self.assertEqual([(r["period"], r["date"], r["headline"]) for r in log.reports()],
                              [("day", "2026-11-04", "交了周报"), ("day", "2026-11-02", "已有的一份"), ("week", "2026-10-26", "交了周报")])

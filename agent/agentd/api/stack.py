@@ -1,9 +1,9 @@
+from contextlib import suppress
 from urllib.parse import unquote
 
-from api.sessions import commitment_seen
 from character_agent.routes.http import _deliveries, snapshot_part
 from character_agent.services.deliveries import DeliveryError
-from daemon.stack_view import COMMITMENT_STATES, Unavailable
+from daemon.stack_view import Unavailable
 from infra import plugins
 from observation.privacy import saved_settings, setting
 from route_registry import STACK_COLLAPSE_PATH
@@ -73,12 +73,12 @@ class ServerSources:
         except (DeliveryError, OSError) as error:
             raise Unavailable(str(error)) from error
 
-    def commitments(self):
-        if self.server.commitments is None:
+    def reminders(self):
+        if self.server.timed is None:
             return None
-        rows = self.server.commitments.list(COMMITMENT_STATES)
         silent = notify(self.server)["modes"]["reminder"] == "silent"
-        return [c for c in rows if c["state"] != "triggered"] if silent else rows
+        return [c for c in self.server.timed.list() if c["does"] == "tell" and not (silent and c["state"] == "due")]
 
-    def seen(self, commitment_id, revision):
-        commitment_seen(self.server, commitment_id, revision)
+    def seen(self, timed_id, revision):
+        with suppress(ValueError):  # the user changed it meanwhile
+            self.server.timed.seen(timed_id, revision)

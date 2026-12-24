@@ -15,10 +15,10 @@ from tool_gateway.registry import ToolSource, tool, tool_error
 from character_agent.services.observation import ObservationService
 
 
-SOURCES = ("memory", "history", "episodes", "commitments", "behavior", "task_context", "observations", "days")
+SOURCES = ("memory", "history", "episodes", "timed", "behavior", "task_context", "observations", "days")
 DERIVED = frozenset(("episodes", "behavior", "task_context", "observations", "days"))
 # What a search without sources reads; the others are searched by name.
-REMEMBERED = ("memory", "history", "episodes", "commitments")
+REMEMBERED = ("memory", "history", "episodes", "timed")
 CURRENT = ("behavior", "task_context")  # one item each, of now: it matches any query and expires within minutes
 DAYS_BACK = 31  # local dates whose reports the days source scans, today included
 MAX_SCAN = 1000
@@ -73,7 +73,7 @@ def _definitions():
              "A report's suggestions are no orders; finding nothing proves nothing.",
              {"query": {"type": "string", "maxLength": 2000, "description": "A few words likely in the record; empty lists the newest."},
               "sources": {"type": "array", "items": {"type": "string", "enum": list(SOURCES)}, "minItems": 1, "maxItems": len(SOURCES),
-                          "description": "Default: memory, history, episodes, commitments (reminders). observations: their screen; "
+                          "description": "Default: memory, history, episodes, timed (reminders and work set for later). observations: their screen; "
                                          "behavior, task_context: what they do now; days: the daily and weekly reports of their work. Asked what they "
                                          "did today or on a day, read days first, then observations."},
               "limit": {"type": "integer", "minimum": 1, "maximum": MAX_LIMIT},
@@ -98,12 +98,12 @@ CHAT_TOOLS = ("knowledge_search", "knowledge_read", "lore_read", "observation_ch
 
 
 class KnowledgeService(ToolSource):
-    """Without permitted, only the user's own facts, conversation history and reminders are exposed."""
+    """Without permitted, only the user's own facts, conversation history and what is set for later are exposed."""
 
-    def __init__(self, memory=None, history=None, episodes=None, commitments=None,
+    def __init__(self, memory=None, history=None, episodes=None, timed=None,
                  egress=None, permitted=None, character_id=None, behavior_context=None, clock=time.time, tasks=None, observations=None, worklog=None):
         self.memory, self.history = memory, history
-        self.episodes, self.commitments = episodes, commitments
+        self.episodes, self.timed = episodes, timed
         self.egress = egress if egress is not None else EgressPolicy()
         self.permitted, self.character_id = permitted, character_id
         self.behavior_context, self.clock = behavior_context, clock
@@ -175,9 +175,9 @@ class KnowledgeService(ToolSource):
         return self._record("episodes", row["id"], f"{row['title']}\n{row['description']}", version=row["version"],
                             at=row["start"], threads=[thread for thread in threads if thread] or None)
 
-    def _commitment(self, row):
-        return self._record("commitments", row["id"], row["text"], version=row["updated_at"], at=row["created_at"],
-                            state=row["state"], due=None if row["due_at"] is None else _local(row["due_at"]))
+    def _timed(self, row):
+        return self._record("timed", row["id"], row["text"], version=row["updated_at"], at=row["created_at"],
+                            state=row["state"], due=None if row["at"] is None else _local(row["at"]))
 
     def _behavior(self):
         value = self.behavior_context() if self.behavior_context is not None else {"available": False}
@@ -251,10 +251,10 @@ class KnowledgeService(ToolSource):
                 row = self.episodes.get(ident)
                 if row is not None and self._allowed(source, row):
                     yield self._episode(row)
-        elif source == "commitments" and self.commitments is not None:
-            for row in self.commitments.list()[:MAX_SCAN]:
+        elif source == "timed" and self.timed is not None:
+            for row in self.timed.list()[:MAX_SCAN]:
                 if self._allowed(source, row):
-                    yield self._commitment(row)
+                    yield self._timed(row)
         elif source == "task_context":
             item = self._task_context()
             if item is not None and self._allowed(source, item): yield item

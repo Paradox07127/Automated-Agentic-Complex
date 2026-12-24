@@ -3,11 +3,12 @@ import { minSec } from '../../domain/time';
 import { memo, useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { gameClips } from '../../design/gameClips.generated';
-import { Btn, Icon, Pill, Row as Cell, SecHead, useCountdown, useGameClip } from '../../ui';
+import { Btn, Row as Cell, SecHead, useCountdown, useGameClip } from '../../ui';
 import { KitGlyph } from '../../ui/game';
 import { useRowIn } from './motion';
-import { reminderWhen, type WireCommitment } from './reminders';
+import type { Timed } from '../../domain/timed';
 import type { ListRow, RowGroup, Shape } from './rows';
+import { reminderWhen } from './timed';
 import page from './Page.module.css';
 import gs from './Group.module.css';
 import styles from './List.module.css';
@@ -89,7 +90,7 @@ interface RowProps {
 const sameRow = (a: RowProps, b: RowProps) => a.index === b.index && a.selected === b.selected && a.onSelect === b.onSelect && JSON.stringify(a.row) === JSON.stringify(b.row);
 
 const Row = memo(function Row({ row, index, selected, onSelect }: RowProps) {
-  const { t } = useTranslation(['tasks', 'common']);
+  const { t } = useTranslation('tasks');
   const ref = useRowIn<HTMLDivElement>(index);
   const tracked = row.shape === 'trk' || row.shape === 'trkY';
   const sub = [row.state, ...row.sub].join(' · ');
@@ -106,16 +107,7 @@ const Row = memo(function Row({ row, index, selected, onSelect }: RowProps) {
         title={row.title}
         sub={sub}
         tip={`${row.title} │ ${sub}`}
-        badge={
-          row.tag === 'proposal' ? (
-            <Pill tone="attention">
-              <Icon name="send" size={12} />
-              {t('common:status.pending')}
-            </Pill>
-          ) : (
-            row.tag != null && <Countdown seconds={row.tag} />
-          )
-        }
+        badge={row.tag != null && <Countdown seconds={row.tag} />}
         right={!tracked && <ShapeMark shape={row.shape} />}
         track={tracked ? t('rows.track') : undefined}
         onClick={() => onSelect(row.id)}
@@ -125,7 +117,7 @@ const Row = memo(function Row({ row, index, selected, onSelect }: RowProps) {
   );
 }, sameRow);
 
-function ReminderRow({ c, index, now, busy, onCancel }: { c: WireCommitment; index: number; now: number; busy: boolean; onCancel: (c: WireCommitment) => void }) {
+function ReminderRow({ c, index, now, busy, onCancel }: { c: Timed; index: number; now: number; busy: boolean; onCancel: (c: Timed) => void }) {
   const { t } = useTranslation(['tasks', 'common']);
   const ref = useRowIn<HTMLDivElement>(index);
   const when = reminderWhen(c, now);
@@ -160,8 +152,8 @@ function Chapter({ title, count, children }: { title: string; count: number; chi
   );
 }
 
-/** 提醒 under the schedules: what and when, and 取消 on the row; a row selects nothing. */
-export function ReminderGroup({ rows, start, now, busy, onCancel }: { rows: readonly WireCommitment[]; start: number; now: number; busy: (id: string) => boolean; onCancel: (c: WireCommitment) => void }) {
+/** 提醒: what and when, and 取消 on the row; a row selects nothing. */
+export function ReminderGroup({ rows, start, now, busy, onCancel }: { rows: readonly Timed[]; start: number; now: number; busy: (id: string) => boolean; onCancel: (c: Timed) => void }) {
   const { t } = useTranslation('tasks');
   return (
     <Chapter title={t('reminders.group')} count={rows.length}>

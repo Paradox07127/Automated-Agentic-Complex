@@ -5,6 +5,7 @@ import threading
 import time
 from urllib.parse import parse_qs, urlparse
 
+from api.sessions import NO_TIMED
 from brain.language import localized
 from brain.persona import cue
 from observation.timeline import SEGMENT_S
@@ -129,22 +130,20 @@ def _propose_reminder(h, body):
     if not now < due_at <= now + REMINDER_AHEAD:
         return h.json(400, {"error": "invalid_payload"})
     server = h.server
-    if server.commitments is None:
-        return h.json(503, {"error": "no_commitments"})
+    if server.timed is None:
+        return h.json(503, NO_TIMED)
     proposals = server.integration_proposals
 
     def settled(request_id, decision):
-        outcome = {"state": {"allow": "accepted", "deny": "declined"}.get(decision, "expired"), "commitment_id": None}
+        outcome = {"state": {"allow": "accepted", "deny": "declined"}.get(decision, "expired"), "reminder_id": None}
         if decision == "allow":
-            item = server.commitments.add(text, due_at)
-            server.feed.publish("commitment", {"action": "added", "commitment": item})
-            outcome["commitment_id"] = item["id"]
+            outcome["reminder_id"] = server.timed.add(text, at=max(due_at, time.time() + 1))["id"]
         with _lock:
             if request_id in proposals:
                 proposals[request_id] = outcome
     with _lock:
         summary = f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(due_at))} {text}"
-        proposals[_ask(h, body, "reminder", summary, settled)] = {"state": "pending", "commitment_id": None}
+        proposals[_ask(h, body, "reminder", summary, settled)] = {"state": "pending", "reminder_id": None}
         while len(proposals) > PROPOSALS:
             proposals.popitem(last=False)
 

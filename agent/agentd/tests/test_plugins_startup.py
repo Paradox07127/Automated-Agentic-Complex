@@ -37,12 +37,13 @@ def probe():
     from motion.performer import Performer
     from observation import summary
     from personal.memory import Memory
+    from personal.timed import merge
     from test_plugin_routes import request
 
     state = Path(sys.argv[sys.argv.index("--state-dir") + 1])
     state.mkdir(exist_ok=True)
     # Recovery starts the job workers only when there is queued work.
-    with closing(open_store(paths.agentd_db(state), move_out)) as db:
+    with closing(open_store(paths.agentd_db(state), move_out, merge)) as db:
         JobStore(Memory(db)).submit("fixture", {})
         if os.environ.get("TEST_SETTLE"):  # a line gone quiet long enough for memory extraction to ask the model
             from personal.history import History

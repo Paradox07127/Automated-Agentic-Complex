@@ -89,7 +89,7 @@ class RitualsGlueMixin:
         """Says the first greeting of the day as soon as she may speak and has told the results that wait; it is a welcome back like any other."""
         may = lambda: self.gate.check("back") is None  # noqa: E731
         if not self._greeting_owed or not may() or self._occupied() or self.spatial.dancing() or not self.greeting_owed() \
-                or plugins.on("personal_agent") and self._schedules_waiting() is not None:
+                or self._results_waiting() is not None:
             return
         kinds, scripted = self.rituals.due(), None
         route = self.character_agent and self.character_agent.engine.public(wait=False)["routes"]["chat"]

@@ -392,19 +392,18 @@ export function BubbleRoot() {
     if (reopened)
       return { text: reopened.text, replyTo: { kind: reopened.kind, id: reopened.id }, onClose: () => setAgain(null), ms: lingerMs(reopened.text) };
     if (due && pick === `card:${due.id}`) {
-      // A `reminder_due` announce card may merge several commitments.
-      const ids = Object.keys(due.commitment_revisions ?? {});
+      // An announce card may merge several reminders.
+      const ids = Object.keys(due.timed_revisions ?? {});
       return {
         text: unmasked(due.title),
         strip: { tone: 'remind', icon: 'ui_main_menu_notice_btn', word: t('bubble.kind.remind'), sub: due.body, time: formatAgo(Date.now() - due.at) },
-        // A missed reminder's card names no commitment to put off.
-        one: ids.length > 0 && link(t('bubble.snooze15'), () => act({ type: 'snooze', id: due.id, commitments: ids, minutes: 15 })),
+        one: link(t('bubble.snooze15'), () => act({ type: 'snooze', id: due.id, reminders: ids, minutes: 15 })),
         // It has no time of its own: it stays until 关闭. A failed complete keeps the card up, so 关闭 can be pressed again.
         onClose: () => void Promise.all(ids.map(completeReminder)).then(
           () => {
             setActionError(null);
-            // agentd drops the card of the commitments it settled itself.
-            (ids.length > 0 ? hideCard : putCard)(due.id);
+            // agentd drops the card of the reminders it settled itself.
+            hideCard(due.id);
           },
           (e: unknown) => setActionError(t('stack.toast.completeFailed', { reason: reasonOrOff(e) })),
         ),
@@ -529,10 +528,10 @@ export function BubbleRoot() {
     if (said && ownIds && (hovered || typing) && !covered) for (const id of ownIds.split('\n')) seen.current.add(id);
   }, [said, ownIds, hovered, typing, covered]);
   // A due reminder on screen is seen by a user at the computer, no press needed.
-  const dueSeen = !still && !state?.away && !typing && !covered && due && pick === `card:${due.id}` ? JSON.stringify(due.commitment_revisions ?? {}) : null;
+  const dueSeen = !still && !state?.away && !typing && !covered && due && pick === `card:${due.id}` ? JSON.stringify(due.timed_revisions ?? {}) : null;
   useEffect(() => {
     for (const [id, revision] of Object.entries<number>(JSON.parse(dueSeen ?? '{}')))
-      void post(`/commitments/${seg(id)}/seen`, { revision }).catch(logError);
+      void post(`/timed/${seg(id)}/seen`, { revision }).catch(logError);
   }, [dueSeen]);
   const alert = (words: string | null) => words && <p className={bubble.err} role="alert">{words}</p>;
   const stopNote = stopped && <p className={bubble.note} role="status">{t('common:status.stopped')}</p>;

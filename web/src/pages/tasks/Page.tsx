@@ -26,18 +26,17 @@ import type { Task } from '../../domain';
 import { route as chatRoute } from '../chat/route';
 import { useCharacters } from '../chat/useChatData';
 import { BottomBar, canNote } from './Bottom';
-import { draftFromSchedule, NEW_DRAFT, problemOf, schedulePayload, type EditDraft } from './draft';
+import { draftOf, NEW_DRAFT, payloadOf, problemOf, type EditDraft } from './draft';
 import { Editor } from './Editor';
 import { TypeIcon } from './Glyphs';
 import { ItemDetail } from './ItemDetail';
 import { Group, ListHead, ReminderGroup } from './List';
 import { parseTasksParams, type TasksTab } from './params';
-import { useReminderCancel, useReminders } from './reminders';
 import { doneGroups, endedTasks, matches, schedGroups, type RowGroup } from './rows';
 import { ScheduleDetail } from './ScheduleDetail';
-import { convChoices, useSchedules, useScheduleWrites, useScopeChoices } from './schedules';
 import { TaskDetail } from './TaskDetail';
 import { useClipIn } from './motion';
+import { convChoices, dayText, timeText, useScopeChoices, useTimed, useTimedWrites } from './timed';
 import { useTaskDesk } from './useTaskDesk';
 import blank from './Empty.module.css';
 import styles from './Page.module.css';
@@ -95,10 +94,8 @@ export function TasksPage() {
     setNote(false);
     put({ sel: id ?? undefined });
   });
-  const sched = useSchedules(agentOn);
-  const writes = useScheduleWrites();
-  const rem = useReminders(remindersOn);
-  const remCancel = useReminderCancel();
+  const timed = useTimed(remindersOn);
+  const writes = useTimedWrites();
   const scopes = useScopeChoices(agentOn, desk.now);
   const convs = useKeptError(useDeskConversations({ enabled: agentOn, staleTime: 30_000, select: convChoices }));
   const convTitle = (id: string) => convs.data?.find((c) => c.id === id)?.label ?? null;
@@ -107,13 +104,13 @@ export function TasksPage() {
 
   const ended = useMemo(() => (view ? endedTasks(view) : []), [view]);
   const hits = useMemo(() => ended.filter((t) => matches(t, q.trim())), [ended, q]);
-  const scheds = agentOn ? (sched.data ?? []) : [];
+  const scheds = (agentOn && timed.data?.work) || [];
   const selEnded = ended.some((t) => t.id === params.sel);
   // A task picked in 进行中 that has ended since (stopped, done, failed) goes on in 已完成.
   const endedSel = params.tab === 'run' && selEnded && !desk.runs.some((g) => g.rows.some((r) => r.id === params.sel || r.keys?.includes(params.sel!)));
   // A bare `sel` picks the tab it belongs to.
   const tab: TasksTab = (params.tab === 'sched' && !remindersOn ? undefined : endedSel ? 'done' : params.tab)
-    ?? (scheds.some((s) => s.schedule_id === params.sel) || (!params.sel && !agentOn && !plugins.coding_sessions) ? 'sched' : selEnded ? 'done' : 'run');
+    ?? (scheds.some((s) => s.id === params.sel) || (!params.sel && !agentOn && !plugins.coding_sessions) ? 'sched' : selEnded ? 'done' : 'run');
   const groups: RowGroup[] = useMemo(() => {
     if (tab === 'sched') return schedGroups(scheds, now);
     if (!view) return [];
@@ -121,7 +118,7 @@ export function TasksPage() {
     return doneGroups(hits.slice(0, limit), view, now);
   }, [tab, scheds, view, desk.runs, hits, limit, now]);
   const ids = groups.flatMap((g) => g.rows.map((r) => r.id));
-  const reminders = tab === 'sched' ? (rem.data ?? []) : [];
+  const reminders = tab === 'sched' ? (timed.data?.reminders ?? []) : [];
   // A `sel` naming an open item or an external session picks the row that holds it.
   const keyed = params.sel && !ids.includes(params.sel) ? groups.flatMap((g) => g.rows).find((r) => r.keys?.includes(params.sel!))?.id : undefined;
   // An explicit `sel` that is not in the tab selects nothing; the detail says so. 已完成 knows it past the search and the page shown.
@@ -130,7 +127,7 @@ export function TasksPage() {
   shown.current = task?.id ?? null;
   const item = tab === 'run' && sel && !task ? (view?.pending.find((p) => p.id === sel) ?? null) : null;
   const openTurn = dev ? (turn: string) => go({ page: 'diag', tab: 'turns', turn }) : undefined;
-  const schedule = tab === 'sched' && sel ? (scheds.find((s) => s.schedule_id === sel) ?? null) : null;
+  const schedule = tab === 'sched' && sel ? (scheds.find((s) => s.id === sel) ?? null) : null;
   const waiting = desk.runs.some((g) => g.key === 'wait');
   // 立即运行 waits only on what blocks it now: a scope no longer in force or not read, not the last run's error.
   const scopeGone = !!schedule?.scope_id && !!scopes.data && !scopes.data.some((x) => x.id === schedule.scope_id);
@@ -156,20 +153,19 @@ export function TasksPage() {
     }
   }, [view, desk.runs, params.sel]);
 
-  const readError = tab === 'sched' ? sched.error : desk.list.first.error;
+  const readError = tab === 'sched' ? timed.error : desk.list.first.error;
   // agentd still has 派发任务与定时任务 off: nothing to list and nothing to create.
   const off = isPluginOff(readError);
   const listError = off ? null : readError;
   // A bare `sel` picks its tab only once the schedules and the rest of the list are read.
-  const settling = !!params.sel && !params.tab && ((agentOn && sched.isPending) || !!desk.list.rest?.isPending);
-  const loading = !listError && (settling || (tab === 'sched' ? (agentOn && sched.isPending) || rem.isPending : !desk.listReady));
+  const settling = !!params.sel && !params.tab && (timed.isLoading || !!desk.list.rest?.isPending);
+  const loading = !listError && (settling || (tab === 'sched' ? timed.isPending : !desk.listReady));
   // A failed approvals or questions read lists none of them, and a later page that failed leaves its rows out: the list says so.
   const halfRead = desk.pend.data?.failed;
   const pend = halfRead && !desk.pend.error ? { ...desk.pend, status: 'error' as const, error: halfRead } : desk.pend;
   const pendError = tab === 'run' && !listError ? pend.error : null;
   const restError = tab !== 'sched' && !listError ? desk.list.rest?.error : null;
-  const remError = tab === 'sched' ? rem.error : null;
-  const unread = [listError, pendError, restError, remError].some((e) => e && !isPluginOff(e));
+  const unread = [listError, pendError, restError].some((e) => e && !isPluginOff(e));
   const empty = !loading && !unread && ids.length === 0 && reminders.length === 0 && (tab !== 'done' || !q.trim());
 
   const problem = draft ? problemOf(draft) : null;
@@ -219,7 +215,7 @@ export function TasksPage() {
     const sent = draft;
     // A draft changed or opened while the request was on its way stays open, and the selection stays with it.
     const untouched = () => latest.current.draft === sent || latest.current.draft === null;
-    const id = await writes.save(draft.scheduleId, schedulePayload(draft));
+    const id = await writes.save(draft.id, payloadOf(draft));
     setBusy(false);
     if (id && untouched()) {
       close();
@@ -285,7 +281,9 @@ export function TasksPage() {
   const pick = useCallback((id: string) => latest.current.goTo({ tab: latest.current.tab, sel: id }), []);
   const setTab = (t: string) => goTo({ tab: t as TasksTab, sel: undefined });
   const stopTask = view?.tasks.find((t) => t.id === stopId);
-  const delSched = del ? scheds.find((s) => s.schedule_id === del) : undefined;
+  const delSched = del ? scheds.find((s) => s.id === del) : undefined;
+  const edited = scheds.find((s) => s.id === draft?.id);
+  const keptTime = edited && draftOf(edited).trig === 'kept' ? { label: timeText(edited) ?? dayText(edited.at! * 1000, now), at: edited.at && edited.at * 1000 } : null;
   const newKey = !agentOn ? null : tab === 'sched' ? (
     <Btn variant="ghost" size="lg" go data-new="" onClick={() => open(NEW_DRAFT)}>
       {t('page.newSchedule')}
@@ -321,7 +319,7 @@ export function TasksPage() {
     <div className={styles.scroll} data-g="listBody">
       {codeOff}
       {tab !== 'sched' && agentOff}
-      {reminders.length > 0 && <ReminderGroup rows={reminders} start={0} now={now} busy={remCancel.busy} onCancel={(c) => void remCancel.cancel(c)} />}
+      {reminders.length > 0 && <ReminderGroup rows={reminders} start={0} now={now} busy={writes.busy} onCancel={(c) => void writes.cancel(c)} />}
       {groups.map((g, gi) => (
         <Group key={g.key} group={g} start={groups.slice(0, gi).reduce((n, x) => n + x.rows.length, reminders.length)} selected={draft ? null : sel} onSelect={pick} />
       ))}
@@ -349,21 +347,20 @@ export function TasksPage() {
   );
 
   const detailBody = draft ? (
-    <Editor draft={draft} dirty={dirty} onChange={setDraft} scopes={scopes.data ?? (scopes.isError ? null : undefined)} conversations={convs.data ?? (convs.isError ? null : undefined)} canPick={getBridge().capabilities.nativeFilePicker} onAddScope={() => void addScope()} problem={problem} now={now} />
+    <Editor draft={draft} dirty={dirty} onChange={setDraft} scopes={scopes.data ?? (scopes.isError ? null : undefined)} conversations={convs.data ?? (convs.isError ? null : undefined)} canPick={getBridge().capabilities.nativeFilePicker} onAddScope={() => void addScope()} problem={problem} now={now} kept={keptTime} />
   ) : task && view && desk.actions ? (
     <TaskDetail key={task.id} task={task} desk={desk} who={who} convTitle={convTitle} note={note} onNote={setNote} focus={keyed ? (params.sel ?? undefined) : undefined} onOpenTurn={openTurn} />
   ) : item && desk.actions ? (
     <ItemDetail key={item.id} item={item} desk={desk} onOpenTurn={openTurn} onOpenTask={(id) => put({ tab: undefined, sel: id })} />
   ) : schedule ? (
     <ScheduleDetail
-      key={schedule.schedule_id}
+      key={schedule.id}
       s={schedule}
       now={now}
       scopes={scopes.data ?? (scopes.isError ? null : undefined)}
       convTitle={convTitle}
       onToggle={(on) => writes.toggle(schedule, on)}
-      onEdit={() => open(draftFromSchedule(schedule))}
-      onDecline={() => setDel(schedule.schedule_id)}
+      onEdit={() => open(draftOf(schedule))}
       onOpenJob={(id) => put({ tab: undefined, sel: id })}
       lastStatus={view?.tasks.find((x) => x.id === `job:${schedule.last_job_id}`)?.status}
       onGoChat={(c) => go({ page: 'chat', conv: c })}
@@ -378,8 +375,7 @@ export function TasksPage() {
     <div ref={root} className={styles.page} data-page="tasks">
       {tab === 'sched' ? (
         <>
-          <ReadIssue q={sched} what={t('reads.sched')} />
-          <ReadIssue q={rem} what={t('reads.reminders')} />
+          <ReadIssue q={timed} what={t(agentOn ? 'reads.sched' : 'reads.reminders')} />
           <ReadIssue q={scopes} what={t('reads.options')} />
           <ReadIssue q={convs} what={t('reads.options')} />
         </>
@@ -454,11 +450,11 @@ export function TasksPage() {
         onNote={() => setNote(true)}
         stopping={!!task && stopping.includes(task.id)}
         onGoChat={(c) => go({ page: 'chat', conv: c })}
-        onEdit={() => schedule && open(draftFromSchedule(schedule))}
+        onEdit={() => schedule && open(draftOf(schedule))}
         onRunNow={() => schedule && void writes.runNow(schedule)}
         runOff={scopeGone ? t('page.scopeGone') : scopeUnread ? t('page.scopeUnread') : null}
-        runBusy={!!schedule && writes.running(schedule.schedule_id)}
-        onDelete={() => schedule && setDel(schedule.schedule_id)}
+        runBusy={!!schedule && writes.busy(schedule.id)}
+        onDelete={() => schedule && setDel(schedule.id)}
       />
       <StopConfirm
         open={!!stopTask}
@@ -477,7 +473,7 @@ export function TasksPage() {
           danger
           tail="del"
           kbd="esc"
-          title={t('page.deleteSchedule.title', { title: delSched.title })}
+          title={t('page.deleteSchedule.title', { title: delSched.text })}
           note={t('page.deleteSchedule.body')}
           confirmLabel={t('common:actions.delete')}
           onCancel={() => setDel(null)}

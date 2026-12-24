@@ -13,7 +13,7 @@ from character_library import Library
 from sessions.approvals import ApprovalBroker
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
-from personal.commitments import Commitments
+from personal.timed import Timed, merge
 from daemon import (start_agent, start_behavior, start_character, start_motion, start_observation, start_sessions,
                     start_storage, start_voice)
 from daemon.agentd_server import AgentdServer
@@ -129,7 +129,7 @@ def main(secret_store=None):
     repository = args.repository
     db = paths.agentd_db(state_dir)
     try:
-        store_db = open_store(db, move_out)
+        store_db = open_store(db, move_out, merge)
     except NewerStoreError as error:
         refuse(error.code, error)
     store_lock = store_db.lock
@@ -212,8 +212,8 @@ def main(secret_store=None):
     enter("recovery")
     if plugins.on("personal_agent"):
         start_optional(server, "recover_tasks", server.recover_tasks)  # once the voice is set up, so its announcements can be spoken
-    commitments = Commitments(store_db, lock=store_lock)
-    start_optional(server, "recover_commitments", lambda: server.recover_commitments(commitments))
+    # Only now may a tick see it: what it tells can be spoken.
+    server.timed = Timed(store_db, changed=lambda: server.feed.publish("timed", {}))
     enter("memory")
     start_optional(server, "finish_removals", server.finish_removals)
     if light:

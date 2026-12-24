@@ -13,6 +13,8 @@
 {"said": "给老板看的", "work": ["- [a1b2] 写周报 (waiting for the user) (this conversation)"], "picks": [{"tool": "work_manage", "action": "send", "work_id": "a1b2"}, {"tool": "work_manage", "action": "send", "work_id": null}]}
 {"said": "再帮我查一查惠普、兄弟和佳能入门激光打印机的价格，做个对比文档", "work": ["- [a1b2] 写周报 (running) (this conversation)"], "picks": [{"tool": "work_start", "engine": null}]}
 {"said": "批准吧，让它跑", "work": ["- [c3d4] 修登录页 → codex (waiting for the user to approve \"npm install\", 1 min) (this conversation)"], "picks": [{"tool": "none"}]}
-{"said": "每周五下午四点帮我整理周报", "work": [], "picks": [{"tool": "schedule_create"}]}
+{"said": "每周五下午四点帮我整理周报", "work": [], "picks": [{"tool": "timed", "action": "add", "does": "work"}]}
 {"said": "Ask Codex to rename the settings page in orbit to Preferences", "work": [], "picks": [{"tool": "work_start", "engine": "codex", "folder": "orbit"}]}
 {"said": "谢谢，做得真好", "work": ["- [a1b2] 写周报 (done) (this conversation)"], "picks": [{"tool": "none"}]}
+{"said": "每周一和周四早上九点提醒我浇花", "work": [], "picks": [{"tool": "timed", "action": "add", "clock": "09:00", "days": [1, 4]}]}
+{"said": "十分钟后提醒我喝水", "work": [], "picks": [{"tool": "timed", "action": "add", "in_seconds": 600}]}

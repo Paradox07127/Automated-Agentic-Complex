@@ -320,7 +320,7 @@ scripts/    i18n.mjs  route-contract.ts
 
 - 作用：页签「进行中」「定时」「历史记录」。左边是列表，右边是详情，底栏放动作。URL 带 `tab=`、`sel=`。
 - 入口：`main.html#/tasks`；`order` 40，快捷键 `⌘5`。`pluginsAny` 是 `light_ai`、`coding_sessions`，经 `Gate.tsx` 的 `TasksGate` 打开。
-- 数据：agentd `/sessions`、`/sessions/:id/lines`、`/desktop/sessions/seen`、`/agent/artifacts/revert`、`/agent/jobs`、`/commitments`、`/agent/scopes`、`/schedules`、`/feed`；每个任务读 `/agent/tasks/:id/detail`（`useTasksData.ts`）；动作发 `/tasks/:id/cancel|continue`、`/agent/jobs/:id/resume`、`/sessions/:id/messages`、`/agent/runs/:id/cancel`、`/agent/interactions/:id/dismiss`、`/agent/deliveries/:id/opened`（`actions.ts`）；`/character/runtime` 经 `data/runtime`；桥 `feed.subscribe`、`files.pickFolder`、`clipboard.writeText`、`open.artifact`、`open.jumpToSession`、`open.revealInFinder`、`capabilities.nativeFilePicker`、`capabilities.revealInFinder`；`data/conversations`、`data/runTools`、`data/runtime`、`data/tasksBase`。
+- 数据：agentd `/sessions`、`/sessions/:id/lines`、`/desktop/sessions/seen`、`/agent/artifacts/revert`、`/agent/jobs`、`/timed`、`/agent/scopes`、`/feed`；每个任务读 `/agent/tasks/:id/detail`（`useTasksData.ts`）；动作发 `/tasks/:id/cancel|continue`、`/agent/jobs/:id/resume`、`/sessions/:id/messages`、`/agent/runs/:id/cancel`、`/agent/interactions/:id/dismiss`、`/agent/deliveries/:id/opened`（`actions.ts`）；`/character/runtime` 经 `data/runtime`；桥 `feed.subscribe`、`files.pickFolder`、`clipboard.writeText`、`open.artifact`、`open.jumpToSession`、`open.revealInFinder`、`capabilities.nativeFilePicker`、`capabilities.revealInFinder`；`data/conversations`、`data/runTools`、`data/runtime`、`data/tasksBase`。
 - 测试：单测 `tasks-drafts`、`tasks-load`、`tasks-model`、`tasks-wiring`、`task-detail`、`schedules`、`plugin-off`；e2e `task-detail`、`coding-task-done`；`e2e:smoke`。
 
 ### `pages/trace/`
@@ -352,7 +352,7 @@ scripts/    i18n.mjs  route-contract.ts
 
 - 作用：她头边的气泡：审批纸卡、她的话或想法、通知条（提醒、失败、结果、用量、语音提示）。一次按优先级显示一件。她的话由 `bubble/Talk.tsx` 一个组件画：短的一句是小气泡，放不下、连着第二句或回复时，同一个元素展开成对话窗；对话记录在 `bubble/useTalkLog.ts`，窗的部件是 `ui/game/CommFloat`。快速输入在同一处打开。
 - 入口：`stack.html#/bubble`，`BubbleRoot.tsx`；子目录 `bubble/`。
-- 数据：agentd `/desktop/inbox/unread`、`/feed`、`/turn/cancel`、`/feedback`、`/say`、`/agent/scopes`、`/character/runtime`、`POST /commitments/:id/seen`（提醒卡显示时）；`/desktop/presence` 由原生经桥 `desktop.onPresence` 推来（`hooks/usePresence`）；桥 `desktop.onCommand`、`desktop.say`、`desktop.action`、`feed.subscribe`、`stack.collapse`、`window.takeKey`、`window.releaseKey`、`window.openMain`、`avatar.stopSpeech`、`character.list`；`data/reminders`。
+- 数据：agentd `/desktop/inbox/unread`、`/feed`、`/turn/cancel`、`/feedback`、`/say`、`/agent/scopes`、`/character/runtime`、`POST /timed/:id/seen`（提醒卡显示时）；`/desktop/presence` 由原生经桥 `desktop.onPresence` 推来（`hooks/usePresence`）；桥 `desktop.onCommand`、`desktop.say`、`desktop.action`、`feed.subscribe`、`stack.collapse`、`window.takeKey`、`window.releaseKey`、`window.openMain`、`avatar.stopSpeech`、`character.list`；`data/reminders`。
 - 测试：单测 `bubble`、`quick-input-voice`、`selection-actions`；e2e `bubble`、`command-ring`、`shell-appearance`、`desktop-panels`。
 
 #### `camera`

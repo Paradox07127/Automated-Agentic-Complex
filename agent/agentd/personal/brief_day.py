@@ -317,9 +317,10 @@ def brief_day(server, day: date, now: float):
         hidden = server.memory._judge([(source, evidence) for *_, source, evidence in found])
     memories = [{'at': at, 'text': text} for at, text, source, evidence in found
                 if not hidden(source, evidence)]
-    reminders = [{'title': title, 'due_at': at, 'state': state} for title, at, state in rows(
-        "SELECT text,due_at,state FROM commitments WHERE state!='cancelled' AND due_at>=? AND due_at<?"
-        ' ORDER BY due_at,id', (start, tomorrow))]
+    # done without a last_run_at: closed or cancelled before its time came
+    reminders = [{'title': title, 'at': at, 'state': state} for title, at, state in rows(
+        "SELECT text,at,state FROM timed WHERE does='tell' AND state!='off' AND (state!='done' OR last_run_at IS NOT NULL) AND at>=? AND at<?"
+        ' ORDER BY at,id', (start, tomorrow))]
     for stored_day, cost in rows('SELECT day,SUM(cost_usd) FROM model_usage WHERE day BETWEEN ? AND ? GROUP BY day',
                                  (date.fromtimestamp(since).isoformat(), day.isoformat())):
         totals['cost'][date.fromisoformat(stored_day)] += cost

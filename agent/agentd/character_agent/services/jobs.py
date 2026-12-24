@@ -44,7 +44,7 @@ def job_record(row, private=False):
 
 def users_words(payload):
     """What the user said for a job with this stored payload, without what a button of hers sent and did not show. The instruction of
-    a schedule may be hers."""
+    timed work may be hers."""
     asked = [payload.get('shown', payload['user_request'])] if payload.get('source_run_id') or payload.get('own_words') else []
     return [words for words in (*asked, *(word.get('shown', word['said']) for word in payload.get('added', ()))) if words]
 
@@ -83,14 +83,15 @@ class JobStore:
                         (uuid.uuid4().hex, ident, seq, state, self.clock()))
         self.notify()  # a waiting worker reads after this transaction, since it needs self.lock
 
-    def submit(self, title, payload, *, conversation_id=None, source_turn_id=None, require_conversation=False):
+    def submit(self, title, payload, *, conversation_id=None, source_turn_id=None, require_conversation=False, stored=lambda job_id: None):
+        """stored(job_id) writes in the job's transaction; what it raises takes the job back."""
         if not 1 <= len(title.strip()) <= 200:
             raise ValueError('invalid_job')
         ident, run, now = uuid.uuid4().hex, 'bg-' + uuid.uuid4().hex, self.clock()
-        with self.lock:
+        with self.lock, self.db:
             if require_conversation and self.db.execute(
                     'SELECT 1 FROM conversations WHERE id=?', (conversation_id,)).fetchone() is None:
-                raise ValueError('schedule_conversation_unavailable')
+                raise ValueError('conversation_unavailable')
             pending = self.db.execute("SELECT COUNT(*) FROM personal_jobs WHERE state IN ('queued','running')").fetchone()[0]
             if pending >= 20: raise ValueError('background_queue_full')
             self.db.execute("INSERT INTO personal_jobs(job_id,title,state,run_id,payload,created_at,updated_at,conversation_id,source_turn_id) "
@@ -98,7 +99,7 @@ class JobStore:
                             (ident, title, run, encode(payload), now, now, conversation_id, source_turn_id))
             self._remember_run(ident, run, 0, conversation_id, payload, now)
             self._event(ident, 'queued')
-            self.db.commit()
+            stored(ident)
         return self.get(ident)
 
     def get(self, ident, private=False):

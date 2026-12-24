@@ -70,6 +70,8 @@ related: filters, memory, copy-diagnostics, install
 
 除了 API Key 和登录，其他文件没有加密。能用你这个电脑账户的人和程序都读得到，备份软件也会带走它们。
 
+应用更新要改动提醒和定时任务的存法时，会先把原来的另存一份，和对话放在同一个文件夹，14 天后自动删掉。
+
 ## 不聊天时，它会连到哪里
 
 - **检查更新**：启动后和之后每 6 小时，连 GitHub。在[自动检查更新](app:settings/about/update)里关。

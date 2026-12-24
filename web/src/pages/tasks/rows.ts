@@ -1,10 +1,10 @@
 // List rows of the three tabs: what each row says, its end shape and its corner tag, from the task view and the schedules.
 import { AGENT_NAME, formatDuration, type Approval, type Question, type Task } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
-import type { Schedule } from '../../domain/schedules';
+import type { Timed } from '../../domain/timed';
 import i18next from '../../i18n';
 import { isEnded, pendingOf, type TasksView } from './model';
-import { dayName, dayText, isProposal, triggerText } from './schedules';
+import { dayName, dayText, timeText } from './timed';
 
 /** End shape: tracking ring (running), yellow ring (waiting for you), hatch (queued, paused, stopped), forbid (failed), check (done). */
 export type Shape = 'trk' | 'trkY' | 'hatch' | 'forbid' | 'ok';
@@ -20,8 +20,8 @@ export interface ListRow {
   /** The row's category strip: waiting on you, she is doing it, a schedule; none once it ended. */
   category: 'yours' | 'doing' | 'timed' | 'none';
   src: 'role' | 'code' | 'sched';
-  /** Corner tag: an approval's seconds left, or a proposal's 待处理. */
-  tag?: number | 'proposal' | null;
+  /** Corner tag: an approval's seconds left. */
+  tag?: number | null;
   /** Other `sel` values that pick this row: the open items it holds, and for an external session's item its `ext:` task. */
   keys?: string[];
 }
@@ -143,26 +143,25 @@ export function doneGroups(tasks: readonly Task[], view: TasksView, now: number)
 
 export const matches = (t: Task, q: string) => !q || t.title.includes(q) || (t.summary ?? '').includes(q);
 
-/** 她提议的 (proposals not yet on), 开着, 暂停. */
-export function schedGroups(list: readonly Schedule[], now: number): RowGroup[] {
-  const row = (s: Schedule): ListRow => ({
-    id: s.schedule_id,
-    title: s.title,
-    state: i18next.t(s.last_error ? 'tasks:rows.sched.lastFailed' : isProposal(s) ? 'tasks:rows.sched.proposal' : s.enabled ? 'tasks:rows.sched.on' : 'common:status.paused'),
-    sub: [
-      triggerText(s.trigger),
-      ...(s.enabled
-        ? [s.next_run_at != null ? i18next.t('tasks:rows.sched.next', { when: dayText(s.next_run_at, now) }) : i18next.t(s.trigger.kind === 'session_done' ? 'tasks:rows.sched.afterSession' : 'tasks:rows.sched.nextNone')]
-        : []),
-    ],
-    shape: s.last_error ? 'forbid' : s.enabled ? 'trk' : 'hatch',
-    category: isProposal(s) ? 'yours' : 'timed',
-    src: 'sched',
-    ...(isProposal(s) ? { tag: 'proposal' } : {}),
-  });
+/** 开着, 暂停. */
+export function schedGroups(list: readonly Timed[], now: number): RowGroup[] {
+  const row = (e: Timed): ListRow => {
+    const when = timeText(e);
+    return {
+      id: e.id,
+      title: e.text,
+      state: i18next.t(e.last_error ? 'tasks:rows.sched.lastFailed' : e.state === 'on' ? 'tasks:rows.sched.on' : 'common:status.paused'),
+      sub: [
+        ...(when ? [when] : []),
+        ...(e.state === 'on' ? [e.at !== null ? i18next.t('tasks:rows.sched.next', { when: dayText(e.at * 1000, now) }) : i18next.t('tasks:rows.sched.afterSession')] : []),
+      ],
+      shape: e.last_error ? 'forbid' : e.state === 'on' ? 'trk' : 'hatch',
+      category: 'timed',
+      src: 'sched',
+    };
+  };
   return [
-    { key: 'proposal', title: i18next.t('tasks:rows.sched.proposal'), rows: list.filter(isProposal).map(row) },
-    { key: 'on', title: i18next.t('tasks:rows.sched.on'), rows: list.filter((s) => s.enabled).map(row) },
-    { key: 'off', title: i18next.t('common:status.paused'), rows: list.filter((s) => !s.enabled && !isProposal(s)).map(row) },
+    { key: 'on', title: i18next.t('tasks:rows.sched.on'), rows: list.filter((e) => e.state === 'on').map(row) },
+    { key: 'off', title: i18next.t('common:status.paused'), rows: list.filter((e) => e.state !== 'on').map(row) },
   ].filter((g) => g.rows.length > 0);
 }

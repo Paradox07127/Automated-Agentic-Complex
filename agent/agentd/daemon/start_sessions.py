@@ -34,8 +34,8 @@ def start(server, args, store_db, hook_token):
                 reply_language=server.word_language, egress=server.egress,
                 approval_mode=lambda: server.character_agent.settings.snapshot()["approval_mode"])
             server.sessions.on_change = server.registry.on_session = lambda ev: server.feed.publish("session", ev)
-            server.sessions.on_codex_done = lambda session_id: server.commitments is not None and server.commitments.fire(
-                "session_done", {"agent": "codex", "session_id": session_id})
+            server.sessions.on_codex_done = lambda session_id, cwd: server.timed is not None and server.timed.happened(
+                "session_done", agent="codex", session_id=session_id, project=cwd, dispatched=False)
             server.sessions.tasks = server.dispatcher.tasks = server.tasks
             server.sessions.folder_mode = folder_mode
         if server.signals is not None:

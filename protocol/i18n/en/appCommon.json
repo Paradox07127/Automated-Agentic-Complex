@@ -132,7 +132,6 @@
       "protocolUnavailable": "The current AI engine can’t be used; update it, then check again in Settings › AI Engine"
     },
     "rejected": {
-      "no_commitments": "Creating reminders isn’t supported yet",
       "no_llm": "Chat is off; message not sent",
       "invalid_text": "Too long; message not sent",
       "no_pending_approval": "No request is awaiting approval",

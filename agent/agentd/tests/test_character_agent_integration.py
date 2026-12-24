@@ -718,7 +718,7 @@ class IntegrationTests(IntegrationFixture):
 
     def test_a_turn_with_a_feature_off_writes_nothing_of_that_feature(self):
         tables = ('episodes', 'episodes_fts', 'screen_summaries', 'session_summaries', 'task_cards', 'day_summaries', 'proactive_log',
-                  'tasks', 'task_events', 'schedules', 'commitments', 'desk_log')
+                  'tasks', 'task_events', 'timed', 'desk_log')
         def stored():
             files = ((self.db, tables), (self.server.activity_db, ('observation_frames', 'observation_analyses')))
             return {table: db.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0] for db, names in files for table in names}
@@ -733,18 +733,18 @@ class IntegrationTests(IntegrationFixture):
 
     def test_the_users_own_words_reach_the_model_as_typed(self):
         from datetime import datetime, timedelta, timezone
-        from personal.commitments import Commitments
-        self.server.commitments = Commitments(self.db, lock=self.server.memory.lock)
+        from personal.timed import Timed
+        self.server.timed = Timed(self.db)
         due = (datetime.now(timezone.utc) + timedelta(days=1)).replace(microsecond=0)
         words = '明天上午十点提醒我给 13812345678 打电话，再发邮件给 alice@example.com'
         def script(session, prompt, options):
-            yield from session.use(options, 'reminder_create', {'text': '给 13812345678 打电话', 'due_at': due.isoformat()})
+            yield from session.use(options, 'timed', {'action': 'add', 'text': '给 13812345678 打电话', 'at': due.isoformat()})
             yield from chat(session, prompt, options)
         self.script = script
         self.line(words + '，令牌 sk-abcdefghijklmnopqrstuvwx')
         prompt = self.sessions[-1].calls[0]['prompt']
         self.assertIn(words + '，令牌 sk-abcdefghijklmnopqrstuvwx', prompt)
-        self.assertEqual([i['text'] for i in self.server.commitments.list()], ['给 13812345678 打电话'], self.sessions[-1].responses)
+        self.assertEqual([i['text'] for i in self.server.timed.list()], ['给 13812345678 打电话'], self.sessions[-1].responses)
 
     def test_backend_switch_keeps_product_history_and_closes_old_session(self):
         self.line('第一轮')
@@ -1157,12 +1157,12 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(len(self.server.window()), 2)
 
     def test_a_side_session_sets_reminders_the_focus_timer_and_memories_at_once_and_nothing_else(self):
-        from personal.commitments import Commitments
-        self.server.commitments = Commitments(self.db, lock=self.server.memory.lock)
+        from personal.timed import Timed
+        self.server.timed = Timed(self.db)
         task, said = self.busy_foreground(), '十分钟后提醒我喝水，陪我专注 25 分钟，还有我喜欢乌龙茶'
-        calls = {'reminder_create': {'text': '喝水', 'due_in_seconds': 600}, 'focus_start': {'minutes': 25},
+        calls = {'timed': {'action': 'add', 'text': '喝水', 'in_seconds': 600}, 'focus_start': {'minutes': 25},
                  'memory_propose': {'operation': 'add', 'text': '喜欢乌龙茶', 'evidence_quote': '我喜欢乌龙茶'}}
-        refused = ('artifact_write', 'work_start', 'schedule_create', 'app_config_change', 'desktop_act', 'desktop_task', 'avatar_outfit')
+        refused = ('artifact_write', 'work_start', 'app_config_change', 'desktop_act', 'desktop_task', 'avatar_outfit')
         def ask(remember=True):
             results, script = {}, self.script
             def use(session, prompt, options):
@@ -1177,18 +1177,18 @@ class IntegrationTests(IntegrationFixture):
             return results
         results = ask(remember=False)
         self.assertTrue(all('error' in result for result in results.values()), results)
-        self.assertEqual((self.server.commitments.list(), self.server.focus.public(), self.server.memory.active()), ([], None, []))
+        self.assertEqual((self.server.timed.list(), self.server.focus.public(), self.server.memory.active()), ([], None, []))
         results = ask()
         self.assertEqual({name for name, result in results.items() if 'error' not in result}, set(calls), results)
-        self.assertEqual([item['text'] for item in self.server.commitments.list()], ['喝水'])
+        self.assertEqual([item['text'] for item in self.server.timed.list()], ['喝水'])
         self.assertEqual([fact['text'] for fact in self.server.memory.active()], ['喜欢乌龙茶'])
         self.assertEqual(self.server.focus.public()['minutes'], 25)
         self.assertEqual((self.state(task['run_id']), self.sessions[0].interrupted), ('running', 0))
         self.assertIn('leave both to that reply', self.sessions[0].steers[-1][0])
 
     def test_a_reminder_is_set_though_the_user_says_something_else_before_her_side_reply_does_it(self):
-        from personal.commitments import Commitments
-        self.server.commitments = Commitments(self.db, lock=self.server.memory.lock)
+        from personal.timed import Timed
+        self.server.timed = Timed(self.db)
         for go_on in ('typed', 'spoken', 'typed once her work is over'):
             with self.subTest(go_on):
                 task, held = self.busy_foreground(), threading.Event()
@@ -1197,7 +1197,7 @@ class IntegrationTests(IntegrationFixture):
                 def ask(session, prompt, options):
                     if prompt.endswith('提醒我喝水'):
                         while not held.wait(.01) and not options['cancelled'](): pass
-                        results.append(options['tool_handler']('reminder_create', {'text': go_on, 'due_in_seconds': 600}))
+                        results.append(options['tool_handler']('timed', {'action': 'add', 'text': go_on, 'in_seconds': 600}))
                     yield from script(session, prompt, options)
                 self.script = ask
                 first = self.server.say(Message('十分钟后提醒我喝水'))[1]
@@ -1217,7 +1217,7 @@ class IntegrationTests(IntegrationFixture):
                 spoken = {item['data']['line_id'] for item in self.server.feed.since(0) if item['event'] == 'line' and item['data']['speak']}
                 self.assertEqual(spoken & {first['line_id'], second['line_id']}, {second['line_id']} if go_on == 'spoken' else set())
                 self.server.speech = None
-                self.assertIn(go_on, [item['text'] for item in self.server.commitments.list()])
+                self.assertIn(go_on, [item['text'] for item in self.server.timed.list()])
                 self.gates['TASK'].set()
                 until(self, lambda: not self.server._live_lines and not self.controller.busy(), timeout=HANG)
                 self.assertEqual([self.state(body['line_id']) for body in (task, first, second)], ['completed'] * 3)
@@ -2360,17 +2360,17 @@ class JobReportTests(IntegrationFixture):
 
     def test_a_told_job_is_not_told_again_after_a_restart(self):
         _, job = self.handed_off()
-        self.server._schedules_due(None)
+        self.server._tell_results(None)
         self.settled()
         self.server._reported_tasks.clear()  # a new process: the same store, nothing in memory
         with patch.object(self.server, 'claim_line', return_value=True) as claim:
-            self.server._schedules_due(None)
+            self.server._tell_results(None)
         claim.assert_not_called()
 
     def test_a_job_whose_conversation_was_cleared_meanwhile_starts_no_report(self):
         self.handed_off(self.server.clear_history)
         for _ in range(3):
-            self.server._schedules_due(None)
+            self.server._tell_results(None)
             self.settled()
         self.assertEqual([item['data'] for item in self.server.feed.since(0)
                           if item['event'] == 'line' and item['data']['line_id'].startswith('report-')], [])
@@ -2383,7 +2383,7 @@ class JobReportTests(IntegrationFixture):
         self.line('昨晚没睡好')
         job = self.controller.submit_job('订会议室', '订会议室', '订会议室', words_only=True)
         until(self, lambda: self.controller.jobs.store.get(job['job_id'])['state'] == 'succeeded', HANG)
-        self.server._schedules_due(None)
+        self.server._tell_results(None)
         self.settled()
         prompts = [call['prompt'] for session in self.sessions for call in session.calls]
         [assignment] = [prompt for prompt in prompts if 'background_assignment' in prompt]
@@ -2393,11 +2393,11 @@ class JobReportTests(IntegrationFixture):
 
     def test_the_next_version_of_a_told_job_is_told_too(self):
         _, job = self.handed_off()
-        self.server._schedules_due(None)
+        self.server._tell_results(None)
         self.settled()
         self.controller.job_runner.resume_job(job['job_id'], text='标题改成蓝色')
         until(self, lambda: self.controller.jobs.store.get(job['job_id'])['state'] == 'succeeded', HANG)
-        self.server._schedules_due(None)
+        self.server._tell_results(None)
         self.settled()
         again = self.controller.deliveries.produce(self.controller.jobs.store.get(job['job_id'])['run_id'])
         self.assertTrue(self.controller.deliveries.was_told(again['run_id']))
@@ -2406,6 +2406,6 @@ class JobReportTests(IntegrationFixture):
         self.handed_off()
         self.server.speech = test_server.FakeRelay()
         self.server.gate.enabled = False
-        self.server._schedules_due(None)
+        self.server._tell_results(None)
         self.settled()
         self.assertEqual(len([call for call in self.server.speech.calls if call[0] == 'speak']), 1)

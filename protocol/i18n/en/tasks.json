@@ -38,7 +38,7 @@
     },
     "deleteSchedule": {
       "title": "Delete “{{title}}”?",
-      "body": "Its run records are deleted too. This can’t be undone. Tasks it already started stay in In Progress and History."
+      "body": "This can’t be undone. Tasks it already started stay in In Progress and History."
     },
     "leave": {
       "title": "Discard unsaved changes?",
@@ -79,7 +79,10 @@
       "scope_revoked": "Folder access was revoked; edit the task and choose the folder access again",
       "unknown_scope": "The folder access is no longer available; edit the task and choose it again",
       "scope_changed": "The files were moved or replaced; edit the task and choose the folder access again",
-      "schedule_conversation_unavailable": "The linked chat is no longer available; edit the task and choose a chat again"
+      "conversation_unavailable": "The linked chat is no longer available; edit the task and choose a chat again",
+      "missed": "The computer was off or asleep at its time and for 6 hours after it, so this run was skipped. Click “Run Now” to do it now",
+      "plugin_off": "Tasks & Schedules was off at its time, so this run was skipped. Click “Run Now” to do it now",
+      "time_passed": "That time has passed. Click “Run Now” to do it now, or give a new time in Chat"
     },
     "failedRetry": "Couldn’t finish the action, and the cause is unknown; try again later",
     "untitledConv": "Untitled chat",
@@ -132,12 +135,10 @@
       "expired": "Expired"
     },
     "sched": {
-      "lastFailed": "Last Run Failed",
-      "proposal": "Suggested",
+      "lastFailed": "Last Run Not Done",
       "on": "On",
       "next": "Next {{when}}",
-      "afterSession": "Runs after a session ends",
-      "nextNone": "Next —"
+      "afterSession": "Runs after a session ends"
     },
     "track": "Tracking",
     "groups": {
@@ -231,21 +232,13 @@
   },
   "schedule": {
     "toggle": "Turn on “{{title}}”",
-    "proposed": "{{trigger}} │ Suggested by the Operator",
     "last": "Last <b>{{when}}</b>",
     "openJob": "View That Run",
     "neverRun": "Hasn’t run yet",
-    "proposal": {
-      "body": "Once turned on, it runs on schedule.",
-      "bodyScope": "Once turned on, it runs on schedule and reads “{{scope}}”.",
-      "enable": "Turn On",
-      "editFirst": "Edit Before Turning On"
-    },
-    "lastFailed": "Last run failed",
+    "lastFailed": "Last run not done",
     "lastFailedNote": "The last run couldn’t be submitted; retry, or see the Diagnostics page for details",
     "repick": "Choose Folders Again",
     "next": "Next <b>{{when}}</b>",
-    "nextNone": "Next —",
     "left": "In <b>{{left}}</b>",
     "config": "Linked Settings",
     "scopeGone": "The original access is unavailable",

@@ -36,7 +36,7 @@ class AgentSnapshotTest(unittest.TestCase):
         self.assertEqual(len(snapshot["tasks"]["tasks"]), 1)
         # No controller and no reminder store run here.
         self.assertEqual({part for part, body in snapshot.items() if body is None},
-                         {"interactions", "personal_tasks", "deliveries", "commitments"})
+                         {"interactions", "personal_tasks", "deliveries", "timed"})
         with patch.dict(plugins.resolved, {"personal_agent": False}):
             self.assertIsNone(get("/agent/snapshot")[1]["tasks"])
 

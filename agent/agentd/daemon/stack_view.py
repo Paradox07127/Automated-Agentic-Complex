@@ -10,8 +10,7 @@ BRIEF_LIFE = 30.0
 DELIVERY_LIFE = 30.0  # from its production: an older one is no news
 NOTES_KEEP = 512
 SAFETY_READ = 30.0  # seconds between full reads without an event
-COMMITMENT_STATES = ("armed", "triggered", "fulfilled", "cancelled")
-STACK_EVENTS = ("approval", "task", "delivery", "agent_interaction", "commitment")
+STACK_EVENTS = ("approval", "task", "delivery", "agent_interaction", "timed")
 
 
 class Unavailable(Exception):
@@ -22,16 +21,12 @@ def ms(seconds):
     return round((seconds or 0) * 1000)
 
 
-def _occurrences(value):
-    return {k: v for k, v in value.items() if type(v) is int and v > 0} if isinstance(value, dict) else {}
-
-
 def _is_hidden(row):
     return row.get("redacted") is True or (row.get("delivery") or {}).get("redacted") is True
 
 
-def _note(kind, text, session_id=None, trace_id=None, commitment_id=None, **task):
-    return {"kind": kind, "text": text, "session_id": session_id, "trace_id": trace_id, "commitment_id": commitment_id, **task}
+def _note(kind, text, session_id=None, trace_id=None, **task):
+    return {"kind": kind, "text": text, "session_id": session_id, "trace_id": trace_id, **task}
 
 
 class StackView:
@@ -56,7 +51,7 @@ class StackView:
         with self._lock:
             now = self._clock()
             for read, sync in (("approvals", self._sync_approvals), ("questions", self._sync_questions),
-                               ("tasks", self._sync_deliveries), ("commitments", self._sync_reminders)):
+                               ("tasks", self._sync_deliveries), ("reminders", self._sync_reminders)):
                 try:
                     rows = getattr(self._sources, read)()
                 except Unavailable:
@@ -99,27 +94,25 @@ class StackView:
 
     def _sync_reminders(self, rows, now):
         def covered(c):
-            return any(e["part"] == "announce" and e["card"].get("commitment_revisions", {}).get(c["id"]) == c["revision"]
+            return any(e["part"] == "announce" and e["card"].get("timed_revisions", {}).get(c["id"]) == c["revision"]
                        for e in self._entries.values())
         fresh = []
         for c in rows:
             ident = f"rem-{c['id']}"
             shown = self._entries.get(ident)
-            if shown and c["state"] == "fulfilled" and c["seen_at"] is not None and c["handled_at"] is None:
+            if shown and c["seen_at"] is not None and c["handled_at"] is None:
                 fresh.append(shown)  # seen on this card, which stays until the user closes it
-            elif c["state"] == "triggered" and not covered(c) and self._away.get(ident) != c["revision"]:
+            elif c["state"] == "due" and not covered(c) and self._away.get(ident) != c["revision"]:
                 fresh.append({"card": {"id": ident, "kind": "notice", "variant": "reminder", "title": c["text"],
-                                       "commitment_id": c["id"], "commitment_revisions": {c["id"]: c["revision"]}},
-                              "key": c["revision"], "at": ms(c.get("due_at")), "level": "reminder",
-                              "note": _note("reminder", redact(c["text"], contacts=False)[0], commitment_id=c["id"])})
+                                       "timed_revisions": {c["id"]: c["revision"]}},
+                              "key": c["revision"], "at": ms(c["at"]), "level": "reminder",
+                              "note": _note("reminder", redact(c["text"], contacts=False)[0])})
         self._sync("reminders", fresh)
         self._let_go("rem-", {f"rem-{c['id']}" for c in rows})
-        open_ = {c["id"] for c in rows if c.get("handled_at") is None}
+        open_ = {c["id"] for c in rows if c["handled_at"] is None}
         for ident, e in list(self._entries.items()):
-            if e["part"] != "announce":
-                continue
-            ids = [x for x in (e["card"].get("commitment_id"), *e["card"].get("commitment_revisions", {})) if x is not None]
-            if ids and not any(x in open_ for x in ids):
+            ids = e["card"].get("timed_revisions")
+            if e["part"] == "announce" and ids and open_.isdisjoint(ids):
                 del self._entries[ident]
 
     def _sync(self, part, fresh):
@@ -159,7 +152,6 @@ class StackView:
         noted = settings["system"] and kind not in ("brief", "external")
         if settings["hidden"] and not noted:
             return
-        due = _occurrences(a.get("commitment_revisions")) if a["kind"] == "reminder_due" else {}
         until = None
         if kind == "error":
             card = {"id": ident, "kind": "error", "task_id": a.get("session_id") or "", "title": a["headline"],
@@ -170,12 +162,9 @@ class StackView:
                 card["task_id"] = f"task:{a['origin']}"
             until = now + DONE_LIFE
         elif kind == "reminder":
-            card = {"id": ident, "kind": "notice", "variant": "reminder", "title": a["headline"]}
-            if a["kind"] == "reminder_due":
-                card["commitment_revisions"] = due
-                if a.get("origin") is not None:
-                    card["commitment_id"] = a["origin"]
-            for c, revision in due.items():
+            card = {"id": ident, "kind": "notice", "variant": "reminder", "title": a["headline"],
+                    "timed_revisions": a["timed_revisions"]}
+            for c, revision in a["timed_revisions"].items():
                 listed = self._entries.get(f"rem-{c}")
                 if listed is not None and listed["key"] == revision:
                     del self._entries[f"rem-{c}"]
@@ -187,8 +176,7 @@ class StackView:
             card["body"] = a["detail"]
         self._entries[ident] = {"card": card, "part": "announce", "at": ms(now), "until": until, "mode": mode, "collapsed": False}
         if noted:
-            self._entries[ident]["note"] = _note(kind, a["headline"], a.get("session_id"), a.get("trace_id"),
-                                                 a.get("origin") if reminder else None)
+            self._entries[ident]["note"] = _note(kind, redact(a["headline"], contacts=False)[0], a.get("session_id"), a.get("trace_id"))
 
     def collapse(self, ident):
         with self._lock:
@@ -219,11 +207,11 @@ class StackView:
                 self._notes = [*(x for x in self._notes if x != ident), ident][-NOTES_KEEP:]
                 self._note_runs[ident] = e.get("run_id")
                 self._note_runs = {x: run for x, run in self._note_runs.items() if x in self._notes}
-                for commitment, rev in e["card"].get("commitment_revisions", {}).items():
+                for timed, rev in e["card"].get("timed_revisions", {}).items():
                     try:
-                        self._sources.seen(commitment, rev)
+                        self._sources.seen(timed, rev)
                     except Exception:
-                        LOG.warning("stack: reminder %s not marked seen", commitment, exc_info=True)
+                        LOG.warning("stack: reminder %s not marked seen", timed, exc_info=True)
             self._changed()
             return True
 
@@ -292,19 +280,8 @@ class StackView:
                     self.announce(item["data"])
                 elif item.get("event") in STACK_EVENTS:
                     read = True
-                    if item["event"] == "commitment":
-                        self._settle_commitment(item["data"])
             if read or self._clock() - last >= SAFETY_READ:
                 last = self._clock()
                 self.refresh()
             else:
                 self.sweep()
-
-    def _settle_commitment(self, data):
-        ident = (data.get("commitment") or {}).get("id")
-        if not isinstance(ident, str) or data.get("action") not in ("cancelled", "snoozed", "completed"):
-            return
-        with self._lock:
-            for x, e in list(self._entries.items()):
-                if e["part"] == "announce" and e["card"].get("commitment_id") == ident:
-                    del self._entries[x]

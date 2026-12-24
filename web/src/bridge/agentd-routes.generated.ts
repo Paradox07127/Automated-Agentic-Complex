@@ -535,22 +535,34 @@ export interface AgentSnapshotResponse {
     }>;
     next_cursor: string | null;
   } | null;
-  commitments: {
-    commitments: Array<{
+  timed: {
+    timed: Array<{
       id: string;
+      does: 'tell' | 'work';
       text: string;
-      due_at: number | null;
-      state: string;
-      created_at: number;
-      created_line: unknown;
-      delivered_line: unknown;
-      updated_at: number;
+      instruction: string | null;
+      at: number | null;
+      clock: string | null;
+      days: number[] | null;
+      event: null | {
+        kind: 'session_done';
+        agent?: 'claude' | 'codex';
+        project?: string;
+        session_id?: string;
+        every?: boolean;
+      } | { kind: 'approval_waiting'; minutes: number };
+      state: 'on' | 'due' | 'done' | 'missed' | 'off';
+      snoozed: boolean;
+      conversation_id: string | null;
+      scope_id: string | null;
+      last_run_at: number | null;
+      last_job_id: string | null;
+      last_error: string | null;
+      seen_at: number | null;
+      handled_at: number | null;
       revision: number;
-      repeat: string | null;
-      trigger: unknown;
-      seen_at: unknown;
-      handled_at: unknown;
-      series_at: number | null;
+      created_at: number;
+      updated_at: number;
     }>;
   } | null;
   approvals: {
@@ -924,7 +936,7 @@ export interface DesktopPresenceResponse {
     approvals: Array<{ title: string | null }>;
     questions_more: number;
     approvals_more: number;
-    reminders: Array<{ due_at: number; state: string }>;
+    reminders: Array<{ at: number; state: string }>;
     waiting: number;
   };
   agent: { state: string; since: number | null };
@@ -1028,7 +1040,6 @@ export interface StackResponse {
         text: string;
         session_id: string | null;
         trace_id: string | null;
-        commitment_id: string | null;
         task_id?: string;
       };
     };
@@ -1444,73 +1455,75 @@ export interface EpisodesResponse {
   }>;
 }
 
-/** protocol/C6-agentd-api/schemas/commitments.json */
-export interface CommitmentsResponse {
-  commitments: Array<{
+/** protocol/C6-agentd-api/schemas/timed.json */
+export interface TimedResponse {
+  timed: Array<{
     id: string;
+    does: 'tell' | 'work';
     text: string;
-    due_at: number | null;
-    state: 'armed' | 'triggered' | 'fulfilled' | 'missed' | 'cancelled';
-    created_at: number;
-    created_line: string | null;
-    delivered_line: string | null;
-    updated_at: number;
-    revision: number;
-    repeat: 'daily' | 'weekdays' | null;
-    trigger: null | { kind: 'session_done'; agent?: 'claude' | 'codex'; session_id?: string } | { kind: 'approval_waiting'; minutes: number };
+    instruction: string | null;
+    at: number | null;
+    clock: string | null;
+    days: number[] | null;
+    event: null | {
+      kind: 'session_done';
+      agent?: 'claude' | 'codex';
+      project?: string;
+      session_id?: string;
+      every?: boolean;
+    } | { kind: 'approval_waiting'; minutes: number };
+    state: 'on' | 'due' | 'done' | 'missed' | 'off';
+    snoozed: boolean;
+    conversation_id: string | null;
+    scope_id: string | null;
+    last_run_at: number | null;
+    last_job_id: string | null;
+    last_error: string | null;
     seen_at: number | null;
     handled_at: number | null;
-    series_at: number | null;
+    revision: number;
+    created_at: number;
+    updated_at: number;
   }>;
 }
 
-/** protocol/C6-agentd-api/schemas/schedules.json */
-export interface SchedulesResponse {
-  schedules: Array<{
-    schedule_id: string;
-    title: string;
-    instruction: string;
-    trigger: { kind: 'daily'; at: string; weekdays: number[] } | { kind: 'weekly'; weekday: number; at: string } | { kind: 'session_done'; target: 'claude' | 'codex' | null; project: string | null };
-    enabled: boolean;
-    created_from: string;
+/** protocol/C6-agentd-api/schemas/timed-entry.json */
+export interface TimedEntryResponse {
+  entry: {
+    id: string;
+    does: 'tell' | 'work';
+    text: string;
+    instruction: string | null;
+    at: number | null;
+    clock: string | null;
+    days: number[] | null;
+    event: null | {
+      kind: 'session_done';
+      agent?: 'claude' | 'codex';
+      project?: string;
+      session_id?: string;
+      every?: boolean;
+    } | { kind: 'approval_waiting'; minutes: number };
+    state: 'on' | 'due' | 'done' | 'missed' | 'off';
+    snoozed: boolean;
     conversation_id: string | null;
     scope_id: string | null;
-    next_run_at: number | null;
     last_run_at: number | null;
     last_job_id: string | null;
     last_error: string | null;
+    seen_at: number | null;
+    handled_at: number | null;
+    revision: number;
     created_at: number;
     updated_at: number;
-    accepted_at: number | null;
-  }>;
-}
-
-/** protocol/C6-agentd-api/schemas/schedule.json */
-export interface ScheduleResponse {
-  schedule: {
-    schedule_id: string;
-    title: string;
-    instruction: string;
-    trigger: { kind: 'daily'; at: string; weekdays: number[] } | { kind: 'weekly'; weekday: number; at: string } | { kind: 'session_done'; target: 'claude' | 'codex' | null; project: string | null };
-    enabled: boolean;
-    created_from: string;
-    conversation_id: string | null;
-    scope_id: string | null;
-    next_run_at: number | null;
-    last_run_at: number | null;
-    last_job_id: string | null;
-    last_error: string | null;
-    created_at: number;
-    updated_at: number;
-    accepted_at: number | null;
   };
 }
 
 /** protocol/C6-agentd-api/schemas/deleted.json */
 export interface DeletedResponse { deleted: true }
 
-/** protocol/C6-agentd-api/schemas/schedule-run.json */
-export interface ScheduleRunResponse { job_id: string }
+/** protocol/C6-agentd-api/schemas/timed-run.json */
+export interface TimedRunResponse { job_id: string }
 
 /** protocol/C6-agentd-api/schemas/proactive-settings.json */
 export interface ProactiveSettingsResponse { quiet_enabled: boolean; quiet_ranges: Array<number[]> }
@@ -2186,7 +2199,7 @@ export interface IntegrationMotionsResponse { phrases: string[] }
 export interface IntegrationRemindersResponse { request_id: string; state: 'pending'; expires_in_s: number }
 
 /** protocol/C6-agentd-api/schemas/integration-reminder.json */
-export interface IntegrationReminderResponse { request_id: string; state: 'pending' | 'accepted' | 'declined' | 'expired'; commitment_id: string | null }
+export interface IntegrationReminderResponse { request_id: string; state: 'pending' | 'accepted' | 'declined' | 'expired'; reminder_id: string | null }
 
 /** protocol/C6-agentd-api/schemas/integration-memory.json */
 export interface IntegrationMemoryResponse {
@@ -2457,26 +2470,6 @@ export interface ApprovalDecisionResponse { ok: true }
 
 /** protocol/C6-agentd-api/schemas/session-command.json */
 export interface SessionCommandResponse { state: 'accepted' }
-
-/** protocol/C6-agentd-api/schemas/commitment.json */
-export interface CommitmentResponse {
-  commitment: {
-    id: string;
-    text: string;
-    due_at: number | null;
-    state: 'armed' | 'triggered' | 'fulfilled' | 'missed' | 'cancelled';
-    created_at: number;
-    created_line: string | null;
-    delivered_line: string | null;
-    updated_at: number;
-    revision: number;
-    repeat: 'daily' | 'weekdays' | null;
-    trigger: null | { kind: 'session_done'; agent?: 'claude' | 'codex'; session_id?: string } | { kind: 'approval_waiting'; minutes: number };
-    seen_at: number | null;
-    handled_at: number | null;
-    series_at: number | null;
-  };
-}
 
 /** protocol/C6-agentd-api/schemas/conversation.json */
 export interface ConversationResponse {
@@ -2812,12 +2805,11 @@ export interface AgentdResponses {
   'PUT /plugins/:plugin_id': PluginUserResponse;
   'DELETE /plugins/:plugin_id': PluginsRemovedResponse;
   'GET /episodes': EpisodesResponse;
-  'GET /commitments': CommitmentsResponse;
-  'GET /schedules': SchedulesResponse;
-  'POST /schedules': ScheduleResponse;
-  'PUT /schedules/:schedule_id': ScheduleResponse;
-  'DELETE /schedules/:schedule_id': DeletedResponse;
-  'POST /schedules/:schedule_id/run': ScheduleRunResponse;
+  'GET /timed': TimedResponse;
+  'POST /timed': TimedEntryResponse;
+  'PUT /timed/:timed_id': TimedEntryResponse;
+  'DELETE /timed/:timed_id': DeletedResponse;
+  'POST /timed/:timed_id/run': TimedRunResponse;
   'GET /proactive/settings': ProactiveSettingsResponse;
   'GET /proactive/stats': ProactiveStatsResponse;
   'GET /trace/turns': TraceTurnsResponse;
@@ -2934,10 +2926,9 @@ export interface AgentdResponses {
   'POST /approvals/:request_id/decision': ApprovalDecisionResponse;
   'POST /sessions/:session_id/messages': SessionCommandResponse;
   'POST /sessions/:session_id/interrupt': SessionCommandResponse;
-  'POST /commitments/:commitment_id/cancel': CommitmentResponse;
-  'POST /commitments/:commitment_id/complete': CommitmentResponse;
-  'POST /commitments/:commitment_id/snooze': CommitmentResponse;
-  'POST /commitments/:commitment_id/seen': CommitmentResponse;
+  'POST /timed/:timed_id/complete': TimedEntryResponse;
+  'POST /timed/:timed_id/snooze': TimedEntryResponse;
+  'POST /timed/:timed_id/seen': TimedEntryResponse;
   'POST /conversations': ConversationResponse;
   'POST /conversations/:conversation_id/activate': ConversationActionResponse;
   'POST /conversations/:conversation_id/messages': ConversationActionResponse;
@@ -3031,22 +3022,30 @@ export interface PluginActionRequest {
   look_window?: { window_id: number; pid: number; app?: string | null; bundle_id?: string | null; title?: string | null };
 }
 
-/** protocol/C6-agentd-api/schemas/schedules-request.json */
-export interface SchedulesRequestRequest {
-  title: string;
-  instruction: string;
-  trigger: Record<string, unknown>;
-  enabled?: boolean;
+/** protocol/C6-agentd-api/schemas/timed-request.json */
+export interface TimedRequestRequest {
+  does?: 'tell' | 'work';
+  text: string;
+  instruction?: string;
+  at?: number;
+  clock?: string;
+  days?: number[];
+  event?: { kind: 'session_done'; agent?: 'claude' | 'codex'; project?: string; session_id?: string; every?: boolean } | { kind: 'approval_waiting'; minutes: number };
+  state?: 'on' | 'off';
   conversation_id?: string | null;
   scope_id?: string | null;
 }
 
-/** protocol/C6-agentd-api/schemas/schedule-request.json */
-export interface ScheduleRequestRequest {
-  title?: string;
+/** protocol/C6-agentd-api/schemas/timed-change-request.json */
+export interface TimedChangeRequestRequest {
+  does?: 'tell' | 'work';
+  text?: string;
   instruction?: string;
-  trigger?: Record<string, unknown>;
-  enabled?: boolean;
+  at?: number;
+  clock?: string;
+  days?: number[];
+  event?: { kind: 'session_done'; agent?: 'claude' | 'codex'; project?: string; session_id?: string; every?: boolean } | { kind: 'approval_waiting'; minutes: number };
+  state?: 'on' | 'off';
   conversation_id?: string | null;
   scope_id?: string | null;
 }
@@ -3484,11 +3483,11 @@ export interface ApprovalDecisionRequestRequest {
 /** protocol/C6-agentd-api/schemas/session-message-request.json */
 export interface SessionMessageRequestRequest { text: string }
 
-/** protocol/C6-agentd-api/schemas/commitment-snooze-request.json */
-export interface CommitmentSnoozeRequestRequest { minutes: number }
+/** protocol/C6-agentd-api/schemas/timed-snooze-request.json */
+export interface TimedSnoozeRequestRequest { minutes: number }
 
-/** protocol/C6-agentd-api/schemas/commitment-seen-request.json */
-export interface CommitmentSeenRequestRequest { revision: number }
+/** protocol/C6-agentd-api/schemas/timed-seen-request.json */
+export interface TimedSeenRequestRequest { revision: number }
 
 /** protocol/C6-agentd-api/schemas/conversation-create-request.json */
 export interface ConversationCreateRequestRequest { title?: string; character_id?: string }
@@ -3749,8 +3748,8 @@ export interface AgentdRequests {
   'POST /plugins/install/:token': PluginsInstallDecisionRequest;
   'PUT /plugins/:plugin_id': PluginPutRequestRequest;
   'POST /plugins/:plugin_id/actions/:action_id': PluginActionRequest;
-  'POST /schedules': SchedulesRequestRequest;
-  'PUT /schedules/:schedule_id': ScheduleRequestRequest;
+  'POST /timed': TimedRequestRequest;
+  'PUT /timed/:timed_id': TimedChangeRequestRequest;
   'POST /agent/deliveries/:delivery_id/opened': AgentDeliveryOpenedRequestRequest;
   'POST /observation/briefs': ObservationBriefsRequestRequest;
   'POST /observation/briefs/settings': ObservationBriefsSettingsRequestRequest;
@@ -3825,8 +3824,8 @@ export interface AgentdRequests {
   'POST /model/chatgpt/logout': ModelChatgptRequestRequest;
   'POST /approvals/:request_id/decision': ApprovalDecisionRequestRequest;
   'POST /sessions/:session_id/messages': SessionMessageRequestRequest;
-  'POST /commitments/:commitment_id/snooze': CommitmentSnoozeRequestRequest;
-  'POST /commitments/:commitment_id/seen': CommitmentSeenRequestRequest;
+  'POST /timed/:timed_id/snooze': TimedSnoozeRequestRequest;
+  'POST /timed/:timed_id/seen': TimedSeenRequestRequest;
   'POST /conversations': ConversationCreateRequestRequest;
   'POST /conversations/:conversation_id/activate': ConversationActionRequestRequest;
   'POST /conversations/:conversation_id/messages': ConversationActionRequestRequest;

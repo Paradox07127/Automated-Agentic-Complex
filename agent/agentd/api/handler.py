@@ -26,7 +26,6 @@ from api.speech import SpeechMixin
 from api.voice_models import VoiceModelsMixin
 from api.voice_refs import VoiceRefsMixin
 from models import capabilities
-from personal.commitments import TRANSITIONS
 from personal.memory import VersionConflict
 from daemon.constants import VIEW_FRESH, RECEIPTS_KEPT, SEEN
 from daemon.rituals_glue import TAP_REGION_TEXT
@@ -306,7 +305,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                                  ("deliveries", "/agent/deliveries")):
             read_part(part, route_path, lambda p=part: agent_http.snapshot_part(self.server, p))
         read_part("tasks", "/tasks", self._tasks_read)
-        read_part("commitments", "/commitments", lambda: self._commitments_read(["armed", "triggered"]))
+        read_part("timed", "/timed", lambda: self._timed_read(("on", "due")))
         read_part("approvals", "/approvals", lambda: (200, {"approvals": self.server.broker.pending()}))
         return self.json(200, snapshot)
 
@@ -336,17 +335,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
 
     def _tasks_get(self):
         return self.json(*self._tasks_read())
-
-    def _commitments_read(self, states):
-        """states: None for all."""
-        if self.server.commitments is None:
-            return 503, {"error": "no_commitments"}
-        if states is not None and any(state not in TRANSITIONS for state in states):
-            return 400, {"error": "invalid_state"}
-        return 200, {"commitments": self.server.commitments.list(states)}
-
-    def _commitments_get(self):
-        return self.json(*self._commitments_read(parse_qs(urlparse(self.path).query).get("state")))
 
     def _capabilities(self):
         """?voice_speed=1 lists the devices for voice_slow if no ask did yet, which can take seconds."""

@@ -440,7 +440,7 @@ class SessionManager:
         self.sessions, self.lock, self.store = {}, threading.RLock(), store
         self.tasks = None  # TaskLedger the dispatched sessions' tasks are in; None keeps no task rows
         self.on_change = lambda event: None
-        self.on_codex_done = lambda session_id: None
+        self.on_codex_done = lambda session_id, cwd: None
         self.folder_mode = lambda folder: "workspace_write"  # what the user lets dispatched work do there now; None: nothing
         self.closed = False
         # Absolute: claude runs with the project as cwd, where a relative --settings would not resolve.
@@ -798,7 +798,7 @@ class SessionManager:
             if dispatched and self.move_task(session.origin, "succeeded"):
                 self._tell(session, "P1", "dispatch_done", "dispatch_done", text)
             if session.target == "codex":  # a Claude turn's end arrives through its hooks
-                self.on_codex_done(session.session_id)
+                self.on_codex_done(session.session_id, session.cwd)
             return
         if dispatched:
             self.move_task(session.origin, "failed", result=result)

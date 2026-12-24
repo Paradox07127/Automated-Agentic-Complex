@@ -15,13 +15,12 @@ SESSIONS_SHOWN = 8
 REMINDERS_SHOWN = 5
 
 
-def _reminders(commitments, now):
+def _reminders(timed, now):
     t = time.localtime(now)
     today = time.mktime((t.tm_year, t.tm_mon, t.tm_mday, 0, 0, 0, 0, 0, -1))
     tomorrow = time.mktime((t.tm_year, t.tm_mon, t.tm_mday + 1, 0, 0, 0, 0, 0, -1))
-    return [{'due_at': c['due_at'], 'state': c['state']}
-            for c in commitments.list(('armed', 'triggered'))
-            if c['due_at'] is not None and c['due_at'] < tomorrow and (c['due_at'] >= today or c['state'] == 'triggered')]
+    return [{'at': c['at'], 'state': c['state']} for c in timed.list(('on', 'due'))
+            if c['does'] == 'tell' and c['at'] is not None and c['at'] < tomorrow and (c['at'] >= today or c['state'] == 'due')]
 
 
 def _titled(rows):
@@ -117,7 +116,7 @@ def snapshot(server, now=None):
     pending = {}
     for kind, rows in (('questions', questions), ('approvals', approvals)):
         pending[kind], pending[kind + '_more'] = _titled(rows)
-    reminders = _reminders(server.commitments, now) if server.commitments is not None else []
+    reminders = _reminders(server.timed, now) if server.timed is not None else []
     pending['reminders'] = reminders[:REMINDERS_SHOWN]
     # what is stuck until the user answers; an approval and the session it holds are one
     pending['waiting'] = len(waiting) + sum(s['status'] == 'needs_you' and s['id'] not in asking for s in shown)

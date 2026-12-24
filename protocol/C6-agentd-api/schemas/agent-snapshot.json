@@ -636,81 +636,18 @@
       ],
       "additionalProperties": false
     },
-    "commitments": {
+    "timed": {
       "type": [
         "object",
         "null"
       ],
       "properties": {
-        "commitments": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "text": {
-                "type": "string"
-              },
-              "due_at": {
-                "type": [
-                  "number",
-                  "null"
-                ]
-              },
-              "state": {
-                "type": "string"
-              },
-              "created_at": {
-                "type": "number"
-              },
-              "created_line": {},
-              "delivered_line": {},
-              "updated_at": {
-                "type": "number"
-              },
-              "revision": {
-                "type": "number"
-              },
-              "repeat": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "trigger": {},
-              "seen_at": {},
-              "handled_at": {},
-              "series_at": {
-                "type": [
-                  "number",
-                  "null"
-                ]
-              }
-            },
-            "required": [
-              "id",
-              "text",
-              "due_at",
-              "state",
-              "created_at",
-              "created_line",
-              "delivered_line",
-              "updated_at",
-              "revision",
-              "repeat",
-              "trigger",
-              "seen_at",
-              "handled_at",
-              "series_at"
-            ],
-            "additionalProperties": false
-          }
+        "timed": {
+          "$ref": "timed.json#/properties/timed"
         }
       },
       "required": [
-        "commitments"
+        "timed"
       ],
       "additionalProperties": false
     },
@@ -735,7 +672,7 @@
     "tasks",
     "personal_tasks",
     "deliveries",
-    "commitments",
+    "timed",
     "approvals"
   ],
   "additionalProperties": false,
@@ -895,23 +832,37 @@
         ],
         "next_cursor": "eyJvZmZzZXQiOiA1MH0"
       },
-      "commitments": {
-        "commitments": [
+      "timed": {
+        "timed": [
           {
-            "id": "9ce9e4d787a0",
+            "id": "dc8fba92878e",
+            "does": "tell",
             "text": "提醒喝水",
-            "due_at": 1793507262.4,
-            "state": "armed",
-            "created_at": 1793503662.4,
-            "created_line": null,
-            "delivered_line": null,
-            "updated_at": 1793503662.4,
-            "revision": 1,
-            "repeat": "daily",
-            "trigger": null,
+            "instruction": null,
+            "at": 1793507262.4,
+            "clock": "09:00",
+            "days": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7
+            ],
+            "event": null,
+            "state": "on",
+            "snoozed": false,
+            "conversation_id": null,
+            "scope_id": null,
+            "last_run_at": null,
+            "last_job_id": null,
+            "last_error": null,
             "seen_at": null,
             "handled_at": null,
-            "series_at": null
+            "revision": 1,
+            "created_at": 1793503662.4,
+            "updated_at": 1793503662.4
           }
         ]
       },

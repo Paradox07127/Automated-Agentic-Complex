@@ -25,8 +25,6 @@ export type StackCard =
       title: string;
       body?: string;
       task_id?: TaskKey | null;
-      /** `reminder`: the commitment its 延后 and 完成 post to. */
-      commitment_id?: string;
-      /** `reminder` due card: every commitment it stands for. */
-      commitment_revisions?: Record<string, number>;
+      /** `reminder`: every reminder it stands for, which its 延后 and 完成 post to. */
+      timed_revisions?: Record<string, number>;
     });

@@ -73,7 +73,7 @@ export function dayEvents({ day, pending, dev }: EventInput): DayEvent[] {
     out.push({ key: `ask:${item.id}`, at: item.since, kind: 'ask', who: t(`who.ask.${wait === 'approve' ? 'approval' : item.kind}`), title: item.title, note: danger ? `${tKey('overview:pending.danger')} · ${note}` : note, tone: danger ? 'err' : 'ask', open: { page: 'tasks', sel: item.id }, land: i === 0 ? 'pending' : undefined });
   });
   day.reminders.forEach((r, i) => {
-    out.push({ key: `rem:${r.due_at}:${i}`, at: secToMs(r.due_at), kind: 'rem', who: t('who.rem'), title: r.title, note: t(r.state === 'armed' ? 'note.ahead' : r.state === 'missed' ? 'note.missed' : 'note.reminded') });
+    out.push({ key: `rem:${r.at}:${i}`, at: secToMs(r.at), kind: 'rem', who: t('who.rem'), title: r.title, note: t(r.state === 'on' ? 'note.ahead' : r.state === 'missed' ? 'note.missed' : 'note.reminded') });
   });
   for (const c of day.talks) {
     out.push({ key: `talk:${c.id}`, at: secToMs(c.at), kind: 'talk', who: t('who.talk'), title: topicTitle(c.title), note: t('note.turns', { count: c.turns }), open: { page: 'chat', conv: c.id } });

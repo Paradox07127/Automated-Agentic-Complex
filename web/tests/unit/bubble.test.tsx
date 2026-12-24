@@ -306,35 +306,35 @@ describe('a decision the shell did not send', () => {
 });
 
 describe('a due reminder', () => {
-  const reminder: Card = { id: 'rem-1', kind: 'notice', variant: 'reminder', at: 1, title: '关台灯', commitment_revisions: { a: 2, b: 4 } };
+  const reminder: Card = { id: 'rem-1', kind: 'notice', variant: 'reminder', at: 1, title: '关台灯', timed_revisions: { a: 2, b: 4 } };
 
-  it('is seen once it shows, and stays until 关闭, which settles every commitment on it', async () => {
+  it('is seen once it shows, and stays until 关闭, which settles every reminder on it', async () => {
     vi.useFakeTimers();
     const h = mount();
     await h.push.cards(approval());
     await h.push.event('stack', { cards: [reminder] });
-    expect(h.posted('/commitments/a/seen')).toEqual([]);
+    expect(h.posted('/timed/a/seen')).toEqual([]);
     await h.push.state(state({ away: true }));
     await h.push.cards();
     await run(600_000);
     expect(said('关台灯')).not.toBeNull();
-    expect(h.posted('/commitments/a/seen')).toEqual([]);
+    expect(h.posted('/timed/a/seen')).toEqual([]);
     await h.push.state(state({}));
     for (const [id, revision] of [['a', 2], ['b', 4]]) {
-      expect(h.posted(`/commitments/${id}/seen`)).toEqual([{ revision }]);
-      expect(h.posted(`/commitments/${id}/complete`)).toHaveLength(0);
+      expect(h.posted(`/timed/${id}/seen`)).toEqual([{ revision }]);
+      expect(h.posted(`/timed/${id}/complete`)).toHaveLength(0);
     }
     await click('关闭');
     for (const id of ['a', 'b']) {
-      expect(h.posted(`/commitments/${id}/seen`)).toHaveLength(1);
-      expect(h.posted(`/commitments/${id}/complete`)).toHaveLength(1);
+      expect(h.posted(`/timed/${id}/seen`)).toHaveLength(1);
+      expect(h.posted(`/timed/${id}/complete`)).toHaveLength(1);
     }
     expect(said('关台灯')).toBeNull();
     // agentd drops the card itself once they are settled, and answers a later collapse with 404.
     expect(h.posted('/stack/cards/rem-1/collapse')).toEqual([]);
   });
 
-  it.each([['关闭', '/commitments/a/complete'], ['15 分钟后再提醒', '/commitments/a/snooze']])('stays and says why when agentd refuses %s', async (key, path) => {
+  it.each([['关闭', '/timed/a/complete'], ['15 分钟后再提醒', '/timed/a/snooze']])('stays and says why when agentd refuses %s', async (key, path) => {
     const h = mount({ [`POST ${path}`]: { status: 503, body: null } });
     await h.push.cards(reminder);
     await click(key);

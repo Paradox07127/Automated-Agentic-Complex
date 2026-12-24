@@ -65,7 +65,7 @@ const view = (cards: Json[], o: { notes?: string[] } = {}) => ({ cards,
   notes: o.notes ?? [], now: 0 });
 const approval = (id: string, mode = 'sound') => ({ id, kind: 'approval', at: 1, item: {}, presentation: { mode, system_note: false } });
 const reminder = (id: string) => ({ id, kind: 'notice', variant: 'reminder', title: '交周报', at: 1, presentation: { mode: 'card', system_note: true,
-  note: { kind: 'reminder', text: '交周报', session_id: null, trace_id: null, commitment_id: 'c1' } } });
+  note: { kind: 'reminder', text: '交周报', session_id: null, trace_id: null } } });
 
 test('agentd\'s stack: read at start, then each feed push; a new sounding card sounds once', async () => {
   const h = new Harness();
@@ -200,7 +200,7 @@ test('while she is hidden a card agentd lets go to a notification is posted once
   h.source.start(h.feed);
   h.feed.push(view([reminder('rem-c1')]));
   await flush();
-  assert.deepEqual(h.posted, [{ id: 'rem-c1', kind: 'reminder', text: '交周报', sound: false, sessionId: null, traceId: null, commitmentId: 'c1' }]);
+  assert.deepEqual(h.posted, [{ id: 'rem-c1', kind: 'reminder', text: '交周报', sound: false, sessionId: null, traceId: null }]);
   assert.deepEqual(h.transport.calls.at(-1), { method: 'POST', path: '/stack/cards/rem-c1/presented', json: { posted: true } });
   assert.equal(h.source.notificationPath('rem-c1'), '/tasks?tab=sched');
   h.feed.push(view([reminder('rem-c1')]));

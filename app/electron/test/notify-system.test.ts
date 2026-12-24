@@ -46,7 +46,7 @@ class Harness {
 }
 
 const note = (o: Partial<SystemNote> = {}): SystemNote => ({
-  id: 'announce-1', kind: 'done', text: '周报整理好了', sound: false, sessionId: null, traceId: null, commitmentId: null, ...o,
+  id: 'announce-1', kind: 'done', text: '周报整理好了', sound: false, sessionId: null, traceId: null, ...o,
 });
 
 test('click: its 最近消息 entry first, marked read, selecting its session; one without a session or gone falls through', async () => {

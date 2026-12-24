@@ -99,7 +99,7 @@ function reminderTime(due: number, now: number): string {
 }
 
 const nextReminder = (rs: OverviewSnapshot['reminders'], now: number): OverviewSnapshot['reminders'][number] | null =>
-  rs.filter((r) => r.due_at > now).sort((a, b) => a.due_at - b.due_at)[0] ?? null;
+  rs.filter((r) => r.at > now).sort((a, b) => a.at - b.at)[0] ?? null;
 
 /** The foreground app she reads, what her body does, and her mood. */
 const doingOf = (s: WireDiagState) => ({ app: s.context?.window?.app ?? null, acting: bodyDoing(s), mood: s.body.mood });
@@ -246,7 +246,7 @@ export function HomePage() {
   const { sync: syncNotices } = useCodex();
   const messages = useMessages().data?.filter((m) => m.unread).length ?? 0;
   const letters = messages + mails;
-  const nextAt = next ? reminderTime(next.due_at, now) : null;
+  const nextAt = next ? reminderTime(next.at, now) : null;
   // With neither, the banner names the newest unread notice and mail.
   const notice = unreadNotices[0];
   const mail = releases.find((m) => !read.has(m.id));

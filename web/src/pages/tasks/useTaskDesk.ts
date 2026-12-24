@@ -48,14 +48,13 @@ export function useTaskDesk(selected: () => string | null, select: (id: string |
         return later(from?.tasks !== to?.tasks || from?.deliveries !== to?.deliveries);
       }),
       queryClient.refetchQueries({ queryKey: PENDING_KEY }),
-      // A schedule's occurrences start and settle as jobs.
-      ...(runs ? ['task-extras', 'schedules'] : []).map((k) => queryClient.invalidateQueries({ queryKey: [k] })),
+      runs && queryClient.invalidateQueries({ queryKey: ['task-extras'] }),
     ]);
   }, [queryClient, key]);
   const reload = useCallback(() => Promise.all([read(readRest, true), queryClient.invalidateQueries({ queryKey: ['session-lines'] })]), [read, readRest, queryClient]);
   const selectedRun = useRef<(runId: string) => boolean>(() => false);
   const { plans, tools } = useTasksFeed(
-    (what, runs) => (what === 'base' ? read(feedRest, runs) : queryClient.invalidateQueries({ queryKey: what === 'reminders' ? ['reminders'] : ['task-extras'] })),
+    (what, runs) => (what === 'base' ? read(feedRest, runs) : queryClient.invalidateQueries({ queryKey: [what === 'timed' ? what : 'task-extras'] })),
     (runId) => selectedRun.current(runId),
   );
   useEffect(() => {

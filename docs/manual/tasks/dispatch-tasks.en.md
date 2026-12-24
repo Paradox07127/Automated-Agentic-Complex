@@ -36,7 +36,7 @@ Once assigned, the task appears under “In Progress”. At most two run at the 
 | Tab | What is in it |
 | --- | --- |
 | [In Progress](app:tasks/run) | “Waiting on you” at the top, then “The Operator is on it” |
-| [Scheduled](app:tasks/sched) | [Reminders](../talk/reminders.en.md) first, then scheduled tasks under “Suggested”, “On” and “Paused” |
+| [Scheduled](app:tasks/sched) | [Reminders](../talk/reminders.en.md) first, then scheduled tasks under “On” and “Paused” |
 | [History](app:tasks/done) | Past tasks by day. You can search by title or result |
 
 A yellow mark on a tab means something is waiting for you. Click a task, and the right side shows which step it is on, the result and the delivered files. Claude Code and Codex sessions you start yourself in a terminal are not listed here. See [Agent Sessions](../sense/coding-sessions.en.md).
@@ -65,13 +65,13 @@ Material you dragged in is never changed. The files she writes are saved in the 
 
 ## Scheduled tasks
 
-Tell her “Prepare the weekly report every Friday afternoon”. She saves it turned on, and starts on her own when the time comes. To change its time, turn it off, delete it or run it now, just tell her too: it applies at once, without a card. If one was deleted by mistake, ask her to set it up again. [Tasks › Scheduled](app:tasks/sched) shows them all, and you can change them there yourself.
+Tell her “Prepare the weekly report every Friday afternoon”, or “Tidy up my Downloads folder at 8 tonight”. She saves it turned on, and starts on her own when the time comes. To change its time, turn it off, delete it or run it now, just tell her too: it applies at once, without a card. If one was deleted by mistake, ask her to set it up again. [Tasks › Scheduled](app:tasks/sched) shows them all, and you can change them there yourself.
 
 To create one yourself:
 
 1. On the “Scheduled” tab, click “New Scheduled Task”.
 2. Write the “Title” and the “Instructions”. Each time it runs, she follows these words.
-3. Choose a “Trigger”: “On Specific Days”, “Once a Week”, or “After Agent Session”.
+3. Choose a “Trigger”: “On Specific Days”, “Once a Week”, or “After Agent Session”. For something to do only once, tell her in chat.
 4. Choose “Folder Access” if needed: which material she may read. Click “Add Folder” to choose a folder for her to read, then a folder for her output.
 5. Choose a “Linked Chat” if needed: the chat topic the results are added to. Without one, it is a scheduled task on its own.
 6. Click “Save Schedule”.
@@ -88,7 +88,7 @@ After you change the time, press Enter or click somewhere else, and “Next” s
 | Delete it | Click “Delete Scheduled Task” |
 
 > [!WARNING]
-> Deleting a scheduled task also deletes its run records, and this cannot be undone. Tasks it already assigned are not deleted. They stay in “In Progress” and “History”. If you only want it off for now, turn off the switch.
+> Deleting a scheduled task cannot be undone. Tasks it already assigned are not deleted. They stay in “In Progress” and “History”. If you only want it off for now, turn off the switch.
 
 A scheduled task with “Folder Access” pauses by itself when the access expires. Material you dragged in lasts only 24 hours. Folders added in [Folders with Access](app:features/scope) do not expire and work until you revoke them. For long-running repeated tasks, use an added folder, or make the task not depend on material.
 
@@ -100,7 +100,8 @@ A scheduled task with “Folder Access” pauses by itself when the access expir
 | The screen is locked | Tasks go on. When work is done she waits and tells you once you unlock. The sound follows your setting in “Notifications”. Cards and messages still arrive, and you see them after you unlock |
 | You turn off “Tasks & Schedules” | At once, running tasks pause. They go on when you turn it on again, with any note they had not read yet. Cards that still ask you to start work are dropped: ask for that work again |
 | The app quits | Running tasks are marked “Interrupted”. She tells you in the chat the next time you open the app, and goes on when you say so. Tasks in line continue the next time you open the app |
-| The app is not open, or the computer is asleep, when a scheduled task is due | If you open it within 6 hours, the task runs once to catch up. After more than 6 hours, this run is skipped |
+| The app is not open, or the computer is asleep, when a scheduled task is due | If you open it within 6 hours, the task runs once to catch up. After more than 6 hours, this run is skipped, and the list shows “Last Run Not Done” with the reason |
+| “Tasks & Schedules” is off when a scheduled task is due | This run is skipped and is not done later when you turn it on again |
 
 ## Cost and limits
 

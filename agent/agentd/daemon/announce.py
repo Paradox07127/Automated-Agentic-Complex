@@ -6,6 +6,7 @@ import time
 
 from infra import plugins
 from infra.loop_failures import LoopFailures
+from infra.paths import before_update
 from infra.store import truncate_owed
 from brain.language import SUPPORTED, localized
 from character import work_report
@@ -19,7 +20,6 @@ from observation.privacy import saved_value
 from observation.summary import Summarizer
 from observation.timeline import KEEP_S
 from observation.user_now import ABSENT
-from personal.commitments import awaited
 from sessions.dispatch import HEADLINES as NOT_STARTED
 from sessions.registry import APPS
 from traces.trace_store import new_trace_id
@@ -32,23 +32,23 @@ FAILURES = LoopFailures(LOG)
 ANNOUNCE_TTL = 15.0  # seconds what she wants to say waits in its slot for speech to end; a result waits on
 CARD_TELLS = ("dnd", "meeting", "fullscreen")  # the user is there and sees the card
 TERMINAL = frozenset({"dispatch_done", "dispatch_failed", "session_failed", "task_expired",
-                      "task_interrupted", "reminder_set", "reminder_due", "reminder_missed"})
+                      "task_interrupted", "reminder_due", "reminder_missed", "timed_failed"})
 ANSWER_AFTER = 3.0  # seconds she is free before a waiting answer goes on: that the user speaks is reported up to 2 s late
 REPORT_RETRY = 30.0  # seconds
 EXPIRE_EVERY = 60.0  # seconds
+BEFORE_UPDATE_KEEP = 14 * 86400  # seconds the copy of what an update of the user's store replaced stays
 REPORTED = ("dispatch_done", "dispatch_failed", "task_interrupted")
 RESTARTED = ("shutdown", "process_restarted")  # why a job was cut off, which the user did not ask for
 HEADLINES = {
     'zh-Hans': {'task_expired': '「{title}」尚未开始即已过期', 'task_interrupted': '「{title}」因为应用重启停在了半路，和我说一声就接着做',
                 'work_done': '「{title}」做完了，结果在任务页', 'work_failed': '「{title}」没有做成，原因在任务页',
-                'missed_wait': '未触发的提醒：{text}（等待 {awaited} 超过 24 小时）', 'missed_time': '未触发的提醒：{text}（原定时间：{time}）',
+                'missed_time': '未触发的提醒：{text}（原定时间：{time}）',
                 'due': '日程提醒：{items}', 'separator': '；',
                 'missed_approval': '没等到你的批准：{agent} 想做「{what}」。它已在自己的窗口里问你',
                 'missed_reminder': '没等到你的批准：{agent} 想加提醒「{what}」。提醒没有添加',
                 'missed_memory': '没等到你的批准：{agent} 想让我记住「{what}」。这一条没有记下'},
     'en': {'task_expired': '"{title}" expired before it started', 'task_interrupted': '"{title}" stopped halfway when the app restarted; tell me and I go on with it',
            'work_done': '"{title}" is done; the result is on the Tasks page', 'work_failed': '"{title}" did not work out; the reason is on the Tasks page',
-           'missed_wait': 'Missed reminder: {text} (gave up after waiting 24 hours for {awaited})',
            'missed_time': 'Missed reminder: {text} (was set for {time})',
            'due': 'Reminder: {items}', 'separator': '; ',
            'missed_approval': 'You did not answer in time: {agent} wants to do "{what}". It now asks in its own window',
@@ -56,7 +56,6 @@ HEADLINES = {
            'missed_memory': 'You did not answer in time: {agent} wanted me to remember "{what}". It was not kept'},
     'ja': {'task_expired': '「{title}」は始まる前に期限切れになりました', 'task_interrupted': '「{title}」はアプリの再起動で途中で止まりました。言ってくれれば続けます',
            'work_done': '「{title}」が終わりました。結果はタスクのページにあります', 'work_failed': '「{title}」はうまくいきませんでした。理由はタスクのページにあります',
-           'missed_wait': 'リマインダーを逃しました：{text}（24 時間待っても条件を満たしませんでした：{awaited}）',
            'missed_time': 'リマインダーを逃しました：{text}（予定 {time}）',
            'due': 'リマインダーです：{items}', 'separator': '、',
            'missed_approval': '承認がないまま時間切れ：{agent} の「{what}」。{agent} 自身の画面で確認しています',
@@ -65,7 +64,6 @@ HEADLINES = {
 
 
 class AnnounceMixin:
-    _schedules = None
     _reports_marker = None
     _timeline_due = 0.0  # clock time when a record of the timeline no feature has open reaches its time limit; inf: it has none
     _reports_retry_at = 0.0  # time.monotonic() when what is still untold is tried again; inf: nothing is
@@ -108,6 +106,11 @@ class AnnounceMixin:
         if self.activity_db is not None:
             with FAILURES("observations.expire"):
                 expire_observations(self.activity_db, now)
+        if self.state_dir is not None:
+            old = before_update(self.state_dir)
+            with FAILURES("before_update.expire"):
+                if old.exists() and now - old.stat().st_mtime > BEFORE_UPDATE_KEEP:
+                    old.unlink()
         if self.timeline is None and self.state_dir is not None and now >= self._timeline_due:
             with FAILURES("timeline.expire"), ExitStack() as dormant:
                 timeline = derived_stores(dormant, self.state_dir, self.errors, self.tally)[1]
@@ -132,13 +135,13 @@ class AnnounceMixin:
                 if self._diag_clients:
                     with FAILURES("diag_check"):
                         self._diag_check()
-                with FAILURES("commitments_due"):
-                    if self._commitments_waiting():
-                        self._commitments_due()
-                with FAILURES("schedules_due"):
-                    marker = self._schedules_waiting() if plugins.on("personal_agent") else None
+                with FAILURES("timed_due"):
+                    if self._timed_waiting():
+                        self._timed_due()
+                with FAILURES("tell_results"):
+                    marker = self._results_waiting()
                     if marker is not None:
-                        self._schedules_due(marker)
+                        self._tell_results(marker)
                 with FAILURES("greet_day"):
                     self.greet_day()
                 if self.thoughts is not None:
@@ -180,106 +183,24 @@ class AnnounceMixin:
         if self.trace is not None:
             self.trace.store_at_once()
 
-    def schedules_store(self):
-        if self.memory is None:
+    def _results_waiting(self):
+        """None when _tell_results has nothing to do, else the marker to pass it."""
+        controller = self.character_agent
+        if controller is None or controller.jobs is None or not plugins.on("personal_agent"):
             return None
-        store = self._schedules
-        if store is None or store.db is not self.memory.db or store.lock is not self.memory.lock:
-            from personal.schedules import Schedules
-            store = self._schedules = Schedules(self.memory.db, lock=self.memory.lock, clock=lambda: self.clock())
-        return store
-
-    def _commitments_waiting(self):
-        commitments = self.commitments
-        return commitments is not None and (bool(self.broker.pending())
-                                            or commitments.next_due() <= commitments.clock()
-                                            or bool(self._later) and not self.spatial.dancing())
-
-    def _schedules_waiting(self):
-        """None when _schedules_due has nothing to do, else the marker to pass it."""
-        controller, store = self.character_agent, self.schedules_store()
-        if controller is None or controller.jobs is None or store is None:
-            return None
-        marker = (controller, controller.jobs.store, controller.jobs.store.revision, store,
-                  store.revision)
-        if store.next_due() <= store.clock() or marker != self._reports_marker \
-                or time.monotonic() >= self._reports_retry_at and not self._must_wait():
+        marker = (controller, controller.jobs.store, controller.jobs.store.revision)
+        if marker != self._reports_marker or time.monotonic() >= self._reports_retry_at and not self._must_wait():
             return marker
         return None
 
-    def schedule_context(self, conversation_id, scope_id):
-        """The character of conversation_id, None for an unbound schedule."""
-        conversation = None
-        if conversation_id is not None:
-            conversation = isinstance(conversation_id, str) \
-                and self.history.conversations.get(conversation_id)
-            if not conversation:
-                raise ValueError('schedule_conversation_unavailable')
-        if scope_id is not None:
-            workspace = self.character_agent and self.character_agent.workspace
-            if not isinstance(scope_id, str) or not scope_id:
-                raise ValueError('invalid_schedule')
-            if workspace is None:
-                raise ValueError('scope_unavailable')
-            workspace.validate_scope(scope_id)
-        return conversation and conversation['character_id']
-
-    def _submit_schedule(self, store, run, *, manual=False):
-        item = run['schedule']
-        controller = self.character_agent
-
-        def current():
-            saved = store.get(item['schedule_id'])
-            return not self.closing and self.character_agent is controller \
-                and saved is not None and (manual or saved['enabled']) \
-                and all(saved[key] == item[key] for key in ('instruction', 'trigger', 'conversation_id', 'scope_id'))
-
-        try:
-            if controller is None or not current():
-                raise ValueError('schedule_unavailable')
-            character_id = self.schedule_context(item['conversation_id'], item['scope_id'])
-            job = controller.submit_job(item['title'], item['instruction'], item['instruction'],
-                                        scope_id=item['scope_id'], character_id=character_id,
-                                        conversation_id=item['conversation_id'], valid=current)
-            store.submitted(run, job['job_id'])
-            return job
-        except Exception as exc:
-            from daemon.tracing import trace_error
-            error = (trace_error(getattr(exc, 'code', str(exc))) if isinstance(exc, ValueError) else None) or 'schedule_unavailable'
-            store.submitted(run, error=error, halt=error in (
-                'scope_expired', 'scope_revoked', 'scope_changed', 'unknown_scope', 'schedule_conversation_unavailable'))
-            raise
-
-    def _schedules_due(self, marker):
-        store = self.schedules_store()
+    def _tell_results(self, marker):
         if self.closing:
             return
-        runs = store.due() if store.next_due() <= store.clock() else ()
-        for run in runs:
-            with FAILURES("submit_schedule"):
-                self._submit_schedule(store, run)
         # before the reports: a claimed line that ends unvoiced meanwhile clears it (_report_unvoiced)
         self._reports_marker, self._reports_retry_at = marker, float("inf")
         untold = [work for work in self._ended_work() if not self._tell_work(work)]
         if untold:
             self._reports_retry_at = 0.0 if self._must_wait() else time.monotonic() + REPORT_RETRY
-
-    def _schedules_session_done(self, announcement):
-        if self.closing:
-            return
-        store = self.schedules_store()
-        if store is None:
-            return
-        session_id = announcement.get('session_id')
-        session = self.sessions.sessions.get(session_id) if self.sessions is not None else None
-        task = self.tasks.get(self._origin(announcement)) if self._origin(announcement) else None
-        target = getattr(session, 'target', None) or (task or {}).get('target')
-        if target not in ('claude', 'codex'):
-            return
-        event_key = [session_id, self._origin(announcement), announcement.get('ts'), announcement['kind']]
-        for run in store.fire(target, announcement.get('project'), event_key):
-            with FAILURES("submit_schedule_on_session"):
-                self._submit_schedule(store, run)
 
     @staticmethod
     def _handed_over(task):
@@ -466,8 +387,8 @@ class AnnounceMixin:
         if announcement["kind"] in ("dispatch_done", "dispatch_failed"):
             self._dispatch_finished(announcement)
         if announcement['kind'] in ('dispatch_done', 'session_failed'):
-            with FAILURES("schedules_session_done"):
-                self._schedules_session_done(announcement)
+            with FAILURES("timed_session_done"):
+                self._timed_session_done(announcement)
         if speak and announcement["kind"] == "focus_done":
             with self._switch_lock:
                 if not self._occupied() \
@@ -482,7 +403,7 @@ class AnnounceMixin:
             if speak and not self.closing:
                 self._text_announcement(item["seq"], announcement["headline"], kind)
             if later is not None:
-                self._later = (*self._later, (item["seq"], announcement["commitment_revisions"]))
+                self._later = (*self._later, (item["seq"], announcement["timed_revisions"]))
             return announcement.get("silent", False) or reason in CARD_TELLS
         session_id = announcement.get("session_id")
         if session_id and self.sessions is not None:
@@ -548,52 +469,6 @@ class AnnounceMixin:
                            "project": task["cwd"], "session_id": task["session_id"], "detail": None,
                            "origin": task_id})
 
-    _later = ()  # (seq, {commitment id: revision}) of due reminders to say once the dance, or the user's words and her answer, end
-
-    def _commitments_due(self):
-        if self._later and not self.spatial.dancing():
-            self._say_later()
-        off = self._reminders_off()
-        waits = [time.time() - a["created_at"] for a in self.broker.pending()]
-        if waits:
-            self.commitments.fire("approval_waiting", {"minutes": max(waits) / 60})
-        for item in self.commitments.expire():
-            self.feed.publish("commitment", {"action": "missed", "commitment": item})
-            self._announce_commitment("reminder_missed", RESULT, self._headlines()["missed_wait"].format(
-                text=item['text'], awaited=awaited(item['trigger'], self.word_language())), item["id"], silent=off)
-        self._announce_missed(self.commitments.miss_late())
-        items = self.commitments.due()
-        if not items:
-            return
-        words = self._headlines()
-        headline = words["due"].format(items=words["separator"].join(i["text"] for i in items))
-        # outside commitments.lock, the store's: the announcement takes _decision_lock and _write_lock
-        delivered = self._announce_commitment("reminder_due", TIMED, headline, items[0]["id"], silent=off,
-                                              commitment_revisions={i["id"]: i["revision"] for i in items})
-        if delivered:
-            self.focus.count("reminders", len(items))
-        with self.commitments.lock:
-            current = {i["id"]: i["revision"] for i in self.commitments.list(("triggered",))}
-            for item in items:
-                if current.get(item["id"]) != item["revision"]:
-                    continue
-                if delivered or item["repeat"] is not None:
-                    done = self.commitments.fulfill(item["id"], None)
-                    action = "rescheduled" if done["state"] == "armed" else "fulfilled"
-                    self.feed.publish("commitment", {"action": action, "commitment": done})
-
-    def recover_commitments(self, commitments=None):
-        commitments = commitments or self.commitments
-        missed = commitments.miss_late(restarted=True)
-        self.commitments = commitments  # only now may a tick see it, or an overdue reminder would be said as due
-        self._announce_missed(missed)
-
-    def _announce_missed(self, missed):
-        for item in missed:
-            self._announce_commitment("reminder_missed", RESULT, self._headlines()["missed_time"].format(
-                text=item['text'], time=time.strftime('%H:%M', time.localtime(item['due_at']))), item["id"],
-                silent=self._reminders_off())
-
     def focus_start(self, minutes):
         started = self.focus.start(minutes)
         self.gate.focus = True
@@ -617,30 +492,3 @@ class AnnounceMixin:
 
     def _reminders_off(self):
         return saved_value(self.privacy_config, "notify_reminder") == "silent"
-
-    def _announce_commitment(self, kind, level, headline, origin, silent=False, commitment_revisions=None):
-        return self.announce({"ts": time.time(), "level": level, "kind": kind, "headline": headline, "project": None,
-                              "session_id": None, "detail": None, "origin": origin,
-                              **({"silent": True} if silent else {}),
-                              **({"commitment_revisions": commitment_revisions} if commitment_revisions is not None else {})})
-
-    def _say_later(self):
-        if self.gate.check("reminder_due", TIMED) == "user_speaking" or self.speech is not None and self.speech.busy():
-            return
-        later, self._later = self._later, ()
-        revisions = {c: revision for _, due in later for c, revision in due.items()}
-        items = [c for c in self.commitments.list() if c["id"] in revisions and c["handled_at"] is None
-                 and (c["state"], c["revision"] - revisions[c["id"]]) in (("triggered", 0), ("fulfilled", 1), ("armed", 1))]
-        if not items or self._reminders_off() or not self._announces_aloud() \
-                or not self.gate.admit("reminder_due", TIMED)[0]:
-            return
-        words = self._headlines()
-        self._voice_announcement(later[-1][0], words["due"].format(items=words["separator"].join(c["text"] for c in items)),
-                                 "reminder_due")
-        self.focus.count("reminders", len(items))
-        with self.commitments.lock:
-            current = {c["id"]: c["revision"] for c in self.commitments.list(("triggered",))}
-            for item in items:
-                if current.get(item["id"]) == item["revision"]:
-                    self.feed.publish("commitment", {"action": "fulfilled",
-                                                     "commitment": self.commitments.fulfill(item["id"], None)})

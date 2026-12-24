@@ -196,9 +196,10 @@ class CharacterAgentController:
 
     def submit_job(self, title, user_request, instruction, scope_id=None, *, config=None,
                    character_id=None, source_run_id=None, expected_outputs=None, resume_run_id=None,
-                   conversation_id=_INFER_CONVERSATION, words_only=False, own_words=False, shown=None, valid=lambda: True):
+                   conversation_id=_INFER_CONVERSATION, words_only=False, own_words=False, shown=None, valid=lambda: True,
+                   stored=lambda job_id: None):
         """words_only: the job reads nothing of its conversation, which it only reports to. own_words: the user typed or said
-        user_request, though no chat turn asked for the job. shown: what of it they could read, where a button of hers sent some of it."""
+        user_request, though no chat turn asked for the job. shown: what of it they could read, where a button of hers sent some of it. stored: see JobStore.submit."""
         jobs = self.jobs
         if jobs is None: raise ValueError('job_store_unavailable')
         if not self.server.tasks.open: raise ValueError('plugin_off')
@@ -230,7 +231,7 @@ class CharacterAgentController:
         if shown is not None: payload['shown'] = shown
         try:
             job = jobs.store.submit(self.server.egress.without_keys(title)[:200], payload, conversation_id=conversation_id, source_turn_id=source_run_id,
-                                         require_conversation=require_conversation)
+                                         require_conversation=require_conversation, stored=stored)
         except BaseException:
             if own: self.workspace.discard_output_scope(own)
             raise
@@ -574,7 +575,7 @@ class CharacterAgentController:
         if source in ('observations','task_context') and self.observations:
             return self.observations.allowed()
         if source == "task_context": source = "behavior"
-        if source in ("history", "commitments"):
+        if source in ("history", "timed"):
             return True
         if source in ('sessions', 'tasks', 'days'):
             return not server.observation_paused() and server.kept_allowed(row['requires'] if row else ())
@@ -602,7 +603,7 @@ class CharacterAgentController:
         s = self.server
         permitted = (lambda source, row=None: source == "memory" and
                      (row is None or row["source"] in TRUSTED)) if temporary else self._permitted
-        return KnowledgeService(s.memory, s.history if plugins.on('light_ai') else None, s.episodes if plugins.on('light_ai') or plugins.on('daily_brief') else None, s.commitments,
+        return KnowledgeService(s.memory, s.history if plugins.on('light_ai') else None, s.episodes if plugins.on('light_ai') or plugins.on('daily_brief') else None, s.timed,
             egress=s.egress, permitted=permitted, character_id=character_id or s.character, behavior_context=self._behavior,
             tasks=self.observations.tasks if not temporary and self.observations and character_id in (None, s.character) else None,
             observations=self.observations if not temporary else None,

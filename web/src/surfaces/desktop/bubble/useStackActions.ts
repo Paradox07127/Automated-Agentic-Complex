@@ -35,7 +35,7 @@ export function useStackActions(ui: { toast: (t: { text: string; danger: boolean
       case 'download':
         return void getBridge().stack.decide(a.id, { kind: 'download' }).catch(notSent);
       case 'snooze':
-        return void Promise.all(a.commitments.map((id) => snoozeReminder(id, a.minutes))).then(
+        return void Promise.all(a.reminders.map((id) => snoozeReminder(id, a.minutes))).then(
           (due) => {
             // agentd drops the card of a snoozed reminder itself.
             ui.toast({ text: t('surfaces:stack.toast.snoozedMinutes', { count: a.minutes, time: formatClock(Math.max(...due) * 1000) }), danger: false });

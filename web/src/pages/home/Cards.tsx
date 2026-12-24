@@ -2,7 +2,7 @@ import { memo, useEffect, useState } from 'react';
 import { appNow } from '../../bridge/clock';
 import { fpsReadout } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
-import { weekdayLabel } from '../../domain/schedules';
+import { weekdayLabel } from '../../domain/timed';
 import i18next from '../../i18n';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';

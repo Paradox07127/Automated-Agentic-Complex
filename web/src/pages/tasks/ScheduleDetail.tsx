@@ -1,19 +1,16 @@
-// One schedule (MissionInfoNode): ON/OFF, the trigger on the location line, the last run; her proposal as a paper, the
-// failed last run as a red band, the next run as the TimerNode band, the instruction and what it uses.
-import { useState } from 'react';
+// Work set for later (MissionInfoNode): ON/OFF, its time on the location line, the last run; the failed last run as a red band, the next run as the TimerNode band, the instruction and what it uses.
 import { Trans, useTranslation } from 'react-i18next';
-import type { Schedule } from '../../domain/schedules';
+import type { Timed } from '../../domain/timed';
 import type { TaskStatus } from '../../domain/states';
 import { stateVisual } from '../../domain/status';
-import { Btn, KV, Pill, SecHead, Switch } from '../../ui';
+import { Btn, KV, SecHead, Switch } from '../../ui';
 import { Clock, Pin, Warn } from './Glyphs';
-import { dayText, isProposal, scheduleError, spanText, toolLabel, triggerText, type Choice } from './schedules';
+import { dayText, spanText, timedError, timeText, toolLabel, type Choice } from './timed';
 import page from './Page.module.css';
-import paper from './Paper.module.css';
 import styles from './Detail.module.css';
 
 interface ScheduleDetailProps {
-  s: Schedule;
+  s: Timed;
   now: number;
   /** Undefined while still reading; null when the read failed. */
   scopes: ReadonlyArray<Choice & { expires: number | null }> | null | undefined;
@@ -22,7 +19,6 @@ interface ScheduleDetailProps {
   /** Resolves with null when the write failed. */
   onToggle: (on: boolean) => Promise<unknown>;
   onEdit: () => void;
-  onDecline: () => void;
   onOpenJob: (taskId: string) => void;
   onGoChat: (id: string) => void;
   /** How the last run's job stands, while it is in the task list. */
@@ -31,34 +27,20 @@ interface ScheduleDetailProps {
 
 const SCOPE_ERR = new Set(['scope_expired', 'scope_revoked', 'unknown_scope', 'scope_changed']);
 
-export function ScheduleDetail({ s, now, scopes, convTitle, onToggle, onEdit, onDecline, onOpenJob, onGoChat, lastStatus }: ScheduleDetailProps) {
+export function ScheduleDetail({ s, now, scopes, convTitle, onToggle, onEdit, onOpenJob, onGoChat, lastStatus }: ScheduleDetailProps) {
   const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
-  const proposal = isProposal(s);
   const scope = s.scope_id ? scopes?.find((x) => x.id === s.scope_id) : null;
   const unread = !!s.scope_id && scopes === null;
-  const tr = s.trigger;
-  const trigger = s.created_from === 'agent_proposal' ? t('schedule.proposed', { trigger: triggerText(tr) }) : triggerText(tr);
-  const tool = tr.kind === 'session_done' ? toolLabel(tr.target) : '';
+  const event = s.event?.kind === 'session_done' ? s.event : null;
+  const next = s.at !== null ? s.at * 1000 : null;
+  const trigger = timeText(s) ?? (next !== null ? dayText(next, now) : '');
   const expires = scope?.expires != null ? new Date(scope.expires) : null;
-  // Stays busy after a write that went through: the paper goes once the schedules are read again.
-  const [enabling, setEnabling] = useState(false);
-  const enable = async () => {
-    setEnabling(true);
-    if ((await onToggle(true)) === null) setEnabling(false);
-  };
   return (
     <>
       <div className={styles.head}>
         <div className={styles.trow}>
-          <h2 title={s.title}>{s.title}</h2>
-          {proposal ? (
-            <Pill size="lg">
-              <span aria-hidden="true">□</span>
-              {t('common:status.disabled')}
-            </Pill>
-          ) : (
-            <Switch size="sm" label={t('schedule.toggle', { title: s.title })} checked={s.enabled} onChange={onToggle} />
-          )}
+          <h2 title={s.text}>{s.text}</h2>
+          <Switch size="sm" label={t('schedule.toggle', { title: s.text })} checked={s.state === 'on'} onChange={onToggle} />
         </div>
         <div className={styles.where}>
           <Pin />
@@ -66,7 +48,7 @@ export function ScheduleDetail({ s, now, scopes, convTitle, onToggle, onEdit, on
           <span className={styles.when}>
             {s.last_run_at != null ? (
               <>
-                <Trans t={t} i18nKey="schedule.last" values={{ when: dayText(s.last_run_at, now) }} components={{ b: <b /> }} />
+                <Trans t={t} i18nKey="schedule.last" values={{ when: dayText(s.last_run_at * 1000, now) }} components={{ b: <b /> }} />
                 {lastStatus && ` │ ${stateVisual(lastStatus).label}`}
                 {s.last_job_id && (
                   <>
@@ -84,29 +66,12 @@ export function ScheduleDetail({ s, now, scopes, convTitle, onToggle, onEdit, on
         </div>
       </div>
       <div className={styles.scroll}>
-        {proposal && (
-          <div className={paper.paper} data-theme="light">
-            <p>{scope ? t('schedule.proposal.bodyScope', { scope: scope.label }) : t('schedule.proposal.body')}</p>
-            <div className={paper.btns}>
-              <Btn size="sm" variant="primary" loading={enabling} onClick={() => void enable()}>
-                {t('schedule.proposal.enable')}
-              </Btn>
-              <Btn size="sm" variant="secondary" onClick={onDecline}>
-                {t('common:actions.delete')}
-              </Btn>
-              <span className={paper.sp} />
-              <Btn size="sm" variant="text" onClick={onEdit}>
-                {t('schedule.proposal.editFirst')}
-              </Btn>
-            </div>
-          </div>
-        )}
         {s.last_error && (
           <div className={page.tipsR} role="status">
             <Warn />
             <span>
               <b>{t('schedule.lastFailed')}</b>
-              <small>{scheduleError(s.last_error) ?? t('schedule.lastFailedNote')}</small>
+              <small>{timedError(s.last_error) ?? t('schedule.lastFailedNote')}</small>
             </span>
             {SCOPE_ERR.has(s.last_error) && (
               <Btn size="sm" variant="ghost" onClick={onEdit}>
@@ -115,21 +80,21 @@ export function ScheduleDetail({ s, now, scopes, convTitle, onToggle, onEdit, on
             )}
           </div>
         )}
-        {s.enabled && (
+        {s.state === 'on' && (
           <div className={styles.timer}>
             <Clock size={22} />
             <span>
-              {s.next_run_at != null ? (
-                <Trans t={t} i18nKey="schedule.next" values={{ when: dayText(s.next_run_at, now) }} components={{ b: <b /> }} />
-              ) : tr.kind === 'session_done' ? (
-                tr.project ? t('editor.next.sessionIn', { tool, project: tr.project }) : t('editor.next.session', { tool })
+              {next !== null ? (
+                <Trans t={t} i18nKey="schedule.next" values={{ when: dayText(next, now) }} components={{ b: <b /> }} />
+              ) : event ? (
+                event.project ? t('editor.next.sessionIn', { tool: toolLabel(event.agent), project: event.project }) : t('editor.next.session', { tool: toolLabel(event.agent) })
               ) : (
-                t('schedule.nextNone')
+                trigger
               )}
             </span>
-            {s.next_run_at != null && (
+            {next !== null && (
               <span className={styles.r}>
-                <Trans t={t} i18nKey="schedule.left" values={{ left: spanText(s.next_run_at - now) }} components={{ b: <b className="num" /> }} />
+                <Trans t={t} i18nKey="schedule.left" values={{ left: spanText(next - now) }} components={{ b: <b className="num" /> }} />
               </span>
             )}
           </div>

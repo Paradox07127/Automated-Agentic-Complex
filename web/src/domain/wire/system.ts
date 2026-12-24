@@ -117,9 +117,9 @@ export interface WireBriefError {
   session_id: string | null;
 }
 
-/** GET /brief/day `reminders`: the day's commitments due that day and not cancelled, by time; `due_at` unix seconds. */
+/** GET /brief/day `reminders`: the reminders of that day but the paused ones, by time; `at` unix seconds. */
 export interface WireBriefReminder {
   title: string;
-  due_at: number;
-  state: 'armed' | 'triggered' | 'fulfilled' | 'missed';
+  at: number;
+  state: 'on' | 'due' | 'done' | 'missed';
 }

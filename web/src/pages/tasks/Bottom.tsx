@@ -4,7 +4,7 @@ import { Fragment, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { keyText } from '../../bridge/platformText';
 import { stoppable, type Task } from '../../domain';
-import type { Schedule } from '../../domain/schedules';
+import type { Timed } from '../../domain/timed';
 import { canContinue } from '../../features/task';
 import { navigate } from '../../shell/nav';
 import { Btn, IconBtn, InfoTip, Kbd } from '../../ui';
@@ -12,7 +12,6 @@ import type { EditDraft } from './draft';
 import { isEnded, type TasksView } from './model';
 import { noteSession } from './actions';
 import { waitsOf } from './Papers';
-import { isProposal } from './schedules';
 import type { TaskDesk } from './useTaskDesk';
 import styles from './Bar.module.css';
 
@@ -36,7 +35,7 @@ interface BottomBarProps {
   task: Task | null;
   desk: TaskDesk;
   dev: boolean;
-  schedule: Schedule | null;
+  schedule: Timed | null;
   onStop: () => void;
   onNote: () => void;
   onGoChat: (conversationId: string) => void;
@@ -64,7 +63,7 @@ export function BottomBar(p: BottomBarProps) {
           {t('common:actions.cancel')}
         </Btn>
         <Btn variant="primary" size="lg" loading={p.busy} disabled={p.problem != null} disabledReason={p.problem ?? undefined} kbd={keyText('⌘↵')} onClick={p.onSubmit}>
-          {p.draft.scheduleId ? t('common:actions.save') : t('bottom.saveSchedule')}
+          {p.draft.id ? t('common:actions.save') : t('bottom.saveSchedule')}
         </Btn>
       </>
     );
@@ -107,17 +106,12 @@ export function BottomBar(p: BottomBarProps) {
     const shown = keys.filter(Boolean);
     right = shown.length ? <>{shown}</> : null;
   } else if (schedule) {
-    // Her unhandled proposal carries its own 删除 and 编辑后再启用.
     right = (
       <>
-        {!isProposal(schedule) && (
-          <>
-            <IconBtn icon="del" label={t('bottom.deleteSchedule')} onClick={p.onDelete} />
-            <Btn variant="ghost" size="lg" onClick={p.onEdit}>
-              {t('common:actions.edit')}
-            </Btn>
-          </>
-        )}
+        <IconBtn icon="del" label={t('bottom.deleteSchedule')} onClick={p.onDelete} />
+        <Btn variant="ghost" size="lg" onClick={p.onEdit}>
+          {t('common:actions.edit')}
+        </Btn>
         <Btn variant="secondary" size="lg" tail="play" loading={p.runBusy} disabled={p.runOff != null} disabledReason={p.runOff ?? undefined} onClick={p.onRunNow}>
           {t('bottom.runNow')}
         </Btn>

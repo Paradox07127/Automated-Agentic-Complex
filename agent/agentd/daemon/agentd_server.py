@@ -23,6 +23,7 @@ from daemon.rituals_glue import RitualsGlueMixin
 from daemon.speech_control import SpeechControlMixin
 from daemon.stack_view import StackView
 from daemon.switches import SwitchesMixin
+from daemon.timed_work import TimedMixin
 from daemon.tracing import TracingMixin
 from daemon.turns import TurnsMixin
 from character.feed import Feed
@@ -53,7 +54,7 @@ _DEFAULT_CHARACTER = object()
 
 
 
-class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, SwitchesMixin, IngestMixin,
+class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, ContextMixin, SwitchesMixin, IngestMixin,
                    CharacterSwitchMixin, RitualsGlueMixin, MemorySyncMixin, TracingMixin, DiagnosticsMixin,
                    LifecycleMixin, ThreadingHTTPServer):
     state_dir = None
@@ -262,7 +263,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self._last_scripted = {}
         self.history = None
         self.tasks = None
-        self.commitments = None
+        self.timed = None
         self.memory = None
         self._turn_facts = None
         self._heard = OrderedDict()

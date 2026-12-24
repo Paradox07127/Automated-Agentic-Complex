@@ -1,12 +1,12 @@
 // The editor in the detail column: 新建 / 编辑定时任务.
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { WEEKDAYS } from '../../domain/schedules';
+import { WEEKDAYS } from '../../domain/timed';
 import { Btn, Field, parseTime, TextArea, TimeField, timeText } from '../../ui';
 import { GameSeg, MicroLabel } from '../../ui/game';
-import { triggerOf, type EditDraft } from './draft';
+import { daysOf, type EditDraft } from './draft';
 import { Clock } from './Glyphs';
-import { dayText, nextRun, spanText, toolLabel, type Choice } from './schedules';
+import { dayText, nextRun, spanText, toolLabel, type Choice } from './timed';
 import detail from './Detail.module.css';
 import styles from './Editor.module.css';
 
@@ -23,6 +23,8 @@ interface EditorProps {
   onAddScope: () => void;
   problem: string | null;
   now: number;
+  /** The time a draft may keep: its words, and its moment in ms, null while it waits for an event. */
+  kept: { label: string; at: number | null } | null;
 }
 
 function Row({ label, note, top, children }: { label: string; note?: string; top?: boolean; children: ReactNode }) {
@@ -56,11 +58,11 @@ function Pick({ label, value, options, onChange, missing }: { label: string; val
   );
 }
 
-export function Editor({ draft: d, dirty, onChange, scopes, conversations, canPick, onAddScope, problem, now }: EditorProps) {
+export function Editor({ draft: d, dirty, onChange, scopes, conversations, canPick, onAddScope, problem, now, kept }: EditorProps) {
   const { t } = useTranslation(['tasks', 'settings']);
   const set = (patch: Partial<EditDraft>) => onChange({ ...d, ...patch });
-  const title = d.scheduleId ? t('editor.title.edit') : t('editor.title.new');
-  const next = nextRun(triggerOf(d), now);
+  const title = d.id ? t('editor.title.edit') : t('editor.title.new');
+  const next = d.trig === 'kept' ? (kept?.at ?? null) : nextRun(d.at, daysOf(d), now);
   const toggleDay = (w: number) => {
     if (d.trig === 'weekly') return set({ weekday: w });
     const has = d.weekdays.includes(w);
@@ -74,7 +76,7 @@ export function Editor({ draft: d, dirty, onChange, scopes, conversations, canPi
       <div className={detail.head}>
         <div className={styles.kind}>
           <i aria-hidden="true" />
-          <MicroLabel>{d.scheduleId ? t('editor.micro.edit') : t('editor.micro.new')}</MicroLabel>
+          <MicroLabel>{d.id ? t('editor.micro.edit') : t('editor.micro.new')}</MicroLabel>
         </div>
         <div className={detail.trow}>
           <h2>{title}</h2>
@@ -87,7 +89,7 @@ export function Editor({ draft: d, dirty, onChange, scopes, conversations, canPi
       <div className={detail.scroll}>
         <div className={styles.form} role="form" aria-label={title} data-unsaved={dirty || undefined}>
           <Row label={t('form.title')}>
-            <Field label={t('form.title')} autoFocus={!d.scheduleId} value={d.title} placeholder={t('editor.titleExample')} onChange={(v) => set({ title: v })} />
+            <Field label={t('form.title')} autoFocus={!d.id} value={d.title} placeholder={t('editor.titleExample')} onChange={(v) => set({ title: v })} />
           </Row>
           <Row label={t('editor.instruction')} note={t('editor.instructionNote')} top>
             <TextArea label={t('editor.instruction')} rows={3} value={d.brief} placeholder={t('editor.instructionPlaceholder')} onChange={(v) => set({ brief: v })} />
@@ -97,11 +99,11 @@ export function Editor({ draft: d, dirty, onChange, scopes, conversations, canPi
               width="auto"
               label={t('editor.trigger')}
               value={d.trig}
-              options={[{ value: 'daily', label: t('editor.trig.daily') }, { value: 'weekly', label: t('editor.trig.weekly') }, { value: 'session_done', label: t('editor.trig.session_done') }]}
+              options={[...(kept ? [{ value: 'kept', label: kept.label }] : []), { value: 'daily', label: t('editor.trig.daily') }, { value: 'weekly', label: t('editor.trig.weekly') }, { value: 'session_done', label: t('editor.trig.session_done') }]}
               onChange={(v) => set({ trig: v as EditDraft['trig'] })}
             />
           </Row>
-          {d.trig !== 'session_done' && (
+          {(d.trig === 'daily' || d.trig === 'weekly') && (
             <Row label={t('editor.time')}>
               <TimeField label={t('editor.time')} value={parseTime(d.at)} onChange={(m) => set({ at: timeText(m) })} onInput={(m) => set({ at: timeText(m) })} />
               <span className={styles.days} role="group" aria-label={d.trig === 'daily' ? t('editor.days.daily') : t('editor.days.weekly')}>
@@ -136,7 +138,7 @@ export function Editor({ draft: d, dirty, onChange, scopes, conversations, canPi
         </div>
         <div className={styles.preview}>
           <Clock size={18} />
-          <b>{next != null ? t('editor.next.at', { when: dayText(next, now), left: spanText(next - now) }) : project ? t('editor.next.sessionIn', { tool, project }) : t('editor.next.session', { tool })}</b>
+          <b>{next != null ? t('editor.next.at', { when: dayText(next, now), left: spanText(next - now) }) : d.trig === 'kept' ? kept?.label : project ? t('editor.next.sessionIn', { tool, project }) : t('editor.next.session', { tool })}</b>
         </div>
         {problem && (
           <p className={styles.err} role="status">

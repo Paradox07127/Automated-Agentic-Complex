@@ -14,7 +14,7 @@ export interface OverviewSnapshot {
   pending: PendingItem[];
   tasks: Task[];
   deliveries: Delivery[];
-  reminders: Array<{ title: string; due_at: number }>;
+  reminders: Array<{ title: string; at: number }>;
 }
 
 interface SnapshotRead {
@@ -40,15 +40,15 @@ export function overviewOf(read: SnapshotRead | undefined): OverviewSnapshot {
     ],
     tasks,
     deliveries: (s?.deliveries?.deliveries ?? []).map(fromDelivery),
-    reminders: (s?.commitments?.commitments ?? []).flatMap((c) => (c.due_at !== null && c.state === 'armed' ? [{ title: c.text, due_at: secToMs(c.due_at) }] : [])),
+    reminders: (s?.timed?.timed ?? []).flatMap((e) => (e.does === 'tell' && e.at !== null && e.state === 'on' ? [{ title: e.text, at: secToMs(e.at) }] : [])),
   };
 }
 
-const RELOAD_ON: ReadonlySet<string> = new Set(['agent_run', 'agent_interaction', 'delivery', 'commitment', 'approval', 'task']);
+const RELOAD_ON: ReadonlySet<string> = new Set(['agent_run', 'agent_interaction', 'delivery', 'timed', 'approval', 'task']);
 
 /** 每日简报 counts tasks and reminders that changed; its other figures wait for the page's own reread. */
 const briefChanged = (e: { event: string; data: string }) =>
-  e.event === 'commitment' || e.event === 'delivery' || (e.event === 'task' && ['succeeded', 'failed'].includes((JSON.parse(e.data) as { state?: string }).state ?? ''));
+  e.event === 'timed' || e.event === 'delivery' || (e.event === 'task' && ['succeeded', 'failed'].includes((JSON.parse(e.data) as { state?: string }).state ?? ''));
 
 /**
  * `/agent/snapshot`, read again on the feed's events. `on`: a plug-in that owns some of it runs.

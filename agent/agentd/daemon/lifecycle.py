@@ -103,7 +103,8 @@ def reset_local_data(state_dir):
     kept = [path for path in set(files.values()) | lifecycle.paths if not compact(path)]
     for name in ("inbox.json", *paths.OLD_LOGS):
         (state_dir / name).unlink(missing_ok=True)
-    paths.focus(state_dir).unlink(missing_ok=True)
+    for path in (paths.focus(state_dir), paths.before_update(state_dir)):
+        path.unlink(missing_ok=True)
     kept += forget_set_aside(state_dir / "inbox.json") + forget_set_aside(paths.focus(state_dir))
     for directory in (state_dir / TRIED_DIR, state_dir / RUN_DIR, state_dir / "trace-archive"):
         if directory.exists():

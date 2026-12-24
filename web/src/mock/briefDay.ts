@@ -142,7 +142,7 @@ function build(date: string, on: Record<BriefSwitch, boolean>): BriefDay {
       { at: day0 + 14.2 * 3600, text: '周末想去看展' },
     ].filter((m) => m.at <= end),
     masked: maskTotal ? [{ key: 'key', count: Math.ceil(maskTotal / 2) }, { key: 'email', count: Math.floor(maskTotal / 2) }].filter((m) => m.count > 0) : [],
-    reminders: REMINDERS.map(([h, title]) => ({ title, due_at: day0 + h * 3600, state: day0 + h * 3600 <= end ? 'fulfilled' : 'armed' })),
+    reminders: REMINDERS.map(([h, title]) => ({ title, at: day0 + h * 3600, state: day0 + h * 3600 <= end ? 'done' : 'on' })),
   };
 }
 

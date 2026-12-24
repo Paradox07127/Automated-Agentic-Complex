@@ -71,7 +71,7 @@
       "invalid_body": "The app blocked this request; try again, and if it still fails, restart the app and copy diagnostics in Diagnostics",
       "handle_required": "The file or folder you chose is no longer available to the app; choose it again",
       "not_implemented": "This platform doesn’t support this action yet",
-      "no_commitments": "Reminders aren’t available right now: the background service is still starting or couldn’t load them. Try again shortly; if it keeps happening, restart the background service in Diagnostics",
+      "no_timed": "Reminders aren’t available right now: the background service is still starting or couldn’t load them. Try again shortly; if it keeps happening, restart the background service in Diagnostics",
       "invalid_text": "The text is empty or too long; edit it and try again",
       "no_pending_approval": "There’s no request awaiting approval, so there’s nothing to deny",
       "ambiguous_approval": "Several requests are awaiting approval; handle each one on the Tasks page or desktop confirmation card",

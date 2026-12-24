@@ -24,7 +24,6 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 | 派活（dispatch） | `sessions/dispatch.py` → `broker.open(kind="dispatch")` | 无；提示词不判危险 | `card` | broker 卡片 | `dispatch.*` |
 | Codex 的 `desktop_act` 审批表单（own 会话） | `own.py` 的 `mcpServer/elicitation/request` | `POLICY.desktop_elicitation` | `native_panel`, `card` | Companion 报告电脑操作已开启时直接接受、由 Companion 把关；否则 broker 卡片 | `tool.verdict` |
 | 角色的 `desktop_*` | `integration.py` 的原生处理 → `tools.desktop.call` | — | `none`, `native_panel` | Companion 执行端 | `desktop.lease_*`；`desktop_act` / `desktop_task` 进账本 |
-| 角色的 `schedule_update`（启用、停用、修改、删除、立即运行计划任务） | `orchestration.py` `OrchestrationTurn._schedule_update` → `approvals.ask` | 无；每次调用都发卡 | `card` | broker 卡片 | `approval.*` |
 | 角色的 `app_config_change`（插件开关、主动发言、静音的主动类型、免打扰和时段、她的声音开关、语音引擎、回复语言；密钥、密码和其他设置不在其中） | `product_guide.py` `ProductGuideTurn._change` | 无；只在用户自己的一轮里能用，直接生效，不发卡，回复下面给一个「撤销」（`POST /settings/undo`） | `none` | 无 | 无 |
 | 内核自带工具（含用户自己的 MCP 服务）的审批 | 内核 runner 的权限请求 → `integration.py` `_harness_permission` → `approvals.ask` | 设置 `approval_mode`，见[动手前要不要问](#动手前要不要问) | `card` | broker 卡片 | `approval.*` |
 | own 会话的 `desktop_*`（MCP facade） | `tools/computer_use_mcp.py` | 无；Companion 决定 | `native_panel` | Companion 执行端 | — |
@@ -135,7 +134,7 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 | `workspace` | `artifact_write`, `artifact_read`, `document_read` | `scope` | `character`, `character_background` | `actions`, `background` |
 | `task` | `artifact_read_previous` | `run_actions`, `scope` | `character`, `character_background` | `actions`, `background` |
 | `memory` | `memory_propose` | `run_actions` | `character` | `actions`, `side` |
-| `orchestration` | `desktop_live`, `work_start`, `work_manage`, `reminders_list`, `reminder_create`, `reminder_update`, `focus_start`, `focus_stop`, `schedule_create`, `schedules_list`, `schedule_update` | `none`, `card`, `run_actions` | `character` | `actions`；提醒和专注的工具也在 `side` |
+| `orchestration` | `desktop_live`, `work_start`, `work_manage`, `timed`, `focus_start`, `focus_stop` | `none`, `card`, `run_actions` | `character` | `actions`；`timed` 和专注的工具也在 `side` |
 | `orchestration` | `focus_status` | `none` | `character` | `actions`, `read_only` |
 | `interaction` | `ask_user` | `none` | `character`, `character_background` | `actions`, `background` |
 | `web` | `web_search`, `web_fetch` | `none`, `card` | `character`, `character_background` | `actions`, `read_only`, `side`, `background` |

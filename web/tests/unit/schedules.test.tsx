@@ -1,5 +1,8 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import en from '../../../protocol/i18n/en/tasks.json' with { type: 'json' };
+import ja from '../../../protocol/i18n/ja/tasks.json' with { type: 'json' };
+import zh from '../../../protocol/i18n/zh-Hans/tasks.json' with { type: 'json' };
 import type { AgentdResponse } from '../../src/bridge/protocol';
 import { refetchFailedWhenAgentdUp } from '../../src/data/agentdUp';
 import { NOW } from '../../src/mock/fixtures';
@@ -32,17 +35,29 @@ const setTime = (form: HTMLElement, at: string) => {
 };
 
 describe('schedules', () => {
-  it('a proposal runs only once enabled, sent once; the switch turns a schedule off', async () => {
+  it('the switch pauses one and turns it on again', async () => {
     const { writes } = installBridge();
-    mountTasksPage('&tab=sched&sel=schedule-2');
-    const enable = await button('启用');
-    expect(writes()).toEqual([]);
-    fireEvent.click(enable);
-    fireEvent.click(enable);
-    await waitFor(() => expect(writes()).toEqual([{ method: 'PUT', path: '/schedules/schedule-2', body: { enabled: true } }]));
-    fireEvent.click(document.querySelector('[data-row="schedule-1"]')!);
-    fireEvent.click(await screen.findByRole('switch', { name: '启用「日报」' }));
-    await waitFor(() => expect(writes().at(-1)).toEqual({ method: 'PUT', path: '/schedules/schedule-1', body: { enabled: false } }));
+    mountTasksPage('&tab=sched&sel=schedule-1');
+    for (const state of ['off', 'on']) {
+      fireEvent.click(await screen.findByRole('switch', { name: '启用「日报」' }));
+      await waitFor(() => expect(writes().at(-1)).toEqual({ method: 'PUT', path: '/timed/schedule-1', body: { state } }));
+      await waitFor(() => expect(screen.getByRole('switch', { name: '启用「日报」' }).getAttribute('aria-checked')).toBe(String(state === 'on')));
+    }
+  });
+
+  it.each([['zh-Hans', zh], ['en', en], ['ja', ja]])('a time that has passed names a way on that the page has (%s)', (_, tasks) => {
+    expect(tasks.schedules.error.time_passed).toContain(tasks.bottom.runNow);
+  });
+
+  it('one that comes once keeps its time when only its words are edited', async () => {
+    const once = { id: 'once', does: 'work', text: '订会议室', instruction: '订周五的会议室', at: NOW / 1000 + 3600, clock: null, days: null, event: null, state: 'on', snoozed: false, conversation_id: null, scope_id: null, last_run_at: null, last_job_id: null, last_error: null };
+    const { writes } = installBridge((m, p) => (m === 'GET' && p === '/timed' ? { status: 200, body: { timed: [once] } } : null));
+    mountTasksPage('&tab=sched&sel=once');
+    fireEvent.click(await button('编辑'));
+    const form = await screen.findByRole('form', { name: /编辑定时任务/ });
+    fireEvent.change(within(form).getByLabelText('标题'), { target: { value: '订大会议室' } });
+    fireEvent.click(await button('保存'));
+    await waitFor(() => expect(writes()).toEqual([{ method: 'PUT', path: '/timed/once', body: { text: '订大会议室', instruction: '订周五的会议室', scope_id: null, conversation_id: null } }]));
   });
 
   it('an edit saves the new time, days and instruction, and the detail shows them', async () => {
@@ -55,14 +70,14 @@ describe('schedules', () => {
     fireEvent.click(within(form).getByRole('button', { name: '周六' }));
     fireEvent.click(await button('保存'));
     await waitFor(() => expect(writes()).toEqual([
-      { method: 'PUT', path: '/schedules/schedule-1', body: { title: '日报', instruction: '总结今日提交与未决问题', trigger: { kind: 'daily', at: '19:00', weekdays: [1, 2, 3, 4, 5, 6] }, scope_id: null, conversation_id: 'conversation-1' } },
+      { method: 'PUT', path: '/timed/schedule-1', body: { text: '日报', instruction: '总结今日提交与未决问题', clock: '19:00', days: [1, 2, 3, 4, 5, 6], scope_id: null, conversation_id: 'conversation-1' } },
     ]));
     expect(await screen.findByText(/^每周一、二、三、四、五、六 19:00$/, { selector: '[title]' })).toBeTruthy();
   });
 
   it('a new one is saved with the picked time, folder and conversation; one whose save failed keeps its key when sent again, so it is not made twice', async () => {
     let answer: AgentdResponse<unknown> | null = { status: 500, body: { error: 'internal' }, error: { code: 'internal' } };
-    const { calls } = installBridge((m, p) => (m === 'POST' && p === '/schedules' ? answer : null));
+    const { calls } = installBridge((m, p) => (m === 'POST' && p === '/timed' ? answer : null));
     mountTasksPage('&tab=sched');
     fireEvent.click(await button(/新建定时任务/));
     const form = await screen.findByRole('form', { name: /新建/ });
@@ -79,7 +94,7 @@ describe('schedules', () => {
     answer = null;
     fireEvent.click(await button('保存定时'));
     await waitFor(() => expect(sent()).toHaveLength(2));
-    expect(sent()[1]!.body).toEqual({ title: '晨间待办检查', instruction: '梳理今日优先事项', trigger: { kind: 'daily', at: '09:30', weekdays: [1, 2, 3, 4, 5] }, scope_id: SCOPE, conversation_id: C1, enabled: true });
+    expect(sent()[1]!.body).toEqual({ does: 'work', text: '晨间待办检查', instruction: '梳理今日优先事项', clock: '09:30', days: [1, 2, 3, 4, 5], scope_id: SCOPE, conversation_id: C1 });
     expect(sent()[1]!.headers?.['Idempotency-Key']).toBeTruthy();
     expect(sent()[1]!.headers).toEqual(sent()[0]!.headers);
   });
@@ -91,21 +106,21 @@ describe('schedules', () => {
     fireEvent.click(run);
     fireEvent.click(run);
     await waitFor(() => expect(run.getAttribute('aria-busy')).toBeNull());
-    expect(writes().map((c) => c.path)).toEqual(['/schedules/schedule-1/run']);
+    expect(writes().map((c) => c.path)).toEqual(['/timed/schedule-1/run']);
     fireEvent.click(await button('删除定时任务'));
     const ask = await screen.findByRole('dialog', { name: '确认删除「日报」？' });
     expect(writes()).toHaveLength(1);
     fireEvent.click(within(ask).getByRole('button', { name: '删除' }));
     await waitFor(() => expect(document.querySelector('[data-row="schedule-1"]')).toBeNull());
-    expect(writes().at(-1)).toMatchObject({ method: 'DELETE', path: '/schedules/schedule-1' });
+    expect(writes().at(-1)).toMatchObject({ method: 'DELETE', path: '/timed/schedule-1' });
   });
 
   it('one whose folder grant has run out or could not be read cannot run', async () => {
-    const scoped = { schedule_id: 'schedule-9', title: '周报汇总', instruction: '汇总', trigger: { kind: 'session_done', target: null, project: null }, enabled: false, created_from: 'user', conversation_id: null, scope_id: SCOPE, next_run_at: null, last_run_at: null, last_job_id: null, last_error: null, created_at: 1, updated_at: 1, accepted_at: 1 };
+    const scoped = { id: 'schedule-9', does: 'work', text: '周报汇总', instruction: '汇总', at: null, clock: null, days: null, event: { kind: 'session_done', every: true }, state: 'off', conversation_id: null, scope_id: SCOPE, last_run_at: null, last_job_id: null, last_error: null };
     const scope = { scope_id: SCOPE, revision: 1, kind: 'directory', roots: [{ path: '~/a' }], files: [], output: { path: '~/out' }, created_at: 1, revoked: false };
     const run = async (scopes: AgentdResponse<unknown>) => {
       cleanup();
-      installBridge((m, p) => (m !== 'GET' ? null : p === '/schedules' ? { status: 200, body: { schedules: [scoped] } } : p === '/agent/scopes' ? scopes : null));
+      installBridge((m, p) => (m !== 'GET' ? null : p === '/timed' ? { status: 200, body: { timed: [scoped] } } : p === '/agent/scopes' ? scopes : null));
       mountTasksPage('&tab=sched&sel=schedule-9');
       await screen.findAllByText(/^(~\/a|原授权当前不可用|未能读取)/);
       return (await button('立即运行')).getAttribute('aria-disabled');
@@ -116,10 +131,10 @@ describe('schedules', () => {
     expect(await run({ status: 500, body: null, error: { code: 'internal' } })).toBe('true');
   });
   it('folders and conversations that could not be read while agentd was away are read when it is back, and the task can run', async () => {
-    const scoped = { schedule_id: 'schedule-9', title: '周报汇总', instruction: '汇总', trigger: { kind: 'session_done', target: null, project: null }, enabled: false, created_from: 'user', conversation_id: null, scope_id: SCOPE, next_run_at: null, last_run_at: null, last_job_id: null, last_error: null, created_at: 1, updated_at: 1, accepted_at: 1 };
+    const scoped = { id: 'schedule-9', does: 'work', text: '周报汇总', instruction: '汇总', at: null, clock: null, days: null, event: { kind: 'session_done', every: true }, state: 'off', conversation_id: null, scope_id: SCOPE, last_run_at: null, last_job_id: null, last_error: null };
     const scope = { scope_id: SCOPE, revision: 1, kind: 'directory', roots: [{ path: '~/a' }], files: [], output: { path: '~/out' }, created_at: 1, expires_at: null, revoked: false };
     let up = false;
-    const { bridge } = installBridge((m, p) => (m !== 'GET' ? null : p === '/schedules' ? { status: 200, body: { schedules: [scoped] } }
+    const { bridge } = installBridge((m, p) => (m !== 'GET' ? null : p === '/timed' ? { status: 200, body: { timed: [scoped] } }
       : p !== '/agent/scopes' ? null : up ? { status: 200, body: { scopes: [scope] } } : { status: 0, body: null, error: { code: 'offline' } }));
     const snap = await bridge.app.runtime();
     const followers: Array<(s: typeof snap) => void> = [];
@@ -135,30 +150,30 @@ describe('schedules', () => {
 
 describe('reminders', () => {
   it('each shows when it goes off; 取消 cancels it, and says so when it went off meanwhile', async () => {
-    const { writes } = installBridge((_, p) => (p === '/commitments/c0f6a7b8c9d0/cancel' ? { status: 409, body: { error: 'illegal_transition' }, error: { code: 'illegal_transition' } } : null));
+    const { writes } = installBridge((_, p) => (p === '/timed/c0f6a7b8c9d0' ? { status: 404, body: { error: 'unknown_timed' }, error: { code: 'unknown_timed' } } : null));
     mountTasksPage('&tab=sched');
     const reminders = within(await screen.findByRole('group', { name: '提醒' }));
     expect(reminders.getByText('今天 15:00')).toBeTruthy();
-    // Snoozed past its hour, a daily one still repeats at that hour.
+    // Put off past its hour, a daily one still repeats at that hour.
     expect(reminders.getByText('今天 14:45 · 每天 14:30')).toBeTruthy();
     fireEvent.click(reminders.getByRole('button', { name: '取消提醒「交报销单」' }));
     await waitFor(() => expect(reminders.queryByText('交报销单')).toBeNull());
-    expect(writes().map((c) => c.path)).toEqual(['/commitments/c0a1b2c3d4e5/cancel']);
+    expect(writes().map((c) => c.path)).toEqual(['/timed/c0a1b2c3d4e5']);
     await act(async () => fireEvent.click(reminders.getByRole('button', { name: '取消提醒「周会」' })));
     expect(await screen.findByText(/提醒「周会」没有取消/)).toBeTruthy();
   });
 
   it('with the plug-ins a new install has, the page opens on them and offers nothing of schedules', async () => {
     pluginsReset();
-    const { calls, writes } = installBridge();
+    const { writes } = installBridge();
     mountTasksPage();
     const reminders = within(await screen.findByRole('group', { name: '提醒' }));
     expect(screen.getByRole('tab', { name: /定时/ }).getAttribute('aria-selected')).toBe('true');
-    fireEvent.click(reminders.getByRole('button', { name: '取消提醒「交报销单」' }));
-    await waitFor(() => expect(reminders.queryByText('交报销单')).toBeNull());
-    expect(writes().map((c) => c.path)).toEqual(['/commitments/c0a1b2c3d4e5/cancel']);
+    fireEvent.click(reminders.getByRole('button', { name: '取消提醒「周会」' }));
+    await waitFor(() => expect(reminders.queryByText('周会')).toBeNull());
+    expect(writes().map((c) => c.path)).toEqual(['/timed/c0f6a7b8c9d0']);
     expect(screen.queryByRole('button', { name: '新建定时任务' })).toBeNull();
-    expect(calls.filter((c) => c.path.startsWith('/schedules'))).toEqual([]);
+    expect(document.querySelector('[data-row]')).toBeNull();
   });
 
   it('with the plug-ins a new install has, a jump to what waits for the user lands on the list that holds it', async () => {
@@ -171,7 +186,7 @@ describe('reminders', () => {
 
   it('with none set, 定时 says how to set one', async () => {
     pluginsReset();
-    installBridge((_, p) => (p.startsWith('/commitments?') ? { status: 200, body: { commitments: [] } } : null));
+    installBridge((_, p) => (p === '/timed' ? { status: 200, body: { timed: [] } } : null));
     mountTasksPage('&tab=sched');
     expect(await screen.findByText(/十分钟后提醒我喝水/)).toBeTruthy();
   });

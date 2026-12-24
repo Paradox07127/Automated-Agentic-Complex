@@ -161,7 +161,7 @@
           "items": {
             "type": "object",
             "properties": {
-              "due_at": {
+              "at": {
                 "type": "number"
               },
               "state": {
@@ -169,7 +169,7 @@
               }
             },
             "required": [
-              "due_at",
+              "at",
               "state"
             ],
             "additionalProperties": false
@@ -307,8 +307,8 @@
         "approvals_more": 0,
         "reminders": [
           {
-            "due_at": 1793520000.0,
-            "state": "armed"
+            "at": 1793520000.0,
+            "state": "on"
           }
         ],
         "waiting": 2

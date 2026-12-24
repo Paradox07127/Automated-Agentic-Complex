@@ -10,7 +10,7 @@ from support import add_episode
 from brain.egress import EgressPolicy
 from character_agent.services.knowledge import KNOWN_CHARS, NOTED_NOTE, SAID_NOTE, KnowledgeService
 from character_agent.services.memory_service import MemoryTurn
-from personal.commitments import Commitments
+from personal.timed import Timed
 from personal.episodes import Episodes
 from personal.history import History
 from personal.memory import Memory
@@ -28,13 +28,13 @@ class KnowledgeTests(unittest.TestCase):
         self.memory = Memory(self.db, clock=lambda: self.now)
         self.history = History(self.db, clock=lambda: self.now, character_id="birch")
         self.episodes = Episodes(self.db, clock=lambda: self.now)
-        self.commitments = Commitments(self.db, clock=lambda: self.now)
-        self.permissions = {s: True for s in ("memory", "history", "episodes", "commitments", "behavior")}
+        self.timed = Timed(self.db, clock=lambda: self.now)
+        self.permissions = {s: True for s in ("memory", "history", "episodes", "timed", "behavior")}
         self.service = self.make_service()
 
     def make_service(self, **kwargs):
         return KnowledgeService(memory=self.memory, history=self.history, episodes=self.episodes,
-                                commitments=self.commitments,
+                                timed=self.timed,
                                 permitted=lambda source, item: self.permissions[source], clock=lambda: self.now, **kwargs)
 
     def fact(self, text="先给结论，再给表格；安静优先。", source="asserted_by_user", kind="preference", **kwargs):

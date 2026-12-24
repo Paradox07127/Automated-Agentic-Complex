@@ -9,7 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from personal.commitments import Commitments  # noqa: E402
+from personal.timed import Timed  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra.store import open_store  # noqa: E402
 import test_server  # noqa: E402
@@ -18,7 +18,7 @@ from support import give_stores, serve_in_thread, local, user  # noqa: E402
 HOOK, UI = "hook-token", "ui-token"
 
 
-class CommitmentServerTest(unittest.TestCase):
+class TimedServerTest(unittest.TestCase):
     """MC: 「提醒我…」 is kept, confirmed, said when due and once when a restart missed it."""
     request = test_server.SayTest.request
 
@@ -29,7 +29,7 @@ class CommitmentServerTest(unittest.TestCase):
         self.server = self.start()
 
     def start(self, tick_interval=3600):
-        """A server with its commitments on a db of its own; the long tick leaves _commitments_due to the test."""
+        """A server with its timed list on a db of its own; the long tick leaves _timed_due to the test."""
         server = AgentdServer(("127.0.0.1", 0), HOOK, UI, tick_interval=tick_interval)
         give_stores(self, server)
         server.character_agent = test_server.KernelLines(server)
@@ -38,7 +38,7 @@ class CommitmentServerTest(unittest.TestCase):
         server.speech = test_server.FakeRelay()
         db = open_store(Path(self.tmp.name) / "agentd.sqlite")
         self.addCleanup(db.close)
-        server.commitments = Commitments(db, clock=lambda: self.now)
+        server.timed = Timed(db, clock=lambda: self.now)
         thread = serve_in_thread(server)
 
         def stop():
@@ -51,37 +51,38 @@ class CommitmentServerTest(unittest.TestCase):
     def feed(self, event, server=None):
         return [i["data"] for i in (server or self.server).feed.since(0) if i["event"] == event]
 
-    def changes(self):
-        """The commitment items of the feed, without their feed seq."""
-        return [{k: v for k, v in data.items() if k != "seq"} for data in self.feed("commitment")]
+    def due(self, text, late=0, **time_):
+        """A reminder whose time came late seconds ago and that no tick has seen."""
+        item = self.server.timed.add(text, **time_ or {"at": self.now + 1})
+        self.now = item["at"] + late
+        return item
 
     def test_a_due_reminder_is_said_past_the_usual_give_way_conditions_and_fulfilled(self):
         gate = self.server.gate
         gate.focus = True
         gate.user = lambda: user(typing=True, fullscreen=True, stage="offstage", presence="away")
-        item = self.server.commitments.add("喝水", self.now + 600)
-        self.server._commitments_due()
+        item = self.server.timed.add("喝水", at=self.now + 600)
+        self.server._timed_due()
         self.assertEqual(self.feed("announce"), [])
         self.now += 600
-        self.server._commitments_due()
+        self.server._timed_due()
         [due] = self.feed("announce")
         self.assertEqual((due["kind"], due["level"], due["headline"], due["speak"]),
                          ("reminder_due", "P0", "日程提醒：喝水", True))
-        [done] = self.server.commitments.list()
-        self.assertEqual((done["id"], done["state"]), (item["id"], "fulfilled"))
-        self.assertEqual(self.changes(), [{"action": "fulfilled", "commitment": done}])
+        [done] = self.server.timed.list()
+        self.assertEqual((done["id"], done["state"]), (item["id"], "done"))
 
     def test_in_a_call_or_over_a_fullscreen_video_a_due_reminder_is_a_card_that_rings_and_no_voice(self):
         for doing, full in (("meeting", False), ("sharing", False), ("watching", True), ("gaming", True)):
             with self.subTest(doing=doing):
                 self.server.gate.user = lambda doing=doing, full=full: user(doing, fullscreen=full)
-                item = self.server.commitments.add(doing, self.now)
-                self.server._commitments_due()
+                item = self.due(doing)
+                self.server._timed_due()
                 due = self.feed("announce")[-1]
                 self.assertEqual((due["origin"], due["speak"]), (item["id"], False))
                 self.server.stack_view.announce(due)
                 self.assertEqual(self.server.stack_view.view()["cards"][-1]["presentation"]["mode"], "sound")
-                self.assertEqual([c["state"] for c in self.server.commitments.list() if c["id"] == item["id"]], ["fulfilled"])
+                self.assertEqual([c["state"] for c in self.server.timed.list() if c["id"] == item["id"]], ["done"])
         self.assertEqual(self.server.speech.calls, [])
 
     def test_a_task_done_and_a_task_failed_are_told_alike(self):
@@ -130,26 +131,28 @@ class CommitmentServerTest(unittest.TestCase):
     def test_reminders_due_while_the_user_speaks_and_a_result_are_said_once_after_her_answer(self):
         speech = self.server.speech
         self.server.gate.user = lambda: user(user_speaking=True)
+        later = [self.server.timed.add("体检", at=self.now + 86400),
+                 self.server.timed.add("日报", does="work", instruction="总结", clock="23:00")]
         for text in ("吃药", "喝水"):
-            self.server.commitments.add(text, self.now)
-            self.server._commitments_due()
+            self.due(text)
+            self.server._timed_due()
             self.now += 20
         self.server.announce({"ts": self.now, "level": "P1", "kind": "session_failed", "headline": "出错了", "project": None,
                               "session_id": None, "detail": None, "origin": None})
-        self.server._commitments_due()
+        self.server._timed_due()
         self.assertEqual(speech.calls, [])
         self.server.gate.user = user
         self.assertEqual(self.request("POST", "/say", {"text": "你好"})[0], 202)
         speech.busy = lambda: True
         self.now += 20
-        self.server._commitments_due()
+        self.server._timed_due()
         speech.busy = lambda: False
         for _ in range(3):
-            self.server._commitments_due()
+            self.server._timed_due()
             self.server._announce_due()
         self.assertEqual([c[2] for c in speech.calls if c[0] == "speak" and c[1].startswith("announce-")],
                          ["日程提醒：吃药；喝水", "出错了"])
-        self.assertEqual([c["state"] for c in self.server.commitments.list()], ["fulfilled"] * 2)
+        self.assertEqual([c["state"] for c in self.server.timed.list() if c not in later], ["done"] * 2)
 
     def test_a_reminder_is_said_in_the_language_the_user_writes_in_unless_the_user_picked_one(self):
         agent = self.server.character_agent
@@ -158,8 +161,8 @@ class CommitmentServerTest(unittest.TestCase):
             with self.subTest(setting=setting):
                 agent.settings.snapshot = lambda setting=setting: {"reply_language": setting}
                 with mock.patch.object(self.server.speech, "add_clause", wraps=self.server.speech.add_clause) as clause:
-                    self.server.commitments.add("tea", self.now)
-                    self.server._commitments_due()
+                    self.due("tea")
+                    self.server._timed_due()
                 [call] = clause.call_args_list
                 self.assertEqual((call.args[1], call.kwargs["text_language"]), said)
 
@@ -173,30 +176,26 @@ class CommitmentServerTest(unittest.TestCase):
                 self.server.closing = mode == "closing"
                 if mode == "locked":
                     self.server.user_now.coarse({"ts": self.now, "idle_s": 0, "edge": "lock"})
-                item = self.server.commitments.add("喝水", self.now)
-                self.server._commitments_due()
-                self.server._commitments_due()
+                item = self.due("喝水")
+                self.server._timed_due()
+                self.server._timed_due()
                 [due] = [a for a in self.feed("announce") if a["origin"] == item["id"]]
                 self.assertEqual((due["kind"], due["headline"]), ("reminder_due", "日程提醒：喝水"))
                 self.assertEqual(self.server.speech.calls if self.server.speech else [], [])
-                [kept] = [c for c in self.server.commitments.list() if c["id"] == item["id"]]
-                self.assertEqual(kept["state"], "triggered")
-                own = lambda: [c for c in self.changes() if c["commitment"]["id"] == item["id"]]  # noqa: E731
-                self.assertEqual(own(), [])
-                status, body = self.request("POST", f"/commitments/{item['id']}/seen", {"revision": 2})
-                done = body["commitment"]
-                self.assertEqual((status, done["state"], done["seen_at"]), (200, "fulfilled", self.now))
-                self.assertEqual([c["action"] for c in own()], ["seen", "fulfilled"])
-                self.assertEqual(own()[-1], {"action": "fulfilled", "commitment": done})
-                self.server.recover_commitments()
+                [kept] = [c for c in self.server.timed.list() if c["id"] == item["id"]]
+                self.assertEqual(kept["state"], "due")
+                status, body = self.request("POST", f"/timed/{item['id']}/seen", {"revision": 2})
+                done = body["entry"]
+                self.assertEqual((status, done["state"], done["seen_at"]), (200, "done", self.now))
+                self.server._timed_due()
                 self.assertEqual([a for a in self.feed("announce") if a["kind"] == "reminder_missed"], [])
 
     def test_a_due_reminder_and_a_decision_trace_on_one_store_lock_both_finish(self):
         """A decision trace that needs the store's lock may not wait on the reminder tick, nor the tick on it."""
-        db = self.server.commitments.db
+        db = self.server.timed.db
         store_lock = db.lock
-        self.server.commitments = Commitments(db, lock=store_lock, clock=lambda: self.now)
-        self.server.commitments.add("喝水", self.now)
+        self.server.timed = Timed(db, clock=lambda: self.now)
+        self.due("喝水")
         announcing, tracing, blocked = threading.Event(), threading.Event(), []
         emit = self.server.trace.emit
 
@@ -215,7 +214,7 @@ class CommitmentServerTest(unittest.TestCase):
             return emit(*args, **kwargs)
 
         self.server.gate.admit, self.server.trace.emit = admit, traced
-        tick = threading.Thread(target=self.server._commitments_due, daemon=True)
+        tick = threading.Thread(target=self.server._timed_due, daemon=True)
         decision = threading.Thread(target=lambda: (announcing.wait(5),
                                                     self.server._decision("gate.decided", {}, "k")), daemon=True)
         tick.start()
@@ -224,39 +223,37 @@ class CommitmentServerTest(unittest.TestCase):
         decision.join(10)
         self.assertFalse(tick.is_alive() or decision.is_alive())
         self.assertEqual(blocked, [])
-        self.assertEqual([c["state"] for c in self.server.commitments.list()], ["fulfilled"])
+        self.assertEqual([c["state"] for c in self.server.timed.list()], ["done"])
 
     def test_a_reminder_the_user_changes_while_it_is_announced_keeps_the_change(self):
-        item = self.server.commitments.add("喝水", self.now)
+        item = self.due("喝水")
         admit = self.server.gate.admit
 
         def cancel_meanwhile(kind, level):
-            self.server.commitments.cancel(item["id"])
+            self.server.timed.update(item["id"], {"state": "off"})
             return admit(kind, level)
 
         self.server.gate.admit = cancel_meanwhile
-        self.server._commitments_due()
-        [kept] = self.server.commitments.list()
-        self.assertEqual(kept["state"], "cancelled")
-        self.assertEqual(self.changes(), [])
+        self.server._timed_due()
+        [kept] = self.server.timed.list()
+        self.assertEqual((kept["state"], kept["revision"]), ("off", 3))
 
     def test_quiet_mode_delivers_due_reminder_as_silent_card(self):
-        item = self.server.commitments.add("喝水", self.now + 600)
+        item = self.server.timed.add("喝水", at=self.now + 600)
         self.assertEqual(self.request("PUT", "/observation/quiet", {"on": True, "until": self.now + 1800})[0], 200)
         self.now += 600
-        self.server._commitments_due()
-        self.server._commitments_due()
+        self.server._timed_due()
+        self.server._timed_due()
         [due] = self.feed("announce")
         self.assertEqual((due["kind"], due["level"], due["headline"], due["origin"], due["speak"], due["gate"]),
                          ("reminder_due", "P0", "日程提醒：喝水", item["id"], False, "dnd"))
         self.server.stack_view.announce(due)
         self.assertEqual(self.server.stack_view.view()["cards"][0]["presentation"]["mode"], "card")
         self.assertEqual(self.server.speech.calls, [])
-        [done] = self.server.commitments.list()
-        self.assertEqual(done["state"], "fulfilled")
-        self.assertEqual(self.changes(), [{"action": "fulfilled", "commitment": done}])
+        [done] = self.server.timed.list()
+        self.assertEqual(done["state"], "done")
         self.assertEqual(self.request("PUT", "/observation/quiet", {"on": False}), (200, {"quiet": False, "quiet_until": None}))
-        self.server._commitments_due()
+        self.server._timed_due()
         self.assertEqual(len(self.feed("announce")), 1)
 
     def test_a_reminder_set_to_no_alert_is_only_in_the_recent_messages(self):
@@ -267,11 +264,8 @@ class CommitmentServerTest(unittest.TestCase):
             with self.subTest(mode=mode):
                 self.server.muted = mode == "muted"
                 before = self.server.feed.seq
-                item = self.server.commitments.add(mode, self.now - (700 if mode == "missed" else 0))
-                if mode == "missed":
-                    self.server.recover_commitments()
-                else:
-                    self.server._commitments_due()
+                item = self.due(mode, late=700 if mode == "missed" else 0)
+                self.server._timed_due()
                 [said] = [i["data"] for i in self.server.feed.since(before) if i["event"] == "announce"]
                 self.assertFalse(said["speak"])
                 self.assertEqual(self.server.speech.calls, [])
@@ -279,109 +273,103 @@ class CommitmentServerTest(unittest.TestCase):
                 self.server.stack_view.refresh()
                 self.assertEqual(self.server.stack_view.view()["cards"], [])
                 self.assertIn(mode, self.server.inbox.view()["recent"][0]["text"])
-                [kept] = [c for c in self.server.commitments.list() if c["id"] == item["id"]]
-                self.assertEqual(kept["state"], "missed" if mode == "missed" else "fulfilled")
+                [kept] = [c for c in self.server.timed.list() if c["id"] == item["id"]]
+                self.assertEqual(kept["state"], "missed" if mode == "missed" else "done")
 
     def test_a_snoozed_daily_reminder_is_said_only_at_the_new_time_and_keeps_its_own_time(self):
-        item = self.server.commitments.add("吃药", self.now, repeat="daily")
+        item = self.due("吃药", clock="09:00")
         self.server.muted = True
-        self.server._commitments_due()
-        status, body = self.request("POST", f"/commitments/{item['id']}/snooze", {"minutes": 15})
+        self.server._timed_due()
+        status, body = self.request("POST", f"/timed/{item['id']}/snooze", {"minutes": 15})
         self.assertEqual(status, 200)
-        snoozed = body["commitment"]
-        # series_at: the series' next own time, tomorrow at the hour the user set.
-        self.assertEqual((snoozed["due_at"], snoozed["series_at"]), (self.now + 900, item["due_at"] + 86400))
-        status, body = self.request("GET", "/commitments")
-        self.assertEqual((status, body["commitments"]), (200, [snoozed]))
+        snoozed = body["entry"]
+        self.assertEqual((snoozed["at"], snoozed["snoozed"]), (self.now + 900, True))
+        self.assertEqual(self.request("GET", "/timed"), (200, {"timed": [snoozed]}))
         self.server.muted = False
         self.now += 899
-        self.server._commitments_due()
+        self.server._timed_due()
         self.assertEqual(len(self.feed("announce")), 1)
         self.now += 1
-        self.server._commitments_due()
+        self.server._timed_due()
         self.assertEqual([a["headline"] for a in self.feed("announce")], ["日程提醒：吃药", "日程提醒：吃药"])
-        [again] = self.server.commitments.list()
-        self.assertEqual((again["state"], again["due_at"], again["series_at"]), ("armed", item["due_at"] + 86400, None))
-        self.assertEqual(self.changes()[-1], {"action": "rescheduled", "commitment": again})
+        [again] = self.server.timed.list()
+        self.assertEqual((again["state"], again["at"], again["snoozed"]), ("on", item["at"] + 86400, False))
 
-    def test_a_reminder_a_restart_missed_is_said_once(self):
-        due_at = self.now - 700
-        late = self.server.commitments.add("喝水", due_at)
-        soon = self.server.commitments.add("开会", self.now + 600)
-        self.server.recover_commitments()
-        [missed] = self.feed("announce")
-        self.assertEqual((missed["kind"], missed["level"], missed["headline"], missed["origin"]),
-                         ("reminder_missed", "P1", f"未触发的提醒：喝水（原定时间：{time.strftime('%H:%M', time.localtime(due_at))}）",
-                          late["id"]))
-        self.assertEqual({c["id"]: c["state"] for c in self.server.commitments.list()},
-                         {late["id"]: "missed", soon["id"]: "armed"})
-        self.server.recover_commitments()
-        self.assertEqual(len(self.feed("announce")), 1)
+    def test_a_reminder_shown_to_nobody_before_agentd_ended_is_told_at_the_next_start(self):
+        self.server.muted = True
+        item = self.due("喝水")
+        self.server._timed_due()
+        self.now += 700
+        self.server.timed = Timed(self.server.timed.db, clock=lambda: self.now)
+        for _ in range(2):
+            self.server._timed_due()
+        self.assertEqual([(a["kind"], a["origin"]) for a in self.feed("announce")],
+                         [("reminder_due", item["id"]), ("reminder_missed", item["id"])])
+        self.assertEqual(self.server.timed.get(item["id"])["state"], "missed")
 
     def test_a_reminder_the_system_slept_through_is_missed_on_wake_as_after_a_restart(self):
         due_at = self.now + 600
-        once = self.server.commitments.add("喝水", due_at)
-        daily = self.server.commitments.add("吃药", due_at + 60, repeat="daily")
-        soon = self.server.commitments.add("开会", due_at + 400)
-        self.server._commitments_due()
+        once = self.server.timed.add("喝水", at=due_at)
+        daily = self.server.timed.add("吃药", clock="10:11")
+        soon = self.server.timed.add("开会", at=due_at + 400)
+        self.server._timed_due()
         self.now = due_at + 700  # asleep: the wall clock jumped and no tick ran meanwhile
-        self.server._commitments_due()
+        self.server._timed_due()
         at = lambda t: time.strftime('%H:%M', time.localtime(t))  # noqa: E731
         self.assertEqual([(a["kind"], a["level"], a["headline"], a["origin"]) for a in self.feed("announce")],
                          [("reminder_missed", "P1", f"未触发的提醒：喝水（原定时间：{at(due_at)}）", once["id"]),
                           ("reminder_missed", "P1", f"未触发的提醒：吃药（原定时间：{at(due_at + 60)}）", daily["id"]),
                           ("reminder_due", "P0", "日程提醒：开会", soon["id"])])
-        states = {c["id"]: (c["state"], c["due_at"]) for c in self.server.commitments.list()}
-        self.assertEqual(states, {once["id"]: ("missed", due_at), daily["id"]: ("armed", local(24, 10, 11)),
-                                  soon["id"]: ("fulfilled", due_at + 400)})
+        states = {c["id"]: (c["state"], c["at"]) for c in self.server.timed.list()}
+        self.assertEqual(states, {once["id"]: ("missed", due_at), daily["id"]: ("on", local(24, 10, 11)),
+                                  soon["id"]: ("done", due_at + 400)})
 
     def test_a_reminder_due_during_her_dance_shows_its_card_unsaid_and_is_said_once_after_it(self):
-        item = self.server.commitments.add("喝水", self.now + 60)
+        item = self.server.timed.add("喝水", at=self.now + 60)
         with mock.patch.object(self.server.spatial, "dancing", return_value=True):
             self.now += 60
-            self.server._commitments_due()
+            self.server._timed_due()
             [due] = self.feed("announce")
             self.assertEqual((due["kind"], due["level"], due["speak"], due["gate"], due["origin"]),
                              ("reminder_due", "P0", False, "dancing", item["id"]))
             self.now += 900  # the dance runs on long past the reminder's time
-            self.server._commitments_due()
+            self.server._timed_due()
             self.assertEqual(self.server.speech.calls, [])
-            self.assertEqual([c["state"] for c in self.server.commitments.list()], ["triggered"])
-        self.assertTrue(self.server._commitments_waiting())
-        self.server._commitments_due()
+            self.assertEqual([c["state"] for c in self.server.timed.list()], ["due"])
+        self.assertTrue(self.server._timed_waiting())
+        self.server._timed_due()
         self.assertEqual([c[2] for c in self.server.speech.calls], ["日程提醒：喝水"])
         self.assertEqual(len(self.feed("announce")), 1, "the card shown during the dance stands for it")
-        [done] = self.server.commitments.list()
-        self.assertEqual(done["state"], "fulfilled")
-        self.assertEqual(self.changes(), [{"action": "fulfilled", "commitment": done}])
-        self.server._commitments_due()
+        [done] = self.server.timed.list()
+        self.assertEqual(done["state"], "done")
+        self.server._timed_due()
         self.assertEqual(len(self.server.speech.calls), 1)
-        self.assertFalse(self.server._commitments_waiting())
+        self.assertFalse(self.server._timed_waiting())
 
     def test_a_reminder_of_a_dance_waits_for_the_user_who_speaks_as_it_falls_due_or_as_the_dance_ends(self):
         for speaks_at_due in (True, False):
             with self.subTest(speaks_at_due=speaks_at_due):
                 self.server.speech = test_server.FakeRelay()
                 speaks = lambda: user(user_speaking=True)  # noqa: E731
-                item = self.server.commitments.add("喝水", self.now)
+                item = self.due("喝水")
                 self.server.gate.user = speaks if speaks_at_due else user
                 with mock.patch.object(self.server.spatial, "dancing", return_value=True):
-                    self.server._commitments_due()
+                    self.server._timed_due()
                 self.server.gate.user = speaks
-                self.server._commitments_due()
+                self.server._timed_due()
                 self.assertEqual(self.server.speech.calls, [])
                 self.server.gate.user = user
-                self.server._commitments_due()
+                self.server._timed_due()
                 self.assertEqual([c[2] for c in self.server.speech.calls], ["日程提醒：喝水"])
-                self.assertEqual([c["state"] for c in self.server.commitments.list() if c["id"] == item["id"]], ["fulfilled"])
+                self.assertEqual([c["state"] for c in self.server.timed.list() if c["id"] == item["id"]], ["done"])
 
     def test_a_cancelled_reminder_is_not_said_when_due(self):
-        item = self.server.commitments.add("喝水", self.now + 600)
-        self.assertEqual(self.request("POST", f"/commitments/{item['id']}/cancel")[0], 200)
+        item = self.server.timed.add("喝水", at=self.now + 600)
+        self.assertEqual(self.request("DELETE", f"/timed/{item['id']}"), (200, {"deleted": True}))
         self.now += 601
-        self.server._commitments_due()
+        self.server._timed_due()
         self.assertEqual([a["kind"] for a in self.feed("announce")], [])
-        self.assertEqual([c["state"] for c in self.server.commitments.list()], ["cancelled"])
+        self.assertEqual(self.server.timed.list(), [])
 
 
 if __name__ == "__main__":

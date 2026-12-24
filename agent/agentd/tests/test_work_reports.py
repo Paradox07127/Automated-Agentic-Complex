@@ -44,8 +44,8 @@ class WorkReportCase(integration.IntegrationFixture):
 
     def tick(self, times=3):
         for _ in range(times):
-            marker = self.server._schedules_waiting()
-            if marker is not None: self.server._schedules_due(marker)
+            marker = self.server._results_waiting()
+            if marker is not None: self.server._tell_results(marker)
             until(self, lambda: not self.server._live_lines, HANG)
 
     def told(self, conversation):
@@ -71,7 +71,7 @@ class WorkReportTests(WorkReportCase):
                                       memory=self.server.memory, character=lambda: self.server.character)
         for _ in range(4):
             self.server.greet_day()  # her last line may end just before this look
-            if (marker := self.server._schedules_waiting()) is not None: self.server._schedules_due(marker)
+            if (marker := self.server._results_waiting()) is not None: self.server._tell_results(marker)
             until(self, lambda: not self.server._live_lines, HANG)
         ends = [item['data']['reason']['code'] for item in self.server.feed.since(0)
                 if item['event'] == 'line' and item['data']['final'] and not item['data']['cancelled']]
