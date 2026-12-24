@@ -156,15 +156,19 @@ class ManagedTransportTests(unittest.TestCase):
         outside.mkdir()
         (outside / "keep.txt").write_text("the user's", encoding="utf-8")
         runner = self.root / "character-agent/runner"
-        folders = [runner / "codex/jobs/one", runner / "codex/jobs/two", runner / "codex", self.root / "work/jobs/three"]
+        linked = self.root / "linked/character-agent/runner"
+        linked.mkdir(parents=True)
+        link_dir(linked / "codex", outside)
+        folders = [runner / "codex/jobs/one", runner / "codex/jobs/two", runner / "codex", self.root / "work/jobs/three",
+                   linked / "codex/jobs/four"]
         sessions = [self.session(folder=folder) for folder in folders]
         for folder, session in zip(folders, sessions):
             list(session.stream("history", system_prompt="persona"))
             link_dir(folder / "link", outside)
-        for i in (0, 2, 3):
+        for i in (0, 2, 3, 4):
             sessions[i].close()
         join_reapers()
-        self.assertEqual([folder.exists() for folder in folders], [False, True, True, True])
+        self.assertEqual([folder.exists() for folder in folders], [False, True, True, True, True])
         self.assertTrue(sessions[1].running)
         self.assertTrue((outside / "keep.txt").exists())
 

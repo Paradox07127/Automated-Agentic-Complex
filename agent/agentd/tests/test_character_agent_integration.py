@@ -268,6 +268,21 @@ class IntegrationTests(IntegrationFixture):
         other.close()
         self.assertEqual([file for file in (*left, *kept) if file.exists()], kept)
 
+    def test_startup_deletes_nothing_behind_a_linked_runner_folder(self):
+        for name in ('runner', 'runner/codex'):
+            with self.subTest(name):
+                state = self.root / name.replace('/', '-')
+                outside = state / 'outside'
+                kept = [outside / folder / 'user.txt' for folder in ('jobs/mine', 'codex/jobs/mine', 'isolated-state-v1')]
+                for file in kept:
+                    file.parent.mkdir(parents=True)
+                    file.write_text('text', encoding='utf-8')
+                link = state / 'character-agent' / name
+                link.parent.mkdir(parents=True)
+                link_dir(link, outside)
+                CharacterAgentController(self.server, state, session_factory=self.factory).close()
+                self.assertEqual([file for file in kept if file.exists()], kept)
+
     def test_control_panel_switch_preserves_the_role_but_isolates_native_context(self):
         first = self.server.history.conversations.list()[0]
         one, _ = self.line('first native conversation')

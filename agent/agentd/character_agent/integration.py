@@ -6,7 +6,6 @@ import logging
 import os
 from pathlib import Path
 import re
-import shutil
 import threading
 import time
 import uuid
@@ -34,7 +33,7 @@ from personal.memory import TRUSTED
 from character_agent import turn_context
 from character_agent.turn_context import STEER_NOTE, _egressed
 from character_agent.harness.registry import HARNESSES, native_web
-from character_agent.harness.transport import HarnessError
+from character_agent.harness.transport import HarnessError, remove_run_files
 from character_agent.services.workspace import (READ_SUFFIXES, WorkspaceError, WorkspaceService, _is_env_file)
 from character.looks import OUTFITS_LIST_TOOL, Looks
 from daemon.line import Message
@@ -142,7 +141,7 @@ class CharacterAgentController:
         enter("character_agent.runner_files")
         # Before any engine uses them: what a killed agentd left, and Codex's index of the user's sessions.
         for left in ('codex/isolated-state-v1', *(f'{backend}/jobs' for backend in HARNESSES)):
-            shutil.rmtree(runner_root / left, ignore_errors=True)
+            remove_run_files(runner_root, runner_root / left)
         if plugins.on("light_ai"):
             from character_agent.harness.codex_runner import discard_log_db
             discard_log_db(runner_root / 'codex')

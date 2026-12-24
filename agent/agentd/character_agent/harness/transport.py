@@ -78,6 +78,12 @@ def preview_input(raw):
     return out
 
 
+def remove_run_files(runner, folder):
+    """Deletes folder of the app's runner directory; what a link between the two leads to is not the app's and stays."""
+    if folder.parent.resolve() == (runner.parent.resolve() / folder.relative_to(runner.parent)).parent:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 def join_reapers():
     with _reaping_lock:
         pending = list(_reapers)
@@ -634,7 +640,7 @@ class ManagedRunnerSession:
         try:
             link.close()
             if self._job_folder:
-                shutil.rmtree(self._job_folder, ignore_errors=True)
+                remove_run_files(self._job_folder.parents[2], self._job_folder)
         finally:
             with _reaping_lock:
                 del _reapers[threading.current_thread()]
