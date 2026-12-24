@@ -320,6 +320,14 @@ def _damaged(error):
     return error.sqlite_errorcode & 0xff in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)
 
 
+def _check(db, table=""):
+    """Raises for a damaged page of the table, by default of the whole file."""
+    if db.execute(f"PRAGMA quick_check({table})" if table else "PRAGMA quick_check").fetchone()[0] != "ok":
+        error = sqlite3.DatabaseError("database disk image is malformed")
+        error.sqlite_errorcode = sqlite3.SQLITE_CORRUPT
+        raise error
+
+
 def open_derived(path, version, setup=lambda db: None):
     """A file agentd can rebuild: another version, or damage seen here, starts over empty; a lock or disk error raises.
     After a clean end check_derived looks for damage instead, once agentd is ready. setup(db): its first reads; damage they
@@ -335,10 +343,8 @@ def open_derived(path, version, setup=lambda db: None):
                 db.execute("PRAGMA auto_vacuum=INCREMENTAL")
                 db.execute("VACUUM")
                 db.execute(f"PRAGMA user_version = {int(version)}")
-            elif left and db.execute("PRAGMA quick_check").fetchone()[0] != "ok":  # a header that reads can sit on lost pages
-                error = sqlite3.DatabaseError("database disk image is malformed")
-                error.sqlite_errorcode = sqlite3.SQLITE_CORRUPT
-                raise error
+            elif left:  # a header that reads can sit on lost pages
+                _check(db)
             for pragma in ("journal_mode=WAL", "synchronous=NORMAL", "busy_timeout=5000",
                            "journal_size_limit=67108864", "secure_delete=ON"):
                 db.execute(f"PRAGMA {pragma}")
@@ -363,11 +369,13 @@ def open_derived(path, version, setup=lambda db: None):
 
 def open_activity(path):
     """The run records and screen records, which an update may empty."""
-    db = open_derived(path, ACTIVITY_VERSION)
-    with db:
-        for statement in ACTIVITY:
-            db.execute(statement)
-    return db
+    def setup(db):
+        with db:
+            for statement in ACTIVITY:
+                db.execute(statement)
+        for table in ("coding_entries", "observation_analyses", "observation_frames"):  # a start may delete from these
+            _check(db, table)
+    return open_derived(path, ACTIVITY_VERSION, setup)
 
 
 def check_derived(paths):

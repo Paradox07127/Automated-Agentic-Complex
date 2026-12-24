@@ -74,13 +74,16 @@ class IngestMixin:
             source, session_id, cwd = row["source"], row["session_id"], row.get("cwd")
             if logs is not None and logs.hidden(source, session_id):
                 return True
-            with self.registry.cv:
-                session = self.registry.sessions.get((source, session_id))
-                kept = session and session.title
-            named = clean_title(logs.title(source, session_id)) if logs is not None else None
-            windows = [_session_window({**row, "title": title}) for title in {row.get("title"), named, kept}]
+            windows = [_session_window({**row, "title": title}) for title in {row.get("title"), *self.session_titles(source, session_id)}]
             return any(lists.hides(window, rules) for window in windows) or any(lists.hides_text(text, rules) for text in (cwd, cwd and project(cwd)) if text)
         return hidden
+
+    def session_titles(self, source, session_id):
+        with self.registry.cv:
+            session = self.registry.sessions.get((source, session_id))
+            kept = session and session.title
+        logs = self.session_logs
+        return {kept, clean_title(logs.title(source, session_id)) if logs is not None else None}
 
     def observe_agent_event(self, event, body, logged=False):
         if logged and (self.closing or self.own_session(event)):
@@ -152,7 +155,8 @@ class IngestMixin:
         counts = consent.counts()  # before consent, so a revocation in between keeps the entry out
         if not (plugins.on("coding_sessions") and consent.snapshot()[0]["agent_sessions"]):
             return
-        title = body.get("session_title")
+        logs = self.session_logs
+        title = body.get("session_title") or logs and logs.title(event.source, event.session_id)
         session = {**event.to_dict(), "title": title if isinstance(title, str) and title else None}
         signals = self.signals
         if signals is not None and self._signals_allowed(session):

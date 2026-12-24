@@ -23,6 +23,7 @@ from observation.blacklist import Blacklist  # noqa: E402
 from observation.summary import Summaries  # noqa: E402
 from personal.timed import Timed, merge  # noqa: E402
 from personal.worklog import WorkLog  # noqa: E402
+from sessions.coding_log import CodingLog  # noqa: E402
 import support  # noqa: E402
 
 
@@ -502,6 +503,18 @@ class UserStoreMigrationsTest(unittest.TestCase):
                 self.assertEqual(db.execute("PRAGMA quick_check").fetchone()[0], "ok")
                 rows.append(db.execute("SELECT COUNT(*) FROM sqlite_master WHERE name = 'probe'").fetchone()[0])
         self.assertEqual(rows, [0, 1])
+
+    def test_a_damaged_page_of_the_session_steps_starts_the_activity_file_over_before_the_startup_clears_them(self):
+        path = Path(self.tmp.name) / "activity.sqlite"
+        with closing(store.open_activity(path)) as db, db:
+            db.executemany("INSERT INTO coding_entries (character_id, at, agent, session, role, text) VALUES ('a', 1, 'claude', 's', 'stop', ?)",
+                           [("x" * 900,) for _ in range(40)])
+            page = db.execute("SELECT rootpage FROM sqlite_master WHERE name = 'coding_entries'").fetchone()[0]
+        data = path.read_bytes()
+        path.write_bytes(data[:(page - 1) * 4096] + b"\xff" * 4096 + data[page * 4096:])
+        with closing(store.open_activity(path)) as db:
+            CodingLog(db, lambda: None).clear()
+            self.assertEqual(db.execute("PRAGMA quick_check").fetchone()[0], "ok")
 
     def test_a_checkpoint_a_reader_blocks_is_retried_until_the_deleted_text_is_off_disk(self):
         marker = "wal-marker-" + "5e17c0" * 8

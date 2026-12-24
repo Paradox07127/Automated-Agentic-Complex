@@ -87,7 +87,7 @@ def open_stores(server, store_db, memory, lists):
     """What is kept whichever features are on; a feature that is off only writes nothing."""
     lock, state_dir = store_db.lock, server.state_dir
     server.activity_db = open_activity(paths.activity_db(state_dir))
-    server.coding = CodingLog(server.activity_db, server.stored_blacklist, lambda: server.clock())
+    server.coding = CodingLog(server.activity_db, server.stored_blacklist, lambda: server.clock(), server.session_titles)
     server.trace = TraceStore(server.activity_db, producer_epoch=server.registry.epoch, retention=server.history_retention)
     server.memory, memory.blacklist = memory, lists
     server.history = History(store_db, lock=lock, character_id=server.character if plugins.on("light_ai") else None)

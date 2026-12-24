@@ -23,9 +23,10 @@ COLUMNS = ("id", "at", "agent", "session", "role", "tool", "cwd", "title", "bund
 
 
 class CodingLog:
-    def __init__(self, db, blacklist, clock=time.time):
-        """db: the activity store's connection. blacklist() -> the user's exclusions, None while none can be read."""
-        self.db, self.lock, self.blacklist, self.clock = db, db.lock, blacklist, clock
+    def __init__(self, db, blacklist, clock=time.time, titles=lambda agent, session: ()):
+        """db: the activity store's connection. blacklist() -> the user's exclusions, None while none can be read.
+        titles(agent, session) -> those the session has now."""
+        self.db, self.lock, self.blacklist, self.clock, self.titles = db, db.lock, blacklist, clock, titles
         self.floor = float("-inf")  # clock time of the last delete; nothing from before it is stored
         self.revision = 0  # +1 at each change
 
@@ -34,13 +35,14 @@ class CodingLog:
         content = {key: clip(body[key]) if key in OUTPUTS else body[key] for key in FIELDS if body.get(key) is not None}
         if not content:
             return None
-        content = _masked(content, mask)  # before anything is cut, so no half of a secret stays
+        # Whole, as a field's name can say that it holds a secret, and before anything is cut, so no half of one stays.
+        content = json.loads(mask(json.dumps(content, ensure_ascii=False)))
         tag, text = line(event.kind, event.tool_name, content) or (None, _short(event.tool_name, content))
         row = (character, event.ts, event.source, event.session_id, event.kind, event.tool_name,
                *(value and mask(value) for value in (event.cwd, title)), bundle_id, tag, text)
         with self.lock:
             if event.ts <= self.floor or not current() \
-                    or _hidden(self._hides(), {"agent": event.source, "bundle_id": bundle_id, "title": title, "cwd": event.cwd}):
+                    or _hidden(self._hides(), {"agent": event.source, "bundle_id": bundle_id, "cwd": event.cwd}, (title,)):
                 return None
             with self.db:
                 ident = self.db.execute(f"INSERT INTO coding_entries (character_id, {', '.join(COLUMNS[1:])})"
@@ -73,8 +75,21 @@ class CodingLog:
     def _read(self, where, args):
         with self.lock:
             rows = self.db.execute(f"SELECT {', '.join(COLUMNS)} FROM coding_entries WHERE {where}", args).fetchall()
-        hides = self._hides()
-        return [entry for row in rows if not _hidden(hides, entry := dict(zip(COLUMNS, row)))]
+        return self._judged(self._hides(), rows)[1]
+
+    def _judged(self, hides, rows):
+        """(the hidden ones, the others) of the entries in rows: each goes by every title its session has had."""
+        with self.lock:
+            stored = self.db.execute("SELECT DISTINCT agent, session, title FROM coding_entries").fetchall()
+        titles, parts = {}, ([], [])
+        for agent, session, title in stored:
+            titles.setdefault((agent, session), {None}).add(title)
+        entries = [dict(zip(COLUMNS, row)) for row in rows]
+        for key in {(entry["agent"], entry["session"]) for entry in entries}:
+            titles.setdefault(key, {None}).update(self.titles(*key))
+        for entry in entries:
+            parts[not _hidden(hides, entry, titles[entry["agent"], entry["session"]])].append(entry)
+        return parts
 
     def expire(self, now):
         with self.lock, self.db:
@@ -89,8 +104,8 @@ class CodingLog:
 
     def delete_hidden(self, hides):
         with self.lock:
-            rows = self.db.execute("SELECT id, agent, bundle_id, title, cwd FROM coding_entries").fetchall()
-        gone = [ident for ident, *made in rows if _hidden(hides, dict(zip(("agent", "bundle_id", "title", "cwd"), made)))]
+            rows = self.db.execute(f"SELECT {', '.join(COLUMNS)} FROM coding_entries").fetchall()
+        gone = [entry["id"] for entry in self._judged(hides, rows)[0]]
         self._forget("id IN (SELECT value FROM json_each(?))", (json.dumps(gone),), floor=False)
 
     def _forget(self, where, args, floor=True):
@@ -104,10 +119,10 @@ class CodingLog:
         return gone
 
 
-def _hidden(hides, entry):
+def _hidden(hides, entry, titles):
     """A text rule also names the folder a session works in."""
     window = {"app": entry["agent"], "bundle_id": entry["bundle_id"], "url_host": None}
-    return any(hides({**window, "title": text}) for text in (entry["title"], entry["cwd"]))
+    return any(hides({**window, "title": text}) for text in (*titles, entry["cwd"]))
 
 
 def clip(value):
@@ -118,16 +133,6 @@ def clip(value):
         return [clip(v) for v in value]
     if isinstance(value, dict):
         return {k: clip(v) for k, v in value.items()}
-    return value
-
-
-def _masked(value, mask):
-    if isinstance(value, str):
-        return mask(value)
-    if isinstance(value, list):
-        return [_masked(v, mask) for v in value]
-    if isinstance(value, dict):
-        return {k: _masked(v, mask) for k, v in value.items()}
     return value
 
 

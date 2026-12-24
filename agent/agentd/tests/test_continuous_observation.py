@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 import threading
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -186,6 +187,33 @@ class ObservationTests(unittest.TestCase):
             with self.subTest(before=before):
                 self.hook(tool_name='exec_command',tool_input={'command':'x'*before+' export KEY='+key})
                 self.assertNotIn('kkk',self.o.coding(0)[-1]['text'])
+
+    def test_a_password_under_its_name_in_a_failed_tools_answer_is_masked(self):
+        self.ready()
+        self.hook(tool_name='deploy',tool_input={'env':'x'},tool_response={'is_error':True,'password':'tulip-77-harbor'})
+        [entry]=self.o.coding(0)
+        self.assertEqual((entry['tag'],'tulip' in entry['text']),('fail',False))
+
+    def test_the_steps_of_a_session_go_with_a_title_it_got_from_its_log(self):
+        self.ready();registry,lists=self.server.registry,self.server.attention.blacklist
+        def renamed(ident):
+            registry.ingest(normalize_claude({'session_id':ident,'cwd':'/repo','hook_event_name':'SessionStart'}))
+            registry.set_title(('claude',ident),'Payroll review',named=True,generation=registry.title_generation)
+        def restarted(ident):
+            self.server.session_logs=SimpleNamespace(title=lambda source,session:{ident:'Payroll review'}.get(session),hidden=lambda *_:False)
+            self.hook('Stop',normalize_claude,session_id=ident,last_assistant_message='done')
+            self.server.session_logs=None
+        for name in (renamed,restarted):
+            with self.subTest(name.__name__):
+                said=self.hook('UserPromptSubmit',normalize_claude,session_id=name.__name__,prompt='raise the pay of three people')
+                other=self.hook('UserPromptSubmit',normalize_claude,session_id='other',prompt='fix the build')
+                name(name.__name__)
+                self.assertIsNotNone(self.o.get(said))
+                lists.add('titles','payroll')
+                self.assertEqual((self.o.get(said),[e['text'] for e in self.o.coding(0)]),(None,['fix the build']))
+                self.server.coding.delete_hidden(lists.hides)
+                self.assertEqual(self.entries(),[int(other[5:])])
+                lists.remove('titles','payroll');self.server.coding.clear()
 
     def test_a_hidden_session_and_one_in_secure_input_leave_nothing(self):
         self.ready();step=dict(tool_name='Bash',tool_input={'command':'pytest'},normalize=normalize_claude)
