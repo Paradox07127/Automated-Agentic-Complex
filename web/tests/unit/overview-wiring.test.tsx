@@ -86,10 +86,9 @@ describe('overview writes', () => {
     // The decisions settle with agentd's reply; the request goes out at once.
     act(() => void hook.result.current.onApprove(a2, 'allow'));
     expect(spy).toHaveBeenCalledWith('POST', `/approvals/${A2}/decision`, { generation: 7, decision: 'allow' }, undefined);
-    const questions = [{ id: 'decision', question: 'Allow?', options: [{ label: 'Allow' }, { label: 'Deny' }] }];
-    const q = fromInteraction({ ...WIRE_INTERACTION_APPROVAL, data: { ...WIRE_INTERACTION_APPROVAL.data!, questions } }, NOW) as Question;
+    const q = fromInteraction(WIRE_INTERACTION_APPROVAL, NOW) as Question;
     act(() => void hook.result.current.onAnswer(q, 'deny'));
-    expect(spy).toHaveBeenCalledWith('POST', `/agent/interactions/${WIRE_INTERACTION_APPROVAL.request_id}/answer`, { expected_version: 1, answers: { decision: ['Deny'] } }, undefined);
+    expect(spy).toHaveBeenCalledWith('POST', `/agent/interactions/${WIRE_INTERACTION_APPROVAL.request_id}/answer`, { expected_version: 1, answers: { decision: ['deny'] } }, undefined);
   });
 
   it('a 409 on a decision says it was settled elsewhere and reads again', async () => {

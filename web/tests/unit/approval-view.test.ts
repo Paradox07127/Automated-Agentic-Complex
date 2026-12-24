@@ -16,9 +16,3 @@ it.each([
   expect(v.source).toContain(agent);
   for (const text of shown) expect(v.previewText).toContain(text);
 });
-
-it('answers with the words agentd offered, whatever the page language', () => {
-  const options = [{ label: 'Allow' }, { label: 'Allow for this conversation' }, { label: 'Deny' }];
-  const v = view({ questions: [{ id: 'decision', question: 'Allow?', options }], approval_answers: ['allow', 'allow_session', 'deny'] });
-  expect((['allow', 'allow_session', 'deny'] as const).map((verdict) => v.action(verdict).answers)).toEqual(options.map((o) => ({ decision: [o.label] })));
-});

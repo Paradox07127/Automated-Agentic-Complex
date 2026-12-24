@@ -50,10 +50,8 @@ function callText(p: NonNullable<Question['preview']>): string | null {
   return lines.filter(Boolean).join('\n') || null;
 }
 
-/** A role approval; its answer names the option in agentd's reply language, which may differ from this page's. */
+/** A role approval, answered by the verdict itself. */
 export function roleView(item: Question): ApprovalView<Extract<CardAction, { type: 'answer' }>> {
-  // The verdict each option answers, in option order; agentd reads a row without it as allow / deny.
-  const verdicts = item.approval_answers ?? ['allow', 'deny'];
   const { preview } = item;
   return {
     title: preview?.title || item.title || i18next.t('features:approval.titleFallback'),
@@ -61,14 +59,10 @@ export function roleView(item: Question): ApprovalView<Extract<CardAction, { typ
     previewText: preview ? callText(preview) : null,
     dangerous: item.dangerous ?? false,
     danger_rule: item.danger_rule ?? undefined,
-    scope_ok: verdicts.includes('allow_session') && !item.danger_rule,
+    scope_ok: item.approval_answers?.includes('allow_session') === true && !item.danger_rule,
     since: item.since,
     seconds_left: item.seconds_left,
-    action: (verdict) => {
-      const at = verdicts.indexOf(verdict);
-      const answers = Object.fromEntries(item.questions.map((q) => [q.id, [q.options[at]?.label ?? '']]));
-      return { type: 'answer', id: item.id, expected_version: item.revision, answers };
-    },
+    action: (verdict) => ({ type: 'answer', id: item.id, expected_version: item.revision, answers: Object.fromEntries(item.questions.map((q) => [q.id, [verdict]])) }),
   };
 }
 

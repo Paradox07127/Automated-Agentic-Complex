@@ -103,7 +103,7 @@ class HarnessPermissionTest(PermissionCase):
             worker.join(5)
             self.assertEqual(allowed, ['allow-once'])
             answer('deny')(card)
-        return [('allow', 5, answer('allow')), ('allow by its label', 5, answer('允许')), ('deny', 5, answer('deny')),
+        return [('allow', 5, answer('allow')), ('deny', 5, answer('deny')),
                 ('allow for the session', 5, refused({'decision': ['allow_session']})),
                 ('two answers', 5, refused({'decision': ['allow', 'deny']})),
                 ('stale revision', 5, refused({'decision': ['allow']}, revision=1)),
@@ -128,7 +128,7 @@ class HarnessPermissionTest(PermissionCase):
                 self.assertNotIn('sk-test-1234567890', str(self.store.db.execute('SELECT data FROM character_interactions').fetchall()))
                 act(card)
                 self.worker.join(5)
-                self.assertEqual(returned, ['allow-once' if action in ('allow', 'allow by its label') else None])
+                self.assertEqual(returned, ['allow-once' if action == 'allow' else None])
 
     def test_a_request_without_an_allow_once_opens_no_card(self):
         self.begin('run')

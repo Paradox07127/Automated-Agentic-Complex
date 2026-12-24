@@ -25,7 +25,6 @@ APPROVAL_OPTIONS = {
     'en': {'allow': 'Allow', 'deny': 'Deny'},
     'ja': {'allow': '許可', 'deny': '拒否'},
 }
-APPROVAL_LABELS = {label: decision for labels in APPROVAL_OPTIONS.values() for decision, label in labels.items()}
 
 
 class InteractionService:
@@ -133,7 +132,7 @@ class InteractionService:
         result=self.ask(run_id,[{'id':'decision','question':localized(APPROVAL_QUESTION, language),
                                  'options':[{'label':labels['allow']},{'label':labels['deny']}]}],
             kind='approval',preview=preview,**context)
-        if [APPROVAL_LABELS.get(a,a) for a in result['answers']['decision']]!=['allow']:raise ValueError('approval_denied')
+        if result['answers']['decision']!=['allow']:raise ValueError('approval_denied')
         if not context['valid']():raise ValueError('approval_expired')
 
     def record_answer(self,ident,revision,answers):
@@ -147,8 +146,7 @@ class InteractionService:
                 any(not isinstance(s,str) or not 1<=len(s.strip())<=4000 for s in v) for v in answers.values()):
             raise ValueError('invalid_answers')
         if row['kind']=='approval':
-            decision=APPROVAL_LABELS.get(answers['decision'][0],answers['decision'][0])
-            if len(answers['decision'])!=1 or decision not in row['data']['approval_answers']:
+            if len(answers['decision'])!=1 or answers['decision'][0] not in row['data']['approval_answers']:
                 raise ValueError('invalid_approval')
         with self.lock:
             changed=self.db.execute("UPDATE character_interactions SET state='answered',revision=revision+1,generation=generation+1,answer=? WHERE request_id=? AND revision=? AND state='pending'",

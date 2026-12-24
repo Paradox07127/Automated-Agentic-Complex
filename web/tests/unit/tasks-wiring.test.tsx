@@ -117,13 +117,10 @@ describe('approvals and questions', () => {
     await waitFor(() => expect(writes()).toEqual([{ method: 'POST', path: `/approvals/${A1}/decision`, body: { generation: pick(APPROVALS, A1).generation, decision: 'allow' } }]));
   });
 
-  it.each([
-    ['允许', '本对话都允许', '拒绝'],
-    ['Allow', 'Allow for this conversation', 'Deny'],
-    ['許可', 'この会話では常に許可', '拒否'],
-  ])("sends a role approval's verdict as agentd's own label (%s), and says it in the page's words", async (...labels) => {
-    const ask = { ...WIRE_INTERACTION_APPROVAL, data: { ...WIRE_INTERACTION_APPROVAL.data!, questions: [{ id: 'decision', question: '?', options: labels.map((label) => ({ label })) }], approval_answers: ['allow', 'allow_session', 'deny'] } };
-    for (const [i, label] of labels.entries()) {
+  it("sends a role approval's verdict, and says it in the page's words", async () => {
+    const verdicts = ['allow', 'allow_session', 'deny'];
+    const ask = { ...WIRE_INTERACTION_APPROVAL, data: { ...WIRE_INTERACTION_APPROVAL.data!, approval_answers: verdicts } };
+    for (const [i, verdict] of verdicts.entries()) {
       const { writes } = installBridge((m, p) => {
         if (m === 'GET' && p === '/agent/interactions') return { status: 200, body: { requests: [ask] } };
         return m === 'POST' ? { status: 200, body: { ...ask, state: 'answered' } } : null;
@@ -132,7 +129,7 @@ describe('approvals and questions', () => {
       const button = await screen.findByRole('button', { name: i === 2 ? /^拒绝/ : /^批准/ });
       if (i === 1) fireEvent.click(screen.getByRole('checkbox'));
       fireEvent.click(button);
-      await waitFor(() => expect(writes()).toMatchObject([{ path: `/agent/interactions/${ask.request_id}/answer`, body: { answers: { decision: [label] } } }]));
+      await waitFor(() => expect(writes()).toMatchObject([{ path: `/agent/interactions/${ask.request_id}/answer`, body: { answers: { decision: [verdict] } } }]));
       await waitFor(() => expect([...document.querySelectorAll('[data-stub="Toast"]')].at(-1)?.textContent).toBe(i === 2 ? '已拒绝 │ 角色' : '已批准 │ 角色'));
       if (i < 2) cleanup();
     }

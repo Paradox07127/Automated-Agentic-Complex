@@ -51,7 +51,7 @@ it('a role approval is answered in the chat only by the user, also with 派发�
   const path = `/agent/interactions/${ask.request_id}/answer`;
   expect(b.of('POST', path)).toEqual([]);
   fireEvent.click(within(card).getByRole('button', { name: /^批准/ }));
-  await waitFor(() => expect(b.of('POST', path)).toEqual([{ expected_version: ask.revision, answers: { decision: ['允许'] } }]));
+  await waitFor(() => expect(b.of('POST', path)).toEqual([{ expected_version: ask.revision, answers: { decision: ['allow'] } }]));
   await waitFor(() => expect(within(thread).queryByRole('article', { name: /忘记记忆/ })).toBeNull());
 });
 
