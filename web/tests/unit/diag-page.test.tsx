@@ -208,11 +208,12 @@ describe('diag without 开发者模式', () => {
     const errors = async () => ({ records: [{ source: 'agentd' as const, at: NOW, component: 'agentd', code: 'quota_exhausted', message: 'text turn failed', detail: 'openai/gpt-5.5: HTTP 429', turn_id: 'turn-9', trace_id: 'trace-9', req: null, count: 1 }] });
     window.agenticComplex = { ...fake, supervisor: { ...fake.supervisor, restart }, logs: { ...fake.logs, errors } };
     mount('turn=turn-9');
-    await screen.findByText('openai/gpt-5.5: HTTP 429', { exact: false });
+    await waitFor(() => expect(within(screen.getByRole('list', { name: '错误' })).getAllByText(/余额不足/)).toHaveLength(1));
+    expect(screen.getByRole('list', { name: '错误' }).querySelector('ul li')!.textContent).toContain('×1');
     const page = document.querySelector('[data-page="diag"]')!;
     await waitFor(() => expect(page.textContent).toMatch(/\$0\.42.*花费/));
     expect(page.textContent).toContain('连接正常');
-    expect(page.textContent).not.toMatch(/pid|P95|quota_exhausted|被拦/);
+    expect(page.textContent).not.toMatch(/pid|P95|quota_exhausted|HTTP 429|被拦/);
     expect(screen.queryByRole('tab')).toBeNull();
     expect(screen.getByRole('button', { name: '复制诊断信息' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '重启' }));
@@ -221,4 +222,14 @@ describe('diag without 开发者模式', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '重启后台服务' }));
     await waitFor(() => expect(restart).toHaveBeenCalledWith('agentd'));
   });
+});
+
+it.each([[false, false], [true, true]])('an opened error record tells its raw text only in developer mode (%s)', async (dev, raw) => {
+  setDevMode(dev);
+  mount('tab=overview');
+  const list = await screen.findByRole('list', { name: '错误' });
+  for (const head of within(list).getAllByRole('button', { expanded: false })) fireEvent.click(head);
+  expect(list.querySelectorAll('ul li').length).toBeGreaterThan(5);
+  expect(list.textContent!.includes('FactList.tsx')).toBe(raw);
+  expect(list.innerHTML.includes('op_failed')).toBe(raw);
 });

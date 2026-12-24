@@ -75,16 +75,16 @@ export const ErrorPanel = memo(function ErrorPanel({ now, go, dev, turn: asked }
                     </span>
                   </button>
                   {open.has(key) && (
-                    <ul className={s.recs} aria-label={key}>
+                    <ul className={s.recs} aria-label={dev ? key : failureLine({ code: last.code })}>
                       {records.map((r, i) => {
                         const turn = r.trace_id ?? r.turn_id;
                         return (
                           <li key={i} className={s.rec} data-nav-target={isAsked(r) ? `error-${asked}` : undefined}>
                             <span className={`${s.at} num`}>{when(r.at, now)}</span>
                             <span className={s.msg}>
-                              {r.count > 1 && <span className={`${s.n} num`}>×{r.count}</span>}
-                              {r.message}
-                              {r.detail && <span className={s.detail}>{r.detail}</span>}
+                              {(r.count > 1 || !dev) && <span className={`${s.n} num`}>×{r.count}</span>}
+                              {dev && r.message}
+                              {dev && r.detail && <span className={s.detail}>{r.detail}</span>}
                             </span>
                             {dev && turn && (
                               <Btn size="sm" variant="text" onClick={() => go({ page: 'diag', tab: 'turns', turn })}>
