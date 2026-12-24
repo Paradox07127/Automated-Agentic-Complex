@@ -91,6 +91,21 @@ class TimedTest(unittest.TestCase):
                 for item in self.timed.list():
                     self.timed.delete(item["id"])
 
+    @unittest.skipIf(sys.platform == "win32", "the test needs time.tzset")
+    def test_a_time_that_passed_in_another_time_zone_waits_for_its_clock_time_here(self):
+        with zone("America/New_York"):
+            self.now = utc(2026, 3, 8, 5)
+            daily, skipped = self.work(clock="09:00")["id"], self.work(clock="02:30")["id"]
+            self.now = at(8, 9, month=3, minute=1)
+            self.timed = self.start()
+            self.timed.next_due()
+            self.assertEqual([item["id"] for item in self.timed.due()[2]], [skipped, daily])  # late here, not elsewhere
+        with zone("America/Los_Angeles"):
+            self.timed = self.start()
+            self.timed.next_due()
+            self.assertEqual(self.timed.due()[2], [])
+            self.assertEqual(self.timed.get(daily)["at"], at(8, 9, month=3))
+
     def test_work_up_to_six_hours_late_runs_and_later_is_marked_not_done_with_its_next_time(self):
         item = self.work(clock="18:30")
         self.now = item["at"] + 6 * 3600
@@ -133,6 +148,14 @@ class TimedTest(unittest.TestCase):
         self.now = at(7, 12)
         self.assertEqual(self.timed.due(), ([], [], []))
         self.assertEqual(self.timed.update(item["id"], {"state": "on"})["at"], at(7, 18, minute=30))
+
+    def test_work_paused_while_it_is_being_started_stays_paused_when_the_start_fails(self):
+        self.work(clock="18:30")
+        self.now = at(5, 18, minute=30)
+        (item,) = self.timed.due()[2]
+        self.timed.update(item["id"], {"state": "off"})
+        self.timed.failed(item, "busy", ahead=False, halt=False)
+        self.assertEqual(self.timed.get(item["id"])["state"], "off")
 
 
 if __name__ == "__main__":

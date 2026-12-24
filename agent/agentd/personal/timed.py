@@ -121,9 +121,8 @@ class Timed:
         if offset == self._offset:
             return
         self._offset = offset
-        for item in self._items("state = 'on' AND at > ? AND clock IS NOT NULL AND NOT snoozed", now):
-            at = time.localtime(item["at"])
-            if (time.strftime("%H:%M", at), at.tm_wday + 1 in item["days"]) != (item["clock"], True):
+        for item in self._items("state = 'on' AND clock IS NOT NULL AND NOT snoozed"):
+            if next_at(item["clock"], item["days"], item["at"] - 1) != item["at"]:
                 self._next = None
                 self.db.execute("UPDATE timed SET at = ? WHERE id = ?", (next_at(item["clock"], item["days"], now), item["id"]))
 
@@ -248,8 +247,10 @@ class Timed:
         self.changed()
 
     def failed(self, item, error, ahead, halt):
-        """halt: it cannot run before the user changes it."""
+        """halt: it cannot run before the user changes it. Nothing when the user changed it meanwhile."""
         with self._writing() as now:
+            if not any(kept["revision"] == item["revision"] for kept in self._items("id = ?", item["id"])):
+                return
             if halt or ahead:
                 self._set(item["id"], last_error=error, **{"state": "off"} if halt else {})
             else:
