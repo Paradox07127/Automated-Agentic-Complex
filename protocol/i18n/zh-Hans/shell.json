@@ -151,13 +151,10 @@
     "home": "返回主页"
   },
   "saveRefused": "桌面端没有接受这次修改",
-  "platform": {
-    "mac": {
-      "fileManager": "在 Finder 中"
-    },
-    "win": {
-      "fileManager": "在资源管理器中"
-    }
+  "readFailed": {
+    "tasks": "读取任务失败：{{reason}}",
+    "pending": "读取待处理失败：{{reason}}"
   },
-  "agentdOffline": "后台服务未运行"
+  "fileManager": "在 Finder 中",
+  "fileManagerWindows": "在资源管理器中"
 }

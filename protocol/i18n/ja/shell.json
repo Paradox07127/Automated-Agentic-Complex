@@ -1,5 +1,6 @@
 {
   "listSep": "、",
+  "agentdOffline": "バックグラウンドサービスが停止しています",
   "switches": {
     "offReason": "OFF：「機能」で「{{name}}」をONにしてください"
   },
@@ -151,13 +152,6 @@
     "home": "ホームへ戻る"
   },
   "saveRefused": "デスクトップアプリがこの変更を受け付けませんでした",
-  "platform": {
-    "mac": {
-      "fileManager": "Finder"
-    },
-    "win": {
-      "fileManager": "エクスプローラー"
-    }
-  },
-  "agentdOffline": "バックグラウンドサービスが停止しています"
+  "fileManager": "Finder",
+  "fileManagerWindows": "エクスプローラー"
 }

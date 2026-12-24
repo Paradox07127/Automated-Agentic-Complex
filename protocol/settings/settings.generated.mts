@@ -8,8 +8,6 @@ export type Setting = {
   page?: string;
   /** i18n key of the pages' name for it, where that is not settingsItems `items.<key>`. */
   title?: string;
-  /** Its Windows name is settingsItems `itemsWindows.<key>`. */
-  windowsTitle?: true;
   windowsDefault?: string;
   restart: 'none' | 'backend' | 'avatar';
   /** What takes a change at once: the main window, the running agentd, or the running renderer in a `set_render`. */
@@ -1259,8 +1257,7 @@ const TABLE = [
     "default": false,
     "restart": "none",
     "keep": true,
-    "live": "renderer",
-    "windowsTitle": true
+    "live": "renderer"
   },
   {
     "key": "bust_edge",

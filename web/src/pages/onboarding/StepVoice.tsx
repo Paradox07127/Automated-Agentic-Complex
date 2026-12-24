@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { CharacterEntry } from '../../bridge';
-import { hotkeyText, micOnlyText, pttKeyText } from '../../bridge/platformText';
+import { hotkeyText, micOnlyText } from '../../bridge/platformText';
 import type { VisualStateKey } from '../../domain/states';
 import { downloadSize, ttsText, voiceCauseUnknown, voiceLamp, voiceSource, voiceVerdict } from '../../domain/voiceState';
 import type { WireVoiceBase } from '../../domain/wire';
@@ -170,7 +170,7 @@ function YourVoice() {
       <SetRow
         id="hk_ptt"
         title={label}
-        desc={noMic ? t('settingsGroups:micDevice.none') : pttKeyText()}
+        desc={noMic ? t('settingsGroups:micDevice.none') : t('voice.pttKey')}
         descTone={noMic ? 'attention' : undefined}
         control={
           <>

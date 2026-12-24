@@ -213,7 +213,9 @@
   "page": {
     "copyFailed": "コピーできませんでした：{{reason}}。テキストを選択して手動でコピーしてください。",
     "revealed": "ログファイルを Finder で表示しました",
+    "revealedWindows": "ログファイルをエクスプローラーで表示しました",
     "revealFailed": "ログを Finder で表示できませんでした：{{reason}}。サイドバーの「フォルダ」のパスをコピーして、ご自身で開いてください。",
+    "revealFailedWindows": "ログをエクスプローラーで表示できませんでした：{{reason}}。サイドバーの「フォルダ」のパスをコピーして、ご自身で開いてください。",
     "copiedLines_other": "{{count}} 行をコピーしました",
     "readFailed": "読み込み失敗",
     "live": "リアルタイム",
@@ -239,6 +241,7 @@
     "copyLines_other": "選択した {{count}} 行をコピー",
     "copySelected": "選択をコピー",
     "reveal": "Finder で表示",
+    "revealWindows": "エクスプローラーで表示",
     "turnTitle": "ターン {{no}}",
     "closeTurn": "このターンを閉じる"
   },

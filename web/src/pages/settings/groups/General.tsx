@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import { get } from '../../../bridge/agentd';
 import type { StateResponse } from '../../../bridge/agentd-routes.generated';
-import { capHideText, loginOnText, reduceMotionInfoText, systemSettingsText, winBgInfoText } from '../../../bridge/platformText';
+import { capHideText } from '../../../bridge/platformText';
 import { RadioDot, RadioDotGroup, Switch } from '../../../ui';
 import { bridgeReason } from '../api';
 import { useControls } from '../controls';
@@ -32,7 +32,7 @@ const NOTIFY_SOURCE: Partial<Record<(typeof NOTIFY)[number], readonly PluginId[]
 };
 
 export function GeneralGroup() {
-  const { t } = useTranslation(['settingsGroups', 'settings', 'common']);
+  const { t } = useTranslation(['settingsGroups', 'settings', 'common', 'onboarding']);
   const { model, ro, native, perms, recheckPerms, item, hl, caps } = useSettings();
   const c = useControls();
   const shown = useRowShown();
@@ -90,7 +90,7 @@ export function GeneralGroup() {
           title={labelOf('winBg')}
           subtitle={t('general.winBg.subtitle')}
           desc={noGlass ?? t('general.winBg.desc')}
-          info={winBgInfoText()}
+          info={t('general.winBg.info')}
           disabled={noGlass != null}
           disabledReason={noGlass}
           control={c.choice('winBg', noGlass != null ? opaque : undefined, noGlass != null, undefined, SEG_2)}
@@ -110,8 +110,8 @@ export function GeneralGroup() {
           title={labelOf('reduceMotion')}
           subtitle={t('general.reduceMotion.subtitle')}
           desc={t('general.reduceMotion.desc')}
-          info={reduceMotionInfoText()}
-          control={c.choice('reduceMotion', undefined, undefined, undefined, SEG_2)}
+            info={t('general.reduceMotion.info')}
+            control={c.choice('reduceMotion', undefined, undefined, undefined, SEG_2)}
         />
       </SetSection>
 
@@ -138,7 +138,7 @@ export function GeneralGroup() {
           title={labelOf('login')}
           subtitle={native?.statuses.login}
           desc={t('general.login.desc')}
-          info={model.vals.login === true ? loginOnText() : undefined}
+          info={model.vals.login === true ? t('general.login.on') : undefined}
           control={c.toggle('login')}
         />
         {(desktopShortcut !== null || shortcutUnread !== null) && (
@@ -205,7 +205,7 @@ export function GeneralGroup() {
     try {
       await bridge.permissions.request('notifications');
     } catch {
-      return model.notify({ message: t('act.perm.cantAsk', { name: labelOf('sysnotify'), settings: systemSettingsText() }), severity: 'warning' });
+      return model.notify({ message: t('act.perm.cantAsk', { name: labelOf('sysnotify'), settings: t('onboarding:perm.settings') }), severity: 'warning' });
     }
     await recheckPerms('notifications');
   }

@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DRAG_GRANTS, type DragGrantKind, type PermissionKind } from '../../../../protocol/ui-bridge/shell.mts';
 import { getBridge } from '../../bridge';
-import { asksForNotifications, systemSettingsText } from '../../bridge/platformText';
+import { asksForNotifications } from '../../bridge/platformText';
 import i18next from '../../i18n';
 import { Btn, StatusTag } from '../../ui';
 import { StatusLamp } from '../../ui/game';
@@ -41,10 +41,10 @@ export function PermissionRow({ p, guide = false }: { p: PermRow; guide?: boolea
         if (s === 'granted') return void (await recheck());
         await recheckPerms(p.kind);
       } else await bridge.permissions.openSettings(p.kind);
-      const names = { name: p.label, settings: systemSettingsText() };
+      const names = { name: p.label, settings: t('onboarding:perm.settings') };
       model.notify({ message: guide ? t('onboarding:perm.opened', names) : t('act.perm.openedSettings', names) });
     } catch {
-      model.notify({ message: t('act.perm.openFailed', { name: p.label, settings: systemSettingsText() }), severity: 'danger' });
+      model.notify({ message: t('act.perm.openFailed', { name: p.label, settings: t('onboarding:perm.settings') }), severity: 'danger' });
     }
   };
   const recheck = async () => {
@@ -59,7 +59,7 @@ export function PermissionRow({ p, guide = false }: { p: PermRow; guide?: boolea
     try {
       s = await bridge.permissions.request(p.kind);
     } catch {
-      return model.notify({ message: t('act.perm.cantAsk', { name: p.label, settings: systemSettingsText() }), severity: 'warning' });
+      return model.notify({ message: t('act.perm.cantAsk', { name: p.label, settings: t('onboarding:perm.settings') }), severity: 'warning' });
     } finally {
       setAsking(false);
     }

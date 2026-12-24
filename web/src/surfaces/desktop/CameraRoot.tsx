@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
 import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 import { getBridge, type CameraAction, type CameraOverlayState, type CameraValue } from '../../bridge';
-import { coverBarText } from '../../bridge/platformText';
 import { ViewCube } from '../../features/character/ViewCube';
 import { Btn, Slider, Switch } from '../../ui';
 import { DeskRow, NoteLine, ValueBox } from './DeskPanel';
@@ -91,7 +90,7 @@ export function CameraRoot() {
       </DeskRow>
     );
   };
-  const coverLabel = coverBarText();
+  const coverLabel = t('camera.cover');
   return (
     <div ref={ref} className={panel.cover} data-theme="dark">
       <div

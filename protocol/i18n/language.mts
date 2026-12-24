@@ -19,6 +19,12 @@ export function systemLanguage(preferred: readonly string[]): UiLanguage {
 export const uiLanguage = (setting: unknown, preferred: readonly string[]): UiLanguage =>
   (isUiLanguage(setting) ? setting : systemLanguage(preferred));
 
+/** A text table; the nested ones too. */
+interface Table { readonly [key: string]: string | Table }
+
+/** `table` as Windows reads it: `<key>` is a text's macOS wording, `<key>Windows` beside it what stands in its place there. */
+export const forWindows = (table: Table): Table =>
+  Object.fromEntries(Object.entries(table).map(([key, text]) => [key, typeof text === 'string' ? table[`${key}Windows`] ?? text : forWindows(text)]));
 /** The i18next post-processor of the pages and the shell: zh-Hans text sets a space between a Chinese character and a value put in beside it
  *  that begins or ends in Latin letters or digits (「保存并打开 AI 对话」). Values without a letter, as in 3月, keep to the text. */
 export const NAME_SPACING = {

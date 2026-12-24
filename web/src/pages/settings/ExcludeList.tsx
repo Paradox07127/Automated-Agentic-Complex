@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { listHintText } from '../../bridge/platformText';
 import type { AllowField, BlacklistField, WireBlacklist } from '../../domain/wire';
 import { Btn, Field, Fold, IconBtn, Select, Switch } from '../../ui';
 import { GameSeg } from '../../ui/game';
@@ -111,7 +110,7 @@ export function ExcludeList() {
         <Select label={t(`${text}.type`)} value={field} width={120} options={fields.map((f) => ({ value: f, label: t(`lists.field.${f}.label`) }))} disabled={ro} onChange={(v) => set({ field: v as BlacklistField })} />
         <Field
           label={t(`${text}.value`)}
-          placeholder={listHintText(field)}
+          placeholder={t(`lists.field.${field}.hint`)}
           value={value}
           disabled={ro}
           onChange={(v) => set({ value: v })}

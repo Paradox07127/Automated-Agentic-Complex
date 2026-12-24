@@ -3,7 +3,6 @@ import { SettingsCtx } from './ctx';
 import type { Vals } from './fields';
 import { getBridge } from '../../bridge';
 import { SETTING_GROUPS, type GroupId } from '../../domain/pageTabs';
-import { windowsOnly } from '../../bridge/platformText';
 import i18next, { tKey } from '../../i18n';
 import type { Resources } from '../../../../protocol/i18n/resources';
 import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
@@ -221,28 +220,6 @@ export const REGISTRY: RegEntry[] = [...new Set([...RAW, ...TABLE.keys()])].map(
 
 const BY_ID: ReadonlyMap<string, RegEntry> = new Map(REGISTRY.map((r) => [r.id, r]));
 
-/** Rows that name macOS or its parts: their label and keywords on the Windows shell. */
-const WINDOWS_TEXT: Readonly<Record<string, Partial<Pick<RegEntry, 'label' | 'keywords'>>>> = {
-  'rnd.bustCover': {
-    get label() {
-      return i18next.t('settingsItems:itemsWindows.bust_cover_taskbar');
-    },
-    get keywords() {
-      return i18next.t('settings:keywordsWindows.rnd.bustCover');
-    },
-  },
-  ver: {
-    get keywords() {
-      return i18next.t('settings:keywordsWindows.ver');
-    },
-  },
-};
-
-function onShell(r: RegEntry): RegEntry {
-  const text = windowsOnly(WINDOWS_TEXT[r.id]);
-  return text ? { ...r, ...text } : r;
-}
-
 /** Values another row's control sets: a name in notices and in the restart and reset lists, no search result of their own. */
 const OTHER_LABEL: Readonly<Record<string, string>> = {
   get piProvider() {
@@ -277,7 +254,7 @@ const OTHER_LABEL: Readonly<Record<string, string>> = {
 
 export function labelOf(id: string): string {
   const r = BY_ID.get(id);
-  return r ? onShell(r).label : (OTHER_LABEL[id] ?? id);
+  return r ? r.label : (OTHER_LABEL[id] ?? id);
 }
 
 /** Setting keys with no row of their own, by the row whose control writes them: a link, a highlight or a group lookup lands there. */
@@ -346,7 +323,7 @@ export function searchSettings(q: string, vals: Vals, plugins: PluginState, dev:
   const needle = q.trim().toLowerCase();
   if (!needle) return [];
   const pi = vals.kernel === 'pi';
-  return REGISTRY.map(onShell).filter((r) => `${r.label} ${r.section} ${r.keywords}`.toLowerCase().includes(needle)
+  return REGISTRY.filter((r) => `${r.label} ${r.section} ${r.keywords}`.toLowerCase().includes(needle)
     && SHOWN_WHEN[r.id]?.(vals) !== false && DRAWN_WHEN[r.id]?.((id) => vals[id]) !== false && !(pi ? NOT_PI_ROWS : PI_ONLY_ROWS).has(r.id) && rowShown(r.id, plugins, dev(r.id))
     && (perms || r.id === 'perms' || r.section !== i18next.t('settings:sections.permissions')));
 }

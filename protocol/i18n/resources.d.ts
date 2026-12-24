@@ -155,7 +155,6 @@ export interface Resources {
       "fail": "屏幕识读未完成：{{reason}}",
       "offline": "后台服务未运行",
       "browserUnknown": "无法确认该浏览器窗口是否为无痕模式。请在系统设置里允许本应用的「自动化（浏览器）」，再在 Chrome 里重试；Safari 窗口无法确认，请改读其他窗口",
-      "browserUnknownWindows": "无法确认该浏览器窗口是否为无痕模式。只能确认 Chrome 和 Edge 的窗口：请稍后重试，或改读其他窗口",
       "why": {
         "secure_input": "当前处于安全输入状态",
         "no_focus": "未检测到有效前台窗口",
@@ -257,7 +256,7 @@ export interface Resources {
       "micError": "请检查麦克风权限",
       "sent": "已收到",
       "no_live_window": "请切换至目标窗口",
-      "capture_failed": "未能获取画面，请保持窗口可见；macOS 上还请检查录屏权限",
+      "capture_failed": "未能获取画面，请保持窗口可见，并检查录屏权限",
       "failed": "未能提交，请重试",
       "acting": "处理中",
       "website": "已交给浏览器",
@@ -549,7 +548,7 @@ export interface Resources {
       "weaponFailed": "武器显示切换失败：{{reason}}"
     },
     "renderer": {
-      "noExecutableWindows": "角色画面的组件缺失，请重新安装应用",
+      "noComponent": "角色画面的组件缺失，请重新安装应用",
       "noBundleExecutable": "角色画面的组件缺失，请重新安装应用",
       "runDirFailed": "无法创建角色启动目录",
       "failed": "角色加载失败"
@@ -582,7 +581,8 @@ export interface Resources {
       "observed_other": "已返回 {{count}} 个控件；只对这次观察执行操作",
       "executing": "正在执行 {{action}}（输入操作可随时接管中止）",
       "actConfirmed": "已读回确认结果，后续操作需重新观察",
-      "actSent": "操作已发送，结果待验证，请重新观察确认"
+      "actSent": "操作已发送，结果待验证，请重新观察确认",
+      "lookalike": "有两个一样的窗口，需要你说明用哪一个"
     },
     "controlError": {
       "compositionActive": "请先完成输入法选词后再继续操作",
@@ -626,7 +626,7 @@ export interface Resources {
       "targetChangedGeometry": "目标进程、窗口或几何已改变，请重新观察",
       "userTookInput": "检测到用户操作键盘或鼠标，当前操作已停止；请先重新观察，确认用户停止输入后再继续",
       "userStopped": "用户已停止这次电脑操作；用户再次要求前不要继续",
-      "inputMonitor": "输入监听尚未就绪，暂不执行操作，请稍后重试；macOS 上还请检查辅助功能或输入监控权限",
+      "inputMonitor": "输入监听尚未就绪，暂不执行操作，请稍后重试，并检查辅助功能或输入监控权限",
       "cooldown": "操作间隔过短，请先检查执行结果",
       "actionStopped": "操作已停止",
       "readOff": "「屏幕识读」与「电脑操作」均未开启：请在「功能」页开启其中至少一项",
@@ -638,8 +638,8 @@ export interface Resources {
       "cost": "开始后，本机会一直备好画面，系统的录屏标记会亮着；仅在需要查看时，才会将上述范围的画面发送至所选实时模型，画面与请求按 API 用量单独计费。可在「功能 › 实时桌面协作 › 协作范围」更改范围，并随时通过快捷轮盘或协作栏结束协作。",
       "start": "开始协作",
       "disabled": "请先在「功能」页开启实时桌面协作。",
-      "paused": "角色正隐藏着，无法开始协作。请先显示角色，再试一次。",
-      "grants": "无法确认能否读取屏幕，因此无法核对隐私区域，协作未开始。请稍后重试；macOS 上还请在系统设置中允许录屏和辅助功能。",
+      "paused": "屏幕读取已暂停。请先显示角色并结束免打扰，再试一次。",
+      "grants": "无法确认能否读取屏幕，因此无法核对隐私区域，协作未开始。请稍后重试，并在系统设置中允许录屏和辅助功能。",
       "key": "请在设置的实时桌面协作中检查独立的 API 密钥。",
       "connection": "无法连接桌面协作，请检查网络和协作设置。",
       "limit": "请检查 API 用量和余额，稍后再试。",
@@ -732,7 +732,7 @@ export interface Resources {
     "rowDesc": {
       "beh": {
         "sit": "坐在窗口顶部边缘",
-        "push": "把{{ta}}拖到窗口侧边松手，{{ta}}会把窗口轻推一小段；macOS 需开启辅助功能权限",
+        "push": "把{{ta}}拖到窗口侧边松手，{{ta}}会把窗口轻推一小段；需开启辅助功能权限",
         "lean": "靠近窗口边缘时扶住窗口",
         "mouse": "视线跟随光标",
         "inertia": "松开后惯性滑行一段距离",
@@ -3140,7 +3140,7 @@ export interface Resources {
     },
     "permission_denied": {
       "reason": "系统没有授予 app 这项操作所需的权限",
-      "next": "在系统设置里授权后重试；在 Windows 上，如果目标窗口是以管理员身份运行的也会这样，请以管理员身份运行本应用，或换一个窗口"
+      "next": "在系统设置里授权后重试"
     }
   };
   "features": {
@@ -5107,7 +5107,7 @@ export interface Resources {
       "textOnly": "仅文字回复",
       "pttReady": "按住说话权限已就绪",
       "pttOff": "按住说话暂未启用",
-      "note": "跳过后不会打开主窗口，应用在菜单栏（Windows 是任务栏右下角）里继续运行：左键点它的图标，再点「打开主窗口」。以上配置均可在「设置」中随时调整；也可在「设置 › 关于 › 重新运行首次设置」再次打开本向导。",
+      "note": "跳过后不会打开主窗口，应用在菜单栏里继续运行：左键点它的图标，再点「打开主窗口」。以上配置均可在「设置」中随时调整；也可在「设置 › 关于 › 重新运行首次设置」再次打开本向导。",
       "continue": "继续设置"
     },
     "backend": {
@@ -5179,8 +5179,7 @@ export interface Resources {
       "keyTooShort": "API Key 长度过短，未保存",
       "keySaved": "API Key 已保存",
       "keyFailed": "未能保存 API Key：{{reason}}",
-      "keyStoredWin": "加密后只保存在本机，仅当前 Windows 用户能解开，不会显示",
-      "keyStoredMac": "仅保存在本机系统钥匙串中，不会显示",
+      "keyStored": "仅保存在本机系统钥匙串中，不会显示",
       "keyNotSaved": "尚未保存",
       "replace": "更换",
       "newKey": "输入新 Key 以更换",
@@ -5233,8 +5232,7 @@ export interface Resources {
       "aloud": "语音播报",
       "textOnly": "仅显示文字",
       "providerInfo": "所有角色共用同一个语音提供方，可在「功能 › 语音」中切换。",
-      "pttKeyWin": "仅此项支持单独使用右 Ctrl（或右 Alt）",
-      "pttKeyMac": "仅此项支持单独使用右 ⌥",
+      "pttKey": "仅此项支持单独使用右 ⌥",
       "change": "更改",
       "model": "语音底模",
       "baseOffer": "下载约 {{size}}，用时取决于网速；之后在本机合成语音，不收费，回复不会为此发往外部",
@@ -5253,8 +5251,7 @@ export interface Resources {
       "readFailed": "暂时读不到语音模型下载进度：{{reason}}。下载可能仍在进行，本页会继续读取，也可稍后回到此页查看"
     },
     "perm": {
-      "settingsWin": "系统「设置」",
-      "settingsMac": "「系统设置」",
+      "settings": "「系统设置」",
       "opened": "已打开{{settings}} › {{name}} │ 授权后返回本页面将自动重新检测"
     },
     "done": {
@@ -5864,12 +5861,6 @@ export interface Resources {
       "shot": "截图中得出的活动摘要与记忆",
       "default": "内容"
     },
-    "keywordsWindows": {
-      "ver": "开发版 正式版 系统 Windows 复制版本信息",
-      "rnd": {
-        "bustCover": "半身 任务栏 底边 盖住 遮挡"
-      }
-    },
     "fields": {
       "runsrc": {
         "bundled": "随应用提供",
@@ -6124,8 +6115,7 @@ export interface Resources {
         },
         "bundle_ids": {
           "label": "应用 ID",
-          "hint": "例如 com.tencent.xinWeChat",
-          "hintWindows": "程序文件名，例如 wechat.exe"
+          "hint": "例如 com.tencent.xinWeChat"
         },
         "domains": {
           "label": "网站",
@@ -6594,11 +6584,11 @@ export interface Resources {
       },
       "screen_awareness": {
         "desc": "自动感知当前前台窗口与活动状态，用于适时互动、记忆回顾与每日简报；可随时在右键轮盘暂停。",
-        "tip": "开启后将在本机持续读取前台窗口与活动摘要，仅占用少量本机 CPU；对话时会向模型发送活动类别与推断状态、当前前台应用名称及最近操作的类型与快捷键、今日用时与休息间隔、最常用的 5 个应用名称，窗口标题、网页与输入文字等其余内容仅在下方开启后发送。macOS 上需要辅助功能与屏幕录制权限；没有辅助功能权限时读不了窗口文字。关闭后将减少主动交互触发时机，且每日简报没有电脑与应用的使用时长。"
+        "tip": "开启后将在本机持续读取前台窗口与活动摘要，仅占用少量本机 CPU；对话时会向模型发送活动类别与推断状态、当前前台应用名称及最近操作的类型与快捷键、今日用时与休息间隔、最常用的 5 个应用名称，窗口标题、网页与输入文字等其余内容仅在下方开启后发送。需要辅助功能与屏幕录制权限；没有辅助功能权限时读不了窗口文字。关闭后将减少主动交互触发时机，且每日简报没有电脑与应用的使用时长。修改后须重启后台服务生效。"
       },
       "screen_reading": {
         "desc": "按快捷键或悬停键「让{{ta}}看屏幕」，{{ta}}读一次前台窗口并回答；也可读取选中文本或剪贴板。",
-        "tip": "仅在按快捷键、点按钮，或按住说话问到屏幕上的东西时读取前台窗口、选中文本或剪贴板，日常不持续采集。每次识读至少用一次模型；带截图时还要多用一次来看图。macOS 上读取文字和按钮需要辅助功能权限，没有这项权限时读不了窗口文字。开启「附带截图」后，读不到文字的窗口改用截图：需要屏幕录制权限，每次消耗 1 张每日截图配额。"
+        "tip": "仅在按快捷键、点按钮或按住说话时读取前台窗口、选中文本或剪贴板，日常不持续采集。每次识读至少用一次模型；带截图时还要多用一次来看图。读取文字和按钮需要辅助功能权限，没有这项权限时读不了窗口文字。开启「附带截图」后，读不到文字的窗口改用截图：需要屏幕录制权限，每次消耗 1 张每日截图配额。修改后须重启后台服务生效。"
       },
       "coding_sessions": {
         "desc": "让{{ta}}读取本机 Claude Code 与 Codex 的会话记录，在「任务」页跟进进度并在桌面审批请求。安装「Claude Code 桌面审批」会在 Claude Code 的用户设置里加一条规则；卸载它或关闭本功能只删除这一条。",
@@ -6609,8 +6599,8 @@ export interface Resources {
         "tip": "每日/每周到达设定时间后，根据聊天、智能体会话和屏幕感知的活动摘要写成总结。每次生成要用模型，遇到失败重试时会多用几次。屏幕感知关着时，日报只写聊天和智能体会话里的事，电脑和应用的使用时长留空；暂停记录记忆时，这段时间的聊天不会写进日报。"
       },
       "computer_use": {
-        "desc": "在对话或实时协作中发出指令，让{{ta}}代为点击与输入；开启后可操作排除名单以外的应用窗口和网页，不碰无痕窗口。",
-        "tip": "macOS 上，电脑操作需要辅助功能与屏幕录制权限。开启「附带截图」后，会把目标窗口截图发给负责操作电脑的模型；关闭时仅按文字和按钮操作，没有可读控件的界面无法操作。实时桌面协作使用协作专用密钥，在本机核对控件与选区。关闭后立即停止代为操作。"
+        "desc": "在对话或实时协作中发出指令，让{{ta}}代为点击与输入；开启后可操作排除名单以外的应用窗口，浏览器窗口除外。",
+        "tip": "电脑操作需要辅助功能与屏幕录制权限。开启「附带截图」后，会把目标窗口截图发给负责操作电脑的模型；关闭时仅按文字和按钮操作，没有可读控件的界面无法操作。实时桌面协作使用协作专用密钥，在本机核对控件与选区。开启后须重启后台服务生效；关闭后立即停止代为操作。"
       },
       "personal_agent": {
         "desc": "可在对话中委托，或在「任务」页新建定时任务，让{{ta}}在后台执行长任务或按定时计划自动运行。",
@@ -6638,7 +6628,11 @@ export interface Resources {
       },
       "motion_capture": {
         "desc": "在「角色 › 舞蹈 › 视频动捕」或右键轮盘导入视频，提取身体、手指和表情动作套用到角色上。",
-        "tip": "解析视频中的身体姿态、3D 手指与面部眼神，经二次元风格重定向后直接驱动当前角色。仅在你主动提取视频或开始实时跟跳时调用动捕服务。实时跟跳会读取你选的窗口或屏幕，排除名单和无痕窗口也不例外；连接远程服务时，这些画面会发到那台电脑。可在「功能 › 视频动捕」连接本机极速（Windows 上要 NVIDIA 显卡）或远程高精度 GPU 动捕服务。"
+        "tip": "解析视频中的身体姿态、3D 手指与面部眼神，经二次元风格重定向后直接驱动当前角色。仅在你主动提取视频或开始实时跟跳时调用动捕服务。实时跟跳会读取你选的窗口或屏幕，排除名单和无痕窗口也不例外；连接远程服务时，这些画面会发到那台电脑。可在「功能 › 视频动捕」连接本机极速或远程高精度 GPU 动捕服务。修改后需重启后台服务生效。"
+      },
+      "harness_bridge": {
+        "desc": "在「设置 › AI 引擎」切换为本机已安装的 Claude Code、Codex 或 ACP 智能体来执行对话和任务。",
+        "tip": "开启后可将 AI 引擎切换为本机 Codex、Claude Code 或 ACP 智能体，需先在本机安装并登录对应 CLI，使用它们自身的账号与额度；关闭时仅使用内置 Pi 引擎。修改后需重启后台服务生效。"
       }
     },
     "webSearch": {
@@ -6930,7 +6924,7 @@ export interface Resources {
       "watching": "已连接，请在浮窗中输入文字或发起语音。",
       "stopping": "正在结束协作。",
       "waiting": "已连接，需要时才会查看画面。请在浮窗中提问。",
-      "capture": "无法获取屏幕画面，可能是共享的窗口已关闭或最小化，或显卡出错。请重新开始协作；macOS 上还请检查屏幕录制权限。",
+      "capture": "无法获取屏幕画面，可能是共享的窗口已关闭或最小化，或显卡出错。请重新开始协作，并检查屏幕录制权限。",
       "off": "请先开启实时桌面协作并应用设置。",
       "paused": "请先显示角色。",
       "ended": "会话已结束。需要时可重新开始。",
@@ -7195,8 +7189,7 @@ export interface Resources {
         "go": "下载并安装",
         "none": "内置组件还没有发布适合这台电脑的版本，暂时装不了。请改选「地址」接上你自己运行的动捕服务",
         "size": "从网上下载约 {{download}}，安装后占用约 {{disk}}",
-        "needsMac": "第一次使用要先准备模型，可能要等一分钟左右",
-        "needsWindows": "需要 NVIDIA 显卡和 580 或更新的驱动",
+        "needs": "第一次使用要先准备模型，可能要等一分钟左右",
         "place": "只装在本应用的文件夹里，不改动电脑上的其他软件，随时可以移除",
         "local": "视频只在这台电脑上处理，不会上传；不用时会自动退出",
         "licence": "其中的姿态模型仅限非商业用途"
@@ -7209,8 +7202,7 @@ export interface Resources {
         "cpu": "处理器",
         "memory": "内存",
         "gpu": "图形处理器",
-        "gpuMemory": "显存",
-        "unifiedMemory": "图形内存",
+        "gpuMemory": "图形内存",
         "unavailable": "无法读取",
         "reading": "读取中",
         "parts": {
@@ -7308,9 +7300,8 @@ export interface Resources {
       },
       "shortcutFailed": "无法更改桌面快捷方式。请检查桌面上是否有同名文件。",
       "capHide": {
-        "windows": "在录屏和屏幕共享中隐藏角色（本机仍可见），只管画面，{{ta}}的声音仍会录进去：录屏前请先打开免打扰。更改后角色会自动重启一次",
-        "mac": "检测到屏幕录制或共享时自动隐藏一次",
-        "macKey": "检测到屏幕录制或共享时自动隐藏一次，按 {{key}} 重新显示",
+        "info": "检测到屏幕录制或共享时自动隐藏一次",
+        "infoKey": "检测到屏幕录制或共享时自动隐藏一次，按 {{key}} 重新显示",
         "subtitle": "{{ta}}与气泡不会出现在录制或共享的画面中",
         "desc": "录屏或共享屏幕时，{{ta}}和{{ta}}的气泡不会出现在画面里。"
       },
@@ -7321,8 +7312,7 @@ export interface Resources {
       },
       "winBg": {
         "desc": "磨砂会透出窗口后面的桌面；不透明更省电，字也更清楚。",
-        "infoWindows": "系统关闭「透明效果」或开启「高对比度」时将按不透明显示。对话框、菜单与卡片始终为实色底，不影响文字可读性。",
-        "infoMac": "系统开启「降低透明度」时将按不透明显示。对话框、菜单与卡片始终为实色底，不影响文字可读性。",
+        "info": "系统开启「降低透明度」时将按不透明显示。对话框、菜单与卡片始终为实色底，不影响文字可读性。",
         "subtitle": "磨砂模式可透出后方桌面，不透明模式使用纯色背景"
       },
       "glassAlpha": {
@@ -7332,8 +7322,7 @@ export interface Resources {
       },
       "reduceMotion": {
         "desc": "打开后，页面切换和按钮不再有位移动画。",
-        "infoWindows": "「跟随系统」将读取系统的「动画效果」设置；选择「开」时将强制停用动效。此设置仅作用于主窗口。",
-        "infoMac": "「跟随系统」将读取系统的「减弱动态效果」设置；选择「开」时将强制停用动效。此设置仅作用于主窗口。",
+        "info": "「跟随系统」将读取系统的「减弱动态效果」设置；选择「开」时将强制停用动效。此设置仅作用于主窗口。",
         "subtitle": "开启后将停用切页、展开与按键过渡动画"
       },
       "uiZoom": {
@@ -7352,8 +7341,7 @@ export interface Resources {
       "switchTitleInfo": "切换角色时在所在屏幕中央短暂展示角色名称标题",
       "startup": "启动",
       "login": {
-        "onWindows": "已在系统「启动应用」中启用开机自启",
-        "onMac": "已在系统「登录项」中允许自启",
+        "on": "已在系统「登录项」中允许自启",
         "desc": "开机登录后，{{ta}}自己回到桌面上。"
       },
       "desktopShortcut": {
@@ -7556,11 +7544,9 @@ export interface Resources {
     "keys": {
       "desc": {
         "ptt": "仅此项支持单独使用右 ⌥",
-        "pttWindows": "仅此项支持单独使用右 Ctrl（或右 Alt）",
         "sel": "无选中文本时读取剪贴板；安全输入与排除名单窗口不读取"
       },
-      "invalidWindows": "{{combo}} 不能用作快捷键：须包含 Ctrl 或 Alt，或使用 F1–F12",
-      "invalidMac": "{{combo}} 不能用作快捷键：须包含 ⌃、⌥ 或 ⌘，或使用 F1–F12",
+      "invalid": "{{combo}} 不能用作快捷键：须包含 ⌃、⌥ 或 ⌘，或使用 F1–F12",
       "invalidWinKey": "{{combo}} 不能用作快捷键：Windows 上不能用 Win 键做快捷键，换成 Ctrl 或 Alt 的组合",
       "cantCheck": "无法校验快捷键，请确认配置可读后重试",
       "taken": "{{combo}} 已被「{{other}}」占用，「{{label}}」保持不变",
@@ -7570,8 +7556,7 @@ export interface Resources {
       "backHome": "返回主页",
       "globalSection": "全局快捷键",
       "globalInfo": "在任意应用中均可全局触发，无需切回主窗口。轮盘、菜单及悬浮提示中的快捷键均与此处保持一致。",
-      "clashWindows": "和系统「切换输入法」冲突",
-      "clashMac": "和 macOS「切换输入法」冲突",
+      "clash": "和 macOS「切换输入法」冲突",
       "useFix": "改用 {{combo}}",
       "recording": "正在录制快捷键",
       "readOnly": "设置当前不可写",
@@ -7617,8 +7602,7 @@ export interface Resources {
       "agentdOffRo": "后台服务未运行，此项暂为只读",
       "wintextDesc": "读取前台窗口中可见的文本内容",
       "grain": {
-        "info": "仅应用状态：仅记录当前前台应用，不读取窗口内文字。焦点内容：额外读取前台焦点区域可见文本。窗口摘要：在此基础上，对无法直接提取文本的窗口使用 OCR 在本机识读。",
-        "infoWindows": "仅应用状态：仅记录当前前台应用，不读取窗口内文字。焦点内容：额外读取前台焦点区域可见文本。窗口摘要：在此基础上，对无法直接提取文本的窗口使用 OCR 在本机识读。Microsoft Store 应用（如记事本）无法判断是否为无痕窗口，只记录应用名，不记录窗口标题和文字。"
+        "info": "仅应用状态：仅记录当前前台应用，不读取窗口内文字。焦点内容：额外读取前台焦点区域可见文本。窗口摘要：在此基础上，对无法直接提取文本的窗口使用 OCR 在本机识读。"
       },
       "webDesc": "读取前台浏览器网页的正文并生成摘要",
       "webInfo": "关闭时将同步删除已收集的网页摘要及衍生记忆",
@@ -7769,8 +7753,7 @@ export interface Resources {
       "unsaved": "未保存"
     },
     "breeze": {
-      "vram": "约 {{gb}} GB 显存",
-      "ram": "约 {{gb}} GB 内存",
+      "memory": "约 {{gb}} GB 内存",
       "estimateInfo": "资源占用基于同类设备实测估算，不含桌面与角色画面自身开销。实时占用请查看「设置 › 关于 › 组件」中的系统负载条。",
       "model": "语音模型",
       "noModel": "未下载语音模型",
@@ -8059,9 +8042,6 @@ export interface Resources {
       "render_self_shadow": "角色自阴影",
       "render_extra_lights": "附加灯光"
     },
-    "itemsWindows": {
-      "bust_cover_taskbar": "盖住任务栏"
-    },
     "options": {
       "hide_on_screen_capture": {
         "always": "一直",
@@ -8234,7 +8214,7 @@ export interface Resources {
       "unregisteredHotkey": "快捷键「{{keys}}」未能注册，可能已被其他应用占用，请更换",
       "unregisteredHotkeyKept": "快捷键「{{keys}}」未能注册，可能已被其他应用占用；仍在使用「{{kept}}」",
       "hotkeyNeedsPermission": "快捷键「{{keys}}」需要在系统设置里打开「输入监控」权限才能用",
-      "loginDev": "Windows 免安装版和开发版不能设置开机启动；要使用，请打开用安装包安装的应用",
+      "loginDev": "开发版不能设置登录时启动；要使用，请打开安装好的应用",
       "noBust": "当前版本角色暂不支持半身固定模式",
       "notHere": "「{{id}}」不支持在此处修改",
       "choices": "可选值：{{list}}",
@@ -8402,15 +8382,11 @@ export interface Resources {
       "home": "返回主页"
     },
     "saveRefused": "桌面端没有接受这次修改",
-    "platform": {
-      "mac": {
-        "fileManager": "在 Finder 中"
-      },
-      "win": {
-        "fileManager": "在资源管理器中"
-      }
+    "readFailed": {
+      "tasks": "读取任务失败：{{reason}}",
+      "pending": "读取待处理失败：{{reason}}"
     },
-    "agentdOffline": "后台服务未运行"
+    "fileManager": "在 Finder 中"
   };
   "surfaces": {
     "shared": {
@@ -8530,7 +8506,6 @@ export interface Resources {
       "size": "缩放",
       "rise": "抬高",
       "cover": "盖住程序坞",
-      "coverWindows": "盖住任务栏",
       "reset": "复位",
       "resetDone": "镜头已复位",
       "actionFailed": "镜头调整失败：{{reason}}",

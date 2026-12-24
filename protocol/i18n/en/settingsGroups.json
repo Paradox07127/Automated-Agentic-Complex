@@ -11,7 +11,8 @@
     "watching": "Connected. Type or speak in the floating panel.",
     "stopping": "Ending the collaboration.",
     "waiting": "Connected. Ask in the panel. The screen is read only when needed.",
-    "capture": "Can’t capture the screen. A shared window may be closed or minimized, or the graphics card hit an error. Start again; on macOS, also check screen recording permission.",
+    "capture": "Can’t capture the screen. A shared window may be closed or minimized, or the graphics card hit an error. Start again and check screen recording permission.",
+    "captureWindows": "Can’t capture the screen. A shared window may be closed or minimized, or the graphics card hit an error. Start again.",
     "off": "Enable live desktop collaboration and apply changes.",
     "paused": "Show the character first.",
     "ended": "Session ended. Start again when needed.",
@@ -277,7 +278,7 @@
       "go": "Download and Install",
       "none": "No version of the built-in component is published for this computer yet, so it can’t be installed. Pick Address to connect a motion capture service you run",
       "size": "Downloads about {{download}} from the internet and takes about {{disk}} once installed",
-      "needsMac": "The first use prepares the models, which may take about a minute",
+      "needs": "The first use prepares the models, which may take about a minute",
       "needsWindows": "Needs an NVIDIA graphics card with driver 580 or newer",
       "place": "Stays in this app’s own folder, changes no other software, and can be removed at any time",
       "local": "Video is processed on this computer only and never uploaded; the service quits when not in use",
@@ -291,8 +292,8 @@
       "cpu": "CPU",
       "memory": "Memory",
       "gpu": "GPU",
-      "gpuMemory": "VRAM",
-      "unifiedMemory": "GPU memory",
+      "gpuMemoryWindows": "VRAM",
+      "gpuMemory": "GPU memory",
       "unavailable": "Can't read",
       "reading": "Reading",
       "parts": {
@@ -392,9 +393,9 @@
     },
     "shortcutFailed": "Couldn’t change the desktop shortcut. Check whether a file with the same name is on the desktop.",
     "capHide": {
-      "windows": "Hides the Operator from screen recordings and screen sharing (still visible on this computer). This covers the picture only: the Operator’s voice is still recorded, so turn on Do Not Disturb before you record. Changing this restarts the Operator once",
-      "mac": "Hides once automatically when screen recording or sharing is detected",
-      "macKey": "Hides once automatically when screen recording or sharing is detected; press {{key}} to show again",
+      "infoWindows": "Hides the Operator from screen recordings and screen sharing (still visible on this computer); saving restarts the Operator once to apply it",
+      "info": "Hides once automatically when screen recording or sharing is detected",
+      "infoKey": "Hides once automatically when screen recording or sharing is detected; press {{key}} to show again",
       "subtitle": "The Operator and bubbles stay out of recordings and shares",
       "desc": "While you record or share the screen, the Operator and its bubbles stay out of the picture."
     },
@@ -406,7 +407,7 @@
     "winBg": {
       "desc": "Frosted shows the desktop behind the window; Opaque saves power and keeps text clearer.",
       "infoWindows": "Shown as opaque while the system has Transparency effects off or High contrast on. Dialogs, menus and cards always have a solid background, so text stays readable.",
-      "infoMac": "Shown as opaque while the system has Reduce transparency on. Dialogs, menus and cards always have a solid background, so text stays readable.",
+      "info": "Shown as opaque while the system has Reduce transparency on. Dialogs, menus and cards always have a solid background, so text stays readable.",
       "subtitle": "Frosted shows the desktop behind; Opaque is a solid color"
     },
     "glassAlpha": {
@@ -417,7 +418,7 @@
     "reduceMotion": {
       "desc": "When on, page changes and buttons no longer slide.",
       "infoWindows": "System reads the system’s Animation effects setting; On always turns motion off. Applies only to the main window.",
-      "infoMac": "System reads the system’s Reduce motion setting; On always turns motion off. Applies only to the main window.",
+      "info": "System reads the system’s Reduce motion setting; On always turns motion off. Applies only to the main window.",
       "subtitle": "On stops page, expand and button animations"
     },
     "uiZoom": {
@@ -437,7 +438,7 @@
     "startup": "Startup",
     "login": {
       "onWindows": "Open at startup is on in the system’s Startup Apps",
-      "onMac": "Allowed in the system’s Login Items",
+      "on": "Allowed in the system’s Login Items",
       "desc": "After you log in, the Operator comes back to the desktop by itself."
     },
     "desktopShortcut": {
@@ -644,7 +645,7 @@
       "sel": "Reads the clipboard when no text is selected; doesn’t read secure input or excluded windows"
     },
     "invalidWindows": "{{combo}} can’t be a shortcut: it must include Ctrl or Alt, or use F1–F12",
-    "invalidMac": "{{combo}} can’t be a shortcut: it must include ⌃, ⌥ or ⌘, or use F1–F12",
+    "invalid": "{{combo}} can’t be a shortcut: it must include ⌃, ⌥ or ⌘, or use F1–F12",
     "invalidWinKey": "{{combo}} can’t be a shortcut: Windows keeps the Win key for itself. Use a combination with Ctrl or Alt instead",
     "cantCheck": "Couldn’t check the shortcut. Make sure the config can be read and try again",
     "taken": "{{combo}} is already used by “{{other}}”; “{{label}}” stays the same",
@@ -655,7 +656,7 @@
     "globalSection": "Global Shortcuts",
     "globalInfo": "Work in any app without switching back to the main window. Shortcuts shown in the wheel, menus and hover hints always match these.",
     "clashWindows": "Conflicts with the system’s input method switch",
-    "clashMac": "Conflicts with the macOS input source switch",
+    "clash": "Conflicts with the macOS input source switch",
     "useFix": "Use {{combo}}",
     "recording": "Recording a shortcut",
     "readOnly": "Settings can’t be written right now",
@@ -854,8 +855,8 @@
     "unsaved": "Not saved"
   },
   "breeze": {
-    "vram": "about {{gb}} GB VRAM",
-    "ram": "about {{gb}} GB memory",
+    "memoryWindows": "about {{gb}} GB VRAM",
+    "memory": "about {{gb}} GB memory",
     "estimateInfo": "Estimates measured on similar machines; they leave out the desktop and the Operator view itself. See live usage in the load bars under About › Components.",
     "model": "Voice model",
     "noModel": "No voice model yet",

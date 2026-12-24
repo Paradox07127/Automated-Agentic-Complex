@@ -11,7 +11,7 @@ import { appKitY, type HelperY, helperY } from '../../common/attention.ts';
 import { VOICE_INPUT_SINCE } from '../../common/bridge.ts';
 import { IDS } from '../../common/config.ts';
 import type { PanelKind } from '../../common/desktop-layout.ts';
-import { i18n } from '../../common/i18n.ts';
+import { i18n, wordForWindows } from '../../common/i18n.ts';
 import type { Rect } from '../../common/placement.ts';
 import type { WinAddon } from '../preview/pipe.ts';
 import type { MacAddon } from '../preview/window.ts';
@@ -20,6 +20,7 @@ import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 
 const mac = process.platform === 'darwin';
+if (process.platform === 'win32') wordForWindows();
 
 /** The helper reports global points on macOS and physical pixels on Windows, y down on both. */
 export function captureBounds(screen: ElectronScreen, rect: Rectangle): Rectangle {
@@ -216,7 +217,7 @@ function processAlive(pid: number): boolean {
 /** The renderer's executable when config.json names none: on macOS the one `fromBundle` reads from the avatar .app; Windows has
  *  no bundle, so none. With the failure the user reads without one. */
 export function bundledRenderer(fromBundle: () => string | null, platform: ShellPlatform = shellPlatform()): { executable: string | null; missing: string } {
-  if (platform === 'windows') return { executable: null, missing: i18n.t('appMain:renderer.noExecutableWindows') };
+  if (platform === 'windows') return { executable: null, missing: i18n.t('appMain:renderer.noComponent') };
   return { executable: fromBundle(), missing: i18n.t('appMain:renderer.noBundleExecutable') };
 }
 

@@ -22,7 +22,7 @@ import zhMenus from '../../../../protocol/i18n/zh-Hans/menus.json' with { type: 
 import zhPlugins from '../../../../protocol/i18n/zh-Hans/plugins.json' with { type: 'json' };
 import zhSettings from '../../../../protocol/i18n/zh-Hans/settingsItems.json' with { type: 'json' };
 import type { CharacterGender } from './character.ts';
-import { NAME_SPACING, UI_LANGUAGES } from '../../../../protocol/i18n/language.mts';
+import { forWindows, NAME_SPACING, UI_LANGUAGES } from '../../../../protocol/i18n/language.mts';
 
 export const i18n = createInstance();
 void i18n.use(NAME_SPACING).init({
@@ -40,6 +40,11 @@ void i18n.use(NAME_SPACING).init({
   interpolation: { escapeValue: false },
   postProcess: NAME_SPACING.name,
 });
+
+/** Puts the Windows wording in every table; platform/index.ts calls it there. */
+export function wordForWindows(): void {
+  for (const language of UI_LANGUAGES) for (const ns of i18n.options.ns as string[]) i18n.addResourceBundle(language, ns, forWindows(i18n.getResourceBundle(language, ns)), false, true);
+}
 
 /** `i18n.t` for a key built at run time (a config key, an option value), which the types cannot check; tests resolve every
  *  such key in each language. */

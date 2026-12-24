@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { Fold } from '../../ui/Fold';
-import { gpuMemoryText } from '../../bridge/platformText';
 import type { SystemUsage } from '../../bridge/protocol';
 import { type Bar, bytesText, type Load, load, percentText, usageText } from './load';
 import styles from './ComponentsLoad.module.css';
@@ -115,7 +114,7 @@ export function UsagePanel({ view, processes = false }: { view: LoadView; proces
     { key: 'cpu', label: t('components.load.cpu'), bar: view.cpu, value: view.cpu ? percentText(view.cpu.used) : waiting },
     { key: 'memory', label: t('components.load.memory'), bar: view.memory, value: memoryValue(view.memory) },
     { key: 'gpu', label: t('components.load.gpu'), bar: view.gpu, value: view.gpu ? percentText(view.gpu.used) : absent },
-    { key: 'gpuMemory', label: gpuMemoryText(), bar: view.gpuMemory, value: memoryValue(view.gpuMemory) },
+    { key: 'gpuMemory', label: t('components.load.gpuMemory'), bar: view.gpuMemory, value: memoryValue(view.gpuMemory) },
   ];
   const gpuColumn = uses.some((u) => u.gpuPercent !== null);
   const vramColumn = uses.some((u) => u.gpuMemoryBytes !== null);
@@ -187,7 +186,7 @@ export function UsagePanel({ view, processes = false }: { view: LoadView; proces
                   <th scope="col">CPU</th>
                   <th scope="col">{t('components.load.memory')}</th>
                   {gpuColumn && <th scope="col">{t('components.load.gpu')}</th>}
-                  {vramColumn && <th scope="col">{gpuMemoryText()}</th>}
+                  {vramColumn && <th scope="col">{t('components.load.gpuMemory')}</th>}
                 </tr>
               </thead>
               <tbody>

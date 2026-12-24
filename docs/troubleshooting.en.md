@@ -238,5 +238,5 @@ The Fix column lists the actions the interface offers for the code. `cli_exit_<n
 | `plugin_invalid_setting` | agentd | The plug-in doesn’t accept this setting value | Choose or enter it again | — |
 | `helper_exit` | helper | The system helper quit unexpectedly | Check the log; the app restarts it automatically, and if it keeps failing, reopen the app | Open log folder |
 | `helper_protocol_mismatch` | helper | The system helper’s version doesn’t match this app | Reinstall the app | — |
-| `permission_denied` | helper | The system hasn’t given the app the permission this action needs | Allow it in the system settings, then try again. On Windows this also happens when the target window runs as administrator; run this app as administrator, or pick another window | Open system permissions |
+| `permission_denied` | helper | The system hasn’t given the app the permission this action needs | macOS: Allow it in the system settings, then try again. Windows: Allow it in the system settings, then try again. This also happens when the target window runs as administrator; run this app as administrator, or pick another window | Open system permissions |
 <!-- END:error-codes -->

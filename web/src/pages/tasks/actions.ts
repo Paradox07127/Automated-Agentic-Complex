@@ -3,7 +3,6 @@ import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { getBridge } from '../../bridge';
 import { AgentdCallError, post, seg, stopWork } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
-import { revealText } from '../../bridge/platformText';
 import { AGENT_NAME, interactionDismiss, type Approval, type Artifact, type Delivery, type Question, type Session, type Task } from '../../domain';
 import { roleView } from '../../features/approval/approvalView';
 import { answer as sendAnswer, decide as sendDecision } from '../../features/approval/decide';
@@ -193,7 +192,7 @@ export function createTasksActions(d: ActionDeps) {
         fail(e);
       }
     },
-    revealArtifact: (a: Artifact) => native(getBridge().open.revealInFinder(a.absolute_path), revealText(i18next.t('tasks:actions.revealed', { where: i18next.t('shell:platform.mac.fileManager'), name: a.name }))),
+    revealArtifact: (a: Artifact) => native(getBridge().open.revealInFinder(a.absolute_path), i18next.t('tasks:actions.revealed', { where: i18next.t('shell:fileManager'), name: a.name })),
     copyPath: (a: Artifact) => native(getBridge().clipboard.writeText(a.absolute_path), i18next.t('tasks:actions.copied', { path: a.absolute_path })),
     /** An external session's 会话 ↗: its terminal comes forward, and agentd marks the session seen. */
     jumpTo: (s: Session) =>

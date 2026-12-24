@@ -8,7 +8,6 @@ import { get, post } from '../../../bridge/agentd';
 import type { ComponentInUse } from '../../../bridge/components';
 import { useRuntimeSnapshot } from '../../../data/runtimeSnapshot';
 import { CARD_TABLE, compareVersions, MOCAP_SERVICE, offerOf, RUNNING, type StartInstalls, VOICE_ENGINE, type WireComponentEntry, type WireComponentJob, type WireComponents } from '../../../../../protocol/ui-bridge/components.mts';
-import { mocapNeedsText } from '../../../bridge/platformText';
 import { Btn } from '../../../ui';
 import { LoadBar } from '../../../ui/game';
 import { failure } from '../api';
@@ -274,7 +273,7 @@ export function MocapServiceLine({ c }: { c: Components }) {
           title: t('components.mocap.title', { what }),
           list: [
             ...(row.offered !== null ? [t('components.mocap.size', { download: sizeText(row.offered.bytes), disk: sizeText(row.offered.installed_bytes) })] : []),
-            mocapNeedsText(),
+            t('components.mocap.needs'),
             t('components.mocap.place'),
             t('components.mocap.local'),
             t('components.mocap.licence'),

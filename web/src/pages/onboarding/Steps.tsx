@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { OnboardingStep } from '../../bridge';
 import { tKey } from '../../i18n';
-import { hotkeyText, keyStoredText } from '../../bridge/platformText';
+import { hotkeyText } from '../../bridge/platformText';
 import { gameClips } from '../../design/gameClips.generated';
 import type { VisualStateKey } from '../../domain/states';
 import { voiceLamp, voiceSource } from '../../domain/voiceState';
@@ -249,7 +249,7 @@ function AccountRows({ g, onKey, onService }: { g: GuideSettings; onKey: () => v
         <SetRow
           id="apikey"
           title={labelOf('apikey')}
-          desc={cfg?.user_key ? t('settingsGroups:apiKey.fromPi') : cfg?.has_key ? keyStoredText() : t('chat.keyNotSaved')}
+          desc={cfg?.user_key ? t('settingsGroups:apiKey.fromPi') : cfg?.has_key ? t('chat.keyStored') : t('chat.keyNotSaved')}
           descTone={cfg?.has_key ? undefined : 'attention'}
           control={<>
             {cfg?.has_key && !cfg.user_key && !replacing ? (

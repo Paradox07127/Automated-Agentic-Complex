@@ -481,6 +481,7 @@
   },
   "permission_denied": {
     "reason": "The system hasn’t given the app the permission this action needs",
-    "next": "Allow it in the system settings, then try again. On Windows this also happens when the target window runs as administrator; run this app as administrator, or pick another window"
+    "next": "Allow it in the system settings, then try again",
+    "nextWindows": "Allow it in the system settings, then try again. This also happens when the target window runs as administrator; run this app as administrator, or pick another window"
   }
 }

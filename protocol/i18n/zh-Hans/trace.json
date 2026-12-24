@@ -213,7 +213,9 @@
   "page": {
     "copyFailed": "复制失败：{{reason}}。可以手动选中文字后复制。",
     "revealed": "已在 Finder 中显示日志文件",
+    "revealedWindows": "已在资源管理器中显示日志文件",
     "revealFailed": "没能在 Finder 中显示日志：{{reason}}。可以复制侧栏「目录」的路径，自己打开。",
+    "revealFailedWindows": "没能在资源管理器中显示日志：{{reason}}。可以复制侧栏「目录」的路径，自己打开。",
     "copiedLines_other": "已复制 {{count}} 行",
     "readFailed": "读取失败",
     "live": "实时",
@@ -239,6 +241,7 @@
     "copyLines_other": "复制所选 {{count}} 行",
     "copySelected": "复制所选",
     "reveal": "在 Finder 中显示",
+    "revealWindows": "在资源管理器中显示",
     "turnTitle": "第 {{no}} 轮",
     "closeTurn": "关闭本轮详情"
   },

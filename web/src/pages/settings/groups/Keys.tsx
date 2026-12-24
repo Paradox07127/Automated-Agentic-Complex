@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { KEYED_PAGES, PAGES, WINDOW_KEYS } from '../../../../../protocol/ui-bridge/pages.mts';
 import i18next from '../../../i18n';
 import { getBridge, type BridgeError, type HotkeyCheck } from '../../../bridge';
-import { hotkeyInvalidText, hotkeyText, inputSwitchClashText, keyText, pttDescText, shellPlatform } from '../../../bridge/platformText';
+import { hotkeyText, keyText, shellPlatform } from '../../../bridge/platformText';
 import { pageTitle } from '../../../shell/nav';
 import { pluginKey } from '../../../shell/plugins';
 import { useSettings } from '../ctx';
@@ -17,7 +17,7 @@ import { Slab } from '../Slab';
 import styles from '../groups.module.css';
 
 const HOTKEYS: Array<{ id: string; desc: () => string }> = [
-  { id: 'hk_ptt', desc: () => pttDescText() },
+  { id: 'hk_ptt', desc: () => i18next.t('settingsGroups:keys.desc.ptt') },
   { id: 'hk_talk', desc: () => i18next.t('settings:rowDesc.hk_talk') },
   { id: 'hk_quick', desc: () => i18next.t('settings:rowDesc.hk_quick') },
   { id: 'hk_look', desc: () => i18next.t('settings:rowDesc.hk_look') },
@@ -67,7 +67,7 @@ export function useHotkeyRecorder() {
       // The shell refuses ⌘, the Win key on Windows, with the same code as a combo missing a modifier.
       const message = code !== 'invalid_hotkey' ? t('keys.cantCheck')
         : shellPlatform() === 'windows' && combo.includes('⌘') ? t('keys.invalidWinKey', { combo: hotkeyText(combo) })
-        : hotkeyInvalidText(combo);
+        : t('keys.invalid', { combo: hotkeyText(combo) });
       model.notify({ message, severity: 'warning' });
       return null;
     }
@@ -118,7 +118,7 @@ export function HotkeyRow({ id, rec }: { id: string; rec: HotkeyRecorder }) {
       id={h.id}
       title={label}
       subtitle={why ? <Btn variant="link" onClick={() => goRow('inputMonitoring')}>{why}</Btn> : status ? <span className={styles.st} data-tone="bad" title={hotkeyText(status)}>{hotkeyText(status)}</span> : undefined}
-      desc={clash ? inputSwitchClashText() : hotkeyText(desc)}
+      desc={clash ? t('keys.clash') : hotkeyText(desc)}
       descTone={clash ? 'bad' : undefined}
       control={
         <>

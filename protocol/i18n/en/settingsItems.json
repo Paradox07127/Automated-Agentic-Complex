@@ -53,6 +53,7 @@
     "bust_size": "Scale",
     "bust_rise": "Height Above Bottom Edge",
     "bust_cover_taskbar": "Cover the Dock",
+    "bust_cover_taskbarWindows": "Cover the Taskbar",
     "bust_edge": "Lower Edge",
     "render_camera_sway": "Breathing Sway",
     "render_camera_auto_closeup": "Auto Close-Up",
@@ -109,9 +110,6 @@
     "render_particles": "Character Particles",
     "render_self_shadow": "Self Shadows",
     "render_extra_lights": "Extra Lights"
-  },
-  "itemsWindows": {
-    "bust_cover_taskbar": "Cover the Taskbar"
   },
   "options": {
     "hide_on_screen_capture": {
@@ -285,7 +283,8 @@
     "unregisteredHotkey": "Shortcut {{keys}} could not be registered. Another app may be using it; choose a different one",
     "unregisteredHotkeyKept": "Shortcut {{keys}} could not be registered. Another app may be using it; {{kept}} is still in use",
     "hotkeyNeedsPermission": "Shortcut {{keys}} needs the Input Monitoring permission turned on in System Settings before it can work",
-    "loginDev": "The Windows portable version and development builds can’t open at login. To use this, open the app installed with the installer",
+    "loginDev": "Development builds can’t open at login. To use this, open the installed app",
+    "loginDevWindows": "The portable version and development builds can’t open at login. To use this, open the app installed with the installer",
     "noBust": "This Operator’s version does not support Upper Body framing yet",
     "notHere": "“{{id}}” cannot be changed here",
     "choices": "Allowed values: {{list}}",

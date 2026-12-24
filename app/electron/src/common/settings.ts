@@ -167,8 +167,7 @@ const webValue = (row: Setting, value: SettingValue, platform: ShellPlatform): S
 export function schema(platform: ShellPlatform, glass = true): OpAnswer<'settings.schema'> {
   return ROWS.map((row) => {
     const def = !glass && row.id === 'winBg' ? 'opaque' : defaultOf(row, platform);
-    const label = platform === 'windows' && row.windowsTitle ? tKey(`settingsItems:itemsWindows.${row.key}`) : itemLabel(row.key);
-    const entry = { id: row.id, label, default: webValue(row, def, platform), restart: row.restart, ...(row.revoke && { destructive: true }) };
+    const entry = { id: row.id, label: itemLabel(row.key), default: webValue(row, def, platform), restart: row.restart, ...(row.revoke && { destructive: true }) };
     if (row.kind === 'choice' || row.kind === 'dropdown') {
       return { ...entry, kind: 'select', options: row.options.map((value) => ({ value, label: optionLabel(row.key, value) })) };
     }

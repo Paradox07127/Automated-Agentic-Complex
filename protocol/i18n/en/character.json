@@ -84,7 +84,8 @@
   "rowDesc": {
     "beh": {
       "sit": "Sits on the top edge of windows",
-      "push": "Nudges a window a little when you drop the Operator against its side; on Mac this needs Accessibility permission",
+      "push": "Nudges a window a little when you drop the Operator against its side; this needs Accessibility permission",
+      "pushWindows": "Nudges a window a little when you drop the Operator against its side",
       "lean": "Holds onto a window when near its edge",
       "mouse": "Eyes follow the pointer",
       "inertia": "Glides on a little after you let go",

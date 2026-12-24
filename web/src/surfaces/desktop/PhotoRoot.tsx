@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import type { PhotoOverlayState } from '../../bridge/overlays';
-import { revealText } from '../../bridge/platformText';
 import { bridgeFailure } from '../../domain/errorText';
 import { Btn } from '../../ui';
 import panel from './DeskPanel.module.css';
@@ -97,7 +96,7 @@ export function PhotoRoot() {
                   {t('photo.copy')}
                 </Btn>
                 <Btn size="sm" variant="secondary" onClick={reveal}>
-                  {revealText(t('photo.reveal'))}
+                  {t('photo.reveal')}
                 </Btn>
               </span>
               {note && (

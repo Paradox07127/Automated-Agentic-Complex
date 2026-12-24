@@ -104,7 +104,8 @@ def render_doc(errors, english):
         code = f"{e['code']}<n>" if e["code"].endswith("_") else e["code"]
         fixes = (", " if english else "、").join(labels[a] for a in e["actions"])
         text = texts[e["code"]]
-        out.append(f"| `{code}` | {e['component']} | {text['reason']} | {text['next']} | {fixes or '—'} |")
+        steps = ("macOS: {}. Windows: {}" if english else "macOS：{}。Windows：{}").format(text['next'], text['nextWindows']) if 'nextWindows' in text else text['next']
+        out.append(f"| `{code}` | {e['component']} | {text['reason']} | {steps} | {fixes or '—'} |")
     return "\n".join(out)
 
 

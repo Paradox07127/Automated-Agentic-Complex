@@ -110,7 +110,8 @@
     "say": "Say something to the Operator",
     "holdToTalk": "Hold to talk",
     "lookScreen": "Let the Operator see the screen",
-    "agentdOff": "Not connected: the background service isn’t running. Try again in a moment; if it doesn’t come back, right-click the app’s icon in the menu bar or taskbar and choose “Restart Background Service and Operator”"
+    "agentdOff": "Not connected: the background service isn’t running. Try again in a moment; if it doesn’t come back, right-click the app’s icon in the menu bar and choose “Restart Background Service and Operator”",
+    "agentdOffWindows": "Not connected: the background service isn’t running. Try again in a moment; if it doesn’t come back, right-click the app’s icon in the taskbar and choose “Restart Background Service and Operator”"
   },
   "camera": {
     "area": "Camera",
@@ -148,7 +149,8 @@
     "closeFailed": "Couldn't close the photo bar: {{reason}}. Try again.",
     "title": "Take Photo",
     "copy": "Copy",
-    "reveal": "Show in Finder"
+    "reveal": "Show in Finder",
+    "revealWindows": "Show in File Explorer"
   },
   "grant": {
     "drag": "Drag {{app}} into the list above",

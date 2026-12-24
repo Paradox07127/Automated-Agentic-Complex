@@ -40,12 +40,6 @@
     "shot": "activity summaries and memories made from screenshots",
     "default": "content"
   },
-  "keywordsWindows": {
-    "ver": "dev build release system Windows copy version info",
-    "rnd": {
-      "bustCover": "upper body taskbar bottom edge cover"
-    }
-  },
   "fields": {
     "runsrc": {
       "bundled": "Bundled with the App",
@@ -670,6 +664,7 @@
     "reset": "reset default",
     "delall": "clear delete",
     "ver": "dev build release system macOS copy version info",
+    "verWindows": "dev build release system Windows copy version info",
     "login": "login item open app startup launch at login",
     "update": "update new version upgrade check for updates",
     "updateChannel": "update channel stable development pre-release beta",
@@ -736,6 +731,7 @@
       "bustSize": "upper body size scale",
       "bustRise": "upper body position height bottom edge raise",
       "bustCover": "upper body dock bottom edge cover",
+      "bustCoverWindows": "upper body taskbar bottom edge cover",
       "bustEdge": "upper body lower edge fade crop border",
       "texture": "texture filtering anisotropic sharp blurry angle clothes accessories quality",
       "scale": "Desktop Render Scale GPU Retina",
@@ -777,11 +773,13 @@
     },
     "screen_awareness": {
       "desc": "Quietly tracks your active window and work for proactive chats, Recap, and Daily Report; pause anytime from the right-click wheel.",
-      "tip": "When on, the front window and an activity summary are read on this computer continuously, using little CPU; each chat turn sends the model your kind of activity and inferred state, the front app’s name with the kinds and shortcut keys of your latest actions, today’s computer time and breaks, and the names of your 5 most used apps; window titles, web pages, typed text and anything more are sent only when turned on below. On macOS, needs Accessibility and Screen Recording permissions; without Accessibility, window text can’t be read. When off, there are fewer moments for proactive interaction and the Daily Report has no computer or app time."
+      "tip": "When on, the front window and an activity summary are read on this computer continuously, using little CPU; each chat turn sends the model your kind of activity and inferred state, the front app’s name with the kinds and shortcut keys of your latest actions, today’s computer time and breaks, and the names of your 5 most used apps; window titles, web pages, typed text and anything more are sent only when turned on below. Needs Accessibility and Screen Recording permissions; without Accessibility, window text can’t be read. When off, there are fewer moments for proactive interaction and the Daily Report has no computer or app time. Takes effect after the background service restarts.",
+      "tipWindows": "When on, the front window and an activity summary are read on this computer continuously, using little CPU; each chat turn sends the model your kind of activity and inferred state, the front app’s name with the kinds and shortcut keys of your latest actions, today’s computer time and breaks, and the names of your 5 most used apps; window titles, web pages, typed text and anything more are sent only when turned on below. When off, there are fewer moments for proactive interaction and the Daily Report has no computer or app time. Takes effect after the background service restarts."
     },
     "screen_reading": {
       "desc": "Press the shortcut or the hover key “Let the character see the screen”, and the Operator reads the front window once and answers. Selected text and the clipboard work too.",
-      "tip": "Reads the front window, selected text or clipboard only when you press the shortcut or a button, or ask about the screen while holding to talk; nothing is collected continuously. Each read uses the model at least once, and once more to look at a screenshot when one is attached. On macOS, reading text and buttons needs Accessibility permission; without it, window text can’t be read. With “Attach Screenshots” on, a window without readable text is sent as a screenshot: that needs Screen Recording permission and uses 1 of the daily screenshots."
+      "tip": "Reads the front window, selected text or clipboard only when you press the shortcut or a button, or hold to talk; nothing is collected continuously. Each read uses the model at least once, and once more to look at a screenshot when one is attached. Reading text and buttons needs Accessibility permission; without it, window text can’t be read. With “Attach Screenshots” on, a window without readable text is sent as a screenshot: that needs Screen Recording permission and uses 1 of the daily screenshots. Takes effect after the background service restarts.",
+      "tipWindows": "Reads the front window, selected text or clipboard only when you press the shortcut or a button, or hold to talk; nothing is collected continuously. Each read uses the model at least once, and once more to look at a screenshot when one is attached. With “Attach Screenshots” on, a window without readable text is sent as a screenshot: that uses 1 of the daily screenshots. Takes effect after the background service restarts."
     },
     "coding_sessions": {
       "desc": "Reads local Claude Code and Codex sessions so you can track progress on Tasks and approve requests on the desktop. Installing Claude Code Desktop Approvals adds one rule to Claude Code’s user settings; uninstalling it or turning this off removes only that rule.",
@@ -792,8 +790,9 @@
       "tip": "At the set daily or weekly time, your chats, agent sessions and the activity summaries of Screen Awareness are summed up into a report. Each report uses the model, a few more times when it retries after a failure. Without Screen Awareness on, the report covers only chats and agent sessions, and computer and app time stay blank; while memory recording is paused, chats from that time don’t go into the report."
     },
     "computer_use": {
-      "desc": "Ask in Chat or Live Collaboration to have the Operator click and type for you; once on, it can act in app windows and web pages not on the exclude list, but not in private windows.",
-      "tip": "On macOS, Computer Control needs Accessibility and Screen Recording. With “Attach Screenshots” on, a screenshot of the window is sent to the model that controls the computer; with it off, only text and buttons are used, so a window without readable controls can’t be operated. Live collaboration uses its own key and checks controls and selections locally. Turning it off stops actions at once."
+      "desc": "Ask in Chat or Live Collaboration to have the Operator click and type for you; once on, it can act in app windows not on the exclude list; browser windows are not supported.",
+      "tip": "Computer Control needs Accessibility and Screen Recording. With “Attach Screenshots” on, a screenshot of the window is sent to the model that controls the computer; with it off, only text and buttons are used, so a window without readable controls can’t be operated. Live collaboration uses its own key and checks controls and selections locally. Turning it on takes effect after the background service restarts; turning it off stops actions at once.",
+      "tipWindows": "With “Attach Screenshots” on, a screenshot of the window is sent to the model that controls the computer; with it off, only text and buttons are used, so a window without readable controls can’t be operated. Live collaboration uses its own key and checks controls and selections locally. Turning it on takes effect after the background service restarts; turning it off stops actions at once."
     },
     "personal_agent": {
       "desc": "Ask in Chat or create scheduled tasks on Tasks to have the Operator run longer work in the background or on a schedule.",
@@ -821,7 +820,12 @@
     },
     "motion_capture": {
       "desc": "Import a video in Operator › Dance › Video Motion Capture or from the right-click wheel to apply its body, hand, and face motion.",
-      "tip": "Reads body pose, 3D fingers and facial gaze from a video and, after anime-style retargeting, drives the current Operator directly. The motion capture service is called only when you extract a video or start a live follow. A live follow reads the window or screen you pick, excluded apps and private windows included; with a remote service, those pictures go to that computer. In Features › Video Motion Capture, connect a fast local (on Windows, needs an NVIDIA graphics card) or a remote high-precision GPU motion capture service."
+      "tip": "Reads body pose, 3D fingers and facial gaze from a video and, after anime-style retargeting, drives the current Operator directly. The motion capture service is called only when you extract a video or start a live follow. A live follow reads the window or screen you pick, excluded apps and private windows included; with a remote service, those pictures go to that computer. In Features › Video Motion Capture, connect a fast local or a remote high-precision GPU motion capture service. Takes effect after the background service restarts.",
+      "tipWindows": "Reads body pose, 3D fingers and facial gaze from a video and, after anime-style retargeting, drives the current Operator directly. The motion capture service is called only when you extract a video or start a live follow. A live follow reads the window or screen you pick, excluded apps and private windows included; with a remote service, those pictures go to that computer. In Features › Video Motion Capture, connect a fast local (needs an NVIDIA graphics card) or a remote high-precision GPU motion capture service. Takes effect after the background service restarts."
+    },
+    "harness_bridge": {
+      "desc": "Switch in Settings › AI Engine to run chats and tasks with Claude Code, Codex, or an ACP agent installed on this computer.",
+      "tip": "When on, the AI engine can be switched to the Codex, Claude Code or ACP agent on this computer; install and sign in to that CLI first, and it uses its own account and quota. When off, only the built-in Pi engine is used. Takes effect after the background service restarts."
     }
   },
   "webSearch": {

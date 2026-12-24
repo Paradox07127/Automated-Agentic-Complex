@@ -105,7 +105,7 @@
   {"key": "bust_head", "id": "rnd.bustHead", "page": "render/camera", "kind": "slider", "min": 0.4, "max": 0.75, "step": 0.01, "format": "percent", "default": 0.62, "restart": "none", "keep": true, "live": "renderer"},
   {"key": "bust_size", "id": "rnd.bustSize", "page": "render/camera", "kind": "slider", "min": 0.5, "max": 2, "step": 0.05, "format": "percent", "default": 1, "restart": "none", "keep": true, "live": "renderer"},
   {"key": "bust_rise", "id": "rnd.bustRise", "page": "render/camera", "kind": "slider", "min": 0, "max": 0.7, "step": 0.01, "format": "percent", "default": 0, "restart": "none", "keep": true, "live": "renderer"},
-  {"key": "bust_cover_taskbar", "id": "rnd.bustCover", "page": "render/camera", "kind": "toggle", "default": false, "restart": "none", "keep": true, "live": "renderer", "windowsTitle": true},
+  {"key": "bust_cover_taskbar", "id": "rnd.bustCover", "page": "render/camera", "kind": "toggle", "default": false, "restart": "none", "keep": true, "live": "renderer"},
   {"key": "bust_edge", "id": "rnd.bustEdge", "page": "render/camera", "kind": "choice", "options": ["auto", "fade", "cut"], "default": "auto", "restart": "none", "keep": true, "live": "renderer"},
   {"key": "render_quality", "id": "rnd.quality", "page": "render/quality", "kind": "dropdown", "options": ["ultra", "high", "medium", "low", "light", "custom"], "default": "high", "restart": "none", "keep": true}
 ]

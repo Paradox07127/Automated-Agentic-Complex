@@ -1,5 +1,4 @@
 import { getBridge, type LookWindow } from '../bridge';
-import { browserUnknownText } from '../bridge/platformText';
 import { bridgeFailure, explain } from '../domain/errorText';
 import i18next from '../i18n';
 import { toast } from './toast';
@@ -15,7 +14,7 @@ function lookWhy(e: unknown): string {
   const failed = code === 'op_failed' ? /^(\S+ \S+) status (\d+) (\S*)$/.exec(detail ?? '') : null;
   if (failed) return explain({ status: Number(failed[2]), code: failed[3] || null, body: { route: failed[1] } }).text;
   const why = LOOK_WHY.find((k) => k === detail);
-  if (why === 'browser_unknown') return browserUnknownText();
+  if (why === 'browser_unknown') return i18next.t('appCommon:look.browserUnknown');
   return why ? i18next.t(`appCommon:look.why.${why}`) : i18next.t('shell:desktop.notAccepted');
 }
 

@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { windowsOnly } from '../../../bridge/platformText';
 import { settled } from '../../../shell/toast';
 import { GameSeg } from '../../../ui/game';
 import { Btn, ReadIssue, StatusTag, Switch, TimeField, timeText } from '../../../ui';
@@ -46,7 +45,7 @@ function WinTextRow() {
       id="wintext"
       title={labelOf('wintext')}
       desc={t('see.wintextDesc')}
-      info={windowsOnly(t('see.grain.infoWindows')) ?? t('see.grain.info')}
+      info={t('see.grain.info')}
       indent
       control={<GameSeg label={labelOf('wintext')} value={value} options={levels} disabled={ro} onChange={pick} />}
     />

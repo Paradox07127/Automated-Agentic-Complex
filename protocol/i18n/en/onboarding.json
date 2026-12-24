@@ -23,7 +23,8 @@
     "textOnly": "text replies only",
     "pttReady": "Hold to Talk permissions ready",
     "pttOff": "Hold to Talk not set up yet",
-    "note": "Skipping opens no main window; the app keeps running from its icon in the menu bar (on Windows, the lower right of the taskbar). Click the icon, then Open App. You can change all of this in Settings at any time, or open this guide again from Settings › About › Run First-Time Setup Again.",
+    "note": "Skipping opens no main window; the app keeps running from its icon in the menu bar. Click the icon, then Open App. You can change all of this in Settings at any time, or open this guide again from Settings › About › Run First-Time Setup Again.",
+    "noteWindows": "Skipping opens no main window; the app keeps running from its icon in the lower right of the taskbar. Click the icon, then Open App. You can change all of this in Settings at any time, or open this guide again from Settings › About › Run First-Time Setup Again.",
     "continue": "Continue Setup"
   },
   "backend": {
@@ -95,8 +96,8 @@
     "keyTooShort": "API Key is too short and was not saved",
     "keySaved": "API Key saved",
     "keyFailed": "Could not save API Key: {{reason}}",
-    "keyStoredWin": "Encrypted and stored only on this PC for your Windows account, and never shown again",
-    "keyStoredMac": "Stored only in your system Keychain and never shown again",
+    "keyStoredWindows": "Encrypted and stored only on this PC for your Windows account, and never shown again",
+    "keyStored": "Stored only in your system Keychain and never shown again",
     "keyNotSaved": "Not saved yet",
     "replace": "Replace",
     "newKey": "Enter a new key to replace it",
@@ -149,8 +150,8 @@
     "aloud": "Speak Aloud",
     "textOnly": "Text Only",
     "providerInfo": "All Operators share one voice provider, configurable in Features › Voice.",
-    "pttKeyWin": "Only this shortcut can use Right Ctrl (or Right Alt) on its own",
-    "pttKeyMac": "Only this shortcut can use Right ⌥ on its own",
+    "pttKeyWindows": "Only this shortcut can use Right Ctrl (or Right Alt) on its own",
+    "pttKey": "Only this shortcut can use Right ⌥ on its own",
     "change": "Change",
     "model": "Voice Base Model",
     "baseOffer": "About {{size}} to download (time depends on your connection); speech is then made on this computer, free of charge, and replies are not sent anywhere for it",
@@ -169,8 +170,8 @@
     "readFailed": "Couldn’t read the voice model’s download progress: {{reason}}. The download may still be running; this page keeps checking, or come back to it later"
   },
   "perm": {
-    "settingsWin": "Windows Settings",
-    "settingsMac": "System Settings",
+    "settingsWindows": "Windows Settings",
+    "settings": "System Settings",
     "opened": "Opened {{settings}} › {{name}} │ Come back here after allowing it and it’s checked again automatically"
   },
   "done": {

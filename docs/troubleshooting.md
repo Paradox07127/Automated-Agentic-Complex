@@ -238,5 +238,5 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `plugin_invalid_setting` | agentd | 这个设置值插件不接受 | 重新选择或输入 | — |
 | `helper_exit` | helper | 系统助手进程意外退出 | 查看日志；app 会自动重启它，一直不好时重新打开 app | 打开日志目录 |
 | `helper_protocol_mismatch` | helper | 系统助手与当前 app 的版本不一致 | 重新安装 app | — |
-| `permission_denied` | helper | 系统没有授予 app 这项操作所需的权限 | 在系统设置里授权后重试；在 Windows 上，如果目标窗口是以管理员身份运行的也会这样，请以管理员身份运行本应用，或换一个窗口 | 打开系统权限 |
+| `permission_denied` | helper | 系统没有授予 app 这项操作所需的权限 | macOS：在系统设置里授权后重试。Windows：在系统设置里授权后重试；目标窗口以管理员身份运行时也会这样，请以管理员身份运行本应用，或换一个窗口 | 打开系统权限 |
 <!-- END:error-codes -->

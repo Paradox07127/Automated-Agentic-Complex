@@ -8,18 +8,21 @@ import type { CharacterEntry } from './bridge/character';
 import { pageQuery } from './ui/pageQuery';
 // domain/errorText reads zh-Hans `common:nav.logs` in every display language.
 import zhCommon from '../../protocol/i18n/zh-Hans/common.json';
-import { HTML_LANG, isUiLanguage, NAME_SPACING, UI_LANGUAGES, type UiLanguage } from '../../protocol/i18n/language.mts';
+import { forWindows, HTML_LANG, isUiLanguage, NAME_SPACING, UI_LANGUAGES, type UiLanguage } from '../../protocol/i18n/language.mts';
 
 const INTL_LOCALE: Readonly<Record<UiLanguage, string>> = { 'zh-Hans': 'zh-CN', en: 'en-US', ja: 'ja-JP' };
 
 const LOCALES = import.meta.glob<Record<string, ResourceKey>>('./locales/*.ts', { import: 'default' });
 const loads = new Map<string, Promise<Record<string, ResourceKey>>>();
 
-/** One language's tables by namespace. */
+/** Read once: the page's shell never changes. */
+const WINDOWS = typeof window !== 'undefined' && window.agenticComplex?.platform === 'windows';
+
+/** One language's tables by namespace, in the words of the shell's system. */
 function tables(lng: string): Promise<Record<string, ResourceKey>> {
   let load = loads.get(lng);
   if (!load) {
-    load = LOCALES[`./locales/${lng}.ts`]!().then((files) => Object.fromEntries(Object.entries(files).map(([path, table]) => [/([^/]+)\.json$/.exec(path)![1]!, table])));
+    load = LOCALES[`./locales/${lng}.ts`]!().then((files) => Object.fromEntries(Object.entries(files).map(([path, table]) => [/([^/]+)\.json$/.exec(path)![1]!, WINDOWS ? forWindows(table as Parameters<typeof forWindows>[0]) : table])));
     loads.set(lng, load);
     load.catch(() => loads.delete(lng));
   }

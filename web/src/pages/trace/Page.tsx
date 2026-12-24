@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { appNow } from '../../bridge/clock';
-import { keyText, revealText } from '../../bridge/platformText';
+import { keyText } from '../../bridge/platformText';
 import { isoToMs } from '../../domain';
 import type { VisualStateKey } from '../../domain/states';
 import type { WireTraceTurn } from '../../domain/wire';
@@ -114,7 +114,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
     getBridge().clipboard.writeText(text).then(() => toast(done)).catch((e: unknown) => toast(tr('page.copyFailed', { reason: shellReason(e) }), { severity: 'danger' }));
   }, [tr]);
   const reveal = () => {
-    getBridge().app.action('reveal_logs').then(() => toast(revealText(tr('page.revealed')))).catch((e: unknown) => toast(revealText(tr('page.revealFailed', { reason: shellReason(e) })), { severity: 'danger' }));
+    getBridge().app.action('reveal_logs').then(() => toast(tr('page.revealed'))).catch((e: unknown) => toast(tr('page.revealFailed', { reason: shellReason(e) }), { severity: 'danger' }));
   };
   const copySel = () => sel.size > 0 && copy(logReport(logs.lines.filter((l) => sel.has(l.key)), app.data ?? null), tr('page.copiedLines', { count: sel.size }));
 
@@ -304,7 +304,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
           ) : (
             <>
               <Btn variant="ghost" icon="copy" disabled={sel.size === 0} disabledReason={tr('page.pickLinesFirst')} onClick={copySel}>{sel.size ? tr('page.copyLines', { count: sel.size }) : tr('page.copySelected')}</Btn>
-              <Btn variant="secondary" tail="folder" onClick={reveal}>{revealText(tr('page.reveal'))}</Btn>
+              <Btn variant="secondary" tail="folder" onClick={reveal}>{tr('page.reveal')}</Btn>
             </>
           )
         }

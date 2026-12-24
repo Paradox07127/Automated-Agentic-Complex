@@ -3,7 +3,6 @@
 // A cell's right-click menu opens, reveals, copies its path or writes the previous version back.
 import { useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { revealText } from '../../bridge/platformText';
 import type { Artifact, Delivery } from '../../domain';
 import { Confirm } from '../../shell/feedback';
 import { ContextMenu, type MenuItem } from '../../ui';
@@ -28,7 +27,7 @@ export function Artifacts({ delivery: d, canReveal, onOpen, onReveal, onCopy, on
   const [menu, setMenu] = useState<{ x: number; y: number; a: Artifact } | null>(null);
   const [revert, setRevert] = useState<Artifact | null>(null);
   const [reverting, setReverting] = useState<readonly string[]>([]);
-  const where = t('shell:platform.mac.fileManager');
+  const where = t('shell:fileManager');
   // The name beside the cells: the one pointed at, else the first not yet opened.
   const named = d.artifacts.find((a) => a.absolute_path === hot) ?? d.artifacts.find((a) => !a.opened) ?? d.artifacts[0];
   const at = (e: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>, a: Artifact) => {
@@ -40,7 +39,7 @@ export function Artifacts({ delivery: d, canReveal, onOpen, onReveal, onCopy, on
   const items = (a: Artifact): MenuItem[] => [
     { kind: 'head', label: a.name },
     { kind: 'item', label: t('common:actions.open'), onSelect: () => onOpen(a) },
-    ...(canReveal ? [{ kind: 'item' as const, label: revealText(t('artifacts.reveal', { where })), onSelect: () => onReveal(a) }] : []),
+    ...(canReveal ? [{ kind: 'item' as const, label: t('artifacts.reveal', { where }), onSelect: () => onReveal(a) }] : []),
     { kind: 'item', label: t('artifacts.copyPath'), onSelect: () => onCopy(a) },
     ...(a.version > 1
       ? [{ kind: 'item' as const, label: t('artifacts.revertTo', { version: a.version - 1 }), danger: true, ...(reverting.includes(a.absolute_path) ? { disabled: true, reason: t('artifacts.reverting', { version: a.version - 1 }) } : {}), onSelect: () => setRevert(a) }]

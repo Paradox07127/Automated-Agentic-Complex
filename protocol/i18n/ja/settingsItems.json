@@ -53,6 +53,7 @@
     "bust_size": "拡大率",
     "bust_rise": "下端からの高さ",
     "bust_cover_taskbar": "Dock に重ねる",
+    "bust_cover_taskbarWindows": "タスクバーに重ねる",
     "bust_edge": "下端",
     "render_camera_sway": "呼吸の揺れ",
     "render_camera_auto_closeup": "自動クローズアップ",
@@ -109,9 +110,6 @@
     "render_particles": "キャラクターの粒子効果",
     "render_self_shadow": "セルフシャドウ",
     "render_extra_lights": "追加ライト"
-  },
-  "itemsWindows": {
-    "bust_cover_taskbar": "タスクバーに重ねる"
   },
   "options": {
     "hide_on_screen_capture": {
@@ -285,7 +283,8 @@
     "unregisteredHotkey": "ショートカット「{{keys}}」を登録できませんでした。ほかのアプリが使用している可能性があります。別のキーを選んでください",
     "unregisteredHotkeyKept": "ショートカット「{{keys}}」を登録できませんでした。ほかのアプリが使用している可能性があります。引き続き「{{kept}}」を使用します",
     "hotkeyNeedsPermission": "ショートカット「{{keys}}」を使うには、システム設定で「入力監視」を許可する必要があります",
-    "loginDev": "Windows のポータブル版と開発ビルドでは、ログイン時の自動起動を設定できません。使うには、インストーラーでインストールしたアプリから開いてください",
+    "loginDev": "開発ビルドでは、ログイン時の自動起動を設定できません。使うには、インストールしたアプリから開いてください",
+    "loginDevWindows": "ポータブル版と開発ビルドでは、ログイン時の自動起動を設定できません。使うには、インストーラーでインストールしたアプリから開いてください",
     "noBust": "このバージョンのオペレーターは上半身表示に未対応です",
     "notHere": "「{{id}}」はここでは変更できません",
     "choices": "選択できる値：{{list}}",

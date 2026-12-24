@@ -223,7 +223,9 @@
   "page": {
     "copyFailed": "Couldn’t copy: {{reason}}. Select the text and copy it by hand.",
     "revealed": "Log files shown in Finder",
+    "revealedWindows": "Log files shown in File Explorer",
     "revealFailed": "Couldn’t show the logs in Finder: {{reason}}. Copy the path beside “Folder” in the sidebar and open it yourself.",
+    "revealFailedWindows": "Couldn’t show the logs in File Explorer: {{reason}}. Copy the path beside “Folder” in the sidebar and open it yourself.",
     "copiedLines_one": "Copied {{count}} line",
     "copiedLines_other": "Copied {{count}} lines",
     "readFailed": "Read Failed",
@@ -253,6 +255,7 @@
     "copyLines_other": "Copy {{count}} Selected Lines",
     "copySelected": "Copy Selected",
     "reveal": "Show in Finder",
+    "revealWindows": "Show in File Explorer",
     "turnTitle": "Turn {{no}}",
     "closeTurn": "Close This Turn"
   },

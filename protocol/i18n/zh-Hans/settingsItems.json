@@ -53,6 +53,7 @@
     "bust_size": "缩放",
     "bust_rise": "离底边高度",
     "bust_cover_taskbar": "盖住程序坞",
+    "bust_cover_taskbarWindows": "盖住任务栏",
     "bust_edge": "下沿",
     "render_camera_sway": "呼吸微动",
     "render_camera_auto_closeup": "自动近景切换",
@@ -109,9 +110,6 @@
     "render_particles": "角色粒子特效",
     "render_self_shadow": "角色自阴影",
     "render_extra_lights": "附加灯光"
-  },
-  "itemsWindows": {
-    "bust_cover_taskbar": "盖住任务栏"
   },
   "options": {
     "hide_on_screen_capture": {
@@ -285,7 +283,8 @@
     "unregisteredHotkey": "快捷键「{{keys}}」未能注册，可能已被其他应用占用，请更换",
     "unregisteredHotkeyKept": "快捷键「{{keys}}」未能注册，可能已被其他应用占用；仍在使用「{{kept}}」",
     "hotkeyNeedsPermission": "快捷键「{{keys}}」需要在系统设置里打开「输入监控」权限才能用",
-    "loginDev": "Windows 免安装版和开发版不能设置开机启动；要使用，请打开用安装包安装的应用",
+    "loginDev": "开发版不能设置登录时启动；要使用，请打开安装好的应用",
+    "loginDevWindows": "免安装版和开发版不能设置开机启动；要使用，请打开用安装包安装的应用",
     "noBust": "当前版本角色暂不支持半身固定模式",
     "notHere": "「{{id}}」不支持在此处修改",
     "choices": "可选值：{{list}}",
