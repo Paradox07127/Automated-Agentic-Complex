@@ -946,21 +946,22 @@ class CharacterAgentController:
                 if run and run['state'] == 'waiting_user': self._cancel_waiting_run(run, 'memory_changed')
 
     def _leave_scope(self, scope_id, reason):
-        """The user took a folder back: the work in it ends, and what it handed over there goes."""
+        """The user took a folder back: the work that needed it ends, and what it handed over there goes."""
         with self.store.lock:
             affected = {row[0] for row in self.store.db.execute(
                 "SELECT run_id FROM character_runs WHERE scope_id=? AND state IN ('running','waiting_user')", (scope_id,))}
         for runtime in self._line_runtimes():
             for run_id in affected: runtime.invalidate(reason, run_id=run_id)
         roots = [root['path'] for root in self.workspace.get_scope(scope_id)['roots']]
+        shut = lambda folder, mode: any(map(Path(folder).is_relative_to, roots)) and not self.job_runner.lets_work_in(folder, mode)  # noqa: E731
         for job in self.jobs.store.list(states=('queued', 'running', 'waiting_user', 'interrupted'), limit=None, private=True) if self.jobs else ():
             payload = job['payload'] or {}
-            coding = payload.get('engine') and job['state'] in ('queued', 'running') and any(map(Path(payload['folder']).is_relative_to, roots))
+            coding = payload.get('engine') and job['state'] in ('queued', 'running') and not payload.get('once') and shut(payload['folder'], payload['mode'])
             if {job['run_id'], job['previous_run_id']} & affected or payload.get('scope_id') == scope_id or coding:
                 affected.add(job['run_id'])
                 self.jobs.cancel(job['job_id'], reason, run_id=None if job['state'] == 'interrupted' else job['run_id'], generation=job['generation'])
         for work in takewhile(lambda work: work['state'] in work_list.OPEN, work_list.rows(self.server)):
-            if work['kind'] == 'session' and not work['once'] and any(map(Path(work['cwd']).is_relative_to, roots)):
+            if work['kind'] == 'session' and not work['once'] and shut(work['cwd'], self.server.sessions.sessions[work['session_id']].mode):
                 self.server.sessions.interrupt(work['session_id'])
         self._end_runs(affected, reason)
 

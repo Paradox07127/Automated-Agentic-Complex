@@ -117,7 +117,7 @@ A scheduled task with “Folder Access” pauses by itself when the access expir
 
 **There is no “Scheduled” on the Tasks page**: “AI Chat” is not on.
 
-**What happens when I revoke a folder**: click “Revoke” in [Folders with Access](app:features/scope). Tasks and chats that use that folder stop at once. Others are not affected. Work by Claude Code or Codex shows “Interrupted” and does not go on by itself: ask for it again in chat, and she asks you first. The titles of those tasks stay, and what they delivered is hidden. Quotes from it in memory records are removed too.
+**What happens when I revoke a folder**: click “Revoke” in [Folders with Access](app:features/scope). Tasks and chats that use that folder stop at once. Others are not affected: work in an inner folder that you allowed separately, and work that you allowed just once, goes on. Work by Claude Code or Codex shows “Stopped” and does not go on by itself: ask for it again in chat, and she asks you first. The titles of those tasks stay, and what they delivered is hidden. Quotes from it in memory records are removed too.
 
 **A scheduled task stopped by itself**: most likely its “Folder Access” expired, or its linked chat is gone. Click “Edit”, choose again, and turn the switch back on.
 

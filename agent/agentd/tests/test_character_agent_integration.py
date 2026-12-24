@@ -1930,17 +1930,36 @@ class ScopedCancelTests(unittest.TestCase):
         with patch.object(threading.Thread, 'start', record): call()
         return [thread for thread in begun if not thread.name.startswith('personal-job')]
 
-    def test_taking_a_folder_back_stops_the_coding_session_at_work_in_it(self):
+    def test_taking_a_folder_back_stops_only_the_coding_sessions_that_worked_by_that_yes(self):
         folder, scope = self.coding_work()
-        inside, beside = self.fixture.root.resolve() / 'project' / 'web', self.fixture.root.resolve() / 'projects'
-        for path in (inside, beside): path.mkdir()
-        self.c.workspace.allow_folder(str(beside), 'workspace_write')
-        (ident, session), (other, unaffected) = self.coding_session(str(inside)), self.coding_session(str(beside))
+        root = self.fixture.root.resolve()
+        inside, beside, allowed, read = root / 'project' / 'web', root / 'projects', root / 'project' / 'app', root / 'project' / 'docs'
+        for path in (inside, beside, allowed, read): path.mkdir()
+        works = {path.name: self.coding_session(str(path)) for path in (inside, read)}
+        # Read alone is less than the session in docs works by.
+        for path, mode in ((beside, 'workspace_write'), (allowed, 'workspace_write'), (read, 'read_only')): self.c.workspace.allow_folder(str(path), mode)
+        works.update({path.name: self.coding_session(str(path)) for path in (beside, allowed)})
+        works['once'] = once, _ = self.coding_session(str(inside))
+        self.fixture.db.execute("UPDATE personal_jobs SET payload=json_set(payload,'$.once',json('true')) WHERE job_id=?", (once,))
+        self.fixture.db.commit()
         self.assertEqual(self.request('/agent/scopes/' + scope + '/revoke', {})[0], 200)
-        self.stopped(session)
-        self.assertEqual([(self.stored(work)['state'], self.stored(work)['result']) for work in (ident, other)],
-                         [('cancelled', {'reason': 'scope_revoked'}), ('running', None)])
-        self.assertEqual((unaffected.busy, unaffected.backend.interrupted), (True, 0))
+        stopped = {name for name, (ident, _) in works.items() if self.stored(ident)['state'] == 'cancelled'}
+        self.assertEqual(stopped, {'web', 'docs'})
+        for name, (ident, session) in works.items():
+            with self.subTest(name):
+                self.assertEqual(session.backend.interrupted, name in stopped)
+                self.assertEqual(self.stored(ident)['result'], {'reason': 'scope_revoked'} if name in stopped else None)
+
+    def test_taking_a_folder_back_leaves_a_session_whose_job_is_gone_where_a_folder_inside_is_still_allowed(self):
+        folder, scope = self.coding_work()
+        sessions = {}
+        for name in ('allowed', 'inside'):
+            path = Path(folder) / name; path.mkdir()
+            if name == 'allowed': self.c.workspace.allow_folder(str(path), 'workspace_write')
+            sessions[name] = self.coding_session(str(path))[1]
+        self.fixture.db.execute('DELETE FROM personal_jobs'); self.fixture.db.commit()
+        self.assertEqual(self.request('/agent/scopes/' + scope + '/revoke', {})[0], 200)
+        self.assertEqual({name: session.backend.interrupted for name, session in sessions.items()}, {'allowed': 0, 'inside': 1})
 
     def test_a_word_for_a_coding_session_goes_with_what_the_user_deletes_also_while_tasks_are_off(self):
         folder, _ = self.coding_work()

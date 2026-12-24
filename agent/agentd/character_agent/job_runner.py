@@ -183,8 +183,12 @@ class JobRunner:
     def may_work_in(self, folder, mode):
         """Raises when a coding engine she handed work to may not go on in folder."""
         if not self.controller.takes_work: raise ValueError('plugin_off')
+        if not self.lets_work_in(folder, mode): raise ValueError('scope_revoked')
+
+    def lets_work_in(self, folder, mode):
+        """Whether the user's lasting yes to folder, or to one around it, lets a coding engine work there in this mode."""
         scope = self.controller.workspace.folder_scope(folder, moded=True)
-        if (scope and scope['mode']) not in (mode, 'workspace_write'): raise ValueError('scope_revoked')
+        return (scope and scope['mode']) in (mode, 'workspace_write')
 
     def _execute_job(self, job, cancel):
         if job['payload'].get('engine'): return self._begin_coding(job, cancel)
