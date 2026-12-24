@@ -1,6 +1,6 @@
 from infra.service_http import ServiceError
 from infra.websocket import accept
-from mocap.service import MAX_LIVE_MESSAGE, MAX_SECONDS, MIN_SECONDS
+from mocap.service import MAX_LIVE_MESSAGE
 
 
 def settings(h):
@@ -17,10 +17,6 @@ def health(h):
 
 def capture(h, body):
     video_path, seconds = body["video_path"].strip(), body.get("max_seconds", 15.0)
-    if not video_path:
-        return h.json(400, {"error": "invalid_mocap_request"})
-    if not MIN_SECONDS <= seconds <= MAX_SECONDS:
-        return h.json(400, {"error": "invalid_max_seconds"})
     try:
         motion = h.server.mocap.capture_video(video_path, seconds)
     except ServiceError as error:

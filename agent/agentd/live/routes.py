@@ -3,8 +3,6 @@ import base64
 from functools import wraps
 
 from infra.secrets import ModelError
-from live.commands import input_text
-from live.tables import valid_lines
 from live.provider import ProviderError
 from observation.capture import image_size
 
@@ -63,50 +61,19 @@ def invalidate(h, body):
 
 
 def input_phase(h, body):
-    result = 400, {"error": "invalid_payload"}
-    if _input(body):
-        try:
-            result = h.server.live.input(body)
-        except ProviderError as error:
-            result = 409, {"error": error.code}
+    if not all(b["x"] + b["width"] <= 1.001 and b["y"] + b["height"] <= 1.001
+               for b in (line["bounds"] for line in body.get("lines", ()))):
+        return h.json(400, {"error": "invalid_payload", "path": "lines"})
+    try:
+        result = h.server.live.input(body)
+    except ProviderError as error:
+        result = 409, {"error": error.code}
     h.json(*result)
 
 
 def frame(h, body):
     found = _frame(body)
     h.json(*(400, {"error": "invalid_payload"}) if found is None else h.server.live.frame(**found))
-
-
-# phase -> (the mode it comes in, None for any; the keys it needs; the keys it may have) beside session_id, mode, phase
-_PHASES = {
-    "panel": (None, "", ""), "presence": ("ask", "", ""),
-    "evidence": ("auto", "token seq lines", ""),
-    "aside": ("act", "token", ""),
-    **dict.fromkeys(("decline", "dismiss"), (None, "token", "")),
-    "confirm": (None, "token", "text"), "interrupt": (None, "token", ""),
-    "draft_begin": ("auto", "draft_id", "target unbound"),
-    **dict.fromkeys(("draft_ready", "draft_discard"), ("auto", "draft_id", "")),
-    "text": (None, "text", "request_id draft_id target"), "end": (None, "", "request_id"),
-}
-
-
-def _input(body):
-    phase, has = body["phase"], set(body) - {"session_id", "mode", "phase"}
-    if phase not in _PHASES:
-        return False
-    mode, needs, may = _PHASES[phase]
-    needs = set(needs.split())
-    if mode not in (None, body["mode"]) or not needs <= has <= needs | set(may.split()) or {"target", "unbound"} <= has:
-        return False
-    if phase == "evidence":
-        return valid_lines(body["lines"])
-    if phase == "confirm":
-        return "text" not in has or input_text(body["text"])
-    if phase == "text":
-        text = body["text"]
-        return isinstance(text, str) and bool(text.strip()) and len(text) <= 2000 and \
-            ("draft_id" not in has or body["mode"] == "auto" and "request_id" in has)
-    return True
 
 
 def _frame(body):

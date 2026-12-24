@@ -3151,14 +3151,14 @@ export type LiveKeyRequestRequest = { api_key: string } | { clear_key: true };
 export interface LiveStartRequestRequest { scope: 'display' | 'window' }
 
 /** protocol/C6-agentd-api/schemas/live-input-request.json */
-export interface LiveInputRequestRequest {
+export type LiveInputRequestRequest = {
   session_id: string;
   mode: 'auto' | 'ask' | 'guide' | 'act';
   phase: string;
   token?: string;
   seq?: number;
-  lines?: unknown;
-  text?: unknown;
+  lines?: Array<{ text: string; bounds: { x: number; y: number; width: number; height: number } }>;
+  text?: string;
   draft_id?: string;
   unbound?: true;
   target?: {
@@ -3169,7 +3169,7 @@ export interface LiveInputRequestRequest {
     caret_offset?: number;
   };
   request_id?: string;
-}
+};
 
 /** protocol/C6-agentd-api/schemas/live-invalidate-request.json */
 export interface LiveInvalidateRequestRequest {

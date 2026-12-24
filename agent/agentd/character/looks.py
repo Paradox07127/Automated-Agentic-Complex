@@ -77,11 +77,6 @@ def _refusal(change, listed):
     return None
 
 
-def _receipt_ok(body):
-    return _id(body["request_id"]) and len(body.get("reason", "")) <= 200 \
-        and (body["appearance"] is None or _id(body["appearance"])) and _values(body["values"])
-
-
 class Looks:
     def __init__(self, server):
         self.server = server

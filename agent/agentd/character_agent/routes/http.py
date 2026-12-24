@@ -339,8 +339,6 @@ def continue_task(h, controller, ident, body):
 def validate_say(body):
     expected = body.get("expected_outputs")
     if expected is not None:
-        if not 1 <= len(expected["artifacts"]) <= 12:
-            raise ValueError("invalid_expected_outputs")
         for artifact in expected["artifacts"]:
             _relative(artifact["path"])
     return {key: body.get(key) for key in ("scope_id", "expected_outputs", "resume_run_id")}

@@ -2,10 +2,13 @@
   "type": "object",
   "properties": {
     "video_path": {
-      "type": "string"
+      "type": "string",
+      "pattern": "\\S"
     },
     "max_seconds": {
-      "type": "number"
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 30
     }
   },
   "required": [

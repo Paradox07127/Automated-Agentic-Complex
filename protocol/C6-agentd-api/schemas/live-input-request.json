@@ -23,8 +23,59 @@
       "type": "integer",
       "minimum": 0
     },
-    "lines": {},
-    "text": {},
+    "lines": {
+      "type": "array",
+      "maxItems": 800,
+      "items": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 800
+          },
+          "bounds": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "y": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "width": {
+                "type": "number",
+                "maximum": 1,
+                "exclusiveMinimum": 0
+              },
+              "height": {
+                "type": "number",
+                "maximum": 1,
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "width",
+              "height"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "text",
+          "bounds"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "text": {
+      "type": "string"
+    },
     "draft_id": {
       "type": "string",
       "minLength": 1,
@@ -109,6 +160,269 @@
       "draft_id"
     ]
   },
+  "anyOf": [
+    {
+      "properties": {
+        "phase": {
+          "const": "panel"
+        }
+      },
+      "propertyNames": {
+        "enum": [
+          "session_id",
+          "mode",
+          "phase"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "phase": {
+          "const": "presence"
+        },
+        "mode": {
+          "const": "ask"
+        }
+      },
+      "propertyNames": {
+        "enum": [
+          "session_id",
+          "mode",
+          "phase"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "phase": {
+          "const": "evidence"
+        },
+        "mode": {
+          "const": "auto"
+        }
+      },
+      "required": [
+        "token",
+        "seq",
+        "lines"
+      ],
+      "propertyNames": {
+        "enum": [
+          "session_id",
+          "mode",
+          "phase",
+          "token",
+          "seq",
+          "lines"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "phase": {
+          "const": "aside"
+        },
+        "mode": {
+          "const": "act"
+        }
+      },
+      "required": [
+        "token"
+      ],
+      "propertyNames": {
+        "enum": [
+          "session_id",
+          "mode",
+          "phase",
+          "token"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "phase": {
+          "enum": [
+            "decline",
+            "dismiss",
+            "interrupt"
+          ]
+        }
+      },
+      "required": [
+        "token"
+      ],
+      "propertyNames": {
+        "enum": [
+          "session_id",
+          "mode",
+          "phase",
+          "token"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "phase": {
+          "const": "confirm"
+        },
+        "text": {
+          "minLength": 1,
+          "maxLength": 4000,
+          "maxBytes": 4096
+        }
+      },
+      "required": [
+        "token"
+      ],
+      "propertyNames": {
+        "enum": [
+          "session_id",
+          "mode",
+          "phase",
+          "token",
+          "text"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "phase": {
+          "const": "draft_begin"
+        },
+        "mode": {
+          "const": "auto"
+        }
+      },
+      "required": [
+        "draft_id"
+      ],
+      "propertyNames": {
+        "enum": [
+          "session_id",
+          "mode",
+          "phase",
+          "draft_id",
+          "target"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "phase": {
+          "const": "draft_begin"
+        },
+        "mode": {
+          "const": "auto"
+        }
+      },
+      "required": [
+        "draft_id",
+        "unbound"
+      ],
+      "propertyNames": {
+        "enum": [
+          "session_id",
+          "mode",
+          "phase",
+          "draft_id",
+          "unbound"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "phase": {
+          "enum": [
+            "draft_ready",
+            "draft_discard"
+          ]
+        },
+        "mode": {
+          "const": "auto"
+        }
+      },
+      "required": [
+        "draft_id"
+      ],
+      "propertyNames": {
+        "enum": [
+          "session_id",
+          "mode",
+          "phase",
+          "draft_id"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "phase": {
+          "const": "text"
+        },
+        "text": {
+          "pattern": "\\S",
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "propertyNames": {
+        "enum": [
+          "session_id",
+          "mode",
+          "phase",
+          "text",
+          "request_id",
+          "target"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "phase": {
+          "const": "text"
+        },
+        "mode": {
+          "const": "auto"
+        },
+        "text": {
+          "pattern": "\\S",
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "text",
+        "request_id",
+        "draft_id"
+      ],
+      "propertyNames": {
+        "enum": [
+          "session_id",
+          "mode",
+          "phase",
+          "text",
+          "request_id",
+          "draft_id",
+          "target"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "phase": {
+          "const": "end"
+        }
+      },
+      "propertyNames": {
+        "enum": [
+          "session_id",
+          "mode",
+          "phase",
+          "request_id"
+        ]
+      }
+    }
+  ],
   "examples": [
     {
       "session_id": "b02882780445dcf3b6593e27",

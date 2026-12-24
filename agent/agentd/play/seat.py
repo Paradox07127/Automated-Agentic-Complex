@@ -1,4 +1,3 @@
-import re
 import secrets
 import threading
 from collections import OrderedDict
@@ -8,12 +7,6 @@ from infra import plugins
 PLUGIN = "card_game"
 KEPT = 32
 OPEN_S = 40.0  # the shell puts away the table she still leaves first; each takes the renderer up to 15 s
-REQUEST_ID = re.compile(r"^[0-9a-f]{16}$")
-
-
-def valid_receipt(body):
-    return REQUEST_ID.fullmatch(body["request_id"]) is not None and body["seq"] >= 1 \
-        and len(body.get("reason") or "") <= 200
 
 
 class Seat:

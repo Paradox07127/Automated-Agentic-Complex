@@ -55,9 +55,8 @@ class SessionsMixin:
 
     def _sessions_post(self, body):
         def create(manager):
-            for field, ok in (("cwd", os.path.isdir(body["cwd"])), ("prompt", body["prompt"].strip())):
-                if not ok:
-                    return 400, {"error": "invalid_session", "field": field}
+            if not os.path.isdir(body["cwd"]):
+                return 400, {"error": "invalid_session", "field": "cwd"}
             session = manager.create(body["target"], body["cwd"], body["prompt"], mode=body.get("mode", "read_only"))
             if session.state == "error":
                 return 502, {"error": "start_failed"}

@@ -205,7 +205,9 @@
                   "path"
                 ],
                 "additionalProperties": false
-              }
+              },
+              "minItems": 1,
+              "maxItems": 12
             }
           },
           "required": [

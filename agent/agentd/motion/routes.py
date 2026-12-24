@@ -38,7 +38,7 @@ def test_service(h, motion, body):
 
 @_served
 def generate(h, motion, body):
-    if not performer.check(body):
+    if not performer.geometry_fits(body["kind"], body["geometry"]):
         h.json(400, {"error": "invalid_motion_request"})
     elif effective(h.server)["motion"]["driver"] != "generated":
         motion.refuse(body, "game_backend")
@@ -53,8 +53,6 @@ def generate(h, motion, body):
 
 @_served
 def try_motion(h, motion, body):
-    if not performer.check_try(body):
-        return h.json(400, {"error": "invalid_motion_try"})
     try:
         found = motion.try_motion(body["prompt"].strip(), body.get("seconds", performer.TRY_SECONDS))
     except performer.ServiceError as error:

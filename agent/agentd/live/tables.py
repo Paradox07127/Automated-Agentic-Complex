@@ -2,7 +2,6 @@
 from dataclasses import dataclass
 from decimal import Decimal, Inexact, localcontext
 import json
-import math
 import re
 from statistics import median
 
@@ -16,23 +15,6 @@ def requested(goal):
     return bool(re.search(r"表格|表里|这张表|这行|这列|哪行|哪些行|哪列|数据行|行的|一栏|"
                           r"\b(?:table|spreadsheet|column|rows?)\b|表の|行目", text, re.I) or
                 any(re.search(pattern, text, re.I) for pattern in _AGGREGATE.values()))
-
-
-def valid_lines(lines):
-    def number(value):
-        return type(value) in (float, int) and 0 <= value <= 1 and math.isfinite(value)
-
-    if not isinstance(lines, list) or len(lines) > 800:
-        return False
-    for line in lines:
-        if not isinstance(line, dict) or set(line) != {"text", "bounds"} or not isinstance(line["text"], str) or len(line["text"]) > 800:
-            return False
-        bounds = line["bounds"]
-        if not isinstance(bounds, dict) or set(bounds) != {"x", "y", "width", "height"} or not all(map(number, bounds.values())):
-            return False
-        if not bounds["height"] or not bounds["width"] or bounds["x"] + bounds["width"] > 1.001 or bounds["y"] + bounds["height"] > 1.001:
-            return False
-    return True
 
 
 @dataclass(frozen=True)

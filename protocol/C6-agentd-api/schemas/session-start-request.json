@@ -11,7 +11,8 @@
       "type": "string"
     },
     "prompt": {
-      "type": "string"
+      "type": "string",
+      "pattern": "\\S"
     },
     "mode": {
       "enum": [

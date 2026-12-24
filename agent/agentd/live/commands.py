@@ -112,13 +112,6 @@ def _text(value, limit=80):
         len(value.encode("utf-8")) <= MAX_TEXT_BYTES
 
 
-def input_text(value):
-    try:
-        return _text(value, 4000)
-    except UnicodeEncodeError:
-        return False
-
-
 def _id(value):
     return isinstance(value, str) and IDENTIFIER.fullmatch(value) is not None
 

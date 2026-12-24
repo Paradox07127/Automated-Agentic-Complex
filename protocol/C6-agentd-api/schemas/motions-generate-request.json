@@ -2,10 +2,14 @@
   "type": "object",
   "properties": {
     "request_id": {
-      "type": "string"
+      "type": "string",
+      "pattern": "^mr-[0-9a-f]{16}$",
+      "maxLength": 19
     },
     "behavior_id": {
-      "type": "string"
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
     },
     "kind": {
       "enum": [
@@ -14,7 +18,9 @@
       ]
     },
     "seconds": {
-      "type": "number"
+      "type": "number",
+      "minimum": 1,
+      "maximum": 10
     },
     "geometry": {
       "type": "object"

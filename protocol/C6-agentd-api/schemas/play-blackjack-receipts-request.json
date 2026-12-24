@@ -2,10 +2,13 @@
   "type": "object",
   "properties": {
     "request_id": {
-      "type": "string"
+      "type": "string",
+      "pattern": "^[0-9a-f]{16}$",
+      "maxLength": 16
     },
     "seq": {
-      "type": "integer"
+      "type": "integer",
+      "minimum": 1
     },
     "ok": {
       "type": "boolean"
@@ -14,7 +17,8 @@
       "type": [
         "string",
         "null"
-      ]
+      ],
+      "maxLength": 200
     }
   },
   "required": [

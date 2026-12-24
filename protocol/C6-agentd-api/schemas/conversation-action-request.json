@@ -58,7 +58,9 @@
           "additionalProperties": false
         },
         "scope_id": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
         },
         "quote_turn": {
           "type": "object",

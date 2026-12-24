@@ -154,6 +154,8 @@ def _string_problems(schema, value, path):
         # A string with a byte limit is kept as a C string.
         if "\0" in value:
             yield path, "holds a NUL"
+        elif any("\ud800" <= char <= "\udfff" for char in value):
+            yield path, "is not UTF-8 text"
         elif len(value.encode("utf-8")) > schema["maxBytes"]:
             yield path, f"longer than {schema['maxBytes']} bytes"
     if "pattern" in schema and not re.search(schema["pattern"], value):

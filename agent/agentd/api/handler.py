@@ -33,7 +33,6 @@ from daemon.rituals_glue import TAP_REGION_TEXT
 from sessions.events import normalize_claude
 from route_registry import REGISTRY, SERVER
 from infra import plugins
-from infra.numbers import finite_number
 from infra.request_schemas_generated import REQUEST_SCHEMAS
 from infra.schema import first_problem
 from infra.secrets import ModelError
@@ -333,15 +332,10 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return self.json(200, snapshot(self.server))
 
     def _desktop_session_seen(self, body):
-        if not 1 <= len(body['session_id']) <= 200:
-            return self.json(400, {'error': 'invalid_session'})
-        updated = body.get('updated_at')
-        if updated is not None and not finite_number(updated):
-            return self.json(400, {'error': 'invalid_session'})
         if self.server.closing:
             return self.json(503, {'error': 'presence_unavailable'})
         from observation.desktop_presence import acknowledge
-        seen = acknowledge(self.server, body['session_id'], updated)
+        seen = acknowledge(self.server, body['session_id'], body.get('updated_at'))
         self.server.presence_feed.poke()
         return self.json(200, {'seen': seen})
 
@@ -421,16 +415,13 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return self._idempotent(lambda: self._say(body), body)
 
     def _tap(self, body):
-        count = body.get("count", 1)
-        if not 1 <= count <= 20:
-            return self.json(400, {"error": "invalid_payload", "field": "count"})
         region = body.get("region")
         if region is not None and not (isinstance(region, str) and region in TAP_REGION_TEXT):
             print(f"agentd: /interaction/tap region ignored: {type(region).__name__}", file=sys.stderr)
             region = None
         if not plugins.on("light_ai"):
             return self.json(200, {"kind": None})
-        return self.json(*self.server.tap(count, region=region))
+        return self.json(*self.server.tap(body.get("count", 1), region=region))
 
     def _gift(self, body):
         return self.json(*self.server.gift(body))

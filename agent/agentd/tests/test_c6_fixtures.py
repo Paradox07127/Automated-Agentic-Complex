@@ -102,7 +102,7 @@ NOT_SEEDED = {"/behavior/motion_edits", "/components", "/live/key", "/motion/set
               *(f"/characters/:character_id/{part}" for part in ("binding", "voice", "voice/breeze", "voice/references", "motion-groups", "preview"))}
 
 SEEDS = range(4)  # random fitting bodies per route, besides its schema's examples
-STRINGS = ("", " ", "a", "周报", "回答先给结论", "hello world", "x" * 300, "🙂", "line\nbreak")
+STRINGS = ("", " ", "a", "周报", "回答先给结论", "hello world", "x" * 300, "🙂", "line\nbreak", "0" * 16, "mr-" + "0" * 16)
 # Keys the web fills from a file picker or an address field: a path in an empty folder the user picked, a closed local
 # port.
 PATH_KEYS = frozenset(("path", "folder", "cwd", "video_path", "output_root", "roots", "files"))
@@ -113,7 +113,9 @@ def fitting(schema, rng, root, key=None):
     """A random value for the keywords request schemas use; it may break a combination of them, so the caller checks it."""
     if "anyOf" in schema:
         branch, rest = rng.choice(schema["anyOf"]), {k: v for k, v in schema.items() if k != "anyOf"}
-        return fitting({**rest, **branch, "properties": {**rest.get("properties", {}), **branch.get("properties", {})},
+        shared = rest.get("properties", {})
+        narrowed = {k: {**shared.get(k, {}), **v} for k, v in branch.get("properties", {}).items()}
+        return fitting({**rest, **branch, "properties": {**shared, **narrowed},
                         "required": [*rest.get("required", ()), *branch.get("required", ())]}, rng, root, key)
     if "const" in schema:
         return schema["const"]
@@ -137,6 +139,8 @@ def fitting(schema, rng, root, key=None):
                 for _ in range(rng.randint(low, min(schema.get("maxItems", low + 3), low + 3)))]
     if kind == "object":
         properties, extra = schema.get("properties", {}), schema.get("additionalProperties")
+        names = schema.get("propertyNames", {}).get("enum", properties)
+        properties = {k: v for k, v in properties.items() if k in names}
         keys = [*schema.get("required", ()), *(k for k in properties if k not in schema.get("required", ())
                                                 if rng.random() < 0.5)]
         value = {k: fitting(properties.get(k, extra if isinstance(extra, dict) else {}), rng, root, k) for k in keys}

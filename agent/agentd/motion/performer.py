@@ -5,7 +5,6 @@ import logging
 import math
 from pathlib import Path
 import random
-import re
 import secrets
 import shutil
 import subprocess
@@ -1088,9 +1087,6 @@ class MotionStore:
 
 # Geometry: rig root frame, Unity left-handed, metres, +z her forward, +x her right hand, yaw degrees toward +x.
 # SOMA yaw is positive toward her left, and the service takes radians.
-REQUEST_ID = re.compile(r"mr-[0-9a-f]{16}")
-SECONDS = (1, 10)
-BEHAVIOR_ID_MAX = 64  # bytes
 GEOMETRY = {"turn": {"yaw"}, "walk": {"to", "end_yaw"}}
 SIDESTEP_MAX = 1.5  # m: longer walks turn, walk and turn back
 SLIGHT_TURN = 45  # degrees
@@ -1158,7 +1154,7 @@ def _motion(motion_id, package, length_s, travels):
     return {"id": motion_id, "package": package, "length_s": length_s, **({"travels": True} if travels else {})}
 
 
-def _geometry(kind, geometry):
+def geometry_fits(kind, geometry):
     if set(geometry) != GEOMETRY[kind]:
         return False
     if kind == "turn":
@@ -1168,18 +1164,7 @@ def _geometry(kind, geometry):
         and _number(geometry["end_yaw"]) and abs(geometry["end_yaw"]) <= 180
 
 
-def check(body):
-    return REQUEST_ID.fullmatch(body["request_id"]) and 0 < len(body["behavior_id"].encode()) <= BEHAVIOR_ID_MAX \
-        and SECONDS[0] <= body["seconds"] <= SECONDS[1] and _geometry(body["kind"], body["geometry"])
-
-
-PROMPT_MAX = 300  # characters: the motion service's MAX_PROMPT
 TRY_SECONDS = 4.0  # s when a try names none
-
-
-def check_try(body):
-    return body["prompt"].strip() and len(body["prompt"]) <= PROMPT_MAX \
-        and SECONDS[0] <= body.get("seconds", TRY_SECONDS) <= SECONDS[1]
 
 
 def _root(t, x=0, z=0, yaw=0):

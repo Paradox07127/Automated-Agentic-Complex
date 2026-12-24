@@ -11,9 +11,54 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from infra.schema import first_problem  # noqa: E402
 from route_registry import REGISTRY  # noqa: E402
 import test_c6_fixtures as c6  # noqa: E402  the module: its imported class would run its tests here too
 from test_route_registry import matches  # noqa: E402
+
+
+class LimitTest(unittest.TestCase):
+    """The limits only the request schema holds: the code behind these routes counts on them."""
+
+    def edges(self, path, body, fits, refused):
+        schema = c6.REQUEST_SCHEMAS[next(r.request for r in REGISTRY if (r.method, r.path) == ("POST", path))]
+        for change in fits:
+            self.assertIsNone(first_problem(schema, {**body, **change}), (path, change))
+        for change in refused:
+            self.assertIsNotNone(first_problem(schema, {**body, **change}), (path, change))
+
+    def test_the_last_value_each_limit_takes_and_the_first_it_refuses(self):
+        self.edges("/avatar/looks/receipts", {"request_id": "a", "ok": True, "appearance": None, "values": {}},
+                   [{"request_id": "a" * 64}, {"appearance": "a" * 64}, {"values": {"a" * 64: 1}}],
+                   [{"request_id": ""}, {"request_id": "a" * 65}, {"appearance": ""}, {"values": {"": 1}},
+                    {"values": {str(i): 1 for i in range(65)}}])
+        self.edges("/play/blackjack/receipts", {"request_id": "0" * 16, "seq": 1, "ok": True}, [{}],
+                   [{"request_id": "0" * 15}, {"request_id": "0" * 16 + "\n"}, {"seq": 0}, {"reason": "a" * 201}])
+        self.edges("/motions/generate", {"request_id": "mr-" + "0" * 16, "behavior_id": "b", "kind": "turn", "seconds": 1,
+                                         "geometry": {"yaw": 1}}, [{"seconds": 10}, {"behavior_id": "b" * 64}],
+                   [{"seconds": 0.9}, {"seconds": 10.1}, {"behavior_id": ""}, {"behavior_id": "好" * 22}])
+        self.edges("/motions/try", {"prompt": "a"}, [{"prompt": "a" * 300}],
+                   [{"prompt": " "}, {"prompt": "a" * 301}, {"seconds": 0.9}, {"seconds": 10.1}])
+        self.edges("/mocap/capture", {"video_path": "/a"}, [{"max_seconds": 0.5}, {"max_seconds": 30}],
+                   [{"video_path": " "}, {"max_seconds": 0.4}, {"max_seconds": 30.1}])
+        self.edges("/interaction/tap", {}, [{"count": 1}, {"count": 20}], [{"count": 0}, {"count": 21}])
+
+    def test_each_phase_of_live_input_takes_its_own_mode_and_keys(self):
+        line = {"text": "a", "bounds": {"x": 0, "y": 0, "width": 1, "height": 1}}
+        self.edges("/live/input", {"session_id": "a", "mode": "auto"},
+                   [{"phase": "panel"}, {"phase": "end", "request_id": "r"}, {"phase": "presence", "mode": "ask"},
+                    {"phase": "aside", "mode": "act", "token": "t"}, {"phase": "confirm", "token": "t", "text": "a" * 4000},
+                    {"phase": "evidence", "token": "t", "seq": 1, "lines": [line] * 800},
+                    {"phase": "draft_begin", "draft_id": "d"}, {"phase": "draft_begin", "draft_id": "d", "unbound": True},
+                    {"phase": "text", "text": "a" * 2000}, {"phase": "text", "text": "a", "draft_id": "d", "request_id": "r"}],
+                   [{"phase": "other"}, {"phase": "panel", "token": "t"}, {"phase": "presence"}, {"phase": "confirm"},
+                    {"phase": "confirm", "token": "t", "text": ""}, {"phase": "confirm", "token": "t", "text": "\ud800"},
+                    {"phase": "confirm", "token": "t", "text": "好" * 1366}, {"phase": "interrupt"},
+                    {"phase": "evidence", "token": "t", "seq": 1, "lines": [line] * 801},
+                    {"phase": "evidence", "token": "t", "seq": 1, "lines": [{**line, "bounds": {**line["bounds"], "width": 0}}]},
+                    {"phase": "draft_ready", "draft_id": "d", "mode": "act"}, {"phase": "text", "text": " "},
+                    {"phase": "text", "text": "a" * 2001}, {"phase": "text", "text": "a", "draft_id": "d"},
+                    {"phase": "text", "mode": "ask", "text": "a", "draft_id": "d", "request_id": "r"}])
 
 
 class WriteBodiesTest(unittest.TestCase):
