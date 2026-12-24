@@ -38,7 +38,6 @@
             "session",
             "point",
             "rect",
-            "object",
             "edge",
             "step",
             "stage",
@@ -78,13 +77,6 @@
         },
         "display_id": {
           "type": "integer"
-        },
-        "object_id": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "minLength": 1
         },
         "strides": {
           "type": "number",
@@ -191,23 +183,6 @@
             "w",
             "h",
             "display_id"
-          ]
-        },
-        {
-          "properties": {
-            "kind": {
-              "const": "object"
-            },
-            "object_id": {
-              "type": [
-                "string",
-                "null"
-              ],
-              "minLength": 1
-            }
-          },
-          "required": [
-            "object_id"
           ]
         },
         {
