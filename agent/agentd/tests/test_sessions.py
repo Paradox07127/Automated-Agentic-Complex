@@ -225,11 +225,11 @@ class SessionsTest(unittest.TestCase):
                 sid = self.create(target, "写文件")
                 card = self.wait(lambda: self.request("GET", "/approvals")[1]["approvals"])[0]
                 self.assertEqual((card["kind"], card["display_session"]), ("tool", sid))
+                if target == "claude":  # its hook asks; it tells nobody that it waits
+                    self.wait(lambda: (sid, "waiting") in self.told_work())
                 deny = {"decision": "deny", "generation": card["generation"]}
                 self.assertEqual(self.request("POST", f"/approvals/{card['request_id']}/decision", deny)[0], 200)
                 self.assertEqual(self.idle(sid)["last_line"], "没有写：被拒绝了")
-                if target == "claude":  # its hook asks; it tells nobody that it waits
-                    self.assertIn((sid, "waiting"), self.told_work())
                 roles = [l["role"] for l in self.request("GET", f"/sessions/{sid}/lines")[1]["lines"]]
                 self.assertIn("tool", roles)
 
