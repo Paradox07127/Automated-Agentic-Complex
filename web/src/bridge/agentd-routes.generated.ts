@@ -1503,7 +1503,7 @@ export interface ConversationsTurnsResponse {
     }>;
     learned?: Array<{ id: string; text: string }>;
     quote?: null | { text: string; app: string | null };
-    files?: Array<{ path: string; absolute_path: string; version: number }>;
+    files?: Array<{ run_id: string; path: string; absolute_path: string; version: number }>;
   }>;
   before: number | null;
   running: Array<{

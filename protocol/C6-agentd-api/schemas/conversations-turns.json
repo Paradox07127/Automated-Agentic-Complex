@@ -176,6 +176,10 @@
             "items": {
               "type": "object",
               "properties": {
+                "run_id": {
+                  "type": "string",
+                  "description": "The run that wrote it, which /agent/artifacts/revert takes."
+                },
                 "path": {
                   "type": "string"
                 },
@@ -187,6 +191,7 @@
                 }
               },
               "required": [
+                "run_id",
                 "path",
                 "absolute_path",
                 "version"
@@ -297,6 +302,7 @@
           "raw_reply": "写好了。",
           "files": [
             {
+              "run_id": "tr42",
               "path": "周报.md",
               "absolute_path": "/tmp/周报.md",
               "version": 1

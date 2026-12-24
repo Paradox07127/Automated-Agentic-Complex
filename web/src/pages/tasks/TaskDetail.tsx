@@ -3,7 +3,6 @@
 // task ended, the notes; the delivered files as the reward strip at the bottom.
 import { useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { getBridge } from '../../bridge';
 import { AGENT_NAME, formatDuration, isEnded, type Task } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import i18next, { tKey } from '../../i18n';
@@ -150,11 +149,8 @@ export function TaskDetail({ task, desk, who, convTitle, note, onWrite, onNote, 
     <div className={styles.rw}>
       <Artifacts
         task={task}
-        canReveal={getBridge().capabilities.revealInFinder}
-        onOpen={(a) => void actions.openArtifact(task, a)}
-        onReveal={(a) => void actions.revealArtifact(a)}
-        onCopy={(a) => void actions.copyPath(a)}
-        onRevert={(a) => actions.revert(a)}
+        onOpened={(a) => actions.opened(task, a)}
+        reload={actions.reload}
       />
     </div>
   );

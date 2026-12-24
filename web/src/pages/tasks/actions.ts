@@ -77,18 +77,6 @@ export function createTasksActions(d: ActionDeps) {
     toast(text, { severity: 'danger', ...(unknownCause(e) ? copyDiagnostics : {}) });
     if (isConflict(e)) void d.reload();
   };
-  const native = async (op: Promise<void>, done: string) => {
-    try {
-      await op;
-      toast(done);
-      return true;
-    } catch (e) {
-      const code = (e as { code?: string } | null)?.code;
-      const known = codeText(code);
-      toast(known ?? i18next.t('tasks:actions.clientFailed'), { severity: 'danger', ...(!known && code != null ? copyDiagnostics : {}) });
-      return false;
-    }
-  };
 
   const stopNow = async (task: Task) => {
     try {
@@ -166,17 +154,9 @@ export function createTasksActions(d: ActionDeps) {
       if (d.selected() === task.id) d.select(now);
       return true;
     },
-    openArtifact: async (task: Task, a: Artifact) => {
-      if (!(await native(getBridge().open.artifact(a.absolute_path), i18next.t('tasks:actions.opened', { name: a.name })))) return;
-      try {
-        await post(`/work/${seg(task.id)}/opened`, { path: a.path });
-        void d.reload();
-      } catch (e) {
-        fail(e);
-      }
-    },
-    revealArtifact: (a: Artifact) => native(getBridge().open.revealInFinder(a.absolute_path), i18next.t('tasks:actions.revealed', { where: i18next.t('shell:fileManager'), name: a.name })),
-    copyPath: (a: Artifact) => native(getBridge().clipboard.writeText(a.absolute_path), i18next.t('tasks:actions.copied', { path: a.absolute_path })),
+    /** The user opened a file of the task. */
+    opened: (task: Task, a: Artifact) => post(`/work/${seg(task.id)}/opened`, { path: a.path }).then(() => void d.reload()),
+    reload: d.reload,
     /** An external session's 会话 ↗: its terminal comes forward, and agentd marks the session seen. */
     jumpTo: (s: Session) =>
       getBridge()
@@ -185,11 +165,5 @@ export function createTasksActions(d: ActionDeps) {
           void post('/desktop/sessions/seen', { session_id: s.id }).catch(fail);
           toast(i18next.t('tasks:actions.jumped', { agent: s.agent, title: s.title }));
         }, fail),
-    /** Writes the kept previous version back as a new version; settles once the new version is read. */
-    revert: (a: Artifact) =>
-      post('/agent/artifacts/revert', { run_id: a.run_id, path: a.path }).then(async () => {
-        toast(i18next.t('tasks:actions.reverted', { name: a.name, next: a.version + 1, prev: a.version - 1 }));
-        await d.reload();
-      }, fail),
   };
 }

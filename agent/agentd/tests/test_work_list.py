@@ -630,7 +630,7 @@ class TurnFilesTest(WorkListCase):
         turns = {turn['turn_id']: turn.get('files') for turn in self.turns()}
         [report] = [ident for ident in turns if ident.startswith('report-')]
         written = {ident: self.controller.workspace.run_artifacts(ident) for ident in (wrote, job['run_id'])}
-        expected = {ident: [{key: file[key] for key in ('path', 'absolute_path', 'version')} for file in files] for ident, files in written.items()}
+        expected = {ident: [{key: file[key] for key in ('run_id', 'path', 'absolute_path', 'version')} for file in files] for ident, files in written.items()}
         self.assertEqual(turns, {wrote: expected[wrote], plain['run_id']: None, report: expected[job['run_id']]})
         self.controller.store.redact_items({wrote, job['run_id']})
         self.assertEqual({turn['turn_id']: turn.get('files') for turn in self.turns()}, dict.fromkeys(turns))

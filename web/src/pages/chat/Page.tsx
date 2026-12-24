@@ -353,6 +353,7 @@ export function ChatPage() {
         )}
         <MessageList
           messages={messages}
+          conv={conv!}
           roleName={roleName}
           requests={requests}
           roleId={character}

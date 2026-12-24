@@ -15,6 +15,7 @@ const LONG: ReadonlyArray<readonly [string, string]> = [
 
 const PAGES = [
   'chat?plugins=all',
+  'chat?plugins=all&demo=files',
   'home?plugins=all',
   'memory?plugins=all',
   'character?pane=overview',

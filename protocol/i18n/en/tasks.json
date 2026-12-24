@@ -57,7 +57,6 @@
     "copyCode": "Copy Diagnostics",
     "copiedCode": "Copied diagnostics",
     "copyCodeFailed": "Couldn’t copy diagnostics",
-    "clientFailed": "The app couldn’t finish this action",
     "stoppedOne": "Stopped “{{title}}” │ {{time}}",
     "noteSent": "Notes sent to the task",
     "opened": "Opened: {{name}}",

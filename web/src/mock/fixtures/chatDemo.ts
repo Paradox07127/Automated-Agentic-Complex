@@ -1,9 +1,10 @@
 // The conversations of the chat page's mock.
 import type { WireConversation, WireTurn } from '../../domain/wire';
 import { atS, DAY } from './clock';
-import { CHARACTER, F1, F4 } from './ids';
+import { CHARACTER, F1, F4, T1 } from './ids';
 import { wireTurn } from './wire/chat';
 import { WIRE_FACTS } from './wire/memory';
+import { WIRE_WORK } from './wire/work';
 
 export const S1 = 'c5a1e0f9d8c7b6a5f4e3d2c1b0a9f8e7';
 
@@ -13,7 +14,7 @@ const factText = (id: string) => WIRE_FACTS.find((f) => f.fact_id === id)!.text;
 export const C1_TURNS: WireTurn[] = [
   wireTurn(401, 'tr8', 'text', '帮我整理这周的提交，出一份周报，放到 ~/Documents/周报。', '好，我先看这周 demo-app 仓库的提交记录，再按目录归到项目里。', atS(14, 14), atS(14, 14, 12)),
   wireTurn(402, 'turn-c1-p20', 'proactive', '', '第一版按日期排好了，放在 ~/Documents/周报/2026-W44 周报.md。', atS(14, 20, 31), atS(14, 20, 34)),
-  { ...wireTurn(403, 'tr7', 'text', '按项目分组，不要按日期。', '改好了：Companion 58 条、agentd 41 条、渲染管线 29 条、其他 14 条。v2 已交付，待复核。我接着生成提交统计表。', atS(14, 25, 51), atS(14, 26)), learned: [{ id: F1, text: factText(F1) }] },
+  { ...wireTurn(403, 'tr7', 'text', '按项目分组，不要按日期。', '改好了：Companion 58 条、agentd 41 条、渲染管线 29 条、其他 14 条。v2 已交付，待复核。我接着生成提交统计表。', atS(14, 25, 51), atS(14, 26)), learned: [{ id: F1, text: factText(F1) }], files: WIRE_WORK.find((w) => w.id === T1)!.files.map(({ opened: _, ...f }) => f) },
   wireTurn(404, 'tr3', 'text', '顺便查下 HostLink 断线是哪次提交引入的？', '初步看是 10-27 那组改 HostLink 心跳超时的提交。现在前台正在运行周报任务，我只读看了提交记录；要细查的话，等周报结束后可以开一个任务。', atS(14, 29, 40), atS(14, 29, 46)),
 ];
 
@@ -72,3 +73,27 @@ export const OTHER_CONVS: WireConversation[] = [
   herConv(SHIFT, '早班的提醒', 12),
   herConv(OLD_PROTOCOL, '旧版协议的问题', 29, { archived: true }),
 ];
+
+/** `demo=files`: her topics whose reply left files, one with seven and one with one. */
+const FILES_7 = 'cf7a2b3c4d5e6f7a8b9c0d1e2f3a4b5c';
+const FILES_1 = 'cf1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c';
+
+const wrote = (run_id: string, ...names: string[]): WireTurn['files'] => names.map((path) => ({ run_id, path, absolute_path: `/Users/me/Library/Agentic Complex/${run_id}/${path}`, version: 1 }));
+
+export const FILES_TURNS: Record<string, WireTurn[]> = {
+  [FILES_7]: [{
+    ...wireTurn(802, 'turn-files-7', 'text', '把季度汇报要用的材料一起准备好，预算也要。', '都备齐了。周报和预算表是新做的，会议纪要我从录音里整理出来，图表单独存了一份。', atS(14, 12), atS(14, 28)),
+    files: wrote('turn-files-7', '周报.md', '预算表.csv', '2026 年第四季度华东区域渠道合作伙伴联合推广方案与执行进度汇总说明（内部讨论修订稿）.md', '图表.svg', '会议纪要.md', '提交统计.json', '参考资料.pdf'),
+  }],
+  [FILES_1]: [{
+    ...wireTurn(801, 'turn-files-1', 'text', '帮我把这周的提交整理成一份周报。', '写好了，按项目分了四组，最后一段是下周要接着做的事。', atS(14, 0), atS(14, 6)),
+    files: wrote('turn-files-1', '周报.md'),
+  }],
+};
+
+const filesConv = (id: string, title: string, active: boolean): WireConversation => {
+  const t = FILES_TURNS[id]![0]!;
+  return { id, character_id: CHARACTER, title, pinned: false, archived: false, revision: 1, created_at: t.started_at, updated_at: t.ended_at!, turn_count: 1, active, preview: t.reply };
+};
+
+export const FILES_CONVS = [filesConv(FILES_7, '季度汇报材料', true), filesConv(FILES_1, '本周周报', false)];

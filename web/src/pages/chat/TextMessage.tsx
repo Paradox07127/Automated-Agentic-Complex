@@ -5,10 +5,11 @@ import { navigate } from '../../shell/nav';
 import { Btn } from '../../ui';
 import { Bubble } from '../../ui/game';
 import { MessageText } from '../../features/message';
-import type { WireGuideAction } from '../../domain/wire/context';
+import type { WireGuideAction, WireTurn } from '../../domain/wire/context';
 import { GuideActions } from '../../features/message/GuideActions';
 import { useMessageMenu, type MessageMenuProps } from './MessageMenu';
 import { useRowIn } from './motion';
+import { ReplyFiles } from './ReplyFiles';
 import { ReplyFailure, type ReplyFailureProps } from './ReplyFailure';
 import { turnSource, turnState } from './stream';
 import type { TiMem } from './useTurnData';
@@ -39,6 +40,9 @@ export interface TextMessageProps extends Omit<MessageMenuProps, 'onQuote'> {
   mems?: readonly TiMem[];
   /** The memories it added: 「新增记忆 n 条」 below it. */
   learned?: readonly TiMem[];
+  /** What its run wrote, listed under it, and its topic. */
+  files?: WireTurn['files'];
+  conv?: string;
   /** Her head picture; without it a grey square. */
   headUrl?: string;
   /** First of consecutive messages by this speaker: the head and the bubble's turned-out corner. */
@@ -69,7 +73,7 @@ const sameRow = (a: TextMessageProps, b: TextMessageProps) => {
 };
 
 /** User line (his bubble on the right) or her reply (her bubble beside her head on the left), with 「新增记忆 n 条」 below; the memories it used open from its menu. */
-export const TextMessage = memo(function TextMessage({ mine, at, text, roleName, state, failure, source, streaming, selected, mems, learned = [], guideActions = [], headUrl, first = true, fresh, turnId, textOnly, onQuote, onOpenTrace }: TextMessageProps) {
+export const TextMessage = memo(function TextMessage({ mine, at, text, roleName, state, failure, source, streaming, selected, mems, learned = [], files, conv, guideActions = [], headUrl, first = true, fresh, turnId, textOnly, onQuote, onOpenTrace }: TextMessageProps) {
   const { t } = useTranslation(['chat', 'common', 'domain']);
   const via = source ? turnSource(source) : undefined;
   const ended = (state ? turnState(state) : undefined) ?? (!mine && state === 'completed' && !text.trim() && !guideActions.length ? t('domain:reply.empty') : undefined);
@@ -83,6 +87,7 @@ export const TextMessage = memo(function TextMessage({ mine, at, text, roleName,
         {!mine && !streaming && guideActions.length > 0 && <GuideActions turnId={turnId} actions={guideActions} />}
         {ended && <p className={styles.ended}>{failure ? <ReplyFailure {...failure} /> : `■ ${ended}`}</p>}
       </Bubble>
+      {files && conv && <ReplyFiles files={files} conv={conv} />}
       {!mine && (learned.length > 0 || textOnly) && (
         <span className={styles.foot}>
           {learned.length > 0 && (

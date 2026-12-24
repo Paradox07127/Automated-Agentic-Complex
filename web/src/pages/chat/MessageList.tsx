@@ -85,6 +85,8 @@ function keysOf(messages: Message[]): string[] {
 
 export interface MessageListProps extends Pick<TextMessageProps, 'roleName' | 'headUrl' | 'textOnly' | 'onQuote' | 'onOpenTrace'> {
   messages: Message[];
+  /** The topic they are of. */
+  conv: string;
   /** This topic's waiting requests: one line at the first leads to them on the tasks page. */
   requests: Question[];
   /** Active character id and the names of all; a reply by another character is signed with its name. */
@@ -176,6 +178,8 @@ export function MessageList(p: MessageListProps) {
             source={m.source}
             {...p.memsOf(m.turn_id)}
             learned={m.learned}
+            files={m.files}
+            conv={p.conv}
             guideActions={m.guide_actions}
             turnId={m.turn_id}
             selected={m.turn_id != null && m.turn_id === p.selectedTurn}

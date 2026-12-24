@@ -56,7 +56,6 @@
     "copyCode": "复制诊断信息",
     "copiedCode": "已复制诊断信息",
     "copyCodeFailed": "未能复制诊断信息",
-    "clientFailed": "应用未完成该操作",
     "stoppedOne": "已停止「{{title}}」 │ {{time}}",
     "noteSent": "已将补充说明发送至任务",
     "opened": "已打开：{{name}}",

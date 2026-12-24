@@ -63,7 +63,7 @@ def _add_files(server, turns):
     files = run_files(server, [run_id for run_id in wrote.values() if run_id])
     for turn in turns:
         if found := files.get(wrote.get(turn["turn_id"])):
-            turn["files"] = [{key: file[key] for key in ("path", "absolute_path", "version")} for file in found]
+            turn["files"] = [{key: file[key] for key in ("run_id", "path", "absolute_path", "version")} for file in found]
 
 
 def _query_date(raw):

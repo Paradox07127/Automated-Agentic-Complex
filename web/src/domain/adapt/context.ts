@@ -61,6 +61,7 @@ export function turnsToMessages(turns: readonly WireTurn[]): Message[] {
         character_id: t.character_id,
         ...(t.guide_actions ? { guide_actions: t.guide_actions } : {}),
         ...(t.learned ? { learned: t.learned } : {}),
+        ...(t.files ? { files: t.files } : {}),
       });
   }
   return out;

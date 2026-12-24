@@ -1,14 +1,14 @@
 import { replyText } from '../bridge/fake/feed';
 import type { WireConversation, WireTurn } from '../domain/wire';
 import { atS, CHARACTERS, DAY, NOW, WIRE_CONVERSATIONS, WIRE_CONVERSATIONS_BUSY, WIRE_RUNS, wireTurn } from './fixtures';
-import { C1_TURNS, MEETUP, MEETUP_CONV, MEETUP_TURNS, OTHER_CONVS, OTHER_TURNS, S1, SPARSE_CONV, SPARSE_TURNS } from './fixtures/chatDemo';
+import { C1_TURNS, FILES_CONVS, FILES_TURNS, MEETUP, MEETUP_CONV, MEETUP_TURNS, OTHER_CONVS, OTHER_TURNS, S1, SPARSE_CONV, SPARSE_TURNS } from './fixtures/chatDemo';
 import { bad, never, obj, ok } from './respond';
 import type { MockRoute } from './types';
 import { C1, C2, C3, C4, C5, C6, C7, C8, CHARACTER } from './fixtures/ids';
 import { hashQuery, pageAsks } from '../ui/pageQuery';
 
 // Chat page endpoints in agentd's shapes (control_panel.py, history.py Conversations). `state=error` and
-// `demo=sendfail` in the page URL select the error demos, `demo=sparse` the one-conversation list.
+// `demo=sendfail` in the page URL select the error demos, `demo=sparse` the one-conversation list, `demo=files` replies that left files.
 
 const DAY_S = DAY / 1000;
 
@@ -38,7 +38,7 @@ const archived = (id: string, title: string, days: number): WireConversation => 
   preview: '',
 });
 
-const TURNS: Record<string, WireTurn[]> = { [C1]: C1_TURNS, [S1]: SPARSE_TURNS, [MEETUP]: MEETUP_TURNS, ...HISTORY, ...OTHER_TURNS };
+const TURNS: Record<string, WireTurn[]> = { [C1]: C1_TURNS, [S1]: SPARSE_TURNS, [MEETUP]: MEETUP_TURNS, ...HISTORY, ...OTHER_TURNS, ...FILES_TURNS };
 
 /** history.py Conversations `preview`: the last turn's reply, else its user text, whitespace collapsed, cut at 60. */
 const previewOf = (turns: WireTurn[] | undefined, fallback: string) => {
@@ -94,13 +94,13 @@ interface Run {
 /** The chat routes over their own copy of the rows: writes stay until the bridge that made them goes. */
 export function chatRoutes({ present, said }: ChatMockHooks): MockRoute[] {
   const full = pool(ROWS);
-  const sparse = pool([SPARSE_CONV]);
+  const demos: Record<string, Pool> = { sparse: pool([SPARSE_CONV]), files: pool(FILES_CONVS) };
   // The writes act on the list last shown.
   let current = full;
   const turns: Record<string, WireTurn[]> = Object.fromEntries(Object.entries(TURNS).map(([id, t]) => [id, [...t]]));
   const runs: Record<string, Run> = {};
   const find = (id: string | undefined) => {
-    for (const p of [full, sparse]) {
+    for (const p of [full, ...Object.values(demos)]) {
       const row = p.rows.find((c) => c.id === id);
       if (row) return { p, row };
     }
@@ -142,7 +142,7 @@ export function chatRoutes({ present, said }: ChatMockHooks): MockRoute[] {
         const overview = pageAsks('overview', 'state');
         if (overview === 'loading') return never();
         if (overview === 'empty') return ok({ conversations: [], busy: null, character });
-        current = hashQuery().get('demo') === 'sparse' ? sparse : full;
+        current = demos[hashQuery().get('demo') ?? ''] ?? full;
         // history.py Conversations list(): pinned first, then newest.
         const listed = current.rows.filter((c) => c.character_id === character).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updated_at - a.updated_at);
         return ok({ conversations: listed.map((c) => shown(current, c)), busy: busyFor(current, character), character });

@@ -1,0 +1,78 @@
+/* The files under her reply, starting where her bubble does and no wider than it may be. */
+.files {
+  display: grid;
+  justify-self: start;
+  gap: var(--ef-sp-2);
+  min-width: 0;
+  max-width: calc((100% - var(--head-in)) * 0.72);
+  margin: 0 0 0 var(--head-in);
+  padding: 0;
+  list-style: none;
+}
+
+/* The bubble's sprite is drawn 5 px inside its box. */
+:global(html[data-kit]) .files {
+  margin-left: calc(var(--head-in) + var(--ef-sp-5));
+}
+
+.item {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+.row {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  min-width: 0;
+  height: var(--ef-h-md);
+  /* The folder key's place at the end. */
+  padding: 0 var(--ef-sp-48) 0 var(--ef-sp-12);
+  border: 0;
+  background: var(--ef-plate-top);
+  color: var(--ef-text-1);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 1.45 var(--ef-font-sans);
+  text-align: left;
+}
+
+.item:hover > .row {
+  background: linear-gradient(var(--ef-overlay-hover) 0 0), var(--ef-plate-top);
+}
+
+.reveal {
+  position: absolute;
+  top: var(--ef-sp-4);
+  right: var(--ef-sp-6);
+  opacity: 0;
+}
+
+.item:is(:hover, :has(:focus-visible)) > .reveal {
+  opacity: 1;
+}
+
+.name {
+  display: flex;
+  min-width: 0;
+  white-space: pre;
+}
+
+.name > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.name > :last-child {
+  flex: none;
+}
+
+/* It did not open the last time: struck out until it does. */
+.item > .row[data-broken] {
+  background: var(--ef-rowplate);
+  color: var(--ef-text-2);
+}
+
+.item > .row[data-broken] .name {
+  text-decoration: line-through;
+}

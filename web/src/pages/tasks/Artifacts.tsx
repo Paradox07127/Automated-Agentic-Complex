@@ -1,53 +1,27 @@
 // 产物 as the mission's reward strip at the bottom of the detail (交付内容): one item cell per file of the latest version
 // with its version in the corner, bright until opened; the pointed-at file's name and how far you got with it beside them.
 // A cell's right-click menu opens, reveals, copies its path or writes the previous version back.
-import { useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Artifact, Task } from '../../domain';
-import { Confirm } from '../../shell/feedback';
-import { ContextMenu, type MenuItem } from '../../ui';
-import { KitGlyph } from '../../ui/game';
+import { FileGlyph, useFileKeys } from '../../features/files';
 import { versionWord } from './Papers';
 import styles from './Artifacts.module.css';
 
 interface ArtifactsProps {
   task: Pick<Task, 'files' | 'withdrawn'>;
-  canReveal: boolean;
-  onOpen: (a: Artifact) => void;
-  onReveal: (a: Artifact) => void;
-  onCopy: (a: Artifact) => void;
-  /** Settles once agentd has answered; until then that file cannot be restored again. */
-  onRevert: (a: Artifact) => Promise<unknown>;
+  /** Tells agentd the user opened one. */
+  onOpened: (a: Artifact) => Promise<unknown>;
+  /** Reads the files again; until it settles the one put back cannot be put back again. */
+  reload: () => unknown;
 }
 
-export function Artifacts({ task: { files, withdrawn }, canReveal, onOpen, onReveal, onCopy, onRevert }: ArtifactsProps) {
-  const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
+export function Artifacts({ task: { files, withdrawn }, onOpened, reload }: ArtifactsProps) {
+  const { t } = useTranslation('tasks');
   const [hot, setHot] = useState<string | null>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; a: Artifact } | null>(null);
-  const [revert, setRevert] = useState<Artifact | null>(null);
-  const [reverting, setReverting] = useState<readonly string[]>([]);
-  const where = t('shell:fileManager');
+  const keys = useFileKeys<Artifact>({ onOpened, reload });
   // The name beside the cells: the one pointed at, else the first not yet opened.
   const named = files.find((a) => a.absolute_path === hot) ?? files.find((a) => !a.opened) ?? files[0];
-  const at = (e: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>, a: Artifact) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    const x = 'clientX' in e && e.clientX ? e.clientX : r.left + r.width / 2;
-    const y = 'clientY' in e && e.clientY ? e.clientY : r.bottom;
-    setMenu({ x, y, a });
-  };
-  const items = (a: Artifact): MenuItem[] => [
-    { kind: 'head', label: a.name },
-    { kind: 'item', label: t('common:actions.open'), onSelect: () => onOpen(a) },
-    ...(canReveal ? [{ kind: 'item' as const, label: t('artifacts.reveal', { where }), onSelect: () => onReveal(a) }] : []),
-    { kind: 'item', label: t('artifacts.copyPath'), onSelect: () => onCopy(a) },
-    ...(a.version > 1
-      ? [{ kind: 'item' as const, label: t('artifacts.revertTo', { version: a.version - 1 }), danger: true, ...(reverting.includes(a.absolute_path) ? { disabled: true, reason: t('artifacts.reverting', { version: a.version - 1 }) } : {}), onSelect: () => setRevert(a) }]
-      : []),
-  ];
-  const sendRevert = (a: Artifact) => {
-    setReverting((r) => [...r, a.absolute_path]);
-    void onRevert(a).finally(() => setReverting((r) => r.filter((p) => p !== a.absolute_path)));
-  };
   const seen = (a: Artifact) => t(a.opened ? 'artifacts.opened' : 'artifacts.unopened');
   const tip = (a: Artifact) => [a.path, `v${a.version}`, seen(a)].join(' │ ');
   return (
@@ -69,24 +43,14 @@ export function Artifacts({ task: { files, withdrawn }, canReveal, onOpen, onRev
                   data-seen={a.opened ? '' : undefined}
                   aria-label={`${a.name} v${a.version}`}
                   title={tip(a)}
-                  onClick={() => onOpen(a)}
                   onPointerEnter={() => setHot(a.absolute_path)}
                   onPointerLeave={() => setHot(null)}
                   onFocus={() => setHot(a.absolute_path)}
                   onBlur={() => setHot(null)}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    at(e, a);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
-                      e.preventDefault();
-                      at(e, a);
-                    }
-                  }}
+                  {...keys.bind(a)}
                 >
                   <span className={styles.slot} data-stub="ItemSlot" data-seen={a.opened ? '' : undefined}>
-                    <KitGlyph name={/\.(csv|json|xlsx?)$/i.test(a.name) ? 'hubdata' : 'narrate'} size={28} />
+                    <FileGlyph name={a.name} size={28} />
                     <small className="num" aria-hidden="true">
                       {`v${a.version}`}
                     </small>
@@ -96,28 +60,12 @@ export function Artifacts({ task: { files, withdrawn }, canReveal, onOpen, onRev
             </div>
             <span className={styles.nm} title={named ? tip(named) : undefined}>
               <b>{named ? named.name : t('artifacts.noFiles')}</b>
-              {named && reverting.includes(named.absolute_path) ? t('artifacts.reverting', { version: named.version - 1 }) : named ? t('artifacts.sub', { version: versionWord(named.version), seen: t(named.opened ? 'artifacts.seenYes' : 'artifacts.seenNo') }) : null}
+              {named && keys.reverting(named) ? t('artifacts.reverting', { version: named.version - 1 }) : named ? t('artifacts.sub', { version: versionWord(named.version), seen: t(named.opened ? 'artifacts.seenYes' : 'artifacts.seenNo') }) : null}
             </span>
           </>
         )}
       </div>
-      <ContextMenu label={menu?.a.name ?? ''} items={menu ? items(menu.a) : []} at={menu} onClose={() => setMenu(null)} />
-      {revert && (
-        <Confirm
-          danger
-          tail="undo"
-          kbd="esc"
-          title={t('artifacts.revert.title', { name: revert.name, version: revert.version - 1 })}
-          note={t('artifacts.revert.body', { next: revert.version + 1, version: revert.version })}
-          cancelLabel={t('artifacts.revert.cancel')}
-          confirmLabel={t('artifacts.revert.confirm')}
-          onCancel={() => setRevert(null)}
-          onConfirm={() => {
-            sendRevert(revert);
-            setRevert(null);
-          }}
-        />
-      )}
+      {keys.node}
     </section>
   );
 }

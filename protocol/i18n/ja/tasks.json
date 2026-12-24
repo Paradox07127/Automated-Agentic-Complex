@@ -56,7 +56,6 @@
     "copyCode": "診断情報をコピー",
     "copiedCode": "診断情報をコピーしました",
     "copyCodeFailed": "診断情報をコピーできませんでした",
-    "clientFailed": "アプリがこの操作を完了できませんでした",
     "stoppedOne": "「{{title}}」を停止しました │ {{time}}",
     "noteSent": "追加の説明をタスクに送りました",
     "opened": "開きました：{{name}}",
