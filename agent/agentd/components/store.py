@@ -1,17 +1,19 @@
 """<store>/<id>/<version>/ is a C11 component directory, <store>/installed.json maps each id to its version."""
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import json
 import logging
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import tempfile
 import threading
 import time
 
 from components.index import ID, PLATFORMS
 from fsutil import atomic_write_json
-from infra.platform import lock_file, long_path, open_private_file, sync_directory
+from infra.platform import (child_environment, lock_file, long_path, make_private_dir, new_group_options, open_private_file,
+                            plain_path, release_group, signal_group, sync_directory, track_group)
 from voice.transfer import Cancelled, Failed, File, Job, Worker, make_parents, unpack
 
 LOG = logging.getLogger(__name__)
@@ -20,10 +22,13 @@ LOCK = ".lock"  # held around each read-modify-write of installed.json and each 
 STAGING = ".staging"  # <id>/<sha256 start>/: an install's download, which the next one of that archive goes on with
 SHA_START = 12  # hex digits: Windows paths under it can near their limit
 STAGED_S = 7 * 86400  # one that nothing went on with for so long is dropped
-UNFINISHED = {"disk_space", "download", "io"}  # what a later try of the same archive can get past
+UNFINISHED = {"disk_space", "download", "io", "setup"}  # what a later try of the same archive can get past
 ASIDE = ".replaced-"
 ARCHIVE = "component.tar.gz"
 UNPACKED = "component"
+# payload/setup/ of a package with a setup.py: what that makes the rest of the payload of, before the component is placed without it.
+SETUP = "setup"
+SETUP_POLL_S = 0.2
 
 
 def _remove(path):
@@ -122,8 +127,8 @@ class Store:
         return [{"id": job.id, "version": version, "op": "install", "state": job.state, "fraction": job.fraction,
                  "reason": job.reason} for version, job in jobs if job is not None]
 
-    def install(self, entry):
-        """False while an install of its id runs."""
+    def install(self, entry, release=None):
+        """False while an install of its id runs. release(): as remove's, once installed.json names the new version."""
         id = entry["id"]
         with self._lock:
             if id in self._jobs and self._jobs[id][1].running():
@@ -131,7 +136,7 @@ class Store:
             worker = Worker(f"component-{id}", opener=self._opener, free_space=self._free_space, hf_source=self._hf_source)
             self._jobs[id] = entry["version"], worker
             staging = Path(long_path(self.root / STAGING / id / entry["sha256"][:SHA_START]))
-            worker.start(Job(id, entry["bytes"]), lambda: self._install(worker, entry, staging),
+            worker.start(Job(id, entry["bytes"]), lambda: self._install(worker, entry, staging, release),
                          end=lambda: self._end(id, worker, staging))
         return True
 
@@ -169,23 +174,23 @@ class Store:
         self._on_end(id, True)
         return True
 
-    def _install(self, worker, entry, staging):
+    def _install(self, worker, entry, staging, release):
         staging.mkdir(parents=True, exist_ok=True)
         for other in staging.parent.iterdir():
             if other != staging:
                 _remove(other)
         archive = File(ARCHIVE, entry["url"], entry["sha256"], entry.get("archive_bytes", entry["bytes"]), UNPACKED)
-        # Under short names of their own, moved to their places once the archive is unpacked.
+        # Under short names of their own, linked to their places once the archive is unpacked.
         files = {f["name"]: File(f"{at}-{f['sha256'][:SHA_START]}", f["url"], f["sha256"], f["bytes"])
                  for at, f in enumerate(entry.get("files", ()))}
-        worker.bring(staging, [archive, *files.values()],
-                     room=entry["installed_bytes"] - sum(f.bytes for f in files.values()))
+        kept = sum(f.bytes for name, f in files.items() if not name.startswith(SETUP + "/"))
+        worker.bring(staging, [archive, *files.values()], room=entry["installed_bytes"] - kept)
         unpack(staging, archive)
         payload = staging / UNPACKED / "payload"
         for name, f in files.items():
             make_parents(payload, name)
-            os.replace(staging / f.name, payload / name)
-        self._place(worker, entry, staging / UNPACKED)
+            os.link(staging / f.name, payload / name)  # it stays for the next try until this one is done
+        self._place(worker, entry, staging / UNPACKED, release)
 
     def _end(self, id, worker, staging):
         with self._lock:
@@ -194,9 +199,42 @@ class Store:
                 _remove(staging.parent)
         self._on_end(id, job is not None and job.state == "done")
 
-    def _place(self, worker, entry, unpacked):
+    def _setup(self, worker, payload, python):
+        """Runs the package's setup.py with its own Python and nothing of the user's; what it prints goes to the log."""
+        tmp = payload.parent.with_name("tmp")
+        make_private_dir(tmp)
+        argv = [plain_path(payload / python), "-I", "-B", "-X", "utf8", plain_path(payload / SETUP / "setup.py")]
+        with subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8",
+                              errors="replace", env=child_environment(tmp), **new_group_options()) as proc:
+            out = None
+            try:
+                track_group(proc)
+                while out is None:
+                    try:
+                        out, _ = proc.communicate(timeout=SETUP_POLL_S)
+                    except subprocess.TimeoutExpired:
+                        if worker.stop.is_set():
+                            raise Cancelled from None
+            except BaseException:
+                with suppress(OSError):
+                    signal_group(proc, force=True)
+                proc.kill()
+                for _ in range(20):  # Windows lets go of an ended program's files a moment later
+                    _remove(payload)
+                    if not payload.exists():
+                        break
+                    time.sleep(0.1)
+                raise
+            finally:
+                release_group(proc)
+        LOG.log(logging.WARNING if proc.returncode else logging.INFO, "components: setup exit=%s\n%s", proc.returncode, out)
+        if proc.returncode:
+            raise Failed("setup")
+        _remove(payload / SETUP)
+
+    def _place(self, worker, entry, unpacked, release):
         try:
-            json.loads((unpacked / "component.json").read_bytes())
+            doc = json.loads((unpacked / "component.json").read_bytes())
         except FileNotFoundError:
             raise Failed("manifest:missing") from None
         except ValueError:
@@ -204,6 +242,8 @@ class Store:
         if not (unpacked / "payload").is_dir():
             raise Failed("tree")
         worker.update(state="installing")
+        if (unpacked / "payload" / SETUP / "setup.py").is_file():
+            self._setup(worker, unpacked / "payload", doc["entrypoints"]["python"])
         id, version = entry["id"], entry["version"]
         destination = self.root / id / version
         left = None
@@ -224,6 +264,8 @@ class Store:
             installed = self._read()
             installed[id] = version
             self._write(installed)
+        if release is not None:
+            release()
         if left is not None:
             _remove(left)
         for other in destination.parent.iterdir():

@@ -127,7 +127,7 @@ Motion capture component (tools/release/build_mocap_component.py; service.mocap,
   packaging. Apache-2.0 or BSD 2-Clause.
   certifi. MPL-2.0; unmodified, source at https://github.com/certifi/python-certifi.
   numpy. BSD 3-Clause, with bundled components under their own licences.
-  CUDA (Windows only): cuBLAS, cuBLASLt and cuDNN DLLs taken from PyTorch's CUDA wheel. The NVIDIA CUDA Toolkit
+  CUDA (Windows only): cuBLAS and cuDNN from NVIDIA's nvidia-cublas and nvidia-cudnn-cu13. The NVIDIA CUDA Toolkit
     End User License Agreement (https://docs.nvidia.com/cuda/eula/) and the NVIDIA cuDNN Software License Agreement
     (https://docs.nvidia.com/deeplearning/cudnn/latest/reference/eula.html).
   The component's licenses/NOTICE.txt and each package's *.dist-info carry the texts.
@@ -135,12 +135,12 @@ Motion generation component (tools/release/build_motion_component.py; service.mo
   CPython 3.12 from python-build-standalone. Python Software Foundation License 2.0, with bundled libraries under
     their own licences.
   ARDY (https://github.com/nv-tlabs/ardy), its code. Apache-2.0.
-  Its Python packages on macOS (motion/requirements-mac.lock):
+  Its Python packages (motion/requirements-mac.lock, motion/requirements-windows.lock):
   annotated-doc, annotated-types, anyio, einops, einx, filelock, h11, hydra-core, markdown-it-py, mdurl, mlx, mlx-lm,
     mlx-metal, pydantic, pydantic-core, pyyaml, rich, setuptools, typer, typing-inspection, vector-quantize-pytorch. MIT.
   accelerate, gradio-client, hf-xet, huggingface-hub, peft, safetensors, sentencepiece, tokenizers, transformers.
     Apache-2.0.
-  antlr4-python3-runtime, click, fsspec, httpcore, httpx, idna, jinja2, markupsafe, mpmath, networkx, omegaconf, protobuf,
+  antlr4-python3-runtime, click, colorama, fsspec, httpcore, httpx, idna, jinja2, markupsafe, mpmath, networkx, omegaconf, protobuf,
     psutil, pygments, scipy, sympy. BSD.
   numpy, torch. BSD 3-Clause, with bundled components under their own licences.
   shellingham. ISC. packaging. Apache-2.0 or BSD 2-Clause. regex. Apache-2.0 and CNRI-Python.

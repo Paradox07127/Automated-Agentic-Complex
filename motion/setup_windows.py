@@ -105,13 +105,13 @@ def make_venv(venv):
 
 def check_driver():
     try:
-        out = subprocess.run(['nvidia-smi', '--query-gpu=name,driver_version', '--format=csv,noheader'],
-                             capture_output=True, text=True, timeout=30).stdout.strip()
+        done = subprocess.run(['nvidia-smi', '--query-gpu=name,driver_version', '--format=csv,noheader'],
+                              capture_output=True, text=True, timeout=30)
     except OSError:
         fail('nvidia-smi not found: the service needs an NVIDIA GPU and its driver')
-    if not out:
+    if done.returncode != 0 or not done.stdout.strip():  # without a GPU it prints why instead
         fail('nvidia-smi lists no GPU: the service needs an NVIDIA GPU and its driver')
-    name, driver = [s.strip() for s in out.splitlines()[0].split(',')]
+    name, driver = [s.strip() for s in done.stdout.splitlines()[0].split(',')]
     if int(driver.split('.')[0]) < MIN_DRIVER:
         fail(f'{name} has driver {driver}; update the NVIDIA driver to {MIN_DRIVER} or newer')
     print(f'GPU {name}, driver {driver}', flush=True)

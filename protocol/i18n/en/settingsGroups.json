@@ -232,6 +232,7 @@
       "sha256": "Checksum mismatch",
       "unpack": "Damaged archive",
       "tree": "Files don’t match",
+      "setup": "The setup step failed. Try again; the reason is in the background service log",
       "io": "Read or write failed",
       "error": "an unexpected error occurred. Try again; if it keeps failing, see the error type under ⓘ"
     },

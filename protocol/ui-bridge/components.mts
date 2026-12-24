@@ -30,7 +30,7 @@ export interface WireComponentIndex {
   url_set: boolean;
 }
 
-/** An index entry; `bytes` is its archive's size, `installed_bytes` its files' once unpacked. */
+/** An index entry; `bytes` is the whole download, `installed_bytes` what it takes once installed. */
 export interface WireComponentEntry {
   id: string;
   version: string;

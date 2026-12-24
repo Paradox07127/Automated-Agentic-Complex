@@ -31,8 +31,10 @@ related: mmd, motion-generation, filters
 
 | 电脑 | 下载 | 装好后占用 | 还要 |
 | --- | --- | --- | --- |
-| Mac | 约 230 MB | 约 500 MB | Apple 芯片 |
-| Windows | 约 1.1 GB | 约 1.7 GB | NVIDIA 显卡，驱动 580 或更新 |
+| Mac | 约 250 MB | 约 580 MB | Apple 芯片 |
+| Windows | 约 1.2 GB | 约 1.9 GB | NVIDIA 显卡，驱动 580 或更新 |
+
+模型和软件包各从发布者自己的地址下载（Hugging Face、GitHub、Google 和 Python 软件包索引）。安装时会临时多占一些空间，最多和下载大小一样。
 
 组件只放在应用自己的文件夹里，不改动电脑上的其他软件。它只在用动捕时运行，停用 5 分钟后自己退出。不想要了，在同一行点「移除」。其中的姿态模型只能用于非商业用途。
 

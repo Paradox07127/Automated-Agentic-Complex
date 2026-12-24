@@ -1,0 +1,6 @@
+# The CUDA libraries onnxruntime-gpu loads in the component the app installs (tools/release/build_mocap_component.py). Their DLLs are
+# byte for byte those of the torch wheel in requirements-windows.lock: raise the three together.
+# lock: uv pip compile --generate-hashes --no-deps --python-platform x86_64-pc-windows-msvc --python-version 3.12 requirements-cuda-windows.in -o requirements-cuda-windows.lock
+
+nvidia-cublas==13.4.1.3
+nvidia-cudnn-cu13==9.26.0.51

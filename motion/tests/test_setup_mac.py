@@ -13,6 +13,14 @@ import setup_mac  # noqa: E402
 import setup_windows  # noqa: E402
 
 
+class CheckDriverTest(unittest.TestCase):
+    def test_a_driver_without_a_gpu_is_told_what_is_missing(self):
+        """nvidia-smi then exits with an error it prints where the GPUs would be."""
+        failed = subprocess.CompletedProcess([], 9, "NVIDIA-SMI has failed because it couldn't communicate, and NVIDIA GPU is in WDDM mode.\n", '')
+        with mock.patch.object(subprocess, 'run', return_value=failed), self.assertRaisesRegex(SystemExit, 'needs an NVIDIA GPU'):
+            setup_windows.check_driver()
+
+
 class SetupMacTest(unittest.TestCase):
     """setup_mac.main in a temporary DIR, with pip, venv, the conversion and the downloads replaced."""
 

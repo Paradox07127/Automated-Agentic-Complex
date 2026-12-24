@@ -31,8 +31,10 @@ It needs a motion capture component, which you install with one click in the set
 
 | Computer | Download | Space after install | Also needs |
 | --- | --- | --- | --- |
-| Mac | About 230 MB | About 500 MB | Apple silicon |
-| Windows | About 1.1 GB | About 1.7 GB | NVIDIA graphics card, driver 580 or newer |
+| Mac | About 250 MB | About 580 MB | Apple silicon |
+| Windows | About 1.2 GB | About 1.9 GB | NVIDIA graphics card, driver 580 or newer |
+
+The models and software packages come from their publishers’ own addresses (Hugging Face, GitHub, Google and the Python package index). While it installs, it needs extra free space for a short time, at most as much as the download.
 
 The component stays only in the app's own folder and doesn't change other software on your computer. It runs only while you use motion capture, and quits by itself after 5 minutes unused. If you don't want it anymore, click "Remove" on the same row. The pose model in it may only be used for non-commercial purposes.
 

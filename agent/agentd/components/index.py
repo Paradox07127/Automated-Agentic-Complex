@@ -87,9 +87,9 @@ def parse(raw):
 
 
 def provided(components=None):
-    """{name: version} an entry's `requires` is held against: this Python, and in a packaged app each component in the directory
-    components with what its component.json provides."""
-    found = {"runtime.python": platform.python_version()}
+    """{name: version} an entry's `requires` is held against: this Python, the store's run of a package's setup.py, and in a packaged
+    app each component in the directory components with what its component.json provides."""
+    found = {"runtime.python": platform.python_version(), "component-setup": "1"}
     for path in sorted(components.glob("*/component.json")) if components is not None else ():
         try:
             doc = json.loads(path.read_bytes())

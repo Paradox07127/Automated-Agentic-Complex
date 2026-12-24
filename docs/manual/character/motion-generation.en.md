@@ -24,7 +24,7 @@ It needs a motion generation component, which you install with one click in the 
 | Mac | Apple silicon |
 | Windows | NVIDIA graphics card, driver 580 or newer |
 
-The download size and the space it takes are shown when you install. The download is large, so check your network and disk space first. You can click "Cancel" while it downloads. If it doesn't install, the row says why; click "Install" to try again.
+The download size and the space it takes are shown when you install. The models and software packages come from their publishers’ own addresses (Hugging Face, GitHub, PyTorch and the Python package index). The download is large, so check your network and disk space first; while it installs, it needs extra free space for a short time, at most as much as the download. You can click "Cancel" while it downloads. If it doesn't install, the row says why; click "Install" to try again, and what was downloaded is not downloaded again.
 
 The component stays only in the app's own folder and doesn't change other software on your computer. If you don't want it anymore, click "Remove" on the same row. ARDY, the model that makes the motions, is from NVIDIA and is used under the NVIDIA Open Model Agreement; Qwen, the model that reads the text, is from Alibaba and is used under Apache 2.0.
 

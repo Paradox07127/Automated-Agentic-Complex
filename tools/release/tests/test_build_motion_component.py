@@ -1,19 +1,19 @@
-"""build_motion_component.py on synthetic inputs: its downloads, pip and the model trial are stood in for."""
+"""build_motion_component.py on synthetic inputs: its downloads, pip and the model trial are stood in for; its setup and
+the store are real."""
 import hashlib
-import io
 import json
 from pathlib import Path
 import subprocess
 import sys
-import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / 'tools/release'))
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(ROOT / 'tools/release')]
 import build_mocap_component as mocap
 import build_motion_component as build
+import component_fakes as fakes
 import component_index
 
 PLATFORMS = {'macos-arm64': ('darwin', 'arm64'), 'windows-x64': ('win32', 'AMD64')}
@@ -29,14 +29,12 @@ with patch.object(components.service, 'COMPONENT_PLATFORM', sys.argv[3]), patch.
 """
 
 
-def python_archive(platform):
-    data, site = io.BytesIO(), mocap.SITE_PACKAGES[platform]
-    with tarfile.open(fileobj=data, mode='w:gz') as tar:
-        for name in (mocap.PYTHON_PATH[platform], f'{site}/torch/__init__.py', f'{site}/torch/include/a.h', f'{site}/torch/lib/a.lib'):
-            info = tarfile.TarInfo(name)
-            info.size = 1
-            tar.addfile(info, io.BytesIO(b'x'))
-    return data.getvalue()
+# torch with the parts the setup leaves out and the calls it converts the projection with.
+TORCH = {'torch/__init__.py': "def load(path, weights_only): return open(path, 'rb').read()", 'torch/lib/c10.dll': '', 'torch/include/a.h': '',
+         'torch/lib/c10.lib': '', 'torch-2.14.1+cu130.data/scripts/torchrun': '', 'torch-2.14.1+cu130.data/purelib/torchgen.py': ''}
+SAFETENSORS = {'safetensors/__init__.py': '', 'safetensors/torch.py': "def save_file(tensors, path): open(path, 'wb').write(tensors)"}
+PACKAGES = {'packages': {'torch-2.14.1+cu130-cp312-cp312-win_amd64.whl': TORCH, 'safetensors-0.8.0-cp312-cp312-any.whl': SAFETENSORS,
+                         'antlr4-python3-runtime-4.9.3.tar.gz': None}, 'ardy': {'e706e27acc.tar.gz': None}}
 
 
 class BuildMotionComponentTest(unittest.TestCase):
@@ -47,47 +45,52 @@ class BuildMotionComponentTest(unittest.TestCase):
         """build.main() for platform: every repository lists one more file, and its small files without a sha256."""
         def fetch(url, dest, sha256=None):
             dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_bytes(python_archive(platform) if 'python-build-standalone' in url else url.encode())
+            if url == build.LLAMA[0]:
+                fakes.wheel(dest, {'llama-server.exe': ''})
+            else:
+                dest.write_bytes(fakes.python_archive(platform) if 'python-build-standalone' in url else url.encode())
 
         def hf_files(repo, revision):
-            names = next(names for name, _, names in build.MODELS[platform] if name == repo)
+            names = next((names for name, _, names in build.MODELS[platform] if name == repo), build.PROJECTION[2:])
             names = [name + 'mean.npy' if name.endswith('/') else name for name in names]
             return {'README.md': None, **{name: None if name.endswith('.json') else hashlib.sha256(
                 build.hf_url(repo, revision, name).encode()).hexdigest() for name in names}}
 
-        def made(path):
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text('x', encoding='utf-8')
+        def trial(argv, **options):
+            if '-c' in argv:
+                payload = argv[0].parents[len(Path(mocap.PYTHON_PATH[platform]).parts) - 1]
+                self.placed = {path.relative_to(payload).as_posix() for path in payload.rglob('*')}
+                self.projection = [path.read_text(encoding='utf-8') for path in payload.glob('projection/*')]
+            return subprocess.CompletedProcess(argv, returncode, 'Vulkan0: a GPU')
         system, machine = PLATFORMS[platform]
         with patch.object(sys, 'argv', ['build', '--version', '1.0', '--out', str(self.out)]), patch.object(sys, 'platform', system), \
-             patch.object(mocap, 'machine', return_value=machine), patch.object(mocap, 'check_driver'), patch.object(mocap, 'run'), \
-             patch.object(mocap, 'fetch', fetch), patch.object(build, 'fetch', fetch), patch.object(build, 'hf_files', hf_files), \
-             patch.object(build, 'fetch_projection', lambda python, path: made(path)), \
-             patch.object(build, 'fetch_llama', lambda folder: made(folder / 'llama-server.exe')), \
-             patch.object(subprocess, 'run', lambda argv, **options: subprocess.CompletedProcess(argv, returncode, 'Vulkan0: a GPU')):
+             patch.object(mocap, 'machine', return_value=machine), patch.object(mocap, 'check_driver'), \
+             patch.object(mocap, 'run', fakes.pip(PACKAGES, [])), patch.object(mocap, 'fetch', fetch), patch.object(build, 'fetch', fetch), \
+             patch.object(build, 'hf_files', hf_files), patch.object(subprocess, 'run', trial):
             build.main()
 
-    def test_the_archive_and_the_entrys_files_make_up_what_agentd_starts(self):
+    def test_what_the_setup_makes_of_the_archive_and_the_entrys_files_is_what_agentd_starts(self):
         for platform in PLATFORMS:
             with self.subTest(platform):
                 self.build(platform)
                 entry = json.loads((self.out / f'service.motion-{platform}.json').read_text(encoding='utf-8'))
                 self.assertIsNotNone(component_index.agentd_index.read_entry({**entry, 'url': 'https://example.com/a.tar.gz'}))
-                self.assertEqual([file['sha256'] for file in entry['files']],
-                                 [hashlib.sha256(file['url'].encode()).hexdigest() for file in entry['files']])
-                with tarfile.open(self.out / f'service.motion-1.0-{platform}.tar.gz') as tar:
-                    packed = {name.removeprefix('component/payload/') for name in tar.getnames()}
-                    manifest = json.load(tar.extractfile('component/component.json'))
-                self.assertFalse([name for name in packed if name.startswith('models') or name.endswith(('.h', '.lib', 'README.md'))])
-                self.assertEqual(manifest['bytes'], entry['installed_bytes'] - len(json.dumps(manifest, indent=2)) - 1)
-                files = {file['name'] for file in entry['files']}
-                there = packed | files | {parent.as_posix() for name in files for parent in Path(name).parents}
+                self.assertIn({'name': 'setup/wheels/torch-2.14.1_cu130-cp312-cp312-win_amd64.whl',
+                               'url': 'https://files.example/torch-2.14.1%2Bcu130-cp312-cp312-win_amd64.whl'},
+                              [{key: file[key] for key in ('name', 'url')} for file in entry['files']])
+                self.assertEqual(entry['requires'], {'component-setup': '1'})
+                site = mocap.SITE_PACKAGES[platform]
+                self.assertLessEqual({f'{site}/{name}' for name in ('torch/lib/c10.dll', 'torchgen.py', 'packages_built.py', 'ardy_built.py')},
+                                     self.placed)
+                self.assertFalse([name for name in self.placed if name.startswith('setup') or name.endswith(('.h', '.lib', 'torchrun'))])
                 command = json.loads(subprocess.run([sys.executable, '-I', '-c', COMMAND, str(ROOT / 'agent/agentd'), str(self.out), platform],
                                                     capture_output=True, text=True, check=True).stdout)
                 payload = self.out / 'payload'
-                needed = [Path(part).relative_to(payload).as_posix() for part in command if Path(part).is_relative_to(payload)]
+                needed = {Path(part).relative_to(payload).as_posix() for part in command if Path(part).is_relative_to(payload)}
                 self.assertGreater(len(needed), 3)
-                self.assertEqual([name for name in needed if name not in there], [])
+                self.assertLessEqual(needed, self.placed)
+        repo, revision, name = build.PROJECTION
+        self.assertEqual(self.projection, [build.hf_url(repo, revision, name)])
 
     def test_a_trial_that_fails_or_an_archive_github_refuses_leaves_no_entry(self):
         with self.assertRaises(SystemExit):

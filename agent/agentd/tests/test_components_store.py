@@ -1,9 +1,12 @@
+from contextlib import suppress
 import hashlib
 import io
 import json
 import os
 from pathlib import Path
 import platform
+import socket
+import sys
 import tarfile
 import tempfile
 import threading
@@ -26,8 +29,9 @@ MODEL, CONFIG = os.urandom(5000), b"{}"
 MODELS = {("models/net/model.bin", HUB + "model.bin"): MODEL, ("models/net/config.json", HUB + "config.json"): CONFIG}
 
 
-def archive(id="engine.gsv", version="1.0.0", platform=HERE, files=None):
-    """(tar.gz bytes, index entry) of a C11 component; files: {(name, url): bytes} downloaded beside the archive."""
+def archive(id="engine.gsv", version="1.0.0", platform=HERE, files=None, setup=None):
+    """(tar.gz bytes, index entry) of a C11 component; files: {(name, url): bytes} downloaded beside the archive; setup: its setup.py,
+    which this Python runs."""
     with tempfile.TemporaryDirectory() as directory:
         top = Path(directory) / "pkg"
         payload = top / "payload"
@@ -38,6 +42,16 @@ def archive(id="engine.gsv", version="1.0.0", platform=HERE, files=None):
         doc = {"schema": "endfield-component/v1", "id": id, "version": version, "files": 2,
                "bytes": 4096 + 19, "entrypoints": {"executable": "bin/run"}, "provides": {}, "requires": {},
                "platform": platform}
+        if setup is not None:
+            doc["entrypoints"]["python"] = "python/python.exe" if os.name == "nt" else "python/bin/python3.12"
+            if os.name == "nt":
+                support.component_python(payload)
+            else:
+                (payload / "python/bin").mkdir(parents=True)
+                (payload / "python/bin/python3.12").write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n', encoding="utf-8")
+                os.chmod(payload / "python/bin/python3.12", 0o755)
+            (payload / "setup").mkdir()
+            (payload / "setup/setup.py").write_text(setup, encoding="utf-8")
         (top / "component.json").write_text(json.dumps(doc), encoding="utf-8")
         stream = io.BytesIO()
         with tarfile.open(fileobj=stream, mode="w:gz") as tar:
@@ -141,6 +155,54 @@ class StoreTest(unittest.TestCase):
         store._jobs[entry["id"]][1]._thread.join(5)
         self.assertEqual((store.jobs(), store.installed(), list((self.root / ".staging").iterdir())), ([], [], []))
 
+    def test_a_packages_setup_makes_what_is_placed_of_its_downloads_with_nothing_of_the_users(self):
+        script = """import os, pathlib, sys
+setup = pathlib.Path(__file__).parent
+print("set up by", sys.flags.isolated, os.environ.get("PIP_INDEX_URL"))
+(setup / "parts/model.bin").rename(setup.parent / "made.bin")
+"""
+        entry = self.add(*archive(files={("setup/parts/model.bin", HUB + "model.bin"): MODEL}, setup=script))
+        self.files[HUB + "model.bin"] = MODEL
+        entry["installed_bytes"] = 6000
+        needed = entry["bytes"] + 6000 + (256 << 20)  # what it is made of goes only once it is made
+        _, job = self.install(entry, self.store(free_space=lambda path: needed - 1))
+        self.assertEqual((job["state"], job["reason"]), ("failed", "disk_space"))
+        with mock.patch.dict(os.environ, {"PIP_INDEX_URL": "https://example.com"}), self.assertLogs("components.store", "INFO") as logs:
+            store, job = self.install(entry, self.store(free_space=lambda path: needed))
+        self.assertEqual((job["state"], job["reason"]), ("done", None))
+        self.assertIn("set up by 1 None", logs.output[0])
+        payload = store.payload(entry["id"])
+        self.assertEqual(((payload / "made.bin").read_bytes(), (payload / "setup").exists()), (MODEL, False))
+
+    def test_a_setup_that_fails_installs_nothing_says_so_and_keeps_the_download_for_the_next_try(self):
+        entry = self.add(*archive(files={("setup/model.bin", HUB + "model.bin"): MODEL}, setup="import sys; sys.exit('no such wheel')"))
+        self.files[HUB + "model.bin"] = MODEL
+        with self.assertLogs("components.store", "WARNING") as logs:
+            store, job = self.install(entry)
+        self.assertEqual((job["state"], job["reason"], store.installed()), ("failed", "setup", []))
+        self.assertIn("no such wheel", logs.output[0])
+        self.assertFalse((self.root / entry["id"]).exists())
+        store, job = self.install(entry)
+        self.assertEqual((job["reason"], store._opener.urls), ("setup", []))
+
+    def test_a_cancel_during_a_setup_ends_it_and_what_it_started(self):
+        listener = socket.create_server(("127.0.0.1", 0))
+        self.addCleanup(listener.close)
+        listener.settimeout(20)
+        child = f"import socket, time; s = socket.create_connection({listener.getsockname()}); time.sleep(60)"
+        entry = self.add(*archive(setup=f"import subprocess, sys\nsubprocess.Popen([sys.executable, '-c', {child!r}])\n{child}"))
+        store = self.store()
+        store.install(entry)
+        held = [listener.accept()[0] for _ in range(2)]
+        self.assertEqual(store.jobs()[0]["state"], "installing")
+        self.assertTrue(store.cancel(entry["id"]))
+        for connection in held:
+            connection.settimeout(10)
+            with connection, suppress(ConnectionResetError):
+                self.assertEqual(connection.recv(1), b"")
+        store._jobs[entry["id"]][1]._thread.join(10)
+        self.assertEqual((store.jobs(), store.installed(), list((self.root / ".staging").iterdir())), ([], [], []))
+
     def test_a_cancel_deletes_nothing_but_a_download(self):
         store, _ = self.install(self.add(*archive()))
         photos = self.root.parent / "Photos"
@@ -222,7 +284,7 @@ class IndexTest(unittest.TestCase):
                 (Path(directory) / id).mkdir()
                 (Path(directory) / id / "component.json").write_text(json.dumps({"id": id, "version": "7", "provides": provides}),
                                                                      encoding="utf-8")
-            self.assertEqual(provided(Path(directory)), {"runtime.python": platform.python_version(), "renderer": "7",
+            self.assertEqual(provided(Path(directory)), {"runtime.python": platform.python_version(), "component-setup": "1", "renderer": "7",
                                                          "props-table": "1", "agentd": "7", "C6": "1"})
 
 

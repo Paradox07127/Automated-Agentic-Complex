@@ -6,9 +6,12 @@ import unittest
 from unittest import mock
 
 import support
+import component_index_fixture as catalog
+import test_components_store as packages
 import test_motion_performer as base
 from components.index import Index
 from components.store import Store
+from infra.platform import COMPONENT_PLATFORM
 from infra.service_http import ServiceError
 from motion.installed import COMPONENT, InstalledProvider, Server
 from motion.performer import Performer
@@ -79,6 +82,25 @@ class InstalledMotionTest(base.MotionCase):
         self.assertEqual(self.provider.parameters(COMPONENT)["steps"]["max"], 10)
         self.assertTrue(ask(10))  # two parts, which only the health read before the stop allows
         self.assertNotIn(self.installed.status().token, (None, first.token))
+
+    def test_an_update_ends_the_service_that_runs_from_the_old_files_and_the_next_request_runs_the_new_ones(self):
+        self.install()
+        data, entry = packages.archive(COMPONENT, "1.1", COMPONENT_PLATFORM, setup="")
+        opener = catalog.FakeOpener({**catalog.listing([entry]), entry["url"]: data})
+        self.store._opener = opener
+        self.server.component_index = Index(catalog.INDEX_URL, COMPONENT_PLATFORM, opener, {"runtime.python": "3.13.9"})
+        self.server.motion = Performer(self.settings, lambda *args: None, lambda: base.fixture_package(self.state / "pkg"),
+                                       self.state / "cache", offer=lambda spec: (True, None), client=self.provider,
+                                       retarget=base.FakeRetarget, installed=self.installed, service_url=COMPONENT)
+        self.provider.health(COMPONENT, None)
+        self.assertIsNotNone(self.installed.status().server_pid)
+        self.request("POST", "/components/refresh", {})
+        self.assertEqual(self.request("POST", "/components/install", {"id": COMPONENT, "version": "1.1"})[0], 202)
+        support.until(self, lambda: self.store.jobs()[0]["state"] in ("done", "failed"))
+        self.assertEqual((self.store.jobs()[0]["reason"], self.installed.status().server_pid), (None, None))
+        self.assertFalse((self.store.root / COMPONENT / "1.0").exists())
+        self.provider.health(COMPONENT, None)
+        self.assertIsNotNone(self.installed.status().server_pid)
 
     def test_it_works_as_soon_as_its_component_is_installed_and_not_once_that_is_removed(self):
         self.server.motion = Performer(self.settings, lambda *args: None, lambda: base.fixture_package(self.state / "pkg"),
