@@ -5,14 +5,12 @@ import { anchorOf, boxOf, fillKeys, nextStep, placeHer, placeTip, shownAfter, ty
 import type { Narrator } from './narrate';
 import type { GuideTour } from './tours';
 import { navigate } from '../shell/nav';
+import { OVERLAY } from '../ui/overlay';
 import { HudBrief } from '../ui/game';
 import styles from './Guide.module.css';
 
 /** The page a step's `at` opens has this long to draw the step's target; then the step is passed over. */
 const WAIT_MS = 1500;
-
-/** What ui/overlay.ts's overlayOpen counts as open over the page; that check would count the tour's own card. */
-const OVER = '[role="dialog"], [role="alertdialog"], [aria-modal="true"], [role="menu"], [role="listbox"][data-overlay]';
 
 /** Room between a target and its frame. */
 const PAD = 6;
@@ -183,7 +181,7 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
 
   // Esc is the tour's unless a dialog or menu is open over it that is not part of the tour (its card, or a popup holding the target).
   useEffect(() => {
-    const over = () => [...document.querySelectorAll(OVER)].some((el) => !el.closest('[data-closing], [data-guide-layer]') && !(anchor.current && el.contains(anchor.current)));
+    const over = () => [...document.querySelectorAll(OVERLAY)].some((el) => !el.closest('[data-closing], [data-guide-layer]') && !(anchor.current && el.contains(anchor.current)));
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || over()) return;
       e.preventDefault();

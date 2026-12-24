@@ -22,7 +22,7 @@ export function useListbox({ count, selected, disabled, place, choose }: Listbox
   const id = useId();
   const placeList = useCallback(() => (root.current && list.current ? place(root.current.getBoundingClientRect(), list.current) : null), [place]);
   const layer = usePopupLayer(open, root, placeList);
-  useAway(open, () => setOpen(false), [root, list]);
+  useAway(open, () => setOpen(false), [root, list], trigger);
 
   useEffect(() => {
     if (open) list.current?.focus();
@@ -56,10 +56,6 @@ export function useListbox({ count, selected, disabled, place, choose }: Listbox
     } else if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       pick(active);
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      close();
     } else if (e.key === 'Tab') {
       // The list sits at the end of body: Tab goes on from the trigger, Shift+Tab lands on it.
       trigger.current?.focus();

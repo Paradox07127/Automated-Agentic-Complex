@@ -5,8 +5,8 @@ import { get, put, seg } from '../../bridge/agentd';
 import type { CharacterBindingResponse } from '../../bridge/agentd-routes.generated';
 import type { Toast } from '../../shell/feedback';
 import { navigate } from '../../shell/nav';
-import { Icon, ReadIssue, Skel, type MenuItem } from '../../ui';
-import { KitGlyph, MoreMenu, PanelHead } from '../../ui/game';
+import { Icon, Menu, ReadIssue, Skel, type MenuItem } from '../../ui';
+import { KitGlyph, PanelHead } from '../../ui/game';
 import { explain } from '../../domain/errorText';
 import { Panel } from './Panel';
 import styles from './PersonaPane.module.css';
@@ -79,7 +79,6 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
       {body}
     </Panel>
   );
-  if (q.isError) return panel(<ErrBar message={t('persona.readFailed', { reason: explain(q.error).text })} onRetry={() => void q.refetch()} />);
   const p = q.data;
   if (!p) return panel(<Skel rows={6} still={q.isError} />);
   const defaults = { ...BLANK, ...p.defaults };
@@ -132,7 +131,7 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
               label={title}
               changed={changed(k)}
               editing={on}
-              menu={<MoreMenu label={t('persona.more', { label: title })} keyLabel={t('common:actions.more')} size="md" items={[restore(k)]} />}
+              menu={<Menu look="dots" align="right" size="md" label={t('persona.more', { label: title })} items={[restore(k)]} />}
               value={
                 on ? (
                   <TextEdit
@@ -253,9 +252,10 @@ function Catchphrases({ items, restore, onSave }: { items: Catchphrase[]; restor
                 <b title={c.phrase}>{c.phrase}</b>
                 {c.when && <small>{c.when}</small>}
                 <span className={styles.ppMore}>
-                  <MoreMenu
+                  <Menu
+                    look="dots"
+                    align="right"
                     label={t('persona.more', { label })}
-                    keyLabel={t('common:actions.more')}
                     size="lg"
                     items={[
                       { kind: 'item', label: t('common:actions.edit'), onSelect: () => setOpen(i) },

@@ -63,6 +63,24 @@ it.each([
   }
 });
 
+it('a press on the key of an open menu closes it and does not open it again; Esc closes only the menu', () => {
+  const outer = vi.fn();
+  document.addEventListener('keydown', outer);
+  render(<Menu look="dots" label="管理" items={[{ kind: 'item', label: '归档' }]} />);
+  const key = screen.getByRole('button', { name: '管理' });
+  const press = () => (fireEvent.pointerDown(key), fireEvent.mouseDown(key), fireEvent.click(key));
+  press();
+  expect(screen.getByRole('menu')).toBeTruthy();
+  press();
+  expect(screen.queryByRole('menu')).toBeNull();
+  press();
+  fireEvent.keyDown(key, { key: 'Escape' });
+  document.removeEventListener('keydown', outer);
+  expect(screen.queryByRole('menu')).toBeNull();
+  expect(document.activeElement).toBe(key);
+  expect(outer).not.toHaveBeenCalled();
+});
+
 it('an action runs once, however often it is pressed while the toast leaves', () => {
   const onClick = vi.fn();
   render(<Toast message="已暂停" action={{ label: '继续', onClick }} />);

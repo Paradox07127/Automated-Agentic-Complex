@@ -9,6 +9,7 @@ import { GlyphOrIcon, type KitGlyphName } from './game/KitGlyph';
 import { ExitFade } from './overlay';
 import { placePopup, useAway, usePopupLayer } from './popup';
 import styles from './Menu.module.css';
+import dots from './MenuDots.module.css';
 
 /** One menu entry; radio (with checked) is one choice of several and closes the menu, checked alone toggles and keeps it open; icon is drawn before the label;
  *  off marks an entry whose capability is switched off (grey, ⊗, the reason as its description) that can still be chosen;
@@ -29,7 +30,9 @@ export interface MenuProps {
   icon?: IconName;
   align?: 'left' | 'right';
   narrowed?: boolean;
-  look?: 'bar';
+  look?: 'bar' | 'dots';
+  /** Of the dots: md 22 px square, lg wider, bar as high as the strip it is in, disc a 32 px round black key. */
+  size?: 'md' | 'lg' | 'bar' | 'disc';
   /** The trigger in the caller's own style: its class and the words on it, named by `label`; the list is then named `listLabel`. */
   trigger?: { className: string; text: string; listLabel: string };
 }
@@ -67,7 +70,6 @@ function MenuList({
   id?: string;
   style?: CSSProperties;
   'data-theme'?: string;
-  'data-context'?: string;
 }) {
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const actionable = actionableOf(items);
@@ -154,7 +156,7 @@ function MenuList({
   );
 }
 
-export function Menu({ label, items, icon, align = 'left', narrowed, look, trigger: own }: MenuProps) {
+export function Menu({ label, items, icon, align = 'left', narrowed, look, size = 'bar', trigger: own }: MenuProps) {
   const { t } = useTranslation('ui');
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -172,25 +174,15 @@ export function Menu({ label, items, icon, align = 'left', narrowed, look, trigg
   }, [align]);
   const layer = usePopupLayer(open, root, place);
 
-  const close = () => {
+  const hide = () => {
     setOpen(false);
     setFocusOn(null);
+  };
+  const close = () => {
+    hide();
     trigger.current?.focus();
   };
-
-  useAway(open, () => setOpen(false), [root, pop]);
-  useEffect(() => {
-    if (!open) return;
-    // On the document in capture: it must not also close a Dialog or Sheet around the menu.
-    const esc = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      e.stopPropagation();
-      close();
-    };
-    document.addEventListener('keydown', esc, true);
-    return () => document.removeEventListener('keydown', esc, true);
-  }, [open]);
+  useAway(open, hide, [root, pop], trigger);
 
   const show = (at: 'first' | 'last') => {
     setOpen(true);
@@ -213,8 +205,7 @@ export function Menu({ label, items, icon, align = 'left', narrowed, look, trigg
       show('last');
     } else if (e.key === 'Tab' && open) {
       // Opened by a click, focus stayed on the trigger: Tab leaves the menu, which closes without taking focus back.
-      setOpen(false);
-      setFocusOn(null);
+      hide();
     }
   };
 
@@ -223,8 +214,7 @@ export function Menu({ label, items, icon, align = 'left', narrowed, look, trigg
       // The popup sits at the end of body: Tab goes on from the trigger, Shift+Tab lands on it.
       trigger.current?.focus();
       if (e.shiftKey) e.preventDefault();
-      setOpen(false);
-      setFocusOn(null);
+      hide();
     }
   };
 
@@ -232,6 +222,12 @@ export function Menu({ label, items, icon, align = 'left', narrowed, look, trigg
     <div ref={root} className={styles.wrap} data-stub="Menu" data-align={align} data-open={open || undefined} data-narrowed={narrowed || undefined} data-look={look} onKeyDown={onTriggerKey}>
       {icon ? (
         <IconBtn ref={trigger} icon={icon} label={narrowed ? t('menu.narrowedLabel', { label }) : label} size="sm" expanded={open} onClick={toggle} {...menuAria} />
+      ) : look === 'dots' ? (
+        <span className={dots.more} data-stub="MoreKey" data-size={size}>
+          <button ref={trigger} type="button" aria-label={label} title={label} aria-expanded={open} onClick={toggle} {...menuAria}>
+            {'···'}
+          </button>
+        </span>
       ) : look === 'bar' || own ? (
         <button ref={trigger} type="button" className={own?.className ?? styles.trigger} aria-label={own && label} aria-expanded={open} onClick={toggle} {...menuAria}>
           {own?.text ?? label}
@@ -255,7 +251,8 @@ export function Menu({ label, items, icon, align = 'left', narrowed, look, trigg
           ready={layer !== undefined}
           onPicked={picked}
           onKey={onMenuKey}
-          data-theme={layer?.theme}
+          // The dots sit on rows of their own colours, the menu on the page's.
+          data-theme={look === 'dots' ? undefined : layer?.theme}
           style={layer?.place}
         />,
         document.body,
@@ -270,12 +267,10 @@ interface ContextMenuProps {
   items: MenuItem[];
   /** 指针坐标（视口像素）；null 时不显示 */
   at: { x: number; y: number } | null;
-  /** The menu ends at `at.x` instead of starting there. */
-  end?: boolean;
   onClose: () => void;
 }
 
-export function ContextMenu({ label, items, at, end, onClose }: ContextMenuProps) {
+export function ContextMenu({ label, items, at, onClose }: ContextMenuProps) {
   const pop = useRef<HTMLDivElement>(null);
   const actionable = actionableOf(items);
   const [focusOn, setFocusOn] = useState<number | null>(null);
@@ -287,50 +282,37 @@ export function ContextMenu({ label, items, at, end, onClose }: ContextMenuProps
     if (!at) return setPlace(null);
     const m = pop.current;
     const w = m?.offsetWidth ?? 0, h = m?.scrollHeight ?? 0;
-    const left = Math.max(8, Math.min(end ? at.x - w : at.x, window.innerWidth - 8 - w));
+    const left = Math.max(8, Math.min(at.x, window.innerWidth - 8 - w));
     const top = at.y + h > window.innerHeight - 8 ? Math.max(8, at.y - h) : at.y;
     setPlace({ left, top, maxHeight: window.innerHeight - 16 });
     setFocusOn(actionable[0] ?? null);
   }, [at]);
 
+  const open = at != null;
+  const opener = useRef<HTMLElement | null>(null);
+  useAway(open, onClose, [pop], opener);
   useEffect(() => {
     if (!at) return;
     const close = () => closeRef.current();
-    const away = (e: PointerEvent) => {
-      if (!pop.current?.contains(e.target as Node)) close();
-    };
-    const esc = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      e.stopPropagation();
-      close();
-    };
     // Only a scroll of what holds its point moves what it was opened on: a stream growing beside a header's menu does not.
     const scrolled = (e: Event) => {
       const r = e.target instanceof Element && e.target !== document.body ? e.target.getBoundingClientRect() : null;
       if (!r || (at.x >= r.left && at.x <= r.right && at.y >= r.top && at.y <= r.bottom)) close();
     };
-    document.addEventListener('pointerdown', away, true);
-    document.addEventListener('keydown', esc, true);
     window.addEventListener('resize', close);
     window.addEventListener('scroll', scrolled, true);
     window.addEventListener('blur', close);
     return () => {
-      document.removeEventListener('pointerdown', away, true);
-      document.removeEventListener('keydown', esc, true);
       window.removeEventListener('resize', close);
       window.removeEventListener('scroll', scrolled, true);
       window.removeEventListener('blur', close);
     };
   }, [at]);
 
-  const open = at != null;
   useLayoutEffect(() => {
     if (!open) return;
-    const opener = document.activeElement;
-    return () => {
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
-    };
+    opener.current = document.activeElement as HTMLElement | null;
+    return () => opener.current?.focus({ preventScroll: true });
   }, [open]);
 
   if (!at) return null;
@@ -350,7 +332,6 @@ export function ContextMenu({ label, items, at, end, onClose }: ContextMenuProps
       ready={place != null}
       onPicked={() => onClose()}
       onKey={onKey}
-      data-context=""
       style={place ?? { left: at.x, top: at.y, visibility: 'hidden' }}
     />,
     document.body,

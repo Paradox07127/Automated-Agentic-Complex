@@ -6,8 +6,8 @@ import errors from '../../../../protocol/errors/errors.json';
 import type { Failure } from '../../domain/errorText';
 import { ErrorNotice } from '../../features/error';
 import { toast } from '../../shell/toast';
-import { Btn, KV, Pill, type MenuItem } from '../../ui';
-import { FactName, LoadBar, MoreMenu, PanelHead } from '../../ui/game';
+import { Btn, KV, Menu, Pill, type MenuItem } from '../../ui';
+import { FactName, LoadBar, PanelHead } from '../../ui/game';
 import { useExitFade } from '../../ui/overlay';
 import { sizeText, voiceLanguage } from './labels';
 import { CODE_NAME, PROFILE_CHIPS, PROFILE_KEYS } from './profileLabels';
@@ -109,7 +109,7 @@ export function NameBlock(p: NameBlockProps) {
       )}
       {lines.length > 0 && (
         <section className={styles.sec} aria-label={t('name.pack')}>
-          <PanelHead look="bar" title={t('name.pack')} right={pack && <MoreMenu label={t('name.packMenu')} items={menu} />} />
+          <PanelHead look="bar" title={t('name.pack')} right={pack && <Menu look="dots" align="right" label={t('name.packMenu')} items={menu} />} />
           <KV look="cells" items={lines} />
         </section>
       )}

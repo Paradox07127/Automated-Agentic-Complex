@@ -17,8 +17,8 @@ import { useDevMode } from '../../shell/devMode';
 import { usePageParams } from '../../shell/feedback';
 import { usePlugins } from '../../shell/plugins';
 import { pluginBlock } from '../../shell/switches';
-import { Btn, ReadIssue, Skel, type MenuItem } from '../../ui';
-import { MoreMenu, TimeMark } from '../../ui/game';
+import { Btn, Menu, ReadIssue, Skel, type MenuItem } from '../../ui';
+import { TimeMark } from '../../ui/game';
 import { navigate } from '../../shell/nav';
 import { createChatActions, type StopTarget } from './actions';
 import { CharTabs } from './CharTabs';
@@ -408,7 +408,7 @@ export function ChatPage() {
           e.preventDefault();
           setDropped({ files: [...e.dataTransfer.files], topic: slot });
         }}>{motion.node}
-        {current && !empty && <SnsHead title={current.title} meta={t('head.meta', { name: roleName, count: current.turn_count })} menu={<MoreMenu size="disc" label={t('topics.manage', { title: current.title })} items={manageItems(current)} />} />}
+        {current && !empty && <SnsHead title={current.title} meta={t('head.meta', { name: roleName, count: current.turn_count })} menu={<Menu look="dots" align="right" size="disc" label={t('topics.manage', { title: current.title })} items={manageItems(current)} />} />}
         {fresh && replies.length === 0 ? (
           <ChatEmpty>
             <Examples onPick={(text) => setDraft({ text, topic: slot })} />

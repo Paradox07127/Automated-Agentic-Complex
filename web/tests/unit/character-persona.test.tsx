@@ -72,7 +72,7 @@ const opened = async (label: string) => {
 };
 /** Opens the ··· menu of a field (its row key) or of a catchphrase (its capsule). */
 const more = async (el: HTMLElement) => {
-  await act(async () => void fireEvent.click(within(el).getByRole('button', { name: '更多' })));
+  await act(async () => void fireEvent.click(within(el).getByRole('button', { name: /更多操作$/ })));
 };
 /** Picks 恢复角色包原文 in a field's ··· menu. */
 const restore = async (key: string) => {
