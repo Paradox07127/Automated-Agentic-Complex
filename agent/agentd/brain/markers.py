@@ -15,7 +15,10 @@ MAX_LINK_TARGET = 300  # longest "(target)" held back as a Markdown link's; a lo
 _KINDS = ("intent", "emotion", "motion", "point")
 _MARKER = re.compile(r"^(intent|emotion|motion|point):(.*)$")
 _CUT = re.compile(r"\[(intent|emotion|motion|point):[^\]]*$")
-_MARKED = re.compile(r"\[(?:intent|emotion|motion|point):[^\[\]\n]*\]")
+# A marker of a whole answer: in one line, closed or cut off by the answer's end, and no longer than MarkerStream takes.
+_MARKED = re.compile(rf"(?:\[motion:(?=[^\[\]\n]{{0,{MAX_MOTION_MARKER - 8}}}(?:\]|\Z))|(?=\[[^\[\]\n]{{0,{MAX_MARKER - 1}}}(?:\]|\Z))"
+                     r"\[(?:intent|emotion|point):)[^\[\]\n]*(?:\]|\Z)")
+_HALF = re.compile(r"\[(?:" + "|".join(kind[:n] for kind in _KINDS for n in range(1, len(kind) + 1)) + r")\Z")
 _ELEMENT = re.compile(r"^#(\d{1,4})$")
 MOTION_TEXT = re.compile(r"[^\[\]|>\n]{1,160}")  # an act in English, or the name of one of her motions
 _MOTION = re.compile(rf"^({MOTION_TEXT.pattern})\|(\d+(?:\.\d+)?)$")
@@ -47,7 +50,7 @@ def unsounded(text):
 
 def unmarked(text):
     """A whole answer as the user reads it: no markers, none cut off at its end, no inline sounds; links stay."""
-    return unsounded(_CUT.sub("", _MARKED.sub("", text))).strip()
+    return unsounded(_HALF.sub("", _MARKED.sub("", text))).strip()
 
 
 class Unsounded:

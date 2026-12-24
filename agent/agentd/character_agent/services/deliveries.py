@@ -236,6 +236,11 @@ class DeliveryService:
         self._emit(value)
         return value
 
+    def _save_artifacts(self, ident, artifacts):
+        """The stored summary stays as she wrote it; the one _row() gives is cleaned for reading."""
+        self.db.execute("UPDATE personal_deliveries SET payload=json_set(payload,'$.artifacts',json(?)) WHERE delivery_id=?",
+                        (_json(artifacts), ident))
+
     def opened(self, ident, artifact_id):
         with self.lock:
             value = self._row(ident)
@@ -245,8 +250,7 @@ class DeliveryService:
             if artifact is None: raise DeliveryError('unknown_artifact', 404)
             if artifact['opened_at'] is not None: return value
             artifact['opened_at'] = self.clock()
-            self.db.execute('UPDATE personal_deliveries SET payload=? WHERE delivery_id=?',
-                            (_json({'summary': value['summary'], 'artifacts': value['artifacts']}), ident))
+            self._save_artifacts(ident, value['artifacts'])
             self.db.commit()
             value = self._row(ident)
         self._emit(value)
@@ -259,8 +263,7 @@ class DeliveryService:
             item = value and next((a for a in value['artifacts'] if a.get('artifact_id') == artifact['artifact_id']), None)
             if item is None: return
             item.update({key: artifact[key] for key in ARTIFACT_FIELDS if key in artifact})
-            self.db.execute('UPDATE personal_deliveries SET payload=? WHERE delivery_id=?',
-                            (_json({'summary': value['summary'], 'artifacts': value['artifacts']}), row[0]))
+            self._save_artifacts(row[0], value['artifacts'])
             self.db.commit()
             value = self._row(row[0])
         self._emit(value)

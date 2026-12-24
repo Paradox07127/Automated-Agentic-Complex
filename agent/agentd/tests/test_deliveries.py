@@ -1,4 +1,5 @@
 """Task delivery over real shared/run databases."""
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -54,6 +55,25 @@ class DeliveryTests(unittest.TestCase):
     def test_a_summary_is_read_without_her_markers_and_sounds_and_keeps_other_brackets_and_links(self):
         _, delivery = self.produce_job(reply='[motion:wave the hand|2]好了(laugh)，见[报告](report.md)和[注]。[intent:gr')
         self.assertEqual(delivery['summary'], '好了，见[报告](report.md)和[注]。')
+
+    def test_an_unclosed_marker_costs_no_other_words_and_the_stored_summary_stays_as_written(self):
+        after = 'How to use it: write the marker, then the words.\n' * 2
+        for reply, shown in (
+                ('The syntax is [motion:\n' + after + 'Done', None),
+                ('The syntax is [point: ' + after.replace('\n', ' ') + 'Done', None),
+                ('[motion:' + 'w' * 700 + '|2]Done', None),
+                ('Done[motion:' + 'wave ' * 100, 'Done'),
+                ('好的[int', '好的'),
+                ('See [the report](report.md)', None)):
+            with self.subTest(reply[:30]):
+                job, delivery = self.produce_job(reply=reply)
+                self.assertEqual(delivery['summary'], shown or reply)
+                self.service.opened(delivery['delivery_id'], 'artifact')
+                self.service.artifact_rewritten(job['run_id'], {'artifact_id': 'artifact', 'version': 2})
+                payload = json.loads(self.db.execute('SELECT payload FROM personal_deliveries WHERE delivery_id=?',
+                                                     (delivery['delivery_id'],)).fetchone()[0])
+                self.assertEqual(payload['summary'], reply)
+                self.assertEqual((payload['artifacts'][0]['version'], payload['artifacts'][0]['opened_at']), (2, self.now))
 
     def test_finished_work_is_done_when_it_ends(self):
         job, delivery = self.produce_job()
