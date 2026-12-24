@@ -69,7 +69,8 @@ class ObservationService:
             held=[None]
         if not known:
             # The switches could not be read: what is stored stays, unread, for a start that reads them.
-            self.unread_before=self.clock()
+            # The next instant there is: what was stored within this very tick is from before too.
+            self.unread_before=math.nextafter(self.clock(),math.inf)
             if old not in held: self.memory.set_setting('observation_held_signatures',dump([*held,old]))
             return
         if not all(same_scope(signature,kept) for signature in [old,*held]):
@@ -334,7 +335,7 @@ class ObservationService:
         """(row id, the tasks last worked on in TASK_KEEP whose summaries are all still there, newest first, corrections)."""
         now=self.clock()
         with self.lock:
-            row=self.db.execute('SELECT id,body FROM observation_analyses WHERE character_id=? AND at>? ORDER BY at DESC,rowid DESC LIMIT 1',(self.character,self.unread_before)).fetchone()
+            row=self.db.execute('SELECT id,body FROM observation_analyses WHERE character_id=? AND at>=? ORDER BY at DESC,rowid DESC LIMIT 1',(self.character,self.unread_before)).fetchone()
         if row is None: return None,[],{}
         body=json.loads(row[1])
         tasks=[t for t in body['tasks'] if t['at']+TASK_KEEP>now]

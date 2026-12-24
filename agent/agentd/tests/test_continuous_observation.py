@@ -145,8 +145,8 @@ class ObservationTests(unittest.TestCase):
         self.assertIsNone(self.o.get(ident))
 
     def test_a_start_that_cannot_read_the_switches_reads_nothing_stored_before_it_and_deletes_none(self):
-        self.ready();kept=[self.record('Compile failed'),self.picture(),self.hook(tool_name='exec_command',tool_input={'command':'Compile'})]
-        now=time.time();self.o.clock=lambda:now  # one tick of a coarse clock
+        self.ready();now=time.time();self.o.clock=lambda:now  # all of it in one tick of a coarse clock
+        kept=[self.record('Compile failed',at=now),self.picture(),self.hook(tool_name='exec_command',tool_input={'command':'Compile'},ts=now)]
         self.tasked();consent=self.server.consent
         def restart(unread):
             consent.unread_at_start=unread
@@ -156,7 +156,7 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(([self.o.get(i) for i in kept],self.found(),self.o.read(kept[0]),self.o.tasks(),self.o.coding(0)),
                          ([None]*3,[],{'error':{'code':'source_unavailable'}},[],[]))
         # What this start reads itself is read.
-        later=self.record('Linker warning: unused symbol')
+        later=self.record('Linker warning: unused symbol',at=now+1)
         self.assertEqual(self.found('Linker'),[later])
         restart(False)
         self.assertEqual(([self.o.get(i)['id'] for i in kept],len(self.o.tasks())),(kept,1))

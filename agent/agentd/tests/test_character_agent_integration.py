@@ -636,7 +636,8 @@ class IntegrationTests(IntegrationFixture):
         self.line(more, shown=label)
         until(self, lambda: done(2), timeout=3)
         chat_runs, job_runs = ([row for row in counted if row[0].startswith('bg-') is job] for job in (False, True))
-        self.assertEqual([said for _, said, _ in chat_runs], [shown, label])
+        # Her own report of the first job is a run without words of the user's.
+        self.assertEqual([said for _, said, _ in chat_runs if said], [shown, label])
         self.assertEqual([said for _, said, _ in job_runs], [shown, shown + '\n' + label])
         self.assertEqual({word for _, _, words in counted for word in words}, {shown, label})
         self.line(hidden, surface='thought_offer')  # a page that does not say what its button showed
