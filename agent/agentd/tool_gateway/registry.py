@@ -43,12 +43,12 @@ def _family(family, modes, names):
 EFFECT_TOOLS = ("desktop_act", "desktop_task")
 BUILTIN = {
     # Her own lines (embodied_only) carry no knowledge tool: the turn's material is all they draw on.
-    **_family("knowledge", ("actions", "read_only", "background"), (
+    **_family("knowledge", ("actions", "read_only", "side", "background"), (
         "knowledge_search", "knowledge_read", "observation_changes", "observation_image", "observation_refresh",
         "lore_read")),
     **_family("desktop", ("actions",), (
         "desktop_status", "desktop_observe", "desktop_act", "desktop_task")),
-    **_family("desktop", ("actions", "read_only"), ("desktop_show", "desktop_wait_user")),
+    **_family("desktop", ("actions", "read_only", "side"), ("desktop_show", "desktop_wait_user")),
     **_family("embodied", ("actions", "embodied_only"), (
         "avatar_face", "avatar_move", "avatar_outfits_list")),
     # Companion saves what she wears as the user's own choice: only the user's own turn may change it.
@@ -56,14 +56,15 @@ BUILTIN = {
     **_family("workspace", ("actions", "background"), (
         "artifact_write", "artifact_read", "document_read")),
     **_family("task", ("actions", "background"), ("artifact_read_previous",)),
-    **_family("memory", ("actions",), ("memory_propose",)),
+    # side: the reply to what the user says while she works; it may set down what needs no file and no screen.
+    **_family("memory", ("actions", "side"), ("memory_propose",)),
+    **_family("orchestration", ("actions", "side"), (
+        "reminders_list", "reminder_create", "reminder_update", "focus_start", "focus_stop", "focus_status")),
     **_family("orchestration", ("actions",), (
-        "desktop_live", "work_start", "work_manage", "schedule_create", "schedules_list", "schedule_update",
-        "reminders_list", "reminder_create", "reminder_update", "focus_start", "focus_stop")),
-    **_family("orchestration", ("actions", "read_only"), ("focus_status",)),
+        "desktop_live", "work_start", "work_manage", "schedule_create", "schedules_list", "schedule_update")),
     **_family("interaction", ("actions", "background"), ("ask_user",)),
-    **_family("web", ("actions", "read_only", "background"), ("web_search", "web_fetch")),
-    **_family("product_guide", ("actions", "read_only"), (
+    **_family("web", ("actions", "read_only", "side", "background"), ("web_search", "web_fetch")),
+    **_family("product_guide", ("actions", "read_only", "side"), (
         "app_capabilities_read", "app_docs_search", "app_docs_read", "app_diagnostics_read", "app_guide_action")),
     **_family("product_guide", ("actions",), ("app_config_change",)),
 }

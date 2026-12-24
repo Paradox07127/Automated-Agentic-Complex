@@ -12,21 +12,23 @@ from infra.localtime import ms_since, wall
 LOG = logging.getLogger(__name__)
 
 # by None: no trace; look: its pending look is cancelled; relay_reason None: the caller's; slots: announcements that wait, own: hers alone.
+# sides: the side lines it ends. begun: those that have said a word; one still at work sets the reminder it was asked for.
 _ENDS_TURN = {"line": True, "look": True, "new_turn": True, "speech": "immediate", "relay_reason": "client_cancel",
-              "notify": "always", "slots": False, "warm": False}
+              "notify": "always", "slots": False, "warm": False, "sides": "all"}
 _SPEECH_ONLY = {"by": None, "line": False, "look": False, "new_turn": False, "speech": "immediate",
-                "relay_reason": "client_cancel", "notify": "cut", "slots": False, "warm": False}
-CUTS = {"barge_in": {**_ENDS_TURN, "by": "ptt", "slots": "own", "warm": True},
+                "relay_reason": "client_cancel", "notify": "cut", "slots": False, "warm": False, "sides": None}
+CUTS = {"barge_in": {**_ENDS_TURN, "by": "ptt", "slots": "own", "warm": True, "sides": "begun"},
         "client_cancel": {**_ENDS_TURN, "by": "text", "slots": True},
         "stop": {**_ENDS_TURN, "by": "stop_command", "slots": True},
         "supersede": {**_ENDS_TURN, "by": "supersede", "look": False, "speech": "policy",
-                      "relay_reason": "superseded", "notify": "immediate_cut"},
+                      "relay_reason": "superseded", "notify": "immediate_cut", "sides": "begun"},
         "switch": {**_ENDS_TURN, "by": "character_switch", "relay_reason": "superseded"},
         "context_cleared": {**_ENDS_TURN, "by": "system"},
         "mute": _SPEECH_ONLY,
         "hide": _SPEECH_ONLY,
         "tap": {**_SPEECH_ONLY, "relay_reason": None},
-        "barge_in_keep": {**_ENDS_TURN, "by": "ptt", "line": False, "new_turn": False, "slots": "own", "warm": True},
+        "barge_in_keep": {**_ENDS_TURN, "by": "ptt", "line": False, "new_turn": False, "slots": "own", "warm": True,
+                          "sides": "begun"},
         "stop_keep": {**_ENDS_TURN, "by": "stop_command", "line": False, "new_turn": False, "slots": True}}
 KEEPS = {"barge_in": "barge_in_keep", "client_cancel": "stop_keep", "stop": "stop_keep"}
 FORGETS_MOTIONS = {"client_cancel", "stop", "stop_keep", "switch", "context_cleared"}
@@ -207,7 +209,7 @@ class SpeechControlMixin:
         """("not_stopped",) when the harness run of a line it ended still runs STOP_WAIT seconds later."""
         with self._turn_lock:
             kind = self._keeping(kind, line_id)
-            ending = {c.line_id for c in ([self._line_cancel] if CUTS[kind]["line"] else []) + list(self._side_lines)
+            ending = {c.line_id for c in ([self._line_cancel] if CUTS[kind]["line"] else []) + self._ending_sides(kind)
                       if c in self._live_lines}
             result = self.cancel_turn(kind, generation, line_id)
             if result[0] == "stale_line" and line_id in ending and self._harness_runs({line_id}):
@@ -229,8 +231,12 @@ class SpeechControlMixin:
             runtimes = [agent.runtime, *(runtime for _, runtime in agent._side_runtimes.values())]
         return any(runtime is not None and (runtime._active or {}).get("run_id") in line_ids for runtime in runtimes)
 
-    def _end_sides(self, reason):
-        sides = tuple(self._side_lines)
+    def _ending_sides(self, kind):
+        which = CUTS[kind]["sides"]
+        return [side for side in tuple(self._side_lines)
+                if which == "all" or which and (not getattr(side, "running", None) or side.running["reply"])]
+
+    def _end_sides(self, sides, reason):
         cut = any(side in self._live_lines and not side.is_set() for side in sides)
         for side in sides:
             side.set()
@@ -257,20 +263,22 @@ class SpeechControlMixin:
             self._stops += bool(row["slots"])
             if kind in KEEPS.values():
                 self.character_agent.tools.desktop.stop(kind)
-            sides = row["line"] or kind in KEEPS.values()
+            sides = self._ending_sides(kind)
             if row["by"] is not None:
-                self._cancel_requested(row["by"], ([self._line_cancel] if row["line"] else []) +
-                                       (list(self._side_lines) if sides else []))
+                self._cancel_requested(row["by"], ([self._line_cancel] if row["line"] else []) + sides)
             line, cut = self._line_cancel, False
             if row["line"]:
                 cut = line in self._live_lines and not line.is_set()
                 line.set()
-                if cut and kind in ("barge_in", "supersede") and line.line_id == self._greeting_line:
+                if cut and row["sides"] == "begun" and line.line_id == self._greeting_line:
                     self._greeting_owed = True  # said once she has answered them, unless its words had come
                 if line in self._live_lines and self.character_agent is not None:
                     self.character_agent.cancel("turn_cancelled")
-            if sides:
-                cut = self._end_sides(reason) or cut
+            cut = self._end_sides(sides, reason) or cut
+            going = [side for side in tuple(self._side_lines) if not side.is_set()]
+            if row["by"] == "ptt":
+                for side in going:
+                    side.trace["held"] = True  # the user is speaking: its answer is only shown
             voiced = self._voiced
             # before the generation moves: a clause_end stream must be kept before its relay sees the new one
             speech = self._cancel_speech(reason, immediate=row["speech"] == "immediate")
@@ -278,7 +286,7 @@ class SpeechControlMixin:
                 self._dropped(voiced)
             if row["by"] == "ptt" and self.speech is not None:
                 self.speech.release()
-            if row["new_turn"]:
+            if row["new_turn"] and not going:  # a line of an older generation is stale
                 self._new_turn()
             if kind in FORGETS_MOTIONS and self.motion is not None:
                 self.motion.forget_owed()

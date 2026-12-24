@@ -62,7 +62,7 @@ def turn_mode(trace, source, main_session, native):
     if trace.get('plugin'):
         return 'plugin'
     return 'embodied_only' if main_session and trace.get('remember', True) and source in ('gift', 'tap', 'proactive') \
-        else 'actions' if native else 'read_only'
+        else 'actions' if native else 'read_only' if main_session or not trace.get('remember', True) else 'side'
 
 
 def harness_danger(request):
@@ -1150,7 +1150,7 @@ class CharacterAgentController:
         if native and not resume_run_id and not scope_id and plugins.on("screen_live") and server.live.active():
             live_offer = server.live.review_offer(egress.user_text(text))
         orchestration = OrchestrationTurn(self, egress.user_text(text), snapshot, server.character, scope_id, line_id,
-            utterance=text, live_offer=live_offer) if main_session and trace.get('remember', True) else None
+            utterance=text, live_offer=live_offer) if trace.get('remember', True) else None
         question = QuestionTurn(self.interactions, snapshot['interactive_tools'], line_id, server.character,
             egress.user_text(text), scope_id) if main_session and trace.get("remember", True) and plugins.on("personal_agent") else None
         product_guide = trace["product_guide"] = ProductGuideTurn(self, line_id) if not trace.get("plugin") else None
@@ -1158,7 +1158,7 @@ class CharacterAgentController:
         knowledge = self.knowledge(temporary=not trace.get("remember", True))
         memory = MemoryTurn(server.memory, line_id, egress.user_text(text), server.character, runs=self.store, knowledge=knowledge,
             approve=self._card(line_id, 'memory_propose', current), language=lambda: server.ui_language,
-            allowed=source in ("text", "voice") and trace.get("remember", True)) if main_session else None
+            allowed=source in ("text", "voice") and trace.get("remember", True))
         config = runtime.config
         web = self._web_turn(snapshot['web_access'], native_web(config) if native else frozenset(), line_id,
                              current, egress, read_url=read_url,
@@ -1209,11 +1209,11 @@ class CharacterAgentController:
         if self.jobs: self.job_runner._settle_background_parent(line_id)
         if self.deliveries:
             self.deliveries.produce(line_id, remember=trace.get('remember', True), summary=answer.text)
-        for fact_id, deleted in memory.changed if memory else []:
+        for fact_id, deleted in memory.changed:
             checkpoint(server.memory)
             server.feed.publish("memory", {"action": "deleted" if deleted else "corrected", "fact_id": fact_id})
             if deleted: server._memories_changed([fact_id])
-        for fact_id in memory.stored if memory else []:
+        for fact_id in memory.stored:
             server.feed.publish('memory', {'action': 'added', 'fact_id': fact_id})
         provider, channel = account(config)
         trace["model_route"] = {"provider": provider, "account_label": channel, "model": answer.model}

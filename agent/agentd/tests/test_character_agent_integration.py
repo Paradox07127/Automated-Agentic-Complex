@@ -971,6 +971,72 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(len(history_rows(self.server.history)), 2)
         self.assertEqual(len(self.server.window()), 2)
 
+    def test_a_side_session_sets_reminders_the_focus_timer_and_memories_at_once_and_nothing_else(self):
+        from personal.commitments import Commitments
+        self.server.commitments = Commitments(self.db, lock=self.server.memory.lock)
+        task, said = self.busy_foreground(), '十分钟后提醒我喝水，陪我专注 25 分钟，还有我喜欢乌龙茶'
+        calls = {'reminder_create': {'text': '喝水', 'due_in_seconds': 600}, 'focus_start': {'minutes': 25},
+                 'memory_propose': {'operation': 'add', 'text': '喜欢乌龙茶', 'evidence_quote': '我喜欢乌龙茶'}}
+        refused = ('artifact_write', 'work_start', 'schedule_create', 'app_config_change', 'desktop_act', 'desktop_task', 'avatar_outfit')
+        def ask(remember=True):
+            results, script = {}, self.script
+            def use(session, prompt, options):
+                for name in refused: results[name] = options['tool_handler'](name, {})
+                for name, args in calls.items(): results[name] = options['tool_handler'](name, args)
+                yield from script(session, prompt, options)
+            self.script = use
+            status, side = self.server.say(said, remember=remember)
+            self.assertEqual(status, 202, side)
+            until(self, lambda: calls.keys() <= results.keys() and len(self.server._live_lines) == 1, timeout=HANG)
+            self.script = script
+            return results
+        results = ask(remember=False)
+        self.assertTrue(all('error' in result for result in results.values()), results)
+        self.assertEqual((self.server.commitments.list(), self.server.focus.public(), self.server.memory.active()), ([], None, []))
+        results = ask()
+        self.assertEqual({name for name, result in results.items() if 'error' not in result}, set(calls), results)
+        self.assertEqual([item['text'] for item in self.server.commitments.list()], ['喝水'])
+        self.assertEqual([fact['text'] for fact in self.server.memory.active()], ['喜欢乌龙茶'])
+        self.assertEqual(self.server.focus.public()['minutes'], 25)
+        self.assertEqual((self.state(task['run_id']), self.sessions[0].interrupted), ('running', 0))
+        self.assertIn('leave both to that reply', self.sessions[0].steers[-1][0])
+
+    def test_a_reminder_is_set_though_the_user_says_something_else_before_her_side_reply_does_it(self):
+        from personal.commitments import Commitments
+        self.server.commitments = Commitments(self.db, lock=self.server.memory.lock)
+        for go_on in ('typed', 'spoken', 'typed once her work is over'):
+            with self.subTest(go_on):
+                task, held = self.busy_foreground(), threading.Event()
+                self.addCleanup(held.set)
+                results, script = [], self.script
+                def ask(session, prompt, options):
+                    if prompt.endswith('提醒我喝水'):
+                        while not held.wait(.01) and not options['cancelled'](): pass
+                        results.append(options['tool_handler']('reminder_create', {'text': go_on, 'due_in_seconds': 600}))
+                    yield from script(session, prompt, options)
+                self.script = ask
+                first = self.server.say('十分钟后提醒我喝水')[1]
+                until(self, lambda: self.controller._side_runtime(first['line_id']), timeout=HANG)
+                if go_on == 'spoken':
+                    self.server.speech = test_server.FakeRelay()
+                    self.assertEqual(self.request('POST', '/turn/cancel', {'reason': 'barge_in'})[0], 202)
+                elif go_on != 'typed':
+                    self.gates['TASK'].set()
+                    until(self, lambda: self.state(task['run_id']) == 'completed' and len(self.server._live_lines) == 1, timeout=HANG)
+                second = self.server.say('标题用蓝色', source='voice' if go_on == 'spoken' else 'text')[1]
+                self.assertEqual(second['side'], go_on in ('typed', 'spoken'))
+                until(self, lambda: self.said(second['line_id']) == 'Hello', timeout=HANG)
+                held.set()
+                until(self, lambda: self.said(first['line_id']) == 'Hello', timeout=HANG)
+                self.assertNotIn('error', results[0])
+                spoken = {item['data']['line_id'] for item in self.server.feed.since(0) if item['event'] == 'line' and item['data']['speak']}
+                self.assertEqual(spoken & {first['line_id'], second['line_id']}, {second['line_id']} if go_on == 'spoken' else set())
+                self.server.speech = None
+                self.assertIn(go_on, [item['text'] for item in self.server.commitments.list()])
+                self.gates['TASK'].set()
+                until(self, lambda: not self.server._live_lines and not self.controller.busy(), timeout=HANG)
+                self.assertEqual([self.state(body['line_id']) for body in (task, first, second)], ['completed'] * 3)
+
     def test_a_second_engine_runs_only_while_she_works(self):
         self.controller.prewarm()
         self.line()
@@ -1117,7 +1183,7 @@ class IntegrationTests(IntegrationFixture):
         self.gates['TASK'].set()
         until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=HANG)
 
-    def test_voice_stops_keep_the_foreground_and_end_the_side(self):
+    def test_talking_keeps_the_foreground_and_a_side_at_work_and_a_spoken_stop_ends_the_side(self):
         task = self.busy_foreground()
         generation = self.server.turn_generation
         for stop in ('barge_in', '停下'):
@@ -1128,8 +1194,9 @@ class IntegrationTests(IntegrationFixture):
                     self.assertEqual(self.request('POST', '/turn/cancel', {'reason': 'barge_in'})[0], 202)
                 else:
                     self.assertEqual(self.request('POST', '/say', {'text': stop})[0], 200)
-                until(self, lambda: self.state(side['line_id']) == 'cancelled', timeout=3)
-                self.assertEqual(self.state(task['run_id']), 'running')
+                    until(self, lambda: self.state(side['line_id']) == 'cancelled', timeout=3)
+                self.assertEqual((self.state(task['run_id']), self.state(side['line_id'])),
+                                 ('running', 'running' if stop == 'barge_in' else 'cancelled'))
                 self.assertEqual(self.sessions[0].interrupted, 0)
                 self.assertEqual(self.server.turn_generation, generation)
         self.gates['TASK'].set()

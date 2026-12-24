@@ -97,7 +97,7 @@ A message can be at most 8000 characters.
 - Right-click a topic to pin, rename, archive or delete it. Archiving can be undone; deleting cannot. When you have many topics, use “Search topics” at the top. It also finds what was said (type at least two characters); click a result to jump to it.
 - When you send a message to an Operator who is not on the desktop, the app first asks whether to switch to that Operator. Click “Switch and Send”. The message is sent once the switch is done.
 - Right-click a message to copy it, or quote it to ask a follow-up. For a reply that used memories, you can also see which ones.
-- If you ask something while she is busy with a task, the answer is marked “Side”. She only answers. She does not change files, and the task goes on as before.
+- If you ask something while she is busy with a task, the answer is marked “Side”, and the task goes on as before. She can set a reminder, start or stop a focus timer and remember what you tell her at once. She does not change files, use the computer or take on a new task then.
 - When you click a web address in a reply, you see the full address first. It opens in your browser only after you confirm.
 - To stop a reply that is still being written, click “Stop” to the right of the input box. You can also type or say “stop”.
 - “＋” adds files and images. Turn on [Features › Tasks & Schedules](app:features) first; it is off by default. Each image can be at most 5 MiB.

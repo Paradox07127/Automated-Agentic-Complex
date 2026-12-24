@@ -15,7 +15,7 @@ ORCHESTRATION = ['reminders_list', 'reminder_create', 'reminder_update', 'work_s
 
 
 class RegistryOfferTests(integration.IntegrationFixture):
-    def test_side_and_background_turns_offer_no_acting_tool(self):
+    def test_a_side_turn_offers_only_reminders_focus_and_memory_and_a_background_turn_no_acting_tool(self):
         self.server.computer_control = ComputerControlConfig('/absent.sock')  # offers the desktop family
         self.server.sessions = Mock(sessions={}, store=None)
         acting = {*DESKTOP, *EMBODIED, *ORCHESTRATION, 'memory_propose'}
@@ -25,7 +25,8 @@ class RegistryOfferTests(integration.IntegrationFixture):
         self.assertLessEqual({*DESKTOP, *EMBODIED, *ORCHESTRATION}, names())
         self.controller.prepare('side-1', 'hello', threading.Event(), self.server.turn_generation, 'text',
                                 {'remember': True, 'history': None}, side=True)
-        self.assertEqual(acting & names(), set())
+        self.assertEqual(acting & names(), {'reminders_list', 'reminder_create', 'reminder_update', 'focus_start', 'focus_status',
+                                            'focus_stop', 'memory_propose'})
         job = self.controller.submit_job('核对', '核对资料', '只核对资料', scope)
         until(self, lambda: self.controller.jobs.store.get(job['job_id'])['state'] not in ('queued', 'running'), 3)
         self.assertEqual(acting & names(), set())

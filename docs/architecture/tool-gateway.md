@@ -112,15 +112,15 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 | `knowledge` | `knowledge_search`, `knowledge_read`, `lore_read`, `observation_changes`, `observation_image`, `observation_refresh` | `none` | `character`, `character_side`, `character_background` | `actions`, `read_only`, `background` |
 | `desktop` | `desktop_status`, `desktop_observe`, `desktop_act` | `none`, `native_panel` | `character`, `own_session` | `actions` |
 | `desktop` | `desktop_task` | `native_panel` | `character` | `actions` |
-| `desktop` | `desktop_show`, `desktop_wait_user` | `none`, `native_panel` | `character` | `actions`, `read_only` |
+| `desktop` | `desktop_show`, `desktop_wait_user` | `none`, `native_panel` | `character` | `actions`, `read_only`, `side` |
 | `embodied` | `avatar_face`, `avatar_move`, `avatar_outfits_list`, `avatar_outfit` | `none` | `character` | `actions`, `embodied_only`；`avatar_outfit` 只在 `actions` |
 | `workspace` | `artifact_write`, `artifact_read`, `document_read` | `scope` | `character`, `character_background` | `actions`, `background` |
 | `task` | `artifact_read_previous` | `run_actions`, `scope` | `character`, `character_background` | `actions`, `background` |
-| `memory` | `memory_propose` | `run_actions` | `character` | `actions` |
-| `orchestration` | `desktop_live`, `work_start`, `work_manage`, `reminders_list`, `reminder_create`, `reminder_update`, `focus_start`, `focus_stop`, `schedule_create`, `schedules_list`, `schedule_update` | `none`, `card`, `run_actions` | `character` | `actions` |
+| `memory` | `memory_propose` | `run_actions` | `character` | `actions`, `side` |
+| `orchestration` | `desktop_live`, `work_start`, `work_manage`, `reminders_list`, `reminder_create`, `reminder_update`, `focus_start`, `focus_stop`, `schedule_create`, `schedules_list`, `schedule_update` | `none`, `card`, `run_actions` | `character` | `actions`；提醒和专注的工具也在 `side` |
 | `orchestration` | `focus_status` | `none` | `character` | `actions`, `read_only` |
 | `interaction` | `ask_user` | `none` | `character`, `character_background` | `actions`, `background` |
-| `web` | `web_search`, `web_fetch` | `none`, `card` | `character`, `character_background` | `actions`, `read_only`, `background` |
+| `web` | `web_search`, `web_fetch` | `none`, `card` | `character`, `character_background` | `actions`, `read_only`, `side`, `background` |
 | `product_guide` | `app_capabilities_read`, `app_docs_search`, `app_docs_read`, `app_diagnostics_read`, `app_guide_action` | `none` | `character`, `character_side` | `actions`, `read_only` |
 | `product_guide` | `app_config_change` | `none` | `character` | `actions` |
 

@@ -140,7 +140,7 @@ class TurnsMixin:
                     if side:
                         generation, cancel = self.turn_generation, threading.Event()
                         self.character_agent.tools.desktop.end_tasks("user_spoke")
-                        self._end_sides("superseded")
+                        self._end_sides(self._ending_sides("supersede"), "superseded")
                         self._side_lines.add(cancel)
                     else:
                         words = self._with_unread(text)
@@ -153,6 +153,7 @@ class TurnsMixin:
                     body["scope_warning"] = scope_warning
                 trace = self._open_trace(line_id, generation, source, text, remember=remember,
                                          voice_timing=voice_timing)
+                cancel.trace = trace
                 trace['route'] = 'chat'
                 for key, value in (("resume_run_id", None if reply_to else resume_run_id), ("surface", surface), ("plugin", plugin),
                                    ("quote", quote), ("reply_to", reply_to), ("question", question)):
@@ -741,7 +742,7 @@ class TurnsMixin:
                         self._line_context.pop(key, None)
                 self._line_context[cancel] = (line_id, prepared_kinds if prepared_line == line_id else set())
             trace["quiet"] = self._only_written(trace)
-            trace["held"] = self.speech is not None and not self._text_only(source) \
+            trace["held"] = trace.get("held", False) or self.speech is not None and not self._text_only(source) \
                 and (not self.voice.voiced() or trace["quiet"] or trace.get("own", False) and not self.gate.moment().voice)
             if scripted is None:
                 from character_agent.presentation import StreamedReply

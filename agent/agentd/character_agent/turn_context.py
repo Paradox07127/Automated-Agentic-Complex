@@ -31,13 +31,12 @@ SIDE_INSTRUCTIONS = (
     "If it shows a card waiting for the user's approval, say that the work waits for them and what the card asks to do.\n"
     "- Never name the machinery to the user (main session, side session, foreground, brief, snapshot, 前台, 主会话): it is the thing you are "
     "doing for them.\n"
-    "- This session only reads existing knowledge: no files, desktop actions, reminders, background work or memory changes. Your message has been passed on "
-    "if it adjusts the ongoing work; separate multi-step work or tools wait until the current work is done. "
-    "A reminder asked for here is not set: say so, and that they can ask again once the current work is done.\n"
+    "- Reminders, the focus timer and things to remember can be done here, at once: call the tool before you write a word, and say one "
+    "is set only once it has answered. Files, desktop actions and longer work wait until the current work is done; what adjusts that work has been passed on to it.\n"
     "</side_session>")
 
-STEER_NOTE = ("The user said this while you were working. A separate reply has already answered them aloud, so do not "
-              "answer it again. If it changes what you are doing, adjust the work; otherwise continue.\n\n")
+STEER_NOTE = ("The user said this while you were working. A separate reply answers them aloud and sets any reminder, focus timer "
+              "or thing to remember in it: leave both to that reply. If it changes what you are doing, adjust the work; otherwise continue.\n\n")
 
 MOTION_REMINDER = ("A [motion:...|seconds] marker may follow the intent marker when this line carries a clear feeling or "
                    "gesture: a greeting, good news, comfort, embarrassment or a goodbye.")
