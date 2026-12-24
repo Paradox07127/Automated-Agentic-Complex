@@ -5,7 +5,7 @@ import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure, type Handler } from '../../common/bridge.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import { desktopAction, type DesktopActionPorts } from '../../common/desktop-action.ts';
-import { placementBox } from '../../common/desktop-anchor.ts';
+import { type AnchorSample, placementBox } from '../../common/desktop-anchor.ts';
 import { type DesktopCommand, DesktopFollow } from '../../common/desktop-follow.ts';
 import { DOCK_IDLE, dockOpen, type DockState, dockStep, ENTER_GROW, KEEP_GROW } from '../../common/desktop-hover.ts';
 import { type Bust, CHEST, type PanelKind } from '../../common/desktop-layout.ts';
@@ -17,7 +17,7 @@ import type { Cancel, EventSource, PageSession, StreamEvent } from '../../common
 import { boxContains } from '../../common/c3.ts';
 import type { PressPhase } from '../../../../../protocol/ui-bridge/desktop.mts';
 import { asObject, errorText, finiteNumber } from '../../../../../protocol/ui-bridge/values.mts';
-import type { AvatarPlacement, Point, Rect, ScreenInfo } from '../../common/placement.ts';
+import type { Point, Rect, ScreenInfo } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
 import { VOICE_HINT_ID } from '../../common/stack-cards.ts';
 import { StackSource } from '../../common/stack-source.ts';
@@ -54,15 +54,13 @@ export interface DesktopOptions {
   notifier: ConstructorParameters<typeof StackSource>[0]['notifier'];
   feed: EventSource | null;
   mouseDowns(listener: () => void): () => void;
-  sample(): { now: number; body: Rect | null; bodyAt: number | null; visual: Rect | null; head?: Rect | null; placement: AvatarPlacement | null;
-    dragging: boolean };
+  sample(): AnchorSample;
   avatarHidden(): boolean;
   frontFullscreen(): boolean;
   systemNotes(): boolean;
   covers(): Rect[];
   reserved(): Rect[];
   bust(): Bust | null;
-  figure(): string | null;
   hover(): { present: boolean; within(grow: number): boolean };
   state(): Record<string, unknown>;
   actions: Omit<DesktopActionPorts, 'quickInput' | 'resetBoxes' | 'openStack' | 'openUnread'>;
@@ -146,7 +144,6 @@ export class DesktopAssembly {
   private dockSide: DockView['side'] = 'right';
   private dockHeard = false;
   private commSent: { open: boolean; side: 'left' | 'right' } | null = null;
-  private moving = false;
   private ringPress: number | null = null;
   private failingSince: number | null = null;
   private statusItem: Rect | null = null;
@@ -378,11 +375,6 @@ export class DesktopAssembly {
     this.command.send({ kind: 'ringPointer', phase, ...p, ...(phase === 'up' && { ms: Math.round(performance.now() - since) }) });
   }
 
-  setMoving(on: boolean): void {
-    this.moving = on;
-    this.hoverTick();
-  }
-
   private openAt(centre: Point, at: boolean): void {
     this.panels.cmd.start();
     if (!this.follow.wheelOpen) this.command.send({ kind: 'close' });
@@ -511,7 +503,7 @@ export class DesktopAssembly {
   private wantsHover(): boolean {
     if (!this.started || this.o.systemPaused()) return false;
     if (dockOpen(this.dock)) return true;
-    return !this.o.avatarHidden() && !this.o.clickThroughAll() && !this.moving && !this.follow.wheelOpen && this.hoverHints;
+    return !this.o.avatarHidden() && !this.o.clickThroughAll() && !this.follow.wheelOpen && this.hoverHints;
   }
 
   private wantsFollow(): boolean {
@@ -545,7 +537,7 @@ export class DesktopAssembly {
     if (this.o.systemPaused() || (this.o.avatarHidden() && !dockOpen(this.dock))) return this.syncClock();
     const h = this.o.hover(), s = reads.sample(), placed = this.follow.placedCard('dock');
     const p = reads.mouse(), unit = this.unitAt(p);
-    const blocked = !h.present || !this.hoverHints || this.o.clickThroughAll() || s.dragging || this.moving || this.follow.wheelOpen;
+    const blocked = !h.present || !this.hoverHints || this.o.clickThroughAll() || s.dragging || s.moving || this.follow.wheelOpen;
     const was = dockOpen(this.dock);
     this.dock = dockStep(this.dock, { p, enter: h.within(ENTER_GROW * unit), keep: h.within(KEEP_GROW * unit), body: s.body,
       dock: placed?.card ?? null, blocked, held: this.talking, unit }, performance.now() / 1000);
@@ -659,9 +651,8 @@ export class DesktopAssembly {
     this.follow.reserve(this.o.reserved());
     const s = reads.sample();
     this.follow.tick({
-      body: s.body, bodyAt: s.bodyAt, hidden: this.o.avatarHidden(), frontFullscreen: this.o.frontFullscreen(), dragging: s.dragging, now: s.now,
-      screens: this.o.screens(), placement: s.placement && placementBox(s.placement.x, s.placement.y, s.placement.scale * this.unitAt(s.placement)),
-      figure: this.o.figure(), visual: s.visual, head: s.head ?? null,
+      ...s, hidden: this.o.avatarHidden(), frontFullscreen: this.o.frontFullscreen(), screens: this.o.screens(),
+      placement: s.placement && placementBox(s.placement.x, s.placement.y, s.placement.scale * this.unitAt(s.placement)),
     }, reads.mouse());
     this.reportComm();
   }

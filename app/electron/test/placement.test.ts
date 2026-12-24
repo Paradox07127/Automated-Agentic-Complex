@@ -111,10 +111,10 @@ test('an outline that does not change stays good while her renderer is heard, fo
   t.mock.method(performance, 'now', () => now * 1000);
   const s = placer({ fromDip: () => ({ x: 0, y: 0, w: 0, h: 0 }), rectFromC3: (r) => r, rectToC3: (r) => r, pointFromC3: (p) => p,
     pointToC3: (p) => p, displayFromC3: (id) => id, displayKey: String, rectToHelper: (r) => r, screens: () => [main] });
-  const anchor = new AnchorTracker(() => 1);
+  const anchor = new AnchorTracker();
   const seen = () => [avatarHovered({ ...s.p.hoverSample({ x: 100, y: 150 }, 0), hidden: false, clickThroughAll: false, switching: false,
     buttonsDown: false, pointerOnHer: false }),
-  anchor.update({ ...s.p.anchorSample(), placement: null, hidden: false, frontFullscreen: false, screens: [main], figure: 'aster' }).stalled];
+  anchor.update({ ...s.p.anchorSample(), placement: null, hidden: false, frontFullscreen: false, screens: [main] }).stalled];
   try {
     s.link.hello();
     s.link.message({ type: 'hit_capsules', space: 'global', capsules: [{ a: [100, 100], b: [100, 200], r: 40 }] });

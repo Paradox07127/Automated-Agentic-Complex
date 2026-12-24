@@ -415,7 +415,6 @@ const hostLink = new HostLink({
   ...reports.options,
   onClick: (e) => interaction.click(e),
   onRightDrag: (e) => interaction.rightDrag(e),
-  onMoving: (on) => desktop?.setMoving(on),
   onDrop: (d) => drops.drop(d),
   onDragRelease: (at, excludedPids) => {
     if (readsUser) void dragRelease({ helper, settings: readObject, helperY: traits().helperY,
@@ -1546,7 +1545,6 @@ function startDesktop(): void {
       return c?.framing === 'bust' && Array.isArray(face) && face.length === 2 && face.every((x) => typeof x === 'number')
         ? { face: face as [number, number] } : null;
     },
-    figure: () => `${hostLink.currentCharacter ?? ''}/${hostLink.currentAppearance ?? ''}`,
     hover: () => {
       const at = pointer(), hidden = hostLink.hidden;
       const near = (grow: number) => avatarHovered({

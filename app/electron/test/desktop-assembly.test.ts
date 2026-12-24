@@ -88,9 +88,12 @@ function setup(o: { request?: AgentdApi['text']; feed?: EventSource; makeWindow?
     request: o.request ?? (async () => ({ status: 503, body: '{}' })),
     lookTarget: o.lookTarget ?? (async () => ({ why: 'no_focus' })),
     feed: o.feed ?? null,
-    sample: () => ({ now: performance.now() / 1000, body: o.body?.() ?? { x: 600, y: 100, w: 200, h: 400 }, bodyAt: performance.now() / 1000, visual: null,
-      placement: null, dragging: false }),
-    avatarHidden: o.hidden ?? (() => false), frontFullscreen: () => false, figure: () => 'si/default',
+    sample: () => {
+      const now = performance.now() / 1000, body = o.body?.() ?? { x: 600, y: 100, w: 200, h: 400 };
+      return { now, body, stand: null, head: null, bodyAt: now, moving: false, dragging: false,
+        placement: { x: body.x + body.w / 2, y: body.y, scale: 1, displayId: 1 } };
+    },
+    avatarHidden: o.hidden ?? (() => false), frontFullscreen: () => false,
     hover: o.hover ?? (() => ({ present: false, within: () => false })),
     state: o.state ?? (() => ({})),
     actions: { look() {}, collaborate: async () => { calls.push('collaborate'); }, setHidden() {}, resetPosition() {}, resize() {}, photo() {},

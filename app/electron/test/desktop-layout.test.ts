@@ -113,9 +113,10 @@ class Panel implements FollowPanel {
   releaseKey() { this.released += 1; }
 }
 
-function sample(body: Rect | null, now: number, hidden = false) {
-  return { body, bodyAt: body ? now : null, hidden, frontFullscreen: false, dragging: false, now, screens: [main],
-    placement: null, figure: 'si/default', visual: null, head: null };
+/** Her face is 60 points wide and high, at the top of `body`. */
+function sample(body: Rect | null, now: number, hidden = false, moving = false) {
+  return { body, stand: null, bodyAt: body ? now : null, hidden, frontFullscreen: false, dragging: false, now, screens: [main],
+    placement: body, head: body && r(body.x + body.w / 2 - 30, body.y + body.h - 60, 60, 60), moving };
 }
 
 test('a renderer stall under ten seconds keeps every panel where it is; one of ten docks them', () => {
@@ -130,6 +131,41 @@ test('a renderer stall under ten seconds keeps every panel where it is; one of t
   }
   f.tick(sample(null, 11), { x: 0, y: 0 });
   assert.equal(b.anchors.at(-1)?.docked, 'stale');
+});
+
+/** `run` has her at `body` 30 times a second for `seconds` and gives the panel's last frame. */
+function follower(kind: 'bubble' | 'dock') {
+  const panel = new Panel(kind === 'bubble' ? { w: 380, h: 200 } : { w: 212, h: 188 }), f = new DesktopFollow({ [kind]: panel }, () => {}, () => {}, () => {}, memoryStore(), () => 1);
+  let now = 0;
+  const run = (seconds: number, body: (t: number) => Rect, moving = false) => {
+    for (const end = now + seconds; now < end; now += 1 / 30) f.tick(sample(body(now), now, false, moving), { x: 0, y: 0 });
+    return panel.moves.at(-1)!.frame;
+  };
+  return { panel, run };
+}
+
+test('her breath and her sway move nothing; as she sits down the bubble and the buttons go down with her', () => {
+  for (const kind of ['bubble', 'dock'] as const) {
+    const { panel, run } = follower(kind);
+    const stood = run(1, () => r(600, 100, 200, 400)), moves = panel.moves.length;
+    run(8, (t) => r(600 + 4 * Math.sin(2 * t), 100, 200, 400 + 3 * Math.sin(3 * t)));
+    assert.equal(panel.moves.length, moves, kind);
+    const seated = run(4, () => r(600, 100, 200, 260));
+    assert.ok(stood.y - seated.y > 40, `${kind} from ${stood.y} to ${seated.y}`);
+    assert.equal(run(4, (t) => r(600, 100, 200, 260 + 3 * Math.sin(3 * t))), seated, kind);
+  }
+});
+
+test('while she walks the bubble comes along; the buttons wait until she has stopped', () => {
+  for (const kind of ['bubble', 'dock'] as const) {
+    const { panel, run } = follower(kind), at = (t: number) => r(300 + Math.min(500, 150 * Math.max(0, t - 1)), 100, 200, 400);
+    const stood = run(1, at), moves = panel.moves.length, halfway = run(2.5, at, true);
+    if (kind === 'bubble') assert.ok(halfway.x - stood.x > 250, `from ${stood.x} to ${halfway.x}`);
+    else assert.equal(panel.moves.length, moves);
+    run(2, at, true);
+    const ended = run(2, at);
+    assert.ok(Math.abs(ended.x - stood.x - 500) < 25, `${kind} from ${stood.x} to ${ended.x}`);
+  }
 });
 
 test('hidden, the bubble is the subtitle bar under the menu bar; a bubble page with nothing to show learns of the dock', () => {

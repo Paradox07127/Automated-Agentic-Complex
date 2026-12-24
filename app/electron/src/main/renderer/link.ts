@@ -175,8 +175,6 @@ export interface LinkOptions {
   onCameraGesture?(g: CameraGesture): void;
   /** Each one after its `down`. */
   onRightDrag?(e: RightDragEvent): void;
-  /** Each change, and false when the link that said true ends. */
-  onMoving?(moving: boolean): void;
   touchSettings?(): TouchSettings;
   /** config.json `sound_output_device`; empty: the system's default. */
   soundOutput?(): string;
@@ -199,7 +197,6 @@ class Connection {
   dragging = false;
   /** Between a `right_drag` `down` and its `up`. */
   rightHeld = false;
-  moving = false;
   /** Her window takes the mouse. */
   pointerOnHer = false;
   /** The rects last given to sendPassThrough. */
@@ -555,10 +552,6 @@ export class HostLink {
         c.rightHeld = m.phase !== 'up';
         o.onRightDrag?.({ phase: m.phase, at: { x: m.x, y: m.y } });
         break;
-      case 'moving':
-        c.moving = m.moving;
-        o.onMoving?.(m.moving);
-        break;
       case 'pointer': c.pointerOnHer = m.on_her; break;
     }
     this.emit({ kind: 'message', message: m });
@@ -629,7 +622,6 @@ export class HostLink {
     for (const [speech_id, { clause_id, sample, rate }] of c.openSpeech) {
       this.options.onPlayback?.({ speech_id, clause_id, state: 'interrupted', reason: 'connection_lost', sample, rate });
     }
-    if (c.moving) this.options.onMoving?.(false);
     if (wasActive) {
       this.latestActions.clear();
       const plays = [...this.sent.values()];

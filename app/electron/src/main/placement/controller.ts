@@ -1,6 +1,7 @@
 import { type ResizeStart, resizeStart } from '../../common/avatar-resize.ts';
 import { type Capsule, capsuleHit, capsulesBox, capsulesOf, MAX_COORDINATE } from '../../common/c3.ts';
 import type { A2cMessage } from '../../common/c3.generated.ts';
+import type { AnchorSample } from '../../common/desktop-anchor.ts';
 import { KeepClearState, type KeepClearRect } from '../../common/keepclear.ts';
 import {
   type AvatarPlacement, defaultAnchor, type DisplayKey, keyedPlace, midX, midY, placementArgument, type Point, type Rect,
@@ -53,6 +54,7 @@ export class AvatarPlacer {
   /** Keep-clear tests her standing box in place of `body`. */
   private stand: Rect | null = null;
   private capsules: Capsule[] = [];
+  private moving = false;
   private keepClear = new KeepClearState();
   private sources: KeepClearRect[] = [];
   private sourcesAt = -Infinity;
@@ -187,7 +189,7 @@ export class AvatarPlacer {
     this.frame = this.c3Frame = this.placement = this.body = this.visual = this.head = this.stand = null;
     this.bodyAt = null;
     this.capsules = [];
-    this.dragging = false;
+    this.dragging = this.moving = false;
     this.keepClear = new KeepClearState();
     this.sources = [];
     this.sourcesAt = -Infinity;
@@ -254,6 +256,7 @@ export class AvatarPlacer {
         }
         break;
       }
+      case 'moving': this.moving = m.moving; break;
       case 'heartbeat': if (this.bodyAt !== null) this.bodyAt = seconds(); break;
       case 'hit_capsules': {
         const segments = capsulesOf(m), box = capsulesBox(segments), global = m.space === 'global';
@@ -283,10 +286,9 @@ export class AvatarPlacer {
     return id == null ? null : String(id);
   }
 
-  anchorSample(): { now: number; body: Rect | null; bodyAt: number | null; visual: Rect | null; head: Rect | null;
-    placement: AvatarPlacement | null; dragging: boolean } {
-    return { now: seconds(), body: this.body, bodyAt: this.body && this.bodyAt, visual: this.visual, head: this.head,
-      placement: this.placement, dragging: this.dragging };
+  anchorSample(): AnchorSample & { visual: Rect | null } {
+    return { now: seconds(), body: this.body, stand: this.stand, bodyAt: this.body && this.bodyAt, visual: this.visual, head: this.head,
+      moving: this.moving, placement: this.placement, dragging: this.dragging };
   }
 
   tick(): void {

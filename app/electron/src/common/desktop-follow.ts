@@ -1,15 +1,15 @@
 import { type DockReason, type PanelSide, type UnreadItem, WHEEL_BOX } from '../../../../protocol/ui-bridge/desktop.mts';
 import { boxContains } from './c3.ts';
-import { type AnchorInput, AnchorTracker, shift } from './desktop-anchor.ts';
+import { type AnchorInput, AnchorTracker } from './desktop-anchor.ts';
 import type { SelectionCommand } from './desktop-hotkey.ts';
 import type { WindowCommand } from './handover.ts';
 import { gap } from './keepclear.ts';
 import {
   anchorPayload, type AnchorPayload, type Bust, cardIn, type CardInsets, EDGE, facingInset, fallbackInsets, type FollowState, GAP,
-  headTop, inset, keepOutOf, type LayoutInput, layoutScreen, overlaps, place, type PanelKind, type PanelPlacement, type PanelRequest,
-  type SideMemory, type UserOffset, userOffset, wheelFrame,
+  headTop, inset, keepOutOf, type LayoutInput, layoutScreen, place, type PanelKind, type PanelPlacement, type PanelRequest, type SideMemory,
+  type UserOffset, userOffset, wheelFrame,
 } from './desktop-layout.ts';
-import { contains, maxX, maxY, midX, midY, offset, type Point, type Rect, sameRect, type ScreenInfo } from './placement.ts';
+import { contains, maxX, maxY, midX, midY, type Point, type Rect, sameRect, type ScreenInfo } from './placement.ts';
 import { sameList } from './surfaces.ts';
 
 export interface FollowPanel {
@@ -75,22 +75,16 @@ const sameLayout = (a: LayoutInput, b: LayoutInput) => sameRect(a.body, b.body) 
 const resting = (a: SideMemory | null, b: SideMemory | null) => b === null ? a === null
   : b.hiddenAt === null && a !== null && a.side === b.side && a.hiddenAt === null;
 
+function shift(a: Rect, b: Rect): number {
+  return Math.max(Math.abs(a.x - b.x), Math.abs(maxX(a) - maxX(b)), Math.abs(a.y - b.y), Math.abs(maxY(a) - maxY(b)));
+}
+
 function followRadius(height: number, unit: number): number { return Math.max(48 * unit, 0.12 * height); }
 
 function headRadius(height: number, unit: number): number { return Math.max(16 * unit, 0.04 * height); }
 
 function depth(a: Rect, b: Rect): number {
   return Math.max(0, Math.min(Math.min(maxX(a), maxX(b)) - Math.max(a.x, b.x), Math.min(maxY(a), maxY(b)) - Math.max(a.y, b.y)));
-}
-
-function attachEdge(f: Rect, side: PanelSide): Rect {
-  switch (side) {
-    case 'right': return { x: f.x, y: f.y, w: 0, h: f.h };
-    case 'left': return { x: maxX(f), y: f.y, w: 0, h: f.h };
-    case 'above': return { x: f.x, y: f.y, w: f.w, h: 0 };
-    case 'split': return { x: f.x + f.w / 2, y: f.y, w: 0, h: f.h };
-    default: return { x: f.x, y: maxY(f), w: f.w, h: 0 };
-  }
 }
 
 export class DesktopFollow {
@@ -108,12 +102,12 @@ export class DesktopFollow {
   private readonly command: (c: DesktopCommand) => void;
   private readonly panels: Partial<Record<PanelKind, FollowPanel>>;
   private readonly log: (line: string) => void;
-  private readonly tracker: AnchorTracker;
+  private readonly tracker = new AnchorTracker();
   private memory: SideMemory | null = null;
   private glideUntil: number | null = null;
   private followed: Rect | null = null;
-  private followedCapsules: Rect | null = null;
-  private headDX: number | null = null;
+  /** From the middle of `followed` to her face. */
+  private headDX = 0;
   private face: Rect | null = null;
   private faceTarget: Rect | null = null;
   private faceAt = 0;
@@ -132,8 +126,6 @@ export class DesktopFollow {
   private faceSince: number | null = null;
   private anchorBox: Rect | null = null;
   private anchorSince = 0;
-  private lastStep = { dx: 0, dy: 0 };
-  private capsules: Rect | null = null;
   private applied: Partial<Record<PanelKind, Rect>> = {};
   private placedSize: Partial<Record<PanelKind, { w: number; h: number }>> = {};
   private ratios: Partial<Record<PanelKind, number>> = {};
@@ -166,7 +158,6 @@ export class DesktopFollow {
     this.consoleCommand = consoleCommand;
     this.offsets = offsets;
     this.pixelsPerDip = pixelsPerDip;
-    this.tracker = new AnchorTracker(pixelsPerDip);
   }
 
   get wantsTicks(): boolean {
@@ -259,7 +250,7 @@ export class DesktopFollow {
         this.consoleShown = false;
       }
     }
-    const docked: DockReason | null = typeof snapshot.phase === 'object' ? snapshot.phase.docked : null;
+    const docked: DockReason | null = snapshot.docked;
     const phase = docked ? `docked(${docked})` : 'following';
     if (phase !== this.loggedPhase) {
       this.loggedPhase = phase;
@@ -296,19 +287,13 @@ export class DesktopFollow {
 
     let next: FollowState;
     if (docked) next = 'docked';
-    else if (snapshot.phase === 'dragging') next = 'dragging';
-    else if (snapshot.phase === 'moving') next = 'moving';
+    else if (snapshot.dragging) next = 'dragging';
+    else if (input.moving) next = 'moving';
     else next = this.glideUntil !== null && now < this.glideUntil ? 'glide' : 'settled';
     if (frozen) next = 'frozen';
     let follow = next !== 'frozen' && next !== 'moving' && !snapshot.stalled;
-    const previous = this.capsules;
-    if (snapshot.body) this.capsules = snapshot.body;
-    const step = previous && this.capsules ? { dx: midX(this.capsules) - midX(previous), dy: midY(this.capsules) - midY(previous) } : { dx: 0, dy: 0 };
-    let liveBox = snapshot.settledBody;
-    if (snapshot.phase === 'moving' && this.followed && this.followedCapsules && snapshot.body) {
-      liveBox = offset(this.followed, midX(snapshot.body) - midX(this.followedCapsules), midY(snapshot.body) - midY(this.followedCapsules));
-    }
-    if (!docked && liveBox) this.live = liveBox;
+    const { box } = snapshot;
+    if (!docked && box) this.live = box;
     const screenId = snapshot.screen?.id;
     if (screenId != null) {
       for (const kind of KINDS) {
@@ -316,34 +301,20 @@ export class DesktopFollow {
         if (pin && pin.screen !== null && pin.screen !== screenId) delete this.pins[kind];
       }
     }
-    const box = snapshot.settledBody;
     const face = box && keepOutOf('bubble', box, this.face ? headTop(this.face) : this.head(box), this.scale, this.bust, this.face, this.unit);
     const onFace = !!face && this.attached(shown).some((p) => p.kind === 'bubble' && depth(p.card, face) > FACE_SLACK * this.unit);
     this.faceSince = onFace ? this.faceSince ?? now : null;
-    if (!sameRect(box, this.anchorBox)) {
+    if (!box || !this.anchorBox || shift(box, this.anchorBox) > headRadius(box.h, this.unit)) {
       this.anchorBox = box;
       this.anchorSince = now;
     }
     // The settled panels wait for her box to hold, so they never go to one it passed.
     if (input.placement && now - this.anchorSince < ANCHOR_SETTLE && (next === 'settled' || next === 'glide')) follow = false;
-    if (box) {
-      const take = (b: Rect) => {
-        this.followed = b;
-        this.followedCapsules = snapshot.body;
-        this.headDX = snapshot.head ? midX(snapshot.head) - box.x : null;
-      };
-      if (!this.followed || docked || next === 'dragging') take(box);
-      else if (follow && this.leavesDeadZone(box, shown, screens, now)) take(box);
-      else if (next === 'moving' && !snapshot.stalled && liveBox && this.tagsAlong(liveBox, step, shown)) {
-        take(liveBox);
-        follow = true;
-      }
-    } else {
-      this.followed = null;
-      this.followedCapsules = null;
+    if (!box || !this.followed || docked || next === 'dragging' || (follow && this.leavesDeadZone(box, shown, screens, now))) {
+      this.followed = box;
+      this.headDX = box && snapshot.face ? midX(snapshot.face) - midX(box) : 0;
     }
-    this.lastStep = step;
-    const faceWas = this.face, liveHead = snapshot.liveHead;
+    const faceWas = this.face, liveHead = snapshot.face;
     if (!liveHead || !this.followed) this.face = this.faceTarget = null;
     else if (!this.face || !this.faceTarget || docked || next === 'dragging') this.face = this.faceTarget = liveHead;
     else if (!frozen && !snapshot.stalled) {
@@ -364,7 +335,7 @@ export class DesktopFollow {
     const layout: LayoutInput = {
       reserved: this.reserved, body: this.followed, head: this.followed && this.head(this.followed), screen: snapshot.screen?.id ?? null,
       lastScreen: snapshot.lastScreen?.id ?? null, screens, docked, mouse, now, scale: this.scale, bust: this.bust, memory: this.memory,
-      face: this.face, holdSides: this.face !== null && snapshot.phase === 'moving', pixelsPerDip: this.pixelsPerDip,
+      face: this.face, holdSides: this.face !== null && input.moving, pixelsPerDip: this.pixelsPerDip,
       requests: laid.map((kind) => ({ kind, size: this.size(kind), cardInsets: this.insets(kind),
         pixelsPerCss: this.ratios[kind]!,
         userOffset: this.offsets.get(kind), pin: kind === 'cmd' && this.wheel ? { x: this.wheel.x, y: maxY(this.wheel) } : this.pins[kind]?.topLeft ?? null,
@@ -432,7 +403,7 @@ export class DesktopFollow {
       let anchor: AnchorPayload, checked = false;
       if (next === 'dragging' && last && !waits) anchor = { ...last, state: 'dragging' };
       else if (placement) {
-        const head = this.face && (kind === 'bubble' || kind === 'chip') ? headTop(this.face) : snapshot.head;
+        const head = this.face && (kind === 'bubble' || kind === 'chip') ? headTop(this.face) : box && this.head(box);
         // `placements` stays the same object while the layout is not run again.
         const from = [placement, next, head?.x, head?.y, head?.w, head?.h, this.ratios[kind], this.unit], made = this.made[kind];
         if (last !== undefined && made?.anchor === last && sameList(made.from, from) && sameScreens(made.screens, screens)) continue;
@@ -477,7 +448,6 @@ export class DesktopFollow {
       this.sides[kind] = o.side;
     }
     this.followed = live;
-    this.followedCapsules = this.capsules;
     this.applied[kind] = frame;
     this.placeNow.add(kind);
   }
@@ -526,9 +496,7 @@ export class DesktopFollow {
     return p && p.docked === null ? p.frame : null;
   }
 
-  private head(box: Rect): Rect {
-    return { x: box.x + (this.headDX ?? box.w / 2), y: maxY(box), w: 0, h: 0 };
-  }
+  private head(box: Rect): Rect { return { x: midX(box) + this.headDX, y: maxY(box), w: 0, h: 0 }; }
 
   private insets(kind: PanelKind): CardInsets {
     const i = this.panels[kind]?.cardInsets ?? fallbackInsets(kind), r = this.ratios[kind] ?? 1;
@@ -568,20 +536,6 @@ export class DesktopFollow {
       if (p.side === 'left' && k.x - v.x < w) return true;
       if (p.side === 'above' && maxY(v) - maxY(k) < h) return true;
       if (p.side === 'below' && k.y - v.y < h) return true;
-    }
-    return false;
-  }
-
-  private tagsAlong(live: Rect, step: { dx: number; dy: number }, shown: PanelKind[]): boolean {
-    const followed = this.followed!;
-    const far = 2 * followRadius(followed.h, this.unit);
-    const paced = step.dx * this.lastStep.dx + step.dy * this.lastStep.dy > 0;
-    const next = offset(live, step.dx, step.dy);
-    const face = paced ? keepOutOf('bubble', next, this.head(next), this.scale, this.bust, null, this.unit) : null;
-    for (const p of this.attached(shown)) {
-      if (p.kind === 'bubble' && face && overlaps(p.card, face)) return true;
-      const edge = attachEdge(p.card, p.side);
-      if (gap(this.head(live), edge) - gap(this.head(followed), edge) > far) return true;
     }
     return false;
   }
