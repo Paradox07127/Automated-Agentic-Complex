@@ -4,7 +4,7 @@ import unittest
 import support  # noqa: F401
 from play import blackjack as bj
 from play.blackjack import CHARACTER
-from play.director import table
+from play.director import RAISE_HAND, TAKE_CARD, Director, table
 from test_blackjack import Rigged
 from test_plugin_routes import request
 
@@ -61,6 +61,19 @@ class TableTest(unittest.TestCase):
         users = lambda data: {row["id"] for row in data["cards"] if row["place"] in ("deck_user", "hand_user")}
         last = max(n for n, e in enumerate(first["events"]) if e["type"] == "draw")
         self.assertEqual(users(table(first, last)), users(table(second, 0)))
+
+    def test_a_character_with_her_own_clip_takes_her_card_and_the_next_beat_waits_for_her_hand(self):
+        draw = lambda side: {"type": "draw", "side": side, "forced": True, "card": {"uid": 1, "enh": None}}
+        game = {**bj.Game(Rigged([10], [2])).snapshot(), "events": [draw(CHARACTER), draw("user")]}
+        for take, act, times in (((.75, 2.05), TAKE_CARD, [.75, 2.05]), (None, RAISE_HAND, [1.0])):
+            with self.subTest(action=act):
+                timers, said, acts = Timers(), [], []
+                Director(lambda name, data: said.append(name), lambda *a, **k: None, lambda action, trace: acts.append(action),
+                         lambda: 1, lambda: "t", lambda: False, timers, take=lambda: take).step(game, lambda: True)
+                self.assertEqual((acts, [t.interval for t in timers.made]), ([act], times))
+                self.assertEqual(said.count("cards"), 0 if take else 1, "the card leaves her deck under her hand")
+                timers.run()
+                self.assertEqual(said.count("cards"), 2)
 
 
 if __name__ == "__main__":

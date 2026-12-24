@@ -44,6 +44,17 @@ def playable(package_root):
     return found
 
 
+def action(package_root, action_id):
+    """(row, seconds) of the action of that id, None without it. Its clips need no row in clip-catalog.json, which lists
+    those she may name."""
+    read = lambda path: json.loads((package_root / path).read_text(encoding="utf-8"))  # noqa: E731
+    row = next((row for row in read("animation/actions.json")["actions"] if row["id"] == action_id), None)
+    if row is None:
+        return None
+    lengths = {clip["name"]: clip["length"] for clip in read("actor/manifest.json")["clips"]}
+    return row, round(sum(lengths[name] for name in row["clips"]), 3)
+
+
 def _members(group, found):
     return [(length, action["id"]) for action, length in found if group["group"] in (action.get("gestures") or [])]
 

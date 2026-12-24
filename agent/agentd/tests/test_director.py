@@ -122,6 +122,34 @@ class FocusGlanceTest(DirectedCase):
                     self.assertValid()
 
 
+class WatchingTest(DirectedCase):
+    """While the user watches a video her eyes stay on its window, below every other look, and leave it with the video."""
+
+    def looks(self):
+        return [(m["target"]["window_id"], m["trigger"]["event"]) for m in self.sent if m["type"] == "observe"]
+
+    def test_her_eyes_are_on_the_video_until_it_ends_or_she_speaks(self):
+        self.step(1, activity="watching", window_id=101)
+        self.step(1, activity="watching", window_id=101)
+        self.assertEqual(self.looks(), [(101, "watching")])
+        [look] = [m for m in self.sent if m["type"] == "observe"]
+        self.assertEqual((look["priority"], look["channels"]), (0, ["eyes", "head"]))
+        self.step(1, activity="watching", window_id=101, speaking=True, line_id="l-1")
+        self.assertNotIn(look["behavior_id"], self.spatial.active, "her turn has her eyes")
+        for _ in range(2):
+            self.step(1, activity="watching", window_id=101, speaking=False)
+        self.assertEqual(len(self.looks()), 2)
+        self.step(1, activity="other", window_id=101)
+        self.assertEqual(self.cancels()[-1][:2], (self.sent[-1]["behavior_id"], "expired"))
+        self.step(1, activity="other", window_id=101)
+        self.assertEqual(len(self.looks()), 2)
+        self.assertValid()
+
+    def test_a_film_that_fills_the_screen_has_her_eyes_too(self):
+        self.step(1, activity="watching", window_id=101, fullscreen=True)
+        self.assertEqual(self.looks(), [(101, "watching")])
+
+
 def rising_pack(root):
     """The demo pack in root with an exit on its seat use: sit_exit, which starts seated and ends standing."""
     pack = Path(root) / "rising"

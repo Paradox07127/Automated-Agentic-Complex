@@ -11,7 +11,8 @@ USER_CARD = [-0.702, 0.97, 2.85]
 ASIDE = [0.8, 1.2, 0.6]
 USER_LOOK, OWN_HAND = {"kind": "user"}, {"kind": "own_hand"}
 RAISE_HAND = "playcard_raise_hand"
-ACTIONS = (RAISE_HAND,)
+TAKE_CARD = "playcard_deal_self"  # only in the package of a character who has it
+ACTIONS = (RAISE_HAND, TAKE_CARD)
 BACKS = 64
 CARD_EVENTS = ("round_start", "draw", "discard", "bust", "round_end")
 
@@ -83,7 +84,8 @@ def table(game, n):
             "busted": {"her": _busted(game, n, CHARACTER), "user": _busted(game, n, USER)}}
 
 
-def beats(event, game):
+def beats(event, game, takes=False):
+    """(expression, gaze, action) of each beat of event; takes: she takes the card she draws from her deck herself."""
     kind, side = event["type"], event.get("side")
     mine = side == CHARACTER
     if kind == "game_start":
@@ -92,7 +94,7 @@ def beats(event, game):
         return [("relaxed", USER_LOOK, None), (None, _at(DECK), None)]
     if kind == "draw":
         if mine:
-            return [(None if event["forced"] else "think", OWN_HAND, RAISE_HAND)]
+            return [(None if event["forced"] else "think", OWN_HAND, TAKE_CARD if takes else RAISE_HAND)]
         return [(None if event["forced"] else "puzzled", _at(USER_CARD), None)]
     if kind == "stand":
         return [("confident", USER_LOOK, RAISE_HAND)] if mine else []
@@ -115,7 +117,9 @@ def beats(event, game):
 
 
 class Director:
-    def __init__(self, publish, trace, perform, generation, new_trace, dancing, timer=threading.Timer):
+    def __init__(self, publish, trace, perform, generation, new_trace, dancing, timer=threading.Timer, take=lambda: None):
+        """take(): (seconds until her hand is on the card, seconds in all) of her TAKE_CARD, None without one."""
+        self._take = take
         self._publish, self._trace, self._perform = publish, trace, perform
         self._generation, self._new_trace, self._dancing, self._timer = generation, new_trace, dancing, timer
         self._lock = threading.Lock()
@@ -129,14 +133,23 @@ class Director:
             self._timers = []
             self._step += 1
             step = self._step
-        planned = [(event, beat, table(game, n) if k == 0 and event["type"] in CARD_EVENTS else None)
-                   for n, event in enumerate((game or {}).get("events", [])) for k, beat in enumerate(beats(event, game))]
+        take = self._take() if game and body() else None
+        planned, at = [], 0.0  # [(seconds from now, event, beat, cards)]
+        for n, event in enumerate((game or {}).get("events", [])):
+            for k, beat in enumerate(beats(event, game, take is not None)):
+                cards = table(game, n) if k == 0 and event["type"] in CARD_EVENTS else None
+                if beat[2] == TAKE_CARD:
+                    planned += [(at, event, beat, None), (at + take[0], event, (None, None, None), cards)]
+                    at += take[1]
+                else:
+                    planned.append((at, event, beat, cards))
+                    at += BEAT
         trace_id = self._new_trace()
-        for n, (event, beat, cards) in enumerate(planned):
-            if n == 0:
+        for at, event, beat, cards in planned:
+            if at == 0:
                 self._later(step, event, beat, cards, trace_id, body)
                 continue
-            timer = self._timer(n * BEAT, self._later, args=(step, event, beat, cards, trace_id, body))
+            timer = self._timer(at, self._later, args=(step, event, beat, cards, trace_id, body))
             timer.daemon = True
             with self._lock:
                 if step != self._step:

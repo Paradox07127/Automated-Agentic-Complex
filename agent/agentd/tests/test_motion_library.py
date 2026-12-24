@@ -165,7 +165,7 @@ class ReuseTest(base.MotionCase):
         table = {walk: {"action": "generated_walk", "clip": "imported_generated_walk"}}
         performer.tabled = lambda character: table
         performer.offer = lambda spec: (offered.append(spec), (True, None))[1]
-        performer._rows = lambda: [({"id": "generated_walk", "section": "react"}, 2.5)]
+        performer._action = lambda action_id: ({"id": action_id}, 2.5)
         performer.stage = lambda: None
         play = lambda: performer.play_action("generated_walk", generation=4, trace_id="trace-1", group="g")  # noqa: E731
         play()

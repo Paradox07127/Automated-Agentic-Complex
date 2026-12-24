@@ -4,7 +4,7 @@ import threading
 from brain.persona import cue
 from play import relics, shop
 from play.blackjack import IllegalAction
-from play.director import ACTIONS, Director
+from play.director import ACTIONS, TAKE_CARD, Director
 from play.seat import Seat, valid_receipt
 from play.table import NoGame, Table
 from traces.trace_store import new_trace_id
@@ -48,7 +48,8 @@ def route(h, method, path):
 def director(server, timer=threading.Timer):
     if getattr(server, "card_director", None) is None:
         server.card_director = Director(server.registry.publish_event, server._trace, lambda action, trace_id: _perform(server, action, trace_id),
-                                        lambda: server.turn_generation, new_trace_id, server.spatial.dancing, timer)
+                                        lambda: server.turn_generation, new_trace_id, server.spatial.dancing, timer,
+                                        take=lambda: server.motion and server.motion.action_times(TAKE_CARD))
     return server.card_director
 
 

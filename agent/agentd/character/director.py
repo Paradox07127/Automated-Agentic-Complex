@@ -36,6 +36,8 @@ POSTURE = ("full_body", "contact")
 REST_EXITS = ("speech_start", "session_state", "user_typing", "user_drag")
 TYPING_GLANCE = 3.0  # seconds
 COMPUTER_USE_GLANCE = 3.0  # seconds
+WATCH_LOOK = 600.0  # seconds one look at the user's video lasts; one that ran out goes again while they watch
+WATCH_LEVELS = ("quiet", "hard", "routine", "idle")
 FOCUS_GLANCE = 1.0  # seconds
 EDGE = {"kind": "edge", "side": "nearest"}
 STRIDES = (0.5, 3.3)  # strides of a short walk's step; the renderer cuts them to the room on its side
@@ -213,6 +215,7 @@ class Director:
         self._ink = None
         self._stand_until = -math.inf  # clock time until which no seated behavior starts (GUIDE_STAND)
         self._computer_use = {}
+        self._watching = None  # the behavior id of her look at the user's video
         self._glance = None  # {eyes, turn: their behavior ids or None, yaw, until}
 
     def guided(self, place):
@@ -432,6 +435,7 @@ class Director:
             if self.routine.plan is None and not any(r["spec"]["trigger"]["source"] == "tick"
                                               for r in self.port.active.values()):
                 self.level = "idle"
+        self._watch(s, now)
         if self.level != previous:
             self.port.trace_level(previous, self.level, self._why(s, hard))
         if facts is not None:
@@ -916,6 +920,16 @@ class Director:
 
     def _look(self, s, now, window_id, source, event, seconds, exits=("focus_change", "target_gone")):
         return self._offer(_spec("observe", _window(window_id), source, event, 1, EYES, exits, seconds), s, now)
+
+    def _watch(self, s, now):
+        """The renderers read the event "watching": her eyes move in the window and turn back to the user now and then."""
+        if s.get("activity") == "watching" and s["window_id"] is not None and self.level in WATCH_LEVELS:
+            admitted, _, behavior_id = self._offer(_spec("observe", _window(s["window_id"]), "user", "watching", 0, *TICKED["observe"],
+                                                         WATCH_LOOK), s, now)
+            if admitted:
+                self._watching = behavior_id
+        elif (record := self._running(self._watching)) is not None:
+            self.port.cancel(record, "expired", "watch_over")
 
     def resting(self, s, now):
         return self._asleep and not _speech(s) and not s["typing"]

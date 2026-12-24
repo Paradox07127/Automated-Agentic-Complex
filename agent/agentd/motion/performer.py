@@ -191,9 +191,19 @@ class Performer:
             now = self.durations()
             return [(action, now.get(action["id"], length)) for action, length in self._playable[1]]
 
+    def _action(self, action_id):
+        package = self._current()
+        return package and catalog.action(package.root, action_id)
+
+    def action_times(self, action_id):
+        """(the row's pick, its whole length) in seconds, None when her package has no such row."""
+        found = self._action(action_id)
+        return found and (found[0]["event_times"]["pick"], found[1])
+
     def play_action(self, action_id, *, generation, trace_id, group):
-        length_s = next((length for row, length in self._rows() if row["id"] == action_id), None)
-        if length_s is not None:
+        found = self._action(action_id)
+        if found is not None:
+            length_s = self.durations().get(action_id, found[1])
             self._play(action_id, group, length_s, length_s, generation, trace_id, {})
 
     def _play(self, action_id, group, length_s, seconds, generation, trace_id, texts, asked=False):
