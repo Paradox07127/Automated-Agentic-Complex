@@ -32,6 +32,7 @@ AFTER_INPUT = ("Earlier commands may already have taken effect. Use this picture
                "Do not repeat those actions blindly.")
 VIEW_WAIT = 2.5  # seconds a request waits for the first picture of a capture
 FRAME_WAIT = 0.2  # seconds a read-back waits for the picture after an act
+FRESH_WAIT = 2  # seconds she waits, once the user is still, for a picture newer than their input, else she goes on with the newest
 _ASIDE = object()
 HERS = "hers"  # the voice anchor after a step of hers opened another window under a recording
 # Speak only a local observation: the model may predict the outcome before the app gets any input.
@@ -1118,7 +1119,7 @@ class Turn:
                         self.owner._taken_over(self.live)
                         raise Refused("interrupted") from None
                 raise
-            fresh = self.owner._new_picture(self, self._input, 2)
+            fresh = self.owner._new_picture(self, self._input, FRESH_WAIT)
             with self.owner._lock:
                 if not self.current():
                     raise Refused("interrupted")

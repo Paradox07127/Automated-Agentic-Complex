@@ -412,6 +412,7 @@ class DesktopStream(unittest.TestCase):
             self.assertNotIn("核对好了", self.done())
             self.assertEqual(self.dispatches, ["3"])
 
+    @patch.object(turns, "FRESH_WAIT", .05)
     def test_user_intervenes_between_steps_no_second_input(self):
         self.after = lambda _: {"user_acted": True}
         still = threading.Event()
@@ -885,6 +886,7 @@ class StepLoop(unittest.TestCase):
         s.request('Fill Name with "Bob"')
         return results
 
+    @patch.object(turns, "FRESH_WAIT", .05)
     def test_a_step_refused_while_the_user_types_goes_out_once_after_the_pause(self):
         s = self.s
         results = self.typing_refusals(2)

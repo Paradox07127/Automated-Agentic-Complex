@@ -3,6 +3,7 @@ import contextlib
 import json
 import os
 from pathlib import Path
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -98,6 +99,7 @@ def probe():
             snapshot["privacy_rules"] = paths.blacklist(state).exists()
             snapshot["shared"] = server.consent.snapshot()[0]
         if os.environ.get("TEST_SWITCH"):
+            observed.set()  # the fixture job below ends only once its model was looked for
             config = Path(sys.argv[sys.argv.index("--privacy-config") + 1])
             ways = {"card_game": "/play/blackjack", "screen_live": "/live/state", "motion_capture": "/mocap/settings",
                     "motion_generation": "/motion/settings", "personal_agent": "/agent/scopes", "coding_sessions": "/sessions",
@@ -205,7 +207,11 @@ def probe():
             if plugins.on("screen_awareness") or plugins.on("screen_reading"):
                 intake.append(request(server, "POST", "/context/text", {"window_id": 7, "app": "Editor", "bundle_id": "x.Editor",
                                                                        "title": "notes", "text": "tea at nine", "source": "ax"}))
-            time.sleep(1.2)  # the ticker's beats and the workers' first rounds
+            if settle == "shown" and plugins.on("screen_awareness"):
+                from support import wait_for
+                wait_for(lambda: {"memory_extract", "observation_summary"} <= set(asked), 10)
+            else:
+                time.sleep(1.2)  # the ticker's beats and the workers' first rounds, which do nothing
             snapshot.update(intake=intake, kept=[before, stored()])
             snapshot["asked"] = asked
         print("snapshot " + json.dumps(snapshot), flush=True)
@@ -345,6 +351,11 @@ class PluginStartupTest(unittest.TestCase):
         background, attached, text = "background_screenshots", "screenshots", "window_text"
         awareness, reading = ("--plugin-on", "screen_awareness"), ("--plugin-off", "screen_awareness", "--plugin-on", "screen_reading")
         both = {"share_screen_text": True, "share_screenshots": True, "share_background_screenshots": True}
+        run = lambda directory, kept, flags, settings: self.snapshot(  # noqa: E731
+            *flags, directory=directory, settings=settings, TEST_KEPT=kept,
+            AGENTD_DEV_CATALOG=str(AGENTD / "tests/fixtures/characters/current.json"))
+        first = self.enterContext(tempfile.TemporaryDirectory())
+        self.assertEqual(run(first, "store", awareness, both)["frames"], 1)
         for name, flags, settings, frames, episodes, *kept in (
                 ("unchanged", awareness, both, 1, [background, attached, text]),
                 ("background off", awareness, {**both, "share_background_screenshots": False}, 0, [attached, text]),
@@ -353,11 +364,8 @@ class PluginStartupTest(unittest.TestCase):
                 ("screen reading alone, background turned off live", reading, both, 0, [attached, text],
                  json.dumps({**both, "share_background_screenshots": False}))):
             with self.subTest(name), tempfile.TemporaryDirectory() as directory:
-                catalog = str(AGENTD / "tests/fixtures/characters/current.json")
-                run = lambda kept, flags, settings: self.snapshot(  # noqa: E731
-                    *flags, directory=directory, settings=settings, TEST_KEPT=kept, AGENTD_DEV_CATALOG=catalog)
-                self.assertEqual(run("store", awareness, both)["frames"], 1)
-                state = run(*kept or ["read"], flags, settings)
+                shutil.copytree(first, directory, dirs_exist_ok=True)
+                state = run(directory, *kept or ["read"], flags, settings)
                 self.assertEqual((state["frames"], state["episodes"]), (frames, episodes))
                 self.assertEqual(state["on_disk"], [frames, episodes, settings == both and not kept],
                                  "deleted, but left in the file or its -wal")
