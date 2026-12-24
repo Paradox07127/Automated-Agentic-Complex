@@ -82,6 +82,21 @@ test('a store copy whose requires the app does not meet is not used, and the log
   }
 });
 
+test('Pi runs only from the bundle made for the app\'s own runner: its own first, and no copy that does not say so', (t) => {
+  const root = temp(t), app = packagedApp(root), bundle = (n: string) => ({ requires: { 'endfield-pi-runtime': n } });
+  writeFileSync(join(app.bundle, 'agentd/component.json'), JSON.stringify({ id: 'agentd', version: '1', provides: { 'endfield-pi-runtime': '300' } }));
+  component(join(app.bundle, 'harness.pi'), 'harness.pi', '1.10.0.300', bundle('300'));
+  const source = (name: string, version: string, over = {}) => {
+    const store = join(root, name, version);
+    storeCopy(store, 'harness.pi', version, over);
+    return composed(app.resources, store).inUse.find((c) => c.id === 'harness.pi')?.source;
+  };
+  const copies = [['1.10.0', {}], ['1.10.0.299', bundle('299')], ['1.10.0.301', bundle('301')], ['1.11.0.7', bundle('7')], ['1.10.0.300', bundle('300')]] as const;
+  assert.deepEqual(copies.map(([version, over]) => source('beside', version, over)), copies.map(() => 'bundle'));
+  rmSync(join(app.bundle, 'harness.pi'), { recursive: true });
+  assert.deepEqual(copies.map(([version, over]) => source('alone', version, over)), [undefined, undefined, undefined, undefined, 'store']);
+});
+
 test('a renderer that is gone from the app fails with the path that was not found', async (t) => {
   const root = temp(t), app = packagedApp(root), { paths } = composed(app.resources, join(root, 'none'));
   const config = parseConfig(JSON.stringify({ agentd_port: 48999, support_dir: join(root, 's'), characters: [{ id: 'aster', name: '示例甲', avatar_app: '' }] }),

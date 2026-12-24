@@ -17,6 +17,7 @@ import windows_exe
 from character_library import container
 from components.index import meets, parse, provided
 from components.store import Store
+from harness_runtime import lock_hashes, pi_bundle, pi_version
 from test_harness_runtime import prepared_fixture
 from test_build_components import fake_breeze, fake_gsv
 
@@ -151,6 +152,11 @@ class PackageWindowsTests(unittest.TestCase):
         package = self.output / 'Agentic Complex'
         check_card_table(self, package / 'resources/components', check_downloads(self, self.output, package / 'resources'))
         self.assertEqual(receipt['fuses'], FUSES)
+        pi = json.loads((package / 'resources/components/harness.pi/component.json').read_text(encoding='utf-8'))
+        self.assertEqual(pi['version'], f"{pi_version()}.{pi_bundle(lock_hashes())}")
+        self.assertTrue(build_components.accepted(pi, receipt['accepts']))
+        for other in (dict(pi, version=pi_version(), requires={}), dict(pi, requires={build_components.PI_BUNDLE: '1'})):
+            self.assertFalse(build_components.accepted(other, receipt['accepts']))
         app = package / 'resources/app'
         entry = json.loads((app / 'package.json').read_text(encoding='utf-8'))['main']
         self.assertTrue((app / entry).is_file())

@@ -17,7 +17,7 @@ from character_library import container, version_key, write_json
 import component_index
 import component_manifest
 from engine_build import visual_studios
-from harness_runtime import LAYOUT
+from harness_runtime import LAYOUT, lock_hashes, pi_bundle
 from infra.platform import lock_file
 from source_fingerprint import BROWSER_HOST_FILES, CONTENT_PACKAGES, CONTENT_SOURCES, digest
 
@@ -58,6 +58,8 @@ PROPS_VERSION = '1.0'
 # The table's document in the props package and, in the Windows renderer, the schema both renderers read it by.
 TABLE_DOCUMENT = 'interaction/cardtable.json'
 TABLE_READER = RENDERER_SOURCES / 'windows/src/host_table.cpp'
+# What harness.pi requires of agentd, whose pi_runner.mjs runs in it.
+PI_BUNDLE = 'endfield-pi-runtime'
 # The oldest version of each download the app runs with.
 OLDEST_VERSIONS = ROOT / 'protocol/ui-bridge/components.mts'
 # The built main process and the preview addon as app/electron/build.mjs writes them on either platform; source maps stay out.
@@ -456,8 +458,10 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
     stage, python, prepared = map(Path, (stage, python, harness_runtime))
     prepared = prepared.resolve()
     harness_platform, stage_python, fbx_name, music_name, lzfse_name, image_name = PLATFORMS[platform]
-    # The release entry validated the prepared runtime.
+    # release.py validated all of the prepared runtime, package_windows.py nothing.
     manifest = json.loads((prepared / 'manifest.json').read_text(encoding='utf-8'))
+    if manifest['locks'] != lock_hashes(): raise ValueError('harness_runtime_locks_stale')
+    bundle = pi_bundle(manifest['locks'])
     component = stage_python(stage, python=python, prepared_site=prepared / 'python-site')
     python_version = component['version']
     components = [component]
@@ -467,8 +471,8 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
     shutil.copy2(prepared / node, pi / node)
     shutil.copy2(prepared / 'node/LICENSE', pi / 'licenses/Node-LICENSE')
     shutil.copytree(prepared / 'pi-runtime', pi / 'pi-runtime', symlinks=True)
-    components.append(dict(id='harness.pi', version=manifest['pi_version'], entrypoints={'node': node},
-                           provides={}, requires={}))
+    components.append(dict(id='harness.pi', version=f"{manifest['pi_version']}.{bundle}", entrypoints={'node': node},
+                           provides={}, requires={PI_BUNDLE: bundle}))
     downloads = [stage_gsv(stage / 'voice.gsv/payload', platform, prepared,
                            stage / 'runtime.python/payload' / component['entrypoints']['python'])]
     service = stage / 'agentd/payload'
@@ -498,7 +502,7 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
                      'fbx_tool': 'tools/' + fbx_name, 'lzfse_lib': 'tools/' + lzfse_name,
                      'image_lib': 'tools/' + image_name,
                      **({'music_tool': 'tools/' + music_name} if music_name else {})},
-        provides={'C6': '1', 'C9': '1'}, requires={'runtime.python': python_version}))
+        provides={'C6': '1', 'C9': '1', PI_BUNDLE: bundle}, requires={'runtime.python': python_version}))
     components.append(stage_breeze(stage / 'voice.breeze/payload', platform, build_version))
     stage_ui(web_dist, ui_art, stage / 'web-ui/payload', game_ui)
     components.append(dict(id='web-ui', version=build_version, entrypoints={'index': 'ui/main.html'},

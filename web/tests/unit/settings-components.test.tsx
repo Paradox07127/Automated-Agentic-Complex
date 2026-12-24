@@ -114,4 +114,11 @@ describe('settings › 服务 › 组件', () => {
       cleanup();
     }
   });
+
+  it('Pi reads as its own version, without the number of the app\'s bundle of it', async () => {
+    const app = cardTable(null, []);
+    app.used = app.used.map((c) => (c.id === 'harness.pi' ? { ...c, version: '1.10.0.2874512345' } : c));
+    await draw(app);
+    expect(screen.getByText('1.10.0')).toBeTruthy();
+  });
 });

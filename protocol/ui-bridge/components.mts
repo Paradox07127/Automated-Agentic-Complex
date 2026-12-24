@@ -79,8 +79,9 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
-/** The oldest copies this app runs with: from 0.1.6 on gsv_server cuts the reply of a line it failed to speak. */
-export const OLDEST: Readonly<Record<string, string>> = { [VOICE_ENGINE]: '0.1.6' };
+/** The oldest copies this app runs with: from 0.1.6 on gsv_server cuts the reply of a line it failed to speak; Pi's copies with only
+ *  Pi's own version do not say which app they are for, as `requires` does since. */
+export const OLDEST: Readonly<Record<string, string>> = { [VOICE_ENGINE]: '0.1.6', 'harness.pi': '1.10.0.1' };
 export const fits = (id: string, version: string): boolean => !Object.hasOwn(OLDEST, id) || compareVersions(version, OLDEST[id]!) >= 0;
 
 /** The newest version of `id` this computer can install and this app runs with. */

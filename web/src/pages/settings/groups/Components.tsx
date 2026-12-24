@@ -55,6 +55,9 @@ interface ComponentRow {
 const NAMES: Readonly<Record<string, 'harnessPi' | 'voiceGsv' | 'serviceMocap' | 'cardTable'>> = { 'harness.pi': 'harnessPi', [VOICE_ENGINE]: 'voiceGsv', [MOCAP_SERVICE]: 'serviceMocap', [CARD_TABLE]: 'cardTable' };
 export const nameOf = (id: string) => (Object.hasOwn(NAMES, id) ? i18next.t(`settingsGroups:components.names.${NAMES[id]!}`) : undefined);
 
+/** Pi's own version, without the number of the app's bundle of it (tools/release/harness_runtime.py `pi_bundle`). */
+const shownVersion = (id: string, version: string) => (id === 'harness.pi' ? version.split('.').slice(0, 3).join('.') : version);
+
 /** One row per id of `components.list`, the index and the store, in that order. */
 function componentRows(launched: readonly ComponentInUse[] | null, body: WireComponents | null, installs: StartInstalls): ComponentRow[] {
   const used = launched ?? [], available = body?.available ?? [], installed = body?.store.installed ?? [], jobs = body?.jobs ?? [];
@@ -214,7 +217,7 @@ export function ComponentLine({ c, row, info, confirm }: { c: Components; row: C
       control={
         <span className={styles.ctl}>
           <span className={styles.meta}>
-            {row.version && <span>{row.version}</span>}
+            {row.version && <span>{shownVersion(row.id, row.version)}</span>}
             {row.bytes !== null && <span>{sizeText(row.bytes)}</span>}
           </span>
           {row.job ? (

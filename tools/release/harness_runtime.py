@@ -1,5 +1,6 @@
 """Prepare the locked personal-agent dependencies outside a release app, and verify a prepared result before staging."""
 import argparse
+import hashlib
 from importlib import metadata
 import json
 import os
@@ -50,6 +51,12 @@ def lock_hashes(root=ROOT):
 
 def pi_version(root=ROOT):
     return json.loads((root / LOCKS[2]).read_text(encoding='utf-8'))['packages']['node_modules/@earendil-works/pi-coding-agent']['version']
+
+
+def pi_bundle(locks):
+    """A number for what harness.pi holds, from a prepared runtime's `locks`: Pi's packages, Node, and pi_install_runtime.py, which
+    says what of Pi pi_runner.mjs finds in it. It has no order: agentd runs with the bundle of its own number only."""
+    return str(int(hashlib.sha256(''.join(locks[name] for name in LOCKS[2:5]).encode()).hexdigest()[:8], 16))
 
 
 def voice_wheels(root=ROOT, platform=HOST):

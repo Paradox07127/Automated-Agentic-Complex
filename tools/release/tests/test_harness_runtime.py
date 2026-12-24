@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_components import PLATFORMS, SITE_UNUSED
-from harness_runtime import (HOST, LAYOUT, SITES, check_voice_wheels, inventory_tree, lock_hashes, pi_version, python_pins, digest,
+from harness_runtime import (HOST, LAYOUT, SITES, check_voice_wheels, inventory_tree, lock_hashes, pi_bundle, pi_version, python_pins, digest,
                              validate_runtime, verify_node)
 
 
@@ -92,6 +92,12 @@ class HarnessPackagingTests(unittest.TestCase):
             directory = prepared_fixture(Path(temporary) / 'runtime')
             with patch('harness_runtime.lock_hashes', return_value={'new-lock': 'changed'}):
                 with self.assertRaisesRegex(ValueError, 'locks_stale'): validate_runtime(directory)
+
+    def test_the_number_of_the_pi_bundle_changes_with_what_is_in_it_alone(self):
+        locks = lock_hashes(); number = pi_bundle(locks)
+        self.assertRegex(number, r'^\d+$')
+        changes = {name for name in locks if pi_bundle(locks | {name: 'changed'}) != number}
+        self.assertEqual({Path(name).name for name in changes}, {'package-lock.json', 'node-runtime.lock.json', 'pi_install_runtime.py'})
 
     def test_external_symlink_is_not_a_bundled_dependency(self):
         with tempfile.TemporaryDirectory() as temporary:
