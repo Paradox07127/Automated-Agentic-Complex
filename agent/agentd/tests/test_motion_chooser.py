@@ -476,6 +476,20 @@ class MotionSettingsTest(unittest.TestCase):
         chooser.set_framing("full")
         self.assertIn("crouch", self.clips(chooser))
 
+    def test_bust_framing_follows_the_packs_marks(self):
+        root = prefs_pack(self.root / "marks")
+
+        def metadata(d):
+            d["clips"]["stretch"].update(stance_end="move", fits_bust=True)
+            d["clips"]["nod"]["fits_bust"] = False
+        edit(root, "interaction/motion-metadata.json", metadata)
+        edit(root, "animation/intent-motion-map.json", lambda d: d["clips"]["shrug"].update(next="nod"))
+        chooser = MotionChooser(root)
+        chooser.set_framing("bust")
+        clips = self.clips(chooser)
+        self.assertIn("stretch", clips)
+        self.assertFalse({"nod", "shrug"} & clips)
+
 
 if __name__ == "__main__":
     unittest.main()

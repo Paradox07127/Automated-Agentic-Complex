@@ -198,6 +198,8 @@ class PoseFamilies:
 
 
 def _outside_bust(row):
+    if "fits_bust" in row:
+        return not row["fits_bust"]
     stances = {row["stance_start"], row["stance_end"]}
     if not stances.isdisjoint(("air", "sit", "floor", "lie")):
         return True
