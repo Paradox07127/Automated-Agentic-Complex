@@ -374,7 +374,7 @@
     "unread": "Not Read",
     "off": "Off",
     "chat": "Chat (voice and text; recent chats and your profile also go out as they are when memories are sorted)",
-    "memory": "Memories for outside programs",
+    "memory": "Memories",
     "noAccessibility": "Can’t be read without the Accessibility permission; turn it on under System Permissions below",
     "agentSessions": "Agent session records",
     "tts": "Voice (text sent to be spoken)",
@@ -401,7 +401,9 @@
       "recent": "Deletes screen observations from the last 15 minutes, hour or today, with their activity summaries, derived memories and the daily and weekly reports that used them; can’t be undone",
       "act": "Deletes every screen observation, the action timeline, activity summaries, derived memories, all daily and weekly reports and chat turn steps; can’t be undone. Left alone, screenshots are kept 2 hours, observed text 24 hours, and activity summaries and work segments up to 30 days",
       "all": "Deletes memories, chats, tasks, activity records, chat turn steps and logs, keeping settings and API Keys; can’t be undone"
-    }
+    },
+    "external": "Outside programs",
+    "timeline": "Apps, window titles and website domains of the last 24 hours"
   },
   "scope": {
     "noFolder": "No folder chosen",
@@ -910,8 +912,7 @@
       "mocap": "Video",
       "activity": "Activity type, time used today and most-used app names",
       "actions": "Time, kind and shortcut keys of recent actions",
-      "memory": "Memories",
-      "voice_audio": "Your voice as you speak"
+      "memory": "Memories"
     },
     "action": {
       "account": "Go to AI Engine",

@@ -31,7 +31,7 @@ SHAPE = {"type": "array", "items": strict(
     # latest actions' time, kind and keys that go with it while the action timeline is on.
     outbound={"type": "array", "items": {"enum": [
         "collaboration", "kernel", "activity", "actions", "memory", "wintext", "web", "typing", "shot", "bgshot",
-        "agent_sessions", "tts", "motion", "mocap", "voice_audio"]}},
+        "agent_sessions", "tts", "motion", "mocap"]}},
     agentd=strict(routes=TEXTS), shell=strict(subsystems=TEXTS), web=strict(settings=TEXTS))}
 
 

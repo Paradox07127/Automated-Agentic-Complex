@@ -55,6 +55,8 @@ it('lists each reading that leaves the computer, by the features that run and th
     [['screen_reading', 'screen_awareness'], { shot: true, web: true }, [WINDOW, '网页正文：送到模型服务', SHOT, ACTIVITY]],
     [['coding_sessions'], { agent_sessions: true }, ['智能体会话记录：送到模型服务']],
     [['screen_live'], {}, ['共享画面和确认发送的文字：送到协作模型']],
+    [['external_access'], ALL_ON, ['记忆：送到外部程序']],
+    [['external_access', 'screen_awareness'], { actions: true }, ['记忆：送到外部程序', '近 24 小时的应用、窗口标题和网站域名：送到外部程序', ACTIVITY, '最近的操作时间、操作类型和快捷键：送到模型服务']],
     [['voice'], { voiceProvider: 'openai_speech' }, ['语音（送去合成的文字）：送到语音合成服务']],
   ] as Array<[PluginId[], Vals, string[]]>)
     expect(sent(ids, vals).sort(), `${ids.join()} ${JSON.stringify(vals)}`).toEqual([...want].sort());
