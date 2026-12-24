@@ -120,6 +120,8 @@ export class CardTable {
       if (turn !== this.turn) return;
       if (!r.ok) {
         this.end();
+        // The renderer may still seat her.
+        if (r.reason === 'timeout') void this.close();
         this.o.notify(notOpened(r.reason === 'busy' || r.reason === 'unsupported' ? r.reason : 'unknown'));
         return;
       }
@@ -152,7 +154,7 @@ export class CardTable {
       };
       send();
     });
-    this.left = closing;
+    this.left = Promise.all([this.left, closing]);
     return closing;
   }
 

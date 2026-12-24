@@ -10,6 +10,7 @@ import type { Handler } from '../src/common/bridge.ts';
 import type { AgentdApi } from '../src/common/c6.ts';
 import { PageSession } from '../src/common/page.ts';
 import type { EventSource, StreamEvent } from '../src/common/page.ts';
+import type { Rect } from '../src/common/placement.ts';
 import { settle } from './wait.ts';
 
 (globalThis as Record<string, unknown>).__desktopAssemblyElectron = {
@@ -24,14 +25,14 @@ registerHooks({
 const { DesktopAssembly } = await import('../src/main/desktop/assembly.ts');
 type DesktopOptions = import('../src/main/desktop/assembly.ts').DesktopOptions;
 
-/** `shown` gets `show <route>` at each showInactive and `hide <route>` at each hide, `moved` each setBounds. */
+/** `shown` gets `show <route>` at each showInactive, `hide <route>` at each hide and `focus <route>` at each focus, `moved` each setBounds. */
 function fakeWindow(route: string, id: number, shown: (route: string) => void, moved: (route: string, b: Rectangle) => void) {
   const contents = Object.assign(new EventEmitter(), { id, send() {}, isDestroyed: () => false, setWindowOpenHandler() {} });
   let bounds = { x: 0, y: 0, width: 100, height: 100 };
   const events = new EventEmitter();
   return Object.assign(events, {
     webContents: contents, setFocusable() {}, loadURL: async () => {}, getBounds: () => bounds, isDestroyed: () => false,
-    isFocused: () => false, showInactive() { shown(`show ${route}`); }, hide() { shown(`hide ${route}`); }, setIgnoreMouseEvents() {}, setOpacity() {}, focus() {},
+    isFocused: () => false, showInactive() { shown(`show ${route}`); }, hide() { shown(`hide ${route}`); }, setIgnoreMouseEvents() {}, setOpacity() {}, focus() { shown(`focus ${route}`); },
     destroy() { events.emit('closed'); },
     setBounds(b: typeof bounds) { bounds = b; moved(route, b); },
   });
@@ -39,7 +40,7 @@ function fakeWindow(route: string, id: number, shown: (route: string) => void, m
 
 /** An assembly on fake windows, with no hot keys, until `done`, with config.json in a temporary support dir. */
 function setup(o: { request?: AgentdApi['text']; feed?: EventSource; makeWindow?: (kind: string) => void;
-  unread?: DesktopOptions['unread']; state?: () => Record<string, unknown>; hidden?: () => boolean; lookTarget?: DesktopOptions['lookTarget']; systemPaused?: () => boolean; idleSeconds?: () => number; hover?: DesktopOptions['hover']; config?: object } = {}) {
+  unread?: DesktopOptions['unread']; state?: () => Record<string, unknown>; hidden?: () => boolean; lookTarget?: DesktopOptions['lookTarget']; systemPaused?: () => boolean; idleSeconds?: () => number; hover?: DesktopOptions['hover']; config?: object; body?: () => Rect; appHidden?: () => boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'desktop-assembly-'));
   writeFileSync(join(dir, 'config.json'), JSON.stringify(o.config ?? {}));
   const calls: string[] = [];
@@ -73,8 +74,9 @@ function setup(o: { request?: AgentdApi['text']; feed?: EventSource; makeWindow?
     mouseDowns: () => () => {},
     unread: o.unread ?? (() => null),
     dockChanged() {},
+    appHidden: o.appHidden ?? (() => false),
     ringOpened() {},
-    notifier: { post: async (note) => { calls.push(`note ${note.text}`); return true; }, withdraw() {} }, systemNotes: () => true,
+    notifier: { post: async (note) => { calls.push(`note ${note.text}`); return true; }, withdraw: (ids) => { if (ids.length > 0) calls.push(`withdraw ${ids.join()}`); } }, systemNotes: () => true,
     covers: () => [], reserved: () => [], bust: () => null,
     guard: { origin: 'app://x', openExternal() {}, popUpMenu() {}, uiLog: join(dir, 'ui.log'), recordError() {} },
     register: (contents, page, ops) => {
@@ -85,7 +87,7 @@ function setup(o: { request?: AgentdApi['text']; feed?: EventSource; makeWindow?
     request: o.request ?? (async () => ({ status: 503, body: '{}' })),
     lookTarget: o.lookTarget ?? (async () => ({ why: 'no_focus' })),
     feed: o.feed ?? null,
-    sample: () => ({ now: performance.now() / 1000, body: { x: 600, y: 100, w: 200, h: 400 }, bodyAt: performance.now() / 1000, visual: null,
+    sample: () => ({ now: performance.now() / 1000, body: o.body?.() ?? { x: 600, y: 100, w: 200, h: 400 }, bodyAt: performance.now() / 1000, visual: null,
       placement: null, dragging: false }),
     avatarHidden: o.hidden ?? (() => false), frontFullscreen: () => false, remindersRoute: () => '/home', figure: () => 'si/default',
     hover: o.hover ?? (() => ({ present: false, within: () => false })),
@@ -252,6 +254,123 @@ test('an approval shows as soon as its card is drawn, with her gesture, which en
   pending.length = 0;
   await agentd.reread();
   assert.deepEqual(h.calls.slice(2), ['present right close']);
+  h.done();
+});
+
+test('a card\'s field gets the keyboard and gives it back without 快速输入 open, so she walks and answers clicks', async () => {
+  const h = setup();
+  h.desktop.start();
+  h.desktop.notice('开始');
+  confirmCard(h);
+  h.calls.length = 0;
+  await h.call('/bubble', 'window.takeKey', []);
+  assert.deepEqual([h.calls, h.desktop.quickInputOpen, h.desktop.holdsWalks], [['focus /bubble'], false, false]);
+  await h.call('/bubble', 'window.releaseKey', []);
+  assert.deepEqual(h.calls.slice(1), ['hide /bubble', 'show /bubble']);
+  h.done();
+});
+
+/** The chip page: its column, 118 tall, drawn while its anchor has room, reported a moment after it changes. */
+function chipPage(h: ReturnType<typeof setup>) {
+  const anchors = h.watch('/chip', 'window.onAnchor') as { docked: string | null }[];
+  let drawn: boolean | null = null;
+  return { anchors, render() {
+    const draws = !anchors.at(-1)?.docked;
+    if (draws === drawn) return;
+    drawn = draws;
+    h.call('/chip', 'window.setInteractiveRegions', draws
+      ? [[{ x: 324, y: 4, width: 34, height: 118, drag: true }], [{ x: 324, y: 4, w: 34, h: 118 }]] : [[], []]);
+    h.call('/chip', 'window.setContentSize', [{ width: 682, height: 256 }]);
+  } };
+}
+
+test('beside a card that leaves the status column no room it goes once and stays away, and comes back as the card closes or she steps down', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  let hidden = false, y = 20;
+  const h = setup({ hidden: () => hidden, body: () => ({ x: 600, y, w: 300, h: 900 }), unread: () => ({ count: 1, text: '第一句。' }) });
+  h.desktop.start();
+  h.desktop.inboxChanged();
+  h.desktop.notice('开始');
+  const chip = chipPage(h);
+  const run = (seconds: number) => {
+    for (let i = 0; i < seconds * 30; i += 1) {
+      now += 34;
+      t.mock.timers.tick(34);
+      chip.render();
+    }
+  };
+  chip.render();
+  run(2);
+  const windows = () => h.calls.filter((c) => c.endsWith('/chip'));
+  assert.deepEqual(windows(), ['show /chip']);
+  h.call('/bubble', 'window.setContentSize', [{ width: 412, height: 760 }]);
+  const card = [{ x: 16, y: 22, width: 380, height: 722 }];
+  h.call('/bubble', 'window.setInteractiveRegions', [card]);
+  const told = chip.anchors.length;
+  run(10);
+  assert.ok(chip.anchors.slice(told).every((a) => a.docked === 'noroom'), JSON.stringify(chip.anchors));
+  assert.deepEqual(windows(), ['show /chip', 'hide /chip']);
+  hidden = true;
+  run(2);
+  hidden = false;
+  run(2);
+  assert.deepEqual(windows(), ['show /chip', 'hide /chip'], 'she was away and is back, with the card still there');
+  h.call('/bubble', 'window.setInteractiveRegions', [[]]);
+  run(3);
+  assert.deepEqual(windows(), ['show /chip', 'hide /chip', 'show /chip']);
+  h.calls.length = 0;
+  h.call('/bubble', 'window.setInteractiveRegions', [card]);
+  run(3);
+  assert.deepEqual(windows(), ['hide /chip']);
+  // Over her head there is room now for its marks, not for the tallest column.
+  y = -150;
+  run(3);
+  assert.deepEqual(windows(), ['hide /chip', 'show /chip']);
+  h.done();
+});
+
+test('while the user has hidden the app a card and the column that come wait, and show once it is back; what the user opens shows at once', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  let appHidden = false;
+  const h = setup({ appHidden: () => appHidden, unread: () => ({ count: 1, text: '第一句。' }), state: () => ({ showHoverHints: false }) });
+  h.desktop.start();
+  h.desktop.inboxChanged();
+  h.desktop.notice('开始');
+  appHidden = true;
+  chipPage(h).render();
+  confirmCard(h);
+  t.mock.timers.tick(20_000);
+  h.call('/bubble', 'window.releaseKey', []);
+  assert.deepEqual(h.calls, []);
+  h.desktop.openWheel({ x: 700, y: 500 });
+  h.call('/cmd', 'window.setContentSize', [{ width: 520, height: 520 }]);
+  h.call('/cmd', 'window.setInteractiveRegions', [[{ x: 0, y: 0, width: 520, height: 520 }]]);
+  assert.deepEqual(h.calls, ['show /cmd', 'focus /cmd']);
+  h.desktop.close();
+  h.calls.length = 0;
+  appHidden = false;
+  t.mock.timers.tick(100);
+  assert.deepEqual(h.calls.toSorted(), ['show /bubble', 'show /chip']);
+  appHidden = true;
+  h.call('/bubble', 'window.releaseKey', []);
+  t.mock.timers.tick(5000);
+  assert.deepEqual(h.calls.length, 2, 'the app hidden with both on the desktop');
+  h.done();
+});
+
+test('while the user has hidden the app an approval and a question come as system notifications, taken back once answered', async () => {
+  const pending = [pendingApproval('a1'), { ...pendingApproval('q1'), kind: 'question' }];
+  const agentd = approvalsAgentd(pending);
+  const h = setup({ appHidden: () => true, request: agentd.request, feed: agentd.feed });
+  h.desktop.start();
+  h.desktop.agentd(true);
+  await settle();
+  assert.deepEqual(h.calls, ['note 有一项操作等你批准', 'note 有一个问题等你回答']);
+  pending.shift();
+  await agentd.reread();
+  assert.deepEqual(h.calls.slice(2), ['withdraw a1']);
   h.done();
 });
 

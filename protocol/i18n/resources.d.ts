@@ -95,7 +95,9 @@ export interface Resources {
       "waiting": "待处理",
       "error": "出错",
       "brief": "简报",
-      "reminder": "提醒"
+      "reminder": "提醒",
+      "approval": "有一项操作等你批准",
+      "question": "有一个问题等你回答"
     },
     "onboarding": {
       "notSaved": "配置未能保存，请检查配置文件写入权限后重试"

@@ -22,7 +22,7 @@ function fakeWindow(options: BrowserWindowConstructorOptions) {
 function panel(kind: 'bubble' | 'cmd', win: BrowserWindow) {
   return new DesktopPanel({ kind, url: 'app://x', makeWindow: (take) => { take(win, false); return () => {}; },
     toDip: (f) => ({ x: f.x, y: 1000 - f.y - f.h, width: f.w, height: f.h }),
-    cursor: () => ({ x: 0, y: 0 }), mouse: () => ({ x: 0, y: 0 }), passAll: () => false, register() {}, unregister() {}, log() {},
+    cursor: () => ({ x: 0, y: 0 }), mouse: () => ({ x: 0, y: 0 }), passAll: () => false, appHidden: () => false, register() {}, unregister() {}, log() {},
     guard: { origin: 'app://x', openExternal() {}, popUpMenu() {}, uiLog: '/nonexistent/ui.log', recordError() {} } });
 }
 

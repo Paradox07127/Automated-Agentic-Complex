@@ -277,12 +277,12 @@ class TraceStore:
         return {"trace_id": trace_id, "events": events,
                 "skew_ms": {f"{p}/{epoch}": round(s / timedelta(milliseconds=1)) for (p, epoch), s in skew.items()}}
 
-    def turns(self, since=None, limit=50, source=None, result=None, *, turn_id=None, trace_id=None):
+    def turns(self, since=None, limit=50, source=None, result=None, *, turn_id=(), trace_id=()):
         where, args = [], []
-        for name, value in (('turn_id', turn_id), ('trace_id', trace_id)):
-            if value is not None:
-                where.append(f'i.{name}=?')
-                args.append(value)
+        for name, values in (('turn_id', turn_id), ('trace_id', trace_id)):
+            if values:
+                where.append(f"i.{name} IN ({', '.join('?' * len(values))})")
+                args.extend(values)
         if since is not None:
             where.append('julianday(t_wall)>=julianday(?)')
             args.append(_parse(since).isoformat())

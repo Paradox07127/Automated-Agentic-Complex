@@ -42,6 +42,8 @@ export interface DesktopOptions {
   cursorDip(): { x: number; y: number };
   mouse(): { x: number; y: number };
   clickThroughAll(): boolean;
+  /** The user hid the whole app (macOS). */
+  appHidden(): boolean;
   register(contents: WebContents, page: PageSession, ops: ReadonlyMap<string, Handler<PageSession>>): void;
   unregister(id: number): void;
   baseOps: ReadonlyMap<string, Handler<PageSession>>;
@@ -157,8 +159,8 @@ export class DesktopAssembly {
 
   constructor(options: DesktopOptions) {
     this.o = options;
-    this.source = new StackSource({ request: options.request, avatarHidden: options.avatarHidden,
-      frontFullscreen: options.frontFullscreen, systemNotes: options.systemNotes, remindersRoute: options.remindersRoute, playSound: options.playSound, notifier: options.notifier });
+    this.source = new StackSource({ request: options.request, avatarHidden: () => options.avatarHidden() || options.appHidden(),
+      frontFullscreen: options.frontFullscreen, appHidden: options.appHidden, systemNotes: options.systemNotes, remindersRoute: options.remindersRoute, playSound: options.playSound, notifier: options.notifier });
     const panel = (kind: PanelKind) => {
       const url = options.url(`/${kind}`), shared = SHARED.has(kind);
       const p: DesktopPanel = new DesktopPanel({
@@ -171,7 +173,7 @@ export class DesktopAssembly {
         cursor: options.cursorDip, mouse: options.mouse, register: (contents, page) => {
           options.register(contents, page, this.ops(p));
         },
-        unregister: options.unregister, guard: options.guard, log: options.log, passAll: options.clickThroughAll,
+        unregister: options.unregister, guard: options.guard, log: options.log, passAll: options.clickThroughAll, appHidden: options.appHidden,
         ...((kind === 'bubble' || kind === 'chip') && { covers: options.covers }),
       });
       p.onVisibility = () => this.kick();
@@ -501,7 +503,7 @@ export class DesktopAssembly {
   }
 
   private wantsFollow(): boolean {
-    return !this.o.systemPaused() && this.follow.wantsTicks;
+    return !this.o.systemPaused() && (this.follow.wantsTicks || Object.values(this.panels).some((p) => p.isHeld));
   }
 
   syncClock(): void {
@@ -728,6 +730,10 @@ export class DesktopAssembly {
         if (kind === 'cmd') this.close();
         else if (kind === 'console') this.closeConsole();
         else p.close();
+        return null;
+      }],
+      ['window.takeKey', () => {
+        p.takeKey();
         return null;
       }],
       ['window.releaseKey', () => {

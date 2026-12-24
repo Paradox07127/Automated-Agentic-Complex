@@ -13,6 +13,8 @@ interface StackSourceOptions {
   request: AgentdApi['text'];
   avatarHidden(): boolean;
   frontFullscreen(): boolean;
+  /** The user hid the whole app: its panels show no card. */
+  appHidden(): boolean;
   /** 使用系统通知. */
   systemNotes(): boolean;
   remindersRoute(): string;
@@ -120,10 +122,12 @@ export class StackSource implements EventSource {
       if (this.known.has(card.id)) continue;
       const { presentation: p } = card;
       if (p.system_note && p.note && this.covered()) this.post(card.id, p);
+      else if (PRESENTS.includes(card.kind) && this.options.appHidden() && this.options.systemNotes()) this.postAsk(card);
       else if (p.mode === 'sound') sound = true;
     }
     this.known = new Set(view.cards.map((c) => c.id));
-    const gone = this.notes.filter((id) => !view.notes.includes(id) && this.notified.delete(id));
+    const asks = this.agentd.filter((c) => PRESENTS.includes(c.kind) && !this.known.has(c.id)).map((c) => c.id);
+    const gone = [...asks, ...this.notes.filter((id) => !view.notes.includes(id))].filter((id) => this.notified.delete(id));
     if (gone.length > 0) this.options.notifier.withdraw(gone);
     this.notes = view.notes;
     this.agentd = view.cards;
@@ -133,6 +137,14 @@ export class StackSource implements EventSource {
 
   /** Her panels draw no notice now. */
   private covered(): boolean { return this.options.avatarHidden() || this.options.frontFullscreen(); }
+
+  private postAsk({ id, kind, presentation }: AgentdCard): void {
+    this.notified.add(id);
+    void this.options.notifier.post({ id, kind: 'waiting', text: i18n.t(kind === 'question' ? 'appCommon:notify.question' : 'appCommon:notify.approval'),
+      sound: presentation.mode === 'sound', sessionId: null, traceId: null, commitmentId: null }).catch(() => false).then((posted) => {
+      if (!posted && presentation.mode === 'sound') this.options.playSound();
+    });
+  }
 
   private post(id: string, p: AgentdCard['presentation']): void {
     const note = p.note!;

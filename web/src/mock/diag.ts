@@ -292,11 +292,11 @@ export const routes: MockRoute[] = [
     handler: ({ query }) => {
       const since = query.get('since');
       const limit = Number(query.get('limit') ?? 50);
-      const turnId = query.get('turn_id');
+      const turnIds = query.getAll('turn_id');
       const traceId = query.get('trace_id');
       if (hashQuery().get('state') === 'error') return OFFLINE;
       const from = since != null ? isoToMs(since) : -Infinity;
-      return ok({ turns: TRACE_TURNS.filter((r) => isoToMs(r.started_at) >= from && (turnId == null || r.turn_id === turnId) && (traceId == null || r.trace_id === traceId)).slice(0, limit) });
+      return ok({ turns: TRACE_TURNS.filter((r) => isoToMs(r.started_at) >= from && (turnIds.length === 0 || turnIds.includes(r.turn_id)) && (traceId == null || r.trace_id === traceId)).slice(0, limit) });
     },
   },
   {

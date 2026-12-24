@@ -35,7 +35,7 @@ function fakeWindow() {
 
 const panelOn = (win: ReturnType<typeof fakeWindow>['win'], o: Partial<PanelOptions>) => new DesktopPanel({ kind: 'bubble', url: 'app://x',
   makeWindow: (take) => { take(win as unknown as BrowserWindow, false); return () => {}; }, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
-  cursor: () => ({ x: 0, y: 0 }), mouse: () => ({ x: 0, y: 0 }), passAll: () => false, register() {}, unregister() {}, log() {},
+  cursor: () => ({ x: 0, y: 0 }), mouse: () => ({ x: 0, y: 0 }), passAll: () => false, appHidden: () => false, register() {}, unregister() {}, log() {},
   guard: { origin: 'app://x', openExternal() {}, popUpMenu() {}, uiLog: '/nonexistent/ui.log', recordError() {} }, ...o });
 
 test('the page of a panel cannot navigate away', () => {

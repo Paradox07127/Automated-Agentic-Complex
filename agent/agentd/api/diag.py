@@ -25,7 +25,7 @@ class DiagMixin:
             if not 1 <= limit <= PAGE_MAX:
                 raise ValueError(limit)
             if path == "/trace/turns":
-                ids = {key: raw[key][0] for key in ("turn_id", "trace_id") if key in raw}
+                ids = {key: raw[key] for key in ("turn_id", "trace_id") if key in raw}
                 turns = store.turns(one("since"), limit, one("source"), one("result"), **ids)
                 owners = self.server.history.conversations.owners_of_turns(t["turn_id"] for t in turns)
                 for turn in turns:

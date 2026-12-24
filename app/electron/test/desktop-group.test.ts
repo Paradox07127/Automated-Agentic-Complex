@@ -102,7 +102,7 @@ function panels(h: ReturnType<typeof harness>, hidden: () => boolean = () => fal
     kind, url: url(`/${kind}`),
     makeWindow: (take) => h.group.request(kind, url(`/${kind}`), take), group: h.group, keep: () => !hidden(),
     toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }), cursor: () => ({ x: 0, y: 0 }), mouse: () => ({ x: 0, y: 0 }),
-    passAll: () => false, register: (contents) => registered.push(contents.id), unregister() {}, log() {}, guard: guardPorts(),
+    passAll: () => false, appHidden: () => false, register: (contents) => registered.push(contents.id), unregister() {}, log() {}, guard: guardPorts(),
   });
   return { bubble: panel('bubble'), chip: panel('chip'), dock: panel('dock'), registered };
 }

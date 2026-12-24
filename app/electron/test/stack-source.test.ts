@@ -37,6 +37,7 @@ class Harness {
   hidden = false;
   fullscreen = false;
   systemNotes = true;
+  appHidden = false;
   granted = true;
   sounds = 0;
   plugins = { personal_agent: false };
@@ -46,7 +47,7 @@ class Harness {
   pushes: Json[] = [];
   ids: string[][] = [];
   source = new StackSource({
-    request: this.transport.request, avatarHidden: () => this.hidden, frontFullscreen: () => this.fullscreen,
+    request: this.transport.request, avatarHidden: () => this.hidden, frontFullscreen: () => this.fullscreen, appHidden: () => this.appHidden,
     systemNotes: () => this.systemNotes, remindersRoute: () => remindersRoute(this.plugins),
     playSound: () => { this.sounds += 1; },
     notifier: { post: async (n) => { this.posted.push(n); return this.granted; }, withdraw: (ids) => { this.withdrawn.push(ids); } },
@@ -82,6 +83,19 @@ test('agentd\'s stack: read at start, then each feed push; a new sounding card s
   assert.equal(h.source.presents('a1'), false);
 });
 
+test('an approval that comes while the app is hidden sounds when the system shows no notification of it', async () => {
+  const h = new Harness();
+  h.appHidden = true;
+  h.source.start(h.feed);
+  h.feed.push(view([approval('a1')]));
+  await flush();
+  assert.deepEqual([h.posted.map((n) => n.sound), h.sounds], [[true], 0]);
+  h.granted = false;
+  h.feed.push(view([approval('a1'), approval('a2'), approval('a3', 'card')]));
+  await flush();
+  assert.deepEqual([h.posted.length, h.sounds], [3, 1]);
+});
+
 test('a finished task sounds once and she hands nothing over for it: the bubble draws no card of it', () => {
   const h = new Harness();
   h.source.start(h.feed);
@@ -114,7 +128,7 @@ test('a stack read answered after a newer stack event or a newer read is dropped
     h.transport.calls.push({ method, path, json });
     return new Promise((resolve) => { answers.push((cards) => resolve({ status: 200, body: JSON.stringify(view(cards)) })); });
   };
-  h.source = new StackSource({ request: h.transport.request, avatarHidden: () => false, frontFullscreen: () => false, systemNotes: () => true, remindersRoute: () => '/home', playSound() {},
+  h.source = new StackSource({ request: h.transport.request, avatarHidden: () => false, frontFullscreen: () => false, appHidden: () => false, systemNotes: () => true, remindersRoute: () => '/home', playSound() {},
     notifier: { post: async () => true, withdraw() {} } });
   h.source.start(h.feed);
   h.feed.push(view([approval('a1')]));

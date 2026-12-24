@@ -42,7 +42,7 @@ On a Mac, the first time you turn this switch on, the system asks whether to all
 Windows doesn't ask; notifications are allowed by default. To turn them off or on again, find Agentic Complex in Windows "Settings › System › Notifications".
 
 > [!NOTE]
-> Awaiting Approval and Usage Alerts never use system notifications. If a task is running while she is hidden, remember to check "Pending" on the Home page.
+> While only she is hidden, approvals and questions still show as cards on the desktop, without a system notification. When you hide the whole app on a Mac, they come as system notifications. Usage Alerts never use system notifications. If a task is running while she is hidden, remember to check "Pending" on the Home page.
 
 With "Use System Notifications" off, you may not be told about Completed and Error while she is hidden. The results are still on the Tasks page.
 

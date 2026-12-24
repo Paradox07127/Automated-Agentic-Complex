@@ -194,3 +194,19 @@ test('离场 takes the overlay down at once, and a game asked for while she stil
     assert.deepEqual(notified, []);
   });
 });
+
+test('left again before she stood up from the last game: the next open waits for both closes', async () => {
+  await withTable(['room_switch'], async ({ a, table }) => {
+    table.feed(event(CLOSE));
+    table.feed(event({ ...CLOSE, seq: 6 }));
+    assert.ok(await until(2, () => rooms(a) === 2));
+    const [first, second] = a.got.filter((m) => m.type === 'room');
+    table.feed(event({ ...OPEN, seq: 7 }));
+    a.send({ type: 'ack', req: second!.req, ok: true });
+    await sleep(50);
+    assert.equal(rooms(a), 2);
+    a.send({ type: 'ack', req: first!.req, ok: true });
+    assert.ok(await until(2, () => rooms(a) === 3), a.types().join(','));
+    assert.equal(a.last('room')!.station, 'cards');
+  });
+});

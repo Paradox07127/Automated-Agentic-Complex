@@ -1478,6 +1478,7 @@ function startDesktop(): void {
     cursorDip: () => screen.getCursorScreenPoint(),
     mouse: pointer,
     clickThroughAll: () => hostLink.clickThroughAll,
+    appHidden: () => shellPlatform() === 'mac' && app.isHidden(),
     register: (contents, page, panelOps) => pages.set(contents.id, { surface: 'stack', page, ops: panelOps }),
     unregister: (id) => pages.delete(id),
     baseOps: new Map([...stackOps(), ...dictationOps]),

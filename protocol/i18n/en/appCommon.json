@@ -94,7 +94,9 @@
     "waiting": "Pending",
     "error": "Error",
     "brief": "Report",
-    "reminder": "Reminder"
+    "reminder": "Reminder",
+    "approval": "An action is waiting for your approval",
+    "question": "A question is waiting for your answer"
   },
   "onboarding": {
     "notSaved": "Could not save settings. Check write permissions for the config file and try again."

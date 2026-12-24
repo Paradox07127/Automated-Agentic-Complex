@@ -23,6 +23,7 @@ export interface PanelOptions {
   cursor(): Point;
   mouse(): Point;
   passAll(): boolean;
+  appHidden(): boolean;
   register(contents: WebContents, page: PageSession): void;
   unregister(id: number): void;
   log(line: string): void;
@@ -52,6 +53,8 @@ export class DesktopPanel implements FollowPanel {
   readonly visibility = new PushSource('visibility', { replay: false });
   readonly anchor = new PushSource('anchor');
   isShown = false;
+  /** Has content while the user hides the app: a window shown now would bring the whole app back. */
+  isHeld = false;
   onVisibility: () => void = () => {};
   onBlur: () => void = () => {};
   onUserMoved: (frame: Rect) => void = () => {};
@@ -218,7 +221,7 @@ export class DesktopPanel implements FollowPanel {
     if (this.hideTimer !== null) clearTimeout(this.hideTimer);
     if (this.idleTimer !== null) clearTimeout(this.idleTimer);
     this.hideTimer = this.idleTimer = null;
-    this.isShown = this.awaitingFrame = this.keyOnShow = this.commandRequested = false;
+    this.isShown = this.isHeld = this.awaitingFrame = this.keyOnShow = this.commandRequested = false;
     this.ignoring = true;
     this.frame = this.preferredSize = null;
     this.clearRegions();
@@ -229,7 +232,7 @@ export class DesktopPanel implements FollowPanel {
     this.idleTimer = setTimeout(() => {
       this.idleTimer = null;
       if (this.isShown) return;
-      if (this.o.keep?.()) this.reapWhenIdle();
+      if (this.isHeld || this.o.keep?.()) this.reapWhenIdle();
       else this.stop();
     }, this.isCommand ? COMMAND_IDLE_WINDOW_MS : IDLE_WINDOW_MS);
   }
@@ -238,7 +241,8 @@ export class DesktopPanel implements FollowPanel {
     if (this.isCommand && !this.commandRequested) return;
     this.regions = regions.filter((r) => r.width > 0 && r.height > 0);
     this.regionsKey = this.regions.map((r) => `${r.x},${r.y},${r.width},${r.height}`).join(';');
-    this.glass = glass;
+    // The layout asks for the room of the last card while the page draws nothing.
+    if (this.regions.length > 0) this.glass = glass;
     this.updateShown();
     if (this.isShown) this.poll();
   }
@@ -274,7 +278,9 @@ export class DesktopPanel implements FollowPanel {
       this.commandRequested = false;
       this.clearRegions();
       this.hide('releaseKey');
-    } else if (this.isShown && !this.awaitingFrame && this.win && !this.win.isDestroyed()) {
+    } else if (this.isShown && !this.awaitingFrame && this.win && !this.win.isDestroyed() && !this.o.appHidden()) {
+      // Hidden during a press, the page may never get its release.
+      this.pressedInRegion = false;
       this.win.hide();
       this.win.showInactive();
     }
@@ -350,6 +356,7 @@ export class DesktopPanel implements FollowPanel {
   }
 
   tick(cursor?: Point): void {
+    if (this.isHeld) this.updateShown();
     if (this.isShown) this.poll(cursor);
   }
 
@@ -457,6 +464,8 @@ export class DesktopPanel implements FollowPanel {
 
   private updateShown(): void {
     const wanted = this.win !== null && this.regions.length > 0;
+    this.isHeld = wanted && !this.isShown && !this.keyOnShow && this.o.appHidden();
+    if (this.isHeld) return;
     if (wanted) {
       if (this.idleTimer !== null) clearTimeout(this.idleTimer);
       this.idleTimer = null;
@@ -476,6 +485,7 @@ export class DesktopPanel implements FollowPanel {
   private hide(reason: string): void {
     if (this.hideTimer) clearTimeout(this.hideTimer);
     this.hideTimer = null;
+    this.isHeld = false;
     if (!this.isShown) return;
     this.desk(`hidden (${reason})`);
     this.endGlide();

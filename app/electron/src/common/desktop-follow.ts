@@ -150,6 +150,8 @@ export class DesktopFollow {
   private laidOut: { input: LayoutInput; placements: Partial<Record<PanelKind, PanelPlacement>>; memory: SideMemory | null; resting: boolean } | null = null;
   private made: Partial<Record<PanelKind, { from: unknown[]; screens: ScreenInfo[]; anchor: AnchorPayload }>> = {};
   private live: Rect | null = null;
+  /** The chip page draws nothing without room, so its panel hides; it stays in the layout, which tells it of room again. */
+  private chipWaits = false;
   /** Her gesture for the bubble; `side` is null until she got it. */
   private presented: { token: string; side: 'left' | 'right' | null } | null = null;
   /** False when it did not reach her. */
@@ -168,7 +170,7 @@ export class DesktopFollow {
   }
 
   get wantsTicks(): boolean {
-    return this.closesOnOutsideClick || KINDS.some((k) => this.panels[k]?.isShown);
+    return this.closesOnOutsideClick || this.chipWaits || KINDS.some((k) => this.panels[k]?.isShown);
   }
 
   get wheelOpen(): boolean { return this.openCommand !== null; }
@@ -281,6 +283,9 @@ export class DesktopFollow {
       delete this.placedSize[kind];
       delete this.sides[kind];
     }
+    const { chip } = this.panels;
+    this.chipWaits = !docked && !!this.anchors.chip?.docked && !!chip?.contentSize && !chip.isShown;
+    const laid: PanelKind[] = this.chipWaits ? [...shown, 'chip'] : shown;
     const lastHead = this.followed && this.head(this.followed);
     const home = layoutScreen({ head: lastHead, screen: snapshot.screen?.id ?? null, lastScreen: snapshot.lastScreen?.id ?? null, screens, mouse });
     this.unit = home ? this.pixelsPerDip(home) : 1;
@@ -360,13 +365,14 @@ export class DesktopFollow {
       reserved: this.reserved, body: this.followed, head: this.followed && this.head(this.followed), screen: snapshot.screen?.id ?? null,
       lastScreen: snapshot.lastScreen?.id ?? null, screens, docked, mouse, now, scale: this.scale, bust: this.bust, memory: this.memory,
       face: this.face, holdSides: this.face !== null && snapshot.phase === 'moving', pixelsPerDip: this.pixelsPerDip,
-      requests: shown.map((kind) => ({ kind, size: this.size(kind), cardInsets: this.insets(kind),
+      requests: laid.map((kind) => ({ kind, size: this.size(kind), cardInsets: this.insets(kind),
         pixelsPerCss: this.ratios[kind]!,
         userOffset: this.offsets.get(kind), pin: kind === 'cmd' && this.wheel ? { x: this.wheel.x, y: maxY(this.wheel) } : this.pins[kind]?.topLeft ?? null,
         ...(kind === 'console' ? { statusItem: this.statusItem } : {}) })),
     };
     this.lastInput = layout;
-    const pending = resized.size > 0 || this.placeNow.size > 0 || shown.some((k) => !this.applied[k]);
+    const dockEnded = this.chipWaits && this.anchors.chip!.docked !== 'noroom';
+    const pending = resized.size > 0 || this.placeNow.size > 0 || dockEnded || shown.some((k) => !this.applied[k]);
     if (follow || eases || pending) {
       const last = this.laidOut;
       if (!pending && last !== null && last.memory === this.memory && last.resting && sameLayout(last.input, layout)) placements = last.placements;
@@ -418,11 +424,13 @@ export class DesktopFollow {
       if (next === 'settled') next = 'glide';
     }
 
-    for (const kind of shown) {
+    for (const kind of laid) {
       const panel = this.panels[kind]!;
       const last = this.anchors[kind], placement = placements[kind];
+      const waits = !shown.includes(kind);
+      if (waits && (!placement || placement.docked === last!.docked)) continue;
       let anchor: AnchorPayload, checked = false;
-      if (next === 'dragging' && last) anchor = { ...last, state: 'dragging' };
+      if (next === 'dragging' && last && !waits) anchor = { ...last, state: 'dragging' };
       else if (placement) {
         const head = this.face && (kind === 'bubble' || kind === 'chip') ? headTop(this.face) : snapshot.head;
         // `placements` stays the same object while the layout is not run again.
@@ -443,7 +451,7 @@ export class DesktopFollow {
     // The bubble page draws nothing while she is docked, so its panel hides; only this tells it the dock ended.
     for (const kind of KINDS) {
       const panel = this.panels[kind], last = this.anchors[kind];
-      if (shown.includes(kind) || !panel || !last || last.docked === docked) continue;
+      if (laid.includes(kind) || !panel || !last || last.docked === docked) continue;
       const anchor = { ...last, docked, state: next };
       this.anchors[kind] = anchor;
       panel.pushAnchor(anchor);

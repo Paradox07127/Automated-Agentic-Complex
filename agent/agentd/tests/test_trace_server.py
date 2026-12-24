@@ -71,6 +71,12 @@ class TraceServerCase(test_server.FeedServerCase):
 
 
 class TraceEndpointTest(TraceServerCase):
+    def test_one_read_gives_all_the_turns_it_names(self):
+        for text in ("你好", "今天如何", "再见"): self.line(text)
+        ids = [turn["turn_id"] for turn in self.request("GET", "/trace/turns")[1]["turns"]]
+        status, body = self.request("GET", f"/trace/turns?turn_id={ids[0]}&turn_id={ids[2]}")
+        self.assertEqual((status, [turn["turn_id"] for turn in body["turns"]]), (200, [ids[0], ids[2]]))
+
     def test_a_read_gives_the_users_words_only_when_asked_to(self):
         self.line("你好")
         trace_id = self.only_turn()["trace_id"]
