@@ -179,6 +179,14 @@ class WorkspaceService:
             self.db.commit()
             self.db.truncate_wal()
 
+    def forget_runs(self, run_ids, *, own=True):
+        """The names of the files these runs wrote go. own=False: not of those in a run's folder, by which a job knows what it did."""
+        with self.lock:
+            rows = self.db.execute('SELECT id,path FROM artifacts WHERE run_id IN (SELECT value FROM json_each(?))', (json.dumps(list(run_ids)),)).fetchall()
+            self.db.executemany('DELETE FROM artifacts WHERE id=?', [(ident,) for ident, path in rows if own or Path(path).is_absolute()])
+            self.db.commit()
+            self.db.truncate_wal()
+
     def close(self):
         with self.lock:
             self.db.close()

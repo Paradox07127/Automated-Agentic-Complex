@@ -58,10 +58,11 @@ def _run(row):
 
 
 class RunStore:
-    def __init__(self, path, retention=lambda: None, *, accepts_run=lambda _: True):
-        """retention(): seconds a run item is kept after its last update, and a run after it ended; None keeps all."""
+    def __init__(self, path, retention=lambda: None, *, accepts_run=lambda _: True, forget_files=lambda run_ids, **_: None):
+        """retention(): seconds a run item is kept after its last update, and a run after it ended; None keeps all.
+        forget_files: WorkspaceService.forget_runs."""
         self.retention = retention
-        self.accepts_run = accepts_run
+        self.accepts_run, self.forget_files = accepts_run, forget_files
         self.db = open_private_db(path, RUN_STORE_SCHEMA)
         self.lock = threading.RLock()  # never taken by who holds the user store's
         columns = {row[1] for row in self.db.execute("PRAGMA table_info(character_runs)")}
@@ -132,6 +133,7 @@ class RunStore:
     def redact_items(self, run_ids, *, checkpoints=True, screen=False):
         """checkpoints: theirs go too, so that no run goes on from them. screen: what every run kept of a window goes."""
         with self.lock:
+            if run_ids: self.forget_files(run_ids, own=False)
             for run_id in run_ids:
                 self._redacted_runs.add(run_id)
                 self.db.execute("UPDATE character_runs SET delivery_eligible=0,delivery_revoked=1 WHERE run_id=?", (run_id,))
@@ -356,6 +358,7 @@ class RunStore:
                         run_ids = set(run_ids) | {r[0] for r in self.db.execute(
                             'SELECT run_id FROM character_runs WHERE conversation_id=?', (conversation_id,))}
                         self.db.execute('DELETE FROM character_interactions WHERE conversation_id=?', (conversation_id,))
+                    self.forget_files(run_ids)
                     for ident in run_ids:
                         for table in RUN_TABLES:
                             self.db.execute(f'DELETE FROM {table} WHERE run_id=?', (ident,))

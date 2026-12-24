@@ -688,6 +688,7 @@ class WorkEventTest(WorkListCase):
                 conversations.create()
                 topic = conversations.active
                 self.written('写张三的工资'); self.report('张三的工资', conversation_id=topic)
+                self.wrote_with_its_own_tool(self.project / '张三的工资.md')
                 conversations.create()
                 self.assertNotEqual(self.files_with('张三'), [])
                 delete()
@@ -753,6 +754,7 @@ class TurnFilesTest(WorkListCase):
         self.call('POST', f'/agent/scopes/{scope}/revoke', status=200)
         self.controller.store.redact_items({first})
         self.assertEqual(files(), {first: None, stopped: of(stopped), scoped: None})
+        self.assertEqual(self.controller.workspace.written([first]), {})
 
     def test_with_tasks_off_a_reply_still_carries_its_files_and_one_goes_back_to_its_version_before(self):
         twice = self.written()

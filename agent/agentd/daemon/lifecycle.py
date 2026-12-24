@@ -25,12 +25,12 @@ def line_end(data):
     return {**{key: data[key] for key in LINE_END if key in data}, "text_delta": "", "intents": []}
 
 
-def forget_workspace(state_dir):
+def forget_workspace(state_dir, forget=lambda service: service.forget()):
     from character_agent.services.workspace import WorkspaceService
     directory = paths.character_files(state_dir)
     if (directory / paths.WORKSPACE_DB).is_file():
         with closing(WorkspaceService(directory)) as service:
-            service.forget()
+            forget(service)
 
 
 def usable(path):

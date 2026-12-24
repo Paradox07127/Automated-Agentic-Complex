@@ -8,6 +8,7 @@ from character.proactive_log import ProactiveLog
 from character_agent.services.store import RunStore
 from daemon.announce import told_id
 from daemon.error_record import RESTARTED
+from daemon.lifecycle import forget_workspace
 from infra import paths, plugins
 from infra.store import open_activity
 from observation.attention import AttentionStore
@@ -139,7 +140,9 @@ def open_stores(server, store_db, memory, lists):
     server.memory, memory.blacklist = memory, lists
     server.history = History(store_db, lock=lock, character_id=server.character if plugins.on("light_ai") else None)
     server.runs = memory.runs = RunStore(paths.runs_db(state_dir), retention=server.history_retention,
-                                         accepts_run=server.history.conversations.accepts_run)
+                                         accepts_run=server.history.conversations.accepts_run,
+                                         forget_files=lambda run_ids, **kept: forget_workspace(
+                                             state_dir, lambda service: service.forget_runs(run_ids, **kept)))
     server.summaries = Summaries(store_db, lists, server.kept_allowed)
     server.summaries.retention = server.history_retention
     server.proactive_log = ProactiveLog(store_db, lock=lock)
