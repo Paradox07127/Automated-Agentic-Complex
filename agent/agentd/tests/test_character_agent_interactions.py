@@ -343,6 +343,17 @@ class ApprovalModeTest(PermissionCase):
         self.store.begin('elsewhere', 'd' * 32, 'aster', 1)
         self.assertIsNotNone(self.answered('deny', 'elsewhere', **self.bash('git status'))[1])
 
+    def test_a_yes_in_work_without_a_conversation_covers_that_work_alone(self):
+        jobs = {'one': 'job-1', 'again': 'job-1', 'other': 'job-2'}
+        self.approvals.job_of = jobs.get
+        for run_id in (*jobs, 'unkept'):  # all have the id the run store gives them
+            self.store.begin(run_id, 'efe869fe-0000-4000-8000-000000000000', 'aster', 1)
+        self.assertIsNotNone(self.answered('allow_session', 'one', **self.bash('git status'))[1])
+        self.assertEqual(self.answered('deny', 'again', **self.bash('git status')), ('allow-once', None))
+        for run_id, offered in (('other', True), ('unkept', False)):
+            with self.subTest(run_id):
+                self.assertEqual(self.answered('deny', run_id, **self.bash('git status'))[1]['session_scope'] is not None, offered)
+
     def test_a_card_offers_the_conversation_only_for_an_action_it_can_name(self):
         folder = self.root / 'notes'
         folder.mkdir()

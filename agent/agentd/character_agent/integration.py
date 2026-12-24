@@ -408,7 +408,7 @@ class CharacterAgentController:
                 self._decided(request, source, tool, decision="allow", by="stated")
                 return allow
         grant = call.grant() if mode == "ask" else None
-        if grant and (run["conversation_id"], source, grant[0]) in self.approvals.granted:
+        if grant and (self.approvals.place(run), source, grant[0]) in self.approvals.granted:
             self._decided(request, source, tool, decision="allow", by="conversation")
             return allow
         outcome, reason = self.approvals.ask(run_id, tool, summary, title=title, source=source, agent=agent_name, danger=call.danger(),

@@ -5,6 +5,7 @@ import re
 import time
 from typing import NamedTuple
 
+from personal.history import is_conversation_id
 from sessions.danger import COMMAND_TOOLS, FILE_TOOLS, grave_command, grave_name, private, reads, secret
 from tool_gateway.policy import POLICY, UNTIL_ANSWERED
 from tool_gateway.registry import tool_error
@@ -117,7 +118,12 @@ class WorkApprovals:
         after a card of the run opened and after it closed, changed() after several did; asked(request) once a card waits."""
         self.broker, self.store, self.egress, self.job_of = broker, store, egress, job_of
         self.changed, self.asked = changed, asked
-        self.granted = set()  # (conversation, engine, key of Call.grant): what the user allowed for a whole conversation
+        self.granted = set()  # (place(), engine, key of Call.grant): what the user allowed for a whole conversation
+
+    def place(self, run):
+        """Where an allow for the whole conversation holds: the conversation of the run, or the job of one without. None: nowhere,
+        as the store gives all runs without a conversation the same id."""
+        return run["conversation_id"] if is_conversation_id(run["conversation_id"]) else self.job_of(run["run_id"])
 
     def ask(self, run_id, tool, summary, *, valid, title=None, source="agentd", agent=None, danger=(False, None), grant=None):
         """('allowed', 'denied' or 'cancelled', why the user refused or None), once the user answered or valid() is False. grant:
@@ -129,7 +135,7 @@ class WorkApprovals:
         request = self.broker.open(
             source, run_id, tool, window=UNTIL_ANSWERED, title=title and mask(title), tool_summary=shown[:SHOWN],
             summary_truncated=len(shown) > SHOWN, summary_length=len(shown), danger=danger, display="role:" + run_id,
-            session_scope={"kind": "rule", "detail": mask(grant[1])} if grant and run["conversation_id"] else None,
+            session_scope={"kind": "rule", "detail": mask(grant[1])} if grant and self.place(run) else None,
             work={"run_id": run_id, "conversation_id": run["conversation_id"], "character_id": run["character_id"],
                   "job_id": self.job_of(run_id), "agent": agent})
         self.changed(run_id)
@@ -141,7 +147,7 @@ class WorkApprovals:
         if decision is None or not valid():
             return "cancelled", None
         if decision == "allow_session":
-            self.granted.add((run["conversation_id"], source, grant[0]))
+            self.granted.add((self.place(run), source, grant[0]))
         return ("allowed", None) if decision != "deny" else ("denied", request.message)
 
     def pending(self, character_id=None):
