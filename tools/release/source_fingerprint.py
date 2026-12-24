@@ -63,7 +63,7 @@ RELEASE_TOOLS = ['tools/release/' + name for name in (
 PROFILE_KEY = '@release-profile'
 # The single files the release is built from; each must exist but the renderer's.
 EXTRA_FILES = [f'{RENDERER}/host/Package.swift', f'{RENDERER}/runtime/Package.swift', f'{RENDERER}/preview/Package.swift',
-               f'{RENDERER}/character-assets/Package.swift', f'{RENDERER}/Makefile',
+               f'{RENDERER}/character-assets/Package.swift', f'{RENDERER}/Makefile', f'{RENDERER}/windows/src/host_table.cpp',
                *CONTENT_SOURCES, *BROWSER_HOST_FILES, *DOCS_FILES, *BUNDLED_FILES, *RELEASE_TOOLS]
 # The profile's directories whose every file the app ships; props names a single file.
 PROFILE_DIRECTORIES = {'ui_art': '@ui-art/', 'game_ui': '@game-ui/', 'props': '@props/'}

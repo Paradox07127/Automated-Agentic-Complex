@@ -222,7 +222,16 @@ osx-sign 的文件取自提交 `ca7726ffb7da556a20ba95ab9c013049afdda6fb`（[ent
 
 Windows 由 `tools/release/package_windows.py` 把构建产物装成目录 `Agentic Complex\`，再用 Velopack（`vpk pack`）产出 `Setup.exe`、`.nupkg`、便携 zip 和更新 feed，不签名。`--commit` 是构建所用的提交，`--publish` 标明这个包可以公开，`--trial` 标明是不在 `main` 上的试用包；三项都写进 `<output>/release-receipt.json`。
 
-`tools/release/publish_github.py` 把两个平台的包传到同一个 GitHub 草稿。它读 `releases/` 旁边的 `release-receipt.json`，拒绝自己用的包和试用包；两个平台的包、组件必须来自同一个提交。
+`tools/release/publish_github.py` 把两个平台的包传到同一个 GitHub 草稿。它读 `releases/` 旁边的 `release-receipt.json`，拒绝自己用的包和试用包；两个平台的包必须来自同一个提交，草稿里每个平台一份 `app-<平台>.json`，记着这个提交和这个 app 能用哪些组件（取自 receipt 的 `accepts`：它提供什么、各组件最低要哪个版本）。
+
+组件不放在每个版本的 release 里，而是放在 tag 为 `downloads` 的固定 release（预发布，没有时由脚本建）。它是公开的，传上去马上就能下载。脚本先核对每个压缩包的大小和 sha256 与它的条目一致，再传压缩包，最后重读一次目录、并进新条目，先传备份 `components-index.backup.json`，再传 `components-index.json`：
+
+- 同一 id、版本和平台已经在目录里、压缩包也在时不再传，保留已发布的那一份。所以组件内容变了一定要加版本。
+- 已经传上去的包从不覆盖。包在而目录里没有（上次中断）时，内容相同就补进目录，不同就拒绝，要加版本。
+- 版本没变而 `requires` 变了时拒绝，什么都不传。
+- 正式目录不在（上次替换时中断）时读备份，并把它补上。两份都不在而已经有包时拒绝；只有从没发布过目录时，才由人加 `--new-list`。手工改目录（比如写 `revoked`）时，两份都要改。
+- 旧版本留着，旧 app 还要用。不要删 `downloads` 里的文件。
+- `--publish` 会核对草稿里每个平台的 app：`build_components.py` 的 `DOWNLOADS` 里有哪个组件在这个平台上没有它能用的版本，就写出名字并拒绝发布。
 
 安装版仅为当前用户安装，默认位置为 `%LOCALAPPDATA%\AgenticComplex`。安装时可选择本机固定磁盘上的专用目录。开始菜单默认有入口，桌面快捷方式由用户选择。重跑同版本安装包可在原目录修复。系统卸载保留应用数据，也保留程序目录里不是安装放进去的文件。打包时从锁定的 Velopack 源码编译 `Setup.exe` 和 `Update.exe`，换掉 `vpk` 自带的，再由 `vpk pack` 打包。
 

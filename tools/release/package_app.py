@@ -155,7 +155,7 @@ def stage(args):
                  provides={}, requires={'C6': '1', 'C9': '1'}, placed={path: path for path in host_paths})])
         if renderer:
             components.append(dict(id='renderer', version=args.build_version, entrypoints={'executable': 'MacOS/AgenticComplexMetalAvatar'},
-                                   provides={}, requires={}, placed={'MacOS/AgenticComplexMetalAvatar': 'MacOS/AgenticComplexMetalAvatar'}))
+                                   provides=build_components.renderer_provides(), requires={}, placed={'MacOS/AgenticComplexMetalAvatar': 'MacOS/AgenticComplexMetalAvatar'}))
         downloads = build_components.write_downloads(component_stage, downloads, out / 'components')
         references = build_components.write_manifests(component_stage, components)
         build_components.place_components(component_stage, components, resources, contents)
@@ -163,7 +163,8 @@ def stage(args):
         refs = [ref for ref in references if ref['id'] != 'host']
         component_manifest.write_lock(resources / 'composition.lock.json', 'portable', host_ref, refs)
         write_json(out / 'staging-manifest.json', dict(schema='endfield-character-distribution-stage/v1',
-            baseline=baseline, app=app.name, layout='portable', host=host_ref, components=refs, downloads=downloads, electron_fuses=fuses,
+            baseline=baseline, app=app.name, layout='portable', host=host_ref, components=refs, downloads=downloads,
+            accepts=build_components.accepts(resources / 'components'), electron_fuses=fuses,
             personal_agent_runtime=harness_receipt))
     print(app, flush=True)
 

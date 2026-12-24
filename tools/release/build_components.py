@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
+import re
 import shutil
 import subprocess
 import sys
@@ -12,7 +13,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'agent/agentd'))
 sys.path.append(str(ROOT / 'voice'))
-from character_library import write_json
+from character_library import container, version_key, write_json
 import component_index
 import component_manifest
 from engine_build import visual_studios
@@ -54,6 +55,11 @@ DOWNLOADS = {'voice.gsv': ('engine', 'GPT-SoVITS engine', 'Speaks from a charact
              'props.cardtable': ('weights', 'Card table', 'The table, chairs and cards of the blackjack table.')}
 # props.cardtable's version: raise it when the props package file changes, or no installed copy updates.
 PROPS_VERSION = '1.0'
+# The table's document in the props package and, in the Windows renderer, the schema both renderers read it by.
+TABLE_DOCUMENT = 'interaction/cardtable.json'
+TABLE_READER = RENDERER_SOURCES / 'windows/src/host_table.cpp'
+# The oldest version of each download the app runs with.
+OLDEST_VERSIONS = ROOT / 'protocol/ui-bridge/components.mts'
 # The built main process and the preview addon as app/electron/build.mjs writes them on either platform; source maps stay out.
 ELECTRON_APP_FILES = ('dist/main.mjs', 'dist/preload.cjs', 'dist/native/preview.node')
 
@@ -70,6 +76,44 @@ def stage_ui(web_dist, ui_art, target, game_ui=None):
     shutil.copy2(ROOT / 'protocol/ui-bridge/routes.json', target / 'ui-bridge/routes.json')
 
 
+def interface(schema):
+    """A document's schema '<name>/v<version>' as a component provides or requires it: {name: version}."""
+    name, _, version = schema.rpartition('/v')
+    return {name: version}
+
+
+def renderer_provides():
+    """The table format this checkout's renderers read, which props.cardtable requires."""
+    # A public checkout has no renderer sources.
+    if not TABLE_READER.is_file(): return {}
+    found = re.search(r'kTableSchema = "([^"]+)"', TABLE_READER.read_text(encoding='utf-8'))
+    if not found: raise ValueError(f'card_table_schema_missing: no kTableSchema in {TABLE_READER}')
+    return interface(found[1])
+
+
+def oldest():
+    """{id: version}: the oldest copies the app runs with, OLDEST of OLDEST_VERSIONS."""
+    text = OLDEST_VERSIONS.read_text(encoding='utf-8')
+    names = dict(re.findall(r"^export const (\w+) = '([^']+)';", text, re.M))
+    table = re.search(r'^export const OLDEST\b[^=]*= \{(.*?)\};', text, re.M | re.S)
+    items = [item.strip() for item in table[1].split(',') if item.strip()] if table else [None]
+    found = [item and re.fullmatch(r"(?:\[(\w+)\]|'([^']+)'): '([\d.]+)'", item) for item in items]
+    if not all(found) or any(item[1] and item[1] not in names for item in found):
+        raise ValueError(f'oldest_versions_unreadable: OLDEST in {OLDEST_VERSIONS}')
+    return {names[item[1]] if item[1] else item[2]: item[3] for item in found}
+
+
+def accepts(components):
+    """Which downloads the app with this components directory runs: what it meets their `requires` with, and the oldest versions."""
+    return dict(provides=component_index.agentd_index.provided(Path(components)), oldest=oldest())
+
+
+def accepted(doc, app):
+    """Whether the app with these accepts() runs the index entry doc, as the shell's offerOf and agentd's Index.installable have it."""
+    return component_index.agentd_index.meets(doc['requires'], app['provides']) \
+        and version_key(doc['version']) >= version_key(app['oldest'].get(doc['id'], '0'))
+
+
 def stage_props(props, payload):
     """Copy the card table's props package `props` into payload as cardtable.acchar and return its arguments for
     write_component; None, with a line said, when that file is not there."""
@@ -78,7 +122,8 @@ def stage_props(props, payload):
         return None
     Path(payload).mkdir(parents=True)
     shutil.copy2(props, Path(payload) / 'cardtable.acchar')
-    return dict(id='props.cardtable', version=PROPS_VERSION, entrypoints={'package': 'cardtable.acchar'}, provides={}, requires={})
+    return dict(id='props.cardtable', version=PROPS_VERSION, entrypoints={'package': 'cardtable.acchar'}, provides={},
+                requires=interface(json.loads(container.Package(props).read(TABLE_DOCUMENT))['schema']))
 
 
 def stage_agentd(service):
@@ -368,10 +413,10 @@ def stage_gsv(payload, platform, prepared, python):
         server = 'bin/gsv_server'
     (payload / 'LICENSES').mkdir()
     for path in licenses: shutil.copy2(path, payload / 'LICENSES' / path.name)
-    # Its compiled packages run on any CPython 3.12: a new minor version of runtime.python must raise lock.json's version.
+    # Its compiled packages run on any CPython of one minor version; publish_github.py refuses another under the same version.
     return dict(id='voice.gsv', version=lock['version'],
                 entrypoints={'server': server, 'sidecar': 'text-frontend/tools/text_sidecar.py'},
-                provides={}, requires={})
+                provides={}, requires={'runtime.python': python_version(python).rpartition('.')[0]})
 
 
 def stage_breeze(payload, platform, version):

@@ -139,6 +139,9 @@
           },
           "installable": {
             "type": "boolean"
+          },
+          "needs_app": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -155,7 +158,8 @@
           "requires",
           "publisher",
           "revoked",
-          "installable"
+          "installable",
+          "needs_app"
         ],
         "additionalProperties": false
       }
@@ -246,7 +250,8 @@
           },
           "publisher": "test",
           "revoked": null,
-          "installable": true
+          "installable": true,
+          "needs_app": false
         },
         {
           "id": "engine.old",
@@ -264,7 +269,8 @@
           },
           "publisher": "test",
           "revoked": "unsafe",
-          "installable": false
+          "installable": false,
+          "needs_app": false
         },
         {
           "id": "runtime.win",
@@ -282,7 +288,8 @@
           },
           "publisher": "test",
           "revoked": null,
-          "installable": false
+          "installable": false,
+          "needs_app": false
         }
       ],
       "jobs": [

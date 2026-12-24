@@ -1,17 +1,14 @@
 // The parts a packaged launch starts: the app's own at their fixed places, and the copies agentd's component store holds (C11 `component.json` and `payload/`).
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { ConfigPaths } from '../common/config.ts';
 import { finite, isObject, parseJson } from '../common/json.ts';
-import { compareVersions } from '../../../../protocol/ui-bridge/components.mts';
+import { compareVersions, fits, OLDEST } from '../../../../protocol/ui-bridge/components.mts';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 /** The ids agentd's store may hold, in place of the app's own copy or without one. */
 const STORE_IDS = ['harness.pi', 'voice.breeze', 'voice.gsv', 'props.cardtable'] as const;
-
-/** The oldest copies this app's agentd runs with: from 0.1.6 on gsv_server cuts the reply of a line it failed to speak. */
-const OLDEST: Partial<Record<typeof STORE_IDS[number], string>> = { 'voice.gsv': '0.1.6' };
 
 /** The renderer in `Contents`, on Windows the portable directory, and Python in its component's payload, as tools/release lays them out. */
 const PLACES = {
@@ -20,7 +17,7 @@ const PLACES = {
 } as const;
 
 export interface ComponentInUse { id: string; version: string; bytes: number; source: 'bundle' | 'store' }
-interface Component { version: string; bytes: number; payload: string; entrypoints: Record<string, string> }
+interface Component { version: string; bytes: number; payload: string; entrypoints: Record<string, string>; requires: Record<string, unknown> }
 
 function readObject(path: string): Record<string, unknown> | null {
   try {
@@ -36,8 +33,18 @@ function component(dir: string, id: string, platform: ShellPlatform): Component 
   if (doc === null || doc.id !== id || doc.platform !== (platform === 'windows' ? 'windows-x64' : 'macos-arm64')
     || typeof doc.version !== 'string' || !finite(doc.bytes) || !isObject(doc.entrypoints)) return null;
   const entrypoints = Object.fromEntries(Object.entries(doc.entrypoints).map(([name, path]) => [name, join(payload, String(path))]));
-  return Object.values(entrypoints).every((path) => existsSync(path)) ? { version: doc.version, bytes: doc.bytes, payload, entrypoints } : null;
+  return Object.values(entrypoints).every((path) => existsSync(path)) ? { version: doc.version, bytes: doc.bytes, payload, entrypoints, requires: asObject(doc.requires) ?? {} } : null;
 }
+
+/** What the app's components at `dir` meet a store copy's `requires` with: each one's version and what it provides. */
+function provided(dir: string): Record<string, unknown> {
+  const docs = existsSync(dir) ? readdirSync(dir).map((id) => readObject(join(dir, id, 'component.json'))) : [];
+  return Object.assign({}, ...docs.flatMap((doc) => (doc === null ? [] : [{ [String(doc.id)]: doc.version }, asObject(doc.provides) ?? {}])));
+}
+
+/** The first of `requires` that `provides` does not meet, as agentd's components/index.py `meets` has it: a required version is the provided one or its first numbers. */
+const unmet = (requires: Record<string, unknown>, provides: Record<string, unknown>) =>
+  Object.entries(requires).find(([name, version]) => !(name in provides) || !`${String(provides[name])}.`.startsWith(`${String(version)}.`));
 
 export interface Composition {
   paths: ConfigPaths;
@@ -50,18 +57,24 @@ export interface Composition {
 /** A packaged launch's parts. A copy that `<store>/installed.json` names, at `<store>/<id>/<version>/`, is used when the app carries
  *  none as new; `log` gets a line for each one that is not. */
 export function compose({ resources, platform, store, log }: { resources: string; platform: ShellPlatform; store: string; log: (line: string) => void }): Composition {
-  const bundled = (id: string) => join(resources, 'components', id), agentd = join(bundled('agentd'), 'payload');
+  const bundled = (id: string) => join(resources, 'components', id), agentd = join(bundled('agentd'), 'payload'), provides = provided(join(resources, 'components'));
   const installed = readObject(join(store, 'installed.json')) ?? {}, used: Partial<Record<typeof STORE_IDS[number], Component>> = {};
   const inUse: ComponentInUse[] = [];
   for (const id of STORE_IDS) {
     const own = component(bundled(id), id, platform), version = installed[id];
     let copy: Component | null = null;
     if (typeof version === 'string') {
-      const newer = own === null || compareVersions(version, own.version) > 0, oldest = OLDEST[id] ?? version;
-      const fits = compareVersions(version, oldest) >= 0;
-      if (newer && fits) copy = component(join(store, id, version), id, platform);
-      if (copy?.version !== version) copy = null;
-      if (copy === null) log(`component ${id} ${version} in ${store} not used: ${!fits ? `this app needs ${oldest}` : newer ? 'its manifest or an entrypoint does not hold' : `the app carries ${own.version}`}`);
+      const newer = own === null || compareVersions(version, own.version) > 0;
+      let why = !fits(id, version) ? `this app needs ${OLDEST[id]}` : newer ? null : `the app carries ${own.version}`;
+      if (why === null) {
+        copy = component(join(store, id, version), id, platform);
+        const lacks = copy && unmet(copy.requires, provides);
+        why = copy?.version !== version ? 'its manifest or an entrypoint does not hold' : lacks ? `it needs ${lacks.join(' ')}, which this app does not have` : null;
+      }
+      if (why !== null) {
+        copy = null;
+        log(`component ${id} ${version} in ${store} not used: ${why}`);
+      }
     }
     const c = copy ?? own;
     if (c === null) continue;

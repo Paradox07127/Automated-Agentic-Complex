@@ -7,24 +7,54 @@ A release goes public in three runs:
   3. --version V --notes <notes.md> --title <title> --publish                             (makes it public)
 The notes are the mail of this version in the app: README.md has their template, and --publish refuses notes without its marks.
 Updaters do not see a draft. A beta channel's release is a prerelease, which only beta builds read; a stable release also
-carries its feed as the beta channel's. The token is VPK_TOKEN, so it is not on the command line. A run also uploads the
-archives of components/ beside each --releases directory and adds them to the draft's components-index.json, which also names
-the commit. The release-receipt.json beside each --releases directory must be of a pack for publishing, and every run's of one commit.
+carries its feed as the beta channel's. The token is VPK_TOKEN, so it is not on the command line. The release-receipt.json beside
+each --releases directory must be of a pack for publishing, and every run's of one commit; the draft's APP files carry it from run to run.
+
+A run also uploads the archives of components/ beside each --releases directory that the release DOWNLOADS_PATH names does not
+list yet, and then its components-index.json, after a second copy of it. That release is public, one for every version of the app:
+what a run adds there can be downloaded at once. An archive there is never replaced: a component whose content changed needs a new
+version. --publish refuses an app that would find no version it can run there of a component of build_components.DOWNLOADS, on any
+platform in the draft.
 """
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import build_components
 import component_index
 # The update repository a packaged app checks (protocol/ids.json urls.update_repo).
 DEFAULT_REPO = 'https://github.com/Paradox07127/Automated-Agentic-Complex'
+# The release each app downloads its components from, below the repository; its tag is the last part (protocol/ids.json urls.downloads_path).
+DOWNLOADS_PATH = 'releases/download/downloads'
+DOWNLOADS_TAG = DOWNLOADS_PATH.rpartition('/')[2]
+# An app's mailbox shows it to beta users of the versions that take every release for one of the app.
+DOWNLOADS_NOTES = '''<!-- mail: 组件下载 | Component downloads | コンポーネントのダウンロード -->
+<!-- lang:zh -->
+应用用到语音引擎、牌桌素材这类组件时，会自己从这里下载，不用手动下载。
+<!-- lang:en -->
+The app downloads components such as the voice engine and the card table art from here when it needs them. There is nothing to download by hand.
+<!-- lang:ja -->
+音声エンジンやカードテーブル素材などのコンポーネントは、必要になったときにアプリがここから自動でダウンロードします。手動でのダウンロードは不要です。
+'''
+# The downloads release's second copy of its index, uploaded before it: gh deletes an asset before it uploads the new one, and a
+# run that stops between the two leaves this one.
+BACKUP = 'components-index.backup.json'
+# The states of an asset whose upload was cut.
+UNFINISHED = ('starter', 'open')
+# The draft's asset for each platform with these fields of the release receipt of its app.
+APP = 'app-{}.json'
+APP_FIELDS = ('commit', 'accepts')
+# The component platform of an update channel, by its name before -stable or -beta.
+PLATFORMS = {'osx-arm64': 'macos-arm64', 'win-x64': 'windows-x64'}
 
 
 def channel(releases):
@@ -33,15 +63,21 @@ def channel(releases):
     return feeds[0]
 
 
+def platform_of(name):
+    """The component platform of the update channel name."""
+    return PLATFORMS[name.rpartition('-')[0]]
+
+
 def built_from(releases):
-    """The one commit the packages of these releases directories are built from, None without any."""
-    commits = set()
+    """{platform: the APP_FIELDS} of the packages in these releases directories, all of one commit."""
+    apps = {}
     for path in releases:
         receipt = json.loads((Path(path).parent / 'release-receipt.json').read_bytes())
         if not receipt['publish']: raise ValueError(f'{path} is a {"trial" if receipt.get("trial") else "local"} package; publish one packed for publishing')
-        commits.add(receipt['commit'])
+        apps[platform_of(channel(path))] = {field: receipt[field] for field in APP_FIELDS}
+    commits = {app['commit'] for app in apps.values()}
     if len(commits) > 1: raise ValueError('packages of different commits in one publish: ' + ', '.join(sorted(commits)))
-    return commits.pop() if commits else None
+    return apps
 
 
 def upload_command(vpk, repo, version, releases):
@@ -53,8 +89,14 @@ def upload_command(vpk, repo, version, releases):
             '--skip-updates', '--legacyConsole']
 
 
-def asset_command(repo, version, asset):
-    return ['gh', 'release', 'upload', 'v' + version, str(asset), '--repo', repo.removeprefix('https://github.com/'), '--clobber']
+def asset_command(repo, tag, asset, replace=True):
+    return ['gh', 'release', 'upload', tag, str(asset), '--repo', repo.removeprefix('https://github.com/'), *(['--clobber'] if replace else [])]
+
+
+def create_downloads_command(repo):
+    """A prerelease, which stable updaters and releases/latest do not see."""
+    return ['gh', 'release', 'create', DOWNLOADS_TAG, '--repo', repo.removeprefix('https://github.com/'), '--prerelease',
+            '--title', 'Component downloads', '--notes', DOWNLOADS_NOTES]
 
 
 def publish_command(repo, version, releases, notes=None, title=None):
@@ -90,8 +132,43 @@ def check_notes(notes):
     if missing: raise ValueError(f"{notes} lacks {', '.join(f'<!-- {mark} -->' for mark in missing)}; nothing was uploaded")
 
 
-def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, dmg=None, notes=None, title=None, publish=False, components=()):
-    """Uploads everything into the draft v<version>; with publish, makes it public."""
+def archive_of(entry):
+    return Path(entry).parent / component_index.archive_name(json.loads(Path(entry).read_bytes()))
+
+
+def sha256(path):
+    with open(path, 'rb') as file: return hashlib.file_digest(file, 'sha256').hexdigest()
+
+
+def not_listed(components, listed, there, held):
+    """The entry files of components that listed, the downloads release's index, lacks or whose archive is not among there, its
+    assets. An archive there that is not listed is a stopped run's; held(name) is the sha256 of the one there."""
+    new = []
+    for entry in components:
+        doc = json.loads(Path(entry).read_bytes()); name = component_index.archive_name(doc); old = listed.get(component_index.key(doc))
+        if there.get(name, UNFINISHED[0]) in UNFINISHED: new.append(entry)
+        elif old is None:
+            if held(name) != doc['sha256']:
+                raise ValueError(f'the release {DOWNLOADS_TAG} holds another {name}, which its index does not list; raise the version. Nothing was uploaded')
+            new.append(entry)
+        elif old['requires'] != doc['requires']:
+            raise ValueError(f"{name} is published and requires {old['requires']}, this one {doc['requires']}; raise its version. Nothing was uploaded")
+        else: print(f'{name} is published already and stays as it is', flush=True)
+    return new
+
+
+def check_downloads(apps, listed):
+    """apps: {platform: what the app published for it says of itself, as in APP}."""
+    missing = [f'{id} for {platform}' for platform, app in sorted(apps.items()) for id in build_components.DOWNLOADS
+               if not any((doc['id'], doc['platform']) == (id, platform) and not doc.get('revoked')
+                          and build_components.accepted(doc, app['accepts']) for doc in listed.values())]
+    if missing: raise ValueError(f"the app would find no {', no '.join(missing)} that it can run; nothing was uploaded")
+
+
+def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, dmg=None, notes=None, title=None, publish=False, components=(),
+            new_list=False):
+    """Uploads everything into the draft v<version> and the new components into the downloads release; with publish, makes the
+    draft public."""
     if not os.environ.get('VPK_TOKEN'): raise ValueError('VPK_TOKEN is not set')
     if publish: check_notes(notes)
     env = {}
@@ -104,39 +181,88 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
     names = [channel(path) for path in releases]
     # A beta channel makes the whole release a prerelease, which stable updaters do not see.
     if len({name.endswith('-beta') for name in names}) > 1: raise ValueError('stable and beta releases in one publish: ' + ', '.join(names))
-    commit = built_from(releases)
+    apps = built_from(releases)
     components = [*components, *(entry for path in releases for entry in sorted((Path(path).parent / 'components').glob('*.json')))]
-    archives = [Path(entry).parent / component_index.archive_name(json.loads(Path(entry).read_bytes())) for entry in components]
-    for asset in (*archives, *([dmg] if dmg is not None else [])):
+    for asset in (*map(archive_of, components), *([dmg] if dmg is not None else [])):
         if not Path(asset).is_file(): raise FileNotFoundError(f'{asset} is missing; nothing was uploaded')
+    for entry in components:
+        archive, doc = archive_of(entry), json.loads(Path(entry).read_bytes())
+        if (archive.stat().st_size, sha256(archive)) != (doc['bytes'], doc['sha256']):
+            raise ValueError(f'{archive} is not the file {entry} describes; nothing was uploaded')
 
     def gh_run(command):
         commands.append(command)
         run(command, env=gh, check=True)
 
-    uploads = list(commands)
+    def assets(tag):
+        """{name: state} of what the release tag holds, None when there is no such release."""
+        view = run(['gh', 'release', 'view', tag, '--repo', repo.removeprefix('https://github.com/'), '--json', 'assets',
+                    '--jq', '.assets[] | "\\(.state) \\(.name)"'],
+                   env=gh, capture_output=True, text=True, encoding='utf-8')
+        if view.returncode and 'release not found' not in view.stderr: raise ValueError(f'cannot read the release {tag}: ' + view.stderr.strip())
+        return None if view.returncode else {name: state for state, _, name in (line.partition(' ') for line in view.stdout.splitlines())}
+
+    def download(tag, name, out):
+        out = tempfile.mkdtemp(dir=out)
+        gh_run(['gh', 'release', 'download', tag, '--repo', repo.removeprefix('https://github.com/'), '--pattern', name, '--dir', out])
+        return Path(out) / name
+
+    def read_list(there, out, new):
+        """The index of the downloads release that holds there, as component_index.read has it; new: it may have none."""
+        name = next((name for name in (component_index.INDEX, BACKUP) if there.get(name, UNFINISHED[0]) not in UNFINISHED), None)
+        if name is not None: return component_index.read(download(DOWNLOADS_TAG, name, out))
+        if not new and any(name.endswith('.tar.gz') for name in there):
+            raise ValueError(f'the release {DOWNLOADS_TAG} has packages but neither {component_index.INDEX} nor {BACKUP}, so what it listed would be lost; '
+                             'its index was not written. Give --new-list only when none was ever published there')
+        return {}
+
+    uploads, tag = list(commands), 'v' + version
     with tempfile.TemporaryDirectory() as out:
-        if components or commit:
-            draft = ['v' + version, '--repo', repo.removeprefix('https://github.com/')]
-            view = run(['gh', 'release', 'view', *draft, '--json', 'assets', '--jq', '.assets[].name'], env=gh,
-                       capture_output=True, text=True, encoding='utf-8')
-            # The first run creates the draft.
-            if view.returncode and 'release not found' not in view.stderr: raise ValueError('cannot read the draft: ' + view.stderr.strip())
-            if component_index.INDEX in view.stdout.split():
-                gh_run(['gh', 'release', 'download', *draft, '--pattern', component_index.INDEX, '--dir', out])
-            # Refuses packages of another commit than the draft's, before any upload.
-            component_index.index(components, f'{repo}/releases/download/v{version}/', out, commit)
+        # The first run creates the draft.
+        draft = assets(tag) or {}
+        uploaded = {platform: json.loads(download(tag, APP.format(platform), out).read_bytes())
+                    for platform in PLATFORMS.values() if APP.format(platform) in draft}
+        for app in apps.values():
+            for other in uploaded.values():
+                if app['commit'] != other['commit']:
+                    raise ValueError(f"this package is built from {app['commit']}, the draft's from {other['commit']}; both platforms publish one commit")
+        base_url, restore = f'{repo}/{DOWNLOADS_PATH}/', False
+        if components or publish:
+            there = assets(DOWNLOADS_TAG) or {}
+            before = listed = read_list(there, out, new_list)
+            # A stopped run left only the backup.
+            restore = bool(before) and there.get(component_index.INDEX, UNFINISHED[0]) in UNFINISHED
+            components = not_listed(components, listed, there, lambda name: sha256(download(DOWNLOADS_TAG, name, out)))
+            if components: listed = component_index.index(components, base_url, out, listed)
+        if publish:
+            published = uploaded | apps
+            for name in draft:
+                if (feed := re.fullmatch(r'releases\.(.+)\.json', name)) and (platform := platform_of(feed[1])) not in published:
+                    raise ValueError(f'the draft has an app for {platform} without its {APP.format(platform)}; upload its packages again')
+            check_downloads(published, listed)
         for command in uploads: run(command, env=os.environ | env, check=True)
         for path in releases:
             name = channel(path)
             if name.endswith('-stable'):
                 beta = Path(out) / f"releases.{name.removesuffix('-stable')}-beta.json"
                 beta.write_bytes((Path(path) / f'releases.{name}.json').read_bytes())
-                gh_run(asset_command(repo, version, beta))
-        if components or commit:
-            for asset in (*archives, Path(out) / component_index.INDEX): gh_run(asset_command(repo, version, asset))
+                gh_run(asset_command(repo, tag, beta))
+        for platform, app in apps.items():
+            asset = Path(out) / APP.format(platform)
+            asset.write_text(json.dumps(app, indent=2) + '\n', encoding='utf-8')
+            gh_run(asset_command(repo, tag, asset))
+        if components or restore:
+            if assets(DOWNLOADS_TAG) is None: gh_run(create_downloads_command(repo))
+            # Without --clobber, but for the rest of a cut upload: a package that is there is never replaced.
+            for archive in map(archive_of, components):
+                if there.get(archive.name, UNFINISHED[0]) in UNFINISHED:
+                    gh_run(asset_command(repo, DOWNLOADS_TAG, archive, replace=archive.name in there))
+            # The index last, so it never lists an archive that is not there, and read again: another run may have added to it meanwhile.
+            component_index.index(components, base_url, out, read_list(assets(DOWNLOADS_TAG) or {}, out, new=not before))
+            index = Path(out) / component_index.INDEX
+            for asset in (shutil.copy(index, Path(out) / BACKUP), index): gh_run(asset_command(repo, DOWNLOADS_TAG, asset))
     if dmg is not None:
-        gh_run(asset_command(repo, version, dmg))
+        gh_run(asset_command(repo, tag, dmg))
     if publish:
         gh_run(publish_command(repo, version, releases, notes, title))
     return commands
@@ -154,9 +280,11 @@ if __name__ == '__main__':
     parser.add_argument('--title', help='The release title --publish sets')
     parser.add_argument('--publish', action='store_true',
                         help='Make the draft public once both platforms, the DMG and the notes are in it; without it the release stays a draft')
+    parser.add_argument('--new-list', action='store_true',
+                        help='Begin the index of the downloads release anew though packages are there: only when none was ever published')
     parser.add_argument('--repo', default=DEFAULT_REPO, help='The GitHub repository; a test repository for a trial publish')
     parser.add_argument('--vpk', type=Path, help="vpk at app/packaging/velopack.lock.json's version; default: release.py's on macOS")
     args = parser.parse_args()
     try: publish(args.version, args.releases, args.repo, args.vpk, dmg=args.dmg, notes=args.notes, title=args.title, publish=args.publish,
-                 components=args.component)
+                 components=args.component, new_list=args.new_list)
     except (ValueError, OSError, subprocess.CalledProcessError) as e: print('publish: ' + str(e), file=sys.stderr); raise SystemExit(2)

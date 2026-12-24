@@ -27,7 +27,7 @@ import { SettingsHost } from './settingsHarness';
 import { WithQuery } from './withQuery';
 
 const entry = (id: string, title: string): WireComponentEntry => ({
-  id, version: '1.0.0', platform: 'macos-arm64', kind: 'engine', title, description: '', bytes: 100 * 1024 ** 2, installed_bytes: 1, url: '', sha256: '', requires: {}, publisher: '', revoked: null, installable: true,
+  id, version: '1.0.0', platform: 'macos-arm64', kind: 'engine', title, description: '', bytes: 100 * 1024 ** 2, installed_bytes: 1, url: '', sha256: '', requires: {}, publisher: '', revoked: null, installable: true, needs_app: false,
 });
 
 /** agentd's store and the shell's components: nothing in the app, an index with both. */

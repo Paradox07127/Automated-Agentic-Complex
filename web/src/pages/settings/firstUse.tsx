@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { getBridge } from '../../bridge';
 import { get, post } from '../../bridge/agentd';
-import { CARD_TABLE, offerOf, type StartInstalls, VOICE_ENGINE, type WireComponentEntry, type WireComponentIndex, type WireComponentJob, type WireComponents } from '../../../../protocol/ui-bridge/components.mts';
+import { CARD_TABLE, offerOf, refusalOf, type StartInstalls, VOICE_ENGINE, type WireComponentEntry, type WireComponentIndex, type WireComponentJob, type WireComponents } from '../../../../protocol/ui-bridge/components.mts';
 import i18next from '../../i18n';
 import { toast } from '../../shell/toast';
 import { Btn } from '../../ui';
@@ -36,7 +36,7 @@ async function find(id: FirstUseId): Promise<WireComponentEntry | FirstUse> {
   try {
     let body = await get<WireComponents>('/components');
     if (!offerOf(body, id) && body.index.url_set) body = await post<WireComponents>('/components/refresh');
-    return offerOf(body, id) ?? notOffered(body.index);
+    return offerOf(body, id) ?? notOffered(refusalOf(body, id));
   } catch (e) {
     return unavailable(failure(e).text);
   }

@@ -195,6 +195,7 @@ export interface ComponentsResponse {
     publisher: string;
     revoked: string | null;
     installable: boolean;
+    needs_app: boolean;
   }>;
   jobs: Array<{
     id: string;

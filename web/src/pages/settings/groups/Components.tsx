@@ -7,7 +7,7 @@ import { formatClock } from '../../../../../protocol/ui-bridge/time.mts';
 import { get, post } from '../../../bridge/agentd';
 import type { ComponentInUse } from '../../../bridge/components';
 import { useRuntimeSnapshot } from '../../../data/runtimeSnapshot';
-import { CARD_TABLE, compareVersions, MOCAP_SERVICE, offerOf, RUNNING, type StartInstalls, VOICE_ENGINE, type WireComponentEntry, type WireComponentJob, type WireComponents } from '../../../../../protocol/ui-bridge/components.mts';
+import { CARD_TABLE, compareVersions, MOCAP_SERVICE, offerOf, refusal, RUNNING, type StartInstalls, VOICE_ENGINE, type WireComponentEntry, type WireComponentJob, type WireComponents } from '../../../../../protocol/ui-bridge/components.mts';
 import { Btn } from '../../../ui';
 import { LoadBar } from '../../../ui/game';
 import { failure } from '../api';
@@ -28,8 +28,8 @@ interface Reason { text: string; info?: string }
 export const reasonText = (of: 'jobReason' | 'brokenReason' | 'indexReason', reason: string): Reason => {
   const own = `settingsGroups:components.${of}.${reason}`;
   if (/^\w+$/.test(reason) && i18next.exists(own)) return { text: tKey(own) };
+  if (reason.startsWith('revoked:')) return { text: i18next.t('settingsGroups:components.revoked', { reason: reason.slice(8) }) };
   if (reason.startsWith('manifest:')) return { text: i18next.t('settingsGroups:components.manifestMismatch', { detail: reason.slice(9) }) };
-  if (reason.startsWith('entry:')) return { text: i18next.t('settingsGroups:components.entryMismatch', { detail: reason.slice(6) }) };
   // store.py: `error:` and the class of an exception the install did not expect.
   const text = reason.startsWith('error:') ? i18next.t('settingsGroups:components.jobReason.error') : i18next.t('settingsGroups:components.reasonUnknown');
   return { text, info: i18next.t('settingsGroups:components.reasonInfo', { detail: reason.replace(/^error:/, '') }) };
@@ -45,8 +45,10 @@ interface ComponentRow {
   offered: WireComponentEntry | null;
   action: ComponentAction | null;
   job: WireComponentJob | null;
-  /** A failed install, a broken store copy or a revoked entry; `bad` for the first two. */
+  /** A failed install, a broken store copy, one this app cannot use, or an entry it cannot or that is revoked; `bad` for the first two. */
   note: { text: string; bad: boolean; info?: string } | null;
+  /** agentd's store has a whole copy that this app does not launch with. */
+  unfit: boolean;
 }
 
 /** The components named in the page's language; the index's title names the rest. */
@@ -54,33 +56,38 @@ const NAMES: Readonly<Record<string, 'harnessPi' | 'voiceGsv' | 'serviceMocap' |
 export const nameOf = (id: string) => (Object.hasOwn(NAMES, id) ? i18next.t(`settingsGroups:components.names.${NAMES[id]!}`) : undefined);
 
 /** One row per id of `components.list`, the index and the store, in that order. */
-function componentRows(used: readonly ComponentInUse[], body: WireComponents | null, installs: StartInstalls): ComponentRow[] {
-  const available = body?.available ?? [], installed = body?.store.installed ?? [], jobs = body?.jobs ?? [];
+function componentRows(launched: readonly ComponentInUse[] | null, body: WireComponents | null, installs: StartInstalls): ComponentRow[] {
+  const used = launched ?? [], available = body?.available ?? [], installed = body?.store.installed ?? [], jobs = body?.jobs ?? [];
   const ids = [...new Set([...used.map((c) => c.id), ...available.map((e) => e.id), ...installed.map((c) => c.id)])];
   return ids.map((id) => {
     const inUse = used.find((c) => c.id === id) ?? null;
     const stored = installed.find((c) => c.id === id) ?? null;
     const entries = available.filter((e) => e.id === id);
     const offer = offerOf(body, id);
-    const revoked = offer === null ? entries.find((e) => e.revoked !== null) ?? null : null;
     const at = installs[id];
     const job = at && 'id' in at ? at : (jobs.find((j) => j.id === id) ?? null);
     const current = inUse?.version ?? stored?.version ?? null;
+    // agentd runs the mocap service straight from the store.
+    const unfit = launched !== null && inUse === null && stored !== null && !stored.broken && id !== MOCAP_SERVICE && !(job && RUNNING.has(job.state));
+    const refused = body !== null && offer === null ? refusal(body, id) : null;
+    // What the app launches with needs no other version.
+    const why = refused === 'needs_app' && (inUse !== null || (stored !== null && !unfit)) ? null : refused;
     let action: ComponentAction | null = null;
-    if (offer !== null && current !== null && compareVersions(offer.version, current) > 0) action = { kind: 'update', version: offer.version };
+    if (offer !== null && current !== null && (unfit ? offer.version !== current : compareVersions(offer.version, current) > 0)) action = { kind: 'update', version: offer.version };
     else if (stored !== null || inUse?.source === 'store') action = { kind: 'remove' };
     else if (offer !== null && current === null) action = { kind: 'install', version: offer.version };
     const failed = job?.state === 'failed' ? reasonText('jobReason', job.reason ?? '') : null;
     const broken = stored?.broken ? reasonText('brokenReason', stored.broken) : null;
     const note = failed ? { text: i18next.t('settingsGroups:components.installFailed', { reason: failed.text }), bad: true, info: failed.info }
       : broken ? { text: i18next.t('settingsGroups:components.broken', { reason: broken.text }), bad: true, info: broken.info }
-      : revoked ? { text: i18next.t('settingsGroups:components.revoked', { reason: String(revoked.revoked) }), bad: false }
+      : why !== null ? { text: reasonText('indexReason', why).text, bad: false }
+      : unfit ? { text: i18next.t('settingsGroups:components.outdated'), bad: false }
       : null;
     const named: WireComponentEntry | null = offer ?? entries[0] ?? null;
     return {
       id, title: nameOf(id) ?? named?.title ?? id, version: current ?? offer?.version ?? named?.version ?? null,
       bytes: inUse?.bytes ?? stored?.bytes ?? offer?.bytes ?? null, offered: offer, action,
-      job: job !== null && RUNNING.has(job.state) ? job : null, note,
+      job: job !== null && RUNNING.has(job.state) ? job : null, note, unfit,
     };
   });
 }
@@ -89,6 +96,7 @@ function indexText(body: WireComponents | null): string {
   if (body === null) return i18next.t('settingsGroups:components.index.reading');
   const { index } = body;
   if (!index.url_set) return i18next.t('settingsGroups:components.index.notSetUp');
+  if (index.reason === 'unpublished') return i18next.t('settingsGroups:components.firstUse.noVersion');
   if (index.state === 'failed') return i18next.t('settingsGroups:components.index.failed', { reason: reasonText('indexReason', index.reason ?? '').text });
   if (index.state === 'loading') return i18next.t('settingsGroups:components.index.reading');
   if (index.state === 'ready' && index.at !== null) {
@@ -159,7 +167,7 @@ export function useComponents({ enabled = true }: { enabled?: boolean } = {}) {
     // False: the install ended first, and its row says how.
     act(what, async () => (await getBridge().components.cancel(row.id)) && model.notify({ message: t('components.canceled', { title: row.title }) }));
 
-  return { rows: componentRows(used ?? [], body, installs), body, failed, busy, act, cancel };
+  return { rows: componentRows(used ?? null, body, installs), body, failed, busy, act, cancel };
 }
 
 export type Components = ReturnType<typeof useComponents>;
@@ -303,7 +311,7 @@ export function MocapServiceLine({ c }: { c: Components }) {
 export function ComponentsSection({ c }: { c: Components }) {
   const { t } = useTranslation('settingsGroups');
   const index = c.body?.index;
-  const catalog = c.failed || (index !== undefined && index.url_set && index.reason !== 'unpublished');
+  const catalog = c.failed || (index !== undefined && index.url_set && (index.reason !== 'unpublished' || c.rows.some((row) => row.unfit)));
   return (
     <SetSection
       title={t('components.section')}

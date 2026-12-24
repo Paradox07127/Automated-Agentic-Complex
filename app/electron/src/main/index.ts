@@ -494,9 +494,9 @@ function restartServices(what: string, only?: ServiceId | 'changed', ids: readon
 let voiceAsked = false;
 const supervisor = new AgentdSupervisor({
   config, reload: () => recompose(readConfig()), launcherScript: config.agentdLauncher ?? LAUNCHER, pythonFlags: PYTHON_FLAGS,
-  // This build's own release: a newer one's engines can need a newer bundled Python, and releases/latest skips prereleases.
+  // One list for every version of the app; agentd offers what this one can run.
   ...(typeof AAC_UPDATE_REPO === 'string' && PACKED !== null
-    && { componentIndex: `${AAC_UPDATE_REPO}/releases/download/v${PACKED.version}/components-index.json` }),
+    && { componentIndex: `${AAC_UPDATE_REPO}/releases/download/downloads/components-index.json` }),
   character: childCharacter,
   privacyConfigPath: configPath, uiLanguage: uiLanguageNow, resolveProxy: (url) => session.defaultSession.resolveProxy(url),
   putProxies: (proxies) => agentdClient.request('PUT', '/network/proxies', proxies).then((r) => r.status === 204, () => false), onStatus: (state) => {

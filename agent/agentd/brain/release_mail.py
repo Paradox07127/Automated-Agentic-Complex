@@ -86,7 +86,8 @@ def _releases(raw):
     try:
         found = [{"tag": r["tag_name"], "version": r["tag_name"].removeprefix("v"), "name": r["name"] or r["tag_name"],
                   "published_at": r["published_at"], "prerelease": r["prerelease"], "url": r["html_url"], "body": r["body"] or ""}
-                 for r in answer if not r["draft"]]
+                 # The other tag holds the components the app downloads (tools/release/publish_github.py).
+                 for r in answer if not r["draft"] and r["tag_name"].startswith("v")]
         return sorted(found, key=lambda release: release["published_at"], reverse=True)
     except (KeyError, TypeError, AttributeError) as error:
         raise ValueError("invalid_releases") from error

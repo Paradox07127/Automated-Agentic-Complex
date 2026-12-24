@@ -15,7 +15,7 @@ import component_index
 import package_windows
 import windows_exe
 from character_library import container
-from components.index import parse
+from components.index import meets, parse, provided
 from components.store import Store
 from test_harness_runtime import prepared_fixture
 from test_build_components import fake_breeze, fake_gsv
@@ -27,7 +27,7 @@ BRANDING = {'version': {'ProductName': 'Agentic Complex'}, 'icons': 6, 'icon_gro
 def card_table_inputs(root):
     """One table entry for the renderer and one shop item for the overlay."""
     props, game_ui = root / 'props.acchar', root / 'artwork'
-    container.write(props, {'interaction/cardtable.json': b'{"group":"table"}'})
+    container.write(props, {'interaction/cardtable.json': b'{"schema":"endfield-cardtable/v1","group":"table"}'})
     shop = game_ui / 'cardtable/shop'
     shop.mkdir(parents=True)
     (shop / 'catalogue.json').write_text('{"goods":[{"id":"sample","name":"Sample"}]}', encoding='utf-8')
@@ -59,6 +59,9 @@ def check_downloads(test, output, resources):
     for entry in entries.values(): store.install(entry)
     while not all(job['state'] in ('done', 'failed') for job in store.jobs()): time.sleep(0.05)
     test.assertEqual({job['id']: job['reason'] for job in store.jobs()}, dict.fromkeys(downloads))
+    # What the app says it provides meets what its own downloads require; a public checkout has no renderer sources to say it.
+    app = {**provided(resources / 'components'), **({} if build_components.TABLE_READER.is_file() else {'endfield-cardtable': '1'})}
+    for entry in entries.values(): test.assertTrue(entry['requires'] and meets(entry['requires'], app), (entry['requires'], app))
     for id, entry in entries.items():
         doc = json.loads((store.payload(id).parent / 'component.json').read_text(encoding='utf-8'))
         for path in doc['entrypoints'].values(): test.assertTrue((store.payload(id) / path).is_file(), (id, path))

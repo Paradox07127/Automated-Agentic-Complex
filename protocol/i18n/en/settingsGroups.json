@@ -226,10 +226,11 @@
     },
     "indexReason": {
       "fetch": "Can’t connect",
-      "document": "Wrong format"
+      "document": "Wrong format",
+      "needs_app": "No download fits this version of the app"
     },
     "manifestMismatch": "Manifest doesn’t match ({{detail}})",
-    "entryMismatch": "Entry doesn’t match ({{detail}})",
+    "outdated": "The installed version doesn’t work with this version of the app and needs an update",
     "names": {
       "harnessPi": "Pi Runtime",
       "voiceGsv": "GPT-SoVITS Engine",

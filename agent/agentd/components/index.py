@@ -1,11 +1,15 @@
 from datetime import datetime, timezone
 import http.client
 import json
+import logging
+from pathlib import Path
+import platform
 import re
 import threading
 import urllib.error
 import urllib.request
 
+LOG = logging.getLogger(__name__)
 SCHEMA = "endfield-component-index/v1"
 TIMEOUT_S = 30
 MAX_INDEX_BYTES = 4 * 1024 * 1024
@@ -19,14 +23,13 @@ TEXT_FIELDS = ("title", "description", "publisher")
 
 
 class BadIndex(ValueError):
-    """reason: "document" | "entry:<id, or its position when it has none>"."""
+    """The document is no index."""
 
 
-def _entry(doc, at):
-    label = doc.get("id") if isinstance(doc, dict) and isinstance(doc.get("id"), str) and doc["id"] else str(at)
-    bad = BadIndex(f"entry:{label}")
+def read_entry(doc):
+    """The entry doc holds, None when this version cannot read it."""
     if not isinstance(doc, dict):
-        raise bad
+        return None
     text = lambda key: isinstance(doc.get(key), str)  # noqa: E731
     url = doc.get("url")
     requires = doc.get("requires")
@@ -39,13 +42,14 @@ def _entry(doc, at):
             and all(isinstance(k, str) and (INTERFACE.fullmatch(k) or ID.fullmatch(k))
                     and isinstance(v, str) and VERSION.fullmatch(v) for k, v in requires.items())
             and (doc.get("revoked") is None or isinstance(doc["revoked"], str) and doc["revoked"])):
-        raise bad
+        return None
     fields = ("id", "version", "platform", "kind", "title", "description", "bytes", "installed_bytes", "url", "sha256", "requires",
               "publisher")
     return {**{key: doc[key] for key in fields}, "revoked": doc.get("revoked")}
 
 
 def parse(raw):
+    """Its entries but those this version cannot read: a newer app's index may hold kinds of packages unknown here."""
     try:
         doc = json.loads(raw)
     except ValueError:
@@ -53,14 +57,42 @@ def parse(raw):
     if not isinstance(doc, dict) or doc.get("schema") != SCHEMA or not isinstance(doc.get("generated_at"), str) \
             or not isinstance(doc.get("components"), list):
         raise BadIndex("document")
-    entries = [_entry(entry, at) for at, entry in enumerate(doc["components"])]
-    seen = set()
-    for entry in entries:
-        key = (entry["id"], entry["version"], entry["platform"])
-        if key in seen:
-            raise BadIndex(f"entry:{entry['id']}")
-        seen.add(key)
-    return entries
+    entries, skipped = {}, []
+    for at, item in enumerate(doc["components"]):
+        entry = read_entry(item)
+        key = entry and (entry["id"], entry["version"], entry["platform"])
+        if entry is None or key in entries:
+            skipped.append(str(at))
+        else:
+            entries[key] = entry
+    if skipped:
+        LOG.warning("components: index entries skipped, not readable or listed twice, by position: %s", ", ".join(skipped))
+    return list(entries.values())
+
+
+def provided(components=None):
+    """{name: version} an entry's `requires` is held against: this Python, and in a packaged app each component in the directory
+    components with what its component.json provides."""
+    found = {"runtime.python": platform.python_version()}
+    for path in sorted(components.glob("*/component.json")) if components is not None else ():
+        try:
+            doc = json.loads(path.read_bytes())
+            found.update({doc["id"]: doc["version"], **doc["provides"]})
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            LOG.warning("components: %s not read: %r", path, error)
+    return found
+
+
+def packaged_components():
+    """The app's own components, of which this agentd is one; None in a checkout."""
+    own = Path(__file__).resolve().parents[3]
+    return own.parent if (own / "component.json").is_file() else None
+
+
+def meets(requires, provides):
+    """Each required version is the provided one or its first numbers: "3.12" is met by 3.12.9 and not by 3.13.0. As
+    app/electron/src/main/components.ts has it."""
+    return all(name in provides and f"{provides[name]}.".startswith(f"{version}.") for name, version in requires.items())
 
 
 def _now():
@@ -68,11 +100,13 @@ def _now():
 
 
 class Index:
-    """url: None when absent; platform: this machine's C11 platform, None when nothing is installable."""
+    """url: None when absent; platform: this machine's C11 platform, None when nothing is installable; provides: what
+    this app meets the entries' `requires` with."""
 
-    def __init__(self, url, platform=None, opener=None):
+    def __init__(self, url, platform=None, opener=None, provides=None):
         self.url = url
         self.platform = platform
+        self._provides = provides or {}
         self._opener = opener
         self._lock = threading.Lock()  # one fetch at a time
         self._state_lock = threading.Lock()
@@ -94,6 +128,13 @@ class Index:
         return next((e for e in found if e["platform"] == self.platform), found[0] if found else None)
 
     def installable(self, entry):
+        return self._published(entry) and meets(entry["requires"], self._provides)
+
+    def needs_app(self, entry):
+        """It is for this machine, and only another version of the app can run it."""
+        return self._published(entry) and not meets(entry["requires"], self._provides)
+
+    def _published(self, entry):
         return entry["platform"] == self.platform and entry["revoked"] is None
 
     def refresh(self):
@@ -110,8 +151,8 @@ class Index:
                 return self._set("failed", "fetch")
             try:
                 entries = parse(raw)
-            except BadIndex as error:
-                return self._set("failed", str(error))
+            except BadIndex:
+                return self._set("failed", "document")
             with self._state_lock:
                 self._state, self._reason, self._entries, self._at = "ready", None, entries, _now()
 

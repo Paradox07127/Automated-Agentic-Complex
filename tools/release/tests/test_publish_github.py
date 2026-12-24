@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -13,20 +14,79 @@ VERSION = '0.3.0-20261203.91503'
 NOTES = '<!-- mail: 新 | New -->\n<!-- lang:zh -->\n- 一\n<!-- lang:en -->\n- One\n'
 
 
+REPO = 'https://github.com/example/test-releases'
+DRAFT, DOWNLOADS, INDEX, BACKUP = 'v' + VERSION, 'downloads', 'components-index.json', 'components-index.backup.json'
+
+
+ACCEPTS = {'provides': {}, 'oldest': {}}
+
+
+class GitHub:
+    """gh and vpk over releases in memory: {tag: {asset name: bytes}}, None for an asset whose upload was cut; `uploaded` lists
+    (tag, asset name) in order. `cut`: the name of the next asset whose upload stops once gh has deleted the old one."""
+
+    def __init__(self):
+        self.releases, self.uploaded, self.public, self.cut = {}, [], [], None
+
+    def index(self):
+        return json.loads(self.releases[DOWNLOADS][INDEX])['components']
+
+    def __call__(self, command, **kwargs):
+        command = [str(part) for part in command]
+        if command[0] != 'gh':
+            tag = command[command.index('--tag') + 1]
+            for path in Path(command[command.index('--outputDir') + 1]).iterdir(): self.add(tag, path)
+            return subprocess.CompletedProcess(command, 0)
+        verb, tag = command[2:4]
+        if verb == 'create':
+            if tag in self.releases: raise subprocess.CalledProcessError(1, command)
+            self.releases[tag] = {}
+        elif verb == 'edit': self.public.append(tag)
+        elif tag not in self.releases:
+            return subprocess.CompletedProcess(command, 1, stdout='', stderr='release not found')
+        elif verb == 'upload':
+            path = Path(command[4])
+            if path.name in self.releases[tag] and '--clobber' not in command: raise subprocess.CalledProcessError(1, command)
+            if path.name == self.cut:
+                self.cut = None; self.releases[tag].pop(path.name, None)
+                raise subprocess.CalledProcessError(1, command)
+            self.add(tag, path)
+        elif verb == 'download':
+            name = command[command.index('--pattern') + 1]
+            (Path(command[command.index('--dir') + 1]) / name).write_bytes(self.releases[tag][name])
+        return subprocess.CompletedProcess(command, 0, stderr='',
+                                           stdout='\n'.join(f"{'starter' if data is None else 'uploaded'} {name}" for name, data in self.releases[tag].items()))
+
+    def add(self, tag, path):
+        self.releases.setdefault(tag, {})[path.name] = path.read_bytes()
+        self.uploaded.append((tag, path.name))
+
+
 class PublishGithubTests(unittest.TestCase):
-    def releases(self, root, channel, commit='c' * 40, publish=True, **receipt):
+    def releases(self, root, channel, commit='c' * 40, publish=True, accepts=None, **receipt):
         """<root>/<channel>/releases, a release.py or package_windows.py output's, beside its receipt."""
         path = Path(root) / channel / 'releases'; path.mkdir(parents=True)
-        (path.parent / 'release-receipt.json').write_text(json.dumps(dict(commit=commit, publish=publish, **receipt)), encoding='utf-8')
+        (path.parent / 'release-receipt.json').write_text(json.dumps(dict(commit=commit, publish=publish, accepts=accepts or ACCEPTS, **receipt)), encoding='utf-8')
         for name in (f'releases.{channel}.json', f'assets.{channel}.json', f'AgenticComplex-{VERSION}-{channel}-full.nupkg'):
             (path / name).write_text('{}', encoding='utf-8')
         return path
 
-    def component(self, root, id='service.mocap', platform='macos-arm64'):
+    def component(self, root, id='service.mocap', platform='macos-arm64', version='1.0', requires=None, archive=b'x'):
+        """An entry file under root with its archive, or without one."""
         entry = Path(root) / f'{id}-{platform}.json'; entry.parent.mkdir(exist_ok=True)
-        entry.write_text(json.dumps({'id': id, 'version': '1.0', 'platform': platform, 'kind': 'engine', 'title': 't', 'description': 'd',
-                                     'publisher': 'p', 'bytes': 1, 'installed_bytes': 2, 'sha256': '0' * 64, 'requires': {}}), encoding='utf-8')
+        entry.write_text(json.dumps({'id': id, 'version': version, 'platform': platform, 'kind': 'engine', 'title': 't', 'description': 'd',
+                                     'publisher': 'p', 'bytes': len(archive or b''), 'installed_bytes': 2, 'requires': requires or {},
+                                     'sha256': hashlib.sha256(archive or b'').hexdigest()}), encoding='utf-8')
+        if archive is not None: (entry.parent / f'{id}-{version}-{platform}.tar.gz').write_bytes(archive)
         return entry
+
+    def downloads(self, releases, platform, **more):
+        """The components an app does not carry, beside its releases directory."""
+        for id in publish_github.build_components.DOWNLOADS: self.component(releases.parent / 'components', id, platform, **more)
+
+    def publish(self, github, releases, **more):
+        with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
+            publish_github.publish(VERSION, releases, repo=REPO, vpk=Path('/tools/vpk'), run=github, **more)
 
     def test_each_platform_uploads_under_one_tag_into_one_merged_draft_and_not_a_prerelease(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -34,7 +94,7 @@ class PublishGithubTests(unittest.TestCase):
             run = mock.Mock(return_value=subprocess.CompletedProcess([], 0, stdout=''))
             with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
                 publish_github.publish(VERSION, [win, mac], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run)
-            uploads = [call for call in run.call_args_list if call.args[0][0] == '/tools/vpk']
+            uploads = [call for call in run.call_args_list if call.args[0][0] == str(Path('/tools/vpk'))]
             self.assertEqual(len(uploads), 2)
             for call in uploads:
                 self.assertIn('--merge', call.args[0])
@@ -49,7 +109,7 @@ class PublishGithubTests(unittest.TestCase):
 
     def test_publish_makes_the_draft_public_last_with_its_title_notes_and_the_channel_s_prerelease_flag(self):
         with tempfile.TemporaryDirectory() as tmp:
-            win = self.releases(tmp, 'win-x64-stable'); notes = Path(tmp) / 'notes.md'; notes.write_text(NOTES, encoding='utf-8')
+            win = self.releases(tmp, 'win-x64-stable'); self.downloads(win, 'windows-x64'); notes = Path(tmp) / 'notes.md'; notes.write_text(NOTES, encoding='utf-8')
             (Path(tmp) / 'Agentic Complex.dmg').write_bytes(b'dmg')
             run = mock.Mock(return_value=subprocess.CompletedProcess([], 0, stdout=''))
             with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
@@ -58,40 +118,131 @@ class PublishGithubTests(unittest.TestCase):
             last = run.call_args_list[-1]
             self.assertEqual(last.args[0][:4], ['gh', 'release', 'edit', 'v' + VERSION])
             self.assertLess({'--draft=false', '--prerelease=false'}, set(last.args[0]))
-            beta = self.releases(tmp, 'osx-arm64-beta')
+            beta = self.releases(tmp, 'osx-arm64-beta'); self.downloads(beta, 'macos-arm64')
             with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
                 publish_github.publish(VERSION, [beta], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run,
                                        notes=notes, publish=True)
             self.assertLess({'--draft=false', '--prerelease=true'}, set(run.call_args_list[-1].args[0]))
 
-    def test_the_catalog_lists_the_components_of_every_run_of_a_release(self):
+    def test_each_run_adds_its_new_components_to_the_one_downloads_release_the_index_last(self):
         with tempfile.TemporaryDirectory() as tmp:
-            assets = {}
+            github, mac, win = GitHub(), self.releases(tmp, 'osx-arm64-stable'), self.releases(tmp, 'win-x64-stable')
+            self.downloads(mac, 'macos-arm64'); self.downloads(win, 'windows-x64')
+            self.publish(github, [mac], components=[self.component(Path(tmp) / 'mocap')])
+            self.publish(github, [win])
+            for name in ('app-macos-arm64.json', 'app-windows-x64.json'):
+                self.assertEqual(json.loads(github.releases[DRAFT][name]), {'commit': 'c' * 40, 'accepts': ACCEPTS})
+            self.assertNotIn(INDEX, github.releases[DRAFT])
+            there = [name for tag, name in github.uploaded if tag == DOWNLOADS]
+            self.assertEqual([there.index(BACKUP), there[-2:], len(there)], [3, [BACKUP, INDEX], 9])
+            self.assertEqual({entry['url'] for entry in github.index()},
+                             {f'{REPO}/releases/download/downloads/{name}' for name in there if name.endswith('.gz')})
+            self.assertEqual(github.releases[DOWNLOADS][BACKUP], github.releases[DOWNLOADS][INDEX])
 
-            def run(command, **kwargs):
-                if command[:3] == ['gh', 'release', 'upload']: assets[Path(command[4]).name] = Path(command[4]).read_bytes()
-                if command[:3] == ['gh', 'release', 'download']:
-                    name = command[command.index('--pattern') + 1]
-                    (Path(command[command.index('--dir') + 1]) / name).write_bytes(assets[name])
-                return subprocess.CompletedProcess(command, 0, stdout='\n'.join(assets))
-            mac, win, none = (Path(tmp) / name for name in ('mac', 'win', 'none'))
-            for output, name, platform in ((mac, 'osx-arm64-stable', 'macos-arm64'), (win, 'win-x64-stable', 'windows-x64')):
-                self.releases(output, name); self.component(output / name / 'components', 'harness.pi', platform)
-                (output / name / f'components/harness.pi-1.0-{platform}.tar.gz').write_bytes(b'x')
-            self.releases(none, 'osx-arm64-stable')
-            mocap = self.component(Path(tmp) / 'mocap'); (mocap.parent / 'service.mocap-1.0-macos-arm64.tar.gz').write_bytes(b'x')
-            with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
-                for releases, components in ((mac / 'osx-arm64-stable', [mocap]), (win / 'win-x64-stable', []), (none / 'osx-arm64-stable', [])):
-                    publish_github.publish(VERSION, [releases / 'releases'], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'),
-                                           run=run, components=components)
-                before, other = dict(assets), self.releases(tmp, 'win-x64-stable', commit='d' * 40)
-                with self.assertRaisesRegex(ValueError, 'both platforms publish one commit'):
-                    publish_github.publish(VERSION, [other], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run)
-            self.assertEqual(assets, before)
-            listed = json.loads(assets['components-index.json'])['components']
-            self.assertEqual({(entry['id'], entry['platform']) for entry in listed},
-                             {('harness.pi', 'macos-arm64'), ('harness.pi', 'windows-x64'), ('service.mocap', 'macos-arm64')})
-            self.assertLess({Path(entry['url']).name for entry in listed}, assets.keys())
+            # The next version of the app: one component changed, the other was only built again.
+            github.releases.pop(DRAFT); github.uploaded.clear()
+            self.downloads(win, 'windows-x64', archive=b'built again')
+            self.component(win.parent / 'components', 'voice.gsv', 'windows-x64', '1.1')
+            self.publish(github, [win])
+            self.assertEqual([name for tag, name in github.uploaded if tag == DOWNLOADS], ['voice.gsv-1.1-windows-x64.tar.gz', BACKUP, INDEX])
+            self.assertEqual([(entry['id'], entry['version']) for entry in github.index() if entry['platform'] == 'windows-x64'],
+                             [('props.cardtable', '1.0'), ('voice.gsv', '1.0'), ('voice.gsv', '1.1')])
+            self.assertEqual(github.releases[DOWNLOADS]['props.cardtable-1.0-windows-x64.tar.gz'], b'x')
+
+    def test_packages_of_another_commit_than_the_draft_s_upload_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            github, mac = GitHub(), self.releases(tmp, 'osx-arm64-stable')
+            self.publish(github, [mac])
+            before, other = len(github.uploaded), self.releases(tmp, 'win-x64-stable', commit='d' * 40)
+            with self.assertRaisesRegex(ValueError, 'both platforms publish one commit'): self.publish(github, [other])
+            self.assertEqual(len(github.uploaded), before)
+
+    def test_a_run_stopped_while_it_replaced_the_index_loses_no_entry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for cut in (INDEX, BACKUP):
+                with self.subTest(cut=cut):
+                    github, mac, win = GitHub(), self.component(tmp), self.component(tmp, platform='windows-x64')
+                    self.publish(github, [], components=[mac])
+                    github.cut = cut
+                    with self.assertRaises(subprocess.CalledProcessError): self.publish(github, [], components=[win])
+                    self.assertNotIn(cut, github.releases[DOWNLOADS])
+                    github.uploaded.clear()
+                    self.publish(github, [], components=[win])
+                    self.assertEqual([entry['platform'] for entry in github.index()], ['macos-arm64', 'windows-x64'])
+                    self.assertNotIn('service.mocap-1.0-windows-x64.tar.gz', [name for _, name in github.uploaded])
+
+    def test_what_another_run_listed_meanwhile_stays_in_the_index(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            github, mac, win = GitHub(), self.component(tmp), self.component(tmp, platform='windows-x64')
+
+            def during(step):
+                waiting = [mac]
+
+                def run(command, **kwargs):
+                    if waiting and step(command): self.publish(github, [], components=[waiting.pop()])
+                    return github(command, **kwargs)
+                return run
+            # While the packages of this one go up, also when that one made the release.
+            for step in (lambda c: c[2] == 'upload', lambda c: Path(c[0]).name == 'vpk'):
+                github.releases.clear(); github.uploaded.clear()
+                run = during(step)
+                self.publish(run, [self.releases(tempfile.mkdtemp(dir=tmp), 'win-x64-stable')], components=[win])
+                self.assertEqual([entry['platform'] for entry in github.index()], ['macos-arm64', 'windows-x64'])
+
+    def test_packages_without_a_list_are_refused_until_a_person_says_there_never_was_one(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            github, entry, archive = GitHub(), self.component(tmp), 'service.mocap-1.0-macos-arm64.tar.gz'
+            github.releases[DOWNLOADS] = {archive: b'x'}
+            with self.assertRaisesRegex(ValueError, '--new-list'): self.publish(github, [], components=[entry])
+            self.assertEqual(github.uploaded, [])
+            self.publish(github, [], components=[entry], new_list=True)
+            self.assertEqual(github.uploaded, [(DOWNLOADS, BACKUP), (DOWNLOADS, INDEX)])
+
+    def test_a_package_of_a_stopped_run_is_listed_as_it_is_and_one_with_other_bytes_is_never_replaced(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            github, archive = GitHub(), 'service.mocap-1.0-windows-x64.tar.gz'
+            self.publish(github, [], components=[self.component(tmp)])
+            entry = self.component(tmp, platform='windows-x64')
+            github.releases[DOWNLOADS][archive] = b'other'; github.uploaded.clear()
+            with self.assertRaisesRegex(ValueError, 'raise the version'): self.publish(github, [], components=[entry])
+            self.assertEqual((github.uploaded, github.releases[DOWNLOADS][archive]), ([], b'other'))
+            # One whose upload was cut is no package yet.
+            github.releases[DOWNLOADS][archive] = None
+            self.publish(github, [], components=[entry])
+            self.assertEqual([name for _, name in github.uploaded], [archive, BACKUP, INDEX])
+
+    def test_an_archive_that_is_not_the_one_its_entry_describes_uploads_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            entry, run = self.component(tmp), mock.Mock()
+            for data in (b'', b'y'):
+                (Path(tmp) / 'service.mocap-1.0-macos-arm64.tar.gz').write_bytes(data)
+                with self.subTest(data), self.assertRaisesRegex(ValueError, 'nothing was uploaded'): self.publish(run, [], components=[entry])
+            run.assert_not_called()
+
+    def test_a_published_version_that_now_requires_something_else_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            github = GitHub()
+            self.publish(github, [], components=[self.component(tmp, requires={'runtime.python': '3.12'})])
+            github.uploaded.clear()
+            with self.assertRaisesRegex(ValueError, 'raise its version'):
+                self.publish(github, [], components=[self.component(tmp, requires={'runtime.python': '3.13'})])
+            self.assertEqual(github.uploaded, [])
+
+    def test_an_app_whose_downloads_are_missing_for_a_platform_it_ships_is_not_published(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            github, mac, win = GitHub(), self.releases(tmp, 'osx-arm64-stable'), self.releases(tmp, 'win-x64-stable', accepts={'provides': {'table': '2'}, 'oldest': {'voice.gsv': '1.0'}})
+            notes = Path(tmp) / 'notes.md'; notes.write_text(NOTES, encoding='utf-8')
+            self.downloads(mac, 'macos-arm64'); self.component(win.parent / 'components', 'voice.gsv', 'windows-x64', '0.9')
+            for path in (mac, win): self.publish(github, [path])
+            def table(version): return self.component(Path(tmp) / f'table {version}', 'props.cardtable', 'windows-x64', version, requires={'table': version})
+            engine = self.component(Path(tmp) / 'late', 'voice.gsv', 'windows-x64', '1.0')
+            # Nothing there or one that only an older app can run; and an engine older than the app runs with.
+            for components, missing in (([engine], 'props.cardtable'), ([engine, table('1')], 'props.cardtable'), ([table('2')], 'voice.gsv')):
+                with self.assertRaisesRegex(ValueError, f'the app would find no {missing} for windows-x64 that it can run'):
+                    self.publish(github, [], components=components, notes=notes, publish=True)
+            self.assertEqual(github.public, [])
+            self.publish(github, [], components=[engine, table('2')], notes=notes, publish=True)
+            self.assertEqual(github.public, [DRAFT])
 
     def test_a_stable_release_also_carries_its_feed_as_the_beta_feed_and_a_beta_one_does_not(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -122,7 +273,7 @@ class PublishGithubTests(unittest.TestCase):
 
     def test_a_missing_component_archive_or_dmg_uploads_nothing(self):
         with tempfile.TemporaryDirectory() as tmp:
-            mac = self.releases(tmp, 'osx-arm64-stable'); entry = self.component(tmp)
+            mac = self.releases(tmp, 'osx-arm64-stable'); entry = self.component(tmp, archive=None)
             archive = Path(tmp) / 'service.mocap-1.0-macos-arm64.tar.gz'; dmg = Path(tmp) / 'Agentic Complex.dmg'
             for present, missing in (((dmg,), archive), ((archive,), dmg)):
                 for path in (archive, dmg): path.unlink(missing_ok=True)

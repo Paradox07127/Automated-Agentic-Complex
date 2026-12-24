@@ -43,6 +43,8 @@ export interface WireComponentEntry {
   publisher: string;
   revoked: string | null;
   installable: boolean;
+  /** It is for this computer, and only another version of the app can run it. */
+  needs_app: boolean;
 }
 
 /** `fraction`: the archive's share on disk while downloading; `reason` once failed. */
@@ -77,6 +79,24 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
-/** The newest version of `id` this computer can install. */
+/** The oldest copies this app runs with: from 0.1.6 on gsv_server cuts the reply of a line it failed to speak. */
+export const OLDEST: Readonly<Record<string, string>> = { [VOICE_ENGINE]: '0.1.6' };
+export const fits = (id: string, version: string): boolean => !Object.hasOwn(OLDEST, id) || compareVersions(version, OLDEST[id]!) >= 0;
+
+/** The newest version of `id` this computer can install and this app runs with. */
 export const offerOf = (body: WireComponents | null, id: string): WireComponentEntry | null =>
-  body?.available.filter((e) => e.id === id && e.installable).sort((a, b) => compareVersions(b.version, a.version))[0] ?? null;
+  body?.available.filter((e) => e.id === id && e.installable && fits(id, e.version)).sort((a, b) => compareVersions(b.version, a.version))[0] ?? null;
+
+/** What the list says of `id` when offerOf has none: `revoked:<its reason>`, `needs_app` when only other versions of the app run what
+ *  is there, null when it says nothing. */
+export function refusal(body: WireComponents, id: string): string | null {
+  const all = body.available.filter((e) => e.id === id), here = all.find((e) => e.needs_app || e.installable);
+  const withdrawn = all.find((e) => e.revoked !== null && (!here || e.platform === here.platform));
+  return withdrawn ? `revoked:${withdrawn.revoked}` : here ? 'needs_app' : null;
+}
+
+/** The same as an index that failed says it, or what the index says itself. */
+export const refusalOf = (body: WireComponents, id: string): WireComponentIndex => {
+  const reason = refusal(body, id);
+  return reason === null ? body.index : { ...body.index, state: 'failed', reason };
+};

@@ -1,4 +1,4 @@
-"""The component archives agentd's component store installs, their index entries and the components-index.json of a release."""
+"""The component archives agentd's component store installs, their index entries and the components-index.json that lists them."""
 from datetime import datetime, timezone
 import hashlib
 import importlib.util
@@ -50,20 +50,28 @@ def write_archive(component, out, kind, title, description):
     return entry
 
 
-def index(entries, base_url, out, commit=None):
-    """Write out/components-index.json of the entry files, whose archives are published under base_url. The components of an
-    index already there, another run's of the same release, stay. commit: what the release is built from; an index of another
-    commit is refused."""
-    path = Path(out) / INDEX
-    there = json.loads(path.read_bytes()) if path.is_file() else {"components": []}
-    docs, other = there["components"], there.get("commit")
-    if commit and other and commit != other:
-        raise ValueError(f"this package is built from {commit}, the draft's from {other}; both platforms publish one commit")
+def key(doc):
+    """What makes an archive another one: its content may differ between two builds of one version."""
+    return doc["id"], doc["version"], doc["platform"]
+
+
+def read(path):
+    """{key: entry} of the index file at path."""
+    return {key(doc): doc for doc in json.loads(Path(path).read_bytes())["components"]}
+
+
+def index(entries, base_url, out, listed=None):
+    """Write out/components-index.json: listed, as read() returns it, and the entry files, whose archives are published under
+    base_url; return it the same way. What is listed stays, other versions of the same components too: an older app may run
+    with those alone."""
+    docs = dict(listed or {})
     for entry in entries:
         doc = json.loads(Path(entry).read_bytes())
-        docs.append({**doc, "url": base_url + archive_name(doc)})
-    components = {(doc["id"], doc["platform"]): doc for doc in docs}
+        doc["url"] = base_url + archive_name(doc)
+        if agentd_index.read_entry(doc) is None:
+            raise ValueError(f"component_entry_unreadable: {entry}")
+        docs[key(doc)] = doc
     raw = json.dumps({"schema": agentd_index.SCHEMA, "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                      "commit": commit or other, "components": [components[key] for key in sorted(components)]}, ensure_ascii=False, indent=2) + "\n"
-    agentd_index.parse(raw)
-    path.write_text(raw, encoding="utf-8")
+                      "components": [docs[at] for at in sorted(docs)]}, ensure_ascii=False, indent=2) + "\n"
+    (Path(out) / INDEX).write_text(raw, encoding="utf-8")
+    return docs

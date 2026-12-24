@@ -32,7 +32,8 @@ class ReleaseMailTests(unittest.TestCase):
         self.now = 1_800_000_000.0
         self.asked = []
         self.bundle = {"version": "1", "notices": [{"id": "n1", "title": "新版图鉴", "body": "补了三篇条目。", "date": "2026-12-20"}]}
-        self.answer = [github(1, prerelease=False), github(3), github(5, prerelease=False), github(4), github(6, draft=True)]
+        self.answer = [github(1, prerelease=False), github(3), github(5, prerelease=False), github(4), github(6, draft=True),
+                       {**github(7), "tag_name": "downloads"}]
 
     def fetch(self, url, max_bytes, timeout):
         self.asked.append(url.rsplit("/", 1)[1])
@@ -46,7 +47,7 @@ class ReleaseMailTests(unittest.TestCase):
 
     def test_the_first_sync_leaves_only_the_newest_release_of_each_kind_unread(self):
         got = self.mail().sync("releases")
-        self.assertEqual([r["version"] for r in got["releases"]],  # newest first, without the draft
+        self.assertEqual([r["version"] for r in got["releases"]],  # newest first, without the draft and the components' release
                          ["0.2.0-20261205.100", "0.2.0-20261204.100", "0.2.0-20261203.100", "0.2.0-20261201.100"])
         self.assertEqual(sorted(got["read"]), ["release:v0.2.0-20261201.100", "release:v0.2.0-20261203.100"])
         schema = json.loads((SCHEMAS / "release-mail-sync.json").read_text(encoding="utf-8"))

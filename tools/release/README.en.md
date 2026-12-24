@@ -220,7 +220,16 @@ A release has one harness: Pi, in the `harness.pi` component. No Claude Agent SD
 
 `tools/release/package_windows.py` assembles the build outputs into `Agentic Complex\`, then Velopack (`vpk pack`) makes `Setup.exe`, the `.nupkg` files, a portable zip and the update feed; nothing is signed. `--commit` names the commit the package is built from, `--publish` marks a package that may be published, and `--trial` marks a trial package that is not on `main`; all three go into `<output>/release-receipt.json`.
 
-`tools/release/publish_github.py` uploads both platforms' packages to one GitHub draft. It reads the `release-receipt.json` beside `releases/` and refuses packages for your own use and trial packages; both platforms' packages and the components must come from one commit.
+`tools/release/publish_github.py` uploads both platforms' packages to one GitHub draft. It reads the `release-receipt.json` beside `releases/` and refuses packages for your own use and trial packages; both platforms' packages must come from one commit, and the draft keeps, for each platform, an `app-<platform>.json` with that commit and which components the app can run (`accepts` in the receipt: what it provides, and the oldest version of each it runs with).
+
+Components are not in each version's release but in one fixed release with the tag `downloads` (a prerelease, which the script creates when there is none). It is public: what is uploaded can be downloaded at once. The script first checks each archive's size and sha256 against its entry. It uploads the archives, then reads the index again, adds the new entries, and uploads it as the backup `components-index.backup.json` and last as `components-index.json`:
+
+- An archive whose id, version and platform are in the index, and which is there, is not uploaded again; the published one stays. So a component whose content changed always needs a new version.
+- A package that is there is never replaced. One that is there but not in the index (a stopped run) is listed when its content is the same; otherwise the script refuses, and the version has to rise.
+- The same version with another `requires` is refused, and nothing is uploaded.
+- Without the index (a run stopped while replacing it) the script reads the backup and puts the index back. With neither, but with packages there, it refuses; a person gives `--new-list` only when no index was ever published. An edit by hand (such as `revoked`) goes into both files.
+- Old versions stay, for the older apps that need them. Do not delete files from `downloads`.
+- `--publish` checks each platform's app in the draft: when a component in `DOWNLOADS` of `build_components.py` has no version there that this app can run, it names it and refuses.
 
 Setup installs for the current user and defaults to `%LOCALAPPDATA%\AgenticComplex`. Users can choose a dedicated folder on a local fixed drive. Setup creates a Start menu shortcut and offers an optional desktop shortcut. Rerun the same version to repair it in place. Windows uninstall preserves application data, and files in the program folder that no install put there. Packaging builds `Setup.exe` and `Update.exe` from the pinned Velopack source and gives them to `vpk pack` in place of its own.
 

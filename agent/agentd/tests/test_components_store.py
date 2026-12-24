@@ -3,6 +3,7 @@ import io
 import json
 import os
 from pathlib import Path
+import platform
 import tarfile
 import tempfile
 import threading
@@ -12,7 +13,7 @@ from unittest import mock
 
 import support
 
-from components.index import Index
+from components.index import Index, provided
 from components.store import Store
 from daemon.agentd_server import AgentdServer
 import component_index_fixture as catalog
@@ -136,6 +137,34 @@ class StoreTest(unittest.TestCase):
         self.assertFalse([p for p in (self.root / ".staging").rglob("*") if p.name.endswith(".partial") or p.name == "component"])
 
 
+class IndexTest(unittest.TestCase):
+    def test_each_app_is_offered_the_versions_it_can_run_beside_an_entry_it_cannot_read(self):
+        entries = [catalog.entry(version="1.0.0", requires={"runtime.python": "3.12", "props-table": "1"}),
+                   catalog.entry("engine.later", kind="kind-of-a-later-app"), "no entry",
+                   catalog.entry(version="2.0.0", requires={"runtime.python": "3.13", "props-table": "2"}),
+                   catalog.entry(version="2.0.0", revoked="listed twice")]
+        for provides, installable, needs_app in (
+                ({"runtime.python": "3.12.9", "props-table": "1"}, ["1.0.0"], ["2.0.0"]),
+                ({"runtime.python": "3.13.0", "props-table": "2"}, ["2.0.0"], ["1.0.0"]),
+                ({"runtime.python": "3.13.0"}, [], ["1.0.0", "2.0.0"])):
+            index = Index(catalog.INDEX_URL, HERE, catalog.FakeOpener(catalog.listing(entries)), provides)
+            with self.subTest(provides), self.assertLogs("components.index", "WARNING") as logs:
+                index.refresh()
+                self.assertEqual(index.status()["state"], "ready")
+                self.assertEqual([e["version"] for e in index.entries() if index.installable(e)], installable)
+                self.assertEqual([e["version"] for e in index.entries() if index.needs_app(e)], needs_app)
+                self.assertEqual([line.rpartition(": ")[2] for line in logs.output], ["1, 2, 4"])
+
+    def test_an_app_provides_its_python_its_components_and_what_they_provide(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for id, provides in (("renderer", {"props-table": "1"}), ("agentd", {"C6": "1"})):
+                (Path(directory) / id).mkdir()
+                (Path(directory) / id / "component.json").write_text(json.dumps({"id": id, "version": "7", "provides": provides}),
+                                                                     encoding="utf-8")
+            self.assertEqual(provided(Path(directory)), {"runtime.python": platform.python_version(), "renderer": "7",
+                                                         "props-table": "1", "agentd": "7", "C6": "1"})
+
+
 class RoutesTest(unittest.TestCase):
     request = support.request
 
@@ -151,7 +180,7 @@ class RoutesTest(unittest.TestCase):
         self.addCleanup(self.gate.set)
         opener = catalog.FakeOpener(self.files, held={self.entry["url"]}, gate=self.gate)
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
-        self.server.component_index = Index(catalog.INDEX_URL, HERE, opener)
+        self.server.component_index = Index(catalog.INDEX_URL, HERE, opener, {"runtime.python": "3.13.9"})
         self.ended = []
         self.server.component_store = Store(self.root, opener=opener, free_space=PLENTY,
                                             on_end=lambda *end: self.ended.append(end))
@@ -165,7 +194,7 @@ class RoutesTest(unittest.TestCase):
         self.assertEqual((code, body["index"]["state"]), (200, "ready"))
         self.assertEqual([(a["id"], a["installable"]) for a in body["available"]],
                          [("engine.gsv", True), ("engine.old", False), ("runtime.win", False)])
-        self.assertEqual(body["available"][0], {**self.entry, "revoked": None, "installable": True})
+        self.assertEqual(body["available"][0], {**self.entry, "revoked": None, "installable": True, "needs_app": False})
         code, body = self.request("POST", "/components/install", {"id": "engine.gsv", "version": "1.0.0"})
         self.assertEqual(code, 202)
         self.assertEqual(body["jobs"], [{"id": "engine.gsv", "version": "1.0.0", "op": "install",

@@ -263,7 +263,7 @@ def stage(*, python, harness_runtime, web_dist, electron_runtime, electron_dir, 
             dict(id='host', version=build_version, entrypoints={'executable': EXECUTABLE},
                  provides={}, requires={'C6': '1', 'C9': '1'}, placed={path: path for path in host_paths}),
             dict(id='renderer', version=build_version, entrypoints={'executable': RENDERER},
-                 provides={}, requires={}, placed={path: f'{BIN}/{path}' for path in renderer_paths})])
+                 provides=build_components.renderer_provides(), requires={}, placed={path: f'{BIN}/{path}' for path in renderer_paths})])
         references = build_components.write_manifests(component_stage, components, platform=PLATFORM)
         # Same volume: the staged trees move into place instead of being copied again.
         build_components.place_components(component_stage, components, resources, package, move=True)
@@ -278,7 +278,7 @@ def stage(*, python, harness_runtime, web_dist, electron_runtime, electron_dir, 
     files = [path for path in package.rglob('*') if path.is_file()]
     shipped = resources / 'components/web-ui/payload/ui/art'
     receipt = dict(commit=commit, publish=publish, trial=trial, package=package.name, files=len(files), bytes=sum(path.stat().st_size for path in files), fuses=fuses,
-                branding=branding, contents=contents(package), downloads=downloads,
+                branding=branding, contents=contents(package), downloads=downloads, accepts=build_components.accepts(resources / 'components'),
                 ui_art=ui_art and dict(files=sum(path.is_file() for path in shipped.rglob('*'))),
                 pack_id=PACK_ID, version=version, releases=releases)
     write_json(output / 'release-receipt.json', receipt)

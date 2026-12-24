@@ -141,6 +141,17 @@ class BuildComponentsTests(unittest.TestCase):
         self.assertEqual({path.relative_to(service).as_posix() for path in service.rglob('*') if path.is_file()},
                          {'a.py', 'brain/x.json'})
 
+    def test_the_app_accepts_what_meets_it_and_is_not_older_than_the_shell_runs_with(self):
+        oldest = build_components.oldest()['voice.gsv']
+        app = dict(provides={'runtime.python': '3.12.9'}, oldest={'voice.gsv': '0.1.10'})
+        for version, python, runs in (('0.1.10', '3.12', True), ('0.1.9', '3.12', False), ('0.2', '3.13', False)):
+            self.assertIs(build_components.accepted(dict(id='voice.gsv', version=version, requires={'runtime.python': python}), app), runs)
+        source = self.root / 'components.mts'
+        source.write_text("export const OLDEST: X = { [VOICE]: '1.0' };", encoding='utf-8')
+        with patch.object(build_components, 'OLDEST_VERSIONS', source), self.assertRaisesRegex(ValueError, 'oldest_versions_unreadable'):
+            build_components.oldest()
+        self.assertRegex(oldest, r'^\d')
+
     def test_manifest_rejects_missing_or_escaping_entry(self):
         payload = self.stage / 'agentd/payload'; payload.mkdir(parents=True)
         outside = self.root / 'outside.py'; outside.write_text('outside', encoding='utf-8')

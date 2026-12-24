@@ -15,7 +15,8 @@
   },
   "urls": {
     "update_repo": "https://github.com/Paradox07127/Automated-Agentic-Complex",
-    "docs_site": "https://paradox07127.github.io/Automated-Agentic-Complex"
+    "docs_site": "https://paradox07127.github.io/Automated-Agentic-Complex",
+    "downloads_path": "releases/download/downloads"
   },
   "files": {"agentd_error_log": "agentd-error.jsonl"},
   "surfaces": {"dock_window_id": 2147483647},
@@ -36,6 +37,7 @@
     "ports.motion": ["motion/server.py", "app/electron/src/common/config.ts"],
     "urls.update_repo": ["agent/agentd/brain/release_mail.py", "app/electron/build.mjs", "tools/release/publish_github.py"],
     "urls.docs_site": ["agent/agentd/brain/release_mail.py"],
+    "urls.downloads_path": ["app/electron/src/main/index.ts", "tools/release/publish_github.py"],
     "ports.dev.console": ["tools/dev/dev_console.py"],
     "ports.dev.agentd": ["tools/dev/dev_console.py"],
     "ports.dev.web": ["tools/dev/dev_console.py"]

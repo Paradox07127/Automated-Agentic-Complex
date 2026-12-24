@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { componentsBody, componentsInUse } from '../../src/mock/components';
 import { demoNative } from '../../src/mock/settings';
 import { ComponentsSection, MocapServiceLine, useComponents } from '../../src/pages/settings/groups/Components';
 import type { Native } from '../../src/pages/settings/native';
@@ -22,8 +23,18 @@ function Page() {
 const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(0); });
 const row = (title: string) => screen.getByRole('group', { name: title });
 
-async function draw() {
-  window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+/** The card table is not in the app: `stored` in agentd's store, the index with `entries` of [version, installable, needs_app]. */
+function cardTable(stored: string | null, entries: [string, boolean, boolean][]) {
+  const body = componentsBody(), table = body.available.find((e) => e.id === 'props.cardtable')!;
+  body.available = entries.map(([version, installable, needs_app]) => ({ ...table, version, installable, needs_app }));
+  if (stored !== null) body.store.installed = [{ id: table.id, version: stored, bytes: 1, files: 1, platform: 'macos-arm64', broken: null }];
+  return { used: componentsInUse().filter((c) => c.id !== table.id), body };
+}
+
+async function draw(app?: ReturnType<typeof cardTable>) {
+  const routes = app && [{ method: 'GET' as const, path: '/components', handler: () => ({ status: 200, body: app.body }) }];
+  window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes });
+  if (app) window.agenticComplex.components.list = async () => app.used;
   const install = vi.spyOn(window.agenticComplex.components, 'install');
   render(<SettingsHost native={native}><Page /></SettingsHost>);
   await settle();
@@ -67,5 +78,40 @@ describe('settings › 服务 › 组件', () => {
     await settle();
     expect(screen.getByText('已取消下载牌桌素材，没有改动')).toBeTruthy();
     expect(within(table).getByRole('button', { name: '更新牌桌素材' })).toBeTruthy();
+  });
+
+  it('an installed component this app no longer runs with needs an update, one key away', async () => {
+    const { install } = await draw(cardTable('1.0.0', [['1.0.0', false, true], ['1.1.0', true, false], ['2.0.0', false, true]]));
+    expect(row('牌桌素材').textContent).toContain('已装的版本和现在的应用不合用，需要更新');
+    await act(async () => void fireEvent.click(within(row('牌桌素材')).getByRole('button', { name: '更新牌桌素材' })));
+    expect(install.mock.calls).toEqual([['props.cardtable', {}]]);
+  });
+
+  it('a component only another version of the app runs with says so and offers nothing', async () => {
+    for (const stored of [null, '1.0.0']) {
+      await draw(cardTable(stored, [['2.0.0', false, true]]));
+      expect(row('牌桌素材').textContent).toContain('没有适合这个版本应用的下载');
+      expect(within(row('牌桌素材')).queryByRole('button', { name: /^(安装|更新)/ })).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('a withdrawn component gives its own reason, also beside a version for another app', async () => {
+    const app = cardTable('1.0.0', [['1.0.0', false, false], ['2.0.0', false, true]]);
+    app.body.available[0]!.revoked = '素材有误';
+    await draw(app);
+    expect(row('牌桌素材').textContent).toContain('已撤下：素材有误');
+  });
+
+  it('刷新 stays while the list is not published and an installed component no longer fits', async () => {
+    for (const [stored, there] of [['1.0.0', true], [null, false]] as const) {
+      const app = cardTable(stored, []);
+      Object.assign(app.body.index, { state: 'failed', reason: 'unpublished' });
+      await draw(app);
+      // One is the mocap service's.
+      expect(screen.getAllByRole('button', { name: '刷新' })).toHaveLength(there ? 2 : 1);
+      expect(screen.queryByText('还没有适合这台电脑的版本') !== null).toBe(there);
+      cleanup();
+    }
   });
 });

@@ -7130,10 +7130,11 @@ export interface Resources {
       },
       "indexReason": {
         "fetch": "无法连接",
-        "document": "格式不符"
+        "document": "格式不符",
+        "needs_app": "没有适合这个版本应用的下载"
       },
       "manifestMismatch": "清单不符（{{detail}}）",
-      "entryMismatch": "条目不符（{{detail}}）",
+      "outdated": "已装的版本和现在的应用不合用，需要更新",
       "names": {
         "harnessPi": "Pi 运行时",
         "voiceGsv": "GPT-SoVITS 引擎",

@@ -4,7 +4,7 @@
 import type { AgentdApi } from './c6.ts';
 import { idsOfKeys, type SettingValue } from './settings.ts';
 import { isObject, parseJson } from './json.ts';
-import { CARD_TABLE, compareVersions, MOCAP_SERVICE, offerOf, RUNNING, type StartInstalls, VOICE_ENGINE, type WireComponentJob, type WireComponents } from '../../../../protocol/ui-bridge/components.mts';
+import { CARD_TABLE, fits, MOCAP_SERVICE, offerOf, refusalOf, RUNNING, type StartInstalls, VOICE_ENGINE, type WireComponentJob, type WireComponents } from '../../../../protocol/ui-bridge/components.mts';
 
 const POLL_MS = 1000;
 /** Between two tries of an index that could not be read. */
@@ -47,14 +47,17 @@ export function startInstalls(o: {
   let needed: string[] = [], under: StartInstalls = {}, live = () => false;
   /** Installed, shown until agentd runs with it. */
   let placed: StartInstalls = {};
-  /** Not begun again in this launch: why, null once canceled, removed or told. One that still has a wish waits for the index. */
+  /** Not begun again in this launch: why, null once canceled, removed or told. */
   const ended = new Map<string, StartInstalls[string] | null>();
+  /** Those of `ended` whose index could not be read, asked for again once it can be. */
+  const unread = new Set<string>();
   /** Installs this agentd took. */
   const begun = new Set<string>();
   let turn: object | null = null, retry: object | null = null;
 
   const wanted = () => [...new Set([...needed, ...Object.keys(wishes)])].filter((id) => !ended.has(id));
   const tell = () => o.changed({ ...Object.fromEntries([...ended].filter((e): e is [string, StartInstalls[string]] => e[1] !== null)), ...under, ...placed });
+  const copyOf = (body: WireComponents, id: string) => body.store.installed.find((c) => c.id === id && !c.broken && fits(id, c.version));
   const drop = (id: string) => {
     if (!(id in wishes)) return;
     delete wishes[id];
@@ -62,6 +65,7 @@ export function startInstalls(o: {
   };
   const end = (id: string, why: StartInstalls[string] | null) => {
     ended.set(id, why);
+    unread.delete(id);
     begun.delete(id);
     drop(id);
   };
@@ -99,10 +103,13 @@ export function startInstalls(o: {
       if (body?.index.url_set && wanted().some((id) => !begun.has(id) && !offerOf(body!, id))) {
         body = (await ask('POST', '/components/refresh').catch(() => null))?.body;
       }
-      // A stored copy the app does not launch with does not fit it: only a newer one is worth a download.
+      // A stored copy the app does not launch with is not whole or does not fit it: only another version is worth a download.
       for (const id of needed) {
-        const copy = body?.store.installed.find((c) => c.id === id && !c.broken), offer = copy && offerOf(body!, id);
-        if (copy && !(id in wishes) && !begun.has(id) && !(offer && compareVersions(offer.version, copy.version) > 0)) ended.set(id, body!.index.state === 'failed' ? body!.index : null);
+        const copy = body && copyOf(body, id), offer = copy && offerOf(body!, id);
+        if (!copy || ended.has(id) || id in wishes || begun.has(id) || (offer && offer.version !== copy.version)) continue;
+        const why = offer ? null : refusalOf(body!, id);
+        ended.set(id, why?.state === 'failed' ? why : null);
+        if (!offer && body!.index.state === 'failed') unread.add(id);
       }
       if (!alive() || turn !== mine) return;
       if (body) {
@@ -117,7 +124,7 @@ export function startInstalls(o: {
             else place(id, job.version);
             continue;
           }
-          const copy = body.store.installed.find((c) => c.id === id && !c.broken);
+          const copy = copyOf(body, id);
           if (job && RUNNING.has(job.state)) {
             begun.add(id);
             now[id] = job;
@@ -128,8 +135,10 @@ export function startInstalls(o: {
               stored.push(id);
             }
           } else if (!offer) {
-            if (body.index.state === 'failed') ended.set(id, body.index);
-            else end(id, body.index);
+            if (body.index.state === 'failed') {
+              ended.set(id, body.index);
+              unread.add(id);
+            } else end(id, refusalOf(body, id));
           }
           else {
             const taken = await ask('POST', '/components/install', { id, version: offer.version }).catch(() => null);
@@ -150,7 +159,7 @@ export function startInstalls(o: {
           // Installed before this agentd started, which tells of no end.
           if (stored.length > 0) return finish(stored);
           tell();
-          const offline = () => Object.keys(wishes).filter((id) => ended.has(id));
+          const offline = () => [...unread].filter((id) => ended.has(id));
           if (offline().length === 0) return;
           retry = mine;
           await o.wait(OFFLINE_MS);
@@ -173,7 +182,8 @@ export function startInstalls(o: {
       under = {};
       placed = {};
       const used = o.used(), saved = o.saved();
-      for (const id of [...(used ?? []).map((c) => c.id), ...Object.keys(wishes)]) ended.delete(id);
+      for (const id of [...(used ?? []).map((c) => c.id), ...Object.keys(wishes), ...unread]) ended.delete(id);
+      unread.clear();
       needed = used === null ? [] : [...(saved['plugins.voice'] === true && saved.voice_provider === 'gsv_cpp' ? [VOICE_ENGINE] : []),
         ...(saved['plugins.card_game'] === true ? [CARD_TABLE] : [])].filter((id) => !used.some((c) => c.id === id));
       if (wanted().length === 0) return tell();

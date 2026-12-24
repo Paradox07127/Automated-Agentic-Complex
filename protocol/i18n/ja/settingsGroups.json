@@ -225,10 +225,11 @@
     },
     "indexReason": {
       "fetch": "接続できません",
-      "document": "形式が不正"
+      "document": "形式が不正",
+      "needs_app": "このバージョンのアプリに合うダウンロードはありません"
     },
     "manifestMismatch": "マニフェスト不一致（{{detail}}）",
-    "entryMismatch": "エントリ不一致（{{detail}}）",
+    "outdated": "インストール済みのバージョンは現在のアプリでは使えないため、更新が必要です",
     "names": {
       "harnessPi": "Pi ランタイム",
       "voiceGsv": "GPT-SoVITS エンジン",

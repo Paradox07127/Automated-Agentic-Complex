@@ -64,8 +64,22 @@ test('a store copy is used without a bundled one or when it is newer, and one th
     storeCopy(store, 'voice.gsv', version);
     assert.equal(composed(app.resources, store, (line) => lines.push(line)).inUse.filter((c) => c.id === 'voice.gsv').length, used, lines.join());
   }
-  const store = join(root, 'table'), payload = storeCopy(store, 'props.cardtable');
-  assert.equal(composed(app.resources, store).cardTable, join(payload, 'cardtable.acchar'));
+});
+
+test('a store copy whose requires the app does not meet is not used, and the log names what is missing', (t) => {
+  const root = temp(t), app = packagedApp(root), write = (id: string, doc: object) => {
+    mkdirSync(join(app.bundle, id), { recursive: true });
+    writeFileSync(join(app.bundle, id, 'component.json'), JSON.stringify({ id, version: '1', ...doc }));
+  };
+  write('runtime.python', { version: '3.12.9' });
+  write('renderer', { provides: { 'endfield-cardtable': '1' } });
+  for (const [requires, missing] of [[{}, null], [{ 'endfield-cardtable': '1', 'runtime.python': '3.12' }, null], [{ 'runtime.python': '3.12.9' }, null],
+    [{ 'endfield-cardtable': '2' }, 'endfield-cardtable 2'], [{ 'runtime.python': '3.1' }, 'runtime.python 3.1'], [{ later: '1' }, 'later 1']] as const) {
+    const name = JSON.stringify(requires), store = join(root, `table-${missing ?? name.length}`), lines: string[] = [];
+    const payload = storeCopy(store, 'props.cardtable', '1.1.0', { requires });
+    assert.equal(composed(app.resources, store, (line) => lines.push(line)).cardTable, missing === null ? join(payload, 'cardtable.acchar') : null, name);
+    assert.deepEqual([lines.length, lines.join().includes(`it needs ${missing}, `)], missing === null ? [0, false] : [1, true], name);
+  }
 });
 
 test('a renderer that is gone from the app fails with the path that was not found', async (t) => {

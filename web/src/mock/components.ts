@@ -14,7 +14,7 @@ export const componentsInUse = (): ComponentInUse[] => IN_USE.map((c) => ({ ...c
 
 const entry = (e: Pick<WireComponentEntry, 'id' | 'version' | 'kind' | 'title' | 'bytes'> & Partial<WireComponentEntry>): WireComponentEntry => ({
   platform: 'macos-arm64', description: '', url: `https://example.invalid/${e.id}-${e.version}.tar.gz`, sha256: '0'.repeat(64),
-  requires: {}, installed_bytes: e.bytes * 2, publisher: 'Agentic Complex', revoked: null, installable: true, ...e,
+  requires: {}, installed_bytes: e.bytes * 2, publisher: 'Agentic Complex', revoked: null, installable: true, needs_app: false, ...e,
 });
 
 const AVAILABLE: readonly WireComponentEntry[] = [
