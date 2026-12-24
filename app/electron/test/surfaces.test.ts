@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { appKitY, helperY } from '../src/common/attention.ts';
-import { DesktopSurfaces, firstInteractive, readScreens, readWindows, type SurfaceInput } from '../src/common/surfaces.ts';
+import { aboveRects, DesktopSurfaces, firstInteractive, readScreens, readWindows, type SurfaceInput } from '../src/common/surfaces.ts';
 
 /** C12 `screens.list`: one 1440×900 display with a 25 pt menu bar (examples/ok-windows.ndjson). */
 const SCREENS = { screens: [{ display_id: 1, frame: { x: 0, y: 0, width: 1440, height: 900 }, visible: { x: 0, y: 25, width: 1440, height: 875 }, scale: 2, primary: true }] };
@@ -53,6 +53,12 @@ test('Windows: each display has its taskbar, small or large; her display\'s is t
   assert.deepEqual(at({ x: 3000, y: 1000, w: 150, h: 360 }), [[12, 2, { x: 1920, y: 1368, w: 2560, h: 72 }, [{ side: 'top', segments: [[1920, 4480]] }]]]);
   assert.deepEqual(at({ x: 3010, y: 1000, w: 150, h: 360 }).map((w) => w[1]), [2]);
   assert.deepEqual(at({ x: 600, y: 700, w: 100, h: 300 }).map((w) => w[1]), [3]);
+});
+
+test('Each of twelve windows over the one she sits on covers its own place, none the gaps between them', () => {
+  const over = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, x: i * 100, y: 300, w: 80, h: 100 }));
+  const rects = aboveRects(input([...over, { id: 50, x: 0, y: 300, w: 1300, h: 400 }]), 50, { x: 0, y: 400, w: 1300, h: 300 });
+  assert.deepEqual(rects, over.map((w) => ({ x: w.x, y: 500, w: 80, h: 100 })));
 });
 
 test('The first interactive control up the chain, stopping at a window, an application or a web area', () => {

@@ -9,7 +9,6 @@
     },
     "rects": {
       "type": "array",
-      "maxItems": 8,
       "items": {
         "$ref": "../rect.json"
       }

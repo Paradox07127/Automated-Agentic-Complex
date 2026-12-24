@@ -1,6 +1,6 @@
 // Rects are C3 global points unless marked CG (the helper's: y down from the main display's top left).
 import { fromHelper, type HelperY } from './attention.ts';
-import { type Box, boxContains, boxGrow, boxIntersection, boxUnion } from './c3.ts';
+import { type Box, boxContains, boxGrow, boxIntersection } from './c3.ts';
 import type { C2a } from './c3.generated.ts';
 import type { C12Rect, HelperResults } from './ops.generated.ts';
 import { maxX, maxY, sameRect } from './placement.ts';
@@ -189,7 +189,7 @@ export class DesktopSurfaces {
 /** Seconds; `aboveMargin` in points. `seatInterval`: each 60 Hz tick, less the timer's whole-millisecond rounding,
  *  until the window she sits on has kept still for `still`. */
 export const TRACKING = { snapshotInterval: 0.5, trackInterval: 1 / 30, seatInterval: 0.015, still: 0.5, keepalive: 0.1, maxTracks: 4,
-  requestsPerSecond: 10, aboveMargin: 40, maxAbove: 8 } as const;
+  requestsPerSecond: 10, aboveMargin: 40 } as const;
 
 export type SurfaceMessage = { kind: 'surfaces'; seq: number; windows: SurfaceWindow[] } | { kind: 'surface'; update: SurfaceUpdate };
 
@@ -340,26 +340,8 @@ export function aboveRects(input: SurfaceInput, windowId: number, body: Box | nu
   const at = input.windows.findIndex((w) => w.id === windowId);
   if (body === null || at < 0) return [];
   const reach = boxGrow(body, TRACKING.aboveMargin);
-  const rects = input.windows.slice(0, at).filter((w) => w.layer === 0 && w.alpha > 0 && !input.excludedPids.has(w.pid))
+  return input.windows.slice(0, at).filter((w) => w.layer === 0 && w.alpha > 0 && !input.excludedPids.has(w.pid))
     .map((w) => flip(w.bounds, input.mainHeight, input.helperY)).filter((r) => r.w > 0 && r.h > 0 && boxIntersection(r, reach) !== null);
-  return fitOccluders(rects);
-}
-
-/** The display shader has `maxAbove` slots. */
-export function fitOccluders(rects: Box[]): Box[] {
-  while (rects.length > TRACKING.maxAbove) {
-    let best = { i: 0, j: 1, cost: Infinity };
-    for (let i = 0; i < rects.length; i += 1) {
-      for (let j = i + 1; j < rects.length; j += 1) {
-        const a = rects[i]!, b = rects[j]!, u = boxUnion(a, b);
-        const cost = u.w * u.h - a.w * a.h - b.w * b.h;
-        if (cost < best.cost) best = { i, j, cost };
-      }
-    }
-    rects[best.i] = boxUnion(rects[best.i]!, rects[best.j]!);
-    rects.splice(best.j, 1);
-  }
-  return rects;
 }
 
 const INTERACTIVE = new Set(['AXTextField', 'AXTextArea', 'AXComboBox', 'AXButton', 'AXPopUpButton', 'AXMenuButton', 'AXCheckBox',

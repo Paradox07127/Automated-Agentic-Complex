@@ -2,7 +2,7 @@
 // and agentd's decision as the C3 `window_play` pose. agentd decides depth, peek, push, give-way and where she may sit; this file
 // only measures and applies.
 import { boxGrow, boxIntersection, boxUnion, type Box } from './c3.ts';
-import { fitOccluders, type SurfaceWindow } from './surfaces.ts';
+import type { SurfaceWindow } from './surfaces.ts';
 
 export interface WindowPose {
   rects: Box[];
@@ -102,6 +102,6 @@ export function sceneKey(scene: WindowScene | null): string {
 
 /** The pose for agentd's decision over this read: the frames of its mask windows near her, in front to back order. */
 export function applyDecision(d: WindowDecision, windows: readonly SurfaceWindow[], visual: Box): WindowPose {
-  const rects = fitOccluders(windows.filter(w => d.mask.includes(w.window_id) && boxIntersection(visual, w.frame) !== null).map(w => w.frame));
+  const rects = windows.filter(w => d.mask.includes(w.window_id) && boxIntersection(visual, w.frame) !== null).map(w => w.frame);
   return { rects, peek: d.pose.peek, push: d.pose.push, ...(d.pose.rim && { rim: d.pose.rim }) };
 }
