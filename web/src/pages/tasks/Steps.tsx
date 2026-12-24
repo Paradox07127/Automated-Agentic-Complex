@@ -33,7 +33,7 @@ export function Steps({ steps, decision, folded = false }: StepsProps) {
   const rest = shown.filter((s) => s.status !== 'completed');
   const total = steps.length;
   const list = (
-    <div className={styles.goals} role="list" aria-label={t('steps.title')}>
+    <div className={styles.goals} data-wait={decision ? '' : undefined} role="list" aria-label={t('steps.title')}>
       {done.length > 0 && (
         <div className={styles.g} data-s="completed" role="listitem" aria-label={t(WORD.completed)} title={done.map((s) => (s.detail ? `${s.text} │ ${s.detail}` : s.text)).join('\n')}>
           {done.map((s) => s.text).join(t('steps.join'))}

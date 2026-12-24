@@ -98,7 +98,7 @@ export function TaskDetail({ task, desk, who, convTitle, note, onWrite, onNote, 
   ) : (
     <QuestionPaper key={shown.id} question={shown} now={desk.now} onAnswer={(ans) => actions.answer(shown, ans)} />
   );
-  const decision = shown ? { title: shown.title, note: t(shown.kind === 'approval' ? 'steps.waitApproval' : 'steps.waitAnswer'), papers } : null;
+  const decision = shown ? { title: shown.title.split('\n', 1)[0]!, note: t(shown.kind === 'approval' ? 'steps.waitApproval' : 'steps.waitAnswer'), papers } : null;
 
   // The state word in its colour: yellow waits on you, blue runs, red failed, grey otherwise.
   const tag: { tone: NonNullable<PillProps['tone']>; text: string } = task.state === 'waiting'
@@ -146,6 +146,18 @@ export function TaskDetail({ task, desk, who, convTitle, note, onWrite, onNote, 
   const whyKey = `domain:errorText.verify.reason.${reason}`;
   const why = code && ended && reason !== 'restart' && i18next.exists(whyKey) ? tKey(whyKey) : null;
 
+  const strip = (task.withdrawn || task.files.length > 0 || (!code && (task.state === 'done' || task.state === 'failed'))) && (
+    <div className={styles.rw}>
+      <Artifacts
+        task={task}
+        canReveal={getBridge().capabilities.revealInFinder}
+        onOpen={(a) => void actions.openArtifact(task, a)}
+        onReveal={(a) => void actions.revealArtifact(a)}
+        onCopy={(a) => void actions.copyPath(a)}
+        onRevert={(a) => actions.revert(a)}
+      />
+    </div>
+  );
   return (
     <>
       <div className={styles.head}>
@@ -236,19 +248,10 @@ export function TaskDetail({ task, desk, who, convTitle, note, onWrite, onNote, 
             />
           </div>
         )}
+        {/* Under a card that waits: kept below the scroller it hides 批准 in a low window. */}
+        {shown && strip}
       </div>
-      {(task.withdrawn || task.files.length > 0 || (!code && (task.state === 'done' || task.state === 'failed'))) && (
-        <div className={styles.rw}>
-          <Artifacts
-            task={task}
-            canReveal={getBridge().capabilities.revealInFinder}
-            onOpen={(a) => void actions.openArtifact(task, a)}
-            onReveal={(a) => void actions.revealArtifact(a)}
-            onCopy={(a) => void actions.copyPath(a)}
-            onRevert={(a) => actions.revert(a)}
-          />
-        </div>
-      )}
+      {!shown && strip}
     </>
   );
 }

@@ -1,13 +1,16 @@
 /* White paper (light theme in both): only for decisions (approve, review, answer, her proposal); black-and-yellow tape along the top (chat v2 .swap) */
 .paper {
   composes: tape from '../../ui/Tape.module.css';
+  --face: var(--ef-paper);
+
   position: relative;
   display: grid;
   gap: 10px;
   margin-top: 6px;
   padding: 16px 16px 14px;
+  overflow: clip;
   color: var(--ef-paper-text);
-  background: var(--ef-paper);
+  background: var(--face);
   box-shadow: var(--ef-shadow-card), 0 0 0 1px var(--ef-line-subtle);
   animation: popUp var(--ef-dur-g-toast-in) var(--ef-ease-g-enter) both;
 }
@@ -21,6 +24,15 @@
   padding: 0;
   border: 0;
   background: none;
+}
+
+/* 拒绝 and 批准 stay in sight while a long call scrolls. */
+.paper [data-stub='DecisionBar'] {
+  position: sticky;
+  bottom: 0;
+  background: var(--face);
+  /* Covers what scrolls past under it, down to the scroller's edge. */
+  box-shadow: 0 var(--ef-sp-24) 0 var(--face);
 }
 
 .paper h4 {
@@ -72,7 +84,8 @@
 
 /* On the light theme's paper ground the card is the white plate, its option capsules sunk a shade below it. */
 :global([data-theme='light']) .paper {
-  background: var(--ef-k-plate-white);
+  --face: var(--ef-k-plate-white);
+
   box-shadow: 0 3px 8px var(--ef-k-b18);
 }
 

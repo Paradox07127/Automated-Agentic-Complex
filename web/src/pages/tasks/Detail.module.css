@@ -74,6 +74,10 @@
   padding: var(--ef-sp-8) var(--detail-inset) 0 0;
 }
 
+.scroll > .rw {
+  padding-right: 0;
+}
+
 .scroll {
   display: grid;
   grid-auto-rows: max-content;

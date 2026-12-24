@@ -6,6 +6,11 @@
   gap: var(--ef-sp-3);
 }
 
+/* What waits for the user comes first in the detail, above a session's lines: a low window shows its keys. */
+.goals[data-wait] {
+  order: -1;
+}
+
 .g {
   display: flex;
   align-items: flex-start;
@@ -60,6 +65,7 @@
 }
 
 .g em {
+  flex: none;
   font-style: normal;
   color: var(--ef-accent-text);
 }

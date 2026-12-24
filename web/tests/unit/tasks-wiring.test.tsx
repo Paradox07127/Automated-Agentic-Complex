@@ -300,6 +300,16 @@ describe('approvals and questions', () => {
     await waitFor(() => expect(toasts().at(-1)).toBe('已拒绝 │ 角色'));
   });
 
+  it('files already made scroll with the card, so they never cover its keys', async () => {
+    const files = pick(WIRE_WORK, T4).files;
+    installBridge((m, p) => (m === 'GET' && p === '/approvals' ? { status: 200, body: { approvals: [WIRE_WORK_APPROVAL] } } : isList(m, p) ? listed([{ ...pick(WIRE_WORK, T3), files }]) : null));
+    mountTasksPage(`&sel=${T3}`);
+    const deny = await screen.findByRole('button', { name: /^拒绝/ });
+    const steps = screen.getByRole('list', { name: '步骤' });
+    expect(steps.contains(deny)).toBe(true);
+    expect(steps.parentElement!.contains(screen.getByRole('group', { name: '产物' }))).toBe(true);
+  });
+
   it('text typed under her question is sent as the answer', async () => {
     const { writes } = installBridge();
     mountTasksPage(`&sel=${T1}`);
