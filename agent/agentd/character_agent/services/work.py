@@ -184,8 +184,10 @@ class WorkTurn:
             raise ValueError('invalid_folder')
         try:
             resolved = path.resolve(strict=True)
-            if not resolved.is_dir() or resolved == Path(resolved.anchor) or Path.home().resolve().is_relative_to(resolved) \
-                    or secret_path(resolved.as_posix()):
+            home = Path.home().resolve()
+            # samefile: one folder has names that differ, in case or by a macOS firmlink.
+            if not resolved.is_dir() or resolved == Path(resolved.anchor) \
+                    or any(resolved.samefile(holder) for holder in (home, *home.parents)) or secret_path(resolved.as_posix()):
                 raise ValueError('invalid_folder')
         except (OSError, RuntimeError):
             raise ValueError('invalid_folder') from None
