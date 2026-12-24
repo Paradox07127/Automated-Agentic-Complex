@@ -12,9 +12,6 @@ import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mt
 
 const ROOM_SEAT = 'room_seat';
 
-/** The renderers open her table for a C3 `room` dir whose last part is this. */
-const TABLE_ROOM = 'cardtable';
-
 /** The props package of a launch without components (a development or `--config` run). */
 export function propsPackage(repo: string, given: string | undefined): string | null {
   const path = given ? resolve(given) : join(repo, '.local', 'props', 'cardtable.acchar');
@@ -25,8 +22,7 @@ export function propsPackage(repo: string, given: string | undefined): string | 
   }
 }
 
-type FeedRoom = { seq: number; requestId: string; open: string; station: string; stage: 'band' }
-  | { seq: number; requestId: string; close: true };
+type FeedRoom = { seq: number; requestId: string; open: boolean };
 
 /** Points from the top-left of her window. */
 interface RoomSeat { head: Region; hand: Region }
@@ -34,9 +30,7 @@ interface RoomSeat { head: Region; hand: Region }
 function feedRoom(e: StreamEvent): FeedRoom | null {
   const v = e.event === 'room' ? asObject(parseJson(e.data)) : null;
   if (!v || !Number.isInteger(v.seq) || typeof v.request_id !== 'string') return null;
-  const seq = v.seq as number, requestId = v.request_id, { open, station, stage } = v;
-  if (v.close === true) return { seq, requestId, close: true };
-  return typeof open === 'string' && typeof station === 'string' && stage === 'band' ? { seq, requestId, open, station, stage } : null;
+  return { seq: v.seq as number, requestId: v.request_id, open: v.open === true };
 }
 
 const region = (v: unknown): Region | null => (isObject(v) && finite(v.x, v.y, v.width, v.height) && (v.width as number) >= 0
@@ -67,7 +61,7 @@ interface CardTableOptions {
 
 const CLOSE_SENDS = 4, CLOSE_RETRY_MS = 500;
 
-type Why = 'noCharacter' | 'noProps' | 'unsupported' | 'unknownRoom' | 'busy' | 'unknown';
+type Why = 'noCharacter' | 'noProps' | 'unsupported' | 'busy' | 'unknown';
 const notOpened = (why: Why) => i18n.t('appMain:desktop.tableNotOpened', { why: i18n.t(`appMain:desktop.tableWhy.${why}`) });
 
 export class CardTable {
@@ -98,7 +92,7 @@ export class CardTable {
         ({ status }) => this.o.log(`FEED room request=${c.requestId} ok=${r.ok}${r.ok ? '' : ` reason=${r.reason}`} receipt=${status}`),
         (error: unknown) => this.o.log(`FEED room request=${c.requestId} failed: ${errorText(error)}`));
     };
-    if ('close' in c) {
+    if (!c.open) {
       // The overlay stays up for the final results of a game played to its end.
       this.table = false;
       this.seat = null;
@@ -111,10 +105,8 @@ export class CardTable {
       answer({ ok: false, reason });
       this.o.notify(notOpened(why));
     };
-    if (c.open !== TABLE_ROOM) return refuse('unknown_room', 'unknownRoom');
     if (this.o.character() === null) return refuse('the card table cannot open: she has no character', 'noCharacter');
-    const props = this.o.props();
-    if (props === null) return refuse('the card table cannot open: the app has no card table props package (cardtable.acchar)', 'noProps');
+    if (this.o.props() === null) return refuse('the card table cannot open: the app has no card table props package (cardtable.acchar)', 'noProps');
     const opened = (r: CommandResult, ack: C3Message | null) => {
       answer(r);
       if (turn !== this.turn) return;
@@ -129,14 +121,11 @@ export class CardTable {
       this.o.overlay()?.start(() => this.quit());
       this.push();
     };
-    // The hosts read the table from the props package they were launched with; the dir only names it.
     void this.left.then(() => {
       if (turn !== this.turn) return;
       this.table = true;
       this.seat = null;
-      if (!this.o.link.sendRoom({ open: join(props, 'interaction', TABLE_ROOM), station: c.station, stage: c.stage }, opened)) {
-        refuse('unsupported', 'unsupported');
-      }
+      if (!this.o.link.sendRoom({ open: true }, opened)) refuse('unsupported', 'unsupported');
     });
   };
 

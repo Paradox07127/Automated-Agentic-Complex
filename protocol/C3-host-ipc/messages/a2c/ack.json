@@ -14,19 +14,11 @@
       "type": "boolean"
     },
     "error": {
-      "anyOf": [
-        {
-          "enum": [
-            "invalid",
-            "busy",
-            "unsupported",
-            "failed"
-          ]
-        },
-        {
-          "const": "unknown_station",
-          "x-capability": "room_switch"
-        }
+      "enum": [
+        "invalid",
+        "busy",
+        "unsupported",
+        "failed"
       ]
     },
     "head": {

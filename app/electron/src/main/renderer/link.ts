@@ -1308,9 +1308,8 @@ export class HostLink {
       && this.command(c, { v: 1, type: 'set_pose', character: this.currentCharacter, id, lock }, onResult);
   }
 
-  /** Opens the room package at the absolute directory `open` with her at `station`, or closes the open room; the `ack` of an
-   *  open carries her seat. */
-  sendRoom(r: { open: string; station: string; stage: 'band' } | { close: true },
+  /** Opens her card table, or closes it; the `ack` of an open carries her seat. */
+  sendRoom(r: { open: true } | { close: true },
     onResult?: (r: CommandResult, ack: A2c['ack'] | null) => void): boolean {
     const c = this.listing('room_switch');
     return c !== null && this.command(c, { v: 1, type: 'room', ...r }, onResult as OpenRequest['done'], LINK_TIMING.room);

@@ -12,7 +12,7 @@ from play.table import Table
 from test_play_director import Timers
 from test_plugin_routes import request
 
-OPEN = {"open": "cardtable", "station": "cards", "stage": "band"}
+OPEN = {"open": True}
 
 
 def next_step(game):

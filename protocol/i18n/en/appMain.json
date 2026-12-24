@@ -144,7 +144,6 @@
       "noCharacter": "there is no Operator yet",
       "noProps": "the card table art isn’t downloaded yet; get it in Features › Cards with the Operator",
       "unsupported": "the Operator view can’t show the card table",
-      "unknownRoom": "the requested table isn’t recognized",
       "busy": "the Operator view is busy; try again shortly",
       "unknown": "the reason is unknown"
     }

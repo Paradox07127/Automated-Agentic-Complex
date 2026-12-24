@@ -55,9 +55,9 @@ DOWNLOADS = {'voice.gsv': ('engine', 'GPT-SoVITS engine', 'Speaks from a charact
              'props.cardtable': ('weights', 'Card table', 'The table, chairs and cards of the blackjack table.')}
 # props.cardtable's version: raise it when the props package file changes, or no installed copy updates.
 PROPS_VERSION = '1.0'
-# The table's document in the props package and, in the Windows renderer, the schema both renderers read it by.
+# The table's document in the props package and, in the renderers' shared core, the schema they read it by.
 TABLE_DOCUMENT = 'interaction/cardtable.json'
-TABLE_READER = RENDERER_SOURCES / 'windows/src/host_table.cpp'
+TABLE_READER = RENDERER_SOURCES / 'core/include/player_table_station.h'
 # What harness.pi requires of agentd, whose pi_runner.mjs runs in it.
 PI_BUNDLE = 'endfield-pi-runtime'
 # The oldest version of each download the app runs with.
@@ -88,8 +88,8 @@ def renderer_provides():
     """The table format this checkout's renderers read, which props.cardtable requires."""
     # A public checkout has no renderer sources.
     if not TABLE_READER.is_file(): return {}
-    found = re.search(r'kTableSchema = "([^"]+)"', TABLE_READER.read_text(encoding='utf-8'))
-    if not found: raise ValueError(f'card_table_schema_missing: no kTableSchema in {TABLE_READER}')
+    found = re.search(r'PC_TABLE_SCHEMA "([^"]+)"', TABLE_READER.read_text(encoding='utf-8'))
+    if not found: raise ValueError(f'card_table_schema_missing: no PC_TABLE_SCHEMA in {TABLE_READER}')
     return interface(found[1])
 
 

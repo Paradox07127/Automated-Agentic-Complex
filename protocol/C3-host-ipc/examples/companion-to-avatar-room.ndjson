@@ -1,5 +1,3 @@
 {"v":1,"type":"hello","role":"companion","pid":777,"protocol":1,"capabilities":["capsules_global","watchdog","room_switch"],"build":{"git":"4494946d"}}
-{"v":1,"type":"room","req":1,"open":"/Applications/Agentic Complex.app/Contents/Resources/rooms/cardtable","station":"cards","stage":"band"}
+{"v":1,"type":"room","req":1,"open":true}
 {"v":1,"type":"room","req":2,"close":true}
-{"v":1,"type":"room","req":3,"open":"C:\\Users\\me\\AppData\\Local\\Agentic Complex\\resources\\rooms\\cardtable","station":"cards","stage":"band"}
-{"v":1,"type":"room","req":4,"open":"/rooms/cardtable","station":"hall","stage":"band"}

@@ -13,7 +13,7 @@ import { sleep, until } from './wait.ts';
 
 const RID = '0123456789abcdef', RID2 = 'fedcba9876543210';
 const event = (data: unknown) => ({ event: 'room', id: '1', data: JSON.stringify(data) });
-const OPEN = { seq: 3, request_id: RID, open: 'cardtable', station: 'cards', stage: 'band' };
+const OPEN = { seq: 3, request_id: RID, open: true };
 const CLOSE = { seq: 5, request_id: RID2, close: true };
 /** agentd tells the end of the game before it closes the room. */
 const LEFT = { event: 'blackjack', id: '2', data: JSON.stringify({ cause: 'leave', game: null }) };
@@ -26,12 +26,11 @@ const SEAT_PAGE = { head: { x: 300, y: 282.5, width: 30, height: 35 }, hand: { x
 
 /** A link with a fake renderer listing `capabilities`, the cards overlay over fake windows and a CardTable on a fake agentd. */
 async function withTable(capabilities: string[], body: (t: {
-  a: FakeAvatar; propsFile: string; table: CardTable; overlay: CardsOverlayWindow; posted: [string, unknown][]; log: string[]; calls: string[];
+  a: FakeAvatar; table: CardTable; overlay: CardsOverlayWindow; posted: [string, unknown][]; log: string[]; calls: string[];
   notified: string[];
   pushed: unknown[]; subscribe(): void; setGame(g: unknown): void;
 }) => Promise<void>): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'tbl-')), log: string[] = [], notified: string[] = [];
-  const propsFile = join(dir, 'props', 'cardtable.acchar');
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' }, fps: () => ({ userFps: 60, batteryLow: true }),
     log: (l) => log.push(l) });
   let ops: ReadonlyMap<string, (args: unknown[], page: PageSession) => unknown> = new Map();
@@ -46,8 +45,7 @@ async function withTable(capabilities: string[], body: (t: {
   });
   let game: unknown = { phase: 'player_turn' };
   const table = new CardTable({ link, overlay: () => overlay, character: () => link.currentCharacter,
-    props: () => propsFile,
-    fromC3: (b) => b, post: async (path, b) => { posted.push([path, b]); return { status: 200 }; },
+    props: () => '/props/cardtable.acchar', fromC3: (b) => b, post: async (path, b) => { posted.push([path, b]); return { status: 200 }; },
     get: async () => ({ status: 200, body: { game } }), log: (l) => log.push(l), notify: (t) => notified.push(t) });
   await link.start();
   link.rendererStarted();
@@ -57,7 +55,7 @@ async function withTable(capabilities: string[], body: (t: {
     a.send({ type: 'window_frame', frame: FRAME, window_number: 7, scale: 2 });
     assert.ok(await until(2, () => link.avatarFrame !== null), log.join('\n'));
     const page = new PageSession((_sub, _stream, _kind, payload) => { if (payload) pushed.push(JSON.parse(payload.data)); });
-    await body({ a, propsFile, table, overlay, posted, log, calls, notified, pushed,
+    await body({ a, table, overlay, posted, log, calls, notified, pushed,
       subscribe: () => { ops.get('cards.onSeat')!([1], page); },
       setGame: (g) => { game = g; } });
   } finally {
@@ -76,13 +74,13 @@ async function ackRoom(a: FakeAvatar, seen: number, extra: Record<string, unknow
   return m;
 }
 
-test('start: C3 room open with a dir in the props package ending in cardtable, the receipt once she sits, the overlay up with her seat in its page; leave closes both', async () => {
-  await withTable(['room_switch'], async ({ a, propsFile, table, overlay, posted, calls, notified, pushed, subscribe }) => {
+test('start: C3 room open, the receipt once she sits, the overlay up with her seat in its page; leave closes both', async () => {
+  await withTable(['room_switch'], async ({ a, table, overlay, posted, calls, notified, pushed, subscribe }) => {
     table.feed(event(OPEN));
     const open = await ackRoom(a, 0, SEAT);
     assert.equal(posted.length, 0, 'no receipt before the ack');
     const { req: _req, ...line } = open;
-    assert.deepEqual(line, { v: 1, type: 'room', open: join(propsFile, 'interaction', 'cardtable'), station: 'cards', stage: 'band' });
+    assert.deepEqual(line, { v: 1, type: 'room', open: true });
     assert.ok(await until(2, () => posted.length === 1));
     assert.deepEqual(posted, [['/play/blackjack/receipts', { request_id: RID, seq: 3, ok: true }]]);
     assert.equal(overlay.open, true);
@@ -188,7 +186,7 @@ test('离场 takes the overlay down at once, and a game asked for while she stil
     await sleep(50);
     assert.equal(rooms(a), 2, 'the renderer refuses an open while she leaves');
     a.send({ type: 'ack', req: leaving.req, ok: true });
-    assert.equal((await ackRoom(a, 2, SEAT)).open !== undefined, true);
+    assert.equal((await ackRoom(a, 2, SEAT)).open, true);
     assert.ok(await until(2, () => overlay.open));
     assert.deepEqual(posted.map(([, b]) => (b as { ok: boolean }).ok), [true, true, true]);
     assert.deepEqual(notified, []);
@@ -207,6 +205,6 @@ test('left again before she stood up from the last game: the next open waits for
     assert.equal(rooms(a), 2);
     a.send({ type: 'ack', req: first!.req, ok: true });
     assert.ok(await until(2, () => rooms(a) === 3), a.types().join(','));
-    assert.equal(a.last('room')!.station, 'cards');
+    assert.equal(a.last('room')!.open, true);
   });
 });

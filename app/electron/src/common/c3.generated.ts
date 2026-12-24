@@ -7,7 +7,7 @@ export interface A2c {
     type: 'ack';
     req: number;
     ok: boolean;
-    error?: 'invalid' | 'busy' | 'unsupported' | 'failed' | 'unknown_station';
+    error?: 'invalid' | 'busy' | 'unsupported' | 'failed';
     head?: { x: number; y: number; width: number; height: number };
     hand?: { x: number; y: number; width: number; height: number };
   };
@@ -459,7 +459,7 @@ export interface C2a {
   present: { v: 1; type: 'present'; token: string; side: 'left' | 'right'; phase: 'open' | 'close' };
   preview: { v: 1; type: 'preview'; message: Record<string, unknown> };
   quit: { v: 1; type: 'quit'; reason: string };
-  room: { v: 1; type: 'room'; req: number; open?: string; station?: string; stage?: 'band'; close?: true };
+  room: { v: 1; type: 'room'; req: number; open?: true; close?: true };
   set_action_switches: { v: 1; type: 'set_action_switches'; character: string; switches: Record<string, boolean> };
   set_appearance: { v: 1; type: 'set_appearance'; id: string };
   set_audio_output: { v: 1; type: 'set_audio_output'; device: string };
@@ -618,7 +618,7 @@ function problem(s: Shape, v: unknown, path: string): string | null {
 }
 
 const A2C: Record<string, Shape> = {
-  'ack': {"type":"object","required":["v","type","req","ok"],"properties":{"v":{"const":1},"type":{"const":"ack"},"req":{"type":"integer"},"ok":{"type":"boolean"},"error":{"anyOf":[{"enum":["invalid","busy","unsupported","failed"]},{"const":"unknown_station"}]},"head":{"type":"object","required":["x","y","width","height"],"properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}}},"hand":{"type":"object","required":["x","y","width","height"],"properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}}}},"anyOf":[{"properties":{"ok":{"const":true}}},{"required":["error"],"properties":{"ok":{"const":false}}}]},
+  'ack': {"type":"object","required":["v","type","req","ok"],"properties":{"v":{"const":1},"type":{"const":"ack"},"req":{"type":"integer"},"ok":{"type":"boolean"},"error":{"enum":["invalid","busy","unsupported","failed"]},"head":{"type":"object","required":["x","y","width","height"],"properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}}},"hand":{"type":"object","required":["x","y","width","height"],"properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}}}},"anyOf":[{"properties":{"ok":{"const":true}}},{"required":["error"],"properties":{"ok":{"const":false}}}]},
   'action_played': {"type":"object","required":["v","type","play_id","id","phase","reason"],"properties":{"v":{"const":1},"type":{"const":"action_played"},"play_id":{"type":"string"},"id":{"type":"string"},"phase":{"enum":["started","completed","interrupted","rejected"]},"reason":{"type":["string","null"]},"chain":{"type":"string"}},"anyOf":[{"properties":{"phase":{"enum":["started","completed"]}}},{"properties":{"phase":{"const":"rejected"},"reason":{"enum":["missing","unknown_action","not_playable","wrong_character","releasing","switching","busy"]}}},{"properties":{"phase":{"const":"interrupted"},"reason":{"enum":["character_switch","superseded","behavior","drag","connection_lost","stopped"]}}}]},
   'action_progress': {"type":"object","required":["v","type","play_id","t_s","duration_s","paused"],"properties":{"v":{"const":1},"type":{"const":"action_progress"},"play_id":{"type":"string"},"t_s":{"type":"number"},"duration_s":{"type":"number"},"paused":{"type":"boolean"}}},
   'action_switches': {"type":"object","required":["v","type","character","switches","adjusted"],"properties":{"v":{"const":1},"type":{"const":"action_switches"},"character":{"type":"string"},"switches":{"type":"object","additionalProperties":{"type":"boolean"}},"adjusted":{"type":"array","items":{"type":"object","required":["id","reason"],"properties":{"id":{"type":"string"},"reason":{"enum":["required","missing"]}}}},"error":{"enum":["wrong_character","switching","not_ready"]}},"anyOf":[{"properties":{}},{"properties":{"adjusted":{}}}]},

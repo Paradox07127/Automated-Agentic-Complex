@@ -6,7 +6,6 @@ from collections import OrderedDict
 from infra import plugins
 
 PLUGIN = "card_game"
-ROOM, STATION, STAGE = "cardtable", "cards", "band"
 KEPT = 32
 OPEN_S = 40.0  # the shell puts away the table she still leaves first; each takes the renderer up to 15 s
 REQUEST_ID = re.compile(r"^[0-9a-f]{16}$")
@@ -31,7 +30,7 @@ class Seat:
     def open_table(self, on_open=None):
         with self._lock:
             if self._opened is None and plugins.on(PLUGIN) and self.visible():
-                self._opened = self._send({"open": ROOM, "station": STATION, "stage": STAGE}, "start")
+                self._opened = self._send({"open": True}, "start")
                 self._confirmed = False
                 self.hold(True)
                 self._deadline = self._timer(OPEN_S, self._expire, args=(self._opened,))
@@ -92,7 +91,6 @@ class Seat:
         self._sent[request_id] = True
         while len(self._sent) > KEPT:
             self._sent.popitem(last=False)
-        self.trace({"room": change.get("open"), "station": change.get("station"), "reason": reason,
-                    "request_id": request_id})
+        self.trace({"open": "open" in change, "reason": reason, "request_id": request_id})
         self.publish({"request_id": request_id, **change})
         return request_id
