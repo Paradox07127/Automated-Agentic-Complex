@@ -478,6 +478,22 @@ class MotionSettingsTest(unittest.TestCase):
         chooser.set_action_switches({})
         self.assertIn("nod", self.clips(chooser))
 
+    def test_a_required_row_stays_on_and_one_that_lacks_a_clip_is_never_on(self):
+        """The cases of the renderer's pc_motion_graph_switch (core/tests/motion_graph_tests.cpp)."""
+        row = {"section": "talk", "trigger": "manual"}
+        edit(self.pack, "animation/actions.json", lambda d: d.update(actions=[
+            {"id": "one", "name": "One", "clips": ["nod"], **row},
+            {"id": "two", "name": "Two", "clips": ["shrug"], "required_reason": "pack", **row},
+            {"id": "three", "name": "Three", "clips": ["stretch"], "default_enabled": False, **row},
+            {"id": "four", "name": "Four", "clips": ["gone"], "required_reason": "pack", **row}]))
+        chooser = MotionChooser(self.pack)
+        for asked, on, adjusted in (({}, ["one", "two"], []),
+                                    ({"one": False, "two": False, "three": True, "four": False}, ["two", "three"], [("two", "required")]),
+                                    ({"four": True}, ["one", "two"], [("four", "missing")])):
+            with self.subTest(asked=asked):
+                self.assertEqual([(a["id"], a["reason"]) for a in chooser.set_action_switches(asked)], adjusted)
+                self.assertEqual([i for i in ("one", "two", "three", "four") if chooser.switches[i]], on)
+
     def test_a_section_with_every_motion_off_stays_off_and_leaves_her_in_her_rest_loop(self):
         edit(self.pack, "animation/actions.json", lambda d: [r.pop("required_reason", None) for r in d["actions"]])
         said = {"talk": {"kind": "clause", "intent": "explain"}, "react": {"kind": "event", "key": "session.done"},
