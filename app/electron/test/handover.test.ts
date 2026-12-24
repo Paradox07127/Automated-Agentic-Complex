@@ -3,16 +3,13 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { appKitY } from '../src/common/attention.ts';
-import { silentSource } from '../src/common/push.ts';
 import { PageSession } from '../src/common/page.ts';
 import type { DropItem } from '../src/common/stack-cards.ts';
 import { DropHandover, opsDance } from '../src/main/handover/drop.ts';
 import { dragRelease } from '../src/main/handover/window.ts';
 import { characterOps } from '../src/main/ops/character.ts';
-import type { OpsContext } from '../src/main/ops/context.ts';
-import { supervisor } from './ops-context.ts';
+import { opsContext } from './ops-context.ts';
 import { settle } from './wait.ts';
 import type { FakeAnswer } from './fake-helper.ts';
 
@@ -54,18 +51,8 @@ test('drop: a package, a model or an archive opens the character page\'s import 
 function importContext() {
   const dir = mkdtempSync(join(tmpdir(), 'handover-'));
   writeFileSync(join(dir, 'config.json'), '{}');
-  const ctx = {
-    surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir }, agentd: null, store: null,
-    diag: null, avatar: null, switcher: null,
-    supervisor: supervisor(),
-    library: { catalog: join(dir, 'library', 'current.json'), launched: 'si', hookCommand: '',
-      rosterChanged: () => {}, unloadable: () => null,
-      runTool: async () => ({ last: '', status: 0, stderr: '' }) },
-    confirm: async () => true,
-    shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} }, clipboard: { writeText: () => {} },
-    dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => true },
-    app: { version: '0', os: 'test' }, loginItem: { enabled: () => null, set: () => {} }, settingsChanges: silentSource, log: () => {},
-  } as unknown as OpsContext;
+  const ctx = opsContext(dir);
+  ctx.library = { ...ctx.library, catalog: join(dir, 'library', 'current.json'), runTool: async () => ({ last: '', status: 0, stderr: '' }) };
   return { ctx, done: () => rmSync(dir, { recursive: true, force: true }) };
 }
 

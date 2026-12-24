@@ -53,9 +53,9 @@ function wipeLocalFiles(supportDir: string): number {
 
 /** The helper's devices, read without opening one; throws while it does not answer. */
 async function audioDevices(ctx: OpsContext, op: 'mic.devices' | 'audio.outputs') {
-  const reply = await ctx.helper?.request(op, {});
-  if (!reply?.ok) {
-    if (reply) ctx.log(`helper ${op} failed code=${reply.error.code}`);
+  const reply = await ctx.helper.request(op, {});
+  if (!reply.ok) {
+    ctx.log(`helper ${op} failed code=${reply.error.code}`);
     throw new BridgeFailure('unavailable', 'the helper did not answer');
   }
   return reply.result.devices.map((d) => ({ id: d.id, name: d.name, isDefault: d.default }));
@@ -64,7 +64,8 @@ async function audioDevices(ctx: OpsContext, op: 'mic.devices' | 'audio.outputs'
 /** A settings.save that wrote nothing: `error` a code of protocol/errors/errors.json, or `refused` with the sentence the page shows. */
 const refusal = (error: string, message?: string): OpAnswer<'settings.save'> => ({ restart: 'none', values: {}, notApplied: [], error, ...(message !== undefined && { message }) });
 
-export function settingsOps(ctx: OpsContext): PageOps {
+/** Without `tells` the running agentd does not hear of a save. */
+export function settingsOps(ctx: OpsContext, tells = true): PageOps {
   const path = ctx.config.path, platform = ctx.platform;
   const refused = () => ctx.unregisteredHotkeys();
   const load = () => {
@@ -75,13 +76,13 @@ export function settingsOps(ctx: OpsContext): PageOps {
     }
   };
   /** The local files, once agentd's own are gone. */
-  const wipeLocal = () => ctx.log(`settings wipe local data: files=${wipeLocalFiles(ctx.config.supportDir!)}`);
+  const wipeLocal = () => ctx.log(`settings wipe local data: files=${wipeLocalFiles(ctx.config.supportDir)}`);
   /** The config keys whose effect failed. */
   const run = async (effect: ReturnType<typeof planSave>['effects'][number]): Promise<string[]> => {
     /** `keys` unless the running agentd took the change; one that does not run yet reads them once it is ready. */
     const tell = async (keys: string[], method: string, route: string, body: object): Promise<string[]> => {
-      if (!ctx.agentd) return [];
-      const runs = !ctx.supervisor || ctx.supervisor.state().kind === 'running';
+      if (!tells) return [];
+      const runs = ctx.supervisor.state().kind === 'running';
       const status = await ctx.agentd.request(method, route, body).then((r) => r.status, () => 0);
       if (status === 200 || !runs) return [];
       ctx.log(`settings save ${method} ${route} status=${status}`);
@@ -92,20 +93,20 @@ export function settingsOps(ctx: OpsContext): PageOps {
       case 'agentdLive': return tell(effect.keys, 'POST', '/settings/changed', { ui_language: ctx.uiLanguage() });
       case 'stateAffectsBehavior': return tell(['state_affects_behavior'], 'PUT', '/character/state/switch', { affects_behavior: effect.on });
       case 'behaviorSwitches': return tell(effect.keys, 'PUT', '/behavior/switches',
-        behaviorSwitches(configStore.readStrict(path), platform, ctx.dockOpen(), ctx.reducedMotion(), ctx.avatar?.hiddenLayers.includes(WEAPON) === true));
+        behaviorSwitches(configStore.readStrict(path), platform, ctx.dockOpen(), ctx.reducedMotion(), ctx.avatar.hiddenLayers.includes(WEAPON)));
       case 'loginItem':
         if (ctx.loginItem.enabled() === null) return [];
         ctx.loginItem.set(effect.on);
         return ctx.loginItem.enabled() === effect.on ? [] : ['launch_at_login'];
-      case 'restartAvatar': ctx.supervisor?.restartAvatar(); break;
+      case 'restartAvatar': ctx.supervisor.restartAvatar(); break;
       case 'fps': ctx.saved.fps(); break;
       case 'hotkeys': for (const [key, name] of effect.saved) ctx.saved.hotkey(key, name); break;
       case 'renderLive': ctx.saved.renderLive(effect.keys); break;
       case 'touch': ctx.saved.touch(); break;
       case 'actionSwitch': {
         // With no character on the link, her next list brings it.
-        const character = ctx.avatar?.currentCharacter;
-        if (character) ctx.avatar!.saveSwitches(character, { [effect.id]: effect.on }).catch((e: unknown) => ctx.log(`${effect.id} of ${character} not sent: ${errorText(e)}`));
+        const character = ctx.avatar.currentCharacter;
+        if (character) ctx.avatar.saveSwitches(character, { [effect.id]: effect.on }).catch((e: unknown) => ctx.log(`${effect.id} of ${character} not sent: ${errorText(e)}`));
         break;
       }
       case 'appearance': ctx.saved.appearance(); break;
@@ -126,7 +127,7 @@ export function settingsOps(ctx: OpsContext): PageOps {
     }
     const plan = planSave(saved, ctx.loginItem.enabled(), changes, platform, refused(), ctx.app.updateChannel);
     if (plan.error !== undefined) return refusal('refused', plan.error);
-    const chosen = () => ctx.installs?.chosen(Object.keys(plan.values));
+    const chosen = () => ctx.installs.chosen(Object.keys(plan.values));
     if (Object.keys(plan.write).length === 0) {
       chosen();
       return { restart: 'none', values: valuesById(plan.values, platform), notApplied: [] };
@@ -167,7 +168,7 @@ export function settingsOps(ctx: OpsContext): PageOps {
     },
     'settings.schema': () => schema(platform, ctx.glassSupported),
     'settings.read': () => snapshot(load(), ctx.loginItem.enabled(),
-      ctx.avatar ? listed(ctx.avatar).includes('camera_bust') : false, platform,
+      listed(ctx.avatar).includes('camera_bust'), platform,
       refused(), ctx.glassSupported, ctx.app.updateChannel, ctx.hotkeyRefusalCodes()),
     'settings.save': ([changes]) => {
       const asked = asObject(changes);
@@ -182,7 +183,7 @@ export function settingsOps(ctx: OpsContext): PageOps {
         return refusal('refused', e.message);
       }
       const task = saving.then(() => write(parsed)).then((r) => {
-        if (r.restart === 'backend') ctx.supervisor?.restartSoon(Object.keys(asked).filter((id) => rowById(id)?.restart === 'backend'), ctx.surface === 'onboarding');
+        if (r.restart === 'backend') ctx.supervisor.restartSoon(Object.keys(asked).filter((id) => rowById(id)?.restart === 'backend'), ctx.surface === 'onboarding');
         return r;
       });
       // The page gets this save's failure from `task`; the next save waits for it but not on it.
@@ -193,7 +194,6 @@ export function settingsOps(ctx: OpsContext): PageOps {
     'settings.previewDestructive': async ([id]) => {
       const kind = typeof id === 'string' ? rowById(id)?.revoke : undefined;
       if (kind === undefined) throw new BridgeFailure('unknown_setting', String(id));
-      if (!ctx.agentd) throw new BridgeFailure('offline', 'agentd is unreachable');
       const reply = await ctx.agentd.json('POST', '/context/privacy/sync', { revoke: [kind], dry_run: true })
         .catch(() => { throw new BridgeFailure('offline', 'agentd is unreachable'); });
       if (reply.status !== 200) {
@@ -221,10 +221,9 @@ export function settingsOps(ctx: OpsContext): PageOps {
     /** Stops agentd, has its `--reset-local-data` delete, clears the local files and starts agentd again; the settings page's
      *  confirm card is the only ask. */
     'settings.wipeLocalData': async () => {
-      const supervisor = ctx.supervisor, state = supervisor?.state();
-      if (!supervisor) throw new BridgeFailure('offline', 'agentd is not supervised');
+      const { supervisor } = ctx, state = supervisor.state();
       // Another process holds agentd's port and may be writing to its state dir.
-      if (state?.kind === 'portInUse') throw new BridgeFailure('op_failed', stateText(state));
+      if (state.kind === 'portInUse') throw new BridgeFailure('op_failed', stateText(state));
       await supervisor.whileStopped(async () => {
         const result = await supervisor.resetLocalData(), body = asObject(parseJson(result.last));
         if (result.status !== 0 || body === null) {

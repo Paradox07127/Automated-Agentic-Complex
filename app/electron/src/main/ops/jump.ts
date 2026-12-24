@@ -56,7 +56,7 @@ export const systemCommands: Commands = {
 
 /** The reply when it is a result or one of the `allowed` errors; any other error fails the op. */
 async function helperReply<K extends HelperOp>(ctx: OpsContext, op: K, params: Record<string, unknown>, allowed: string[] = []): Promise<HelperAnswer<K>> {
-  const reply: HelperAnswer<K> = ctx.helper ? await ctx.helper.request(op, params) : { ok: false, error: { code: 'helper_exited', message: 'no helper' } };
+  const reply: HelperAnswer<K> = await ctx.helper.request(op, params);
   if (reply.ok || allowed.includes(reply.error.code)) return reply;
   ctx.log(`helper ${op} failed code=${reply.error.code} message=${reply.error.message}`);
   throw new BridgeFailure('failed', i18n.t('appMain:jump.helperFailed', { op, code: reply.error.code }));

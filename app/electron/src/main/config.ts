@@ -49,6 +49,8 @@ export function readCatalog(path: string, platform: ShellPlatform): Catalog | nu
   return { characters: entries.map((e) => ({ id: e.id, name: e.name, gender: e.gender, renderEnabled: drawn(e, platform) })), defaultCharacterID: defaultCharacter };
 }
 
+const agentdStateDirIn = (supportDir: string) => supportDir === DEFAULT_SUPPORT_DIR ? DEFAULT_AGENTD_STATE_DIR : join(supportDir, 'agentd');
+
 /** `paths`: a packaged launch's (components.ts `compose`). */
 export function loadConfig(path: string, platform: ShellPlatform = shellPlatform(), paths?: ConfigPaths): Config {
   let text: string;
@@ -58,7 +60,7 @@ export function loadConfig(path: string, platform: ShellPlatform = shellPlatform
     throw new ConfigError(i18n.t('appMain:config.notFound', { path }));
   }
   const dir = dirname(path);
-  const config = parseConfig(text, { supportDir: dir, agentdStateDir: dir === DEFAULT_SUPPORT_DIR ? DEFAULT_AGENTD_STATE_DIR : join(dir, 'agentd'),
+  const config = parseConfig(text, { supportDir: dir, agentdStateDir: agentdStateDirIn(dir),
     catalog: (p) => readCatalog(p, platform), platform, paths });
   for (const warning of config.warnings) appendLog(config.supportDir, 'companion', `WARN config ${warning}`);
   return config;
@@ -80,5 +82,5 @@ export function watchConfig(path: string, load: () => unknown, error: string | n
 
 /** What stands in for a config.json that does not load: the defaults, no character and no program to start. */
 export const unloadedConfig = (supportDir: string): Config =>
-  parseConfig(JSON.stringify({ agentd_dir: '', python: '', agentd_port: 0 }), { supportDir, agentdStateDir: join(supportDir, 'agentd'),
+  parseConfig(JSON.stringify({ agentd_dir: '', python: '', agentd_port: 0 }), { supportDir, agentdStateDir: agentdStateDirIn(supportDir),
     catalog: () => null, platform: shellPlatform() });

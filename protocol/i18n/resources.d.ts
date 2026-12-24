@@ -317,10 +317,7 @@ export interface Resources {
       "busy": "{{ta}}正在执行其他动作",
       "notPlayable": "该动作不支持单独播放",
       "notConnected": "{{ta}}尚未连接",
-      "notConnectedConfig": "{{ta}}尚未连接（配置异常）",
       "switchingOrImporting": "正在切换角色，或另一项导入尚未完成",
-      "noSupportDir": "缺少数据目录（配置异常）",
-      "noSupportDirConfig": "未配置数据目录（配置异常）",
       "noLibraryDir": "未配置角色库目录",
       "staleScan": "识别结果已失效，请重新导入",
       "danceOff": "舞蹈已关闭：请在「功能」开启「舞蹈」"
@@ -442,8 +439,7 @@ export interface Resources {
       "lookUnavailable": "这次启动时桌面端没有准备好屏幕识读，请退出并重新打开应用",
       "hookPreview": "预览将修改的项",
       "hookInstall": "确认并执行安装",
-      "cameraUnavailable": "{{ta}}未显示或当前角色不支持调整镜头",
-      "quickInputUnavailable": "快速输入不可用（配置异常）"
+      "cameraUnavailable": "{{ta}}未显示或当前角色不支持调整镜头"
     },
     "avatar": {
       "linkLost": "与{{ta}}的连接已断开",

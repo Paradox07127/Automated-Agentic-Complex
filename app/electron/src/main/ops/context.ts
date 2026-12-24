@@ -1,4 +1,4 @@
-// What the op handlers reach outside themselves; null or absent parts are what this launch or surface does not have.
+// What the op handlers reach outside themselves; null or absent parts are what this system, build or launch option does without.
 import type { FilePurpose, FolderPurpose } from './files.ts';
 import type { ChildState } from '../../common/agentd.ts';
 import type { Roster } from '../roster.ts';
@@ -46,76 +46,75 @@ export interface OpsContext {
   routes: Route[];
   config: {
     path: string;
-    /** null when config.json did not load. */
-    supportDir: string | null;
+    supportDir: string;
     /** loadConfig's. */
     paths?: ConfigPaths;
-    /** agentd's `--state-dir` (config.ts `agentdStateDir`); there whenever `supportDir` is. */
-    agentdStateDir?: string | null;
+    /** agentd's `--state-dir` (config.ts `agentdStateDir`). */
+    agentdStateDir: string;
   };
-  agentd: AgentdClient | null;
+  agentd: AgentdClient;
   /** `GET /feed`, followed while the app runs. */
-  feedSource: EventSource | null;
+  feedSource: EventSource;
   /** `GET /diag/stream`, connected while a page subscribes. */
-  diag: EventSource | null;
+  diag: EventSource;
   /** The components agentd last launched with (components.ts Composition `inUse`). */
   components: () => ComponentInUse[] | null;
-  /** The component downloads (common/start-installs.ts); null without agentd. */
-  installs?: Installs | null;
+  /** The component downloads (common/start-installs.ts). */
+  installs: Installs;
   /** `avatar` is the renderer's state. `restart` and `restartSoon`: supervisor.ts coalescedRestart's. `whileStopped` and `resetLocalData`: AgentdSupervisor's. */
   supervisor: {
     state(): ChildState; pid(): number | undefined; restart(): void; restartSoon(what: string[], now?: boolean): void; avatar(): ChildState; restartAvatar(): void;
     avatarPid(): number | undefined; whileStopped<T>(work: () => Promise<T>): Promise<T>; resetLocalData(): Promise<ToolResult>;
-  } | null;
+  };
   /** The `services` supervisors (services/supervisor.ts). */
-  services?: {
+  services: {
     view(id: ServiceId): ServiceView;
     start(id: ServiceId): Promise<ServiceActionResult>;
     stop(id: ServiceId): Promise<ServiceActionResult>;
     restart(id: ServiceId): Promise<ServiceActionResult>;
     /** config.json has a new record for `id`: its process and agentd restart with config.json read again. */
     saved(id: ServiceId): void;
-  } | null;
+  };
   /** The renderer over C3. */
-  avatar?: AvatarHost | null;
+  avatar: AvatarHost;
   /** Hides or shows her for the user. */
   setAvatarHidden(hidden: boolean): void;
   /** The pictures of the current character's looks (renderer/look-thumbs.ts). */
-  lookThumbs?: (Pick<LookThumbs, 'urls'> & { events: EventSource }) | null;
+  lookThumbs: Pick<LookThumbs, 'urls'> & { events: EventSource };
   /** agentd's local voice engine's pids, read from `/diag/state` at each call. */
   voicePids(): Promise<VoicePids | null>;
   /** The shell's ProcessHistory, one for every surface. */
   processHistory: ProcessHistory;
   /** Her appearance, weapon and mod settings. */
-  looks?: Pick<AvatarLooks, 'setAppearance' | 'setWeapon' | 'modSettings' | 'saveModSettings'> | null;
+  looks: Pick<AvatarLooks, 'setAppearance' | 'setWeapon' | 'modSettings' | 'saveModSettings'>;
   /** The character switch, its hold and the import under way; one for every surface. */
-  switcher?: Pick<CharacterSwitch, 'taken' | 'current' | 'hold' | 'switchOutcome' | 'reload' | 'imports'> &
-    Partial<Pick<CharacterSwitch, 'emptied'>> | null;
-  /** The shared MMD library's bake into the current character and its `sync` events. */
+  switcher: Pick<CharacterSwitch, 'taken' | 'current' | 'hold' | 'switchOutcome' | 'reload' | 'imports'> &
+    Partial<Pick<CharacterSwitch, 'emptied'>>;
+  /** The shared MMD library's bake into the current character and its `sync` events; null without a library. */
   mmdSync?: { sync: MmdSync; events: EventSource } | null;
   /** Where she stands on the desktop. */
-  placement?: Pick<AvatarPlacer, 'setScale' | 'keepClearOfMain'> | null;
+  placement: Pick<AvatarPlacer, 'setScale' | 'keepClearOfMain'>;
   /** The character page's live preview. */
   preview?: Pick<PreviewController, keyof PreviewController> | null;
   /** Real-time screen/window capture sources and C3 `live_pose` streaming for live mocap imitation. */
   mocapLive: Pick<MocapLive, 'listSources' | 'start' | 'frame' | 'preview' | 'stop' | 'sendLivePose' | 'setActive'>;
   /** The C12 platform helper (`HelperSupervisor.request`): `helper_exited` while none runs. */
-  helper?: HelperPort | null;
+  helper: HelperPort;
   /** The files dropped on her by their card handles (DropHandover.dropped). */
-  dropped?: ReadonlyMap<string, string> | null;
+  dropped: ReadonlyMap<string, string>;
   /** Her hover buttons are open. */
   dockOpen(): boolean;
   /** The system asks for less motion. */
   reducedMotion(): boolean;
   /** The programs `open.runInTerminal` runs; absent runs them for real. */
   commands?: Commands;
-  /** The character library and agentd's tools; null when config.json did not load. */
+  /** The character library and agentd's tools. */
   library: {
     /** config.json `character_catalog`; null without a library. */
     catalog: string | null;
     /** The character agentd was started with; empty for none. */
     launched: string;
-    /** The command that installs session hooks. */
+    /** The command that installs session hooks; empty when config.json did not load. */
     hookCommand: string;
     /** Runs `<python> <agentd_dir>/<script> <args>` in the agentd directory; `progress` gets each progress line as it comes;
      *  `signal` stops it. */
@@ -126,7 +125,7 @@ export interface OpsContext {
     rosterChanged(): void;
     /** Why the renderer did not load `id` from the package file `pkg` (UnloadablePackages.of). */
     unloadable(id: string, pkg: string): Failure | null;
-  } | null;
+  };
   /** Asks the user natively; true to go on. */
   confirm(text: string): Promise<boolean>;
   shell: {
@@ -171,7 +170,7 @@ export interface OpsContext {
   openOnboarding(): void;
   quit(): void;
   /** Opens the 调整镜头 overlay on the desktop character, false when she is not shown or has no free camera. */
-  adjustCamera?: (() => boolean) | null;
+  adjustCamera(): boolean;
   /** Absent where this run checks for no updates. */
   updater?: Pick<Updater, 'check' | 'download' | 'install'>;
   /** Closes the guide's window; one that was `completed` opens 主页 and has her greet. */
@@ -179,8 +178,8 @@ export interface OpsContext {
   /** Opens the main window at a hash route without `#` and brings it front.
    *  `activate: false` is the agent's entry: shown without taking the focus, and a focused main window keeps its page. */
   openMain(route: string, activate?: boolean): void;
-  /** The desktop panels' 快速输入 (`app.openQuickInput`); null when config.json did not load. */
-  openQuickInput?: (() => void) | null;
+  /** The desktop panels' 快速输入 (`app.openQuickInput`). */
+  openQuickInput(): void;
   log(line: string): void;
   /** The hot keys the system refused or that are no hot key, by config.json key. */
   unregisteredHotkeys(): Record<string, string>;

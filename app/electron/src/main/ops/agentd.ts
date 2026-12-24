@@ -27,11 +27,9 @@ export function agentdOps(ctx: OpsContext): PageOps {
       if (!checked.ok) return checked.reply;
       const extra = pageHeaders(headers);
       if (extra === null) return rejected('invalid_headers', 'only an Idempotency-Key');
-      const agentd = ctx.agentd;
-      if (!agentd) return rejected('offline', 'agentd is unreachable');
       let swapped: ReturnType<typeof swapHandles>;
       try {
-        swapped = swapHandles(checked.method, checked.route.path, checked.body, page.picked, ctx.dropped ?? undefined);
+        swapped = swapHandles(checked.method, checked.route.path, checked.body, page.picked, ctx.dropped);
       } catch (e) {
         return rejected('handle_required', (e as HandleRequired).field);
       }
@@ -49,7 +47,7 @@ export function agentdOps(ctx: OpsContext): PageOps {
       };
       let status: number, data: Buffer;
       try {
-        ({ status, body: data } = await agentd.request(checked.method, checked.path, swapped.body, { ...extra, 'X-Surface': ctx.surface }));
+        ({ status, body: data } = await ctx.agentd.request(checked.method, checked.path, swapped.body, { ...extra, 'X-Surface': ctx.surface }));
       } catch (e) {
         // Never sent, they go back; otherwise (a timeout too) agentd may have taken them and read a pasted file until its
         // scope ends: dropOldPasted removes it by age.

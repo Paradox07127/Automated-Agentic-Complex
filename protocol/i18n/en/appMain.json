@@ -94,10 +94,7 @@
     "busy": "The Operator is busy with another motion",
     "notPlayable": "This motion can’t be played on its own",
     "notConnected": "The Operator isn’t connected yet",
-    "notConnectedConfig": "The Operator isn’t connected yet (config error)",
     "switchingOrImporting": "The Operator is switching, or another import is still running",
-    "noSupportDir": "No data folder (config error)",
-    "noSupportDirConfig": "No data folder set up (config error)",
     "noLibraryDir": "No Operator folder set up",
     "staleScan": "The scan result has expired; import again",
     "danceOff": "Dance is off: turn on “Dance” in Features"
@@ -220,8 +217,7 @@
     "lookUnavailable": "The desktop app didn’t set up Read My Screen when it started; quit and reopen the app",
     "hookPreview": "Preview Changes",
     "hookInstall": "Confirm and Install",
-    "cameraUnavailable": "The Operator is hidden or doesn’t support Adjust Camera",
-    "quickInputUnavailable": "Quick Input is unavailable (config error)"
+    "cameraUnavailable": "The Operator is hidden or doesn’t support Adjust Camera"
   },
   "avatar": {
     "linkLost": "The connection to the Operator dropped",

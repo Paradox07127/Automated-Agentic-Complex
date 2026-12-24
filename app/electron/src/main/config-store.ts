@@ -36,6 +36,8 @@ export function configText(object: Record<string, unknown>): string {
 
 export class ConfigStore {
   private readonly cache = new Map<string, CacheEntry>();
+  /** What each file last held while it could be read, but no `share_*`: a consent that cannot be read is none. */
+  private readonly good = new Map<string, Readonly<Record<string, unknown>>>();
 
   /** Reads `path` as a JSON object; `{}` when missing; throws when the file exists but is unreadable or not a JSON object.
    *  Returns a fresh clone so callers can mutate the result before writing without affecting the cache. */
@@ -46,7 +48,7 @@ export class ConfigStore {
     return structuredClone(entry.value);
   }
 
-  /** Reads `path` as a JSON object, a fresh clone; null when missing, unreadable or not a JSON object. */
+  /** Reads `path` as a JSON object, a fresh clone; while it is missing, unreadable or not a JSON object, what it last held, else null. */
   read(path: string): Record<string, unknown> | null {
     return structuredClone(this.peek(path)) as Record<string, unknown> | null;
   }
@@ -56,11 +58,11 @@ export class ConfigStore {
   peek(path: string): Readonly<Record<string, unknown>> | null {
     try {
       const entry = this.load(path);
-      return entry?.ok ? entry.value : null;
+      if (entry?.ok) return entry.value;
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== undefined) return null;
-      throw e;
+      if ((e as NodeJS.ErrnoException).code === undefined) throw e;
     }
+    return this.good.get(path) ?? null;
   }
 
   /** Reads `path` as readStrict does (throwing, with nothing written, when it is unreadable), hands that copy to `change`,
@@ -94,6 +96,7 @@ export class ConfigStore {
       entry = { ok: false, stamp, error };
     }
     this.cache.set(path, entry);
+    if (entry.ok) this.good.set(path, Object.fromEntries(Object.entries(entry.value).filter(([key]) => !key.startsWith('share_'))));
     return entry;
   }
 }

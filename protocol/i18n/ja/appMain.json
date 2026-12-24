@@ -94,10 +94,7 @@
     "busy": "オペレーターは別のモーションを実行中です",
     "notPlayable": "このモーションは単独で再生できません",
     "notConnected": "オペレーターがまだ接続されていません",
-    "notConnectedConfig": "オペレーターがまだ接続されていません（設定エラー）",
     "switchingOrImporting": "オペレーターの切り替え中か、別のインポートが完了していません",
-    "noSupportDir": "データフォルダがありません（設定エラー）",
-    "noSupportDirConfig": "データフォルダが未設定です（設定エラー）",
     "noLibraryDir": "オペレーターフォルダが未設定です",
     "staleScan": "識別結果が無効になりました。もう一度インポートしてください",
     "danceOff": "ダンスはOFF：「機能」で「ダンス」をONにしてください"
@@ -219,8 +216,7 @@
     "lookUnavailable": "今回の起動でデスクトップアプリが画面読み取りを準備できませんでした。アプリを終了して開き直してください",
     "hookPreview": "変更内容をプレビュー",
     "hookInstall": "確定してインストール",
-    "cameraUnavailable": "オペレーターが非表示か、カメラ調整に対応していません",
-    "quickInputUnavailable": "クイック入力は使用できません（設定エラー）"
+    "cameraUnavailable": "オペレーターが非表示か、カメラ調整に対応していません"
   },
   "avatar": {
     "linkLost": "オペレーターとの接続が切れました",

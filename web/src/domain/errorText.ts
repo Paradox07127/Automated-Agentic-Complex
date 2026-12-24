@@ -92,7 +92,6 @@ const CONFLICT_CODES: ReadonlySet<string> = new Set([
   'stale_line',
   'stale_generation',
   'interaction_cancelled',
-  'interaction_character_changed',
 ]);
 
 
@@ -120,9 +119,11 @@ function statusText(status: number): string {
 
 /**
  * agentd is up but its handler failed (`internal_error`, or a 5xx other than 503 with no code): 「后台出错：<接口>」, never「后台服务未运行」.
- * null for anything else, so a 5xx with its own code keeps that code's sentence.
+ * One the shell kept back because config.json does not load says that. null for anything else, so a 5xx with its own code keeps
+ * that code's sentence.
  */
 function serverFaultText(f: { status: number; code?: string | null; body?: unknown }): string | null {
+  if (f.code === 'no_config') return i18next.t('domain:errorText.code.no_config');
   if (f.code !== 'internal_error' && !(f.status >= 500 && f.status !== 503 && f.code === `http_${f.status}`)) return null;
   const route = (f.body as { route?: unknown } | null | undefined)?.route;
   return typeof route === 'string'
@@ -134,7 +135,7 @@ function serverFaultText(f: { status: number; code?: string | null; body?: unkno
  *  was away, which agentdUp.ts reads again by itself. */
 export function canReadAgain(e: unknown): boolean {
   const { code, status = 0 } = (e ?? {}) as { code?: string; status?: number };
-  if (code === 'offline' || code === 'not_implemented') return false;
+  if (code === 'offline' || code === 'no_config' || code === 'not_implemented') return false;
   return status < 400 || status >= 500 || failureEntry(code)?.retry === true;
 }
 

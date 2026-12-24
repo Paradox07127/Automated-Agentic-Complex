@@ -1,14 +1,14 @@
 // The one place a page speaks of its reads: above it.
 import { QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { act, cleanup, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { get } from '../../src/bridge/agentd';
 import { refetchFailedWhenAgentdUp } from '../../src/data/agentdUp';
 import { createQueryClient } from '../../src/data/queryClient';
 import { PageReads } from '../../src/features/fix';
-import { ReadIssue } from '../../src/ui';
+import { PageIssues, ReadIssue, type RegionSource } from '../../src/ui';
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => {
@@ -90,4 +90,47 @@ it('a read of the shell that fails is told also while agentd is away', async () 
   expect(bars().join()).toContain('读取日志失败：EACCES');
   expect(bars().join()).toContain('后台服务正在恢复');
   expect(bars().join()).not.toContain('读取会话');
+});
+
+it('a read that is no query is told while it fails and no longer once it came through', () => {
+  const page = (q: RegionSource<unknown>) => <PageIssues><ReadIssue shell q={q} what="日志" /></PageIssues>;
+  const { rerender } = render(page({ status: 'error', data: undefined, error: new Error('EACCES') }));
+  expect(bars()).toHaveLength(1);
+  rerender(page({ status: 'pending', data: undefined, error: null }));
+  expect(bars()).toHaveLength(1);
+  rerender(page({ status: 'success', data: undefined, error: null }));
+  expect(bars()).toEqual([]);
+});
+
+describe('a config.json that cannot be read', () => {
+  const NO_FOLDER = { code: 'failed', detail: '未配置角色库目录' };
+  const UNREADABLE = { code: 'config_unreadable', detail: 'config.json' };
+  /** A page whose one read of the shell fails with `error`, or that reads nothing, as the shell pushes `states` one after the other. */
+  async function told(error: unknown, states: Partial<RuntimeSnapshot>[]) {
+    const bridge = createFakeBridge({ surface: 'main', still: true });
+    const snap = await bridge.app.runtime();
+    let push!: (s: RuntimeSnapshot) => void;
+    bridge.app.onRuntime = (cb) => ((push = cb), () => {});
+    window.agenticComplex = bridge;
+    render(<PageReads page="tasks">{error != null && <ReadIssue shell q={{ status: 'error', data: undefined, error }} what="角色" />}</PageReads>);
+    return states.map((state) => (act(() => push({ ...snap, ...state })), bars()));
+  }
+
+  it.each([
+    ['before the app started', { config_error: 'JSON 无效', agentd_connection: 'offline' }, NO_FOLDER],
+    ['while the app runs', { config_broke: 'JSON 无效' }, UNREADABLE],
+  ] as const)('is told once on a page that reads nothing and on one it keeps from reading, and no longer once it loads: broken %s', async (_, broken, error) => {
+    for (const read of [null, error]) {
+      const [bad, good] = await told(read, [broken, {}]);
+      expect(bad).toHaveLength(1);
+      expect(bad![0]).toMatch(/配置文件读取失败.*JSON 无效/);
+      if (read === null) expect(good).toEqual([]);
+      cleanup();
+    }
+  });
+
+  it('is not what a missing Operator folder is told as', async () => {
+    const [bad] = await told(NO_FOLDER, [{}]);
+    expect(bad).toEqual([expect.stringContaining('未配置角色库目录')]);
+  });
 });

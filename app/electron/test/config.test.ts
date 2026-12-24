@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { componentStoreDir, parseConfig, SERVICE_DEFAULTS, launchCharacter, serviceRecord, ServiceRecordError, storedServiceRecord } from '../src/common/config.ts';
-import { configPathFromArgs, loadConfig, supportDirOf, watchConfig } from '../src/main/config.ts';
+import { configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, loadConfig, supportDirOf, unloadedConfig, watchConfig } from '../src/main/config.ts';
 import { configStore } from '../src/main/config-store.ts';
 import { picturesFolder } from '../src/main/platform/index.ts';
 import { writeLibrary } from './character-library.ts';
@@ -66,6 +66,7 @@ test('the instance lock is on the support dir the app runs with; a config.json t
     assert.equal(supportDirOf(path), loadConfig(path).supportDir);
   }
   assert.deepEqual([loadConfig(path).supportDir, loadConfig(path).agentdStateDir], [dir, join(dir, 'agentd')]);
+  assert.deepEqual([dir, DEFAULT_SUPPORT_DIR].map((d) => unloadedConfig(d).agentdStateDir), [join(dir, 'agentd'), DEFAULT_AGENTD_STATE_DIR]);
   writeFileSync(path, '{ damaged');
   assert.equal(supportDirOf(configPathFromArgs(['app', '--config', path])), dir);
 });

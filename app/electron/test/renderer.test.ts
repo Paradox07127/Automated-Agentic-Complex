@@ -6,7 +6,6 @@ import { createServer, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock, test } from 'node:test';
-import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { Backoff, type ChildState, crashState, restartDelay, stateText, rendererExit } from '../src/common/agentd.ts';
 import { handle } from '../src/common/bridge.ts';
 import { type Failure, WATCHDOG } from '../src/common/c3.ts';
@@ -15,11 +14,11 @@ import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { loadConfig } from '../src/main/config.ts';
 import { avatarOps } from '../src/main/ops/avatar.ts';
-import type { OpsContext } from '../src/main/ops/index.ts';
 import { HostLink, type LinkEvent } from '../src/main/renderer/link.ts';
 import { rendererArguments, type RendererLink, RendererSupervisor } from '../src/main/renderer/supervisor.ts';
 import { captureMode } from '../src/common/settings.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
+import { opsContext } from './ops-context.ts';
 import { sleep, until } from './wait.ts';
 
 /** A fake renderer: a Node script that appends its pid and arguments to `launches`, then runs `body` (JavaScript). */
@@ -279,8 +278,7 @@ test('the page plays and stops an action, stops her speech and hides her over th
   await link.start();
   link.rendererStarted();
   const avatar = new FakeAvatar(link, { replies: true });
-  const ctx = { surface: 'main', routes, config: { path: '', supportDir: null }, supervisor: null, avatar: link,
-    setAvatarHidden: (hidden: boolean) => { link.setVisible(!hidden); }, library: null } as unknown as OpsContext;
+  const ctx = opsContext(dir, { avatar: link, setAvatarHidden: (hidden) => { link.setVisible(!hidden); } });
   const ops = new Map(Object.entries(avatarOps(ctx))), page = new PageSession(() => {});
   const call = async (op: string, ...args: unknown[]) => {
     const reply = await handle('main', { mainFrame: true, origin: ORIGIN }, { op, args }, ops, page);

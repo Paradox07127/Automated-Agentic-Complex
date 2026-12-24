@@ -15,10 +15,10 @@ const isLiveSwitch = (key: string) => key.startsWith('plugins.') && rowById(key)
  *  that turn has ended (`run_id` null: the user's undo, no turn) and she is silent. */
 export function settingsCommands(ctx: OpsContext, o: { speaking(): boolean; post(path: string, body: unknown): Promise<unknown>; log(line: string): void }):
 (e: StreamEvent) => void {
-  const told = { ...ctx, supervisor: ctx.supervisor && { ...ctx.supervisor, restartSoon: () => {} } };
+  const told = { ...ctx, supervisor: { ...ctx.supervisor, restartSoon: () => {} } };
   const save = settingsOps(told)['settings.save']!;
   /** A save that agentd and the shell follow later. */
-  const write = settingsOps({ ...told, agentd: null, settingsChanged: () => {} })['settings.save']!;
+  const write = settingsOps({ ...told, settingsChanged: () => {} }, false)['settings.save']!;
   /** The keys agentd then reads again and the saved rows it restarts for. */
   type After = { keys: string[]; rows: string[] };
   const owed = new Map<string, After>();
@@ -28,7 +28,7 @@ export function settingsCommands(ctx: OpsContext, o: { speaking(): boolean; post
       await o.post('/settings/changed', { ui_language: ctx.uiLanguage() });
       ctx.settingsChanged(after.keys);
     }
-    if (after.rows.length > 0) ctx.supervisor?.restartSoon(after.rows);
+    if (after.rows.length > 0) ctx.supervisor.restartSoon(after.rows);
   };
   const run = async (c: { request_id: string; run_id: string | null; values: Record<string, SettingValue> }) => {
     const changes = Object.fromEntries(Object.entries(c.values).map(([key, value]) => [idsOfKeys([key])[0] ?? key, value]));

@@ -68,10 +68,8 @@ export function previewOps(ctx: OpsContext): PageOps {
     'avatar.preview.playGenerated': ([id]) => {
       const preview = host('avatar.preview.playGenerated');
       if (typeof id !== 'string' || !GENERATED_ID.test(id)) throw new BridgeFailure('invalid_args', 'a generated clip id gm-<16 hex>');
-      const { agentd } = ctx;
-      if (!agentd) throw new BridgeFailure('offline', 'agentd is unreachable');
       return preview.playGenerated(async () => {
-        const { status, body: files } = await agentd.json('GET', `/motions/${id}/files`);
+        const { status, body: files } = await ctx.agentd.json('GET', `/motions/${id}/files`);
         if (status !== 200) throw new BridgeFailure('failed', i18n.t('appMain:preview.generatedGone', { status }));
         return files as unknown as GeneratedFiles;
       });

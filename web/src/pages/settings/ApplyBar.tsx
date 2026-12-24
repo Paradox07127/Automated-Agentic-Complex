@@ -7,12 +7,13 @@ import { useSettings } from './ctx';
 import { switchingText } from './flip';
 import styles from './ApplyBar.module.css';
 
-/** The page's foot; `features` draws the dark bar only while it has a state to show. */
-export function ApplyBar({ features = false }: { features?: boolean }) {
+/** The page's foot; `features` draws the dark bar only while it has a state to show. `told`: the page's top says that agentd is away. */
+export function ApplyBar({ features = false, told = false }: { features?: boolean; told?: boolean }) {
   const { model, agentdOff, pageReset: reset, goPage } = useSettings();
   const { t } = useTranslation(['settings', 'common', 'features']);
   const recovering = useBackendRecovering(agentdOff);
   const switching = model.restarting.length > 0 && (!agentdOff || recovering);
+  const away = agentdOff && !switching && !told;
   const status = (
     <span className={styles.status} role="status">
       {switching && (
@@ -26,7 +27,7 @@ export function ApplyBar({ features = false }: { features?: boolean }) {
           )}
         </span>
       )}
-      {agentdOff && !switching && (
+      {away && (
         <span className={styles.tip}>
           <StatusTag state={recovering ? 'waiting' : 'broken'} label={t(recovering ? 'common:status.backendRecovering' : 'common:status.backendDown')} /> {t('applyBar.readOnly')}
         </span>
@@ -36,14 +37,14 @@ export function ApplyBar({ features = false }: { features?: boolean }) {
   const bar = (
     <div className={styles.bar}>
       {status}
-      {agentdOff && !recovering && (
+      {away && !recovering && (
         <Btn size="sm" go onClick={() => goPage({ page: 'diag', item: 'agentd' })}>
           {t('features:fix.actions.open_diag')}
         </Btn>
       )}
     </div>
   );
-  if (features && !switching && !agentdOff) return null;
+  if (features && !switching) return null;
   if (features)
     return (
       // FootBar is dark in both themes, so what lies on it is drawn for a dark ground.

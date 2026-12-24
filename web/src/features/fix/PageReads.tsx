@@ -33,8 +33,9 @@ export function PageReads({ page, children }: { page?: string | undefined; child
       into={(bars, away) => (
         <Slot name="bars">
           {/* 主页 has its own place for it. */}
-          {rt?.config_broke != null && page !== 'home' && <ConfigErrorBar />}
-          {(away ?? (down && page === 'diag')) && (rt?.config_error != null ? <ConfigErrorBar /> : (
+          {(rt?.config_error ?? rt?.config_broke) != null && page !== 'home' && <ConfigErrorBar />}
+          {/* A config.json that did not load at the start keeps all else from running. */}
+          {rt?.config_error == null && (away ?? (down && page === 'diag')) && (
             <PowerState
               state="unlinked"
               mode="block"
@@ -46,8 +47,8 @@ export function PageReads({ page, children }: { page?: string | undefined; child
             >
               {null}
             </PowerState>
-          ))}
-          {bars}
+          )}
+          {rt?.config_error == null && bars}
         </Slot>
       )}
     >

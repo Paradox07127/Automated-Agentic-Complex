@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { ProcessHistory } from '../src/main/ops/supervisor.ts';
-import { supervisor } from './ops-context.ts';
+import { opsContext, supervisor } from './ops-context.ts';
 
 test('each process counts once under the child that started it, and one that ended takes nothing off the others', async () => {
   let n = 0;
@@ -10,12 +10,12 @@ test('each process counts once under the child that started it, and one that end
     pid, root_pid: root, parent_pid: root, name: 'worker', cpu_time_ns: cpu, memory_bytes: 2 ** 20, gpu_percent: null, gpu_memory_bytes: null,
   });
   const history = new ProcessHistory();
-  const ctx = { supervisor: supervisor({ pid: () => 123 }),
+  const ctx = opsContext('', { supervisor: supervisor({ pid: () => 123 }),
     voicePids: async () => ({ server: 456, sidecar: null }),
     helper: { request: async () => ({ ok: true, result: { at_ns: ++n * 100, cpu_total_ns: n * 800, gpu: null, usage: [
       member(process.pid, process.pid, 10 * n), member(123, 123, n * 20), member(234, 123, n * 40),
       member(456, 456, n * 8), n === 1 ? member(678, 123, 5000) : member(789, 123, 7000),
-    ] } }) } } as unknown as OpsContext;
+    ] } }) } as unknown as OpsContext['helper'] });
   await Promise.all([history.read(ctx), history.read(ctx)]);
   const { parts } = await history.read(ctx);
   assert.equal(parts.reduce((a, p) => a + (p.cpuPercent ?? 0), 0), 9.75);

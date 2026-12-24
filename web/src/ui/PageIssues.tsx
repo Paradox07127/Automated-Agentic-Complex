@@ -3,7 +3,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { Banner } from './Banner';
 import { ErrBar } from './ErrBar';
 
-/** A read the page speaks of: one that failed has a `reason`, one that takes long a `since`; with neither it is a read of agentd while agentd is away. */
+/** A read the page speaks of: one that failed has a `reason`, one that takes long a `since`; with neither the page's top says it already: agentd is away, or config.json cannot be read. */
 interface PageIssue {
   what: string;
   reason?: string | undefined;

@@ -34,3 +34,15 @@ test('a config.json that cannot be read keeps its settings through a save, and t
   chmodSync(path, 0o600);
   assert.deepEqual(saved(), { mute: true });
 });
+
+test('while config.json is broken or gone the app runs on what it last read but shares nothing of the screen, and an edit that repairs it counts at once', (t) => {
+  const { path } = config(t), store = new ConfigStore(), saved = { system_notifications: false, plugins: { dance: false } };
+  store.update(path, () => ({ ...saved, share_window_text: true }));
+  assert.equal(store.read(path)?.share_window_text, true);
+  writeFileSync(path, '{"system_notifications": fal');
+  assert.deepEqual(store.read(path), saved);
+  rmSync(path);
+  assert.deepEqual(store.read(path), saved);
+  writeFileSync(path, '{"plugins": {"dance": true}}');
+  assert.deepEqual(store.read(path), { plugins: { dance: true } });
+});

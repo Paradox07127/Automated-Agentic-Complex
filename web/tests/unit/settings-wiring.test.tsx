@@ -381,20 +381,6 @@ it.each([
   expect(status().textContent).toBe('');
 });
 
-it('says it did not come back, and leads to 诊断, when the shell could not read its config and never starts it', async () => {
-  const app = window.agenticComplex!.app;
-  const snap = await app.runtime();
-  let push: (s: typeof snap) => void = () => {};
-  vi.spyOn(app, 'onRuntime').mockImplementation((cb) => {
-    push = cb;
-    return () => {};
-  });
-  render(<Harness d={d} agentdOff><ApplyBar /></Harness>);
-  act(() => push({ ...snap, config_error: 'bad json', processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state: 'stopped' } } }));
-  expect(screen.getByText('后台服务没有恢复')).toBeTruthy();
-  expect(screen.getByRole('button', { name: '打开诊断' })).toBeTruthy();
-});
-
 it('asks before 智能体会话 goes off, counting what its reading deletes, then writes both off; cancel writes nothing', async () => {
   const on = { ...d, native: { ...d.native, saved: { ...d.native.saved, 'plugins.coding_sessions': true, agent_sessions: true } } };
   const save = vi.spyOn(window.agenticComplex!.settings, 'save');

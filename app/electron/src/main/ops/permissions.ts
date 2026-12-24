@@ -27,7 +27,6 @@ function webState(kind: string, reading: unknown): WebState {
 
 /** `permissions.status`' result for `kinds` (every kind without them), or null when the helper did not answer. */
 export async function helperStatus(ctx: Pick<OpsContext, 'helper' | 'log'>, kinds?: readonly string[]): Promise<Record<string, unknown> | null> {
-  if (!ctx.helper) return null;
   const reply = await ctx.helper.request('permissions.status', kinds ? { kinds } : {});
   if (reply.ok) return reply.result;
   ctx.log(`helper permissions.status failed code=${reply.error.code}`);
@@ -42,7 +41,6 @@ export async function readGrant(ctx: Pick<OpsContext, 'helper' | 'log'>, kind: s
 
 /** `permissions.request` for one of the helper's kinds; its state, or null when the helper did not answer. */
 async function helperRequest(ctx: Pick<OpsContext, 'helper' | 'log'>, kind: string): Promise<unknown> {
-  if (!ctx.helper) return null;
   const reply = await ctx.helper.request('permissions.request', { kind });
   if (reply.ok) {
     asked.add(kind);

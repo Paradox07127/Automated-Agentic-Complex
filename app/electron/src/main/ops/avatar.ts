@@ -58,7 +58,7 @@ export const LIBRARY = '/motions/library';
 /** The motion of LIBRARY that made `action` of her table (motion_import/generated.py names it `generated_…`); undefined for any
  *  other action. */
 export async function libraryMotion(ctx: OpsContext, action: string): Promise<{ id: string; travels: boolean } | undefined> {
-  if (!action.startsWith('generated_') || !ctx.agentd) return undefined;
+  if (!action.startsWith('generated_')) return undefined;
   const { status, body } = await ctx.agentd.json('GET', LIBRARY);
   if (status !== 200) throw new BridgeFailure('failed', agentdError(status, body).code);
   return (body!.motions as { id: string; travels: boolean; action: string | null }[]).find((m) => m.action === action);
@@ -84,10 +84,8 @@ const CHANGED = () => i18n.t('appMain:shared.changed');
 interface PlaylistHost { player: PlaylistPlayer; character: string | null; starts: number }
 const playlistHosts = new WeakMap<AvatarHost, PlaylistHost>();
 
-/** Null without a link. */
-function playlistOf(ctx: OpsContext): PlaylistHost | null {
+function playlistOf(ctx: OpsContext): PlaylistHost {
   const link = ctx.avatar;
-  if (!link) return null;
   let h = playlistHosts.get(link);
   if (!h) {
     const made: PlaylistHost = h = { character: null, starts: 0, player: new PlaylistPlayer({
@@ -111,7 +109,7 @@ function playlistOf(ctx: OpsContext): PlaylistHost | null {
 
 /** A character other than the one the list started on ends it. */
 function followCharacter(ctx: OpsContext, h: PlaylistHost): PlaylistHost {
-  const current = ctx.avatar?.currentCharacter ?? null;
+  const current = ctx.avatar.currentCharacter;
   if (h.character !== current) {
     h.player.characterChanged();
     h.character = current;
@@ -121,13 +119,12 @@ function followCharacter(ctx: OpsContext, h: PlaylistHost): PlaylistHost {
 
 /** 舞蹈 turned off: stops the setlist and a dance (an `mmd_` action) the user played; other motions keep playing. */
 export function stopDances(ctx: OpsContext): void {
-  const link = ctx.avatar;
-  const h = link && playlistHosts.get(link);
+  const link = ctx.avatar, h = playlistHosts.get(link);
   if (h) h.starts += 1;
   try {
     // The setlist's stop stops the play it sent; a dance the user played, shown or under a newer motion, is stopped apart.
     if (h?.player.state.kind === 'playing') h.player.stop();
-    for (const p of link?.livePlays ?? []) if (p.id.startsWith('mmd_')) link!.stopAction(p.playId);
+    for (const p of link.livePlays) if (p.id.startsWith('mmd_')) link.stopAction(p.playId);
   } catch (e) {
     ctx.log(`dance off: stop_action not sent: ${errorText(e)}`);
   }
@@ -140,12 +137,9 @@ const savedPlaylist = (ctx: OpsContext): OpAnswer<'character.getPlaylist'> => de
 const playsAlone = (a: ActionRow): boolean => a.missing === null && a.section !== 'move';
 
 export function avatarOps(ctx: OpsContext): PageOps {
-  const host = (): AvatarHost => {
-    if (!ctx.avatar) throw new BridgeFailure('failed', i18n.t('appMain:shared.notConnectedConfig'));
-    return ctx.avatar;
-  };
+  const { avatar: link, looks, placement } = ctx;
   const current = (): string => {
-    const id = host().currentCharacter;
+    const id = link.currentCharacter;
     if (id === null) throw new BridgeFailure('failed', i18n.t('appMain:shared.notConnected'));
     return id;
   };
@@ -157,14 +151,6 @@ export function avatarOps(ctx: OpsContext): PageOps {
       throw e;
     }
   };
-  const looks = (op: string) => {
-    if (!ctx.looks) throw new BridgeFailure('not_implemented', op);
-    return ctx.looks;
-  };
-  const placement = () => {
-    if (!ctx.placement) throw new BridgeFailure('failed', i18n.t('appMain:shared.notConnectedConfig'));
-    return ctx.placement;
-  };
   /** Runs each call it gets after the one before it ended. */
   const inTurn = () => {
     let last: Promise<unknown> = Promise.resolve();
@@ -175,11 +161,10 @@ export function avatarOps(ctx: OpsContext): PageOps {
     };
   };
   const switchTurn = inTurn(), weaponTurn = inTurn();
-  const fallback = () => ctx.library?.launched || null;
   const statsSource: EventSource = {
     subscribe: (onEvent) => {
       const tick = () => {
-        const stats = ctx.avatar?.lastStats;
+        const stats = link.lastStats;
         if (stats) onEvent({ event: 'stats', id: null, data: JSON.stringify(avatarStats(stats)) });
       };
       tick();
@@ -190,14 +175,12 @@ export function avatarOps(ctx: OpsContext): PageOps {
   // The play as it stands, then each of the link's changes.
   const progressSource: EventSource = {
     subscribe: (onEvent) => {
-      const link = ctx.avatar;
-      if (!link) return () => {};
       const push = (p: ActionProgress | null) => onEvent({ event: 'actionProgress', id: null, data: JSON.stringify(progressJson(p)) });
       if (link.actionProgress) push(link.actionProgress);
       return link.on((e) => { if (e.kind === 'actionProgress') push(e.progress); });
     },
   };
-  const characterId = (): string | null => ctx.avatar?.currentCharacter ?? fallback();
+  const characterId = (): string | null => link.currentCharacter ?? (ctx.library.launched || null);
   const characterOrFail = (): string => {
     const id = characterId();
     if (id === null) throw new BridgeFailure('failed', i18n.t('appMain:shared.notConnected'));
@@ -217,7 +200,6 @@ export function avatarOps(ctx: OpsContext): PageOps {
 
   /** GET her motion edits, or PUT `change` of them and send the renderer what it plays by. */
   const motionEdits = async (character: string, change?: Record<string, unknown>): Promise<MotionEditsReply> => {
-    if (!ctx.agentd) throw OFFLINE();
     const { status, body } = await (change ? ctx.agentd.json('PUT', MOTION_EDITS, { character_id: character, ...change })
       : ctx.agentd.json('GET', `${MOTION_EDITS}?character_id=${encodeURIComponent(character)}`)).catch(() => { throw OFFLINE(); });
     if (status !== 200) {
@@ -226,7 +208,7 @@ export function avatarOps(ctx: OpsContext): PageOps {
       throw new BridgeFailure(e.code, e.detail ?? '');
     }
     const reply = body as unknown as MotionEditsReply;
-    if (change) ctx.avatar?.saveMotionEdits(character, reply);
+    if (change) link.saveMotionEdits(character, reply);
     return reply;
   };
 
@@ -234,16 +216,15 @@ export function avatarOps(ctx: OpsContext): PageOps {
   const walked = async (action: string): Promise<boolean> => {
     const own = await libraryMotion(ctx, action).catch(() => undefined);
     if (!own?.travels) return false;
-    const { status, body } = await ctx.agentd!.json('POST', `${LIBRARY}/${encodeURIComponent(own.id)}/play`);
+    const { status, body } = await ctx.agentd.json('POST', `${LIBRARY}/${encodeURIComponent(own.id)}/play`);
     if (status !== 200 || body?.accepted !== true) throw new BridgeFailure(String(body?.reason ?? agentdError(status, body).code), '');
     return true;
   };
 
   return {
-    'avatar.details': () => avatarDetails(host()),
+    'avatar.details': () => avatarDetails(link),
     'avatar.setVisible': ([visible]) => {
       if (typeof visible !== 'boolean') throw new BridgeFailure('invalid_args', 'visible');
-      host();
       ctx.setAvatarHidden(!visible);
       return null;
     },
@@ -251,20 +232,20 @@ export function avatarOps(ctx: OpsContext): PageOps {
       if (typeof scale !== 'number' || !Number.isFinite(scale) || scale < SCALES.min || scale > SCALES.max) {
         throw new BridgeFailure('invalid_args', 'scale 0.5...2.0');
       }
-      if (!await placement().setScale(scale)) throw new BridgeFailure('failed', i18n.t('appMain:avatar.notConnectedNow'));
+      if (!await placement.setScale(scale)) throw new BridgeFailure('failed', i18n.t('appMain:avatar.notConnectedNow'));
       return null;
     },
     'avatar.keepClearOfMain': ([on]) => {
       if (typeof on !== 'boolean') throw new BridgeFailure('invalid_args', 'on');
-      placement().keepClearOfMain(on);
+      placement.keepClearOfMain(on);
       return null;
     },
     'avatar.stopSpeech': () => {
-      if (!host().stopSpeech()) throw new BridgeFailure('failed', i18n.t('appMain:avatar.notConnectedNow'));
+      if (!link.stopSpeech()) throw new BridgeFailure('failed', i18n.t('appMain:avatar.notConnectedNow'));
       return null;
     },
     'avatar.actions': () => bridged(async () => {
-      const character = current(), table = await host().actions(character);
+      const character = current(), table = await link.actions(character);
       const own = await motionEdits(character).catch(() => null);
       const switches = { ...table.switches, ...own?.switches, ...settingRows(configStore.read(ctx.config.path) ?? {}) };
       return table.actions.map((a) => {
@@ -287,19 +268,18 @@ export function avatarOps(ctx: OpsContext): PageOps {
         throw new BridgeFailure('invalid_args', 'action id, speed 0.5, 1 or 2, and {loop?}');
       }
       return bridged(async () => {
-        if (loop || speed !== 1 || !await walked(id)) await host().playAction(current(), id, speed as ActionSpeed, loop);
+        if (loop || speed !== 1 || !await walked(id)) await link.playAction(current(), id, speed as ActionSpeed, loop);
         return null;
       });
     },
     'avatar.stopAction': () => bridged(async () => {
-      host().stopAction();
+      link.stopAction();
       return null;
     }),
     'avatar.controlAction': ([op, at]) => {
       if (!TRANSPORT_OPS.includes(op) || (op === 'seek' ? !(typeof at === 'number' && Number.isFinite(at) && at >= 0) : at !== undefined)) {
         throw new BridgeFailure('invalid_args', 'op pause, resume or seek, and at_s ≥ 0 with seek only');
       }
-      const link = host();
       return bridged(async () => {
         await link.controlAction(op as TransportOp, at as number | undefined);
         return null;
@@ -309,7 +289,7 @@ export function avatarOps(ctx: OpsContext): PageOps {
     'avatar.setAppearance': ([id]) => {
       if (typeof id !== 'string' || id === '') throw new BridgeFailure('invalid_args', 'appearance id');
       return bridged(async () => {
-        await looks('avatar.setAppearance').setAppearance(id);
+        await looks.setAppearance(id);
         return null;
       });
     },
@@ -319,7 +299,7 @@ export function avatarOps(ctx: OpsContext): PageOps {
       // The renderer takes one change at a time.
       return weaponTurn(() => bridged(async () => {
         sameCharacter(expected, current());
-        await looks('avatar.setWeapon').setWeapon(shown);
+        await looks.setWeapon(shown);
         return null;
       }));
     },
@@ -331,12 +311,12 @@ export function avatarOps(ctx: OpsContext): PageOps {
       const changes = raw as Record<string, boolean>;
       // Each save waits for the one before it, so she gets the table agentd answered last.
       return switchTurn(async () => {
-        const link = host(), character = sameCharacter(expected, current());
+        const character = sameCharacter(expected, current());
         const rows = Object.fromEntries(Object.entries(changes).filter(([id]) => Object.hasOwn(SETTING_ROWS, id)));
         if (Object.keys(rows).length > 0) {
           const values = Object.fromEntries(Object.entries(rows).map(([id, on]) => [SETTING_ROWS[id]!, on]));
           configStore.update(ctx.config.path, (doc) => withSettings(doc, values));
-          ctx.settingsChanged?.(Object.keys(values));
+          ctx.settingsChanged(Object.keys(values));
           link.saveSwitches(character, rows).catch((e: unknown) => ctx.log(`switches of ${character} not sent: ${errorText(e)}`));
         }
         const motions = Object.fromEntries(Object.entries(changes).filter(([id]) => !Object.hasOwn(rows, id)));
@@ -346,20 +326,18 @@ export function avatarOps(ctx: OpsContext): PageOps {
       });
     },
     'avatar.modSettings.get': ([o]) => {
-      const store = looks('avatar.modSettings.get');
       const character = asObject(o)?.character;
       if (typeof character !== 'string' || character === '') throw new BridgeFailure('invalid_args', '{character}');
-      return { appearances: store.modSettings(character) };
+      return { appearances: looks.modSettings(character) };
     },
     'avatar.modSettings.set': ([o]) => {
-      const store = looks('avatar.modSettings.set');
       const r = asObject(o) ?? {};
       const appearance = motionID(r.appearance), values = modValues(r.values);
       if (typeof r.character !== 'string' || r.character === '' || appearance === null || values === null) {
         throw new BridgeFailure('invalid_args', '{character, appearance of 1–64 bytes, values: ≤64 switch ids → 0–255}');
       }
       return bridged(async () => {
-        const receipt = await store.saveModSettings(r.character as string, appearance, values);
+        const receipt = await looks.saveModSettings(r.character as string, appearance, values);
         return { values: receipt.values, adjusted: receipt.adjusted };
       });
     },
@@ -371,7 +349,6 @@ export function avatarOps(ctx: OpsContext): PageOps {
     'avatar.playChain': async ([of, value]) => {
       const expected = characterArg(of);
       const { start, speed } = playChainArg(value);
-      const link = host();
       const character = sameCharacter(expected, characterOrFail());
       // motion_import/generated.py names the clip of the action `generated_…` `imported_generated_…`.
       if (speed === 1 && start.startsWith('imported_') && await walked(start.slice('imported_'.length))) return null;
@@ -398,9 +375,9 @@ export function avatarOps(ctx: OpsContext): PageOps {
       if (typeof start !== 'number' || !Number.isInteger(start) || start < 0) {
         throw new BridgeFailure('invalid_args', '{start?: item index}');
       }
-      const h = playlistOf(ctx), link = ctx.avatar;
+      const h = playlistOf(ctx);
       const notStarted = { ok: false, reason: 'not_started' };
-      if (h === null || !link || characterId() === null || h.character === null || link.hello === null) return notStarted;
+      if (h.character === null || link.hello === null) return notStarted;
       const character = h.character, ticket = ++h.starts;
       let rows: ActionRow[];
       try {
@@ -421,13 +398,13 @@ export function avatarOps(ctx: OpsContext): PageOps {
     },
     'avatar.stopPlaylist': () => {
       const h = playlistOf(ctx);
-      if (h) h.starts += 1;
-      h?.player.stop();
+      h.starts += 1;
+      h.player.stop();
       return { ok: true };
     },
     'avatar.playlistState': () => {
       const h = playlistOf(ctx), character = characterId();
-      const now = h === null || character === null ? null : h.player.position(savedPlaylist(ctx).items);
+      const now = character === null ? null : h.player.position(savedPlaylist(ctx).items);
       return { playing: now !== null, index: now?.index ?? null, id: now?.id ?? null };
     },
     'avatar.onStats': watch('avatar.onStats', statsSource),

@@ -8,7 +8,6 @@ import { BridgeFailure } from '../../common/bridge.ts';
 import { diagnosticsText, errorCodeCounts, stateCode } from '../../common/diagnostics.ts';
 import { ERROR_FILES } from '../../common/log-line.ts';
 import { configStore } from '../config-store.ts';
-import { supportDirOf } from '../config.ts';
 import { crashDumps } from '../crash.ts';
 import { buildRecord } from '../platform/index.ts';
 import { parseChanges, Rejection, type SettingValue } from '../../common/settings.ts';
@@ -29,17 +28,9 @@ export function bundleBuild(contents: string | null, log: (line: string) => void
 }
 
 export function appOps(ctx: OpsContext): PageOps {
-  const supportDir = () => {
-    if (ctx.config.supportDir === null) throw new BridgeFailure('failed', i18n.t('appMain:shared.noSupportDirConfig'));
-    return ctx.config.supportDir;
-  };
   const opened = async (path: string) => {
     const error = await ctx.shell.openPath(path);
     if (error !== '') throw new BridgeFailure('op_failed', error);
-  };
-  const installs = () => {
-    if (!ctx.installs) throw new BridgeFailure('offline', 'agentd is unreachable');
-    return ctx.installs;
   };
   const componentId = (id: unknown): string => {
     if (typeof id !== 'string') throw new BridgeFailure('invalid_args', 'id must be a string');
@@ -65,7 +56,7 @@ export function appOps(ctx: OpsContext): PageOps {
       return target.window;
     },
     'app.info': () => {
-      const hook = ctx.library?.hookCommand ?? '';
+      const hook = ctx.library.hookCommand;
       return {
         version: ctx.app.version, build: ctx.app.build ?? '', buildGit: ctx.app.buildGit ?? '', os: ctx.app.os,
         cores: availableParallelism(),
@@ -76,26 +67,23 @@ export function appOps(ctx: OpsContext): PageOps {
     'app.action': async ([name]) => {
       switch (name) {
         case 'reveal_logs':
-          await opened(join(supportDir(), 'logs'));
+          await opened(join(ctx.config.supportDir, 'logs'));
           return null;
         case 'open_data_folder':
-          await opened(supportDir());
+          await opened(ctx.config.supportDir);
           return null;
         case 'open_config':
           await opened(ctx.config.path);
           return null;
         case 'copy_diagnostics': {
-          // Also while config.json does not load: the logs its error went to.
-          const support = ctx.config.supportDir ?? supportDirOf(ctx.config.path);
-          const agentd = stateCode(ctx.supervisor?.state() ?? { kind: 'stopped' });
-          const avatar = stateCode(ctx.supervisor?.avatar() ?? { kind: 'stopped' });
+          const { supportDir } = ctx.config, agentd = stateCode(ctx.supervisor.state()), avatar = stateCode(ctx.supervisor.avatar());
           const services = SERVICE_IDS.flatMap((id): [string, string][] => {
-            const state = ctx.services?.view(id).state ?? null;
+            const { state } = ctx.services.view(id);
             return state === null ? [] : [[id, stateCode(state)]];
           });
           ctx.clipboard.writeText(diagnosticsText(ctx.app.version, ctx.app.build || '?', ctx.app.os, [['agentd', agentd], ['avatar', avatar], ...services],
-            errorCodeCounts(Object.values(ERROR_FILES).map((file) => readTail(join(support, 'logs', file), 256 * 1024)).join('\n')),
-            crashDumps(support).map((dump) => basename(dump))));
+            errorCodeCounts(Object.values(ERROR_FILES).map((file) => readTail(join(supportDir, 'logs', file), 256 * 1024)).join('\n')),
+            crashDumps(supportDir).map((dump) => basename(dump))));
           return null;
         }
         case 'quit':
@@ -114,7 +102,6 @@ export function appOps(ctx: OpsContext): PageOps {
           await ctx.updater.install();
           return null;
         case 'adjust_camera':
-          if (!ctx.adjustCamera) break;
           if (!ctx.adjustCamera()) throw new BridgeFailure('failed', i18n.t('appMain:app.cameraUnavailable'));
           return null;
         case 'open_onboarding':
@@ -136,13 +123,12 @@ export function appOps(ctx: OpsContext): PageOps {
         if (!(e instanceof Rejection)) throw e;
         throw new BridgeFailure('failed', e.message);
       }
-      installs().install(componentId(id), values);
+      ctx.installs.install(componentId(id), values);
       return null;
     },
-    'components.cancel': ([id]) => installs().cancel(componentId(id)),
-    'components.remove': ([id]) => installs().remove(componentId(id)),
+    'components.cancel': ([id]) => ctx.installs.cancel(componentId(id)),
+    'components.remove': ([id]) => ctx.installs.remove(componentId(id)),
     'app.openQuickInput': () => {
-      if (!ctx.openQuickInput) throw new BridgeFailure('failed', i18n.t('appMain:app.quickInputUnavailable'));
       ctx.openQuickInput();
       return null;
     },

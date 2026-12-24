@@ -21,14 +21,14 @@ export function watch(stream: string, source: EventSource): (args: unknown[], pa
   };
 }
 
-/** `<name>.subscribe` and `<name>.unsubscribe`; without a source neither is implemented. */
-const stream = (name: string, source: EventSource | null): PageOps => source === null ? {} : {
+/** `<name>.subscribe` and `<name>.unsubscribe`. */
+const stream = (name: string, source: EventSource): PageOps => ({
   [`${name}.subscribe`]: watch(name, source),
   [`${name}.unsubscribe`]: ([id]: unknown[], page: PageSession) => {
     page.unsubscribe(page.generation, name, subscriptionId(id));
     return null;
   },
-};
+});
 
 export function eventsOps(ctx: OpsContext): PageOps {
   return {

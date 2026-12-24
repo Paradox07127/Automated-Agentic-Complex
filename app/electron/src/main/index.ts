@@ -96,7 +96,7 @@ import { danceOn, dropImportFiles, endLiveFollows, importMotion, shellMmdSync, s
 import { reloadAvatar } from './ops/holding.ts';
 import { watch } from './ops/events.ts';
 import { markSeen, seenIn } from './ops/guide.ts';
-import { type OpsContext, registry } from './ops/index.ts';
+import { type OpsContext, registry, unloadedRegistry } from './ops/index.ts';
 import { ObservationControl } from './ops/observation.ts';
 import { helperStatus } from './ops/permissions.ts';
 import { saveSettings } from './ops/settings.ts';
@@ -309,7 +309,7 @@ const config = ((): Config => {
     return unloadedConfig(supportDir);
   }
 })();
-/** Why config.json did not load: every part below is there, none starts, and the pages have none of them. */
+/** Why config.json did not load: every part below is there, none starts, and the pages have unloadedRegistry's ops. */
 const configError = runtime.snapshot().config_error;
 /** The packages that did not load in this run. */
 const unloadable = config.characterCatalog ? new UnloadablePackages(catalogPackage(config.characterCatalog)) : null;
@@ -362,7 +362,7 @@ function unitAt(p: Point): number {
 }
 /** Her figure in C3 global points: her visual rect, else her body's, else her hit capsules' box; null without them. */
 const avatarFigure = (): Box | null => {
-  const s = placer?.anchorSample(), r = s?.visual ?? s?.body;
+  const s = placer.anchorSample(), r = s.visual ?? s.body;
   return r ? space.rectToC3(r) : hostLink.avatarBodyBox ?? null;
 };
 /** Each of the user's mouse presses anywhere, in C3 global points. */
@@ -450,7 +450,6 @@ hostLink.on((e) => {
   const changed = e.kind === 'lost' ? play.lost() : e.kind === 'message' && e.message.type === 'action_played' && play.played(e.message as ActionPlayed);
   if (changed || e.kind === 'hello' || e.kind === 'lost') desktop?.pushState();
 });
-let placer: AvatarPlacer | null = null;
 let cardTable: CardTable | null = null;
 const annotations = annotationFeed({ hidden: () => hostLink.hidden, overlay: () => overlays.annotation,
   point: (ids) => watchers?.point(ids), log: companionLog });
@@ -458,7 +457,7 @@ const renderer = new RendererSupervisor({
   // The catalog's rows may lack what agentd said of the characters.
   config, reload: () => ({ ...readConfig(), characters: config.characters }), settings: readObject, state: () => configStore.read(join(supportDir, 'state.json')) ?? {},
   character: () => childCharacter(config),
-  placement: (character) => placer?.launchPlacement(character) ?? null, link: hostLink,
+  placement: (character) => placer.launchPlacement(character), link: hostLink,
   captureDir: CAPTURE_DIR, platform: shellPlatform(), previewRendezvous: () => macAddon?.rendezvous(), props: propsFile,
   onStatus: (state) => {
     rendererState = state;
@@ -521,6 +520,8 @@ const supervisor = new AgentdSupervisor({
       downloadNeeded();
       void observation.load().then(() => menus.refreshIcon());
       reports.agentdReady();
+      // One picked while agentd was starting did not reach it.
+      void agentdClient.json('POST', '/settings/changed', { ui_language: uiLanguageNow() }).catch((e: unknown) => log(`display language not sent: ${errorText(e)}`));
       if (hotkeysReading !== null) syncHotkeys();
       // A first launch: her voice by whether it would be slow on this machine, asked once per app run.
       if (!voiceAsked) {
@@ -656,7 +657,7 @@ const titleOverlay = new TitleOverlay({
     return win;
   },
   toDip,
-  screen: () => titleScreen(placer?.currentScreen() ?? null, space.screens()),
+  screen: () => titleScreen(placer.currentScreen(), space.screens()),
   names: (id) => {
     const c = roster.of(id);
     return { name: characterName(id), en: c && 'en' in c ? c.en : '' };
@@ -776,6 +777,20 @@ const helper = new HelperSupervisor({
 const ownPids = (): number[] => [process.pid, helper.pid, renderer.pid].filter((pid) => pid !== undefined);
 const screenKeys = new DisplayKeys((op) => helper.request(op), (line) => appendLog(supportDir, 'placement', line),
   savedDisplayKeys(supportDir));
+const placer: AvatarPlacer = new AvatarPlacer({
+  link: hostLink, supportDir, space: c3Space(screen, screenKeys),
+  stayInPlace: () => stayInPlace(peekObject()),
+  // The system's idle time before a sample arrives or with input sensing off.
+  keyIdle: () => attention?.lastSample?.input?.idles.key ?? powerMonitor.getSystemIdleTime(),
+  // Electron has no occlusion state: a covered main window still counts as shown.
+  mainWindow: () => {
+    const win = mainWindow.window;
+    return win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() ? space.fromDip(win.getBounds()) : null;
+  },
+  keepClearSources: () => [...collaborationAreas(), ...watchers?.keepClear((r) => space.rectFromC3(r)) ?? []],
+  unitAt,
+  log: hostlinkLog,
+});
 axWatch = readsUser ? new AxWatchMux(helper) : null;
 workspaceWatch = readsUser ? new WorkspaceWatch(helper) : null;
 const processHistory = new ProcessHistory();
@@ -901,7 +916,7 @@ const collaboration: CollaborationPanel = new CollaborationPanel({
   voiceAvailable: () => !!pushToTalk?.canShare,
   verifyFocus: () => focusClear(helper),
   avoid: () => {
-    const sample = placer?.anchorSample(), body = sample?.visual ?? sample?.body;
+    const sample = placer.anchorSample(), body = sample.visual ?? sample.body;
     return [...(body ? [body] : []), ...desktop?.visibleCards() ?? []].map(toDip);
   },
   log: message => companionLog('LIVE panel ' + message),
@@ -1196,7 +1211,7 @@ function opsContext(surface: Surface): OpsContext {
     dockOpen: () => desktop?.holdsWalks ?? false, reducedMotion: () => systemPreferences.getAnimationSettings().prefersReducedMotion,
     library: {
       catalog: config.characterCatalog, get launched() { return launched; },
-      hookCommand: hookCommand(config.python, config.agentdDir, supportDir,
+      hookCommand: configError !== null ? '' : hookCommand(config.python, config.agentdDir, supportDir,
         { port: config.agentdPort, stateDir: config.agentdStateDir }, shellPlatform(), PYTHON_FLAGS),
       runTool: (script, args, progress, signal) => runAgentdTool(config.python, PYTHON_FLAGS, config.agentdDir, script, args, progress, signal),
       unloadable: (id, pkg) => unloadable?.of(id, pkg) ?? null,
@@ -1280,16 +1295,8 @@ function opsContext(surface: Surface): OpsContext {
     computerUse: control,
     grantGuide: overlays.grant,
     log,
-    ...(configError !== null && NO_PARTS),
   };
 }
-
-/** What a page has where config.json did not load. */
-const NO_PARTS = {
-  config: { path: configPath, supportDir: null }, agentd: null, feedSource: null, diag: null, supervisor: null, services: null, avatar: null,
-  lookThumbs: null, looks: null, switcher: null, mmdSync: null, placement: null, preview: null, helper: null, dropped: null,
-  library: null, adjustCamera: null, openQuickInput: null, look: null, lookTarget: null, computerUse: null,
-} satisfies Partial<OpsContext>;
 
 function makeServe(): UiServe | null {
   try {
@@ -1484,7 +1491,7 @@ function startDesktop(): void {
     notifier: new SystemNotifier({ supported: () => Notification.isSupported(), create: (c) => new Notification(c),
       notificationPath: (id) => desktop?.source.notificationPath(id) ?? null, openMain: openMainAt, recent: inbox,
       granted: async () => (await helperStatus({ helper, log }, ['notifications']))?.notifications === 'granted' }),
-    sample: () => placer?.anchorSample() ?? { now: performance.now() / 1000, body: null, bodyAt: null, visual: null, placement: null, dragging: false },
+    sample: () => placer.anchorSample(),
     avatarHidden: () => hostLink.hidden,
     frontFullscreen: () => attention?.frontFullscreen ?? false,
     systemNotes: () => readObject().system_notifications !== false,
@@ -1501,11 +1508,11 @@ function startDesktop(): void {
     hover: () => {
       const at = pointer(), hidden = hostLink.hidden;
       const near = (grow: number) => avatarHovered({
-        ...(placer?.hoverSample(at, grow) ?? { hit: false, age: null, dragging: false }), hidden,
+        ...placer.hoverSample(at, grow), hidden,
         clickThroughAll: hostLink.clickThroughAll, switching: hostLink.characterSwitching,
         buttonsDown: watchers?.buttonsDown ?? false, lastCursorHit: hostLink.lastCursorHit });
       return {
-        present: !!hostLink.connected && !hidden && placer?.anchorSample().body != null,
+        present: !!hostLink.connected && !hidden && placer.anchorSample().body !== null,
         within: near,
       };
     },
@@ -1518,7 +1525,7 @@ function startDesktop(): void {
       setHidden: (hidden) => { setAvatarHidden(hidden); },
       // 半身 stands on the bottom of her screen again as well.
       resetPosition: () => {
-        placer?.resetPosition();
+        placer.resetPosition();
         if (readObject().framing === 'bust') void saveRows({ 'rnd.bustRise': 0 }).then((r) => { if (r.error) log(`bust rise not reset: ${r.error}`); });
       },
       resize: () => { overlays.resize?.begin(); },
@@ -1689,22 +1696,8 @@ void app.whenReady().then(async () => {
     for (const service of services.values()) service.start();
     supervisor.start();
     helper.start();
-    const p = placer = new AvatarPlacer({
-      link: hostLink, supportDir, space: c3Space(screen, screenKeys),
-      stayInPlace: () => stayInPlace(peekObject()),
-      // The system's idle time before a sample arrives or with input sensing off.
-      keyIdle: () => attention?.lastSample?.input?.idles.key ?? powerMonitor.getSystemIdleTime(),
-      // Electron has no occlusion state: a covered main window still counts as shown.
-      mainWindow: () => {
-        const win = mainWindow.window;
-        return win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() ? space.fromDip(win.getBounds()) : null;
-      },
-      keepClearSources: () => [...collaborationAreas(), ...watchers?.keepClear((r) => space.rectFromC3(r)) ?? []],
-      unitAt,
-      log: hostlinkLog,
-    });
-    p.start();
-    overlays.start({ placer: p, avatar: hostLink, captureDir: CAPTURE_DIR, live: () => live, helper, agentd: agentdClient, log: companionLog,
+    placer.start();
+    overlays.start({ placer, avatar: hostLink, captureDir: CAPTURE_DIR, live: () => live, helper, agentd: agentdClient, log: companionLog,
       captureSaved: (file) => {
         const saved = new Notification({ title: i18n.t('appMain:capture.saved'), body: file });
         saved.on('click', () => shell.showItemInFolder(join(CAPTURE_DIR, file)));
@@ -1729,7 +1722,7 @@ void app.whenReady().then(async () => {
   }
   // Only her launch waits for the display keys, and only with a saved place for them to find again.
   void (async () => {
-    if (placer?.launchPlacement(childCharacter(config)) != null && !(await screenKeys.ready(3000, space.screens().map((s) => space.rectToHelper(s.frame)), () => placer?.placeAgain()))) {
+    if (placer.launchPlacement(childCharacter(config)) !== null && !(await screenKeys.ready(3000, space.screens().map((s) => space.rectToHelper(s.frame)), () => placer.placeAgain()))) {
       appendLog(supportDir, 'placement', 'PLACEMENT no display keys from the helper in 3 s: the launch takes no place per display');
     }
     if (configError === null) renderer.start();
@@ -1747,8 +1740,8 @@ void app.whenReady().then(async () => {
   if (configError === null && serve && traits().grantPrompts) overlays.startGrant(helper, log);
   syncHotkeys();
   mainCtx = opsContext('main');
-  ops = new Map([...registry(mainCtx), ['desktop.onState', watchDesktopState], ...dictationOps,
-    ['desktop.action', mainDesktopAction(configError === null ? (op) => collaborate(op) : undefined)]]);
+  ops = configError !== null ? unloadedRegistry(mainCtx) : new Map([...registry(mainCtx), ['desktop.onState', watchDesktopState], ...dictationOps,
+    ['desktop.action', mainDesktopAction((op) => collaborate(op))]]);
   store.subscribe(looksCommands({ looks, link: hostLink, post: (path, body) => agentdClient.request('POST', path, body), log: companionLog }));
   store.subscribe(settingsCommands(mainCtx, { speaking: () => hostLink.speaking, post: (path, body) => agentdClient.request('POST', path, body), log: companionLog }));
   const table = cardTable = new CardTable({ link: hostLink, overlay: () => overlays.cards,

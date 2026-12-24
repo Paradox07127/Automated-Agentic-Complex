@@ -13,7 +13,7 @@ import { opsContext } from './ops-context.ts';
 function setup(platform: 'mac' | 'windows', confirm: boolean) {
   const calls: string[] = [], none = join(tmpdir(), 'helper-ops-none');
   const ops = registry(opsContext(none, {
-    surface: 'main', config: { path: join(none, 'config.json'), supportDir: null }, platform,
+    platform,
     confirm: async (text) => { calls.push(`confirm ${text}`); return confirm; },
     commands: {
       executable: () => null,

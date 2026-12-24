@@ -29,7 +29,7 @@ export function servicesOps(ctx: OpsContext): PageOps {
   const guideRuns = (r: ServiceRecord) => !GUIDE_SERVICE_MODES.has(r.mode) ? 'mode' : r.command.length > 0 ? 'command' : r.cwd !== '' ? 'cwd' : undefined;
   const run = (act: 'start' | 'stop' | 'restart'): NonNullable<PageOps['services.start']> => ([id]) => {
     if (!isServiceId(id)) return { ok: false, error: 'unknown_service' };
-    return ctx.services ? ctx.services[act](id) : { ok: false, error: 'not_supervised' };
+    return ctx.services[act](id);
   };
   const save = async (id: ServiceId, record: ServiceRecord): Promise<OpAnswer<'services.save'>> => {
     let old!: ServiceRecord;
@@ -57,7 +57,7 @@ export function servicesOps(ctx: OpsContext): PageOps {
     const ttsTokenCleared = isVoice(id) && old.mode !== 'off'
       && (record.mode === 'off' || origin(old.url) !== origin(record.url) || (old.mode === 'local') !== (record.mode === 'local'));
     let setAside: string | null = null;
-    if (ttsTokenCleared && ctx.config.supportDir !== null) {
+    if (ttsTokenCleared) {
       try {
         const token = serviceTokenFile(ctx.config.supportDir, id);
         if (existsSync(token + '.ref')) {
@@ -83,7 +83,7 @@ export function servicesOps(ctx: OpsContext): PageOps {
       return { ok: false, error: 'write_failed', message: errorText(e) };
     }
     ctx.log(`services save ${id} mode=${record.mode}`);
-    ctx.services?.saved(id);
+    ctx.services.saved(id);
     return { ok: true, ...(ttsTokenCleared && { ttsTokenCleared }) };
   };
   return {

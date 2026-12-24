@@ -18,7 +18,7 @@ import { current, ROWS, settingValues } from '../src/common/settings.ts';
 import type { Installs } from '../src/common/start-installs.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
-import { type OpsContext, registry } from '../src/main/ops/index.ts';
+import { type OpsContext, registry, unloadedRegistry } from '../src/main/ops/index.ts';
 import { localPath } from '../src/main/platform/index.ts';
 import { opsContext, saved, supervisor } from './ops-context.ts';
 
@@ -30,8 +30,7 @@ function scratch(t: TestContext, config: unknown = {}): string {
 }
 
 /** Calls ops as a page of `ctx`'s surface; resolves to the value, or to the failure's code. */
-function caller(ctx: OpsContext, page = new PageSession(() => {})): (op: string, ...args: unknown[]) => Promise<unknown> {
-  const ops = registry(ctx);
+function caller(ctx: OpsContext, page = new PageSession(() => {}), ops = registry(ctx)): (op: string, ...args: unknown[]) => Promise<unknown> {
   return async (op, ...args) => {
     const r = await handle(ctx.surface, { mainFrame: true, origin: ORIGIN }, { op, args }, ops, page);
     return r.ok ? r.value : r.error.code;
@@ -310,6 +309,27 @@ test('a voice service at another address loses the token installed for the old o
     assert.equal(errorOf(await call('services.save', id, { mode: 'url', url: other })), 'token_not_cleared');
     assert.deepEqual([configOf(dir), statSync(path).ino, readFileSync(token(id), 'utf8')], [before, written, id]);
   }
+});
+
+test('where config.json did not load a page still gets the logs, the file and why; every other op says no_config and does nothing', async (t) => {
+  const dir = scratch(t), opened: string[] = [], did: string[] = [];
+  writeFileSync(join(dir, 'config.json'), 'not json');
+  mkdirSync(join(dir, 'logs'));
+  writeFileSync(join(dir, 'logs', 'companion.log'), '2026-12-23 10:00:00.000 ERROR config\n');
+  const ctx = opsContext(dir, { shell: { openExternal: async () => {}, openPath: async (p) => { opened.push(p); return ''; }, showItemInFolder: () => {} },
+    agentd: fakeAgentd((method, path) => { did.push(`${method} ${path}`); return { status: 200 }; }),
+    supervisor: supervisor({ restart: () => { did.push('restart'); }, whileStopped: async (work) => { did.push('wipe'); return work(); } }) });
+  const call = caller(ctx, undefined, unloadedRegistry(ctx));
+  assert.equal(((await call('logs.read', { sources: ['companion'] })) as { lines: unknown[] }).lines.length, 1);
+  for (const action of ['open_config', 'reveal_logs', 'copy_diagnostics']) assert.equal(await call('app.action', action), null, action);
+  assert.deepEqual(opened, [ctx.config.path, join(dir, 'logs')]);
+  assert.equal(await call('settings.read'), 'config_unreadable');
+  assert.ok(Array.isArray(await call('settings.schema')));
+  for (const [op, ...args] of [['settings.wipeLocalData'], ['supervisor.restart', 'agentd'], ['character.list'], ['feed.subscribe', 1], ['desktop.action', 'quit'], ['computerUse.state']] as const) {
+    assert.equal(await call(op, ...args), 'no_config', op);
+  }
+  assert.equal(codeOf(await call('agentd.request', 'GET', '/state')), 'no_config');
+  assert.deepEqual(did, []);
 });
 
 test('settings.wipeLocalData deletes only while agentd is stopped, whether or not it ran, then empties the logs and pasted files and keeps config.json', async (t) => {

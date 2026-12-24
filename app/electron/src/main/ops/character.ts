@@ -3,7 +3,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join } from 'node:path';
-import { IMPORT_IDLE, MMD_SYNC_IDLE, type MmdScan } from '../../../../../protocol/ui-bridge/motion.mts';
+import { MMD_SYNC_IDLE, type MmdScan } from '../../../../../protocol/ui-bridge/motion.mts';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { detailOf, MAX_DETAIL } from '../../common/c3.ts';
@@ -80,7 +80,7 @@ function packageToolFailure(stderr: string): MotionFailure {
 async function run(ctx: OpsContext, script: 'motion_tool' | 'model_tool' | 'character_tool' | 'outfit_tool', args: string[],
   progress?: (p: ImportProgress) => void, signal?: AbortSignal): Promise<Json> {
   const keep = keepingSwitches(ctx);
-  const { last, status, stderr } = await ctx.library!.runTool(`${script}.py`, args, progress, signal);
+  const { last, status, stderr } = await ctx.library.runTool(`${script}.py`, args, progress, signal);
   if (status === 0) {
     keep();
     return resultLine(last, script);
@@ -94,9 +94,9 @@ const keptSwitches = (root: string) => join(root, '.undo', String(asObject(readD
 
 /** Reads them; the answer keeps them for undo when the library has changed since. */
 function keepingSwitches(ctx: OpsContext): () => void {
-  if (!ctx.library?.catalog) return () => {};
+  if (!ctx.library.catalog) return () => {};
   const root = dirname(ctx.library.catalog), before = keptSwitches(root), { mod_settings } = configStore.read(ctx.config.path) ?? {};
-  const { last_appearance } = ctx.config.supportDir === null ? {} : readState(ctx.config.supportDir);
+  const { last_appearance } = readState(ctx.config.supportDir);
   return () => {
     const file = keptSwitches(root);
     if (file !== before && existsSync(dirname(file)) && !existsSync(file)) writeJson(file, { mod_settings, last_appearance }, ctx.log);
@@ -174,7 +174,7 @@ const electronPicker: ImportPicker = {
   },
 };
 
-const imports = (ctx: OpsContext) => ctx.switcher!.imports;
+const imports = (ctx: OpsContext) => ctx.switcher.imports;
 
 /** Aborted at the app's quit: stops the import and export tools still running. */
 const quitting = new AbortController();
@@ -182,9 +182,8 @@ export const stopTools = (): void => quitting.abort();
 
 /** What an edit of the current character works on; `character_changed` when she is not `expected` (null: any). */
 function editable(ctx: OpsContext, expected: string | null) {
-  const catalog = ctx.library?.catalog, link = ctx.avatar;
+  const { avatar: link, library: { catalog } } = ctx;
   if (!catalog) throw fail('failed', NO_LIBRARY());
-  if (!link) throw fail('failed', i18n.t('appMain:shared.noLink'));
   const character = link.currentCharacter;
   if (character === null) throw fail('failed', i18n.t('appMain:shared.notConnected'));
   if (expected !== null && character !== expected) throw fail('character_changed', CHANGED());
@@ -203,7 +202,7 @@ async function editing<T>(ctx: OpsContext, expected: string | null,
 
 /** Before a panel opens for what will hold her. */
 function needFree({ switcher: sw }: OpsContext): void {
-  if (sw?.taken) throw fail('busy', BUSY());
+  if (sw.taken) throw fail('busy', BUSY());
 }
 
 /** `editing` with what the panel of `choose` answers (null: cancelled). The switch is free while the panel is open; a character
@@ -217,7 +216,7 @@ async function choosing<C, T>(ctx: OpsContext, expected: string | null, choose: 
 }
 
 async function inLibrary(ctx: OpsContext, method: 'PUT' | 'DELETE', motion: string, json?: object): Promise<void> {
-  const { status, body } = await ctx.agentd!.json(method, `${LIBRARY}/${encodeURIComponent(motion)}`, json);
+  const { status, body } = await ctx.agentd.json(method, `${LIBRARY}/${encodeURIComponent(motion)}`, json);
   if (status >= 300) throw fail('internal', agentdError(status, body).code);
 }
 
@@ -226,7 +225,7 @@ const forHer = (library: string, character: string) => ['--library', library, '-
 /** The motion that `result` of an import names, switched on: one she had before may have been off when it was deleted. */
 async function newMotion(ctx: OpsContext, character: string, result: Json): Promise<ImportedMotion> {
   const motion = importedMotion(result);
-  await ctx.agentd?.json('PUT', MOTION_EDITS, { character_id: character, switches: { [motion.id]: true } })
+  await ctx.agentd.json('PUT', MOTION_EDITS, { character_id: character, switches: { [motion.id]: true } })
     .catch((e: unknown) => ctx.log(`motion ${motion.id} not switched on: ${errorText(e)}`));
   return motion;
 }
@@ -269,7 +268,7 @@ export function importMotion(ctx: OpsContext, choose: () => Promise<{ source: st
 function addHerMotion(ctx: OpsContext, expected: string, motion: string, title: string): Promise<OpAnswer<'character.addHerMotion'>> {
   return replying(() => editing(ctx, expected, async (_library, character) => {
     const action = await imports(ctx).run('motion', title, async () => {
-      const { status, body } = await ctx.agentd!.json('POST', `${LIBRARY}/${encodeURIComponent(motion)}/table`);
+      const { status, body } = await ctx.agentd.json('POST', `${LIBRARY}/${encodeURIComponent(motion)}/table`);
       if (status === 200) return newMotion(ctx, character, body!);
       throw fail(typeof body?.error === 'string' ? body.error : `http_${status}`, typeof body?.detail === 'string' ? body.detail : '');
     }, () => reloadAvatar(ctx));
@@ -302,7 +301,7 @@ async function outfitFrom(ctx: OpsContext, library: string, character: string, s
       throw fail(reason, `${name}: ${detail}`);
     }
   }, async () => {
-    if (made && ctx.avatar?.currentCharacter === character) await reloadAvatar(ctx);
+    if (made && ctx.avatar.currentCharacter === character) await reloadAvatar(ctx);
   });
   const appearance = line.appearance as { id: string; name: string };
   return { ok: true, appearance: { id: appearance.id, name: appearance.name }, warnings: (line.warnings ?? []) as string[] };
@@ -316,12 +315,12 @@ function importOutfit(ctx: OpsContext, choose: () => Promise<string | null>, exp
 /** agentd's character (`GET /state`); while agentd does not answer, the switch's current one. Null for none. */
 async function currentCharacter(ctx: OpsContext): Promise<string | null> {
   const read = await agentdState(ctx);
-  return read ? read.character : ctx.switcher?.current ?? null;
+  return read ? read.character : ctx.switcher.current;
 }
 
 /** agentd's `GET /state`: its character, null without one; null when it does not answer. */
 async function agentdState(ctx: OpsContext): Promise<{ character: string | null } | null> {
-  const reply = await ctx.agentd?.json('GET', '/state').catch(() => null);
+  const reply = await ctx.agentd.json('GET', '/state').catch(() => null);
   return reply?.status === 200 ? reply.body as { character: string | null } : null;
 }
 
@@ -335,7 +334,7 @@ async function expectCurrent(ctx: OpsContext, expected: string): Promise<string>
 
 /** The directory of the library's `current.json`, which the tools take as `--library`. */
 function libraryDir(ctx: OpsContext): string {
-  if (!ctx.library?.catalog) throw fail('failed', NO_LIBRARY_DIR());
+  if (!ctx.library.catalog) throw fail('failed', NO_LIBRARY_DIR());
   return dirname(ctx.library.catalog);
 }
 
@@ -353,9 +352,9 @@ function readDoc(...parts: string[]): unknown {
 /** The appearances and weapon the renderer reported of `c`; nothing while it shows another character. */
 function looksOf(ctx: OpsContext, root: string, c: Character): Json {
   const avatar = ctx.avatar;
-  if (!avatar || avatar.currentCharacter !== c.id) return {};
-  const thumbs = ctx.lookThumbs?.urls({ character: c.id, package: join(root, ...c.package.split('/')), overlay: c.overlay,
-    looks: avatar.appearances.map((a) => ({ id: a.id, kind: a.kind })) }) ?? {};
+  if (avatar.currentCharacter !== c.id) return {};
+  const thumbs = ctx.lookThumbs.urls({ character: c.id, package: join(root, ...c.package.split('/')), overlay: c.overlay,
+    looks: avatar.appearances.map((a) => ({ id: a.id, kind: a.kind })) });
   const imported = new Map(c.outfits.map((o) => [o.id, Date.parse(o.created_at)]));
   const missing = avatar.appearances.length === 0 ? [] : c.outfits.filter((o) => !avatar.appearances.some((a) => a.id === o.id));
   const appearances = avatar.appearances.map((a) => ({ id: a.id, name: a.name, desc: a.desc ?? '', ...(a.kind && { kind: a.kind }),
@@ -374,7 +373,6 @@ const CAPTURE_IDLE_S = 360;
 /** `key` of agentd's one-line answer to `path`, or why there is none; `invalid`: the reason of a 400. */
 async function make(ctx: OpsContext, path: string, body: Json, key: string, idle: number, invalid?: string):
   Promise<{ made: Json } | { ok: false; reason: string }> {
-  if (!ctx.agentd) return { ok: false, reason: 'offline' };
   try {
     let answer: Json | null = null;
     // `ndjson` is the request that takes its own idle timeout.
@@ -419,7 +417,6 @@ export function dropImportFiles(supportDir: string): void {
 /** `body` with a directory of its own for the tools' files, deleted after it, when the tools have ended. */
 async function inScratch<T>(ctx: OpsContext, body: (scratch: string) => Promise<T>): Promise<T> {
   const { supportDir } = ctx.config;
-  if (supportDir === null) throw fail('failed', i18n.t('appMain:shared.noSupportDir'));
   const root = importFiles(supportDir, 'model-import');
   mkdirSync(root, { recursive: true, mode: 0o700 });
   const scratch = mkdtempSync(join(root, 'import-'));
@@ -546,7 +543,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   let inspecting: AbortController | null = null;
   let converting: Conversion | null = null;
   function rosterChanged(): void {
-    ctx.library!.rosterChanged();
+    ctx.library.rosterChanged();
     ctx.preview?.packagesChanged();
   }
 
@@ -556,7 +553,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       // Read while held, so no switch can start between the read and the tool.
       const library = libraryDir(ctx), character = await expectCurrent(ctx, expected);
       const result = await body(forHer(library, character));
-      if (reload && ctx.avatar) await reloadAvatar(ctx);
+      if (reload) await reloadAvatar(ctx);
       return { ...result, ok: true as const };
     }));
   }
@@ -565,7 +562,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   async function forgetCharacter(id: string, intent: string): Promise<PackageCleanup> {
     let detail: string = i18n.t('appMain:character.cleanupUnconfirmed');
     try {
-      const reply = await ctx.agentd!.json('DELETE', `${CLEANUP_PATH}&character=${id}&intent=${intent}`);
+      const reply = await ctx.agentd.json('DELETE', `${CLEANUP_PATH}&character=${id}&intent=${intent}`);
       const cleanup = cleanupReply(reply.body);
       if (cleanup?.id === id && cleanup.intent === intent) return cleanup;
       detail = `HTTP ${reply.status}`;
@@ -574,7 +571,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   }
 
   async function recoverUninstallCleanups() {
-    const reply = await ctx.agentd?.json('DELETE', CLEANUP_PATH).catch(() => null);
+    const reply = await ctx.agentd.json('DELETE', CLEANUP_PATH).catch(() => null);
     if (reply?.status !== 200 || !Array.isArray(reply.body?.cleanups)) return refusal(i18n.t('appMain:character.cleanupUnconfirmed'));
     return { ok: true, cleanups: reply.body.cleanups.map(cleanupReply).filter((c) => c !== null) };
   }
@@ -583,9 +580,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   function importFailed(source: string, failure: MotionFailure): void {
     const { reason, detail } = said(failure);
     ctx.log(`character import ${source} failed: ${reason}${detail === undefined ? '' : `: ${detail}`}`);
-    if (ctx.config.supportDir !== null) {
-      recordError(ctx.config.supportDir, { component: 'shell', code: 'import_failed', message: reason, ...(detail !== undefined && { detail }) });
-    }
+    recordError(ctx.config.supportDir, { component: 'shell', code: 'import_failed', message: reason, ...(detail !== undefined && { detail }) });
   }
 
   /** The library has new packages: the roster and the preview read them, and she loads again when what she shows was replaced. */
@@ -595,23 +590,23 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     ctx.mmdSync?.sync.installed(o.installed);
     const current = await currentCharacter(ctx), { supervisor } = ctx;
     // A renderer stopped for want of a character starts on the new roster; one showing a replaced package loads it again.
-    if (current === null && supervisor) {
+    if (current === null) {
       ctx.log('first character imported: restarting children');
       supervisor.restart();
       supervisor.restartAvatar();
       return;
     }
-    const hers = current !== null && o.replaced.includes(current);
+    const hers = o.replaced.includes(current);
     // No renderer has shown anyone since the start: it may have refused the package that is replaced now.
-    if ((o.repaired || hers && ctx.switcher?.current === null) && startStopped()) return;
-    if (hers && ctx.avatar) await reloadAvatar(ctx);
+    if ((o.repaired || hers && ctx.switcher.current === null) && startStopped()) return;
+    if (hers) await reloadAvatar(ctx);
   }
 
   /** Starts agentd and the renderer where they do not run: the damaged package that is gone now may be why. Whether the renderer was started. */
   function startStopped(): boolean {
     const { supervisor } = ctx;
-    if (supervisor && supervisor.state().kind !== 'running') supervisor.restart();
-    const avatar = supervisor != null && supervisor.avatar().kind !== 'running';
+    if (supervisor.state().kind !== 'running') supervisor.restart();
+    const avatar = supervisor.avatar().kind !== 'running';
     if (avatar) supervisor.restartAvatar();
     return avatar;
   }
@@ -863,12 +858,12 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   /** Before the characters `gone` leave the library: the current one, when she is among them, is switched to the default, or to the
    *  first other one. Who is current then, or the reply that refuses. */
   async function leave(doc: ReturnType<typeof readCatalogDocument>, gone: string[], switchTo: (id: string) => Promise<SwitchOutcome>): Promise<{ current: string | null } | { refused: ReturnType<typeof refusal> }> {
-    const sw = ctx.switcher!, others = doc.entries.map((e) => e.id).filter((x) => !gone.includes(x)), read = await agentdState(ctx);
+    const sw = ctx.switcher, others = doc.entries.map((e) => e.id).filter((x) => !gone.includes(x)), read = await agentdState(ctx);
     const current = read ? read.character : sw.current, leaving = current !== null && gone.includes(current);
     if (gone.length === 0 || others.length === 0) return { current };
     // Without a linked renderer the switch only remembers the target while agentd stays on her, and when agentd does not
     // answer either, the one removed may be the one it speaks as.
-    if (sw.current === null && (leaving || (read === null && ctx.agentd))) return { refused: refusal(NOT_LINKED()) };
+    if (sw.current === null && (leaving || read === null)) return { refused: refusal(NOT_LINKED()) };
     if (!leaving) return { current };
     const target = doc.defaultCharacter !== null && others.includes(doc.defaultCharacter) ? doc.defaultCharacter : others[0]!;
     const outcome = await switchTo(target);
@@ -879,12 +874,12 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
 
   /** Restarts the renderer and agentd when the library, now of `ids`, lacks the one they run as; whether it did. */
   function restartedWithout(ids: string[], current: string | null, why: string): boolean {
-    const sw = ctx.switcher!, { supervisor } = ctx;
-    if (!supervisor || (ids.length > 0 && [sw.current, current].every((c) => c === null || ids.includes(c)))) return false;
+    const { switcher: sw, supervisor } = ctx;
+    if (ids.length > 0 && [sw.current, current].every((c) => c === null || ids.includes(c))) return false;
     ctx.log(`${why}: restarting children`);
     sw.emptied?.();
     supervisor.restart();
-    supervisor.restartAvatar?.();
+    supervisor.restartAvatar();
     return true;
   }
 
@@ -899,7 +894,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const left = await leave(readCatalogDocument(catalog), changed.filter((c) => c.kind === 'imported').map((c) => c.id), switchTo);
       if ('refused' in left) return left.refused;
       const had = asObject(readDoc(keptSwitches(dirname(catalog))));
-      const { ids, characters } = await run(ctx, 'character_tool', ['undo', ...library, '--change', change, ...(ctx.agentd ? ['--state-dir', dirname(ctx.agentd.runtimePath)] : [])]) as { ids: string[]; characters: string[] };
+      const { ids, characters } = await run(ctx, 'character_tool', ['undo', ...library, '--change', change, '--state-dir', dirname(ctx.agentd.runtimePath)]) as { ids: string[]; characters: string[] };
       if (had) {
         configStore.update(ctx.config.path, (config) => {
           const all = { ...asObject(config.mod_settings) }, before = asObject(had.mod_settings);
@@ -911,7 +906,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         });
         for (const id of characters) {
           const wore = asObject(had.last_appearance)?.[id];
-          if (typeof wore === 'string' && ctx.config.supportDir !== null) saveLastAppearance(ctx.config.supportDir, id, wore);
+          if (typeof wore === 'string') saveLastAppearance(ctx.config.supportDir, id, wore);
         }
       }
       if (restartedWithout(ids, left.current, 'change undone')) rosterChanged();
@@ -923,12 +918,12 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   /** Uninstalls `id`; `intent`: agentd's record under which it also deletes her memory; `more`: undo takes it back with the last change. */
   function removePackage(catalog: string, id: string, intent: string | null, more: boolean): Promise<OpAnswer<'character.removePackage'>> {
     return answered(holding(ctx, async (switchTo) => {
-      const wasDamaged = await ctx.library!.roster.damaged(id), left = await leave(readCatalogDocument(catalog), [id], switchTo);
+      const wasDamaged = await ctx.library.roster.damaged(id), left = await leave(readCatalogDocument(catalog), [id], switchTo);
       // A damaged one may be current with no renderer up to switch with; the restart below takes her away.
       if ('refused' in left && !wasDamaged) return left.refused;
       const current = 'refused' in left ? await currentCharacter(ctx) : left.current;
       const args = ['remove', id, '--library', dirname(catalog), ...(more ? ['--same-change'] : [])];
-      if (intent !== null) args.push('--cleanup', dirname(ctx.agentd!.runtimePath), intent);
+      if (intent !== null) args.push('--cleanup', dirname(ctx.agentd.runtimePath), intent);
       const ids = (await run(ctx, 'character_tool', args)).ids as string[];
       rosterChanged();
       // Before the restart below, which takes agentd away.
@@ -940,11 +935,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
 
   return {
     'character.list': async () => {
-      const catalog = ctx.library?.catalog;
+      const catalog = ctx.library.catalog;
       if (!catalog) throw new BridgeFailure('failed', NO_LIBRARY_DIR());
       // The catalog names the characters also while agentd does not come up.
-      const said: Partial<Awaited<ReturnType<Roster['read']>>> = await ctx.library!.roster.read().catch(() => ({}));
-      const { character: current = ctx.switcher?.current ?? null, characters = [] } = said;
+      const said: Partial<Awaited<ReturnType<Roster['read']>>> = await ctx.library.roster.read().catch(() => ({}));
+      const { character: current = ctx.switcher.current, characters = [] } = said;
       const { root, entries } = readCatalogDocument(catalog);
       return entries.map((entry) => {
         const { id, name } = entry, c = characters.find((x) => x.id === id && x.package === entry.package), bare = { id, en: '', appearances: [], voice: false };
@@ -952,7 +947,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         if (c === undefined) return { ...bare, name, active: id === current };
         const at = c.installed_at !== null && { installedAt: c.installed_at };
         if ('unreadable' in c) return { ...bare, name: c.name, active: false, ...at, damaged: true };
-        const loadFailure = ctx.library?.unloadable(id, c.package), active = id === current;
+        const loadFailure = ctx.library.unloadable(id, c.package), active = id === current;
         return { ...bare, name: c.name, en: c.en, active, voice: c.voice, version: c.version,
           ...Object.fromEntries((Object.keys(c.art) as ArtKind[]).map((kind) => [kind, `${SCHEME}://${HOST}/characters/${id}/${kind}.${ART_TYPES[kind]}`])), bytes: c.bytes, keptBytes: c.kept_bytes, ...at,
           ...(c.imports && { imports: c.imports }), ...(c.gender && { gender: c.gender }), ...(c.origin && { origin: c.origin as unknown as ModelOrigin }), ...(loadFailure && { loadFailure }),
@@ -961,8 +956,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     },
     'character.switchTo': async ([id]) => {
       if (typeof id !== 'string' || id === '') throw new BridgeFailure('invalid_args', 'character id');
-      if (await ctx.library?.roster.damaged(id)) return { ok: false, stage: null, reason: 'invalid_package' };
-      if (!ctx.switcher) throw new BridgeFailure('unavailable', NOT_LINKED());
+      if (await ctx.library.roster.damaged(id)) return { ok: false, stage: null, reason: 'invalid_package' };
       const outcome = await ctx.switcher.switchOutcome(id);
       switch (outcome.kind) {
         case 'switched': return { ok: true };
@@ -979,7 +973,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (!isObject(request)) throw bad;
       if (request.step === 'cancel') return cancelImport(request.task as string);
       const reply = await replying(async () => {
-        const catalog = ctx.library?.catalog;
+        const catalog = ctx.library.catalog;
         if (!catalog) throw fail('failed', NO_LIBRARY());
         return request.step === 'inspect' ? inspectImport(dirname(catalog), request, paths, page)
           : request.step === 'music' ? chooseMusic(request) : request.step === 'start' ? startImport(catalog, request) : null;
@@ -988,11 +982,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       return reply;
     },
     /** What `character.undo` would take back, null for nothing. */
-    'character.lastChange': async () => (ctx.library?.catalog
+    'character.lastChange': async () => (ctx.library.catalog
       ? (await run(ctx, 'character_tool', ['last-change', '--library', dirname(ctx.library.catalog)])).change as OpAnswer<'character.lastChange'> : null),
     'character.undo': ([change]) => {
       if (typeof change !== 'string' || !/^[0-9a-f]+$/.test(change)) throw new BridgeFailure('bad_args', 'character.undo');
-      return ctx.library?.catalog ? undoChange(ctx.library.catalog, change) : refusal(NO_LIBRARY_DIR());
+      return ctx.library.catalog ? undoChange(ctx.library.catalog, change) : refusal(NO_LIBRARY_DIR());
     },
     /** Of `id`; `{id, intent}`, the memory cleanup of an earlier
      *  removal again; `{recover: true}`, every cleanup agentd still has. With `forget` agentd also deletes her memory and state;
@@ -1002,7 +996,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (o?.recover === true) return recoverUninstallCleanups();
       if (id !== null && typeof o?.intent === 'string' && CLEANUP_INTENT.test(o.intent)) return { ok: true, cleanup: await forgetCharacter(id, o.intent) };
       if (id === null || o) throw new BridgeFailure('bad_args', 'character.removePackage');
-      const catalog = ctx.library?.catalog;
+      const catalog = ctx.library.catalog;
       if (!catalog) return refusal(NO_LIBRARY_DIR());
       return removePackage(catalog, id, forget === true ? randomUUID() : null, more === true);
     },
@@ -1019,7 +1013,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const id = motionID(of);
       const without = Array.isArray(leftOut) ? leftOut.map((x) => (EXPORT_KINDS.includes(x?.kind) && motionID(x.id) !== null ? `--without=${x.kind}:${x.id}` : null)) : [null];
       if (id === null || without.includes(null)) throw new BridgeFailure('bad_args', 'character.exportPackage');
-      const catalog = ctx.library?.catalog;
+      const catalog = ctx.library.catalog;
       if (!catalog) return refusal(NO_LIBRARY_DIR());
       const found = readCatalogDocument(catalog).entries.find((e) => e.id === id);
       if (found === undefined) return { ok: false, reason: 'unknown_character', detail: id };
@@ -1050,11 +1044,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       return addHerMotion(ctx, expected, motion, title);
     },
     'character.outfitFolder': async ([of, id]) => {
-      const character = motionID(of), appearance = motionID(id), catalog = ctx.library?.catalog;
+      const character = motionID(of), appearance = motionID(id), catalog = ctx.library.catalog;
       if (character === null || appearance === null || !catalog) throw new BridgeFailure('bad_args', 'character.outfitFolder');
       const choose = () => picker.folder({ title: i18n.t('appMain:character.outfitFolder'), message: i18n.t('appMain:character.importOutfitMessage') });
       const more = ['--appearance', appearance];
-      if (ctx.avatar?.currentCharacter === character) return importOutfit(ctx, choose, character, more);
+      if (ctx.avatar.currentCharacter === character) return importOutfit(ctx, choose, character, more);
       return onOutfit((async () => {
         needFree(ctx);
         const source = await choose();
@@ -1068,7 +1062,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         await run(ctx, 'outfit_tool', ['remove', ...forHer(library, character), '--appearance', appearance]);
         // C3: the first appearance of her list is her default.
         const supportDir = ctx.config.supportDir, original = link.appearances[0]?.id;
-        if (supportDir !== null && original !== undefined && lastAppearance(supportDir, character) === appearance) {
+        if (original !== undefined && lastAppearance(supportDir, character) === appearance) {
           saveLastAppearance(supportDir, character, original);
         }
         configStore.update(ctx.config.path, (config) => {
@@ -1108,9 +1102,9 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         return { id: action };
       });
     },
-    'character.importState': () => ctx.switcher?.imports.state ?? IMPORT_IDLE,
-    'character.onImport': watch('character.onImport', ctx.switcher?.imports.events ?? silentSource),
-    'character.onLooks': watch('character.onLooks', ctx.lookThumbs?.events ?? silentSource),
+    'character.importState': () => imports(ctx).state,
+    'character.onImport': watch('character.onImport', imports(ctx).events),
+    'character.onLooks': watch('character.onLooks', ctx.lookThumbs.events),
     'character.getPlaylist': async ([of]) => {
       const expected = motionID(of);
       if (expected === null) throw new BridgeFailure('invalid_args', 'character id');
@@ -1126,8 +1120,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       return { ok: true };
     },
     'character.expressions': async () => {
-      if (!ctx.library?.catalog) throw new BridgeFailure('failed', NO_LIBRARY());
-      const { character = ctx.switcher?.current ?? null, characters } = await ctx.library.roster.read();
+      if (!ctx.library.catalog) throw new BridgeFailure('failed', NO_LIBRARY());
+      const { character = ctx.switcher.current, characters } = await ctx.library.roster.read();
       if (character === null) throw new BridgeFailure('failed', NOT_LINKED());
       const c = characters.find((x) => x.id === character);
       if (c && 'unreadable' in c) throw new BridgeFailure('failed', i18n.t('appMain:character.expressionsFailed', { error: c.unreadable.detail ?? c.unreadable.code }));
@@ -1149,7 +1143,6 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     'mocap.pushFrame': async ([opts]) => {
       const o = asObject(opts) ?? {}, streamId = o.streamId as string, live = ctx.mocapLive;
       const ended = (reason: string) => ({ ok: false as const, streamId, reason });
-      if (!ctx.agentd) return ended('offline');
       const mine = following;
       if (mine === null || mine.streamId !== streamId) return ended('stream_ended');
       if (!mine.follow) {
@@ -1208,7 +1201,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
 
 /** config.json's `plugins.dance`, the registry's default while unset: off, no `mmd.*` op asks for a file or runs motion_tool. */
 export function danceOn(ctx: { config: Pick<OpsContext['config'], 'path'> }): boolean {
-  const on = asObject(configStore.readStrict(ctx.config.path).plugins)?.dance;
+  const on = asObject(configStore.peek(ctx.config.path)?.plugins)?.dance;
   return typeof on === 'boolean' ? on : DEFAULT_PLUGINS.dance;
 }
 
@@ -1293,7 +1286,6 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker): 
       return replying(async () => {
         needDance(ctx);
         const { supportDir } = ctx.config;
-        if (!supportDir) throw fail('failed', NO_LIBRARY());
         // A token used or replaced leaves the pending scan alone: the page asks again with it when it opens again.
         const dropped = typeof o.drop === 'string' ? takeDropped(droppedDances, ctx, o.drop) : undefined;
         if (dropped === null) return CANCELLED;

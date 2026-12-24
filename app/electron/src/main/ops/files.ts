@@ -43,7 +43,6 @@ export function filesOps(ctx: OpsContext): PageOps {
       if (name === '' || name === '.' || name === '..') name = 'export';
       if (!name.toLowerCase().endsWith('.json')) name += '.json';
       if (o.path.endsWith('?with_text=1') && !(await ctx.confirm(i18n.t('appMain:files.exportWithText')))) return false;
-      if (!ctx.agentd) throw new BridgeFailure('offline', 'agentd is unreachable');
       let reply: { status: number; body: Buffer };
       try {
         reply = await ctx.agentd.request('GET', o.path);

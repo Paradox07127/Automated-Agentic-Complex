@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
-import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
+import { useBackendRecovering, useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { gameClips } from '../../design/gameClips.generated';
 import i18next from '../../i18n';
 import { BLACKLIST_KEY } from '../../data/blacklist';
@@ -13,7 +13,7 @@ import { refreshRuntime, RUNTIME_QUERY } from '../../data/runtime';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { EdgeDeco } from '../../shell/EdgeDeco';
-import { PageHeaderSlot, Slot } from '../../shell/headerSlot';
+import { PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate as navTo } from '../../shell/nav';
 import { pluginKey, usePlugins } from '../../shell/plugins';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
@@ -22,7 +22,6 @@ import { Ground, PageMark } from '../../ui/game';
 import { startClip } from '../../ui/fx/ToggleClip';
 import { SCOPES_QUERY } from './api';
 import { ApplyBar } from './ApplyBar';
-import { ConfigErrorBar } from './ConfigErrorBar';
 import { runtimeView, SettingsCtx, type PageReset, type Reloadable, type SettingsCtxValue } from './ctx';
 import type { Target } from './fields';
 import { switchingText } from './flip';
@@ -291,9 +290,9 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     if (row) setSel(row);
   };
   // The banner over the group says why agentd is away while the app itself restarts it.
-  const switching = agentdOff && NEEDS_AGENTD.includes(group) && model.restarting.length > 0;
-  // Of a file that broke while the app runs, the shell's bar over every page tells.
-  const roBar = (nativeRo || (shell?.config_error ?? shell?.config_broke) != null) && <ConfigErrorBar />;
+  const recovering = useBackendRecovering(agentdOff);
+  const switching = agentdOff && recovering && NEEDS_AGENTD.includes(group) && model.restarting.length > 0;
+  const askBlacklist = features || group === 'privacy';
 
   // Only the groups holding config.json rows wait for it; a failed read leaves them read-only under the error bar.
   const nativePending = NATIVE_GROUPS.includes(group) && data.native.status === 'pending';
@@ -336,16 +335,15 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
         <div className={styles.frost} aria-hidden="true">
           <Ground tone="frost" />
         </div>
-        {shell?.config_broke == null && <Slot name="bars">{roBar}</Slot>}
-        {(group === 'behavior' || group === 'render') && !roBar && <ReadIssue shell q={data.native} what={groupLabel(group)} />}
-        {group === 'kernel' && !roBar && !switching && (
+        {(nativeRo || group === 'behavior' || group === 'render') && <ReadIssue shell q={data.native} what={features ? t('common:nav.features') : groupLabel(group)} />}
+        {group === 'kernel' && !switching && (
           <>
             <ReadIssue q={data.runtime} what={groupLabel(group)} />
             <ReadIssue q={data.models} what={groupLabel(group)} />
           </>
         )}
-        {(features || group === 'privacy') && !roBar && <ReadIssue q={data.blacklist} what={labelOf('exclude')} />}
-        {features && !roBar && <ReadIssue q={data.scopes} what={labelOf('scope')} />}
+        {askBlacklist && <ReadIssue q={data.blacklist} what={labelOf('exclude')} />}
+        {features && <ReadIssue q={data.scopes} what={labelOf('scope')} />}
         <EdgeDeco />
         {!features && <PageMark />}
         {!features && (
@@ -369,7 +367,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
               </div>
             </div>
           )}
-          <ApplyBar features={features} />
+          <ApplyBar features={features} told={askBlacklist || group === 'kernel' || shell?.config_error != null} />
         </SRowFootScope>
       </div>
       <SettingsOverlays model={model} />

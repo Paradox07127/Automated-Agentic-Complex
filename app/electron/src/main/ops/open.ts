@@ -53,7 +53,7 @@ export function openOps(ctx: OpsContext): PageOps {
       return null;
     },
     'open.jumpToSession': async ([id], page) => {
-      const reply = await ctx.agentd?.json('GET', '/sessions').catch(() => null);
+      const reply = await ctx.agentd.json('GET', '/sessions').catch(() => null);
       if (reply?.status !== 200) throw new BridgeFailure('failed', i18n.t('appMain:open.backendDown'));
       const session = (reply.body!.sessions as SessionInfo[]).find((s) => s.session_id === id);
       if (!session) throw new BridgeFailure('failed', i18n.t('appMain:open.noSession'));

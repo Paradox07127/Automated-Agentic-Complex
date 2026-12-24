@@ -5,7 +5,7 @@ import domain from '../../../protocol/i18n/zh-Hans/domain.json' with { type: 'js
 import { AgentdCallError } from '../../src/bridge/agentd';
 import { failText } from '../../src/pages/character/BreezeVoice';
 import { failure } from '../../src/pages/settings/api';
-import { failureLine, explain, shellReason } from '../../src/domain/errorText';
+import { canReadAgain, codeText, failureLine, explain, shellReason } from '../../src/domain/errorText';
 import { failedOf } from '../../src/domain/replyFailure';
 import i18n from '../../src/i18n';
 
@@ -56,4 +56,12 @@ it('one order for every page: agentd gone, its own fault, a conflict, the page�
 it('no code has its words in two tables', () => {
   const shared = new Set(errors.errors.map((e) => e.code));
   expect(Object.keys(domain.errorText.code).filter((c) => shared.has(c))).toEqual([]);
+});
+
+it('a request the shell keeps back because config.json does not load says so, with nothing to try again', () => {
+  const e = new AgentdCallError(0, 'no_config', '', null, 'no_config');
+  const why = codeText('no_config');
+  expect(why).toContain('配置文件读取失败');
+  expect([explain(e).text, failure(e).text, failText(e), shellReason(e)]).toEqual(Array(4).fill(why));
+  expect(canReadAgain(e)).toBe(false);
 });

@@ -1,7 +1,6 @@
 // `logs.*`: 诊断's 日志 tab and 错误 panel over the fixed files of common/log-line.ts.
 import { closeSync, openSync, readSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { parseJson } from '../../common/json.ts';
 import { ERROR_FILES, isLogSource, LOG_SOURCES, parseLog, type RawLine } from '../../common/log-line.ts';
@@ -57,21 +56,13 @@ export function readTail(path: string, bytes: number): string {
 }
 
 export function logsOps(ctx: OpsContext): PageOps {
-  const supportDir = () => {
-    const support = ctx.config.supportDir;
-    if (support === null) throw new BridgeFailure('failed', i18n.t('appMain:shared.noSupportDir'));
-    return support;
-  };
-  const pathOf = (support: string, { id, dir, file }: (typeof LOG_SOURCES)[number]): string =>
-    dir === 'agentd' ? join(ctx.config.agentdStateDir!, file) : logPath(support, id);
+  const { supportDir, agentdStateDir } = ctx.config;
+  const pathOf = ({ id, dir, file }: (typeof LOG_SOURCES)[number]): string => dir === 'agentd' ? join(agentdStateDir, file) : logPath(supportDir, id);
   return {
-    'logs.sources': () => {
-      const support = supportDir();
-      return {
-        dirs: { support: join(support, 'logs'), web: webLogs(support) },
-        sources: LOG_SOURCES.map((s) => logInfo(s, statFile(pathOf(support, s)))),
-      };
-    },
+    'logs.sources': () => ({
+      dirs: { support: join(supportDir, 'logs'), web: webLogs(supportDir) },
+      sources: LOG_SOURCES.map((s) => logInfo(s, statFile(pathOf(s)))),
+    }),
     // `after` holds the cursor a source's last read returned: lines written since; without one, the file's last lines.
     'logs.read': ([req]) => {
       const r = (asObject(req) ?? {}) as { sources?: unknown; after?: unknown; includeSources?: unknown };
@@ -79,13 +70,12 @@ export function logsOps(ctx: OpsContext): PageOps {
       const after = asObject(r.after) ?? {};
       if (Object.entries(after).some(([k, v]) => !isLogSource(k) || !Number.isSafeInteger(v) || (v as number) < 0)) throw new BridgeFailure('invalid_args', 'after');
       const ids = [...new Set(r.sources as LogSourceId[])];
-      const support = supportDir();
       const budget = Math.floor(MAX_BYTES / ids.length), share = Math.floor(MAX_LINES / ids.length);
       const cursor: Partial<Record<LogSourceId, number>> = {}, truncated: LogSourceId[] = [];
       const lines: LogLine[] = [], read: { id: LogSourceId; lines: LogLine[]; next: number }[] = [];
       const sources = r.includeSources === true ? [] as ReturnType<typeof logInfo>[] : null;
       for (const id of ids) {
-        const source = LOG_SOURCES.find((s) => s.id === id)!, path = pathOf(support, source), st = statFile(path);
+        const source = LOG_SOURCES.find((s) => s.id === id)!, path = pathOf(source), st = statFile(path);
         sources?.push(logInfo(source, st));
         const size = st?.size ?? 0, asked = after[id] as number | undefined, tail = asked === undefined;
         // A file shorter than the cursor was rotated or emptied: read the new one from its start.
@@ -112,7 +102,7 @@ export function logsOps(ctx: OpsContext): PageOps {
     },
     // 诊断's 错误: the last records of the shell's and agentd's error files (common/error-record.ts), newest first.
     'logs.errors': () => {
-      const dir = join(supportDir(), 'logs');
+      const dir = join(supportDir, 'logs');
       const records = (Object.entries(ERROR_FILES) as [ErrorRow['source'], string][]).flatMap(([source, file]) =>
         readTail(join(dir, file), MAX_BYTES / 2).split('\n').slice(-MAX_ERROR_RECORDS).reverse().flatMap((line) => {
           const r = asObject(parseJson(line)), at = Date.parse(String(r?.t));

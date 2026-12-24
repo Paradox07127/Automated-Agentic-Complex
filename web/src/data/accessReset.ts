@@ -18,6 +18,6 @@ export function dropRecordReads(client: QueryClient): void {
 /** A change made outside the pages reads the saved values again; one of a privacy row also drops the records read under the old one. */
 export const followSettings = (client: QueryClient, onChange: (cb: (c: SettingsChange) => void) => Unsubscribe): Unsubscribe =>
   onChange(({ ids }) => {
-    void client.invalidateQueries({ queryKey: SAVED_QUERY.queryKey });
+    for (const queryKey of [SAVED_QUERY.queryKey, ['settings', 'services']]) void client.invalidateQueries({ queryKey });
     if (isAccessChange(ids)) dropRecordReads(client);
   });

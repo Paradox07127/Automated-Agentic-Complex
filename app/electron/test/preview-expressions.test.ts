@@ -16,6 +16,7 @@ import { type GeneratedFiles, PreviewController, type PreviewView } from '../src
 import type { MotionLibrary } from '../src/main/preview/library.ts';
 import type { PreviewSelection } from '../src/main/preview/session.ts';
 import { FakeLiveSocket } from './fake-live-socket.ts';
+import { opsContext } from './ops-context.ts';
 
 class FakeView implements PreviewView {
   loads: PreviewSelection[] = [];
@@ -56,10 +57,10 @@ after(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const context = (preview: OpsContext['preview'] = null) => ({
-  agentd: new AgentdClient(join(dir, 'agentd', 'ui-runtime.json')), config: { supportDir: dir }, preview, switcher: null,
-  library: { catalog: join(dir, 'library', 'current.json') },
-}) as unknown as OpsContext;
+const context = (preview: OpsContext['preview'] = null) => {
+  const base = opsContext(dir);
+  return { ...base, agentd: new AgentdClient(join(dir, 'agentd', 'ui-runtime.json')), preview, library: { ...base.library, catalog: join(dir, 'library', 'current.json') } };
+};
 const call = (ctx: OpsContext, op: string, args: unknown[], page = new PageSession(() => {})) =>
   handle('main', sender, { op, args }, new Map(Object.entries({ ...previewOps(ctx), ...characterOps(ctx) })), page);
 

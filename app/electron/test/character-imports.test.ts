@@ -84,6 +84,7 @@ function fixture(extra: Partial<OpsContext> = {}) {
   };
   const picker = { file: pick, folder: pick, filesOrFolder: async (o) => await pick(o) ?? [], saveAs: pick } as ImportPicker;
   const ctx = opsContext(dir, { avatar: link as unknown as AvatarHost, switcher,
+    agentd: { runtimePath: join(dir, 'agentd', 'ui-runtime.json'), json: async () => ({ status: 200, body: { character: switcher.current } }) } as unknown as OpsContext['agentd'],
     supervisor: supervisor({
       restart: () => { f.restarts.push(`agentd held=${switcher.held}`); },
       restartAvatar: () => {

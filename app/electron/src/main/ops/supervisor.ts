@@ -1,5 +1,4 @@
 // `supervisor.*`: restarts of agentd and the avatar renderer, and the usage of every process the app runs.
-import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { type ChildState, stateText } from '../../common/agentd.ts';
 import { sleep } from '../../common/sleep.ts';
@@ -49,8 +48,8 @@ type UsagePorts = Pick<OpsContext, 'supervisor' | 'services' | 'voicePids' | 'he
 /** The pids of agentd, the renderer, the services' processes and the voice engine's processes agentd names. */
 async function supervised(ctx: UsagePorts): Promise<[ProcessChild, number | null | undefined][]> {
   const voice = await ctx.voicePids();
-  return [['agentd', ctx.supervisor?.pid()], ['avatar', ctx.supervisor?.avatarPid()],
-    ...SERVICE_IDS.map((id): [ProcessChild, number | null | undefined] => [id, ctx.services?.view(id).pid]),
+  return [['agentd', ctx.supervisor.pid()], ['avatar', ctx.supervisor.avatarPid()],
+    ...SERVICE_IDS.map((id): [ProcessChild, number | null | undefined] => [id, ctx.services.view(id).pid]),
     ['voice', voice?.server], ['voiceText', voice?.sidecar]];
 }
 
@@ -81,7 +80,6 @@ export class ProcessHistory {
   }
 
   private async sample(ctx: UsagePorts) {
-    if (!ctx.helper) throw new BridgeFailure('not_implemented', 'helper');
     const roots = new Map<number, ProcessChild | 'shell'>([[process.pid, 'shell']]);
     for (const [child, pid] of await supervised(ctx)) if (pid != null && !roots.has(pid)) roots.set(pid, child);
     const reply = await ctx.helper.request('system.usage', { pids: [...roots.keys()] });
@@ -146,7 +144,6 @@ export function supervisorOps(ctx: OpsContext): PageOps {
     'supervisor.usage': () => history.read(ctx),
     'supervisor.restart': async ([target]) => {
       const s = ctx.supervisor;
-      if (!s) throw new BridgeFailure('failed', i18n.t('appMain:shared.noSupportDir'));
       if (target === 'agentd') return back(s.state, s.pid, () => s.restart());
       // Stopped, she has nothing to draw: she is hidden, or has no picture.
       if (s.avatar().kind === 'stopped') {

@@ -79,7 +79,7 @@ export function useRegion<T>(source: RegionSource<T>, what: string, { isEmpty = 
   };
   const { reason, retry, at, since } = view;
   // A read whose plug-in is off has nothing to list.
-  const told = usePageIssue(offline ? { what, at } : failed && code !== 'plugin_off' ? { what, reason, at, retry, shell } : slow ? { what, since, shell } : null);
+  const told = usePageIssue(offline ? { what, at } : failed && code !== 'plugin_off' ? { what, reason: code === 'config_unreadable' ? undefined : reason, at, retry, shell } : slow ? { what, since, shell } : null);
   const state = (): RegionState => {
     if (offline) return 'offline';
     if (q.data === undefined) return failed ? 'failed' : slow ? 'slow' : step.n === 0 ? 'wait' : 'loading';

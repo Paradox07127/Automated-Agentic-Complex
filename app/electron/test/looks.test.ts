@@ -11,6 +11,7 @@ import { foldSettingRows, storedModSettings } from '../src/common/looks.ts';
 import { PageSession } from '../src/common/page.ts';
 import { CharacterSwitch, type SwitchPorts } from '../src/common/switch.ts';
 import { ORIGIN } from '../src/common/ui.ts';
+import { AgentdClient } from '../src/main/agentd/client.ts';
 import { avatarOps } from '../src/main/ops/avatar.ts';
 import { characterOps } from '../src/main/ops/character.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
@@ -18,7 +19,7 @@ import { readState } from '../src/main/placement/store.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { AvatarLooks, linkSwitchPorts, type LooksOptions, rememberedLooks } from '../src/main/renderer/looks.ts';
 import { FakeAvatar, linkEnd, WAIT_OUT_SCALE } from './fake-avatar.ts';
-import { opsContext, supervisor } from './ops-context.ts';
+import { opsContext } from './ops-context.ts';
 import { sleep, until } from './wait.ts';
 
 const APPEARANCES = [{ id: 'default', name: '默认' }, { id: 'summer', name: '夏装', kind: 'imported' }];
@@ -112,8 +113,8 @@ async function stack(o: { state?: Record<string, unknown>; config?: Record<strin
   link.on((e) => { if (e.kind === 'character') switcher.avatar(e.event); });
   await link.start();
   link.rendererStarted();
-  const ctx = { surface: 'main', routes, config: { path: configPath, supportDir: support }, agentd: null,
-    supervisor: supervisor(), avatar: link, looks, switcher, library: { launched: 'aster', catalog: null, roster: { damaged: async () => false } }, log } as unknown as OpsContext;
+  const base = opsContext(dir), ctx = { ...base, config: { ...base.config, path: configPath, supportDir: support },
+    avatar: link, looks, switcher, library: { ...base.library, launched: 'aster' }, log };
   const ops = new Map([...Object.entries(avatarOps(ctx)), ...Object.entries(characterOps(ctx))]), page = new PageSession(() => {});
   const call = (op: string, ...args: unknown[]) => handle('main', { mainFrame: true, origin: ORIGIN }, { op, args }, ops, page);
   const avatars: LooksAvatar[] = [];
@@ -279,7 +280,7 @@ test('看向鼠标 among her motions and 注视鼠标指针 in the settings are 
   const avatar = { currentCharacter: 'aster', on: () => () => {}, actions: async () => ({ switches: { look_cursor: true, drag_sway: true }, actions: [{ ...row, id: 'look_cursor' }, { ...row, id: 'drag_sway' }] }),
     saveSwitches: async (_character: string, switches: unknown) => { sent.push(switches); } };
   // agentd is not reached for them.
-  const ops = registry(opsContext(dir, { avatar, settingsChanged: (keys: string[]) => told.push(keys) } as unknown as Partial<OpsContext>)), page = new PageSession(() => {});
+  const ops = registry(opsContext(dir, { avatar, agentd: new AgentdClient(join(dir, 'none.json')), settingsChanged: (keys: string[]) => told.push(keys) } as unknown as Partial<OpsContext>)), page = new PageSession(() => {});
   const call = (op: string, ...args: unknown[]) => handle('main', { mainFrame: true, origin: ORIGIN }, { op, args }, ops, page);
   const shown = async () => {
     const r = await call('avatar.actions');

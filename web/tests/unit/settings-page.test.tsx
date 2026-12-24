@@ -1,9 +1,15 @@
-import { QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import type { AgenticComplexBridge } from '../../src/bridge/protocol';
+import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
+import { followSettings } from '../../src/data/accessReset';
 import { createQueryClient } from '../../src/data/queryClient';
+import { PageReads } from '../../src/features/fix';
+import { FeaturesPage } from '../../src/pages/features/Page';
 import { useSettingsModel } from '../../src/pages/settings/model';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { SettingsOverlays } from '../../src/pages/settings/SettingsOverlays';
@@ -15,13 +21,15 @@ import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 beforeEach(() => pluginsOn());
 afterEach(() => pluginsReset());
 
-async function mount(search: string, flags = 'still=1&') {
+async function mount(search: string, flags = 'still=1&', component: () => ReactNode = SettingsPage, wire: (client: QueryClient) => void = () => {}) {
   window.location.hash = `#/settings?${search}`;
   await pluginsSaved();
-  const root = createRootRoute({ component: SettingsPage });
+  const root = createRootRoute({ component });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?${flags}${search}`] }) });
+  const client = createQueryClient();
+  wire(client);
   render(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={client}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
@@ -35,18 +43,49 @@ afterEach(() => {
 });
 
 describe('states and navigation', () => {
-  it('error: a config.json group says the read failed and stays read-only; agentd groups are unaffected', async () => {
+  /** The page under the shell's bars; `push` sends a runtime snapshot, `saved` says that settings changed outside the pages. */
+  async function live(Page: () => ReactNode, search: string, over: (bridge: AgenticComplexBridge) => Partial<AgenticComplexBridge> = () => ({})) {
     const bridge = createFakeBridge({ surface: 'main' });
-    window.agenticComplex = { ...bridge, settings: { ...bridge.settings, read: () => Promise.reject(new Error('config_unreadable')) } };
-    await mount('&group=privacy');
-    // Shown once above the group; disabled switches keep it as their hidden description.
-    expect((await screen.findAllByText(/配置文件读取失败/)).filter((el) => !el.closest('[hidden]'))).toHaveLength(1);
-    expect(screen.getByRole('region', { name: '外发总览' })).toBeTruthy();
-    expect(screen.getByRole('switch', { name: '发送前脱敏敏感信息' }).getAttribute('aria-disabled')).toBe('true');
-    cleanup();
-    await mount('&group=kernel');
-    expect(await screen.findByRole('region', { name: 'AI 引擎' })).toBeTruthy();
-    expect(screen.queryByText(/配置文件读取失败/)).toBeNull();
+    const snap = await bridge.app.runtime();
+    let last = snap;
+    const heard = new Set<(s: RuntimeSnapshot) => void>();
+    let saved!: () => void;
+    window.agenticComplex = { ...bridge, app: { ...bridge.app, onRuntime: (cb) => (heard.add(cb), cb(last), () => void heard.delete(cb)) }, ...over(bridge) };
+    await mount(search, 'still=1&', () => <PageReads><Page /></PageReads>, (client) => followSettings(client, (cb) => ((saved = () => cb({ ids: [] })), () => {})));
+    return { snap, push: (now: Partial<RuntimeSnapshot>) => act(async () => (last = { ...snap, ...now }, heard.forEach((cb) => cb(last)))), saved: () => act(async () => saved()) };
+  }
+  const times = (text: string) => screen.queryAllByText(new RegExp(text)).filter((el) => !el.closest('[hidden]')).length;
+
+  it('tells once, in 设置 and on the voice card, that config.json broke while the app runs, and nothing of it once it loads', async () => {
+    for (const [Page, search] of [[SettingsPage, '&group=privacy'], [FeaturesPage, '&item=plugins.voice']] as const) {
+      let broken = true;
+      const refuse = <T,>(read: () => Promise<T>) => () => (broken ? Promise.reject({ code: 'config_unreadable', detail: 'config.json' }) : read());
+      const { push, saved } = await live(Page, search, (b) => ({ settings: { ...b.settings, read: refuse(b.settings.read) }, services: { ...b.services, read: refuse(b.services.read) } }));
+      await push({ config_broke: 'JSON 无效' });
+      await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(1));
+      expect(screen.getByRole('alert').textContent).toContain('配置文件读取失败');
+      if (Page === SettingsPage) expect(screen.getByRole('switch', { name: '发送前脱敏敏感信息' }).getAttribute('aria-disabled')).toBe('true');
+      broken = false;
+      await push({});
+      await saved();
+      await waitFor(() => expect(screen.queryAllByRole('alert')).toEqual([]));
+      // The voice card's services are read again.
+      await waitFor(() => expect(document.querySelector('[data-stub="Region"][data-state="failed"]')).toBeNull());
+      cleanup();
+    }
+  });
+
+  it('says that the background service did not come back once, and not at all when config.json kept it from starting', async () => {
+    for (const [Page, search] of [[SettingsPage, '&group=kernel'], [SettingsPage, '&group=privacy'], [FeaturesPage, '']] as const) {
+      const { snap, push } = await live(Page, search);
+      const agentd = (state: 'stopped' | 'failed') => ({ agentd_connection: 'offline' as const, processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state, pid: null } } });
+      await push(agentd('failed'));
+      await waitFor(() => expect(times('后台服务没有恢复')).toBe(1));
+      await push({ ...agentd('stopped'), config_error: 'JSON 无效' });
+      expect(times('后台服务没有恢复')).toBe(0);
+      expect(times('配置文件读取失败')).toBe(1);
+      cleanup();
+    }
   });
 
   it('opens the fold of the row a link names each time, at full height before it scrolls to that row', async () => {
