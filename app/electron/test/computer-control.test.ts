@@ -57,14 +57,22 @@ test('chooseApp on Windows: the exe name in any case or the name the user sees, 
   for (const named of ['form.exe', 'pad.exe', '记事']) assert.equal(code(() => chooseApp(apps, null, named, [])), 'target_ambiguous', named);
 });
 
-test('controlRefusal: a packaged app whose exe is a browser\'s needs the browser driver as the plain browser does; one excluded by its exe name is refused', () => {
+test('controlRefusal: a packaged app whose exe is a browser\'s is judged by its page as the plain browser is; one excluded by its exe name is refused', () => {
   const [packaged, plain, other] = decodeApps({ apps: [
     { pid: 1, name: 'Chrome', app_id: 'Google.ChromeStore_abc!App', path: 'C:\\Program Files\\WindowsApps\\Google.Chrome\\chrome.exe', regular: true },
     { pid: 2, name: 'Chrome', app_id: 'chrome.exe', path: 'C:\\Chrome\\chrome.exe', regular: true },
     { pid: 3, name: '记事本', app_id: 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App', path: 'C:\\Program Files\\WindowsApps\\Notepad\\Notepad.exe' },
   ] });
   const open = parseBlacklist({ mode: 'deny' });
-  for (const app of [packaged!, plain!]) assert.equal(titleRefusal(app, 'news', open, [])?.code, 'browser_driver_required', app.appId);
+  const sites = parseBlacklist({ mode: 'deny', domains: ['bank.com'] }), only = parseBlacklist({ mode: 'allow', allow: { domains: ['docs.com'] } });
+  for (const app of [packaged!, plain!]) {
+    const page = (host: string | null, incognito: boolean | null, rules = sites) =>
+      controlRefusal(app, { title: 'news', tab: { host, incognito } }, false, readState(rules, []))?.code ?? null;
+    assert.equal(appRefusal(app, only, []), null, 'a browser is not refused before its page is known');
+    assert.deepEqual([page('docs.com', false), page('docs.com', null), page('', null), page('docs.com', true), page(null, null), page('my.bank.com', false),
+      page('docs.com', false, only), page('news.com', false, only)],
+    [null, null, null, 'private_window', 'page_unreadable', 'blacklisted', null, 'blacklisted'], app.appId);
+  }
   assert.equal(titleRefusal(other!, 'notes.txt', open, []), null);
   assert.equal(appRefusal(other!, parseBlacklist({ mode: 'deny', bundle_ids: ['notepad.exe'] }), [])?.code, 'blacklisted');
 });
@@ -72,9 +80,9 @@ test('controlRefusal: a packaged app whose exe is a browser\'s needs the browser
 const readState = (rules: BlacklistRules, ownPids: number[]): ControlReadState =>
   ({ purpose: 'control', rules, ownPids, readPlugin: true, screenOff: false, redact: true });
 /** controlRefusal before a window is chosen, and for a window's title. */
-const appRefusal = (app: RunningApp, rules: BlacklistRules, ownPids: number[]) => controlRefusal(app, undefined, false, readState(rules, ownPids));
+const appRefusal = (app: RunningApp, rules: BlacklistRules, ownPids: number[]) => controlRefusal(app, null, false, readState(rules, ownPids));
 const titleRefusal = (app: RunningApp, title: string | null, rules: BlacklistRules, ownPids: number[]) =>
-  controlRefusal(app, title, false, readState(rules, ownPids));
+  controlRefusal(app, { title, tab: { host: null, incognito: false } }, false, readState(rules, ownPids));
 
 test('in allow mode an app allowed by its name is controlled unless a title rule excludes its window', () => {
   const app = (pid: number) => APPS.find((a) => a.pid === pid)!;

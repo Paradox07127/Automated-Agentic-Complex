@@ -7,9 +7,8 @@ import * as helpers from "./lib.js";
 const source = (await readFile(new URL("background.js", import.meta.url), "utf8")).replace(/^import .*;\n/, "");
 const event = () => ({ listeners: [], addListener(f) { this.listeners.push(f); }, fire(...args) { this.listeners.forEach(f => f(...args)); } });
 async function harness() {
-  let now = 100000, focused = true, sent = false, delayed = null, windowDelayed = null;
+  let now = 100000, focused = true, sent = false, delayed = null;
   const out = [], requests = [], writes = [];
-  let results = [], contentText = false;
   const tab = { id: 1, windowId: 1, url: "https://example.com/private-path?secret=1", title: "Article", active: true, audible: false };
   let policy = { type: "config", enabled: true, text_enabled: true, mode: "deny", domains: [], allow_domains: [], title_patterns: [] };
   const port = { onMessage: event(), onDisconnect: event(), postMessage(m) {
@@ -18,14 +17,11 @@ async function harness() {
   const chrome = {
     storage: { session: { get: async () => ({}), set: async data => { writes.push(structuredClone(data)); } } },
     runtime: { connectNative: () => port, onStartup: event(), onInstalled: event(), onMessage: event() },
-    alarms: { create() {}, onAlarm: event() }, windows: { get: async () => windowDelayed || ({ focused, state: "normal" }), onFocusChanged: event() },
+    alarms: { create() {}, onAlarm: event() }, windows: { get: async () => ({ focused, state: "normal" }), onFocusChanged: event() },
     tabs: { onActivated: event(), onUpdated: event(), onRemoved: event(), get: async () => ({ ...tab }),
       query: async () => [{ ...tab }],
       sendMessage: async (_id, message) => {
         requests.push(message);
-        // Like the content script: links only while text is on for this request or its last snapshot.
-        if (message.type === "results") return message.text_enabled === true || contentText ? results : [];
-        contentText = message.enabled === true && message.text_enabled === true;
         if (!message.enabled) return null;
         if (delayed) return delayed;
         const result = { captured_at: now };
@@ -43,8 +39,7 @@ async function harness() {
     tick: async (ms = 5000) => { now += ms; emit("sample"); await flush(); },
     focus: value => { focused = value; chrome.windows.onFocusChanged.fire(value ? 1 : -1); },
     setPolicy: p => { policy = { ...policy, ...p }; },
-    delay: p => { delayed = p; }, delayWindow: p => { windowDelayed = p; },
-    setResults: r => { results = r; } };
+    delay: p => { delayed = p; } };
 }
 
 for (const [reason, policy] of [["disabled", { enabled: false }], ["blocked domain", { domains: ["example.com"] }],
@@ -141,64 +136,4 @@ test("incognito focus and subframe messages never produce text or numeric sample
   assert.equal(h.out.filter(m => m.type === "page" || m.type === "selection").length, before);
   assert.equal(h.out.filter(m => m.type === "heartbeat").at(-1).window_focused, false);
   assert.equal(h.out.some(m => /SECRET/.test(m.text || "")), false);
-});
-
-test("only the current visible document can receive a live browser action", async () => {
-  const h = await harness();
-  const reloads = [];
-  h.chrome.tabs.reload = async id => { reloads.push(id); };
-  h.setPolicy({ live: true });
-  await h.tick();
-  const heartbeat = h.out.filter(m => m.type === "heartbeat").at(-1);
-  const step = { ...heartbeat, type: "navigate", action: "reload", ticket: "once" };
-  h.port.onMessage.fire(step);
-  await h.flush();
-  assert.deepEqual(reloads, [1]);
-  assert.ok(h.out.some(m => m.type === "live" && m.ticket === "once" && m.ok === true));
-  h.port.onMessage.fire(step);
-  await h.flush();
-  assert.deepEqual(reloads, [1]);
-  h.port.onMessage.fire({ ...step, ticket: "different", document_id: "replaced" });
-  await h.flush();
-  assert.deepEqual(h.out.filter(m => m.ticket === "different").map(m => m.ok), [false]);
-  h.port.onMessage.fire({ ...step, ticket: "different" }); // Returning to the document cannot revive it.
-  await h.flush();
-  h.tab.incognito = true;
-  h.port.onMessage.fire({ ...step, ticket: "private" });
-  await h.flush();
-  h.tab.incognito = false;
-  h.tab.url += "#other";
-  h.port.onMessage.fire({ ...step, ticket: "new-url" });
-  await h.flush();
-  assert.deepEqual(reloads, [1]);
-  assert.ok(!h.out.some(m => ["new-url", "private"].includes(m.ticket)));
-});
-
-test("a tab switch while the window is still being read sends no action to the tab that went to the background", async () => {
-  const h = await harness();
-  const reloads = [];
-  h.chrome.tabs.reload = async id => { reloads.push(id); };
-  h.setPolicy({ live: true });
-  await h.tick();
-  const heartbeat = h.out.filter(m => m.type === "heartbeat").at(-1);
-  let release;
-  h.delayWindow(new Promise(resolve => { release = resolve; }));
-  h.port.onMessage.fire({ ...heartbeat, type: "navigate", action: "reload", ticket: "switched" });
-  await h.flush();
-  h.tab.id = 2; h.tab.url = "https://other.example/"; h.tab.title = "Other";
-  release({ focused: true, state: "normal" }); await h.flush();
-  assert.deepEqual(reloads, []);
-  assert.ok(!h.out.some(m => m.ticket === "switched"));
-});
-
-test("a result title is checked against the title patterns in full and sent cut to 140 characters", async () => {
-  const h = await harness();
-  Object.assign(h.tab, { url: "https://search.example/search?q=cats", title: "cats - Search", status: "complete" });
-  h.setPolicy({ live: true, title_patterns: ["PRIVATE"] });
-  await h.tick(); await h.tick();
-  h.setResults([{ url: "https://a.example/", title: "a".repeat(140) + "PRIVATE".padEnd(20, "x") },
-    { url: "https://b.example/", title: "b".repeat(300) }]);
-  h.port.onMessage.fire({ ...h.out.filter(m => m.type === "heartbeat").at(-1), type: "navigate", inspect: "look", search: h.tab.url });
-  await h.flush();
-  assert.deepEqual(JSON.parse(JSON.stringify(h.out.filter(m => m.ticket === "look").map(m => m.links))), [[{ url: "https://b.example/", title: "b".repeat(140) }]]);
 });

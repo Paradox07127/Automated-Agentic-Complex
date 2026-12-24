@@ -89,6 +89,13 @@ enum AccessibilitySwitch {
     private static let lock = NSLock()
     /// The launch time of each process that took the switch or that a call is telling.
     private static var told: [Int32: Double] = [:]
+    /// Until when the first tree of each process just told may still be building.
+    private static var building: [Int32: Date] = [:]
+
+    /// The end of the wait for the first tree of `pid`; nil when there is none or `settled` said that it is there.
+    static func settling(_ pid: Int32) -> Date? { lock.withLock { building[pid].flatMap { $0 > Date() ? $0 : nil } } }
+
+    static func settled(_ pid: Int32) { lock.withLock { building[pid] = nil } }
 
     static func kind(_ app: NSRunningApplication?) -> Kind {
         if let id = app?.bundleIdentifier, browserIds.contains(id) { return .browser }
@@ -105,7 +112,7 @@ enum AccessibilitySwitch {
         let kind = kind(app)
         guard kind == .electron || kind == .browser && browsers, lock.withLock({ told.updateValue(launched, forKey: pid) != launched }) else { return false }
         let took = write(pid, kind)
-        if !took { lock.withLock { told[pid] = nil } }
+        lock.withLock { if took { building[pid] = Date().addingTimeInterval(settleSeconds) } else { told[pid] = nil } }
         return took
     }
 
@@ -197,8 +204,18 @@ enum ControlInput {
         })
     }
 
-    /// `text` as key downs and ups that carry it `typedUnits` UTF-16 units at a time, never split inside a character.
+    /// `text` as key downs and ups that carry it `typedUnits` UTF-16 units at a time, never split inside a character. A line
+    /// break is Shift-Return, which breaks the line in a page's text where Return alone may send it.
     static func typing(_ text: String) -> [CGEvent]? {
+        let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(typed)
+        guard lines.allSatisfy({ $0 != nil }), let first = lines.first else { return nil }
+        return lines.dropFirst().reduce(first) { all, line in
+            guard let all, let line, let split = key("return", modifiers: ["shift"]) else { return nil }
+            return all + split + line
+        }
+    }
+
+    private static func typed(_ text: Substring) -> [CGEvent]? {
         let source = CGEventSource(stateID: .privateState)
         var chunks: [[UniChar]] = [[]]
         for character in text {
@@ -376,14 +393,13 @@ enum Control {
         return Page(window: window, focus: focus, frontmost: active, document: document, content: content)
     }
 
-    /// Waits for the first tree of an app just told to build one: `settleSeconds`, or with `streaming` until two probes in a
+    /// Waits for the first tree of an app just told to build one: until `end`, or with `streaming` until two probes in a
     /// row give the same page.
-    private static func settle(_ target: ControlTarget, streaming: Bool, cancelled: () -> Bool) {
-        let end = Date().addingTimeInterval(AccessibilitySwitch.settleSeconds)
+    private static func settle(_ target: ControlTarget, until end: Date, streaming: Bool, cancelled: () -> Bool) {
         var previous: Page?, pause = 0.05
         while Date() < end, !cancelled() {
             let current = streaming && !AX.skipped(target.pid) ? page(target, until: end, cancelled: cancelled) : nil
-            if let current, current == previous { return }
+            if let current, current == previous { return AccessibilitySwitch.settled(target.pid) }
             previous = current
             Thread.sleep(forTimeInterval: min(pause, max(0, end.timeIntervalSinceNow)))
             pause = current != nil ? 0.05 : min(0.125, pause * 2)
@@ -404,9 +420,11 @@ enum Control {
         }
         try checkSecureInput()
         let begin = Date()
-        let starting = AccessibilitySwitch.turnOn(pid, browsers: true)
-        if starting {
-            settle(target, streaming: text && selectionRange, cancelled: cancelled)
+        _ = AccessibilitySwitch.turnOn(pid, browsers: true)
+        // The read of a window's page may have told it just before.
+        let building = AccessibilitySwitch.settling(pid)
+        if let building {
+            settle(target, until: building, streaming: text && selectionRange, cancelled: cancelled)
             if cancelled() { throw .cancelled }
             try checkSecureInput()
             guard let current = self.target(pid: pid, windowId: target.windowId), current.appId == target.appId,
@@ -455,7 +473,7 @@ enum Control {
         result["selected_text"] = JSON.optional(selected)
         result["image_sensitive"] = read.imageSensitive
         if selectionRange {
-            if starting { result["ax_startup_ms"] = treeStart.timeIntervalSince(begin) * 1000 }
+            if building != nil { result["ax_startup_ms"] = treeStart.timeIntervalSince(begin) * 1000 }
             result["ax_tree_ms"] = -treeStart.timeIntervalSinceNow * 1000
         }
         if let selection {
@@ -794,17 +812,42 @@ enum Control {
         let events = action == "key" ? ControlInput.key(params["key"] as! String, modifiers: params["modifiers"] as? [String] ?? [])
             : ControlInput.typing(text)
         guard let events else { throw .failure(code: "internal", message: "the input events could not be made") }
-        // An Electron editor's accessibility text area is a projection. Its selected-text setter
+        // A page's accessibility text area is a projection. Its selected-text setter
         // can return success without changing the document. Use the focused app's input events once.
-        let projected = action == "insert_text" && AccessibilitySwitch.kind(NSRunningApplication(processIdentifier: target.pid)) == .electron
+        let kind = AccessibilitySwitch.kind(NSRunningApplication(processIdentifier: target.pid))
+        let projected = action == "insert_text" && kind != .other
         return try keyboard(action, text, element, KeyboardSteps(
             focus: { () throws(Outcome) in try focus(window, reader) },
             insertable: { !(projected && reader.string($0, kAXRoleAttribute) == kAXTextAreaRole) && settable($0, kAXSelectedTextAttribute) },
+            // A terminal in a page runs each line it is given.
+            multiline: {
+                let id = reader.identity($0).id
+                return (kind == .browser || target.appId == Browser.safari) && id.role == kAXTextAreaRole
+                    && ![id.title, id.description].contains { $0?.localizedCaseInsensitiveContains("terminal") == true }
+            },
             insert: { element throws(Outcome) in try insert(text, into: element, reader, request) },
             forward: { () throws(Outcome) in try front(target, window, request, raise: !flag(params, "streaming")) },
             moveFocus: { AXUIElementSetAttributeValue($0, kAXFocusedAttribute as CFString, kCFBooleanTrue) },
             focused: reader.focus, parent: reader.parent, secure: { reader.identity($0).id.maybeSecure },
-            post: { () throws(Outcome) in try postKeys(events, to: target.pid, inFront: { Foreground.inFront(target, window) }) }), request)
+            post: { () throws(Outcome) in
+                let field = action == "insert_text" ? reader.focus() : nil
+                let empty = field.map { shown(reader.string($0, kAXValueAttribute)).isEmpty } ?? false
+                try postKeys(events, to: target.pid, inFront: { Foreground.inFront(target, window) })
+                guard let field, empty else { return false }
+                // The app takes the keys on its own time.
+                for _ in 0..<10 where !reader.expired {
+                    if shown(reader.string(field, kAXValueAttribute)) == shown(text) { return true }
+                    Thread.sleep(forTimeInterval: 0.03)
+                }
+                return false
+            }), request)
+    }
+
+    /// A page may end its text with a line break of its own or hold an empty line open with a character of no width.
+    static func shown(_ text: String?) -> String {
+        var text = (text ?? "").filter { !"\u{200b}\u{feff}".contains($0) }.replacingOccurrences(of: "\r\n", with: "\n")
+        while text.last?.isNewline == true { text.removeLast() }
+        return text
     }
 
     /// `events`, key downs and ups in pairs, posted to `pid` while before each key `inFront` holds and no password field has
@@ -830,13 +873,16 @@ enum Control {
         /// The app's keyboard focus after the checks a key or typed text needs (`focus`).
         let focus: () throws(Outcome) -> Node?
         let insertable: (Node) -> Bool
+        /// Line breaks may be typed into it.
+        let multiline: (Node) -> Bool
         let insert: (Node) throws(Outcome) -> Outcome
         let forward: () throws(Outcome) -> Void
         let moveFocus: (Node) -> Void
         let focused: () -> Node?
         let parent: (Node) -> Node?
         let secure: (Node) -> Bool
-        let post: () throws(Outcome) -> Void
+        /// Whether the text was read back.
+        let post: () throws(Outcome) -> Bool
     }
 
     static func keyboard<Node: Hashable>(_ action: String, _ text: String, _ element: Node?, _ steps: KeyboardSteps<Node>,
@@ -856,8 +902,8 @@ enum Control {
             guard let focus else { throw .failure(code: "element_required", message: "insert_text needs an element_id or a focused control") }
             if steps.insertable(focus) { return try steps.insert(focus) }
         }
-        // A typed line break is a Return key, which can send a form or a message.
-        if insert && text.unicodeScalars.contains(where: { $0 == "\n" || $0 == "\r" }) {
+        // A typed line break can send a form or a message.
+        if insert && text.contains(where: \.isNewline) && (element ?? focus).map(steps.multiline) != true {
             throw .failure(code: "action_refused", message: "multi-line text goes in only as the field's value")
         }
         return try perform(request) { () throws(Outcome) in
@@ -866,8 +912,7 @@ enum Control {
                 try checkLanding(steps.focused(), in: element, steps)
             }
             try checkSecureInput()
-            try steps.post()
-            return false
+            return try steps.post()
         }
     }
 

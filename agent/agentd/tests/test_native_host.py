@@ -60,16 +60,6 @@ class StandaloneNativeHostTest(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
 
-    def test_live_results_keep_only_public_origins_and_visible_titles(self):
-        self.write_state(self.state)
-        message = {"type": "live", "url_host": "search.example", "title": "Results", "links": [
-            {"url": "https://www.icbc.com.cn/", "title": "A"},
-            {"url": "https://a.example/", "title": "private"},
-            {"url": "https://a.example/path?detail=1", "title": "B", "other": "drop"},
-            {"url": "http://b.example/", "title": "C"}, {"url": "https://[", "title": "D"}]}
-        clean = native_host.scrub(message, native_host.Blacklist(self.state / "blacklist.json"))
-        self.assertEqual(clean["links"], [{"url": "https://a.example/", "title": "B"}])
-
     def write_state(self, state):
         (state / "blacklist.json").write_text(json.dumps(self.rules), encoding="utf-8")
         (state / "hook.token").write_text(HOOK + "\n", encoding="utf-8")

@@ -4,7 +4,7 @@ import type { C12AudioClient, C12InputCounters, C12InputIdles, HelperResults } f
 import type { Box } from './c3.ts';
 import { contains } from './capture.ts';
 import { cut } from './json.ts';
-import type { HelperAnswer } from './push-to-talk.ts';
+import type { HelperAnswer, HelperPort } from './push-to-talk.ts';
 
 /** `attention.sample`'s result. */
 export type RawAttention = HelperResults['attention.sample'];
@@ -1096,6 +1096,26 @@ export function browserState(bundleId: string | null, reply: HelperAnswer<'brows
   if (reply === null || !reply.ok) return { host: null, incognito: null };
   if (windowId === null || reply.result.window_id !== windowId) return { host: null, incognito: null };
   return { host: normalHost(reply.result.url_host), incognito: reply.result.incognito };
+}
+
+/** The page a window shows: its site ('' for a page without one, null when it could not be read) and whether the window is private. */
+export interface Tab { host: string | null; incognito: boolean | null }
+
+export interface WindowApp { appId: string | null; exe?: string | null }
+
+/** The browser `app` is, a packaged one by its program's name; undefined when it is none. */
+export function browserOf(app: WindowApp): string | null | undefined {
+  return [app.appId, app.exe?.toLowerCase()].find(isBrowser);
+}
+
+/** The page of one window, for what the user asked for (a collaboration or an act). Any browser is asked; an app that is none
+ *  has no page. */
+export async function windowTab(helper: HelperPort, app: WindowApp, windowId: number, signal?: AbortSignal): Promise<Tab> {
+  const browser = browserOf(app);
+  if (browser == null) return { host: null, incognito: app.exe == null && mayBePrivate(app.appId) ? null : false };
+  const r = await helper.request('browser.front_tab', { app_id: browser, window_id: windowId }, signal);
+  if (!r.ok || r.result.window_id !== windowId) return { host: null, incognito: null };
+  return { host: r.result.url_host === '' ? '' : normalHost(r.result.url_host), incognito: r.result.incognito };
 }
 
 /** The form agentd stores domains in and matches hosts by: the lower-case IDNA A-label without its root dot. An address

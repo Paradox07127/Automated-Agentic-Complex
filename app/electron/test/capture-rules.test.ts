@@ -29,10 +29,13 @@ const ROWS: Row[] = [
   { rule: 'share_window_text off', state: { shareWindowText: false }, expect: ['window_text_off', 'window_text_off', null, null] },
   { rule: 'observation paused', state: { paused: true }, expect: ['paused', 'paused', null, 'paused'] },
   { rule: 'screen_reading and computer_use off', state: { readPlugin: false }, expect: [null, null, 'disabled', null] },
-  { rule: 'browser window', window: { ...SAFARI, urlHost: 'example.com' }, expect: [null, null, 'browser_driver_required', null] },
-  { rule: 'blacklisted domain', window: { ...SAFARI, urlHost: 'bank.com' }, expect: ['blacklisted', 'blacklisted', 'browser_driver_required', 'blacklisted'] },
-  { rule: 'private browser window', window: SAFARI, incognito: true, expect: ['incognito', 'incognito', 'browser_driver_required', 'incognito'] },
-  { rule: 'browser state unknown', window: SAFARI, incognito: null, expect: ['browser_unknown', 'browser_unknown', 'browser_driver_required', 'browser_unknown'] },
+  { rule: 'browser window', window: { ...SAFARI, urlHost: 'example.com' }, expect: [null, null, null, null] },
+  { rule: 'blacklisted domain', window: { ...SAFARI, urlHost: 'bank.com' }, expect: ['blacklisted', 'blacklisted', 'blacklisted', 'blacklisted'] },
+  { rule: 'private browser window', window: SAFARI, incognito: true, expect: ['incognito', 'incognito', 'incognito', 'incognito'] },
+  { rule: 'browser page and state unknown', window: SAFARI, incognito: null, expect: ['browser_unknown', 'browser_unknown', 'browser_unknown', 'browser_unknown'] },
+  { rule: 'browser page known, state unknown', window: { ...SAFARI, urlHost: 'example.com' }, incognito: null, expect: ['browser_unknown', 'browser_unknown', null, null] },
+  { rule: 'browser page without a site, state unknown', window: { ...SAFARI, urlHost: '' }, incognito: null, expect: ['browser_unknown', 'browser_unknown', null, null] },
+  { rule: 'blacklisted domain, state unknown', window: { ...SAFARI, urlHost: 'bank.com' }, incognito: null, expect: ['blacklisted', 'blacklisted', 'blacklisted', 'blacklisted'] },
 ];
 
 const PURPOSES: ReadState['purpose'][] = ['perception', 'timeline', 'control', 'live'];

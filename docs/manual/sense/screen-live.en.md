@@ -43,7 +43,7 @@ You can keep talking while she works. “Not that one, the one on the left” ma
 > [!WARNING]
 > Clicks, typing, formatting, saving, drags and shortcuts **do not ask you first**. Typing replaces what was in a single-line field. In a multi-line text area that already has text, she stops and does not overwrite it.
 
-She shows a card first only for a step that cannot be taken back and that you did not ask for: send, submit, publish, pay, delete, authorize, and “OK” in a dialog about one of these. If you say “send it”, she sends it. If you only say “answer this email”, she writes the answer and then asks whether to send it. If you say “don’t send it yet”, she does not send it. Before she presses the same payment button a second time, she always asks. Before she changes VS Code settings, she also lists the changes.
+She shows a card first only for a step that cannot be taken back and that you did not ask for: send, submit, publish, pay, delete, authorize, and “OK” in a dialog about one of these. If you say “send it”, she sends it. If you only say “answer this email”, she writes the answer and then asks whether to send it. If you say “don’t send it yet”, she does not send it. Before she presses the same payment button a second time, she always asks.
 
 The card says what she will do. She does it only if you click “Confirm”. Clicking “Cancel” stops it, and no click within 45 seconds also counts as Cancel.
 
@@ -106,9 +106,9 @@ If the network drops, she reconnects once by herself and goes on with unfinished
 
 **I clicked start and nothing happened**: read the message. If a permission is missing, grant it in [System Permissions](app:settings/privacy/perms). If she is hidden, show her first.
 
-**She will not click buttons on a web page**: in a browser window she can only point things out to you. She cannot click or fill in for you.
+**She will not click buttons on a web page**: check whether it is a private window, or a site on the Exclude List. She touches neither. If it is not, wait until the page has loaded and ask again.
 
-**It says “Blocked by privacy settings”**: this window is on the Exclude List, or the app cannot confirm whether the browser is in private mode.
+**It says “Blocked by privacy settings”**: this window or site is on the Exclude List, or this is a private window.
 
 **It says “Target changed. Undo and retry.”**: you switched windows or selection while talking. Click “Undo”, select again and say it again.
 
@@ -151,15 +151,13 @@ In VS Code, VSCodium and Cursor, the editor easily changes text that has bracket
 - If you only name an official website, she searches first and then opens the site. The collaboration bar shows the address with the note “Search result, not verified as official”.
 - Search words are sent to the search service or Google.
 
-### Control a web page
+### Work in a web page
 
-On a web page she can only go back, go forward, reload and scroll, and only when five conditions are met:
+In a normal window of Chrome, Safari, Edge and other browsers she can click, fill in, scroll, go back and reload, as in any other app. You do not need the browser extension. For example, “Fill in this form, but don’t submit it yet” or “Go back a page”.
 
-1. [Screen Awareness](app:features/plugins.screen_awareness) and [Computer Control](app:features/plugins.computer_use) are on.
-2. The [browser extension](../../guides/browser-extension.md) is installed in Chrome.
-3. The target page is in front and is not in a private window.
-4. DND is off.
-5. You say “Go back a page”, “Reload the page” or “Scroll the page down”.
+- Just say what you want. She does not ask before she types or clicks. She asks only before a step that cannot be taken back and that you did not ask for, such as send, pay or delete.
+- She does not touch private windows, sites on the Exclude List or password fields.
+- She steps aside when you move the mouse, and stops when you press Esc twice.
 
 ### Hand work to the background
 
@@ -186,19 +184,6 @@ For example, “Check today’s weather in Shanghai”. If a search service is s
 - Circles and check marks drawn while she acts disappear after a while.
 - All of these float over the screen and are never written into your files.
 
-## Change VS Code settings
-
-She can change your VS Code user settings for you, and lists every change for you to confirm first. This needs an optional extension, “Agentic Complex Settings Review”, which you must package from source yourself:
-
-1. Install Node.js, download this project’s source and go to `agent/editor`.
-2. Run `npm ci`, then `npm test`.
-3. Run `npx @vscode/vsce package` to get a `.vsix` file.
-4. In the VS Code Extensions panel, choose “Install from VSIX...” and select it.
-5. In a trusted window, run the command “Preferences: Open User Settings (JSON)” and keep the settings file in front.
-6. Start a collaboration, say what you want to change, review the changes, then click “Confirm”.
-
-Only user settings can be changed, not workspace settings. She stops if the file is unsaved or has duplicate settings. To stop using it, uninstall it in the Extensions panel.
-
 ## Collaboration scope in detail
 
 | Scope | What she sees | Where she acts |
@@ -208,4 +193,4 @@ Only user settings can be changed, not workspace settings. She stops if the file
 
 If you move the pointer to another display while she answers or acts, she stays with the one she was looking at.
 
-When she sees the whole screen, every browser window except the one in use is blacked out.
+When she sees the whole screen, private windows, sites on the Exclude List and browser windows whose address cannot be read are blacked out. On Windows she can read the address only of the front Chrome or Edge window. Other browser windows are blacked out, and she does not act in them.

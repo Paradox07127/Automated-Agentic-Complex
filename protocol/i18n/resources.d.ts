@@ -267,13 +267,6 @@ export interface Resources {
       "ambiguous": "匹配到多个目标，请描述更具体",
       "blocked": "隐私设置禁止此目标",
       "launch_failed": "未能打开",
-      "browser": "浏览器已接收",
-      "browser_awareness_off": "请在「功能」页开启屏幕感知",
-      "browser_driver_required": "请连接浏览器扩展",
-      "browser_failed": "网页未执行",
-      "unconfirmed": "已发送，结果未确认",
-      "browser_verified": "已核对网页变化",
-      "page_loaded": "首页已打开",
       "search_disabled": "搜索已关闭，请直接提供网址",
       "search_unavailable": "未查找到可靠地址",
       "invalid": "无法解析指令，已停止",
@@ -618,10 +611,12 @@ export interface Resources {
       "imageTooLarge": "截图尺寸超出单次工具限制",
       "nativeFailed": "桌面控制组件执行失败",
       "targetRunningApp": "请指定一个正在运行的应用bundle_id或pid",
-      "browserUnsupported": "桌面操作工具暂不支持直接控制浏览器，请改用浏览器页面工具",
+      "privateWindow": "这是无痕窗口，不读取也不操作",
+      "pageUnreadable": "没能读到这个网页的地址，无法核对排除名单。请等网页加载完再试",
       "appExcluded": "此应用已被排除",
       "titleUnreadable": "无法读取窗口标题，无法校验标题排除规则",
       "titleExcluded": "此窗口标题被排除",
+      "siteExcluded": "此网站已被排除",
       "screenLocked": "屏幕已锁定，暂不读取或操作窗口",
       "unknownMethod": "未知的桌面工具",
       "targetRequired": "请指定应用bundle_id或pid",
@@ -6032,7 +6027,7 @@ export interface Resources {
       },
       "accessibility": {
         "label": "辅助功能",
-        "tip": "允许应用读取窗口控件文本，并在排除名单以外的应用窗口里点击与输入（浏览器除外）；未授予时无法读取窗口文本或执行电脑操作。macOS 27.3 起在系统设置里叫「系统与App保护覆盖」。"
+        "tip": "允许应用读取窗口控件文本，并在排除名单以外的应用窗口里点击与输入；未授予时无法读取窗口文本或执行电脑操作。macOS 27.3 起在系统设置里叫「系统与App保护覆盖」。"
       },
       "microphone": {
         "label": "麦克风与语音识别",
@@ -6710,7 +6705,7 @@ export interface Resources {
         "tip": "每日/每周到达设定时间后，根据聊天、智能体会话和屏幕感知的活动摘要写成总结。每次生成要用模型，遇到失败重试时会多用几次。屏幕感知关着时，日报只写聊天和智能体会话里的事，电脑和应用的使用时长留空；暂停记录记忆时，这段时间的聊天不会写进日报。修改后需重启后台服务生效。"
       },
       "computer_use": {
-        "desc": "在对话或实时协作中发出指令，让{{ta}}代为点击与输入；开启后可操作排除名单以外的应用窗口，浏览器窗口除外。",
+        "desc": "在对话或实时协作中发出指令，让{{ta}}代为点击与输入；开启后可操作排除名单以外的应用窗口和网页，不碰无痕窗口。",
         "tip": "macOS 上，电脑操作需要辅助功能与屏幕录制权限。开启「附带截图」后，会把目标窗口截图发给负责操作电脑的模型；关闭时仅按文字和按钮操作，没有可读控件的界面无法操作。实时桌面协作使用协作专用密钥，在本机核对控件与选区。开启后须重启后台服务生效；关闭后立即停止代为操作。"
       },
       "personal_agent": {
@@ -6866,7 +6861,7 @@ export interface Resources {
         "daily_brief": "按时自动生成日报与周报",
         "coding_sessions": "跟进你交给编程智能体的任务",
         "personal_agent": "在后台执行长任务与定时计划",
-        "computer_use": "代为点击与输入，排除名单和浏览器除外",
+        "computer_use": "代为点击与输入，排除名单和无痕窗口除外",
         "external_access": "本机其他智能体能和{{ta}}对话",
         "motion_generation": "用一句话为{{ta}}生成新动作",
         "motion_capture": "提取视频动作并应用到角色",

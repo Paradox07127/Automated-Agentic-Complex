@@ -72,11 +72,6 @@ async function sample() {
   if (hidden(tab)) { hb.url_host = HIDDEN; hb.title = null; hb.audible = false; }
   lastHeartbeat = hb;
   if (policy.enabled) send(hb);
-  // Announce a newly eligible foreground document as soon as it is known. Repeated samples
-  // of the same document still use the existing timer, including while scrolling.
-  const live = liveDocument(active);
-  if (!live) announced = null;
-  else announce(live, true);
   const prior = pages.get(tab.id);
   const collectText = allowed && policy.text_enabled && Date.now() - focusedSince >= PAGE_AFTER_MS;
   const force = !prior || prior.key !== key || Date.now() - prior.at >= 300000;
@@ -104,111 +99,21 @@ async function sample() {
   }
   if (!policy.text_enabled) pages.clear();
 }
-// A live action is always document-bound. A one-use search ticket may collect visible
-// external link titles and origins if page text sharing is enabled. Never forward URL paths.
-let liveTimer = null, announced = null;
-function stopLive() {
-  if (liveTimer !== null) clearTimeout(liveTimer);
-  liveTimer = null;
-}
-function liveDocument(active) {
-  if (!policy.enabled || !policy.live || !active?.focused || hidden(active.tab)) return null;
-  const tab = active.tab, state = docs[tab.id];
-  if (!state?.document_id || state.url !== tab.url || state.title !== tab.title || tab.pendingUrl) return null;
-  return { type: "live", tab_id: tab.id, title: tab.title, url_host: hostOf(tab.url),
-    loaded: tab.status === "complete" && tab.url.startsWith("https://"),
-    root: tab.url === "https://" + hostOf(tab.url) + "/", ...ids(state) };
-}
-async function liveTab() {
-  return liveDocument(await activeTab());
-}
-function announce(tab, changedOnly) {
-  const key = [tab.tab_id, tab.document_id, tab.revision, tab.loaded].join(":");
-  if (changedOnly && announced === key) return;
-  announced = key;
-  send(tab);
-}
-function watchLive() {
-  if (!policy.live) { stopLive(); announced = null; return; }
-  if (liveTimer !== null) return;
-  liveTimer = setTimeout(async () => {
-    liveTimer = null;
-    const tab = await liveTab().catch(() => null);
-    if (tab) announce(tab, false);
-    // A lost reply must not end the poll; only live turning off does.
-    watchLive();
-  }, 350);
-}
-const handled = new Set();
-async function navigate(message) {
-  if (message.ticket) {
-    // Consume once, even on a mismatch. Returning to the source later cannot revive the ticket.
-    if (handled.has(message.ticket)) return;
-    if (handled.size >= 256) handled.delete(handled.values().next().value);
-    handled.add(message.ticket);
-  }
-  const tab = await liveTab();
-  if (!tab || tab.browser_session !== message.browser_session || tab.tab_id !== message.tab_id) return;
-  if (!["document_id", "revision", "url_host"].every(k => tab[k] === message[k])) {
-    // A refusal only. Never disclose anything from a private, background or closed tab.
-    if (message.ticket) send({ ...tab, ticket: message.ticket, ok: false });
-    return;
-  }
-  if (message.inspect && policy.text_enabled && tab.loaded && typeof message.search === "string") {
-    const url = docs[tab.tab_id].url;
-    const actual = new URL(url), target = new URL(message.search);
-    let links = [];
-    if (actual.origin === target.origin && actual.pathname === target.pathname && target.searchParams.has("q") &&
-        actual.searchParams.getAll("q").length === 1 && actual.searchParams.get("q") === target.searchParams.get("q")) {
-      // Results are page text: read them only once this document has been in front for 5 s.
-      const dwell = focusedSince + PAGE_AFTER_MS - Date.now();
-      if (dwell > 0) await new Promise(resolve => setTimeout(resolve, dwell));
-      const result = await chrome.tabs.sendMessage(tab.tab_id, { type: "results", url, text_enabled: policy.text_enabled },
-        { documentId: tab.document_id });
-      if (Array.isArray(result)) links = result.filter(item => item && !hidden(item)).slice(0, 8)
-        .map(item => ({ ...item, title: item.title.slice(0, 140) }));
-    }
-    const fresh = await liveTab();
-    if (fresh && policy.text_enabled && fresh.document_id === tab.document_id && fresh.tab_id === tab.tab_id &&
-        fresh.revision === tab.revision && docs[tab.tab_id].url === url) send({ ...tab, ticket: message.inspect, links });
-    return;
-  }
-  if (!message.ticket) {
-    if (message.active) watchLive();
-    return;
-  }
-  const id = tab.tab_id;
-  let ok = false;
-  try {
-    if (message.action === "back") await chrome.tabs.goBack(id);
-    else if (message.action === "forward") await chrome.tabs.goForward(id);
-    else if (message.action === "reload") await chrome.tabs.reload(id);
-    else if (message.action === "up" || message.action === "down") {
-      const moved = await chrome.tabs.sendMessage(id, { type: "scroll", direction: message.action, url: docs[id].url },
-        { documentId: tab.document_id });
-      if (moved !== true) throw new Error("unchanged");
-    } else return;
-    ok = true;
-  } catch { /* A removed tab, unavailable history entry or changed document cannot be retried. */ }
-  send({ ...tab, ticket: message.ticket, ok });
-}
 
 function connect() {
   if (port) return;
   try { port = chrome.runtime.connectNative(HOST); } catch { port = null; schedule(); return; }
   port.onMessage.addListener(m => {
-    if (m?.type === "navigate") { navigate(m).catch(() => {}); return; }
     if (m?.type !== "config") return;
-    policy = { live: m.live === true && m.enabled === true, enabled: m.enabled === true, text_enabled: m.text_enabled === true, mode: m.mode === "deny" ? "deny" : "allow",
+    policy = { enabled: m.enabled === true, text_enabled: m.text_enabled === true, mode: m.mode === "deny" ? "deny" : "allow",
       domains: Array.isArray(m.domains) ? m.domains : [], allow_domains: Array.isArray(m.allow_domains) ? m.allow_domains : [],
       title_patterns: Array.isArray(m.title_patterns) ? m.title_patterns : [] };
     if (!policy.enabled || !policy.text_enabled) pages.clear();
-    watchLive();
     ready.then(redactDocuments);
     attempt = 0;
     sample().catch(() => {});
   });
-  port.onDisconnect.addListener(() => { stopLive(); announced = null; port = null; policy.live = policy.enabled = false; activeKey = null; pages.clear(); ++sequence; schedule(); });
+  port.onDisconnect.addListener(() => { port = null; policy.enabled = false; activeKey = null; pages.clear(); ++sequence; schedule(); });
 }
 function schedule() {
   ready.then(redactDocuments);

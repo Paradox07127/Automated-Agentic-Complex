@@ -55,7 +55,7 @@ related: dispatch-tasks, screen-reading, screen-live, filters, permissions
 
 | 不碰的 | 说明 |
 | --- | --- |
-| 浏览器 | 不能点网页，也不能操作浏览器窗口 |
+| 浏览器 | 不碰无痕窗口、排除名单里的网站，和读不到网址的网页 |
 | 排除名单里的应用和标题 | 见[排除名单与脱敏](../privacy/filters.md) |
 | 密码框 | 不读，也不填。你正在输入密码时，她整个停下 |
 | 系统的权限、登录和密码弹窗 | 要你自己处理 |

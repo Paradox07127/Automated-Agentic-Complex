@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
-import { type AttentionSample, parseBlacklist } from '../src/common/attention.ts';
+import { type AttentionSample, type BlacklistRules, parseBlacklist } from '../src/common/attention.ts';
 import { attentionSample, type FakeAnswer } from './fake-helper.ts';
 import { LiveStream, type LiveStreamPorts } from '../src/main/stream/live.ts';
 import type { DesktopFrame, ShareOptions } from '../src/main/stream/frames.ts';
@@ -25,7 +25,7 @@ function sample(windowId: number | null, o: Partial<AttentionSample> = {}): Atte
 const frame = (windowId: number, n = 1, over: Partial<DesktopFrame> = {}): DesktopFrame => ({ screens: [SCREEN], chosen: false,
   target: { pid: 702, windowId, bounds: BOUNDS }, picture: { data: `JPEG${n}`, width: 4, height: 3, at: 1500, views: [{ x: 0, y: 0, width: 4, height: 3 }] }, ...over });
 
-function harness(o: { panel?: LiveStreamPorts['panel']; enabled?: boolean; state?: Record<string, unknown>;
+function harness(o: { panel?: LiveStreamPorts['panel']; enabled?: boolean; state?: Record<string, unknown>; rules?: BlacklistRules;
   review?: Promise<Record<string, unknown>>; notice?: (code: string, request?: { token: string; label: string }) => void } = {}) {
   const calls: [string, Record<string, unknown>][] = [];
   const frames: Record<string, unknown>[] = [];
@@ -34,7 +34,7 @@ function harness(o: { panel?: LiveStreamPorts['panel']; enabled?: boolean; state
   const h = {
     state: o.state ?? ON as Record<string, unknown>,
     pending: null as Promise<void> | null,
-    answers: {} as Record<string, (params: Record<string, unknown>) => FakeAnswer>,
+    answers: {} as Record<string, (params: Record<string, unknown>, signal?: AbortSignal) => FakeAnswer | Promise<FakeAnswer>>,
     gets: 0,
     subscribed: 0,
     feed: null as ((e: { event: string; data: string }) => void) | null,
@@ -45,7 +45,7 @@ function harness(o: { panel?: LiveStreamPorts['panel']; enabled?: boolean; state
     /** Each share opened: what it was asked for, its receivers, whether it was stopped, and how often a picture was asked for at once. */
     shares: [] as { options: ShareOptions; send(f: DesktopFrame): Promise<void>; failed(reason: string): void; stopped: boolean; refreshed: number }[],
     push: (f: DesktopFrame) => h.shares.at(-1)!.send(f),
-    rules: parseBlacklist({ mode: 'deny', bundle_ids: ['com.secret'] }),
+    rules: o.rules ?? parseBlacklist({ mode: 'deny', bundle_ids: ['com.secret'] }),
     calls, frames, logs, invalidated, inputs: [] as unknown[],
     ops: () => calls.map(([op]) => op),
     live: (state: Record<string, unknown>) => h.feed?.({ event: 'live', data: JSON.stringify(state) }),
@@ -59,10 +59,10 @@ function harness(o: { panel?: LiveStreamPorts['panel']; enabled?: boolean; state
     measurePage: () => undefined, frames: frameHub, panel: o.panel ?? (() => {}), changed: () => {},
     panelFocused: () => h.panel, notice: o.notice ?? (() => {}), pixels: () => null,
     allowText: () => h.text,
-    helper: { request: async (op, params = {}) => {
+    helper: { request: async (op, params = {}, signal) => {
       calls.push([op, params]);
       const answer = h.answers[op];
-      if (answer) return answer(params);
+      if (answer) return answer(params, signal);
       if (op === 'input.watch') return { ok: true, result: { watching: params.enabled === true } };
       if (op === 'attention.sample') return { ok: true, result: { focus_clear: true, locked: false, secure_input: false } };
       return { ok: true, result: {} };
@@ -209,6 +209,33 @@ test('dictation binds only the foreground caret and never needs the document tre
   assert.equal(await stream.draftTarget(), null);
   assert.deepEqual(h.ops(), ['ax.focused', 'ax.focused', 'ax.focused']);
   stream.agentd(false);
+});
+
+test('dictation binds a browser window by its page, and none that is private, excluded or unread', async () => {
+  const { h, stream } = await streaming({ state: { ...ON, capture_id: undefined, watch_input: true },
+    rules: parseBlacklist({ mode: 'deny', domains: ['bank.com'], title_patterns: ['^Secret'] }) });
+  const front = { app: 'Safari', bundleId: 'com.apple.Safari', pid: 702, windowId: 640, title: null, urlHost: null };
+  stream.sampled(sample(640, { front, frontIncognito: null, frontBounds: BOUNDS }));
+  h.answers['ax.focused'] = () => ({ ok: true, result: { focus: { pid: 702, frame: BOUNDS, element_key: 'k', editable: true, caret_offset: 1, selection_empty: true } } });
+  for (const [host, incognito, title, bound] of [['docs.com', null, 'Form', true], ['docs.com', false, 'Form', true], ['docs.com', true, 'Form', false],
+    ['bank.com', null, 'Form', false], [null, null, 'Form', false], ['docs.com', null, 'Secret form', false], ['docs.com', null, null, false]] as const) {
+    h.answers['browser.front_tab'] = () => ({ ok: true, result: { url_host: host, incognito, window_id: 640 } });
+    h.answers['windows.list'] = () => ({ ok: true, result: { windows: [{ window_id: 640, pid: 702, bounds: BOUNDS, layer: 0, title, app_id: 'com.apple.Safari', app_name: 'Safari' }] } });
+    assert.equal((await stream.draftTarget())?.window_id, bound ? 640 : undefined, JSON.stringify([host, incognito, title]));
+  }
+  stream.agentd(false);
+});
+
+test('dictation does not wait for a browser that is slow to tell its page', async () => {
+  const { h, stream } = await streaming({ state: { ...ON, capture_id: undefined, watch_input: true } });
+  const front = { app: 'Safari', bundleId: 'com.apple.Safari', pid: 702, windowId: 640, title: null, urlHost: null };
+  stream.sampled(sample(640, { front, frontIncognito: null, frontBounds: BOUNDS }));
+  h.answers['windows.list'] = () => ({ ok: true, result: { windows: [{ window_id: 640, pid: 702, bounds: BOUNDS, layer: 0, title: 'Form', app_id: 'com.apple.Safari', app_name: 'Safari' }] } });
+  // As HelperConnection does, the request ends with the helper's answer to the cancel.
+  h.answers['browser.front_tab'] = (_, signal) => new Promise(resolve => signal?.addEventListener('abort', () =>
+    resolve({ ok: false, error: { code: 'cancelled', message: '' } }), { once: true }));
+  const late = Promise.withResolvers<string>(), timer = setTimeout(late.resolve, 1000, 'waited');
+  try { assert.equal(await Promise.race([stream.draftTarget(), late.promise]), null); } finally { clearTimeout(timer); stream.agentd(false); }
 });
 
 test('physical input can revoke pending dictation before routing, without showing an action', async () => {

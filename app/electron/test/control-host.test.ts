@@ -149,7 +149,6 @@ test('desktop_status lists no blacklisted app and no window whose title is refus
   const h = await setup({ blacklist: parseBlacklist({ mode: 'deny', bundle_ids: ['com.apple.Notes'], title_patterns: ['^notes\\.txt$'] }) });
   try {
     assert.equal((await h.ask('desktop_status', { target: { bundle_id: 'com.apple.Notes' } })).error?.code, 'blacklisted');
-    assert.equal((await h.ask('desktop_status', { target: { pid: 900 } })).error?.code, 'browser_driver_required');
     assert.deepEqual((await h.ask('desktop_status', { target: TARGET })).result?.windows, []);
   } finally { h.cleanup(); }
 });
@@ -497,11 +496,10 @@ test('an act whose checks outlast agentd\'s wait for it is not sent', async () =
   } finally { h.cleanup(); }
 });
 
-test('blacklisted apps and window titles, browsers and this shell are never observed', async () => {
+test('blacklisted apps and window titles and this shell are never observed', async () => {
   const h = await setup({ blacklist: parseBlacklist({ mode: 'deny', bundle_ids: ['com.apple.Notes'], title_patterns: ['^notes\\.txt$'] }) });
   try {
     assert.equal((await h.ask('desktop_observe', { pid: 800, window_id: 77 })).error?.code, 'blacklisted');
-    assert.equal((await h.ask('desktop_observe', { pid: 900, window_id: 55 })).error?.code, 'browser_driver_required');
     assert.equal((await h.ask('desktop_observe', { pid: OWN, window_id: 10 })).error?.code, 'target_ambiguous');
     assert.equal((await h.ask('desktop_observe', { bundle_id: 'local.agenticcomplex.companion' })).error?.code, 'target_ambiguous');
     h.state.blacklist = NO_RULES;
@@ -511,6 +509,32 @@ test('blacklisted apps and window titles, browsers and this shell are never obse
     assert.equal(r.error?.code, 'blacklisted');
     assert.equal(r.error?.message, '此窗口标题被排除');
     assert.equal(h.sent('control.observe').length, 1);
+  } finally { h.cleanup(); }
+});
+
+test('a page in Safari is read, clicked and filled whatever its private state, unless it is known private, excluded or unread', async () => {
+  const page = (url_host: string | null, incognito: boolean | null) => ok({ url_host, incognito, window_id: 55 });
+  const SAFARI = { pid: 900, window_id: 55 };
+  const h = await setup({ blacklist: parseBlacklist({ mode: 'deny', domains: ['bank.com'] }), helper: { 'browser.front_tab': page('docs.com', null) } });
+  try {
+    for (const [tab, code] of [[page('docs.com', null), null], [page('docs.com', false), null], [page('', null), null], [page('docs.com', true), 'private_window'],
+      [page('www.bank.com', null), 'blacklisted'], [page(null, null), 'page_unreadable'], [ok({ url_host: 'docs.com', incognito: false, window_id: 56 }), 'page_unreadable'],
+      [err('ax_timeout'), 'page_unreadable']] as const) {
+      h.helper['browser.front_tab'] = tab;
+      assert.equal((await h.ask('desktop_observe', SAFARI)).error?.code ?? null, code, JSON.stringify(tab));
+      const listed = (await h.ask('desktop_status', { target: { pid: 900 } })).result?.windows as unknown[];
+      assert.equal(listed.length, code === null ? 1 : 0, JSON.stringify(tab));
+    }
+    assert.deepEqual(h.sent('browser.front_tab').at(-1)?.[1], { app_id: 'com.apple.Safari', window_id: 55 });
+    // The page is asked again right before each act.
+    for (const [action, tab, code] of [[PRESS, page('docs.com', null), null], [{ action: 'set_value', element_id: 'e1', text: 'hi' }, page('docs.com', null), null],
+      [PRESS, page('docs.com', true), 'private_window'], [PRESS, page('bank.com', null), 'blacklisted']] as const) {
+      h.helper['browser.front_tab'] = page('docs.com', null);
+      const id = await h.observe(SAFARI), acts = h.sent('control.act').length;
+      h.helper['browser.front_tab'] = tab;
+      const r = await h.ask('desktop_act', { snapshot_id: id, ...action });
+      assert.deepEqual([r.error?.code ?? null, h.sent('control.act').length - acts], [code, code === null ? 1 : 0], JSON.stringify([action, tab]));
+    }
   } finally { h.cleanup(); }
 });
 

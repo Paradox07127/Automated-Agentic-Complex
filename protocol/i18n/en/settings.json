@@ -109,7 +109,7 @@
     },
     "accessibility": {
       "label": "Accessibility",
-      "tip": "Lets the app read the text in window controls and click and type in app windows not on the exclude list (not browsers); without it, window text can’t be read and Computer Control can’t act. System Settings calls it System & App Protection Override from macOS 27.3."
+      "tip": "Lets the app read the text in window controls and click and type in app windows not on the exclude list; without it, window text can’t be read and Computer Control can’t act. System Settings calls it System & App Protection Override from macOS 27.3."
     },
     "microphone": {
       "label": "Microphone & Speech Recognition",
@@ -794,7 +794,7 @@
       "tip": "At the set daily or weekly time, your chats, agent sessions and the activity summaries of Screen Awareness are summed up into a report. Each report uses the model, a few more times when it retries after a failure. Without Screen Awareness on, the report covers only chats and agent sessions, and computer and app time stay blank; while memory recording is paused, chats from that time don’t go into the report. Takes effect after the background service restarts."
     },
     "computer_use": {
-      "desc": "Ask in Chat or Live Collaboration to have the Operator click and type for you; once on, it can act in app windows not on the exclude list; browser windows are not supported.",
+      "desc": "Ask in Chat or Live Collaboration to have the Operator click and type for you; once on, it can act in app windows and web pages not on the exclude list, but not in private windows.",
       "tip": "On macOS, Computer Control needs Accessibility and Screen Recording. With “Attach Screenshots” on, a screenshot of the window is sent to the model that controls the computer; with it off, only text and buttons are used, so a window without readable controls can’t be operated. Live collaboration uses its own key and checks controls and selections locally. Turning it on takes effect after the background service restarts; turning it off stops actions at once."
     },
     "personal_agent": {
@@ -950,7 +950,7 @@
       "daily_brief": "Writes daily and weekly summaries",
       "coding_sessions": "Follows the tasks of your coding agents",
       "personal_agent": "Runs longer jobs & schedules in background",
-      "computer_use": "Clicks and types in apps; no browsers",
+      "computer_use": "Clicks and types in apps and web pages",
       "external_access": "Lets other agents here talk to the Operator",
       "motion_generation": "Makes the Operator a new motion from one sentence",
       "motion_capture": "Applies a video's motion to the Operator",

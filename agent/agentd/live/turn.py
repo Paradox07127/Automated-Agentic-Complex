@@ -4,7 +4,6 @@ from dataclasses import replace
 import json
 import logging
 import queue
-import re
 import secrets
 import subprocess
 import threading
@@ -15,11 +14,11 @@ from urllib.parse import urlsplit
 from infra import plugins
 from infra.platform.launch import applications, launch
 from infra.platform import SHORTCUT_MODIFIER
-from live import editor, form, lookup, sites, tables
+from live import form, lookup, sites, tables
 from live.commands import ACTIONS, Command, MAX_LINES
-from live.desktop import (KINDS, Desktop, Refused, edit_anchor, edit_changes, fill_action, focused_field, insertion_verified, named,
-                          page_changed, resolve, same_document_after_edit, same_edit, same_review, says, switch_verified,
-                          toggle_verified, under, visible, window_title)
+from live.desktop import (KINDS, Desktop, Refused, edit_anchor, edit_changes, fill_action, filled, focused_field, insertion_verified, named,
+                          other_ways, page_changed, resolve, same_document_after_edit, same_review, says, switch_verified, toggle_verified,
+                          under, visible, window_title)
 from live.geometry import unchanged
 from live.guidance import ANNOUNCE, DONE, line, localized, narrated, progress
 from live.intent import app_names, proposed_homepage, search_for
@@ -46,11 +45,6 @@ _MESSAGES = {
     "response_incomplete": ("这次回复没说完就被截断了。请换个更简短的说法再问一次。", "This reply was cut off before it finished. Please ask again more briefly.", "返答が途中で切れました。もっと短く言い直してください。"),
     "response_failed": ("这次没能回答，请再说一遍。", "I couldn't answer this time. Please ask again.", "今回は答えられませんでした。もう一度お願いします。"),
     "search_unavailable": ("目前无法核对搜索结果，还没有打开网站。", "I couldn't verify the search results. I haven't opened a site.", "検索結果を確認できないためサイトを開いていません。"),
-    "page_loaded": ("浏览器显示了已确认地址的首页和标题。", "The browser showed the requested homepage and its title.", "指定したホームページとタイトルをブラウザーで確認しました。"),
-    "browser_verified": ("已核对网页变化。", "I verified the page changed.", "ページの変化を確認しました。"),
-    "browser_failed": ("网页没有执行这一步。", "The page couldn't perform that step.", "ページで操作できませんでした。"),
-    "unconfirmed": ("已发出浏览器操作，还没确认结果。", "I couldn't confirm the browser action.", "ブラウザーの操作結果を確認できませんでした。"),
-    "browser": ("浏览器已接收操作。", "The browser accepted the action.", "ブラウザーが操作を受け付けました。"),
     "website": ("已把网址交给默认浏览器。", "I sent the address to your default browser.", "既定のブラウザーにアドレスを渡しました。"),
     "search": ("已在默认浏览器发起搜索，请核对结果。", "I started a search in your browser. Check the results.", "既定のブラウザーで検索を開始しました。結果をご確認ください。"),
     "app": ("已请系统打开应用。", "I asked the system to open the app.", "アプリの起動を要求しました。"),
@@ -71,12 +65,6 @@ _MESSAGES = {
     "job_waiting": ("后台任务需要你确认，请看任务页。", "The background task needs your input in Tasks.", "タスクに確認が必要です。"),
     "table_uncertain": ("没能核对表格的行列。请放大目标区域或提供原文。", "I couldn't verify the rows and columns. Zoom in or share the text.", "行と列を確認できません。表を拡大するか、原文を共有してください。"),
     "table_image": ("只能从画面估读，数字还没有核实。", "I can only estimate from the picture. I haven't verified the numbers.", "画像からの読み取りです。数字は未確認です。"),
-    "editor_required": ("我现在只能指导。请在可信的编辑器窗口打开本机用户设置，并启用设置审阅扩展。", "I can only guide you. Open local user settings in a trusted window with Settings Review enabled.", "案内のみできます。信頼済みのウィンドウで設定確認の拡張機能を有効にしてユーザー設定を開いてください。"),
-    "editor_timeout": ("编辑器里的设置审阅扩展没有及时回应，我没有改动设置。请确认编辑器没有卡住，再试一次。", "The Settings Review extension in your editor didn't answer in time. I changed nothing. Check the editor isn't busy and try again.", "エディターの設定確認拡張機能が時間内に応答しませんでした。設定は変更していません。エディターが止まっていないか確認して、もう一度お試しください。"),
-    "editor_invalid": ("没有可核对的设置改动。请检查设置名称、类型和相关扩展。", "I couldn't validate this change. Check the setting names, types and installed extensions.", "設定名、種類、拡張機能を確認してください。変更していません。"),
-    "editor_changed": ("设置文件或选区有变化，已停止。请检查编辑器。", "The settings or selection changed. I stopped. Check the editor.", "設定や選択範囲が変わったため停止しました。エディターを確認してください。"),
-    "editor_uncertain": ("未能确认保存结果，请在编辑器里检查。我不会重复提交。", "I couldn't verify the save. Check the editor. I won't submit it again.", "保存結果を確認できません。再実行せずに停止しました。エディターで確認してください。"),
-    "editor_saved": ("已保存并核对你确认的设置，其余配置值未变。", "I verified the approved settings on disk. Other settings are unchanged.", "確認した設定を保存し、ほかの設定値が変わっていないことを確認しました。"),
     "outside_target": ("目标不在当前可操作的窗口里。", "The target is outside the active window.", "操作できるウィンドウの外です。"),
     "disabled": ("这个控件现在不能操作。", "That control is disabled.", "この項目は今は操作できません。"),
     "target_changed": ("窗口或选区变了，我停下了。", "The window or selection changed. I've stopped.", "ウィンドウか選択範囲が変わったので止めました。"),
@@ -121,10 +109,12 @@ _MESSAGES = {
                                "I need the Accessibility permission. Allow this app in System Settings.",
                                "アクセシビリティの権限がありません。システム設定でこのアプリを許可してください。"),
     "computer_use_off": ("请先在设置里开启电脑操作。", "Turn on computer control in Settings first.", "設定でパソコン操作をオンにしてください。"),
-    "browser_awareness_off": ("网页导航需要浏览器扩展和设置中的屏幕感知。当前屏幕感知已关闭。",
-                              "Web navigation needs the browser extension and Screen Awareness. Screen Awareness is off in Settings.",
-                              "ウェブ操作にはブラウザー拡張機能と画面認識が必要です。設定で画面認識がオフになっています。"),
-    "browser_driver_required": ("这个网页需要浏览器连接，我可以先指给你看。", "This page needs a browser connection. I can point things out.", "ブラウザー接続が必要です。場所は案内できます。"),
+    "private_window": ("这是无痕窗口，我不看也不操作。请换到普通窗口再叫我。",
+                       "This is a private window, so I don't read or act in it. Switch to a normal window and ask me again.",
+                       "プライベートウィンドウなので、読み取りも操作もしません。通常のウィンドウで続きを依頼してください。"),
+    "page_unreadable": ("我没读到这个网页的地址，没法核对排除名单。等网页加载完再叫我。",
+                        "I couldn't read this page's address to check your exclusions. Ask me again once it has loaded.",
+                        "このページのアドレスを読み取れず、除外リストを確認できません。読み込みが終わってから続きを依頼してください。"),
     "review": ("请在协作栏确认这一步。", "Please review this step in the panel.", "パネルでこの操作を確認してください。"),
     "declined": ("这一步没有执行。", "I skipped this step.", "この操作は行いませんでした。"),
     "duplicate": ("上一步可能已经执行，我没有重复操作。请核对当前结果。", "I skipped a possible repeat. Please check the last step.",
@@ -167,25 +157,13 @@ class Turn:
         self._once = {"pay"} if many else {"send", "pay"}  # what her being told to do covers one time only
         self.journal = journal
         self.destination = destination
-        self.context = "editor" if not destination and not handoff and not form and editor.eligible(goal) else None
-        if not self.context and mode in ("guide", "ask") and frame and frame["pid"] and tables.requested(goal):
-            self.context = "table"
+        self.context = "table" if mode in ("guide", "ask") and frame and frame["pid"] and tables.requested(goal) else None
         self.read_started = None
         self.read_done = threading.Event()
         self.read_id = secrets.token_hex(12)
         self.lines = []
-        self.landing = None
-        self.browser = None
-        self.browser_done = threading.Event()
-        self.issued = False
         self.reading_launch = self.may_lookup = self.may_look = self._turned = False
         self.readback_source = None
-        self.browser_ok = self.browser_sent = None
-        self.browser_changed = False
-        if destination and destination.kind == "browser" and live.browser:
-            identity, observed = live.browser
-            if owner._clock() - observed < 2:
-                self.browser = identity
         self.voice = mode == "act" and spoken and live.voice_anchor != HERS
         self._anchor = live.voice_anchor if self.voice else None
         self.revision = live.revision
@@ -256,9 +234,6 @@ class Turn:
         self.monitored.set()
         self.read_done.set()
         self.reviewed.set()
-        self.browser_done.set()
-        if self.landing:
-            self.landing.done.set()
         if self.desktop:
             self.desktop.cancel()
         try:
@@ -267,7 +242,7 @@ class Turn:
             pass
 
     def submit(self, event):
-        if self.aside is not None or event.seq < self._fresh and not (event.seq == -1 and self.context == "editor"):
+        if self.aside is not None or event.seq < self._fresh:
             return
         if isinstance(event, Command):
             self.journal.step("command", "failed" if event.failure else "ok", op=event.op,
@@ -584,7 +559,8 @@ class Turn:
         self._before_dispatch = old
         self._last_rect = action.rect
         try:
-            after = self._send(action, write)
+            after = self._fill(receipt, action, old) if op == "fill" else self._send(action, write)
+            write = self._writes[id(receipt)]
         except Refused as exc:
             if exc.code != "pointer_moved":
                 if exc.dispatched is False:
@@ -639,8 +615,7 @@ class Turn:
             if op == "insert":
                 return insertion_verified(old, view, action.params["text"])
             if op == "fill":
-                return any(c.id == action.params["element_id"] and c.rect == action.rect
-                           and c.value == action.params["text"].replace("\n", "\\n") for c in view.controls)
+                return filled(view, action.rect, action.params["text"])
             return op != "scroll" and page_changed(old, view)
 
         required = action.toggle or action.switch is not None or op in ("fill", "insert")
@@ -661,6 +636,10 @@ class Turn:
         verified = matches(after)
         if (required or presses) and not verified:
             verified = self._read_effect(matches, .45)
+        if op == "fill" and not verified and (again := self._fill_again(receipt, action, old)):
+            after, write = again, self._writes[id(receipt)]
+            self._settle(write, ACCEPTED)
+            verified = matches(after) or self._read_effect(matches, .45)
         if verified and op in ("fill", "insert"):
             self._edited = (edit_anchor(self.desktop.view)[:3], self.desktop.view)
         if verified:
@@ -730,6 +709,28 @@ class Turn:
             self._settle(write, REFUSED if exc.dispatched is False else UNKNOWN)
             raise
 
+    def _fill(self, receipt, action, old):
+        try:
+            return self._send(action, self._writes[id(receipt)])
+        except Refused as exc:
+            if exc.code != "action_refused" or not (after := self._fill_again(receipt, action, old)):
+                raise
+            return after
+
+    def _fill_again(self, receipt, action, old):
+        """A page may refuse a field's text or leave the field as it was: the text goes in the other way, once. None when the
+        field does not read as it did."""
+        steps = other_ways(action, old, self.desktop.observe())
+        after = None
+        while steps:
+            self._settle(self._writes[id(receipt)], ACCEPTED if after else REFUSED)
+            write = self._writes[id(receipt)] = self._begin(steps[0])
+            after = self._send(steps[0], write)
+            if after.get("user_acted") or after.get("readback_pending"):
+                raise Refused("user_paused" if after.get("user_acted") else "readback_pending")
+            steps = other_ways(action, old, after)[1:] if len(steps) > 1 else ()
+        return after
+
     def _read_effect(self, matches, timeout):
         """Read again after a paint, within timeout s. Never repeat the input."""
         started, before = time.monotonic(), self.desktop.view
@@ -790,8 +791,6 @@ class Turn:
             self._speak(args[0])
             return
         frame = self.live.frames.get(command.seq)
-        if command.seq == -1 and self.context == "editor":
-            frame = self.frame
         if frame is None and self.first_seq is not None and self.first_seq <= command.seq <= self.live.high_water and (
                 op in ("say", "format", "insert", "key", "check", "handoff", "more") or
                 op in ("click", "fill") and isinstance(args[0], str)):
@@ -801,7 +800,7 @@ class Turn:
         if op == "skipped" and self.mode != "act":
             self._missed_mark = True
             return
-        if op in ("settings", "table", "uncertain", "site", "tool") or self.context == "editor" and op not in ("say", "check") or op == "invalid":
+        if op in ("table", "uncertain", "site", "tool", "invalid"):
             raise Refused("invalid")
         if self.mode != "act" and op == "check":
             self.journal.step("ignored", reason="read_only_check")
@@ -879,15 +878,11 @@ class Turn:
     def _homepage(self):
         query = self.destination.value
         choices = sites.lookup(self.owner._controller(), query, self.owner.blacklist, self.owner.egress())
-        opened = choices is None
-        if opened:
-            page = self._launch("search", search_for(query).value, inspect=self.owner.allow_page())
-            choices = sites.candidates(page.rows, self.owner.blacklist, self.owner.egress()) \
-                if page and self.owner.allow_page() else {}
-        self.journal.step("search", count=len(choices), source="browser" if opened else "service")
+        if choices is None:
+            target = search_for(query)
+            return target.kind, target.value
+        self.journal.step("search", count=len(choices), source="service")
         if not choices:
-            if opened:
-                return None
             raise Refused("search_unavailable")
         with self.held():
             self.live.session.text(json.dumps({"name": query, "search_results": choices}, ensure_ascii=False), "site")
@@ -897,8 +892,6 @@ class Turn:
         except queue.Empty:
             raise Refused("invalid") from None
         if not event.args[0]:
-            if opened:
-                return None
             target = search_for(query)
             return target.kind, target.value
         url = proposed_homepage(event.args[0])
@@ -910,28 +903,10 @@ class Turn:
     def _open(self):
         kind, value = self.destination.kind, self.destination.value
         if kind == "site":
-            selected = self._homepage()
-            if not selected:
-                return
-            kind, value = selected
-        if kind == "browser":
-            if not self.browser:
-                raise Refused("browser_driver_required" if plugins.on("screen_awareness") else "browser_awareness_off")
-            self.browser_done.wait(5)
-            if not self.current():
-                return
-            if self.browser_ok is False:
-                raise Refused("browser_failed")
-            if self.browser_ok is None:
-                raise Refused("unconfirmed" if self.issued else "browser_driver_required")
-            verified = value in ("up", "down") or self.browser_changed
-            self._record(self.receipts[-1], verified=verified, reason="browser_readback" if verified else "dispatched")
-            self.journal.step("navigation", "ok" if verified else "unknown", op=value, verified=verified)
-            self.result = "browser_verified" if verified else kind
-            return
+            kind, value = self._homepage()
         self._launch(kind, value)
 
-    def _launch(self, kind, value, *, inspect=False):
+    def _launch(self, kind, value):
         website = kind != "app"
         try:
             if website:
@@ -969,17 +944,12 @@ class Turn:
                 if self.owner.blacklist and self.owner.blacklist.hides({**window, "title": self.candidate_title}):
                     raise Refused("blocked")
             self._quiet()
-            if website and self.owner.allow_browser() and (inspect or kind == "website"):
-                self.landing = sites.Landing(target, self.live.browser, inspect=inspect)
             self.journal.elapsed("submit_to_first_action")
             receipt = dict(op=kind, sent=None, verified=False, actor=None, reason="pending")
             self.receipts.append(receipt)
             start = time.monotonic()
             launch(target, website=website)
             self.live.stepped = time.monotonic()
-            if self.landing:
-                with self.owner._lock:
-                    self.landing.dispatched = True
             self.journal.add("action_to_readback", start)
         except (OSError, ValueError, subprocess.SubprocessError):
             raise Refused("launch_failed") from None
@@ -987,23 +957,7 @@ class Turn:
         self.live.timings.count(turn=self.revision, launches=1)
         self._record(receipt, sent=True, actor="assistant", reason="dispatched")
         self.result = kind
-        pending = self.landing
-        if pending:
-            try:
-                with self.owner._lock:
-                    if self.current() and not pending.done.is_set():
-                        self.owner._notice(self.live, "acting", token=self.input_id,
-                                           hint=message(kind, self.owner._language()))
-                pending.done.wait(12)
-                if not self.current():
-                    raise Refused("interrupted")
-                if pending.loaded and self.owner.allow_browser():
-                    self._record(receipt, verified=True, reason="browser_readback")
-                    self.result = "page_loaded"
-            finally:
-                self.landing = None
-        self.journal.step("launch", "ok" if receipt["verified"] else "unknown", op=kind, verified=receipt["verified"])
-        return pending
+        self.journal.step("launch", "unknown", op=kind, verified=False)
 
     def _submit_context(self, kind, rules):
         with self.owner._lock:
@@ -1078,66 +1032,6 @@ class Turn:
         self._answer = answer
         return True
 
-    def _settings(self):
-        writing = self.mode == "act"
-        if writing and (not editor.action_requested(self.goal) or "save" in self.bans or not self.desktop):
-            raise Refused("read_only")
-        if not writing and self.frame and self.frame["pid"] and (plugins.on("screen_reading") or plugins.on("computer_use")):
-            self._prepare(optional=True)
-        link = None
-        try:
-            if self.desktop and editor.supported(self.desktop.view):
-                link = editor.Settings(self.desktop.view, self.goal, self.current)
-        except Refused as exc:
-            if writing or exc.code == "interrupted":
-                raise
-        self.journal.step("definitions", "ok" if link else "unknown", count=len(link.entries) if link else 0)
-        if not link and writing:
-            raise Refused("editor_required")
-        if writing:
-            if self.voice and (not self._anchor or edit_anchor(self._initial) != self._anchor):
-                raise Refused("voice_target")
-            if self._initial.get("user_inputs") is None:
-                raise Refused("input_monitor_unavailable")
-            if re.search(r"全选|全部選択|select(?:ed)? all|entire selection", self.goal, re.I) and not link.selected:
-                raise Refused("focus")
-        rules = link.context(writing) if link else (
-            'Use ["say","..."] only. Guide the user. State that the settings are unavailable for checking. '
-            'Be precise about settings and types, conditional on installed extensions.')
-        self._submit_context("settings" if writing else "explain", rules)
-        if not writing:
-            return
-        command = self.only("editor_invalid", "settings", "say")
-        if command.op == "say":
-            self._handle(command)
-            return
-        receipt = dict(op="settings", planned=True, sent=False, verified=False, actor=None)
-        self.receipts.append(receipt)
-        label = link.plan(command.args[0], self.owner._language())
-        if not label:
-            self._record(receipt, verified=True, reason="already")
-            self.result = "already"
-            return
-        self.journal.step("review", op="settings")
-        self._approve(label)
-        self._quiet()
-        now = self.desktop.observe()
-        if not same_edit(self._initial, now):
-            self.journal.step("preflight", "blocked", changed=edit_changes(self._initial, now))
-            raise Refused("editor_changed")
-        self._record(receipt, sent=None, reason="pending")
-        self.journal.elapsed("submit_to_first_action")
-        start = time.monotonic()
-        try:
-            reply = link.apply()
-        except Refused:
-            raise Refused("editor_uncertain") from None
-        self.journal.add("action_to_readback", start)
-        verified = reply.get("saved") is True and reply.get("edited") is True
-        self._record(receipt, sent=reply.get("edited") is True, actor="assistant", verified=verified,
-                     reason="disk_readback" if verified else "editor_uncertain")
-        self.result = "editor_saved" if verified else "editor_uncertain"
-
     def _fill_form(self):
         frame, revision = self.first_seq, self.revision
         self._handle(Command("fill", (self.form.value,), frame, revision))
@@ -1187,19 +1081,14 @@ class Turn:
                 self._prepare()
                 self._fill_form()
                 return
-            if not self.context:
-                with self.held():
-                    self.asked = True
-                    if self.receipts:
-                        self.live.session.feedback(self.revision, [dict(r) for r in self.receipts], resume=True)
-                    self.live.session.text(self.goal, self.mode)
+            with self.held():
+                self.asked = True
+                if self.receipts:
+                    self.live.session.feedback(self.revision, [dict(r) for r in self.receipts], resume=True)
+                self.live.session.text(self.goal, self.mode)
             self._prepare()
         if self.context == "table" and self._table():
             return
-        if self.context == "editor":
-            self._settings()
-            if self.mode == "act":
-                return
         self.yields = self.mode == "act"
         while True:
             try:
@@ -1432,8 +1321,8 @@ class Turn:
                     self.result = "shown"
                 elif self._missed_mark:
                     self.result = "invalid"
-            status = "ok" if self.result in (None, "verified", "already", "format", "shown", "background", "editor_saved", "page_loaded", "browser_verified") else \
-                "unknown" if self.result in ("sent", "save_sent", "format_save", "website", "search", "app", "browser", "editor_uncertain", "unconfirmed") else "blocked"
+            status = "ok" if self.result in (None, "verified", "already", "format", "shown", "background") else \
+                "unknown" if self.result in ("sent", "save_sent", "format_save", "website", "search", "app") else "blocked"
             # A refusal can precede response.done: do not pay for extra lines.
             self.live.session.finish(self.revision, "done" if self.result and status == "ok" else
                                      "unknown" if self.sent else "not done")

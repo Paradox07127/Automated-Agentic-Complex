@@ -340,24 +340,19 @@ class LiveSessionTest(unittest.TestCase):
 
     @patch.dict(plugins.resolved, computer_use=True)
     @patch("live.turn.launch")
-    def test_missing_watch_and_physical_takeover_prevent_local_and_browser_routes(self, launch):
+    def test_a_missing_watch_and_a_physical_takeover_prevent_a_launch(self, launch):
         self.monitor = False
-        self.ask("打开 https://example.org/", "auto")
         def reply(phase, token):
             return self.live.input(dict(session_id=self.live.state()["session_id"], mode="act", phase=phase, token=token), None)[0]
+        self.ask("打开 https://example.org/", "auto")
         first = self.live._live.turn.input_id
         self.assertEqual(reply("unwatched", first), 200)
         self.assertTrue(support.wait_for(lambda: self.live._live.turn is None))
-        launch.assert_not_called()
-        page = ("client", 5, "doc", 1, "example.org")
-        self.live.browser_step(page, None, False)
-        self.ask("刷新网页", "auto")
+        self.ask("打开 https://example.org/", "auto")
         second = self.live._live.turn.input_id
-        self.assertNotIn("ticket", self.live.browser_step(page, None, False))
         self.assertEqual(reply("armed", first), 409)
         self.assertEqual(reply("interrupt", second), 200)
         self.assertEqual(reply("armed", second), 409)
-        self.assertNotIn("ticket", self.live.browser_step(page, None, False))
         launch.assert_not_called()
 
     def test_stop_during_open_cannot_start_a_session_later(self):

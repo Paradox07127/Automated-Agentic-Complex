@@ -4,7 +4,7 @@
 export interface HealthResponse { status: string; degraded: string[]; c6_contract: string }
 
 /** protocol/C6-agentd-api/schemas/context-browser-policy.json */
-export interface ContextBrowserPolicyResponse { enabled: boolean; text_enabled: boolean; live?: true }
+export interface ContextBrowserPolicyResponse { enabled: boolean; text_enabled: boolean }
 
 /** protocol/C6-agentd-api/schemas/state.json */
 export interface StateResponse {
@@ -2224,7 +2224,7 @@ export type HookClaudeResponse = {  } | {
 };
 
 /** protocol/C6-agentd-api/schemas/context-browser.json */
-export interface ContextBrowserResponse { paused?: true; active?: true; ticket?: string; action?: string }
+export interface ContextBrowserResponse { paused?: true }
 
 /** protocol/C6-agentd-api/schemas/integration-notify.json */
 export type IntegrationNotifyResponse = { delivered: 'voice' } | { delivered: 'card'; reason: string };
@@ -3242,7 +3242,7 @@ export interface ObservationBriefsSettingsRequestRequest { weekly?: boolean; min
 export type TaskUnderstandingCorrectionRequestRequest = { revision: number; action: 'correct'; text: string } | { revision: number; action: 'reject' };
 
 /** protocol/C6-agentd-api/schemas/context-browser-request.json */
-export interface ContextBrowserRequestRequest { type: 'heartbeat' | 'page' | 'selection' | 'selection_cleared' | 'live' }
+export interface ContextBrowserRequestRequest { type: 'heartbeat' | 'page' | 'selection' | 'selection_cleared' }
 
 /** protocol/C6-agentd-api/schemas/integration-line-request.json */
 export interface IntegrationLineRequestRequest { text: string; source?: string }

@@ -49,26 +49,14 @@ def web_url(value):
     return url
 
 
-_NAVIGATION = {
-    "back": r"浏览器后退|返回上一页|网页后退|go back|前のページに戻って",
-    "forward": r"浏览器前进|网页前进|go forward|次のページに進んで",
-    "reload": r"刷新(?:当前)?(?:网页|页面)|(?:refresh|reload) (?:the )?page|ページを更新して",
-    "down": r"(?:网页|页面)(?:向|往)?下(?:滚动?|翻)(?:一页)?|scroll (?:the )?page down|ページを下にスクロールして",
-    "up": r"(?:网页|页面)(?:向|往)?上(?:滚动?|翻)(?:一页)?|scroll (?:the )?page up|ページを上にスクロールして",
-}
-
-
 def _address(value):
     url = web_url(value)
     return url if url and (re.match(r"https://|www\.", value, re.I) or not _FILE.search(value)) else None
 
 
 def destination(text):
-    """A browser step or an address written out: the requests whose target needs no router."""
+    """An address written out: the one request whose target needs no router."""
     text = text.strip().rstrip("。！!")
-    for action, pattern in _NAVIGATION.items():
-        if re.fullmatch(_PREFIX + "(?:" + pattern + ")", text, re.I):
-            return Destination("browser", action)
     opened = _OPEN.fullmatch(text) or re.fullmatch(r"(.+?)を(?:開いて|起動して)(?:ください)?", text)
     url = opened and _address(opened[1].strip())
     return Destination("website", url) if url else None

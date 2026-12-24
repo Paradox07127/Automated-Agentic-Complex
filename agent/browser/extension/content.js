@@ -39,9 +39,6 @@ const editable = (node) => (node?.nodeType === 1 ? node : node?.parentElement)?.
 function pageText() {
   const root = document.querySelector("article") || document.querySelector("main") || document.body;
   if (!root || editable(root)) return "";
-  return renderedText(root, 2000);
-}
-function renderedText(root, limit) {
   // Walk rendered text only, never form values or contenteditable contents. Stop at the cap.
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
@@ -50,8 +47,8 @@ function renderedText(root, limit) {
     },
   });
   let text = "", node;
-  while (text.length < limit && (node = walker.nextNode())) text += " " + node.textContent.replace(/\s+/g, " ");
-  return text.trim().slice(0, limit);
+  while (text.length < 2000 && (node = walker.nextNode())) text += " " + node.textContent.replace(/\s+/g, " ");
+  return text.trim().slice(0, 2000);
 }
 
 function snapshot(collectText, forceText) {
@@ -67,36 +64,6 @@ function snapshot(collectText, forceText) {
 }
 
 function receiveSnapshot(message, _sender, respond) {
-  if (message?.type === "results") {
-    const links = [];
-    if (message.text_enabled === true && enabled && alive() && document.visibilityState === "visible" && document.hasFocus() &&
-        location.href === message.url) {
-      const origins = new Set();
-      for (const a of document.querySelectorAll("a[href]")) {
-        if (links.length >= 8) break;
-        if (a.protocol !== "https:" || a.hostname === location.hostname || a.port || a.username || a.password ||
-            origins.has(a.origin) || editable(a) || a.closest("[aria-hidden=true],[hidden]")) continue;
-        const rect = a.getBoundingClientRect();
-        if (!rect.width || !rect.height || rect.bottom <= 0 || rect.right <= 0 || rect.top >= innerHeight ||
-            rect.left >= innerWidth || getComputedStyle(a).visibility !== "visible") continue;
-        // Whole up to 512: background tests the title patterns on it before cutting it to 140.
-        const title = renderedText(a, 512);
-        if (!title) continue;
-        origins.add(a.origin);
-        links.push({ url: a.origin + "/", title });
-      }
-    }
-    respond(links);
-    return;
-  }
-  if (message?.type === "scroll") {
-    if (!enabled || !alive() || document.visibilityState !== "visible" || !document.hasFocus() ||
-        location.href !== message.url || !["up", "down"].includes(message.direction)) { respond(false); return; }
-    const before = window.scrollY;
-    window.scrollBy({ top: (message.direction === "up" ? -1 : 1) * window.innerHeight * 0.8, behavior: "instant" });
-    respond(window.scrollY !== before);
-    return;
-  }
   if (message?.type !== "snapshot") return;
   if (!alive()) { respond(null); return; }
   enabled = message.enabled === true;

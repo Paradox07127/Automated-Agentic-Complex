@@ -141,8 +141,6 @@ def _valid(op, a, size):
         return n == 0
     if op == "table":
         return 2 <= n <= 17 and a[0] in ("select", "max", "min", "sum", "average") and all(_text(x, 64) for x in a[1:])
-    if op == "settings":
-        return n == 1 and isinstance(a[0], dict) and 0 < len(a[0]) <= 8
     if op == "site":
         return n == 1 and isinstance(a[0], str) and len(a[0]) <= 253
     if op in ("say", "insert", "check"):
@@ -294,7 +292,7 @@ class Lines:
                         if op == "key":
                             cause = "invalid_key"
                         elif op not in ACTIONS and op not in SHAPES and op not in PAGE_LAYOUTS and op not in (
-                                "say", "site", "tool", "uncertain", "lookup", "settings", "table", "check", "handoff", "more",
+                                "say", "site", "tool", "uncertain", "lookup", "table", "check", "handoff", "more",
                                 "look", "display", "walk", "unit", "move", "point", "erase"):
                             cause = "unknown_command"
                         if self.read_only and not commands and not first and not prefixed and (op in SHAPES or op in PAGE_LAYOUTS):

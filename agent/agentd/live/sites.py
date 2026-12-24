@@ -1,7 +1,5 @@
 import logging
 import re
-import secrets
-import threading
 from urllib.parse import urlsplit
 
 from infra.secrets import ModelError
@@ -76,42 +74,3 @@ def lookup(controller, query, blacklist, egress):
         return candidates(search(backend, query, count=6), blacklist, egress)
     except (WebError, OSError, ValueError, ModelError):
         raise Refused("search_unavailable") from None
-
-
-class Landing:
-    """Read-only after OS dispatch. Never treat an existing tab, a title change or a redirect as a match."""
-    def __init__(self, url, previous, *, inspect=False):
-        self.url = url
-        self.host = urlsplit(url).hostname
-        self.previous = previous[0] if previous else None
-        self.inspect = inspect
-        self.ticket = secrets.token_hex(12)
-        self.issued = None
-        self.rows = []
-        self.loaded = False
-        self.done = threading.Event()
-        self.dispatched = False
-        self.seen = set()
-
-    def observe(self, identity, title, loaded, root, reply, links, allow_page):
-        if not self.dispatched:
-            self.seen.add(identity[:3])
-            return {}
-        if self.done.is_set() or identity[-1] != self.host or self.previous and identity[:3] == self.previous[:3] or \
-                identity[:3] in self.seen:
-            return {}
-        if not loaded or not title.strip():
-            return {}
-        if not self.inspect:
-            self.loaded = bool(root and urlsplit(self.url).path in ("", "/") and not urlsplit(self.url).query
-                               and not urlsplit(self.url).fragment)
-            self.done.set()
-        elif not allow_page():
-            self.done.set()
-        elif not self.issued:
-            self.issued = identity
-            return {"inspect": self.ticket, "search": self.url}
-        elif self.issued == identity and reply == self.ticket:
-            self.rows = links if isinstance(links, list) else []
-            self.done.set()
-        return {}

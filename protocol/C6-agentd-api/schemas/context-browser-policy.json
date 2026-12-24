@@ -6,9 +6,6 @@
     },
     "text_enabled": {
       "type": "boolean"
-    },
-    "live": {
-      "const": true
     }
   },
   "required": [

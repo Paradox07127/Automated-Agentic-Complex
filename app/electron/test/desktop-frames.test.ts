@@ -13,6 +13,8 @@ const WHOLE: Part = [0, 0, 1, 1];
 const MOTION = new Uint8Array([1]);
 const privateWindow = { pid: 11, window_id: 43, app_id: 'secret', app_name: 'Secret', bounds: left };
 
+type Tab = { ok: true; result: Record<string, unknown> } | { ok: false; error: { code: string; message: string } };
+
 function fixture(panelBounds: () => typeof target | null = () => null) {
   const requests: RenderRequest[] = [], motions: MotionRequest[] = [], tracks: string[][] = [];
   const h = { cursor: right, panel: false, locked: false, paused: false, hidden: false, frame: 1, focusClear: true, stopped: 0, windows: [foreground, privateWindow], drawing: 0,
@@ -21,7 +23,7 @@ function fixture(panelBounds: () => typeof target | null = () => null) {
     displays: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }], ops: [] as string[], avatarExcluded: false,
     screens: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }],
     front: { front: { windowId: 42, pid: 10, bundleId: 'editor' } } as AttentionSample, bar: null as number | null,
-    browserTab: { ok: true, result: { url_host: 'example.com', incognito: false } } as { ok: true; result: Record<string, unknown> } | { ok: false; error: { code: string; message: string } } };
+    browserTab: { ok: true, result: { url_host: 'example.com', incognito: false } } as Tab | ((windowId: unknown) => Tab | Promise<Tab>) };
   const hub = new FrameHub({
     reader: {
       async sources(ids) { tracks.push(ids); },
@@ -37,14 +39,14 @@ function fixture(panelBounds: () => typeof target | null = () => null) {
     cursorScreen: () => h.cursor,
     displays: async () => h.displays,
     screens: async () => { h.screenReads++; return h.screens; },
-    helper: { request: async (op: string): Promise<FakeAnswer> => {
+    helper: { request: async (op: string, params: Record<string, unknown> = {}): Promise<FakeAnswer> => {
       h.ops.push(op);
       if (op === 'windows.list') {
         const windows = [...h.windows];
         h.onList();
         return { ok: true, result: { windows } };
       }
-      if (op === 'browser.front_tab') return h.browserTab;
+      if (op === 'browser.front_tab') return typeof h.browserTab === 'function' ? h.browserTab(params.window_id) : h.browserTab;
       if (op === 'ax.focused' && h.focused) return { ok: true, result: h.focused };
       return { ok: true, result: { focus_clear: h.focusClear, secure_input: op === 'attention.sample' ? h.secure() : false, locked: h.locked } };
     } },
@@ -428,6 +430,43 @@ test('the browser in front shows on the desktop only by a tab answer that names 
       assert.deepEqual(requests[0].masks, shown ? [left] : [target, left], `window_id ${named}`);
       assert.deepEqual(d.target, shown ? { pid: 12, windowId: 55, bounds: target } : null, `window_id ${named}`);
     } finally { stop(); }
+  }
+});
+
+test('every browser window on the desktop shows by its own page: only a private, an excluded or an unread one stays masked', async () => {
+  const { h, share, requests } = fixture();
+  const at = (n: number) => ({ x: n * 300, y: 0, width: 280, height: 200 });
+  const pages = [['docs.com', null], ['docs.com', false], ['', null], ['docs.com', true], ['bank.com', null], [null, null]] as const;
+  h.windows = pages.map((_, i) => ({ pid: 12 + i, window_id: 60 + i, app_id: i % 2 ? 'com.google.Chrome' : 'com.apple.Safari', app_name: 'Browser', title: `Page ${i}`,
+    bounds: at(i), alpha: 1 }));
+  h.rules = parseBlacklist({ mode: 'deny', domains: ['bank.com'] });
+  h.browserTab = id => ({ ok: true, result: { url_host: pages[Number(id) - 60]![0], incognito: pages[Number(id) - 60]![1], window_id: id } });
+  const second = Promise.withResolvers<DesktopFrame>(), lost: string[] = [];
+  let sent = 0;
+  const stop = share(async f => { if (++sent === 2) second.resolve(f); }, reason => lost.push(reason));
+  try {
+    await second.promise;
+    assert.deepEqual(requests.map(r => r.masks), [pages.map((_, i) => at(i)), [at(3), at(4), at(5)]]);
+    assert.deepEqual(lost, [], 'a page read behind the window worked on is no other view');
+  } finally { stop(); }
+});
+
+test('a picture waits for no browser behind the window worked on, and one that cannot show is not asked', async () => {
+  const chrome = (id: number, bounds: typeof target) => ({ ...foreground, pid: 12, window_id: id, app_id: 'com.google.Chrome', app_name: 'Google Chrome', title: 'Page', bounds });
+  const beside = { x: 1100, y: 20, width: 500, height: 400 };
+  for (const [only, asks] of [[() => true, []], [null, [56]]] as const) {
+    const { h, share, requests } = fixture(), asked: unknown[] = [];
+    h.windows = [foreground, chrome(55, { x: 20, y: 30, width: 400, height: 300 }), chrome(56, beside)];
+    h.browserTab = id => { asked.push(id); return new Promise(() => {}); };
+    const second = Promise.withResolvers<void>();
+    let sent = 0;
+    const stop = share(async () => { if (++sent === 2) second.resolve(); h.frame++; }, second.reject, { only });
+    const late = setTimeout(() => second.reject(new Error('the picture waits')), 2000);
+    try {
+      await second.promise;
+      assert.deepEqual(asked, asks);
+      if (!only) assert.ok(requests.every(r => r.masks.some(m => m.x === beside.x)), 'masked until it is read');
+    } finally { clearTimeout(late); stop(); }
   }
 });
 

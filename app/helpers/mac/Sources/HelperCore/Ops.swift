@@ -56,7 +56,7 @@ enum Ops {
             "workspace.watch": Handler(onMain: true, run: Workspace.watch, answered: Workspace.state.answered),
             "attention.sample": Handler(run: Attention.sample),
             "presence.watch": Handler(onMain: true, run: Presence.watch, answered: Presence.state.answered),
-            "browser.front_tab": Handler(run: Browser.frontTab),
+            "browser.front_tab": Handler(cancellable: Browser.frontTab),
             "input.modifiers": Handler(run: Modifiers.read),
             "input.watch": Handler(onMain: true, run: InputWatch.watch, answered: InputWatch.state.answered),
             "input.actions": Handler(onMain: true, run: ActionWatch.watch, answered: ActionWatch.state.answered),

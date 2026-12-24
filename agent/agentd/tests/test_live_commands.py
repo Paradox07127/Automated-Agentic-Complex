@@ -21,7 +21,7 @@ from brain.request_bounds import wants_confirmation  # noqa: E402
 from live.session import LiveSessions
 from live import turn as turns
 from live.turn import message
-from test_live_session import ACT, FakeRouter, ScriptedSession, arm, opens, window_view
+from test_live_session import ACT, ASK, FakeRouter, ScriptedSession, arm, opens, window_view
 from tool_gateway.gateway import ToolGateway
 
 BOUNDS = dict(x=-800, y=45, width=800, height=520)
@@ -213,6 +213,62 @@ class DesktopStream(unittest.TestCase):
                 self.assertFalse(any(d.get("code") == "review" for _, d in self.events))
         self.assertEqual((self.provider.texts, self.router.calls), ([], []))
 
+    def page(self, role, value="", takes=("set_value", "insert_text"), label="Name"):
+        """A page with one field that takes text only by the actions in takes; what was done, in order."""
+        done, field = [], dict(value=value, selected=False)
+
+        def read(method, args, **kw):
+            self.calls.append((method, args))
+            result = {}
+            if method == "desktop_act":
+                done.append(args["action"])
+                result = dict(action_id="local", verified=False)
+                if args["action"] == "key":
+                    field["selected"] = args["key"] == "a"
+                elif args["action"] in takes:
+                    field["value"] = args["text"].replace("\n", "\\n") if args["action"] == "set_value" or field["selected"] else \
+                        field["value"] + args["text"].replace("\n", "\\n") + "\\n"
+                elif args["action"] in self.refused:
+                    return dict(error=dict(code="action_refused"))
+            # A page may number its controls anew once it changed.
+            n = str(10 + len(done))
+            tree = f"1 window Form\n\t2 web area Form\n\t\t{n} {role[2:].replace('Text', 'text ').lower()} {label}, Value: {field['value']}"
+            return dict(mode="full", target=TARGET, snapshot_id=str(len(self.calls)), elements=[control(n, role, 10)], tree=tree, user_inputs=0, **result)
+        self.client.call = read
+        return done
+
+    def test_a_field_of_a_page_that_leaves_or_refuses_a_set_text_is_typed_into(self):
+        for role, value, takes, refused, expected in (
+                ("AXTextField", "", ("set_value",), (), ["set_value"]),
+                ("AXTextField", "", ("insert_text",), (), ["set_value", "key", "insert_text"]),
+                ("AXTextField", "", ("insert_text",), ("set_value",), ["set_value", "key", "insert_text"]),
+                ("AXTextField", "Ada", ("insert_text",), (), ["set_value", "key", "insert_text"]),
+                ("AXTextArea", "", ("insert_text",), (), ["insert_text"]),
+                ("AXTextArea", "", ("set_value",), ("insert_text",), ["insert_text", "set_value"])):
+            with self.subTest(role=role, value=value, takes=takes, refused=refused):
+                self.events.clear()
+                self.refused = refused
+                done, text = self.page(role, value, takes), "Bob\nExample" if role == "AXTextArea" else "Bob"
+                self.request("把名字填成 Bob", "auto")
+                self.emit("fill", text)
+                self.done()
+                self.assertEqual((done, self.provider.receipts[-1]["verified"]), (expected, True))
+
+    def test_a_field_that_took_other_text_is_not_written_again(self):
+        self.refused = ()
+        done = self.page("AXTextField")
+        plain = self.client.call
+
+        def masked(method, args, **kw):
+            view = plain(method, args, **kw)
+            view["tree"] = view["tree"].replace("Value: Bob", "Value: B-ob")
+            return view
+        self.client.call = masked
+        self.request("把名字填成 Bob", "auto")
+        self.emit("fill", "Bob")
+        self.done()
+        self.assertEqual((done, self.provider.receipts[-1]["verified"]), (["set_value"], False))
+
     def test_a_dictated_form_still_asks_before_what_only_its_dialog_warns_of(self):
         self.form(buttons=("确定", "Public"))
         plain = self.client.call
@@ -244,6 +300,20 @@ class DesktopStream(unittest.TestCase):
                 self.assertIn(message("verified", "zh-Hans"), self.done())
                 self.assertEqual(self.dispatches, list(self.actions))
                 self.assertFalse(any(d.get("code") == "review" for _, d in self.events))
+
+    def test_a_step_in_a_web_page_and_a_setting_of_an_editor_are_ordinary_requests(self):
+        for goal, route in (("刷新网页", ACT), ("网页往下滚", ACT), ("go back", ACT), ("帮我把 VS Code 的字体设置改大一点", ACT),
+                            ("VS Code 设置在哪改字体", ASK)):
+            with self.subTest(goal=goal):
+                self.events.clear()
+                self.dispatches.clear()
+                self.router.always = route
+                self.request(goal, "auto")
+                self.assertTrue(support.wait_for(lambda: self.provider.texts[-1:] == [goal]))
+                self.assertEqual(self.provider.mode, route["route"])
+                self.emit("click", "审核")
+                self.done()
+                self.assertEqual(self.dispatches, ["3"] if route is ACT else [])
 
     def test_only_what_cannot_be_taken_back_and_the_user_did_not_say_gets_a_card(self):
         self.after = lambda _: dict(verified=True)

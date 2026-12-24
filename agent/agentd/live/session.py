@@ -92,7 +92,6 @@ class _Live:
         self.receipts = []
         self.takeover = []
         self.jobs = {}
-        self.browser = None
         self.notice = None
         self.view_epoch = 0
         self.capture_id = self.capture_source = None
@@ -171,14 +170,13 @@ class LiveSessions:
     def __init__(self, guide, publish, paused, provider, language, voice, clock=time.monotonic,
                  api_key=lambda: "", character=lambda: "", controller=lambda: None, wake_voice=lambda: None,
                  appearance=lambda: "game", trace=None, allow_text=lambda: False,
-                 allow_browser=lambda: False, allow_page=lambda: False, user_turn=lambda active: None,
+                 user_turn=lambda active: None,
                  router=lambda key: None, secure_input=lambda: False, window_blocked=lambda window_id: None,
                  egress=EgressPolicy, speech_cancelled=lambda speech_id, reason: None):
         self._router = router
         self._speech_cancelled = speech_cancelled
         self.egress = egress
         self._user_turn = user_turn
-        self.allow_browser, self.allow_page = allow_browser, allow_page
         self.allow_text = allow_text
         self.trace = trace
         self._appearance = appearance
@@ -202,52 +200,6 @@ class LiveSessions:
     def active(self):
         """Takes no lock: the ambient speech gate asks from under its own."""
         return self._live is not None or self._opening is not None
-
-    def browser_step(self, identity, reply, ok, *, title="", loaded=False, root=False, links=None):
-        """A lost acknowledgement must not replay a step."""
-        with self._lock:
-            live = self._live
-            if not live or not plugins.on("computer_use") or self._paused():
-                return {}
-            # An acknowledgment describes the source tab: never replace a fresh document with a stale one.
-            if not reply:
-                live.browser = (identity, self._clock())
-            turn = live.turn
-            landing = turn.landing if turn else None  # the turn clears it outside this lock
-            if landing and turn.current() and self.allow_browser():
-                follow = landing.observe(identity, title, loaded, root, reply, links, self.allow_page)
-                return {"active": True, **follow}
-            if not turn or not turn.current() or not turn.browser or turn.browser_done.is_set():
-                return {"active": True}
-            action = turn.destination.value
-            if reply:
-                # An old or duplicate response cannot turn a refusal into success, or undo an accepted dispatch.
-                same = turn.browser == identity
-                if turn.issued and turn.browser_ok is None and reply == turn.input_id and \
-                        (same or ok is False and identity[:2] == turn.browser[:2]):
-                    turn.browser_ok = ok is True
-                    turn.journal.add("action_to_readback", turn.browser_sent)
-                    turn.receipts[-1].update(sent=turn.browser_ok, actor="assistant" if turn.browser_ok else None,
-                                             reason="dispatched" if turn.browser_ok else "browser_failed")
-                    if not turn.browser_ok or action in ("up", "down") or turn.browser_changed:
-                        turn.browser_done.set()
-            elif turn.browser != identity:
-                if turn.issued and identity[:2] == turn.browser[:2] and action in ("back", "forward", "reload"):
-                    if identity[2] != turn.browser[2] and loaded and title.strip() and \
-                            (action != "reload" or identity[-1] == turn.browser[-1]):
-                        turn.browser_changed = True
-                        if turn.browser_ok is True:
-                            turn.browser_done.set()
-                else:
-                    turn.browser = None
-                    turn.browser_done.set()
-            elif not turn.issued and turn.monitor_ready and time.monotonic() >= turn.quiet_until:
-                turn.issued = True
-                turn.browser_sent = time.monotonic()
-                turn.journal.elapsed("submit_to_first_action")
-                turn.receipts.append(dict(op=action, sent=None, verified=False, actor=None, reason="pending"))
-                return {"ticket": turn.input_id, "action": action}
-            return {"active": True}
 
     def reached(self, speech_id, started=True):
         with self._lock:
@@ -534,9 +486,9 @@ class LiveSessions:
                     return False
                 live.high_water = seq
             turn = live.turn
-            landing = turn and (turn.landing or turn.issued or turn.reading_launch) and not error and not turn.review_id
+            launched = turn and turn.reading_launch and not error and not turn.review_id
             # Never let the new window silently fulfil a request meant for the old one.
-            interrupted = turn is not None and (turn.frame is not None or live.source is not None) and not landing or \
+            interrupted = turn is not None and (turn.frame is not None or live.source is not None) and not launched or \
                 live.waiting is not None and live.waiting is not live.consulting
             if error == "permission_denied" or \
                     error == "capture_failed" and interrupted and not live.source:
@@ -544,14 +496,13 @@ class LiveSessions:
             if error and error != "blocked":
                 live.capture_error = error
             live.drop_view()
-            live.browser = None
             recording = live.draft_id is not None and (turn is not None or live.opening())
             if recording and error:
                 interrupted, recording = True, False
                 live.drafting = False
                 live.drop_draft()
             elif recording:
-                hers = turn.aside is None and (turn.sent or bool(landing) or live.opening()) if turn else live.opening()
+                hers = turn.aside is None and (turn.sent or bool(launched) or live.opening()) if turn else live.opening()
                 live.voice_anchor = HERS if hers else None
                 if hers:
                     live.draft_target = None

@@ -2,7 +2,7 @@
 // the platform helper.
 import spec from '../../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
 import type { HelperResults } from './ops.generated.ts';
-import { hideAlso, isBrowser, PRIVATE_KEY, PUTTY_KEY, type RawWindow, type Rect, redactText } from './attention.ts';
+import { hideAlso, hides, isBrowser, PRIVATE_KEY, PUTTY_KEY, type RawWindow, type Rect, redactText, type Tab } from './attention.ts';
 import { readGate, type ReadState } from './capture-rules.ts';
 import { i18n, tKey } from './i18n.ts';
 import { cut } from './json.ts';
@@ -298,20 +298,21 @@ export function lookalikes(listed: readonly RawWindow[], windowId: number): RawW
 /** What control's reads are judged by besides the window: capture-rules' ReadState for `control`. */
 export type ControlReadState = Extract<ReadState, { purpose: 'control' }>;
 
-/** readGate for reading `app`'s window titled `title`, as the refusal agentd is given. `title` is the window's CG title,
- *  null when it cannot be read (no Screen Recording): while any title rule exists such a window is refused, since the AX
- *  observation would still read it. `title` undefined: no window is chosen yet; `hides` reads an empty title as it reads
- *  none, so only the app's rules hold. */
-export function controlRefusal(app: RunningApp, title: string | null | undefined, secureInput: boolean, s: ControlReadState): ControlError | null {
-  const window = { app: app.name, bundleId: app.appId, exe: app.exe, pid: app.pid, windowId: null, title: title === undefined ? '' : title, urlHost: null };
-  // Browsers are refused before their private state would matter: a packaged one by its exe name too.
-  const browser = app.exe !== null && isBrowser(app.exe.toLowerCase()) ? { ...window, bundleId: app.exe.toLowerCase() } : window;
-  switch (readGate({ window: browser, incognito: false, secureInput }, s).refusal) {
+/** readGate for reading the window `seen` of `app`, as the refusal agentd is given. Its `title` is the window's CG title, null
+ *  when it cannot be read (no Screen Recording): while any title rule exists such a window is refused, since the AX
+ *  observation would still read it. `seen` null: no window is chosen yet, and only what refuses every window of the app holds. */
+export function controlRefusal(app: RunningApp, seen: { title: string | null; tab: Tab } | null, secureInput: boolean, s: ControlReadState): ControlError | null {
+  const window = { app: app.name, bundleId: app.appId, exe: app.exe, pid: app.pid, windowId: null, title: seen ? seen.title : '', urlHost: seen?.tab.host ?? null };
+  // The allow list may name a browser's sites instead of the browser.
+  const rules = seen === null && [app.appId, app.exe?.toLowerCase()].some(isBrowser) ? { ...s.rules, mode: 'deny' as const } : s.rules;
+  switch (readGate({ window, incognito: seen ? seen.tab.incognito : false, secureInput }, { ...s, rules }).refusal) {
     case null: return null;
     case 'disabled': return new ControlError('disabled', 'readOff');
-    case 'browser_driver_required': return new ControlError('browser_driver_required', 'browserUnsupported');
+    case 'incognito': return new ControlError('private_window', 'privateWindow');
+    case 'browser_unknown': return new ControlError('page_unreadable', 'pageUnreadable');
     case 'secure_input': return new ControlError('secure_input', 'secureInput');
     case 'screen_off': return new ControlError('screen_locked', 'screenLocked');
-    default: return new ControlError('blacklisted', title === undefined ? 'appExcluded' : title === null ? 'titleUnreadable' : 'titleExcluded');
+    default: return new ControlError('blacklisted', seen === null ? 'appExcluded' : seen.title === null ? 'titleUnreadable'
+      : hides(rules, { ...window, title: '' }, s.ownPids) ? 'siteExcluded' : 'titleExcluded');
   }
 }

@@ -3,21 +3,9 @@
   "properties": {
     "paused": {
       "const": true
-    },
-    "active": {
-      "const": true
-    },
-    "ticket": {
-      "type": "string"
-    },
-    "action": {
-      "type": "string"
     }
   },
   "examples": [
-    {},
-    {
-      "active": true
-    }
+    {}
   ]
 }

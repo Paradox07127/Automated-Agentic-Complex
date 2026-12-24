@@ -55,7 +55,7 @@ For sign-in, payment, delete and send steps that you did not ask for clearly, sh
 
 | Not touched | Details |
 | --- | --- |
-| Browsers | She cannot click web pages or control browser windows |
+| Browsers | She does not touch private windows, sites on the Exclude List or pages whose address she cannot read |
 | Apps and titles on the Exclude List | See [Exclude List and Redaction](../privacy/filters.md) |
 | Password fields | Not read and not filled in. While you are typing a password, she stops completely |
 | System permission, sign-in and password dialogs | You handle these yourself |

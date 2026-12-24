@@ -83,8 +83,6 @@ cd agent/agentd/tests
 AGENTD_DEV_CATALOG="$PWD/fixtures/characters/current.json" ../../.venv/bin/python -I -m unittest discover -s . -p 'test_*.py'
 ```
 
-可选的编辑器扩展单独测试。在仓库根目录执行 `npm --prefix agent/editor ci --ignore-scripts` 和 `npm --prefix agent/editor test`，检查本机请求、设置预览和取消后的写入保护。只改该扩展时，开发档仍检查仓库边界。
-
 ### Electron 外壳
 
 ```sh

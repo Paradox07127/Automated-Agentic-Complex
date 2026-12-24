@@ -51,7 +51,6 @@ DIAG_ITEMS = 512
 
 class NoLive:
     active = stop = reached = staticmethod(lambda *_, **__: False)
-    browser_step = staticmethod(lambda *_, **__: {})
 
 
 class StateView:
@@ -142,8 +141,6 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
                             or ("blacklisted" if self.attention is not None and self.attention.window_hidden(wid) else None),
                             allow_text=lambda: saved_value(self.privacy_config, "share_window_text") is True
                             and saved_value(self.privacy_config, "screen_context_level") in ("focused", "window"),
-                            allow_browser=lambda: bool(self.attention and self.attention.browser_capture_allowed()),
-                            allow_page=self.page_text_allowed,
                             provider=lambda: saved_value(self.privacy_config, "live_provider"),
                             appearance=lambda: saved_value(self.privacy_config, "live_appearance"),
                             controller=lambda: self.character_agent, wake_voice=lambda: self.voice.wake(),

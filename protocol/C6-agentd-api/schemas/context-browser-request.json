@@ -6,8 +6,7 @@
         "heartbeat",
         "page",
         "selection",
-        "selection_cleared",
-        "live"
+        "selection_cleared"
       ]
     }
   },

@@ -1,5 +1,5 @@
 // One resident track per selected source. Another consumer never broadens its view.
-import { browserState, mayBePrivate, sampleKnown, type AttentionSample, type BlacklistRules, type Rect } from '../../common/attention.ts';
+import { browserOf, mayBePrivate, sampleKnown, type AttentionSample, type BlacklistRules, type Rect, type Tab, type WindowApp, windowTab } from '../../common/attention.ts';
 import { contains, overlaps, type MediaReader, type MotionRequest, type Part, type Picture, sameBounds, type SourceTile } from '../../common/capture.ts';
 import { readGate } from '../../common/capture-rules.ts';
 import type { ControlTarget } from '../../common/computer-control.ts';
@@ -117,16 +117,15 @@ interface Snapshot {
   masks: Rect[];
   /** Each refused window whole, left out or not: a crop next to one is refused. */
   whole: Rect[];
-  blocked: Rect[];
   allowed: Rect[] | undefined;
-  /** `allowed` is the front window and what its app shows over it: a menu that opens there is no other view. */
-  only: boolean;
+  /** The refused windows, and with an allow list the shown ones; empty when the front window shows alone, where a menu that
+   *  opens is no other view. A browser behind is in neither: its page may be read at any time, and that is no other view. */
+  others: Rect[][];
   target: DesktopFrame['target'];
   windows: Listed;
-  /** The front browser window's tab; null unless the rules let the window show, so a refused one is read again each time. */
-  tab: FrontTab | null;
+  /** The browser windows that show, by id. */
+  pages: ReadonlySet<number>;
 }
-interface FrontTab { app: string | null; windowId: number; title: string; state: ReturnType<typeof browserState> }
 type Listed = (ReturnType<typeof decodeWindows>[number] & { opaque: boolean })[];
 
 /** `windows.list`'s windows, each `opaque` only when the helper gives its alpha as 1. */
@@ -182,18 +181,48 @@ function area(a: Rect, b: Rect) {
     Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
 }
 
+/** What the browser windows show. An answer serves while its window keeps its title: a read can start a process. */
+class Pages {
+  private readonly helper: HelperPort;
+  private readonly known = new Map<number, { title: string; tab: Tab }>();
+  private readonly asked = new Map<number, Promise<Tab>>();
+
+  constructor(helper: HelperPort) { this.helper = helper; }
+
+  get(w: Listed[number]): Tab | null {
+    const kept = this.known.get(w.windowId);
+    return kept?.title === w.title ? kept.tab : null;
+  }
+
+  async read(w: Listed[number], app: WindowApp): Promise<Tab> {
+    const tab = await windowTab(this.helper, app, w.windowId);
+    if (w.title && (tab.host !== null || tab.incognito)) this.known.set(w.windowId, { title: w.title, tab });
+    else this.known.delete(w.windowId);
+    return tab;
+  }
+
+  /** Reads a window no picture waits for, once at a time. */
+  behind(w: Listed[number], app: WindowApp): void {
+    if (this.asked.has(w.windowId)) return;
+    this.asked.set(w.windowId, this.read(w, app).finally(() => this.asked.delete(w.windowId)));
+  }
+
+  forget(windowId: number): void { this.known.delete(windowId); }
+  clear(): void { this.known.clear(); }
+}
+
 interface Look {
   retained?: DesktopFrame['target'];
-  /** An earlier answer, used in place of a new read while the same window with the same title is in front. A read can
-   *  start a process. */
-  known?: FrontTab | null;
+  pages: Pages;
+  /** The browser windows a picture just taken shows: each is read anew, and no other one is read or shown. */
+  shown?: ReadonlySet<number>;
   only?: OnlyWindow | null;
   /** The display the target is on; without it the target is the front window. */
   on?: Rect | null;
 }
 
 async function snapshot(p: Ports, look: Look, retryCanvas = true): Promise<Snapshot> {
-  const { retained, known, only, on } = look;
+  const { retained, pages, shown: taken, only, on } = look;
   // Hidden before the titled window list is read; checked again after it.
   if (p.hidden()) throw new Error('paused');
   const canvas = p.drawing(), barFocused = p.panelFocused();
@@ -213,55 +242,75 @@ async function snapshot(p: Ports, look: Look, retryCanvas = true): Promise<Snaps
   if (retryCanvas && canvas !== drawing) return snapshot(p, look, false);
   const { windows, avatar } = apart(p, listed, drawing);
   const front = sample.front;
-  const frontTitle = windows.find(w => w.pid === front?.pid && w.windowId === front.windowId)?.title;
-  const reuse = known && known.app === front?.bundleId && known.windowId === front.windowId && known.title === frontTitle;
-  const tab = reuse ? known.state : front?.bundleId && mayBePrivate(front.bundleId)
-    ? browserState(front.bundleId, await p.helper.request('browser.front_tab', { app_id: front.bundleId }), front.windowId)
-    : { host: null, incognito: false };
-  const rules = p.blacklist(), blocked: Rect[] = [], visible: Rect[] = [], refused: number[] = [];
-  let target: DesktopFrame['target'] = null, refusal = '';
+  const at = windows.findIndex(w => w.pid === front?.pid && w.windowId === front.windowId);
+  const most = (w: Listed[number]) => !!on && 2 * area(w.bounds, on) >= area(w.bounds, w.bounds);
+  const top = windows.findIndex(w => most(w) && !own.includes(w.pid));
+  // The windows that may be the target.
+  const waited = windows.map((w, i) => i === at || i === top ||
+    w.windowId === retained?.windowId && w.pid === retained.pid && (!!on || barFocused));
+  const apps = windows.map((w, i) => ({ appId: w.appId ?? (i === at ? front!.bundleId : null), exe: w.exe }));
+  const browsers = apps.map(a => browserOf(a) != null);
+  /** Whether a browser window behind can show at all. */
+  const inView = (w: Listed[number], i: number) => only ? i < at && w.pid === front!.pid && overlaps(w.bounds, windows[at].bounds)
+    : !windows.slice(0, i).some(v => v.opaque && contains(v.bounds, w.bounds));
+  const unread: Tab = { host: null, incognito: null };
+  const tabs = await Promise.all(windows.map((w, i) => {
+    const app = apps[i];
+    if (!browsers[i]) return windowTab(p.helper, app, w.windowId);
+    if (taken) return taken.has(w.windowId) ? pages.read(w, app) : unread;
+    if (!waited[i] && !inView(w, i)) return unread;
+    const kept = pages.get(w);
+    if (kept) return kept;
+    if (waited[i]) return pages.read(w, app);
+    pages.behind(w, app);
+    return unread;
+  }));
+  const rules = p.blacklist(), blocked: Rect[] = [], visible: Rect[] = [], others: Rect[] = [], refused: number[] = [], shows = new Set<number>();
+  // `page` never leaves the shell. A changed tab must retire the old view even in the same browser window.
+  let target: DesktopFrame['target'] = null, page: string | null = null, refusal = '';
   for (const [i, w] of windows.entries()) {
-    const focused = w.windowId === front?.windowId && w.pid === front.pid;
+    const focused = i === at, tab = tabs[i], settled = !browsers[i] || waited[i];
     const gate = readGate({ window: { windowId: w.windowId, pid: w.pid, app: w.appName, title: w.title,
-      bundleId: w.appId, exe: w.exe, urlHost: focused ? tab.host : null }, secureInput: false,
-      incognito: focused ? tab.incognito : mayBePrivate(w.appId) ? null : false },
+      bundleId: w.appId, exe: w.exe, urlHost: tab.host }, secureInput: false, incognito: tab.incognito },
     { purpose: 'live', rules, ownPids: own, screenOff: false, paused: false, redact: false });
     if (gate.refusal || (!w.appId && !w.appName)) {
       refused.push(i);
       if (own.includes(w.pid)) continue;
-      blocked.push(w.bounds);
+      if (settled) blocked.push(w.bounds);
+      // The page may change under the same title.
+      if (waited[i]) pages.forget(w.windowId);
       if (focused) refusal = gate.refusal ?? 'no_app';
     } else {
       visible.push(w.bounds);
+      if (settled) others.push(w.bounds);
+      if (browsers[i]) shows.add(w.windowId);
       const kept = retained?.pid === w.pid && retained.windowId === w.windowId;
       // On the chosen display: the front window, else the one worked on, else the topmost.
-      if (on ? 2 * area(w.bounds, on) >= area(w.bounds, w.bounds) && (!target || focused || kept && target.windowId !== front?.windowId)
+      if (on ? most(w) && (!target || focused || kept && target.windowId !== front?.windowId)
         : focused && (!only || only({ bundleId: w.appId, urlHost: tab.host })) || kept && p.panelFocused()) {
         target = { pid: w.pid, windowId: w.windowId, bounds: w.bounds };
+        page = mayBePrivate(w.appId) ? JSON.stringify([tab.host, w.title]) : null;
       }
     }
   }
   const closed = refused.map(i => windows[i].bounds);
   if (only) {
     // The front window alone, with its app's own windows over it (a menu, a sheet).
-    const at = windows.findIndex(w => w.windowId === target?.windowId && w.pid === target.pid);
-    const shown = windows.flatMap((w, i) => target && i <= at && w.pid === target.pid && !refused.includes(i) &&
+    const under = windows.findIndex(w => w.windowId === target?.windowId && w.pid === target.pid);
+    const shown = windows.flatMap((w, i) => target && i <= under && w.pid === target.pid && !refused.includes(i) &&
       overlaps(w.bounds, target.bounds) ? [i] : []);
     visible.splice(0, visible.length, ...shown.map(i => windows[i].bounds));
     refused.splice(0, refused.length, ...windows.flatMap((w, i) => !shown.includes(i) && visible.some(v => overlaps(w.bounds, v)) ? [i] : []));
-    blocked.length = 0;
+    blocked.length = others.length = 0;
   }
   const leftOut = p.uncaptured([...avatar ? [avatar.windowId] : [], ...refused.map(i => windows[i].windowId)]);
   const masks = ownMasks(p, avatar && !leftOut.includes(avatar.windowId) ? avatar : null), whole = [...masks, ...closed];
   for (const i of refused) {
     if (!leftOut.includes(windows[i].windowId)) masks.push(...showing(windows, i, refused));
   }
-  // This key never leaves the shell. A changed tab must retire the old view even in the same browser window.
-  const page = front && mayBePrivate(front.bundleId) ? JSON.stringify([tab.host, front.title, frontTitle]) : null;
-  const kept = page !== null && target !== null && target.windowId === front!.windowId && frontTitle
-    ? { app: front!.bundleId, windowId: target.windowId, title: frontTitle, state: tab } : null;
   const bar = p.panelWindow(), behindPanel = !target && bar !== null && front?.windowId === bar;
-  return { panel: barFocused, behindPanel, masks, whole, blocked, allowed: only || rules.mode === 'allow' ? visible : undefined, only: !!only, refusal, target, windows, page, tab: kept };
+  return { panel: barFocused, behindPanel, masks, whole, allowed: only || rules.mode === 'allow' ? visible : undefined,
+    others: rules.mode === 'allow' ? [blocked, others] : [blocked], refusal, target, windows, page, pages: shows };
 }
 
 /** What whole-screen motion paints over: her figure, our panel and what shows of our windows, or she would follow herself. */
@@ -287,7 +336,7 @@ export function sourceWindowId(id: string): number | null {
 
 function viewKey(id: string, s: Snapshot) {
   // The companion's bubbles are masked on each read. Moving one must never cancel her own reply.
-  return JSON.stringify([id, s.target, s.blocked, s.only ? null : s.allowed, s.page]);
+  return JSON.stringify([id, s.target, s.others, s.page]);
 }
 
 export class FrameHub {
@@ -351,9 +400,9 @@ export class FrameHub {
       await open(o.only ? [active] : tiles);
       let last = '', covered = '', force = true, gap = false, refused = '', picked = 'null', sent = false;
       let canvas = this.p.drawing();
-      let tab: FrontTab | null = null;
-      const desktopSnapshot = async (known: FrontTab | null) => {
-        const read = () => snapshot(this.p, { retained: this.focus, known, only: o.only, on: this.aside });
+      const pages = new Pages(this.p.helper);
+      const desktopSnapshot = async (shown?: ReadonlySet<number>) => {
+        const read = () => snapshot(this.p, { retained: this.focus, pages, shown, only: o.only, on: this.aside });
         const view = await read().catch((e: unknown) => {
           if (e instanceof Error && e.message === 'paused' && !this.p.hidden() &&
               (this.p.panelFocused() || (e as { refocused?: boolean }).refocused)) return null;
@@ -415,7 +464,7 @@ export class FrameHub {
         this.aside = wanted?.bounds ?? null;
         if (!o.only) active = wanted ?? ((o.busy() && sent ? null : under()) ?? active);
         let before;
-        try { before = await desktopSnapshot(tab); } catch (e) {
+        try { before = await desktopSnapshot(); } catch (e) {
           if (!(e instanceof Error) || e.message !== 'paused') throw e;
           if (!current()) return;
           lost('paused');
@@ -423,7 +472,6 @@ export class FrameHub {
         }
         if (!current()) return;
         if (!before) return retryAfterPanel();
-        tab = before.tab;
         if (o.only) {
           const box = before.target?.bounds;
           if (!box) {
@@ -453,15 +501,17 @@ export class FrameHub {
         if (picture) {
           // Whether this picture leaves the shell is decided on a tab read after it was taken.
           let after;
-          try { after = await desktopSnapshot(null); } catch (e) {
+          try { after = await desktopSnapshot(before.pages); } catch (e) {
             if (!(e instanceof Error) || e.message !== 'paused') throw e;
             if (!current()) return;
             lost('paused');
             return wait();
           }
           if (!current()) return;
-          tab = after?.tab ?? null;
-          if (!after || after.panel !== before.panel) return retryAfterPanel();
+          if (!after || after.panel !== before.panel) {
+            pages.clear();
+            return retryAfterPanel();
+          }
           if (key !== viewKey(active.id, after) || this.p.hidden()) {
             force = true;
             last = '';
@@ -596,7 +646,8 @@ export class FrameHub {
   // unshared or spanning window requires the native single-window observation instead.
   async control(target: ControlTarget): Promise<string | null> {
     const view = this.desktop;
-    const tile = view?.tiles.find(t => contains(t.bounds, target.frame)), look = { only: this.only, on: this.aside, retained: this.focus };
+    const tile = view?.tiles.find(t => contains(t.bounds, target.frame)), look = { only: this.only, on: this.aside, retained: this.focus,
+      pages: new Pages(this.p.helper), shown: new Set([target.windowId]) };
     if (!view || !tile || this.p.hidden()) return null;
     const valid = (s: Snapshot) => {
       const index = s.windows.findIndex(w => w.windowId === target.windowId && w.pid === target.pid);

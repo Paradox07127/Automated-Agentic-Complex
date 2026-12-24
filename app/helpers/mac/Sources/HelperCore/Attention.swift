@@ -306,8 +306,7 @@ enum Modifiers {
     }
 }
 
-/// `browser.front_tab`: an AppleScript, sent only when Automation is
-/// already granted, so it never prompts.
+/// `browser.front_tab`. Its AppleScripts are sent only when Automation is already granted, so it never prompts.
 enum Browser {
     static let safari = "com.apple.Safari"
     static let chrome = "com.google.Chrome"
@@ -347,16 +346,17 @@ enum Browser {
         """
 
     /// Off the main thread: AEDeterminePermissionToAutomateTarget can wait on the browser.
-    static func frontTab(_ params: [String: Any]) throws(Outcome) -> Outcome {
+    static func frontTab(_ params: [String: Any], _ cancelled: () -> Bool) throws(Outcome) -> Outcome {
         let appId = params["app_id"] as! String
         let apps = NSRunningApplication.runningApplications(withBundleIdentifier: appId)
         guard !apps.isEmpty else { throw .failure(code: "process_gone", message: "no running app has that app id") }
+        let pids = Set(apps.map(\.processIdentifier))
+        if let id = JSON.int(params["window_id"]) { return .success(page(of: id, appId: appId, pids: pids, cancelled)) }
         guard appId == safari || appId == chrome else { return .success(["url_host": NSNull(), "incognito": NSNull(), "window_id": NSNull()]) }
         if let code = failure(permission(appId)) { throw .failure(code: code, message: "the tab of that app cannot be read") }
         let read = front(appId: appId, output: AppleScript.run(appId == safari ? safariSource : chromeSource))
         let info = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        let id = read.window.flatMap { window($0.bounds, title: $0.title, in: info.compactMap { Windows.window($0, titles: true) },
-                                              pids: Set(apps.map(\.processIdentifier))) }
+        let id = read.window.flatMap { window($0.bounds, title: $0.title, in: info.compactMap { Windows.window($0, titles: true) }, pids: pids) }
         return .success(["url_host": JSON.optional(read.tab.host), "incognito": JSON.optional(read.tab.incognito),
                          "window_id": JSON.optional(id)])
     }
@@ -378,6 +378,166 @@ enum Browser {
             pids.contains($0.pid) && $0.layer == 0 && ($0.title == nil || $0.title == title) && $0.bounds.near(bounds, 1)
         }
         return found.count == 1 ? found[0].id : nil
+    }
+
+    private static let privateLock = NSLock()
+    /// Whether each window is private as its browser's script told, by window id: a window never changes it.
+    private static var privates: [Int: Bool] = [:]
+    /// The windows whose own title was read without the mark of a private one. A title with it is read again each time, for a
+    /// page can bring such words.
+    private static var plain: Set<Int> = []
+
+    /// The answer for the window `id`: its page by Accessibility, else by the script while it is the app's front window. A
+    /// private window's site is not told.
+    private static func page(of id: Int, appId: String, pids: Set<Int32>, _ cancelled: () -> Bool) -> [String: Any] {
+        let windows = Windows.onScreen().filter { pids.contains($0.pid) && $0.layer == 0 }
+        guard let window = windows.first(where: { $0.id == id }) else {
+            return ["url_host": NSNull(), "incognito": NSNull(), "window_id": NSNull()]
+        }
+        var secret = privateLock.withLock { privates[id] }, host: String?, titled: Bool?
+        if secret != true, AX.trusted {
+            (host, titled) = page(window, appId: appId, known: privateLock.withLock { secret == false || plain.contains(id) }, cancelled)
+            if titled == true { secret = true } else if titled == false { privateLock.withLock { _ = plain.insert(id) } }
+        }
+        if secret != true, host == nil || secret == nil && appId == chrome, all.contains(appId), windows.first?.id == id, !cancelled(),
+           failure(permission(appId)) == nil {
+            let read = front(appId: appId, output: AppleScript.run(appId == safari ? safariSource : chromeSource))
+            if let seen = read.window, self.window(seen.bounds, title: seen.title, in: windows, pids: pids) == id {
+                host = host ?? read.tab.host
+                secret = secret ?? read.tab.incognito
+                if let told = read.tab.incognito { privateLock.withLock { privates[id] = told } }
+            }
+        }
+        return ["url_host": JSON.optional(secret == true ? nil : host), "incognito": JSON.optional(secret), "window_id": id]
+    }
+
+    /// The window's site, and whether it is private by its title or, in Safari, its address field: false only where the browser
+    /// always marks its title. While the title is not the window's own the site is nil, unless the window is `known` not to be
+    /// private. Asks again while a browser just told to builds its first tree, within the op's 2 s.
+    private static func page(_ window: Windows.Window, appId: String, known: Bool, _ cancelled: () -> Bool) -> (host: String?, isPrivate: Bool?) {
+        _ = AccessibilitySwitch.turnOn(window.pid, browsers: true)
+        let end = Date().addingTimeInterval(1.2)
+        while true {
+            guard !cancelled(), !AX.skipped(window.pid) else { return (nil, nil) }
+            let reader = AXReader(pid: window.pid, limit: AX.text, deadline: Date().addingTimeInterval(0.5))
+            if let element = element(of: window, reader) {
+                let told = known ? false : isPrivate(title: reader.string(element, kAXTitleAttribute), appId: appId, own: window.title)
+                if told == true { return (nil, true) }
+                if let told {
+                    var host = host(reader.string(element, kAXDocumentAttribute))
+                    if host == nil || appId == safari {
+                        let read = walk(element, reader)
+                        if appId == safari, read.fields.contains(where: SafariWords.shared.fields.contains) { return (nil, true) }
+                        host = host ?? read.host
+                    }
+                    if host != nil { return (host, nameOf(appId) == nil ? nil : told) }
+                }
+            }
+            guard AccessibilitySwitch.settling(window.pid) != nil, Date() < end else { return (nil, nil) }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+    }
+
+    /// The AX window of `window`; of several with its frame, the one whose title begins as its own does.
+    private static func element(of window: Windows.Window, _ reader: AXReader) -> AXUIElement? {
+        let found = reader.elements(reader.app(), kAXWindowsAttribute).filter { reader.frame($0)?.near(window.bounds, 2) == true }
+        if found.count < 2 { return found.first }
+        guard let title = window.title, !title.isEmpty else { return nil }
+        let named = found.filter { reader.string($0, kAXTitleAttribute)?.hasPrefix(title) == true }
+        return named.count == 1 ? named[0] : nil
+    }
+
+    /// The site of the largest page in the window, and what its text fields outside the pages are called.
+    private static func walk(_ window: AXUIElement, _ reader: AXReader) -> (host: String?, fields: [String]) {
+        var queue = [window], next = 0, fields: [String] = [], best: (host: String, area: CGFloat)?
+        while next < queue.count, next < 400, !reader.expired {
+            let item = queue[next]
+            next += 1
+            let values = reader.attributes(item, [kAXRoleAttribute, kAXChildrenAttribute, kAXDescriptionAttribute, "AXURL"])
+            switch values[0] as? String {
+            case "AXWebArea":
+                guard let host = host((values[3] as? URL)?.absoluteString) else { continue }
+                let size = reader.frame(item).map { $0.width * $0.height } ?? 0
+                // A page without a site beside one that has one, such as developer tools, does not stand for the window.
+                if best == nil || best!.host.isEmpty && !host.isEmpty || best!.host.isEmpty == host.isEmpty && size > best!.area { best = (host, size) }
+            case kAXTextFieldRole, kAXComboBoxRole:
+                if let name = values[2] as? String { fields.append(name) }
+            default: queue += (values[1] as? [AXUIElement]) ?? []
+            }
+        }
+        return (best?.host, fields)
+    }
+
+    /// The site of a page's address: "" for a page without one, nil without an address.
+    static func host(_ address: String?) -> String? {
+        guard var address, !address.isEmpty else { return nil }
+        for wrapper in ["view-source:", "blob:", "filesystem:"] where address.hasPrefix(wrapper) { address.removeFirst(wrapper.count) }
+        guard let url = URLComponents(string: address), let host = url.host else { return "" }
+        // `chrome://settings` and an extension's id are no sites; Safari's reader keeps the site under a scheme of its own.
+        return ["http", "https"].contains(url.scheme?.lowercased()) || host.contains(".") ? host : ""
+    }
+
+    /// "$1 (Incognito)" in every language of Chrome's locale.pak: the word in the brackets, lower case, without joiners.
+    private static let incognito: Set<String> = [
+        "anonimni način", "anonimno", "anonym", "anonymní režim", "gizli mod", "hali fiche", "in incognito", "incognito",
+        "incògnit", "incógnito", "inkognito", "inkognito režīms", "inkognitó mód", "modo anônimo", "navegação anónima",
+        "navigation privée", "samaran", "ανώνυμη περιήγηση", "анонімний перегляд", "без архивирања", "инкогнито",
+        "גלישה בסתר", "التصفح المتخفي", "ناشناس", "پوشیدگی", "गुप्त", "ছদ্মবেশী", "છૂપી", "மறைநிலை", "అజ్ఞాతంగా", "ಅದೃಶ್ಯ",
+        "ആള്മാറാട്ടം", "โหมดไม่ระบุตัวตน", "ማንነትን የማያሳውቅ", "ẩn danh", "シークレット モード", "无痕", "無痕模式", "시크릿 모드"
+    ]
+
+    /// The browsers that write their name after a normal window's title, and that name.
+    private static func nameOf(_ appId: String) -> String? {
+        [("com.google.Chrome", "Chrom"), ("org.chromium.Chromium", "Chrom"), ("com.microsoft.edgemac", "Microsoft Edge"), ("com.brave.Browser", "Brave")]
+            .first { appId.hasPrefix($0.0) }?.1
+    }
+
+    /// Whether the AX title of a window says that it is private; `own` is its title in the window list, where a browser adds
+    /// nothing. nil: the title is not the window's, as while a dialog in it has the focus. Each browser is judged by its own
+    /// marks at the place it writes them, for a page can be named like any of them.
+    static func isPrivate(title: String?, appId: String, own: String?) -> Bool? {
+        func visible(_ text: String?) -> String {
+            String(String.UnicodeScalarView((text ?? "").unicodeScalars.filter { !(0x200b...0x200f).contains($0.value) && $0 != "\u{2060}" && $0 != "\u{feff}" }))
+        }
+        let title = visible(title), own = visible(own)
+        func has(_ pattern: String) -> Bool { title.range(of: pattern, options: .regularExpression) != nil }
+        if appId == safari { return SafariWords.shared.titles.contains { title == $0.whole || title.hasPrefix($0.before) && title.hasSuffix($0.after) } }
+        if ["org.mozilla.", "org.torproject.", "app.zen-browser.", "net.waterfox.", "io.gitlab.librewolf"].contains(where: appId.hasPrefix) {
+            // browser-main-private-suffix-for-content in Firefox's browser.ftl: en, zh-CN, zh-TW, ja.
+            return ["Private Browsing", "隐私浏览", "隱私瀏覽模式", "プライベートブラウジング"].contains { title.hasSuffix(" — " + $0) }
+        }
+        guard let name = nameOf(appId) else {
+            return (appId.hasPrefix("com.vivaldi.") || appId.hasPrefix("com.operasoftware.")) && has(#"[-–—] (Vivaldi|Opera)( \w+)? ?[(（][^()（）]+[)）]$"#)
+        }
+        if !title.isEmpty, title == own { return false }
+        switch name {
+        case "Chrom":
+            if let mark = title.range(of: #"[(（][^()（）]+[)）]$"#, options: .regularExpression),
+               incognito.contains(title[mark].dropFirst().dropLast().lowercased()) { return true }
+        case "Brave": if has(#"[-–—] Brave( \w+)? ?[(（][^()（）]+[)）]$"#) { return true }
+        default: if has(#" - \[InPrivate\]( [-–—] .*Microsoft Edge.*)?$|[(（]InPrivate[)）]$"#) { return true }
+        }
+        return has(#"[-–—:]\s.*"# + name) ? false : nil
+    }
+
+    /// Safari's own words for a private window in every language macOS has, read from its framework.
+    struct SafariWords {
+        static let shared = SafariWords(resources: "/System/Library/PrivateFrameworks/Safari.framework/Versions/A/Resources")
+        /// A window title without a page, and what stands around the page's name in one with a page.
+        var titles: [(whole: String, before: String, after: String)] = []
+        var fields: Set<String> = []
+
+        init(resources: String) {
+            let folders = (try? FileManager.default.contentsOfDirectory(atPath: resources)) ?? []
+            for folder in folders where folder.hasSuffix(".lproj") {
+                guard let words = NSDictionary(contentsOfFile: "\(resources)/\(folder)/Localizable.strings") as? [String: Any] else { continue }
+                if let field = words["smart search field in a private window"] as? String { fields.insert(field) }
+                let parts = (words["%@, Private Browsing"] as? String)?.components(separatedBy: "%@") ?? []
+                if parts.count == 2, let whole = words["Private Browsing (window title)"] as? String, !(parts[0] + parts[1]).isEmpty {
+                    titles.append((whole, parts[0], parts[1]))
+                }
+            }
+        }
     }
 
     static let all = [safari, chrome]

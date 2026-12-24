@@ -83,8 +83,6 @@ cd agent/agentd/tests
 AGENTD_DEV_CATALOG="$PWD/fixtures/characters/current.json" ../../.venv/bin/python -I -m unittest discover -s . -p 'test_*.py'
 ```
 
-The optional editor extension has its own checks. From the repository root, run `npm --prefix agent/editor ci --ignore-scripts` and `npm --prefix agent/editor test` to exercise local requests, setting previews and cancellation before saving. The development gate still checks repository boundaries for extension-only edits.
-
 ### Electron shell
 
 ```sh

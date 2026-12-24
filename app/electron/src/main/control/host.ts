@@ -4,7 +4,7 @@
 import { rmSync } from 'node:fs';
 import { win32 } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
-import { type BlacklistRules, type RawWindow, sampleKnown } from '../../common/attention.ts';
+import { type BlacklistRules, type RawWindow, sampleKnown, windowTab } from '../../common/attention.ts';
 import {
   ACTIONS, actParams, chooseApp, type ComputerUseActivity, type ComputerUsePhase, type RunningApp,
   computerUseState, type ControlEnabled, ControlError, type ControlReadState, controlRefusal, type ControlRequest, type ControlResponse,
@@ -355,15 +355,18 @@ export class ControlHost {
    *  says so (`same_title`), and the other is listed too when it is of another process of the app. */
   private async statusTargets(raw: Record<string, unknown>): Promise<Record<string, unknown>[]> {
     const { app, windows, secureInput, state } = await this.appWindows(raw);
-    const mine = windows.filter((w) => controlRefusal(app, w.title, secureInput, state) === null);
+    const allowed = async (of: RunningApp, w: RawWindow) => await this.refusal(of, w, secureInput, state) === null;
+    const mine: RawWindow[] = [];
+    for (const w of windows) if (await allowed(app, w)) mine.push(w);
     const listed = await this.listed(mine.map((w) => w.windowId));
     const others = mine.flatMap((w) => lookalikes(listed, w.windowId)).filter((w) => w.pid !== app.pid);
     // Another process's window is judged by its own app, as a read of it would be.
     const running = others.length > 0 ? decodeApps(await this.call('apps.running', {})) : [];
-    const elsewhere = others.filter((w) => {
+    const elsewhere: RawWindow[] = [];
+    for (const w of others) {
       const of = running.find((a) => a.pid === w.pid);
-      return of !== undefined && controlRefusal(of, w.title, secureInput, state) === null;
-    });
+      if (of !== undefined && await allowed(of, w)) elsewhere.push(w);
+    }
     const shown = [...new Map([...mine, ...elsewhere].map((w) => [w.windowId, w])).values()].slice(0, 32);
     const same = new Set(shown.filter((w) => lookalikes(listed, w.windowId).length > 0).map((w) => w.windowId));
     return shown.map((w) => ({ window_id: w.windowId, pid: w.pid, bundle_id: app.appId, bounds: w.bounds,
@@ -393,12 +396,19 @@ export class ControlHost {
     const apps = decodeApps(await this.call('apps.running', pid === null ? {} : { pid }, signal));
     const { secureInput, state } = await this.readState(signal);
     const app = chooseApp(apps, pid, bundle, this.ports.ownPids());
-    const refusal = controlRefusal(app, undefined, secureInput, state);
+    const refusal = controlRefusal(app, null, secureInput, state);
     if (refusal) throw refusal;
     // Layer 0 only: system permission, login and password dialogs sit above it and are never a target.
     const windows = decodeWindows(await this.call('windows.list', { pid: app.pid, layer0_only: true, include_titles: true }, signal))
       .filter((w) => w.pid === app.pid);
     return { app, windows, secureInput, state };
+  }
+
+  /** controlRefusal for `w`, whose page is asked for now. */
+  private async refusal(app: RunningApp, w: RawWindow, secureInput: boolean, state: ControlReadState, signal?: AbortSignal): Promise<ControlError | null> {
+    const tab = await windowTab(this.ports.helper, app, w.windowId, signal);
+    throwIfAborted(signal);
+    return controlRefusal(app, { title: w.title, tab }, secureInput, state);
   }
 
   /** What controlRefusal judges besides the window, now; a helper that does not answer counts as secure input. */
@@ -417,8 +427,8 @@ export class ControlHost {
     const candidates = windows.filter((w) => raw.window_id === undefined || w.windowId === raw.window_id);
     if (candidates.length !== 1) throw new ControlError('target_ambiguous', 'windowAmbiguous');
     const w = candidates[0];
-    const titled = controlRefusal(app, w.title, secureInput, state);
-    if (titled) throw titled;
+    const refusal = await this.refusal(app, w, secureInput, state, signal);
+    if (refusal) throw refusal;
     this.names.set(app.pid, app.name);
     return { target: { bundleId: app.appId, pid: app.pid, windowId: w.windowId, launchedAt: app.launchedAt, frame: w.bounds }, app };
   }

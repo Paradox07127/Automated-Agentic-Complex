@@ -417,8 +417,8 @@
     "browser.front_tab": {
       "platforms": ["macos", "windows"],
       "timeout_ms": 2000,
-      "description": "window_id is the window the tab was read in, the window_id windows.list gives (on macOS a CGWindowID); missing or null: the helper cannot tell which window it is, and a tab answer that does not name the window asked about tells nothing about that window.",
-      "params": {"type": "object", "properties": {"app_id": {"type": "string", "minLength": 1}}, "required": ["app_id"]},
+      "description": "Without window_id: the front window's tab, for what the app reads on its own; incognito is null when the browser does not say. With window_id: the page that window of any browser shows, for a collaboration or an act the user asked for; url_host is \"\" for a page without a site and null when the page could not be read, and incognito is true whenever anything tells that the window is private, else false or null; a private window's site is null. The result's window_id is the window the tab was read in, the window_id windows.list gives (on macOS a CGWindowID); missing or null: the helper cannot tell which window it is, and a tab answer that does not name the window asked about tells nothing about that window.",
+      "params": {"type": "object", "properties": {"app_id": {"type": "string", "minLength": 1}, "window_id": {"type": "integer", "minimum": 1}}, "required": ["app_id"]},
       "result": {
         "type": "object",
         "properties": {"url_host": {"type": ["string", "null"]}, "incognito": {"type": ["boolean", "null"]}, "window_id": {"type": ["integer", "null"], "minimum": 1}},

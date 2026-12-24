@@ -1,7 +1,7 @@
 import { MAX_MESSAGE } from '../../../../protocol/ui-bridge/desktop.mts';
 import type { C12ClipItem, C12Window } from './ops.generated.ts';
 import { type AttentionSample, type BlacklistRules, isBrowser, mayBePrivate, type RawWindow, type Rect, redactText } from './attention.ts';
-import { type CaptureWindow, captureBlockReason, readGate } from './capture-rules.ts';
+import { type CaptureWindow, captureBlockReason } from './capture-rules.ts';
 import { i18n } from './i18n.ts';
 import { cut, int, parseJson, str } from './json.ts';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
@@ -255,12 +255,9 @@ export function imageResult(r: AgentdReply, okStatus: 200 | 202): ContextResult 
 export function lookRefusal(w: CaptureWindow, s: { rules: BlacklistRules; ownPids: readonly number[]; axTrusted: boolean;
   allowImages: boolean; readPlugin: boolean; screenOff: boolean }): LookWhy | null {
   if (w.secureInput) return 'secure_input';
-  // Before readGate, which judges a browser by its driver before the screen.
   if (!s.readPlugin || s.screenOff) return 'paused';
-  const controls = readGate({ ...w, incognito: false },
-    { purpose: 'control', readPlugin: true, screenOff: false, redact: true, rules: s.rules, ownPids: s.ownPids }).refusal;
-  const browser = controls === 'browser_driver_required';
-  if (controls !== null && !browser) return 'blacklisted';
+  const browser = isBrowser(w.window.bundleId);
+  if (!browser && captureBlockReason({ ...w, incognito: false }, s.rules, s.ownPids) !== null) return 'blacklisted';
   if (!browser && s.axTrusted) return null;
   const picture = captureBlockReason(w, s.rules, s.ownPids);
   if (browser && picture !== null) return picture;

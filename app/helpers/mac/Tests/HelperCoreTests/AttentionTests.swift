@@ -30,6 +30,44 @@ final class AttentionTests: XCTestCase {
         }
     }
 
+    /// Only a page's site is told; an address inside another scheme keeps its site, so that an excluded one stays excluded.
+    func testAPagesSiteFromItsAddress() {
+        for (address, host) in [("https://bank.example/a", "bank.example"), ("http://localhost:3000/", "localhost"), ("view-source:https://bank.example/", "bank.example"),
+                                ("blob:https://bank.example/1-2", "bank.example"), ("safari-reader://www.bank.example/a", "www.bank.example"), ("chrome://newtab/", ""),
+                                ("chrome-extension://abcdefghij/page.html", ""), ("about:blank", ""), ("file:///Users/a/b.html", ""), ("", nil), (nil, nil)] as [(String?, String?)] {
+            XCTAssertEqual(Browser.host(address), host, address ?? "nil")
+        }
+    }
+
+    /// Only a private window is refused, so a title that says so must be known in each language, and an ordinary page named like
+    /// one, or like another browser's, must not count. A title that is not the window's own tells nothing.
+    func testAPrivateWindowByItsTitle() {
+        let chrome = "com.google.Chrome", edge = "com.microsoft.edgemac", brave = "com.brave.Browser", firefox = "org.mozilla.firefox"
+        for (appId, title, expected) in [
+            (chrome, "Page - Google Chrome (Incognito)", true), (chrome, "页面 - Google Chrome（无痕）", true), (chrome, "頁面 - Google Chrome (無痕模式)", true),
+            (chrome, "ページ - Google Chrome（シークレット モード）", true), (chrome, "Seite - Google Chrome (anonym)", true), (chrome, "페이지 - Chrome (시크릿 모드)", true),
+            (chrome, "പേജ് - Google Chrome (ആള്\u{200d}മാറാട്ടം)", true), (chrome + ".canary", "Page – Google Chrome Canary (Navigation privée)", true),
+            (chrome, "DevTools - example.com/ (Incognito)", true),
+            (edge, "New Tab - [InPrivate] - Microsoft\u{200b} Edge", true), (edge, "Page - Microsoft Edge (InPrivate)", true), (brave, "Page - Brave (Private)", true),
+            (firefox, "Page — Private Browsing", true), (firefox, "页面 — 隐私浏览", true), (firefox, "頁面 — 隱私瀏覽模式", true),
+            (chrome, "Page - Google Chrome", false), (chrome, "What is (Incognito) mode - Google Chrome", false), (chrome, "Page - Google Chrome – Work (DE)", false),
+            (chrome, "InPrivate - Google Search - Google Chrome", false), (chrome, "Page - Google Chrome (Guest)", false), (chrome, "페이지 - Chrome", false),
+            (edge, "What is InPrivate browsing? - Microsoft Edge", false), (edge, "Page - Profile 1 - Microsoft Edge", false),
+            (firefox, "Private Browsing", false), (firefox, "InPrivate", false), ("company.thebrowser.Browser", "The Phantom of the Opera (1986)", false),
+            (chrome, "Private Browsing", nil), (chrome, "example.com says", nil), (edge, "example.com says", nil), (chrome, "", nil),
+        ] as [(String, String, Bool?)] {
+            XCTAssertEqual(Browser.isPrivate(title: title, appId: appId, own: "example.com"), expected, "\(appId) \(title)")
+        }
+        XCTAssertEqual(Browser.isPrivate(title: "DevTools - example.com/", appId: chrome, own: "DevTools - example.com/"), false)
+        for title in ["Page, Private Browsing", "Private Browsing", "页面，无痕浏览", "Seite, „Privates Surfen“", "ページ、プライベートブラウズ"] {
+            XCTAssertEqual(Browser.isPrivate(title: title, appId: Browser.safari, own: nil), true, title)
+        }
+        for title in ["Page", "Private Browsing in Safari explained", "Start Page", ""] {
+            XCTAssertEqual(Browser.isPrivate(title: title, appId: Browser.safari, own: nil), false, title)
+        }
+        XCTAssertTrue(Browser.SafariWords.shared.fields.isSuperset(of: ["smart search field in a private window", "无痕浏览窗口中的智能搜索栏"]))
+    }
+
     /// The tab names the CG window whose bounds and title the script read, only when exactly one of the browser's does.
     func testBrowserTabNamesOnlyTheOneMatchingWindow() {
         let read = Browser.front(appId: Browser.chrome, output: "https://bank.example/a, b\nnormal\n0\n25\n1440\n900\nBank, home")

@@ -1,5 +1,5 @@
 """Resolve model intent against a pinned native window. No screen text is sent to another model."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property
 import re
 import secrets
@@ -369,15 +369,11 @@ def edit_changes(before, now):
     return [key for key, a, b in zip(names, edit_anchor(before), edit_anchor(now)) if a != b]
 
 
-def same_edit(before, now):
-    return not edit_changes(before, now)
-
-
 _CLOCK = re.compile(r"(?:[01]?\d|2[0-3]):[0-5]\d:[0-5]\d(?:[.,]\d{1,6})?(?: [AP]M)?", re.I)
 
 
 def same_review(before, after, action):
-    return same_edit(before, after) and _same_controls(before, after, action)
+    return not edit_changes(before, after) and _same_controls(before, after, action)
 
 
 def _same_controls(before, after, action):
@@ -537,9 +533,39 @@ def fill_action(view, field, text):
         raise Refused("focus")
     if not field.enabled:
         raise Refused("disabled")
+    rows = view.rows
+    at = next((i for i, r in enumerate(rows) if r.id == field.id), None)
+    # The rich-text editors of pages keep what is typed into them.
+    typed = field.role == "AXTextArea" and at is not None and any(rows[j].role == "AXWebArea" for j in _above(rows, at))
     # The helper confirms a combo box once it is set, as Return does.
-    return Action({"action": "set_value", "element_id": field.id, "text": text}, field.rect, already=field.value == text,
+    return Action({"action": "insert_text" if typed else "set_value", "element_id": field.id, "text": text}, field.rect, already=held(field.value, text),
                   kinds=_return_weighs(view, field) if field.role == "AXComboBox" else frozenset())
+
+
+def held(value, text):
+    """A field of the tree with value holds text. A page may end it with a line break or a character of no width."""
+    return re.sub(r"[\u200b\ufeff]|(?:\\n)+$", "", value) == re.sub(r"(?:\\n)+$", "", text.replace("\n", "\\n"))
+
+
+def filled(view, rect, text):
+    """A page may number its controls anew, and its box may grow with the text."""
+    return any(c.role in _FIELDS and c.rect and (c.rect["x"], c.rect["y"]) == (rect["x"], rect["y"]) and held(c.value, text)
+               for c in view.controls)
+
+
+def other_ways(action, before, now):
+    """The actions that put the text of a fill in the other way, when the field is as it was before; none otherwise."""
+    old = next((c for c in before.controls if c.id == action.params["element_id"]), None)
+    fields = [c for c in now.controls if old and (c.role, c.label, c.rect, c.value) == (old.role, old.label, old.rect, old.value)]
+    if len(fields) != 1 or old.role == "AXComboBox":
+        return ()
+    def put(kind, **params):
+        return replace(action, params={"action": kind, "element_id": fields[0].id, **params})
+    text = action.params["text"]
+    if action.params["action"] == "insert_text":
+        return (put("set_value", text=text),)
+    # All of it is selected first, also when it looks empty: a page may still be putting the set text in.
+    return put("key", key="a", modifiers=[SHORTCUT_MODIFIER]), put("insert_text", text=text)
 
 
 # A page's own place in a sequence, read from its text.
@@ -567,7 +593,7 @@ def insertion_verified(before, after, text):
     if not old or not new or old.role != new.role or old.label != new.label or after.get("selected_text"):
         return False
     if not selected:
-        return not old.value and new.value == text.replace("\n", "\\n")
+        return held(old.value, "") and held(new.value, text)
     selected = selected.replace("\n", "\\n")
     if old.value.count(selected) != 1 or old.value == new.value:
         return False

@@ -38,7 +38,7 @@ related: screen-awareness, screen-reading, local-data, permissions
 
 | | 她会不会看 |
 | --- | --- |
-| 无痕窗口 | 不读内容。认不出是不是无痕的浏览器（比如 Safari、Firefox），内容也不读，但会记下用了这个浏览器和时长 |
+| 无痕窗口 | 不读内容。认不出是不是无痕的浏览器（比如 Safari、Firefox），她平时也不读内容，但会记下用了这个浏览器和时长。你开始[实时桌面协作](../sense/screen-live.md)或让她操作时，只有认得出的无痕窗口才不看：Safari、Firefox 等浏览器里认不出来的无痕窗口，画面可能会发给模型 |
 | 密码框 | 不读 |
 
 > [!WARNING]

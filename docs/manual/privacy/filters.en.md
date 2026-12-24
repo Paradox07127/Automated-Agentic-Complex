@@ -38,7 +38,7 @@ Switch the top right to **Allow List Only**, then add the entries one by one. Wh
 
 | | Does she look? |
 | --- | --- |
-| Private windows | She does not read the content. In browsers where she cannot tell whether a window is private (e.g. Safari, Firefox), she does not read the content either, but she notes that you used that browser and for how long |
+| Private windows | She does not read the content. In browsers where she cannot tell whether a window is private (e.g. Safari, Firefox), she does not read the content on her own either, but she notes that you used that browser and for how long. When you start [Live Desktop Collaboration](../sense/screen-live.en.md) or ask her to act, only a window she can tell is private is left out: in Safari, Firefox and other browsers, a private window she does not recognize may be seen and its picture sent to the model |
 | Password fields | Not read |
 
 > [!WARNING]

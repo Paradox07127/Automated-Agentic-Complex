@@ -229,7 +229,7 @@ final class ControlTests: XCTestCase {
     /// `keyboard`'s steps: the focus is `before` until the window is in front and nothing after, then lands on `moved`; what
     /// went, and the error's code.
     private func keyboard(_ action: String, _ element: Probe?, moved: Probe? = nil, insertable: Bool = false, text: String = "",
-                          unread: Bool = false) -> (code: String?, went: [String]) {
+                          unread: Bool = false, multiline: Bool = false) -> (code: String?, went: [String]) {
         var went: [String] = [], focus: Probe?
         let reader = AXReader(pid: 999_999, limit: AX.probe)
         reader.note(unread ? .failure : .noValue)
@@ -238,8 +238,9 @@ final class ControlTests: XCTestCase {
                 try Control.checkNoFocus(reader, since: 0)
                 return nil
             },
-            insertable: { _ in insertable }, insert: { _ in went.append("insert"); return .success([:]) }, forward: { went.append("forward") },
-            moveFocus: { _ in focus = moved }, focused: { focus }, parent: { $0.parent }, secure: { $0.id.maybeSecure }, post: { went.append("post") })
+            insertable: { _ in insertable }, multiline: { _ in multiline }, insert: { _ in went.append("insert"); return .success([:]) }, forward: { went.append("forward") },
+            moveFocus: { _ in focus = moved }, focused: { focus }, parent: { $0.parent }, secure: { $0.id.maybeSecure },
+            post: { went.append("post"); return false })
         return (code { () throws(Outcome) in try Control.keyboard(action, text, element, steps, liveRequest) }, went)
     }
 
@@ -271,6 +272,20 @@ final class ControlTests: XCTestCase {
             XCTAssertFalse(refused.went.contains("post"), "a line break went out as a key")
         }
         XCTAssertEqual(keyboard("insert_text", field, insertable: true, text: "a\nb").went, ["insert"])
+        XCTAssertEqual(keyboard("insert_text", field, moved: field, text: "a\nb", multiline: true).went, ["forward", "post"])
+    }
+
+    /// A line break typed into a page must not be the Return that sends a message.
+    func testATypedLineBreakIsShiftReturn() throws {
+        let events = try XCTUnwrap(ControlInput.typing("a\r\n\nb"))
+        let keys = events.filter { $0.type == .keyDown }.map { ($0.getIntegerValueField(.keyboardEventKeycode), $0.flags.contains(.maskShift)) }
+        XCTAssertEqual(keys.map(\.0), [0, 36, 36, 0])
+        XCTAssertEqual(keys.map(\.1), [false, true, true, false])
+    }
+
+    func testAPagesOwnLineEndAndEmptyMarkerAreNoText() {
+        XCTAssertEqual(Control.shown("\u{200b}\n"), "")
+        XCTAssertEqual(Control.shown("a\r\nb\n"), "a\nb")
     }
 
     func testKeysDoNotGoOnceSecureInputIsOnAfterTheFocusMoved() {

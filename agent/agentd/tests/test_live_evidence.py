@@ -1,5 +1,4 @@
 """End-to-end decisions at native, review, browser, recognition and trace boundaries."""
-from contextlib import contextmanager
 from pathlib import Path
 import sys
 import tempfile
@@ -13,7 +12,7 @@ import test_live_commands as fixtures
 from brain.egress import EgressPolicy
 from infra.store import open_activity
 from live import provider, sites, tables
-from live.commands import Lines
+from live.commands import Command, Lines
 from test_live_session import ACT, ASK, opens, window_view
 from traces.trace_store import TraceStore
 
@@ -68,40 +67,22 @@ class ConsentAndEffects(unittest.TestCase):
         for value in ("绝密样稿", "只在界面显示", "unexpected-secret", "hidden"):
             self.assertNotIn(value, str(events))
 
-    @contextmanager
-    def reviewed_setting(self, s):
-        """(the editor service's double, the open review) of a change to one VS Code setting."""
-        with patch("live.editor.supported", return_value=True), patch("live.editor.Settings") as service:
-            service.return_value.context.return_value = "Use a registered field."
-            service.return_value.entries = {"ui.density": "type"}
-            service.return_value.plan.return_value = "ui.density  2 → 3"
-            s.request("请修改 VS Code 用户设置并保存", "auto")
-            s.emit("settings", {"ui.density": 3})
-            s.provider.emit(provider.Say("", True, 1, s.revision))
-            pending = s.notice("review")
-            yield service, pending
-
-    def test_approval_does_not_carry_input_authority_to_the_editor_after_takeover(self):
+    def test_approval_does_not_carry_input_authority_after_takeover(self):
         s = stream(self)
-        with self.reviewed_setting(s) as (service, pending):
-            s.monitor = False
-            s.events.clear()
-            def post(phase, token):
-                return s.live.input(dict(mode="act", session_id=s.session, token=token, phase=phase), None)[0]
-            self.assertEqual(post("confirm", pending["token"]), 200)
-            token = s.notice("acting")["token"]
-            self.assertEqual(post("interrupt", token), 200)
-            self.assertEqual(post("armed", token), 409)
-            self.assertEqual(post("confirm", pending["token"]), 409)
-            self.assertFalse(s.dispatches)
-            service.return_value.apply.assert_not_called()
+        s.request("回一下这封邮件", "auto")
+        s.provider.emit(Command("click", ("发送",), 1, s.revision), wait=False)
+        pending = s.notice("review")
+        s.monitor = False
+        s.events.clear()
 
-    def test_a_declined_setting_is_never_applied(self):
-        s = stream(self)
-        with self.reviewed_setting(s) as (service, pending):
-            self.assertEqual(s.live.input(dict(mode="auto", session_id=s.session, token=pending["token"], phase="decline"), None)[0], 200)
-            s.notice("ready")
-            service.return_value.apply.assert_not_called()
+        def post(phase, token):
+            return s.live.input(dict(mode="act", session_id=s.session, token=token, phase=phase), None)[0]
+        self.assertEqual(post("confirm", pending["token"]), 200)
+        token = s.notice("acting")["token"]
+        self.assertEqual(post("interrupt", token), 200)
+        self.assertEqual(post("armed", token), 409)
+        self.assertEqual(post("confirm", pending["token"]), 409)
+        self.assertFalse(s.dispatches)
 
 
 class ReadTable(unittest.TestCase):

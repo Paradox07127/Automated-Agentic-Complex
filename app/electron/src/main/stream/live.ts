@@ -6,7 +6,7 @@ import { FrameReader } from './frame-reader.ts';
 import { FrameChanges, type DecodePixels } from './changes.ts';
 import type { PageAnchor, PageFit, PageSurface } from './page-surface.ts';
 import { barFocusSafe, focusClear, type FrameHub, type DesktopFrame, type OnlyWindow, type Share } from './frames.ts';
-import { type AttentionSample, type BlacklistRules, decodeRect, mayBePrivate, type Rect } from '../../common/attention.ts';
+import { type AttentionSample, type AttentionWindow, type BlacklistRules, decodeRect, mayBePrivate, type Rect, type Tab, windowTab } from '../../common/attention.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import { type PanelRequest, RESPONDING_PHASES, sameBounds } from '../../common/capture.ts';
 import { readGate } from '../../common/capture-rules.ts';
@@ -188,8 +188,8 @@ export class LiveStream {
   }
 
   /** `t` is the front window, and may be shared. */
-  private inFront(t: { pid: number; windowId: number }) {
-    const front = this.front();
+  private inFront(t: { pid: number; windowId: number }, page?: Tab & { title: string | null }) {
+    const front = this.front(page);
     return front?.pid === t.pid && front.windowId === t.windowId;
   }
 
@@ -235,15 +235,19 @@ export class LiveStream {
   /** Bind a potential edit to the window at dictation start, without taking a screenshot. */
   async draftTarget() {
     if (!this.policy() || !this.helperUp || !this.needsMonitor || this.ports.panelFocused()) return null;
-    const target = this.front(), bounds = this.sample?.frontBounds;
-    if (!target || !bounds || mayBePrivate(this.sample?.front?.bundleId)) return null;
-    const id = this.sessionId, title = this.sample?.front?.title;
+    const front = this.sample?.front, bounds = this.sample?.frontBounds;
+    // The sample tells neither the title nor the page of a window that may be private.
+    const page = front && front.windowId !== null && mayBePrivate(front.bundleId) ? await this.page(front, front.windowId) : undefined;
+    if (page === null) return null;
+    const target = this.front(page);
+    if (!target || !bounds || target.windowId !== front?.windowId) return null;
+    const id = this.sessionId, title = front.title;
     const { pid, windowId } = target;
     // Only the focused element and selection geometry. A collapsed caret needs no text or window tree.
     const result = await this.ports.helper.request('ax.focused', { pid, check_selection: true },
       AbortSignal.timeout(180)).catch(() => null);
     const box = this.sample?.frontBounds;
-    if (!this.policy() || !this.helperUp || id !== this.sessionId || !this.inFront(target) ||
+    if (!this.policy() || !this.helperUp || id !== this.sessionId || !this.inFront(target, page) ||
         this.ports.panelFocused() || !box || !sameBounds(box, bounds) || this.sample?.front?.title !== title) return null;
     const view = { pid, window_id: windowId, bounds };
     const focus = result?.ok ? asObject(result.result.focus) : null;
@@ -253,8 +257,16 @@ export class LiveStream {
       focus.caret_offset >= 0 ? focus.caret_offset : null;
     if (!field || focus.selection_empty !== true || (!caret && offset === null)) return view;
     // Keep the title, element identifier and geometry out of the API and logs.
-    const focus_id = createHash('sha256').update(JSON.stringify([id, title, focus.element_key, field, caret, offset])).digest('hex');
+    const focus_id = createHash('sha256').update(JSON.stringify([id, page?.title ?? title, focus.element_key, field, caret, offset])).digest('hex');
     return { ...view, focus_id, ...(offset !== null && { caret_offset: offset }) };
+  }
+
+  /** The title and page of a window as it is now; null when it is gone. A browser slower than dictation can wait counts as unread. */
+  private async page({ bundleId: appId, exe, pid }: AttentionWindow, windowId: number) {
+    const [listed, tab] = await Promise.all([this.ports.helper.request('windows.list', { pid, include_titles: true }),
+      windowTab(this.ports.helper, { appId, exe }, windowId, AbortSignal.timeout(180))]);
+    const window = listed.ok && listed.result.windows.find(w => w.window_id === windowId);
+    return window ? { title: window.title ?? null, ...tab } : null;
   }
 
   event(name: string, data: Record<string, unknown>): void {
@@ -578,12 +590,13 @@ export class LiveStream {
     } else if (!this.share && this.ports.frames && this.brokenCapture !== this.captureId) this.startShare(this.ports.frames);
   }
 
-  /** The front window when readGate lets it be shared. */
-  private front(): { pid: number; windowId: number } | null {
+  /** The front window when readGate lets it be shared; `page` is what was read of it since the sample. */
+  private front(page?: Tab & { title: string | null }): { pid: number; windowId: number } | null {
     const s = this.sample, front = s?.front ?? null;
     if (s === null) return null;
     const refusal = front === null || front.pid === null || front.windowId === null ? 'no_window'
-      : readGate({ window: front, incognito: s.frontIncognito, secureInput: s.secureInput }, { purpose: 'live',
+      : readGate({ window: page ? { ...front, title: page.title, urlHost: page.host } : front,
+        incognito: page ? page.incognito : s.frontIncognito, secureInput: s.secureInput }, { purpose: 'live',
         rules: this.ports.blacklist(), ownPids: this.ports.ownPids(), screenOff: s.locked || s.asleep, paused: this.ports.paused(),
         // A picture has no text to redact.
         redact: false }).refusal;
