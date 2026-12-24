@@ -230,9 +230,8 @@ def package_files(root):
                 queue.append(doc := json.loads((root/name).read_bytes()))
                 # The renderer reads each clip's own keys: another clip naming the same entry does not stand for them.
                 if isinstance(doc, dict) and str(doc.get('schema')).startswith('metal-actor-clip-'):
-                    required = [doc.get('keys')]+([doc['base'].get('keys'), doc['base'].get('bones')] if 'base' in doc else [])
-                    if not all(isinstance(r, dict) and isinstance(r.get('file'), str) for r in required):
-                        raise ValueError('actor clip names no keys or base keys/bones: '+name)
+                    keys = doc.get('keys')
+                    if not (isinstance(keys, dict) and isinstance(keys.get('file'), str)):raise ValueError('actor clip names no keys: '+name)
             elif name == VULKAN[1]:runtime.update(n for n in blob_names((root/name).read_bytes()) if not n.startswith(STAGE))
     return runtime
 
