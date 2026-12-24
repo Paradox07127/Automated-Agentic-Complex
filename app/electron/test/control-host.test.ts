@@ -512,6 +512,19 @@ test('blacklisted apps and window titles and this shell are never observed', asy
   } finally { h.cleanup(); }
 });
 
+test('a program outside an app bundle is read and pressed by its name, until the exclusion list names it', async () => {
+  const h = await setup({ helper: { 'apps.running': ok({ apps: [{ pid: 702, name: 'viewer', app_id: null, path: '/opt/tools/viewer', regular: true }] }) } });
+  try {
+    const seen = await h.ask('desktop_observe', { bundle_id: 'viewer' });
+    assert.deepEqual([seen.error, seen.result?.app_names], [undefined, ['viewer']]);
+    assert.equal((await h.ask('desktop_act', { snapshot_id: seen.result!.snapshot_id, ...PRESS })).error, undefined);
+    const { snapshot_id } = (await h.ask('desktop_observe', { pid: 702 })).result!;
+    h.state.blacklist = parseBlacklist({ app_names: ['Viewer'] });
+    assert.equal((await h.ask('desktop_act', { snapshot_id, ...PRESS })).error?.code, 'blacklisted');
+    assert.equal((await h.ask('desktop_observe', { pid: 702 })).error?.code, 'blacklisted');
+  } finally { h.cleanup(); }
+});
+
 test('a page in Safari is read, clicked and filled whatever its private state, unless it is known private, excluded or unread', async () => {
   const page = (url_host: string | null, incognito: boolean | null) => ok({ url_host, incognito, window_id: 55 });
   const SAFARI = { pid: 900, window_id: 55 };

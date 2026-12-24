@@ -219,10 +219,11 @@ export const sameRead = (a: Record<string, unknown>, b: Record<string, unknown>)
   ['tree', 'mode', 'lines', 'truncated', 'focused'].every((k) => a[k] === b[k]);
 
 /** One running app as `apps.running` gives it: `exe` is a Windows program's file name, which a packaged app's id does not
- *  hold; `regular`: it has a window the taskbar shows, or a Dock icon. */
+ *  hold; `appId` is empty for a Mac program outside an app bundle; `regular`: it has a window the taskbar shows, or a Dock icon. */
 export interface RunningApp { pid: number; name: string | null; appId: string; exe: string | null; launchedAt: number; regular: boolean }
 
-export const decodeApps = (result: HelperResults['apps.running']): RunningApp[] => result.apps.map((a) => ({
+/** Without those that have neither an app id nor a file and a name: no exclusion can name them. */
+export const decodeApps = (result: HelperResults['apps.running']): RunningApp[] => result.apps.filter((a) => a.app_id || (a.path && a.name)).map((a) => ({
   pid: a.pid, name: a.name, appId: a.app_id ?? '', exe: /[^\\]+\.exe$/iu.exec(a.path ?? '')?.[0] ?? null,
   launchedAt: a.launched_at ?? 0, regular: a.regular === true,
 }));
@@ -239,7 +240,7 @@ function namedApps(apps: readonly RunningApp[], named: string): { exact: readonl
  *  processes, the one with its windows, the app id as given first. A refusal names no app that runs. */
 export function chooseApp(apps: readonly RunningApp[], pid: number | null, bundle: string | null, ownPids: readonly number[]): RunningApp {
   if (pid === null && bundle === null) throw new ControlError('target_ambiguous', 'targetRunningApp');
-  const running = apps.filter((a) => a.appId !== '' && !ownPids.includes(a.pid) && (pid === null || a.pid === pid));
+  const running = apps.filter((a) => !ownPids.includes(a.pid) && (pid === null || a.pid === pid));
   const { exact, loose } = bundle === null ? { exact: running, loose: running } : namedApps(running, bundle);
   const found = [exact.filter((a) => a.regular), loose.filter((a) => a.regular), exact, loose].find((l) => l.length > 0) ?? [];
   if (found.length === 1) return found[0];

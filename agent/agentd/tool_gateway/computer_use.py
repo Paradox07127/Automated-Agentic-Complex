@@ -58,7 +58,7 @@ USER_ACTED = ("The user just used their own mouse or keyboard, so your action ma
               "Check it against the goal before the next step.")
 CHANGED = ("The window changed while it was settled whether the user wants this act, so it was not sent; the tree is the window now. "
            "Act again only if it is still right there.")
-TARGET = {"type": "object", "properties": {"bundle_id": {"type": "string", "minLength": 1, "maxLength": MAX_ID, "description": "App id: a bundle identifier on a Mac, e.g. com.apple.mail; the exe name on Windows, e.g. notepad.exe."},
+TARGET = {"type": "object", "properties": {"bundle_id": {"type": "string", "minLength": 1, "maxLength": MAX_ID, "description": "App id: a bundle identifier on a Mac, e.g. com.apple.mail; the exe name on Windows, e.g. notepad.exe; else the name the user sees."},
           "pid": {"type": "integer", "minimum": 1, "maximum": MAX_PID, "description": "Process id of the app, instead of bundle_id."},
           "window_id": {"type": "integer", "minimum": 1, "maximum": MAX_WINDOW_ID, "description": "One window of that app, from desktop_status."}},
           "additionalProperties": False, "description": "The app the user named: bundle_id or pid, optionally window_id."}

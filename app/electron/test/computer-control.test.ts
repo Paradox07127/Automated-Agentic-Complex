@@ -34,7 +34,7 @@ const APPS: RunningApp[] = decodeApps({ apps: [
   { pid: 61, name: 'NoBundle', app_id: '' },
 ] });
 
-test('chooseApp: exactly one running app, never this shell, never one without a bundle id', () => {
+test('chooseApp: exactly one running app, never this shell, never one with neither an id nor a file', () => {
   assert.equal(chooseApp(APPS, 702, null, [50]).launchedAt, 1000);
   assert.equal(chooseApp(APPS, null, 'com.apple.TextEdit', [50]).pid, 702);
   assert.equal(code(() => chooseApp(APPS, null, null, [50])), 'target_ambiguous');
@@ -42,6 +42,15 @@ test('chooseApp: exactly one running app, never this shell, never one without a 
   assert.equal(code(() => chooseApp(APPS, 60, null, [50, 60])), 'target_ambiguous');
   assert.equal(code(() => chooseApp(APPS, 61, null, [50])), 'target_ambiguous');
   assert.equal(code(() => chooseApp(APPS, 702, 'com.apple.Notes', [50])), 'target_ambiguous');
+});
+
+test('a program outside an app bundle is chosen by its pid or its name, and the exclusion list keeps it out by that name', () => {
+  const apps = decodeApps({ apps: [{ pid: 7, name: 'viewer', app_id: null, path: '/opt/tools/viewer', regular: true, launched_at: null }] });
+  const app = chooseApp(apps, 7, null, []);
+  assert.equal(chooseApp(apps, null, 'Viewer', []), app);
+  assert.equal(code(() => chooseApp(apps, 7, null, [7])), 'target_ambiguous');
+  assert.equal(appRefusal(app, parseBlacklist({}), []), null);
+  assert.equal(appRefusal(app, parseBlacklist({ app_names: ['Viewer'] }), [])?.code, 'blacklisted');
 });
 
 test('chooseApp on Windows: the exe name in any case or the name the user sees, whole, never one of two', () => {
