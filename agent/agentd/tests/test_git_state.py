@@ -1,11 +1,11 @@
-"""Git state of a work segment's checkout and whether its HEAD landed in the main tree, on real small repositories."""
+"""agentd's own git calls on a real small repository."""
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sessions.git_state import Landed, snapshot
+from sessions import git_state
 
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
 
@@ -28,34 +28,6 @@ class Repo:
         self.git(cwd, "commit", "-q", "-m", name)
         return self.git(cwd, "rev-parse", "HEAD")
 
-    def worktree(self, branch):
-        path = self.base / "trees" / "checkout"
-        self.git(self.root, "worktree", "add", "-q", "-b", branch, str(path))
-        return path
-
-
-class LandedTest(unittest.TestCase):
-    def test_a_merged_branch_landed_and_an_open_one_did_not(self):
-        repo = Repo(self)
-        tree = repo.worktree("w1")
-        head = repo.commit(tree, "b.txt", "b\n")
-        self.assertFalse(Landed()(str(repo.root), head))
-        repo.commit(repo.root, "c.txt", "c\n")
-        repo.git(repo.root, "merge", "-q", "--no-ff", "-m", "merge", "w1")
-        repo.git(repo.root, "worktree", "remove", str(tree))
-        self.assertTrue(Landed()(str(repo.root), head))
-
-    def test_a_rebased_branch_landed_by_its_patches(self):
-        repo = Repo(self)
-        tree = repo.worktree("w1")
-        repo.commit(tree, "b.txt", "b\n")
-        head = repo.commit(tree, "d.txt", "d\n")
-        repo.commit(repo.root, "c.txt", "c\n")
-        repo.git(tree, "rebase", "-q", "main")
-        repo.git(repo.root, "merge", "-q", "--ff-only", "w1")
-        self.assertNotEqual(repo.git(repo.root, "rev-parse", "HEAD"), head)
-        self.assertTrue(Landed()(str(repo.root), head))
-
 
 class HardenedGitTest(unittest.TestCase):
     """agentd's own git calls run no program the checkout's config or the daemon's GIT_* variables name."""
@@ -72,7 +44,7 @@ class HardenedGitTest(unittest.TestCase):
         subprocess.run(["git", "-C", str(repo.root), "status", "--short"], check=True, capture_output=True)
         self.assertTrue(marker.exists())  # control: a plain git status runs it
         marker.unlink()
-        self.assertEqual(snapshot(str(repo.root))["dirty"], 1)
+        self.assertIn(b"a.txt", git_state.run(str(repo.root), ("status", "--porcelain"), 5).stdout)
         self.assertFalse(marker.exists())
 
 

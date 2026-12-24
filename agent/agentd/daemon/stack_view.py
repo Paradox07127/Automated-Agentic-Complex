@@ -44,7 +44,6 @@ class StackView:
         self._clock = clock
         self._lock = threading.RLock()
         self._entries = {}
-        self._waiting = {}  # by source, how many wait for the user
         self._notes = []
         self._note_runs = {}
         self._away = {}
@@ -68,17 +67,14 @@ class StackView:
             self.sweep()
 
     def _sync_approvals(self, rows, now):
-        self._waiting["approvals"] = len(rows)
         self._sync("approvals", [
             {"card": {"id": a["request_id"], "kind": "approval", "fetched_at": ms(now), "approval": a},
              "key": a["generation"], "at": ms(a["created_at"]), "level": "waiting"} for a in rows])
 
     def _sync_questions(self, rows, now):
-        pending = [q for q in rows if q["state"] == "pending"]
-        self._waiting["questions"] = len(pending)
         self._sync("questions", [
             {"card": {"id": q["request_id"], "kind": "question", "request": q}, "key": q["revision"],
-             "at": ms(q["created_at"]), "run_id": q["run_id"]} for q in pending if q["kind"] == "approval"])
+             "at": ms(q["created_at"]), "run_id": q["run_id"]} for q in rows if q["state"] == "pending"])
 
     def _sync_deliveries(self, rows, now):
         rows = [row for row in rows if row.get("delivery")]
@@ -228,13 +224,6 @@ class StackView:
             self._changed()
             return True
 
-    def clear(self, seq):
-        with self._lock:
-            for kept in (self._entries, self._waiting, self._notes, self._note_runs, self._away, self._unposted):
-                kept.clear()
-            self._changed()
-            return self._inbox.clear(seq)
-
     def forget_runs(self, run_ids):
         with self._lock:
             for ident in [i for i, e in self._entries.items() if e.get("run_id") in run_ids]:
@@ -253,7 +242,7 @@ class StackView:
     def _mode(self, e):
         if e["part"] == "announce":
             return e["mode"]
-        level = e.get("level")  # None: a role's own approval, which does not sound
+        level = e.get("level")  # None: a role's own approval or question, which does not sound
         mode = self._notify()["modes"].get(level, "silent") if level else "card"
         return "card" if mode == "silent" and not self._noted(e) else mode
 
@@ -269,8 +258,7 @@ class StackView:
             return {**self._view(), "now": ms(self._clock())}
 
     def _view(self):
-        return {"cards": [self._render(e) for e in self._entries.values()], "pending_count": sum(self._waiting.values()),
-                "notes": list(self._notes)}
+        return {"cards": [self._render(e) for e in self._entries.values()], "notes": list(self._notes)}
 
     def _render(self, e):
         noted = self._noted(e)

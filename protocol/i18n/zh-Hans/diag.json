@@ -1,7 +1,6 @@
 {
   "shared": {
     "agentd": "后台服务",
-    "agentdNotResponding": "后台服务没有响应",
     "agentdGone": "后台服务未运行",
     "renderHost": "角色画面进程",
     "restart": "重启",
@@ -175,7 +174,6 @@
     "agentd": {
       "goneSince": "自 {{time}} 起无响应",
       "unreadable": "无法读取后台状态",
-      "unreadableSince": "无法读取后台状态，后台服务读取时出错；显示的是 {{time}} 的读数，持续出错可重启后台服务",
       "upFor": "运行 {{time}} │ 连接正常",
       "linkOk": "连接正常"
     },
@@ -279,7 +277,6 @@
     "frame": "今天的模型调用",
     "byCall": "按调用次数",
     "byChannel": "按通道 token",
-    "reading": "正在读取",
     "tokens": {
       "in": "新输入",
       "cache": "缓存",
@@ -291,6 +288,7 @@
     },
     "call": {
       "character_agent": "角色运行",
+      "background_job": "后台任务",
       "desktop_task": "桌面任务",
       "live_voice": "实时语音",
       "memory_extract": "记忆提炼",
@@ -323,5 +321,9 @@
     "what": "错误记录",
     "none": "没有错误记录",
     "toTurns": "对话轮次 ›"
+  },
+  "reads": {
+    "state": "后台状态",
+    "week": "近 7 天的统计"
   }
 }

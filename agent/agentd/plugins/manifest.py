@@ -18,7 +18,7 @@ MAX_ACTIONS = 16
 MAX_PROMPT = 4000
 MAX_TEXT_VALUE = 200
 ICON_TYPES = {".png": "image/png", ".svg": "image/svg+xml"}
-KERNEL = "light_ai|harness_bridge"
+KERNEL = "light_ai"
 
 
 class PluginError(Exception):
@@ -110,9 +110,10 @@ def _action(data):
 
 
 def _requires(value):
-    _need(isinstance(value, list) and all(
-        isinstance(item, str) and all(part in DEFAULTS for part in item.split("|")) for item in value),
-        "invalid_manifest: requires")
+    _need(isinstance(value, list) and all(isinstance(item, str) for item in value), "invalid_manifest: requires")
+    # harness_bridge: the other engines' own switch, which plug-ins made before may name.
+    value = ["|".join(dict.fromkeys(KERNEL if part == "harness_bridge" else part for part in item.split("|"))) for item in value]
+    _need(all(part in DEFAULTS for item in value for part in item.split("|")), "invalid_manifest: requires")
     return list(dict.fromkeys(value))
 
 

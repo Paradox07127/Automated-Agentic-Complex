@@ -169,6 +169,22 @@ class ModelSettings:
         """Whether Pi's provider name runs with the key in the user's own Pi config: the app has none for it."""
         return bool(name) and name not in self.data["backends"]["pi_catalog"].get("key_refs", {}) and name in user_providers()
 
+    def on_this_computer(self, provider):
+        """Whether the model of Pi's provider, "" for the connection, runs on this computer; None while it cannot be told."""
+        with self.lock:
+            provider = provider or self.data["provider"]
+            config = self.data["backends"].get(provider, {})
+            unread = self.error or provider in self.broken
+        if provider == "compatible":
+            return is_loopback(self.llm_url) if self.llm_url else None
+        if unread:
+            return None
+        try:
+            user = {} if config and provider != "pi_catalog" else user_providers().get(config.get("pi_provider", provider), {})
+        except ModelError:
+            return None
+        return is_loopback(user.get("baseUrl") or config.get("base_url") or "")
+
     def snapshot(self):
         with self.lock:
             data = copy.deepcopy(self.data)

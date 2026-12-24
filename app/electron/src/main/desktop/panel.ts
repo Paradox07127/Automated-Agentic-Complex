@@ -48,7 +48,8 @@ const GLIDE_STEP_MS = 1000 / 60;
 
 export class DesktopPanel implements FollowPanel {
   readonly pointer = new PushSource('pointer');
-  readonly visibility = new PushSource('visibility');
+  /** Not replayed: a page loaded for an open would take the hide before it as its own. */
+  readonly visibility = new PushSource('visibility', { replay: false });
   readonly anchor = new PushSource('anchor');
   isShown = false;
   onVisibility: () => void = () => {};

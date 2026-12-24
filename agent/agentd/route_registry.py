@@ -22,7 +22,6 @@ CHARACTER_MOTION_GROUPS_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/moti
 CHARACTER_MOD_SETTINGS_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/mod-settings$")
 CHARACTER_PROFILE_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/profile$")
 INTEGRATION_REMINDER_PATH = re.compile(r"^/integration/reminders/([0-9a-f]{1,64})$")
-MEMORY_TASK_PATH = re.compile(r"^/memory/tasks/([^/]{1,64})$")
 MEMORY_RUN_PATH = re.compile(r"^/memory/runs/([A-Za-z0-9_-]{1,128})$")
 OWN_SESSION_PATH = re.compile(r"^/sessions/(own:[a-f0-9]{12})$")
 BRIEF_PATH = re.compile(r"^/observation/briefs/(daily|weekly)-(\d{4}-\d{2}-\d{2})$")
@@ -37,8 +36,8 @@ CONVERSATION_TURNS_PATH = re.compile(r"^/conversations/([a-f0-9]{32})/turns$")
 CONVERSATION_ACTION_PATH = re.compile(r"^/conversations/([a-f0-9]{32})/(activate|messages|cancel)$")
 CANONICAL_TASK_DETAIL_PATH = re.compile(r"^/agent/tasks/[^/]{1,196}/detail$")
 DELIVERY_OPENED_PATH = re.compile(r"^/agent/deliveries/delivery-[a-f0-9]{32}/opened$")
-OBSERVATION_SOURCE_PATH = re.compile(r"^/observation/sources/(?:(?:obs-|work-)[a-f0-9]{32}(?:/image)?|tl-[0-9]{1,18})$")
-TASK_UNDERSTANDING_PATH = re.compile(r"^/task-understanding/(?:seg-|hyp-)?[A-Za-z0-9_-]{1,128}/correct$")
+OBSERVATION_SOURCE_PATH = re.compile(r"^/observation/sources/(?:obs-[a-f0-9]{32}(?:/image)?|tl-[0-9]{1,18})$")
+TASK_UNDERSTANDING_PATH = re.compile(r"^/task-understanding/[A-Za-z0-9_-]{1,128}/correct$")
 STACK_COLLAPSE_PATH = re.compile(r"^/stack/cards/([^/]{1,256})/collapse$")
 PLUGIN_PATH = re.compile(r"^/plugins/([^/]{1,96})$")
 
@@ -148,21 +147,14 @@ REGISTRY = (
     Route("GET", "/agent/snapshot", UI, ("main",), action="_agent_snapshot", response="agent-snapshot.json"),
     Route("GET", "/attention/summary", UI, ("main",), action="_attention_summary",
           response="attention-summary.json"),
-    Route("GET", "/sessions", UI, ("main",), action="_sessions_list", response="sessions.json"),
+    Route("GET", "/sessions", UI, ("main", "stack"), action="_sessions_list", response="sessions.json"),
     Route("GET", "/history", UI, ("main",), action="_history", response="history.json", user_data=True),
     Route("GET", "/memory", UI, ("main",), action="_memory_read", response="memory.json", user_data=True),
     Route("GET", "/memory/sessions", UI, ("main",), owner=WORKLOG_HTTP, response="memory-sessions.json",
           user_data=True),
-    Route("GET", "/memory/tasks", UI, ("main",), owner=WORKLOG_HTTP, response="memory-tasks.json",
+    Route("GET", "/memory/projects", UI, ("main",), owner=WORKLOG_HTTP, response="memory-projects.json",
           user_data=True),
-    Route("GET", MEMORY_TASK_PATH, UI, ("main",), templates=("/memory/tasks/:task_id",), owner=WORKLOG_HTTP,
-          response="memory-task.json", user_data=True),
-    Route("PATCH", MEMORY_TASK_PATH, UI, ("main",), templates=("/memory/tasks/:task_id",), owner=WORKLOG_HTTP,
-          request="memory-task-request.json", response="memory-task-card.json", user_data=True),
     Route("GET", "/memory/export", UI, ("main",), action="_memory_read", response="memory-export.json",
-          user_data=True),
-    Route("GET", re.compile(r"^/memory/facts/([^/]{1,64})/versions$"), UI, ("main",),
-          templates=("/memory/facts/:fact_id/versions",), action="_fact_versions_get", response="memory-versions.json",
           user_data=True),
     Route("GET", re.compile(r"^/memory/facts/([^/]{1,64})/cascade$"), UI, ("main",),
           templates=("/memory/facts/:fact_id/cascade",), action="_fact_cascade_get", response="memory-cascade.json",
@@ -239,7 +231,6 @@ REGISTRY = (
           response="proactive-stats.json"),
     Route("GET", "/brief/day", UI, ("main",), action="_brief_day_get"),
     Route("GET", "/brief/range", UI, ("main",), action="_brief_range_get"),
-    Route("GET", "/summary/runs", UI, ("main",), action="_day_get", response="summary-runs.json"),
     Route("GET", "/trace/turns", UI, ("main",), action="_trace_read", response="trace-turns.json"),
     Route("GET", "/trace/decisions", UI, ("main",), action="_trace_read", response="trace-events-page.json"),
     Route("GET", "/trace/events", UI, ("main",), action="_trace_read", response="trace-events.json"),
@@ -424,8 +415,6 @@ REGISTRY = (
           response="blacklist-defaults.json"),
     Route("POST", "/blacklist/mode", UI, ("main",), action="_blacklist_mode", request="blacklist-mode.json",
           response="blacklist-mode.json"),
-    Route("POST", "/reset", UI, (), action="_reset", request="reset-request.json",
-          response="reset.json"),
     Route("POST", "/behavior/receipts", UI, (), action="_behavior_receipt",
           request="behavior-receipts-request.json", response="behavior-applied.json", neutral=True),
     Route("POST", "/behavior/unit_states", UI, (), action="_unit_state",
@@ -569,9 +558,9 @@ REGISTRY = (
           request="character-state-switch.json", response="character-state-switch.json", needs_character=True),
     Route("PUT", "/memory/paused", UI, ("main",), action="_memory_paused_put", request="memory-paused.json",
           response="memory-paused.json", user_data=True),
-    Route("PUT", re.compile(r"^/memory/facts/([^/]{1,64})/(locked|quiet)$"), UI, ("main",),
-          templates=("/memory/facts/:fact_id/locked", "/memory/facts/:fact_id/quiet"), action="_fact_mark_put",
-          request="memory-fact-mark-request.json", response="memory-fact-mark.json", user_data=True),
+    Route("PUT", re.compile(r"^/memory/facts/([^/]{1,64})/quiet$"), UI, ("main",), templates=("/memory/facts/:fact_id/quiet",),
+          action="_fact_quiet_put", request="memory-fact-quiet-request.json", response="memory-fact-quiet.json",
+          user_data=True),
     Route("PUT", CONVERSATION_PATH, UI, ("main",), templates=("/conversations/:conversation_id",),
           owner=CONTROL_PANEL, request="conversation-update-request.json", response="conversation.json"),
     Route("PUT", OWN_SESSION_PATH, UI, ("main",), templates=("/sessions/:session_id",), owner=CONTROL_PANEL,

@@ -60,12 +60,12 @@ NOON = {"quiet_sit": 1.3, "tea": 1.2}  # 12-14
 AFTERNOON = {"tea": 3.0, "read": 1.2}  # 14-17
 EVENING = {"read": 1.5, "stretch": 1.3, "tea": 1.2, "guard": 0.6}  # 19-23
 MATCH = {"reading": {"read": 2.0, "quiet_sit": 1.3, "observe": 1.2},
-         "watching_video": {"tea": 2.0, "stretch": 1.5, "observe": 1.2, "walk": 0.7},
-         "editing_code": {"quiet_sit": 1.5, "observe": 1.3, "read": 1.2},
-         "comparing_sources": {"read": 1.5, "observe": 1.3}, "build_failed": {"observe": 1.8, "guard": 1.5},
-         "waiting_approval": {"observe": 1.5}, "gaming": {"guard": 3.0, "observe": 1.3},
+         "watching": {"tea": 2.0, "stretch": 1.5, "observe": 1.2, "walk": 0.7},
+         "coding": {"quiet_sit": 1.5, "observe": 1.3, "read": 1.2},
+         "gaming": {"guard": 3.0, "observe": 1.3},
          "typing": {"observe": 1.3, "quiet_sit": 1.2},
          "away": {"walk": 1.5, "window_top": 1.5, "read": 1.3, "tea": 1.3, "observe": 0.2}}
+FAILED = {"observe": 1.8, "guard": 1.5}  # a command failed in what the user looks at
 MUSIC = {"tea": 1.5, "stretch": 1.4, "quiet_sit": 1.3}
 WORKING = {"quiet_sit": 1.4, "read": 1.2, "observe": 1.2, "guard": 1.3}
 TREAT_FOR = 900.0  # seconds a celebration's tea break stays on offer
@@ -201,7 +201,7 @@ class Routine:
             self.plan.update(over=True, end=now)
         busy = state in BUSY
         pick = None
-        if facts.get("scene") != "gaming":
+        if facts.get("doing") != "gaming":
             self._raised.pop("gaming", None)
         if facts["pending"]:
             pick = "wait", "pending"
@@ -219,7 +219,7 @@ class Routine:
     def _timed(self, now, facts, busy, offers, start):
         """The guard or fly that holds, or that starts now when start, else None."""
         calm = not any(facts.get(k) for k in NO_INTERRUPT)
-        gaming = facts.get("scene") == "gaming"
+        gaming = facts.get("doing") == "gaming"
         game = gaming and not any(facts.get(k) for k in NO_INTERRUPT if k != "fullscreen")
         held = self._held
         if held is not None:
@@ -292,6 +292,8 @@ class Routine:
             score *= _hour_factor(name, hour) * match.get(name, 1.0)
             if context["working"]:
                 score *= WORKING.get(name, 1.0)
+            if context["failed"]:
+                score *= FAILED.get(name, 1.0)
             if context["music"]:
                 score *= MUSIC.get(name, 1.0)
             if act.sitting:

@@ -169,6 +169,7 @@ function runtimeSnapshot(
 ): RuntimeSnapshot {
   return {
     config_error: null,
+    config_broke: null,
     // `demo=disconnected`: agentd is gone while the bridge still serves the last data it read.
     agentd_connection: hashQuery().get('demo') === 'disconnected' ? 'offline' : 'connected',
     processes: { ...processes, helper: null },

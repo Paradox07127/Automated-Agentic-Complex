@@ -216,6 +216,32 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertIn("mod_a", [a["id"] for a in read_json(library.package("fixture").root / "presentation.json")["appearances"]])
         self.assertEqual(tree(library.root / "user/fixture"), ["1.0.0", "1.0.0/presentation.json"])
 
+    def test_a_replaced_overlay_that_cannot_be_deleted_never_comes_back(self):
+        import os
+        library = Library(self.root / "character-libraries" / "main")
+        library.install(published(self.root / "base"))
+        user, unlink = library.root / "user/fixture", os.unlink
+        appearances = lambda: [a["id"] for a in read_json(library.package("fixture").root / "presentation.json")["appearances"]]
+        cleared = self.root / "cleared"; cleared.mkdir()
+        def publish(name):
+            library.publish_overlay("fixture", imported_overlay(Package(library.package("fixture").path), self.root / name, name))
+            return {path.stat().st_ino for path in user.rglob("*") if path.is_file()}
+        for change in (lambda: publish("mod_b"), lambda: library.install(self.root / "base.acchar", replace=True)):
+            mapped = publish("mod_a")
+            def refused(path, *args, dir_fd=None, **options):
+                # Windows deletes no file a renderer maps.
+                if os.stat(path, dir_fd=dir_fd, follow_symlinks=False).st_ino in mapped: raise PermissionError(13, "Access is denied")
+                return unlink(path, *args, dir_fd=dir_fd, **options)
+            with self.subTest(change=change), mock.patch("os.unlink", refused):
+                change()
+                Library.prune(library.root / "current.json", lambda line: None)
+                self.assertNotIn("mod_a", appearances())
+                library.publish_overlay("fixture", cleared)
+                Library.prune(library.root / "current.json", lambda line: None)
+                self.assertEqual(appearances(), ["default"])
+            Library.prune(library.root / "current.json", self.fail)
+            self.assertEqual([*user.glob(".import-*")], [])
+
     def test_export_copies_the_file_or_writes_the_merged_entries_without_the_voice(self):
         library = Library(self.root / "library")
         source = published(self.root / "base"); library.install(source)

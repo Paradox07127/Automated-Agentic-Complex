@@ -1,12 +1,12 @@
 import { useMemo, useState, type DragEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Icon, SearchField } from '../../../ui';
+import { Btn, Icon, SearchField } from '../../../ui';
 import { ClipRow, GameSeg } from '../../../ui/game';
 import { Poses } from './GraphNodes';
-import { filterLibrary, type LibraryFilter, type LibraryGroup, type LibraryItem } from './library';
+import { filterLibrary, type LibraryFilter, type LibraryItem } from './library';
 import styles from './MotionGraph.module.css';
 
-const SHOWN: Record<LibraryGroup, number> = { pose: Infinity, game: 3, imported: 3, generated: 3, trigger: 4 };
+const SHOWN = 3;
 export const DRAG_TYPE = 'application/x-motion-clip';
 
 const KIND = { pose: 'base', game: 'game', imported: 'own', generated: 'own', trigger: 'trig' } as const;
@@ -21,6 +21,7 @@ export function GraphLibrary({ items, onPick }: GraphLibraryProps) {
   const { t } = useTranslation('motions');
   const [filter, setFilter] = useState<LibraryFilter>('all');
   const [query, setQuery] = useState('');
+  const [open, setOpen] = useState<readonly string[]>([]);
   const groups = useMemo(() => filterLibrary(items, filter, query), [items, filter, query]);
   const drag = (e: DragEvent<HTMLButtonElement>, x: LibraryItem) => {
     e.dataTransfer.setData(DRAG_TYPE, x.id);
@@ -45,8 +46,7 @@ export function GraphLibrary({ items, onPick }: GraphLibraryProps) {
       />
       <div className={styles.libList}>
         {groups.map(({ group, items: list }) => {
-          const shown = searching ? list : list.slice(0, SHOWN[group]);
-          const rest = list.length - shown.length;
+          const shown = searching || open.includes(group) ? list : list.slice(0, SHOWN);
           return (
             <section key={group} className={styles.libGroup} aria-label={t(`graph.group.${group}`)}>
               <h3 className={styles.libGroupHead}>
@@ -66,7 +66,13 @@ export function GraphLibrary({ items, onPick }: GraphLibraryProps) {
                   data-lib-item={x.id}
                 />
               ))}
-              {rest > 0 && <p className={styles.more}>{t(group === 'trigger' ? 'graph.moreTrig' : 'graph.more', { count: rest })}</p>}
+              {!searching && list.length > SHOWN && (
+                <p className={styles.more}>
+                  <Btn variant="text" size="xs" aria-expanded={open.includes(group)} onClick={() => setOpen(open.includes(group) ? open.filter((x) => x !== group) : [...open, group])}>
+                    {open.includes(group) ? t('graph.less') : t('graph.expand', { count: list.length - SHOWN })}
+                  </Btn>
+                </p>
+              )}
             </section>
           );
         })}

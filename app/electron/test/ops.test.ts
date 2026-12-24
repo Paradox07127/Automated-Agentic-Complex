@@ -139,10 +139,9 @@ test('a pasted file stays with the page while agentd did not take it, and on dis
   assert.equal(keys.length, count);
 });
 
-test('a page\'s delete of all data and an export with the text ask first; an export serves memory and turns only', async (t) => {
+test('an export with the text asks first; an export serves memory and turns only', async (t) => {
   const sent: string[] = [], call = caller(opsContext(scratch(t), { confirm: async () => false, agentd: fakeAgentd((_m, path) => { sent.push(path); return { status: 200 }; }),
     dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => true } }));
-  assert.equal(codeOf(await call('agentd.request', 'POST', '/reset', { confirm: 'delete all local data' })), 'surface_not_allowed');
   assert.equal(await call('files.saveAgentdExport', { path: '/trace/turns/t-1?with_text=1' }), false);
   assert.equal(await call('files.saveAgentdExport', { path: '/state' }), 'invalid_args');
   assert.equal(await call('files.saveAgentdExport', { path: '/memory/export' }), true);
@@ -297,10 +296,10 @@ test('a voice service at another address loses the token installed for the old o
   }
 });
 
-test('settings.wipeLocalData empties the logs and pasted files once agentd reset, keeps config.json, and clears a stopped agentd offline', async (t) => {
+test('settings.wipeLocalData deletes only while agentd is stopped, whether or not it ran, then empties the logs and pasted files and keeps config.json', async (t) => {
   for (const [kind, ok, expected] of [
-    ['running', true, ['POST /reset']], ['portInUse', true, ['POST /reset']], ['running', false, ['POST /reset']],
-    ['failed', true, ['stop', 'reset', 'start log=0']], ['backoff', false, ['stop', 'reset', 'start log=6']],
+    ['running', true, ['stop', 'reset', 'start log=0']], ['failed', true, ['stop', 'reset', 'start log=0']],
+    ['running', false, ['stop', 'reset', 'start log=6']], ['portInUse', false, []],
   ] as const) {
     const dir = scratch(t, { mute: true }), calls: string[] = [], log = join(dir, 'logs', 'ui.log'), pasted = join(dir, 'pasted', 'private.png'),
       dump = join(dir, 'logs', 'crashes', 'a.dmp');
@@ -309,7 +308,7 @@ test('settings.wipeLocalData empties the logs and pasted files once agentd reset
       writeFileSync(f, 'error\n');
     }
     const reply = await caller(opsContext(dir, {
-      agentd: fakeAgentd((method, path) => { calls.push(`${method} ${path}`); return ok ? { status: 200 } : { status: 500, body: { error: 'reset_failed' } }; }),
+      agentd: fakeAgentd((method, path) => { calls.push(`${method} ${path}`); return { status: 200 }; }),
       supervisor: supervisor({ state: () => ({ kind }) as never,
         whileStopped: async (work) => {
           calls.push('stop');
@@ -321,7 +320,7 @@ test('settings.wipeLocalData empties the logs and pasted files once agentd reset
         },
         resetLocalData: async () => { calls.push('reset'); return ok ? { status: 0, last: '{}', stderr: '' } : { status: 1, last: '{"error":"reset_failed"}', stderr: '' }; } }),
     }))('settings.wipeLocalData');
-    assert.deepEqual([reply, calls], [ok ? null : 'reset_failed', expected], kind);
+    assert.deepEqual([reply, calls], [ok ? null : kind === 'portInUse' ? 'op_failed' : 'reset_failed', expected], kind);
     assert.deepEqual([statSync(log).size, existsSync(pasted), existsSync(dump), configOf(dir)], [ok ? 0 : 6, !ok, !ok, { mute: true }], kind);
   }
 });
@@ -331,8 +330,7 @@ test('settings.wipeLocalData empties no file a link in the logs folder points to
   writeFileSync(kept, 'mine');
   mkdirSync(join(dir, 'logs'));
   symlinkSync(kept, join(dir, 'logs', 'link.log'));
-  assert.equal(await caller(opsContext(dir, { agentd: fakeAgentd(() => ({ status: 200 })),
-    supervisor: supervisor() }))('settings.wipeLocalData'), null);
+  assert.equal(await caller(opsContext(dir, { supervisor: supervisor() }))('settings.wipeLocalData'), null);
   assert.equal(readFileSync(kept, 'utf8'), 'mine');
 });
 

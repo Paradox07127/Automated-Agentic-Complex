@@ -1,5 +1,6 @@
 // GET and PUT /characters/:character_id/binding (binding.py): `si` speaks with her package voice; the others have none. A PUT replaces her persona overrides.
 import { CHARACTERS } from './fixtures';
+import { v31Id } from './fixtures/ids';
 import { bad, ok } from './respond';
 import type { MockRoute } from './types';
 
@@ -19,13 +20,13 @@ const DEFAULTS = {
     { phrase: '这么晚还没睡？', when: '深夜' },
   ],
 };
-/** `si` opens with one field the user changed (和你), in her 设定. */
+/** `si` opens with a field the user changed (和你), as the mockup draws her 设定. */
 const OVERRIDES: Record<string, Record<string, unknown>> = {
   si: { relationship: '把你当作可靠的同事，有事先和你商量。' },
 };
 const persona = (id: string) => {
   const overrides = OVERRIDES[id] ?? {};
-  return { overrides, defaults: DEFAULTS, user_title: '管理员', source: Object.keys(overrides).length ? 'user' : 'package' };
+  return { overrides, defaults: DEFAULTS, source: Object.keys(overrides).length ? 'user' : 'package', user_title: { text: '小林', fact_id: v31Id('a1') } };
 };
 
 const binding = (id: string, revision: number) => ({ character_id: id, revision, voice: VOICES[id] ?? null, motion: { driver: 'game', source: 'global' }, persona: persona(id) });

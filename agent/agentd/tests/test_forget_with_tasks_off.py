@@ -1,10 +1,12 @@
 """A run that waits for an answer inside a task outlives the plug-in: with tasks off, forgetting what it read still reaches it."""
 import json
 import unittest
+from unittest.mock import patch
 
 from test_character_agent_integration import IntegrationFixture, history_rows
 
 from character_agent.integration import CharacterAgentController
+from infra import plugins
 
 
 class TasksOffTests(IntegrationFixture):
@@ -23,8 +25,8 @@ class TasksOffTests(IntegrationFixture):
             server.tasks.transition(task, state)
         store.finish(run_id, 'waiting_user', task_id=task, dependencies=read)
         self.controller.close()
-        server.tasks = None
-        self.controller = server.character_agent = CharacterAgentController(server, self.root, session_factory=self.factory)
+        with patch.dict(plugins.resolved, tasks=False):
+            self.controller = server.character_agent = CharacterAgentController(server, self.root, session_factory=self.factory)
         status = self.request('DELETE', f"/memory/facts/{fact}?expected_version={row['version']}&cascade=")[0]
         self.assertEqual(status, 200)
         self.assertEqual(self.controller.store.get(run_id)['state'], 'cancelled')

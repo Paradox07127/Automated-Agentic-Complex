@@ -4,10 +4,7 @@ import { kernelBreak } from '../../features/kernel';
 import i18next from '../../i18n';
 import { bridgeReason } from './api';
 import { useSettings } from './ctx';
-import { pluginKey } from '../../shell/plugins';
 import { runtimeProblem } from './runtimeProblem';
-
-const OTHERS = pluginKey('harness_bridge');
 
 const NODE = ['installed', 'entry', 'signedIn'] as const;
 
@@ -24,17 +21,12 @@ export function useKernelActions() {
         () => model.notify({ message: i18next.t('settings:kernelActions.ran', { cmd }) }),
         failed(i18next.t('features:kernel.runInTerminal')),
       ),
-    /** Saves the engine with what `agent` picks for it; agentd brings back its own last model. Its plug-in goes on once agentd took it. */
+    /** Saves the engine with what `agent` picks for it; agentd brings back its own last model. */
     onSwitch: async (id: string, name: string, agent?: { acpAgent: string; acpLauncher: string }) => {
       const what = i18next.t('settings:kernelActions.switchTo', { name });
       const was = Object.fromEntries(['kernel', 'provider', 'mainModel', 'mainEffort', 'acct', 'runsrc', ...Object.keys(agent ?? {})].map((k) => [k, model.vals[k] ?? null]));
-      const plugIn = id !== 'pi' && model.vals[OTHERS] !== true;
       if (!(await model.save({ kernel: id, ...agent }, what))) return;
-      if (plugIn && !(await model.save({ [OTHERS]: true }, what))) return void (await model.save(was, what));
-      const undo = async () => {
-        if ((await model.save(was, what)) && plugIn) await model.save({ [OTHERS]: false }, what);
-      };
-      model.notify({ message: i18next.t('settings:kernelActions.switched', { name }), action: { label: i18next.t('common:actions.undo'), onClick: () => void undo() } });
+      model.notify({ message: i18next.t('settings:kernelActions.switched', { name }), action: { label: i18next.t('common:actions.undo'), onClick: () => void model.save(was, what) } });
     },
     recheck: async (name: string, id: string) => {
       const snap = await recheckRuntime();
@@ -44,7 +36,7 @@ export function useKernelActions() {
       const node = NODE[bi];
       if (node) return model.notify({ message: i18next.t(`settings:kernelActions.stuck.${node}`, { name }), severity: 'warning' });
       if (snap.selected === id && !snap.ready) {
-        const problem = snap.error ? runtimeProblem(snap.error, id, model.vals).label : null;
+        const problem = snap.error ? runtimeProblem(snap.error, model.vals).label : null;
         return model.notify({
           message: problem ? i18next.t('settings:kernelActions.notReadyWhy', { name, problem }) : i18next.t('settings:kernelActions.notReady', { name }),
           severity: 'warning',

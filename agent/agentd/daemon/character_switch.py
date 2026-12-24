@@ -8,6 +8,7 @@ from brain import persona
 from daemon.error_record import exception_detail
 from character.binding import effective, motion_service_available
 from motion.chooser import MotionChooser, SEEDS
+from infra import plugins
 from infra.localtime import wall
 from voice.voice_provider import NoVoice, unsupported
 
@@ -42,9 +43,9 @@ class CharacterSwitchMixin:
     def forget_character_state(self, cid):
         with self._switch_lock:
             state = self.state
-            if state is None and self.no_character and self.trace is not None:
+            if state is None and self.no_character and self.memory is not None:
                 from character.character_state import CharacterState
-                state = CharacterState(self.trace.db, None)
+                state = CharacterState(self.memory.db, None)
             if state is None:
                 return 503, {"error": "no_state"}
             return 200, {"deleted": state.forget(cid)}
@@ -155,7 +156,7 @@ class CharacterSwitchMixin:
             package = cid if bindings is None else bindings.package(cid)
         with self._write_lock:
             state = self.state
-            if self.history is not None:
+            if plugins.on("light_ai"):
                 # history and character state share the store: commit the new topic with the outgoing state
                 def ensure_topic():
                     self.history.conversations._active(cid)

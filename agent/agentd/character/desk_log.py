@@ -41,24 +41,16 @@ class DeskLog:
             self.db.commit()
 
     def tick(self):
-        if not plugins.on("daily_brief"):
-            return
         with self.lock:
             now = self.clock()
-            if not self._running or self._ticked is not None and now - self._ticked < TICK:
+            self._purge(now)
+            if not plugins.on("daily_brief") or not self._running or self._ticked is not None and now - self._ticked < TICK:
                 return
             self._ticked = now
             for kind, row in list(self._running.items()):
                 if not self.db.execute("UPDATE desk_log SET until = ? WHERE id = ?", (now, row)).rowcount:
                     self._running[kind] = self._start(kind, now)
             self.db.commit()
-
-    def reset(self, clear):
-        """Running spans go on without a row until the next tick: a later insert could take a deleted row's id."""
-        with self.lock:
-            clear()
-            self._running = dict.fromkeys(self._running)
-            self._ticked = self.clock()
 
     def running(self):
         with self.lock:
@@ -74,3 +66,4 @@ class DeskLog:
         keep = self.retention()
         if keep is not None:
             self.db.execute("DELETE FROM desk_log WHERE COALESCE(until, at) < ?", (now - keep,))
+            self.db.commit()

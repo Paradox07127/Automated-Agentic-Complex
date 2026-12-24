@@ -79,7 +79,7 @@ class Session:
         self.pending_tool = None
         self.tool_window_until = 0.0
         self.origin = None
-        self.title = None  # its /rename name or first prompt, kept with typed_text; not in to_dict: not in /state
+        self.title = None  # its /rename name or first prompt; not in to_dict: not in /state
 
     @property
     def display_id(self):

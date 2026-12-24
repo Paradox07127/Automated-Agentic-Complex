@@ -1,4 +1,5 @@
 // 主页：手表菜单。
+import { canReadAgain } from '../../domain/errorText';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type UIEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type AgentdConnection } from '../../bridge';
@@ -23,7 +24,7 @@ import { OPEN_PALETTE } from '../../shell/Layout';
 import { pageTitle, navigate as go, type PageId } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { useVisibleRoutes } from '../../shell/registry';
-import { pluginBlock, routeBlock } from '../../shell/switches';
+import { routeBlock } from '../../shell/switches';
 import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import { Btn, Dialog, fxCalm, useGameClip } from '../../ui';
 import { CharCard, CloseKey, NewsBanner, TopIcon, WatchKey, type NewsItem } from '../../ui/game';
@@ -123,9 +124,8 @@ export function HomePage() {
   const attended = useAttended();
   const tilt = useRef<HTMLDivElement>(null);
   const dev = useDevMode();
-  // Each widget reads only from the plug-in(s) that own its data; daily_brief owns only the today card and brief reads.
-  const todayOff = pluginBlock('daily_brief', plugins);
-  const todayOn = !todayOff;
+  // Each widget reads only from the plug-in(s) that own its data.
+  const todayOn = plugins.daily_brief;
   const pendingOn = plugins.personal_agent || plugins.coding_sessions || plugins.external_access;
   const remindersOn = plugins.personal_agent || plugins.external_access || todayOn;
   const deliveriesOn = plugins.personal_agent;
@@ -245,7 +245,7 @@ export function HomePage() {
   const notices = unreadNotices.length;
   const { mails: releases, read, unread: mails, sync } = useReleaseMail();
   const { sync: syncNotices } = useCodex();
-  const messages = useMessages().messages?.filter((m) => m.unread).length ?? 0;
+  const messages = useMessages().data?.filter((m) => m.unread).length ?? 0;
   const letters = messages + mails;
   const nextAt = next ? reminderTime(next.due_at, now) : null;
   // With neither, the banner names the newest unread notice and mail.
@@ -299,8 +299,8 @@ export function HomePage() {
     const chat = routeOf('chat');
     const chatOff = chat && routeBlock(chat, plugins);
     const talk = { icon: 'send', title: t('page.openChat'), dormant: chatOff?.reason, onClick: () => go(chatOff ? chatOff.to : { page: 'chat' }) } as const;
-    return <BottomBar left={talk} right={today && { icon: 'grid', title: pageTitle(today.id), dormant: todayOff?.reason, onClick: () => go(todayOff ? todayOff.to : { page: 'overview' }) }} />;
-    // `routeOf` reads `routes`; `todayOff` follows `plugins`.
+    return <BottomBar left={talk} right={today && { icon: 'grid', title: pageTitle(today.id), onClick: () => go({ page: 'overview' }) }} />;
+    // `routeOf` reads `routes`.
   }, [routes, plugins, today, t]);
 
   return (
@@ -327,10 +327,10 @@ export function HomePage() {
             <Disc
               title={pendingOn ? t('common:status.pending') : t('page.now')}
               her={herNow}
-              urgent={!pendingOn ? [] : q.data ? pending : q.isError ? null : []}
+              urgent={!pendingOn ? [] : q.data || !q.isError ? pending : null}
               act={act}
               go={go}
-              onRetry={() => void q.refetch()}
+              onRetry={canReadAgain(q.error) ? () => void q.refetch() : null}
             />
             </div>
             )}
@@ -365,9 +365,9 @@ export function HomePage() {
           </div>
           </div>
       </div>
-      {shell?.config_error != null && (
-        <div className={styles.configError}>
-          <ConfigErrorBar error={shell.config_error} />
+      {(shell?.config_error ?? shell?.config_broke) != null && (
+        <div className={shell?.config_error == null ? `${styles.configError} ${styles.configBroke}` : styles.configError}>
+          <ConfigErrorBar />
         </div>
       )}
       <Dialog

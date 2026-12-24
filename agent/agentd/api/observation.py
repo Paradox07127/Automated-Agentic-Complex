@@ -47,13 +47,11 @@ class ObservationMixin:
         body = self.body()
         server = self.server
         if body["activity"] is None:
-            server.correction = None
+            server.user_now.correct(None)
             server._context_changed("activity")
             return self.json(200, {"activity": None, "until": None})
-        chosen, minutes = body["activity"], body["minutes"]
-        scene = server.activity()
-        until, focus_id = server.clock() + minutes * 60, scene and scene["focus_id"]
-        server.correction = {"activity": chosen, "until": until, "focus_id": focus_id}
+        chosen, until = body["activity"], server.clock() + body["minutes"] * 60
+        server.user_now.correct(chosen, until)
         server._context_changed("activity")
         self.json(200, {"activity": chosen, "until": wall(until)})
 
@@ -69,32 +67,30 @@ class ObservationMixin:
             events, context = attention.delete_since(cutoff) if attention is not None else (0, 0)
             if timeline is not None:
                 timeline.clear(since=cutoff)
+            server.summaries.clear(since=cutoff)
             controller = server.character_agent
             continuous = getattr(controller, "observations", None)
             if continuous:
                 continuous.delete_since(cutoff)
-            elif server.memory is not None:
-                with server.memory.lock, server.memory.db:
-                    delete_stored_since(server.memory.db, cutoff)
+            else:
+                delete_stored_since(server.activity_db, cutoff)
             server.forget_user_state()
-            episodes = self._stored_episodes()
-            ids = episodes.delete_since(cutoff) if episodes is not None else []
+            ids = server.episodes.delete_since(cutoff)
             observations =server.capture.forget_since(cutoff) if server.capture is not None else 0
             facts = server.memory.delete_since(cutoff, OBSERVED_SOURCES) if server.memory is not None else []
             for fact_id in facts:
                 server.feed.publish("memory", {"action": "deleted", "fact_id": fact_id})
             server._memories_changed(facts, reason="observations_deleted")
             derived = server._forget_derived(ids, reason="observations_deleted")
-            if (worklog := server.stored_worklog()) is not None:
-                worklog.forget_days(lambda source: source.startswith("tl-") and int(source[3:]) > cutoff - SEGMENT_S)
+            server.worklog.forget_days(lambda source: source.startswith("tl-") and int(source[3:]) > cutoff - SEGMENT_S)
             for kind in SEEN:
                 server._context_changed(kind, reason="observations_deleted", since=cutoff)
             if controller is None:
                 server.forget_observed_runs(cutoff, "observations_deleted")
             body = {"events": events, "context": context, "observations": observations,
                     "facts": len(set(facts) | set(derived))}
-            self._deleted(body if server.episodes is None else {**body, "episodes": len(ids)},
-                          attention, timeline, server.trace)
+            self._deleted({**body, "episodes": len(ids)},
+                          attention, timeline, server.trace, server.episodes)
 
     def _observed_stores(self, dormant):
         server = self.server
@@ -166,22 +162,19 @@ class ObservationMixin:
         added = any([attention.blacklist.add(*entry) for entry in entries])
         deleted = {"events": 0, "context": 0, "observations": 0}
         hides = lambda window: any(entry_hides(*entry, window) for entry in entries)  # noqa: E731
-        timeline, summaries = getattr(self.server, "timeline", None), ()
-        if body["delete_existing"] and timeline is not None:
+        summaries = ()
+        if body["delete_existing"]:
             # Before the observation purge: it also takes what cites a summary dropped here, by its "tl-" id.
-            kept = timeline.summarized()
-            timeline.delete_hidden(hides)
-            summaries = [f"tl-{segment}" for segment in kept - timeline.summarized()]
+            segments = self.server.timeline.delete_hidden(hides) if self.server.timeline is not None else ()
+            summaries = [f"tl-{segment}" for segment in self.server.summaries.delete_hidden(hides, segments)]
         deleted["observations"] = self._forget_hidden(hides, body["delete_existing"], summaries)
         if body["delete_existing"]:
             deleted["events"], deleted["context"] = attention.delete_hidden(hides)
             self.server.forget_user_state()
-            if (worklog := self.server.stored_worklog()) is not None:
-                worklog.delete_matching(hides)
-            if self.server.episodes is not None:
-                self.server._forget_derived(self.server.episodes.delete_matching(hides), hides=hides)
-            if self.server.episodes is not None or worklog is not None:
-                checkpoint(self.server.episodes if self.server.episodes is not None else worklog)
+            self.server.memory.forget_prompts("observations_deleted")
+            self.server.worklog.delete_matching(hides)
+            self.server._forget_derived(self.server.episodes.delete_matching(hides), hides=hides)
+            checkpoint(self.server.episodes)
         self.json(200, {"added": added, "deleted": deleted})
 
     def _blacklist_defaults(self, body):

@@ -5,6 +5,7 @@ import { ControlTargets, type KeepClearRect } from '../../common/keepclear.ts';
 import type { Rect } from '../../common/placement.ts';
 import type { Subsystem } from '../../common/plugins.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
+import { captureMode } from '../../common/settings.ts';
 import { every } from '../../common/sleep.ts';
 import { DEFAULT_TIMELINE_POLICY, type TimelinePolicy } from '../../common/timeline.ts';
 import { ActivityRecorder } from '../activity/recorder.ts';
@@ -98,7 +99,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
     helper: o.helper, workspace: o.workspace, ownPids: o.ownPids, reflex: () => o.attention()?.reflex ?? null,
     keepClear: (next) => { rects = next; },
     // A fullscreen app is given way to, not hidden from.
-    hideOnScreenCapture: () => !traits().rendererExcludesCapture && o.saved()?.hide_on_screen_capture !== false,
+    hideOnScreenCapture: () => !traits().rendererExcludesCapture && captureMode(o.saved() ?? {}) === 'always',
     avatarHidden: o.avatarHidden, systemPaused: () => o.attention()?.systemPaused ?? false,
     setHidden: (hidden, reason) => {
       o.setHidden(hidden, reason);

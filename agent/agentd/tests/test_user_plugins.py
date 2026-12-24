@@ -29,7 +29,7 @@ EXAMPLE = {
     "author": "alice",
     "version": "1.0.0",
     "icon": "icon.svg",
-    "requires": [],
+    "requires": ["harness_bridge", "light_ai|harness_bridge"],
     "settings": [
         {"key": "target", "kind": "select", "title": {"zh-Hans": "翻成"}, "description": {"zh-Hans": "她念出来的语言"},
          "options": [{"value": "zh-Hans", "label": {"zh-Hans": "简体中文"}}, {"value": "en", "label": "English"}],
@@ -200,7 +200,7 @@ class StoreTest(Scratch):
         store.confirm(store.stage(package(self.tmp / "src"))["token"])
         with running("light_ai"):
             self.assertFalse(store.on(ID))
-        with running("harness_bridge", "screen_reading"):
+        with running("light_ai", "screen_reading"):
             self.assertTrue(store.on(ID))
             store.set(ID, on=False)
             self.assertFalse(store.on(ID))

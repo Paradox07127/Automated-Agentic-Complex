@@ -12,8 +12,9 @@ import { formatDuration, type RenderSample, type WireDiagState, type WireVoice }
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { ttsText, voiceLamp, voiceState } from '../../domain/voiceState';
 import { HOUR } from '../../domain/units';
-import { Btn, Kbd, type KbdItem, Menu, pageKeysOff } from '../../ui';
+import { Btn, ReadIssue, Kbd, type KbdItem, Menu, pageKeysOff } from '../../ui';
 import { StatusLamp } from '../../ui/game';
+import { AwayKeys } from '../../features/fix';
 import { useDemo } from '../../shell/demo';
 import { Confirm } from '../../shell/feedback';
 import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
@@ -25,7 +26,7 @@ import { Overview, rowsOf, type OverviewProps } from './Overview';
 import { renderWhy } from './renderWhy';
 import { issuesOf, processesOf } from './status';
 import { useAgentdRuntime, useDiagSnap, useDiagStream, useRenderStats, useSideReads, useTurns } from './useDiag';
-import { confirmOf, useDiagActions, type RestartTarget } from './useDiagActions';
+import { confirmOf, useDiagActions, viewLogs, type RestartTarget } from './useDiagActions';
 import { reasonOf } from './reason';
 import type { WireDiagItem } from './wire';
 import bars from '../trace/Bars.module.css';
@@ -169,7 +170,6 @@ export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
     configError: runtime?.config_error ?? null,
     health,
     staleAt,
-    unreadAt,
     now,
     procs,
     runtime: side.runtime.data ?? null,
@@ -186,9 +186,9 @@ export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
       turns: hourTurns.length,
       fails: hourTurns.filter((x) => x.result === 'failed').length,
       approvals: work.pending.filter((x) => x.kind === 'approval' && !x.resolved).length,
-      unread: turns.isError && !turns.data ? reasonOf(turns.error) : null,
+      unread: turns.isError && !turns.data,
     },
-    stateUnread: ds.isError && !d ? reasonOf(ds.error) : null,
+    stateUnread: ds.isError && !d,
     source: side.app.data ?? null,
     highlight,
     go,
@@ -224,6 +224,18 @@ export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
 
   return (
     <div className={styles.page} data-page="diag" data-tab="overview">
+      <AwayKeys>
+        {dev && (
+          <Btn size="sm" go onClick={() => viewLogs('agentd')}>
+            {t('common:nav.logs')}
+          </Btn>
+        )}
+        <Btn size="sm" variant="primary" icon="refresh" onClick={() => setConfirm('agentd')}>
+          {t('common:actions.restartBackgroundService')}
+        </Btn>
+      </AwayKeys>
+      <ReadIssue q={ds} what={t('reads.state')} />
+      <ReadIssue q={turns} what={t('common:nav.chatTurns')} />
       <span className={styles.wm} aria-hidden="true">
         DIAG
       </span>

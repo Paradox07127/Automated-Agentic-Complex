@@ -14,13 +14,11 @@
     "undoCorrect": "Undo Correction",
     "task": "Task",
     "until": "until {{time}}",
-    "taskUnread": "Couldn’t read the current task; it reads again within 30 seconds",
     "deny": "Deny",
     "ctx": "Context"
   },
   "errors": {
     "unknown_fact": "This item no longer exists",
-    "no_episodes": "Activity records are off",
     "unknown_episode": "This activity segment no longer exists",
     "evidence_expired": "Sources are kept for 48 hours and have been cleared",
     "task_understanding_unavailable": "Task inference is off",

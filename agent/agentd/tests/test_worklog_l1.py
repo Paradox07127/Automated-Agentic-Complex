@@ -7,14 +7,14 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from observation.blacklist import Blacklist
 from support import deny_blacklist
-import test_worklog_l2
-from test_worklog_l2 import Client
+import worklog_case
+from worklog_case import Client
 
 T0 = datetime.datetime(2026, 11, 4, 10, 0).timestamp()
 MIN = 60
 
 
-class Observations(test_worklog_l2.Observations):
+class Observations(worklog_case.Observations):
     """The part of ObservationService the work log reads: hook frames of the store that pass consent."""
     count = 0
 
@@ -23,7 +23,7 @@ class Observations(test_worklog_l2.Observations):
         ident = f"obs-{self.count:032x}"
         metadata = {"app": "claude", "doc": cwd, "label": session, "kind": "live_hook", "role": role,
                     "subrole": tool}
-        requires = ["agent_sessions"] + (["typed_text"] if role == "prompt_submit" else [])
+        requires = ["agent_sessions"]
         self.db.execute("INSERT OR IGNORE INTO observation_content VALUES(?,?,NULL,?)",
                         (ident, json.dumps(content, ensure_ascii=False), at))
         self.db.execute("INSERT INTO observation_frames VALUES(?,?,?,?,?,?,?,?,?,?,NULL)",
@@ -47,7 +47,7 @@ def summary(**fields):
             "task_hint": "HostLink 断线", "project": "Endfield", **fields}
 
 
-class WorkLogL1Test(test_worklog_l2.WorkLogCase):
+class WorkLogL1Test(worklog_case.WorkLogCase):
     observations = Observations
 
     def session(self, start=T0, session="s1"):
@@ -87,7 +87,7 @@ class WorkLogL1Test(test_worklog_l2.WorkLogCase):
         self.assertIn("请修好 HostLink 断线重连", self.service.client.calls[0]["messages"][0]["content"])
         self.assertEqual([r["state"] for r in self.rows()], ["completed"])
 
-    def test_the_card_round_learns_how_much_of_a_session_was_verified(self):
+    def test_an_item_without_words_is_left_out(self):
         self.session()
         self.service.client = Client([summary(did=[
             {"text": "加了指数退避重连", "verified": True}, {"text": "说是都改好了", "verified": False},
@@ -95,9 +95,6 @@ class WorkLogL1Test(test_worklog_l2.WorkLogCase):
         self.now = T0 + 30 * MIN
         self.service.tick(self.now)
         self.assertEqual([item["text"] for item in self.rows()[0]["body"]["did"]], ["加了指数退避重连", "说是都改好了"])
-        self.service.deep = Client([{}])
-        self.service.merge_tasks(self.now)
-        self.assertIn('"verified": 1', self.service.deep.calls[0]["messages"][0]["content"])
 
     def test_after_a_restart_a_completed_segment_is_not_resummarized_from_expired_text(self):
         self.session()
@@ -108,7 +105,7 @@ class WorkLogL1Test(test_worklog_l2.WorkLogCase):
         self.assertEqual([r["state"] for r in before], ["completed"])
         # A restart forgets what was held; by then the frames' text has expired to blanks.
         self.service.held = {}
-        self.db.execute("UPDATE observation_content SET text=''")
+        self.obs.db.execute("UPDATE observation_content SET text=''")
         self.db.commit()
         self.service.client = Client([summary(title="空白")])
         self.now = T0 + 24 * 3600
@@ -152,33 +149,14 @@ class WorkLogL1Test(test_worklog_l2.WorkLogCase):
         self.now = T0 + 70 * MIN
         self.service.tick(self.now)
         self.assertIn('"previous": {"title": "修 HostLink 断线重连"', self.service.client.calls[1]["messages"][0]["content"])
-        self.assertEqual([r["requires"] for r in self.rows()], [["agent_sessions", "typed_text"]] * 2)
-
-        def card(title, status, requires):
-            return {"project": "Endfield", "title": title, "goal": "", "goal_authority": "inferred", "status": status,
-                    "status_authority": "inferred", "progress": "进展", "next_step": None, "blockers": [],
-                    "first_at": T0, "last_at": T0, "requires": ["agent_sessions", requires]}
-        shown = log.upsert_task(card("换 agentd 端口", "active", "window_text"))
-        log.upsert_task(card("整理日志", "done", "page_text"))
-        later = self.rows()[1]["id"]
-        self.service.deep = Client([
-            {"assign": [{"session_id": self.rows()[0]["id"], "task": shown}, {"session_id": later, "task": "new:1"}],
-             "new_tasks": [{"ref": "new:1", "title": "HostLink 重连", "goal": "", "goal_authority": "inferred",
-                            "project": "Endfield"}],
-             "updates": [{"task_id": shown, "progress": "端口已换"}], "merge": []},
-            {"headline": "修好 HostLink 断线重连", "projects": [], "open_loops": []},
-            {"headline": "本周修好 HostLink", "projects": [], "open_loops": []}])
-        self.assertEqual(self.service.merge_tasks(self.now), "completed")
-        # Each card the round writes was written from the cards and done titles it was shown too.
-        everything = ["agent_sessions", "page_text", "typed_text", "window_text"]
-        self.assertEqual({c["title"]: c["requires"] for c in log.tasks(("active",))},
-                         {"HostLink 重连": everything, "换 agentd 端口": everything})
-
+        self.assertEqual([r["requires"] for r in self.rows()], [["agent_sessions"]] * 2)
         def day(period, date, requires):
             log.put_day(period, date, {"headline": "前一天", "body": {"projects": [], "open_loops": []},
                                        "inject": "", "partial": False, "sources": [], "requires": requires})
         day("day", "2026-11-03", ["agent_sessions", "screenshots"])
         day("week", "2026-10-26", ["agent_sessions", "background_screenshots"])
+        self.service.deep = Client([{"headline": "修好 HostLink 断线重连", "projects": [], "open_loops": []},
+                                    {"headline": "本周修好 HostLink", "projects": [], "open_loops": []}])
         self.assertEqual(self.service._write("day", "2026-11-04"), "completed")
         self.assertEqual(self.service._write("week", "2026-11-02"), "completed")
         self.assertIn("screenshots", log.day("2026-11-04")["requires"])
@@ -189,9 +167,10 @@ class WorkLogL1Test(test_worklog_l2.WorkLogCase):
         self.assertEqual(log.day("2026-11-02", "week"), None)
         log.delete_permissions({"screenshots"})
         self.assertEqual(log.day("2026-11-04"), None)
-        log.delete_permissions({"page_text"})
-        self.assertEqual(log.tasks(), [])
+        # The user's words to a coding tool are governed by agent_sessions alone.
         log.delete_permissions({"typed_text"})
+        self.assertEqual(len(self.rows()), 2)
+        log.delete_permissions({"agent_sessions"})
         self.assertEqual(self.rows(), [])
 
 

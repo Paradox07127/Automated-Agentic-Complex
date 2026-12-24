@@ -1,7 +1,6 @@
 """Work-memory L3: day and week summaries by one model call each, and their readers: the chat's work-memory block,
 the evening report and knowledge_search."""
 import datetime
-import json
 from pathlib import Path
 import sys
 import threading
@@ -10,10 +9,10 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from observation.blacklist import Blacklist
 from personal.worklog import WorkLog
-from observation.timeline import Timeline
-from support import add_episode, deny_blacklist, wait_for
-import test_worklog_l2
-from test_worklog_l2 import Client, card, summary
+from sessions.tasks import TaskLedger
+from support import open_timeline, add_episode, deny_blacklist, wait_for
+import worklog_case
+from worklog_case import Client, summary
 
 MIN = 60
 HOUR = 3600
@@ -28,23 +27,15 @@ def reply(headline="修 HostLink 断线，换了 agentd 端口", projects=None, 
             "open_loops": list(open_loops)}
 
 
-class WorkLogL3Test(test_worklog_l2.WorkLogCase):
-    def setUp(self):
-        super().setUp()
-        self.task = self.log.upsert_task(card("修 HostLink 断线"))
-
-    def l1(self, key, start, title, status="ongoing", requires=("agent_sessions",), assigned=True):
+class WorkLogL3Test(worklog_case.WorkLogCase):
+    def l1(self, key, start, title, status="ongoing", requires=("agent_sessions",)):
         ident = self.log.add_segment("agent_session", key, start, start + 10 * MIN, input_sha256="h",
                                      requires=list(requires), sources=["obs-1"], agent="claude",
                                      project="Endfield", cwd="/w")
         self.log.complete_segment(ident, summary(title, status))
-        if assigned:
-            self.log.assign(ident, self.task)
         return ident
 
     def tick(self, *replies):
-        """A tick whose task round is not due, so every call it makes is an L3 one."""
-        self.service.tasks_at, self.service.tasks_asked = self.now, {s["id"] for s in self.log.pending_sessions()}
         self.service.deep = Client(replies)
         self.service.tick(self.now)
         return self.service.deep
@@ -53,14 +44,12 @@ class WorkLogL3Test(test_worklog_l2.WorkLogCase):
         lists = Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json"))
         self.log.blacklist = lists
         yesterday, monday = "2026-11-03", "2026-10-26"
-        other = self.log.upsert_task(card("看 Secret 的文档"))
         days = {}
         for date, at in ((yesterday, T0 - 24 * HOUR), (DAY, T0)):
             shown = [self.l1(f"{date}-{i}", at - (5 - i) * HOUR, "修 HostLink 断线") for i in range(3)]
             secret = self.log.add_segment("agent_session", f"{date}-secret", at - HOUR, at - 50 * MIN, input_sha256="h",
                                           requires=["agent_sessions"], sources=["obs-1"], agent="Secret")
             self.log.complete_segment(secret, summary("看文档"))
-            self.log.assign(secret, other)
             self.log.put_day("day", date, {"headline": f"{date} 原来的总结", "body": reply(),
                                            "inject": "", "partial": True, "sources": [shown[0], secret],
                                            "requires": []})
@@ -123,8 +112,7 @@ class WorkLogL3Test(test_worklog_l2.WorkLogCase):
         """A ten-minute summary of what app showed at at."""
         if self.server.timeline is None:
             self.lists = self.log.blacklist = Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json"))
-            self.server.timeline = Timeline(Path(self.tmp.name) / "timeline.sqlite", self.lists, clock=lambda: self.now)
-            self.addCleanup(self.server.timeline.close)
+            open_timeline(self, Path(self.tmp.name) / "timeline.sqlite", self.lists, self.server, clock=lambda: self.now)
         self.server.timeline.ingest([{**dict.fromkeys(("pid", "window_id", "url_host", "target", "keys", "text")),
                                       "ts": at, "kind": "screen_text", "app": app, "bundle_id": "x." + app,
                                       "window_title": "网页", "tree": {"mode": "screen_text", "text": text}}])
@@ -151,6 +139,18 @@ class WorkLogL3Test(test_worklog_l2.WorkLogCase):
         self.assertEqual((report["id"], report["headline"], report["suggestions"], attempts),
                          (f"daily-{DAY}", "订了海边的民宿", ["查周六的车票"], []))
         self.assertEqual(self.write(reply()), [])
+
+    def test_her_own_background_work_of_the_day_is_in_the_report(self):
+        ledger = self.server.tasks = TaskLedger(self.db, lock=self.lock, clock=lambda: T0)
+        for task_id, title, owner in (("character-r1", "整理三家民宿的价格", "aster"), ("character-r2", "别的角色的事", "birch")):
+            ledger.create(task_id, "character", "/w", title, "workspace_write")
+            self.runs[task_id.removeprefix("character-")] = {"character_id": owner}
+        self.now = T0 + 24 * HOUR
+        [asked] = self.write(reply("看了民宿"))
+        self.assertIn("整理三家民宿的价格", asked)
+        self.assertNotIn("别的角色的事", asked)
+        self.log.forget_days({"task-role-character-r1"}.__contains__)
+        self.assertEqual(self.reports(), [])
 
     def test_a_report_goes_with_a_deleted_source_and_stays_when_one_only_changes(self):
         self.seen(T0, "写周报")
@@ -228,35 +228,6 @@ class WorkLogL3Test(test_worklog_l2.WorkLogCase):
         self.assertNotIn("写周报", asked)
         self.assertEqual(self.reports(), [("daily", DAY, "看了民宿")])
 
-    def test_reports_of_the_version_before_are_carried_over_with_what_their_sources_need(self):
-        self.seen(T0, "写周报", app="Secret")
-        self.log.put_day("day", "2026-11-02", {"headline": "已有的一份", "body": reply(), "inject": "", "partial": False,
-                                               "sources": [], "requires": []})
-        frame = ("obs-1", "aster", T0, "native_ax", "k", "r", 0, '["page_text"]', '{"app": "Mail", "window": "收件箱"}', "h", None)
-        self.db.execute(f"INSERT INTO observation_frames VALUES ({', '.join('?' * len(frame))})", frame)
-        self.db.execute("INSERT INTO observation_work_events VALUES ('work-1', 'aster', ?, 't', '{}', '[{\"id\": \"obs-1\", \"requires\": [\"page_text\"]}]', 'a')", (T0,))
-        chat = add_episode(self.server.episodes, T0, T0 + HOUR, "周报", projects=[{"subject": "周报"}], requires=["typed_text"], titles=["草稿"], run_id="r")
-        summary_, work, episode = (("timeline_summary", str(int(T0))), ("work_event", "work-1"), ("episode", str(chat)))
-        body = json.dumps({"observed_details": [{"detail": "交了周报"}, {"detail": "回了邮件"}], "recurring_problems": [],
-                           "next_steps": [{"action": "补附件", "reason": "对方在等"}], "unknowns": []})
-        for period, date, state, sources in (("daily", DAY, "completed", [summary_, work, episode]), ("weekly", "2026-10-26", "completed", [episode]),
-                                             ("daily", "2026-11-02", "completed", [episode]), ("daily", "2026-11-01", "completed", [("episode", "99")]),
-                                             ("daily", "2026-10-31", "dismissed", [])):
-            self.db.execute("INSERT INTO observation_briefs VALUES (?, 'aster', ?, ?, 'UTC', 0, 0, ?, ?, 1, ?, ?, 0)",
-                            (date, period, date, T0, state, body, json.dumps([{"kind": kind, "id": ident} for kind, ident in sources])))
-        self.log.carry_reports(self.server.timeline, self.server.episodes)
-        self.assertEqual(self.reports(), [("daily", DAY, "交了周报"), ("daily", "2026-11-02", "已有的一份"), ("weekly", "2026-10-26", "交了周报")])
-        self.assertEqual(self.log.day_state("2026-10-31"), "dismissed")
-        row = self.log.day(DAY)
-        self.assertEqual((row["requires"], row["generated_at"], row["body"]["projects"], row["body"]["suggestions"]),
-                         (["page_text", "typed_text", "window_text"], T0, [{"project": "", "summary": "回了邮件"}], ["补附件: 对方在等"]))
-        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM observation_briefs").fetchone(), (0,))
-        for field, value in (("app_names", "secret"), ("app_names", "mail"), ("title_patterns", "草稿")):
-            self.lists.add(field, value)
-            self.assertIsNone(self.log.day(DAY), value)
-            self.lists.remove(field, value)
-        self.assertIsNotNone(self.log.day(DAY))
-
     def test_a_failed_report_is_tried_again_after_ten_minutes_three_times_in_all(self):
         self.seen(T0, "写周报")
         self.now = T0 + 24 * HOUR
@@ -307,19 +278,20 @@ class ChatInjectionTest(ServerFixture):
             self.sessions.append(session)
             return session
         self.c.engine.session_factory_override = factory
-        today = datetime.date.today().isoformat()
-        self.work.put_day("day", today, {"headline": "修 HostLink", "body": reply(),
-                                         "inject": "今天在修 HostLink 断线", "partial": True, "sources": [],
-                                         "requires": []})
-        for i in range(12):
-            self.work.upsert_task(card(f"任务{i:02d}" + "很长的标题" * 30, progress="进展" * 40,
-                                       last_at=datetime.datetime.now().timestamp() - i))
+        self.work.put_day("day", datetime.date.today().isoformat(), {
+            "headline": "修 HostLink", "body": reply(), "inject": "修 HostLink; Endfield: 断线修好了; 旅行: 订了民宿",
+            "partial": True, "sources": [], "requires": []})
 
     def prompt(self, text, remember=True, **options):
         answer = self.c.prepare('turn-' + text, text, threading.Event(), self.server.turn_generation, 'text',
-                                {'remember': remember, 'reset': -1}, **options)
+                                {'remember': remember, 'history': -1}, **options)
         self.assertIsNone(answer.error)
         return self.sessions[-1].calls[-1]['prompt']
+
+    def test_a_turn_gets_what_each_project_got_done_today_and_what_is_left(self):
+        prompt = self.prompt('今天做了什么')
+        for text in ('Endfield: 断线修好了', '旅行: 订了民宿', 'Still open: 真机复测'):
+            self.assertIn(text, prompt)
 
     def test_a_temporary_or_side_turn_gets_no_work_memory(self):
         self.assertNotIn('Work memory (', self.prompt('临时问一下', remember=False))

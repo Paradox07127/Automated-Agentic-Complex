@@ -1,7 +1,9 @@
-// agentd's `GET /stack`: no card, so a page shows only the cards it is given; `demo=confirm-danger` holds one dangerous approval.
+// agentd's `GET /stack`: no card, so a page shows only the cards it is given; `demo=confirm-danger` holds one dangerous approval,
+// `demo=question` a question of hers.
 import type { WireApproval } from '../domain';
 import { hashQuery } from '../ui/pageQuery';
 import { NOW } from './fixtures';
+import { WIRE_INTERACTIONS } from './fixtures/wire/work';
 import { ok } from './respond';
 import type { MockRoute } from './types';
 
@@ -14,10 +16,13 @@ const danger = () => ({
   } satisfies WireApproval,
 });
 
+const question = () => ({ id: WIRE_INTERACTIONS[0]!.request_id, kind: 'question', at: NOW - 60_000, presentation: { mode: 'card', system_note: false }, request: WIRE_INTERACTIONS[0] });
+
 export const routes: MockRoute[] = [
   { method: 'GET', path: '/stack', handler: () => {
-    const cards = hashQuery().get('demo') === 'confirm-danger' ? [danger()] : [];
-    return ok({ cards, pending_count: cards.length, notes: [], now: NOW });
+    const demo = hashQuery().get('demo');
+    const cards = demo === 'confirm-danger' ? [danger()] : demo === 'question' ? [question()] : [];
+    return ok({ cards, notes: [], now: NOW });
   } },
   { method: 'POST', path: '/stack/cards/:card_id/collapse', handler: () => ok({ ok: true }) },
 ];

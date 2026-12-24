@@ -102,12 +102,11 @@ class CharacterState:
                 self.character = None  # the retiring instance must not write its state at shutdown
             return deleted
 
-    def clear(self, everyone=False):
+    def clear(self):
         with self._lock:
             character = self.character
-            where, args = ("", ()) if everyone else (" WHERE character_id = ?", (character,))
-            deleted = self.db.execute("DELETE FROM character_state" + where, args).rowcount
-            self.db.execute("DELETE FROM character_state_log" + where, args)
+            deleted = self.db.execute("DELETE FROM character_state WHERE character_id = ?", (character,)).rowcount
+            self.db.execute("DELETE FROM character_state_log WHERE character_id = ?", (character,))
             self.db.commit()
             self.character = None  # use must not write the values being cleared
             if character is not None:

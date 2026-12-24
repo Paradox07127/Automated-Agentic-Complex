@@ -13,18 +13,12 @@ import test_server
 from brain.egress import EgressPolicy
 from character_agent.integration import CharacterAgentController
 from infra.canonical_json import dump
-from infra.store import open_store
 from observation.attention import AttentionStore
 from observation.capture import CaptureManager
 from observation.blacklist import Blacklist
 from observation.summary import Summarizer, summarize
-from observation.timeline import Timeline
-from personal.episodes import Episodes
-from personal.history import History
-from personal.memory import Memory
 from models.usage import UsageMeter
-from personal.worklog import WorkLog
-from support import HANG, add_episode, budget_store, deny_blacklist, wait_for  # noqa: E402
+from support import open_timeline, give_stores, HANG, add_episode, budget_store, deny_blacklist, wait_for  # noqa: E402
 from test_character_agent_runtime import FakeSession
 
 
@@ -33,12 +27,8 @@ class ObservationHTTPTests(test_server.FeedServerCase):
         super().setUp()
         self.port=self.server.server_port
         self.root=Path(self.tmp.name)/'agent';self.root.mkdir()
-        self.db=open_store(self.root/'domain.sqlite');lock=threading.RLock()
-        self.addCleanup(self.db.close)
-        self.server.memory=Memory(self.db,lock=lock);self.server.history=History(self.db,lock=lock,character_id='birch')
-        self.server.episodes=Episodes(self.db,lock=lock);self.server.egress=EgressPolicy()
-        self.server.worklog=WorkLog(self.db,lambda:self.server.character,lock=lock)
-        self.server.usage=UsageMeter(self.db,lock=lock)
+        self.db=give_stores(self,self.server,self.root);self.server.egress=EgressPolicy()
+        self.server.usage=UsageMeter(self.db)
         self.server.share_page_text=self.server.share_typed_text=True
         self.started,self.release=threading.Event(),threading.Event()
         def factory(definitions):
@@ -65,7 +55,7 @@ class ObservationHTTPTests(test_server.FeedServerCase):
         for token in (test_server.HOOK,test_server.EVENTS,None):
             self.assertEqual(self.request('GET','/observation/sources',token=token)[0],401)
         for _ in range(2): self.assertEqual(self.request('POST','/context/text',{**window,'source':'ax','text':text})[0],202)
-        self.assertEqual(self.db.execute('SELECT f.id,c.text FROM observation_frames f JOIN observation_content c ON c.hash=f.content_hash').fetchall(),
+        self.assertEqual(self.server.activity_db.execute('SELECT f.id,c.text FROM observation_frames f JOIN observation_content c ON c.hash=f.content_hash').fetchall(),
             [(self.request('GET','/observation/sources')[1]['items'][0]['id'],text)])
         row=self.request('GET','/observation/sources?query=LATE_ERROR')[1]['items'][0]
         path='/observation/sources/'+row['id']
@@ -77,8 +67,7 @@ class ObservationHTTPTests(test_server.FeedServerCase):
         window=self.ready();blacklist=self.server.capture.blacklist
         self.server.attention=AttentionStore(self.root/'attention.sqlite',blacklist)
         self.addCleanup(self.server.attention.close)
-        self.server.timeline=timeline=Timeline(self.root/'timeline.sqlite',blacklist)
-        self.addCleanup(timeline.close)
+        timeline=open_timeline(self,self.root/'timeline.sqlite',blacklist,self.server)
         self.server.privacy_config=config=self.root/'config.json'
         def share(level='focused',**on):
             config.write_text(json.dumps({'observe_activity':True,'share_actions':False,'screen_context_level':level}|{f'share_{k}':v for k,v in on.items()}),encoding='utf-8')
@@ -88,7 +77,7 @@ class ObservationHTTPTests(test_server.FeedServerCase):
             read=[]
             def run(instructions,evidence,current):
                 read.extend(m for m in marks if m in evidence['record'])
-                return {'title':'t','summary':' '.join(read),'threads':[]}
+                return {'title':'t','summary':' '.join(read),'threads':[],'tasks':[]}
             for segment in timeline.segments(): summarize(timeline,segment['segment'],run,Summarizer(self.server).recording)
             return read
         tab={'url_host':'news.test','title':'News','browser_session':'s','tab_id':1}
@@ -102,23 +91,23 @@ class ObservationHTTPTests(test_server.FeedServerCase):
                                                               'value':marks['typed_text']+str(n)} for n in range(3)]})
         for switch,mark in marks.items():
             with self.subTest(switch=switch):
-                timeline.clear();self.server.capture.clear();self.server.capture.windows.clear()
+                timeline.clear();self.server.summaries.clear();self.server.capture.clear();self.server.capture.windows.clear()
                 share(**{switch:True})
                 observe()
                 self.assertEqual(summary(marks.values()),[mark])
-                self.assertTrue(timeline.summarized())
+                self.assertTrue(timeline.summaries.summarized())
                 share()
-                self.assertEqual((timeline.summarized(),[r for s in timeline.segments() for r in timeline.records(s['segment']) if r['text'] or r['tree']]),(set(),[]))
+                self.assertEqual((timeline.summaries.summarized(),[r for s in timeline.segments() for r in timeline.records(s['segment']) if r['text'] or r['tree']]),(set(),[]))
                 self.assertFalse(Summarizer(self.server).recording())
         # Recorded actions bring the window's text at the level "window" only.
         for level,read in (('focused',[marks['window_text']]),('window',[])):
             with self.subTest(actions_recorded_at=level):
-                timeline.clear();self.server.capture.clear();self.server.capture.windows.clear()
+                timeline.clear();self.server.summaries.clear();self.server.capture.clear();self.server.capture.windows.clear()
                 share(window_text=True,actions=True,level=level)
                 self.request('POST','/context/text',{**window,'source':'ax','text':marks['window_text']})
                 self.assertEqual(summary(marks.values()),read)
         blacklist.add('app_names','Fixture')
-        share(window_text=True,typed_text=True);timeline.clear();self.server.capture.clear();self.server.capture.windows.clear()
+        share(window_text=True,typed_text=True);timeline.clear();self.server.summaries.clear();self.server.capture.clear();self.server.capture.windows.clear()
         observe()
         self.assertEqual(timeline.segments(),[])
 
@@ -128,18 +117,13 @@ class ObservationHTTPTests(test_server.FeedServerCase):
         self.addCleanup(self.server.attention.close)
         frames={app:o.ingest('native_ax','notes of '+app,metadata={'app':app,'bundle_id':'x.'+app,'title':app},source_key='k-'+app,at=now-10)
                 for app in ('Xapp','Yapp')}
-        with self.db:
-            self.db.executemany('INSERT INTO observation_work_events VALUES(?,?,?,?,?,?,?)',
-                [('work-'+app,self.server.character,now-5,app,json.dumps({'title':app}),json.dumps([o.dependency(o.get(ident))]),'analysis')
-                 for app,ident in frames.items()])
-        rows=lambda:(sorted(r[0] for r in self.db.execute('SELECT id FROM observation_frames')),  # noqa: E731
-                     sorted(r[0] for r in self.db.execute('SELECT id FROM observation_work_events')))
-        kept=rows();self.assertEqual(len(kept[0]),2)
+        rows=lambda:sorted(r[0] for r in self.server.activity_db.execute('SELECT id FROM observation_frames'))  # noqa: E731
+        kept=rows();self.assertEqual(len(kept),2)
         exclude=lambda delete:self.request('POST','/blacklist',{'field':'app_names','value':'Xapp','delete_existing':delete})[0]  # noqa: E731
         self.assertEqual(exclude(False),200)
         self.assertEqual(rows(),kept)
         self.assertEqual(exclude(True),200)
-        self.assertEqual(rows(),([frames['Yapp']],['work-Yapp']))
+        self.assertEqual(rows(),[frames['Yapp']])
 
     def test_a_looked_at_window_known_only_by_the_look_is_judged_and_deleted_by_its_metadata(self):
         self.ready();blacklist=self.server.capture.blacklist
@@ -155,7 +139,7 @@ class ObservationHTTPTests(test_server.FeedServerCase):
                 ident=looked['request_id']
                 self.assertEqual(self.request('POST','/context/image',{'request_id':ident,'window_id':77,
                     'png_base64':base64.b64encode(png).decode()})[0],202)
-        stored=lambda:[json.loads(m) for m, in self.db.execute('SELECT metadata FROM observation_frames')]  # noqa: E731
+        stored=lambda:[json.loads(m) for m, in self.server.activity_db.execute('SELECT metadata FROM observation_frames')]  # noqa: E731
         self.assertEqual({(m['app'],m['bundle_id'],m['title']) for m in stored()},{('Xapp','x.Xapp','Payroll')})
         self.assertEqual(self.request('POST','/blacklist',{'field':'app_names','value':'Xapp','delete_existing':True})[0],200)
         self.assertEqual(stored(),[])

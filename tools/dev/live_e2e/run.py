@@ -422,7 +422,7 @@ class Harness:
         """The run's slices of the logs, where they would not otherwise come back; the dev console keeps its own."""
 
     def journal(self, since, until=None):
-        path = self.state / 'agentd.sqlite'
+        path = self.state / 'activity.sqlite'
         with closing(sqlite3.connect(f'file:{path}?mode=ro', uri=True, timeout=5)) as db:
             rows = db.execute("SELECT t_wall, status, trace_id, event FROM trace_events WHERE kind = 'live.step' AND stored_at >= ? "
                               'ORDER BY id', (since - 1,)).fetchall()

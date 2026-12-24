@@ -14,13 +14,11 @@
     "undoCorrect": "撤销更正",
     "task": "任务",
     "until": "至 {{time}}",
-    "taskUnread": "当前任务读取失败，30 秒内会自动重读",
     "deny": "否认",
     "ctx": "上下文"
   },
   "errors": {
     "unknown_fact": "该条目已不存在",
-    "no_episodes": "活动记录未开启",
     "unknown_episode": "该活动片段已不存在",
     "evidence_expired": "出处仅保留 48 小时，现已清理",
     "task_understanding_unavailable": "任务推断功能未开启",

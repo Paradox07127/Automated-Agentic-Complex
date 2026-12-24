@@ -14,8 +14,7 @@ import { gateHolds, GatePanel, SPEAK_WHEN } from './GatePanel';
 import { Processes, type ProcessesProps } from './Processes';
 import { CAP_REASON, lampOf, SERVICE_ROWS, type DiagIssue, type DiagProcess } from './status';
 import { UsageCard } from './UsageCard';
-import { ConfigErrorBar } from '../settings/ConfigErrorBar';
-import { serviceTarget, viewLogs } from './useDiagActions';
+import { serviceTarget } from './useDiagActions';
 import type { ServiceId } from '../../../../protocol/ui-bridge/shell.mts';
 import { DeviceRow, type DeviceRowProps } from './DeviceRow';
 import styles from './Diag.module.css';
@@ -27,8 +26,8 @@ interface FlowBrief {
   turns: number;
   fails: number;
   approvals: number;
-  /** Why /trace/turns could not be read, while nothing has been; null otherwise. */
-  unread: string | null;
+  /** /trace/turns could not be read, and nothing has been. */
+  unread: boolean;
 }
 
 export interface OverviewProps {
@@ -40,8 +39,6 @@ export interface OverviewProps {
   health: Health | null;
   /** agentd is gone: the time of the last data (0 when nothing was read). */
   staleAt: number | null;
-  /** agentd answered the re-read of `/diag/state` with an error: when `d` was read. */
-  unreadAt: number | null;
   now: number;
   procs: DiagProcess[] | null;
   runtime: WireRuntimePublic | null;
@@ -62,8 +59,8 @@ export interface OverviewProps {
   go: (to: NavTarget) => void;
   onRestart: (target: 'agentd' | 'avatar') => void;
   onVoiceReset: () => void;
-  /** Why `/diag/state` could not be read, while nothing has been; null otherwise. */
-  stateUnread: string | null;
+  /** `/diag/state` could not be read, and nothing has been. */
+  stateUnread: boolean;
   /** A turn_id or trace_id: the error record of that turn opens. */
   turn: string | null;
   processes: Omit<ProcessesProps, 'onRestart'>;
@@ -84,26 +81,9 @@ export function Overview({ rows, ...p }: OverviewProps & { rows: ReturnType<type
       </div>
     );
   const { link, run } = rows;
-  const gone = p.staleAt != null;
   const others = p.issues.filter((i) => !KERNEL_CAPS.has(i.id) && i.id !== 'voice');
   return (
     <div className={styles.view}>
-      {p.configError !== null ? <ConfigErrorBar error={p.configError} /> : gone && (
-        <ErrBar
-          message={t('shared.agentdNotResponding')}
-          staleAt={p.staleAt || undefined}
-          extra={
-            <>
-              {p.dev && (
-                <Btn size="sm" go onClick={() => viewLogs('agentd')}>
-                  {t('common:nav.logs')}
-                </Btn>
-              )}
-              <RestartAgentd onClick={() => p.onRestart('agentd')} />
-            </>
-          }
-        />
-      )}
       {p.screenOff && (
         <ErrBar
           tone="warning"
@@ -146,16 +126,6 @@ export function Overview({ rows, ...p }: OverviewProps & { rows: ReturnType<type
   );
 }
 
-/** The only yellow button of a view: agentd is gone. */
-function RestartAgentd({ onClick }: { onClick: () => void }) {
-  const { t } = useTranslation('common');
-  return (
-    <Btn size="sm" variant="primary" icon="refresh" onClick={onClick}>
-      {t('actions.restartBackgroundService')}
-    </Btn>
-  );
-}
-
 function rowEl({ key, ...r }: Row, highlight: string | null) {
   return <DeviceRow key={key} {...r} highlight={highlight === key} data-nav-target={`proc-${key}`} data-row={key} />;
 }
@@ -192,11 +162,9 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
         : t('diag:overview.agentd.unreadable')
       : !p.d
         ? t('diag:overview.agentd.unreadable')
-        : p.unreadAt != null
-          ? t('diag:overview.agentd.unreadableSince', { time: formatClock(p.unreadAt) })
-          : h?.agentd.up && h.agentd.started_at
-            ? t('diag:overview.agentd.upFor', { time: formatDuration(p.now - h.agentd.started_at) })
-            : t('diag:overview.agentd.linkOk'),
+        : h?.agentd.up && h.agentd.started_at
+          ? t('diag:overview.agentd.upFor', { time: formatDuration(p.now - h.agentd.started_at) })
+          : t('diag:overview.agentd.linkOk'),
     micro: 'AGENTD',
   };
 
@@ -327,13 +295,13 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
     sub: t('diag:shared.lastHour'),
     go: { label: t('common:nav.chatTurns'), onClick: () => p.go({ page: 'diag', tab: 'turns' }) },
     reads: [
-      tick(f.unread != null ? '—' : String(f.turns), undefined, t('diag:overview.flow.turns')),
-      tick(f.unread != null ? '—' : String(f.fails), undefined, t('common:status.failed'), f.fails ? 'bad' : 'ink', true),
+      tick(f.unread ? '—' : String(f.turns), undefined, t('diag:overview.flow.turns')),
+      tick(f.unread ? '—' : String(f.fails), undefined, t('common:status.failed'), f.fails ? 'bad' : 'ink', true),
     ],
     ...(gone
       ? { state: 'idle' as const, stateLabel: at ? t('diag:overview.flow.stoppedAt', { time: at }) : unknown, why: t('diag:overview.flow.gone'), dim: true }
-      : f.unread != null
-        ? { state: 'idle' as const, stateLabel: unknown, why: t('diag:overview.flow.unreadable', { why: f.unread }), dim: true }
+      : f.unread
+        ? { state: 'idle' as const, stateLabel: unknown, dim: true }
         : f.fails > 0
           ? {
               state: 'warning' as const,

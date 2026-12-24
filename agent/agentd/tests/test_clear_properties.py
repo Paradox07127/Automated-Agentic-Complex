@@ -28,24 +28,16 @@ import support  # noqa: F401
 from brain.egress import EgressPolicy  # noqa: E402
 from brain.provider import Mouth  # noqa: E402
 from character.character_state import CharacterState  # noqa: E402
-from character.proactive_log import ProactiveLog  # noqa: E402
 from character_agent.integration import CharacterAgentController  # noqa: E402
 from character_agent.services.worklog import WorkLogService  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.start_observation import build_capture  # noqa: E402
 from infra import paths  # noqa: E402
-from infra.store import open_store  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
-from observation.blacklist import Blacklist  # noqa: E402
 from observation.summary import Summarizer
 from observation.timeline import Timeline  # noqa: E402
-from personal.episodes import Episodes  # noqa: E402
-from personal.history import History  # noqa: E402
-from personal.memory import Memory  # noqa: E402
-from personal.worklog import WorkLog  # noqa: E402
-from support import HANG, add_episode, deny_blacklist, enable_plugins, serve_in_thread, wait_for  # noqa: E402
+from support import HANG, add_episode, add_session, deny_blacklist, enable_plugins, serve_in_thread, wait_for  # noqa: E402
 from test_character_agent_runtime import FakeSession  # noqa: E402
-from traces.trace_store import TraceStore  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
 SEEDS = range(60)
@@ -55,15 +47,15 @@ RANGES = {"15m": 900, "1h": 3600}  # DELETE /observation?range=
 AGES = (60, 1800, 5400)  # seconds before now an observation or summary is from: inside 15m, inside 1h, before both
 QUIET = 3600  # seconds: a conversation this quiet is read by her next memory extraction
 # what the app reads; with the feed a reconnecting client is replayed and the window her next line is written with
-READS = ("/memory", "/memory/tasks", "/memory/export", "/desktop/inbox", "/stack", "/episodes",
+READS = ("/memory", "/memory/projects", "/memory/sessions", "/memory/export", "/desktop/inbox", "/stack", "/episodes",
          "/trace/events", "/trace/turns", "/conversations", "/agent/runs", "/memory/runs",
          "/agent/tasks", "/agent/deliveries", "/attention/summary", "/task-understanding",
          "/observation/briefs", "/tasks", "/memory/sessions")
 # times and durations in a read, which go on as it waits, and the count of privacy syncs each sync adds 1 to
 CLOCK = re.compile(r'\b\d+\.\d+|\b\d{13}\b|"consent_epoch": \d+')
 # The memory runs' record of what each run read: a clear of anything a run may have read blanks every record.
-RUN_RECORDS = ("agentd.sqlite:memory_agent_runs", "GET /memory/runs")
-# What a reset or a cleared chat starts again with: one empty conversation, under a new id.
+RUN_RECORDS = ("runs.sqlite:character_runs", "GET /memory/runs", "GET /agent/runs")
+# What a cleared chat starts again with: one empty conversation, under a new id.
 FRESH_CONVERSATION = ("agentd.sqlite:conversations", "agentd.sqlite:conversation_settings", "GET /conversations")
 
 
@@ -80,23 +72,17 @@ class World:
         enable_plugins(case)
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.root = root = Path(self.tmp.name)
-        lock = threading.RLock()
-        self.db = db = open_store(paths.agentd_db(root))
         server = self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
-        server.character, server.state_dir = "aster", root
+        server.character = "aster"
+        deny_blacklist(paths.blacklist(root))
+        self.db = db = support.give_stores(case, server, root)
+        lock, lists = db.lock, server.stored_blacklist()
         server.inbox.keep(root / "inbox.json", "launch-1")
-        server.history = History(db, lock=lock, character_id="aster")
-        server.proactive_log = ProactiveLog(db, lock=lock)
-        lists = Blacklist(deny_blacklist(paths.blacklist(root)))
-        server.episodes = Episodes(db, lock=lock, blacklist=lists)
-        server.worklog = WorkLog(db, lambda: server.character, lock=lock, blacklist=lists)
-        server.memory = Memory(db, lock=lock)
-        server.trace = TraceStore(db, lock=lock, producer_epoch=server.registry.epoch)
         server.load_receipts(db, lock=lock)
         server.state = CharacterState(db, lambda cid: None)
         server.state.use("aster")
         server.attention = AttentionStore(paths.attention_db(root), lists)
-        server.timeline = Timeline(paths.timeline_db(root), server.attention.blacklist)
+        server.timeline = Timeline(paths.timeline_db(root), lists, server.summaries)
         server.capture = build_capture(server.feed, server.attention, root, True, db)
         server.egress = EgressPolicy()
         support.model_services(server, root, db, lock)
@@ -266,11 +252,7 @@ class Run:
         self.add("episode", mark, episode_id=ident, app=app, end=end, requires=set(requires))
 
     def work(self, mark, requires, generation=None):
-        now = time.time()
-        self.world.server.worklog.upsert_task(
-            {"project": None, "title": f"任务{mark}", "goal": "g", "goal_authority": "inferred", "status": "active",
-             "status_authority": "inferred", "progress": "p", "next_step": None, "blockers": [], "first_at": now,
-             "last_at": now, "requires": list(requires)}, generation=generation)
+        add_session(self.world.server.worklog, f"会话{mark}", requires, generation=generation)
         if generation is None:
             self.add("work", mark, requires=set(requires))
 
@@ -284,7 +266,7 @@ class Run:
         self.add("unread", mark)
 
     def late_work(self, mark, requires):
-        """A work card her work memory is still writing: it was asked for before the clear."""
+        """A session record her work memory is still writing: it was asked for before the clear."""
         generation = self.world.server.worklog.generation
         self.late.append(lambda: self.work(mark, requires, generation))
         self.add("work", mark, requires=set(requires), late=True)
@@ -339,8 +321,6 @@ class Run:
     def clear(self, kind, pick, target):
         """(status, body) of the clear's request; target: the id of the conversation, fact or summary it deletes."""
         world = self.world
-        if kind == "reset":
-            return world.request("POST", "/reset", {"confirm": "delete all local data"})
         if kind in ("history", "facts", "all"):
             return world.request("DELETE", f"/memory?scope={kind}")
         if kind == "attention":
@@ -380,8 +360,6 @@ def covered(clear, item, status, target):
     kind, pick = clear
     if status != 200:
         return False
-    if kind == "reset":
-        return True
     if item.kind == "extract":
         # the line it reads goes with these, and no memory drawn from that line is stored after them
         return kind in ("history", "all") or (kind == "conversation" and item.conversation == target) or None
@@ -424,9 +402,6 @@ def nothing_more(kind, status, body):
         return status in (200, 404)
     if status != 200:
         return False
-    if kind == "reset":
-        # the empty conversation the first reset started goes with the second
-        return not any(n for table, n in body["deleted"].items() if table not in ("conversations", "conversation_settings"))
     if kind == "blacklist":
         return body["added"] is False and not any(body["deleted"].values())
     if kind == "revoke":
@@ -457,7 +432,7 @@ def plan(rng):
         steps.append(("late_chat", {"said": mark(), "reply": mark()}))
     elif late < 0.6:
         steps.append(("late_extract", {"mark": mark()}))
-    clears = [("reset", None), ("history", None), ("facts", None), ("all", None), ("attention", None),
+    clears = [("history", None), ("facts", None), ("all", None), ("attention", None),
               ("range", rng.choice(list(RANGES))), ("blacklist", rng.choice(APPS)), ("revoke", rng.choice(PERMISSIONS)),
               ("conversation", None)]
     for name in ("fact", "episode"):
@@ -509,10 +484,10 @@ class ClearProperties(unittest.TestCase):
                     and where(before, item.marker, False) != where(after, item.marker, False):
                 failures.append(f"{item.kind} {item.marker}, which the clear does not cover, moved from "
                                 f"{where(before, item.marker, False)} to {where(after, item.marker, False)}")
-        fresh = FRESH_CONVERSATION if clear[0] in ("reset", "history", "all", "conversation") else ()
+        fresh = FRESH_CONVERSATION if clear[0] in ("history", "all", "conversation") else ()
         moved = [place for place in set(after) | set(twice)
                  if kept(place) and place not in fresh and after.get(place) != twice.get(place)
-                 and not place.startswith(("GET /trace", "agentd.sqlite:trace_events", "feed", "diag"))]
+                 and not place.startswith(("GET /trace", "activity.sqlite:trace_events", "feed", "diag"))]
         if repeated and moved:
             failures.append(f"the second clear changed {sorted(moved)}")
         return failures

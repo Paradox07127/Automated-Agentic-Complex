@@ -5,7 +5,7 @@ import { Btn, CharacterArt, Icon } from '../../ui';
 import type { ChatCharacter } from './useChatData';
 import styles from './ConvDialogs.module.css';
 
-export function DeleteCard({ conv, onClose, onArchive, onDelete }: { conv: Conversation | null; onClose: () => void; onArchive: (c: Conversation) => void; onDelete: (c: Conversation) => void }) {
+export function DeleteCard({ conv, busy, onClose, onArchive, onDelete }: { conv: Conversation | null; busy: boolean; onClose: () => void; onArchive: (c: Conversation) => void; onDelete: (c: Conversation) => void }) {
   const { t } = useTranslation(['chat', 'common']);
   if (!conv) return null;
   const pick = (f: (c: Conversation) => void) => () => {
@@ -19,9 +19,10 @@ export function DeleteCard({ conv, onClose, onArchive, onDelete }: { conv: Conve
       title={t('dialogs.deleteTitle', { title: conv.title })}
       note={`${t('dialogs.deleteBody', { count: conv.turn_count })}${conv.archived ? '' : t('dialogs.deleteHint')}`}
       confirmLabel={t('common:actions.delete')}
+      off={busy ? t('manage.busyDelete') : null}
       extra={
         !conv.archived && (
-          <Btn variant="ghost" onClick={pick(onArchive)}>
+          <Btn variant="ghost" disabled={busy && conv.active} disabledReason={t('manage.busyArchive')} onClick={pick(onArchive)}>
             {t('dialogs.archiveInstead')}
           </Btn>
         )

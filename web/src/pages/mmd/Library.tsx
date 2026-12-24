@@ -1,10 +1,9 @@
 import { minSec } from '../../domain/time';
-import { shellReason } from '../../domain/errorText';
 import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { MmdEntry, MmdListResult } from '../../bridge';
-import { Btn, Empty, Chips, SecHead, Skel } from '../../ui';
-import { DarkRow, StateGlyph, StatusLamp } from '../../ui/game';
+import type { MmdEntry } from '../../bridge';
+import { Empty, Chips, SecHead, Skel } from '../../ui';
+import { DarkRow, StateGlyph } from '../../ui/game';
 import { motionImportReason } from '../../features/character/labels';
 import i18next from '../../i18n';
 import styles from './Library.module.css';
@@ -31,10 +30,8 @@ export function filtered(entries: MmdEntry[], current: string, filter: MmdFilter
 }
 
 interface LibraryProps {
-  data: MmdListResult | undefined;
-  /** What `mmd.list` threw; null when it answered. */
-  error: unknown;
-  onRetry: () => void;
+  data: MmdEntry[] | undefined;
+  failed: boolean;
   current: string;
   sel: string | undefined;
   onPick: (e: MmdEntry) => void;
@@ -53,18 +50,6 @@ interface LibraryProps {
 
 export const length = (s: number) => minSec(Math.round(s));
 
-export function ReadError({ message, onRetry }: { message: string; onRetry: () => void }) {
-  const { t } = useTranslation(['mmd', 'common', 'features']);
-  return (
-    <div className={styles.err} role="alert">
-      <StatusLamp onDark wrap state="failed" label={message} />
-      <Btn size="sm" icon="refresh" onClick={onRetry}>
-        {t('common:actions.retry')}
-      </Btn>
-    </div>
-  );
-}
-
 export function Library(p: LibraryProps) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
   const list = useRef<HTMLUListElement>(null);
@@ -72,36 +57,21 @@ export function Library(p: LibraryProps) {
   const head = (filter?: ReactNode, action: ReactNode = p.action) => (
     <>
       <div className={styles.hd}>
-        <SecHead variant="panel" title={t('library.shared')} {...(d?.ok && d.entries.length > 0 ? { count: d.entries.length } : {})} hue="ink" />
+        <SecHead variant="panel" title={t('library.shared')} {...(d && d.length > 0 ? { count: d.length } : {})} hue="ink" />
         {filter}
         {action}
       </div>
       {p.under}
     </>
   );
-  if (p.error !== null || d?.ok === false)
-    return (
-      <>
-        {head()}
-        <ReadError
-          message={t('library.readFailed', {
-            reason:
-              p.error === null && d?.ok === false
-                ? motionImportReason(d.reason, d.detail)
-                : shellReason(p.error),
-          })}
-          onRetry={p.onRetry}
-        />
-      </>
-    );
   if (!d)
     return (
       <>
         {head()}
-        <Skel rows={4} />
+        <Skel rows={4} still={p.failed} />
       </>
     );
-  if (d.entries.length === 0)
+  if (d.length === 0)
     return (
       <>
         {head(undefined, null)}

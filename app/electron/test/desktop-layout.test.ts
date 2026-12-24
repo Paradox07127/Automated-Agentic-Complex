@@ -62,6 +62,23 @@ test('with no room for the chip opposite the bubble or above her, it stands unde
   assert.ok(inside(p.bubble!.frame, v) && inside(p.chip!.frame, v));
 });
 
+test('while her hover buttons are open the status marks stay, on screen, off the buttons, the bubble and her face', () => {
+  const dock = request('dock', 212, 188), marks = request('chip', 708, 256, { left: 337, right: 337, top: 4, bottom: 256 - 4 - 118 });
+  for (const h of [300, 460, 640]) {
+    for (const x of [30, 660, 1300]) {
+      for (const panels of [[dock, marks], [{ ...bubble, size: { w: 200, h: 90 } }, dock, marks]]) {
+        const body = r(x, 60, 0.4 * h, h), p = layout(body, panels), chip = cardIn(marks.cardInsets, p.chip!.frame), w = 180;
+        const card = cardIn(dock.cardInsets, p.dock!.frame);
+        const rows = p.dock!.side === 'split' ? [{ ...card, w }, { ...card, x: card.x + card.w - w, w }] : [card];
+        const where = `h ${h} x ${x} panels ${panels.length}: ${JSON.stringify(p)}`;
+        assert.ok(p.chip!.docked === null && inside(chip, main.visibleFrame), where);
+        const face = r(body.x + body.w / 2 - 0.06 * h, 60 + 0.84 * h, 0.12 * h, 0.16 * h);
+        assert.ok([...rows, face, ...(p.bubble ? [p.bubble.frame] : [])].every((c) => !overlaps(chip, c)), where);
+      }
+    }
+  }
+});
+
 test('the dock never covers her torso or face and stays on screen', () => {
   const dock = request('dock', 212, 188), w = 180;
   for (const h of [300, 520, 760]) {

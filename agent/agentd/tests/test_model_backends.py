@@ -22,7 +22,7 @@ from fsutil import atomic_write_json
 from models.model_auth import ChatGPTAuth, ISSUER, read_json
 from models.model_backends import ModelSettings
 from daemon.agentd_server import AgentdServer
-from support import assert_private, link_file, serve_in_thread
+from support import give_stores, assert_private, link_file, serve_in_thread
 
 
 class CredentialFileTests(unittest.TestCase):
@@ -409,6 +409,7 @@ class ModelEndpointsTest(unittest.TestCase):
     def test_only_the_ui_token_reaches_the_model_settings_and_no_answer_holds_the_key(self):
         with tempfile.TemporaryDirectory() as directory:
             server = AgentdServer(("127.0.0.1", 0), "hook", "ui", events_token="events")
+            give_stores(self, server)
             server.models = ModelSettings(directory, MemorySecrets())
             thread = serve_in_thread(server)
             try:
@@ -429,12 +430,12 @@ class ModelEndpointsTest(unittest.TestCase):
                 server.shutdown(); server.server_close(); server.models.auth.cancel()
                 thread.join(2)
 
-    def test_connection_tests_count_toward_the_daily_caps_and_leave_the_runs_of_background_work_alone(self):
+    def test_connection_tests_count_toward_the_daily_budget_and_no_background_cap(self):
         from api.settings import SettingsMixin
         from infra.store import open_store
         from models.usage import NO_LIMITS, PURPOSES, UsageMeter
         tests = PURPOSES["memory_extract"].day
-        main = {"backend": "pi", "provider": "", "model": "", "effort": None, "auth_source": "api_key", "routes": {}}
+        main = {"backend": "pi", "provider": "", "model": "", "effort": None, "auth_source": "api_key"}
 
         class Session:
             def stream(self, prompt, **options):
@@ -447,7 +448,7 @@ class ModelEndpointsTest(unittest.TestCase):
             meter = UsageMeter(db)
             handler = SettingsMixin()
             handler.server = NS(usage=meter, character_agent=NS(
-                settings=NS(snapshot=lambda: main), engine=NS(route_error=lambda config: None,
+                engine=NS(config=lambda wait: main, route_error=lambda config: None,
                 _pi_connection=lambda config: {"provider": "deepseek", "auth_source": "api_key"},
                 _session_factory=lambda definitions, config, actor_id, native_tools, retry: Session())))
             for _ in range(tests):
@@ -458,9 +459,6 @@ class ModelEndpointsTest(unittest.TestCase):
             self.assertAlmostEqual(today["cost_usd"], 0.01 * tests)
             capped = UsageMeter(db, limits=lambda: {**NO_LIMITS, "daily_budget_usd": 0.1})
             self.assertEqual((capped.today()["over_daily_cap"], capped.refusal("memory_extract")), (True, "usage_cap"))
-            for _ in range(tests):
-                meter.attempt("memory_extract", "admitted")
-            self.assertEqual(meter.refusal("memory_extract"), "day_cap")
 
 
 if __name__ == "__main__":

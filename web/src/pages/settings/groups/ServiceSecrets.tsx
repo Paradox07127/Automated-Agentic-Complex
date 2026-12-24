@@ -10,9 +10,9 @@ import { useSettings } from '../ctx';
 import { labelOf } from '../registry';
 import { serviceName } from '../servicesDraft';
 import { SetRow } from '../SetRow';
-import { ApiKeyControl, KeyEditor, keyNote } from './ApiKey';
+import { KeyEditor } from './ApiKey';
 import { testFailure, testFailureNote, TestRow } from './SpeakService';
-import { useConnectionTest, useModelTest } from './useModelTest';
+import { useConnectionTest } from './useModelTest';
 
 const PARAMETERS = [
   { id: 'motionSteps', key: 'steps', text: 'steps', int: true },
@@ -310,29 +310,6 @@ export function MocapTokenRow({ pending, app, unpublished = false }: { pending: 
           disabledReason={!mocapOn ? t('secrets.mocapOff') : pending ? t('shared.pendingSave') : agentdOff ? t('shared.agentdOff') : typed ? t('secrets.mocapSaveFirst') : t('shared.cantOperate')}
           onClick={() => void runTest()}
         >
-          {t('shared.test')}
-        </Btn>
-      </TestRow>
-    </>
-  );
-}
-
-/** The test runs Pi's own connection, so it works only while Pi uses the compatible API. */
-export function LlmSecretRows({ pending }: { pending: boolean }) {
-  const { t } = useTranslation('settingsGroups');
-  const { model, ro, agentdOff, models } = useSettings();
-  const inUse = model.vals.kernel === 'pi' && models?.provider === 'compatible';
-  const { test, testing, runTest } = useModelTest();
-  return (
-    <>
-      <SetRow
-        id="svc_llm_key"
-        title="API Key"
-        desc={keyNote(models, 'compatible')}
-        control={<ApiKeyControl provider="compatible" label={t('secrets.llmKeyLabel')} pending={pending} />}
-      />
-      <TestRow id="svc_llm_test" desc={inUse ? (pending ? t('shared.pendingTest') : undefined) : t('secrets.llmNeedPi')} testing={testing} test={test}>
-        <Btn loading={testing} disabled={ro || agentdOff || !inUse || pending} disabledReason={!inUse ? t('secrets.llmNotUsed') : pending ? t('shared.pendingSave') : agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onClick={() => void runTest()}>
           {t('shared.test')}
         </Btn>
       </TestRow>

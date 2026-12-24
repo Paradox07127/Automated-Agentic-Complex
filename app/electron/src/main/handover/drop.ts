@@ -7,7 +7,7 @@ import { danceOn, handDroppedDance, handDroppedImport } from '../ops/character.t
 import type { OpsContext } from '../ops/context.ts';
 import type { DropEvent } from '../renderer/link.ts';
 
-interface DropDesktop { addDrop(items: HandedItem[], truncated: boolean): void; notice(text: string): void }
+interface DropDesktop { addDrop(items: HandedItem[], truncated: boolean): void; notice(text: string, receipt?: boolean): void }
 
 type DroppedMotion = Pick<DropSplit, 'bgm'> & { source: string };
 
@@ -57,7 +57,7 @@ export class DropHandover {
 
   private async importMotion(files: DroppedMotion): Promise<void> {
     const reply = await this.o.importMotion(files);
-    if (reply.ok === true) this.o.desktop()?.notice(i18n.t('appMain:drop.motionImported', { title: String((reply.action as { title?: unknown }).title) }));
+    if (reply.ok === true) this.o.desktop()?.notice(i18n.t('appMain:drop.motionImported', { title: String((reply.action as { title?: unknown }).title) }), true);
     else if (reply.reason !== 'cancelled') this.o.desktop()?.notice(i18n.t('appMain:drop.importFailed', { detail: String(reply.detail) }));
   }
 }

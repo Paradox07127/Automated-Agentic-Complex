@@ -4,7 +4,7 @@ from daemon.optional import start_optional
 from infra import paths, plugins
 from observation.blacklist import Blacklist
 from observation.capture import PER_DAY, CaptureManager
-from observation.privacy import delete_stored, finish_deletion
+from observation.privacy import delete_stored
 
 LOG = logging.getLogger("daemon.main")
 AWARE_PER_DAY = 1500  # pictures in 24 hours with the background ones
@@ -23,10 +23,7 @@ def build_capture(feed, attention, state_dir, share_window_text, budget_db):
 def startup_privacy(server):
     owed = server.consent.owed()
     if owed:
-        if server.memory is not None:  # before a reader can start; the first sync deletes the rest
-            with server.memory.lock:
-                delete_stored(server.memory.db)
-                server.memory.db.commit()
+        delete_stored(server.activity_db)  # before a reader can start; the first sync deletes the rest
         server.consent.revoke(owed)
     with server.consent.lock:
         permissions = server.consent.snapshot()[0]
@@ -34,8 +31,6 @@ def startup_privacy(server):
         server.consent.startup_owed = not known and not server.consent.unread_at_start
     if not known:
         LOG.warning("config.json absent, unreadable or replaced by defaults at startup: nothing more deleted")
-        if server.memory is not None and not plugins.on("screen_awareness"):
-            finish_deletion(server.memory, server._stopped)
         return
     server.forget_switched_off(permissions)
 

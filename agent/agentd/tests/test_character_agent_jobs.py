@@ -137,11 +137,6 @@ class JobTests(unittest.TestCase):
         self.assertFalse(self.store.settle(job['job_id'], 'succeeded'))
         self.assertEqual(self.store.get(job['job_id'])['state'], 'cancelled')
 
-    def test_clear_removes_all_private_records(self):
-        self.job()
-        self.store.clear()
-        self.assertEqual(self.store.list(), [])
-        self.assertEqual(self.store.pending_events(), [])
 
     def test_a_job_waiting_for_an_answer_frees_its_worker_and_resumes_after_two_hours(self):
         first, second = self.job('question'), self.job('other')

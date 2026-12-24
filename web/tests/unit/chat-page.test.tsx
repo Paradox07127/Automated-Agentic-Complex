@@ -10,17 +10,16 @@ import { chatBridge, mountChat, press, sendLive, takesLines, topics, type } from
 import { pluginsReset } from './plugins';
 
 it.each([
-  ['an empty roster', async () => [], '尚无可用角色'],
-  ['a roster the shell cannot read', () => Promise.reject(new Error('down')), /读取角色列表失败/],
-])('%s ends in a message with ways out, not in loading', async (_name, list, says) => {
+  ['an empty roster', async () => [], '尚无可用角色', '前往角色页导入', () => expect(window.location.hash).toMatch(/\/character\?.*pane=manage/)],
+  ['a roster the shell cannot read', vi.fn(() => Promise.reject(new Error('down'))), /^读取角色列表失败/, '重试', () => waitFor(() => expect(screen.queryByText('尚无可用角色')).toBeNull())],
+] as const)('%s ends in a message with a way out, not in loading', async (_name, list, says, way, does) => {
   chatBridge([], (base) => ({
     agentd: { ...base.agentd, request: (async (method, path, body) => (path === '/state' ? { status: 200, body: { character: null } } : base.agentd.request(method, path, body))) as typeof base.agentd.request },
     character: { ...base.character, list: list as typeof base.character.list },
   }));
   await mountChat('', says);
-  expect(screen.getByRole('button', { name: /重试/ })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: '前往角色页导入' }));
-  expect(window.location.hash).toMatch(/\/character\?.*pane=manage/);
+  fireEvent.click(screen.getByRole('button', { name: way }));
+  await does();
 });
 
 it('a send refused for no model leads to the settings until 重新检测 reads ready', async () => {

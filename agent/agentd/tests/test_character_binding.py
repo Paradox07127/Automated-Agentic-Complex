@@ -31,6 +31,7 @@ class BindingCase(unittest.TestCase):
         # Exercise Handler and the real server state without opening a listening socket.
         with mock.patch.object(AgentdServer, "server_bind"), mock.patch.object(AgentdServer, "server_activate"):
             self.server = AgentdServer(("127.0.0.1", 0), helpers.HOOK, support.UI, events_token=helpers.EVENTS)
+            support.give_stores(self, self.server)
         self.addCleanup(self.server.server_close)
         self.server.server_port = 9
         self.server.character = "aster"
@@ -149,18 +150,26 @@ class BindingRoutesTest(BindingCase):
         overrides = {"identity": "你是阿斯特，测试用的画师。", "tone_rules": ["短句"]}
         status, reply = self.request("PUT", path,
                                      {"motion": {"driver": "generated"}, "persona": {"overrides": overrides}})
-        self.assertEqual((reply["revision"], reply["motion"], {k: v for k, v in reply["persona"].items() if k in ("overrides", "source")}),
+        self.assertEqual((reply["revision"], reply["motion"], {k: reply["persona"][k] for k in ("overrides", "source")}),
                          (1, {"driver": "generated", "source": "user"}, {"overrides": overrides, "source": "user"}))
         self.assertIn("你是阿斯特，测试用的画师。", bound_prompt(self.server))
-        default = self.server.characters.load_card("aster")["user_title"]
-        self.assertEqual(reply["persona"]["user_title"], default)
-        self.server.memory = Memory(open_store(self.state_dir / "memory.sqlite"))
-        self.server.memory.add("小林", "confirmed_by_user", kind="name", manual=True)
-        self.assertEqual(self.request("GET", path)[1]["persona"]["user_title"], "小林")
-        self.assertEqual(self.request("PUT", path, {"persona": {"overrides": {"user_title": "队长"}}})[0], 400)
         loaded = self.load()
         self.assertEqual(loaded.effective("aster")["persona"]["overrides"], overrides)
         status, reply = self.request("PUT", path, {"persona": None})
         self.assertEqual((status, reply["persona"]["overrides"], reply["persona"]["source"], reply["motion"]["source"]),
                          (200, {}, "package", "user"))
         self.assertEqual(bound_prompt(self.server), persona.render_persona(self.server.characters.load_card("aster"), "game"))
+
+    def test_the_name_in_memory_wins_over_the_package_and_a_persona_takes_none(self):
+        memory = self.server.memory = Memory(open_store(self.state_dir / "agentd.sqlite"))
+        self.addCleanup(memory.db.close)
+        path = "/characters/aster/binding"
+
+        def title():
+            return self.request("GET", path)[1]["persona"]["user_title"], self.server.user_title()
+        packaged = self.server.characters.load_card("aster")["user_title"]
+        self.assertEqual(title(), ({"text": packaged, "fact_id": None}, packaged))
+        self.assertEqual(self.request("PUT", path, {"persona": {"overrides": {"user_title": "前辈"}}})[0], 400)
+        self.assertEqual(title(), ({"text": packaged, "fact_id": None}, packaged))
+        fact = memory.add("小林", "confirmed_by_user", kind="name", manual=True)
+        self.assertEqual(title(), ({"text": "小林", "fact_id": fact}, "小林"))

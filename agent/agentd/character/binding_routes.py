@@ -28,7 +28,7 @@ def route(h, method, path):
     reply = bindings.effective(cid)
     card = localized(h.server.characters.load_card(cid), h.server.reply_language_now())
     reply["persona"]["defaults"] = {key: card[key] for key in EDITABLE if key in card}
-    memory = h.server.memory
-    reply["persona"]["user_title"] = (None if memory is None else memory.title()) or card.get("user_title")
+    fact_id, title = h.server.memory and h.server.memory.name() or (None, card.get("user_title", ""))
+    reply["persona"]["user_title"] = {"text": title, "fact_id": fact_id}
     h.json(200, reply)
     return True

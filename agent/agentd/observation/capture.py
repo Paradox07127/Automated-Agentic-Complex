@@ -27,7 +27,7 @@ TEXT_KEYS = ("text", "text_ts", "text_epoch")
 FAILURES = {"capture_failed": "failed", "permission_denied": "declined", "window_gone": "unavailable"}
 LOOKS = ("look", "look_window")
 TEXT_FAILURES = {**FAILURES, "ax_unavailable": "unavailable", "ax_empty": "unavailable"}
-PICTURE_REPEAT = 30.0  # seconds before a window that needs a picture may be taken again
+PICTURE_REPEAT = 300.0  # seconds before a window that needs a picture is taken again; a summary of ten minutes reads the last few
 
 
 def need_image(judged):
@@ -97,11 +97,6 @@ class Budget:
 
     def sent(self, request_id):
         self._settle(request_id, "sent")
-
-    def sent_in_transaction(self, request_id):
-        """Runs inside the observation store's transaction."""
-        if not self._mark_settled(request_id, "sent", self.clock()):
-            raise sqlite3.IntegrityError("capture reservation is no longer pending")
 
     def release(self, request_id):
         with self._lock:
@@ -203,7 +198,7 @@ class CaptureManager:
             state = self.windows.setdefault(window_id, {"hash": None, "ocr_for": None})
             if state.get("period") != period:
                 state.update(period=period, hash=None, ocr_for=None, ax_hash=None, ax_chars=0,
-                             ocr_chars=0, image_taken=False, judged=None, need_image=False)
+                             ocr_chars=0, image_at=-math.inf, judged=None, need_image=False)
                 _drop_text(state)
             state["meta"] = meta
             state["block"] = "incognito" if body.get("incognito") else \
@@ -261,33 +256,26 @@ class CaptureManager:
         request_id = self._request(window_id, "ocr", "low_ax_text")
         state["ocr_request"] = request_id
 
-    def _judge(self):
-        """Under the lock: whether the focused window's new text needs a picture; the first one is asked for here."""
+    def _judge(self, away=False):
+        """Under the lock: whether the focused window's new text needs a picture, and asks for one that is due."""
         focus = self.focus() or {}
         window_id = focus.get("window_id")
         state = self.windows.get(window_id)
-        if state is None or state["judged"] is None or self.clock() < state["judge_at"]:
+        if state is None:
             return
-        judged, state["judged"] = state["judged"], None
-        if self._blocked(window_id):
-            return
-        state["need_image"] = need_image({**judged, "visual": _visual({**focus, **state["meta"]})})
-        if state["need_image"] and not state["image_taken"] and not self._image_pending(window_id):
+        if state["judged"] is not None and self.clock() >= state["judge_at"]:
+            judged, state["judged"] = state["judged"], None
+            if self._blocked(window_id):
+                return
+            state["need_image"] = need_image({**judged, "visual": _visual({**focus, **state["meta"]})})
+        if state["need_image"] and not away and self.clock() - state["image_at"] >= PICTURE_REPEAT \
+                and not self._blocked(window_id) and not self._image_pending(window_id):
             self._image_request(window_id, "judge")
 
     def _image_pending(self, window_id):
         return any(r["window_id"] == window_id and r["mode"] == "image" and r["status"] == "pending"
                    and r["_period"] == self.windows[window_id]["period"] and r["policy_epoch"] == self.policy_epoch
                    for r in self.observations.values())
-
-    def picture_due(self):
-        """Whether the front window needs a picture and has no recent one."""
-        with self._lock:
-            self._sync_policy()
-            window_id = (self.focus() or {}).get("window_id")
-            state = self.windows.get(window_id)
-            return state is not None and state["need_image"] and not self._image_pending(window_id) \
-                and self.clock() - state.get("image_at", -math.inf) >= PICTURE_REPEAT
 
     def look(self, window_id=None, mode="text", named=None):
         with self._lock:
@@ -360,8 +348,7 @@ class CaptureManager:
                 self.budget.sent(request_id)
         try:
             stored = keep and self.on_image is not None and self.on_image(
-                window_id, request_id, image, meta, consent=_image_consent(reason), budget=None if look else self.budget,
-                capture_valid=lambda: epoch == self.policy_epoch and not self._secure
+                window_id, request_id, image, meta, consent=_image_consent(reason), capture_valid=lambda: epoch == self.policy_epoch and not self._secure
                 and self.observations.get(request_id, {}).get("status") == "pending")
         except sqlite3.Error:
             if not look:
@@ -374,10 +361,8 @@ class CaptureManager:
             if look:
                 threading.Thread(target=self._describe, args=(window_id, request_id, image, keep), daemon=True).start()
         with self._lock:
-            state = self.windows.get(window_id)
-            if state is not None:
-                state["image_at"] = self.clock()
             if stored and not look:
+                self.budget.sent(request_id)
                 self._settle(request_id, "ready")
             elif not look:
                 self.budget.release(request_id)
@@ -416,15 +401,13 @@ class CaptureManager:
             state = self.windows.get(window_id, {})
             if state.get("ocr_request") == request_id:
                 state["judge_at"] = self.clock()
-            if record["mode"] == "image":
-                state["image_at"] = self.clock()
             return 200, {"request_id": request_id, "status": status}
 
-    def tick(self):
+    def tick(self, away=False):
         with self._lock:
             self._sync_policy()
             self._expire()
-            self._judge()
+            self._judge(away)
             now = self.clock()
             for window_id, state in self.windows.items():
                 if "text_ts" in state and now - state["text_ts"] > WINDOW_TEXT_FRESH:
@@ -732,9 +715,9 @@ class CaptureManager:
             return
         record.update(status=status, reason=reason, text=text)
         state = self.windows.get(record["window_id"])
-        if record["mode"] == "image" and status == "ready" and state is not None \
+        if record["mode"] == "image" and state is not None \
                 and record["policy_epoch"] == self.policy_epoch and record["_period"] == state.get("period"):
-            state["image_taken"] = True
+            state["image_at"] = self.clock()
         if status not in ("expired", "cancelled"):
             record["observed_at"] = self.clock()
 

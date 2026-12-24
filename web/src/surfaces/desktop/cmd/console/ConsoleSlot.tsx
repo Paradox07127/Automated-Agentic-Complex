@@ -1,21 +1,26 @@
-import { useCallback, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopState } from '../../../../bridge';
+import { get } from '../../../../bridge/agentd';
+import type { StackPayload } from '../../../../bridge/protocol';
+import { watchStack } from '../../../../bridge/stackWatch';
 import { readMessages, useMessages } from '../../../../data/messages';
 import { formatClock } from '../../../../../../protocol/ui-bridge/time.mts';
+import { AGENT_NAME, fromSession, type WireSession } from '../../../../domain';
 import { callErrorText } from '../../../../domain/errorText';
 import { useDevMode } from '../../../../shell/devMode';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
 import { usePlugins } from '../../../../shell/plugins';
-import { useRuntimeSnapshot } from '../../../../data/runtimeSnapshot';
+import { useRuntimeSnapshot, useBackendRecovering } from '../../../../data/runtimeSnapshot';
 import { resolveWorkRoute } from '../../../../shell/resolveWorkRoute';
 import { ErrBar } from '../../../../ui/ErrBar';
 import { Btn } from '../../../../ui/Btn';
 import { Icon } from '../../../../ui/Icon';
 import { CharCard, CloseKey, DarkRow, NewsBanner, PowerMark, StatusLamp, StatusRow, YellowKey } from '../../../../ui/game';
-import { type DesktopPresence, doingOf } from '../../tags/presence';
+import { type DesktopPresence, doingOf, uncarded } from '../../tags/presence';
 import { useActiveCharacter } from '../../hooks/useActiveCharacter';
-import { reasonText } from '../../reason';
+import { reasonOrOff, reasonText } from '../../reason';
 import { statusCells, waitingOf } from './model';
 import { pathOf, QuitAsk, ROUND, rounded } from './Parts';
 import { Keys } from './Tiles';
@@ -33,6 +38,8 @@ const INNER = 317;
 /** Her card's height, and 打开主窗口's beside it. */
 const CARD_H = 66;
 /** 打开主窗口's width and its gap from her card. */
+/** How soon the titles of the waiting sessions are read again after a failure. */
+const REREAD_MS = 5000;
 const HOME_W = 96;
 const HOME_GAP = 8;
 const CARD_W = INNER - HOME_W - HOME_GAP;
@@ -53,12 +60,23 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   const head = useActiveCharacter()?.head ?? null;
   const process = state ? runtime?.processes.agentd.state : undefined;
   const backoff = runtime?.processes.agentd.backoff ?? null;
-  const starting = process === 'starting' || process === 'backoff';
   const offline = process != null && process !== 'running';
+  const recovering = useBackendRecovering(offline);
   const configError = runtime?.config_error ?? null;
   const tight = maxHeight !== undefined && maxHeight < TIGHT_BELOW;
-  const waiting = offline ? null : waitingOf(presence, state?.live);
-  const unread = useMessages().messages?.filter((m) => m.unread) ?? [];
+  const live = !offline && state?.live?.on && state.live.pending ? state.live : null;
+  const waiting = offline ? null : waitingOf(presence);
+  const [cards, setCards] = useState<StackPayload['cards'] | null>(null);
+  useEffect(() => watchStack((p) => setCards(p.cards)), []);
+  const loose = offline || !cards ? [] : uncarded(presence, cards).map((s) => s.id);
+  const sessions = useQuery({
+    queryKey: ['console-sessions', ...loose],
+    queryFn: async () => (await get<{ sessions: WireSession[] }>('/sessions')).sessions.map(fromSession),
+    enabled: loose.length > 0,
+    placeholderData: keepPreviousData,
+    refetchInterval: (q) => (q.state.status === 'error' && REREAD_MS),
+  });
+  const unread = useMessages().data?.filter((m) => m.unread) ?? [];
   const character = state?.character ?? null;
   const newsHeight = tight ? 62 : 70;
   // The shared card and banner slabs, reshaped by the stylesheet; the banner keeps its sprite's margins.
@@ -93,6 +111,32 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   const markAllRead = () => {
     void readMessages({ all: true }).catch((e: unknown) => setNote({ message: t('console.markReadFailed'), detail: callErrorText(e) }));
   };
+
+  const waitRow = (key: string, title: string, sub: string, onPress: () => void, more = 0) => (
+    <div key={key} data-sec="waiting">
+      <DarkRow title={title} sub={sub} mark="new" compact onPress={onPress}
+        end={<span className={styles.more}>{more > 0 && t('console.more', { count: more })}<Icon name="chev" size={16} /></span>} />
+    </div>
+  );
+  const waits = [
+    live && waitRow('live', t(live.phase === 'manual' ? 'live.manual' : 'live.review'), t('live.focus'), () => {
+      setNote(null);
+      void bridge.desktop.action('collaborate', 'focus').then(close, (e) => {
+        console.error('collaborate focus failed', e);
+        setNote({ message: t('console.openMessageFailed') });
+      });
+    }),
+    waiting && waitRow('pending', waiting.title, waiting.kind, () => go(resolveWorkRoute(plugins, { kind: 'pending' })), waiting.more),
+    // Until its title is read a session goes by its tool's name.
+    ...(sessions.data || sessions.isFetched ? loose : []).map((id) => {
+      const s = sessions.data?.find((x) => x.id === id);
+      const tool = AGENT_NAME[id.split(':')[0]!] ?? id;
+      return waitRow(id, s?.title ?? tool, s ? `${t(s.state === 'awaiting_input' ? 'common:status.awaitingAnswer' : 'common:status.awaitingApproval')} · ${s.agent}` : t('common:status.pending'), () => {
+        setNote(null);
+        void bridge.open.jumpToSession(id).then(close, (e: unknown) => setNote({ message: t('chip.actionFailed', { reason: reasonOrOff(e) }) }));
+      });
+    }),
+  ];
 
   const dev = useDevMode();
   const cells = statusCells(runtime, dev);
@@ -149,34 +193,20 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
           </div>
         ) : (
           <>
-            {offline && starting && (
+            {offline && (
               <div data-fix="agentd" role="group" aria-label={t('console.agentdStatus')}>
-              <ErrBar tone="warning" message={t('console.agentdStarting')} detail={backoff != null ? t('console.retryIn', { seconds: backoff }) : undefined} />
+              <ErrBar tone="warning" message={t(recovering ? 'common:status.backendRecovering' : 'common:status.backendDown')} detail={recovering && backoff != null ? t('console.retryIn', { seconds: backoff }) : undefined}
+                actions={!recovering && <Btn size="xs" icon="radio" onClick={() => go({ page: 'diag', item: 'agentd' })}>{t('console.viewDiagnostics')}</Btn>} />
               </div>
             )}
             <div className={styles.hero}>
               {card}
               <YellowKey label={t('console.openMain')} icon="side" autoFocus onClick={() => go({ page: 'home' })} />
             </div>
-            {waiting && (
-              <div data-sec="waiting">
-                <DarkRow title={waiting.title} sub={waiting.kind} mark="new" compact onPress={() => {
-                  if (state?.live?.on && state.live.pending) {
-                    setNote(null);
-                    void bridge.desktop.action('collaborate', 'focus').then(close, (e) => {
-                      console.error('collaborate focus failed', e);
-                      setNote({ message: t('console.openMessageFailed') });
-                    });
-                  } else go(resolveWorkRoute(plugins, { kind: 'pending' }));
-                }}
-                  end={<span className={styles.more}>{waiting.total > 1 && t('console.more', { count: waiting.total - 1 })}<Icon name="chev" size={16} /></span>} />
-              </div>
-            )}
-            {unread.length > 0 && (
-              <NewsBanner box={{ width: INNER, height: newsHeight }}
-                items={unread.map((r) => ({ id: r.id, kind: t('console.news'), title: r.text, at: formatClock(r.at * 1000), go: () => openAnnouncement(r.id) }))}
-                count={unread.length} onReadAll={markAllRead} onAll={() => go({ page: 'inbox' })} />
-            )}
+            {waits}
+            <NewsBanner box={{ width: INNER, height: newsHeight }}
+              items={unread.map((r) => ({ id: r.id, kind: t('console.news'), title: r.text, at: formatClock(r.at * 1000), go: () => openAnnouncement(r.id) }))}
+              count={unread.length} onReadAll={markAllRead} onAll={() => go({ page: 'inbox' })} />
             <Keys go={go} />
           </>
         )}

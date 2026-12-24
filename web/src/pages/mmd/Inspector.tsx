@@ -2,7 +2,6 @@ import { Trans, useTranslation } from 'react-i18next';
 import type { MmdDetail, MmdEntry } from '../../bridge';
 import { useDevMode } from '../../shell/devMode';
 import { Btn } from '../../ui';
-import { ReadError } from './Library';
 import styles from './Inspector.module.css';
 
 const offsetText = (s: number) => `${s < 0 ? '−' : ''}${Math.abs(s).toFixed(2)}`;
@@ -11,16 +10,13 @@ interface InspectorProps {
   entry: MmdEntry;
   /** `mmd.detail` of it; null while it is read, when no character has it baked, and when the read failed. */
   detail: MmdDetail | null;
-  /** The failed read's sentence; null while it is read, once read, and when no character has it baked. */
-  readError: string | null;
-  onRetry: () => void;
   editOff: string | null;
   onMedia: () => void;
   onRename: () => void;
   onRemove: () => void;
 }
 
-export function Inspector({ entry, detail, readError, onRetry, editOff, onMedia, onRename, onRemove }: InspectorProps) {
+export function Inspector({ entry, detail, editOff, onMedia, onRename, onRemove }: InspectorProps) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
   const dev = useDevMode();
   const face = detail?.face;
@@ -29,7 +25,6 @@ export function Inspector({ entry, detail, readError, onRetry, editOff, onMedia,
   const b = { b: <b /> };
   return (
     <section className={styles.insp} data-theme="dark" aria-label={t('inspector.aria')} data-mmd-detail={entry.id}>
-      {readError != null && <ReadError message={readError} onRetry={onRetry} />}
       {detail && (
         <p className={styles.facts}>
           {offset != null && (

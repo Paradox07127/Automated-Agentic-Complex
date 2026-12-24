@@ -10,7 +10,10 @@
             "type": "string"
           },
           "backend": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "model": {
             "type": [
@@ -36,14 +39,8 @@
           "state": {
             "type": "string"
           },
-          "prompt_version": {
+          "purpose": {
             "type": "string"
-          },
-          "redacted_reason": {
-            "type": [
-              "string",
-              "null"
-            ]
           }
         },
         "required": [
@@ -54,8 +51,7 @@
           "started_at",
           "finished_at",
           "state",
-          "prompt_version",
-          "redacted_reason"
+          "purpose"
         ],
         "additionalProperties": false
       }
@@ -84,8 +80,7 @@
           "started_at": 1797803392.5,
           "finished_at": 1797803392.6,
           "state": "committed",
-          "prompt_version": "memory_extract-v2",
-          "redacted_reason": null
+          "purpose": "memory_extract"
         }
       ],
       "paused": null

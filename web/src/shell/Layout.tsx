@@ -16,6 +16,7 @@ import { PageExit } from './pageExit';
 import { getBridge, type DesktopState } from '../bridge';
 import { dropRecordReads } from '../data/accessReset';
 import { CAPABILITIES_QUERY } from '../data/capabilities';
+import { PageReads } from '../features/fix';
 import { OPEN_HELP } from '../features/help';
 import type { CodexOpenDetail } from '../features/codex/types';
 import { GuideLayer, loadGuideRun } from '../guide/GuideLayer';
@@ -55,6 +56,13 @@ export function Layout() {
   const [action, setAction] = useState<HTMLDivElement | null>(null);
   const [bottom, setBottom] = useState<HTMLDivElement | null>(null);
   const content = useRef<HTMLDivElement>(null);
+  const [bars, setBars] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!bars) return;
+    const seen = new ResizeObserver(() => bars.parentElement?.style.setProperty('--bars-h', `${bars.offsetHeight}px`));
+    seen.observe(bars);
+    return () => seen.disconnect();
+  }, [bars]);
   const routes = useVisibleRoutes();
   const shown = useRef(routes);
   shown.current = routes;
@@ -120,8 +128,8 @@ export function Layout() {
   const ornate = route?.id !== 'home' && route?.id !== 'inbox';
   const tone = fullWindow !== 'dark' && !guide && (themeNow === 'light' || stage) ? 'paper' : 'dark';
   const slot = useMemo(
-    () => ({ tabs, right, action, bottom, fullWindow: setFullWindow, deco: ornate ? { tone, panel, lattice } as const : null }),
-    [tabs, right, action, bottom, ornate, tone, panel, lattice],
+    () => ({ tabs, right, action, bottom, bars, fullWindow: setFullWindow, deco: ornate ? { tone, panel, lattice } as const : null }),
+    [tabs, right, action, bottom, bars, ornate, tone, panel, lattice],
   );
 
   // The 公告 window listens itself once it is mounted.
@@ -182,9 +190,12 @@ export function Layout() {
             )}
             {slot.deco && <DecoLayer {...slot.deco} />}
             {!guide && <ComputerUseBanner />}
+            <div ref={setBars} className={styles.bars} data-slot="bars" />
             <div ref={content} className={styles.content} data-shell="content">
               <PageExit host={content} id={route?.id ?? 'not-found'}>
-                <Outlet />
+                <PageReads page={route?.id}>
+                  <Outlet />
+                </PageReads>
               </PageExit>
             </div>
             <div ref={setBottom} className={styles.bottomBar} data-shell="bottom-bar" data-slot="bottom" />

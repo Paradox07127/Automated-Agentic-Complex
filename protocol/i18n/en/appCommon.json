@@ -139,8 +139,7 @@
       "ambiguous_approval": "Several requests are awaiting approval; answer on their cards",
       "no_task": "No task is running",
       "ambiguous_task": "Several tasks are running; stop one on the Daily Report or Tasks page",
-      "shutting_down": "The background service is shutting down; message not sent",
-      "resetting": "Clearing local data; message not sent"
+      "shutting_down": "The background service is shutting down; message not sent"
     }
   },
   "selection": {
@@ -211,7 +210,8 @@
     "drop": "Handed to Operator",
     "dropItems_one": "{{count}} item",
     "dropItems_other": "{{count}} items",
-    "offline": "Background service not running"
+    "offline": "Background service not running",
+    "speechFailed": "Couldn’t read the reply aloud. Click for the voice settings"
   },
   "mask": {
     "privateKey": "[hidden: private key]",

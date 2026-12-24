@@ -37,7 +37,7 @@ interface ShellMenus {
   state(): MenuState;
   ports(): MenuPorts;
   refreshIcon(): void;
-  pendingApprovalsChanged(count: number): void;
+  waitingChanged(count: number): void;
 }
 
 function switchFailure(outcome: SwitchOutcome): string | null {
@@ -107,8 +107,7 @@ export function shellMenus(o: ShellMenusOptions): ShellMenus {
 
   return {
     state, ports, refreshIcon,
-    pendingApprovalsChanged: (count) => {
-      if (count === pending) return;
+    waitingChanged: (count) => {
       pending = count;
       refreshIcon();
     },

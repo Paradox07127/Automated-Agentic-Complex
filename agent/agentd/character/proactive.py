@@ -10,20 +10,19 @@ from brain.language import localized
 from brain.persona import PROMPT_USER, cue
 from character.behavior import CATEGORY_NAMES, category
 from character.thoughts import _thread, session_names
-from observation.activity import INTERPRETED_FRESH
 from observation.blacklist import HIDDEN
+from observation.timeline import SEGMENT_S
 from sessions.registry import WAITING, own_app_wait
-from observation.user_state import MODE_NAMES
+from observation.user_state import DOING_NAMES
 
 LEVEL = "P2"
 DWELL = 180  # seconds on one focus run before the judge is asked once
-UNKNOWN_DWELL = 2 * DWELL
 DIALOG_ROLES = {"AXSheet"}
 DIALOG_SUBROLES = {"AXDialog", "AXSystemDialog"}
 WANT_COMMENT = {"id": "want_comment", "type": "yes_no",
                 "text": "The user has stayed in the same window this long; is it a good moment for the desktop character to "
-                        "speak up on its own? From the given app category, minutes in the window, hour, activity, the "
-                        "kinds of the latest actions in the window and the seconds since the last one (null: none "
+                        "speak up on its own? From the given app category, minutes in the window, hour, activity, whether a "
+                        "command failed there, the kinds of the latest actions in the window and the seconds since the last one (null: none "
                         "recorded), weigh "
                         "the cost of interrupting against the value of speaking: interrupting costs a lot during focused "
                         "writing, coding, watching video or a meeting, or a late-night push; speaking has value when a long "
@@ -37,10 +36,9 @@ BEFORE_FRESH = 600  # seconds before leaving that before_away may have been last
 BACK_HELD = 600  # seconds after the return a back line the gate held may still be said
 STUCK_FOR = 120  # seconds the scene must stay stuck before the user is asked
 STUCK_MEMORY = 20
-# a blocked task counts as stuck after WORK_RUNS analyses or WORK_BLOCKED_FOR s, for WORK_FRESH s after the last
-WORK_RUNS = 2
+# seconds a task the summary found blocked waits before she asks, and how long after it she still may: past the next one
 WORK_BLOCKED_FOR = 180
-WORK_FRESH = 600
+WORK_FRESH = SEGMENT_S + 300
 WAITED = ("waiting", "blocked")
 WANT_RESULT = {"id": "want_comment", "type": "yes_no",
                "text": "Something {user_title} was waiting for just got a result; what it is stays out of the state. From the given "
@@ -49,7 +47,7 @@ WANT_RESULT = {"id": "want_comment", "type": "yes_no",
                        "meeting, watching video or a late-night push; with the result just in, a line that is glad for "
                        "them or mentions the next step in passing has value. Answer yes when the value is greater, else no."}
 # break: she does not bring up a rest or a drink of water
-MUTABLE = ("comment", "back", "break", "stuck", "thought", "session", "task", "repeat")
+MUTABLE = ("comment", "back", "break", "stuck", "thought", "session", "repeat")
 VALUES = {"back": .7, "stuck": .6, "result": .8, "comment": .75}
 ALERTED = 20
 REASONS = {"zh-Hans": {"back": "检测到离开 {minutes} 分钟后返回",
@@ -70,7 +68,7 @@ def _version(scene):
 
 def _unreadable(scene):
     """A password field has the keyboard, or the window in front is one she may not see."""
-    return scene is not None and scene["activity"] == "unreadable"
+    return scene is not None and scene["withheld"]
 
 
 class Proactive:
@@ -88,8 +86,7 @@ class Proactive:
         self._stuck_asked = collections.deque(maxlen=STUCK_MEMORY)
         self._resets = 0
         self._returns = 0
-        self._work_states = {}
-        self._work_blocked = {}
+        self._work_blocked = {}  # task key -> {title, progress, since, seen}, monotonic() times
         self._lock = threading.Lock()
         self._alerted = collections.deque(maxlen=ALERTED)
         self._asked = None
@@ -132,14 +129,10 @@ class Proactive:
                 else:
                     self._missed()
 
-    def reset_feedback(self):
-        with self._lock:
-            self._open = None
-
     def reset(self):
         with self._lock:
             self._resets += 1
-            self._work_states, self._work_blocked = {}, {}
+            self._work_blocked = {}
             self._stuck_since = self._stuck_key = None
             self._stuck_asked.clear()
 
@@ -214,8 +207,8 @@ class Proactive:
         material = before and "; ".join(([f"Doing before leaving: {before['thread']}"] if before["thread"] else [])
                                         + ([f"stuck on \"{before['blocker']}\""] if before["blocker"] else [])) or None
         user = self.user()
-        was = ". ".join(([f"Before leaving, {user} was {MODE_NAMES[before['mode']]}"]
-                         if before is not None and before["mode"] != "other" else [])
+        was = ". ".join(([f"Before leaving, {user} was {DOING_NAMES[before['activity']]}"]
+                         if before is not None and before["activity"] != "other" else [])
                         + (["What exactly they were doing before leaving is in the live material"] if material else []))
         head = f"{user} was away for {round(away_s / 60)} minutes and just came back to the computer."
         if not news and was:
@@ -295,7 +288,7 @@ class Proactive:
                 self._stuck_since = self._stuck_key = None
                 if work is None:
                     return
-                asked, since = ("work", work["task_key"]), work["since"]
+                asked, since = ("work", work["key"]), work["since"]
             if asked in self._stuck_asked:
                 return
         subject = repr(asked)
@@ -307,7 +300,7 @@ class Proactive:
                    "Gently ask whether they want you to help take a look; you may name "
                    "the sticking point from the material in a few words so they know what you are looking at; do not "
                    "guess the cause, do not lecture, do not push.")
-        material = work and f"What continuous observation saw them stuck on: {work['title']} — {work['summary']}"
+        material = work and f"What continuous observation saw them stuck on: {work['title']} — {work['progress']}"
         minutes = round((now - since) / 60)
         line_reason = {"code": "stuck", "kind": "stuck", "text": self._reason("stuck", minutes=minutes),
                        "minutes": minutes}
@@ -322,52 +315,42 @@ class Proactive:
             if self._resets == resets and speak:
                 self._stuck_asked.append(asked)
 
-    def interpreted(self, body):
-        now = self.monotonic()
-        tasks = {t["task_key"]: t["state"] for t in body["task_updates"]}
-        current = self.clock() - (body["batch"].get("newest_observed_at") or 0) <= INTERPRETED_FRESH
-        finished = None
+    def followed(self, known, made):
+        """known: her tasks before a ten-minute summary that ended just now; made: those it wrote."""
+        now, states = self.monotonic(), {task["key"]: task["state"] for task in known}
         with self._lock:
             resets = self._resets
-            known, self._work_states = self._work_states, tasks
-            for key, work in list(self._work_blocked.items()):
-                if tasks.get(key, "blocked") != "blocked" or now - work["seen"] > WORK_FRESH:
-                    del self._work_blocked[key]
-                elif key in tasks:
-                    work["runs"], work["seen"] = work["runs"] + 1, now
-            for event in body["work_events"] if current else ():
-                key = event["task_key"]
-                if event["state"] == "blocked":
-                    self._work_blocked.setdefault(key, {"title": event["title"], "summary": event["summary"],
-                                                        "since": now, "runs": 1, "seen": now})
-                    continue
-                self._work_blocked.pop(key, None)
-                if event["state"] == "result_observed" and known.get(key) in WAITED:
-                    finished = event
+            for task in made:
+                if task["state"] == "blocked":
+                    was = self._work_blocked.get(task["key"], {"since": now})
+                    self._work_blocked[task["key"]] = {"title": task["title"], "progress": task["progress"],
+                                                       "since": was["since"], "seen": now}
+                else:
+                    self._work_blocked.pop(task["key"], None)
+        finished = next((t for t in made if t["state"] == "result" and states.get(t["key"]) in WAITED), None)
         if finished is not None and self.judge is not None:
             self.spawn(lambda: self._result(finished, resets))
 
     def _work_stuck(self, now):
-        """The first task the interpreter keeps finding blocked and she did not ask about, or None."""
+        """The first task found blocked that she did not ask about, or None."""
         with self._lock:
-            return next((dict(work, task_key=key) for key, work in self._work_blocked.items()
-                         if (work["runs"] >= WORK_RUNS or now - work["since"] >= WORK_BLOCKED_FOR)
-                         and now - work["seen"] <= WORK_FRESH and ("work", key) not in self._stuck_asked), None)
+            return next((dict(work, key=key) for key, work in self._work_blocked.items()
+                         if now - work["since"] >= WORK_BLOCKED_FOR and now - work["seen"] <= WORK_FRESH and ("work", key) not in self._stuck_asked), None)
 
-    def _result(self, event, resets, since=None):
+    def _result(self, task, resets, since=None):
         since = self.monotonic() if since is None else since
         if self.monotonic() - since > WORK_FRESH or self._resets != resets:
             return
-        retry = lambda: self._result(event, resets, since)  # noqa: E731
+        retry = lambda: self._result(task, resets, since)  # noqa: E731
         key = secrets.token_hex(6)
         scene = self.activity()
-        subject = f"result:{event['task_key']}"
+        subject = f"result:{task['key']}"
         reason = self._check("comment", subject=subject, value=self._value("result"))
         if reason is not None:
             self.gate.refuse("comment", LEVEL, reason, key, subject, retry)
             self._nudge("comment", None, None, False, reason)
             return
-        state = {"trigger": "result_observed", "hour": self._now().hour, "activity": scene and scene["activity"]}
+        state = {"trigger": "result", "hour": self._now().hour, "activity": scene and scene["activity"]}
         if not self._says_yes(WANT_RESULT, state, key, self._judge_valid) or self._resets != resets:
             return
 
@@ -378,7 +361,7 @@ class Proactive:
         text = cue("result", f"Something {user} was waiting for just got a result; what it is is in the live material.",
                    "Be glad for them, or mention in passing what they could do next; "
                    "name only that thing from the material, do not retell it, do not take credit.")
-        material = f"Result continuous observation saw: {event['title']} — {event['summary']}"
+        material = f"Result continuous observation saw: {task['title']} — {task['progress']}"
         line_reason = {"code": "result", "kind": "comment", "text": self._reason("result")}
         self._say("result", "comment", None, key, subject, text, recheck, line_reason, material, retry)
 
@@ -421,10 +404,7 @@ class Proactive:
         with self._lock:
             if self._asked == start:
                 return
-        scene = self.activity()
-        if seconds < UNKNOWN_DWELL and scene is not None and scene["activity"] == "unknown":
-            return
-        reason = self._comment_hold(scene)
+        reason = self._comment_hold(self.activity())
         if reason is not None:
             self._hold_comment(start, data, reason)
             return
@@ -462,7 +442,7 @@ class Proactive:
             if current and current["app"] else []
         state = {"category": category({**data, "category": self.store.app_category(data)}),
                  "dwell_min": round(seconds / 60),
-                 "hour": self._now().hour, "activity": scene and scene["activity"],
+                 "hour": self._now().hour, "activity": scene and scene["activity"], "failed": scene is not None and scene["failed"],
                  "actions": [a["kind"] for a in done], "idle_s": round(now - done[-1]["ts"]) if done else None}
         if not self._says_yes(WANT_COMMENT, state, key, lambda: same_run() and self._judge_valid()):
             return

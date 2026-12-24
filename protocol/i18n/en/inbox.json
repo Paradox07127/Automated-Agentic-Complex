@@ -30,19 +30,9 @@
   "copyLink": "Copy link",
   "readFailed": "Couldn’t mark as read: {{reason}}. It will still show as unread next time; click Retry to try again.",
   "updaterFailed": "Couldn’t open the updater: the app didn’t respond. Restart the app, then check for updates again.",
-  "checkFailed": {
-    "offline": "Couldn’t look for new release notes: GitHub can’t be reached. The list is what was saved before; check for updates again later.",
-    "down": "Couldn’t look for new release notes: the Background Service is not answering. The list is what was saved before; check for updates again later."
-  },
-  "stale": {
-    "offline": "Cannot reach GitHub. Showing what was saved at {{time}}",
-    "down": "The Background Service is not answering. Showing what was saved at {{time}}. Click “Check for Updates” to try again; if that doesn’t help, choose “Restart Background Service and Operator” from the tray menu"
-  },
   "none": {
     "noMessages": "No messages yet. Finished tasks and due reminders show up here",
-    "messagesDown": "The Background Service is not answering, so messages cannot be read",
-    "offline": "GitHub cannot be reached, so there are no release notes yet",
-    "down": "The Background Service is not answering, so release notes cannot be read",
     "empty": "No updates yet. New versions will arrive here"
-  }
+  },
+  "noGithub": "GitHub can’t be reached now"
 }

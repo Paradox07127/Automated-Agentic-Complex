@@ -5,7 +5,7 @@ import { getBridge } from '../../bridge';
 import { appNow } from '../../bridge/clock';
 import { keyText } from '../../bridge/platformText';
 import { AgentdCallError, del, get, put } from '../../bridge/agentd';
-import type { MemoryPausedResponse, MemoryTasksResponse } from '../../bridge/agentd-routes.generated';
+import type { MemoryPausedResponse, MemoryProjectsResponse } from '../../bridge/agentd-routes.generated';
 import { dropRecordReads } from '../../data/accessReset';
 import { EPISODES_KEY } from '../../data/episodes';
 import { characterMemoryOwner, FACTS_KEY, factsKey, useMemory, type MemoryView } from '../../data/memory';
@@ -20,14 +20,13 @@ import { navigate as go } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { offReason, switchRoute } from '../../shell/switches';
 import { toast } from '../../shell/toast';
-import { Menu, SearchField, useKeepFocus } from '../../ui';
+import { Menu, ReadIssue, SearchField, useKeepFocus } from '../../ui';
 import { GameSeg, Ground, PowerState, WikiTabs } from '../../ui/game';
 import { Archive } from './Archive';
 import { EVIDENCE_KEYS, RUNS_KEY, useLastConsolidation } from './data';
 import { errorText } from '../../features/error/recordError';
 import { isCandidate, profileBlock, SRC, SRC_ORDER, stamp } from './model';
 import { ClearCard } from './Papers';
-import { BackendDown } from '../../features/fix';
 import { Off } from './Power';
 import { Projects } from './Projects';
 import { Review } from './Review';
@@ -79,8 +78,8 @@ export function MemoryPage() {
   if (clearing && clearing.owner !== owner) setClearing(null);
   const view: View = picked ?? 'about';
   const work = useQuery({
-    queryKey: ['memory', 'tasks'],
-    queryFn: async () => (await get<MemoryTasksResponse>('/memory/tasks?status=active,parked,done,uncertain')).tasks,
+    queryKey: ['memory', 'projects'],
+    queryFn: async () => (await get<MemoryProjectsResponse>('/memory/projects')).projects,
     enabled: projectsOn && view === 'projects',
   });
   const sel = params.get('sel');
@@ -102,7 +101,7 @@ export function MemoryPage() {
       // A usage-cap refusal changes no rows, only 上次整理.
       if (action === 'paused') return reread(RUNS_KEY);
       reread(FACTS_KEY);
-      // Any change but an add redacts every run's quotes in agentd (memory.py `_redact_agent_journal`).
+      // Any change but an add redacts every run's quotes in agentd (memory.py `_forget_prompts`).
       if (action !== 'added') reread(...EVIDENCE_KEYS);
       if (action === 'extracted') reread(RUNS_KEY);
       if (action === 'added' && id) setFresh((s) => new Set(s).add(id));
@@ -151,7 +150,6 @@ export function MemoryPage() {
   };
 
   const offline = mem.error instanceof AgentdCallError && mem.error.code === 'offline';
-  const memError = mem.isError && !mem.data && !offline ? errorText(mem.error) : null;
   const asks = facts?.filter(isCandidate).length ?? 0;
   const lastRun = runs.pending ? undefined : runs.lastAt;
   // GET /memory/export writes the confirmed facts only; 清空 (scope=facts) keeps the name and the birthday.
@@ -180,9 +178,8 @@ export function MemoryPage() {
   ];
   const projects = (
     <Projects
-      tasks={projectsOn ? work.data : []}
-      error={work.isError ? errorText(work.error) : null}
-      onRetry={() => void work.refetch()}
+      projects={projectsOn ? work.data : []}
+      failed={work.isError}
       initialQ={arrivedQ}
       onSession={(id, at) => go({ page: 'overview', tab: 'tm', date: dayKey(at), sum: id })}
     />
@@ -192,8 +189,7 @@ export function MemoryPage() {
       key={sel ?? ''}
       facts={facts}
       fetched={mem.isFetchedAfterMount}
-      error={memError}
-      onRetry={() => void mem.refetch()}
+      failed={mem.isError}
       now={now}
       still={still}
       interactive={!offline}
@@ -245,6 +241,8 @@ export function MemoryPage() {
 
   return (
     <div ref={root} className={styles.page} data-page="memory">
+      <ReadIssue q={mem} what={t('common:nav.memory')} />
+      {view === 'projects' && projectsOn && <ReadIssue q={work} what={t('common:nav.projects')} />}
       <PageHeaderSlot
         right={
           plugins.light_ai &&
@@ -288,10 +286,6 @@ export function MemoryPage() {
             <Review reads={false} />
           </Off>
         )
-      ) : offline ? (
-        <BackendDown mode="page" reason={t('page.unlinked')}>
-          {archive}
-        </BackendDown>
       ) : (
         archive
       )}

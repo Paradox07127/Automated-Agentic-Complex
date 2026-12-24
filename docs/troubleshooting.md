@@ -28,7 +28,7 @@ config.json 在应用数据目录里；它的 `support_dir`、`agentd_state_dir`
 | `agentd-error.jsonl` | 后台服务 | 后台服务见到的每条错误，格式同上 |
 | `crashes/` | 外壳 | 外壳和它的画面进程崩溃时的转储（`.dmp`），只留最新 3 份，不会上传；里面有崩溃时的部分内存，发出去之前要想清楚 |
 
-页面日志目录里是 `ui.log`（网页面板的日志）。后台服务状态目录里有 `agentd.sqlite`（对话、记忆、追踪事件），本机语音引擎的输出在 `gsv_cpp/logs/server.out` 和 `gsv_cpp/logs/sidecar.out`，Breeze 的在 `breeze_cpp/logs/server.out`。日志超过 20 MiB 时改名为 `<文件名>.1`（替换上一份），再从新文件记起。
+页面日志目录里是 `ui.log`（网页面板的日志）。后台服务状态目录里有 `agentd.sqlite`（对话、记忆、提醒）和 `activity.sqlite`（追踪事件、屏幕记录），本机语音引擎的输出在 `gsv_cpp/logs/server.out` 和 `gsv_cpp/logs/sidecar.out`，Breeze 的在 `breeze_cpp/logs/server.out`。日志超过 20 MiB 时改名为 `<文件名>.1`（替换上一份），再从新文件记起。
 
 打开 **设置 › 关于 › 开发者模式** 后，「诊断」页的「日志」标签能直接看这些文件。
 
@@ -55,10 +55,10 @@ config.json 在应用数据目录里；它的 `support_dir`、`agentd_state_dir`
 
 ## 查角色的一轮对话
 
-角色答非所问、动作或语音不对、一轮没有结束时，查后台服务状态目录里 `agentd.sqlite` 的 `trace_events` 表。**只读打开**，后台服务在运行时也不会被打扰：
+角色答非所问、动作或语音不对、一轮没有结束时，查后台服务状态目录里 `activity.sqlite` 的 `trace_events` 表。**只读打开**，后台服务在运行时也不会被打扰：
 
 ```sh
-python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mode=ro', uri=True); [print(*r, sep=' | ') for r in db.execute(\"SELECT t_wall, producer, kind, status, turn_id FROM trace_events ORDER BY id DESC LIMIT 50\")]" "<后台服务状态目录>/agentd.sqlite"
+python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mode=ro', uri=True); [print(*r, sep=' | ') for r in db.execute(\"SELECT t_wall, producer, kind, status, turn_id FROM trace_events ORDER BY id DESC LIMIT 50\")]" "<后台服务状态目录>/activity.sqlite"
 ```
 
 每行是一轮里的一个事件：`kind` 如 `input.received`、`tool.started`、`tool.settled`、`turn.settled`，`status` 是 `ok`、`failed`、`cancelled` 等，完整事件在 `event` 列（JSON），`turn.settled` 的 `event` 里有这一轮的 `error_code`。拿错误记录里的 `turn_id` 加 `WHERE turn_id = '<turn_id>'` 就能只看那一轮。事件格式见 `agent/agentd/traces/trace_format.py`。开发者模式下「诊断」页的「对话轮次」标签显示的也是这张表。
@@ -191,7 +191,7 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `disk_full` | shell | 磁盘空间不足，这次修改没有保存 | 腾出一些空间后再试 | — |
 | `no_state` | agentd | 后台服务尚未就绪 | 稍后重试 | — |
 | `no_library` | agentd | 后台服务没有角色库 | 导入一个角色包 | 导入角色包 |
-| `character_changed` | agentd | 角色状态已变更 | 刷新后重试 | — |
+| `character_changed` | agentd | 角色状态已变更 | 等角色切换完成后，再操作一次 | — |
 | `unknown_switch` | agentd | 后台服务找不到这次切换的记录 | 重新发起切换 | — |
 | `commit_failed` | agentd | 后台服务没能完成角色切换 | 查看日志后重试 | 打开日志目录 |
 | `internal_error` | agentd | 后台服务处理这项请求时出错 | 查看日志 | 打开诊断、打开日志目录、复制诊断信息 |

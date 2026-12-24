@@ -126,7 +126,7 @@ export interface ImportedMotionEntry {
 }
 
 /** A failed motion library call: motion_tool's code (`unknown_action`, `not_imported`, `bad_title`, `busy`, `validate_failed`, `internal`, …). */
-export type MotionEditFailure = { ok: false; reason: string; detail?: string };
+type MotionEditFailure = { ok: false; reason: string; detail?: string };
 
 /** `character.listImportedMotions`: the current character's imported motions, in action menu order. */
 export type ImportedMotionsResult = { ok: true; motions: ImportedMotionEntry[] } | MotionEditFailure;

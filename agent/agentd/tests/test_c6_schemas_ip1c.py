@@ -117,9 +117,9 @@ class WriteBodiesTest(unittest.TestCase):
         self.call("POST", f"/commitments/{first['id']}/cancel")
         self.server._proactive_lines.append("line-1")
         self.call("POST", "/feedback", {"line_id": "line-1", "value": "useful"})
-        hypothesis = next(h for h in self.fixture.get("/task-understanding", c6.UI)[1]["hypotheses"] if h.get("state") != "rejected")
-        self.call("POST", f"/task-understanding/{hypothesis['id']}/correct",
-                  {"revision": hypothesis.get("revision", 1), "action": "correct", "text": "修复 CI 的渲染测试"})
+        [task] = self.fixture.get("/task-understanding", c6.UI)[1]["tasks"]
+        self.call("POST", f"/task-understanding/{task['id']}/correct",
+                  {"revision": task["revision"], "action": "correct", "text": "修复 CI 的渲染测试"})
 
     def test_agent_runs_and_files(self):
         root, store = self.fixture.tmp.name, self.agent.store

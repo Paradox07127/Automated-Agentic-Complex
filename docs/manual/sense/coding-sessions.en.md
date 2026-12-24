@@ -77,7 +77,7 @@ In [Features › Agent Sessions](app:features/plugins.coding_sessions), turn the
 
 - What she reads is stored on your computer. The full text of what you send, tool input and output, and replies stays 24 hours. Activity records stay 48 hours. They hold the first 500 characters of each thing you send, and the first 200 characters of each reply and of each tool call’s command or file path. Session titles, project folders and the names of tools used stay 30 days. Projects organized from them stay until you delete them.
 - The feature itself uses no model usage. But when you chat with her, or when she writes reports or organizes projects, session content is sent to the model you chose.
-- A session title may contain text you typed. It is recorded only when [Allow Reading Text Being Typed](app:features/typing) is on.
+- What you type to a coding tool is session content, and only this switch governs it. [Allow Reading Text Being Typed](app:features/typing) covers the text in input fields; turning it off leaves session records, projects and reports as they are.
 - Exclude by window title in the [Exclude List](../privacy/filters.md), and sessions whose titles match are not recorded.
 - While DND is on, she does not read sessions either.
 

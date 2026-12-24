@@ -11,14 +11,12 @@ from brain.persona import PROMPT_USER, USER_SLOT
 from character_agent.services.semantic import room
 from infra.localtime import wall
 from infra.schema import TEXT, closed, nullable
-from observation.activity import CONFIDENCE, INTERPRETED_FRESH
 from sessions.day_summary import project_root
 
 CATEGORY = "thought"
 LEVEL = "P2"
 THOUGHTS = "thoughts"  # the conversation_id of every thought's line: a delete of it takes back what still shows
-VALUES = {"started": .5, "needs_input": .7, "error": .7, "activity": .4, "blocked": .6, "result": .6,
-          "studying": .5}
+VALUES = {"started": .5, "needs_input": .7, "error": .7, "activity": .4, "blocked": .6, "result": .6}
 TIMEOUT = 60  # seconds from asking to the answer, waiting for the semantic slot included; a later one is dropped
 HOLD = 120.0  # seconds a trigger waits for its gate event; then dropped
 MAX_CHARS = 120  # a thought over twice this is rejected; an English reply gets room(MAX_CHARS)
@@ -26,16 +24,11 @@ OFFER_CHARS = 60
 RECENT = 5
 SIMILAR = 0.5  # character-bigram Jaccard over which a thought repeats one of them
 PROMPTED = 60.0  # seconds after a prompt in which a session's start is no trigger: it would echo the prompt
-PASSING = ("unreadable", "with_character", "switching")
 OBSERVED_CHARS = 1500  # of the observed summary sent; window text can run to 12000
-MIN_CONFIDENCE = min(value for kind, value in CONFIDENCE.items() if kind != "none")
 REASONS = {"started": "a session started working",
            "needs_input": "a session stopped to wait for {user_title}'s reply or approval", "error": "a session stopped on an error",
            "activity": "{user_title} moved on to something else",
-           "blocked": "{user_title} looks stuck on something", "result": "something {user_title} was waiting on has a result",
-           "studying": "{user_title} has been comparing or tracking down something for a while"}
-STUDYING = ("comparing", "investigating")
-STUDY_FOR = 120.0  # seconds a task stays in one of them before it is a trigger
+           "blocked": "{user_title} looks stuck on something", "result": "something {user_title} was waiting on has a result"}
 STARTED_FROM = (None, "idle", "done", "stale", "error")
 ENDS = {"error": "error", "awaiting_approval": "needs_input", "awaiting_input": "needs_input"}
 # _prompt fills {user_title} in HEAD and ASK with user(); left in, the semantic run would fill in the card's Chinese default.
@@ -132,19 +125,17 @@ class Thoughts:
         self._newest = None  # id of the last thought published
         self._recent = collections.deque(maxlen=RECENT)
         self._generation = 0
-        self._tasks = {}
-        self._studying = {}  # task_key -> (state, clock time it began, noticed) of a fresh STUDYING task
         self._recent.extend(text for _, text in reversed(log.recent("thought", RECENT)))
 
     def observe(self, scene):
         if scene is None:
             return
         was = self._seen
-        if scene["activity"] not in PASSING:
-            self._seen = scene["activity"]
-        if scene["activity"] != was and was != "away" and scene["confidence"] >= MIN_CONFIDENCE \
-                and scene["activity"] not in ("away", "unknown") + PASSING:
-            self.notice("activity", {"activity": scene["activity"], "confidence": scene["confidence"]})
+        if scene["activity"] == "other":
+            return
+        self._seen = scene["activity"]
+        if "away" not in (was, self._seen) and self._seen != was:
+            self.notice("activity")
 
     def notice(self, reason, detail=None):
         with self._lock:
@@ -155,33 +146,13 @@ class Thoughts:
             self._running = True
         self.spawn(lambda: self._think(reason, detail or {}, generation))
 
-    def interpreted(self, body):
-        now = self.clock()
-        tasks = {t["task_key"]: t for t in body["task_updates"]}
-        current = now - (body["batch"].get("newest_observed_at") or 0) <= INTERPRETED_FRESH
-        found = None
-        with self._lock:
-            known, self._tasks = self._tasks, {key: t["state"] for key, t in tasks.items()}
-            studying, self._studying = self._studying, {}
-            for e in body["work_events"] if current else ():
-                detail = {k: e[k] for k in ("task_key", "state", "title", "summary")}
-                if e["state"] == "blocked" and known.get(e["task_key"]) != "blocked":
-                    found = ("blocked", detail)
-                    break
-                if e["state"] == "result_observed" and known.get(e["task_key"]) not in (None, "result_observed") \
-                        and found is None:
-                    found = ("result", detail)
-            for key, t in tasks.items():
-                if t["state"] not in STUDYING or now - (t.get("last_observed_at") or 0) > INTERPRETED_FRESH:
-                    continue
-                was = studying.get(key)
-                since, noticed = was[1:] if was is not None and was[0] == t["state"] else (now, False)
-                if found is None and not noticed and now - since >= STUDY_FOR:
-                    found, noticed = ("studying", {"task_key": key, "state": t["state"], "title": t["title"],
-                                                   "summary": t["current_step"]}), True
-                self._studying[key] = (t["state"], since, noticed)
-        if found is not None:
-            self.notice(*found)
+    def followed(self, known, made):
+        """known: her tasks before a ten-minute summary that ended just now; made: those it wrote."""
+        states = {task["key"]: task["state"] for task in known}
+        blocked = next((t for t in made if t["state"] == "blocked" and states.get(t["key"]) != "blocked"), None)
+        result = next((t for t in made if t["state"] == "result" and states.get(t["key"], "result") != "result"), None)
+        if blocked or result:
+            self.notice("blocked" if blocked else "result", blocked or result)
 
     def post(self, data):
         with self._lock:
@@ -195,7 +166,6 @@ class Thoughts:
             self._newest = None
             self._recent.clear()
             self._pending = None
-            self._tasks, self._studying = {}, {}
             self.publish("conversation", {"action": "deleted", "conversation_id": THOUGHTS})
 
     def _think(self, reason, detail, generation):
@@ -204,7 +174,7 @@ class Thoughts:
             rows = self.sessions()["sessions"]
             facts = (scene and scene.get("activity"), tuple(sorted((s["display_session"], s["effective_state"])
                                                                    for s in rows)),
-                     detail.get("task_key") and (detail["task_key"], detail["state"]))
+                     detail.get("key") and (detail["key"], detail["state"]))
             now = self.clock()
             if reason == "started" and any(s["display_session"] == detail.get("session_id")
                                            and now - (s.get("started_at") or 0) < PROMPTED for s in rows):
@@ -271,7 +241,7 @@ class Thoughts:
         work, seen, recent, trigger = "", "", (), REASONS[reason].format(user_title=self.user())
         if self.consent():
             if "title" in detail:
-                seen = f"\nSeen by continuous observation: {detail['title']}: {detail['summary']}"
+                seen = f"\nSeen by continuous observation: {detail['title']}: {detail['progress']}"
             observed = self.context()[:OBSERVED_CHARS]
             names = session_names(rows)
             listed = "; ".join(f"{names[s['display_session']]} ({s['effective_state']})" for s in rows[:8])
@@ -281,7 +251,7 @@ class Thoughts:
             trigger += f": {names[where]}" if where in names else ""
             work = self.work([s["cwd"] for s in rows if where and s["display_session"] == where and s["cwd"]])
         else:
-            observed = f"Scene: {scene['activity'] if scene else 'unknown'}"
+            observed = f"Scene: {scene['activity'] if scene else 'other'}"
             listed = ", ".join(s["effective_state"] for s in rows[:8])
         observed += f"\nTracked sessions: {listed or 'none'}{seen}"
         if work:

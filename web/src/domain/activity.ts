@@ -1,9 +1,9 @@
-import { activity } from '../../../protocol/i18n/zh-Hans/domain.json';
+import type { ContextActivityRequestRequest } from '../bridge/agentd-routes.generated';
 import i18next from '../i18n';
 
-/** activity.py ACTIVITIES, read off their names. */
-const ACTIVITIES = Object.keys(activity).filter((id) => id !== 'other') as Exclude<keyof typeof activity, 'other'>[];
-/** What PUT /context/activity accepts as a correction (api/observation.py: anything but `unknown`). */
-export const CORRECTABLE_ACTIVITIES: ReadonlyArray<string> = ACTIVITIES.filter((id) => id !== 'unknown');
+type Correction = Extract<ContextActivityRequestRequest, { minutes: number }>['activity'];
 
-export const activityLabel = (id: string): string => i18next.t((ACTIVITIES as readonly string[]).includes(id) ? `domain:activity.${id as (typeof ACTIVITIES)[number]}` : 'domain:activity.other');
+/** What PUT /context/activity takes. */
+export const CORRECTABLE_ACTIVITIES: readonly Correction[] = ['coding', 'typing', 'reading', 'watching', 'gaming', 'meeting', 'sharing', 'other'];
+
+export const activityLabel = (id: string): string => i18next.t(`domain:activity.${id as Correction | 'away'}`);

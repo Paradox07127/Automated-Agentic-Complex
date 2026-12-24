@@ -3,21 +3,26 @@ import contextlib
 import json
 import os
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 AGENTD = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(AGENTD), str(AGENTD / "tests")]
+
+from infra.store import open_store  # noqa: E402
+from test_user_store_migrations import V2_MOVED  # noqa: E402
+
 IDS = ("light_ai", "voice", "screen_awareness", "screen_reading", "daily_brief", "coding_sessions", "personal_agent",
-       "harness_bridge", "computer_use", "external_access", "motion_generation", "motion_capture",
+       "computer_use", "external_access", "motion_generation", "motion_capture",
        "dance", "card_game", "screen_live")
 
 
 def probe():
-    import sqlite3
     import threading
-    import time
     from contextlib import closing
     from unittest.mock import patch
 
@@ -25,34 +30,24 @@ def probe():
     from character_agent.harness.discovery import DiscoveryService
     from character_agent.services.jobs import JobStore
     from character_agent.services.semantic import SemanticService
-    from character_agent.services.workspace import WorkspaceService
     from daemon.main import AgentdServer, main
+    from daemon.split_store import move_out
     from infra import paths, plugins
     from motion.performer import Performer
-    from infra.store import open_store
-    from observation.attention import AttentionStore
-    from observation.blacklist import Blacklist
+    from observation import summary
     from personal.memory import Memory
     from test_plugin_routes import request
 
     state = Path(sys.argv[sys.argv.index("--state-dir") + 1])
     state.mkdir(exist_ok=True)
     # Recovery starts the job workers only when there is queued work.
-    with closing(open_store(paths.agentd_db(state))) as db:
+    with closing(open_store(paths.agentd_db(state), move_out)) as db:
         JobStore(Memory(db)).submit("fixture", {})
         if os.environ.get("TEST_SETTLE"):  # a line gone quiet long enough for memory extraction to ask the model
             from personal.history import History
             History(db, character_id="birch").record(
                 turn_id=os.urandom(8).hex(), source="text", character_id="birch", persona_revision="1", user_text="I drink tea at nine",
                 reply="Noted", state="completed", started_at=time.time() - 1200)
-
-    directory = state / "character-agent" / "files"
-    if os.environ.get("TEST_PLUGIN_RESET"):
-        with closing(AttentionStore(paths.attention_db(state), Blacklist(paths.blacklist(state)))) as attention:
-            attention.db.execute("INSERT INTO events_raw (ts, kind) VALUES (?, 'test')", (attention.clock(),))
-            attention.db.commit()
-        with closing(WorkspaceService(directory)) as workspace:
-            workspace.create_scope(files=[str(paths.__file__)])
 
     asked = []  # every model call asked for
     ask = SemanticService.run
@@ -64,7 +59,7 @@ def probe():
     def stored():
         """{table: rows} of what the screen plug-ins keep, in the files that exist."""
         counts = {}
-        for path, tables in ((paths.agentd_db(state), ("observation_frames", "observation_content")),
+        for path, tables in ((paths.activity_db(state), ("observation_frames", "observation_content")),
                              (paths.attention_db(state), ("events", "context", "events_raw")),
                              (paths.timeline_db(state), ("timeline",))):
             if path.is_file():
@@ -88,19 +83,14 @@ def probe():
         code, caps = request(server, "GET", "/capabilities")
         assert code == 200
         agent = server.character_agent
-        snapshot = {"caps": caps, "degraded": server.degraded}
+        today = time.strftime("%Y-%m-%d")
+        snapshot = {"caps": caps, "degraded": server.degraded,
+                    "brief": [request(server, "GET", f"/brief/{query}")[0] for query in (f"day?date={today}", f"range?from={today}&to={today}")]}
         if os.environ.get("TEST_USER_COARSE"):
             assert request(server, "POST", "/user/coarse", {"ts": time.time(), "idle_s": 0})[0] == 200
             snapshot["attention_db"] = paths.attention_db(state).exists()
             snapshot["privacy_rules"] = paths.blacklist(state).exists()
             snapshot["ambient_capture"] = server.capture is not None
-        if os.environ.get("TEST_PLUGIN_RESET"):
-            status, answer = server.reset()
-            assert status == 200, answer
-            with closing(WorkspaceService(directory)) as workspace, closing(AttentionStore(
-                    paths.attention_db(state), Blacklist(paths.blacklist(state)))) as attention:
-                snapshot["remaining"] = [len(workspace.list_scopes()),
-                                         attention.db.execute("SELECT COUNT(*) FROM events_raw").fetchone()[0]]
         if os.environ.get("TEST_CONTEXT"):
             now = time.time()
             for i in range(121):
@@ -110,9 +100,9 @@ def probe():
                                "mouse": None, "secure_input": False}})
             # Today starts before the beats even just after midnight.
             with patch("daemon.context.midnight", return_value=now - 3600):
-                snapshot["context"] = server.context("hi")
+                snapshot["context"] = server.context()
                 server.gate.set_muted({"break"})
-                snapshot["context_break_muted"] = server.context("hi")
+                snapshot["context_break_muted"] = server.context()
         if kept := os.environ.get("TEST_KEPT"):
             from support import add_episode
             observations, consents = agent.observations, ("background_screenshots", "screenshots", "window_text")
@@ -128,10 +118,10 @@ def probe():
                 if kept != "read":  # the settings the shell saves meanwhile; the daemon's poll alone applies them
                     Path(sys.argv[sys.argv.index("--privacy-config") + 1]).write_text(kept, encoding="utf-8")
                 server.sync_privacy()
-            snapshot["frames"] = len(observations.latest()) if observations is not None else \
-                server.memory.db.execute("SELECT count(*) FROM observation_frames").fetchone()[0]
+            snapshot["frames"] = len(observations.search(limit=30)["items"]) if observations is not None else \
+                server.activity_db.execute("SELECT count(*) FROM observation_frames").fetchone()[0]
             snapshot["episodes"] = sorted(e["title"] for e in server.episodes.between(0, time.time()))
-            on_disk = b"".join(Path(f"{paths.agentd_db(state)}{suffix}").read_bytes() for suffix in ("", "-wal"))
+            on_disk = b"".join(Path(f"{file(state)}{suffix}").read_bytes() for file in (paths.agentd_db, paths.activity_db) for suffix in ("", "-wal"))
             snapshot["on_disk"] = [on_disk.count(b"kept-frame-pixels"),
                                    sorted(c for c in consents if f"kept-{c}-words".encode() in on_disk),
                                    b"kept-thought-words" in on_disk]
@@ -153,18 +143,15 @@ def probe():
                     assert request(server, "DELETE", path)[0] == 200
                 snapshot["left"] = stored()
         if settle := os.environ.get("TEST_SETTLE"):
+            summary.CHECK_EVERY = 0
             # As the shell does once agentd is ready: whether she is shown.
             assert request(server, "PUT", "/avatar/visibility", {"visible": settle == "shown", "reason": "user"})[0] == 200
 
             now = time.time()
-            if plugins.on("screen_awareness"):  # a window's text kept from before, due for interpretation once she is shown
-                observations = agent.observations
-                frame = observations.ingest("native_ax", "draft: tea at nine " * 20, at=now - 700, source_key="draft",
-                                            metadata={"app": "Editor", "bundle_id": "x.Editor", "window_id": 8, "title": "draft"})
-                with observations.lock:
-                    observations.db.execute("UPDATE observation_content SET created_at=created_at-700 WHERE hash="
-                                            "(SELECT content_hash FROM observation_frames WHERE id=?)", (frame,))
-                    observations.db.commit()
+            if plugins.on("screen_awareness"):  # ten minutes that ended while she was hidden, due for their summary once she is shown
+                record = dict.fromkeys(("bundle_id", "pid", "window_id", "url_host", "target", "keys", "text", "tree"))
+                server.timeline.ingest([{**record, "ts": now // 600 * 600 - 1200 + i, "kind": "window", "app": "Editor",
+                                         "window_title": f"draft {i}"} for i in range(3)])
             # The shell's screen intake for each screen plug-in that runs: heartbeats and a window's text.
             before, intake = stored(), []
             if plugins.on("screen_awareness"):
@@ -220,8 +207,8 @@ class PluginStartupTest(unittest.TestCase):
                     flags = [arg for i in IDS for arg in ("--plugin-on" if on else "--plugin-off", i)]
                     state = self.snapshot(*flags, directory=directory, settings={"share_window_text": True}, TEST_SETTLE=shown)
                     self.assertEqual((state["caps"]["plugins"], state["degraded"]), (dict.fromkeys(IDS, on), []))
-                    self.assertEqual({"memory_extract", "observation_interpret"} & set(state["asked"]),
-                                     {"memory_extract", "observation_interpret"} if on and shown == "shown" else set())
+                    self.assertEqual({"memory_extract", "observation_summary"} & set(state["asked"]),
+                                     {"memory_extract", "observation_summary"} if on and shown == "shown" else set())
                     # Hidden, the screen intake takes nothing; shown, it takes the heartbeats.
                     answers, (before, after) = [answer for _, answer in state["intake"]], state["kept"]
                     if on and shown == "shown":
@@ -242,9 +229,40 @@ class PluginStartupTest(unittest.TestCase):
         self.assertNotIn("Editor", off)
         self.assertEqual([item in state["context_break_muted"] for item in items], [True, True, False])
 
-    def test_reset_clears_data_from_disabled_plugins(self):
-        state = self.snapshot("--plugin-off", "light_ai", TEST_PLUGIN_RESET="1")
-        self.assertEqual(state["remaining"], [0, 0])
+    def test_reports_of_the_version_before_survive_a_start_without_the_daily_brief(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state, now = Path(directory) / "state", time.time()
+            state.mkdir()
+            with contextlib.closing(open_store(state / "agentd.sqlite")) as db:
+                for statement in V2_MOVED:
+                    db.execute(statement)
+                db.execute("PRAGMA user_version = 2")
+                frame = ("obs-1", "aster", now, "native_ax", "k", "r", 0, '["window_text"]', '{"app": "Mail"}', "h", None)
+                db.execute(f"INSERT INTO observation_frames VALUES ({', '.join('?' * len(frame))})", frame)
+                db.execute("INSERT INTO observation_work_events VALUES ('work-1', 'aster', ?, 't', '{}', ?, 'a')",
+                           (now, json.dumps([{"id": "obs-1", "requires": ["window_text"]}])))
+                db.execute("INSERT INTO observation_briefs VALUES ('b', 'aster', 'daily', '2026-11-04', 'UTC', 0, 0, ?, 'completed', 1, ?, ?, 0)",
+                           (now, json.dumps({"observed_details": [{"detail": "wrote the report"}]}),
+                            json.dumps([{"kind": "work_event", "id": "work-1"}])))
+                db.commit()
+            for brief in ("--plugin-off", "--plugin-on"):
+                self.snapshot("--plugin-on", "screen_awareness", "--plugin-off", "light_ai", brief, "daily_brief",
+                              directory=directory, settings={"share_window_text": True})
+            with contextlib.closing(sqlite3.connect(state / "agentd.sqlite")) as db:
+                self.assertEqual(db.execute("SELECT date, headline FROM day_summaries").fetchall(), [("2026-11-04", "wrote the report")])
+                self.assertIsNone(db.execute("SELECT 1 FROM sqlite_master WHERE name = 'observation_briefs'").fetchone())
+
+    def test_a_start_with_chat_off_begins_no_topic_and_drops_an_earlier_version_s_trace_archive(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / "state"
+            (state / "trace-archive").mkdir(parents=True)
+            (state / "trace-archive" / "2026-10-01.jsonl.gz").write_bytes(b"archived trace text")
+            for chat, topics in (("--plugin-off", 0), ("--plugin-on", 1)):
+                self.snapshot(chat, "light_ai", directory=directory,
+                              AGENTD_DEV_CATALOG=str(AGENTD / "tests/fixtures/characters/current.json"))
+                with contextlib.closing(sqlite3.connect(state / "agentd.sqlite")) as db:
+                    self.assertEqual(db.execute("SELECT COUNT(*) FROM conversations").fetchone()[0], topics)
+            self.assertFalse((state / "trace-archive").exists())
 
     def test_live_alone_initializes_window_privacy_without_observers(self):
         state = self.snapshot("--plugin-on", "screen_live", "--plugin-off", "screen_awareness",
@@ -252,6 +270,7 @@ class PluginStartupTest(unittest.TestCase):
         self.assertTrue(state["privacy_rules"])
         self.assertFalse(state["ambient_capture"])
         self.assertFalse(state["attention_db"])
+        self.assertEqual(state["brief"], [200, 200])
 
     def test_a_restart_keeps_what_the_screenshot_switches_still_allow_and_takes_what_they_no_longer_do(self):
         background, attached, text = "background_screenshots", "screenshots", "window_text"
@@ -312,29 +331,6 @@ class PluginStartupTest(unittest.TestCase):
                               CLAUDE_CONFIG_DIR=str(path.parent))
         self.assertEqual(path.read_text(encoding="utf-8"), "{bad json")
         self.assertEqual(state["degraded"], [])
-
-    def test_external_access_off_removes_only_this_installations_mcp_server(self):
-        directory = tempfile.TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        bin_dir = Path(directory.name) / "support" / "bin"
-        launcher = bin_dir / ("agentic-complex.cmd" if sys.platform == "win32" else "agentic-complex")
-        server = '["/c", ' + json.dumps(str(launcher)) + ', "mcp"]' if sys.platform == "win32" else '["mcp"]'
-        command = '"cmd"' if sys.platform == "win32" else json.dumps(str(launcher))
-        original = (f'model = "gpt-5"\n\n[mcp_servers.other]\ncommand = "o"\n\n'
-                    f'[mcp_servers.agentic-complex]\ncommand = {command}\nargs = {server}\n')
-        removed = 'model = "gpt-5"\n\n[mcp_servers.other]\ncommand = "o"\n'
-        # The switch alone decides: on without a prerequisite that runs keeps the entry.
-        for name, flags, expected in (
-                ("on, prerequisite off", ("--plugin-on", "external_access", "--plugin-off", "harness_bridge",
-                                          "--plugin-off", "light_ai", "--bin-dir", str(bin_dir)), original),
-                ("off", ("--plugin-off", "external_access", "--bin-dir", str(bin_dir)), removed),
-                ("off without --bin-dir", ("--plugin-off", "external_access"), original)):
-            with self.subTest(name):
-                path = Path(directory.name) / "config.toml"
-                path.write_text(original, encoding="utf-8")
-                state = self.snapshot(*flags, CODEX_HOME=directory.name)
-                self.assertEqual(path.read_text(encoding="utf-8"), expected)
-                self.assertEqual(state["degraded"], [])
 
 
 if __name__ == "__main__":

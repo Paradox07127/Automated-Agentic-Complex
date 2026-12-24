@@ -2,7 +2,6 @@
   "page": {
     "messages": "消息",
     "notOnDesk": "{{ta}}不在桌面上",
-    "listFailed": "读取对话失败：后台服务未响应",
     "older": "加载更早的消息",
     "thisChat": "当前对话"
   },
@@ -15,23 +14,6 @@
   },
   "head": {
     "meta": "{{name}} · {{count}} 轮"
-  },
-  "readBanner": {
-    "disconnected": "后台服务未运行：当前显示上次读取的对话与任务缓存",
-    "restarting": "后台服务已停止，约 {{seconds}} 秒后自动重启：当前显示上次读取的对话与任务缓存",
-    "restartingLater": "后台服务短时间内反复崩溃，已暂停，约一分钟后自动重启：当前显示上次读取的对话与任务缓存",
-    "openDiag": "查看诊断 →",
-    "readFailed": "对话记录读取失败",
-    "errorCode": "错误码",
-    "errorCodeValue": "错误码：{{code}}"
-  },
-  "load": {
-    "conversations": "读取对话失败",
-    "tasks": "读取任务失败",
-    "turns": "读取对话记录失败",
-    "offline": "{{what}}：后台服务未运行",
-    "withReason": "{{what}}：{{reason}}",
-    "noResponse": "后台服务未响应"
   },
   "composer": {
     "noAttach": "{{reason}}，无法附带文件",
@@ -64,7 +46,7 @@
     "noModel": "无可用模型",
     "noModelReason": "请在「设置 › AI 引擎」中登录 Claude Code / Codex，或为 Pi 配置 API Key",
     "noModelPiKey": "当前用的内置引擎 Pi 还没有 {{provider}} 的 API Key，所以回不了话。点「前往配置」填入 Key",
-    "noModelPiKeyOr": "当前用的内置引擎 Pi 还没有 {{provider}} 的 API Key，所以回不了话。点「前往配置」填入 Key，或在「设置 › AI 引擎 › 更换 AI 引擎」换回已登录的 {{name}}",
+    "noModelPiKeyOr": "当前用的内置引擎 Pi 还没有 {{provider}} 的 API Key，所以回不了话。点「前往配置」填入 Key，或在「设置 › AI 引擎 › 谁来回答」换回已登录的 {{name}}",
     "setUp": "前往配置"
   },
   "send": {
@@ -100,7 +82,6 @@
     "search": "搜索话题",
     "said": "说过的话",
     "saidShort": "搜说过的话至少要两个字",
-    "saidFailed": "说过的话没查成",
     "whose": "{{name}}的话题",
     "archived": "已归档 {{n}}",
     "noMatch": "{{name}}的话题中未找到「{{query}}」",
@@ -123,7 +104,6 @@
   },
   "stream": {
     "todayAt": "今天 {{time}}",
-    "incomplete": "实时输出曾中断，回复完成后将显示完整内容",
     "thinking": "{{name}} 正在写回复",
     "thinkingLong": "{{name}} 还在写回复。较慢的模型或本机模型可能要一分钟以上，写好后会显示在这里。",
     "asks_other": "去任务页看 · 等你回答 {{count}} 件",
@@ -189,8 +169,6 @@
     "view": "查看任务"
   },
   "roster": {
-    "failed": "读取角色列表失败：{{reason}}",
-    "noAnswer": "后台服务未响应",
     "import": "前往角色页导入",
     "empty": "尚无可用角色",
     "emptyDesc": "对话需要一位角色来回复，目前还没有导入角色。AI 引擎的设置会保留；请先在角色页导入角色包，再回来开始对话。"
@@ -224,7 +202,6 @@
     "activateFailed": "未能切换对话",
     "kernelReady": "AI 引擎已就绪",
     "mainKernelNotReady": "重新检测：主 AI 引擎仍未就绪",
-    "chatKernelNotReady": "重新检测：对话用的 AI 引擎仍未就绪，请到 设置 › AI 引擎 › 按用途分配 AI 引擎 检查对话的 AI 引擎",
     "kernelNotReady": "重新检测：AI 引擎仍未就绪",
     "copiedMessage": "已复制消息",
     "copyMessageFailed": "未能复制消息",
@@ -235,7 +212,6 @@
   "reasons": {
     "busy": "{{ta}}正在执行，请在结束后重试",
     "no_llm": "尚无可用模型",
-    "no_history": "对话记录未开启",
     "archived": "对话已归档",
     "conversation_not_active": "非当前活跃对话",
     "unknown_conversation": "对话已不存在",
@@ -260,5 +236,12 @@
     "offline": "后台服务未运行",
     "kernelNotReady": "AI 引擎未就绪",
     "refused": "后台服务拒绝了该请求，原因未知。请再试一次；反复出现时在「诊断」复制诊断信息"
+  },
+  "reads": {
+    "conversations": "对话",
+    "turns": "对话记录",
+    "tasks": "任务",
+    "roster": "角色列表",
+    "said": "说过的话"
   }
 }

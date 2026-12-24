@@ -10,6 +10,6 @@
     {"t": 0, "kind": "sessions", "body": {"session_id": "own-c", "target": "claude", "cwd": "/Users/dev/projects/project-c", "state": "thinking", "title": "Task C"}}
   ],
   "checks": [
-    {"t": 30, "activity": "editing_code", "related_session_ids": ["own-a", "own-b"]}
+    {"t": 30, "activity": "coding", "related_session_ids": ["own-a", "own-b"]}
   ]
 }

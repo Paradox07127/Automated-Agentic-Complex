@@ -1,16 +1,17 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CHIP_COLUMN, CHIP_PANEL } from '../../../../protocol/ui-bridge/desktop.mts';
 import { getBridge, type DesktopAnchor, type DesktopState } from '../../bridge';
+import type { StackPayload } from '../../bridge/protocol';
 import { watchStack } from '../../bridge/stackWatch';
 import { useBackendRecovering } from '../../data/runtimeSnapshot';
 import { navRoute } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
+import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import { StatusMark, type MarkShape } from '../../ui/game/StatusMark';
-import { isApprovalCard } from '../../features/approval';
+import { isAskCard } from '../../features/approval';
 import { bubbleAlpha } from './bubble/alpha';
 import { liveLabel } from './cmd/actions';
-import { runCmdAction } from './cmd/ring/run';
 import type { Bar } from './comm/commReducer';
 import { useComm } from './comm/useComm';
 import { useAnchor } from './hooks/useAnchor';
@@ -22,7 +23,7 @@ import { usePresence } from './hooks/usePresence';
 import { useRegions } from './hooks/useRegions';
 import { reasonOrOff } from './reason';
 import { MoodMark, moodWord } from './tags/MoodMark';
-import { columnOf, doingOf, type AmbientMark, type PrimaryMark } from './tags/presence';
+import { columnOf, count, doingOf, type PrimaryMark, uncarded } from './tags/presence';
 import { useRitual, type Ritual } from './tags/useRitual';
 import { TaskTrack, usePlans } from './TaskTrack';
 import styles from './ChipRoot.module.css';
@@ -41,11 +42,11 @@ function firstSentence(text: string): string {
  *  column keeps to her side. */
 const placeOf = (a: DesktopAnchor | null) => ({ docked: a?.docked ?? null, tipSide: (a?.toHead?.dx ?? 0) > 0 ? ('left' as const) : ('right' as const) });
 
-/** What the column reads of the desktop state; 免打扰's click hands it on to runCmdAction. */
+/** What the column reads of the desktop state. */
 const chipState = (s: DesktopState | null) =>
   s && {
     dockOpen: s.dock.open, hidden: s.hidden, gpuLoad: s.gpuLoad, live: s.live, unread: s.unread, bubbleOpacity: s.bubbleOpacity,
-    quiet: s.quiet, freeRoam: s.freeRoam, framing: s.framing,
+    quiet: s.quiet, waiting: s.waiting,
   };
 
 /** Her main line, as the bubble picks it; an error line counts once the bubble has put it away, and stays until it is seen or a later line of hers works. */
@@ -89,14 +90,14 @@ export function ChipRoot() {
   const [claimed, setClaimed] = useState<Ritual | null>(null);
 
   // An approval the bubble shows on its paper card is not marked again; a listening voice card and a screen read are.
-  const [asking, setAsking] = useState(0);
+  const [cards, setCards] = useState<StackPayload['cards']>([]);
   const [listening, setListening] = useState(false);
   const [looked, setLooked] = useBrief<{ id: string; title: string }>(LOOK_MS);
   const lookIds = useRef(new Set<string>());
   useEffect(
     () =>
       watchStack((p) => {
-        setAsking(p.cards.filter((c) => isApprovalCard(c) && !c.collapsed).length);
+        setCards(p.cards);
         setListening(p.cards.some((c) => c.kind === 'notice' && c.variant === 'voice' && c.phase === 'listening'));
         const look = p.cards.flatMap((c) => (c.kind === 'notice' && c.variant === 'look' && !lookIds.current.has(c.id) ? [{ id: c.id, title: c.title }] : []))[0];
         if (look) {
@@ -106,25 +107,20 @@ export function ChipRoot() {
       }),
     [],
   );
-  const shown = !anchor.docked && !state?.dockOpen;
+  const asks = cards.filter(isAskCard);
+  const asking = asks.filter((c) => !c.collapsed).length;
+  const shown = !anchor.docked;
+  // Her hover buttons are open: only the marks stay.
+  const near = state?.dockOpen === true;
   const gpuLoad = state?.gpuLoad ?? null;
 
   // agentd's clock: its time at the snapshot, plus the local time since it arrived.
   const received = useMemo(() => Date.now(), [presence]);
-  const [, tick] = useReducer((n: number) => n + 1, 0);
-  const skew = presence?.sampled_at != null ? presence.sampled_at * 1000 - received : 0;
-  const now = Date.now() + skew;
+  const now = Date.now() + (presence?.sampled_at != null ? presence.sampled_at * 1000 - received : 0);
   const unclaimed = ritual && !(claimed?.kind === ritual.kind && claimed.since === ritual.since) ? ritual : null;
   const live = state?.live;
   const collaboration = live?.on && !state?.hidden ? (live.pending ? 'review' : 'active') : undefined;
-  const column = columnOf(presence, bar, now, { collaboration, seen, unread: state?.unread?.count ?? 0, asking, listening, looked: looked != null, ritual: unclaimed, gpuLoad, quiet: state?.quiet === true });
-  const until = column.until;
-  useEffect(() => {
-    if (until == null || still) return;
-    const t = setTimeout(tick, Math.max(0, until - (Date.now() + skew)));
-    return () => clearTimeout(t);
-  }, [until, skew, still]);
-
+  const column = columnOf(presence, bar, now, { collaboration, seen, unread: state?.unread?.count ?? 0, waiting: state?.waiting ?? 0, asking, listening, looked: looked != null, ritual: unclaimed });
   const rootRef = useRef<HTMLDivElement>(null);
   useRegions(rootRef);
   useMountedLog('chip');
@@ -149,22 +145,28 @@ export function ChipRoot() {
   const hover = (key: string) => ({ 'data-item': key, onMouseEnter: () => setMouse(key), onMouseLeave: () => setMouse((m) => (m === key ? null : m)) });
 
   const bridge = getBridge();
-  const doing = doingOf(presence);
   const failNotice = (e: unknown) => bridge.desktop.notice(t('chip.actionFailed', { reason: reasonOrOff(e) }));
   const openPanel = () => void bridge.desktop.action('collaborate', 'focus').catch(failNotice);
   const liveTip = live ? liveLabel(live) : t('live.waiting');
+  const openWork = (kind: 'pending' | 'reminders') => bridge.window.openMain(navRoute(resolveWorkRoute(plugins, { kind })));
+  /** A folded approval or question unfolds in her bubble; what has no card opens where it can be answered. */
+  const openWaiting = () => {
+    const session = uncarded(presence, cards)[0];
+    if (asking < asks.length) void bridge.desktop.action('openStack').catch(failNotice);
+    else if (session && count(presence, 'questions') === 0) void bridge.open.jumpToSession(session.id).catch(failNotice);
+    else openWork('pending');
+  };
   const primary = (m: PrimaryMark): Item => {
-    const openStack = () => void bridge.desktop.action('openStack').catch(failNotice);
     switch (m.kind) {
       case 'offline':
         return {
           key: m.kind, shape: 'plug', label: t('common:status.notConnected'), cap: t('chip.offlineCap'), tip: t(recovering ? 'common:status.backendRecovering' : 'chip.offlineTip'),
           ...(!recovering && { onClick: () => bridge.window.openMain(navRoute({ page: 'diag', item: 'agentd' })) }),
         };
-      case 'review':
-        return { key: m.kind, shape: 'waiting', label: liveTip, tip: liveTip, cap: t(live?.phase === 'manual' ? 'live.manual' : 'live.review'), onClick: openPanel };
       case 'waiting':
-        return { key: m.kind, shape: 'waiting', label: t('chip.waiting', { count: m.count }), tip: t('chip.waiting', { count: m.count }), count: m.count, onClick: openStack };
+        // The collaboration's step first: it holds up the user's own work.
+        if (collaboration === 'review') return { key: m.kind, shape: 'waiting', label: liveTip, tip: liveTip, cap: t(live?.phase === 'manual' ? 'live.manual' : 'live.review'), count: m.count, onClick: openPanel };
+        return { key: m.kind, shape: 'waiting', label: t('chip.waiting', { count: m.count }), tip: t('chip.waiting', { count: m.count }), count: m.count, onClick: openWaiting };
       case 'error': {
         const { why, to } = m.errors[0]!;
         return {
@@ -176,7 +178,7 @@ export function ChipRoot() {
         };
       }
       case 'reminder':
-        return { key: m.kind, shape: 'reminder', label: t('chip.reminders', { count: m.count }), tip: t('chip.reminders', { count: m.count }), count: m.count, onClick: openStack };
+        return { key: m.kind, shape: 'reminder', label: t('chip.reminders', { count: m.count }), tip: t('chip.reminders', { count: m.count }), count: m.count, onClick: () => openWork('reminders') };
       case 'unread':
         return {
           key: m.kind, shape: 'unread', label: t('chip.unread', { count: m.count }), tip: state?.unread ? firstSentence(state.unread.text) : t('chip.unread', { count: m.count }),
@@ -189,52 +191,39 @@ export function ChipRoot() {
       }
     }
   };
-  const ambient = (m: AmbientMark): Item => {
-    const tasks = () => bridge.window.openMain('/tasks');
-    switch (m.kind) {
-      case 'quiet':
-        return {
-          key: m.kind, shape: 'quiet', label: t('chip.quiet'), tip: t('chip.quietTip'),
-          onClick: () => void runCmdAction({ id: 'quietEnd', label: t('ring.quietEnd') }, state).then((text) => text && bridge.desktop.notice(text)),
-        };
+  const sign = (kind: (typeof column.signs)[number]): Item => {
+    switch (kind) {
       case 'collaboration': {
         const shape = !live?.receiving ? 'working' : live.phase === 'listening' ? 'listening'
           : live.phase === 'sharing' ? 'watching' : 'working';
-        return { key: m.kind, shape, label: liveTip, tip: liveTip, onClick: openPanel };
+        return { key: kind, shape, label: liveTip, tip: liveTip, onClick: openPanel };
       }
-      case 'muted':
-        return {
-          key: m.kind, shape: 'muted', label: t('chip.muted'), tip: t('chip.mutedTip'),
-          onClick: () => bridge.window.openMain(navRoute({ page: 'features', item: 'mute' })),
-        };
       case 'listening':
-        return { key: m.kind, shape: 'listening', label: t('common:status.recording'), tip: t('common:status.recording') };
-      case 'working': {
-        const label = bar?.phase === 'thinking' || presence?.role?.state === 'thinking' ? t('common:status.thinking') : t('common:status.working');
-        return { key: m.kind, shape: 'working', label, tip: doing, onClick: tasks };
-      }
+        return { key: kind, shape: 'listening', label: t('common:status.recording'), tip: t('common:status.recording') };
       case 'watching':
-        return { key: m.kind, shape: 'watching', label: t('chip.watching'), tip: looked?.title ?? t('chip.watching'), flash: looked != null };
-      case 'focus':
-        return { key: m.kind, shape: 'focus', label: t('chip.focus', { minutes: m.count }), tip: t('chip.focus', { minutes: m.count }), count: m.count };
-      case 'background':
-        return { key: m.kind, shape: 'background', label: t('chip.background', { count: m.count }), tip: t('chip.background', { count: m.count }), count: m.count };
-      case 'load':
-        return { key: m.kind, shape: 'load', label: t('chip.load'), tip: gpuLoad === 'settings' ? t('chip.loadSettings') : t('chip.loadBackground') };
-      case 'done':
-        return { key: m.kind, shape: 'done', label: t('common:status.completed'), tip: t('common:status.completed'), onClick: tasks };
+        return { key: kind, shape: 'watching', label: t('chip.watching'), tip: looked?.title ?? t('chip.watching'), flash: looked != null };
     }
   };
 
   const tipSide = anchor.tipSide;
   const mirror = tipSide === 'left';
   const primaries = column.primary.map(primary);
-  const ambients = column.ambient.map(ambient);
+  const signs = column.signs.map(sign);
   const { mood } = column;
   // A mark clicked away under the mouse gets no mouseleave: a key no longer drawn is no hover.
-  const drawn = [...(mood ? ['mood'] : []), ...primaries.map((i) => i.key), ...ambients.map((i) => i.key)];
+  const drawn = [...(mood && !near ? ['mood'] : []), ...primaries.map((i) => i.key), ...signs.map((i) => i.key)];
   const hovered = (mouse != null && drawn.includes(mouse) ? mouse : null) ?? pointer;
-  const moodTip = mood ? (mood === 'busy' ? t('chip.moodDoing', { mood: moodWord(mood), doing }) : moodWord(mood)) : '';
+  const focusLeft = presence?.focus ? Math.ceil((presence.focus.until * 1000 - now) / 60_000) : 0;
+  const background = presence?.role?.background.length ?? 0;
+  // Her face tells what she does, and her states that hold no icon.
+  const moodTip = mood ? [
+    mood === 'busy' ? t('chip.moodDoing', { mood: moodWord(mood), doing: doingOf(presence) }) : moodWord(mood),
+    state?.quiet && t('chip.quiet'),
+    presence?.voice?.muted && t('chip.muted'),
+    focusLeft > 0 && t('chip.focus', { minutes: focusLeft }),
+    background > 0 && t('chip.background', { count: background }),
+    gpuLoad && t(gpuLoad === 'settings' ? 'chip.loadSettings' : 'chip.loadBackground'),
+  ].filter(Boolean).join('\n') : '';
 
   return (
     <div
@@ -246,26 +235,26 @@ export function ChipRoot() {
     >
       {shown && (
         // As tall as its marks: the drag region takes no clicks below them.
-        <div className={styles.col} style={{ width: CHIP_COLUMN.width }} data-drag="" data-theme="dark">
-          {mood && (
+        <div className={styles.col} style={{ width: CHIP_COLUMN.width }} data-drag="" data-glass="" data-theme="dark">
+          {mood && !near && (
             <div className={styles.slot}>
               <span className={styles.face} data-region="" {...hover('mood')}>
                 <MoodMark mood={mood} label={moodTip} />
               </span>
-              {hovered === 'mood' && <div className={styles.tip} role="tooltip">{moodTip}</div>}
+              {hovered === 'mood' && <div className={styles.tip} data-lines="" role="tooltip">{moodTip}</div>}
             </div>
           )}
-          {[...primaries, ...ambients].map((it, i) => (
+          {[...primaries, ...signs].map((it) => (
             <div key={it.key} className={styles.slot}>
               <span className={styles.hit} data-region="" {...hover(it.key)}>
-                <StatusMark shape={it.shape} label={it.label} cap={it.cap} count={it.count} flash={it.flash} mirror={mirror} onClick={it.onClick} state={i >= primaries.length} />
+                <StatusMark shape={it.shape} label={it.label} cap={it.cap} count={it.count} flash={it.flash} mirror={mirror} onClick={it.onClick} />
               </span>
               {hovered === it.key && <div className={styles.tip} role="tooltip">{it.tip}</div>}
             </div>
           ))}
         </div>
       )}
-      {shown && <TaskTrack presence={presence} on={plugins.personal_agent} plans={plans} />}
+      {shown && !near && <TaskTrack presence={presence} on={plugins.personal_agent} plans={plans} />}
     </div>
   );
 }

@@ -20,7 +20,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 | `daemon/` | `main.py`（启动顺序、服务循环）、`arguments.py`（命令行参数），以及每个启动部分一个的 `start_*.py`；`agentd_server.py` 的 `AgentdServer` 和 `StateView`；按关注点分开的 mixin，例如 `announce`、`turns`、`speech_control`、`context`、`switches`、`ingest`、`character_switch`、`rituals_glue`、`memory_sync`、`tracing`、`diagnostics`、`lifecycle`；桌面的未读与最近消息（`inbox`）和卡片栈（`stack_view`）；`agentd-error.jsonl` 的写入（`error_record`）；共用常量 `constants.py` |
 | `infra/` | SQLite 存储、表结构与重置策略（`store`）、0600 令牌文件（`tokens`）、系统凭据存放（`secrets`）、状态路径（`paths`）、动作与动捕服务的 HTTP 请求（`service_http`）、提示里的本地时间（`localtime`）、平台差异（`platform/`） |
 | `sessions/` | 事件归一化、会话登记、审批与危险判定（`approvals`、`danger`）、自有会话与派活（`own`、`dispatch`、`tasks`）、会话摘要、harness 账本与日报 |
-| `observation/` | 注意力时间线与黑名单、截图与看图（`capture`）、隐私与授权（`privacy`）、现场判断与用户状态、桌面时间线（`timeline`）、桌面呈现、空间行为与朝向 |
+| `observation/` | 注意力时间线与黑名单、截图与看图（`capture`）、隐私与授权（`privacy`）、用户此刻在做什么的唯一判断（`user_now`）和它所在的窗口与会话（`activity`）、桌面时间线（`timeline`）、桌面呈现、空间行为与朝向 |
 | `personal/` | 事实记忆、个人时段、聊天记录与对话、提醒、定时任务、点按仪式、工作记忆 |
 | `character/` | 她自己的状态（`character_state`）、行为 tick（`behavior`）、此刻能不能说、响、看屏幕（`moment`，各处都问它）、主动说话的闸门与判断（`gate`、`judge`、`proactive`）、想法（`thoughts`）、互动档位（`interactions`）、给外壳的编号事件（`feed`）、角色绑定和动作图、mod 设置路由 |
 | `voice/` | C2 语音转发（`speech`）、按分句切回复（`clauses`）、声音来源、语音测试 |
@@ -88,9 +88,20 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 - OpenAI 与兼容 API：Base URL 只收 https，或本机（localhost、127.0.0.1、::1）的 http。输出上限默认 4096 token，可设 128–32768。DeepSeek 固定官方地址 `https://api.deepseek.com`，必须有 Key。
 - 自有 Claude、Codex 工作会话仍由各自 CLI 管理登录，模型设置不改变它们。
 
+## 存储
+
+agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会打开前三个；功能关着时不写新的，已有的照样能看、能删。
+
+- `agentd.sqlite`：用户不能丢的东西：对话、记忆、提醒、任务、项目、日报、每十分钟的摘要、每天的用量。更新时原地迁移（`infra/store.py`），不清空。
+- `activity.sqlite`：追踪事件和屏幕记录。版本变了就清空重来。删除时先删这里并提交，再删 `agentd.sqlite`。
+- `character-agent/runs.sqlite`：每次模型运行一条 `character_runs`：状态、起止时间、用途、AI 引擎、模型和用量；整理记忆的运行和对话里记下的事实另带读到的原文（`detail`），留 48 小时，它引用的内容一删就清掉。
+- `attention.sqlite` 和 `timeline.sqlite`：应用使用时间和操作时间线，用到它们的功能打开后才有。
+
+几把锁一起拿时的顺序：`runs.sqlite`、`agentd.sqlite`、`activity.sqlite`，最后是用户的授权（`observation/privacy.py`）。
+
 ## 用量与计价
 
-用量按天、模型和用途记在 `agentd.sqlite` 的 `model_usage`，每行带渠道明细。`GET /diag/state` 的 `budget.model` 给合计、`by_call`、`by_channel`、`usage_missing`（用量缺失或不完整的调用数）和 `pricing_unverified`（用量完整但价格条件无法核实的调用数）。
+用量按天、模型和用途记在 `agentd.sqlite` 的 `model_usage`，每行带渠道明细；后台任务记作 `background_job`。后台用途的每日次数上限按这张表当天的次数加正在进行的调用算。`GET /diag/state` 的 `budget.model` 给合计、`by_call`、`by_channel`、`usage_missing`（用量缺失或不完整的调用数）和 `pricing_unverified`（用量完整但价格条件无法核实的调用数）。
 
 - Anthropic 官方直连：模型费率已知、用量与缓存写入完整，且响应确认标准服务层、标准速度和 global 或 us 地域时才计价；us 地域乘 1.1。
 - DeepSeek 官方直连：用量完整时按 Flash、Pro 的输入、缓存命中和输出费率计价；工作日 UTC 01–04 时、06–10 时按两倍算。
@@ -146,7 +157,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 - 插件包是一个文件夹，或把这个文件夹打包的 `.acplugin`（或 `.zip`）文件，里面有 `plugin.json` 和可选的图标；解开后最多 64 个文件、16 MiB。`plugin.json` 有 `id`（`作者.名字`，符合 `^[a-z0-9-]{1,32}\.[a-z0-9-]{1,48}$`；中间的点让它不会和任何内置 id 相同）、`name`、可选的 `description`、`author`、`version`（只显示，从不比较）、`icon`（包内的 `.png` 或 `.svg`，最大 256 KiB）、`requires`（内置 id，`a|b` 表示任一）、`settings` 和 `actions`。文本字段是字符串，或语言代码到字符串的对象。不认识的字段忽略；没有兼容字段，也不查哈希或签名。
 - `settings[]`：`key`（`^[a-z0-9_]{1,32}$`，不重复）、`kind`、`title`、可选 `description`、`default`。`switch` 取布尔；`select` 有 `options` `[{value, label}]`，默认值是其中之一；`slider` 有 `min`、`max`、`step`，默认值在范围内；`text` 取最多 200 字的字符串。
 - `actions[]`（1 到 16 个）：`id`（`^[a-z0-9-]{1,32}$`，不重复）、`title`、`inputs`（取自 `screenshot`、`selection`、`typed`）、`prompt`（每种语言最多 4000 字）。prompt 里的 `{key}` 换成那个设置项的当前值。
-- 插件不能自己声明的由 agentd 推出：`requires` 加上 `light_ai|harness_bridge`，有动作要截图或选中文字时再加 `screen_reading`；`outbound` 是 `kernel`，要截图时加 `shot`，要选中文字时加 `wintext`；`cost` 是 `model`；有动作要截图时 `permissions` 是 `screenRecording`。
+- 插件不能自己声明的由 agentd 推出：`requires` 加上 `light_ai`，有动作要截图或选中文字时再加 `screen_reading`；`outbound` 是 `kernel`，要截图时加 `shot`，要选中文字时加 `wintext`；`cost` 是 `model`；有动作要截图时 `permissions` 是 `screenRecording`。
 - 插件包在 `<state-dir>/plugins/<id>/`；`<state-dir>/plugins/state.json` 存 `{id: {on, settings}}`，宽容读取（缺的或不对的值取默认）。导入时先解开到 `plugins/.staging/<token>/` 检查，启动时清空它。每个包在安装和启动扫描时检查；启动时没通过的列为 `broken` 并带 `reason`，只停用它自己。开关开着、`requires` 每项都有一个在运行时，插件才运行。
 - `GET /plugins` 返回 `{"builtin", "user"}`：`builtin` 是每个内置 id 的状态 `{on, runs, unmet, state, account, services}`（`on` 是开关，`runs` 是开着且 `requires` 都满足；固定的信息在 `plugins.json`），`user` 是按名字排的用户插件（`kind: "user"`、`section: "custom"`、`icon` 是 `data:` URL 或 null、`name`、`description`、`author`、`version`、`prompt`（应用里新建的插件的问法，导入的是 null）、带每项当前 `value` 的 `settings`、`actions` `{id, title, inputs}`、`state` 取 `off`、`missing_prerequisite`、`missing_account`、`usable` 或 `broken`、`reason`、`unmet`）。
 - `POST /plugins` `{name, prompt, reads, plugin_id?}` 在应用里新建一个只有一个动作的插件（`reads` 取 `none`、`selection`、`screenshot`；id 是 `mine.<8 位十六进制>`，新建后开着），带 `plugin_id` 时改写那一个，开关不变；返回它的条目，`plugin_id` 不是应用里新建的时 404 `unknown_plugin`。
@@ -239,9 +250,12 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 开启窗口文字并授权后，外壳在切 app、焦点变化、停止打字、停止滚动、空闲时按需发 `POST /context/text`。
 - `screen_context_level` 为 `status`（不读正文）、`focused`（默认，只读焦点控件和选区）或 `window`（读可见文字摘要）。OCR 只要文字分享开着，在本机 helper 里跑，agentd 只收结果文字。
 - 外壳发文字或截图前先查黑名单、`secure_input` 和无痕窗口，命中就不发；agentd 的丢弃是第二道检查。一个窗口被判为黑名单、无痕或 `secure_input` 后，agentd 不再给它发请求。
-- 窗口事件触发文本更新，显式识读按需查询。文本变化、窗口得到焦点后，agentd 按固定规则（`need_image`）判断是否需要图像：AX 和 OCR 的可读文字都少于 200 字时升级，每个窗口的每个文档先要一张；之后只在持续观察要跑下一次、而最前面的窗口仍需要图像且上一张超过 30 s 时再要一张，那次运行最多等它 15 s。外壳读完整窗（`window` 级）后，按 16 单位的格子算出有文字的叶子节点（有 label 或 value 的无子节点）盖住窗口面积的比例，和窗口面积一起作为 `text_area_ratio`（0–1）、`window_area` 随 `/context/text` 发来（两个都给或都不给；OCR 不给）；比例低于 0.35 且窗口面积不小于 640×480（macOS 为点，Windows 为物理像素）时也升级，字再多也一样，用于边栏字多、主体是画布、图片、视频或地图的窗口。
+- 窗口事件触发文本更新，显式识读按需查询。文本变化、窗口得到焦点后，agentd 按固定规则（`need_image`）判断是否需要图像：AX 和 OCR 的可读文字都少于 200 字时升级，每个窗口的每个文档先要一张；之后这个窗口仍在最前面、仍需要图像且用户在场时，每 5 分钟再要一张，留给那段时间的十分钟小结看。外壳读完整窗（`window` 级）后，按 16 单位的格子算出有文字的叶子节点（有 label 或 value 的无子节点）盖住窗口面积的比例，和窗口面积一起作为 `text_area_ratio`（0–1）、`window_area` 随 `/context/text` 发来（两个都给或都不给；OCR 不给）；比例低于 0.35 且窗口面积不小于 640×480（macOS 为点，Windows 为物理像素）时也升级，字再多也一样，用于边栏字多、主体是画布、图片、视频或地图的窗口。
 - 截图上限：滚动 24 小时内用户要看的和后台的合计 ≤ 200 张，「屏幕感知」开着时 ≤ 1500 张；后台的另外要求和上一张间隔 ≥ 5 s，且滚动 1 小时内已有的不到 20 张。
-- 持续观察把窗口文字、截图和会话 hook 载荷存进共享库，分层保留：截图保留 2 小时，文字和完整元数据保留 24 小时，之后元数据只留少数键，帧的哈希行保留 30 天；hook 载荷里超过 4096 字的字符串只留头尾各 2048 字；分析和带引用的工作事件保留 30 天。
+- 持续观察把窗口文字、截图和会话 hook 载荷存进共享库，分层保留：截图保留 2 小时，文字和完整元数据保留 24 小时，之后元数据只留少数键，帧的哈希行保留 30 天；hook 载荷里超过 4096 字的字符串只留头尾各 2048 字；每 10 分钟的一次小结（`observation/summary.py`，用途 `observation_summary`）读时间线的记录、这段时间最多 4 张截图和她手上的任务列表，写出小结，同时返回有变化的任务（标题、状态 `working|blocked|waiting|result`、进展、下一步）；不为任务另外调用模型。
+- 任务存在 `observation_analyses`，按角色分开，每条记着写出它的十分钟小结；其中任何一份小结没了，任务就不再读出。任务最后一次有进展后 8 小时不再给出。用户改过的标题以后的小结不改（任务停下 24 小时后不再记着），否认过的任务 24 小时内不再出现。小结晚于那段时间结束 5 分钟才写成时，只更新列表，不通知主动开口。
+- 用户在做什么只有一份判断：`observation/user_now.py` 的 `judge()`，取值 `away`、`sharing`、`meeting`、`gaming`、`watching`、`coding`、`typing`、`reading`、`other`，并记下依据（`why`）。它由外壳每拍的 `/user/coarse`、最前面的窗口、浏览器当前页和用户的更正算出，不读自己上一次的结论；新结论持续 3 秒才生效，离开、共享屏幕、开会和用户的更正立即生效。被排除的窗口和密码框不给出种类，更正也不改变它们。更正针对最近一个可以读的窗口（用户在应用自己的页面上更正，那时最前面的是应用自己），只对那个窗口有效，不盖过离开、共享屏幕和开会。最前面的窗口不可读时，`GET /diag/state` 给出的是那个最近可读窗口的判断。
+- 会话在等批准、命令失败是附在判断旁边的事实，不是一种活动。`GET /diag/state` 的 `context.activity` 给出当前判断和依据。
 - `share_window_text`：现场情况里带上焦点窗口最近 300 s 内收到的文字。图片请求按原因看两个开关：用户要看的（`look`、`look_window`）看 `share_screenshots`，后台的（`judge`、`observation_refresh`）看 `share_background_screenshots`，后者只在「屏幕感知」开着时有效。图交给角色内核的模型描述；`share_screenshots` 关着时要看的窗口记为 `vision_off`，改要窗口文字。存下的每帧截图记着它靠哪个开关，关掉那个开关后不再可读，由它得出的摘要一并删除。收回任一共享权限时，持续观察存下的内容全部删除；「屏幕感知」关着时改了共享范围也删，只关「屏幕感知」不删。
 
 ## 交互档位
@@ -278,7 +292,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 - `observation.privacy.ConsentPolicy` 是采集缓存和出站共用的实时权限版本。`--privacy-config` 指定的配置可以收窄启动能力；文件缺失、损坏或替换中一律拒绝分享。关闭某项分享或收窄范围时，清掉旧缓存、待处理观察和相关生成，拒收迟到的结果；重新开启不恢复旧缓存。外壳经 `POST /context/privacy/sync` 同步权限。
 - 角色对话在真正打开模型流前再查一次代际；取消时先断开底层连接。已经发给模型的请求撤不回，但之后的分句、迟到的输出和取消后的历史追加都会被拦下。
-- `sessions.own.SessionRun` 覆盖 CLI 握手前的启动阶段。停止、退出和重置都会锁存取消；迟到建好的进程会被关掉。
+- `sessions.own.SessionRun` 覆盖 CLI 握手前的启动阶段。停止和退出都会锁存取消；迟到建好的进程会被关掉。
 - `infra.store.DataLifecycle` 给共享 SQLite 的每张表声明重置策略；新表没归类时重置回 500 `reset_schema_unclassified`。保留 `memory_settings`、`capture_budget` 和 `model_usage`，清空数据不会重置用户的暂停开关或绕过预算。
 
 ## 角色内核
@@ -329,26 +343,26 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 ### 后台任务
 
 - 稳定的 `job_id` 标识工作，每次续接建新的 `run_id`。异步结果按 `expected_run_id` 比较后提交，旧执行不能覆盖新执行。
-- 前台一轮、两个后台执行槽和一个安静语义槽分开管理。普通聊天取消不取消其他工作；撤权、重置和关闭走统一的失效处理。
+- 前台一轮、两个后台执行槽和一个安静语义槽分开管理。普通聊天取消不取消其他工作；撤权和关闭走统一的失效处理。
 - 原用户要求作为用户输入，模型生成的分工作为观察资料。后台不能递归扇出，不能扩大原范围。
 
 ### 日报和周报
 
-- `services/worklog.py` 一次模型调用写一天：材料是当天的十分钟小结、编程会话小结、对话事项和任务卡；周报由那一周的日报写成。没有材料时不调用模型。报告存在 `day_summaries`，包含一句概括、各项目进展、未完成的事和下一步建议；同一份也是聊天里的工作记忆。
+- `services/worklog.py` 一次模型调用写一天：材料是当天的十分钟小结、编程会话小结、对话事项和她自己在后台做的任务；周报由那一周的日报写成。没有材料时不调用模型。报告存在 `day_summaries`，包含一句概括、各项目进展、未完成的事和下一步建议；同一份也是聊天里的工作记忆：今天各项目的进展和没做完的事，今天还没有时用最近 7 天里最后一份。
+- 每段编程会话有一份会话小结（`session_summaries`）。`GET /memory/projects` 按项目列出每天的进展、会话数和最后一段会话留下的下一步，`GET /memory/sessions` 按 `day` 或 `project` 列会话。
 - 从系统时区的设定时刻（默认 09:00）起写前一天，最多补前 7 天；周报在那一周的日报都写完后写。失败后隔 10 分钟再试，共 3 次。当天的小结随新材料更新，每天最多 6 次，不出现在报告列表里。
 - 每份报告记下来源和所用权限：删除来源、撤回权限或排除窗口时，报告和含它的周报一起删；来源只是改动时保留。用户点「不再显示」的只留一行空记录，不再重写。报告最多保留 30 天。暂停自动记忆时照常写。
 
 ### 记忆与生成日志
 
-- 主会话用 `memory_propose`；明确请求、逐字证据和当前版本由产品核验。自动提炼、现场解释、图片理解和主动沟通判断都经 `SemanticService` 跑在所选内核上，不回退到独立模型 API。每种工作给出它答案的 JSON Schema：Claude Code（`--json-schema`）和 Codex（`outputSchema`）自己按它输出，其他内核把它写进提示；格式不对时只重来一次。限制它们用量的只有用户设的每日上限和每种后台工作每天的份额。
+- 主会话用 `memory_propose`；明确请求、逐字证据和当前版本由产品核验。自动提炼、十分钟小结、图片理解和主动沟通判断都经 `SemanticService` 跑在所选内核上，不回退到独立模型 API。每种工作给出它答案的 JSON Schema：Claude Code（`--json-schema`）和 Codex（`outputSchema`）自己按它输出，其他内核把它写进提示；格式不对时只重来一次。限制它们用量的只有用户设的每日上限和每种后台工作每天的份额。
 - 整条用户原话或明确记忆请求里的原文可以成为用户断言，她推断的标为推断；两种都直接生效。白天逐批的一遍只写事项，不写记忆。称呼由 `memory_propose` 的 `name` 记下，引文必须是当前这句话里含有称呼的原文。
 - 每天 04:00 后，`MemoryPipeline.run_day` 把前一个自然日的十分钟小结和与当前角色的文字、语音对话连同已有记忆交给模型，一次提炼值得记住的用户信息，并从小结里挑出一两件写成事项：只说过或看到一次也可以记，记下的直接生效。每条记忆记下它所依据的事项、权限和窗口，遗忘该事项、撤回权限或排除窗口时一并删除。每天只读一次，只补最近一天。
-- `MemoryTurn.commit_extraction` 在调用方持有记忆锁的同一事务里提交事项、事实、来源游标与日志回执；记录已清除或失效时全部回滚。
-- 生成日志记录完整的请求、可见输出、能力、工具参数与结果、候选与提交或拒绝原因；不保存隐藏思维链。详情保留 48 小时、元数据 30 天；遗忘、撤权或重置会提前清理。
+- `MemoryPipeline.commit` 在持有记忆锁的同一事务里提交事项、事实和来源游标；材料已清除或失效时全部回滚。
 
 ### 连续观察
 
-`services/observation.py` 是常驻理解服务：原生 AX 遍历分时进行并续接，完整正文和树节点分片存进内容寻址存储；截图保留像素，OCR 保存文字和坐标。后台以独立调度理解，每次 120 秒、最多 16 次工具调用，并受所选内核设置的更窄上限约束。观察自己用 `observation_read`、`observation_changes`、`observation_image`；主会话在开关允许读屏时有 `observation_changes`、`observation_image`、`observation_refresh`，正文用 `knowledge_read` 读；`refresh` 只申请采集，不点击、输入、滚动或激活窗口。待分析队列持久化，未变的 revision 不重复推理。
+`services/observation.py` 是常驻理解服务：原生 AX 遍历分时进行并续接，完整正文和树节点分片存进内容寻址存储；截图保留像素，OCR 保存文字和坐标。十分钟小结从中读图，并更新任务（见[窗口内容与上传预算](#窗口内容与上传预算)）。主会话在开关允许读屏时有 `observation_changes`、`observation_image`、`observation_refresh`，正文用 `knowledge_read` 读；`refresh` 只申请采集，不点击、输入、滚动或激活窗口。
 
 ### 新内核适配器
 

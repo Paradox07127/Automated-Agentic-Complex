@@ -29,33 +29,28 @@ from brain.provider import Mouth  # noqa: E402
 from character_agent.integration import CharacterAgentController  # noqa: E402
 from character.character_state import CharacterState  # noqa: E402
 from personal.commitments import Commitments  # noqa: E402
-from personal.episodes import Episodes  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 from sessions.own import OwnSession, SessionManager  # noqa: E402
 from personal.history import History  # noqa: E402
-from personal.memory import Memory  # noqa: E402
 from fsutil import atomic_write_json  # noqa: E402
 from models.model_backends import ModelSettings  # noqa: E402
 from models.usage import UsageMeter  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from support import add_episode, deny_blacklist  # noqa: E402
+from support import add_episode, deny_blacklist, give_stores, open_timeline  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
 from route_registry import (CHARACTER_BINDING_PATH, CHARACTER_MOTION_GROUPS_PATH, CHARACTER_VOICE_BREEZE_PATH,  # noqa: E402
                             CHARACTER_VOICE_PATH, CHARACTER_VOICE_REFERENCES_PATH, REGISTRY)
 from daemon.agentd_server import AgentdServer  # noqa: E402
-from infra.store import open_store  # noqa: E402
-from sessions.tasks import TaskLedger  # noqa: E402
 from test_character_agent_runtime import FakeSession  # noqa: E402
 from observation.user_now import UserNow  # noqa: E402
-from observation.timeline import Timeline  # noqa: E402
+from observation.timeline import SEGMENT_S, Timeline  # noqa: E402
 import test_integration_routes  # the module, not its TestCase, so unittest does not collect its tests here again
 from test_plugin_routes import request
 from test_route_registry import SAMPLES, concretise
 from test_user_plugins import EXAMPLE as PLUGIN_EXAMPLE, package
 from test_worklog_http import seed_worklog
 from plugins.store import UserPlugins  # noqa: E402
-from traces.trace_store import TraceStore  # noqa: E402
 from voice.base_model import recognizer_model  # noqa: E402
 from voice.breeze_models import BreezeModels  # noqa: E402
 from voice.credential import TtsCredential  # noqa: E402
@@ -98,7 +93,6 @@ BAD_BODIES = {
     "blacklist-mode.json": ({"mode": "block"}, "mode"),
     "approval-decision-request.json": ({"decision": "allow", "generation": 1, "note": "x"}, "note"),
     "session-start-request.json": ({"target": "gemini", "cwd": "/tmp", "prompt": "p"}, "target"),
-    "reset-request.json": ({"confirm": "yes"}, "confirm"),
     "commitment-snooze-request.json": ({"minutes": 1441}, "minutes"),
     "observation-quiet-request.json": ({"on": True, "until": float("inf")}, "until"),
 }
@@ -233,9 +227,7 @@ class C6SchemaTest(unittest.TestCase):
         "integration-motions.json": ("phrases",),
         "integration-timeline.json": ("segments", "segments[].apps"),
         "memory.json": ("facts",),
-        "memory-task.json": ("sessions",),
-        "memory-tasks.json": ("tasks",),
-        "memory-versions.json": ("versions",),
+        "memory-projects.json": ("projects", "projects.days"),
         "memory-export.json": ("facts",),
         "memory-runs.json": ("runs",),
         "model-settings.json": ("chatgpt.profiles",),
@@ -245,7 +237,7 @@ class C6SchemaTest(unittest.TestCase):
         "session-lines.json": ("lines",),
         "sessions.json": ("sessions",),
         "state.json": ("sessions",),
-        "task-understanding.json": ("hypotheses",),
+        "task-understanding.json": ("tasks",),
         "tasks.json": ("tasks",),
         "trace-events.json": ("events",),
         "trace-events-page.json": ("events",),
@@ -275,7 +267,7 @@ class C6SchemaTest(unittest.TestCase):
         credentials = MemorySecrets()
         credentials.put("chatgpt-" + PROFILE, b'{"access_token":"fake"}')
         self.server.models = ModelSettings(state, credentials)
-        self.server.models.save({"provider": "anthropic"})
+        self.server.models.save({"provider": "anthropic", "api_key": "fake-anthropic-key", "model": "claude"})
         self.seed(state)
 
     def tearDown(self):
@@ -288,11 +280,9 @@ class C6SchemaTest(unittest.TestCase):
     def seed(self, state):
         """One row in each list the snapshot, conversation, agent work, state and presence routes answer, so their
         items are compared too."""
-        self.db, lock = open_store(state / "agentd.sqlite"), threading.RLock()
-        server = self.server
+        server, self.db = self.server, give_stores(self, self.server, state)
+        lock = self.db.lock
         server.history = History(self.db, lock=lock, character_id="birch")
-        server.tasks = TaskLedger(self.db, lock=lock)
-        server.memory = Memory(self.db, lock=lock)
         server.egress = EgressPolicy()
         server.mouth = Mouth(**dev_character())
         server.state = CharacterState(self.db, lambda cid: None)
@@ -340,19 +330,16 @@ class C6SchemaTest(unittest.TestCase):
         self.assertIsNotNone(controller.deliveries.produce("run-1"))
         server.broker.open("claude", "session", tool_name="Read", tool_summary="file")
         self.params = {"conversation_id": conversation}
-        self.params["task_id"] = "task-hostlink"
         self.seed_day(state, lock)
         self.seed_observation()
         package(state / "plugins" / PLUGIN_EXAMPLE["id"])
         (state / "plugins" / "bob.broken").mkdir()
         server.user_plugins = UserPlugins(state / "plugins", lambda: {"ready": True, "error": None})
         server.user_plugins.scan()
-        server.trace = TraceStore(self.db, producer_epoch=server.registry.epoch)
         server.trace.emit("input.received", "5b0f3c1e-8a2d-4f6b-9c7e-1d2a3b4c5d6e", turn_id="tr1", turn_generation=1, attrs={"source": "text"}, texts={"text": "你好"})
         episode = next(e["id"] for e in server.episodes.day(datetime.date.today()) if e["run_id"] == "native-extract")
         self.params.update(session_id=next(iter(server.sessions.sessions)), trace_id="5b0f3c1e-8a2d-4f6b-9c7e-1d2a3b4c5d6e",
                            episode_id=str(episode), run_id="run-1", job_id=jobs.list()[0]["job_id"])
-        # /agent/tasks/:task_id names a canonical task, not the work log card /memory/tasks/:task_id names.
         canonical = {"task_id": "task:" + "a" * 32}
         self.route_params = {"/agent/tasks/:task_id/detail": canonical,
                              "/agent/runs/:run_id/items": {"run_id": "run-1"},
@@ -367,15 +354,14 @@ class C6SchemaTest(unittest.TestCase):
         self.params["fact_id"] = server.memory.add("回答先给结论", "asserted_by_user")
         server.memory.record_uses([(self.params["fact_id"], 1)], "line-1", "injected")
         server.memory.add("周报按项目分组", "inferred_hypothesis", state="candidate")
-        server.episodes = Episodes(self.db, lock=lock)
         add_episode(server.episodes, nine, nine + 600, "写周报", "你在「周报」里发了消息。",
                     [{"subject": "周报", "goal": "核对分组", "outcome": "待确认分组", "evidence": ["source-one"]}],
                     requires=["page_text"], apps=["Code"], hosts=["github.com"], titles=["周报.md"],
                     run_id="native-extract")
-        turn = server.character_agent.memory_journal.turn("native-extract", "", "codex", "native", server.character,
-                                                          {}, purpose="memory_extract")
-        turn.open(lambda: True)
-        turn.finish("committed", "")
+        server.runs.begin("native-extract", "semantic:native-extract", server.character, 0, purpose="memory_extract",
+                          backend="codex", model="native")
+        server.runs.finish("native-extract", "completed")
+        server.runs.keep_detail("native-extract", {"sources": [], "proposals": []}, lambda: True, outcome="committed")
         server.component_store = ComponentStore(state / "components")
         server.sessions = SessionManager(server.broker, lambda *a, **k: None, state, "http://127.0.0.1:48810",
                                          HOOK, 60, store=self.db)
@@ -384,33 +370,26 @@ class C6SchemaTest(unittest.TestCase):
         server.sessions.sessions[own.session_id] = own
 
     def seed_observation(self):
-        """An analysed page with one task rejected, a newer unanalysed page, and yesterday's report, so the observation
-        routes' lists, queue counts and corrections are filled; their model calls go to a fake session."""
+        """Two pages, a task a summary found with another one rejected, and yesterday's report, so the observation routes'
+        lists and corrections are filled; the report's model call goes to a fake session."""
         server, now = self.server, time.time()
         controller, observations = server.character_agent, server.character_agent.observations
         page = {"type": "page", "ts": now, "url_host": "github.com", "title": "CI 运行", "tab_id": 3}
-        first = observations.ingest("browser", "构建失败：render_test 超时", metadata=page, at=now - 60,
+        observations.ingest("browser", "构建失败：render_test 超时", metadata=page, at=now - 60,
                                     source_key="browser:s:3:page")
 
         def script(session, prompt, options):
-            evidence = json.loads(prompt)["evidence"]
-            if "observations" in evidence:
-                quote = [{"observation_id": first, "quote": "render_test"}]
-                task = {"title": "修复渲染测试", "objective": "让 CI 通过", "current_step": "查看失败日志",
-                        "state": "investigating", "unresolved": ["超时原因"], "next_steps": ["本地重跑"],
-                        "confidence": 0.6, "evidence": quote}
-                value = {"observed_facts": [{"text": "CI 构建失败", "evidence": quote}],
-                         "work_events": [{"title": "CI 失败", "summary": "render_test 超时", "task_key": "fix-render-test",
-                                          "state": "investigating", "evidence": quote}],
-                         "task_updates": [{**task, "task_key": "fix-render-test"}, {**task, "task_key": "other-task"}],
-                         "uncertainties": ["未看到本地日志"]}
-            else:
-                value = {"headline": "预算报告改到第二版", "projects": [{"project": "预算", "summary": "核对了来源"}],
-                         "open_loops": ["数据待核验"], "suggestions": ["先定模板"]}
+            value = {"headline": "预算报告改到第二版", "projects": [{"project": "预算", "summary": "核对了来源"}],
+                     "open_loops": ["数据待核验"], "suggestions": ["先定模板"]}
             yield {"type": "result", "success": True, "text": json.dumps(value, ensure_ascii=False), "model": "fixture"}
         controller.engine.session_factory_override = lambda definitions: FakeSession(script)
-        self.assertEqual(observations.run_once()["state"], "completed")
-        rejected = next(t for t in observations.context()["tasks"] if t["task_key"] == "other-task")
+        segment = int(now // SEGMENT_S - 1) * SEGMENT_S
+        server.timeline = Timeline(Path(self.tmp.name) / "timeline.sqlite", Blacklist(deny_blacklist(Path(self.tmp.name) / "timeline-blacklist.json")))
+        self.addCleanup(server.timeline.close)
+        observations.update_tasks(segment, {"character": server.character, "generation": observations.epoch, "segments": [], "current": [], "rejected": []},
+                                  [{"key": key, "title": title, "state": "working", "progress": "查看失败日志", "next_step": "本地重跑"}
+                                   for key, title in (("fix-render-test", "修复渲染测试"), ("other-task", "整理素材"))])
+        rejected = next(t for t in observations.tasks() if t["title"] == "整理素材")
         observations.correct_task(rejected["id"], 1, action="reject")
         self.assertTrue(observations.ingest("browser", "本地重跑通过", metadata=page, source_key="browser:s:3:page"))
         day = datetime.date.today() - datetime.timedelta(days=1)
@@ -449,8 +428,7 @@ class C6SchemaTest(unittest.TestCase):
             self.addCleanup(change.stop)
         Sandbox.folders = tuple({os.path.realpath(root), os.path.realpath(tempfile.gettempdir())})
         before, found = set(threading.enumerate()), []
-        # POST /reset empties the seed the other routes read.
-        for route in sorted((r for r in REGISTRY if r.method != "GET"), key=lambda r: r.path == "/reset"):
+        for route in (r for r in REGISTRY if r.method != "GET"):
             for template in route.templates or (route.path,):
                 key = f"{route.method} {template}"
                 values = {**SAMPLES, **self.params, **self.route_params.get(template, {}),
@@ -562,8 +540,7 @@ class C6SchemaTest(unittest.TestCase):
         server.capture = CaptureManager(server.feed, blacklist, lambda: front, self.db, share_text=False)
         request_id = server.capture._request(101, "text", "look")
         test_integration_routes.IntegrationRoutesTest.performer(self)
-        timeline = server.timeline = Timeline(self.dir / "timeline.sqlite", blacklist)
-        self.addCleanup(timeline.close)
+        timeline = open_timeline(self, self.dir / "timeline.sqlite", blacklist, server)
         record = {"ts": now - 300, "kind": "window", "pid": 42, "window_id": 101, "app": "Code",
                   "bundle_id": "com.microsoft.VSCode", "window_title": "diagnostics.ts", "keys": None, "text": None,
                   "url_host": None, "target": None, "tree": None}
@@ -585,7 +562,7 @@ class C6SchemaTest(unittest.TestCase):
         self.server.clock = lambda: beat["ts"]
         self.server.user_now = UserNow(clock=self.server.clock)  # the fixture's absence id comes from this start
         full = json.loads((FIXTURES / "user-coarse-reply.json").read_text(encoding="utf-8"))
-        minimal = {"presence": "present", "stage": "normal", "doing": "idle", "absence": None, "revision": 1, "typing": False,
+        minimal = {"presence": "present", "stage": "normal", "doing": "other", "absence": None, "revision": 1, "typing": False,
                    "paused": False}
         for name, expected in (("minimal", (200, minimal)), ("full", (200, full)),
                                ("invalid", (400, {"error": "invalid_payload", "path": "front"}))):

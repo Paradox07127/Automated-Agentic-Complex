@@ -1,5 +1,3 @@
-import contextlib
-import gzip
 from datetime import datetime
 import json
 from pathlib import Path
@@ -10,20 +8,16 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from infra.store import open_store  # noqa: E402
-from traces.trace_store import TraceStore, forget_text, new_trace_id, read_archive  # noqa: E402
+from infra.store import open_activity  # noqa: E402
+from traces.trace_store import TraceStore, new_trace_id  # noqa: E402
 
 DAY = 86400
-
-
-class Killed(BaseException):
-    """agentd killed mid-write: nothing after the raise runs."""
 
 
 class TraceStoreTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.db = open_store(Path(self.tmp.name) / "agentd.db")
+        self.db = open_activity(Path(self.tmp.name) / "activity.sqlite")
         self.now = datetime.fromisoformat("2026-10-19T09:12:04.901-04:00").timestamp()
         self.trace = self.make()
 
@@ -44,13 +38,6 @@ class TraceStoreTest(unittest.TestCase):
         self.trace.flush()
         return trace_id
 
-    def archived(self):
-        """The rows of the cold archive beside the store, oldest day first."""
-        rows = []
-        for file in sorted((Path(self.tmp.name) / "trace-archive").glob("*.jsonl.gz")):
-            rows += read_archive(file)[0]
-        return rows
-
     def test_a_sent_event_without_its_required_field_is_refused(self):
         event = {"v": 1, "event_id": new_trace_id(), "trace_id": new_trace_id(), "turn_id": "t1", "turn_generation": 1,
                  "span_id": "0" * 16, "parent_span_id": None, "causation_id": None, "producer": "companion",
@@ -61,130 +48,31 @@ class TraceStoreTest(unittest.TestCase):
         self.assertEqual(self.trace.ingest([event, whole]), {"accepted": 1, "rejected": [
             {"index": 0, "error": "playback.interrupted needs attrs.reason"}]})
 
-    def test_rows_past_30_days_move_to_the_cold_archive(self):
-        old = self.input(text="一个月前的话")
-        self.now += 30 * DAY - 1
+    def kinds(self):
+        return [kind for kind, in self.db.execute("SELECT kind FROM trace_events ORDER BY id")]
+
+    def test_kept_history_still_drops_events_past_30_days_and_motion_events_past_7(self):
         self.input()
-        self.assertEqual((self.rows(), self.archived()), (2, []))
-        self.now += 3601
-        self.input()
-        self.assertEqual(self.rows(), 2)
-        self.assertEqual([(r["trace_id"], json.loads(r["text"])) for r in self.archived()],
-                         [(old, {"text": "一个月前的话"})])
+        self.now += 23 * DAY
+        self.trace.emit("motion.chosen", new_trace_id(), attrs={"clip_id": "a"})
+        self.trace.emit("cancel.requested", new_trace_id(), attrs={})
+        self.trace.flush()
+        self.now += 8 * DAY
+        self.trace.emit("motion.chosen", new_trace_id(), attrs={"clip_id": "b"})
+        self.trace.flush()
+        self.assertEqual(self.kinds(), ["cancel.requested", "motion.chosen"])
 
-    def test_an_archive_killed_mid_write_loses_and_repeats_no_row(self):
-        first = self.input(text="我养了一只猫")
-        self.now += 3600
-        old = [self.input(text="我养了一只猫") for _ in range(3)]
-        self.now += 30 * DAY - 3600 + 1
-        self.input()
-        self.now += 3600
-        rows, dumps = [0], json.dumps
-
-        def dying_dumps(value, *args, **kwargs):
-            if isinstance(value, dict) and "stored_at" in value:
-                rows[0] += 1
-                if rows[0] == 2:
-                    raise Killed()
-            return dumps(value, *args, **kwargs)
-
-        def killed_close(stream):
-            stream._close()  # what reached the file stays; no gzip trailer is written
-
-        with mock.patch("traces.trace_store.json.dumps", dying_dumps), \
-                mock.patch.object(gzip.GzipFile, "close", killed_close):
-            with self.assertRaises(Killed):
-                self.input()
-        self.db.rollback()
-        with self.assertLogs("traces.trace_store", "WARNING") as logged:
-            self.assertEqual([r["trace_id"] for r in self.archived()], [first])
-        self.assertIn("unreadable", logged.output[0])
-        self.trace = self.make()
-        self.input(text="你好")
-        with self.assertLogs("traces.trace_store", "WARNING"):
-            self.trace.forget(["t1"])
-        with self.assertNoLogs("traces.trace_store", "WARNING"):  # the member cut short went with the deleted words
-            self.assertEqual(sorted(r["trace_id"] for r in self.archived()), sorted([first, *old]))
-            self.assertNotIn("猫", json.dumps(self.archived(), ensure_ascii=False))
-
-    def test_an_archive_file_forget_cannot_read_or_rewrite_goes_whole_and_the_forget_returns(self):
-        import errno
-        import os
-        read_bytes, replace = Path.read_bytes, os.replace
-        for failing in ("read", "rewrite"):
-            with self.subTest(failing):
-                self.tearDown()
-                self.setUp()
-                self.input(text="我养了一只猫")
-                self.now += DAY
-                other = self.trace.emit("input.received", new_trace_id(), turn_id="t2", turn_generation=1,
-                                        attrs={"source": "text"}, texts={"text": "另一段对话"})
-                self.trace.flush()
-                self.now += 31 * DAY
-                self.input(text="你好")
-                folder = Path(self.tmp.name) / "trace-archive"
-                held, kept = sorted(folder.glob("*.jsonl.gz"))
-                before = kept.read_bytes()
-
-                def unreadable(path):
-                    if failing == "read" and path.name == held.name:
-                        raise OSError(errno.EIO, "read refused")
-                    return read_bytes(path)
-
-                def unwritable(source, target):
-                    if failing == "rewrite" and Path(target).name == held.name:
-                        raise OSError(errno.ENOSPC, "disk full")
-                    return replace(source, target)
-
-                with mock.patch.object(Path, "read_bytes", unreadable), \
-                        mock.patch("traces.trace_store.os.replace", unwritable), \
-                        self.assertLogs("traces.trace_store", "WARNING"):
-                    self.assertEqual(self.trace.forget(["t1"]), 1)
-                self.assertEqual(sorted(path.name for path in folder.iterdir()), [kept.name])
-                self.assertEqual(kept.read_bytes(), before)
-                self.assertEqual([json.loads(r["event"])["event_id"] for r in self.archived()], [other])
-        # One that cannot be removed either fails the forget, so a conversation deletion stays pending.
-        self.input(text="我养了一只猫")
-        self.now += 31 * DAY
-        self.input(text="你好")
-        with mock.patch.object(Path, "read_bytes", side_effect=OSError(errno.EIO, "read refused")), \
-                mock.patch.object(Path, "unlink", side_effect=OSError(errno.EIO, "unlink refused")), \
-                self.assertLogs("traces.trace_store", "WARNING"), self.assertRaisesRegex(OSError, "unlink refused"):
-            self.trace.forget(["t1"])
-
-    def test_deleting_a_conversation_removes_its_archived_words_before_the_conversation(self):
-        from personal.history import History
-        history = History(self.db, lock=self.trace.lock, character_id="aster")
-        history.record(turn_id="t1", source="text", character_id="aster", persona_revision="1",
-                       user_text="我养了一只猫", reply="好", state="completed", started_at=1)
-        self.input(text="我养了一只猫")
-        self.now += 31 * DAY
-        self.input(text="你好")
-        conversation = history.conversations.get(history.conversations.active)
-        body = {"expected_version": conversation["revision"]}
-        with mock.patch("personal.history.forget_archived", side_effect=Killed()), contextlib.suppress(Killed):
-            history.conversations.forget_details(conversation["id"], body)
-        self.assertIsNotNone(history.conversations.get(conversation["id"]))
-        history.conversations.forget_details(conversation["id"], body)
-        [row] = self.archived()
-        self.assertIsNone(row["text"])
-        self.assertNotIn("猫", row["event"])
-
-    def test_clear_and_a_retention_limit_delete_the_cold_archive(self):
-        self.input()
-        self.now += 31 * DAY
-        self.input()
-        self.assertEqual(len(self.archived()), 1)
-        self.trace.clear()
-        self.assertEqual(self.archived(), [])
-        self.input()
-        self.now += 31 * DAY
-        self.input()
-        self.assertEqual(len(self.archived()), 1)
-        self.trace.retention = lambda: 7 * DAY
-        self.now += 3601
-        self.input()
-        self.assertEqual(self.archived(), [])
+    def test_a_shorter_retention_holds_and_a_long_backlog_goes_in_several_writes(self):
+        for _ in range(5):
+            self.trace.emit("cancel.requested", new_trace_id(), attrs={})
+        self.trace.flush()
+        self.trace.retention, self.now = lambda: 7 * DAY, self.now + 8 * DAY
+        with mock.patch("traces.trace_store.PURGE_ROWS", 2):
+            left = []
+            for _ in range(4):
+                self.trace.emit("input.received", new_trace_id(), attrs={"source": "text"})
+                left.append(self.kinds().count("cancel.requested"))
+        self.assertEqual(left, [3, 1, 0, 0])
 
     def test_an_event_still_in_memory_is_cleared_forgotten_with_its_turn_and_stored_at_close(self):
         def held(text):
@@ -193,8 +81,7 @@ class TraceStoreTest(unittest.TestCase):
         held("我养了一只猫")
         self.assertEqual(self.trace.clear(), 1)
         held("我养了一只猫")
-        with self.trace.lock, self.db:
-            forget_text(self.db, ["t1"])  # as a conversation's deletion does
+        self.trace.forget(["t1"])
         held("你好")
         self.trace.store_at_once()
         [forgotten, kept] = self.db.execute("SELECT event, text FROM trace_events ORDER BY id").fetchall()

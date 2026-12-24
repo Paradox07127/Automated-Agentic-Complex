@@ -100,6 +100,13 @@ export class MmdSync {
     return this.task;
   }
 
+  /** New packages in place of those of `ids`: the followed one's has none of her dances. */
+  replaced(ids: readonly string[]): void {
+    if (this.followed === null || !ids.includes(this.followed)) return;
+    this.followed = null;
+    void this.follow(this.ports.current());
+  }
+
   /** 舞蹈 turned off: stops the running sync, idle once its tool has exited; the next follow starts again. */
   cancel(): void {
     this.followed = null;

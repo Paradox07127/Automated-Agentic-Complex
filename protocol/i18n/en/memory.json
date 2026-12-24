@@ -36,8 +36,6 @@
       "correct": "Couldn’t edit: {{reason}}",
       "ignore": "Couldn’t ignore: {{reason}}",
       "delete": "Couldn’t delete: {{reason}}",
-      "lock": "Couldn’t lock: {{reason}}",
-      "unlock": "Couldn’t unlock: {{reason}}",
       "quiet": "Couldn’t stop mentioning it: {{reason}}",
       "unquiet": "Couldn’t allow mentioning it again: {{reason}}",
       "save": "Couldn’t save: {{reason}}",
@@ -54,8 +52,6 @@
     "updated": "Memory updated; later chats use the new version",
     "ignored": "Ignored: {{text}}",
     "deleted": "Deleted: {{text}}",
-    "locked": "Locked: {{text}}",
-    "unlocked": "Unlocked: {{text}}",
     "quieted": "Won’t be mentioned: {{text}} │ The memory is kept",
     "unquieted": "Can be mentioned again: {{text}}",
     "reinforced": "This memory already exists; it’s been strengthened",
@@ -77,11 +73,6 @@
       "confirmed_by_user": "Confirmed",
       "inferred_hypothesis": "Inferred"
     }
-  },
-  "by": {
-    "user": "You",
-    "pipeline": "Background Processing",
-    "integration": "External Tool"
   },
   "how": {
     "asserted": "You said it directly in a chat",
@@ -119,7 +110,6 @@
     "invalid_text": "The content is empty or longer than 500 characters",
     "invalid_kind": "This kind of memory can’t be kept here. Pick one of the kinds listed under Add, then try again",
     "unknown_character": "This Operator is no longer in the Operator list. Open memories again from the Operator list, or add it as a shared memory",
-    "no_episodes": "Activity records are off. Turn on Daily Report in Features, then try again",
     "unknown_episode": "This activity segment no longer exists",
     "invalid_title": "The title is empty or too long",
     "page_text_off": "Reading window text is off. Turn on “Window Text and Page Text” in Settings › Privacy, then try again",
@@ -136,10 +126,7 @@
     "noNameHint": "Mention it once in a chat to record it"
   },
   "tag": {
-    "locked": "Locked",
     "quiet": "Don’t Mention",
-    "dormantRow": "Unused 30 days",
-    "dormant": "Unused 30 days",
     "new": "New"
   },
   "keys": {
@@ -149,9 +136,6 @@
   "archive": {
     "scope": "Showing only {{who}}’s own memories",
     "deleteFailed": "Couldn’t delete: {{reason}}",
-    "uses_one": "Used <num>{{n}}</num> time in 14 days",
-    "uses_other": "Used <num>{{n}}</num> times in 14 days",
-    "readFailed": "Couldn’t read memories: {{reason}}",
     "emptyTitle": "Nothing about you is recorded yet",
     "emptyDesc": "Preferences, agreements and experiences you share in chats are recorded here; send “Remember …” to save one right away.",
     "goChat": "Go to Chat",
@@ -166,36 +150,16 @@
     "detailLabel": "Memory details"
   },
   "detail": {
-    "axisLabel_one": "Used {{count}} time in the last 14 days",
-    "axisLabel_other": "Used {{count}} times in the last 14 days",
     "editKeys": "Enter to save │ Esc to cancel",
     "edit": "Edit",
     "more": "More",
-    "lock": "Lock",
-    "unlock": "Unlock",
     "unquiet": "Mention Again",
     "updatedElsewhere": "Updated elsewhere to “{{text}}”",
     "loadLatest": "Load Latest Version",
     "editLabel": "Edit this memory",
     "source": "Source",
     "recordedAt": "Recorded",
-    "evidence": "Source Details",
-    "usage": "Usage",
-    "uses": "Use Details",
-    "history": "Use details and version history",
-    "use": {
-      "injected": "Consulted for a reply",
-      "mentioned": "Mentioned in a reply"
-    },
-    "dormantNote": "Unused for 30 days in a row. To keep it from coming up, set it to Don’t Mention (it can still be found)",
-    "neverUsed": "Not used yet",
-    "versions": "Version History",
-    "versionsFailed": "Couldn’t read the version history: {{reason}}",
-    "versionCount_one": "<num>{{count}}</num> version",
-    "versionCount_other": "<num>{{count}}</num> versions",
-    "current": "Current",
-    "restore": "Restore",
-    "restoring": "Restoring…"
+    "evidence": "Source Details"
   },
   "source": {
     "manual": "Added by hand or written by an external tool (no linked chat or observation)",
@@ -256,40 +220,28 @@
     "clearItem_other": "{{cat}}: <num>{{count}}</num>"
   },
   "projects": {
-    "status": {
-      "parked": "On Hold",
-      "done": "Done",
-      "uncertain": "Unsure"
-    },
-    "readFailed": "Couldn’t read projects: {{reason}}",
     "none": "No projects yet. Work projects will appear here once the background service organizes your sessions.",
     "noMatch": "No matching projects",
     "sessions": "Sessions <num>{{n}}</num>",
     "search": "Search projects",
     "detailLabel": "Project details",
-    "goalUpdated": "Goal updated; work continues toward it",
-    "goalEmpty": "The goal can’t be empty",
-    "editGoal": "Edit Goal",
-    "editNote": "If it’s off, edit it here; later tasks follow the new goal",
-    "goal": "Goal",
-    "loadLatest": "Load Latest Goal",
     "progress": "Progress",
     "nextStep": "Next Step",
-    "project": "Project",
     "sessionsTitle": "Sessions",
     "sessionCount_one": "<num>{{count}}</num> session",
     "sessionCount_other": "<num>{{count}}</num> sessions",
-    "sessionsFailed": "Couldn’t read sessions: {{reason}}",
     "noSessions": "No linked sessions yet",
-    "viewInBrief": "View in Report ›"
+    "viewInBrief": "View in Report ›",
+    "unnamed": "Other sessions",
+    "noDays": "No daily progress yet"
   },
   "review": {
     "kinds": {
-      "work_events": "Segments",
+      "summaries": "Segments",
       "raw": "Observations"
     },
     "origin": {
-      "work_event": "Organized Segment",
+      "timeline_summary": "Organized Segment",
       "native_ax": "Window Text",
       "native_ax_tree": "Window Controls",
       "browser": "Web Page",
@@ -297,20 +249,8 @@
       "selection": "Selected Text",
       "screen_keyframe": "Screenshot"
     },
-    "state": {
-      "working": "Working",
-      "reading": "Reading",
-      "comparing": "Comparing",
-      "investigating": "Investigating",
-      "blocked": "Blocked",
-      "waiting": "Waiting",
-      "interrupted": "Interrupted",
-      "resumed": "Resumed",
-      "result_observed": "Saw Result"
-    },
     "untitled": "Activity Record",
     "observed": "Observation",
-    "readFailed": "Couldn’t read records: {{reason}}",
     "noMatch": "No matching screen activity",
     "noEvents": "No work segments organized yet",
     "noEventsDesc": "Keep Screen Awareness on while working in your apps; organized segments will appear here automatically.",
@@ -326,22 +266,13 @@
     "detailLabel": "Activity details",
     "sourceGone": "This source has expired, been excluded or can’t be read",
     "imageGone": "This screenshot has expired or can’t be read",
-    "back": "Back to Segment",
     "briefNote": "See how long each app was used that day in Daily Report",
     "toBrief": "Go to Daily Report ›",
-    "evidenceTitle": "Observation Evidence",
     "time": "Time",
     "type": "Type",
-    "rawImage": "Original Screenshot",
-    "rawTree": "Original Window Controls",
-    "rawText": "Original Observed Text",
     "reading": "Reading the source",
     "readingText": "Reading the source…",
     "imageAlt": "Original screenshot cited by this segment",
-    "evidence": "Original Evidence",
-    "noEvidence": "No evidence to open.",
-    "viewEvidence": "View Evidence {{n}} ›",
-    "noQuote": "No excerpt",
     "raw": "Original Text",
     "continue": "Continue Reading"
   },

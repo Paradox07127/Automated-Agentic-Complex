@@ -16,7 +16,7 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
-from support import add_episode, budget_store, deny_blacklist, enable_plugins, request
+from support import give_stores, add_episode, add_session, budget_store, deny_blacklist, enable_plugins, request
 from observation.capture import CaptureManager
 from character.gate import Gate
 from observation.privacy import ConsentPolicy, delete_stored, saved_switch, scope_signature
@@ -44,6 +44,7 @@ class PrivacyRevocationTest(unittest.TestCase):
         self.attention.ingest({"ts":time.time(),"idle_s":0,"front":self.front})
         self.server=AgentdServer(('127.0.0.1',0),'hook','ui',attention=self.attention,
                                 share_page_text=True,tick_interval=1000)
+        give_stores(self, self.server)
         self.server.character_agent=KernelLines(self.server)
         self.addCleanup(self.server.server_close)
         self.server.privacy_config=str(self.config)
@@ -72,21 +73,18 @@ class PrivacyRevocationTest(unittest.TestCase):
                 else: self.save(**value)
                 self.assertNotIn('SYNTHETIC_WINDOW_SECRET',self.server.context('hello'))
 
-    def test_with_the_daily_brief_off_a_revocation_and_a_blacklist_delete_take_the_work_cards_they_cover(self):
+    def test_with_the_daily_brief_off_a_revocation_and_a_blacklist_delete_take_the_work_records_they_cover(self):
         self.server.memory=Memory(open_store(self.root/'domain.sqlite'));self.addCleanup(self.server.memory.db.close)
-        self.assertIsNone(self.server.worklog)  # no work memory service without the daily brief
-        work=WorkLog(self.server.memory.db,lambda:'c')
-        for title,kind in (('page card','page_text'),('window card','window_text'),('SYNTHETIC_HIDDEN card','window_text')):
-            work.upsert_task({'project':None,'title':title,'goal':'g','goal_authority':'inferred','status':'active',
-                              'status_authority':'inferred','progress':'p','next_step':None,'blockers':[],'first_at':1.0,
-                              'last_at':2.0,'requires':[kind]})
-        cards=lambda:sorted(t['title'] for t in work.tasks())  # noqa: E731
+        work=self.server.worklog=WorkLog(self.server.memory.db,lambda:'c')
+        for title,kind in (('page record','page_text'),('window record','window_text'),('SYNTHETIC_HIDDEN record','window_text')):
+            add_session(work,title,[kind])
+        kept=lambda:sorted(s['title'] for s in work.sessions())  # noqa: E731
         self.save(share_page_text=False);self.server.sync_privacy()
-        self.assertEqual(cards(),['SYNTHETIC_HIDDEN card','window card'])  # window text is still shared
+        self.assertEqual(kept(),['SYNTHETIC_HIDDEN record','window record'])  # window text is still shared
         self.serve()
         body={"field":"title_patterns","value":"SYNTHETIC_HIDDEN","delete_existing":True}
         self.assertEqual(request(self,'POST','/blacklist',body,'ui')[0],200)
-        self.assertEqual(cards(),['window card'])
+        self.assertEqual(kept(),['window record'])
 
     def test_a_sync_under_the_turn_lock_and_a_sync_cancelling_the_run_both_finish(self):
         """A job continuation syncs under the turn lock while another sync's revocation cancels the run, which takes it."""
@@ -138,7 +136,7 @@ class PrivacyRevocationTest(unittest.TestCase):
         s.memory.add("told via linked","asserted_by_user",evidence=[f"episode:{linked}@d"])
         s.memory.add("observed kept","observed_context",evidence=[f"episode:{kept}@d"])
         queries={"browser_text":(self.attention.db,"SELECT COUNT(*) FROM context"),
-                 "typed_values":(self.attention.db,"SELECT COUNT(*) FROM events_raw WHERE value IS NOT NULL"),
+                 "typed_values":(self.attention.db,"SELECT COUNT(*) FROM events_raw WHERE kind='value' AND value IS NOT NULL"),
                  "episodes":(s.episodes.db,"SELECT COUNT(*) FROM episodes"),
                  "facts":(s.memory.db,"SELECT COUNT(DISTINCT fact_id) FROM facts WHERE state IN ('active','candidate')")}
         rows=lambda:{k:conn.execute(sql).fetchone()[0] for k,(conn,sql) in queries.items()}
@@ -151,7 +149,7 @@ class PrivacyRevocationTest(unittest.TestCase):
         after=rows()
         self.assertEqual({k:dry['counts'][k] for k in queries},{k:before[k]-after[k] for k in queries})
         self.assertEqual({k:dry['counts'][k] for k in queries},
-                         {"browser_text":1,"typed_values":2,"episodes":2,"facts":2})
+                         {"browser_text":1,"typed_values":1,"episodes":2,"facts":2})
 
 
 KINDS=('window_text','page_text','screenshots','background_screenshots','typed_text','agent_sessions')
@@ -186,6 +184,7 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
         self.attention=AttentionStore(self.root/'attention.sqlite',black);self.addCleanup(self.attention.close)
         self.attention.db=in_memory(self.attention.db)
         self.server=AgentdServer(('127.0.0.1',0),'hook','ui',attention=self.attention,tick_interval=1000)
+        give_stores(self, self.server)
         self.addCleanup(self.server.server_close)
         self.server.privacy_config=str(self.config)
         self.server.capture=CaptureManager(self.server.feed,black,lambda:None,budget_store(self),share_text=False)
@@ -216,34 +215,32 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
         for kind in KINDS:
             if not there[kind,'episodes']: add_episode(s.episodes,1,2,kind,'d',[{'subject':kind}],requires=[kind])
             if not there[kind,'work']:
-                self.work.upsert_task({'project':None,'title':kind,'goal':'g','goal_authority':'inferred','status':'active',
-                                       'status_authority':'inferred','progress':'p','next_step':None,'blockers':[],
-                                       'first_at':1.0,'last_at':2.0,'requires':[kind]})
-        with s.memory.lock:
-            if not there['observations','memory']:
-                s.memory.db.execute('INSERT INTO observation_frames VALUES (?,?,?,?,?,?,?,?,?,?,?)',('frame','c',1.0,'o','k','r',0,'[]','{}','h',None))
-            s.memory.db.commit()
+                add_session(self.work,kind,[kind])
+        if not there['observations','activity']:
+            with s.activity_db as activity:
+                activity.execute('INSERT INTO observation_frames VALUES (?,?,?,?,?,?,?,?,?,?,?)',('frame','c',1.0,'o','k','r',0,'[]','{}','h',None))
         s.memory.set_setting('observation_permission_signature',signature)
 
     def stored(self):
-        """{(kind, store): whether its row is still there}; the stored observation under ('observations', 'memory')."""
+        """{(kind, store): whether its row is still there}; the stored observation under ('observations', 'activity')."""
         a,db=self.attention.db,self.server.memory.db
         count=lambda db,sql:db.execute(sql).fetchone()[0]>0  # noqa: E731
         episodes={json.loads(t)[0]['requires'][0] for (t,) in db.execute('SELECT threads FROM episodes')}
-        cards={json.loads(r)[0] for (r,) in db.execute('SELECT requires FROM task_cards')}
-        return {**{(kind,'episodes'):kind in episodes for kind in KINDS},**{(kind,'work'):kind in cards for kind in KINDS},
+        records={json.loads(r)[0] for (r,) in db.execute('SELECT requires FROM session_summaries')}
+        return {**{(kind,'episodes'):kind in episodes for kind in KINDS},**{(kind,'work'):kind in records for kind in KINDS},
                 ('typed_text','attention'):count(a,'SELECT COUNT(*) FROM events_raw WHERE value IS NOT NULL'),
                 ('agent_sessions','attention'):count(a,"SELECT COUNT(*) FROM events_raw WHERE kind='agent'"),
                 ('page_text','attention'):count(a,'SELECT COUNT(*) FROM context'),
-                ('observations','memory'):count(db,'SELECT COUNT(*) FROM observation_frames')}
+                ('observations','activity'):count(self.server.activity_db,'SELECT COUNT(*) FROM observation_frames')}
 
     def empty(self):
         s=self.server
         with self.attention.lock:
             self.attention.db.execute('DELETE FROM events_raw');self.attention.db.execute('DELETE FROM context');self.attention.db.commit()
-        s.episodes.clear();self.work.clear()
-        with s.memory.lock:
-            delete_stored(s.memory.db);s.memory.db.commit()
+        s.episodes.clear()
+        with self.work.lock,self.work.db:
+            self.work.db.execute('DELETE FROM session_summaries')
+        delete_stored(s.activity_db)
 
     @staticmethod
     def scope(saved):
@@ -282,7 +279,7 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
             s.share_background_screenshots=awareness and args.share_background_screenshots
             s.capture.share_text=args.share_window_text
             s.capture.vision=object() if s.share_screenshots or s.share_background_screenshots else None
-            s.worklog=WorkLog(s.memory.db,lambda:s.character,lock=s.memory.lock) if brief else None
+            s.worklog=WorkLog(s.memory.db,lambda:s.character,lock=s.memory.lock)
             startup_privacy(s)
             if awareness: ObservationService(NS(server=s))
             s.sync_privacy()
@@ -341,6 +338,7 @@ class QuietTest(unittest.TestCase):
 
     def restart(self):
         self.server=s=AgentdServer(('127.0.0.1',0),'hook','ui',tick_interval=1000,gate=Gate(enabled=True,db=self.db))
+        give_stores(self, s)
         self.addCleanup(s.server_close)
         s.clock=lambda:self.now  # with the ticker idle, the test's ticks are the only ones
         s.memory=Memory(self.db)

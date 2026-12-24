@@ -5,7 +5,7 @@ import { get, put } from '../../../bridge/agentd';
 import type { AgentWebSearchResponse } from '../../../bridge/agentd-routes.generated';
 import i18next from '../../../i18n';
 import { settled } from '../../../shell/toast';
-import { Btn, Field, Select } from '../../../ui';
+import { Field, ReadIssue, Select } from '../../../ui';
 import { failure } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
@@ -27,14 +27,15 @@ const PROVIDERS = [
 
 function WebAccessSection() {
   const { t } = useTranslation(['settingsGroups', 'common']);
-  const { runtime, ro, model, agentdOff } = useSettings();
+  const { runtime, ro, model } = useSettings();
   const c = useControls();
   const web = (runtime?.wire.capabilities as { features?: { web_access?: WebFeature } } | undefined)?.features?.web_access;
   const qc = useQueryClient();
   const [saving, setSaving] = useState(false);
   const needsService = web?.mode !== 'off' && web?.search_via === 'agentd';
   const queryKey = ['settings', 'web-search'];
-  const { data: backend, error: readFailed, refetch } = useQuery({ queryKey, queryFn: () => get<AgentWebSearchResponse>('/agent/web-search'), enabled: !agentdOff && needsService, refetchOnWindowFocus: false });
+  const search = useQuery({ queryKey, queryFn: () => get<AgentWebSearchResponse>('/agent/web-search'), enabled: needsService, refetchOnWindowFocus: false });
+  const backend = search.data;
   const save = async (body: { provider: string | null } | { url: string }): Promise<void> => {
     setSaving(true);
     try {
@@ -49,7 +50,8 @@ function WebAccessSection() {
   };
   const via = (v: WebFeature['search_via']) => (v === 'kernel' ? t('webAccess.viaKernel') : v === 'agentd' ? t('webAccess.searchService') : null);
   const searchVia = via(web?.search_via ?? null);
-  const desc = !web || web.mode === 'off' ? i18next.t('settings:rowDesc.webAccess')
+  const same = runtime?.selected === 'codex' && web !== undefined && web.mode !== 'off';
+  const desc = same ? t('webAccess.codexSame') : !web || web.mode === 'off' ? i18next.t('settings:rowDesc.webAccess')
     : web.backend_required ? t('webAccess.noSearch')
     : [searchVia && t('webAccess.searchVia', { via: searchVia }), web.fetch_via && t('webAccess.fetchVia', { via: web.fetch_via === 'kernel' ? t('webAccess.viaKernel') : t('webAccess.builtIn') })].filter(Boolean).join(' │ ');
   const name = PROVIDERS.find((o) => o.value === backend?.provider)?.label ?? backend?.provider ?? '';
@@ -68,21 +70,8 @@ function WebAccessSection() {
   };
   return (
     <>
-      <SetRow id="webAccess" title={labelOf('webAccess')} desc={desc} descTone={web?.backend_required ? 'attention' : undefined} control={c.choice('webAccess', LEVELS.map((value) => ({ value, label: t(`webAccess.level.${value}`) })))} />
-      {needsService && !backend && readFailed && (
-        <SetRow
-          id="webSearchProvider"
-          title={t('webAccess.searchService')}
-          desc={t('webAccess.readFailed', { error: failure(readFailed).text })}
-          descTone="bad"
-          indent
-          control={
-            <Btn disabled={agentdOff} disabledReason={t('shared.agentdOff')} onClick={() => void refetch()}>
-              {t('common:actions.retry')}
-            </Btn>
-          }
-        />
-      )}
+      <SetRow id="webAccess" title={labelOf('webAccess')} desc={desc} keepDesc={same} descTone={web?.backend_required ? 'attention' : undefined} control={c.choice('webAccess', LEVELS.map((value) => ({ value, label: t(`webAccess.level.${value}`) })))} />
+      {needsService && <ReadIssue q={search} what={t('webAccess.searchService')} />}
       {needsService && backend && (
         <>
           <SetRow

@@ -24,7 +24,7 @@ related: voice, reply-language, other-kernels, model-offline
 | 有 ChatGPT 账号 | ChatGPT 订阅 | 用账号自己的额度 |
 | 有 API Key | Anthropic、OpenAI、DeepSeek、Grok 等 | 按用量付给服务商 |
 | 想离线用，或不想花钱 | 兼容 API，接 Ollama 或 LM Studio | 不花模型的钱；电脑至少要 16 GB 内存或 8 GB 显存 |
-| 电脑上已登录 Claude Code 或 Codex | 更换 AI 引擎 | 用它们原来的账号 |
+| 电脑上已登录 Claude Code 或 Codex | 谁来回答 | 用它们原来的账号 |
 
 ## 接上模型
 
@@ -62,7 +62,7 @@ related: voice, reply-language, other-kernels, model-offline
    ```
 
    `qwen3` 约 5 GB，下载要几分钟到半小时，看网速。用 LM Studio 时，在它的搜索里下载模型，再到 Local Server 页点 Start Server。
-3. 在「账号」里选「兼容 API」，点「使用 Ollama」或「使用 LM Studio」。后台服务会自动重启，等几秒。
+3. 在「账号」里选「兼容 API」，填地址：Ollama 是 `http://127.0.0.1:11434/v1`，LM Studio 是 `http://127.0.0.1:1234/v1`，点「保存」。后台服务会自动重启，等几秒。
 4. 在「模型」里点「刷新列表」，选中模型。
 5. 点「测试」，然后去和她说一句话。模型第一次载入时，第一句回复可能要等十几秒到一分钟。用 Ollama 时，测试结果下面会写模型现在一次能读多少 token；不到 16384 时会提示你调大，做法见下面「部署自己的模型服务」里的「Ollama」。
 
@@ -72,8 +72,7 @@ related: voice, reply-language, other-kernels, model-offline
 ### 用 Claude Code 或 Codex
 
 1. 先在终端里登录好：Claude Code 用 `claude auth login`，Codex 用 `codex login`。
-2. 在「谁来回答」里点开「更换 AI 引擎」，选中它。
-3. 第一次切换时，后台服务会自己重启，等几秒。
+2. 在「谁来回答」里选中它，等几秒。
 
 它们没有「测试连接」，直接和她说一句话就知道通不通。更多见[外部 AI 引擎接入](../tasks/other-kernels.md)。
 
@@ -193,14 +192,9 @@ Ollama 按显存决定默认能读多长：显存不到 24 GB 时只有 4k，24�
 curl http://127.0.0.1:11434/v1/models
 ```
 
-### 让应用替你启动或连接服务
+### 停用，或连接另一台电脑上的服务
 
-在「自建模型接口（兼容 API）」里选连接方式：
-
-| 连接方式 | 什么时候用 | 要填什么 |
-| --- | --- | --- |
-| 地址 | 服务自己开着，应用只管连 | 地址 |
-| 地址，再在「高级」里打开「本机命令」 | 想让应用启动服务，崩溃时自动重开 | 启动命令、工作目录、`http://127.0.0.1:<端口>/v1` |
+把「自建模型接口（兼容 API）」的地址清空并保存，就停用这个模型。旧版本里设了启动命令的，会一起停止；现在由你自己启动服务，应用只管连接。
 
 服务在另一台电脑上、又不想对外开放端口时，在终端里运行 `ssh -N -L <端口>:127.0.0.1:<端口> <那台电脑>` 并开着，地址填 `http://127.0.0.1:<端口>/v1`。
 

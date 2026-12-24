@@ -138,8 +138,7 @@
       "ambiguous_approval": "存在多项待批准请求，请在对应卡片上操作",
       "no_task": "当前没有运行中的任务",
       "ambiguous_task": "存在多个运行中的任务，请前往每日简报或任务页停止",
-      "shutting_down": "后台服务正在退出，消息未发送",
-      "resetting": "正在清除本地数据，消息未发送"
+      "shutting_down": "后台服务正在退出，消息未发送"
     }
   },
   "selection": {
@@ -208,7 +207,8 @@
     "lookReceipt": "正在识读：{{title}}",
     "drop": "拖给{{ta}}",
     "dropItems_other": "{{count}} 项",
-    "offline": "后台服务未运行"
+    "offline": "后台服务未运行",
+    "speechFailed": "语音播报失败，点击查看语音设置"
   },
   "mask": {
     "privateKey": "[已遮蔽:私钥]",

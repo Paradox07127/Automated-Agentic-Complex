@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+import collections
 import json
 import math
 import threading
@@ -17,11 +17,9 @@ PRICES = {
     "claude-sonnet-5-5": {"short": (2, 2.5, 4, 0.10, 10), "long": (2, 2.5, 4, 0.10, 10)},
 }
 CAPS = frozenset(("usage_cap", "day_cap"))  # the user's own daily limit; the purpose's runs for one day
-ATTEMPT_DAYS = 8
 
 
 class Purpose(NamedTuple):
-    route: str
     effort: str
     seconds: int | None = None  # None: the run lasts until its result
     tools: tuple[str, ...] = ()
@@ -31,23 +29,21 @@ class Purpose(NamedTuple):
 
 
 PURPOSES = {
-    "proactive_decide": Purpose("judge", "low", seconds=30, shown=False, priority=1, day=10),
-    "thought": Purpose("judge", "low", seconds=30, priority=1, day=120),
-    "look": Purpose("judge", "low", seconds=30, priority=0),
-    "repeat": Purpose("judge", "low", seconds=30, day=1),
-    "observation_interpret": Purpose("understand", "low",
-                                     tools=("observation_read", "observation_changes", "observation_image"), day=240),
-    "observation_vision": Purpose("understand", "low", day=20),
-    "user_vision": Purpose("understand", "low", priority=0),
-    "observation_summary": Purpose("understand", "low", shown=False, day=144),
-    "memory_extract": Purpose("memory", "medium", priority=2, day=40),
-    "worklog_fast": Purpose("memory", "low", day=120),
-    "worklog_deep": Purpose("memory", "medium", day=41),
+    "proactive_decide": Purpose("low", seconds=30, shown=False, priority=1, day=10),
+    "thought": Purpose("low", seconds=30, priority=1, day=120),
+    "look": Purpose("low", seconds=30, priority=0),
+    "repeat": Purpose("low", seconds=30, day=1),
+    "observation_vision": Purpose("low", day=20),
+    "user_vision": Purpose("low", priority=0),
+    "observation_summary": Purpose("low", tools=("observation_image",), day=144),
+    "memory_extract": Purpose("medium", priority=2, day=40),
+    "worklog_fast": Purpose("low", day=120),
+    "worklog_deep": Purpose("medium", day=41),
 }
 BACKGROUND = frozenset(name for name, row in PURPOSES.items() if row.day is not None)
 # USD per million tokens for a call without a price: Sonnet-class list prices, above most compatible APIs.
 UNPRICED_USD_PER_MTOK = {"input": 3.0, "output": 15.0}
-NO_LIMITS = {"daily_budget_usd": None, "daily_token_cap": None, "unpriced_usd_per_mtok": UNPRICED_USD_PER_MTOK}
+NO_LIMITS = {"daily_budget_usd": None, "daily_token_cap": None}
 
 
 def _raw(usage, name):
@@ -107,7 +103,7 @@ class UsageMeter:
         self.on_near_cap = None
         self._caps = None
         self.language = lambda: None
-        self._pruned = None
+        self._running = collections.Counter()
 
     def record(self, model, call, usage, status="completed", local=False, *, provider=None, channel=None,
                cost_usd=None, cost_source=None):
@@ -141,7 +137,7 @@ class UsageMeter:
             price = cost_usd
         unpriced = int(not local and price is None)
         limits = self.limits()
-        rate = limits["unpriced_usd_per_mtok"]
+        rate = UNPRICED_USD_PER_MTOK
         watch = self.on_near_cap is not None and (limits["daily_budget_usd"] is not None or limits["daily_token_cap"] is not None)
         caps = (limits["daily_budget_usd"], limits["daily_token_cap"])
         estimate = (sum(tokens[:3]) * rate["input"] + tokens[3] * rate["output"]) / 1e6 if unpriced else 0.0
@@ -203,49 +199,25 @@ class UsageMeter:
             return None
         if self._over(self._total()[0]):
             return "usage_cap"
-        day = self.db.execute("SELECT COUNT(*) FROM semantic_attempts WHERE day=? AND counted=1 AND purpose=?",
-                              (self._day(), call)).fetchone()[0]
-        return "day_cap" if day >= PURPOSES[call].day else None
+        calls = self.db.execute("SELECT COALESCE(SUM(calls), 0) FROM model_usage WHERE day = ? AND call = ?",
+                                (self._day(), call)).fetchone()[0]
+        return "day_cap" if calls + self._running[call] >= PURPOSES[call].day else None
 
     def refusal(self, call):
         """The one of CAPS that holds call back now, or None."""
         with self.lock:
             return self._refusal(call)
 
-    def attempt(self, call, outcome, *, conversation=False):
+    def start(self, call):
+        """The one of CAPS that holds call back, or None: the caller then owes done() once record() has counted the call."""
         with self.lock:
-            self.db.execute("BEGIN IMMEDIATE")
-            try:
-                if outcome == "admitted":
-                    outcome = self._refusal(call) or outcome
-                counted = int(outcome == "admitted" and call in BACKGROUND)
-                self._prune(self._day())
-                ident = self.db.execute("INSERT INTO semantic_attempts(purpose,outcome,at,day,counted,conversation)"
-                                        " VALUES(?,?,?,?,?,?)", (call,outcome,self.clock(),self._day(),counted,int(conversation))).lastrowid
-                self.db.commit()
-            except BaseException:
-                self.db.rollback()
-                raise
-        return ident,outcome
+            refused = self._refusal(call)
+            self._running[call] += refused is None
+        return refused
 
-    def _prune(self, day):
-        """Once per local day; the caller holds the lock in a transaction."""
-        if day != self._pruned:
-            oldest = (date.fromisoformat(day) - timedelta(days=ATTEMPT_DAYS - 1)).isoformat()
-            self.db.execute("DELETE FROM semantic_attempts WHERE day<?", (oldest,))
-            self._pruned = day
-
-    def finish_attempt(self, ident, outcome, *, counted):
+    def done(self, call):
         with self.lock:
-            self.db.execute("UPDATE semantic_attempts SET outcome=?,counted=counted AND ? WHERE id=?", (outcome,int(counted),ident))
-            self.db.commit()
-
-    def capped(self, call):
-        """The limit call's latest attempt today was refused for, while one still holds it back; else None."""
-        with self.lock:
-            row = self.db.execute("SELECT outcome FROM semantic_attempts WHERE day=? AND purpose=? ORDER BY id DESC LIMIT 1",
-                                  (self._day(), call)).fetchone()
-            return self._refusal(call) if row and row[0] in CAPS else None
+            self._running[call] -= 1
 
     def today(self):
         with self.lock:

@@ -9,7 +9,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from support import until, HANG, dev_character, model_services, user
+from support import give_stores, until, HANG, dev_character, model_services, user
 from brain.egress import EgressPolicy
 from brain.provider import Mouth
 from character_agent import turn_context
@@ -17,10 +17,8 @@ from character_agent.integration import CharacterAgentController
 from character_agent.services.settings import RuntimeSettings
 from components.index import Index
 from infra import plugins
-from personal.history import PAGE_MAX, History
-from personal.memory import Memory
-from infra.store import open_store
-from sessions.tasks import TaskLedger
+from models.usage import NO_LIMITS
+from personal.history import PAGE_MAX
 import test_server
 from test_character_agent_runtime import FakeSession, chat
 
@@ -37,12 +35,10 @@ class IntegrationFixture(test_server.FeedServerCase):
     def setUp(self):
         super().setUp()
         self.root = Path(self.tmp.name) / 'personal'; self.root.mkdir()
-        self.db = open_store(self.root / 'domain.sqlite')
         s = self.server
-        domain_lock = threading.RLock()
-        s.history, s.memory, s.tasks = History(self.db, lock=domain_lock, character_id=s.character), Memory(self.db, lock=domain_lock), TaskLedger(self.db, lock=domain_lock)
+        self.db = give_stores(self, s, self.root)
         s.egress = EgressPolicy()
-        model_services(s, self.root, self.db, domain_lock)
+        model_services(s, self.root, self.db, self.db.lock)
         s.mouth = Mouth(**dev_character())
         self.script = chat; self.sessions = []; self.definitions = []
         self.controller = s.character_agent = CharacterAgentController(s, self.root, session_factory=self.factory)
@@ -170,13 +166,10 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(self.request('GET', '/memory/runs')[1]['runs'], [])
 
     def test_history_clear_takes_what_was_said_out_of_a_memory_extraction_s_detail_and_keeps_the_run(self):
-        detail = {'user_input': '', 'request': json.dumps({'evidence': {'turns': ['我住在杭州']}}, ensure_ascii=False),
-                  'proposals': [], 'output': '{"facts": []}'}
-        with self.server.memory.lock:
-            self.server.memory.db.execute("INSERT INTO memory_agent_runs VALUES(?,?,?,?,?,?,'committed',?,?,?,NULL)",
-                ('extract', 'pi', 'native', 'aster', time.time(), time.time(), 'memory_extract', 'sha',
-                 json.dumps(detail, ensure_ascii=False)))
-            self.server.memory.db.commit()
+        store = self.controller.store
+        store.begin('extract', 'semantic:extract', 'aster', 0, purpose='memory_extract', backend='pi', model='native')
+        store.finish('extract', 'completed')
+        store.keep_detail('extract', {'sources': [{'user': '我住在杭州'}], 'proposals': []}, lambda: True, outcome='committed')
         self.assertIn('我住在杭州', json.dumps(self.request('GET', '/memory/runs/extract')[1], ensure_ascii=False))
         self.server.clear_history()
         status, run = self.request('GET', '/memory/runs/extract')
@@ -244,10 +237,11 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(self.server.tasks.get(task['task_id'])['state'], 'interrupted')
 
     def test_memory_change_revokes_retained_generation_details(self):
-        self.line('查一下生成记录中已授权的来源')
-        ident = self.controller.memory_journal.list()[0]['run_id']
+        said, _ = self.line('查一下生成记录中已授权的来源')
+        store = self.controller.store
+        store.keep_detail(said['run_id'], {'user_input': '查一下', 'proposals': []}, lambda: True)
         self.controller.cancel('context_changed')
-        self.assertIsNone(self.controller.memory_journal.get(ident)['detail'])
+        self.assertIsNone(store.detail(said['run_id'])['detail'])
 
     def test_context_change_redacts_a_run_that_read_observations_without_deliveries(self):
         self.controller.deliveries = None
@@ -266,7 +260,7 @@ class IntegrationTests(IntegrationFixture):
     def read_fact(self):
         """(a stored fact, the dependencies of a run that read it)"""
         fact = self.server.memory.add('旧资料', 'asserted_by_user')
-        return fact, [{'source': 'memory', 'id': fact, 'version': self.server.memory.versions(fact)[-1]['version']}]
+        return fact, [{'source': 'memory', 'id': fact, 'version': 1}]
 
     def take_back(self, fact):
         self.server.memory.delete(fact)
@@ -311,13 +305,6 @@ class IntegrationTests(IntegrationFixture):
         own = job('PRIVATE JOB TEXT')
         run(own['run_id'], dependencies=used)
         job('Visible job')
-        # Her work-memory card of each task, as _role_worklog writes it when a run of it ends.
-        work = self.server.stored_worklog()
-        for task_id, title in (('character-kept', 'Visible task'), ('character-taken-back', 'PRIVATE TASK TEXT'),
-                               ('character-' + dispatched['run_id'], 'PRIVATE DISPATCHED TEXT')):
-            work.upsert_task({'id': 'task-role-' + task_id, 'project': '', 'title': title, 'goal': '', 'goal_authority': '',
-                              'status': 'done', 'status_authority': 'tool_verified', 'progress': 'Answered: ' + title,
-                              'next_step': '', 'blockers': [], 'first_at': 1., 'last_at': 2., 'requires': []})
         seq = self.server.feed.seq
         self.take_back(fact)
         # Pages already open are told to read the blanked rows again.
@@ -328,8 +315,7 @@ class IntegrationTests(IntegrationFixture):
         self.line('现在有哪些任务？')
         prompt = self.sessions[-1].calls[-1]['prompt']
         with patch.dict(plugins.resolved, {'personal_agent': True}):
-            readers = {'model context': prompt, '/tasks': json.dumps(self.request('GET', '/tasks')[1], ensure_ascii=False),
-                       'work memory': json.dumps(work.tasks(), ensure_ascii=False)}
+            readers = {'model context': prompt, '/tasks': json.dumps(self.request('GET', '/tasks')[1], ensure_ascii=False)}
         for reader, text in readers.items():
             with self.subTest(reader=reader):
                 for private in ('PRIVATE TASK TEXT', 'PRIVATE JOB TEXT', 'PRIVATE DISPATCHED TEXT'):
@@ -349,9 +335,6 @@ class IntegrationTests(IntegrationFixture):
         store.begin('done-run', active, self.server.character, 0)
         task('character-done', '写周报', ('approved', 'running', 'succeeded'))
         store.finish('done-run', 'completed', task_id='character-done')
-        self.server.stored_worklog().upsert_task({'id': 'task-role-character-done', 'project': '', 'title': '写周报', 'goal': '',
-            'goal_authority': '', 'status': 'done', 'status_authority': 'tool_verified', 'progress': 'ok', 'next_step': '',
-            'blockers': [], 'first_at': time.time(), 'last_at': time.time(), 'requires': []})
         task('coding', '修登录页', ('approved', 'running'), target='claude',
              requested_by={'kind': 'agent', 'character_id': self.server.character, 'conversation_id': 'other', 'run_id': 'r'})
         old = jobs.submit('上周的事', {'user_request': 'x'}, conversation_id=active)
@@ -365,25 +348,6 @@ class IntegrationTests(IntegrationFixture):
                          ['- 整理发票 (waiting for the user to approve "发送邮件", 2 min) (this conversation)',
                           '- 修登录页 → claude (running)', '- 写周报 (done) (this conversation)'])
         self.assertEqual(prompt.count('发送邮件'), 1)
-
-    def test_taken_back_words_keep_a_work_card_title_the_user_wrote(self):
-        fact, used = self.read_fact()
-        store, active, work = self.controller.store, self.server.history.conversations.active, self.server.stored_worklog()
-        for ident in ('retitled', 'untouched', 'goal only'):
-            task_id = 'character-' + ident
-            self.server.tasks.create(task_id, 'character', str(self.root), 'PRIVATE ' + ident, 'workspace_write')
-            store.begin(ident, active, self.server.character, 0)
-            store.finish(ident, 'completed', task_id=task_id, dependencies=used)
-            card = work.upsert_task({'id': 'task-role-' + task_id, 'project': '', 'title': 'PRIVATE ' + ident, 'goal': '',
-                                     'goal_authority': '', 'status': 'done', 'status_authority': 'tool_verified',
-                                     'progress': 'Answered: PRIVATE', 'next_step': '', 'blockers': [], 'first_at': 1.,
-                                     'last_at': 2., 'requires': []})
-            edit = {'retitled': {'title': '我自己起的名字'}, 'goal only': {'goal': '我的目标'}}.get(ident)
-            if edit: work.edit_task(card, work.task(card)['revision'], **edit)
-        self.take_back(fact)
-        cards = {ident: (work.task('task-role-character-' + ident)['title'], work.task('task-role-character-' + ident)['progress'])
-                 for ident in ('retitled', 'untouched', 'goal only')}
-        self.assertEqual(cards, {'retitled': ('我自己起的名字', ''), 'untouched': ('', ''), 'goal only': ('', '')})
 
     def test_taken_back_words_leave_no_delivery_of_what_they_named_or_what_went_on_from_them(self):
         store, deliveries, active = self.controller.store, self.controller.deliveries, self.server.history.conversations.active
@@ -488,17 +452,15 @@ class IntegrationTests(IntegrationFixture):
         def script(session, prompt, options):
             answers.append(options['tool_handler']('background_start', {'title': '整理', 'instruction': '整理资料'}))
             yield from chat(session, prompt, options)
-        self.script, answers, route = script, [], self.controller.engine.route
-        def refused(config, purpose):
-            if purpose != 'background': return route(config, purpose)
-            raise ValueError('acp_agent_unlockable')
-        with patch.object(self.controller.engine, 'route', refused):
+        self.script, answers = script, []
+        refused = Mock(side_effect=ValueError('acp_agent_unlockable'))
+        with patch.object(self.controller.engine, 'background', refused):
             self.line('在后台整理资料')
             self.assertEqual(answers, [{'error': {'code': 'acp_agent_unlockable'}}])
         self.assertEqual(self.controller.jobs.store.list(), [])
         with patch.object(self.controller.jobs, 'start'):
             job = self.controller.submit_job('整理', '整理资料', '整理资料')
-        with patch.object(self.controller.engine, 'route', refused):
+        with patch.object(self.controller.engine, 'background', refused):
             self.controller.jobs.start()
             until(self, lambda: self.controller.jobs.store.get(job['job_id'])['state'] == 'failed', 3)
             self.assertRaisesRegex(ValueError, 'acp_agent_unlockable', self.controller.job_runner.resume_job, job['job_id'])
@@ -536,6 +498,45 @@ class IntegrationTests(IntegrationFixture):
         self.assertIn('计划：用 [已遮蔽:密钥] 登录', seen[0])
         self.assertNotIn('sk-abcdefghijklmnopqrstuvwx', seen[0]); self.assertNotIn('folder-secret-1234', seen[0])
 
+    def test_a_background_job_counts_as_model_use_done_failed_or_resumed_and_can_reach_the_daily_warning(self):
+        ends = iter((True, False, True))
+        def script(session, prompt, options):
+            yield {'type': 'result', 'success': next(ends), 'text': '已核对', 'model': 'sdk-model', 'cost_usd': .45,
+                   'usage': {'input_tokens': 100, 'output_tokens': 10, 'cache_creation_input_tokens': 0, 'cache_read_input_tokens': 0}}
+        self.script = script
+        meter, told = self.server.usage, []
+        meter.limits = lambda: {**NO_LIMITS, 'daily_budget_usd': 1.0}
+        meter.on_near_cap = told.append
+        jobs = self.controller.jobs.store
+        def finished(ident, state):
+            until(self, lambda: jobs.get(ident)['state'] == state, 3)
+            row = meter.today()['by_call']['background_job']
+            return row['calls'], row['failed'], row['input_tokens']
+        done = self.controller.submit_job('核对', '核对资料', '核对', None)
+        self.assertEqual(finished(done['job_id'], 'succeeded'), (1, 0, 100))
+        self.assertEqual(told, [])
+        failed = self.controller.submit_job('再核对', '核对资料', '核对', None)
+        self.assertEqual(finished(failed['job_id'], 'failed'), (2, 1, 200))
+        self.assertEqual(len(told), 1)  # 0.90 of 1.00
+        self.controller.job_runner.resume_job(failed['job_id'])
+        self.assertEqual(finished(failed['job_id'], 'succeeded'), (3, 1, 300))
+        self.assertEqual({run['purpose'] for run in self.controller.store.list()}, {'background_job'})
+
+    def test_a_turn_with_a_feature_off_writes_nothing_of_that_feature(self):
+        tables = ('episodes', 'episodes_fts', 'screen_summaries', 'session_summaries', 'task_cards', 'day_summaries', 'proactive_log',
+                  'tasks', 'task_events', 'schedules', 'commitments', 'desk_log')
+        def stored():
+            files = ((self.db, tables), (self.server.activity_db, ('observation_frames', 'observation_analyses')))
+            return {table: db.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0] for db, names in files for table in names}
+        before = stored()
+        for off in sorted(plugins.DEFAULTS):
+            if off in ('light_ai', 'harness_bridge'):
+                continue
+            with self.subTest(off=off), patch.dict(plugins.resolved, {off: False}):
+                self.line('你好')
+                until(self, lambda: not self.server._live_lines)
+                self.assertEqual(stored(), before)
+
     def test_the_users_own_words_keep_contacts_but_not_keys(self):
         from datetime import datetime, timedelta, timezone
         from personal.commitments import Commitments
@@ -560,6 +561,19 @@ class IntegrationTests(IntegrationFixture):
         self.assertTrue(self.sessions[0].closed)
         self.assertEqual(self.sessions[1].calls[0]['history'][0][0]['content'], '第一轮')
         self.assertEqual(len(history_rows(self.server.history)), 2)
+
+    def test_a_line_is_booked_on_the_account_that_answered_though_its_sign_in_ends_meanwhile(self):
+        first = self.controller.engine.config()
+        moved = {**first, 'backend': 'codex', 'auth_source': 'product_login'}
+        ensure = self.controller._ensure_runtime
+        def then_signed_out(*args):
+            runtime = ensure(*args)
+            self.controller.engine.effective = lambda *_, **__: moved
+            return runtime
+        with patch.object(self.controller, '_ensure_runtime', then_signed_out), patch.object(self.server.usage, 'record') as record:
+            self.line('你好')
+        self.assertEqual([call.kwargs['channel'] for call in record.call_args_list if call.args[1] == 'character_agent'],
+                         [first['backend'] + '_' + first['auth_source']])
 
     def test_a_chinese_message_after_a_japanese_one_starts_breeze_before_she_answers(self):
         self.server.speech = test_server.FakeRelay()
@@ -606,14 +620,6 @@ class IntegrationTests(IntegrationFixture):
         self.assertNotIn('<main_session>', system)
         self.assertNotIn('task_plan', system)
         self.assertNotIn('app_', system)  # no tool of the app guide is offered here
-
-    def test_forget_clears_private_runs_and_scopes_but_preserves_user_files(self):
-        self.line()
-        self.controller.workspace.create_scope([str(self.inputs)], str(self.root/'out'))
-        self.controller.forget()
-        self.assertEqual(self.controller.store.list(), [])
-        self.assertEqual(self.controller.workspace.list_scopes(), [])
-        self.assertTrue((self.inputs/'info.md').is_file())
 
     def test_product_question_is_answered_through_authenticated_http(self):
         def script(session, prompt, options):
@@ -743,7 +749,7 @@ class IntegrationTests(IntegrationFixture):
         put = lambda body: self.assertEqual(self.request('PUT', '/character/runtime', body)[0], 200)  # noqa: E731
         runtime = self.controller.runtime
         for change in ({'daily_budget_usd': 5}, {'daily_token_cap': 1000000}, {'max_budget_usd': 2.5},
-                       {'routes': {'memory': {'backend': 'pi', 'acp_agent': None, 'model': 'small', 'effort': None}}},
+                       {'background': {'backend': 'pi', 'acp_agent': None, 'model': 'small'}},
                        {'model': 'another-model'}, {'web_access': 'search_and_fetch'}, {'pi_tool_approval': False}):
             with self.subTest(change=change):
                 put(change)
@@ -920,7 +926,7 @@ class IntegrationTests(IntegrationFixture):
 
     def test_saved_or_unreadable_configuration_is_never_replaced(self):
         found = {'backend': 'codex', 'runtime_source': 'local_cli', 'path': '/synthetic/codex', 'version': 'test',
-                 'entry_supported': True, 'authenticated': True}
+                 'entry_supported': True, 'authenticated': True, 'auth_method': 'chatgpt'}
         self.controller.engine.discovery = SimpleNamespace(
             scan=lambda refresh=False, *, wait=True: {'runtimes': [found], 'scanned_at': 0})
         self.controller.engine.session_factory_override = None  # with one, nothing is chosen by itself
@@ -930,7 +936,7 @@ class IntegrationTests(IntegrationFixture):
             status = self.controller.engine.public()
             self.assertEqual((status['backend'], status['auth_source'], status['auto_selected']), ('codex', 'api_key', False))
             (self.root / 'character-runtime.json').write_text('{broken', encoding='utf-8')
-            self.controller.engine.settings = RuntimeSettings(self.root)
+            self.controller.engine.settings = RuntimeSettings(self.root, lambda provider: None)
             status = self.controller.engine.public()
         self.assertEqual((status['backend'], status['runtime_source'], status['auto_selected']), ('pi', 'bundled', False))
 
@@ -1147,7 +1153,8 @@ class ScopedCancelTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'interaction_pending'):
                 self.c.interactions.ask(run, [{'id': 'q', 'question': '用途？'}], valid=lambda: True, character_id='aster')
         self.c.observations = Mock()
-        self.c.memory_journal = Mock()
+        self.c.store.begin('kept', 'c', 'aster', 0)
+        self.c.store.keep_detail('kept', {'user_input': 'words', 'proposals': []}, lambda: True)
         self.assertEqual(self.request('/agent/scopes/unknown-scope/revoke', {})[0], 400)
         self.assertEqual(self.c.jobs.store.get(two['job_id'])['state'], 'running')
         self.assertEqual(len(self.c.interactions.list()), 3)
@@ -1158,7 +1165,8 @@ class ScopedCancelTests(unittest.TestCase):
         self.assertEqual(sorted(r['run_id'] for r in self.c.interactions.list()), sorted([two['run_id'], 'foreground']))
         self.assertTrue(runtime.busy()); self.assertEqual(self.sessions['foreground'].interrupted, 0)
         self.c.observations.clear.assert_not_called()
-        self.c.memory_journal.redact.assert_called_once_with('scope_revoked')
+        kept = self.c.store.detail('kept')
+        self.assertEqual((kept['detail'], kept['redacted_reason']), (None, 'scope_revoked'))
 
     def test_scope_revocation_cancels_that_scopes_foreground_run(self):
         a = self.scope('a')

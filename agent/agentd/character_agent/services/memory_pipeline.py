@@ -142,42 +142,41 @@ class MemoryPipeline:
         result = []
         knowledge = c.knowledge()
         held = {cid for cid in s.characters.ids() if not s.characters.available(cid)}
-        if s.history:
-            cursor = int(s.memory.setting('agent_memory_history_cursor') or 0)
-            # The cursor passes unprocessed eligible rows only in commit().
-            after, held_row = cursor, None
-            while len(result) < 12:
-                with s.history.lock:
-                    rows = s.history.db.execute(SELECT + ' WHERE id>? ORDER BY id LIMIT 200', (after,)).fetchall()
-                    running = set(s.history.unfinished)
-                if not rows: break
-                after, page = dict(zip(COLUMNS, rows[-1]))['id'], []
-                for raw in rows:
-                    row = dict(zip(COLUMNS, raw))
-                    if row['event_id'] in running:
-                        if held_row is None: held_row = row['id']
-                        continue
-                    if row['started_at'] < cutoff or row['source'] not in ('text','voice') or row['state'] not in ('completed','interrupted','cancelled') or not row['user_text']: continue
-                    if DENY_WRITE.search(row['user_text']) or FORGET_REQUEST.search(row['user_text']): continue
-                    page.append((row, knowledge.sanitize({'source_id':'history:'+str(row['turn_id'] or row['id']), 'user':row['user_text'],
-                        'character_id':row['character_id'], 'assistant':row['reply'] if row['state'] != 'cancelled' else '',
-                        'at':row['started_at'], 'verified':False, 'kind':'conversation', 'requires':[], '_history_id':row['id']}, part='memory_source')))
-                ids = [item['source_id'] for _, item in page]
-                with s.memory.lock:
-                    processed = dict(s.memory.db.execute('SELECT source_id,version FROM agent_memory_processed WHERE source_id IN (' + ','.join('?' for _ in ids) + ')', ids)) if ids else {}
-                for row, item in page:
-                    version = source_version(item)
-                    if processed.get(item['source_id']) in ('forgotten', version, 'quarantined:'+version): continue
-                    if item['character_id'] in held:
-                        held_row = row['id'] if held_row is None else min(held_row, row['id'])
-                        continue
-                    if held_row is not None: del item['_history_id']
-                    result.append(item)
-                    if len(result) >= 12: break
-                if len(rows) < 200: break
-            reach = after if held_row is None else held_row - 1
-            if not result and reach > cursor:
-                s.memory.set_setting('agent_memory_history_cursor', str(reach))
+        cursor = int(s.memory.setting('agent_memory_history_cursor') or 0)
+        # The cursor passes unprocessed eligible rows only in commit().
+        after, held_row = cursor, None
+        while len(result) < 12:
+            with s.history.lock:
+                rows = s.history.db.execute(SELECT + ' WHERE id>? ORDER BY id LIMIT 200', (after,)).fetchall()
+                running = set(s.history.unfinished)
+            if not rows: break
+            after, page = dict(zip(COLUMNS, rows[-1]))['id'], []
+            for raw in rows:
+                row = dict(zip(COLUMNS, raw))
+                if row['event_id'] in running:
+                    if held_row is None: held_row = row['id']
+                    continue
+                if row['started_at'] < cutoff or row['source'] not in ('text','voice') or row['state'] not in ('completed','interrupted','cancelled') or not row['user_text']: continue
+                if DENY_WRITE.search(row['user_text']) or FORGET_REQUEST.search(row['user_text']): continue
+                page.append((row, knowledge.sanitize({'source_id':'history:'+str(row['turn_id'] or row['id']), 'user':row['user_text'],
+                    'character_id':row['character_id'], 'assistant':row['reply'] if row['state'] != 'cancelled' else '',
+                    'at':row['started_at'], 'verified':False, 'kind':'conversation', 'requires':[], '_history_id':row['id']}, part='memory_source')))
+            ids = [item['source_id'] for _, item in page]
+            with s.memory.lock:
+                processed = dict(s.memory.db.execute('SELECT source_id,version FROM agent_memory_processed WHERE source_id IN (' + ','.join('?' for _ in ids) + ')', ids)) if ids else {}
+            for row, item in page:
+                version = source_version(item)
+                if processed.get(item['source_id']) in ('forgotten', version, 'quarantined:'+version): continue
+                if item['character_id'] in held:
+                    held_row = row['id'] if held_row is None else min(held_row, row['id'])
+                    continue
+                if held_row is not None: del item['_history_id']
+                result.append(item)
+                if len(result) >= 12: break
+            if len(rows) < 200: break
+        reach = after if held_row is None else held_row - 1
+        if not result and reach > cursor:
+            s.memory.set_setting('agent_memory_history_cursor', str(reach))
         if c.jobs:
             for job in reversed(c.jobs.store.results_since(cutoff)):
                 if not job['payload']: continue
@@ -219,7 +218,7 @@ class MemoryPipeline:
     def _fence(self):
         s = self.server
         epoch, history = s.memory.content_epoch, s.history_generation
-        return lambda: s.memory.content_epoch == epoch and s.history_generation == history and not s.resetting \
+        return lambda: s.memory.content_epoch == epoch and s.history_generation == history \
             and not s.closing and not self.stopped.is_set() and s.avatar['visible']
 
     def run_once(self):
@@ -254,20 +253,16 @@ class MemoryPipeline:
             if not valid() or any(current.get(r['source_id']) != r['version'] for r in sources): raise ValueError('memory_sources_changed')
             return self.commit(run, sources, findings, valid)
         except ValueError as exc:
-            run['journal'].record('validation', {'outcome':'rejected','code':str(exc)})
-            run['journal'].finish('rejected')
+            c.store.keep_detail(run['run_id'], None, valid, outcome='rejected')
             self._quarantine(sources, str(exc))
             return {'run_id':run['run_id'],'state':'rejected','reason':str(exc)}
-        except Exception:
-            run['journal'].finish('failed')
-            raise
 
     def day_summaries(self, day):
         """Those of the time she was there, which memory may read."""
         s = self.server
         if s.timeline is None: return []
         since, permissions, there = float(s.memory.setting('agent_memory_since') or 0), s.consent.snapshot()[0], s.memory.was_there(s.character)
-        return [row for row in s.timeline.summaries_in(*day_span(day)) if row['segment'] >= since
+        return [row for row in s.summaries.between(*day_span(day)) if row['segment'] >= since
                 and there(row['segment'], row['segment']+SEGMENT_S) and all(permissions.get(kind) for kind in row['requires'])]
 
     def day_sources(self, day):
@@ -277,15 +272,14 @@ class MemoryPipeline:
         result = [{'source_id':f'tl-{row["segment"]}', 'kind':'summary', 'at':row['segment'], 'user':'', 'content':row['text'],
                    'requires':row['requires'], 'windows':row['windows']}
                   for row in ([] if s.observation_paused() else self.day_summaries(day))]
-        if s.history:
-            with s.history.lock:
-                rows = s.history.db.execute(SELECT + " WHERE started_at>=? AND started_at<? AND character_id=? AND source IN ('text','voice')"
-                                            " AND state IN ('completed','interrupted') ORDER BY id", (lo, hi, s.character)).fetchall()
-            for raw in rows:
-                row = dict(zip(COLUMNS, raw))
-                if row['started_at'] < since or not row['user_text'] or DENY_WRITE.search(row['user_text']) or FORGET_REQUEST.search(row['user_text']): continue
-                result.append({'source_id':'history:'+str(row['turn_id'] or row['id']), 'kind':'conversation', 'at':row['started_at'],
-                               'user':row['user_text'], 'assistant':row['reply']})
+        with s.history.lock:
+            rows = s.history.db.execute(SELECT + " WHERE started_at>=? AND started_at<? AND character_id=? AND source IN ('text','voice')"
+                                        " AND state IN ('completed','interrupted') ORDER BY id", (lo, hi, s.character)).fetchall()
+        for raw in rows:
+            row = dict(zip(COLUMNS, raw))
+            if row['started_at'] < since or not row['user_text'] or DENY_WRITE.search(row['user_text']) or FORGET_REQUEST.search(row['user_text']): continue
+            result.append({'source_id':'history:'+str(row['turn_id'] or row['id']), 'kind':'conversation', 'at':row['started_at'],
+                           'user':row['user_text'], 'assistant':row['reply']})
         with s.memory.lock:
             forgotten = {r[0] for r in s.memory.db.execute("SELECT source_id FROM agent_memory_processed WHERE version='forgotten'"
                                                            " AND (source_id LIKE 'history:%' OR source_id LIKE 'tl-%')")}
@@ -345,16 +339,12 @@ class MemoryPipeline:
         except ValueError as exc:
             if run is None and str(exc) not in ('invalid_semantic_json', 'semantic_object_required'): raise
             if run:
-                run['journal'].record('validation', {'outcome':'rejected','code':str(exc)})
-                run['journal'].finish('rejected')
+                c.store.keep_detail(run['run_id'], None, valid, outcome='rejected')
             if str(exc) not in ('memory_sources_changed', 'memory_sources_already_processed'):
                 with memory.lock:
                     memory.db.execute('INSERT OR REPLACE INTO agent_memory_processed VALUES(?,?)', (mark_id, 'quarantined:'+mark[1]))
                     memory.db.commit()
             return {'run_id':run and run['run_id'],'state':'rejected','reason':str(exc)}
-        except Exception:
-            if run: run['journal'].finish('failed')
-            raise
 
     def _quarantine(self, sources, reason):
         if reason in ('memory_sources_changed', 'memory_sources_already_processed'): return
@@ -558,11 +548,11 @@ class MemoryPipeline:
                 proposals = [{'proposal':{'operation':'add','text':item['text'],
                     'evidence_quote':'\n'.join(ref['quote'] for ref in item['evidence'])},
                     'receipt':{'outcome':'stored','fact_id':item['fact_id'],'version':item['version']}} for item in commits]
-                outcome = run['journal'].commit_extraction({'episode_id':episode,'projects':findings['projects'],
-                    'accepted':commits,'rejected':findings['rejected'],'no_new_knowledge':findings['noop']},proposals)
                 if not valid(): raise ValueError('memory_sources_changed')
                 db.commit(); memory.revision += bool(commits)
             except Exception:
                 db.rollback(); raise
+        outcome = 'no_new_knowledge' if findings['noop'] else 'committed'
+        self.controller.store.keep_detail(run['run_id'], {'sources':sources,'proposals':proposals}, valid, outcome=outcome)
         s.feed.publish('memory',{'action':'extracted','run_id':run['run_id'],'count':len(commits)})
         return {'run_id':run['run_id'],'state':outcome,'episode_id':episode,'memories':commits,'rejected':findings['rejected']}

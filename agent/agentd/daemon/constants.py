@@ -11,6 +11,5 @@ MAX_MESSAGE = 8000
 
 def say_text(text, limit):
     return isinstance(text, str) and 0 < len(text.strip()) <= limit
-NO_HISTORY = {"error": "no_history"}
 CLEARABLE = ("view", "window_text", "page", "selection")
 SEEN = (*CLEARABLE, "activity")

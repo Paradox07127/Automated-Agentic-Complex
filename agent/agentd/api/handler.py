@@ -40,7 +40,6 @@ from infra.numbers import finite_number
 from infra.request_schemas_generated import REQUEST_SCHEMAS
 from infra.schema import first_problem
 from infra.secrets import ModelError
-from infra.store import checkpoint
 from tools import install_hooks
 from api.views import _fact_text, _query_date
 from daemon.error_record import SLUG
@@ -204,12 +203,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         value = self.headers.get("Authorization", "")
         return value.startswith("Bearer ") and hmac.compare_digest(value[7:].encode(), token.encode())
 
-    def _resetting(self):
-        if not self.server.resetting:
-            return False
-        self.json(503, {"error": "resetting"})
-        return True
-
     def body(self):
         if self._read_body:
             return self._read_body[0]
@@ -273,8 +266,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         if self.server.no_character and route.needs_character:
             return self.json(409, {"error": "no_character"})
         if self.command != "GET":
-            if path not in ("/reset", "/interaction/gift") and self._resetting():
-                return
             if path not in ("/integrations/hooks/disconnect", "/context/privacy/sync"):
                 self.server.sync_privacy()
         if self.command == "POST":
@@ -303,7 +294,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
     def _browser_policy(self):
         attention = self.server.attention
         enabled = (attention is not None and not self.server.screen_paused()
-                   and not self.server.resetting and attention.browser_capture_allowed())
+                   and attention.browser_capture_allowed())
         policy = {"enabled": enabled, "text_enabled": enabled and self.server.page_text_allowed()}
         if enabled and self.server.live.active() and plugins.on("computer_use"):
             policy["live"] = True
@@ -352,8 +343,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return self.json(200, self.server.models.public())
 
     def _tasks_read(self):
-        if self.server.tasks is None:
-            return 503, {"error": "no_tasks"}
         return 200, {"tasks": self.server.tasks.list()}
 
     def _tasks_get(self):
@@ -376,16 +365,13 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return self.json(200, capabilities.collect(self.server, list_devices=query.get("voice_speed") == ["1"]))
 
     def _day_get(self):
-        path = urlparse(self.path).path
         day = parse_qs(urlparse(self.path).query).get("date", [datetime.date.today().isoformat()])[0]
         if _query_date(day) is None:
             return self.json(400, {"error": "invalid_date"})
-        if path == "/episodes":
-            return self._episodes_day(day)
-        return self._summary_runs(day)
+        return self._episodes_day(day)
 
     def _desktop_presence(self):
-        if self.server.resetting or self.server.closing:
+        if self.server.closing:
             return self.json(503, {"error": "presence_unavailable"})
         from observation.desktop_presence import snapshot
         return self.json(200, snapshot(self.server))
@@ -396,7 +382,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         updated = body.get('updated_at')
         if updated is not None and not finite_number(updated):
             return self.json(400, {'error': 'invalid_session'})
-        if self.server.resetting or self.server.closing:
+        if self.server.closing:
             return self.json(503, {'error': 'presence_unavailable'})
         from observation.desktop_presence import acknowledge
         seen = acknowledge(self.server, body['session_id'], updated)
@@ -549,19 +535,16 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             deleted = sum(attention.clear_tables().values()) if attention is not None else 0
             if timeline is not None:
                 timeline.clear()
+            self.server.summaries.clear()
             self.server.forget_user_state()
-            episodes = self._stored_episodes()
-            if episodes is not None:
-                episodes.clear()
-                self.server._forget_derived(None)
-                checkpoint(episodes)
+            self.server.episodes.clear()
+            self.server._forget_derived(None)
             controller = self.server.character_agent
             if getattr(controller, "observations", None) is not None:
                 controller.observations.clear()
-            elif self.server.memory is not None:
-                forget_rescoped(self.server.memory, None, self.server._stopped)
-            if (worklog := self.server.stored_worklog()) is not None:
-                worklog.forget_days(lambda source: True)
+            else:
+                forget_rescoped(self.server.memory, self.server.activity_db, None)
+            self.server.worklog.forget_days(lambda source: True)
             for kind in SEEN:
                 self.server._context_changed(kind, since=0)
             if controller is None:
@@ -569,7 +552,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             with self.server._write_lock:  # what was written before the +1 is cleared, what comes after it is not stored
                 self.server.trace_generation += 1
                 trace_deleted = trace.clear() if trace is not None else 0
-            self._deleted({"deleted": deleted, "trace_deleted": trace_deleted}, attention, timeline, trace)
+            self._deleted({"deleted": deleted, "trace_deleted": trace_deleted}, attention, timeline, trace, self.server.episodes)
 
     def _idempotent(self, run, body):
         key = self.headers.get("Idempotency-Key")

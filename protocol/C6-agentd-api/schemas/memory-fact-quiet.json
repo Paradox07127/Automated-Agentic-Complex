@@ -1,17 +1,17 @@
 {
   "type": "object",
   "properties": {
-    "confirm": {
-      "const": "delete all local data"
+    "quiet": {
+      "type": "boolean"
     }
   },
   "required": [
-    "confirm"
+    "quiet"
   ],
   "additionalProperties": false,
   "examples": [
     {
-      "confirm": "delete all local data"
+      "quiet": true
     }
   ]
 }

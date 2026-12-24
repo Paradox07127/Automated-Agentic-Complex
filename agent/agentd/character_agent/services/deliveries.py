@@ -318,9 +318,3 @@ class DeliveryService:
             self.db.commit()
         for value in values: self._emit(value)
         return len(values)
-
-    def forget(self):
-        with self.lock, self.db:
-            self.db.execute('DELETE FROM personal_delivery_events')
-            self.db.execute('DELETE FROM personal_deliveries')
-            self.db.execute('DELETE FROM personal_job_runs')

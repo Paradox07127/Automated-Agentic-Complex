@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { formatTokens, type WireDiagBudget, type WireUsage } from '../../domain';
 import { labelTable } from '../../features/labelTable';
 import i18next from '../../i18n';
-import { SecHead, Spinner } from '../../ui';
+import { SecHead, Skel } from '../../ui';
 import { GameFrame, MicroLabel, ReadTick } from '../../ui/game';
 import styles from './UsageCard.module.css';
 
@@ -17,10 +17,10 @@ const CHANNEL: Readonly<Record<string, string>> = {
 };
 const channelName = (k: string): string =>
   CHANNEL[k] ?? (k === 'compatible_api' ? i18next.t('diag:usage.channel.compatible') : k === 'unknown' ? i18next.t('diag:usage.channel.unknown') : k);
-/** usage.record call names: character_agent, desktop_task, live_voice and models/usage.py PURPOSES. */
+/** usage.record call names: character_agent, background_job, desktop_task, live_voice and models/usage.py PURPOSES. */
 const CALL_LABEL: Readonly<Record<string, string>> = labelTable(
   [
-    'character_agent', 'desktop_task', 'live_voice', 'memory_extract', 'observation_interpret',
+    'character_agent', 'background_job', 'desktop_task', 'live_voice', 'memory_extract', 'observation_interpret',
     'observation_vision', 'observation_summary', 'user_vision', 'proactive_decide', 'thought',
     'look', 'repeat', 'worklog_fast', 'worklog_deep', 'model_test',
   ] as const,
@@ -54,7 +54,7 @@ export interface UsageCardProps {
   /** The bars by call and by channel under the sums. */
   calls: boolean;
   /** Why /diag/state could not be read, while nothing has been; null otherwise. */
-  unread: string | null;
+  unread: boolean;
 }
 
 export function UsageCard({ budget, calls: bars, unread }: UsageCardProps) {
@@ -81,7 +81,7 @@ export function UsageCard({ budget, calls: bars, unread }: UsageCardProps) {
       <GameFrame label={t('usage.frame')}>
         <div className={styles.calls}>
           {!m ? (
-            <p className={styles.note}>{unread != null ? i18next.t('ui:readFailed', { reason: unread }) : <><Spinner /> {t('usage.reading')}</>}</p>
+            <Skel rows={2} still={unread} />
           ) : (
             <div className={styles.sums}>
               <ReadTick value={`$${(m.cost_usd + m.estimated_usd).toFixed(2)}`} label={t('usage.cost')} />

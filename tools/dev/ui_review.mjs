@@ -1,8 +1,6 @@
 // Mirrors the dev console's main window into a web page, passes the page's mouse and keys back to it, and saves boxes drawn
 // on it with a note to notes/ui-feedback/ in the main checkout.
-// usage: python3 -I tools/dev/dev_console.py --remote-debugging-port=9333 --disable-backgrounding-occluded-windows \
-//          --disable-renderer-backgrounding   (without the last two a covered window stops sending frames)
-//        node tools/dev/ui_review.mjs   then open http://127.0.0.1:48781
+// The dev console's 界面圈改 key starts it and opens its page.
 //   EF_REVIEW_CDP  the shell's DevTools endpoint (default http://127.0.0.1:9333)
 //   EF_REVIEW_PORT this page's port (default 48781)
 import { execFileSync } from 'node:child_process';

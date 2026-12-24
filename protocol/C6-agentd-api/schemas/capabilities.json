@@ -25,9 +25,6 @@
         "personal_agent": {
           "type": "boolean"
         },
-        "harness_bridge": {
-          "type": "boolean"
-        },
         "computer_use": {
           "type": "boolean"
         },
@@ -58,7 +55,6 @@
         "daily_brief",
         "coding_sessions",
         "personal_agent",
-        "harness_bridge",
         "computer_use",
         "external_access",
         "motion_generation",
@@ -304,7 +300,6 @@
         "daily_brief": false,
         "coding_sessions": false,
         "personal_agent": false,
-        "harness_bridge": false,
         "computer_use": false,
         "external_access": false,
         "motion_generation": false,

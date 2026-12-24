@@ -156,3 +156,9 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* As wide as a server's address on this machine. */
+.url {
+  flex: none;
+  width: 212px;
+}

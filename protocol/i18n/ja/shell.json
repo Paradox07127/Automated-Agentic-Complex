@@ -1,8 +1,6 @@
 {
   "listSep": "、",
-  "agentdOffline": "バックグラウンドサービスが停止しています",
   "switches": {
-    "harnessBridgeOff": "OFF：「設定 › AIエンジン」で Codex、Claude Code または ACP を選んでください",
     "offReason": "OFF：「機能」で「{{name}}」をONにしてください"
   },
   "newTask": {
@@ -153,10 +151,6 @@
     "home": "ホームへ戻る"
   },
   "saveRefused": "デスクトップアプリがこの変更を受け付けませんでした",
-  "readFailed": {
-    "tasks": "タスクを読み込めませんでした：{{reason}}",
-    "pending": "未対応の項目を読み込めませんでした：{{reason}}"
-  },
   "platform": {
     "mac": {
       "fileManager": "Finder"
@@ -164,5 +158,6 @@
     "win": {
       "fileManager": "エクスプローラー"
     }
-  }
+  },
+  "agentdOffline": "バックグラウンドサービスが停止しています"
 }

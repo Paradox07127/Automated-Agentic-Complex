@@ -41,8 +41,6 @@ def parse_args(argv=None):
     parser.add_argument("--port", type=int, default=paths.AGENTD_PORT)
     parser.add_argument("--state-dir", default=paths.STATE_DIR_DEFAULT,
                         help="holds hook.token and ui-runtime.json (both 0600)")
-    parser.add_argument("--bin-dir", help="the shell's <support>/bin; agentd removes MCP server entries that run its launcher "
-                                          "only when given")
     parser.add_argument("--computer-control-socket", help="Companion native desktop JSONL socket; omitted disables MCP bridge")
     parser.add_argument("--privacy-config", help="Native config.json: the saved settings, read at start and on POST /settings/changed; the table defaults without it")
     parser.add_argument("--settings-defaulted", action="store_true",
@@ -86,7 +84,7 @@ def parse_args(argv=None):
     parser.add_argument("--describe", action="store_true",
                         help="print one JSON line with the contract versions and exit, touching no port or state dir")
     parser.add_argument("--reset-local-data", action="store_true",
-                        help="POST /reset's deletion in --state-dir while no agentd runs; prints its JSON body as one "
+                        help="deletes the user's data in --state-dir while no agentd runs; prints a JSON body as one "
                         "line and exits, 1 when it failed; the other arguments are not checked")
     args = parser.parse_args(argv)
     if args.reset_local_data:

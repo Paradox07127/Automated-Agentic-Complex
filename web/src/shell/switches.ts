@@ -4,13 +4,11 @@ import type { NavTarget } from './nav';
 import { pluginKey, type PluginState } from './plugins';
 import type { PageRoute } from './types';
 
-/** Why an entry is 已关闭 while its plug-in is off. harness_bridge has no switch of its own: picking another kernel than Pi turns it on. */
-export const offReason = (id: PluginId) =>
-  id === 'harness_bridge' ? i18next.t('shell:switches.harnessBridgeOff') : i18next.t('shell:switches.offReason', { name: i18next.t(`plugins:${id}`) });
+/** Why an entry is 已关闭 while its plug-in is off. */
+export const offReason = (id: PluginId) => i18next.t('shell:switches.offReason', { name: i18next.t(`plugins:${id}`) });
 
-/** A plug-in's card on 功能; for harness_bridge the kernel table in 设置, where picking another kernel than Pi turns it on. */
-export const switchRoute = (id: PluginId): NavTarget =>
-  id === 'harness_bridge' ? { page: 'settings', group: 'kernel', item: 'kernel' } : { page: 'features', item: pluginKey(id) };
+/** A plug-in's card on 功能. */
+export const switchRoute = (id: PluginId): NavTarget => ({ page: 'features', item: pluginKey(id) });
 
 /** Where 「打开」 on a plug-in's card and ⌘K's 「打开 X」 go: the place its feature is used. Plug-ins that work in the background have none. */
 export const PLUGIN_OPEN: Partial<Record<PluginId, NavTarget>> = {
@@ -24,28 +22,10 @@ export const PLUGIN_OPEN: Partial<Record<PluginId, NavTarget>> = {
   dance: { page: 'character', pane: 'mmd' },
 };
 
-/** Whether 对话 runs: on light_ai or, for another kernel, harness_bridge. */
-export const chatRuns = (plugins: PluginState): boolean => plugins.light_ai || plugins.harness_bridge;
-
-/** Whether a plug-in's place can be used; light_ai's is 对话. */
-export const openable = (id: PluginId, plugins: PluginState): boolean => (id === 'light_ai' ? chatRuns(plugins) : plugins[id]);
-
-/** The plug-in the kernel runs on if `on` finds it off: Pi runs on light_ai, any other kernel on harness_bridge
- *  (agentd integration.py _backend_row). */
-export const kernelOff = (pi: boolean, on: (id: PluginId) => boolean): PluginId | undefined => {
-  const id = pi ? 'light_ai' : 'harness_bridge';
-  return on(id) ? undefined : id;
-};
-
-/** The values saving plug-in `id`'s switch writes: 「AI 对话」 turns harness_bridge on with light_ai for another kernel than Pi and off
- *  with it, and 编码会话 its one reading on with it (turning that reading off deletes what it recorded, so only its card, which asks
- *  first, does). */
-export function pluginSaveChanges(id: PluginId, on: boolean, pi: boolean): Record<string, boolean> {
-  const changes: Record<string, boolean> = { [pluginKey(id)]: on };
-  if (id === 'light_ai' && (!on || !pi)) changes[pluginKey('harness_bridge')] = on;
-  if (id === 'coding_sessions' && on) changes.agent_sessions = true;
-  return changes;
-}
+/** The values saving plug-in `id`'s switch writes: 编码会话 turns its one reading on with it (turning that reading off deletes what it
+ *  recorded, so only its card, which asks first, does). */
+export const pluginSaveChanges = (id: PluginId, on: boolean): Record<string, boolean> =>
+  ({ [pluginKey(id)]: on, ...(id === 'coding_sessions' && on && { agent_sessions: true }) });
 
 /** `a|b` as「A 或 B」. */
 const eitherText = (item: string) =>
@@ -74,7 +54,7 @@ function block(id: PluginId, on: boolean, plugins: PluginState): Blocked | undef
   return lacks.length > 0 ? { reason: prerequisiteReason(lacks), to: switchRoute(lacks[0]!.split('|')[0] as PluginId), prerequisite: true } : undefined;
 }
 
-export const pluginBlock = (id: PluginId, plugins: PluginState): Blocked | undefined => block(id, openable(id, plugins), plugins);
+export const pluginBlock = (id: PluginId, plugins: PluginState): Blocked | undefined => block(id, plugins[id], plugins);
 
 /** What keeps a page from use: undefined while one of its plug-ins is usable, else a prerequisite of one that is on, else the first's switch. */
 export function routeBlock(r: Pick<PageRoute, 'pluginsAny'>, plugins: PluginState): Blocked | undefined {

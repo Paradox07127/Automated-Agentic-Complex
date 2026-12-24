@@ -1,11 +1,10 @@
-import type { ChainEdit } from '../../../bridge';
 import type { GraphIndex } from './chainPath';
-import type { GraphSeg, MotionGraph } from './graph';
+import type { MotionGraph } from './graph';
 
 export const BLEND_MAX = 2;
 const BLEND_STEP = 0.05;
 
-// Dividing the step count lands on the literal's double (0.3); multiplying by the step drifts off it, and a draft stays dirty.
+// Dividing the step count lands on the literal's double (0.3); multiplying by the step drifts off it.
 export const fixBlend = (s: number) => Math.round(Math.min(BLEND_MAX, Math.max(0, s)) / BLEND_STEP) / (1 / BLEND_STEP);
 
 /** pose_family.gap_cm over two aligned poses already in cm: the largest key-bone distance, to 0.1 cm. */
@@ -23,27 +22,6 @@ export function poseGap(g: MotionGraph, ix: GraphIndex, from: string, to: string
   const b = g.poses?.[to];
   if (!a || !b) return null;
   return keyBoneGap(ix.clips.get(from)?.loop ? a.start : a.end, b.start);
-}
-
-/** The hold the proposal gives a clip; undefined when it does not set one. */
-export function holdOf(edits: ChainEdit[], clip: string): number | undefined {
-  const e = edits.find((x) => x.op === 'set' && x.clip === clip);
-  return e?.op === 'set' ? e.hold : undefined;
-}
-
-export function proposedSegs(g: MotionGraph, ix: GraphIndex, key: string, edits: ChainEdit[]): GraphSeg[] {
-  const own = g.chains[key]!;
-  const clips = own.map((s) => s.clip);
-  for (const e of edits) {
-    if (e.op === 'replace' && e.chain === key) clips[e.index] = e.clip;
-    else if (e.op === 'insert' && e.chain === key) clips.splice(e.index, 0, e.clip);
-  }
-  return clips.map((clip) => {
-    const c = ix.clips.get(clip);
-    const seg = own.find((s) => s.clip === clip) ?? { clip, length_s: c?.length_s ?? null, loop: !!c?.loop, blend_in_s: c?.blend_in_s ?? null };
-    const hold = holdOf(edits, clip);
-    return hold === undefined ? seg : { ...seg, hold_range_s: [hold, hold] };
-  });
 }
 
 interface Candidate {
@@ -76,21 +54,4 @@ export function candidates(g: MotionGraph, ix: GraphIndex, clips: string[], inde
       ...(next !== undefined ? { after: poseGap(g, ix, c.name, next) } : {}),
     }))
     .sort((a, b) => worst(a) - worst(b) || (a.clip < b.clip ? -1 : 1));
-}
-
-/**
- * The edits with `e` added: a replace of the segment the chain's last edit put in takes that edit's clip instead, and a hold
- * takes the place of the clip's earlier one.
- */
-export function addEdit(edits: ChainEdit[], e: ChainEdit): ChainEdit[] {
-  if (e.op === 'set') {
-    const at = edits.findIndex((x) => x.op === 'set' && x.clip === e.clip);
-    return at < 0 ? [...edits, e] : edits.map((x, i) => (i === at ? e : x));
-  }
-  if (e.op === 'replace') {
-    const at = edits.findLastIndex((x) => (x.op === 'replace' || x.op === 'insert') && x.chain === e.chain);
-    const last = edits[at];
-    if (last && 'index' in last && last.index === e.index) return edits.map((x, i) => (i === at ? { ...x, clip: e.clip } : x));
-  }
-  return [...edits, e];
 }

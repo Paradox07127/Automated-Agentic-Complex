@@ -401,13 +401,7 @@
   height: max(32px, calc(var(--u) * 36));
   padding: 0 calc(var(--u) * 40) 0 calc(var(--u) * 18);
   border-radius: calc(var(--u) * 18) 0 0 calc(var(--u) * 18);
-  background: color-mix(in srgb, var(--ef-danger-vivid) 55%, var(--ef-hud-shade));
-  color: var(--ef-hud-ink);
   font-size: max(var(--ef-fs-caption), calc(var(--u) * 15));
-}
-
-.key[data-tone='skip'] button:hover:not([aria-disabled='true']) {
-  background: color-mix(in srgb, var(--ef-danger-vivid) 70%, var(--ef-hud-shade));
 }
 
 .arrow::before {
@@ -437,13 +431,6 @@
 .key[data-tone='alt'] button {
   justify-content: center;
   min-width: calc(var(--u) * 150);
-  border: calc(var(--u) * 2) solid color-mix(in srgb, var(--ef-hud-ink) 30%, transparent);
-  background: color-mix(in srgb, var(--ef-hud-solid) 92%, transparent);
-  color: var(--ef-hud-ink);
-}
-
-.key[data-tone='alt'] button:hover:not([aria-disabled='true']) {
-  background: var(--ef-g-btn-dark-hover);
 }
 
 .key button:focus-visible {

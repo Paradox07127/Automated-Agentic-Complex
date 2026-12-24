@@ -1,102 +1,80 @@
-import { useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
 import { Trans, useTranslation } from 'react-i18next';
-import { get, isConflict, patch, seg } from '../../bridge/agentd';
-import type { MemoryTaskCardResponse, MemoryTaskResponse, MemoryTasksResponse } from '../../bridge/agentd-routes.generated';
+import { get } from '../../bridge/agentd';
+import type { MemoryProjectsResponse, MemorySessionsResponse } from '../../bridge/agentd-routes.generated';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { secToMs } from '../../domain/units';
-import { useDevMode } from '../../shell/devMode';
-import { toast } from '../../shell/toast';
 import { keyText } from '../../bridge/platformText';
-import { Btn, Empty, ErrBar, InfoTip, KV, SearchField, SecHead, Skel, TextArea } from '../../ui';
-import { Frame, Line, Lines, Note, Spacer, Text } from './Detail';
+import { Empty, ReadIssue, SearchField, Skel } from '../../ui';
+import { Frame, Line, Lines, Note, Text } from './Detail';
 import detail from './Detail.module.css';
-import { errorText } from '../../features/error/recordError';
 import { ymd } from './model';
 import { Block, DetailCol, DetailHead, List, Lnk, Panel, Row, Glyph, useNarrow } from './parts';
 import styles from './Cols.module.css';
 
-type WorkTask = MemoryTasksResponse['tasks'][number];
+type Project = MemoryProjectsResponse['projects'][number];
 
-/** worklog.py task statuses, in the order the groups are listed, with each group's micro label. */
-const STATUS = [
-  { id: 'active', en: 'Active' },
-  { id: 'parked', en: 'Parked' },
-  { id: 'done', en: 'Done' },
-  { id: 'uncertain', en: 'Uncertain' },
-] as const;
-type Status = (typeof STATUS)[number]['id'];
-
-const statusLabel = (t: TFunction<['memory', 'common']>, s: Status) => (s === 'active' ? t('common:status.inProgress') : t(`projects.status.${s}`));
+/** Sessions outside any project share the entry without a name. */
+const nameOf = (t: TFunction<['memory', 'common']>, p: Project) => p.project || t('projects.unnamed');
 
 interface ProjectsProps {
-  tasks: WorkTask[] | undefined;
-  error: string | null;
-  onRetry: () => void;
+  projects: Project[] | undefined;
+  failed: boolean;
   initialQ: string;
   /** Opens a session's summary on the briefing of its day; `at` is its start, epoch ms. */
   onSession: (id: string, at: number) => void;
 }
 
-export function Projects({ tasks, error, onRetry, initialQ, onSession }: ProjectsProps) {
+export function Projects({ projects, failed, initialQ, onSession }: ProjectsProps) {
   const { t } = useTranslation(['memory', 'common']);
   const narrow = useNarrow();
   const [q, setQ] = useState(initialQ);
   const [sel, setSel] = useState<string | null>(null);
   const [drawer, setDrawer] = useState(false);
-  const all = STATUS.flatMap((s) => (tasks ?? []).filter((x) => x.status === s.id).sort((a, b) => b.last_at - a.last_at));
+  const all = projects ?? [];
   const needle = q.trim().toLowerCase();
-  const shown = all.filter((x) => `${x.title} ${x.goal} ${x.progress}`.toLowerCase().includes(needle));
-  const open = shown.find((x) => x.id === sel) ?? (narrow ? undefined : shown[0]);
+  const shown = all.filter((x) => [nameOf(t, x), ...x.next_steps, ...x.days.map((d) => d.summary)].join(' ').toLowerCase().includes(needle));
+  const open = shown.find((x) => x.project === sel) ?? (narrow ? undefined : shown[0]);
 
   let list;
-  if (error != null) list = <List><ErrBar message={t('projects.readFailed', { reason: error })} onRetry={onRetry} /></List>;
-  else if (tasks == null)
+  if (projects == null)
     list = (
       <List>
-        <Skel rows={6} height={58} />
+        <Skel rows={6} height={58} still={failed} />
       </List>
     );
-  else if (tasks.length === 0) list = <List><Empty size="compact" title={t('projects.none')} /></List>;
+  else if (projects.length === 0) list = <List><Empty size="compact" title={t('projects.none')} /></List>;
   else if (shown.length === 0) list = <List><Empty inline title={t('projects.noMatch')} action={<Lnk onClick={() => setQ('')}>{t('archive.clearFilter')}</Lnk>} /></List>;
   else
     list = (
       <List label={t('common:nav.projects')}>
-        {STATUS.map((s) => {
-          const rows = shown.filter((x) => x.status === s.id);
-          return rows.length === 0 ? null : (
-            <div key={s.id} role="group" aria-label={statusLabel(t, s.id)} className={styles.grp}>
-              <SecHead title={statusLabel(t, s.id)} count={rows.length} micro={s.en} />
-              {rows.map((task) => (
-                <div key={task.id} data-project={task.id}>
-                  <Row
-                    selected={open?.id === task.id}
-                    lead={<Glyph name="folder" size={18} />}
-                    title={
-                      <>
-                        <span className={detail.code} aria-hidden="true">
-                          {`00.1${String(all.indexOf(task) + 1).padStart(2, '0')}`}
-                        </span>
-                        {task.title}
-                      </>
-                    }
-                    sub={
-                      <>
-                        <span>{task.project ?? '—'}</span>
-                        <span className="num">{ymd(secToMs(task.last_at))}</span>
-                        <span>
-                          <Trans t={t} i18nKey="projects.sessions" values={{ n: task.sessions }} components={{ num: <span className="num" /> }} />
-                        </span>
-                      </>
-                    }
-                    onClick={() => (setSel(task.id), setDrawer(narrow))}
-                  />
-                </div>
-              ))}
-            </div>
-          );
-        })}
+        {shown.map((p) => (
+          <div key={p.project} data-project={p.project}>
+            <Row
+              selected={open?.project === p.project}
+              lead={<Glyph name="folder" size={18} />}
+              title={
+                <>
+                  <span className={detail.code} aria-hidden="true">
+                    {`00.1${String(all.indexOf(p) + 1).padStart(2, '0')}`}
+                  </span>
+                  {nameOf(t, p)}
+                </>
+              }
+              sub={
+                <>
+                  <span className="num">{ymd(secToMs(p.last_at))}</span>
+                  <span>
+                    <Trans t={t} i18nKey="projects.sessions" values={{ n: p.sessions }} components={{ num: <span className="num" /> }} />
+                  </span>
+                </>
+              }
+              onClick={() => (setSel(p.project), setDrawer(narrow))}
+            />
+          </div>
+        ))}
       </List>
     );
 
@@ -112,114 +90,51 @@ export function Projects({ tasks, error, onRetry, initialQ, onSession }: Project
       </section>
       {open && (
         <DetailCol narrow={narrow} open={drawer} label={t('projects.detailLabel')} onClose={() => setDrawer(false)}>
-          <ProjectDetail key={open.id} task={open} onSession={onSession} {...(narrow ? { onClose: () => setDrawer(false) } : {})} />
+          <ProjectDetail key={open.project} project={open} onSession={onSession} {...(narrow ? { onClose: () => setDrawer(false) } : {})} />
         </DetailCol>
       )}
     </div>
   );
 }
 
-function ProjectDetail({ task, onSession, onClose }: { task: WorkTask; onSession: (id: string, at: number) => void; onClose?: () => void }) {
-  const { t: tr } = useTranslation(['memory', 'common']);
-  const dev = useDevMode();
-  const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['memory', 'task', task.id], queryFn: () => get<MemoryTaskResponse>(`/memory/tasks/${seg(task.id)}`) });
-  const t = q.data?.task ?? task;
-  const [goal, setGoal] = useState<string | null>(null);
-  const [rev, setRev] = useState(t.revision);
-  const typed = useRef(goal);
-  typed.current = goal;
-  const [busy, setBusy] = useState(false);
-  const edit = () => {
-    setGoal(t.goal);
-    setRev(t.revision);
-  };
-  const save = () => {
-    const sent = goal;
-    const text = sent?.trim();
-    if (!text || busy) return;
-    setBusy(true);
-    patch<MemoryTaskCardResponse>(`/memory/tasks/${seg(t.id)}`, { expected_revision: rev, goal: text })
-      .then(
-        (r) => {
-          // Text typed while the save ran stays in the editor, now over the revision just written.
-          if (typed.current === sent) setGoal(null);
-          else setRev(r.revision);
-          toast(tr('projects.goalUpdated'));
-        },
-        (e: unknown) => toast(tr('toast.failed.correct', { reason: isConflict(e) ? tr('toast.conflict') : errorText(e) }), { severity: isConflict(e) ? 'warning' : 'danger' }),
-      )
-      .finally(() => {
-        setBusy(false);
-        void qc.invalidateQueries({ queryKey: ['memory', 'tasks'] });
-        void qc.invalidateQueries({ queryKey: ['memory', 'task', t.id] });
-      });
-  };
-  const foot =
-    goal != null ? (
-      <>
-        <Btn variant="secondary" onClick={() => setGoal(null)}>
-          {tr('common:actions.cancel')}
-        </Btn>
-        <Btn loading={busy} disabled={!goal.trim()} disabledReason={tr('projects.goalEmpty')} onClick={save}>
-          {tr('common:actions.save')}
-        </Btn>
-      </>
-    ) : (
-      <>
-        <Btn onClick={edit}>{tr('projects.editGoal')}</Btn>
-        <InfoTip>{tr('projects.editNote')}</InfoTip>
-        <Spacer />
-      </>
-    );
+function ProjectDetail({ project, onSession, onClose }: { project: Project; onSession: (id: string, at: number) => void; onClose?: () => void }) {
+  const { t } = useTranslation(['memory', 'common']);
+  const q = useQuery({ queryKey: ['memory', 'project', project.project], queryFn: () => get<MemorySessionsResponse>(`/memory/sessions?${new URLSearchParams({ project: project.project })}`) });
   return (
-    <Frame id={t.id} head={<DetailHead title={t.title} micro={dev ? `Task / ${t.status}` : statusLabel(tr, t.status as Status)} {...(onClose ? { onClose } : {})} />} foot={foot}>
-      <Block title={tr('projects.goal')}>
-        {goal != null && rev !== t.revision && (
-          <Note>
-            {tr('detail.updatedElsewhere', { text: t.goal })} <Lnk onClick={edit}>{tr('projects.loadLatest')}</Lnk>
-          </Note>
-        )}
-        {goal != null ? (
-          <TextArea
-            label={tr('projects.goal')}
-            value={goal}
-            maxLength={500}
-            rows={2}
-            autoFocus
-            onChange={setGoal}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                e.preventDefault();
-                setGoal(null);
-              }
-            }}
-          />
+    <Frame id={project.project} head={<DetailHead title={nameOf(t, project)} micro="Project" {...(onClose ? { onClose } : {})} />}>
+      <Block title={t('projects.progress')}>
+        {project.days.length === 0 ? (
+          <Note>{t('projects.noDays')}</Note>
         ) : (
-          <Text>{t.goal}</Text>
+          <Lines>
+            {project.days.map((d) => (
+              <Line key={d.date} at={d.date}>
+                {d.summary}
+              </Line>
+            ))}
+          </Lines>
         )}
       </Block>
-      <KV
-        items={[
-          { key: tr('projects.progress'), value: t.progress },
-          { key: tr('projects.nextStep'), value: t.next_step ?? '—' },
-          { key: tr('projects.project'), value: t.project ?? '—' },
-        ]}
-      />
+      {project.next_steps.length > 0 && (
+        <Block title={t('projects.nextStep')}>
+          {project.next_steps.map((step) => (
+            <Text key={step}>{step}</Text>
+          ))}
+        </Block>
+      )}
       <Block
-        title={tr('projects.sessionsTitle')}
-        note={q.data && <Trans t={tr} i18nKey="projects.sessionCount" count={q.data.sessions.length} components={{ num: <span className="num" /> }} />}
+        title={t('projects.sessionsTitle')}
+        note={<Trans t={t} i18nKey="projects.sessionCount" count={project.sessions} components={{ num: <span className="num" /> }} />}
       >
-        {q.isError ? (
-          <ErrBar message={tr('projects.sessionsFailed', { reason: errorText(q.error) })} onRetry={() => void q.refetch()} />
-        ) : !q.data ? (
-          <Skel rows={3} />
+        <ReadIssue q={q} what={t('projects.sessionsTitle')} />
+        {!q.data ? (
+          <Skel rows={3} still={q.isError} />
         ) : q.data.sessions.length === 0 ? (
-          <Note>{tr('projects.noSessions')}</Note>
+          <Note>{t('projects.noSessions')}</Note>
         ) : (
           <Lines>
             {q.data.sessions.map((s) => (
-              <Line key={s.id} at={`${s.agent_name ?? tr('common:nav.operator')} │ ${formatClock(secToMs(s.start))}`} end={<Lnk onClick={() => onSession(s.id, secToMs(s.start))}>{tr('projects.viewInBrief')}</Lnk>}>
+              <Line key={s.id} at={`${s.agent_name ?? t('common:nav.operator')} │ ${ymd(secToMs(s.start))} ${formatClock(secToMs(s.start))}`} end={<Lnk onClick={() => onSession(s.id, secToMs(s.start))}>{t('projects.viewInBrief')}</Lnk>}>
                 {s.title}
               </Line>
             ))}

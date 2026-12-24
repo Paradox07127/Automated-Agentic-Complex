@@ -62,6 +62,9 @@ export const ROWS: readonly Setting[] = [
 ];
 
 const defaultOf = (row: Setting, platform: ShellPlatform): SettingValue => (platform === 'windows' ? row.windowsDefault : undefined) ?? row.default;
+/** 录屏或共享屏幕时把她藏起来; config.json may still hold what it was before: a switch (`false`: off), or `together`. */
+export const captureMode = (saved: Record<string, unknown>): 'always' | 'never' =>
+  ([false, 'together', 'never'].includes(saved.hide_on_screen_capture as string | boolean) ? 'never' : 'always');
 
 /** Whether config.json has never held 语音 (`plugins.voice`), which a first launch then sets by the machine. */
 export const voiceUnset = (saved: Record<string, unknown>): boolean => !(isObject(saved.plugins) && Object.hasOwn(saved.plugins, 'voice'));
@@ -211,6 +214,7 @@ export function current(saved: Record<string, SettingValue>, login: boolean | nu
       values[key] = stored !== undefined && accepts(row, stored) ? stored : fallback;
     }
   }
+  values.hide_on_screen_capture = captureMode(saved);
   // 画质总档 never saved, or a stored tier its rows no longer match, reads as the tier its rows match.
   if (saved.render_quality === undefined || !accepts(rowByKey('render_quality')!, saved.render_quality)
     || (values.render_quality !== 'custom' && tierOf(values) !== values.render_quality)) values.render_quality = tierOf(values);

@@ -40,13 +40,13 @@ describe('states and navigation', () => {
     window.agenticComplex = { ...bridge, settings: { ...bridge.settings, read: () => Promise.reject(new Error('config_unreadable')) } };
     await mount('&group=privacy');
     // Shown once above the group; disabled switches keep it as their hidden description.
-    expect((await screen.findAllByText('读取设置失败，这一组暂不能修改')).filter((el) => !el.closest('[hidden]'))).toHaveLength(1);
+    expect((await screen.findAllByText(/配置文件读取失败/)).filter((el) => !el.closest('[hidden]'))).toHaveLength(1);
     expect(screen.getByRole('region', { name: '外发总览' })).toBeTruthy();
     expect(screen.getByRole('switch', { name: '发送前脱敏敏感信息' }).getAttribute('aria-disabled')).toBe('true');
     cleanup();
     await mount('&group=kernel');
-    expect(await screen.findByRole('region', { name: '当前 AI 引擎' })).toBeTruthy();
-    expect(screen.queryByText(/读取设置失败/)).toBeNull();
+    expect(await screen.findByRole('region', { name: 'AI 引擎' })).toBeTruthy();
+    expect(screen.queryByText(/配置文件读取失败/)).toBeNull();
   });
 
   it('opens the fold of the row a link names each time, at full height before it scrolls to that row', async () => {

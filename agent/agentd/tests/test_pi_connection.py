@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from infra.secrets import MemorySecrets, ModelError
@@ -12,6 +13,7 @@ from character_agent.harness.transport import join_reapers
 from character_agent.engine import Engine
 from character_agent.services.settings import DEFAULTS, RuntimeSettings
 from models.model_backends import ModelSettings
+from models.usage import UNPRICED_USD_PER_MTOK
 
 # Fake runner: records every frame and its environment, answers ready and result.
 FAKE_RUNNER = r'''
@@ -70,7 +72,7 @@ class PiConnectionCase(unittest.TestCase):
         c = self.engine = Engine.__new__(Engine)
         c.server = SimpleNamespace(models=self.models, runtime_notice=None)
         c.state_dir = self.root / "personal"
-        c.settings = RuntimeSettings(c.state_dir)
+        c.settings = RuntimeSettings(c.state_dir, lambda provider: None)
         c.settings.data["workspace_dir"] = str(self.root / "workspace")
         c.harness_sites = {"harness.pi": str(site)}
         c.session_factory_override = None
@@ -105,6 +107,16 @@ class MappingTests(PiConnectionCase):
                 self.assertEqual(self.engine._pi_connection(config),
                                  {"provider": provider, "auth_source": "api_key", "base_url": url})
 
+    def test_a_service_whose_key_is_gone_does_not_send_her_to_the_codex_that_is_signed_in(self):
+        self.auth.connected = False
+        self.rows.append({"backend": "codex", "path": "/bin/codex", "entry_supported": True, "authenticated": True, "auth_method": "chatgpt"})
+        for provider, backend in (("deepseek", "pi"), ("chatgpt", "codex")):
+            with self.subTest(provider=provider), patch.object(self.engine, "_pi_available", return_value=True), \
+                    patch("character_agent.engine.plugins.on", return_value=True):
+                self.use(provider)
+                self.engine._auto_select(refresh=True)
+                self.assertEqual(self.engine.settings.snapshot()["backend"], backend)
+
     def test_an_explicit_provider_sends_its_key_only_to_its_saved_endpoint(self):
         for provider, url in (("openai", "https://gateway.example/openai/v1"), ("anthropic", "https://gateway.example/anthropic")):
             with self.subTest(provider=provider):
@@ -129,7 +141,7 @@ class SessionTests(PiConnectionCase):
         self.assertEqual(rate(), {"input": 0, "output": 0})
         self.models.llm_url = "https://gateway.example/v1"
         self.use("compatible", api_key="fake-key", model="m")
-        self.assertEqual(rate(), DEFAULTS["unpriced_usd_per_mtok"])
+        self.assertEqual(rate(), UNPRICED_USD_PER_MTOK)
 
     def test_every_query_carries_the_current_token_and_nothing_reads_pi_login(self):
         self.use("chatgpt", model="gpt-5.5")

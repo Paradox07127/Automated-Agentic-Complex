@@ -166,11 +166,8 @@ class FakeSemantic:
 class WorkSignalsTest(unittest.TestCase):
     def setUp(self):
         self.now, self.posts, self.allowed = T0, [], True
-        self.cards = [dict(id='task-A', title='修渲染', status='active', next_step='检查材质', last_at=T0 - 25 * 3600)]
         self.summaries = []
-        self.worklog = NS(tasks=lambda statuses: [c for c in self.cards if c['status'] in statuses],
-                          sessions_for_task=lambda ident: [],
-                          sessions_on=lambda day: [s for s in self.summaries if s['day'] == day],
+        self.worklog = NS(sessions_on=lambda day: [s for s in self.summaries if s['day'] == day],
                           generation=0, character=lambda: 'test')
         self.gate = Gate(enabled=True)
         self.client = FakeSemantic()
@@ -183,15 +180,14 @@ class WorkSignalsTest(unittest.TestCase):
         self.signals.tick(self.now)
 
     def repeat_data(self):
-        self.cards = []
         self.summaries = [dict(id=ident, day=day, title='整理日报', body={}, state='completed',
                                agent='claude', session_key=ident)
                           for ident, day in (('a', '2026-10-31'), ('b', '2026-11-01'), ('c', '2026-11-02'))]
 
-    def test_repeat_summaries_are_not_sent_once_consent_or_reset_changes_while_queued(self):
+    def test_repeat_summaries_are_not_sent_once_consent_changes_while_queued(self):
         def revoke():
             self.allowed = False
-        for change, sent in ((lambda: None, 1), (revoke, 0), (lambda: self.signals.reset(), 0)):
+        for change, sent in ((lambda: None, 1), (revoke, 0)):
             with self.subTest(change=change):
                 self.setUp()
                 self.repeat_data()

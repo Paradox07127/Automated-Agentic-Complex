@@ -2,30 +2,26 @@
 import datetime
 import json
 from pathlib import Path
+import subprocess
 import tempfile
+import threading
 import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from support import enable_plugins, model_services, until
+from support import give_stores, enable_plugins, model_services, until
 
 from brain.egress import EgressPolicy
 from character_agent.integration import CharacterAgentController
-from character_agent.services.settings import DEFAULTS, RuntimeSettings
+from character_agent.services.settings import DEFAULTS, RuntimeSettings, engine_on
 from daemon.agentd_server import AgentdServer
 import test_character_agent_semantic as semantic_fixture
 import test_route_registry
 from test_character_agent_runtime import FakeSession
 
-from infra.store import open_store
-from personal.memory import Memory
 
 PORT = 48810
-
-
-def route(backend, model=None, effort=None, acp_agent=None):
-    return {'backend': backend, 'acp_agent': acp_agent, 'model': model, 'effort': effort}
 
 
 class RuntimeRouteTests(unittest.TestCase):
@@ -38,9 +34,7 @@ class RuntimeRouteTests(unittest.TestCase):
             self.server = AgentdServer(('127.0.0.1', PORT), 'hook-token', 'ui-token')
         self.server.server_port = PORT
         self.server.egress = EgressPolicy()
-        db = open_store(self.root / 'agentd.sqlite')
-        self.addCleanup(db.close)
-        self.server.memory = Memory(db)
+        db = give_stores(self, self.server, self.root)
         model_services(self.server, self.root, db)
         self.server.mouth = object()
         self.controller = self.server.character_agent = CharacterAgentController(self.server, self.root)
@@ -67,7 +61,8 @@ class RuntimeRouteTests(unittest.TestCase):
     @staticmethod
     def found(backend, authenticated):
         return {'backend': backend, 'runtime_source': 'local_cli', 'path': '/synthetic/local_cli/' + backend,
-                'version': 'test', 'entry_supported': True, 'authenticated': authenticated}
+                'version': 'test', 'entry_supported': True, 'authenticated': authenticated,
+                'auth_method': 'chatgpt' if authenticated else 'none'}
 
     def real_discovery(self):
         """agentd's own discovery over one fake Codex; returns its probes so far, its clock and its sign-in."""
@@ -75,6 +70,8 @@ class RuntimeRouteTests(unittest.TestCase):
         probes, clock, signed_in = [], [1e9], [True]
         def probe(argv, backend, timeout, env=()):
             probes.append((argv[0], argv[1]))
+            if argv[1] == 'login' and signed_in[0] is None:
+                raise subprocess.TimeoutExpired(argv, timeout)
             return SimpleNamespace(returncode=0 if argv[1] != 'login' or signed_in[0] else 1, stderr='',
                                    stdout={'--version': 'codex-cli 1.0.0', 'app-server': '--listen'}.get(argv[1], 'ChatGPT'))
         for patched in (patch('character_agent.harness.discovery._probe', probe),
@@ -115,16 +112,18 @@ class RuntimeRouteTests(unittest.TestCase):
 
     def test_a_picked_program_is_found_by_one_scan_in_the_background(self):
         probes, _, _ = self.real_discovery()
-        picked = self.root / 'picked' / 'codex'; picked.parent.mkdir()
-        picked.write_text('', encoding='utf-8'); picked.chmod(0o755)
-        self.controller.settings.save({**self.controller.settings.snapshot(), 'backend': 'codex', 'runtime_source': 'local',
-                                       'executable': str(picked)})
-        with self.discovery._scanning:  # the scan it starts waits
-            self.assertEqual(self.request('GET')[1]['error'], 'runtime_discovery_pending')
-        self.quiet(); probes.clear()
-        found = self.request('GET')[1]
-        self.assertEqual((found['error'], found['selected_runtime']['path']), (None, str(picked)))
-        self.assertEqual(probes, [])
+        codex = {'backend': 'codex', 'runtime_source': 'local'}
+        for where in ('main', 'background'):
+            with self.subTest(where=where):
+                picked = self.root / where / 'codex'; picked.parent.mkdir()
+                picked.write_text('', encoding='utf-8'); picked.chmod(0o755)
+                own = {**engine_on([], 'codex', None), 'executable': str(picked)}
+                self.controller.settings.save({**codex, **own} if where == 'main' else {**codex, 'background': own})
+                with self.discovery._scanning:  # the scan it starts waits
+                    self.assertEqual(self.request('GET')[1]['routes']['chat' if where == 'main' else where]['error'], 'runtime_discovery_pending')
+                self.quiet(); probes.clear()
+                self.assertIsNone(self.request('GET')[1]['routes']['chat' if where == 'main' else where]['error'])
+                self.assertEqual(probes, [])
 
     def test_partial_runtime_put_preserves_every_omitted_effective_setting(self):
         for setup in (None, {'model': 'chosen-model', 'executable': '/synthetic/local_cli/codex',
@@ -141,11 +140,10 @@ class RuntimeRouteTests(unittest.TestCase):
                 updated = self.put(changes)
                 code, after = self.request('GET')
                 self.assertEqual(code, 200)
-                # The reply's routes add readiness to the saved ones.
-                expected = {**{key: before[key] for key in DEFAULTS if key != 'routes'}, **changes}
+                expected = {**{key: before[key] for key in DEFAULTS}, **changes}
                 self.assertEqual({key: updated[key] for key in expected}, expected)
                 self.assertEqual({key: after[key] for key in expected}, expected)
-                self.assertEqual(RuntimeSettings(self.root).snapshot(), {**expected, 'routes': {}})
+                self.assertEqual(RuntimeSettings(self.root, lambda provider: None).snapshot(), expected)
 
     def test_a_switch_that_names_only_the_engine_is_accepted_from_every_other_one(self):
         engines = {'pi': {'auth_source': 'local_no_auth'}, 'codex': {'auth_source': 'product_login', 'provider': 'openai'},
@@ -180,10 +178,12 @@ class RuntimeRouteTests(unittest.TestCase):
         self.assertFalse(self.server.observation_paused())  # the quiet hours that turned it on are off
         self.assertEqual(self.controller.settings.snapshot(),
                          {**before, 'reply_language': 'auto', 'history_retention': 'keep', 'pi_tool_approval': True})
-        self.controller.settings.save({**before, 'reply_language': 'en'})
         self.server.character_agent, self.server.state_dir = None, self.root  # AI 对话 is off
-        self.assertEqual(reset('POST')[0], 200)
-        self.assertEqual(RuntimeSettings(self.root).snapshot()['reply_language'], 'auto')
+        old = {'backend': 'codex', 'runtime_source': 'local', 'reply_language': 'en',
+               'routes': {'memory': {'backend': 'pi', 'acp_agent': None, 'model': None, 'effort': None}}}
+        self.controller.settings.path.write_text(json.dumps(old), encoding='utf-8')
+        self.assertEqual(reset('POST'), (200, {'rows': []}))
+        self.assertEqual(json.loads(self.controller.settings.path.read_text(encoding='utf-8')), {**old, 'reply_language': 'auto'})
 
     def test_revoking_a_folder_takes_back_its_runs_and_deliveries_even_when_its_default_cannot_be_cleared(self):
         inputs = self.root / 'inputs'; inputs.mkdir()
@@ -217,6 +217,108 @@ class RuntimeRouteTests(unittest.TestCase):
         self.assertGreater(mended(), signed_in)
 
 
+    def test_a_signed_out_way_to_an_account_gives_way_to_a_signed_in_one_and_says_so_but_never_to_an_api_key(self):
+        self.put({'backend': 'codex'})
+        apps = {}
+        engine, models = self.controller.engine, self.server.models
+        engine.logins.signed_in = lambda backend, *_: apps.get(backend, False)
+        ran = lambda: (engine.config()['backend'], engine.config()['auth_source'])  # noqa: E731
+        using = lambda: self.request('GET')[1]['routes']['chat']['using']  # noqa: E731
+        self.assertEqual((ran(), using()), (('codex', 'existing_login'), None))
+        self.rows[0] = self.found('codex', False)
+        self.assertEqual((using(), self.request('GET')[1]['error']), (None, 'native_login_required'))
+        apps['codex'] = True
+        self.assertEqual((ran(), using()['auth_source'], self.request('GET')[1]['auth_source']),
+                         (('codex', 'product_login'), 'product_login', 'existing_login'))
+        # Pi's ChatGPT connection signed out: Codex's own sign-in runs, unless it is an API key billed by use.
+        apps.clear()
+        self.put({'backend': 'pi'})
+        self.assertEqual(models.snapshot()['provider'], 'chatgpt')
+        self.assertEqual(ran()[0], 'pi')
+        self.rows[0] = self.found('codex', True)
+        self.assertEqual(ran(), ('codex', 'existing_login'))
+        for method in ('api_key', 'api_key_helper', 'third_party', 'oauth_token', 'access_token', 'unknown'):
+            self.rows[0] = {**self.rows[0], 'auth_method': method}
+            self.assertEqual(ran()[0], 'pi', method)
+        # Another service is another account.
+        self.rows[0] = {**self.rows[0], 'auth_method': 'chatgpt'}
+        models.save({'provider': 'deepseek'})
+        self.assertEqual(ran()[0], 'pi')
+
+    def test_a_sign_in_check_without_an_answer_leaves_her_on_the_account_she_is_on(self):
+        probes, clock, signed_in = self.real_discovery()
+        self.put({'backend': 'codex'})
+        engine = self.controller.engine
+        engine.logins.signed_in = lambda *_: True
+        for answer, auth in ((True, 'existing_login'), (False, 'product_login')):
+            signed_in[0] = answer
+            engine.check_login(wait=True)
+            self.assertEqual(engine.config()['auth_source'], auth)
+            signed_in[0] = None
+            for check in (lambda: engine.check_login(wait=True), lambda: self.discovery.scan(refresh=True)):
+                check()
+                self.assertEqual(engine.config()['auth_source'], auth)
+        # Never answered since this program was found.
+        self.discovery._cached = None
+        self.assertEqual(engine.config(wait=True)['auth_source'], 'existing_login')
+        self.assertEqual(engine.public()['error'], 'product_login_checking')
+
+    def test_another_background_model_keeps_the_account_and_another_engine_starts_on_its_own(self):
+        own = {**engine_on([], 'codex', None), 'auth_source': 'product_login', 'executable': '/synthetic/local_cli/codex'}
+        self.controller.settings.save({'backend': 'claude', 'runtime_source': 'local', 'background': own})
+        pick = lambda backend, model: self.put({'background': {'backend': backend, 'acp_agent': None, 'model': model}})['background']  # noqa: E731
+        self.assertEqual(pick('codex', 'mini'), {**own, 'model': 'mini'})
+        self.assertEqual(pick('pi', ''), engine_on([], 'pi', None))
+        self.controller.settings.save({**own, 'model': 'big'})
+        self.assertEqual(pick('codex', ''), {**own, 'model': ''}, "the account she answers with, not the terminal's")
+
+    def test_the_background_work_follows_the_main_engine_to_another_account_while_it_shares_one(self):
+        self.put({'backend': 'codex', 'auth_source': 'api_key'})
+        self.put({'background': {'backend': 'codex', 'acp_agent': None, 'model': 'mini'}})
+        background = self.put({'auth_source': 'existing_login'})['background']
+        self.assertEqual((background['auth_source'], background['model']), ('existing_login', 'mini'))
+        self.controller.settings.save({**self.controller.settings.snapshot(), 'background': {**background, 'auth_source': 'product_login'}})
+        self.assertEqual(self.put({'auth_source': 'api_key'})['background']['auth_source'], 'product_login', 'an account of its own stays')
+        self.put({'background': {'backend': 'claude', 'acp_agent': None, 'model': ''}})
+        self.put({'background': {'backend': 'codex', 'acp_agent': None, 'model': 'mini'}})
+        self.assertIsNone(self.put({'background': None})['background'])
+
+    def test_the_background_engine_tells_its_own_way_and_a_keyless_model_on_this_computer_runs_it(self):
+        self.put({'backend': 'codex', 'background': {'backend': 'claude', 'acp_agent': None, 'model': ''}})
+        self.controller.engine.logins.signed_in = lambda backend, *_: backend == 'claude'
+        self.rows.append(self.found('claude', False))
+        route = lambda: self.request('GET')[1]['routes']  # noqa: E731
+        self.assertEqual((route()['chat']['using'], route()['background']['using']['auth_source']), (None, 'product_login'))
+        self.server.models.llm_url = 'http://127.0.0.1:11434/v1'
+        self.server.models.save({'provider': 'compatible', 'model': 'qwen'})
+        self.put({'background': {'backend': 'pi', 'acp_agent': None, 'model': ''}})
+        with patch.object(self.controller.engine, '_pi_available', return_value=True):
+            self.assertEqual(route()['background'], {'backend': 'pi', 'ready': True, 'error': None, 'using': None})
+            self.server.models.llm_url = 'http://10.0.0.5:11434/v1'
+            self.assertEqual(route()['background']['error'], 'pi_connection_missing')
+
+    def test_the_apps_own_sign_in_is_chosen_only_once_it_came_through(self):
+        self.put({'backend': 'codex'})
+        logins, hold = self.controller.engine.logins, threading.Event()
+        logins.signed_in = lambda *_: False
+        def start(outcome):
+            with patch.object(logins, '_codex', outcome):
+                code, reply = test_route_registry.ProactiveRoutesTest.request(self, 'POST', '/character/login/start', {})
+                self.assertEqual(code, 200, reply)
+                if outcome is not hold_on: logins_done()
+        def hold_on(_): hold.wait(5)
+        logins_done = lambda: until(self, lambda: not any(t.name == 'kernel-login' for t in threading.enumerate()))  # noqa: E731
+        start(hold_on)
+        self.controller.engine.login('cancel', {})
+        hold.set(); logins_done()
+        self.assertEqual(self.controller.settings.snapshot()['auth_source'], 'existing_login')
+        with patch.object(self.controller.settings, 'save', side_effect=OSError('disk full')):
+            start(lambda _: None)
+        self.assertEqual((self.controller.settings.snapshot()['auth_source'], logins.public()['error']), ('existing_login', 'login_not_saved'))
+        start(lambda _: None)
+        self.assertEqual((self.controller.settings.snapshot()['auth_source'], logins.public()['error']), ('product_login', None))
+
+
 class SemanticRouteTests(unittest.TestCase):
     setUp = semantic_fixture.SemanticTests.setUp
     tearDown = semantic_fixture.SemanticTests.tearDown
@@ -231,8 +333,10 @@ class SemanticRouteTests(unittest.TestCase):
                                                     'model': 'fixture-model'}]))
         return configs, patch.object(self.c.engine, '_session_factory', side_effect=factory)
 
-    def test_semantic_run_on_a_route_that_cannot_run_fails_with_its_error_and_never_runs_the_main_kernel(self):
-        self.c.settings.save({'backend': 'codex', 'runtime_source': 'local', 'routes': {'judge': route('claude')}})
+    def test_background_work_whose_engine_cannot_run_fails_with_its_error_and_never_runs_the_main_one(self):
+        self.c.settings.save({'backend': 'codex', 'runtime_source': 'local',
+                              'background': engine_on([], 'claude', None)})
+        self.c.engine.logins.signed_in = lambda *_: False
         self.c.engine.session_factory_override = None
         rows = [RuntimeRouteTests.found('codex', True)]
         self.c.engine.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': rows, 'scanned_at': 0})
@@ -243,40 +347,35 @@ class SemanticRouteTests(unittest.TestCase):
             rows.append(RuntimeRouteTests.found('claude', False))
             with self.assertRaisesRegex(ValueError, '^native_login_required$'):
                 self.c.semantic.run('thought', '返回JSON', {})
-            self.assertEqual(self.c.engine.public()['routes']['judge']['error'], 'native_login_required')
+            self.assertEqual(self.c.engine.public()['routes']['background']['error'], 'native_login_required')
             self.assertEqual(configs, [])
+            self.c.settings.save({**self.c.settings.snapshot(), 'background': None})
             self.assertEqual(self.c.semantic.run('memory_extract', '返回JSON', {'sources': []})['backend'], 'codex')
         self.assertEqual([c['backend'] for c in configs], ['codex'])
-        self.assertEqual(self.db.execute('SELECT purpose,outcome FROM semantic_attempts ORDER BY rowid').fetchall(),
-                         [('memory_extract', 'succeeded')])
+        self.assertEqual([(run['purpose'], run['state']) for run in self.c.store.list()], [('memory_extract', 'completed')])
 
     def test_background_work_keeps_off_an_acp_agent_whose_own_tools_stay_on(self):
         agents = [{'id': agent, 'name': agent, 'source': 'local', 'command': ['/synthetic/' + agent, 'acp']}
                   for agent in ('goose', 'opencode', 'deepseek-harness')]
-        main = {'backend': 'acp', 'acp_agent': 'goose', 'runtime_source': 'local', 'auth_source': 'existing_login',
-                'routes': {}}
+        main = {'backend': 'acp', 'acp_agent': 'goose', 'runtime_source': 'local', 'auth_source': 'existing_login'}
         self.c.settings.save(main)
         self.c.engine.session_factory_override = None
         self.c.engine.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': [], 'scanned_at': 0})
         configs, factory = self.recorded()
         unlockable = 'acp_agent_unlockable'
-        open_to_all = ('chat', 'computer')
-        connection = patch.object(self.c.engine, 'route_error', side_effect=lambda config: 'pi_connection_missing')
+        routes = lambda: self.c.engine.public()['routes']  # noqa: E731
         with patch('character_agent.harness.acp_agents.find_local', return_value=agents), \
                 patch.object(self.c.engine, '_acp_error', return_value=None), factory:
-            with connection:
-                self.assertEqual({p: r['error'] for p, r in self.c.engine.public()['routes'].items()},
-                                 {p: None if p in open_to_all else unlockable for p in
-                                  ('chat', 'background', 'judge', 'understand', 'memory', 'computer')})
+            with patch.object(self.c.engine, 'route_error', return_value='pi_connection_missing'):
+                self.assertEqual({p: r['error'] for p, r in routes().items()}, {'chat': None, 'background': unlockable})
                 with self.assertRaisesRegex(ValueError, unlockable):
                     self.c.semantic.run('memory_extract', '返回JSON', {'sources': []})
             with patch.object(self.c.engine, 'route_error', return_value=None):  # the built-in Pi has a connection
-                self.assertEqual({p: r['backend'] for p, r in self.c.engine.public()['routes'].items() if r['ready']},
-                                 {p: 'acp' if p in open_to_all else 'pi' for p in
-                                  ('chat', 'background', 'judge', 'understand', 'memory', 'computer')})
+                self.assertEqual({p: (r['backend'], r['ready']) for p, r in routes().items()}, {'chat': ('acp', True), 'background': ('pi', True)})
                 self.assertEqual(self.c.semantic.run('memory_extract', '返回JSON', {'sources': []})['backend'], 'pi')
-                # Picked for the purpose itself, it is refused and nothing else takes over.
-                self.c.settings.save({**main, 'routes': {'memory': route('acp', acp_agent='goose')}})
+                # Picked for the background itself, it is refused and nothing else takes over.
+                self.c.settings.save({**main, 'background': engine_on([], 'acp', 'goose')})
+                self.assertEqual(routes()['background']['error'], unlockable)
                 with self.assertRaisesRegex(ValueError, unlockable):
                     self.c.semantic.run('memory_extract', '返回JSON', {'sources': []})
                 for agent in ('opencode', 'deepseek-harness'):

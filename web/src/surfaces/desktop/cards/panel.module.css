@@ -35,3 +35,23 @@
   background-image: var(--icon_info_04);
   opacity: 1;
 }
+
+/* A key's colours: the red that gives up or ends, the dark block beside the yellow one. [type] outweighs the panel's own key rule. */
+.quit button[type] {
+  background: color-mix(in srgb, var(--ef-danger-vivid) 55%, var(--ef-hud-shade));
+  color: var(--ef-hud-ink);
+}
+
+.quit button[type]:hover:not([aria-disabled='true']) {
+  background: color-mix(in srgb, var(--ef-danger-vivid) 70%, var(--ef-hud-shade));
+}
+
+.dark button[type] {
+  border: calc(var(--u) * 2) solid color-mix(in srgb, var(--ef-hud-ink) 30%, transparent);
+  background: color-mix(in srgb, var(--ef-hud-solid) 92%, transparent);
+  color: var(--ef-hud-ink);
+}
+
+.dark button[type]:hover:not([aria-disabled='true']) {
+  background: var(--ef-g-btn-dark-hover);
+}

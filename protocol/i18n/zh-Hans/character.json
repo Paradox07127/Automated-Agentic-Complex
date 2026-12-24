@@ -200,7 +200,6 @@
     "stop": "停止表情",
     "search": "搜索表情",
     "searchPlaceholder": "搜索表情名",
-    "readFailed": "读取表情失败：{{error}}",
     "none": "当前角色包未包含表情数据",
     "noMatch": "未找到包含「{{q}}」的表情",
     "holding": "正在预览的表情",
@@ -237,7 +236,6 @@
   "herMotions": {
     "title": "{{ta}}的动作",
     "empty": "{{ta}}尚未生成动作",
-    "readFailed": "读取角色动作失败：{{error}}",
     "source": {
       "chat": "对话中生成",
       "ambient": "空闲时自动生成",
@@ -298,7 +296,6 @@
     "untitled": "动作",
     "stage": "导入动作 │ {{stage}}",
     "failed": "导入失败",
-    "readFailed": "读取导入的动作失败：{{error}}",
     "rename": "重命名",
     "removeNote": "7 天内、下次改动前可以在角色包「···」里撤销；角色会自动重新加载"
   },
@@ -395,7 +392,6 @@
     "resetAll": "全部恢复默认",
     "atDefault": "已是默认",
     "allSwitches": "全部开关",
-    "readFailed": "读取模组设置失败：{{error}}",
     "jump": "跳到类别",
     "value": {
       "shown": "显示",
@@ -520,9 +516,6 @@
     "wore": "已切换外观为「{{name}}」",
     "wear": "切换外观",
     "requesting": "正在请求实时预览",
-    "leave": {
-      "confirm": "放弃并前往"
-    },
     "tab": {
       "outfits": "服装",
       "show": "分层",
@@ -531,7 +524,6 @@
       "library": "动作库",
       "switches": "开关"
     },
-    "readFailed": "读取动作失败：{{error}}",
     "switches": "动作开关",
     "generate": "生成试播",
     "switching": "切换中",
@@ -556,6 +548,7 @@
     "playing": "桌面播放中 │ {{label}}",
     "hidden": "播放失败：角色仍处于隐藏状态，请先通过角色菜单显示角色",
     "unconfirmed": "播放失败：角色没有响应，请确认角色已显示后再试",
+    "playLater": "这个动作的编排改过，桌面预览要等角色下次启动才会用新的",
     "stopFailed": "停止失败：{{reason}}"
   },
   "voiceLines": {
@@ -625,17 +618,12 @@
       "dance": "舞蹈",
       "music": "音乐"
     },
-    "listFailed": "读取角色列表失败：角色目录不可用",
-    "listStale": "读取角色列表失败：角色目录不可用，以下为上次缓存的数据",
     "empty": "当前无可用角色",
     "importOperator": "导入…",
     "importFolder": "导入文件夹",
     "catalogChanged": "角色目录已更新并重新加载，请再次确认卸载操作。",
     "catalogChangedUnread": "角色目录已更新，但未能重新加载。",
-    "stateFailed": "读取角色状态失败：{{reason}}",
     "rereading": "正在重新读取…",
-    "agentdDown": "后台服务未运行，当前显示断开前的角色状态与参数{{at}}",
-    "recordedAt": "（记录时间：{{time}}）",
     "undone": "已撤销上次改动",
     "undoFailed": "撤销失败：{{reason}}"
   },
@@ -663,8 +651,6 @@
       "base_not_ready": "语音底模未就绪，请在「功能 › 语音」中下载或导入",
       "other": "原因未知。请到「功能 › 语音」点「测试」检查语音服务，仍不行请在「设置 › 关于」复制诊断信息"
     },
-    "readFailed": "读取声线失败：{{error}}",
-    "settingsFailed": "读取设置失败：{{error}}",
     "previewFailed": "试听失败：{{reason}}",
     "previewBroke": "这次试听没有完成：语音引擎中断了，它会自动重启，请再试听一次",
     "refFailed": "播放参考音频失败：{{error}}",
@@ -739,6 +725,7 @@
   "persona": {
     "title": "设定",
     "fields": {
+      "user_title": "对你的称呼",
       "identity": "身份",
       "personality": "性格",
       "relationship": "与你的关系",
@@ -754,11 +741,11 @@
     "remove": "删除口头禅 {{n}}",
     "saved": "设定已保存",
     "saveFailed": "保存设定失败：{{reason}}",
-    "readFailed": "读取设定失败：{{reason}}",
     "restore": "恢复角色包原文",
     "asPackage": "此项与角色包原文一致",
     "more": "「{{label}}」的更多操作",
-    "blank": "还没写，点这里写"
+    "blank": "还没写，点这里写",
+    "inMemory": "到记忆里改「{{label}}」"
   },
   "renderLoad": {
     "title": "实时负载",
@@ -815,7 +802,6 @@
       "unsupported_format": "仅支持 WAV、MP3、M4A、OGG 和 FLAC 格式的音频文件。"
     },
     "failed": "{{what}}失败：{{error}}",
-    "readFailed": "读取 Breeze 设置失败：{{error}}",
     "strength": "情绪强度",
     "strengthDesc": "数值越高，语调中的情绪表现越强烈",
     "strengthTip": "调高可增强语气情绪，调低则更平稳；更换参考音频对整体音色与表现的影响通常更大。",
@@ -950,5 +936,12 @@
     "lost": "「{{name}}」没能带过来，已为你保留",
     "gone": "「{{name}}」没能带过来，它的文件也不全；请在「外观」里选它原来的模组文件夹",
     "chains_other": "有 {{count}} 条动作编排的修改没能带过来，可在「角色 › 动作编排」里重新调整"
+  },
+  "reads": {
+    "list": "角色列表",
+    "state": "角色状态",
+    "motions": "动作",
+    "imported": "导入的动作",
+    "mods": "模组设置"
   }
 }

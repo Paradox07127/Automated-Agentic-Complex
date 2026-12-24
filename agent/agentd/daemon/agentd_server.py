@@ -38,7 +38,7 @@ from sessions.registry import Registry
 from sessions.dispatch import Dispatcher
 from observation.spatial import Spatial
 from observation.user_now import UserNow
-from observation.user_state import UserState
+from observation.user_state import BeforeAway
 from traces.motion_lane import MotionLane
 from traces.stage_times import StageTimes
 from infra import plugins
@@ -218,6 +218,9 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.attention = attention
         self.her_tally = None
         self.timeline = None
+        self.activity_db = None
+        self.runs = None
+        self.summaries = None
         self.summarizer = None
         self.share_page_text = share_page_text
         self.share_typed_text = False
@@ -246,8 +249,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self._quiets = []  # [start, end] of each in the last RAW_PAST seconds, for events sent after it
         self._settings_saves = {}  # request id -> Future of the shell's answer
         self._hides = []
-        self.correction = None  # {"activity", "until", "focus_id"}, or None
-        self.user_state = UserState()
+        self.before_away = BeforeAway()
         self._state_lock = threading.Lock()
         self.episodes = None
         self.worklog = None
@@ -378,12 +380,9 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.closing = False
         self._closing_lock = threading.Lock()
         self._shut = threading.Event()
-        self.resetting = False
-        self._reset_lock = threading.Lock()
-        self.reset_generation = 0  # +1 per POST /reset: an older turn stores nothing
-        self.history_generation = 0  # +1 per chat clear: likewise
+        self.history_generation = 0  # +1 per chat clear: an older turn stores nothing
         self.trace_generation = 0  # +1 per DELETE /attention: an older trace stores nothing
-        self._write_lock = threading.Lock()  # a turn's reset_generation check and its write are one step
+        self._write_lock = threading.Lock()  # a turn's history_generation check and its write are one step
         self._connections = threading.BoundedSemaphore(self.max_connections)
         self._ticker = None
         self._served = False

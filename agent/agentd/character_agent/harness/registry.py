@@ -4,6 +4,7 @@ from typing import Callable, Optional
 from infra import paths
 from infra.secrets import ModelError
 from infra.urls import is_loopback
+from models.usage import UNPRICED_USD_PER_MTOK
 
 from . import acp_agents, deepseek, pi_config
 from .cli_transports import (AcpConfig, ClaudeConfig, CodexConfig, ManagedAcpSession, ManagedClaudeCodeSession,
@@ -24,10 +25,6 @@ class Harness:
     session: Callable
     # It holds the final answer to config['_output_schema'].
     output_schema: bool = False
-
-
-def _effort(config):
-    return config.get('_semantic_effort') or config.get('_turn_effort')
 
 
 def _approvals(integration, backend):
@@ -63,8 +60,8 @@ def _pi_session(integration, config, common, definitions):
     # A model on this computer costs nothing.
     free = is_loopback(connection.get("base_url") or "")
     options = pi_config.PiConfig(**common, **connection, max_budget_usd=config["max_budget_usd"],
-        unpriced_usd_per_mtok={"input": 0, "output": 0} if free else config["unpriced_usd_per_mtok"],
-        effort=_effort(config) or backend.get("reasoning_effort") or None, node=node, runtime_dir=runtime_dir,
+        unpriced_usd_per_mtok={"input": 0, "output": 0} if free else UNPRICED_USD_PER_MTOK,
+        effort=config["effort"] or backend.get("reasoning_effort") or None, node=node, runtime_dir=runtime_dir,
         tool_approval=config["pi_tool_approval"])
     session = ManagedPiSession(options, definitions, _approvals(integration, "pi"))
     session.credential = credential
@@ -98,7 +95,7 @@ def selected_cli(integration, config):
 
 def _cli_common(integration, config, common):
     common.update(python=integration.python, cli_path=selected_cli(integration, config)["path"],
-                  auth_mode=config["auth_source"], effort=_effort(config), output_schema=config.get("_output_schema"))
+                  auth_mode=config["auth_source"], effort=config["effort"], output_schema=config.get("_output_schema"))
     if config["auth_source"] == "product_login":
         common["native_home"] = str(integration.logins.home(config["backend"]))
 
@@ -149,7 +146,7 @@ def _acp_session(integration, config, common, definitions):
         raise ValueError("acp_agent_missing")
     command, env, session_meta, mode = acp_launch(integration, config, agent, common["native_tools"])
     options = AcpConfig(**common, python=integration.python, agent_command=command,
-        agent_env=env, session_meta=session_meta, mode=mode, effort=_effort(config))
+        agent_env=env, session_meta=session_meta, mode=mode, effort=config["effort"])
     session = ManagedAcpSession(options, definitions,
         lambda request: integration._harness_permission(request, "acp_agent", agent["name"]))
 

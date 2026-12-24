@@ -8,7 +8,6 @@ import { MAX_TITLE } from './ConvList';
 const REASONS = [
   'busy',
   'no_llm',
-  'no_history',
   'archived',
   'conversation_not_active',
   'unknown_conversation',

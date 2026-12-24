@@ -12,7 +12,8 @@ import type { WireBriefError } from '../../src/domain/wire';
 import type { BriefDay } from '../../src/pages/overview/briefDay';
 import { ErrorSheet } from '../../src/pages/overview/ErrorSheet';
 import { dayEvents } from '../../src/pages/overview/events';
-import { OverviewGate } from '../../src/pages/overview/Gate';
+import { PageReads } from '../../src/features/fix';
+import { OverviewPage } from '../../src/pages/overview/Page';
 import { shift } from '../../src/pages/overview/stats';
 import { setDevMode } from '../../src/shell/devMode';
 import { pluginKey } from '../../src/shell/plugins';
@@ -36,7 +37,7 @@ afterEach(() => {
 });
 
 function mount(search = '', client = createQueryClient()) {
-  const root = createRootRoute({ component: OverviewGate });
+  const root = createRootRoute({ component: () => <PageReads><OverviewPage /></PageReads> });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
   render(
     <QueryClientProvider client={client}>
@@ -65,6 +66,17 @@ it('opens with 屏幕感知 off: the hour bars are her minutes, and 应用 says 
   expect(await screen.findByRole('button', { name: '开启屏幕感知' })).toBeTruthy();
 });
 
+it('with 每日简报 off shows the statistics, reads no report, and one key turns the reports on', async () => {
+  setPlugins(Object.fromEntries(PLUGINS.map((p) => [pluginKey(p.id), false])));
+  const save = vi.spyOn(getBridge().settings, 'save');
+  const request = vi.spyOn(getBridge().agentd, 'request');
+  mount();
+  expect(await events()).toBeTruthy();
+  fireEvent.click(within(screen.getByRole('region', { name: '日报' })).getByRole('button', { name: '开启日报' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith({ 'plugins.daily_brief': true }));
+  expect(request.mock.calls.filter(([, path]) => String(path).startsWith('/observation'))).toEqual([]);
+});
+
 it.each([
   ['the count of today', '', { used: 12, limit: 200 }, true],
   ['nothing while no count is kept', '', null, false],
@@ -85,9 +97,9 @@ it('says so when the open requests cannot be read, and offers to read again', as
   pluginsOn();
   serve((p) => (p === '/agent/snapshot' ? { status: 500, body: { error: 'internal' } } : null));
   mount();
-  const list = await events();
-  expect(await within(list).findByText('未能读取待处理请求，部分事件可能未显示。', undefined, T)).toBeTruthy();
-  expect(within(list).getByRole('button', { name: '重新读取' })).toBeTruthy();
+  await events();
+  const bar = (await screen.findByText(/^读取待处理失败/, undefined, T)).closest<HTMLElement>('[role="alert"]')!;
+  expect(within(bar).getByRole('button', { name: '重试' })).toBeTruthy();
 });
 
 it.each([
@@ -115,15 +127,11 @@ it('says the backend is coming back, leads to 诊断 once it failed, and goes on
   const push = (s: typeof up) => listeners.forEach((cb) => cb(s));
   mount();
   await screen.findByText('后台服务正在恢复', undefined, T);
-  const kept = document.querySelector('[data-stub="PowerState"]')!.lastElementChild!;
+  const kept = document.querySelector('[data-page="overview"]')!;
   expect(screen.queryByRole('button', { name: '打开诊断' })).toBeNull();
   act(() => push({ ...snap, processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state: 'failed' } } }));
   expect(screen.getByText('后台服务没有恢复')).toBeTruthy();
   expect(screen.getByRole('button', { name: '打开诊断' })).toBeTruthy();
-  const again = screen.getAllByRole('button', { name: '重新读取' })[0]!;
-  fireEvent.click(again);
-  expect(again.getAttribute('aria-busy')).toBe('true');
-  expect(await screen.findByText(/^未能刷新：后台服务未响应/)).toBeTruthy();
   act(() => push(up));
   expect(screen.queryByText('后台服务没有恢复')).toBeNull();
   expect(kept.isConnected).toBe(true);

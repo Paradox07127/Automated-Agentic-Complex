@@ -34,8 +34,6 @@ export interface Fact {
   evidence: string[];
   /** The `episode:{id}@{date}` refs of `evidence`. */
   episode_refs: Array<{ id: string; date: string }>;
-  stale?: boolean;
-  locked: boolean;
   /** 不再提及. */
   quiet: boolean;
 }

@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, expect, it, vi } from 'vitest';
 import { getBridge, type StreamEvent } from '../../src/bridge';
 import type { ReleaseMailResponse } from '../../src/bridge/agentd-routes.generated';
+import { refetchFailedWhenAgentdUp } from '../../src/data/agentdUp';
 import { createQueryClient } from '../../src/data/queryClient';
 import { InboxPage } from '../../src/pages/inbox/Page';
 import { ToastHost } from '../../src/shell/toast';
@@ -33,13 +34,14 @@ async function mount(releases: ReleaseMailResponse['releases'], reachable = true
     return { status: 200, body: { ...sync, releases, read, checked_at: releases.length > 0 ? '2026-12-20T12:00:00+00:00' : null } as never };
   });
   const router = createRouter({ routeTree: createRootRoute({ component: InboxPage }), history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
+  const client = createQueryClient();
   render(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={client}>
       <RouterProvider router={router} />
       <ToastHost />
     </QueryClientProvider>,
   );
-  return { request };
+  return { request, client };
 }
 
 const row = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
@@ -80,6 +82,25 @@ it('offers 下载更新 on a newer version only, and says why where the updater 
   expect(open).toHaveBeenCalledWith(RUNNING.url);
 });
 
+it('looks for new mails again by itself once agentd is back', async () => {
+  const { app } = getBridge();
+  const snap = await app.runtime();
+  const followers: Array<(s: typeof snap) => void> = [];
+  vi.spyOn(app, 'onRuntime').mockImplementation((f) => (followers.push(f), f(snap), () => {}));
+  const { request, client } = await mount([RUNNING]);
+  refetchFailedWhenAgentdUp(client, (f) => app.onRuntime(f));
+  const answer = request.getMockImplementation()!;
+  let up = false;
+  request.mockImplementation(async (...a) => (up || a[1] !== '/release-mail/sync' ? answer(...a) : { status: 0, body: null, error: { code: 'offline' } }));
+  await screen.findByText('正在用的', { selector: 'button *' });
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: '检查更新' })));
+  const looks = () => request.mock.calls.filter(([, path]) => path === '/release-mail/sync').length;
+  const asked = looks();
+  up = true;
+  for (const agentd_connection of ['offline', 'connected'] as const) await act(async () => followers.forEach((f) => f({ ...snap, agentd_connection })));
+  await waitFor(() => expect(looks()).toBeGreaterThan(asked));
+});
+
 it('消息 lists a reminder that made no sound; reading it there clears it in the menu bar popover', async () => {
   const bridge = getBridge();
   let recent = [{ id: 'announce-2', text: '提醒：开会', at: 1_798_000_000, session_id: null, unread: true }];
@@ -94,7 +115,7 @@ it('消息 lists a reminder that made no sound; reading it there clears it in th
     act(() => feeds.forEach((f) => f({ event: 'inbox', id: null, data: JSON.stringify({ unread: null, recent }) })));
     return { status: 200, body: { session_id: null } as never };
   });
-  render(<ConsoleSlot state={null} presence={null} close={() => {}} />);
+  render(<QueryClientProvider client={createQueryClient()}><ConsoleSlot state={null} presence={null} close={() => {}} /></QueryClientProvider>);
   const banner = () => screen.queryByRole('button', { name: /^消息：提醒：开会/ });
   await waitFor(() => expect(banner()).toBeTruthy());
   fireEvent.click(await screen.findByRole('button', { name: /^提醒：开会/ }));

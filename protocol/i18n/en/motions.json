@@ -26,11 +26,7 @@
       "stance_mismatch": "Some motion clips don’t match the motion pool’s posture"
     },
     "noPlay": "Playing on the desktop isn’t supported in this version",
-    "noPackageKey": "Can’t read the Operator pack’s version, so changes can’t be checked or applied",
-    "readGraphFailed": "Couldn’t read the motion graph: {{reason}}",
     "noGraph": "This Operator pack has no motion graph yet. Rebuild the Operator pack.",
-    "readGroupsFailed": "Couldn’t read the motion pools: {{reason}}",
-    "readOverridesFailed": "Couldn’t read the motion settings: {{reason}}",
     "loading": "Loading motions",
     "saving": "Saving",
     "savedSkipped_one": "Saved │ {{count}} change not applied",
@@ -48,13 +44,6 @@
     "holdLabel": "Hold seconds for “{{name}}”",
     "replace": "Replace",
     "insertAfter": "Insert After"
-  },
-  "editBar": {
-    "noChanges": "No changes",
-    "rebuild": "Rebuild",
-    "confirmRebuild_one": "The Operator pack will be rebuilt with the current {{count}} change, and the Operator reloads once the build is done.",
-    "confirmRebuild_other": "The Operator pack will be rebuilt with the current {{count}} changes, and the Operator reloads once the build is done.",
-    "confirmWait": "When the build finishes, the Operator briefly leaves the desktop and reloads, then runs the new motion chains."
   },
   "strip": {
     "noBack": "Doesn’t return to a stance"
@@ -81,7 +70,6 @@
   },
   "pool": {
     "adjusted": "Not applied at the last save: {{reason}}",
-    "weight": "Weight of “{{name}}”",
     "addLabel": "Add a chain to “{{name}}”",
     "noCandidates": "No chain starts with the same posture are available",
     "add": "Add a Same-Posture Chain Start…",
@@ -188,8 +176,8 @@
     }
   },
   "reasons": {
-    "bad_proposal": "Invalid proposal: wrong format, wrong Operator, or no changes. Discard these changes and edit again.",
-    "stale": "The Operator pack changed after editing began. Discard these changes and edit again.",
+    "bad_proposal": "Invalid proposal: wrong format, wrong Operator, or no changes. Make the change again.",
+    "stale": "Something else just changed the Operator pack. It was read again; make the change once more.",
     "bad_edit": "This change has an invalid format",
     "unknown_clip": "The Operator pack has no motion clip {{x}}",
     "unknown_chain": "The Operator pack has no motion chain starting with {{x}}",
@@ -210,15 +198,10 @@
     "resting_loop": "{{x}} is the stance held once a motion is over. It keeps playing, so nothing can follow it and it can’t take a hold time"
   },
   "failures": {
-    "chain_refused": "The Operator pack didn’t accept this change; the reasons are listed under Check",
     "busy": "An Operator switch or another import is still in progress. Try again later.",
-    "validate_failed": "The rebuilt Operator pack didn’t pass its checks, so the original pack is unchanged. Try again, and copy diagnostics if it keeps failing.",
-    "invalid_args": "This change wasn’t submitted because its content has the wrong format. Discard the current changes and edit again; if it keeps happening, copy diagnostics.",
+    "validate_failed": "The changed Operator pack didn’t pass its checks, so the original pack is unchanged. Try again, and copy diagnostics if it keeps failing.",
+    "invalid_args": "This change wasn’t submitted because its content has the wrong format. Make it again; if it keeps happening, copy diagnostics.",
     "not_implemented": "Changing a motion chain’s structure isn’t supported in this version"
-  },
-  "chainEdit": {
-    "stale": "The Operator pack changed after editing. Discard the current changes and edit again.",
-    "applied": "Applied to the Operator pack (version {{version}})"
   },
   "graph": {
     "title": "Motion Editor",
@@ -227,13 +210,13 @@
     "viewLabel": "Graph group",
     "undo": "Undo",
     "redo": "Redo",
-    "unsaved_other": "{{count}} unsaved",
-    "unsaved_one": "{{count}} unsaved",
     "check": "Check",
     "problems_other": "Problems",
     "problems_one": "Problem",
     "play": "Try on Desktop",
     "playPick": "Select a chain in the graph first",
+    "playLater": "This chain was just changed. The desktop tries the new one after the Operator next starts; play it on the timeline below for now.",
+    "refused": "Not changed: {{reason}}",
     "noCharacter": "No Operator to edit: none is active on the desktop",
     "library": "Clip library",
     "search": "Search clips or triggers",
@@ -270,8 +253,9 @@
       "rest": "Rest",
       "unwired": "Unconnected clips in package"
     },
-    "more_other": "{{count}} more: type a name",
-    "more_one": "{{count}} more, type a name to search",
+    "expand_one": "Show {{count}} more",
+    "expand_other": "Show {{count}} more",
+    "less": "Show less",
     "inspector": "Inspector",
     "trigger": "Trigger",
     "triggerLabel": "Trigger: {{name}}",
@@ -283,6 +267,12 @@
     "inChain": "“{{name}}” is already in this chain",
     "wrongPose": "“{{name}}” does not start in the pose required by “{{pool}}”",
     "draws": "Candidate chains",
+    "often": {
+      "label": "How often “{{name}}” comes in “{{pool}}”",
+      "rare": "Rare",
+      "normal": "Normal",
+      "common": "Often"
+    },
     "remove": "Remove “{{name}}”",
     "origin": {
       "game": "Game clip",
@@ -303,7 +293,6 @@
     "swap": "Swap or insert before",
     "insertBefore": "Insert before",
     "follow": "Can follow",
-    "weightIn": "Weight of “{{name}}” in “{{pool}}”",
     "gap": "Missing transition",
     "gapNote": "Until a transition is added, the Operator will jump directly to “{{name}}”.",
     "fixes": "Matching transition clips",
@@ -328,8 +317,7 @@
     },
     "sev": {
       "gap": "Missing",
-      "hard": "Hard cut",
-      "refused": "Refused"
+      "hard": "Hard cut"
     },
     "hardSub": "{{gap}} cm pose offset; will jump on transition",
     "gapSub": "Poses do not connect; add a transition clip",
@@ -337,23 +325,11 @@
     "closeCheck": "Close check",
     "fine_other": "The other {{count}} joints are smooth",
     "fine_one": "The other {{count}} joint is smooth",
-    "leave": {
-      "title": "Discard unsaved changes?",
-      "note_other": "{{count}} changes are not saved and will be lost.",
-      "note_one": "{{count}} change is not saved and will be lost.",
-      "confirm": "Discard and go back"
-    },
     "restore": {
       "button": "Restore",
       "title": "Restore the pack’s original chains?",
-      "note": "Everything you replaced, inserted or gave a new hold goes back and can’t be recovered. Weights, triggers, blend-ins and switches stay, and so do the motions you imported. When the rebuild finishes, the Operator briefly leaves the desktop and reloads.",
-      "confirm": "Restore",
-      "done": "The motion chains are back to the pack’s originals"
-    },
-    "rebuild": {
-      "title": "Save and rebuild the Operator pack",
-      "changes_one": "Changes {{count}} chain: {{names}}",
-      "changes_other": "Changes {{count}} chains: {{names}}"
+      "note": "Everything you replaced, inserted or gave a new hold goes back. Once you leave this page it can’t be recovered. How often motions come, triggers, blend-ins and switches stay, and so do the motions you imported.",
+      "confirm": "Restore"
     },
     "timeline": "Timeline",
     "unknownTime": "Unknown",
@@ -383,8 +359,6 @@
     "segCount_one": "×{{count}}",
     "segCount_other": "×{{count}}",
     "libLength": "{{n}}s",
-    "moreTrig_one": "{{count}} more",
-    "moreTrig_other": "{{count}} more",
     "tl": {
       "stage": "Stage preview",
       "stageTag": "{{name}} │ {{role}}",
@@ -434,7 +408,7 @@
     "bySec": "Seconds",
     "byLoop": "Loops",
     "drawnBy": "What starts this chain",
-    "gameNote": "Game clips keep the game's own length, speed, blend and hold. Here you can change only how often this chain is drawn.",
+    "gameNote": "Game clips keep the game's own length, speed, blend and hold. Here you can change only how often this chain comes.",
     "ownNote": "A blend only helps where both poses already match; where they do not, add a transition. A blend does not hide the jump.",
     "previewOne": "Preview alone",
     "removeChain": "Remove from graph",

@@ -18,8 +18,8 @@ export function mainRoute(path: string, items: [string, string][]): string {
 export const sessionsRoute = (id: string): string => mainRoute('/tasks', [['sel', id], ['focus', `task-${id}`]]);
 
 /** Where the reminders are listed with these plug-ins running. */
-export const remindersRoute = (on: Pick<Plugins, 'personal_agent' | 'daily_brief'>): string =>
-  (on.personal_agent ? '/tasks?tab=sched' : on.daily_brief ? '/overview?focus=reminders' : '/home');
+export const remindersRoute = (on: Pick<Plugins, 'personal_agent'>): string =>
+  (on.personal_agent ? '/tasks?tab=sched' : '/overview?focus=reminders');
 
 export const VOICE_HINT_ID = 'voice-hint';
 

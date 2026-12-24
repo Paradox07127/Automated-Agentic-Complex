@@ -145,7 +145,6 @@
     "frontWindow": "最前面のウィンドウ"
   },
   "desktop": {
-    "nothingPending": "今は対応が必要なものはありません",
     "notReady": "デスクトップ表示の準備ができていません",
     "tableNotOpened": "カードテーブルを開けませんでした：{{why}}",
     "tableWhy": {
@@ -206,7 +205,7 @@
   },
   "look": {
     "unanswered": "「$t(plugins:screen_reading)」は今は回答できません",
-    "unansweredWhy": "クリックして機能ページを開き、「$t(plugins:light_ai)」か「$t(plugins:harness_bridge)」をONにしてください"
+    "unansweredWhy": "クリックして機能ページを開き、「$t(plugins:light_ai)」をONにしてください"
   },
   "capture": {
     "saved": "スクリーンショットを保存しました"

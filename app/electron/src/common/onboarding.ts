@@ -2,7 +2,7 @@
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 /** The setting ids the guide's rows save through `settings.save`; it refuses the others. */
-export const GUIDE_SETTINGS: ReadonlySet<string> = new Set(['rnd.quality', 'plugins.light_ai', 'plugins.harness_bridge', 'mute', 'hk_ptt']);
+export const GUIDE_SETTINGS: ReadonlySet<string> = new Set(['rnd.quality', 'plugins.light_ai', 'mute', 'hk_ptt']);
 
 /** The one service the guide reads and saves through `services.*`: the model service, by its address alone (mode `url` or
  *  `off`), never a command it would run. */
@@ -58,13 +58,10 @@ export function hookScript(python: string, flags: string[], agentdDir: string, p
 }
 
 /** `agentic-complex`, the CLI and MCP server outside agents run: `<agentdDir>/tools/agentic_complex.py` on this launch's
- *  agentd state dir, told its own path in `binDir` so `install-mcp` writes it into the agents' settings. */
-export function cliScript(python: string, flags: string[], agentdDir: string, stateDir: string, binDir: string,
-  platform: ShellPlatform): { name: string; text: string } {
-  const windows = platform === 'windows', sep = windows ? '\\' : '/';
-  const self = `${binDir}${sep}agentic-complex${windows ? '.cmd' : ''}`;
-  return binScript('agentic-complex', python, flags, `${agentdDir}${sep}tools${sep}agentic_complex.py`,
-    ['--state-dir', stateDir, '--launcher', self], platform);
+ *  agentd state dir. */
+export function cliScript(python: string, flags: string[], agentdDir: string, stateDir: string, platform: ShellPlatform): { name: string; text: string } {
+  const sep = platform === 'windows' ? '\\' : '/';
+  return binScript('agentic-complex', python, flags, `${agentdDir}${sep}tools${sep}agentic_complex.py`, ['--state-dir', stateDir], platform);
 }
 
 /** `native-host` (`.cmd` on Windows), the browser extension's native messaging host: `script` (agent/browser/native_host.py)

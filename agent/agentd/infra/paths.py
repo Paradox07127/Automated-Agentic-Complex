@@ -24,6 +24,7 @@ CLAUDE_SETTINGS = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude
 
 def hook_token(state_dir): return Path(state_dir) / "hook.token"
 def agentd_db(state_dir): return Path(state_dir) / "agentd.sqlite"
+def activity_db(state_dir): return Path(state_dir) / "activity.sqlite"
 def attention_db(state_dir): return Path(state_dir) / "attention.sqlite"
 def timeline_db(state_dir): return Path(state_dir) / "timeline.sqlite"
 def blacklist(state_dir): return Path(state_dir) / "blacklist.json"

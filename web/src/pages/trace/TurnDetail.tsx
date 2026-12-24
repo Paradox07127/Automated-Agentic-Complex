@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatMs, isoToMs } from '../../domain';
 import type { WireTraceTurn } from '../../domain/wire';
-import { errText } from '../../features/error/errText';
 import { Btn, Empty, Fold, SecHead, Skel } from '../../ui';
 import { GameFrame, StatusLamp } from '../../ui/game';
 import { clockOf, dayOf, fmtK, headTitle, isCue, LAMP, type ReadStatus, shapeOf, srcLabel, turnLabel } from './data';
@@ -73,12 +72,9 @@ export interface TurnDetailProps {
   no: number | null;
   turn: Turn | null;
   st: ReadStatus;
-  /** Why the turn could not be read; none when the list itself failed. */
-  error?: unknown;
   emptyText: string;
   convTitle: string | null;
   related: Seq[];
-  onRetry: () => void;
   onOpenChat: (() => void) | null;
   onLogs: () => void;
   onCopy: (text: string, done: string) => void;
@@ -106,27 +102,23 @@ function Head({ row, no, shape, title, sub }: { row: WireTraceTurn | null; no: n
   );
 }
 
-export function TurnDetail({ row, no, turn, st, error, emptyText, convTitle, related, onRetry, onOpenChat, onLogs, onCopy }: TurnDetailProps) {
+export function TurnDetail({ row, no, turn, st, emptyText, convTitle, related, onOpenChat, onLogs, onCopy }: TurnDetailProps) {
   const { t: tr } = useTranslation(['trace', 'common']);
   const shape = row ? shapeOf(row) : null;
   if (!row || !turn || st !== 'ok') {
-    const msg = st === 'error' ? tr('detail.readFailed') : emptyText;
     return (
       <GameFrame label={tr('detail.label')}>
         <div className={d.dt}>
           <Head row={row} no={no} title={row ? (headTitle(row) ?? srcLabel(row.source)) : ''} />
           <div className={d.scroll}>
-            {st === 'loading' ? (
-              <Skel rows={3} />
+            {st === 'loading' || st === 'error' ? (
+              <Skel rows={3} still={st === 'error'} />
             ) : (
               <Empty
                 size="compact"
-                title={msg}
-                desc={st === 'error' && error != null ? errText(error) : undefined}
+                title={emptyText}
                 action={
-                  st === 'error' ? (
-                    <Btn variant="secondary" size="sm" icon="refresh" onClick={onRetry}>{tr('common:actions.retry')}</Btn>
-                  ) : row && onOpenChat ? (
+                  row && onOpenChat ? (
                     <Btn variant="secondary" size="sm" icon="ext" onClick={onOpenChat}>{tr('detail.openInChat')}</Btn>
                   ) : undefined
                 }

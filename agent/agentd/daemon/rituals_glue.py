@@ -9,6 +9,7 @@ from character.thoughts import THOUGHTS
 from daemon.named_sessions import named_sessions
 from personal.rituals import TAP, TAPS, TEMPLATES, pick_line
 from sessions import day_summary, threads
+from infra import plugins
 from infra.localtime import wall
 from voice.speech import TEXT_LANGUAGES
 
@@ -40,7 +41,7 @@ class RitualsGlueMixin:
             return None
         card = self.characters.load_card(self.character)
         language = self.reply_language_now() or BASE_LANGUAGE
-        title = None if self.memory is None else self.memory.title()
+        title = self.memory and self.memory.title()
         own = persona.localized(card, language).get("user_title", "")
         if title is not None and len(own) >= 2:
             card = {**card, "lines": {event: [{code: text.replace(own, title) for code, text in entry.items()}
@@ -71,7 +72,7 @@ class RitualsGlueMixin:
                     scripted = self._scripted_line(event)
                 if scripted is None:
                     return 200, {"kind": None}
-            if self.resetting or self.busy() or self._live_lines:
+            if self.busy() or self._live_lines:
                 speaking = self._mouth_lock.locked() or self._streaming_lines > 0 or (self.speech is not None and self.speech.busy())
                 working = not speaking and (bool(self._live_lines) or
                                             self.character_agent is not None and self.character_agent.busy())
@@ -151,7 +152,7 @@ class RitualsGlueMixin:
         return day_summary.summarize(day, {"sessions": []}, own)
 
     def day_arc(self, day):
-        summary = self.worklog.day(day) if self.worklog is not None and self.character_agent else None
+        summary = self.worklog.day(day) if self.character_agent else None
         if summary is not None and summary["state"] == "completed" \
                 and self.character_agent._permitted("days", summary):
             body = summary["body"]
@@ -160,7 +161,7 @@ class RitualsGlueMixin:
             if body.get("open_loops"):
                 parts.append("Still open: " + ", ".join(body["open_loops"]))
             return ". ".join(part.rstrip("。.") for part in parts)[:threads.ARC_CHARS]
-        if self.episodes is None or not self.page_text_allowed():
+        if not self.page_text_allowed():
             return None
         date = datetime.date.fromisoformat(day)
         start, end = (datetime.datetime.combine(d, datetime.time()).timestamp()
@@ -171,10 +172,9 @@ class RitualsGlueMixin:
         if event != "thought":
             self.feed.redact(lambda item: None if item["data"].get("conversation_id") == THOUGHTS else item)
             return self.feed.publish(event, data)
-        if self.proactive_log is not None:
-            self.proactive_log.shown(data["id"], "thought", data["reason"], data["session_id"], data["text"],
-                                     data["offer"], data["reply"],
-                                     datetime.datetime.fromisoformat(data["at"]).timestamp())
+        self.proactive_log.shown(data["id"], "thought", data["reason"], data["session_id"], data["text"],
+                                 data["offer"], data["reply"],
+                                 datetime.datetime.fromisoformat(data["at"]).timestamp())
         with self._announce_lock:
             utterance = None
             if self.speech is not None and not self._text_only("proactive") and not self.closing \
@@ -186,11 +186,10 @@ class RitualsGlueMixin:
                                               "conversation_id": THOUGHTS, "offer": data["offer"], "reply": data["reply"]})
 
     def _log_proactive_line(self, line_id, text, reason):
-        if self.proactive_log is not None:
-            scene = self.activity()
-            subject = scene and (scene.get("subject") or scene.get("focus_id"))
-            self.proactive_log.shown(line_id, "line", (reason or {}).get("kind", "comment"), subject,
-                                     text, None, None, self.clock())
+        scene = self.activity()
+        subject = scene and (scene.get("subject") or scene.get("focus_id"))
+        self.proactive_log.shown(line_id, "line", (reason or {}).get("kind", "comment"), subject,
+                                 text, None, None, self.clock())
 
     def _proactive_voiced(self, line_id, text, reason):
         self._log_proactive_line(line_id, text, reason)
@@ -199,8 +198,6 @@ class RitualsGlueMixin:
 
     def feedback(self, line_id, value):
         with self._feedback_lock:
-            if self.resetting:
-                return False
             if line_id in self._proactive_lines:
                 channel = "line"
                 if line_id in self._feedback_seen:
@@ -208,7 +205,7 @@ class RitualsGlueMixin:
                 self._feedback_seen.intersection_update(self._proactive_lines)
                 self._feedback_seen.add(line_id)
             else:
-                entry = self.proactive_log and self.proactive_log.entry(line_id)
+                entry = plugins.on("light_ai") and self.proactive_log.entry(line_id)
                 if not entry or entry[0] != "thought":
                     return False
                 channel = "thought"
@@ -217,14 +214,10 @@ class RitualsGlueMixin:
             self._decision("proactive.feedback", {"line_id": line_id, "value": value}, line_id)
             if self.proactive is not None:
                 self.proactive.feedback(line_id, value, channel)
-            if self.proactive_log is not None:
-                self.proactive_log.feedback(line_id, value, self.clock())
+            self.proactive_log.feedback(line_id, value, self.clock())
             if self.state is not None and value == "useful":
                 self.state.on_event("feedback_useful")
             return True
-
-    def polls_paused(self):
-        return self.resetting
 
     def _text_only(self, source, language=True):
         """language False: whatever the language she speaks in."""

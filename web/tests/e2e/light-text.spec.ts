@@ -21,11 +21,7 @@ const PAGES = [
 ];
 
 /** Each visible text on the page with its contrast against the most common colour behind it. */
-async function contrasts(page: Page, at: string) {
-  await page.goto('about:blank');
-  await page.goto(`main.html#/${at}${at.includes('?') ? '&' : '?'}plugins=all&still=1&theme=light`);
-  await page.locator('main [data-shell="content"] > *').first().waitFor();
-  await page.waitForTimeout(800);
+async function contrasts(page: Page) {
   const texts = await page.evaluate(() => {
     const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
     const out: { text: string; box: [number, number, number, number]; ink: number[] }[] = [];
@@ -52,8 +48,9 @@ async function contrasts(page: Page, at: string) {
     }
     return out;
   });
-  await page.addStyleTag({ content: '*, *::before, *::after { color: transparent !important; transition: none !important }' });
+  const bare = await page.addStyleTag({ content: '*, *::before, *::after { color: transparent !important; transition: none !important }' });
   const shot = (await page.screenshot()).toString('base64');
+  await bare.evaluate((style) => (style as Element).remove());
   return page.evaluate(
     async ({ shot, texts }) => {
       const img = new Image();
@@ -86,9 +83,18 @@ test('no text melts into its ground in the light theme', async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 800 });
   const lost: string[] = [];
   for (const at of PAGES) {
-    const texts = await contrasts(page, at);
+    await page.goto('about:blank');
+    await page.goto(`main.html#/${at}${at.includes('?') ? '&' : '?'}plugins=all&still=1&theme=light`);
+    await page.locator('main [data-shell="content"] > *').first().waitFor();
+    await page.waitForTimeout(800);
+    const texts = await contrasts(page);
     expect(texts.length, at).toBeGreaterThan(8);
-    lost.push(...new Set(texts.filter((x) => x.ratio < 1.3).map((x) => `${at}: ${x.text} (${x.ratio.toFixed(2)})`)));
+    await page.evaluate(() => document.querySelectorAll('*').forEach((e) => e.scrollTo({ top: e.scrollHeight, behavior: 'instant' })));
+    await page.waitForTimeout(200);
+    // A list fades out at its edges: a text there counts by its place in the other scroll position.
+    const best = new Map<string, number>();
+    for (const x of [...texts, ...(await contrasts(page))]) best.set(x.text, Math.max(x.ratio, best.get(x.text) ?? 0));
+    lost.push(...[...best].filter(([, ratio]) => ratio < 1.3).map(([text, ratio]) => `${at}: ${text} (${ratio.toFixed(2)})`));
   }
   expect(lost).toEqual([]);
 });

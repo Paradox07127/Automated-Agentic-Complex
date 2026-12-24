@@ -21,7 +21,7 @@ import sys
 
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
-from character_library import LAST, Library, PackageError, carry_chains, package_failure, read_json, write_json
+from character_library import LAST, Library, PackageError, carry_chains, chain_sets, package_failure, read_json, write_json
 from infra.platform import lock_file, plain_path
 from motion.zip_import import AUDIO, Failure, classify, extract, fail, placed, walk
 
@@ -652,8 +652,9 @@ def chain(args):
     package = find(library, args.character)
     try: proposal = read_json(args.proposal)
     except PackageError as error: fail("bad_proposal", error)
-    chain_edit = motion_import(".chain_edit")
-    if args.check: return chain_edit.check(package, proposal)
+    # A step back or forward in the editor; only the user's own restore drops the edits that wait for a clip the package lacks.
+    step = isinstance(proposal, dict) and proposal.pop("step", False)
+    chain_edit, before = motion_import(".chain_edit"), package.chain_edits()
     with import_lock(library) as stages:
         with publishing(library, package, stages) as (staged, stage):
             if isinstance(proposal, dict) and proposal.get("package_key") == package.key_text:
@@ -662,13 +663,13 @@ def chain(args):
             except chain_edit.Refused as error:
                 reason = error.problems[0]["reason"]
                 fail(reason if reason in ("stale", "bad_proposal") else "chain_refused", json.dumps(error.problems, ensure_ascii=False))
-        before, now = package.chain_edits(), library.package(package.id).chain_edits()
-        waiting = {} if proposal["edits"] == [dict(op="restore")] else \
+        now = library.package(package.id).chain_edits()
+        waiting = {} if proposal["edits"] == [dict(op="restore")] and not step else \
             {key: value for key, value in library.kept_chain_edits(package.id).items() if key not in before}
         imports = library.read_imports(package.id, "motion", motion_import(".take").INDEX_SCHEMA)
         write_json(library.import_index(package.id, "motion"),
                    dict(imports, chain_edits=[[*key, value] for key, value in (waiting | now).items()]))
-    return dict(ok=True, character=package.id, version=package.version)
+    return dict(ok=True, character=package.id, version=package.version, before=chain_sets(before), after=chain_sets(now))
 
 
 def list_motions(args):
@@ -722,7 +723,7 @@ def main():
     command("mmd-detail", "library", ids=("character", "action"))
     same_change(command("remove", "library", ids=("character", "action")))
     command("rename", "library", ids=("character", "action", "title"))
-    command("chain", "library", "proposal").add_argument("--check", action="store_true")
+    command("chain", "library", "proposal")
     args = parser.parse_args()
     try:
         print(json.dumps({"import": run, "list": list_motions, "rename": rename, "remove": remove,

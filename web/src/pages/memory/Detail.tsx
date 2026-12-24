@@ -3,47 +3,13 @@ import { Trans, useTranslation } from 'react-i18next';
 import { gameClips } from '../../design/gameClips.generated';
 import type { Fact } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
-import { DAY } from '../../domain/units';
-import { Btn, Fold, KV, Menu, Pill, TextArea, useGameClip } from '../../ui';
+import { Btn, KV, Menu, Pill, TextArea, useGameClip } from '../../ui';
 import { useDevMode } from '../../shell/devMode';
 import { useEvidence, type Evidence } from './data';
-import { errorText } from '../../features/error/recordError';
-import { unmasked } from '../../i18n/unmask';
-import { byText, catLabel, catOf, CATS, factText, howText, isDormant, recentText, SRC, stamp, sum, usesPerDay, ymd } from './model';
+import { catLabel, catOf, CATS, factText, howText, SRC, ymd } from './model';
 import { Block, DetailHead, Lnk, Quote, SrcMark } from './parts';
-import { useVersions } from './useFacts';
 import styles from './Detail.module.css';
 import parts from './parts.module.css';
-
-function UseAxis({ fact, now }: { fact: Fact; now: number }) {
-  const { t } = useTranslation('memory');
-  const spark = usesPerDay(fact, now);
-  const at = (i: number) => `${((i + 0.5) / 14) * 100}%`;
-  const day = (i: number) => new Date(now - (13 - i) * DAY);
-  const label = (d: Date) => `${d.getMonth() + 1}.${d.getDate()}`;
-  return (
-    <div className={styles.ax} role="img" aria-label={t('detail.axisLabel', { count: sum(spark) })}>
-      <div className={styles.trk} />
-      {spark.map((n, i) =>
-        n > 0 ? (
-          <i key={i} className={styles.tick} style={{ left: at(i) }}>
-            {n > 1 && <b className="num">{n}</b>}
-          </i>
-        ) : null,
-      )}
-      <i className={styles.now} style={{ left: at(13) }} />
-      <div className={styles.rl} aria-hidden="true">
-        <span className="num" style={{ left: at(0) }}>
-          {label(day(0))}
-        </span>
-        <span className="num" style={{ left: at(7) }}>
-          {label(day(7))}
-        </span>
-        <span style={{ left: at(13) }}>{t('day.today')}</span>
-      </div>
-    </div>
-  );
-}
 
 function Source({ fact, now, onJump }: { fact: Fact; now: number; onJump: (ev: Evidence) => void }) {
   const { t } = useTranslation(['memory', 'common']);
@@ -113,12 +79,12 @@ interface DetailProps {
   /** Writes text over `from`, the version the edit started from; resolves true when agentd took it. */
   onSave: (text: string, from: Fact) => Promise<boolean>;
   onDelete: () => void;
-  onMark: (mark: 'locked' | 'quiet', on: boolean) => void;
+  onQuiet: (on: boolean) => void;
   onJump: (ev: Evidence) => void;
   onClose?: () => void;
 }
 
-export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onMark, onJump, onClose }: DetailProps) {
+export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onQuiet, onJump, onClose }: DetailProps) {
   const { t } = useTranslation(['memory', 'common']);
   const [draft, setDraft] = useState(f.text);
   // The version the edit started from: a newer one read meanwhile is not silently written over.
@@ -140,12 +106,7 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onMark
     live.current = true;
     return () => void (live.current = false);
   }, []);
-  const [restoring, setRestoring] = useState<number | null>(null);
   const { en } = CATS.find((c) => c.id === catOf(f))!;
-  const versionsRead = useVersions(f);
-  const versions = versionsRead.data;
-  const history = versions != null && versions.length > 1;
-  const recent = recentText(f, now);
   const dev = useDevMode();
   const save = () => {
     const sent = draft;
@@ -185,8 +146,7 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onMark
             label={t('detail.more')}
             icon="more"
             items={[
-              { kind: 'item', label: f.locked ? t('detail.unlock') : t('detail.lock'), onSelect: () => onMark('locked', !f.locked) },
-              { kind: 'item', label: f.quiet ? t('detail.unquiet') : t('tag.quiet'), onSelect: () => onMark('quiet', !f.quiet) },
+              { kind: 'item', label: f.quiet ? t('detail.unquiet') : t('tag.quiet'), onSelect: () => onQuiet(!f.quiet) },
               { kind: 'sep' },
               { kind: 'item', label: t('common:actions.delete'), danger: true, onSelect: onDelete },
             ]}
@@ -226,11 +186,9 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onMark
             {factText(f)}
           </p>
         )}
-        {(isDormant(f) || f.locked || f.quiet) && (
+        {f.quiet && (
           <div className={styles.tags}>
-            {f.locked && <Pill tone="mission">{t('tag.locked')}</Pill>}
-            {f.quiet && <Pill tone="mission">{t('tag.quiet')}</Pill>}
-            {isDormant(f) && <Pill>{t('tag.dormant')}</Pill>}
+            <Pill tone="mission">{t('tag.quiet')}</Pill>
           </div>
         )}
         <KV
@@ -251,84 +209,12 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onMark
                 </span>
               ),
             },
-            {
-              key: t('detail.usage'),
-              value:
-                recent != null || (f.uses.length > 0 && !isDormant(f)) ? (
-                  <Trans t={t} i18nKey="archive.uses" count={Number.parseInt(recent ?? '0', 10)} values={{ n: recent ?? 0 }} components={{ num: <span className="num" /> }} />
-                ) : isDormant(f) ? (
-                  t('detail.dormantNote')
-                ) : (
-                  t('detail.neverUsed')
-                ),
-            },
           ]}
         />
         <Note>{howText(f)}</Note>
         <Block title={t('detail.evidence')}>
           <Source fact={f} now={now} onJump={onJump} />
         </Block>
-        {(f.uses.length > 0 || history || versionsRead.isError) && (
-          <Fold label={t('detail.history')}>
-            {f.uses.length > 0 && (
-              <Block title={t('detail.uses')}>
-                <UseAxis fact={f} now={now} />
-                <Lines>
-                  {f.uses.slice(0, 3).map((u) => (
-                    <Line key={`${u.line_id}-${u.at}`} at={stamp(u.at, now)}>
-                      {t(`detail.use.${u.how}`)}
-                    </Line>
-                  ))}
-                </Lines>
-              </Block>
-            )}
-            {versionsRead.isError && !history && (
-              <Block title={t('detail.versions')}>
-                <Note>{t('detail.versionsFailed', { reason: errorText(versionsRead.error) })}</Note>
-              </Block>
-            )}
-            {history && (
-              <Block
-                title={t('detail.versions')}
-                note={<Trans t={t} i18nKey="detail.versionCount" count={versions.length} components={{ num: <span className="num" /> }} />}
-              >
-                <Lines>
-                  {versions.toReversed().map((v) => (
-                    <Line
-                      key={v.version}
-                      at={v.by ? `${stamp(v.at * 1000, now)} │ ${byText(v.by)}` : stamp(v.at * 1000, now)}
-                      end={
-                        v.version === f.version ? (
-                          <Note>{t('detail.current')}</Note>
-                        ) : restoring === v.version ? (
-                          <Note>{t('detail.restoring')}</Note>
-                        ) : (
-                          v.text !== f.text && (
-                            <Lnk
-                              onClick={() => {
-                                if (saving) return;
-                                setSaving(true);
-                                setRestoring(v.version);
-                                void onSave(v.text, f).finally(() => {
-                                  setSaving(false);
-                                  setRestoring(null);
-                                });
-                              }}
-                            >
-                              {t('detail.restore')}
-                            </Lnk>
-                          )
-                        )
-                      }
-                    >
-                      {unmasked(v.text)}
-                    </Line>
-                  ))}
-                </Lines>
-              </Block>
-            )}
-          </Fold>
-        )}
     </Frame>
   );
 }

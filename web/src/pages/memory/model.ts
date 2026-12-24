@@ -1,4 +1,4 @@
-import { dayKey, localMidnight, type Fact, type FactKind, type MemorySource, type WireFactVersion } from '../../domain';
+import { dayKey, localMidnight, type Fact, type FactKind, type MemorySource } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { DAY } from '../../domain/units';
 import i18next from '../../i18n';
@@ -22,7 +22,6 @@ export const SRC: Record<MemorySource, { readonly short: string; readonly full: 
   confirmed_by_user: src('confirmed_by_user', 'confirmed'),
   inferred_hypothesis: src('inferred_hypothesis', 'inferred'),
 };
-export const byText = (by: NonNullable<WireFactVersion['by']>): string => (by === 'character' ? i18next.t('common:nav.operator') : i18next.t(`memory:by.${by}`));
 export const SRC_ORDER: MemorySource[] = ['asserted_by_user', 'observed_context', 'confirmed_by_user', 'inferred_hypothesis'];
 
 /**
@@ -70,8 +69,6 @@ export const isCandidate = (f: Fact) => f.state === 'candidate';
 /** What keeps 档案 (the memory page's tab and the home page's key) from use: AI 对话 itself off, whichever kernel runs the chat. */
 export const profileBlock = (plugins: PluginState): Blocked | undefined =>
   plugins.light_ai ? undefined : { reason: offReason('light_ai'), to: switchRoute('light_ai'), prerequisite: false };
-/** memory.py STALE_AFTER: unused for 30 days. */
-export const isDormant = (f: Fact) => f.stale === true;
 
 /** Whole calendar days from `then` to `now` (0 = same day). */
 const daysAgo = (then: number, now: number) => Math.round((localMidnight(now) - localMidnight(then)) / DAY);
@@ -88,28 +85,6 @@ function dayText(t: number, now: number): string {
 export function stamp(t: number, now: number): string {
   return `${dayText(t, now)} ${formatClock(t)}`;
 }
-
-/** How many of `times` fall on each of the last 14 days (index 13 = today). */
-function perDay(times: readonly number[], now: number): number[] {
-  const out = Array<number>(14).fill(0);
-  for (const at of times) {
-    const d = daysAgo(at, now);
-    if (d >= 0 && d < 14) out[13 - d]! += 1;
-  }
-  return out;
-}
-
-export const usesPerDay = (f: Fact, now: number) => perDay(f.uses.map((u) => u.at), now);
-
-/** memory.py RECENT_USES: the uses kept per fact, so a full list means 5 or more. */
-const RECENT_CAP = 5;
-/** 「近 14 天用到 N 次」's N: uses of the last 14 days, 5+ once the kept list is full; null when there are none. */
-export function recentText(f: Fact, now: number): string | null {
-  const n = sum(usesPerDay(f, now));
-  return n === 0 ? null : f.uses.length >= RECENT_CAP && n === f.uses.length ? `${RECENT_CAP}+` : String(n);
-}
-
-export const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 
 export type Sort = 'new' | 'used' | 'idle';
 export const SORTS: Sort[] = ['new', 'used', 'idle'];

@@ -8,7 +8,7 @@ import threading
 from character.interactions import preset
 from infra import plugins
 from infra.store import checkpoint
-from observation.privacy import GONE_ROWID, forget_rescoped, read_consent, saved_plugins, saved_settings, stored_grants
+from observation.privacy import forget_rescoped, read_consent, saved_plugins, saved_settings, stored_grants
 from infra.localtime import wall
 from traces.trace_store import TURN_TRACE, new_trace_id
 
@@ -44,9 +44,8 @@ class SwitchesMixin:
         if self.character_agent is not None:
             self.character_agent.configure(values)
         else:
-            from character_agent.services.settings import RuntimeSettings
-            settings = RuntimeSettings(self.state_dir)
-            settings.save({**settings.snapshot(), **values})
+            from character_agent.services.settings import change_stored
+            change_stored(self.state_dir, values)
 
     def page_text_allowed(self):
         return self.consent.snapshot()[0]["page_text"]
@@ -59,7 +58,7 @@ class SwitchesMixin:
         if logs is None:
             return
         if self.external_session_activity_allowed():
-            logs.start(lambda: self.consent.snapshot()[0]["typed_text"])
+            logs.start()
         else:
             logs.stop()
 
@@ -73,7 +72,7 @@ class SwitchesMixin:
             scope = self._stored_scope
         if revoked or scope != self._stored_scope:
             self._forget_narrowed_thoughts()
-            forget_rescoped(self.memory, None if revoked else scope, self._stopped)
+            forget_rescoped(self.memory, self.activity_db, None if revoked else scope)
             self._stored_scope = scope
 
     def narrowed_since_stored(self):
@@ -90,8 +89,9 @@ class SwitchesMixin:
 
     def _forget_narrowed_thoughts(self):
         """Her thoughts can quote what a switch now off let her see."""
-        if self.narrowed_since_stored() and (proactive_log := self.stored_proactive_log()) is not None:
-            proactive_log.forget_texts("thought")
+        if self.narrowed_since_stored():
+            self.proactive_log.forget_texts("thought")
+            checkpoint(self.memory)
 
     def forget_switched_off(self, permissions, wait=True):
         self.forget_rescoped_observations()
@@ -116,10 +116,10 @@ class SwitchesMixin:
                 self.timeline.clear_trees()
             if "page_text" in kinds:
                 self.timeline.clear_pages()
-        if kinds and (worklog := self.stored_worklog()) is not None:
-            worklog.delete_permissions(kinds)
-        if kinds:
-            self._forget_derived(self.episodes.delete_permissions(kinds) if self.episodes is not None else (), wait, revoked=kinds)
+        if kinds and self.memory is not None:
+            self.summaries.delete_permissions(kinds)
+            self.worklog.delete_permissions(kinds)
+            self._forget_derived(self.episodes.delete_permissions(kinds), wait, revoked=kinds)
 
     def sync_privacy(self, revoked=()):
         self.consent.revoke(revoked)
@@ -134,7 +134,7 @@ class SwitchesMixin:
             if self.consent.startup_owed:
                 with self.consent.lock:
                     now, known = self.consent.snapshot()[0], self.consent.known()
-                    narrowed = self.narrowed_since_stored() if known else None
+                narrowed = self.narrowed_since_stored() if known else None
                 if narrowed is not None:
                     self.consent.startup_owed = False
                     self.forget_switched_off(now, wait=False)
@@ -148,17 +148,15 @@ class SwitchesMixin:
                     self.character_agent.cancel("context_changed")
                 if self.capture is not None:
                     self.capture.clear()
-                if {"agent_sessions", "typed_text"} & revoked:
+                if "agent_sessions" in revoked:
                     self.registry.forget_titles()
-                if "typed_text" in revoked and self.session_logs is not None:
-                    self.session_logs.forget_titles()
                 self.forget_user_state()
                 if self.proactive is not None:
                     self.proactive.reset()
                 if self.thoughts is not None:
                     self.thoughts.forget()
-                if (proactive_log := self.stored_proactive_log()) is not None:
-                    proactive_log.forget_texts("thought")
+                if self.memory is not None:
+                    self.proactive_log.forget_texts("thought")
                 self._forget_kinds(revoked)
                 if self.memory is not None:
                     checkpoint(self.memory)
@@ -219,15 +217,9 @@ class SwitchesMixin:
             counts["typed_values"] = self.attention.clear_typed_text(dry=True)
         if "typed_text" in revoked and self.timeline is not None:
             counts["typed_values"] += self.timeline.clear_typed_text(dry=True)
-        gone, facts, more = (), (), ()
-        if self.episodes is not None:
-            gone = self.episodes.delete_permissions(revoked, dry=True)
-        if self.memory is not None:
-            facts, more = self.memory.derived_preview(gone, gone, revoked)
-            if not plugins.on("screen_awareness") or getattr(self.character_agent, "observations", None):
-                with self.memory.lock:
-                    counts["task_understanding"] = self.memory.db.execute(
-                        f"SELECT COUNT(*) FROM observation_frames WHERE rowid>{GONE_ROWID}").fetchone()[0]
+        gone = self.episodes.delete_permissions(revoked, dry=True)
+        facts, more = self.memory.derived_preview(gone, gone, revoked)
+        counts["task_understanding"] = self.activity_db.execute("SELECT COUNT(*) FROM observation_frames").fetchone()[0]
         counts["episodes"], counts["facts"] = len({str(ident) for ident in gone} | set(more)), len(facts)
         return counts
 

@@ -37,6 +37,7 @@ SWITCHES = {"stay_in_place": False, "sit_window_top": True, "hold_window_edge": 
 def situation(**over):
     return {"fullscreen": False, "user_speaking": False, "speaking": False, "voicing": False, "line_id": None,
             "typing": False, "session": None, "state": "idle", "needs_user": False, "related": [], "window_id": 101,
+            "activity": "other", "failed": False,
             **over}
 
 
@@ -283,6 +284,7 @@ def perform(generation):
 class ServerCase(unittest.TestCase):
     def setUp(self):
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI, events_token=EVENTS)
+        support.give_stores(self, self.server)
         self.port = self.server.server_port
         self.thread = support.serve_in_thread(self.server)
         self.server.spatial.observe = lambda: situation()
@@ -311,7 +313,7 @@ class MotionWakeServerTest(ServerCase):
         """Spatial.run on a thread, its motion steps counted: the event set at each step."""
         stepped, stop = threading.Event(), threading.Event()
         self.server.spatial.motion_step = stepped.set
-        loop = threading.Thread(target=self.server.spatial.run, args=(stop, lambda: False), daemon=True)
+        loop = threading.Thread(target=self.server.spatial.run, args=(stop,), daemon=True)
         loop.start()
         self.addCleanup(loop.join, 1)
         self.addCleanup(self.server.spatial.wake)

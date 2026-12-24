@@ -3,15 +3,13 @@ import re
 from urllib.parse import parse_qs, urlparse
 
 from character_agent.routes import service_or_refusal
-from personal.worklog import WorkLog, work_row_allowed
-from route_registry import BRIEF_PATH, MEMORY_TASK_PATH
+from infra.localtime import day_span
+from personal.worklog import work_row_allowed
+from route_registry import BRIEF_PATH
 from sessions.registry import APPS
 
-STATUSES = ('active', 'done', 'parked', 'uncertain')
-SESSION_FIELDS = ('id', 'kind', 'agent', 'project', 'title', 'start', 'end', 'status', 'task_id')
+SESSION_FIELDS = ('id', 'kind', 'agent', 'project', 'title', 'start', 'end', 'status')
 PERIODS = {'daily': 'day', 'weekly': 'week'}  # the reports' name -> day_summaries'
-TASK_FIELDS = ('id', 'project', 'title', 'goal', 'status', 'progress', 'next_step', 'last_at', 'sessions',
-               'revision')
 
 
 def _date(value):
@@ -30,11 +28,35 @@ def _session(row):
             'next_steps': [step['text'] for step in row['body'].get('next_steps', [])]}
 
 
+def _project(row):
+    return row['body'].get('project') or row['project'] or ''
+
+
+def _projects(sessions, days):
+    """Newest first: what the reports say of each day, how many sessions, and what the last of them left to do."""
+    found = {}
+
+    def of(name, at):
+        entry = found.setdefault(name, {'project': name, 'last_at': at, 'sessions': 0, 'next_steps': [], 'days': []})
+        entry['last_at'] = max(entry['last_at'], at)
+        return entry
+    for row in sessions:
+        entry = of(_project(row), row['end'])
+        entry['sessions'] += 1
+        entry['next_steps'] = [step['text'] for step in row['body'].get('next_steps', [])]
+    for row in days:
+        for part in row['body'].get('projects', []):
+            if part['project']:
+                entry = of(part['project'], day_span(datetime.date.fromisoformat(row['date']))[0])
+                entry['days'].append({'date': row['date'], 'summary': part['summary']})
+    return sorted(found.values(), key=lambda entry: -entry['last_at'])
+
+
 def _report(handler, method, path, reply):
     server, match = handler.server, BRIEF_PATH.fullmatch(path)
     refused, service = service_or_refusal(server, getattr(server.character_agent, 'worklog', None), 'worklog_unavailable')
     if match:
-        refused, work = service_or_refusal(server, server.stored_worklog(), 'worklog_unavailable')
+        refused, work = service_or_refusal(server, server.worklog, 'worklog_unavailable')
         if refused: return reply(*refused)
         (work.dismiss_day if service is None else service.dismiss)(_date(match[2]).isoformat(), PERIODS[match[1]])
         return reply(200, {'id': path.rpartition('/')[2], 'state': 'dismissed'})
@@ -50,7 +72,6 @@ def _report(handler, method, path, reply):
 
 
 def route(handler, method, path):
-    task_match = MEMORY_TASK_PATH.fullmatch(path)
     server = handler.server
 
     def reply(code, body):
@@ -62,43 +83,22 @@ def route(handler, method, path):
             return _report(handler, method, path, reply)
         except ValueError as error:
             return reply(409 if str(error) == 'brief_busy' else 400, {'error': str(error)})
-    refused, work = service_or_refusal(server, server.worklog or WorkLog(
-        server.memory.db, lambda: server.character, lock=server.memory.lock, blacklist=server.stored_blacklist()),
-        'worklog_unavailable')
+    refused, work = service_or_refusal(server, server.worklog, 'worklog_unavailable')
     if refused: return reply(*refused)
 
     def allowed(row):
         return row is not None and work_row_allowed(server, row)
 
-    def sessions(rows):
-        return [_session(row) for row in rows if row['state'] == 'completed' and allowed(row)]
-
-    def shown(task):
-        return {key: task[key] for key in TASK_FIELDS}
-
     query = parse_qs(urlparse(handler.path).query, keep_blank_values=True)
-    today = datetime.date.today().isoformat()
-    try:
-        if task_match:
-            task = work.task(task_match[1])
-            if not allowed(task): return reply(404, {'error': 'task_not_found'})
-            if method == 'GET':
-                return reply(200, {'task': shown(task), 'sessions': sessions(work.sessions_for_task(task['id']))})
-            body = handler.body()
-            if body['expected_revision'] < 0 or not set(body).intersection(('status', 'title', 'goal')) \
-                    or any(not body[key].strip() for key in ('title', 'goal') if key in body):
-                raise ValueError('invalid_payload')
-            result, card = work.edit_task(task['id'], **body)
-            if result == 'missing' or not allowed(card): return reply(404, {'error': 'task_not_found'})
-            if result == 'conflict': return reply(409, {'error': 'revision_conflict', 'task': shown(card)})
-            return reply(200, shown(card))
-        if path == '/memory/sessions':
-            day = _date(query.get('day', [today])[0]).isoformat()
-            return reply(200, {'day': day, 'sessions': sessions(work.sessions_on(day))})
-        statuses = query['status'][0].split(',') if 'status' in query else STATUSES
-        if any(status not in STATUSES for status in statuses): raise ValueError('invalid_status')
-        cards = [row for row in work.tasks() if allowed(row)]
-        return reply(200, {'tasks': [shown(row) for row in cards if row['status'] in statuses],
-                           'counts': {status: sum(row['status'] == status for row in cards) for status in STATUSES}})
-    except ValueError as error:
-        return reply(400, {'error': str(error)})
+    if path == '/memory/projects':
+        return reply(200, {'projects': _projects([row for row in work.sessions() if allowed(row)],
+                                                 [row for row in work.days() if allowed(row)])})
+    if 'project' in query:
+        day, rows = None, [row for row in reversed(work.sessions()) if _project(row) == query['project'][0]]
+    else:
+        try:
+            day = _date(query.get('day', [datetime.date.today().isoformat()])[0]).isoformat()
+        except ValueError as error:
+            return reply(400, {'error': str(error)})
+        rows = [row for row in work.sessions_on(day) if row['state'] == 'completed']
+    return reply(200, {'day': day, 'sessions': [_session(row) for row in rows if allowed(row)]})

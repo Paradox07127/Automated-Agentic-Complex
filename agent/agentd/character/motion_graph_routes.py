@@ -1,4 +1,4 @@
-from character_library import PackageError, read_json
+from character_library import PackageError, chain_sets, read_json
 from motion.chooser import Pack
 from motion.groups import propose
 from route_registry import CHARACTER_MOTION_GRAPH_PATH, CHARACTER_MOTION_GROUPS_PATH
@@ -18,7 +18,7 @@ def route(h, method, path):
         return True
     document = _graph(h, package)
     if document is not None:
-        h.json(200, dict(document, package_key=package.key_text, chains_edited=bool(package.chain_edits())))
+        h.json(200, dict(document, package_key=package.key_text, chain_edits=chain_sets(package.chain_edits())))
     return True
 
 

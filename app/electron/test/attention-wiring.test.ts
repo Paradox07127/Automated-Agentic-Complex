@@ -14,7 +14,7 @@ import { settle } from './wait.ts';
 import type { FakeAnswer } from './fake-helper.ts';
 
 /** agentd's `/user/coarse` answer the fake agentd gives. */
-const ANSWER = { presence: 'present', stage: 'quiet', doing: 'idle', absence: null, revision: 4, typing: true, paused: false };
+const ANSWER = { presence: 'present', stage: 'quiet', doing: 'other', absence: null, revision: 4, typing: true, paused: false };
 /** The plan with screen awareness on: the beats go to agentd. */
 const AWARE = shellPlan({ ...DEFAULT_PLUGINS, screen_awareness: true });
 

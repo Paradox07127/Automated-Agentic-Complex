@@ -114,6 +114,10 @@
     "bust_cover_taskbar": "タスクバーに重ねる"
   },
   "options": {
+    "hide_on_screen_capture": {
+      "always": "常に",
+      "never": "隠さない"
+    },
     "live_appearance": {
       "game": "ゲーム風",
       "page": "ページに合わせる"

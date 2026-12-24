@@ -26,24 +26,21 @@ const type = async (label: string, value: string) => {
 
 it('saves a daily cap, refuses one of 0 or less with the reason, and takes an emptied one as none', async () => {
   const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
-  const wire = { ...WIRE_RUNTIME, daily_budget_usd: 5, daily_token_cap: null, unpriced_usd_per_mtok: { input: 3, output: 15 } };
+  const wire = { ...WIRE_RUNTIME, daily_budget_usd: 5, daily_token_cap: null };
   render(
     <SettingsHost native={await demoNative()} runtime={runtimeView(wire)}>
       <KernelGroup />
     </SettingsHost>,
   );
   await type('每日费用上限', '-5');
-  fireEvent.click(screen.getByRole('button', { name: /^更多/ }));
   await type('每日 Token 上限', '0');
   for (const id of ['capUsd', 'capTokens']) expect(document.querySelector(`[data-row="${id}"]`)!.textContent).toContain('未保存：上限要大于 0');
   await type('每日费用上限', '12.5');
   await type('每日费用上限', '');
   await type('每日 Token 上限', '2000000');
-  await type('未计价模型输入单价', '4');
   expect(request.mock.calls.filter(([method, path]) => method === 'PUT' && path === '/character/runtime').map((c) => c[2])).toEqual([
     { daily_budget_usd: 12.5 },
     { daily_budget_usd: null },
     { daily_token_cap: 2000000 },
-    { unpriced_usd_per_mtok: { input: 4, output: 15 } },
   ]);
 });

@@ -178,8 +178,6 @@ async function page(url: string, strict = false) {
   show(url, strict);
   return screen.findByRole('button', { name: '全部角色' });
 }
-const dropOnPage = (name: string) =>
-  act(async () => void fireEvent.drop(document.querySelector('[data-page="character"]')!, { dataTransfer: { types: ['Files'], files: [new File(['x'], name)] } }));
 
 it('reads the files dropped on the page, and those dropped on her by their token', async () => {
   const calls = vi.spyOn(bridge.character, 'import');
@@ -202,19 +200,4 @@ it('offers 重做 and no 导出 for a character of the user\'s own model, and ke
   expect(pane.queryByRole('button', { name: '导出 大肥鱼' })).toBeNull();
   await press(pane.getByRole('button', { name: '重做 大肥鱼' }));
   expect(within(await screen.findByRole('dialog', { name: '重做「大肥鱼」' })).queryByRole('textbox')).toBeNull();
-});
-
-it('asks before a dropped dance leaves unsaved edits of 动作编排', async () => {
-  const calls = vi.spyOn(bridge.character, 'import').mockImplementation((async (r: Request) =>
-    r.step === 'inspect' ? { ok: true, task: 't1', files: [held({ kind: 'dance', model: null, file: 'b.vmd' })], packages: [] } : { ok: true, drop: 'd1' }) as never);
-  show('/character?still=1&pane=chain');
-  const canvas = await screen.findByRole('group', { name: '动作图' });
-  await press(canvas.querySelector<HTMLElement>('[data-shape="trigger"]')!);
-  await press(within(screen.getByRole('complementary', { name: '检视' })).getAllByRole('button', { name: /的权重：增加$/ })[0]!);
-  await dropOnPage('b.vmd');
-  const ask = await screen.findByRole('dialog', { name: '放弃未保存的改动？' });
-  expect(calls).toHaveBeenCalledTimes(1);
-  await press(within(ask).getByRole('button', { name: '放弃并前往' }));
-  expect(calls).toHaveBeenLastCalledWith({ step: 'start', task: 't1', indices: [0], as: 'dance' });
-  await waitFor(() => expect(window.location.hash).toContain('drop=d1'));
 });

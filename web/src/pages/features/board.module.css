@@ -252,9 +252,17 @@
   opacity: 0.45;
 }
 
-/* A program path in full under its row's title, broken anywhere to stay inside the column. */
+/* Where the block under it goes. */
+.paste {
+  margin: 0 0 var(--ef-sp-2);
+  color: var(--sr-ink-2);
+  font-size: var(--ef-fs-caption);
+}
+
+/* A block of configuration under its row's title, its lines kept and broken anywhere to stay inside the column. */
 .path {
   display: block;
+  white-space: pre-wrap;
   color: var(--sr-ink-2);
   font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.45 var(--ef-font-mono);
   overflow-wrap: anywhere;

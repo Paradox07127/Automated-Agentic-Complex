@@ -21,13 +21,16 @@ afterEach(() => {
 });
 
 describe('主页 · 圆盘', () => {
-  it('says the read failed, not 当前无待处理事项, when the first /agent/snapshot read fails', async () => {
+  it.each([
+    ['fails', { status: 503, body: { error: 'down' } }, '读取失败', true],
+    ['meets no agentd', { status: 0, body: null, error: { code: 'offline' } }, '未连接', false],
+  ])('says so, not 当前无待处理事项, when the first /agent/snapshot read %s', async (_name, answer, words, again) => {
     // 外部接入 alone: 待处理 is read, 在做 is not, so the disc shows the 待处理 page.
     pluginsOn('external_access');
     const bridge = getBridge();
     const real = bridge.agentd.request.bind(bridge.agentd);
     vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body) =>
-      (path.split('?')[0] === '/agent/snapshot' ? { status: 503, body: { error: 'down' } } : await real(method, path, body)) as never,
+      (path.split('?')[0] === '/agent/snapshot' ? answer : await real(method, path, body)) as never,
     );
     const root = createRootRoute({ component: HomePage });
     const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
@@ -36,11 +39,10 @@ describe('主页 · 圆盘', () => {
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
-    const status = await screen.findByRole('group', { name: '组件状态' });
-    await vi.waitFor(() => expect(status.textContent).toMatch(/^后台读取失败/));
-    const disc = screen.getByRole('region', { name: '待处理' });
+    const disc = await screen.findByRole('region', { name: '待处理' });
+    await vi.waitFor(() => expect(disc.textContent).toContain(words));
     expect(disc.textContent).not.toContain('当前无待处理事项');
-    expect(disc.textContent).toContain('读取失败');
+    expect(within(disc).queryByRole('button', { name: '重试' }) != null).toBe(again);
   });
 });
 

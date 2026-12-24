@@ -99,7 +99,7 @@ class DispatchTurn:
             if 'error' in resolved:
                 return resolved
             run = self.controller.store.get(self.run_id)
-            conversation_id = run['conversation_id'] if run else server.history.conversations.active if server.history else None
+            conversation_id = run['conversation_id'] if run else server.history.conversations.active
             with server.broker.cv:
                 if not self.current():
                     raise ValueError('run_cancelled')

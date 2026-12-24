@@ -186,10 +186,6 @@ class JobStore:
         with self.lock:
             self.db.execute('UPDATE personal_job_events SET delivered=1 WHERE event_id=?', (event_id,)); self.db.commit()
 
-    def clear(self):
-        with self.lock:
-            for table in ('personal_job_leases', 'personal_job_events', 'personal_job_runs', 'personal_jobs', 'personal_goals'): self.db.execute('DELETE FROM ' + table)
-            self.db.commit()
 
 
 class JobCoordinator:

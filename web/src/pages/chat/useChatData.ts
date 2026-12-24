@@ -2,13 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { getBridge } from '../../bridge';
 import type { CharacterEntry } from '../../bridge/character';
-import { AgentdCallError, get, seg } from '../../bridge/agentd';
-import type { ConversationsResponse } from '../../bridge/agentd-routes.generated';
+import { get, seg } from '../../bridge/agentd';
+import type { ConversationsResponse, ConversationsTurnsResponse } from '../../bridge/agentd-routes.generated';
 import { appNow } from '../../bridge/clock';
 import { CONVERSATIONS_KEY } from '../../data/conversations';
 import { ROSTER_KEY, readRoster } from '../../data/roster';
 import { refreshRuntime, RUNTIME_QUERY, useRuntimePublic } from '../../data/runtime';
-import { TasksLoadError } from '../../data/tasksBase';
 import { usePlugins } from '../../shell/plugins';
 import {
   fromConversation,
@@ -25,22 +24,11 @@ import {
   type WireRun,
   type WireRuntimePublic,
   type WireTaskRow,
-  type WireTurn,
   type RuntimeInfo,
 } from '../../domain';
-import { failureText } from '../../domain/errorText';
 import { kernelBreak } from '../../features/kernel';
-import i18next from '../../i18n';
 import { MODELS_QUERY } from '../settings/api';
 import { providerName } from '../settings/groups/KernelSteps';
-
-/** A failed read: `offline` is a disconnect, anything else says why in words. */
-function loadError(e: unknown, what: string): TasksLoadError {
-  const code = e instanceof AgentdCallError ? e.code : null;
-  if (code === 'offline') return new TasksLoadError('disconnected', i18next.t('chat:load.offline', { what }));
-  const f = e instanceof AgentdCallError ? failureText(e) : { text: i18next.t('chat:load.noResponse'), code: null };
-  return new TasksLoadError(e instanceof AgentdCallError && e.status === 404 ? 'not_found' : 'other', i18next.t('chat:load.withReason', { what, reason: f.text }), f.code);
-}
 
 interface ConvIndex {
   /** Not archived, pinned first then newest; the active row carries the top-level `busy`. */
@@ -55,9 +43,7 @@ export function useConversations(character: string | null) {
   return useQuery({
     queryKey: [...CONVERSATIONS_KEY, character],
     queryFn: async (): Promise<ConvIndex> => {
-      const body = await get<ConversationsResponse>(`/conversations?character=${encodeURIComponent(character ?? '')}`).catch((e: unknown) => {
-        throw loadError(e, i18next.t('chat:load.conversations'));
-      });
+      const body = await get<ConversationsResponse>(`/conversations?character=${encodeURIComponent(character ?? '')}`);
       const now = appNow();
       const rows = body.conversations.map((w) => fromConversation(w, now));
       return {
@@ -72,31 +58,28 @@ export function useConversations(character: string | null) {
   });
 }
 
-interface TurnsPage {
-  turns: WireTurn[];
-  before: number | null;
-}
+type TurnsPage = ConversationsTurnsResponse;
+/** A line of the user's that agentd is answering, with the reply up to feed number `seq`. */
+export type RunningTurn = TurnsPage['running'][number];
 
 /** `GET /conversations/{id}/turns`, newest page first; `fetchNextPage` reads the page before the oldest one. */
 export function useTurns(id: string | null) {
   const qc = useQueryClient();
   const q = useInfiniteQuery({
     queryKey: ['chat-turns', id],
-    queryFn: async ({ pageParam }) => {
-      return get<TurnsPage>(`/conversations/${seg(id ?? '')}/turns${pageParam != null ? `?before=${pageParam}` : ''}`).catch((e: unknown) => {
-        throw loadError(e, i18next.t('chat:load.turns'));
-      });
-    },
+    queryFn: ({ pageParam }) => get<TurnsPage>(`/conversations/${seg(id ?? '')}/turns${pageParam != null ? `?before=${pageParam}` : ''}`),
     initialPageParam: null as number | null,
     getNextPageParam: (last: TurnsPage) => last.before,
     enabled: id != null,
-    staleTime: 5_000,
     refetchOnMount: 'always',
   });
   const read = useMemo(() => {
     const wire = [...(q.data?.pages ?? [])].reverse().flatMap((p) => p.turns);
-    return { wire, messages: turnsToMessages(wire), turnIds: new Set(wire.map((t) => t.turn_id)) };
-  }, [q.data]);
+    const turnIds = new Set(wire.map((t) => t.turn_id));
+    // A page kept from an earlier visit names lines that may have ended since.
+    const running = (q.isFetchedAfterMount && q.data?.pages[0]?.running || []).filter((r) => !turnIds.has(r.turn_id));
+    return { wire, messages: turnsToMessages(wire), turnIds, running };
+  }, [q.data, q.isFetchedAfterMount]);
   // A query's own refetch reads even while disabled; with no topic there is nothing to read.
   const refetch = () => void (id != null && q.refetch());
   const newest = useRef(0);
@@ -114,7 +97,7 @@ export function useTurns(id: string | null) {
       if (qc.isFetching({ queryKey: ['chat-turns', id], exact: true }) > 0) return refetch();
       if (!old || !head || !first || first.id > (head.turns.at(-1)?.id ?? Number.POSITIVE_INFINITY)) return refetch();
       if (fresh.turns.at(-1)!.id < (head.turns.at(-1)?.id ?? 0)) return;
-      qc.setQueryData(['chat-turns', id], { ...old, pages: [{ turns: [...head.turns.filter((t) => t.id < first.id), ...fresh.turns], before: head.before }, ...old.pages.slice(1)] });
+      qc.setQueryData(['chat-turns', id], { ...old, pages: [{ turns: [...head.turns.filter((t) => t.id < first.id), ...fresh.turns], before: head.before, running: fresh.running }, ...old.pages.slice(1)] });
     }, refetch);
   };
   return { query: q, ...read, refetch, refetchNewest };
@@ -160,23 +143,19 @@ export function useChatTasks(conv: string | null) {
   const query = useQuery({
     queryKey,
     queryFn: async (): Promise<ChatTasks> => {
-      try {
-        const [interactions, { runs }] = await Promise.all([
-          get<{ requests: WireInteraction[] }>('/agent/interactions'),
-          agent ? get<{ runs: WireRun[] }>('/agent/runs') : { runs: [] },
-        ]);
-        const now = appNow();
-        const here = runs.filter((r) => r.conversation_id === conv && (r.state === 'running' || r.state === 'waiting_user'));
-        return {
-          ...(await taskOf(here)),
-          questions: interactions.requests.map((w) => fromInteraction(w, now)),
-          frontRunning: runs.some(inFront),
-          running: runs.some(inFront) || here.some((r) => r.state === 'running'),
-          activeTurn: here.find(inFront),
-        };
-      } catch (e) {
-        throw loadError(e, i18next.t('chat:load.tasks'));
-      }
+      const [interactions, { runs }] = await Promise.all([
+        get<{ requests: WireInteraction[] }>('/agent/interactions'),
+        agent ? get<{ runs: WireRun[] }>('/agent/runs') : { runs: [] },
+      ]);
+      const now = appNow();
+      const here = runs.filter((r) => r.conversation_id === conv && (r.state === 'running' || r.state === 'waiting_user'));
+      return {
+        ...(await taskOf(here)),
+        questions: interactions.requests.map((w) => fromInteraction(w, now)),
+        frontRunning: runs.some(inFront),
+        running: runs.some(inFront) || here.some((r) => r.state === 'running'),
+        activeTurn: here.find(inFront),
+      };
     },
     enabled: conv != null,
     staleTime: 5_000,

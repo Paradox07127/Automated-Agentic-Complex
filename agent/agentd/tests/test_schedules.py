@@ -40,6 +40,7 @@ class ScheduleTests(unittest.TestCase):
         self.memory = Memory(self.db)
         with patch.object(AgentdServer, 'server_bind'), patch.object(AgentdServer, 'server_activate'):
             self.server = AgentdServer(('127.0.0.1', 48810), 'hook', support.UI, events_token='events')
+            support.give_stores(self, self.server)
         self.addCleanup(self.server.server_close)
         self.server._stopped.set()
         self.server._ticker.join(2)

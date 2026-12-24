@@ -17,7 +17,7 @@ export function useStackActions(ui: { toast: (t: { text: string; danger: boolean
   /** Waits for a decision on agentd's card. A card agentd already settled elsewhere (404, 409, a lapsed role approval's 400)
    *  needs no word: its next view says so. Any other failure leaves the approval live in agentd and its buttons here. */
   const decide = (id: string, sent: Promise<unknown>) =>
-    void sent.then(() => settleCard(id), (e: unknown) => {
+    sent.then(() => settleCard(id), (e: unknown) => {
       if (!(e instanceof AgentdCallError && (e.status === 404 || e.status === 409 || (e.status === 400 && e.code === 'approval_expired')))) notSent(e);
     });
 
@@ -26,7 +26,10 @@ export function useStackActions(ui: { toast: (t: { text: string; danger: boolean
       case 'decide':
         return decide(a.id, post(`/approvals/${seg(a.id)}/decision`, { decision: a.decision, generation: a.generation }));
       case 'answer':
-        return decide(a.id, post(`/agent/interactions/${seg(a.id)}/answer`, { expected_version: a.expected_version, answers: a.answers }));
+        return decide(a.id, post<{ resume_reason?: string }>(`/agent/interactions/${seg(a.id)}/answer`, { expected_version: a.expected_version, answers: a.answers }).then((r) => {
+          // Kept, but a turn of hers is running: she does not go on with it.
+          if (r?.resume_reason) ui.toast({ text: t('chat:actions.failed', { what: t('chat:actions.resumeFailed'), reason: failureText({ status: 409, code: r.resume_reason }).text }), danger: true });
+        }));
       case 'collapse':
       case 'archive':
         return void collapseCard(a.id).catch(notSent);

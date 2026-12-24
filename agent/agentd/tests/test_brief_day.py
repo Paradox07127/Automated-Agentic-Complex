@@ -11,7 +11,7 @@ from api.handler import Handler
 from character.desk_log import DeskLog
 from infra import plugins
 from infra.localtime import wall
-from infra.store import open_store
+from infra.store import open_activity, open_store
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
 from personal.episodes import Episodes
@@ -44,7 +44,9 @@ class BriefDayTest(unittest.TestCase):
         self.addCleanup(self.switches.stop)
         self.at = self.now
         self.history = History(self.db, clock=lambda: self.at, character_id="birch")
-        self.trace = TraceStore(self.db, 1, clock=lambda: self.at, retention=lambda: None)
+        activity = open_activity(root / 'activity.sqlite')
+        self.addCleanup(activity.close)
+        self.trace = TraceStore(activity, 1, clock=lambda: self.at, retention=lambda: None)
         self.server.trace, self.server.desk = self.trace, DeskLog(self.db, clock=lambda: self.at)
         self.attention = AttentionStore(root / 'attention.sqlite', Blacklist(support.deny_blacklist(root / 'blacklist.json')),
                                         clock=lambda: self.at)
@@ -90,6 +92,20 @@ class BriefDayTest(unittest.TestCase):
         self.attention.blacklist.add('bundle_ids', 'x.diary')
         self.attention.blacklist.add('title_patterns', 'Bank')
         self.assertEqual(self.brief()['focus']['apps'], [{'name': 'Notes', 'minutes': 1}])
+
+    def test_a_right_click_that_opened_the_wheel_is_no_touch(self):
+        for kind in ('pat', 'wheel', 'wheel'):
+            self.db.execute('INSERT INTO desk_log (kind, at) VALUES (?, ?)', (kind, self.clock(9)))
+        self.assertEqual(self.brief()['her']['touch'], {'pat': 1, 'pinch': 0, 'drag': 0})
+
+    def test_with_the_daily_brief_off_the_day_still_shows_what_is_stored(self):
+        self.server.memory.clock = lambda: self.clock(9)
+        self.server.memory.add('喜欢乌龙茶', 'asserted_by_user')
+        self.attention.db.execute("INSERT INTO rollup VALUES (?, 8, 'her:sit', 600)", (self.day.isoformat(),))
+        body = self.brief()
+        self.assertEqual(([m['text'] for m in body['memories']], body['her']['states']['sit']), (['喜欢乌龙茶'], 10))
+        self.server.tally = None  # a start that kept no attention store
+        self.assertEqual(self.brief()['her']['states'], dict.fromkeys(('sit', 'sit_window', 'stand', 'walk'), 0))
 
     def test_do_not_disturb_is_one_span_from_its_start_to_its_end(self):
         plugins.resolved.update(screen_awareness=True)

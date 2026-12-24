@@ -5,7 +5,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import socket
 import struct
 import subprocess
@@ -253,66 +252,14 @@ class LoopbackTests(unittest.TestCase):
         self.assertFalse(proxied())
 
 
-class CaptureCharacterTests(unittest.TestCase):
-
-    def test_a_capture_that_ends_after_a_reset_keeps_no_clip(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            (root / "sample.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42test-video")
-            made = {"frames": 30, "fps": 30, "hand_frames": 0}
-            fit = lambda npz, clip_id, anime_style, include_hands: ({"length": 1.0}, b"keys", None, made)  # noqa: E731
-            retarget = lambda package, cache_dir: type("Fit", (), {"rig_package": "a@1.0.0", "retarget_npz": staticmethod(fit)})()  # noqa: E731
-            service = MocapService(MocapSettings(root, MemorySecrets()), lambda: SimpleNamespace(id="a", key=("a",)),
-                                   root / "clips", root / "fits", service_url="http://127.0.0.1:1", retarget=retarget)
-            with patch.object(service.client, "analyze", lambda *a, **k: (b"npz", {})):
-                kept = service.capture_video(root / "sample.mp4")["id"]
-            self.assertIsNotNone(service.store.files(kept))
-
-            def analyze(*args, **kwargs):
-                service.store.clear()  # the user resets everything while the video is analysed
-                return b"npz", {}
-            with patch.object(service.client, "analyze", analyze), self.assertRaises(ServiceError):
-                service.capture_video(root / "sample.mp4")
-            self.assertEqual(list((root / "clips").iterdir()), [])
-
-            read = Path.read_bytes
-
-            def reset_while_read(path):
-                service.store.clear()  # the user resets everything while the video file is read
-                return read(path)
-            with patch.object(service.client, "analyze", lambda *a, **k: (b"npz", {})):
-                with patch.object(Path, "read_bytes", reset_while_read), self.assertRaises(ServiceError) as caught:
-                    service.capture_video(root / "sample.mp4")
-                self.assertEqual((caught.exception.reason, list((root / "clips").iterdir())), ("reset", []))
-                self.assertIsNotNone(service.store.files(service.capture_video(root / "sample.mp4")["id"]))
-
-
 class MocapStoreTests(unittest.TestCase):
     def test_a_new_store_drops_the_clips_of_the_last_run(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "clips"
-            MocapStore(root).put("mc-0000000000000000", b"{}", b"keys", generation=0)
+            MocapStore(root).put("mc-0000000000000000", b"{}", b"keys")
             store = MocapStore(root)
             self.assertIsNone(store.files("mc-0000000000000000"))
             self.assertEqual(list(root.iterdir()), [])
-
-    def test_clear_tries_a_held_clip_again_and_counts_what_it_could_not_delete(self):
-        rmtree, held, fails = shutil.rmtree, [], 0
-
-        def scanner(path, *args, **kwargs):  # another process holds the clips for the first few tries
-            if len(held) < fails:
-                held.append(path)
-                return
-            rmtree(path, *args, **kwargs)
-        with tempfile.TemporaryDirectory() as directory, patch("mocap.service.CLEAR_WAIT", 0), \
-                patch("mocap.service.shutil.rmtree", scanner):
-            store = MocapStore(Path(directory) / "clips")
-            for fails, left in ((2, 0), (99, 2)):
-                held.clear()
-                store.put("mc-0000000000000000", b"{}", b"keys", generation=store.generation)
-                store.clear()
-                self.assertEqual((store.left, store.files("mc-0000000000000000")), (left, None))
-                self.assertEqual(len([path for path in store.root.rglob("*") if path.is_file()]), left)
 
 
 class ServiceTokenTests(unittest.TestCase):

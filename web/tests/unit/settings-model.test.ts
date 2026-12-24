@@ -58,8 +58,8 @@ it('one value saved shows on its row alone; several offer 撤销, which puts all
   const bridge = createFakeBridge({ surface: 'main', still: true });
   window.agenticComplex = bridge;
   const result = await savedModel();
-  await act(async () => void (await result.current.set('capHide', false)));
-  expect(result.current.ok).toBe('capHide');
+  await act(async () => void (await result.current.set('switchTitle', false)));
+  expect(result.current.ok).toBe('switchTitle');
   expect(result.current.toast).toBeNull();
   await act(async () => void (await result.current.set('n_done', 'silent', { n_err: 'silent' })));
   const save = vi.spyOn(bridge.settings, 'save');
@@ -82,6 +82,7 @@ it('撤销 puts nothing back and says so once a row it would write has changed a
   await act(async () => void (await result.current.set('n_done', 'silent', { n_err: 'silent' })));
   await bridge.settings.save({ n_err: 'card' });
   await act(() => client.invalidateQueries(SAVED_QUERY));
+  await waitFor(() => expect(result.current.value('n_err')).toBe('card'));
   expect(await undo()).toEqual([0, `「${labelOf('n_done')}」已被再次修改，未执行撤销`]);
   expect((await bridge.settings.read()).saved).toMatchObject({ n_done: 'silent', n_err: 'card' });
 

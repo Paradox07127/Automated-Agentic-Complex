@@ -1,6 +1,5 @@
 import logging
 from pathlib import Path
-import threading
 
 from character.guide import SESSION as GUIDE_SESSION
 from infra import paths, plugins
@@ -9,7 +8,7 @@ from sessions.approvals import HOOK_TIMEOUT
 from sessions.logs import SessionLogs
 from sessions.own import SessionManager, installed_argv, real_argv
 from tool_gateway.computer_use import ComputerControlClient, ComputerControlConfig, endpoint_path
-from tools import agentic_complex, install_hooks
+from tools import install_hooks
 
 LOG = logging.getLogger("daemon.main")
 
@@ -30,7 +29,8 @@ def start(server, args, store_db, hook_token):
         server.sessions.on_codex_done = lambda session_id: server.commitments is not None and server.commitments.fire(
             "session_done", {"agent": "codex", "session_id": session_id})
         server.registry.on_session = server.sessions.on_change
-        server.sessions.tasks = server.dispatcher.tasks = server.tasks
+        if plugins.on("personal_agent"):
+            server.sessions.tasks = server.dispatcher.tasks = server.tasks
 
 
 def follow_clients(server, args):
@@ -40,7 +40,7 @@ def follow_clients(server, args):
         def logged(event, body):
             if server.observe_agent_event(event, body, logged=True):
                 server.presence_feed.poke()
-        server.session_logs = SessionLogs(logged, hides=server.title_hidden)
+        server.session_logs = SessionLogs(logged)
         server.sync_session_logs()
     else:
         settings, url = Path(paths.CLAUDE_SETTINGS).expanduser(), f"http://127.0.0.1:{server.server_port}"
@@ -53,16 +53,3 @@ def follow_clients(server, args):
         else:
             if had:
                 LOG.info("removed the approval hook from %s because coding sessions is off", settings)
-    if not plugins.switched("external_access"):
-        def remove_mcp_entries():
-            for client in agentic_complex.CLIENTS:
-                try:
-                    removed = agentic_complex.uninstall(client, args.bin_dir, server.state_dir)
-                except (ValueError, OSError) as e:
-                    LOG.info("left the %s MCP server in %s: %s", agentic_complex.NAME, agentic_complex.config_path(client), e)
-                else:
-                    if removed:
-                        LOG.info("removed the %s MCP server from %s because external access is off",
-                                 agentic_complex.NAME, agentic_complex.config_path(client))
-        # the claude CLI can take seconds
-        threading.Thread(target=remove_mcp_entries, name="mcp-entry-removal", daemon=True).start()

@@ -1,4 +1,3 @@
-import type { ChainProblem } from '../../../bridge';
 import i18next from '../../../i18n';
 import { shellReason } from '../../../domain/errorText';
 import { shortName } from './graph';
@@ -30,14 +29,14 @@ const isReason = (code: string): code is ReasonCode => (REASON_CODES as readonly
 
 const reasonOf = (code: ReasonCode, x = '', y = '') => i18next.t(`motions:reasons.${code}`, { x, y });
 
-export function reasonText(reason: string): string {
+function reasonText(reason: string): string {
   const at = reason.indexOf(':');
   const code = at < 0 ? reason : reason.slice(0, at);
   const [x = '', y = ''] = at < 0 ? [] : reason.slice(at + 1).split('>');
   return isReason(code) ? reasonOf(code, shortName(x), shortName(y)) : reason;
 }
 
-const FAILURES = ['chain_refused', 'busy', 'validate_failed', 'invalid_args', 'not_implemented'] as const;
+const FAILURES = ['busy', 'validate_failed', 'invalid_args', 'not_implemented'] as const;
 const failureOf = (code: string): string | undefined =>
   code === 'stale' || code === 'bad_proposal'
     ? reasonOf(code)
@@ -45,17 +44,9 @@ const failureOf = (code: string): string | undefined =>
       ? i18next.t(`motions:failures.${code as (typeof FAILURES)[number]}`)
       : undefined;
 
-export function chainFailure(e: unknown): { text: string; problems: ChainProblem[] } {
-  const { code = '', detail } = (e ?? {}) as { code?: string; detail?: string };
-  let problems: ChainProblem[] = [];
-  if (['stale', 'bad_proposal', 'chain_refused'].includes(code)) {
-    try {
-      const parsed: unknown = JSON.parse(detail ?? '');
-      // The failure text already says `stale` and `bad_proposal`.
-      if (Array.isArray(parsed)) problems = (parsed as ChainProblem[]).filter((p) => p.reason !== code);
-    } catch {
-      // Not JSON: an unreadable proposal's detail is plain text.
-    }
-  }
-  return { text: failureOf(code) ?? shellReason(e), problems };
+/** A refused or failed chain edit in words: each reason the pack gave, else what the failure says. */
+export function chainFailure(e: unknown): string {
+  const { code = '', detail = '' } = e as { code?: string; detail?: string };
+  if (code === 'chain_refused') return (JSON.parse(detail) as Array<{ reason: string }>).map((p) => reasonText(p.reason)).join('\n');
+  return failureOf(code) ?? shellReason(e);
 }

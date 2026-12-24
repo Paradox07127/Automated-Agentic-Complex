@@ -293,7 +293,7 @@
   },
   "character_changed": {
     "reason": "角色状态已变更",
-    "next": "刷新后重试"
+    "next": "等角色切换完成后，再操作一次"
   },
   "unknown_switch": {
     "reason": "后台服务找不到这次切换的记录",

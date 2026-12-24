@@ -12,7 +12,6 @@ import support
 from character_agent.services.memory_pipeline import MemoryPipeline
 from infra.store import open_store
 from observation.blacklist import Blacklist
-from observation.timeline import Timeline
 from personal.episodes import Episodes
 from personal.history import History
 from personal.memory import Memory
@@ -27,15 +26,14 @@ class DailyPassTests(unittest.TestCase):
         self.addCleanup(self.db.close)
         self.now = datetime.datetime(2026, 12, 17, 3, 0).timestamp()
         self.memory = Memory(self.db, clock=lambda: self.now)
-        self.server = SimpleNamespace(memory=self.memory, feed=Mock(), character='c1', resetting=False, closing=False, history_generation=0,
+        self.server = SimpleNamespace(memory=self.memory, feed=Mock(), character='c1', closing=False, history_generation=0,
                                       avatar={'visible': True}, observation_paused=lambda: False,
                                       consent=SimpleNamespace(snapshot=lambda: ({'window_text': True}, 0)),
                                       episodes=Episodes(self.db, self.memory.lock),
                                       history=History(self.db, self.memory.lock, character_id='c1'),
                                       characters=SimpleNamespace(ids=lambda: ['c1', 'c2'], available=lambda cid: True))
         self.lists = Blacklist(support.deny_blacklist(Path(self.tmp.name) / 'blacklist.json'))
-        self.server.timeline = Timeline(Path(self.tmp.name) / 'timeline.sqlite', self.lists, clock=lambda: self.now)
-        self.addCleanup(self.server.timeline.close)
+        support.open_timeline(self, Path(self.tmp.name) / 'timeline.sqlite', self.lists, self.server, clock=lambda: self.now)
         self.calls, self.reply, self.during_run, self.run_error = [], {'no_new_knowledge': True, 'memories': []}, None, None
         def run(purpose, instructions, evidence, *, schema, valid, validate_output, character_id):
             self.calls.append(evidence)
@@ -43,9 +41,10 @@ class DailyPassTests(unittest.TestCase):
             if self.during_run: self.during_run()
             validate_output(self.reply)
             return {'run_id': f'day-run-{len(self.calls)}', 'value': self.reply,
-                    'journal': SimpleNamespace(commit_extraction=lambda *_: 'committed', record=Mock(), outcome=Mock(), finish=Mock())}
+                    'evidence': []}
         controller = SimpleNamespace(server=self.server, semantic=SimpleNamespace(run=run), _permitted=lambda source, row=None: True,
-                                     knowledge=lambda **_: SimpleNamespace(sanitize=lambda item, part: item), jobs=None, observations=None)
+                                     knowledge=lambda **_: SimpleNamespace(sanitize=lambda item, part: item), jobs=None, observations=None,
+                                     store=SimpleNamespace(keep_detail=Mock()))
         self.pipeline = MemoryPipeline(controller, clock=lambda: self.now)
         self.day = datetime.datetime(2026, 12, 16, 10, 0).timestamp()
 

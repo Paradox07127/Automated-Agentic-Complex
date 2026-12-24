@@ -51,6 +51,8 @@ related: look-and-motion, motions, voice, breeze-voice, memory
 > [!NOTE]
 > 设定会和你的话一起发给你在[AI 对话](../talk/ai-chat.md)里选的模型，不要写密码之类的内容。
 
+最上面的「对你的称呼」只显示她现在怎么叫你。点一下去[记忆](app:memory)页，在那里改；还没有记下称呼时，点「新增」写一个。
+
 改设定不会动她对你的[记忆](../talk/memory.md)。
 
 ## 听她的声音
@@ -71,7 +73,7 @@ related: look-and-motion, motions, voice, breeze-voice, memory
 
 ## 常见问题
 
-**想让她换个称呼**：跟她说「叫我小林」，或者到[记忆](app:memory)里改你的称呼。换了角色也一样。
+**想让她换个称呼**：到[记忆](app:memory)里改，或跟她说「叫我小林」。所有角色都按记忆里的称呼叫你；记忆里没有时，用角色包里的。
 
 **写着「不能为空」**：每一项都要有内容。不想要自己写的，用「恢复角色包原文」。
 

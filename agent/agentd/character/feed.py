@@ -20,11 +20,6 @@ class Feed:
             self.cv.notify_all()
             return item
 
-    def reset(self):
-        with self.cv:
-            self.items.clear()
-            self.stream_epoch = secrets.token_hex(4)
-
     def redact(self, change):
         """Replaces each item by change(item), None drops it; the rest keeps its seq, so an open stream reads on."""
         with self.cv:

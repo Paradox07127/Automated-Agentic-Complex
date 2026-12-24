@@ -34,7 +34,7 @@ class MemoryCursorTests(unittest.TestCase):
         self.source()
         meter=self.c.semantic.usage
         meter.record('custom-model','thought',SimpleNamespace(input_tokens=1000,output_tokens=0,cache_creation_input_tokens=0,cache_read_input_tokens=0))
-        limits={'daily_budget_usd':None,'daily_token_cap':500,'unpriced_usd_per_mtok':{'input':3.0,'output':15.0}}
+        limits={'daily_budget_usd':None,'daily_token_cap':500}
         with patch.object(meter,'limits',lambda:limits):
             with self.assertRaisesRegex(ValueError,'usage_cap'):self.pipeline.run_once()
             self.assertIsNone(self.server.memory.setting('agent_memory_history_cursor'))

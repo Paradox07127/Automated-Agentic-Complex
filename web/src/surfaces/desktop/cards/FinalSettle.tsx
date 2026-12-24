@@ -8,6 +8,7 @@ import { Avatar } from './Avatar';
 import { entryOf, GameKey, isExtra, ItemIcon, TableCard } from './art';
 import { hud } from './gameUi';
 import styles from './FinalSettle.module.css';
+import panel from './panel.module.css';
 
 /** The game's end as the game's final settle (终局结算), over the whole screen. */
 export function FinalSettle({ me, faces, user, winner, busy, onLobby, onAgain }: {
@@ -74,7 +75,7 @@ export function FinalSettle({ me, faces, user, winner, busy, onLobby, onAgain }:
       </section>
       <div className={styles.keys}>
         {([['lobby', onLobby, 'icon_settlement_5'], ['again', onAgain, 'deco_card_game_hud_158']] as const).map(([key, press, icon]) => (
-          <span key={key} className={styles[key]}>
+          <span key={key} className={`${styles[key]} ${key === 'lobby' ? panel.dark : ''}`}>
             <GameKey label={t(`final.${key}`)} busy={busy} off={busy ? t('reason.busy') : null} onPress={press}>
               <img src={hud(icon)} alt="" draggable={false} />
             </GameKey>

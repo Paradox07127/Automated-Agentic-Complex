@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from support import lock_fact
 import test_character_agent_semantic as semantic_fixture
 
 
@@ -30,7 +31,7 @@ class MemoryAuthorityTests(unittest.TestCase):
     def test_a_locked_fact_is_not_superseded(self):
         memory = self.server.memory
         old = memory.add('我住在上海', 'asserted_by_user', kind='fact')
-        memory.set_mark(old, 'locked', True)
+        lock_fact(memory, old)
         result = self.extracted(old, '我搬到北京住了')
         self.assertEqual((result['memories'], [r['reason'] for r in result['rejected']]), ([], ['memory_locked']))
         self.assertEqual(self.versions(old), [(1, '我住在上海', 'active')])

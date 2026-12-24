@@ -16,27 +16,14 @@
       "properties": {
         "activity": {
           "enum": [
-            "editing_code",
-            "terminal",
-            "using_assistant",
-            "writing",
-            "chatting",
-            "browsing",
-            "reading",
-            "designing",
-            "spreadsheet",
-            "managing_files",
-            "build_failed",
-            "comparing_sources",
-            "watching_video",
-            "waiting_approval",
-            "typing",
-            "away",
-            "with_character",
-            "unreadable",
+            "sharing",
             "meeting",
             "gaming",
-            "switching"
+            "watching",
+            "coding",
+            "typing",
+            "reading",
+            "other"
           ]
         },
         "minutes": {
@@ -53,7 +40,7 @@
   ],
   "examples": [
     {
-      "activity": "editing_code",
+      "activity": "coding",
       "minutes": 30
     },
     {

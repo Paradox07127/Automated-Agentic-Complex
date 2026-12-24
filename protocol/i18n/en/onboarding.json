@@ -90,7 +90,7 @@
     "hidden": "Hidden"
   },
   "chat": {
-    "localCommand": "A command on this computer starts it now. Saving an address here replaces that command.",
+    "localCommand": "A command on this computer starts it now. Saving an address here replaces that command; saving it empty turns the model off.",
     "modelId": "Model ID",
     "keyTooShort": "API Key is too short and was not saved",
     "keySaved": "API Key saved",

@@ -42,9 +42,9 @@ class UsageMeterTest(unittest.TestCase):
         self.assertFalse(meter.today()["over_daily_cap"])
         meter.record(MODEL, "character_agent", usage(10000, 0))  # 0.001
         self.assertEqual(meter.refusal("memory_extract"), "usage_cap")
-        self.assertEqual(meter.attempt("memory_extract", "admitted")[1], "usage_cap")
+        self.assertEqual(meter.start("memory_extract"), "usage_cap")
         self.assertIsNone(meter.refusal("character_agent"))
-        self.assertEqual(meter.attempt("user_vision", "admitted")[1], "admitted")
+        self.assertIsNone(meter.start("user_vision"))
         self.assertTrue(meter.today()["over_daily_cap"])
 
     def test_daily_token_cap_counts_every_token_of_every_call(self):
@@ -58,7 +58,7 @@ class UsageMeterTest(unittest.TestCase):
         self.assertEqual(meter.today()["by_call"]["review"]["calls"], 1)  # a purpose no code uses any more still counts
         self.assertTrue(meter.today()["over_daily_cap"])
 
-    def test_unpriced_calls_are_estimated_at_the_configured_rate(self):
+    def test_unpriced_calls_are_estimated_and_reach_the_daily_cap(self):
         from models.usage import UNPRICED_USD_PER_MTOK
         meter = self.meter()
         meter.record("gateway-model", "memory_extract", usage(600_000, 100_000, 300_000, 100_000), provider="compatible")
@@ -69,11 +69,8 @@ class UsageMeterTest(unittest.TestCase):
         meter.record(MODEL, "mouth", usage(1000, 500))  # priced: no estimate
         meter.record("elephant-1", "decision", usage(1000, 500), local=True)
         self.assertAlmostEqual(meter.today()["estimated_usd"], today["estimated_usd"])
-        cheap = self.meter(unpriced_usd_per_mtok={"input": 1, "output": 2}, daily_budget_usd=2)
-        self.assertAlmostEqual(cheap.today()["estimated_usd"], today["estimated_usd"])  # recorded at the rate then
-        cheap.record("gateway-model", "memory_extract", usage(1_000_000, 0), provider="openai")
-        self.assertAlmostEqual(cheap.today()["by_channel"]["openai_api"]["estimated_usd"], 1)
-        self.assertEqual(cheap.refusal("memory_extract"), "usage_cap")
+        self.assertIsNone(self.meter(daily_budget_usd=5).refusal("memory_extract"))
+        self.assertEqual(self.meter(daily_budget_usd=4).refusal("memory_extract"), "usage_cap")
 
     def test_the_daily_caps_clear_at_local_midnight(self):
         meter = self.meter(daily_budget_usd=1, daily_token_cap=10**9)
@@ -92,15 +89,21 @@ class UsageMeterTest(unittest.TestCase):
         meter.record(MODEL, "mouth", usage(100, 0, 200000, 0, split=(1000, 199000)))
         self.assertAlmostEqual(meter.today()["cost_usd"], 0.000535 + 0.199675, places=12)
 
+    def test_a_running_call_counts_toward_the_daily_cap_before_it_is_recorded(self):
+        meter = self.meter()
+        cap = PURPOSES["proactive_decide"].day
+        for _ in range(cap - 1):
+            meter.record(MODEL, "proactive_decide", usage(1, 1))
+        self.assertIsNone(meter.start("proactive_decide"))
+        self.assertEqual(meter.start("proactive_decide"), "day_cap")
+        meter.done("proactive_decide")
+        self.assertIsNone(meter.refusal("proactive_decide"))  # it ended before a request went out: nothing was recorded
+
     def test_a_purpose_stops_when_its_runs_for_the_day_are_used_until_local_midnight(self):
         meter = self.meter()
-        for _ in range(PURPOSES["proactive_decide"].day - 1):  # all at one moment: only the day counts
-            meter.attempt("proactive_decide", "admitted")
-        self.assertIsNone(meter.refusal("proactive_decide"))  # asking spends nothing
-        ident, _ = meter.attempt("proactive_decide", "admitted")
-        meter.finish_attempt(ident, "failed", counted=True)
-        self.assertEqual(meter.attempt("proactive_decide", "admitted")[1], "day_cap")
-        self.assertEqual(meter.capped("proactive_decide"), "day_cap")
+        for status in ["completed", "failed", "cancelled"] + ["completed"] * (PURPOSES["proactive_decide"].day - 3):
+            meter.record(MODEL, "proactive_decide", usage(1, 1), status=status)
+        self.assertEqual(meter.refusal("proactive_decide"), "day_cap")
         for call in ("mouth", "thought", "memory_extract"):
             self.assertIsNone(meter.refusal(call))
         self.assertEqual(self.meter().refusal("proactive_decide"), "day_cap")  # the day's count survives a restart

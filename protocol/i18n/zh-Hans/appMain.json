@@ -145,7 +145,6 @@
     "frontWindow": "前台窗口"
   },
   "desktop": {
-    "nothingPending": "当前没有待处理事项",
     "notReady": "桌面悬浮层尚未就绪",
     "tableNotOpened": "牌桌没能打开：{{why}}",
     "tableWhy": {
@@ -206,7 +205,7 @@
   },
   "look": {
     "unanswered": "「$t(plugins:screen_reading)」现在没法回答",
-    "unansweredWhy": "点这里去功能页，打开「$t(plugins:light_ai)」或「$t(plugins:harness_bridge)」"
+    "unansweredWhy": "点这里去功能页，打开「$t(plugins:light_ai)」"
   },
   "capture": {
     "saved": "已保存截图"

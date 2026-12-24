@@ -65,16 +65,6 @@
   color: color-mix(in srgb, var(--ink) 40%, transparent);
 }
 
-.dirty {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ef-sp-7);
-  margin-left: var(--ef-sp-4);
-  color: color-mix(in srgb, var(--ink) 62%, transparent);
-  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.2 var(--ef-font-sans);
-  white-space: nowrap;
-}
-
 .sp {
   flex: 1;
 }
@@ -580,6 +570,20 @@
   min-width: 0;
   font: var(--ef-t-meta);
   overflow-wrap: anywhere;
+}
+
+/* The slider and its three marks, under an entry's name; the marks span the track, not the number beside it. */
+.often {
+  --track-w: 150px;
+  flex: 1 0 100%;
+}
+
+.oftenMarks {
+  display: flex;
+  justify-content: space-between;
+  width: 150px;
+  color: color-mix(in srgb, var(--ink) 50%, transparent);
+  font: var(--ef-fw-regular) var(--ef-fs-eyebrow) / 1.4 var(--ef-font-sans);
 }
 
 .share {

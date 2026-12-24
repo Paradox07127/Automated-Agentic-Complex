@@ -180,8 +180,7 @@
       "voiceBreeze": "Breeze Engine",
       "voice": "GPT-SoVITS Engine",
       "voiceText": "Voice Text Frontend",
-      "ui": "Interface",
-      "motion": "Motion"
+      "ui": "Interface"
     },
     "level": {
       "err": "Error",
@@ -192,8 +191,6 @@
     "reportHead_one": "{{count}} log line",
     "reportHead_other": "{{count}} log lines",
     "view": {
-      "readFailed": "Can’t read logs",
-      "hostSilent": "Reason unknown: the app couldn’t read the logs. Try again later; if it still fails, restart the app.",
       "noMatch": "No log lines contain “{{q}}”",
       "noneFiltered": "No logs match the current filters",
       "clearFilters": "Clear Filters",
@@ -260,8 +257,6 @@
     "closeTurn": "Close This Turn"
   },
   "list": {
-    "readFailed": "Can’t read chat turns",
-    "agentdDown": "The background service isn’t running. Restart it in Diagnostics › Overview and try again.",
     "none": "No chat turns in the last 24 hours",
     "toChat": "Go to Chat",
     "noMatch": "No matching turns",
@@ -286,7 +281,6 @@
     "recent": "Turns in the Last 24 Hours"
   },
   "detail": {
-    "readFailed": "Can’t read this turn",
     "label": "Turn Details",
     "openInChat": "Open in Chat",
     "related_one": "Logs around this turn │ {{count}} line",
@@ -308,5 +302,10 @@
       "status": "Status",
       "process": "Process"
     }
+  },
+  "reads": {
+    "list": "chat turns",
+    "detail": "this turn",
+    "logs": "the logs"
   }
 }

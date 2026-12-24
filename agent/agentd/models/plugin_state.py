@@ -63,7 +63,7 @@ def plugin(server, entry):
         kernel = _live_account(server) if on else None
     elif entry["id"] == "computer_use":
         live = on and plugins.on("screen_live")
-        kernel = account(server) if not live or plugins.on("light_ai") or plugins.on("harness_bridge") else None
+        kernel = account(server) if not live or plugins.on("light_ai") else None
         if live and (not kernel or not kernel["ready"]):
             kernel = {**_live_account(server), "source": "screen_live"}
         else:

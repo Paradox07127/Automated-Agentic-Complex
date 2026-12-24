@@ -24,8 +24,6 @@ MAX_VIDEO_BYTES = 256 * 1024 * 1024
 ALLOWED_VIDEO_EXTS = {".mp4", ".mov", ".webm", ".mkv", ".avi"}
 MIN_SECONDS = 0.5
 MAX_SECONDS = 30.0
-CLEAR_TRIES = 5
-CLEAR_WAIT = 0.2  # s between two of them
 
 
 def default_retarget(package, cache_dir):
@@ -38,15 +36,11 @@ class MocapStore:
         self.root = Path(root)
         self._clips = []
         self._lock = threading.Lock()
-        self.generation = 0
-        self.left = 0
         shutil.rmtree(self.root, ignore_errors=True)
         self.root.mkdir(parents=True, exist_ok=True)
 
-    def put(self, clip_id, meta_bytes, keys_bytes, *, generation):
+    def put(self, clip_id, meta_bytes, keys_bytes):
         with self._lock:
-            if generation != self.generation:
-                return False
             clip = self.root / clip_id
             clip.mkdir()
             (clip / "meta.json").write_bytes(meta_bytes)
@@ -54,19 +48,6 @@ class MocapStore:
             self._clips.append(clip_id)
             while len(self._clips) > KEPT:
                 shutil.rmtree(self.root / self._clips.pop(0), ignore_errors=True)
-            return True
-
-    def clear(self):
-        with self._lock:
-            self.generation += 1
-            self._clips.clear()
-            for _ in range(CLEAR_TRIES):
-                shutil.rmtree(self.root, ignore_errors=True)
-                if not self.root.exists():
-                    break
-                time.sleep(CLEAR_WAIT)
-            self.left = sum(path.is_file() for path in self.root.rglob("*"))
-            self.root.mkdir(parents=True, exist_ok=True)
 
     def files(self, clip_id):
         """The paths of its files, or None."""
@@ -200,7 +181,6 @@ class MocapService:
         }
 
     def capture_video(self, video_path, max_seconds=15.0, **given):
-        generation = self.store.generation
         path = Path(video_path).expanduser()
         if not path.is_file():
             raise ServiceError("video_not_found")
@@ -235,9 +215,7 @@ class MocapService:
             raise ServiceError("retarget_failed") from err
         retarget_ms = (time.perf_counter() - t_retarget0) * 1000.0
 
-        if not self.store.put(clip_id, json.dumps(meta, ensure_ascii=False).encode("utf-8"), keys,
-                              generation=generation):
-            raise ServiceError("reset")
+        self.store.put(clip_id, json.dumps(meta, ensure_ascii=False).encode("utf-8"), keys)
         return {
             "id": clip_id,
             "package": rt.rig_package,

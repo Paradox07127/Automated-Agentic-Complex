@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { shellReason } from '../../domain/errorText';
+import { shellReason, bridgeFailure } from '../../domain/errorText';
 import { useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
@@ -15,7 +15,7 @@ import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate as jump, useParam } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
-import { Btn, isTyping, Kbd, type KbdItem, overlayOpen, pageKeysOff, Sheet } from '../../ui';
+import { Btn, isTyping, Kbd, type KbdItem, overlayOpen, pageKeysOff, Sheet, ReadIssue } from '../../ui';
 import { StatusLamp } from '../../ui/game';
 import { useTurnFacts } from '../chat/useTurnData';
 import { useDiagStream } from '../diag/useDiag';
@@ -25,9 +25,9 @@ import { type ReadStatus, type ResFilter, shapeOf, type SrcGroup, useConvTitles,
 import { dayRange, DEFAULT_LEVELS, filledSources, type LogFilters, LogView, shownLines } from './LogView';
 import { buildTurn } from './steps';
 import { TurnDetail } from './TurnDetail';
-import { isOffline, TurnList, visibleTurns } from './TurnList';
+import { TurnList, visibleTurns } from './TurnList';
 import { logReport } from './logReport';
-import { logIds, useLogs } from './useLogs';
+import { LOG_IDS, useLogs } from './useLogs';
 import type { LogSourceId } from '../../../../protocol/ui-bridge/shell.mts';
 import bs from './Bars.module.css';
 import t from './Trace.module.css';
@@ -35,7 +35,7 @@ import t from './Trace.module.css';
 const newestFirst = (a: WireTraceTurn, b: WireTraceTurn) => isoToMs(b.started_at) - isoToMs(a.started_at);
 
 const UPDATES_LIST = new Set(['input.received', 'model.finished', 'playback.ended', 'playback.interrupted', 'turn.settled']);
-const isLogId = (v: string | null): v is LogSourceId => v != null && (logIds() as string[]).includes(v);
+const isLogId = (v: string | null): v is LogSourceId => v != null && (LOG_IDS as string[]).includes(v);
 
 export interface TraceViewProps {
   tab: 'turns' | 'logs';
@@ -120,7 +120,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
 
   const start = selRow ? isoToMs(selRow.started_at) : 0;
   const win = selRow ? { no, t0: start - 2000, t1: start + selRow.duration_ms + 3000 } : null;
-  const related = showsTurnDetail && win && logs.status === 'ok'
+  const related = showsTurnDetail && win && logs.status === 'success'
     ? logs.lines.filter((l) => l.at != null && l.at >= win.t0 && l.at <= win.t1 && (l.level === 'err' || l.level === 'warn'))
       .sort((a, b) => (a.level === b.level ? 0 : a.level === 'err' ? -1 : 1)).slice(0, 4)
     : [];
@@ -231,7 +231,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   }, [tab, f.on, logLines, logSources, dayStart, dayEnd]);
   const lamp: [VisualStateKey, string] = tab === 'logs'
     ? logs.status === 'error' ? ['broken', tr('page.readFailed')] : !f.follow ? ['stopped', tr('common:status.paused')] : ['ok', tr('page.live')]
-    : listSt === 'error' ? ['broken', isOffline(rows.error) ? tr('page.agentdDown') : tr('page.readFailed')] : ['ok', tr('page.live')];
+    : listSt === 'error' ? ['broken', bridgeFailure(rows.error).code === 'offline' ? tr('page.agentdDown') : tr('page.readFailed')] : ['ok', tr('page.live')];
   const conv = selRow?.conversation_id ?? null;
   const detail = (
     <TurnDetail
@@ -239,11 +239,9 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
       no={no}
       turn={turn}
       st={detailSt}
-      error={listSt === 'error' ? rows.error : selRow ? ev.error : exact.error}
       emptyText={turnParam ? tr('page.noEvents') : all.length ? tr('page.pickTurn') : tr('page.turnHere')}
       convTitle={conv ? (convs.data?.get(conv) ?? null) : null}
       related={related}
-      onRetry={() => void (listSt === 'error' ? rows.refetch() : selRow ? ev.refetch() : selId != null && exact.refetch())}
       onOpenChat={conv && selTurn ? () => jump({ page: 'chat', conv, turn: selTurn }) : null}
       onLogs={toLogs}
       onCopy={copy}
@@ -252,12 +250,20 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
 
   return (
     <div className={t.page} data-page="diag" data-tab={tab}>
+      {tab === 'turns' ? (
+        <>
+          <ReadIssue q={rows} what={tr('reads.list')} />
+          <ReadIssue q={selRow ? ev : exact} what={tr('reads.detail')} />
+        </>
+      ) : (
+        <ReadIssue shell q={{ status: logs.status, data: undefined, error: logs.error, refetch: logs.retry }} what={tr('reads.logs')} />
+      )}
       <span className={t.wm} aria-hidden="true">{tab === 'logs' ? 'LOG' : 'TRACE'}</span>
       <PageHeaderSlot
         tabs={tabs}
         right={
           <span className={bs.reads}>
-            {tab === 'logs' && logs.status === 'ok' && (
+            {tab === 'logs' && logs.status === 'success' && (
               <>
                 <span className={bs.long}>{tr('page.today')}</span>
                 <Trans t={tr} i18nKey="page.todayLines" count={today.lines} values={{ n: today.lines.toLocaleString(intlLocale()) }} components={{ num: <b /> }} />
@@ -310,7 +316,6 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
             noOf={noOf}
             sel={selRow?.turn_id ?? selId}
             st={listSt}
-            error={rows.error}
             q={q}
             group={group}
             res={res}
@@ -322,7 +327,6 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
               put({ turn: id });
               setDrawer(true);
             }}
-            onRetry={() => void rows.refetch()}
             onChat={() => jump({ page: 'chat' })}
           />
           {narrow ? (

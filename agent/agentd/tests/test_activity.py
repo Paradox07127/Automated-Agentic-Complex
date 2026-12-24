@@ -17,7 +17,7 @@ from observation.activity import assemble  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from observation.user_now import UserNow  # noqa: E402
-from observation.user_state import UserState  # noqa: E402
+from observation.user_state import BeforeAway  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 from sessions.registry import Registry  # noqa: E402
 from support import deny_blacklist  # noqa: E402
@@ -26,11 +26,10 @@ T0 = 1792300000.0
 START = 1797757200.0  # the scenarios' t = 0
 
 
-def inputs(focus, dwell=0.0, sessions=()):
-    """assemble()'s inputs with focus in front for dwell seconds."""
-    return {"now": T0, "focus": {"id": "focus:a", "window_id": 2, "title": None, "since": T0 - dwell, "secure_input": False,
-                                 "fullscreen": False, **focus},
-            "dwell_s": dwell, "presence": None, "user": None, "page": None, "recent_pages": [], "selection": None,
+def inputs(focus, sessions=()):
+    """assemble()'s inputs with focus in front."""
+    return {"now": T0, "focus": {"window_id": 2, "title": None, "since": T0, "secure_input": False, **focus},
+            "page": None, "selection": None,
             "window_text": None, "observations": [], "sessions": list(sessions), "own_sessions": [], "events": []}
 
 
@@ -65,9 +64,8 @@ class _Handler(ContextInputMixin):
 
 
 class _Daemon(ContextMixin):
-    """The server's activity() with typed_text and page_text consent granted, no interpreter, judge or correction."""
+    """The server's activity() with typed_text and page_text consent granted, no judge or correction."""
 
-    correction = None
     timeline = None
     character_agent = None
 
@@ -75,7 +73,7 @@ class _Daemon(ContextMixin):
         self.capture = SimpleNamespace(window_text=lambda: text or None, observations_snapshot=lambda: [])
         self.attention, self.registry, self.sessions, self.user_now, self.gate = attention, registry, own, user_now, gate
         self.consent = consent
-        self.user_state = UserState()
+        self.before_away = BeforeAway()
         self._state_lock = threading.Lock()
 
     def external_session_activity_allowed(self):
@@ -123,7 +121,7 @@ def _stamped(kind, body, ts):
 
 
 def replay(scenario):
-    """(a check, the activity scene with user_now's "doing" at its time) per check, in time order."""
+    """(a check, the activity scene at its time) per check, in time order."""
     clock = _Clock()
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -155,7 +153,7 @@ def replay(scenario):
                     routes[events[i]["kind"]](_stamped(events[i]["kind"], events[i]["body"], clock.now))
                     i += 1
                 user_now.tick(clock.now)
-                scene = {**daemon.activity(), "doing": user_now.snapshot()["doing"]}
+                scene = daemon.activity()
                 results += [(check, scene) for check in checks if check["t"] == t]
             return results
         finally:
@@ -178,31 +176,17 @@ class ScenarioTest(unittest.TestCase):
                     self.assertEqual({"t": check["t"], **{key: scene[key] for key in check if key != "t"}}, check)
 
 
-class CorrectionTest(unittest.TestCase):
-    def test_a_holding_correction_replaces_the_rules(self):
-        code = {"app": "Code", "bundle_id": "com.microsoft.VSCode", "title": "ledger.py"}
-        correction = {"activity": "reading", "until": T0 + 120, "focus_id": "focus:a"}
-        inferred = assemble(inputs(code, 100.0))
-        self.assertEqual((inferred["activity"], inferred["corrected"]), ("editing_code", False))
-        result = assemble(inputs(code, 100.0), correction=correction)
-        self.assertEqual({k: result[k] for k in ("activity", "confidence", "corrected", "facts",
-                                                 "focus_id")},
-                         {"activity": "reading", "confidence": 1.0, "corrected": True, "facts": inferred["facts"], "focus_id": "focus:a"})
-        # A focus id of null holds on any focus.
-        self.assertTrue(assemble(inputs(code, 100.0), correction={**correction, "focus_id": None})["corrected"])
-
-
 class WindowsTerminalTest(unittest.TestCase):
-    """A waiting Windows session is tied to the front window only when the app the hook found it running in is in front."""
+    """A Windows session is tied to the front window only when the app the hook found it running in is in front."""
 
     def test_the_title_names_the_session_by_its_folder_alone_with_either_separator(self):
         for root, sep in (("C:\\Users\\alice\\src", "\\"), ("/Users/alice/src", "/")):
             with self.subTest(sep=sep):
                 origin = {"kind": "unknown", "term_program": "windowsterminal.exe", "bundle_id": None}
-                waiting = {"display_session": "claude:pay", "source": "claude", "cwd": root + sep + "payroll" + sep,
-                           "state": "awaiting_approval", "origin": origin}
-                other = {**waiting, "display_session": "claude:led", "cwd": root + sep + "ledger", "state": "running"}
+                named = {"display_session": "claude:pay", "source": "claude", "cwd": root + sep + "payroll" + sep,
+                         "state": "running", "origin": origin}
+                other = {**named, "display_session": "claude:led", "cwd": root + sep + "ledger"}
                 result = assemble(inputs({"app": "Terminal", "bundle_id": "WindowsTerminal.exe",
-                                          "title": "payroll - Windows Terminal"}, sessions=[other, waiting]))
+                                          "title": "payroll - Windows Terminal"}, sessions=[other, named]), UserNow().snapshot())
                 self.assertEqual(result["related_session_ids"], ["claude:pay"])
                 self.assertFalse(any("alice" in fact for fact in result["facts"]), result["facts"])

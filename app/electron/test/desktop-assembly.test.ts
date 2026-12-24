@@ -74,7 +74,7 @@ function setup(o: { request?: AgentdApi['text']; feed?: EventSource; makeWindow?
     unread: o.unread ?? (() => null),
     dockChanged() {},
     ringOpened() {},
-    notifier: { post: async () => true, withdraw() {} },
+    notifier: { post: async (note) => { calls.push(`note ${note.text}`); return true; }, withdraw() {} }, systemNotes: () => true,
     covers: () => [], reserved: () => [], bust: () => null,
     guard: { origin: 'app://x', openExternal() {}, popUpMenu() {}, uiLog: join(dir, 'ui.log'), recordError() {} },
     register: (contents, page, ops) => {
@@ -138,7 +138,7 @@ function approvalsAgentd(pending: Record<string, unknown>[]): { request: AgentdA
   const reloads = new Set<() => void>();
   return {
     request: async (method, path) => (method === 'GET' && path === '/stack'
-      ? { status: 200, body: JSON.stringify({ cards: pending, pending_count: pending.length, notes: [], now: 0 }) } : { status: 503, body: '{}' }),
+      ? { status: 200, body: JSON.stringify({ cards: pending, notes: [], now: 0 }) } : { status: 503, body: '{}' }),
     feed: { subscribe: (_onEvent, onReload) => {
       if (onReload) reloads.add(onReload);
       return () => { if (onReload) reloads.delete(onReload); };
@@ -441,18 +441,22 @@ test('a push of cards the bubble already had does not load a reaped bubble again
   }
 });
 
-test('a question that waits without a card wakes no bubble by itself, and a press on the waiting mark brings it up', async () => {
-  const kinds: string[] = [];
-  const h = setup({ makeWindow: (kind) => kinds.push(kind),
-    request: async (method, path) => (`${method} ${path}` === 'GET /stack' ? { status: 200, body: JSON.stringify({ cards: [], notes: [], pending_count: 1 }) }
-      : { status: 503, body: '' }) });
+test('the menu bar and the column get one count of what waits, with a collaboration step in it, also while she is hidden', () => {
+  let live = { on: true, pending: 0 };
+  const got = new Set<(e: { event: string; id: null; data: string }) => void>(), counts: number[] = [];
+  const h = setup({ hidden: () => true, state: () => ({ live }), feed: { subscribe: (cb) => { got.add(cb); return () => got.delete(cb); } } });
+  h.desktop.onWaiting = (n) => counts.push(n);
   h.desktop.start();
   h.desktop.agentd(true);
-  await new Promise((r) => setImmediate(r));
-  assert.equal(kinds.includes('bubble'), false);
   h.desktop.open();
-  h.call('/cmd', 'desktop.action', ['openStack']);
-  assert.deepEqual(h.watch('/bubble', 'desktop.onCommand'), [{ kind: 'expandStack' }]);
+  h.desktop.close();
+  const states = h.watch('/cmd', 'desktop.onState') as { waiting: number }[];
+  for (const cb of got) cb({ event: 'presence', id: null, data: JSON.stringify({ role: {}, pending: { waiting: 2 } }) });
+  live = { on: true, pending: 1 };
+  h.desktop.pushState();
+  assert.deepEqual([counts, states.at(-1)!.waiting], [[2, 3], 3]);
+  h.desktop.agentd(false);
+  assert.deepEqual(counts, [2, 3, 1]);
   h.done();
 });
 
@@ -490,6 +494,17 @@ test('desktop.say: 附上当前窗口 names the window 屏幕识读 would read; 
   s.done();
 });
 
+test('an action that failed while she is hidden is said by a notification, one that worked only in the bubble', () => {
+  const h = setup({ hidden: () => true });
+  h.desktop.start();
+  h.desktop.open();
+  h.call('/cmd', 'desktop.notice', ['隐藏失败：没有连接']);
+  h.call('/cmd', 'desktop.notice', ['已停止', true]);
+  assert.deepEqual([h.calls.filter((c) => c.startsWith('note ')), h.watch('/bubble', 'desktop.onCommand')],
+    [['note 隐藏失败：没有连接'], [{ kind: 'notice', text: '已停止' }]]);
+  h.done();
+});
+
 test('sharing starts only from the wheel while it shows', async () => {
   const h = setup();
   h.desktop.start();
@@ -505,4 +520,17 @@ test('sharing starts only from the wheel while it shows', async () => {
   await share('/cmd');
   assert.deepEqual(h.calls.filter((c) => c === 'collaborate'), ['collaborate']);
   h.done();
+});
+
+test('a wheel opened on a page loaded anew is not told of the hide before it, which would close it', () => {
+  const h = setup();
+  h.desktop.start();
+  h.desktop.open();
+  h.call('/cmd', 'window.setInteractiveRegions', [[{ x: 0, y: 0, width: 520, height: 520 }]]);
+  h.desktop.close();
+  h.contents.get('/cmd')!.emit('render-process-gone');
+  h.desktop.open();
+  const page = h.page();
+  assert.deepEqual((h.watch('/cmd', 'desktop.onCommand', page) as { kind: string }[]).map((c) => c.kind), ['open']);
+  assert.deepEqual(h.watch('/cmd', 'window.onVisibility', page), []);
 });

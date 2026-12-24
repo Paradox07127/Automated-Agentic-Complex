@@ -71,6 +71,7 @@ export function shellReason(e: unknown): string {
   const { code, detail } = bridgeFailure(e);
   if ((code === 'failed' || code === 'busy') && detail) return detail;
   if (code === 'not_implemented') return i18next.t('features:character.notSupported');
+  if (code === 'config_unreadable') return i18next.t('character:settings.configUnreadable');
   // Of domain:errorText.code only `offline`: it words others (`busy`) for chat.
   if (code === 'offline') return i18next.t('domain:errorText.code.offline');
   if (failureEntry(code)) return failureLine({ code: code! });
@@ -112,6 +113,14 @@ export function serverFaultText(f: { status: number; code?: string | null; body?
   return typeof route === 'string'
     ? i18next.t('domain:errorText.serverFault.route', { route })
     : i18next.t('domain:errorText.serverFault.status', { status: f.status });
+}
+
+/** Whether reading again can change a failed read: not one that was refused or asks for what is not there, nor one made while agentd
+ *  was away, which agentdUp.ts reads again by itself. */
+export function canReadAgain(e: unknown): boolean {
+  const { code, status = 0 } = (e ?? {}) as { code?: string; status?: number };
+  if (code === 'offline' || code === 'not_implemented') return false;
+  return status < 400 || status >= 500 || failureEntry(code)?.retry === true;
 }
 
 /**
@@ -188,7 +197,3 @@ export function saveRefused({ error, message }: { error?: string; message?: stri
   console.warn('settings.save refused', error, message);
   return message ?? codeText(error) ?? i18next.t('shell:saveRefused');
 }
-
-/** Why `settings.read` or `settings.schema` failed. */
-export const settingsReadFail = (e: unknown): string =>
-  bridgeFailure(e).code === 'config_unreadable' ? i18next.t('character:settings.configUnreadable') : shellReason(e);

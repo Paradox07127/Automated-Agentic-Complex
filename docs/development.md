@@ -41,7 +41,7 @@ python3 -I tools/dev/dev_console.py
 python3 -I tools/dev/dev_console.py --release-renderer
 ```
 
-启动后访问 `http://127.0.0.1:48780/`，可为 `web`、`shell`、`agentd`、`renderer` 分别切换工作树并查看日志；`web` 和 `shell` 可以单独重启，给 `agentd` 或 `renderer` 换工作树会重建并重启外壳。默认传 `--no-push-to-talk --no-attention`，可在开发控制台或命令行末尾追加外壳参数。开发控制台还显示 agentd 的 `/health`（含 `degraded` 项）、渲染器是否连上和它的角色（取本次外壳启动后 `companion.log` 里最后一行 `HOSTLINK`），以及外壳构建后工作树又有新提交时的提示；日志可按文字过滤，或只看错误和警告。日志的时间戳单列一栏，跨天时插一行日期。日志旁的 `trace` 和 `runs` 只读 agentd 状态目录里的数据库：`trace` 是 `agentd.sqlite` 的 `trace_events`（每回合的输入、上下文、模型开始 / 首字 / 结束及模型名、token、耗时，语音和收尾；不含每几秒一次的 `behavior.ticked`），`runs` 是 `character-agent/runs.sqlite` 的角色内核运行事件和条目（后端、模型、各段耗时、工具调用、回复文字）。两者都取最近 1000 条；`turn=` 和 `run=` 是同一个 id，用它过滤可以对上一回合。`frames` 是 agentd 和内核 runner 之间的每一帧：开发控制台启动外壳时设 `AGENTD_FRAME_LOG=.local/cache/dev-console/agentd-state/harness-frames.jsonl`，记下 `init`（系统提示词、工具定义、配置，凭据已换成 `[redacted]`）、`query`（提示词和历史）、工具请求和结果、增量文字和带用量的 `result`。内核自己再加的系统提示词和它发给模型服务的原始 HTTP 请求不经过这里，所以不在其中。文件超过 64 MiB 时改名成 `harness-frames.jsonl.1`（替换上一份），再从新文件记起；开发控制台只读当前文件。
+启动后访问 `http://127.0.0.1:48780/`，可为 `web`、`shell`、`agentd`、`renderer` 分别切换工作树并查看日志；`web` 和 `shell` 可以单独重启，给 `agentd` 或 `renderer` 换工作树会重建并重启外壳。默认传 `--no-push-to-talk --no-attention`，以及「界面圈改」要用的本机调试端口 `9333` 和两个让被挡住的窗口照常绘制的参数；可在开发控制台或命令行末尾追加外壳参数。「圈改界面」打开 `http://127.0.0.1:48781`（`tools/dev/ui_review.mjs`）：在应用画面上圈出一处、写下要怎么改，存进主检出的 `notes/ui-feedback/`；它随开发控制台一起停。开发控制台还显示 agentd 的 `/health`（含 `degraded` 项）、渲染器是否连上和它的角色（取本次外壳启动后 `companion.log` 里最后一行 `HOSTLINK`），以及外壳构建后工作树又有新提交时的提示；日志可按文字过滤，或只看错误和警告。日志的时间戳单列一栏，跨天时插一行日期。日志旁的 `trace` 和 `runs` 只读 agentd 状态目录里的数据库：`trace` 是 `activity.sqlite` 的 `trace_events`（每回合的输入、上下文、模型开始 / 首字 / 结束及模型名、token、耗时，语音和收尾；不含每几秒一次的 `behavior.ticked`），`runs` 是 `character-agent/runs.sqlite` 的角色内核运行事件和条目（后端、模型、各段耗时、工具调用、回复文字）。两者都取最近 1000 条；`turn=` 和 `run=` 是同一个 id，用它过滤可以对上一回合。`frames` 是 agentd 和内核 runner 之间的每一帧：开发控制台启动外壳时设 `AGENTD_FRAME_LOG=.local/cache/dev-console/agentd-state/harness-frames.jsonl`，记下 `init`（系统提示词、工具定义、配置，凭据已换成 `[redacted]`）、`query`（提示词和历史）、工具请求和结果、增量文字和带用量的 `result`。内核自己再加的系统提示词和它发给模型服务的原始 HTTP 请求不经过这里，所以不在其中。文件超过 64 MiB 时改名成 `harness-frames.jsonl.1`（替换上一份），再从新文件记起；开发控制台只读当前文件。
 
 - 开发版的设置、数据和日志放在 `.local/cache/dev-console/`，不用正式安装版的 `48800` 端口和 `~/Library/Application Support/` 数据目录。内核的工作区和正式版一样，默认是 `~/AgenticComplex`（在「设置 › AI 引擎 › 工作区」改）；Codex 等本机内核还会写它们自己的目录，例如 `~/.codex`。
 - agentd 端口固定是 `48790`，开发控制台没有改端口的参数。公开检出里开发控制台默认用一个空角色库，启动时没有角色；`--catalog <current.json>` 换成别的角色库。
@@ -126,7 +126,7 @@ bash app/helpers/mac/Tests/gate.sh                          # 构建、单测和
 npm --prefix web ci --ignore-scripts   # 装依赖（版本锁在 package-lock.json）
 npm --prefix web run dev               # 开发服务器，打开 /main.html#/overview
 npm --prefix web run gen:tokens        # tokens.json -> tokens.css
-npm --prefix web run check             # i18n + tsc --noEmit + 下面的共用部件、check:unused、check:dup（门禁的 web-types）
+npm --prefix web run check             # i18n + tsc --noEmit + 下面的 check:unused、check:dup（门禁的 web-types）
 npm --prefix web run i18n:types        # 生成 protocol/i18n/resources.d.ts
 npm --prefix web run build             # 产出 dist/main.html 和 dist/stack.html
 npm --prefix web test                  # vitest 单测
@@ -137,12 +137,13 @@ npm --prefix web run e2e               # 全部 e2e
 
 e2e 的端口默认是 `4317`，并行的工作树各设一个 `EF_WEB_PORT`。第一次跑 e2e 前装浏览器（下到 Playwright 的默认缓存，不进仓库）：`(cd web && npx playwright install chromium)`。各项检查的规则见[网页 UI](architecture/web-ui.md)。
 
+页面共用的部件在 `web/src/ui/`（游戏样式的在 `web/src/ui/game/`），画新东西前先在那里找。
+
 #### 防止杂物回来的检查
 
 清掉的东西不该再长回来。下面几项各管一类，红了时按它打印的提示改：
 
 - 演示代码（mock 数据、假桥、演示预设）进了 app 的包：`npm --prefix web run build -- --mode app` 失败并打印那个文件。红了：把要用的东西挪出演示目录，或改成不经演示代码。
-- `scripts/check-shared-parts.mjs`：页面样式自己画共用部件（按键、行、对话框、页签、标题、标签、卡片）。红了：改用打印出的 `src/ui` 部件；没有部件能画而不改颜色或形状的，才写进 `scripts/check-shared-parts.exceptions.json` 并注明理由。
 - `check:unused`：没人用的文件或导出（knip，入口配置在 `scripts/knip.jsonc`）。红了：删掉它，或用上它。
 - `check:dup`：`src/` 里的复制代码（jscpd，配置在 `scripts/jscpd.json`；ts、tsx 里名字一一改过的副本也算；测试、生成文件、演示和 mock 数据、语言表不查）。红了：只留一份，挪到最近的共用模块；碰巧相同的两段用 `jscpd:ignore-start` 和 `jscpd:ignore-end` 围住并注明理由。
 

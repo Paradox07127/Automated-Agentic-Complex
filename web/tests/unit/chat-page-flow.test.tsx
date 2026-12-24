@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { MockResponse, MockRoute } from '../../src/mock';
-import { WIRE_CONVERSATIONS, WIRE_RUNS } from '../../src/mock/fixtures';
+import { NOW, WIRE_CONVERSATIONS, WIRE_RUNS } from '../../src/mock/fixtures';
 import { C1_TURNS, HANDOVER } from '../../src/mock/fixtures/chatDemo';
 import { C1, C2, C6 } from '../../src/mock/fixtures/ids';
 import { openTaskChat } from '../../src/shell/chatInput';
@@ -105,7 +105,7 @@ describe('a line and its files are never lost or sent unasked', () => {
 
   it('while the list of topics cannot be read, a line opens no new topic and stays in the input', async () => {
     const b = chatBridge([{ method: 'GET', path: '/conversations', handler: () => ({ status: 500, body: { error: 'internal_error' } }) }]);
-    const thread = await mountChat('', /读取对话失败/);
+    const thread = await mountChat('', /^读取对话失败/);
     type(thread, '在吗');
     press(thread);
     expect(await screen.findByText(/未发送：对话列表没能读取/)).toBeTruthy();
@@ -146,12 +146,15 @@ describe('a line to a topic that is not active', () => {
     await waitFor(() => expect(fresh().disabled).toBe(false));
   });
 
-  it('新话题 opens again once agentd says the topic is free, which it does after the line ends', async () => {
-    let busy = true;
+  it('新话题 is off from the send until agentd says the topic is free, which it does after the line ends', async () => {
+    let busy = false;
     const b = chatBridge([{ method: 'GET', path: '/conversations', handler: () => ({ status: 200, body: { conversations: WIRE_CONVERSATIONS, busy } }) }, takesLines()]);
     const thread = await mountChat();
     const fresh = () => screen.getByRole<HTMLButtonElement>('button', { name: /新话题/ });
     await sendLive(thread, '统计表好了吗？', 'line-1');
+    expect(fresh().disabled).toBe(true);
+    busy = true;
+    b.emit('turn_accepted', { line_id: 'line-1', conversation_id: C1 });
     await act(async () => b.emit('line', { line_id: 'line-1', text_delta: '好了。', final: true, conversation_id: C1 }));
     expect(fresh().disabled).toBe(true);
     busy = false;
@@ -213,5 +216,44 @@ describe('a live reply', () => {
     expect(live(thread)).toHaveLength(0);
     fireEvent.click(tab('祀'));
     await waitFor(() => expect(live(thread)).toHaveLength(1));
+  });
+});
+
+describe('the turn agentd is answering', () => {
+  const answering = (reply: string, seq: number) => ({ turn_id: 'line-7', user_text: '说个长的', reply, started_at: NOW / 1000, generation: 3, side: false, seq });
+
+  it('shows on return with every word once, and goes on', async () => {
+    let answer = (_: MockResponse) => {};
+    const b = chatBridge([{ method: 'GET', path: '/conversations/:id/turns', handler: () => new Promise<MockResponse>((r) => (answer = r)) }]);
+    const thread = await mountChat('', '周报整理');
+    b.emit('line', { seq: 11, line_id: 'line-7', text_delta: '第二句。', conversation_id: C1 });
+    b.emit('line', { seq: 12, line_id: 'line-7', text_delta: '第三句。', conversation_id: C1 });
+    await act(async () => answer({ status: 200, body: { turns: [], before: null, running: [answering('第一句。第二句。', 11)] } }));
+    expect(await within(thread).findByText('第一句。第二句。第三句。')).toBeTruthy();
+    expect(within(thread).getByText('说个长的')).toBeTruthy();
+    expect(within(thread).queryByText('早上好呀')).toBeNull();
+    b.emit('line', { seq: 13, line_id: 'line-7', text_delta: '第四句。', conversation_id: C1 });
+    expect(await within(thread).findByText('第一句。第二句。第三句。第四句。')).toBeTruthy();
+  });
+
+  it('shows when the line was said elsewhere, and once when it was sent here', async () => {
+    let running: unknown[] = [];
+    let take = (_: MockResponse) => {};
+    const b = chatBridge([
+      { method: 'GET', path: '/conversations/:id/turns', handler: () => ({ status: 200, body: { turns: C1_TURNS, before: null, running } }) },
+      { method: 'POST', path: MESSAGES, handler: () => new Promise<MockResponse>((r) => (take = r)) },
+    ]);
+    const thread = await mountChat();
+    type(thread, '说个长的');
+    press(thread);
+    await waitFor(() => expect(b.of('POST', `/conversations/${C1}/messages`)).toHaveLength(1));
+    running = [answering('', 0)];
+    await act(async () => b.emit('turn_accepted', { line_id: 'line-7', conversation_id: C1 }));
+    expect(live(thread)).toHaveLength(1);
+    await act(async () => take({ status: 202, body: { line_id: 'line-7', generation: 3, run_id: 'line-7' } }));
+    expect(live(thread)).toHaveLength(1);
+    running = [answering('', 0), { ...answering('', 0), turn_id: 'line-8', user_text: '快速输入说的' }];
+    b.emit('turn_accepted', { line_id: 'line-8', conversation_id: C1 });
+    expect(await within(thread).findByText('快速输入说的')).toBeTruthy();
   });
 });

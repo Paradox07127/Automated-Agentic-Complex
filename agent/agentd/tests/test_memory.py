@@ -70,32 +70,29 @@ class MemoryTest(unittest.TestCase):
         getattr(handler, method)(*args)
         return replies[0]
 
-    def test_no_version_of_a_fact_drawn_from_an_episode_the_lists_hide_or_cannot_read_goes_out(self):
+    def test_no_fact_drawn_from_an_episode_the_lists_hide_or_cannot_read_goes_out(self):
         path = Path(self.tmp.name) / "blacklist.json"
         lists = Blacklist(deny_blacklist(path))
         memory = self.memory
         memory.blacklist = lists
         secret = add_episode(Episodes(self.db), self.now - 600, self.now - 60, "在写东西", apps=["Secret"])
-        drawn = memory.add("周末在写长篇小说", "observed_context", evidence=[f"episode:{secret}@2026-10-22"])
+        memory.add("周末在写长篇小说", "observed_context", evidence=[f"episode:{secret}@2026-10-22"])
         fixed = memory.add("小说是科幻题材", "observed_context", evidence=[f"episode:{secret}@2026-10-22"])
         memory.correct(fixed, "小说是悬疑题材")
 
-        def versions():
-            return [self.route("_fact_versions_get", f"/memory/facts/{ident}/versions", ident) for ident in (drawn, fixed)]
-        shown = versions()
-        self.assertEqual([[v["text"] for v in body["versions"]] for _, body in shown],
-                         [["周末在写长篇小说"], ["小说是科幻题材", "小说是悬疑题材"]])
+        def texts():
+            return [fact["text"] for fact in self.route("_memory_read", "/memory")[1]["facts"]]
+        shown = texts()
+        self.assertEqual(shown, ["周末在写长篇小说", "小说是悬疑题材"])
         lists.add("app_names", "secret")
-        hidden = versions()
-        self.assertEqual(hidden[0], (404, {"error": "unknown_fact"}))
-        self.assertEqual([v["text"] for v in hidden[1][1]["versions"]], ["小说是悬疑题材"])
+        self.assertEqual(texts(), ["小说是悬疑题材"])
         lists.remove("app_names", "secret")
-        self.assertEqual(versions(), shown)
+        self.assertEqual(texts(), shown)
         raw = path.read_text(encoding="utf-8")
         path.write_text("{", encoding="utf-8")
-        self.assertEqual(versions(), hidden)
+        self.assertEqual(texts(), ["小说是悬疑题材"])
         path.write_text(raw, encoding="utf-8")
-        self.assertEqual(versions(), shown)
+        self.assertEqual(texts(), shown)
 
     def test_pause_skips_new_facts_but_not_manual_ones(self):
         self.memory.set_paused(True)

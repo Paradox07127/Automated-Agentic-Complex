@@ -16,14 +16,14 @@ const DEFAULTS = {
 };
 
 /** agentd's binding for si: `overrides` as saved; a PUT replaces them whole and answers the effective binding. */
-function binding(overrides: Record<string, unknown>, defaults: object = DEFAULTS): MockRoute[] {
+function binding(overrides: Record<string, unknown>, defaults: object = DEFAULTS, user_title: object = { text: '管理员', fact_id: null }): MockRoute[] {
   let saved = overrides;
   const body = () => ({
     character_id: 'si',
     revision: 1,
     voice: null,
     motion: { driver: 'game', source: 'global' },
-    persona: { overrides: saved, defaults, user_title: '管理员', source: Object.keys(saved).length ? 'user' : 'package' },
+    persona: { overrides: saved, defaults, source: Object.keys(saved).length ? 'user' : 'package', user_title },
   });
   return [
     { method: 'GET', path: '/characters/:character_id/binding', handler: () => ({ status: 200, body: body() }) },
@@ -144,7 +144,7 @@ describe('角色 › 设定', () => {
             revision: 1,
             voice: null,
             motion: { driver: 'game', source: 'global' },
-            persona: { overrides: {}, defaults: { ...DEFAULTS, catchphrases: [{ phrase: said[params.character_id!], when: '' }] }, user_title: null, source: 'package' },
+            persona: { overrides: {}, defaults: { ...DEFAULTS, catchphrases: [{ phrase: said[params.character_id!], when: '' }] }, source: 'package', user_title: { text: '管理员', fact_id: null } },
           },
         }),
       },
@@ -214,4 +214,18 @@ it('edits the card of a character made from a model, whose fields are empty', as
   await open({}, { identity: '', personality: '', relationship: '', tone_rules: [], catchphrases: [] });
   await edit(await opened('身份'), '画师。');
   expect(puts()).toEqual([{ persona: { overrides: { identity: '画师。' } } }]);
+});
+
+it.each([
+  ['the memory that holds it', { text: '小林', fact_id: 'f1' }, '小林', { sel: 'f1' }],
+  ['档案 while only her card names you', { text: '管理员', fact_id: null }, '管理员', { view: 'about' }],
+  ['档案 while nothing names you', { text: '', fact_id: null }, '尚未记录您的称呼', { view: 'about' }],
+])('对你的称呼 is only shown, and opens %s', async (_, title, shown, query) => {
+  // model_tool.py CARD's editable fields name no user.
+  await show(binding({}, { identity: '', personality: '', relationship: '', tone_rules: [], catchphrases: [] }, title));
+  expect(row('user_title').textContent).toContain(shown);
+  fireEvent.click(within(row('user_title')).getByRole('button'));
+  expect(screen.queryByRole('textbox')).toBeNull();
+  const [path, search] = window.location.hash.split('?');
+  expect([path, Object.fromEntries(new URLSearchParams(search))]).toEqual(['#/memory', expect.objectContaining(query)]);
 });

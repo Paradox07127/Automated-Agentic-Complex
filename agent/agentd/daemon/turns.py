@@ -65,7 +65,7 @@ class TurnsMixin:
     def _active_conversation(self):
         """A store error must not refuse the line."""
         try:
-            return self.history.conversations.active if self.history is not None else None
+            return self.history.conversations.active
         except sqlite3.Error:
             LOG.exception("active_conversation_read_failed")
             return None
@@ -91,7 +91,7 @@ class TurnsMixin:
                 return (409, {"error": "no_character"}) if self.no_character else (503, {"error": "no_llm"})
             engine = self.character_agent.engine
             chat = ready_chat or engine.public()["routes"]["chat"]
-            if chat["error"] == "native_login_required" and not ready_chat:
+            if chat["error"] in ("native_login_required", "product_login_checking") and not ready_chat:
                 engine.check_login(wait=True)  # the user may have signed in in a terminal since the last check
                 chat = engine.public()["routes"]["chat"]
             if not chat["ready"]:
@@ -102,7 +102,7 @@ class TurnsMixin:
         self.guide.clear("user_spoke")
         if self.proactive is not None:
             self.proactive.said(reply_to)
-        if self.proactive_log is not None:
+        if plugins.on("light_ai"):
             self.proactive_log.said(text, reply_to, self.clock())
         if self.state is not None:
             self.state.on_event("user_spoke")  # that she was spoken to, never what was said
@@ -181,6 +181,11 @@ class TurnsMixin:
                            "read_url": read_url, "controls": controls, "image_later": image_later}
                 body.update(run_id=line_id, runtime=chat["backend"])
                 trace["conversation_id"] = self._active_conversation()
+                if remember:
+                    # seq: the feed's number when `reply` was last added to
+                    cancel.running = {"turn_id": line_id, "user_text": text, "reply": "", "started_at": time.time(),
+                                      "generation": generation, "side": side, "seq": 0}
+                    cancel.conversation_id = trace["conversation_id"]
                 self._live_lines.add(cancel)
                 accepted = {"line_id": line_id, "conversation_id": trace["conversation_id"], "source": source,
                             "trace_id": trace["trace_id"], "side": side}
@@ -279,7 +284,7 @@ class TurnsMixin:
         """Callers check busy() first. material: observed text for this line's live context only; history never keeps it.
         own: a line of her own, shown without her voice where Moment.voice says so."""
         with self._switch_lock:
-            if self.closing or self.resetting or self._switching or self.spatial.dancing():
+            if self.closing or self._switching or self.spatial.dancing():
                 return False
             with self._feedback_lock:
                 if source == "proactive":
@@ -362,6 +367,12 @@ class TurnsMixin:
                     return False
             return self.start_line(line_id, text, recheck, reason, material=material, conversation_id=conversation_id,
                                    resume_run_id=resume_run_id, scripted=scripted, on_voiced=on_voiced, own=own) is not False
+
+    def running_turns(self, conversation_id):
+        """The user's lines there without their final, oldest first."""
+        with self._write_lock:
+            return sorted((dict(line.running) for line in tuple(self._live_lines) if getattr(line, "running", None)
+                           and line.conversation_id == conversation_id), key=lambda turn: turn["started_at"])
 
     def _run_character_line(self, line_id, text, cancel, generation, wait=None, refused=None, source="text", trace=None,
                             remember=True, scope_id=None, expected_outputs=None, resume_run_id=None,
@@ -804,7 +815,7 @@ class TurnsMixin:
                     with self._write_lock:
                         if self._current(trace) and line_id not in self._erased:
                             if kept:
-                                if self.history is not None and trace["remember"]:
+                                if trace["remember"]:
                                     try:
                                         self.history.interrupt(line_id, kept, cut=True)
                                     except sqlite3.Error:
@@ -846,7 +857,7 @@ class TurnsMixin:
                 TURN_TRACE.reset(traced)
 
     def _record(self, trace, source, text, reply, state, started_at, raw_reply=None, begin=False):
-        if self.history is None or not trace["remember"]:
+        if not plugins.on("light_ai") or not trace["remember"]:
             return
         with self._write_lock:
             if not self._current(trace):
@@ -899,8 +910,6 @@ class TurnsMixin:
             # applying a revocation may emit cancellation traces, which also take _write_lock
             stale = self.closing if empty_failure else self._stale(cancel, generation)
             with self._write_lock:
-                if trace["reset"] != self.reset_generation:
-                    return
                 run_id = trace.get("run_id")
                 self.feed.publish("line", {"line_id": trace["turn_id"], "text_delta": text, "intents": intents,
                                            "final": final,
@@ -909,12 +918,17 @@ class TurnsMixin:
                                            "cancelled": stale or cancel.is_set() or self.turn_generation != generation, "error": error,
                                            **({"detail": trace["line_detail"]} if error and trace.get("line_detail") else {}),
                                            "generation": generation, "reason": reason,
-                                           "remembered": bool(trace["remember"] and self.history is not None),
+                                           "remembered": bool(trace["remember"] and plugins.on("light_ai")),
                                            "run_id": run_id,
                                            **(trace.get("model_route", {}) if final else {}),
                                            "lane": "agent" if run_id else "side" if cancel in self._side_lines else "character",
                                            "conversation_id": trace["conversation_id"],
                                            **({'final_item_id': trace['final_item_id']} if final and 'final_item_id' in trace else {}),
                                            **({'guide_actions': actions} if final and actions else {})})
+                running = getattr(cancel, "running", None)
+                if final:
+                    cancel.running = None
+                elif running is not None:
+                    running.update(reply=running["reply"] + text, seq=self.feed.seq)
                 if text and not stale:
                     self._tell_unspoken(source)

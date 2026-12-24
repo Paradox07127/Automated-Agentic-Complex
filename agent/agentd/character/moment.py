@@ -18,7 +18,8 @@ def moment(level, user, dnd=False, focus=False):
     """user: UserNow.snapshot(). A line the user asks for is not asked about here: it is always said."""
     own, doing, stage, flags = level == OWN, user["doing"], user["stage"], user["flags"]
     call, full = doing in ("meeting", "sharing"), flags["fullscreen"]
-    shown = full and doing in ("watching", "gaming")
+    # a film or a game in an excluded app only shows as the stage it gives
+    shown = full and (doing in ("watching", "gaming") or stage == "quiet")
     # a set minute does not wait for the user to touch the keyboard again; a result does
     gone = user["overrides"]["hidden"] or user["presence"] in ("locked", "asleep")
     why = [name for name, holds in (

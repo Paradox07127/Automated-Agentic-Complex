@@ -9,6 +9,7 @@ import type { MockRoute } from '../../src/mock';
 import { NOW } from '../../src/mock/fixtures';
 import { C1 } from '../../src/mock/fixtures/ids';
 import { dropDraft } from '../../src/pages/chat/Composer';
+import { PageReads } from '../../src/features/fix';
 import { ChatPage } from '../../src/pages/chat/Page';
 import { forgetFailures } from '../../src/pages/chat/useSendState';
 import { ToastHost } from '../../src/shell/toast';
@@ -55,7 +56,7 @@ export function chatBridge(routes: MockRoute[] = [], over: (base: AgenticComplex
 }
 
 export async function mountChat(search = '', ready: string | RegExp = '按项目分组，不要按日期。') {
-  const router = createRouter({ routeTree: createRootRoute({ component: ChatPage }), history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
+  const router = createRouter({ routeTree: createRootRoute({ component: () => <PageReads><ChatPage /></PageReads> }), history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
   render(
     <QueryClientProvider client={createQueryClient()}>
       <ToastHost />
@@ -63,7 +64,7 @@ export async function mountChat(search = '', ready: string | RegExp = '按项目
     </QueryClientProvider>,
   );
   const thread = await screen.findByRole('region', { name: '消息' });
-  await within(thread).findByText(ready);
+  await screen.findAllByText(ready);
   return thread;
 }
 

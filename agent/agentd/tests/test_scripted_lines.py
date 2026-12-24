@@ -13,6 +13,7 @@ class ScriptedLinesTest(unittest.TestCase):
     def setUp(self):
         with patch.object(AgentdServer, "server_bind"), patch.object(AgentdServer, "server_activate"):
             self.server = AgentdServer(("127.0.0.1", 48810), "hook-token", support.UI)
+            support.give_stores(self, self.server)
         self.server.server_port = 48810
         self.addCleanup(self.server.server_close)
         self.server.speech = test_server.FakeRelay()

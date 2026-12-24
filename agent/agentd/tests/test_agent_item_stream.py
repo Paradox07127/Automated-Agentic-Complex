@@ -13,13 +13,10 @@ from brain.egress import EgressPolicy
 from brain.provider import Mouth
 from character_agent.routes.http import route
 from character_agent.integration import CharacterAgentController
-from personal.history import PAGE_MAX, History
-from personal.memory import Memory
+from personal.history import PAGE_MAX
 from daemon.agentd_server import AgentdServer
 from api.handler import Handler
-from infra.store import open_store
-from sessions.tasks import TaskLedger
-from support import enable_plugins, dev_character, model_services, wait_for
+from support import give_stores, enable_plugins, dev_character, model_services, wait_for
 from test_character_agent_runtime import FakeSession
 from test_run_items import item
 import test_server
@@ -32,20 +29,17 @@ def history_rows(history):
 
 class AgentItemStreamTests(unittest.TestCase):
     def setUp(self):
-        enable_plugins(self, "personal_agent", "harness_bridge")
+        enable_plugins(self, "personal_agent", "light_ai")
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         root = Path(self.tmp.name)
         with patch('daemon.agentd_server.ThreadingHTTPServer.__init__', return_value=None):
             self.server = AgentdServer(('127.0.0.1', 0), 'fixture-hook', 'fixture-ui')
         self.addCleanup(self.stop_server)
-        self.db = open_store(root / 'domain.sqlite')
-        self.addCleanup(self.db.close)
         s = self.server
-        lock = threading.RLock()
-        s.history, s.memory, s.tasks = History(self.db, lock=lock, character_id="birch"), Memory(self.db, lock=lock), TaskLedger(self.db, lock=lock)
+        self.db = give_stores(self, s, root)
         s.egress = EgressPolicy()
-        model_services(s, root, self.db, lock)
+        model_services(s, root, self.db, self.db.lock)
         s.mouth = Mouth(**dev_character())
         s.speech = test_server.FakeRelay()
         self.frames = []

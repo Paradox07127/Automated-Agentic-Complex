@@ -45,7 +45,6 @@ class Inbox:
         self._unread = []
         self._recent = []  # {id, text, at, session_id, unread}, newest first; at in epoch seconds
         self._progress = {}
-        self._cleared = 0
 
     def keep(self, path, launch):
         """launch: None for an agentd the shell did not start."""
@@ -69,12 +68,10 @@ class Inbox:
             return self._view()
 
     def announced(self, data):
-        """The ids of the progress rows it replaced; None for one from before the last reset."""
+        """The ids of the progress rows it replaced."""
         ident = f"announce-{data['seq']}"
         slot = data.get("session_id") or data.get("project") or data["kind"]
         with self._lock:
-            if data["seq"] <= self._cleared:
-                return None
             gone = []
             if data["state"] == "terminal":
                 gone = self._progress.pop(slot, [])
@@ -137,16 +134,6 @@ class Inbox:
             for entry in self._recent:
                 entry["unread"] = False
             self._changed()
-
-    def clear(self, seq):
-        with self._lock:
-            self._cleared = seq
-            self._unread, self._recent, self._progress = [], [], {}
-            if self._path is not None:
-                self._path.unlink(missing_ok=True)  # not _save, which only logs a file it could not write
-            left = forget_set_aside(self._path)
-            self._publish("inbox", self._view())
-            return left
 
     def _add(self, ident, text, session_id):
         entry = {"id": ident, "text": text, "at": self._clock(), "session_id": session_id, "unread": True}

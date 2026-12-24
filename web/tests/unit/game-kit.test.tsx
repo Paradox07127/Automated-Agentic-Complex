@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { GameSeg, GameTabs, GameWheel, LoadBar, MailNote, OptionStack, Stepper, type GameWheelItem, type GameWheelProps, type WheelPress } from '../../src/ui/game';
+import { GameSeg, GameTabs, GameWheel, LoadBar, MailNote, OptionStack, type GameWheelItem, type GameWheelProps, type WheelPress } from '../../src/ui/game';
 import { Select } from '../../src/ui';
 import { PkgRow } from '../../src/pages/character/PkgRow';
 
@@ -31,21 +31,6 @@ it('GameSeg with two options flips on a click anywhere, and a locked one takes n
   rerender(seg(false));
   fireEvent.click(screen.getByRole('radio', { name: '开' }));
   expect(onChange).toHaveBeenLastCalledWith('off');
-});
-
-it('Stepper steps, by 10 with Shift, from a typed number too, and keeps the value in range', () => {
-  const onChange = vi.fn();
-  render(<Stepper label="权重" value={5} min={1} max={100000} onChange={onChange} />);
-  const box = screen.getByRole('spinbutton', { name: '权重' });
-  fireEvent.click(screen.getByRole('button', { name: '权重：增加' }));
-  fireEvent.click(screen.getByRole('button', { name: '权重：减少' }), { shiftKey: true });
-  fireEvent.change(box, { target: { value: '200000' } });
-  fireEvent.keyDown(box, { key: 'Enter' });
-  fireEvent.change(box, { target: { value: '50' } });
-  fireEvent.keyDown(box, { key: 'ArrowUp' });
-  fireEvent.change(box, { target: { value: '' } });
-  fireEvent.blur(box);
-  expect(onChange.mock.calls.flat()).toEqual([6, 1, 100000, 51]);
 });
 
 it('a list of values closes when its setting is locked while it is open', () => {

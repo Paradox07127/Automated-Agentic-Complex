@@ -7,7 +7,7 @@
     {"t": 0, "every": 2, "until": 258, "kind": "attention", "ramp": {"idle_s": 1.0, "input.key_idle_s": 1.0, "input.pointer_idle_s": 1.0, "input.scroll_idle_s": 1.0, "input.click_idle_s": 1.0}, "body": {"front": {"app": "Google Chrome", "bundle_id": "com.google.Chrome", "pid": 501, "window_id": 101, "title": "Page A", "url_host": "docs.example.org"}, "mouse": null, "idle_s": 1.0, "locked": false, "asleep": false, "secure_input": false, "fullscreen": false, "camera_active": false, "mic_active": false, "user_speaking": false, "front_audio_out": false, "front_gpu": 0.05, "focus_window": {"role": "AXWindow", "subrole": "AXStandardWindow"}, "input": {"key_idle_s": 1.0, "pointer_idle_s": 1.0, "scroll_idle_s": 1.0, "click_idle_s": 1.0, "keys_10s": 0, "keys_60s": 0, "clicks_10s": 0, "scrolls_30s": 0, "moves_10s": 0, "switches_60s": 0}, "front_video": false, "screen_captured": false}}
   ],
   "checks": [
-    {"t": 240, "activity": "away", "mode": "away"},
-    {"t": 258, "activity": "away", "mode": "away"}
+    {"t": 240, "activity": "away"},
+    {"t": 258, "activity": "away"}
   ]
 }

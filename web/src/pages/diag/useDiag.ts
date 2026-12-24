@@ -21,7 +21,7 @@ export function useDiagSnap() {
   // dataUpdatedAt is wall time; moved onto the page clock, which the fake bridge pins.
   const at = useMemo(() => q.dataUpdatedAt - Date.now() + appNow(), [q.dataUpdatedAt]);
   // Named fields only: reading every field of the result would redraw the page when a read merely starts.
-  return { data: q.data, isError: q.isError, error: q.error, at };
+  return { data: q.data, status: q.status, isError: q.isError, error: q.error, at, dataUpdatedAt: q.dataUpdatedAt, refetch: q.refetch };
 }
 
 /** Bridge-side readings the page needs besides `/diag/state`. The user changes a permission in the system's settings: coming back to the window reads them again. */

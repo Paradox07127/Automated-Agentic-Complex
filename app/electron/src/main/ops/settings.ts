@@ -1,6 +1,7 @@
 // `settings.*` over config.json, and what a save has the running parts do.
 import { existsSync, readdirSync, rmSync, truncateSync, lstatSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
+import { stateText } from '../../common/agentd.ts';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { GUIDE_SETTINGS } from '../../common/onboarding.ts';
@@ -215,31 +216,22 @@ export function settingsOps(ctx: OpsContext): PageOps {
       const name = await ctx.recordHotkey(allowsRightOption(rowById(id)!), page);
       return name === null ? null : webHotkey(name, platform);
     },
-    /** agentd's `POST /reset`, then, only when it succeeded, the local files; the settings page's confirm card is the only ask.
-     *  While agentd does not run, its `--reset-local-data` in place of /reset, with agentd held stopped until the local files
-     *  are cleared. */
+    /** Stops agentd, has its `--reset-local-data` delete, clears the local files and starts agentd again; the settings page's
+     *  confirm card is the only ask. */
     'settings.wipeLocalData': async () => {
-      const supervisor = ctx.supervisor, kind = supervisor?.state().kind;
-      // portInUse: another process holds agentd's port and may be using its state dir; only that one's /reset may clear it.
-      if (supervisor && kind !== 'running' && kind !== 'portInUse') {
-        await supervisor.whileStopped(async () => {
-          const result = await supervisor.resetLocalData(), body = asObject(parseJson(result.last));
-          if (result.status !== 0 || body === null) {
-            const cause = result.stderr.trim().split('\n').at(-1);
-            throw new BridgeFailure(typeof body?.error === 'string' ? body.error : 'op_failed',
-              `agentd --reset-local-data status ${result.status}${cause ? `: ${cause}` : ''}`);
-          }
-          wipeLocal();
-        });
-        return null;
-      }
-      if (!ctx.agentd) throw new BridgeFailure('offline', 'agentd is unreachable');
-      const reply = await ctx.agentd.json('POST', '/reset', { confirm: 'delete all local data' });
-      if (reply.status !== 200) {
-        const e = agentdError(reply.status, reply.body);
-        throw new BridgeFailure(e.code, e.detail ?? `POST /reset status ${reply.status}`);
-      }
-      wipeLocal();
+      const supervisor = ctx.supervisor, state = supervisor?.state();
+      if (!supervisor) throw new BridgeFailure('offline', 'agentd is not supervised');
+      // Another process holds agentd's port and may be writing to its state dir.
+      if (state?.kind === 'portInUse') throw new BridgeFailure('op_failed', stateText(state));
+      await supervisor.whileStopped(async () => {
+        const result = await supervisor.resetLocalData(), body = asObject(parseJson(result.last));
+        if (result.status !== 0 || body === null) {
+          const cause = result.stderr.trim().split('\n').at(-1);
+          throw new BridgeFailure(typeof body?.error === 'string' ? body.error : 'op_failed',
+            `agentd --reset-local-data status ${result.status}${cause ? `: ${cause}` : ''}`);
+        }
+        wipeLocal();
+      });
       return null;
     },
     'settings.onChange': watch('settings.onChange', ctx.settingsChanges),

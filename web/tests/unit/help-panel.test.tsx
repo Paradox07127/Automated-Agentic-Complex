@@ -38,7 +38,7 @@ it('问角色 on an error opens 对话 with it written in the input, unsent; not
       <HelpPanel page="chat" initialDetail={{ tab: 'trouble' }} />
     </QueryClientProvider>,
   );
-  setPlugins({ 'plugins.light_ai': false, 'plugins.harness_bridge': false });
+  setPlugins({ 'plugins.light_ai': false });
   open();
   await screen.findByRole('heading', { name: /已经超时/ });
   expect(screen.queryByRole('button', { name: '问角色' })).toBeNull();

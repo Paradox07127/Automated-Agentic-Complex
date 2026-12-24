@@ -72,7 +72,7 @@ export function EntryPaper({ entry, page, actions }: { entry: CodexEntry; page: 
 
   const setUp = () =>
     leave(() => {
-      if (!plugins.light_ai && !plugins.harness_bridge) {
+      if (!plugins.light_ai) {
         navigate({ page: 'settings', group: 'kernel', item: 'svc' });
         toast(t('help.noEngine'));
         return;

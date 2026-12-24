@@ -8,12 +8,13 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { DIAG_STATE } from '../../src/mock/diag';
 import { ToastHost } from '../../src/shell/toast';
 import { NOW } from '../../src/mock/fixtures';
+import { PageReads } from '../../src/features/fix';
 import { DiagPage } from '../../src/pages/diag/Page';
 import { setDevMode } from '../../src/shell/devMode';
 
 function mount(hash: string) {
   window.location.hash = `#/diag?${hash}`;
-  const root = createRootRoute({ component: DiagPage });
+  const root = createRootRoute({ component: () => <PageReads page="diag"><DiagPage /></PageReads> });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1&${hash}`] }) });
   const client = createQueryClient();
   render(
@@ -65,6 +66,22 @@ it('names a config.json that could not be read as the cause, and offers its file
   expect(within(bar).getByRole('button', { name: '打开配置文件' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: '重启后台服务' })).toBeNull();
   expect(screen.queryByText('没有响应')).toBeNull();
+});
+
+it('names a config.json that broke while the app runs, and drops it once the file loads', async () => {
+  const fake = window.agenticComplex!;
+  const snap = await fake.app.runtime();
+  let push: (s: typeof snap) => void = () => {};
+  window.agenticComplex = { ...fake, app: { ...fake.app, onRuntime: (cb) => { push = cb; cb(snap); return () => {}; } } };
+  mount('tab=overview');
+  await waitFor(() => expect(document.querySelector('[data-nav-target="proc-agentd"]')).not.toBeNull());
+  act(() => push({ ...snap, config_broke: 'JSON 无效' }));
+  const bar = (await screen.findByText(/配置文件读取失败/)).closest<HTMLElement>('[role="alert"]')!;
+  expect(bar.textContent).toContain('JSON 无效');
+  expect(bar.textContent).not.toContain('没有启动');
+  expect(within(bar).getByRole('button', { name: '打开配置文件' })).toBeTruthy();
+  act(() => push(snap));
+  expect(screen.queryByText(/配置文件读取失败/)).toBeNull();
 });
 
 describe('diag restart', () => {
@@ -174,6 +191,14 @@ describe('diag restart', () => {
     expect(speech()).toContain('会议');
     await rereads(() => fireEvent.click(screen.getByRole('button', { name: '继续' })));
   });
+});
+
+it('names every kind of model use, background tasks too', async () => {
+  setDevMode(true);
+  mount('tab=overview');
+  const uses = await screen.findByRole('list', { name: '按调用次数' });
+  expect(uses.textContent).toContain('后台任务');
+  expect(uses.textContent).not.toMatch(/[a-z]+_[a-z]+/);
 });
 
 it('an address that names a removed tab opens the overview', async () => {

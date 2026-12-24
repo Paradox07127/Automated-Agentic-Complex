@@ -3,7 +3,6 @@ import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { VOICE_PROVIDERS, voiceSource } from '../../domain/voiceState';
 import i18next from '../../i18n';
 import { usePlugins, type PluginState } from '../../shell/plugins';
-import { chatRuns } from '../../shell/switches';
 import { useSettings } from './ctx';
 import { KERNEL_LABEL, SVC } from './fields';
 import { optionsOf } from './native';
@@ -80,8 +79,7 @@ function useSources(): Source[] {
   const used = diag.screenshots;
   const readsWindow = plugins.computer_use || plugins.screen_reading;
   return [
-    // AI 对话's switch runs light_ai, or harness_bridge under an outside kernel: your words always go to the role kernel then.
-    { kind: 'kernel', label: label('chat'), row: 'plugins.light_ai', on: chatRuns(plugins) },
+    { kind: 'kernel', label: label('chat'), row: 'plugins.light_ai', on: plugins.light_ai },
     { kind: 'memory', label: i18next.t('settings:outbound.memory'), row: 'plugins.external_access', on: sending('memory', plugins) },
     { kind: 'activity', label: i18next.t('settings:feature.outbound.activity'), row: 'plugins.screen_awareness', on: sending('activity', plugins) },
     { kind: 'actions', label: i18next.t('settings:feature.outbound.actions'), row: 'actions', on: read('actions', 'actions') },

@@ -1,0 +1,83 @@
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Btn, Field } from '../../../ui';
+import { useServiceRecords } from '../api';
+import { useControls } from '../controls';
+import { useSettings } from '../ctx';
+import { isLoopback, keyOptions } from '../fields';
+import { labelOf } from '../registry';
+import { useSaveService } from '../servicesDraft';
+import { SetRow } from '../SetRow';
+import { ApiKeyControl, keyNote } from './ApiKey';
+import steps from './KernelSteps.module.css';
+
+/** 兼容 API: the address of a model the user runs, config.json's model service, which the shell saves and restarts the backend with,
+ *  and its key. The settings and the first-run guide both show these rows; the callbacks run after a save. */
+export function OwnModelRows({ onKey, onAddress }: { onKey?: () => void; onAddress?: () => void }) {
+  const { t } = useTranslation(['settings', 'common', 'onboarding', 'settingsGroups']);
+  const { model, models, ro } = useSettings();
+  const c = useControls();
+  const saveService = useSaveService();
+  const llm = useServiceRecords().data?.llm;
+  const [typed, setTyped] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const url = llm?.mode === 'url' ? llm.url : '';
+  const shown = typed ?? url;
+  const off = ro || !llm || saving;
+  const noKey = model.value('acct') === 'local_no_auth';
+  // Pi set back to its own account takes a server on this machine without a key as well.
+  const keyless = noKey || (model.value('acct') === 'existing_login' && isLoopback(url) && !models?.backends.compatible?.has_key);
+  /** An empty address turns it off, with the command that starts it. */
+  const save = async () => {
+    const to = shown.trim();
+    // A server on this machine is taken without a key unless one is saved for it; agentd takes no other address so.
+    const keyed = to === url && models?.backends.compatible?.has_key;
+    const acct = to && isLoopback(to) ? !keyed && !noKey && 'local_no_auth' : !!to && noKey && 'api_key';
+    const was = model.value('acct') ?? null;
+    setSaving(true);
+    try {
+      // Before the address, whose save restarts agentd.
+      if (acct && !(await model.save({ acct }, labelOf('apikey')))) return;
+      if (!(await saveService('llm', { mode: to ? 'url' : 'off', url: to, command: '', cwd: '' })).ok) {
+        if (acct) await model.save({ acct: was }, labelOf('apikey'));
+        return;
+      }
+      setTyped(null);
+      model.notify({ message: t('model.changed', { label: labelOf('svc_llm') }), severity: 'success' });
+      onAddress?.();
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <>
+      <SetRow
+        id="svc_llm"
+        title={labelOf('svc_llm')}
+        desc={llm?.mode === 'local' ? t('onboarding:chat.localCommand') : undefined}
+        control={
+          <>
+            <span className={steps.url}>
+              <Field label={labelOf('svc_llm')} placeholder="http://127.0.0.1:11434/v1" value={shown} disabled={off} onChange={setTyped} />
+            </span>
+            <Btn loading={saving} disabled={off || (!shown.trim() && llm.mode === 'off')} onClick={() => void save()}>
+              {t('common:actions.save')}
+            </Btn>
+          </>
+        }
+      />
+      <SetRow
+        id="apikey"
+        title={labelOf('apikey')}
+        desc={keyless ? t('settingsGroups:model.noKeyNeeded') : keyNote(models, 'compatible')}
+        descTone={keyless || models?.backends.compatible?.has_key ? undefined : 'attention'}
+        control={
+          <>
+            {(noKey || isLoopback(url)) && c.choice('acct', keyOptions(model.value('acct')), false, 'API Key')}
+            {!noKey && <ApiKeyControl provider="compatible" pending={shown.trim() !== url} onSaved={onKey} />}
+          </>
+        }
+      />
+    </>
+  );
+}

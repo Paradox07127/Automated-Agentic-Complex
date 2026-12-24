@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { componentStoreDir, parseConfig, SERVICE_DEFAULTS, launchCharacter, serviceRecord, ServiceRecordError, storedServiceRecord, startupCharacter } from '../src/common/config.ts';
-import { configPathFromArgs, loadConfig, onceConfigLoads, supportDirOf } from '../src/main/config.ts';
+import { configPathFromArgs, loadConfig, supportDirOf, watchConfig } from '../src/main/config.ts';
+import { configStore } from '../src/main/config-store.ts';
 import { picturesFolder } from '../src/main/platform/index.ts';
 import { writeLibrary } from './character-package.ts';
 import { sleep, until } from './wait.ts';
@@ -73,18 +74,22 @@ test('the instance lock is on the support dir the app runs with; a config.json t
   assert.equal(supportDirOf(configPathFromArgs(['app', '--config', path])), dir);
 });
 
-test('a config.json damaged at the start is noticed once it loads again', async (t) => {
+test('a config.json that breaks while the app runs is told with its reason, and again once it loads; a save tells nothing', async (t) => {
   const { path, write } = configFile(t);
-  writeFileSync(path, '{ damaged');
-  let healed = 0;
-  onceConfigLoads(path, () => loadConfig(path), () => { healed += 1; }, 20);
+  write(BASE);
+  const told: (string | null)[] = [];
+  watchConfig(path, () => loadConfig(path), null, (error) => { told.push(error); }, 20);
   t.after(() => unwatchFile(path));
   await sleep(60);
-  writeFileSync(path, '{ still damaged');
+  configStore.update(path, (saved) => ({ ...saved, mute: true }));
   await sleep(100);
-  assert.equal(healed, 0);
+  assert.deepEqual(told, []);
+  writeFileSync(path, '{ damaged');
+  assert.ok(await until(5, () => told.length === 1));
+  assert.ok(told[0]);
   write(BASE);
-  assert.ok(await until(5, () => healed === 1));
+  assert.ok(await until(5, () => told.length === 2));
+  assert.equal(told[1], null);
 });
 
 const VOICES = ['tts_api', 'tts_openai', 'tts_breeze'] as const;
@@ -102,7 +107,8 @@ test('text and keys for a model or voice service never go in the clear past the 
 });
 
 test('a service address agentd would exit on at each start is refused', () => {
-  for (const url of ['ws://127.0.0.1:9888', 'http://me:pw@127.0.0.1:9888', 'http://127.0.0.1:9888/?a=1', 'http://127.0.0.1:9888/#x', ' http://127.0.0.1:9888']) {
+  for (const url of ['ws://127.0.0.1:9888', 'http://me:pw@127.0.0.1:9888', 'http://127.0.0.1:9888/?a=1', 'http://127.0.0.1:9888/#x', ' http://127.0.0.1:9888',
+    'http://127.0.0.1:0']) {
     assert.throws(() => serviceRecord('motion', record('motion', url)), ServiceRecordError, url);
   }
 });

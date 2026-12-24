@@ -6,9 +6,8 @@ import {
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { i18n } from '../common/i18n.ts';
-import { componentStoreDir, ConfigError, IDS, parseConfig } from '../common/config.ts';
+import { componentStoreDir, ConfigError, IDS } from '../common/config.ts';
 import { compose, type Composition } from './components.ts';
-import { readCatalog } from './config.ts';
 import { writeAtomic } from './files.ts';
 import { appendLog } from './log.ts';
 import { configStore, configText } from './config-store.ts';
@@ -123,8 +122,9 @@ type PackagedOptions = { resources: string; supportBase: string; agentdStateDir:
 /**
  * After the instance lock: finds the app's parts, writes an empty character library on the first launch,
  * and writes config.json: user settings and a user's catalog kept, an unreadable
- * file copied aside first. Throws ConfigError when the pages or the prospective config are unusable; config.json is
- * unchanged then. Null without distribution.json. `agentdStateDir` is the app's own id's; another id's is `agentd-<id>` beside it.
+ * file copied aside first. Throws ConfigError when the pages are unusable or that copy fails; config.json is
+ * unchanged then. Whether its values hold is loadConfig's to say. Null without distribution.json.
+ * `agentdStateDir` is the app's own id's; another id's is `agentd-<id>` beside it.
  * `view` opens once PREPARING_DELAY_MS has passed, and is closed before this settles.
  */
 export async function preparePackaged(options: PackagedOptions, ports: PackagedPorts = nodePorts, view: PreparingView | null = null): Promise<PackagedLaunch | null> {
@@ -194,8 +194,6 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
   if (!Object.hasOwn(config, 'support_dir')) config.support_dir = support;
   if (!Object.hasOwn(config, 'agentd_state_dir')) config.agentd_state_dir = agentdStateDir;
   const text = configText(config);
-  // Validate the complete prospective config before changing the old one.
-  parseConfig(text, { supportDir: support, agentdStateDir, catalog: (path) => readCatalog(path, platform), platform, paths: composition.paths });
   if (original !== text) {
     if (configSetAside !== null) {
       try {

@@ -9,7 +9,6 @@ import { type RunTools, toolsAfter } from '../../data/runTools';
 import { joinLater, loadRestOfList, tasksPage, type TasksListPage } from '../../data/tasksBase';
 import i18next from '../../i18n';
 import { usePlugins } from '../../shell/plugins';
-import { chatRuns } from '../../shell/switches';
 import { fromRuntimePublic, isAgentdTask, runFailure, type PlanStep, type Task, type WireRuntimePublic, type WireTaskDetail } from '../../domain';
 import type { FeedPlan } from './model';
 
@@ -79,7 +78,7 @@ export function useKernelName() {
       const rt = fromRuntimePublic(w);
       return rt.runtimes.find((r) => r.id === rt.selected)?.name ?? null;
     },
-    enabled: chatRuns(usePlugins()),
+    enabled: usePlugins().light_ai,
   });
 }
 

@@ -15,9 +15,9 @@ from personal.brief_day import DAYS_BACK, brief_day, brief_range
 def _backends_read(agent, saved):
     from character_agent.harness.registry import HARNESSES
     config = agent.settings.snapshot()
-    kernels = [config["backend"], *(entry["backend"] for entry in config["routes"].values() if entry)]
-    return {saved["provider"], config["provider"]} | {
-        "deepseek" if h.provider == "acp" else h.provider for h in filter(None, map(HARNESSES.get, kernels))}
+    engines = [config, config["background"] or config]
+    return {saved["provider"]} | {engine["provider"] for engine in engines} | {
+        "deepseek" if h.provider == "acp" else h.provider for h in (HARNESSES[engine["backend"]] for engine in engines)}
 
 
 # The runtime settings 恢复默认设置 puts back, by their row on the settings page
@@ -75,12 +75,11 @@ class SettingsMixin:
     def _model_test(self):
         from character_agent.harness.transport import HarnessError, failure_detail
         from character_agent.services.semantic import failure_code
-        from character_agent.services.settings import RuntimeSettings
         from models.model_backends import served_window
         agent = self.server.character_agent
         prompt = '<ping>\nThis is a connection test. Reply with only {"ok":true}.\n</ping>'
         started = time.monotonic()
-        config = RuntimeSettings.route({**agent.settings.snapshot(), "routes": {}}, "chat")
+        config = agent.engine.config(wait=True)
         error = agent.engine.route_error(config)
         if error:
             raise ValueError(error)
@@ -131,7 +130,7 @@ class SettingsMixin:
             self.server.spatial.set_capabilities(character, caps)
             if body["body_state"] is not None:
                 with self.server._write_lock:
-                    self.server.spatial.body_report(body["body_state"], traced=not self.server.resetting)
+                    self.server.spatial.body_report(body["body_state"])
         return self.json(200, {"character_id": character, "capabilities": caps})
 
     def _switches_put(self):
@@ -189,9 +188,9 @@ class SettingsMixin:
 
     def _plain_settings(self):
         """The character agent's settings 恢复默认设置 puts back that differ from their default."""
-        from character_agent.services.settings import DEFAULTS, RuntimeSettings
+        from character_agent.services.settings import DEFAULTS, stored
         agent = self.server.character_agent
-        saved = (agent.settings if agent is not None else RuntimeSettings(self.server.state_dir)).snapshot()
+        saved = agent.settings.snapshot() if agent is not None else {**DEFAULTS, **stored(self.server.state_dir)}
         return {row: (key, DEFAULTS[key]) for row, key in PLAIN.items() if saved[key] != DEFAULTS[key]}
 
     def _settings_reset_get(self):
@@ -244,6 +243,3 @@ class SettingsMixin:
         if last > today or (today - first).days > DAYS_BACK:
             return self.json(400, {"error": "date_out_of_range"})
         return self.json(200, brief_range(self.server, first, last, now))
-
-    def _reset(self, body):
-        self.json(*self.server.reset())

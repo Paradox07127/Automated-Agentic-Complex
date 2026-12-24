@@ -39,7 +39,7 @@ it('makes a clip of the picked video and plays it on the stage', async () => {
   const capture = vi.spyOn(bridge.mocap, 'captureVideo').mockResolvedValue(clip);
   const play = vi.spyOn(bridge.avatar.preview, 'playGenerated').mockResolvedValue(true);
   vi.spyOn(bridge.files, 'pickFile').mockResolvedValue({ handle: 'h-1', displayName: 'dance.mp4' });
-  render(pane());
+  render(pane(), { wrapper: WithQuery });
   await click(await screen.findByRole('radio', { name: '本地视频' }));
   await click(screen.getByRole('button', { name: '选择视频…' }));
   await click(screen.getByRole('button', { name: /开始提取/ }));
@@ -53,7 +53,7 @@ it.each([[false], [true]])('shows the figures of a capture and of a follow only 
   const clip: MocapCaptureResult = { ok: true, id: 'mc-1', seconds: 8.2, frames: 246, engine: 'instant', hasHands: true, hasFace: false, faceFrames: 0, quality: { self_collision_frames: 3, finger_lateral_max_deg: 12 }, timingMs: {} };
   vi.spyOn(bridge.mocap, 'captureVideo').mockResolvedValue(clip);
   vi.spyOn(bridge.files, 'pickFile').mockResolvedValue({ handle: 'h-1', displayName: 'dance.mp4' });
-  render(pane());
+  render(pane(), { wrapper: WithQuery });
   await begin();
   const live = (await screen.findByRole('status', { name: '实时动捕状态' })).textContent!;
   for (const found of ['已找到人物', '桌面同步中']) expect(live).toContain(found);
@@ -73,7 +73,7 @@ it.each(['停止跟跳', 'the tab is hidden', 'the window is hidden', 'another c
   const push = vi.spyOn(bridge.mocap, 'pushFrame');
   const stop = vi.spyOn(bridge.mocap, 'stopLive');
   const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
-  const view = render(pane());
+  const view = render(pane(), { wrapper: WithQuery });
   await begin();
   await waitFor(() => expect(push).toHaveBeenCalled());
   const { streamId } = start.mock.calls[0]![0];
@@ -97,7 +97,7 @@ it('a capture still opening when the character changes is closed and sends no fr
   const start = vi.spyOn(bridge.mocap, 'startLive').mockReturnValue(new Promise((r) => (opened = r)));
   const push = vi.spyOn(bridge.mocap, 'pushFrame');
   const stop = vi.spyOn(bridge.mocap, 'stopLive');
-  const view = render(pane());
+  const view = render(pane(), { wrapper: WithQuery });
   await begin();
   const { streamId } = start.mock.calls[0]![0];
   view.rerender(pane({ character: 'si' }));
@@ -108,7 +108,7 @@ it('a capture still opening when the character changes is closed and sends no fr
 
 it('lets go of the pictures of the user’s windows while its tab is hidden', async () => {
   vi.spyOn(bridge.mocap, 'listSources').mockResolvedValue([{ id: 'window:77:0', name: '私人窗口', kind: 'window', thumbnailDataUrl: 'data:image/png;base64,AAAA' }]);
-  const view = render(pane());
+  const view = render(pane(), { wrapper: WithQuery });
   await screen.findByRole('button', { name: '私人窗口' });
   expect(view.container.querySelector('img')).not.toBeNull();
   view.rerender(pane({ hidden: true }));
@@ -123,7 +123,7 @@ it.each<[string, (m: AgenticComplexBridge['mocap']) => unknown]>([
   fail(bridge.mocap);
   const push = vi.spyOn(bridge.mocap, 'pushFrame');
   const stop = vi.spyOn(bridge.mocap, 'stopLive');
-  render(pane());
+  render(pane(), { wrapper: WithQuery });
   await begin();
   await screen.findByRole('alert');
   expect(stop).toHaveBeenCalled();

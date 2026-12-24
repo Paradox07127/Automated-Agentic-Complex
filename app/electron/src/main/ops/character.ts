@@ -713,6 +713,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   async function published(o: { installed: number; replaced: string[]; repaired: string[]; unconfirmed: boolean }): Promise<void> {
     rosterChanged();
     if (o.installed === 0) return;
+    ctx.mmdSync?.sync.replaced(o.replaced);
     // A generic child restart resolves the refreshed roster's default again.
     if (o.unconfirmed) return;
     const current = await currentCharacter(ctx), { supervisor } = ctx;

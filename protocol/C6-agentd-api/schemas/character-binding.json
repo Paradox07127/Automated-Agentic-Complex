@@ -149,10 +149,23 @@
           "additionalProperties": false
         },
         "user_title": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "fact_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "text",
+            "fact_id"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -205,7 +218,10 @@
             }
           ]
         },
-        "user_title": "管理员"
+        "user_title": {
+          "text": "管理员",
+          "fact_id": null
+        }
       }
     }
   ]

@@ -230,8 +230,8 @@ class Spatial:
         self.avatar_visible = lambda: True
         self.window_scene = WindowScene(self, monotonic)
 
-    def run(self, stop, skip=lambda: False):
-        threading.Thread(target=self._motion_loop, args=(stop, skip), daemon=True).start()
+    def run(self, stop):
+        threading.Thread(target=self._motion_loop, args=(stop,), daemon=True).start()
         failures = LoopFailures(LOG)
         while True:
             self._wake.wait(POLL if self.avatar_visible() else None)
@@ -239,7 +239,7 @@ class Spatial:
             if stop.is_set():
                 self._motion_wake.set()
                 return
-            if skip() or not self.avatar_visible():
+            if not self.avatar_visible():
                 continue
             with failures("spatial.poll"):
                 self.poll()
@@ -1156,13 +1156,12 @@ class Spatial:
             else:
                 self.chooser.report_playhead(clip, self.chooser.pack.lengths[clip])
 
-    def body_report(self, state, traced=True):
+    def body_report(self, state):
         with self._lock:
             before, taken = self.body_state.holder, self._taken_from_chooser()
             if not self.body_state.update(state):
                 return
-            if traced:
-                self.lane.write("body.state", self.trace_id(), None, dict(state), input=True)
+            self.lane.write("body.state", self.trace_id(), None, dict(state), input=True)
             if self.chooser is not None:
                 self.chooser.set_framing(self._framing())
                 self._publish_reactions()
@@ -1263,7 +1262,7 @@ class Spatial:
             self._propose(self._seen, now)
             self._hold(self._seen, now)
 
-    def _motion_loop(self, stop, skip):
+    def _motion_loop(self, stop):
         # frames follow the wall clock: a slow wake delays the choices, never their times
         wait = MOTION_WAKE
         failures = LoopFailures(LOG)
@@ -1273,7 +1272,7 @@ class Spatial:
             if stop.is_set():
                 return
             wait = MOTION_WAKE if self.avatar_visible() else None
-            if wait is None or skip():
+            if wait is None:
                 with self._lock:
                     self._motion_at = None
                 continue

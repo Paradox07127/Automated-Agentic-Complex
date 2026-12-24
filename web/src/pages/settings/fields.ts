@@ -5,20 +5,14 @@ import { isLoopback as loopback } from '../../../../protocol/ui-bridge/services.
 import { formatTokens } from '../../domain';
 import i18next from '../../i18n';
 import type { Resources } from '../../../../protocol/i18n/resources';
-import type { WireEffortLevel, WireKernelModel, WireRoute, WireRoutePurpose, WireRuntimePublic, WireRuntimeSettings } from '../../domain/wire';
+import type { WireEffortLevel, WireKernelModel, WireRuntimePublic, WireRuntimeSettings } from '../../domain/wire';
 import type { ThinkingLevel, WireBackendConfig, WireCatalogModel, WireModelSettings, WireModelTest } from './wire';
 
 export type Vals = Record<string, SettingValue>;
 export type Opt = { value: string; label: string; disabled?: boolean };
 export type Target = 'runtime' | 'models';
 
-/** settings.py ROUTES in table order. */
-export const ROUTES: readonly WireRoutePurpose[] = ['chat', 'background', 'judge', 'understand', 'memory', 'computer'];
-
-/** Ids of a route row's cells: its kernel ('' follows the main kernel, `acp:<id>` a local ACP agent), model and effort. */
-export const routeIds = (p: WireRoutePurpose) => ({ kernel: `route_${p}`, model: `route_${p}_model`, effort: `route_${p}_effort` });
-
-/** PUT /character/runtime keys (settings.py DEFAULTS); every route cell writes `routes`. */
+/** PUT /character/runtime keys (settings.py DEFAULTS); `background` is written whole. */
 const RUNTIME_FIELD: Readonly<Record<string, keyof WireRuntimeSettings>> = {
   kernel: 'backend',
   runsrc: 'runtime_source',
@@ -27,7 +21,8 @@ const RUNTIME_FIELD: Readonly<Record<string, keyof WireRuntimeSettings>> = {
   provider: 'provider',
   mainModel: 'model',
   mainEffort: 'effort',
-  ...Object.fromEntries(ROUTES.flatMap((p) => Object.values(routeIds(p)).map((id) => [id, 'routes' as const]))),
+  background: 'background',
+  backgroundModel: 'background',
   maxCost: 'max_budget_usd',
   scope: 'scope_id',
   k_ask: 'interactive_tools',
@@ -40,12 +35,7 @@ const RUNTIME_FIELD: Readonly<Record<string, keyof WireRuntimeSettings>> = {
   piApproval: 'pi_tool_approval',
   capUsd: 'daily_budget_usd',
   capTokens: 'daily_token_cap',
-  unpricedIn: 'unpriced_usd_per_mtok',
-  unpricedOut: 'unpriced_usd_per_mtok',
 };
-
-/** The rows of `unpriced_usd_per_mtok`, which is written whole. */
-const UNPRICED = { unpricedIn: 'input', unpricedOut: 'output' } as const;
 
 /** POST /model/settings keys of the chosen provider's connection; `svc` is the provider, and its `model` is pi's default. */
 const MODEL_FIELD: Readonly<Record<string, keyof WireBackendConfig>> = {
@@ -72,7 +62,7 @@ export const RUNSRC: Opt[] = [
   { value: 'local', get label() { return i18next.t('settings:fields.runsrc.local'); } },
 ];
 
-/** Pi reads only the credentials Agentic Complex holds, which its existing_login also means. Claude Code takes no API key. */
+/** Pi reads only the credentials Agentic Complex holds, which its existing_login also means. agentd runs Codex on whichever sign-in works. */
 export function acctOptions(backend: string, current?: unknown): Opt[] {
   if (backend === 'deepseek-harness')
     return [
@@ -85,9 +75,8 @@ export function acctOptions(backend: string, current?: unknown): Opt[] {
       { value: 'local_no_auth', label: i18next.t('settings:fields.acct.localNoAuth') },
     ];
   return [
-    { value: 'existing_login', label: i18next.t('settings:fields.acct.cliLogin') },
-    ...(backend === 'claude' ? [] : [{ value: 'api_key', label: i18next.t('settings:fields.acct.apiKey') }]),
-    { value: 'product_login', label: i18next.t('settings:fields.acct.productLogin') },
+    { value: current === 'product_login' ? 'product_login' : 'existing_login', label: i18next.t('settings:fields.acct.chatgpt') },
+    { value: 'api_key', label: i18next.t('settings:fields.acct.apiKey') },
   ];
 }
 
@@ -209,39 +198,21 @@ export const thinkOptions = (levels: readonly ThinkingLevel[]): Opt[] => [{ valu
 export const COMPATIBLE_THINKING: readonly ThinkingLevel[] = ['off', 'minimal', 'low', 'medium', 'high'];
 
 export function runtimeVals(w: WireRuntimePublic): Vals {
-  const routes = Object.fromEntries(
-    ROUTES.flatMap((p) => {
-      const r = w.routes[p];
-      const id = routeIds(p);
-      const kernel = r.follows_main ? '' : r.backend === 'acp' ? `acp:${r.acp_agent ?? ''}` : r.backend;
-      return [[id.kernel, kernel], [id.model, r.follows_main ? '' : (r.model ?? '')], [id.effort, r.follows_main ? '' : (r.effort ?? '')]];
-    }),
-  );
-  const unpriced = Object.fromEntries(Object.entries(UNPRICED).map(([id, half]) => [id, w.unpriced_usd_per_mtok[half]]));
+  const b = w.background;
   return {
-    ...Object.fromEntries(Object.entries(RUNTIME_FIELD).filter(([, key]) => key !== 'routes' && key !== 'unpriced_usd_per_mtok').map(([id, key]) => [id, w[key]])),
+    ...Object.fromEntries(Object.entries(RUNTIME_FIELD).map(([id, key]) => [id, w[key]])),
     mainEffort: w.effort ?? '',
-    ...routes,
-    ...unpriced,
+    // '' follows the main kernel, `acp:<id>` is a local ACP agent.
+    background: !b ? '' : b.backend === 'acp' ? `acp:${b.acp_agent ?? ''}` : b.backend,
+    backgroundModel: b?.model ?? '',
   } as Vals;
 }
 
-/** The saved `routes` of the route cells: a row on 跟随主内核 has no entry, and an empty model or effort is null. */
-function routesBody(v: Vals): Partial<Record<WireRoutePurpose, WireRoute>> {
-  const out: Partial<Record<WireRoutePurpose, WireRoute>> = {};
-  for (const p of ROUTES) {
-    const id = routeIds(p);
-    const kernel = String(v[id.kernel] ?? '');
-    if (!kernel) continue;
-    const acp = kernel.startsWith('acp:');
-    out[p] = {
-      backend: (acp ? 'acp' : kernel) as WireRoute['backend'],
-      acp_agent: acp ? kernel.slice(4) : null,
-      model: String(v[id.model] ?? '') || null,
-      effort: (String(v[id.effort] ?? '') || null) as WireRoute['effort'],
-    };
-  }
-  return out;
+function backgroundBody(v: Vals): WireRuntimeSettings['background'] {
+  const kernel = String(v.background ?? '');
+  if (!kernel) return null;
+  const acp = kernel.startsWith('acp:');
+  return { backend: (acp ? 'acp' : kernel) as WireRuntimePublic['backend'], acp_agent: acp ? kernel.slice(4) : null, model: String(v.backgroundModel ?? '') };
 }
 
 export function modelVals(w: WireModelSettings): Vals {
@@ -266,14 +237,9 @@ export function runtimeBody(w: WireRuntimePublic, changes: Vals, handles: Handle
   for (const [id, v] of Object.entries(changes)) {
     const key = RUNTIME_FIELD[id];
     // The effort select's '' is 应用默认, which agentd stores as null.
-    if (key && key !== 'routes' && key !== 'unpriced_usd_per_mtok') patch[key] = key === 'effort' ? v || null : (handles[id] ?? v);
+    if (key && key !== 'background') patch[key] = key === 'effort' ? v || null : (handles[id] ?? v);
   }
-  // `routes` is written whole: the changed cells over the saved rows.
-  if (Object.keys(changes).some((id) => RUNTIME_FIELD[id] === 'routes')) patch.routes = routesBody({ ...runtimeVals(w), ...changes });
-  if (Object.keys(changes).some((id) => id in UNPRICED)) {
-    const v = { ...runtimeVals(w), ...changes };
-    patch.unpriced_usd_per_mtok = { input: Number(v.unpricedIn), output: Number(v.unpricedOut) };
-  }
+  if ('background' in changes || 'backgroundModel' in changes) patch.background = backgroundBody({ ...runtimeVals(w), ...changes });
   // On a switch agentd fills what is left out for the picked engine, so even a value equal to the old one's is sent.
   const switched = ('backend' in patch && patch.backend !== w.backend) || ('acp_agent' in patch && patch.acp_agent !== w.acp_agent);
   return switched ? (patch as Partial<WireRuntimeSettings>) : runtimeSettings(w, patch as Partial<WireRuntimeSettings>);

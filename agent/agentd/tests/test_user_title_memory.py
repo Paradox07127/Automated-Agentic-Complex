@@ -4,6 +4,7 @@ import unittest
 import uuid
 
 import support  # noqa: F401
+from character_agent.services.memory_service import MemoryTurn
 
 from brain.persona import CALLED_RULE  # noqa: E402
 from test_character_agent_runtime import FakeSession, chat  # noqa: E402
@@ -40,12 +41,12 @@ class SaidNameTest(unittest.TestCase):
 
     def test_a_name_marked_not_to_mention_again_is_not_used(self):
         fact_id = self.memory.add(TITLE, "confirmed_by_user", kind="name", manual=True)
-        self.memory.set_mark(fact_id, "quiet", True)
+        self.memory.set_quiet(fact_id, True)
         self.assertNotIn(TITLE, self.turn("在吗"))
         self.assertNotIn(TITLE, self.chats[-1].calls[-1]["system_prompt"])
 
     def propose(self, said, **args):
-        turn = self.c.memory_journal.turn(uuid.uuid4().hex, said, "codex", "", "aster", {}, allowed=args.pop("allowed", True))
+        turn = MemoryTurn(self.server.memory, uuid.uuid4().hex, said, "aster", allowed=args.pop("allowed", True))
         turn.open(lambda: True)
         return turn.call("memory_propose", {"operation": "add", "kind": "name", **args})
 

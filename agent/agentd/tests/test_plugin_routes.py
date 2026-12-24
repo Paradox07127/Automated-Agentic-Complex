@@ -29,9 +29,8 @@ QUERIES = {"DELETE /memory": "?scope=all", "DELETE /memory/facts/:fact_id": "?ex
            "DELETE /observation": "?range=15m", "GET /history": "?character=aster&q=" + quote("乌龙茶")}
 BODIES = {"POST /memory/facts": {"text": "喜欢乌龙茶"}, "POST /memory/facts/:fact_id/confirm": {"expected_version": 1},
           "POST /memory/facts/:fact_id/reject": {"expected_version": 1}, "PUT /memory/paused": {"paused": True},
-          "PUT /memory/facts/:fact_id/locked": {"locked": True},
-          "PATCH /memory/facts/:fact_id": {"text": "喜欢红茶", "expected_version": 1},
-          "PATCH /memory/tasks/:task_id": {"expected_revision": 0, "title": "整理笔记"}}
+          "PUT /memory/facts/:fact_id/quiet": {"quiet": True},
+          "PATCH /memory/facts/:fact_id": {"text": "喜欢红茶", "expected_version": 1}}
 # A value for each path parameter that its route's pattern takes; others take 32 zeros.
 VALUES = {"motion_id": "gm-0123456789abcdef", "clip_id": "mc-0123456789abcdef", "session_id": "own:" + "0" * 12,
           "request_id": "0" * 12, "source_id": "obs-" + "0" * 32, "brief_id": "daily-2026-12-22",
@@ -65,6 +64,7 @@ class PluginRoutesTest(unittest.TestCase):
     def setUp(self):
         with patch.object(AgentdServer, "server_bind"), patch.object(AgentdServer, "server_activate"):
             server = AgentdServer(("127.0.0.1", 48810), "hook", support.UI)
+            support.give_stores(self, server)
         server.server_port = 48810
         self.server = server
         self.addCleanup(server.server_close)
@@ -85,7 +85,7 @@ class PluginRoutesTest(unittest.TestCase):
         server.motion = Performer(MotionSettings(Path(tmp), MemorySecrets()), server.registry.publish_event,
                                   lambda: None, Path(tmp) / "motion-cache", offer=lambda spec: (True, None))
         server.events_token, server.integration_token = "events", "integration"
-        history = History(db, lock=server.memory.lock, character_id=None)
+        history = server.history = History(db, lock=server.memory.lock, character_id=None)
         self.enterContext(patch.dict(plugins.resolved, dict.fromkeys(plugins.DEFAULTS, False)))
         for route in REGISTRY:
             path, name = concrete(route)

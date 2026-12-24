@@ -36,16 +36,13 @@ def _session_rows(server):
         retired = list(server.registry.desktop_retired.values())
     manager = server.sessions
     native = manager.native_ids() if manager else {}
-    hooks, sessions, observed_waiting = {}, [], 0
+    hooks, sessions = {}, []
     for row in registry['sessions'] + retired:
         if row['source'] == 'claude' and row['session_id'] in native:
             hooks[native[row['session_id']].session_id] = row
             continue
         if server._session_hidden(row):
             continue
-        own_app = own_app_wait(row) is not None
-        if own_app:
-            observed_waiting += 1
         state, updated = row['effective_state'], row['since']
         if state == 'idle' and row.get('completed_at') is not None:
             state, updated = 'done', row['completed_at']
@@ -53,7 +50,8 @@ def _session_rows(server):
             state, updated = 'error', row['failed_at']
         elif state == 'stale':
             updated = row['observed_at']
-        sessions.append({'id': row['display_session'], 'state': state, 'updated_at': updated, 'own_app': own_app})
+        sessions.append({'id': row['display_session'], 'state': state, 'updated_at': updated,
+                         'own_app': own_app_wait(row) is not None})
     if manager:
         for session in list(manager.sessions.values()):
             row = session.to_dict()
@@ -61,12 +59,12 @@ def _session_rows(server):
             sessions.append({'id': row['session_id'],
                              'state': 'awaiting_approval' if hook.get('effective_state') == 'awaiting_approval' else row['state'],
                              'updated_at': row['updated_at'], 'own_app': False})
-    return sessions, observed_waiting
+    return sessions
 
 
 def acknowledge(server, session_id, updated_at=None):
     with server.registry.cv:
-        sessions, _ = _session_rows(server)
+        sessions = _session_rows(server)
         row = next((s for s in sessions if s['id'] == session_id and s['state'] in ('done', 'error', 'stale')), None)
         if row is None or updated_at is not None and row['updated_at'] != updated_at:
             return False
@@ -78,7 +76,7 @@ def acknowledge(server, session_id, updated_at=None):
 
 def snapshot(server, now=None):
     now = time.time() if now is None else now
-    sessions, observed_waiting = _session_rows(server)
+    sessions = _session_rows(server)
     work = [{'effective_state': s['state'], 'since': s['updated_at']} for s in sessions]
     character_id = server.character_state().get('character_id') or server.character
     role = {'state': 'idle', 'tool': None, 'run_id': None, 'since': None, 'background': [],
@@ -124,7 +122,8 @@ def snapshot(server, now=None):
         pending[kind], pending[kind + '_more'] = _titled(rows)
     reminders = _reminders(server.commitments, now) if server.commitments is not None else []
     pending['reminders'] = reminders[:REMINDERS_SHOWN]
-    pending['observed_waiting'] = observed_waiting
+    # what is stuck until the user answers; an approval and the session it holds are one
+    pending['waiting'] = len(waiting) + sum(s['status'] == 'needs_you' and s['id'] not in asking for s in shown)
     ritual = None
     if server.rituals is not None:
         server.ritual_check()  # brings /feed up to date first, so both name the same kind and since
@@ -155,7 +154,7 @@ class PresenceFeed:
 
     def check(self, now=None):
         server = self.server
-        if server.resetting or server.closing:
+        if server.closing:
             return None
         value = snapshot(server, now)
         shown = {k: v for k, v in value.items() if k != 'sampled_at'}

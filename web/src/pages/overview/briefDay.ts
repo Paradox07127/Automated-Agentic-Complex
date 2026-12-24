@@ -70,7 +70,7 @@ export interface BriefDay {
     said: { total: number; self: number };
     /** 最多 3 句：self、reply、miss 各一句，缺哪类就少一句。 */
     lines: BriefLine[];
-    touch: { pat: number; pinch: number; drag: number; wheel: number };
+    touch: { pat: number; pinch: number; drag: number };
     /** 她主动说话的缘由，按次数降序。 */
     why: Array<{ key: string; count: number }>;
     /** 给前台窗口让路的次数。 */
@@ -78,10 +78,9 @@ export interface BriefDay {
     /** 她在桌面上的分钟数；没有来源时为 null。 */
     on_desk_min: number | null;
     clips: BriefClip[];
-    /** Minutes in each stance; null while the brief has no rollup. */
-    states: Record<Stance, number> | null;
-    /** Minutes in each stance by local hour; null with `states`. */
-    state_hours: Record<Stance, number[]> | null;
+    /** Minutes in each stance, and by local hour. */
+    states: Record<Stance, number>;
+    state_hours: Record<Stance, number[]>;
     /** Each time she sat on top of a window, by time. */
     seats: Array<{ start: number; end: number }>;
   };
@@ -116,7 +115,7 @@ export interface BriefRange {
   /** Foreground apps from `apps_from` on only: the window records are kept 7 days. */
   apps: Array<{ name: string; minutes: number }>;
   apps_from: string | null;
-  states: Record<Stance, number> | null;
+  states: Record<Stance, number>;
   clips: BriefClip[];
 }
 

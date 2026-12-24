@@ -15,7 +15,6 @@ from infra.store import open_store  # noqa: E402
 from motion.performer import Performer  # noqa: E402
 from motion.settings import MotionSettings  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from observation.timeline import Timeline  # noqa: E402
 from personal.commitments import Commitments  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 import support  # noqa: E402
@@ -38,9 +37,8 @@ class IntegrationRoutesTest(unittest.TestCase):
                                    integration_token=INTEGRATION)
         self.server.memory = Memory(db)
         self.server.commitments = Commitments(db)
-        self.server.timeline = Timeline(self.dir / "timeline.sqlite",
-                                        Blacklist(support.deny_blacklist(self.dir / "blacklist.json")))
-        self.addCleanup(self.server.timeline.close)
+        support.open_timeline(self, self.dir / "timeline.sqlite",
+                              Blacklist(support.deny_blacklist(self.dir / "blacklist.json")), self.server)
         thread = support.serve_in_thread(self.server)
 
         def stop():

@@ -1,0 +1,98 @@
+"""What the work-memory suites share: the service on its own store and a model that answers in order."""
+import datetime
+import json
+from pathlib import Path
+import sys
+import tempfile
+import threading
+from types import SimpleNamespace as NS
+import unittest
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from character_agent.services.worklog import WorkLogService
+from infra.store import open_activity, open_store
+from models.usage import UsageMeter
+from personal.episodes import Episodes
+from personal.memory import Memory
+from personal.worklog import WorkLog
+from sessions.tasks import TaskLedger
+
+T0 = datetime.datetime(2026, 11, 4, 10, 0).timestamp()
+
+
+class Observations:
+    """An observation service without frames."""
+    def __init__(self, db, lock):
+        self.db, self.lock, self.character = db, lock, "aster"
+        self.server = NS(consent=NS(snapshot=lambda: ({}, 0)), attention=None)
+
+    def allowed(self, requires=()):
+        return True
+
+    def _allowed_row(self, row):
+        return True
+
+
+class Client:
+    """SemanticService.run as the work log sees it: each run's purpose, instructions and material; replies in order."""
+
+    def __init__(self, replies):
+        self.replies, self.calls = list(replies), []
+
+    def run(self, purpose, instructions, evidence, valid=lambda: True, **_):
+        if not valid():  # as SemanticService.run: a run no longer valid is never sent
+            raise ValueError("semantic_cancelled")
+        material = json.dumps(evidence["material"], ensure_ascii=False)
+        self.calls.append({"purpose": purpose, "system": instructions,
+                           "messages": [{"content": "<material>\n" + material + "\n</material>"}]})
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        try:
+            value = json.loads(reply) if isinstance(reply, str) else reply
+        except ValueError:
+            raise ValueError("invalid_semantic_json") from None
+        return {"run_id": "semantic-1", "value": value, "backend": "codex", "model": 'claude-sonnet-5-5'}
+
+
+def summary(title, status="ongoing"):
+    return {"title": title, "goal": "", "goal_authority": "", "did": [], "outcome": "", "status": status,
+            "next_steps": [], "task_hint": title, "project": "Endfield"}
+
+
+class WorkLogCase(unittest.TestCase):
+    """A WorkLogService on its own store: no model call is answered until a test sets client (sessions) or deep (reports)."""
+    observations, start = Observations, T0
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.db = open_store(Path(self.tmp.name) / "agentd.sqlite")
+        self.addCleanup(self.db.close)
+        self.lock = threading.RLock()
+        self.now, self.paused, self.hidden = self.start, False, False
+        activity = open_activity(Path(self.tmp.name) / "activity.sqlite")
+        self.addCleanup(activity.close)
+        self.obs = self.observations(activity, activity.lock)
+        memory = Memory(self.db, lock=self.lock, clock=lambda: self.now)
+        memory.paused = lambda: self.paused
+        self.permissions = dict.fromkeys(("agent_sessions", "typed_text", "window_text", "page_text", "screenshots",
+                                          "background_screenshots"), True)
+        self.server = NS(memory=memory, character="aster", usage=UsageMeter(self.db, clock=lambda: self.now),
+                         models=None, attention=None, tasks=TaskLedger(self.db, lock=self.lock), timeline=None, episodes=Episodes(self.db, self.lock),
+                         spatial=NS(stage=lambda: "normal"), feed=NS(publish=lambda name, data: self.told.append((name, data))),
+                         consent=NS(snapshot=lambda: (self.permissions, 0)),
+                         screen_paused=lambda: self.hidden, observation_paused=lambda: self.hidden)
+        self.told, self.runs = [], {}
+        self.server.worklog = WorkLog(self.db, lambda: self.server.character, lock=self.lock, clock=lambda: self.now)
+
+        def run(purpose, *args, **kwargs):
+            client = self.service.client if purpose == "worklog_fast" else self.service.deep
+            if client is None:  # the kernel is busy: the work log asks nothing more this tick
+                raise ValueError("runtime_unavailable")
+            return client.run(purpose, *args, **kwargs)
+        controller = NS(semantic=NS(run=run, reply=lambda: "zh-Hans"), server=self.server, observations=self.obs,
+                        knowledge=lambda: NS(sanitize=lambda value, part="knowledge", observed=None: value),
+                        store=NS(get=self.runs.get), retention=lambda: None, _permitted=lambda source, row=None: True)
+        self.service = WorkLogService(controller, clock=lambda: self.now)
+        self.service.client, self.service.deep = Client([]), None
+        self.log = self.service.log

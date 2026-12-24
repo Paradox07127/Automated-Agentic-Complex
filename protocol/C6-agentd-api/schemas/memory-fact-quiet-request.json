@@ -1,0 +1,16 @@
+{
+  "type": "object",
+  "properties": {
+    "quiet": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "quiet"
+  ],
+  "examples": [
+    {
+      "quiet": true
+    }
+  ]
+}

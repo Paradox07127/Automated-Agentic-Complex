@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AgentdCallError } from '../../bridge/agentd';
 import { keyText } from '../../bridge/platformText';
 import { formatMs, isoToMs } from '../../domain';
 import type { WireTraceTurn } from '../../domain/wire';
-import { errText } from '../../features/error/errText';
 import { Btn, Empty, Menu, type MenuItem, SearchField, Skel } from '../../ui';
 import { GameSeg, StatusLamp } from '../../ui/game';
 import { useAttended } from '../home/watchMotion';
@@ -20,7 +18,6 @@ export interface TurnListProps {
   noOf: ReadonlyMap<string, number>;
   sel: string | null;
   st: ReadStatus;
-  error?: unknown;
   q: string;
   group: SrcGroup;
   res: ResFilter;
@@ -29,12 +26,8 @@ export interface TurnListProps {
   onGroup: (g: SrcGroup) => void;
   onRes: (r: ResFilter) => void;
   onPick: (turnId: string) => void;
-  onRetry: () => void;
   onChat: () => void;
 }
-
-/** The background service is not running. */
-export const isOffline = (e: unknown) => e == null || (e instanceof AgentdCallError && e.code === 'offline');
 
 export function visibleTurns(rows: readonly WireTraceTurn[], noOf: ReadonlyMap<string, number>, q: string, group: SrcGroup, res: ResFilter): WireTraceTurn[] {
   const digits = q.replace(/\D/g, '');
@@ -42,7 +35,7 @@ export function visibleTurns(rows: readonly WireTraceTurn[], noOf: ReadonlyMap<s
   return rows.filter((r) => (group === 'all' || groupOf(r.source) === group) && inFilter(res, shapeOf(r)) && (!q || (r.head ?? '').toLocaleLowerCase().includes(low) || (digits !== '' && String(noOf.get(r.turn_id)) === String(Number(digits)))));
 }
 
-export function TurnList({ rows, noOf, sel, st, error, q, group, res, searchRef, onQ, onGroup, onRes, onPick, onRetry, onChat }: TurnListProps) {
+export function TurnList({ rows, noOf, sel, st, q, group, res, searchRef, onQ, onGroup, onRes, onPick, onChat }: TurnListProps) {
   const { t } = useTranslation(['trace', 'common']);
   const [more, setMore] = useState(PAGE);
   const scroll = useRef<HTMLDivElement>(null);
@@ -78,16 +71,7 @@ export function TurnList({ rows, noOf, sel, st, error, q, group, res, searchRef,
   }, [sel, drawn]);
 
   let body: ReactNode;
-  if (st === 'loading') body = <Skel rows={8} height={54} />;
-  else if (st === 'error')
-    body = (
-      <Empty
-        size="compact"
-        title={t('list.readFailed')}
-        desc={isOffline(error) ? t('list.agentdDown') : errText(error)}
-        action={<Btn variant="secondary" size="sm" icon="refresh" onClick={onRetry}>{t('common:actions.retry')}</Btn>}
-      />
-    );
+  if (st !== 'ok' && rows.length === 0) body = <Skel rows={8} height={54} still={st === 'error'} />;
   else if (rows.length === 0) body = <Empty size="compact" title={t('list.none')} action={<Btn variant="secondary" size="sm" icon="send" onClick={onChat}>{t('list.toChat')}</Btn>} />;
   else if (list.length === 0)
     body = <Empty size="compact" title={t('list.noMatch')} action={<Btn variant="secondary" size="sm" onClick={() => (onQ(''), onGroup('all'), onRes('all'))}>{t('list.showAll')}</Btn>} />;

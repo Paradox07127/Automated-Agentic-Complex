@@ -9,13 +9,10 @@ import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
-from support import deny_blacklist
+from support import open_timeline, give_stores, deny_blacklist
 from brain.egress import EgressPolicy
 from character_agent.integration import CharacterAgentController
 from personal.episodes import Episodes
-from personal.history import History
-from personal.memory import Memory
-from infra.store import open_store
 from sessions.events import normalize_claude
 from sessions.tasks import TaskLedger
 import test_server
@@ -28,8 +25,7 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
     def setUp(self):
         super().setUp()
         self.root=Path(self.tmp.name)/'context';self.root.mkdir()
-        self.db=open_store(self.root/'domain.sqlite');lock=threading.RLock()
-        self.server.memory=Memory(self.db,lock=lock);self.server.history=History(self.db,lock=lock, character_id="birch")
+        self.db=give_stores(self,self.server,self.root)
         self.server.egress=EgressPolicy();self.server.share_page_text=True;self.server.share_typed_text=True
         self.server.attention=AttentionStore(self.root/'attention.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')))
         self.controller=self.server.character_agent=CharacterAgentController(
@@ -41,7 +37,7 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
         self.server.attention.close();self.db.close()
 
     def count(self,table):
-        return self.db.execute('SELECT COUNT(*) FROM '+table).fetchone()[0]
+        return self.server.activity_db.execute('SELECT COUNT(*) FROM '+table).fetchone()[0]
 
     def page(self,text='pw'):
         body={'type':'page','ts':time.time(),'url_host':'example.com','title':'Login','text':text,
@@ -59,28 +55,23 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
         self.assertEqual(self.count('observation_frames'),1)
 
     def test_observation_delete_takes_the_screenshots_and_links_of_its_frames_alone_with_awareness_on_or_off(self):
-        tables={'observation_frames':'id','observation_content':'hash','observation_input_identity':'observation_id',
-                'observation_aliases':'id'}
+        tables={'observation_frames':'id','observation_content':'hash'}
+        db=self.server.activity_db
         for awareness,controller in (('on',self.controller),('off',None)):
             with self.subTest(awareness=awareness):
                 self.server.character_agent=controller
                 now=self.server.clock()
-                with self.db:
-                    for table in tables:self.db.execute('DELETE FROM '+table)
+                with db:
+                    for table in tables:db.execute('DELETE FROM '+table)
                     for sha in ('recent','older','shared'):
-                        self.db.execute("INSERT INTO observation_content VALUES(?,'text',x'89504e47',?)",(sha,now-3600))
+                        db.execute("INSERT INTO observation_content VALUES(?,'text',x'89504e47',?)",(sha,now-3600))
                     for ident,at,sha in (('f-recent',now-60,'recent'),('f-older',now-3600,'older'),
                                          ('f-shared-recent',now-60,'shared'),('f-shared-older',now-3600,'shared')):
-                        self.db.execute("INSERT INTO observation_frames VALUES(?,'birch',?,'screen','k','r',0,'[]','{}',?,NULL)",(ident,at,sha))
-                        self.db.execute('INSERT INTO observation_input_identity VALUES(?,?)',('fp-'+ident,ident))
-                    self.db.executemany('INSERT INTO observation_aliases VALUES(?,?)',
-                                        [('f-recent','f-older'),('f-shared-older','f-older'),('f-older','f-shared-recent')])
+                        db.execute("INSERT INTO observation_frames VALUES(?,'birch',?,'screen','k','r',0,'[]','{}',?,NULL)",(ident,at,sha))
                 self.assertEqual(self.request('DELETE','/observation?range=15m')[0],200)
-                left={table:sorted(row[0] for row in self.db.execute('SELECT '+column+' FROM '+table)) for table,column in tables.items()}
-                self.assertEqual(left,{'observation_frames':['f-older','f-shared-older'],'observation_content':['older','shared'],
-                                       'observation_input_identity':['f-older','f-shared-older'],
-                                       'observation_aliases':['f-shared-older']})
-                self.assertEqual(self.db.execute("SELECT image FROM observation_content WHERE hash='shared'").fetchone()[0],b'\x89PNG')
+                left={table:sorted(row[0] for row in db.execute('SELECT '+column+' FROM '+table)) for table,column in tables.items()}
+                self.assertEqual(left,{'observation_frames':['f-older','f-shared-older'],'observation_content':['older','shared']})
+                self.assertEqual(self.server.activity_db.execute("SELECT image FROM observation_content WHERE hash='shared'").fetchone()[0],b'\x89PNG')
 
     def test_each_typed_event_and_each_hook_is_one_frame(self):
         self.server.share_agent_sessions=True;self.server.sync_privacy()
@@ -91,7 +82,7 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
         event=normalize_claude({'hook_event_name':'UserPromptSubmit','session_id':'s','cwd':'/w','prompt':'fix the build'})
         self.server.record_agent_event(event,{'session_id':'s','prompt':'fix the build'})
         self.assertEqual(post('third'),(200,{'stored':1,'dropped':0}))
-        self.assertEqual([row[0] for row in self.db.execute('SELECT c.text FROM observation_frames f'
+        self.assertEqual([row[0] for row in self.server.activity_db.execute('SELECT c.text FROM observation_frames f'
                           ' JOIN observation_content c ON c.hash=f.content_hash ORDER BY f.rowid')],
                          ['first','second','{"prompt": "fix the build"}','third'])
 
@@ -99,11 +90,11 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
         """An hour-old and a minute-old frame, analysis and episode, each episode with its index row and a completed
         report that read it."""
         now=time.time()
-        with self.db:
+        with self.db,self.server.activity_db:
             for name,at in (('old',now-3600),('recent',now-60)):
-                self.db.execute("INSERT INTO observation_content VALUES(?,'text',NULL,?)",(name,at))
-                self.db.execute("INSERT INTO observation_frames VALUES(?,'birch',?,'screen','k','r',0,'[]','{}',?,NULL)",('f-'+name,at,name))
-                self.db.execute("INSERT INTO observation_analyses VALUES(?,'birch',?,'run','{}','[]')",('a-'+name,at))
+                self.server.activity_db.execute("INSERT INTO observation_content VALUES(?,'text',NULL,?)",(name,at))
+                self.server.activity_db.execute("INSERT INTO observation_frames VALUES(?,'birch',?,'screen','k','r',0,'[]','{}',?,NULL)",('f-'+name,at,name))
+                self.server.activity_db.execute("INSERT INTO observation_analyses VALUES(?,'birch',?,'run','{}','[]')",('a-'+name,at))
                 episode=self.db.execute("INSERT INTO episodes(start,end,title,description,threads,open_questions,apps,hosts,created_at,"
                     "titles,typed,presence,user_actions,agent_actions,version) VALUES(?,?,?,'d','[]','[]','[]','[]',?,'[]',0,NULL,'[]','[]',1)",
                     (at-60,at,'EPISODE '+name,at)).lastrowid
@@ -116,10 +107,15 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
                         ('birch-day-'+name,name,'REPORT '+name,json.dumps([source]),time.time()))
 
     def left(self):
-        rows=lambda sql:[tuple(row) if len(row)>1 else row[0] for row in self.db.execute(sql)]  # noqa: E731
-        return {'frames':rows('SELECT id FROM observation_frames ORDER BY id'),'analyses':rows('SELECT id FROM observation_analyses ORDER BY id'),
+        rows=lambda sql,db=self.db:[tuple(row) if len(row)>1 else row[0] for row in db.execute(sql)]  # noqa: E731
+        return {'frames':rows('SELECT id FROM observation_frames ORDER BY id',self.server.activity_db),
+                'analyses':rows('SELECT id FROM observation_analyses ORDER BY id',self.server.activity_db),
                 'episodes':rows('SELECT title FROM episodes ORDER BY id'),'index':rows('SELECT body FROM episodes_fts ORDER BY rowid'),
                 'reports':rows('SELECT headline FROM day_summaries ORDER BY id')}
+
+    def on_disk(self, *words):
+        """The words a store's file or its -wal still holds."""
+        return [(word,path.name) for path in self.root.rglob('*.sqlite*') for word in words if word.encode() in path.read_bytes()]
 
     OLD_OBSERVED={'frames':['f-old'],'analyses':['a-old'],'episodes':['EPISODE old'],'index':['episode old'],
                   'reports':['REPORT old']}
@@ -152,17 +148,20 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
             with self.subTest(case):
                 self.server.character_agent=self.controller;self.observed()
                 self.server.episodes=Episodes(self.db,lock=self.server.memory.lock)
-                if case!='on':self.server.episodes=self.controller.observations=None
+                if case!='on':self.controller.observations=None
                 if case=='no controller':self.server.character_agent=None
                 self.assertEqual(self.request('DELETE','/observation?range=15m')[0],200)
                 self.assertEqual(self.left(),self.OLD_OBSERVED)
+                self.assertEqual(self.on_disk('EPISODE recent','REPORT recent'),[])
+                self.report('screen','tl-1')
                 self.assertEqual(self.request('DELETE','/attention')[0],200)
                 self.assertEqual(self.left(),self.NOTHING_OBSERVED)
+                self.assertEqual(self.on_disk('EPISODE old','REPORT old','REPORT screen'),[])
 
     def test_with_the_daily_brief_off_deleting_the_last_minutes_takes_the_reports_that_read_their_summaries(self):
-        from observation.timeline import SEGMENT_S, Timeline
-        timeline=self.server.timeline=Timeline(self.root/'timeline.sqlite',self.server.attention.blacklist)
-        self.addCleanup(timeline.close);self.addCleanup(setattr,self.server,'timeline',None)
+        from observation.timeline import SEGMENT_S
+        timeline=open_timeline(self,self.root/'timeline.sqlite',self.server.attention.blacklist,self.server)
+        self.addCleanup(setattr,self.server,'timeline',None)
         for case in ('services off','no controller'):
             with self.subTest(case):
                 self.server.character_agent=None if case=='no controller' else self.controller
@@ -178,8 +177,9 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
 
     def test_deleting_observations_takes_back_the_runs_that_read_them_with_the_character_agent_on_or_off(self):
         self.stored_runs()
-        with self.db:
-            self.db.execute("INSERT INTO memory_agent_runs VALUES('memory-run','codex','native','birch',?,NULL,'completed','v1','digest','{\"evidence\":\"SEEN\"}',NULL)",(time.time(),))
+        store=self.controller.store
+        store.begin('memory-run','semantic','birch',0,purpose='memory_extract')
+        store.keep_detail('memory-run',{'user_input':'SEEN','proposals':[],'sources':[]},lambda:True)
         self.server.state_dir=self.root
         # The last line ended before the span: what it was made from is older than what went.
         self.assertEqual(self.request('DELETE','/observation?range=15m')[0],200)
@@ -187,7 +187,7 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
         self.server.character_agent=None
         self.assertEqual(self.request('DELETE','/observation?range=15m')[0],200)
         self.assertEqual(*self.runs('recent-reader'))
-        self.assertEqual(self.db.execute('SELECT detail FROM memory_agent_runs').fetchall(),[(None,)])
+        self.assertIsNone(store.detail('memory-run')['detail'])
         self.assertEqual(self.request('DELETE','/attention')[0],200)
         self.assertEqual(*self.runs('old-reader','recent-reader','last-line'))
 

@@ -27,6 +27,7 @@ export const MOTION_GRAPH = {
   schema: 'endfield-motion-graph/v1',
   character: 'si',
   package_key: 'si@1.0.0#0',
+  chain_edits: [],
   crossfade_s: 0.25,
   groups: [
     { id: 'base', title: '基础站姿与桥接' },
@@ -154,7 +155,8 @@ export const routes: MockRoute[] = [
     handler: ({ params }) => {
       if (!CHARACTERS.some((c) => c.id === params.character_id)) return { status: 404, body: { error: 'unknown_character' } };
       if (params.character_id !== MOTION_GRAPH.character) return { status: 404, body: { error: 'motion_graph_missing' } };
-      return { status: 200, body: MOTION_GRAPH };
+      // A copy: the fake chain edits change the graph in place.
+      return { status: 200, body: structuredClone(MOTION_GRAPH) };
     },
   },
 ];

@@ -9,10 +9,13 @@
       "memory.profile",
       "home.keys",
       "ring.ring",
+      "settings.kernel",
       "palette.palette"
     ],
     "permissions": [],
-    "asks_permissions": [],
+    "asks_permissions": [
+      "automation"
+    ],
     "required_services": [],
     "requires": [],
     "cost": "model",
@@ -27,6 +30,7 @@
         "/conversations",
         "/memory",
         "/model",
+        "/character/acp",
         "/character/runtime",
         "/character/models",
         "/feedback",
@@ -38,7 +42,9 @@
       "subsystems": []
     },
     "web": {
-      "settings": []
+      "settings": [
+        "kernel"
+      ]
     }
   },
   {
@@ -108,7 +114,7 @@
     "asks_permissions": [],
     "required_services": [],
     "requires": [
-      "light_ai|harness_bridge"
+      "light_ai"
     ],
     "cost": "model",
     "outbound": [
@@ -153,7 +159,7 @@
     "asks_permissions": [],
     "required_services": [],
     "requires": [
-      "light_ai|harness_bridge|screen_live"
+      "light_ai|screen_live"
     ],
     "cost": "model_high",
     "outbound": [
@@ -301,45 +307,6 @@
     }
   },
   {
-    "id": "harness_bridge",
-    "default": false,
-    "icon": "kernel",
-    "section": "external",
-    "entries": [
-      "settings.kernel",
-      "palette.palette"
-    ],
-    "permissions": [],
-    "asks_permissions": [
-      "automation"
-    ],
-    "required_services": [],
-    "requires": [],
-    "cost": "own_account",
-    "outbound": [
-      "kernel"
-    ],
-    "agentd": {
-      "routes": [
-        "/character/acp",
-        "/character/runtime",
-        "/character/models",
-        "/say",
-        "/conversations",
-        "/turn/cancel",
-        "/agent/interactions"
-      ]
-    },
-    "shell": {
-      "subsystems": []
-    },
-    "web": {
-      "settings": [
-        "kernel"
-      ]
-    }
-  },
-  {
     "id": "coding_sessions",
     "default": false,
     "icon": "file",
@@ -392,7 +359,7 @@
     "asks_permissions": [],
     "required_services": [],
     "requires": [
-      "light_ai|harness_bridge"
+      "light_ai"
     ],
     "cost": "model",
     "outbound": [
@@ -435,7 +402,7 @@
     ],
     "required_services": [],
     "requires": [
-      "light_ai|harness_bridge"
+      "light_ai"
     ],
     "cost": "model",
     "outbound": [
@@ -474,7 +441,9 @@
       "accessibility",
       "screenRecording"
     ],
-    "asks_permissions": ["microphone"],
+    "asks_permissions": [
+      "microphone"
+    ],
     "required_services": [],
     "requires": [],
     "cost": "model_high",
@@ -565,8 +534,7 @@
     "icon": "history",
     "section": "screen",
     "entries": [
-      "dailyReport.page",
-      "home.keys",
+      "dailyReport.reports",
       "memory.projects"
     ],
     "permissions": [],
@@ -580,12 +548,9 @@
     "agentd": {
       "routes": [
         "/observation/briefs",
-        "/brief/day",
-        "/brief/range",
         "/memory/sessions",
-        "/memory/tasks",
-        "/episodes",
-        "/summary/runs"
+        "/memory/projects",
+        "/episodes"
       ]
     },
     "shell": {

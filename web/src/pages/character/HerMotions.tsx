@@ -4,13 +4,12 @@ import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { Confirm, type Toast } from '../../shell/feedback';
 import { motionImportReason } from '../../features/character/labels';
-import { Btn, Empty, ErrBar, IconBtn, SecHead } from '../../ui';
+import { Btn, Empty, IconBtn, ReadIssue, SecHead } from '../../ui';
 import { DarkRow, GameSeg } from '../../ui/game';
 import type { MotionsLibraryItemResponse } from '../../bridge/agentd-routes.generated';
 import { forgetHerMotion, herMotionReason, keepHerMotion, readHerMotions } from './api';
 import { failed } from './operatorScene';
 import styles from './HerMotions.module.css';
-import { useKeptError } from '../../data/keptError';
 
 interface HerMotionsProps {
   character: string;
@@ -26,13 +25,13 @@ export function HerMotions(p: HerMotionsProps) {
   const { t } = useTranslation(['character', 'common']);
   const selected = useRef(p.selected);
   selected.current = p.selected;
-  const list = useKeptError(useQuery({
+  const list = useQuery({
     queryKey: ['character', 'her-motions', p.character],
     // `pick`: the pick when the read went out; only a read sent after it can tell that it is gone.
     queryFn: async () => ({ pick: selected.current, ...(await readHerMotions()) }),
     refetchOnMount: false,
     refetchOnWindowFocus: false,
-  }));
+  });
   const again = () => void list.refetch();
   useEffect(again, [p.stamp]);
   const [removing, setRemoving] = useState<string | null>(null);
@@ -80,7 +79,7 @@ export function HerMotions(p: HerMotionsProps) {
     }, (e: unknown) => fail('remove', herMotionReason(e))).finally(settled(id));
   };
 
-  const rows = (!list.isError && list.data?.rows) || [];
+  const rows = list.data?.rows ?? [];
   const kept = rows.filter((m) => m.kept);
   const recent = rows.filter((m) => !m.kept);
   const pick = rows.find((m) => m.id === p.selected);
@@ -101,9 +100,8 @@ export function HerMotions(p: HerMotionsProps) {
         title={t('herMotions.title')}
         right={rows.length > 0 && <GameSeg label={t('herMotions.group')} options={groups} value={at} onChange={(v) => setView(v as 'kept' | 'recent')} />}
       />
-      {list.isError ? (
-        <ErrBar message={t('herMotions.readFailed', { error: herMotionReason(list.error) })} onRetry={again} />
-      ) : !list.data ? null : rows.length === 0 ? (
+      <ReadIssue q={list} what={t('herMotions.title')} />
+      {!list.data ? null : rows.length === 0 ? (
         <Empty size="compact" title={t('herMotions.empty')} />
       ) : (
         <div className={styles.list} role="list" aria-label={t(`herMotions.${at}`)}>

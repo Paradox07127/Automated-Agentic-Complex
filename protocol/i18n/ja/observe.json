@@ -14,13 +14,11 @@
     "undoCorrect": "訂正を取り消す",
     "task": "タスク",
     "until": "{{time}} まで",
-    "taskUnread": "現在のタスクを読み込めませんでした。30 秒以内に自動で読み直します",
     "deny": "否定",
     "ctx": "文脈"
   },
   "errors": {
     "unknown_fact": "この項目はすでに存在しません",
-    "no_episodes": "アクティビティ記録がOFFです",
     "unknown_episode": "このアクティビティセグメントはすでに存在しません",
     "evidence_expired": "出典は48時間のみ保存され、すでに消去されました",
     "task_understanding_unavailable": "タスク推測機能がOFFです",

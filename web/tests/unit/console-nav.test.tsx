@@ -6,7 +6,7 @@ import type { DesktopCommand, DesktopState } from '../../src/bridge/protocol';
 import type { RuntimeProcess } from '../../src/bridge/runtimeSnapshot';
 import { createQueryClient } from '../../src/data/queryClient';
 import { ConsoleRoot } from '../../src/surfaces/desktop/ConsoleRoot';
-import { state } from './desktopHarness';
+import { pendingOf, state } from './desktopHarness';
 import { stubMatchMedia } from './mediaStub';
 
 stubMatchMedia();
@@ -26,6 +26,7 @@ function mount(patch: { hidden?: boolean; agentd?: Partial<RuntimeProcess> } = {
   let visible: (v: boolean) => void = () => {};
   vi.spyOn(bridge.desktop, 'onCommand').mockImplementation((cb) => ((send = cb), () => {}));
   vi.spyOn(bridge.window, 'onVisibility').mockImplementation((cb) => ((visible = cb), () => {}));
+  vi.spyOn(bridge.desktop, 'onPresence').mockReturnValue(() => {});
   let push: (s: DesktopState) => void = () => {};
   vi.spyOn(bridge.desktop, 'onState').mockImplementation((cb) => ((push = cb), () => {}));
   render(<QueryClientProvider client={createQueryClient()}><ConsoleRoot /></QueryClientProvider>);
@@ -65,9 +66,41 @@ it.each([['隐藏', false, 'hide'], ['显示', true, 'show']])('%s on her card d
   expect(action.mock.calls).toEqual([[sent]]);
 });
 
+it('names a session that waits in its own app and goes to it, beside the approval that is counted apart', async () => {
+  const { bridge, push } = mount();
+  const waits = { id: 'claude:5e10c3a2-7b9d-4f1e-8a6c-2d4e6f8a0b1c', status: 'needs_you' as const, own_app: true, updated_at: 1 };
+  vi.mocked(bridge.desktop.onPresence).mock.calls.forEach(([cb]) => cb({ sessions: [waits], pending: pendingOf({ approvals: [{ title: 'Edit: a.ts' }], waiting: 2 }) } as never));
+  const jump = vi.spyOn(bridge.open, 'jumpToSession').mockResolvedValue();
+  push(state({ waiting: 2 }));
+  const row = await screen.findByRole('button', { name: /demo-app.*待批准 · Claude Code/ });
+  expect(screen.getByRole('button', { name: /Edit: a\.ts/ }).textContent).not.toMatch(/另有/);
+  await flush(async () => void fireEvent.click(row));
+  expect(jump).toHaveBeenCalledExactlyOnceWith(waits.id);
+  expect(menu()).toBeNull();
+});
+
 it('says when 后台服务 starts again while it backs off', async () => {
   const { push } = mount({ agentd: { state: 'backoff', backoff: 8 } });
   push(state());
   await flush(async () => {});
   expect(within(screen.getByRole('group', { name: '后台服务状态' })).getByText(/8/)).toBeTruthy();
+});
+
+it('a session that waits has its row, and leads to it, while its title cannot be read', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'], shouldAdvanceTime: true });
+  const { bridge, push } = mount();
+  const waits = { id: 'claude:5e10c3a2-7b9d-4f1e-8a6c-2d4e6f8a0b1c', status: 'needs_you' as const, own_app: true, updated_at: 1 };
+  const real = bridge.agentd.request.bind(bridge.agentd);
+  let up = false;
+  vi.spyOn(bridge.agentd, 'request').mockImplementation(async (m, p, b) => (p === '/sessions' && !up ? { status: 503, body: null } : real(m, p, b)) as never);
+  vi.mocked(bridge.desktop.onPresence).mock.calls.forEach(([cb]) => cb({ sessions: [waits], pending: pendingOf({ waiting: 1 }) } as never));
+  const jump = vi.spyOn(bridge.open, 'jumpToSession').mockResolvedValue();
+  push(state({ waiting: 1 }));
+  const row = await screen.findByRole('button', { name: /Claude Code/ });
+  up = true;
+  await flush(async () => void (await vi.advanceTimersByTimeAsync(10_000)));
+  expect(screen.getByRole('button', { name: /demo-app.*Claude Code/ })).toBeTruthy();
+  vi.useRealTimers();
+  await flush(async () => void fireEvent.click(row));
+  expect(jump).toHaveBeenCalledExactlyOnceWith(waits.id);
 });

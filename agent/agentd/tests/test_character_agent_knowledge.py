@@ -9,7 +9,7 @@ from support import add_episode
 
 from brain.egress import EgressPolicy
 from character_agent.services.knowledge import KnowledgeService
-from character_agent.services.memory_service import MemoryJournal
+from character_agent.services.memory_service import MemoryTurn
 from personal.commitments import Commitments
 from personal.episodes import Episodes
 from personal.history import History
@@ -165,14 +165,14 @@ class KnowledgeTests(unittest.TestCase):
         self.assertEqual(service.call("knowledge_read", {"source": "memory", "id": hidden})["error"]["code"], "source_unavailable")
 
     def test_a_fact_seen_again_and_expired_activity_cues_leave_a_running_turn_valid(self):
-        cues = {"available": True, "observed_at": self.now, "expires_at": self.now + 120, "mode": "coding"}
+        cues = {"available": True, "observed_at": self.now, "expires_at": self.now + 120, "activity": "coding"}
         ident = self.fact()
         self.permissions["behavior"] = True
         service = self.make_service(behavior_context=lambda: cues)
         self.assertTrue(service.profile(limit=12, max_chars=2000))
         self.assertIn("coding", service.call("knowledge_search", {"query": "在忙什么", "sources": ["behavior"]})["items"][0]["text"])
         self.db.execute("UPDATE facts SET evidence='[\"agent_run:again\"]',reinforcement=reinforcement+1 WHERE fact_id=?", (ident,))
-        cues.update(observed_at=self.now + 60, expires_at=self.now + 180, mode="reading")
+        cues.update(observed_at=self.now + 60, expires_at=self.now + 180, activity="reading")
         self.assertTrue(service.valid())
         self.now += 3600
         self.assertTrue(service.valid())
@@ -182,7 +182,7 @@ class KnowledgeTests(unittest.TestCase):
         answer = self.service.call("knowledge_search", {"query": "香菜"})
         self.assertLess(len(json.dumps(answer, ensure_ascii=False, separators=(",", ":"))), 150)
         [found] = answer["items"]
-        turn = MemoryJournal(self.memory, interactions=None).turn("run", "我现在吃香菜了", "codex", "fixture", "one", {})
+        turn = MemoryTurn(self.memory, "run", "我现在吃香菜了", "one")
         turn.open(lambda: True)
         corrected = turn.call("memory_propose", {"operation": "correct", "fact_id": found["id"], "text": "吃香菜",
                                                  "expected_version": found["version"], "evidence_quote": "我现在吃香菜了"})

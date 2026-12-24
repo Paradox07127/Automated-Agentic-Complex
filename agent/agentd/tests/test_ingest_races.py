@@ -55,20 +55,18 @@ class IngestRacesTest(test_server.FeedServerCase):
                          (200, {"stored": 2, "dropped": 2}))
         self.assertEqual(self.stamps(), [start - 5, start + 24])
 
-    def test_a_prompt_checked_before_a_revocation_keeps_no_text(self):
+    def test_a_prompt_checked_before_a_revocation_is_not_kept(self):
         self.server.share_agent_sessions = True
-        self.server.share_typed_text = True
         snapshot = self.server.consent.snapshot
 
         def revoked_after(*args, **kwargs):
             answer = snapshot(*args, **kwargs)
-            self.server.attention.clear_typed_text()
+            self.server.attention.clear_agent_sessions()
             return answer
 
         self.server.consent.snapshot = revoked_after
         self.assertTrue(self.log("UserPromptSubmit", prompt="帮我看看"))
-        self.assertEqual(self.server.attention.db.execute("SELECT kind, value, value_len FROM events_raw").fetchall(),
-                         [("prompt", None, 4)])
+        self.assertEqual(self.server.attention.db.execute("SELECT kind FROM events_raw").fetchall(), [])
 
     def test_revoking_agent_sessions_deletes_the_kept_agent_rows(self):
         self.server.share_agent_sessions = self.server.share_typed_text = True
@@ -112,9 +110,9 @@ class IngestRacesTest(test_server.FeedServerCase):
         self.server.registry.ingest(claude("SessionStart", time.time(), session="gardensession", cwd="/x/gardenproj"))
         self.server.broker.open("claude", "gardensession", tool_name="Write", tool_summary="/x/gardenproj/todo.md")
         self.assertTrue(self.log("UserPromptSubmit", session="gardensession", cwd="/x/gardenproj", prompt="tidy"))
-        context = self.server.context("hi")
-        self.assertIn("Sessions: gardenproj", context)
-        self.assertIn("Pending approvals (1): gardenproj wants Write: /x/gardenproj/todo.md", context)
+        context = self.server.context()
+        self.assertIn("Sessions: tidy", context)
+        self.assertIn("Pending approvals (1): tidy wants Write: /x/gardenproj/todo.md", context)
         # Signals and thoughts about a session stay off without screen awareness.
         self.assertEqual(seen, [])
         path = state / "blacklist.json"
@@ -130,11 +128,11 @@ class IngestRacesTest(test_server.FeedServerCase):
                  lambda: setattr(self.server, "share_agent_sessions", True))):
             with self.subTest(case):
                 hide()
-                context = self.server.context("hi")
+                context = self.server.context()
                 for secret in ("gardenproj", "gardensession", "todo.md"):
                     self.assertNotIn(secret, context)
                 undo()
-                self.assertIn("Sessions: gardenproj", self.server.context("hi"))
+                self.assertIn(" thinking", self.server.context())
 
 
 if __name__ == "__main__":

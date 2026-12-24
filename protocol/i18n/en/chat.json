@@ -2,7 +2,6 @@
   "page": {
     "messages": "Messages",
     "notOnDesk": "The Operator isn’t on the desktop",
-    "listFailed": "Couldn’t load chats: the background service isn’t responding",
     "older": "Load Earlier Messages",
     "thisChat": "This chat"
   },
@@ -15,23 +14,6 @@
   },
   "head": {
     "meta": "{{name}} │ Turns: {{count}}"
-  },
-  "readBanner": {
-    "disconnected": "The background service isn’t running: chats and tasks show the last cached data",
-    "restarting": "The background service stopped and restarts by itself in about {{seconds}} s: chats and tasks show the last cached data",
-    "restartingLater": "The background service kept crashing, so it’s paused and restarts by itself in about a minute: chats and tasks show the last cached data",
-    "openDiag": "Open Diagnostics →",
-    "readFailed": "Couldn’t load the chat history",
-    "errorCode": "Error code",
-    "errorCodeValue": "Error code: {{code}}"
-  },
-  "load": {
-    "conversations": "Couldn’t load chats",
-    "tasks": "Couldn’t load tasks",
-    "turns": "Couldn’t read the messages",
-    "offline": "{{what}}: the background service isn’t running",
-    "withReason": "{{what}}: {{reason}}",
-    "noResponse": "The background service isn’t responding"
   },
   "composer": {
     "noAttach": "{{reason}}; files can’t be attached",
@@ -67,7 +49,7 @@
     "noModel": "No Model Available",
     "noModelReason": "Sign in to Claude Code / Codex in Settings › AI Engine, or set an API Key for Pi",
     "noModelPiKey": "Pi, the built-in engine in use, has no API Key for {{provider}}, so it can’t reply. Select Set Up to enter the key",
-    "noModelPiKeyOr": "Pi, the built-in engine in use, has no API Key for {{provider}}, so it can’t reply. Select Set Up to enter the key, or switch back to {{name}}, which is signed in, in Settings › AI Engine › Change AI Engine",
+    "noModelPiKeyOr": "Pi, the built-in engine in use, has no API Key for {{provider}}, so it can’t reply. Select Set Up to enter the key, or switch back to {{name}}, which is signed in, in Settings › AI Engine › Who Answers",
     "setUp": "Set Up"
   },
   "send": {
@@ -106,7 +88,6 @@
     "search": "Search topics",
     "said": "Messages",
     "saidShort": "Type at least two characters to search messages",
-    "saidFailed": "Messages could not be searched",
     "whose": "{{name}}’s topics",
     "archived": "Archived {{n}}",
     "noMatch": "No topics with {{name}} match “{{query}}”",
@@ -129,7 +110,6 @@
   },
   "stream": {
     "todayAt": "Today {{time}}",
-    "incomplete": "Live output was interrupted; the full reply will show once it’s done",
     "thinking": "{{name}} is writing a reply",
     "thinkingLong": "{{name}} is still writing a reply. A slow or on-device model can take a minute or more; the reply appears here when it’s ready.",
     "asks_one": "See it on Tasks │ {{count}} waits for your answer",
@@ -198,8 +178,6 @@
     "view": "View Task"
   },
   "roster": {
-    "failed": "Couldn’t load the Operator list: {{reason}}",
-    "noAnswer": "the background service isn’t responding",
     "import": "Import on the Operator Page",
     "empty": "No Operators Yet",
     "emptyDesc": "Chat needs an Operator to reply, and none is imported yet. Your AI engine setup is kept; import an Operator Pack on the Operator page, then come back here to chat."
@@ -233,7 +211,6 @@
     "activateFailed": "Couldn’t switch chats",
     "kernelReady": "The AI engine is ready",
     "mainKernelNotReady": "Checked again: the main AI engine still isn’t ready",
-    "chatKernelNotReady": "Checked again: the AI engine set for chat still isn’t ready. Check it in Settings › AI Engine › AI Engine by Purpose",
     "kernelNotReady": "Checked again: the AI engine still isn’t ready",
     "copiedMessage": "Message copied",
     "copyMessageFailed": "Couldn’t copy the message",
@@ -244,7 +221,6 @@
   "reasons": {
     "busy": "The Operator is working; try again when it’s done",
     "no_llm": "No model available yet",
-    "no_history": "Chat history is off",
     "archived": "The chat is archived",
     "conversation_not_active": "This isn’t the active chat",
     "unknown_conversation": "The chat no longer exists",
@@ -269,5 +245,12 @@
     "offline": "The background service isn’t running",
     "kernelNotReady": "The AI engine isn’t ready",
     "refused": "The background service refused the request for an unknown reason. Try again; if it keeps happening, copy the diagnostics from Diagnostics"
+  },
+  "reads": {
+    "conversations": "chats",
+    "turns": "messages",
+    "tasks": "tasks",
+    "roster": "the Operator list",
+    "said": "what was said"
   }
 }

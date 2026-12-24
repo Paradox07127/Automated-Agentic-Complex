@@ -26,10 +26,9 @@
 }
 
 .row {
-  all: unset;
+  composes: slab from '../../ui/Parts.module.css';
   position: relative;
   isolation: isolate;
-  box-sizing: border-box;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -37,16 +36,11 @@
   width: 100%;
   min-height: 48px;
   padding: 7px 22px 7px 34px;
+  border: 0;
   border-radius: 3px;
-  background: var(--ef-plate-top);
-  box-shadow: inset 0 0 0 1px var(--ef-slab-rim), inset 0 1px 0 var(--ef-plate-top);
+  text-align: left;
   cursor: pointer;
   transition: background 83ms;
-}
-
-.row:focus-visible {
-  outline: 3px double var(--ef-focus);
-  outline-offset: 2px;
 }
 
 .row::before {
