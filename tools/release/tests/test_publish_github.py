@@ -84,6 +84,9 @@ class PublishGithubTests(unittest.TestCase):
         """The components an app does not carry, beside its releases directory."""
         for id in publish_github.build_components.DOWNLOADS: self.component(releases.parent / 'components', id, platform, **more)
 
+    def offered(self, releases, platform):
+        self.downloads(releases, platform); self.component(releases.parent / 'components', 'service.mocap', platform)
+
     def publish(self, github, releases, downloads=True, **more):
         with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
             publish_github.publish(VERSION, releases, repo=REPO, vpk=Path('/tools/vpk'), run=github, downloads=downloads, **more)
@@ -109,7 +112,7 @@ class PublishGithubTests(unittest.TestCase):
 
     def test_publish_makes_the_draft_public_last_with_its_title_notes_and_the_channel_s_prerelease_flag(self):
         with tempfile.TemporaryDirectory() as tmp:
-            win = self.releases(tmp, 'win-x64-stable'); self.downloads(win, 'windows-x64'); notes = Path(tmp) / 'notes.md'; notes.write_text(NOTES, encoding='utf-8')
+            win = self.releases(tmp, 'win-x64-stable'); self.offered(win, 'windows-x64'); notes = Path(tmp) / 'notes.md'; notes.write_text(NOTES, encoding='utf-8')
             (Path(tmp) / 'Agentic Complex.dmg').write_bytes(b'dmg')
             run = mock.Mock(return_value=subprocess.CompletedProcess([], 0, stdout=''))
             with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
@@ -118,7 +121,7 @@ class PublishGithubTests(unittest.TestCase):
             last = run.call_args_list[-1]
             self.assertEqual(last.args[0][:4], ['gh', 'release', 'edit', 'v' + VERSION])
             self.assertLess({'--draft=false', '--prerelease=false'}, set(last.args[0]))
-            beta = self.releases(tmp, 'osx-arm64-beta'); self.downloads(beta, 'macos-arm64')
+            beta = self.releases(tmp, 'osx-arm64-beta'); self.offered(beta, 'macos-arm64')
             with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
                 publish_github.publish(VERSION, [beta], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run,
                                        notes=notes, publish=True, downloads=True)
@@ -241,16 +244,17 @@ class PublishGithubTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             github, mac, win = GitHub(), self.releases(tmp, 'osx-arm64-stable'), self.releases(tmp, 'win-x64-stable', accepts={'provides': {'table': '2'}, 'oldest': {'voice.gsv': '1.0'}})
             notes = Path(tmp) / 'notes.md'; notes.write_text(NOTES, encoding='utf-8')
-            self.downloads(mac, 'macos-arm64'); self.component(win.parent / 'components', 'voice.gsv', 'windows-x64', '0.9')
+            self.offered(mac, 'macos-arm64'); self.component(win.parent / 'components', 'voice.gsv', 'windows-x64', '0.9')
             for path in (mac, win): self.publish(github, [path])
             def table(version): return self.component(Path(tmp) / f'table {version}', 'props.cardtable', 'windows-x64', version, requires={'table': version})
-            engine = self.component(Path(tmp) / 'late', 'voice.gsv', 'windows-x64', '1.0')
+            engine, mocap = (self.component(Path(tmp) / f'late {id}', id, 'windows-x64', '1.0') for id in ('voice.gsv', 'service.mocap'))
             # Nothing there or one that only an older app can run; and an engine older than the app runs with.
-            for components, missing in (([engine], 'props.cardtable'), ([engine, table('1')], 'props.cardtable'), ([table('2')], 'voice.gsv')):
+            for components, missing in (([engine, mocap], 'props.cardtable'), ([engine, mocap, table('1')], 'props.cardtable'), ([mocap, table('2')], 'voice.gsv'),
+                                        ([engine, table('2')], 'service.mocap')):
                 with self.assertRaisesRegex(ValueError, f'the app would find no {missing} for windows-x64 that it can run'):
                     self.publish(github, [], components=components, notes=notes, publish=True)
             self.assertEqual(github.public, [])
-            self.publish(github, [], components=[engine, table('2')], notes=notes, publish=True)
+            self.publish(github, [], components=[engine, mocap, table('2')], notes=notes, publish=True)
             self.assertEqual(github.public, [DRAFT])
 
     def test_a_stable_release_also_carries_its_feed_as_the_beta_feed_and_a_beta_one_does_not(self):

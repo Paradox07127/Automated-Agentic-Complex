@@ -235,7 +235,7 @@ Windows 由 `tools/release/package_windows.py` 把构建产物装成目录 `Agen
 - 版本没变而 `requires` 变了时拒绝，什么都不传。
 - 正式目录不在（上次替换时中断）时读备份，并把它补上。两份都不在而已经有包时拒绝；只有从没发布过目录时，才由人加 `--new-list`。手工改目录（比如写 `revoked`）时，两份都要改。
 - 旧版本留着，旧 app 还要用。不要删 `downloads` 里的文件。
-- `--publish` 会核对草稿里每个平台的 app：`build_components.py` 的 `DOWNLOADS` 里有哪个组件在这个平台上没有它能用的版本，就写出名字并拒绝发布。
+- `--publish` 会核对草稿里每个平台的 app：`OFFERED`（`build_components.py` 的 `DOWNLOADS` 加动捕组件 `service.mocap`）里有哪个组件在这个平台上没有它能用的版本，就写出名字并拒绝发布。
 
 安装版仅为当前用户安装，默认位置为 `%LOCALAPPDATA%\AgenticComplex`。安装时可选择本机固定磁盘上的专用目录。开始菜单默认有入口，桌面快捷方式由用户选择。重跑同版本安装包可在原目录修复。系统卸载保留应用数据，也保留程序目录里不是安装放进去的文件。打包时从锁定的 Velopack 源码编译 `Setup.exe` 和 `Update.exe`，换掉 `vpk` 自带的，再由 `vpk pack` 打包。
 

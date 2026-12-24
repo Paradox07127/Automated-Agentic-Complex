@@ -233,7 +233,7 @@ Components are not in each version's release but in one fixed release with the t
 - The same version with another `requires` is refused, and nothing is uploaded.
 - Without the index (a run stopped while replacing it) the script reads the backup and puts the index back. With neither, but with packages there, it refuses; a person gives `--new-list` only when no index was ever published. An edit by hand (such as `revoked`) goes into both files.
 - Old versions stay, for the older apps that need them. Do not delete files from `downloads`.
-- `--publish` checks each platform's app in the draft: when a component in `DOWNLOADS` of `build_components.py` has no version there that this app can run, it names it and refuses.
+- `--publish` checks each platform's app in the draft: when a component in `OFFERED` (`DOWNLOADS` of `build_components.py` and the motion capture component `service.mocap`) has no version there that this app can run, it names it and refuses.
 
 Setup installs for the current user and defaults to `%LOCALAPPDATA%\AgenticComplex`. Users can choose a dedicated folder on a local fixed drive. Setup creates a Start menu shortcut and offers an optional desktop shortcut. Rerun the same version to repair it in place. Windows uninstall preserves application data, and files in the program folder that no install put there. Packaging builds `Setup.exe` and `Update.exe` from the pinned Velopack source and gives them to `vpk pack` in place of its own.
 

@@ -13,8 +13,7 @@ each --releases directory must be of a pack for publishing, and every run's of o
 With --downloads a run also uploads the archives of components/ beside each --releases directory that the release DOWNLOADS_PATH names does not
 list yet, and then its components-index.json, after a second copy of it. That release is public, one for every version of the app:
 what a run adds there can be downloaded at once. An archive there is never replaced: a component whose content changed needs a new
-version. --publish refuses an app that would find no version it can run there of a component of build_components.DOWNLOADS, on any
-platform in the draft.
+version. --publish refuses an app that would find no version it can run there of a component of OFFERED, on any platform in the draft.
 """
 import argparse
 import hashlib
@@ -157,9 +156,13 @@ def not_listed(components, listed, there, held):
     return new
 
 
+# What the app's pages offer to install: a pack's own downloads and the motion capture service, which build_mocap_component.py builds.
+OFFERED = (*build_components.DOWNLOADS, 'service.mocap')
+
+
 def check_downloads(apps, listed):
     """apps: {platform: what the app published for it says of itself, as in APP}."""
-    missing = [f'{id} for {platform}' for platform, app in sorted(apps.items()) for id in build_components.DOWNLOADS
+    missing = [f'{id} for {platform}' for platform, app in sorted(apps.items()) for id in OFFERED
                if not any((doc['id'], doc['platform']) == (id, platform) and not doc.get('revoked')
                           and build_components.accepted(doc, app['accepts']) for doc in listed.values())]
     if missing: raise ValueError(f"the app would find no {', no '.join(missing)} that it can run; nothing was uploaded")
