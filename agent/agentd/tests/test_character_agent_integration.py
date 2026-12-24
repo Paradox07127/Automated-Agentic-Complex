@@ -824,7 +824,7 @@ class IntegrationTests(IntegrationFixture):
         self.script = script
         status, submitted = self.request('POST','/say',{'text':'整理费用，先询问用途'})
         self.assertEqual(status,202)
-        [item]=until(self,lambda:not self.controller.busy() and self.request('GET','/agent/interactions')[1]['requests'],3)
+        [item]=until(self,lambda:not self.server._live_lines and self.request('GET','/agent/interactions')[1]['requests'],3)
         self.assertEqual(item['run_id'],submitted['run_id'])
         self.assertEqual(self.controller.store.get(submitted['run_id'])['state'],'waiting_user')
         self.assertEqual(self.request('POST','/agent/interactions/'+item['request_id']+'/answer',{'expected_version':1,'answers':{'use':['差旅报销']}})[0],202)
