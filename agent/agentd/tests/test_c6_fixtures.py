@@ -41,8 +41,7 @@ from observation.blacklist import Blacklist  # noqa: E402
 from support import add_episode, give_stores, open_timeline  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
 from api.context import _read_record  # noqa: E402
-from route_registry import (CHARACTER_BINDING_PATH, CHARACTER_MOTION_GROUPS_PATH, CHARACTER_PREVIEW_PATH, CHARACTER_VOICE_BREEZE_PATH,  # noqa: E402
-                            CHARACTER_VOICE_PATH, CHARACTER_VOICE_REFERENCES_PATH, REGISTRY)
+from route_registry import REGISTRY  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from test_character_agent_runtime import FakeSession  # noqa: E402
 from observation.user_now import UserNow  # noqa: E402
@@ -99,8 +98,8 @@ BAD_BODIES = {
 }
 # GET routes whose bodies need rows or files seed_reads does not make; no body of theirs is checked here.
 NOT_SEEDED = {"/behavior/motion_edits", "/components", "/live/key", "/motion/settings", "/motions/library", "/mocap/settings", "/mocap/health",
-              "/character/models", "/voice/base", "/voice/models", "/recognizer/model", CHARACTER_BINDING_PATH, CHARACTER_VOICE_PATH,
-              CHARACTER_VOICE_BREEZE_PATH, CHARACTER_VOICE_REFERENCES_PATH, CHARACTER_MOTION_GROUPS_PATH, CHARACTER_PREVIEW_PATH}
+              "/character/models", "/voice/base", "/voice/models", "/recognizer/model",
+              *(f"/characters/:character_id/{part}" for part in ("binding", "voice", "voice/breeze", "voice/references", "motion-groups", "preview"))}
 
 SEEDS = range(4)  # random fitting bodies per route, besides its schema's examples
 STRINGS = ("", " ", "a", "周报", "回答先给结论", "hello world", "x" * 300, "🙂", "line\nbreak")
@@ -209,7 +208,6 @@ sys.addaudithook(Sandbox.hook)
 class C6SchemaTest(unittest.TestCase):
     # Lists explicitly populated by setUp's shared seed. Other responses may legitimately be empty.
     seeded_arrays = {
-        "agent-goals.json": ("goals",),
         "agent-interactions.json": ("requests",),
         "agent-deliveries.json": ("deliveries",),
         "agent-run-items.json": ("items",),
@@ -239,8 +237,6 @@ class C6SchemaTest(unittest.TestCase):
         "timed.json": ("timed",),
         "task-understanding.json": ("tasks",),
         "tasks.json": ("tasks",),
-        "trace-events.json": ("events",),
-        "trace-events-page.json": ("events",),
         "trace-turn.json": ("events",),
         "trace-turns.json": ("turns",),
     }
@@ -412,8 +408,8 @@ class C6SchemaTest(unittest.TestCase):
         it, answers no 500, and a 2xx JSON reply fits its response schema."""
         for route in (r for r in REGISTRY if r.request in BAD_BODIES):
             body, path = BAD_BODIES[route.request]
-            with self.subTest(route=f"{route.method} {route.templates or route.path}"):
-                self.assertEqual(self.send(route.method, concretise((route.templates or (route.path,))[0]),
+            with self.subTest(route=f"{route.method} {route.path}"):
+                self.assertEqual(self.send(route.method, concretise(route.path),
                                            TOKENS[route.tokens[0]], body),
                                  (400, {"error": "invalid_payload", "path": path}))
         self.wire_main_components()
@@ -428,31 +424,30 @@ class C6SchemaTest(unittest.TestCase):
         Sandbox.folders = tuple({os.path.realpath(root), os.path.realpath(tempfile.gettempdir())})
         before, found = set(threading.enumerate()), []
         for route in (r for r in REGISTRY if r.method != "GET"):
-            for template in route.templates or (route.path,):
-                key = f"{route.method} {template}"
-                values = {**SAMPLES, **self.params, **self.route_params.get(template, {}),
-                          "plugin_id": PLUGIN_EXAMPLE["id"]}
-                path = re.sub(r":(\w+)", lambda m: values[m[1]], template)
-                if route.request is None:
-                    cases = [("-", None if route.method == "DELETE" else {})]
-                else:
-                    cases = [("example", body) for body in schema(route.request)["examples"]] + [
-                        (seed, fitting_body(REQUEST_SCHEMAS[route.request], random.Random(f"{key}#{seed}"), picked))
-                        for seed in SEEDS]
-                sent = set()
-                for seed, body in cases:
-                    if json.dumps(body, sort_keys=True) in sent:  # a schema of a few constants draws the same body again
-                        continue
-                    sent.add(json.dumps(body, sort_keys=True))
-                    status, reply = self.send(route.method, path, TOKENS[route.tokens[0]] if route.tokens else None, body)
-                    where = f"{key} seed={seed} body={json.dumps(body, ensure_ascii=False)[:300]}: {status}"
-                    if status == 500:
-                        found.append(f"{where} {str(self.errors[-1] if self.errors else reply)[:300]}")
-                    elif 200 <= status < 300 and route.response:
-                        if reply is None:
-                            found.append(f"{where} $: expected a JSON reply")
-                        else:
-                            found += [f"{where} {p or '$'}: {what}" for p, what in problems(schema(route.response), reply)]
+            key = f"{route.method} {route.path}"
+            values = {**SAMPLES, **self.params, **self.route_params.get(route.path, {}),
+                      "plugin_id": PLUGIN_EXAMPLE["id"]}
+            path = re.sub(r":(\w+)", lambda m: values[m[1]], route.path)
+            if route.request is None:
+                cases = [("-", None if route.method == "DELETE" else {})]
+            else:
+                cases = [("example", body) for body in schema(route.request)["examples"]] + [
+                    (seed, fitting_body(REQUEST_SCHEMAS[route.request], random.Random(f"{key}#{seed}"), picked))
+                    for seed in SEEDS]
+            sent = set()
+            for seed, body in cases:
+                if json.dumps(body, sort_keys=True) in sent:  # a schema of a few constants draws the same body again
+                    continue
+                sent.add(json.dumps(body, sort_keys=True))
+                status, reply = self.send(route.method, path, TOKENS[route.tokens[0]] if route.tokens else None, body)
+                where = f"{key} seed={seed} body={json.dumps(body, ensure_ascii=False)[:300]}: {status}"
+                if status == 500:
+                    found.append(f"{where} {str(self.errors[-1] if self.errors else reply)[:300]}")
+                elif 200 <= status < 300 and route.response:
+                    if reply is None:
+                        found.append(f"{where} $: expected a JSON reply")
+                    else:
+                        found += [f"{where} {p or '$'}: {what}" for p, what in problems(schema(route.response), reply)]
         # What a request started ends inside Sandbox; the workers that keep running stop in tearDown.
         deadline = time.monotonic() + 1
         for thread in set(threading.enumerate()) - before:
@@ -538,7 +533,6 @@ class C6SchemaTest(unittest.TestCase):
                               "asleep": False, "secure_input": False})
         # Without window text: sharing it would start a new consent epoch, which retires the seeded observation tasks.
         server.capture = CaptureManager(server.feed, blacklist, lambda: front, self.db, share_text=False)
-        request_id = server.capture._request(101, "text", "look")
         test_integration_routes.IntegrationRoutesTest.performer(self)
         timeline = open_timeline(self, self.dir / "timeline.sqlite", blacklist, server)
         record = {"ts": now - 300, "kind": "window", "pid": 42, "window_id": 101, "app": "Code",
@@ -549,8 +543,7 @@ class C6SchemaTest(unittest.TestCase):
                                              timeline.revision))
         status, proposal = self.send("POST", "/integration/reminders", INTEGRATION, {"text": "交周报", "due_at": now + 3600})
         self.assertEqual(status, 202)
-        self.paths = {"/diag/observations/:request_id": f"/diag/observations/{request_id}",
-                      "/integration/reminders/:request_id": f"/integration/reminders/{proposal['request_id']}",
+        self.paths = {"/integration/reminders/:request_id": f"/integration/reminders/{proposal['request_id']}",
                       "/integration/memory": "/integration/memory?q=" + quote("回答先给结论"),
                       "/history": "/history?q=" + quote("你好")}
 
@@ -584,9 +577,8 @@ class C6SchemaTest(unittest.TestCase):
         self.assertTrue(backed)
         self.seed_reads()
         for route in backed:
-            template = (route.templates or (route.path,))[0]
-            values = {**self.params, **self.route_params.get(template, {})}
-            path = self.paths.get(template) or re.sub(r":(\w+)", lambda m: values[m[1]], template)
+            values = {**self.params, **self.route_params.get(route.path, {})}
+            path = self.paths.get(route.path) or re.sub(r":(\w+)", lambda m: values[m[1]], route.path)
             name = route.response
             with self.subTest(method=route.method, path=path):
                 self.assertEqual(route.method, "GET")

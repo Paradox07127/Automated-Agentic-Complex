@@ -6,23 +6,26 @@ from character_agent.services.deliveries import DeliveryError
 from daemon.stack_view import Unavailable
 from infra import plugins
 from observation.privacy import saved_settings, setting
-from route_registry import STACK_COLLAPSE_PATH
 
 NOTIFY_KEYS = {"done": "notify_done", "waiting": "notify_approval", "error": "notify_error", "brief": "notify_brief",
                "reminder": "notify_reminder"}
 SPOKEN = ("done", "error", "reminder")  # the cards whose text she also says
 
 
-def route(h, method, path):
-    view = h.server.stack_view
-    if method == "GET":
-        return h.json(200, view.view())
-    ident = unquote(path.split("/")[3])
-    done = view.collapse(ident) if STACK_COLLAPSE_PATH.fullmatch(path) else view.presented(ident, h.body()["posted"])
-    if done:
-        h.json(200, {"ok": True})
-    else:
-        h.json(404, {"error": "unknown_card"})
+def show(h):
+    h.json(200, h.server.stack_view.view())
+
+
+def _card(h, done):
+    h.json(*(200, {"ok": True}) if done else (404, {"error": "unknown_card"}))
+
+
+def collapse(h, ident, body):
+    _card(h, h.server.stack_view.collapse(unquote(ident)))
+
+
+def presented(h, ident, body):
+    _card(h, h.server.stack_view.presented(unquote(ident), body["posted"]))
 
 
 def notify(server):

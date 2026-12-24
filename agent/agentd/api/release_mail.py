@@ -1,16 +1,17 @@
 from brain.release_mail import get_release_mail
 
 
-def route(h, method, path):
-    mail = get_release_mail(h.server)
-    if method == "GET":
-        h.json(200, mail.view())
-    elif path == "/release-mail/sync":
-        h.json(200, mail.sync(**h.body()))
-    else:
-        try:
-            read = mail.mark_read(h.body()["ids"])
-        except (OSError, ValueError):
-            h.json(409, {"error": "settings_unreadable"})
-        else:
-            h.json(200, {"read": read})
+def show(h):
+    h.json(200, get_release_mail(h.server).view())
+
+
+def sync(h, body):
+    h.json(200, get_release_mail(h.server).sync(**body))
+
+
+def read(h, body):
+    try:
+        found = get_release_mail(h.server).mark_read(body["ids"])
+    except (OSError, ValueError):
+        return h.json(409, {"error": "settings_unreadable"})
+    h.json(200, {"read": found})

@@ -1,5 +1,4 @@
 import os
-from urllib.parse import parse_qs, urlparse
 
 from daemon.constants import MAX_MESSAGE
 
@@ -41,15 +40,21 @@ class SessionsMixin:
             mine.append(item)
         self.json(200, {"sessions": external + mine})
 
-    def _sessions_post(self, *_groups, body):
-        self._idempotent(lambda: self._session_command(self.route_match, body), body)
+    def _session_command(self, body, command, session_id=None):
+        """Answers with command(manager), once: an accepted one is only started, not done."""
+        def run():
+            manager = self.server.sessions
+            if manager is None:
+                return 503, {"error": "no_sessions"}
+            if session_id is not None and session_id not in manager.sessions:
+                return self._not_own_or_unknown(session_id)
+            return command(manager)
+        if self.server.closing:
+            return self.json(503, {"error": "shutting_down"})
+        self._idempotent(run, body)
 
-    def _session_command(self, match, body):
-        """An accepted command is only started, not done."""
-        manager = self.server.sessions
-        if manager is None:
-            return 503, {"error": "no_sessions"}
-        if match is None:
+    def _sessions_post(self, body):
+        def create(manager):
             for field, ok in (("cwd", os.path.isdir(body["cwd"])), ("prompt", body["prompt"].strip())):
                 if not ok:
                     return 400, {"error": "invalid_session", "field": field}
@@ -57,18 +62,23 @@ class SessionsMixin:
             if session.state == "error":
                 return 502, {"error": "start_failed"}
             return 201, {"session_id": session.session_id, "state": "accepted"}
-        session_id, action = match.groups()
-        if session_id not in manager.sessions:
-            return self._not_own_or_unknown(session_id)
-        if action == "interrupt":
-            result = manager.interrupt(session_id)
-        else:
+        self._session_command(body, create)
+
+    def _session_message(self, session_id, body):
+        def send(manager):
             text = body["text"]
             if not text.strip() or len(text) > MAX_MESSAGE:
                 return 400, {"error": "invalid_text"}
             with self.server._announce_lock:  # before the turn starts, so its own end is not forgotten
                 self.server._ended.pop(session_id, None)
-            result = manager.message(session_id, text)
+            return self._accepted(manager.message(session_id, text))
+        self._session_command(body, send, session_id)
+
+    def _session_interrupt(self, session_id, body):
+        self._session_command(body, lambda manager: self._accepted(manager.interrupt(session_id)), session_id)
+
+    @staticmethod
+    def _accepted(result):
         code, error = {"started": (202, None), "interrupted": (202, None), "busy": (409, "busy"),
                        "idle": (409, "idle"), "unknown": (404, "unknown_session"),
                        "failed": (502, "start_failed"), "closed": (503, "shutting_down"), "archived": (409, "archived"),
@@ -80,12 +90,11 @@ class SessionsMixin:
         return (409, {"error": "not_own"}) if known else (404, {"error": "unknown_session"})
 
     def _session_lines(self, session_id):
-        query = parse_qs(urlparse(self.path).query)
         manager = self.server.sessions
         if manager is None:
             return self.json(503, {"error": "no_sessions"})
         try:
-            after = int(query.get("after", ["0"])[0])
+            after = int(self.arg("after", 0))
         except ValueError:
             return self.json(400, {"error": "invalid_cursor"})
         found = manager.lines(session_id, after)
@@ -110,7 +119,7 @@ class SessionsMixin:
         return 200, {"timed": store.list(states)}
 
     def _timed_get(self):
-        return self.json(*self._timed_read(parse_qs(urlparse(self.path).query).get("state", ())))
+        return self.json(*self._timed_read(list(filter(None, self.query.get("state", ())))))
 
     def _timed_post(self, body):
         self._idempotent(lambda: self._timed_create(body), body)

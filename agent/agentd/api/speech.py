@@ -2,7 +2,6 @@ import copy
 import json
 import os
 import secrets
-from urllib.parse import parse_qs, urlparse
 
 from character.binding import INTERFACE_FIELDS, interface_voice
 from daemon.constants import MAX_MESSAGE, say_text
@@ -162,7 +161,7 @@ class SpeechMixin:
         if relay is None:
             self._error_recorded = True
             return self.json(503, {"error": "no_tts"})
-        after = parse_qs(urlparse(self.path).query).get("after", [None])[0]
+        after = self.arg("after")
         lines = relay.lines
         try:
             seq, state, problem = self._stream_cursor(lines, after)
@@ -364,25 +363,24 @@ class SpeechMixin:
         self.json(200, result)
 
     def _voice_reference(self):
-        query = {name: values[0] for name, values in parse_qs(urlparse(self.path).query).items()}
-        if not query.get("character") or not query.get("id"):
+        cid, ref_id = self.arg("character"), self.arg("id")
+        if cid is None or ref_id is None:
             return self.json(400, {"error": "invalid_payload"})
         bindings = self.server.bindings
         try:
-            voice, provider = bindings.voice(query["character"]), bindings.voice_provider
+            voice, provider = bindings.voice(cid), bindings.voice_provider
         except ValueError:
             return self.json(404, {"error": "unknown_character"})
         if voice is None:
             return self.json(409, {"error": "no_voice"})
-        if USER_ID.fullmatch(query["id"]) or provider in ("breeze_cpp", "breeze_api"):
-            found = References(bindings.repository, self.server.voice_tuning).clip(
-                query["character"], bindings.package(query["character"]), voice[1], query["id"])
+        if USER_ID.fullmatch(ref_id) or provider in ("breeze_cpp", "breeze_api"):
+            found = References(bindings.repository, self.server.voice_tuning).clip(cid, bindings.package(cid), voice[1], ref_id)
             if found is None:
                 return self.json(404, {"error": "no_reference"})
             error, reply = wav_reply(found[0].read_bytes())
         elif provider == "gsv_cpp":
-            found = voice_clip(bindings.repository, bindings.package(query["character"]), voice[1], query["id"])
-            if found is None or found[0].stem != query["id"]:
+            found = voice_clip(bindings.repository, bindings.package(cid), voice[1], ref_id)
+            if found is None or found[0].stem != ref_id:
                 return self.json(404, {"error": "no_reference"})
             error, reply = wav_reply(found[0].read_bytes())
         else:

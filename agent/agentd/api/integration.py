@@ -3,14 +3,12 @@ import math
 import secrets
 import threading
 import time
-from urllib.parse import parse_qs, urlparse
 
 from api.sessions import NO_TIMED
 from brain.language import localized
 from brain.persona import cue
 from observation.timeline import SEGMENT_S
 from personal.memory import RELEVANT, bigrams, overlap
-from route_registry import INTEGRATION_REMINDER_PATH
 from traces.trace_store import new_trace_id
 
 SESSION = "integration"  # the approval cards' session
@@ -28,18 +26,6 @@ TITLES = 3
 TITLE_MAX = 120
 MEMORY_LIMIT = 10
 _lock = threading.Lock()
-
-
-def route(h, method, path):
-    match = INTEGRATION_REMINDER_PATH.fullmatch(path)
-    if match:
-        return _reminder_state(h, match[1])
-    if method == "GET":
-        query = parse_qs(urlparse(h.path).query, keep_blank_values=path == "/integration/memory")
-        return {"/integration/memory": _memory_search, "/integration/timeline": _timeline,
-                "/integration/motions": _motions}[path](h, query)
-    {"/integration/notify": _notify, "/integration/say": _say, "/integration/motion": _motion,
-     "/integration/reminders": _propose_reminder, "/integration/memory": _propose_fact}[path](h, h.body())
 
 
 def _speakable(server, kind):
@@ -68,7 +54,7 @@ def _card(h, kind, source, text, reason):
     h.json(200, {"delivered": "card", "reason": reason})
 
 
-def _notify(h, body):
+def notify(h, body):
     text = body["text"]
     server, source = h.server, body.get("source", "external")
     speak, reason = _speakable(server, KIND)
@@ -88,7 +74,7 @@ def _notify(h, body):
     _card(h, KIND, source, text, reason)
 
 
-def _say(h, body):
+def say(h, body):
     text = body["text"]
     server, source = h.server, body.get("source", "external")
     speak, reason = _speakable(server, SAY_KIND)
@@ -102,30 +88,30 @@ def _say(h, body):
     _card(h, SAY_KIND, source, text, reason)
 
 
-def _motion(h, body):
+def motion(h, body):
     phrase, seconds = body["phrase"], body.get("seconds", GESTURE_SECONDS)
     server = h.server
-    motion = getattr(server, "motion", None)
-    if motion is None:
+    performer = getattr(server, "motion", None)
+    if performer is None:
         return h.json(503, {"error": "no_motion"})
     refused = "hidden" if not server.avatar["visible"] else server.gate.moment().still
     if refused is not None:
         return h.json(200, {"accepted": False, "reason": refused})
-    played = motion.gesture([(phrase, seconds)], server.turn_generation, new_trace_id(), remember=False)
+    played = performer.gesture([(phrase, seconds)], server.turn_generation, new_trace_id(), remember=False)
     if played is None:
         return h.json(404, {"error": "unknown_phrase"})
     behavior_id, refused = played
     h.json(200, {"accepted": True, "behavior_id": behavior_id} if behavior_id else {"accepted": False, "reason": refused})
 
 
-def _motions(h, query):
-    motion = getattr(h.server, "motion", None)
-    if motion is None:
+def motions(h):
+    performer = getattr(h.server, "motion", None)
+    if performer is None:
         return h.json(503, {"error": "no_motion"})
-    h.json(200, {"phrases": motion.phrases()})
+    h.json(200, {"phrases": performer.phrases()})
 
 
-def _propose_reminder(h, body):
+def propose_reminder(h, body):
     text, due_at, now = body["text"], body["due_at"], time.time()
     if not now < due_at <= now + REMINDER_AHEAD:
         return h.json(400, {"error": "invalid_payload"})
@@ -167,7 +153,7 @@ def _ask(h, body, tool, summary, settled):
     return request.request_id
 
 
-def _reminder_state(h, request_id):
+def reminder_state(h, request_id):
     with _lock:
         known = h.server.integration_proposals.get(request_id)
     if known is None:
@@ -175,9 +161,9 @@ def _reminder_state(h, request_id):
     h.json(200, {"request_id": request_id, **known})
 
 
-def _memory_search(h, query):
-    memory, q, limit = h.server.memory, query.get("q", [""])[0], query.get("limit", ["5"])[0]
-    if 'owner' in query or not q.strip() or not limit.isdigit() or not 1 <= int(limit) <= MEMORY_LIMIT:
+def search_memory(h):
+    memory, q, limit = h.server.memory, h.query.get("q", [""])[0], h.query.get("limit", ["5"])[0]
+    if 'owner' in h.query or not q.strip() or not limit.isdigit() or not 1 <= int(limit) <= MEMORY_LIMIT:
         return h.json(400, {"error": "invalid_query"})
     if memory is None:
         return h.json(503, {"error": "no_memory"})
@@ -193,7 +179,7 @@ def _memory_search(h, query):
                            for score, f in scored[:int(limit)] if score >= RELEVANT]})
 
 
-def _propose_fact(h, body):
+def propose_fact(h, body):
     text, memory = body["text"], h.server.memory
     if memory is None:
         return h.json(503, {"error": "no_memory"})
@@ -212,10 +198,10 @@ def _propose_fact(h, body):
     _ask(h, body, "memory", text, settled)
 
 
-def _timeline(h, query):
+def timeline(h):
     try:
-        until = float(query.get("until", [time.time()])[0])
-        since = float(query.get("since", [until - TIMELINE_DEFAULT])[0])
+        until = float(h.arg("until", time.time()))
+        since = float(h.arg("since", until - TIMELINE_DEFAULT))
     except ValueError:
         return h.json(400, {"error": "invalid_query"})
     if not (math.isfinite(since) and math.isfinite(until) and 0 < until - since <= TIMELINE_SPAN):
@@ -228,13 +214,13 @@ def _timeline(h, query):
                  "segments": _segments(server.timeline, since, until, server.egress.observed) if h._actions_recorded() and not paused else []})
 
 
-def _segments(timeline, since, until, mask):
+def _segments(recorded, since, until, mask):
     """A window record holds focus until the next one; typed text, targets, keys and trees stay out."""
     first = int(since // SEGMENT_S) * SEGMENT_S
     starts = range(first, math.ceil(until / SEGMENT_S) * SEGMENT_S, SEGMENT_S)
-    windows = [r for start in starts for r in timeline.records(start) if r["kind"] == "window"]
-    for earlier in reversed([s["segment"] for s in timeline.segments() if s["segment"] < first]):
-        if before := [r for r in timeline.records(earlier) if r["kind"] == "window"]:
+    windows = [r for start in starts for r in recorded.records(start) if r["kind"] == "window"]
+    for earlier in reversed([s["segment"] for s in recorded.segments() if s["segment"] < first]):
+        if before := [r for r in recorded.records(earlier) if r["kind"] == "window"]:
             windows.insert(0, before[-1])
             break
     apps = {start: OrderedDict() for start in starts}

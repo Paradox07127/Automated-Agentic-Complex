@@ -53,7 +53,7 @@ class HttpGuardTest(unittest.TestCase):
 
     def test_every_table_entry_requires_its_listed_tokens(self):
         for route in REGISTRY:
-            method, path, allowed = route.method, concretise((route.templates or (route.path,))[0]), route.tokens
+            method, path, allowed = route.method, concretise(route.path), route.tokens
             if path == "/health":
                 self.assertEqual((method, allowed), ("GET", ()))
                 continue

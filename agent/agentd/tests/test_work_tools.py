@@ -298,7 +298,7 @@ class WorkToolTests(unittest.TestCase):
     def delete_topic(self, topic):
         body = {'expected_version': self.server.history.conversations.get(topic)['revision']}
         request = SimpleNamespace(server=self.server, body=lambda: body, json=lambda *reply: reply)
-        self.assertEqual(control_panel.route(request, 'DELETE', '/conversations/' + topic), (200, {'deleted': True}))
+        self.assertEqual(control_panel.delete(request, topic), (200, {'deleted': True}))
 
     def goes_on_without(self, take_back, used=lambda: ()):
         """Work goes on with a word of the user's, take_back(topic, what the turn had used) forgets it, and the work goes on again."""

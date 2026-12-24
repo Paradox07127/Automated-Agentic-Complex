@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from api.memory import MemoryMixin  # noqa: E402
+from api.handler import Handler  # noqa: E402
 from personal.episodes import Episodes  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from infra.store import open_store  # noqa: E402
@@ -59,12 +59,12 @@ class MemoryTest(unittest.TestCase):
         self.db.commit()
         self.assertEqual({f["fact_id"] for f in memory.active()}, {kept, said})
 
-    def route(self, method, path, *args):
-        """(status, body) of the memory route handler method for path, over self.memory."""
+    def route(self, method, *args):
+        """(status, body) of the memory route handler method, over self.memory."""
         replies = []
-        handler = MemoryMixin()
-        handler.server, handler.path, handler.json = SimpleNamespace(memory=self.memory), path, \
-            lambda status, body: replies.append((status, body))
+        handler = Handler.__new__(Handler)
+        handler.server, handler.query = SimpleNamespace(memory=self.memory), {}
+        handler.json = lambda status, body: replies.append((status, body))
         getattr(handler, method)(*args)
         return replies[0]
 
@@ -79,7 +79,7 @@ class MemoryTest(unittest.TestCase):
         memory.correct(fixed, "小说是悬疑题材")
 
         def texts():
-            return [fact["text"] for fact in self.route("_memory_read", "/memory")[1]["facts"]]
+            return [fact["text"] for fact in self.route("_memory_get")[1]["facts"]]
         shown = texts()
         self.assertEqual(shown, ["周末在写长篇小说", "小说是悬疑题材"])
         lists.add("app_names", "secret")

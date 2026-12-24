@@ -5,44 +5,58 @@ from brain.persona import cue
 from play import relics, shop
 from play.blackjack import IllegalAction
 from play.director import ACTIONS, TAKE_CARD, Director
-from play.seat import Seat, valid_receipt
+from play.seat import Seat
 from play.table import NoGame, Table
 from traces.trace_store import new_trace_id
 
 
-def route(h, method, path):
-    table = h.server.card_table = h.server.card_table or Table()
-    if method == "GET":
-        h.json(200, table.view())
-    elif path == "/play/blackjack/start":
-        server = h.server
-        table.stepped = lambda body, cause, rev: _stepped(server, body, cause, rev)
-        table.bought = lambda relic: _bought(server, relic)
-        table.away = lambda game: leave_table(server, "leave", game)
-        body, game = table.start()
-        h.json(200, body)
-        if not seat(server).open_table(lambda ok: _opened(server, game, ok)) \
-                and (begun := table.begin(game)) is not None:
-            _stepped(server, begun[0], "start", begun[1])
-    elif path == "/play/blackjack/leave":
-        h.json(200, leave_table(h.server, "leave"))
-    elif path == "/play/blackjack/receipts":
-        payload = h.body()
-        if not valid_receipt(payload):
-            h.json(400, {"error": "invalid_receipt"})
-        else:
-            h.json(200, {"applied": seat(h.server).receipt(payload)})
-    else:
-        payload, cause = h.body(), path.rpartition("/")[2]
-        try:
-            body, rev = table.act(payload["action"]) if cause == "act" \
-                else table.shop(payload["action"], payload.get("slot"), payload.get("choice"))
-        except NoGame:
-            return h.json(409, {"error": "no_game"})
-        except IllegalAction:
-            return h.json(409, {"error": "illegal_action"})
-        h.json(200, body)
-        _stepped(h.server, body, cause, rev)
+def _table(server):
+    server.card_table = server.card_table or Table()
+    return server.card_table
+
+
+def show(h):
+    h.json(200, _table(h.server).view())
+
+
+def start(h, body):
+    server, table = h.server, _table(h.server)
+    table.stepped = lambda body, cause, rev: _stepped(server, body, cause, rev)
+    table.bought = lambda relic: _bought(server, relic)
+    table.away = lambda game: leave_table(server, "leave", game)
+    view, game = table.start()
+    h.json(200, view)
+    if not seat(server).open_table(lambda ok: _opened(server, game, ok)) \
+            and (begun := table.begin(game)) is not None:
+        _stepped(server, begun[0], "start", begun[1])
+
+
+def _step(h, cause, step):
+    try:
+        view, rev = step(_table(h.server))
+    except NoGame:
+        return h.json(409, {"error": "no_game"})
+    except IllegalAction:
+        return h.json(409, {"error": "illegal_action"})
+    h.json(200, view)
+    _stepped(h.server, view, cause, rev)
+
+
+def act(h, body):
+    _step(h, "act", lambda table: table.act(body["action"]))
+
+
+def buy(h, body):
+    _step(h, "shop", lambda table: table.shop(body["action"], body.get("slot"), body.get("choice")))
+
+
+def leave(h, body):
+    _table(h.server)
+    h.json(200, leave_table(h.server, "leave"))
+
+
+def receipt(h, body):
+    h.json(200, {"applied": seat(h.server).receipt(body)})
 
 
 def director(server, timer=threading.Timer):

@@ -7,7 +7,7 @@ import time
 import uuid
 
 from infra.localtime import local, wall
-from traces.trace_format import ENDS, HEAD_MAX, KINDS, REMOTE, TEXT_MAX, VERSION, validate_event
+from traces.trace_format import ENDS, HEAD_MAX, REMOTE, TEXT_MAX, VERSION, validate_event
 
 TURN_TRACE = contextvars.ContextVar("turn_trace", default=None)
 BATCH_MAX = 200
@@ -367,47 +367,3 @@ class TraceStore:
         if any(e["kind"].startswith(("model.finished", "turn.settled", "speech.", "playback.")) for e in events):
             return "unknown"
         return "open"
-
-    def decisions(self, kind=None, since=None, limit=100, trace_id=None, request_id=None):
-        where = (f"(kind IN ({', '.join('?' * len(DECISION_KINDS))})"
-                 f"{''.join(' OR kind LIKE ?' for _ in DECISION_PREFIXES)})")
-        args = [*DECISION_KINDS, *(f"{p}.%" for p in DECISION_PREFIXES)]
-        if kind in DECISION_PREFIXES:
-            where, args = f"{where} AND kind LIKE ?", [*args, f"{kind}.%"]
-        elif kind is not None:
-            where, args = f"{where} AND kind = ?", [*args, kind]
-        if trace_id is not None:
-            where, args = f"{where} AND trace_id = ?", [*args, trace_id]
-        if request_id is not None:
-            where, args = f"{where} AND json_extract(event, '$.attrs.request_id') = ?", [*args, request_id]
-        if since is not None:
-            where += ' AND julianday(t_wall)>=julianday(?)'
-            args.append(_parse(since).isoformat())
-        self.flush()
-        with self.lock:
-            rows = self.db.execute(f"SELECT {EVENT} FROM trace_events WHERE {where} ORDER BY id DESC LIMIT ?",
-                                   [*args, limit]).fetchall()
-        return [_event(row) for row in rows]
-
-    def events(self, since=None, until=None, kinds=None, limit=PAGE_MAX, cursor=None):
-        if cursor is not None and not cursor.isdigit():
-            raise ValueError("invalid cursor")
-        where, args = ["id > ?"], [0 if cursor is None else int(cursor)]
-        if since is not None:
-            where.append("julianday(t_wall)>=julianday(?)")
-            args.append(_parse(since).isoformat())
-        if until is not None:
-            where.append("julianday(t_wall)<=julianday(?)")
-            args.append(_parse(until).isoformat())
-        if kinds is not None:
-            if not kinds or any(k not in KINDS for k in kinds):
-                raise ValueError("unknown kind")
-            where.append(f"kind IN ({', '.join('?' * len(kinds))})")
-            args += kinds
-        self.flush()
-        with self.lock:
-            rows = self.db.execute(f"SELECT {EVENT}, id FROM trace_events WHERE {' AND '.join(where)} ORDER BY id LIMIT ?",
-                                   [*args, limit + 1]).fetchall()
-        page = [_event(row) for row in rows[:limit]]
-        return page, str(rows[limit - 1][-1]) if len(rows) > limit else None
-

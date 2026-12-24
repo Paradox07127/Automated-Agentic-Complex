@@ -1,6 +1,5 @@
 from contextlib import ExitStack
 import math
-from urllib.parse import parse_qs, urlparse
 
 import idna
 
@@ -55,7 +54,7 @@ class ObservationMixin:
         self.json(200, {"activity": chosen, "until": wall(until)})
 
     def _observation_delete(self):
-        span = parse_qs(urlparse(self.path).query).get("range", [None])[0]
+        span = self.arg("range")
         if span not in (*RANGES, "today"):
             return self.json(400, {"error": "invalid_range"})
         server = self.server

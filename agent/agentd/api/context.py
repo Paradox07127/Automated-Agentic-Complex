@@ -3,7 +3,6 @@ import binascii
 import datetime
 import logging
 import sqlite3
-from urllib.parse import parse_qs, urlparse
 
 from infra import plugins
 from character.behavior import category
@@ -179,6 +178,8 @@ class ContextInputMixin:
         self.json(200, {"stored": stored, "dropped": len(body["records"]) - stored})
 
     def _context_text(self, body):
+        if self.server.capture is None:
+            return self.json(503, {"error": "no_attention"})
         if not _url_host(body.get("url_host")):
             return self.json(400, {"error": "invalid_payload"})
         server, title = self.server, body.get("title")
@@ -207,6 +208,8 @@ class ContextInputMixin:
         return self.server.consent.revoked_since(counts) | withheld
 
     def _context_image(self, body):
+        if self.server.capture is None:
+            return self.json(503, {"error": "no_attention"})
         if not _url_host(body.get("url_host")):
             return self.json(400, {"error": "invalid_payload"})
         fields = [field for field in IMAGE_FIELDS if field in body]
@@ -234,14 +237,13 @@ class ContextInputMixin:
                                              keep=not self.server.screen_paused()))
 
     def _attention_summary(self):
-        query = parse_qs(urlparse(self.path).query)
         if self.server.attention is None:
             return self.json(503, {"error": "no_attention"})
-        by = query.get("by", ["app"])[0]
+        by = self.arg("by", "app")
         if by not in BUCKETS:
             return self.json(400, {"error": "invalid_by"})
         try:
-            since = float(query["since"][0]) if "since" in query else midnight()
+            since = float(self.arg("since") or midnight())
         except ValueError:
             return self.json(400, {"error": "invalid_since"})
         self.json(200, self.server.attention.summary(since, datetime.datetime.now().timestamp(), by))

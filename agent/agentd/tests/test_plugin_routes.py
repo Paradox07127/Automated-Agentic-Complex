@@ -40,13 +40,13 @@ VALUES = {"motion_id": "gm-0123456789abcdef", "clip_id": "clip-0123456789abcdef"
 
 
 def key(route):
-    return f"{route.method} {route.templates[0] if route.templates else route.path}"
+    return f"{route.method} {route.path}"
 
 
 def concrete(route):
     """A path route matches, and its key."""
     path = re.sub(r":(\w+)", lambda m: VALUES.get(m[1], "0" * 32), key(route).split(" ", 1)[1])
-    assert isinstance(route.path, str) or route.path.fullmatch(path), f"add a value its pattern takes for {key(route)}"
+    assert route.pattern is None or route.pattern.fullmatch(path), f"add a value its pattern takes for {key(route)}"
     return path, key(route)
 
 

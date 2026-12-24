@@ -505,27 +505,6 @@ class CaptureManager:
             self._expire()
             return [{k: v for k, v in r.items() if not k.startswith("_")} for r in self.observations.values()]
 
-    def diagnostic_observation(self, request_id, *, paused=False, fresh_seconds=300):
-        """Detail for the local UI, never pixels; policy and blacklist are checked again."""
-        with self._lock:
-            self._sync_policy()
-            self._expire()
-            record = self.observations.get(request_id)
-            if record is None:
-                return None
-            blocked = self._blocked(record["window_id"]) or self.blacklist.hides(record.get("_meta") or {})
-            allowed = self._allowed(_image_consent(record["_reason"])) and not blocked and record["policy_epoch"] == self.policy_epoch
-            text = (record["text"] if allowed and record["mode"] == "image" else None) or ""
-            current = self.view() if allowed and not paused else None
-            current = bool(current and current["request_id"] == request_id and self.clock() - current["ts"] <= fresh_seconds)
-            return {
-                "request_id": request_id, "mode": record["mode"], "status": record["status"],
-                "reason": record["reason"], "app": record["app"] if allowed else None,
-                "requested_at": record["requested_at"], "observed_at": record["observed_at"],
-                "current": current, "description": text[:4000] or None, "description_truncated": len(text) > 4000,
-                "content_available": bool(text),
-            }
-
     def cancel(self, request_id, reason):
         with self._lock:
             if self.open.pop(request_id, None) is not None:

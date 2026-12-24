@@ -43,11 +43,11 @@ def session_scope(suggestions):
 
 
 class HooksMixin:
-    def _hook(self, path, event, body):
+    def _hook(self, event, body):
         registry, broker = self.server.registry, self.server.broker
         if not plugins.on("coding_sessions") and not self.server.own_session(event):
             return self.json(200, {})
-        self.server.hook_seen[path.rsplit("/", 1)[1]] = time.time()
+        self.server.hook_seen["claude"] = time.time()
         if registry.is_replay(event):
             return self.json(200, {})
         if event.kind != 'permission_request':

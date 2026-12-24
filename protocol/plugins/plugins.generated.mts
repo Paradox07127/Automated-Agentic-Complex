@@ -520,7 +520,6 @@ export const PLUGINS = [
         "/context/items",
         "/attention",
         "/observation/sources",
-        "/diag/observations",
         "/task-understanding"
       ]
     },

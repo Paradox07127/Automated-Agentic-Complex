@@ -1,11 +1,43 @@
+from functools import wraps
+
 from character.binding import effective
 from motion import performer
-from route_registry import MOTION_FILE_PATH, MOTION_FILES_PATH, MOTION_LIBRARY_PATH, MOTION_LIBRARY_PLAY_PATH, \
-    MOTION_LIBRARY_TABLE_PATH, MOTION_TRACKS_PATH
 
 
-def _generate(h, motion):
-    body = h.body()
+def _served(action):
+    """An action on her motions: 503 without them."""
+    @wraps(action)
+    def answer(h, *args, **body):
+        motion = h.server.motion
+        return h.json(503, {"error": "no_motion"}) if motion is None else action(h, motion, *args, **body)
+    return answer
+
+
+def _found(h, found):
+    h.json(*(404, {"error": "unknown_motion"}) if found is None else (200, found))
+
+
+@_served
+def settings(h, motion):
+    h.json(200, {**motion.settings.public(), "ranges": motion.ranges(ask=True)})
+
+
+@_served
+def change_settings(h, motion):
+    status, reply = motion.settings.update(h.body(), motion.ranges())
+    if status == 200:
+        motion.prewarm(effective(h.server)["motion"]["driver"])
+        reply = {**reply, "ranges": motion.ranges()}
+    h.json(status, reply)
+
+
+@_served
+def test_service(h, motion, body):
+    h.json(200, motion.test_service(body.get("token")))
+
+
+@_served
+def generate(h, motion, body):
     if not performer.check(body):
         h.json(400, {"error": "invalid_motion_request"})
     elif effective(h.server)["motion"]["driver"] != "generated":
@@ -19,90 +51,68 @@ def _generate(h, motion):
         h.json(202, {"request_id": body["request_id"]})
 
 
-def _try(h, motion):
-    body = h.body()
+@_served
+def try_motion(h, motion, body):
     if not performer.check_try(body):
-        h.json(400, {"error": "invalid_motion_try"})
-        return
+        return h.json(400, {"error": "invalid_motion_try"})
     try:
         found = motion.try_motion(body["prompt"].strip(), body.get("seconds", performer.TRY_SECONDS))
     except performer.ServiceError as error:
-        h.json(409 if error.reason == "no_service" else 502, {"error": error.reason})
-        return
+        return h.json(409 if error.reason == "no_service" else 502, {"error": error.reason})
     h.json(200, {"motion": found})
 
 
-def _library_item(h, motion, method, motion_id):
-    if method == "DELETE":
-        if motion.forget(motion_id):
-            h._no_content()
-        else:
-            h.json(404, {"error": "unknown_motion"})
-        return
+@_served
+def meta(h, motion, motion_id):
+    found = motion.clip(motion_id)
+    _found(h, None) if found is None else h.send_bytes(found[0], "application/json")
+
+
+@_served
+def keys(h, motion, motion_id):
+    found = motion.clip(motion_id)
+    _found(h, None) if found is None else h.send_bytes(found[1], "application/octet-stream")
+
+
+@_served
+def tracks(h, motion, motion_id):
+    found = motion.clip(motion_id)
+    if found is None or found[2] is None:
+        return h.json(404, {"error": "unknown_tracks"})
+    h.send_bytes(found[2], "application/json")
+
+
+@_served
+def files(h, motion, motion_id):
+    _found(h, motion.files(motion_id))
+
+
+@_served
+def library(h, motion):
+    h.json(200, {"motions": motion.library(), "recent_limit": performer.LIBRARY_LOOSE})
+
+
+@_served
+def change_kept(h, motion, motion_id):
     row, problem = motion.change(motion_id, h.body())
     if row is None:
-        h.json(404 if problem == "unknown_motion" else 409, {"error": problem})
-    else:
-        h.json(200, row)
+        return h.json(404 if problem == "unknown_motion" else 409, {"error": problem})
+    h.json(200, row)
 
 
-def route(h, method, path):
-    motion = h.server.motion
-    file = MOTION_FILE_PATH.fullmatch(path)
-    files = MOTION_FILES_PATH.fullmatch(path)
-    tracks = MOTION_TRACKS_PATH.fullmatch(path)
-    item = MOTION_LIBRARY_PATH.fullmatch(path)
-    play = MOTION_LIBRARY_PLAY_PATH.fullmatch(path)
-    table = MOTION_LIBRARY_TABLE_PATH.fullmatch(path)
-    if path not in ("/motion/settings", "/motion/test", "/motions/generate", "/motions/try", "/motions/library") \
-            and file is None and files is None and tracks is None and item is None and play is None and table is None:
-        return False
-    if motion is None:
-        h.json(503, {"error": "no_motion"})
-    elif path == "/motions/library":
-        h.json(200, {"motions": motion.library(), "recent_limit": performer.LIBRARY_LOOSE})
-    elif item is not None:
-        _library_item(h, motion, method, item[1])
-    elif play is not None:
-        played = motion.play_kept(play[1], h.server.turn_generation)
-        h.json(*(404, {"error": "unknown_motion"}) if played is None else (200, played))
-    elif table is not None:
-        added = motion.add_to_table(table[1], h.server.characters.catalog.parent)
-        if added is None:
-            h.json(404, {"error": "unknown_motion"})
-        elif added["ok"]:
-            h.json(200, added)
-        else:
-            h.json(409, {"error": added["reason"], "detail": added["detail"]})
-    elif path == "/motion/test":
-        h.json(200, motion.test_service(h.body().get("token")))
-    elif path == "/motions/generate":
-        _generate(h, motion)
-    elif path == "/motions/try":
-        _try(h, motion)
-    elif tracks is not None:
-        found = motion.clip(tracks[1])
-        if found is None or found[2] is None:
-            h.json(404, {"error": "unknown_tracks"})
-        else:
-            h.send_bytes(found[2], "application/json")
-    elif files is not None:
-        found = motion.files(files[1])
-        h.json(*(404, {"error": "unknown_motion"}) if found is None else (200, found))
-    elif file is not None:
-        found = motion.clip(file[1])
-        if found is None:
-            h.json(404, {"error": "unknown_motion"})
-        elif file[2] == "meta":
-            h.send_bytes(found[0], "application/json")
-        else:
-            h.send_bytes(found[1], "application/octet-stream")
-    elif method == "GET":
-        h.json(200, {**motion.settings.public(), "ranges": motion.ranges(ask=True)})
-    else:
-        body = h.body()
-        status, reply = motion.settings.update(body, motion.ranges())
-        if status == 200:
-            motion.prewarm(effective(h.server)["motion"]["driver"])
-        h.json(status, {**reply, "ranges": motion.ranges()} if status == 200 else reply)
-    return True
+@_served
+def forget_kept(h, motion, motion_id):
+    h._no_content() if motion.forget(motion_id) else _found(h, None)
+
+
+@_served
+def play_kept(h, motion, motion_id, body):
+    _found(h, motion.play_kept(motion_id, h.server.turn_generation))
+
+
+@_served
+def add_to_table(h, motion, motion_id, body):
+    added = motion.add_to_table(motion_id, h.server.characters.catalog.parent)
+    if added is None or added["ok"]:
+        return _found(h, added)
+    h.json(409, {"error": added["reason"], "detail": added["detail"]})

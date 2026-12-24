@@ -1,10 +1,8 @@
 import datetime
 import re
-from urllib.parse import parse_qs, urlparse
 
-from character_agent.routes import service_or_refusal
+from character_agent.routes import served
 from infra.localtime import day_span
-from route_registry import BRIEF_PATH
 from sessions.registry import APPS
 
 SESSION_FIELDS = ('id', 'kind', 'agent', 'project', 'title', 'start', 'end', 'status')
@@ -51,50 +49,62 @@ def _projects(sessions, days):
     return sorted(found.values(), key=lambda entry: -entry['last_at'])
 
 
-def _report(handler, method, path, reply):
-    server, match = handler.server, BRIEF_PATH.fullmatch(path)
-    refused, service = service_or_refusal(server, getattr(server.character_agent, 'worklog', None), 'worklog_unavailable')
-    if match:
-        refused, work = service_or_refusal(server, server.worklog, 'worklog_unavailable')
-        if refused: return reply(*refused)
-        (work.dismiss_day if service is None else service.dismiss)(_date(match[2]).isoformat(), PERIODS[match[1]])
-        return reply(200, {'id': path.rpartition('/')[2], 'state': 'dismissed'})
-    if refused: return reply(*refused)
-    if path == '/observation/briefs/settings':
-        return reply(200, service.settings() if method == 'GET' else service.configure(handler.body()))
-    if method == 'GET':
-        reports, attempts = service.reports()
-        return reply(200, {'settings': service.settings(), 'reports': reports, 'attempts': attempts})
-    body = handler.body()
-    date = body.get('date')
-    return reply(202, service.request(PERIODS[body.get('period', 'daily')], date and _date(date).isoformat()))
+_records = served(lambda server: server.worklog, 'worklog_unavailable')
+_reports = served(lambda server: getattr(server.character_agent, 'worklog', None), 'worklog_unavailable')
 
 
-def route(handler, method, path):
-    server = handler.server
+@_reports
+def reports(h, service):
+    written, attempts = service.reports()
+    return 200, {'settings': service.settings(), 'reports': written, 'attempts': attempts}
 
-    def reply(code, body):
-        handler.json(code, body)
-        return True
 
-    if path.startswith('/observation/briefs'):
-        try:
-            return _report(handler, method, path, reply)
-        except ValueError as error:
-            return reply(409 if str(error) == 'brief_busy' else 400, {'error': str(error)})
-    refused, work = service_or_refusal(server, server.worklog, 'worklog_unavailable')
-    if refused: return reply(*refused)
+@_reports
+def report_settings(h, service):
+    return 200, service.settings()
 
-    paused = server.observation_paused()
-    query = parse_qs(urlparse(handler.path).query, keep_blank_values=True)
-    if path == '/memory/projects':
-        return reply(200, {'projects': _projects([], []) if paused else _projects(work.sessions(), work.days())})
-    if 'project' in query:
-        day, rows = None, [row for row in reversed(work.sessions()) if _project(row) == query['project'][0]]
+
+@_reports
+def change_report_settings(h, service, body):
+    try:
+        return 200, service.configure(body)
+    except ValueError as error:
+        return 400, {'error': str(error)}
+
+
+@_reports
+def write_report(h, service, body):
+    try:
+        date = body.get('date') and _date(body['date']).isoformat()
+        return 202, service.request(PERIODS[body.get('period', 'daily')], date)
+    except ValueError as error:
+        return 409 if str(error) == 'brief_busy' else 400, {'error': str(error)}
+
+
+@_records
+def dismiss_report(h, work, ident):
+    period, _, date = ident.partition('-')
+    service = getattr(h.server.character_agent, 'worklog', None)
+    try:
+        (work.dismiss_day if service is None else service.dismiss)(_date(date).isoformat(), PERIODS[period])
+    except ValueError as error:
+        return 400, {'error': str(error)}
+    return 200, {'id': ident, 'state': 'dismissed'}
+
+
+@_records
+def projects(h, work):
+    return 200, {'projects': _projects([], []) if h.server.observation_paused() else _projects(work.sessions(), work.days())}
+
+
+@_records
+def sessions(h, work):
+    if 'project' in h.query:
+        day, rows = None, [row for row in reversed(work.sessions()) if _project(row) == h.query['project'][0]]
     else:
         try:
-            day = _date(query.get('day', [datetime.date.today().isoformat()])[0]).isoformat()
+            day = _date(h.query.get('day', [datetime.date.today().isoformat()])[0]).isoformat()
         except ValueError as error:
-            return reply(400, {'error': str(error)})
+            return 400, {'error': str(error)}
         rows = [row for row in work.sessions_on(day) if row['state'] == 'completed']
-    return reply(200, {'day': day, 'sessions': [] if paused else [_session(row) for row in rows]})
+    return 200, {'day': day, 'sessions': [] if h.server.observation_paused() else [_session(row) for row in rows]}

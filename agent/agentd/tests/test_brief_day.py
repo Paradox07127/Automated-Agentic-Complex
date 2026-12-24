@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import support
+from support import trace_events
 from api.handler import Handler
 from character.desk_log import DeskLog
 from infra import plugins
@@ -180,7 +181,7 @@ class BriefDayTest(unittest.TestCase):
         self.at = self.clock(8)
         egress.observed('mail a@example.com or b@example.com, key sk-ant-abcdefabcdef')
         egress.observed('nothing here')
-        [checked] = [e for e in self.trace.events()[0] if e['kind'] == 'egress.checked']
+        [checked] = [e for e in trace_events(self.trace) if e['kind'] == 'egress.checked']
         self.assertEqual(checked['attrs'], {'result': 'pass', 'category': 'email', 'redactions': 3,
                                             'kinds': {'key': 1, 'email': 2}})
         self.assertNotIn('example', json.dumps(self.trace.turn(checked['trace_id'], with_text=True)))
@@ -203,9 +204,8 @@ class BriefDayTest(unittest.TestCase):
         for back, code in ((29, 200), (30, 400)):
             with self.subTest(back=back):
                 first = self.day - timedelta(days=back)
-                self.handler.path = f'/brief/day?date={first}'
+                self.handler.query = {'date': [str(first)], 'from': [str(first)], 'to': [str(self.day)]}
                 self.assertEqual(self.handler._brief_day_get()[0], code)
-                self.handler.path = f'/brief/range?from={first}&to={self.day}'
                 self.assertEqual(self.handler._brief_range_get()[0], code)
 
     def test_without_screen_awareness_the_day_keeps_her_stances_and_clips_and_no_screen_data(self):
@@ -217,7 +217,7 @@ class BriefDayTest(unittest.TestCase):
             if n % 60 == 0:
                 self.attention.her(self.clock(8) + n, 'sit')
         self.attention.clip(self.clock(8), 'wave', 2.0)
-        self.handler.path = f'/brief/range?from={self.day}&to={self.day}'
+        self.handler.query = dict.fromkeys(('from', 'to'), [str(self.day)])
         for attention in (self.attention, None):  # None: a start with it off
             with self.subTest(attention=attention):
                 self.server.attention = attention

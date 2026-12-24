@@ -55,7 +55,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 ### 开发约定
 
 - 导入一律写绝对路径（`from observation.blacklist import X`）；相对导入只在 `character_agent/harness/` 里有。搬模块时改调用方，不留兼容转发模块。
-- 新 HTTP 路由就是在 `route_registry.py` 的 `REGISTRY` 里加一条 `Route(...)`：由 `Handler` 自己答的写 `owner=SERVER` 和 `action`（`Handler` 的方法名），别的 owner 由那个模块的 `route()` 答。改完在仓库根目录运行 `python3 -I protocol/tools/gen_all.py --write`。
+- 新 HTTP 路由就是在 `route_registry.py` 的 `REGISTRY` 里加一条 `Route(...)`：路径里的 `:名字` 是参数，它能取什么写在 `PARAMETERS`，某条路由不同就写在它自己的 `patterns`。`action` 是答它的函数名：没有 `owner` 时是 `Handler` 的方法，有 `owner` 时是那个模块里的函数，第一个参数是 `Handler`；接着是路径参数，POST 再加 `body=`。查询参数用 `h.arg(名字)` 读，空值当作没给；要保留空值或重复值时读 `h.query`。改完在仓库根目录运行 `python3 -I protocol/tools/gen_all.py --write`。
 - 令牌由 `parse_request` 按登记里这条路由的 `tokens` 检查：不在登记里的路径 404，令牌不对 401。
 - 角色名单、卡和设定都取角色库（`brain/characters.py` 的 `Repository`）。
 

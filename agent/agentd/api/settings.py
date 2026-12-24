@@ -1,7 +1,7 @@
 from datetime import date
+from functools import wraps
 import time
 import uuid
-from urllib.parse import parse_qs, urlparse
 
 from api.views import _query_date
 from character_agent.services.product_guide import apply_config_changes
@@ -24,57 +24,71 @@ PLAIN = {"replyLang": "reply_language", "webAccess": "web_access", "k_ask": "int
          "approvalMode": "approval_mode", "archive": "history_retention"}
 
 
-class SettingsMixin:
-    def _models_post(self, body):
+def _model_route(action):
+    """An action on the model settings: answers 200 with what it returns."""
+    @wraps(action)
+    def answer(h, body):
         from character_agent.harness.transport import failure_detail
         import httpx
-        models = self.server.models
-        if models is None:
-            return self.json(503, {"error": "models_unavailable"})
-        path = urlparse(self.path).path
+        if h.server.models is None:
+            return h.json(503, {"error": "models_unavailable"})
         try:
-            if path == "/model/settings":
-                before, live = models.snapshot(), self.server.live_key
-                key = live and live.read()
-                result = models.save(body)
-                if live and live.read() != key:
-                    self.server.live.stop("key_changed")
-                agent = self.server.character_agent
-                if agent is not None:
-                    after = models.snapshot()
-                    read = _backends_read(agent, before) | {after["provider"]}
-                    if before["provider"] != after["provider"] or any(
-                            before["backends"][name] != after["backends"][name] for name in read & after["backends"].keys()):
-                        agent.renew()
-                    agent.engine.mended()
-            elif path == "/model/catalog":
-                from character_agent.harness import registry
-                engine = self.server.character_agent.engine
-                result = registry.pi_catalog(engine, None) if body.get("providers") is True else \
-                    models.catalog(lambda provider: registry.pi_catalog(engine, provider))
-            elif path == "/model/test":
-                result = self._model_test()
-                self.server.character_agent.engine.mended()
-            elif path == "/model/chatgpt/start":
-                result = models.auth.start(body.get("profile_id"))
-            elif path == "/model/chatgpt/cancel":
-                models.auth.cancel()
-                result = models.auth.state()
-            elif path == "/model/chatgpt/select":
-                models.auth.select(body.get("profile_id"))
-                result = models.auth.state()
-            else:
-                result = models.auth.logout(body.get("profile_id"))
-            return self.json(200, result)
+            return h.json(200, action(h, h.server.models, body))
         except (ModelError, ValueError) as error:
             detail = getattr(error, "detail", None)
-            return self.json(400, {"error": str(error), **({"detail": detail} if detail else {})})
+            return h.json(400, {"error": str(error), **({"detail": detail} if detail else {})})
         except Exception as error:
             detail = failure_detail(f"{type(error).__name__}: {str(error).splitlines()[0] if str(error) else ''}")
-            return self.json(502, {"error": "provider_unreachable" if isinstance(error, httpx.HTTPError) else "provider_request_failed",
-                                    "detail": detail})
+            return h.json(502, {"error": "provider_unreachable" if isinstance(error, httpx.HTTPError) else "provider_request_failed",
+                                "detail": detail})
+    return answer
 
-    def _model_test(self):
+
+class SettingsMixin:
+    @_model_route
+    def _model_settings_post(self, models, body):
+        before, live = models.snapshot(), self.server.live_key
+        key = live and live.read()
+        result = models.save(body)
+        if live and live.read() != key:
+            self.server.live.stop("key_changed")
+        agent = self.server.character_agent
+        if agent is not None:
+            after = models.snapshot()
+            read = _backends_read(agent, before) | {after["provider"]}
+            if before["provider"] != after["provider"] or any(
+                    before["backends"][name] != after["backends"][name] for name in read & after["backends"].keys()):
+                agent.renew()
+            agent.engine.mended()
+        return result
+
+    @_model_route
+    def _model_catalog(self, models, body):
+        from character_agent.harness.registry import pi_catalog
+        engine = self.server.character_agent.engine
+        return pi_catalog(engine, None) if body.get("providers") is True else \
+            models.catalog(lambda provider: pi_catalog(engine, provider))
+
+    @_model_route
+    def _chatgpt_start(self, models, body):
+        return models.auth.start(body.get("profile_id"))
+
+    @_model_route
+    def _chatgpt_cancel(self, models, body):
+        models.auth.cancel()
+        return models.auth.state()
+
+    @_model_route
+    def _chatgpt_select(self, models, body):
+        models.auth.select(body.get("profile_id"))
+        return models.auth.state()
+
+    @_model_route
+    def _chatgpt_logout(self, models, body):
+        return models.auth.logout(body.get("profile_id"))
+
+    @_model_route
+    def _model_test(self, models, body):
         from character_agent.harness.transport import HarnessError, failure_detail
         from character_agent.services.semantic import failure_code
         from models.model_backends import served_window
@@ -116,6 +130,7 @@ class SettingsMixin:
             raise ModelError(failure_code(result, result.get("error") or "semantic_incomplete"),
                              (result.get("failure") or {}).get("detail"))
         window = served_window(connection["base_url"], model) if provider == "compatible" else None
+        agent.engine.mended()
         return {"ok": True, "kernel": kernel, "provider": provider, "model": model, "elapsed_ms": elapsed_ms,
                 "tokens": result.get("usage"), "cost_usd": result.get("cost_usd"), "served_context_window": window}
 
@@ -214,9 +229,8 @@ class SettingsMixin:
         self._settings_reset_get()
 
     def _proactive_stats_get(self):
-        query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
         try:
-            days = int(query.get("days", ["7"])[0])
+            days = int(self.query.get("days", ["7"])[0])
         except ValueError:
             return self.json(400, {"error": "invalid_days"})
         if days < 1:
@@ -225,8 +239,7 @@ class SettingsMixin:
         self.json(200, log.stats(min(days, 30), self.server.clock()) if log is not None else {})
 
     def _brief_day_get(self):
-        query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
-        day = _query_date(query.get("date", [""])[0])
+        day = _query_date(self.arg("date", ""))
         if day is None:
             return self.json(400, {"error": "invalid_date"})
         now = self.server.clock()
@@ -237,8 +250,7 @@ class SettingsMixin:
         return self.json(200, brief_day(self.server, day, now))
 
     def _brief_range_get(self):
-        query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
-        first, last = (_query_date(query.get(key, [""])[0]) for key in ("from", "to"))
+        first, last = (_query_date(self.arg(key, "")) for key in ("from", "to"))
         if first is None or last is None:
             return self.json(400, {"error": "invalid_date"})
         if last < first:

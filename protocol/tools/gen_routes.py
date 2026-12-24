@@ -18,15 +18,15 @@ def render_routes_json():
     for r in REGISTRY:
         entry = {
             "method": r.method,
-            "path": r.path if isinstance(r.path, str) else r.path.pattern,
+            "path": r.pattern.pattern if r.pattern else r.path,
             "surfaces": list(r.surfaces),
         }
         if len(r.plugins) == 1:
             entry["plugin"] = r.plugins[0]
         elif r.plugins:
             entry["plugins"] = list(r.plugins)
-        if r.templates:
-            entry["templates"] = list(r.templates)
+        if r.pattern:
+            entry["templates"] = [r.path]
         if r.response:
             entry["response"] = r.response
         lines.append("  " + json.dumps(entry, ensure_ascii=False))
@@ -52,8 +52,7 @@ def _ts_schemas(part, suffix, comment):
             out += ["", f"/** protocol/C6-agentd-api/schemas/{name} */",
                     f"export interface {names[name]} {body}" if body.startswith("{") and "anyOf" not in schema else
                     f"export type {names[name]} = {body};"]
-        for t in r.templates or (r.path,):
-            entries.append(f"  {ts_str(f'{r.method} {t}')}: {names[name]};")
+        entries.append(f"  {ts_str(f'{r.method} {r.path}')}: {names[name]};")
     return out + ["", comment, f"export interface Agentd{suffix}s {{"] + entries + ["}"]
 
 

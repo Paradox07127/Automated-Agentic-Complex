@@ -89,7 +89,7 @@ class CliTest(unittest.TestCase):
         # Without a terminal and without -X utf8: a Windows pipe takes the system's code page unless the tool says otherwise.
         command = [sys.executable, "-I", agentic_complex.__file__, "--state-dir", str(self.state)]
         search = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "memory_search", "arguments": {"query": "茶"}}}
-        with unittest.mock.patch("api.integration._memory_search", lambda h, query: h.json(200, {"facts": [{"text": "窗边的茶", "recorded_at": 0}]})):
+        with unittest.mock.patch("api.integration.search_memory", lambda h: h.json(200, {"facts": [{"text": "窗边的茶", "recorded_at": 0}]})):
             for args, sent in ((["memory-search", "茶"], b""), (["mcp"], json.dumps(search).encode() + b"\n")):
                 done = subprocess.run([*command, *args], input=sent, capture_output=True, timeout=30)
                 self.assertIn("窗边的茶", done.stdout.decode("utf-8"), done.stderr.decode("utf-8", "replace"))

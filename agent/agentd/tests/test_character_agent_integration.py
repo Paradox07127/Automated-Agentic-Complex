@@ -30,6 +30,7 @@ from infra.store import open_activity
 from models.usage import NO_LIMITS
 from personal.history import PAGE_MAX, History
 from traces.trace_store import TraceStore
+import test_plugin_routes
 import test_server
 from test_character_agent_runtime import FakeSession, chat
 
@@ -1552,15 +1553,7 @@ class ScopedCancelTests(unittest.TestCase):
         until(self, predicate, 3)
 
     def request(self, path, body, method='POST'):
-        from importlib import import_module
-        from route_registry import REGISTRY
-        owner = next(r.owner for r in REGISTRY if r.method == method and (
-            r.path == path if isinstance(r.path, str) else r.path.fullmatch(path)))
-        h = SimpleNamespace(server=self.server, path=path, body=lambda: body,
-                            json=lambda status, value: result.append((status, value)))
-        result = []
-        import_module(owner).route(h, method, path)
-        return result[0]
+        return test_plugin_routes.request(self.server, method, path, body)
 
     def job(self, conversation, running=True, scope_id=None):
         topics = self.server.history.conversations

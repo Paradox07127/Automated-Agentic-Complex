@@ -55,7 +55,7 @@ The root has 12 `.py` files; something outside the package finds each one by pat
 ### Development conventions
 
 - Imports are absolute (`from observation.blacklist import X`); relative imports exist only in `character_agent/harness/`. When you move a module, update its callers; leave no forwarding module behind.
-- A new HTTP route is one `Route(...)` entry in `REGISTRY` in `route_registry.py`: a route `Handler` answers itself takes `owner=SERVER` and `action` (the `Handler` method name); any other owner answers through that module's `route()`. Afterwards run `python3 -I protocol/tools/gen_all.py --write` from the repository root.
+- A new HTTP route is one `Route(...)` entry in `REGISTRY` in `route_registry.py`: `:name` in its path is a parameter; `PARAMETERS` says what each takes, and a route that differs says so in its own `patterns`. `action` names the function that answers: a method of `Handler` without an `owner`, else a function of the module `owner` that takes the `Handler` first; the path parameters follow, and a POST adds `body=`. Read a query parameter with `h.arg(name)`, for which a blank value counts as absent, or from `h.query` where blank or repeated values matter. Afterwards run `python3 -I protocol/tools/gen_all.py --write` from the repository root.
 - `parse_request` checks the token against the route's `tokens` in the registry: a path not in the registry gets 404, a wrong token 401.
 - The character list, cards, and lore all come from the character library (`Repository` in `brain/characters.py`).
 

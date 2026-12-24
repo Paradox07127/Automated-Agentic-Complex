@@ -1,5 +1,4 @@
 from contextlib import ExitStack
-from urllib.parse import parse_qs, urlparse
 
 from character_library import ID
 from infra.platform import lock_file
@@ -16,21 +15,26 @@ def _character_id(value):
 
 class MemoryMixin:
     def _history(self):
-        query = parse_qs(urlparse(self.path).query)
-        character = query.get("character", [self.server.character])[0]
-        self.json(200, {"turns": self.server.history.find(query.get("q", [""])[0], character)})
+        self.json(200, {"turns": self.server.history.find(self.arg("q", ""), self.arg("character", self.server.character))})
 
-    def _memory_read(self):
-        url = urlparse(self.path)
-        path, owner = url.path, parse_qs(url.query).get("owner", [None])[0]
-        if owner and owner.startswith(CHARACTER_OWNER_PREFIX) and not _character_id(owner.removeprefix(CHARACTER_OWNER_PREFIX)):
+    def _facts(self):
+        """The facts of the query's owner; None after the refusal."""
+        owner, memory = self.arg("owner", ""), self.server.memory
+        if owner.startswith(CHARACTER_OWNER_PREFIX) and not _character_id(owner.removeprefix(CHARACTER_OWNER_PREFIX)):
             return self.json(400, {"error": "invalid_scope"})
-        memory = self.server.memory
         if memory is None:
             return self.json(503, NO_MEMORY)
-        facts = memory.active(owner=owner)
-        if path == "/memory/export":
-            return self.json(200, {"facts": facts})
+        return memory.active(owner=owner or None)
+
+    def _memory_export(self):
+        facts = self._facts()
+        if facts is not None:
+            self.json(200, {"facts": facts})
+
+    def _memory_get(self):
+        facts, memory = self._facts(), self.server.memory
+        if facts is None:
+            return
         uses = memory.uses()
         unused = {"use_count": 0, "recent_uses": []}
         facts = [{**fact, **uses.get(fact["fact_id"], unused)} for fact in facts]
@@ -74,26 +78,27 @@ class MemoryMixin:
         self.server.feed.publish("memory", {"action": "quiet", "fact_id": fact_id, **body})
         self.json(200, body)
 
-    def _memory_delete(self, _fact_id=None):
-        fact_match = self.route_match
-        query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+    def _fact_delete(self, fact_id):
         memory = self.server.memory
         if memory is None:
             return self.json(503, NO_MEMORY)
-        if fact_match:
-            try:
-                version = int(query.get('expected_version', [''])[0])
-            except ValueError:
-                return self.json(400, {'error':'expected_version_required'})
-            fact_id = fact_match.group(1)
-            try:
-                memory.check(fact_id, version)
-            except VersionConflict as error:
-                return self.json(409, {'error':'version_conflict', 'current_version':error.current_version})
-            except KeyError:
-                return self.json(404, {"error": "unknown_fact"})
-            self.server.delete_facts([fact_id], lambda: memory.delete(fact_id, expected_version=version))
-            return self.json(200, {"deleted": True})
+        try:
+            version = int(self.arg('expected_version', ''))
+        except ValueError:
+            return self.json(400, {'error':'expected_version_required'})
+        try:
+            memory.check(fact_id, version)
+        except VersionConflict as error:
+            return self.json(409, {'error':'version_conflict', 'current_version':error.current_version})
+        except KeyError:
+            return self.json(404, {"error": "unknown_fact"})
+        self.server.delete_facts([fact_id], lambda: memory.delete(fact_id, expected_version=version))
+        self.json(200, {"deleted": True})
+
+    def _memory_delete(self):
+        query, memory = self.query, self.server.memory
+        if memory is None:
+            return self.json(503, NO_MEMORY)
         scope, owner = query.get("scope", [None])[0], query.get("owner", [None])[0]
         if scope in ("character", "character_facts"):
             characters = query.get("character", [])

@@ -1,5 +1,6 @@
 from contextlib import ExitStack, contextmanager
 import datetime
+from functools import partial
 import hashlib
 import hmac
 from http.server import BaseHTTPRequestHandler
@@ -27,12 +28,11 @@ from api.voice_models import VoiceModelsMixin
 from api.voice_refs import VoiceRefsMixin
 from models import capabilities
 from personal.memory import VersionConflict
-from daemon.constants import VIEW_FRESH, RECEIPTS_KEPT, SEEN
+from daemon.constants import RECEIPTS_KEPT, SEEN
 from daemon.rituals_glue import TAP_REGION_TEXT
 from sessions.events import normalize_claude
 from route_registry import REGISTRY, SERVER
 from infra import plugins
-from infra.localtime import wall
 from infra.numbers import finite_number
 from infra.request_schemas_generated import REQUEST_SCHEMAS
 from infra.schema import first_problem
@@ -41,7 +41,6 @@ from tools import install_hooks
 from api.views import _fact_text, _query_date
 from daemon.error_record import SLUG
 
-NORMALIZERS = {"/hook/claude": normalize_claude}
 MAX_BODY = 32 * 1024 * 1024
 DRAIN_TIMEOUT = 2  # seconds finish waits for the rest of a body no handler read
 C6_CONTRACT = "v1"
@@ -50,21 +49,21 @@ IDEMPOTENCY_KEY_MAX = 128  # bytes of an Idempotency-Key header
 
 _LITERAL, _PATTERNS = {}, {}
 for _at, _route in enumerate(REGISTRY):
-    if isinstance(_route.path, str):
+    if _route.pattern is None:
         _LITERAL.setdefault((_route.method, _route.path), (_at, _route))
     else:
         _PATTERNS.setdefault(_route.method, []).append((_at, _route))
 
 
 def _find(method, path):
-    """The first registry route for method and path, with the pattern's match (None for a literal path)."""
+    """The first registry route for method and path, and the texts of the path's parameters."""
     at, route = _LITERAL.get((method, path), (len(REGISTRY), None))
     for before, pattern in _PATTERNS.get(method, ()):
         if before > at:
             break
-        if match := pattern.path.fullmatch(path):
-            return pattern, match
-    return route, None
+        if match := pattern.pattern.fullmatch(path):
+            return pattern, match.groups()
+    return route, ()
 
 
 def _plugin_off(route):
@@ -113,7 +112,9 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                 and self.headers.get_content_type() != "application/json":
             code, error = 415, "unsupported_media_type"
         else:
-            self.route, self.route_match = _find(self.command, urlparse(self.path).path)
+            url = urlparse(self.path)
+            self.query = parse_qs(url.query, keep_blank_values=True)
+            self.route, self.path_values = _find(self.command, url.path)
             if self.route is None:
                 code, error = 404, "not_found"
             elif self.route.tokens and self.server.startup_stage not in ("publishing", "ready"):
@@ -127,6 +128,10 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         self.close_connection = True
         self.json(code, {"error": error})
         return False
+
+    def arg(self, name, default=None):
+        """The first value the query gives name; a blank one counts as absent."""
+        return next(filter(None, self.query.get(name, ())), default)
 
     def _check_body(self):
         try:
@@ -143,9 +148,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
     def _route_name(self):
         """`<method> <registry path>`, `-` for no route: never a query or an id."""
         route = getattr(self, "route", None)
-        path = "-" if route is None else route.path if isinstance(route.path, str) \
-            else route.templates[0] if route.templates else "-"
-        return f"{self.command} {path}"
+        return f"{self.command} {'-' if route is None else route.path}"
 
     def json(self, code, data):
         reply = data.get("error") if isinstance(data, dict) else None
@@ -222,7 +225,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
     def do_GET(self):
         self._replied = False
         stage = self.server.startup_stage
-        if stage != "ready" and self.command == "GET" and urlparse(self.path).path == "/health":
+        if stage != "ready" and self.route.path == "/health":
             return self.json(200, {"status": "starting", "stage": stage, "degraded": self.server.degraded,
                                     "c6_contract": C6_CONTRACT})
         if stage not in ("publishing", "ready"):
@@ -255,35 +258,29 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
     do_POST = do_PUT = do_PATCH = do_DELETE = do_GET
 
     def _dispatch(self):
-        route, path = self.route, urlparse(self.path).path
+        route = self.route
         off = _plugin_off(route)
         if off is not None:
             self._error_recorded = True
             return self.json(409, {"error": "plugin_off", "plugin": off})
         if self.server.no_character and route.needs_character:
             return self.json(409, {"error": "no_character"})
-        if self.command != "GET":
-            if path not in ("/integrations/hooks/disconnect", "/context/privacy/sync"):
-                self.server.sync_privacy()
-        if self.command == "POST":
-            try:
-                body = self.body()
-            except ValueError as e:
-                return self.json(400, {"error": str(e)})
-        if route.owner != SERVER:
-            return import_module(route.owner).route(self, self.command, path)
-        action, groups = getattr(self, route.action), self.route_match.groups() if self.route_match else ()
+        if self.command != "GET" and route.path not in ("/integrations/hooks/disconnect", "/context/privacy/sync"):
+            self.server.sync_privacy()
+        action = getattr(self, route.action) if route.owner == SERVER \
+            else partial(getattr(import_module(route.owner), route.action), self)
         if self.command != "POST":
-            return action(*groups)
-        if self.server.closing and route.action in ("_sessions_post", "_say_post"):
-            return self.json(503, {"error": "shutting_down"})
-        failure = path == "/context/image" and not any(f in body for f in IMAGE_FIELDS)
+            return action(*self.path_values)
+        try:
+            body = self.body()
+        except ValueError as e:
+            return self.json(400, {"error": str(e)})
+        failure = route.path == "/context/image" and not any(f in body for f in IMAGE_FIELDS)
         if route.observes and self.server.screen_paused() and not failure and not (
-                path in ("/context/image", "/context/text") and self.server.capture is not None
+                route.path in ("/context/image", "/context/text") and self.server.capture is not None
                 and self.server.capture.named(body)):
             return self.json(200, {"paused": True})
-        action(*groups, body=body)
-
+        action(*self.path_values, body=body)
 
     def _health(self):
         return self.json(200, {"status": "ok", "degraded": self.server.degraded, "c6_contract": C6_CONTRACT})
@@ -293,8 +290,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         from character_agent.routes import http as agent_http
 
         def read_part(part, route_path, fn):
-            route, _ = _find("GET", route_path)
-            if _plugin_off(route) is not None:
+            if _plugin_off(_LITERAL["GET", route_path][1]) is not None:
                 snapshot[part] = None
                 return
             code, body = fn()
@@ -309,22 +305,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         read_part("approvals", "/approvals", lambda: (200, {"approvals": self.server.broker.pending()}))
         return self.json(200, snapshot)
 
-    def _diag_observation(self, request_id):
-        self.server.sync_privacy()
-        capture = self.server.capture
-        if capture is None:
-            return self.json(503, {"error": "observation_unavailable"})
-        detail = capture.diagnostic_observation(request_id,
-            paused=self.server.observation_paused(), fresh_seconds=VIEW_FRESH)
-        if detail is None:
-            return self.json(404, {"error": "observation_not_found"})
-        for field in ("requested_at", "observed_at"):
-            detail[field] = wall(detail[field]) if detail[field] is not None else None
-        items = self.server._assembled[1] if self.server._assembled is not None else None
-        detail["used_in_last_turn"] = None if items is None else any(
-            item.get("type") == "view" and item.get("observation_id") == detail["request_id"] for item in items)
-        return self.json(200, detail)
-
     def _model_settings(self):
         if self.server.models is None:
             return self.json(503, {"error": "models_unavailable"})
@@ -338,11 +318,10 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
 
     def _capabilities(self):
         """?voice_speed=1 lists the devices for voice_slow if no ask did yet, which can take seconds."""
-        query = parse_qs(urlparse(self.path).query)
-        return self.json(200, capabilities.collect(self.server, list_devices=query.get("voice_speed") == ["1"]))
+        return self.json(200, capabilities.collect(self.server, list_devices=self.arg("voice_speed") == "1"))
 
     def _day_get(self):
-        day = parse_qs(urlparse(self.path).query).get("date", [datetime.date.today().isoformat()])[0]
+        day = self.arg("date", datetime.date.today().isoformat())
         if _query_date(day) is None:
             return self.json(400, {"error": "invalid_date"})
         return self._episodes_day(day)
@@ -384,9 +363,8 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return self.json(200, {"approvals": self.server.broker.pending()})
 
     def _diag_state(self):
-        query = parse_qs(urlparse(self.path).query)
         try:
-            state = self.server.diag_state(query.get("with_text", ["0"])[0] == "1", query.get("block", [None])[0])
+            state = self.server.diag_state(self.arg("with_text") == "1", self.arg("block"))
         except KeyError:
             return self.json(400, {"error": "invalid_block"})
         return self.json(200, state)
@@ -431,21 +409,16 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return self.json(200, {"permissions": permissions, "consent_epoch": epoch})
 
     def _hook_post(self, body):
-        path = urlparse(self.path).path
         try:
-            event = NORMALIZERS[path](body)
+            event = normalize_claude(body)
         except (ValueError, TypeError, AttributeError) as e:
             return self.json(400, {"error": str(e) if isinstance(e, ValueError) else "invalid_payload"})
-        self._hook(path, event, body)
+        self._hook(event, body)
 
     def _say_post(self, body):
+        if self.server.closing:
+            return self.json(503, {"error": "shutting_down"})
         return self._idempotent(lambda: self._say(body), body)
-
-    def _context_capture(self, body):
-        path = urlparse(self.path).path
-        if self.server.capture is None:
-            return self.json(503, {"error": "no_attention"})
-        return self._context_text(body) if path == "/context/text" else self._context_image(body)
 
     def _tap(self, body):
         count = body.get("count", 1)
@@ -556,7 +529,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
 
     def _sse(self, since, wait, snapshot=None, stream=None, until=lambda: False):
         try:
-            raw = self.headers.get("Last-Event-ID") or parse_qs(urlparse(self.path).query).get("after", [None])[0]
+            raw = self.headers.get("Last-Event-ID") or self.arg("after")
             if stream is None:
                 seq = int(raw) if raw is not None else None
             else:

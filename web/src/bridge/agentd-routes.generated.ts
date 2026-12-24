@@ -1552,57 +1552,6 @@ export interface TraceTurnsResponse {
   }>;
 }
 
-/** protocol/C6-agentd-api/schemas/trace-events-page.json */
-export interface TraceEventsPageResponse {
-  events: Array<{
-    v: number;
-    event_id: string;
-    trace_id: string;
-    turn_id: string | null;
-    turn_generation: number | null;
-    span_id: string;
-    parent_span_id: string | null;
-    causation_id: string | null;
-    producer: string;
-    producer_epoch: number;
-    seq: number;
-    kind: string;
-    t_wall: string;
-    t_recv_wall?: string;
-    t_mono_ms: number;
-    duration_ms?: number;
-    status: string;
-    attrs: Record<string, unknown>;
-    text?: Record<string, unknown>;
-  }>;
-}
-
-/** protocol/C6-agentd-api/schemas/trace-events.json */
-export interface TraceEventsResponse {
-  events: Array<{
-    v: number;
-    event_id: string;
-    trace_id: string;
-    turn_id: string | null;
-    turn_generation: number | null;
-    span_id: string;
-    parent_span_id: string | null;
-    causation_id: string | null;
-    producer: string;
-    producer_epoch: number;
-    seq: number;
-    kind: string;
-    t_wall: string;
-    t_recv_wall?: string;
-    t_mono_ms: number;
-    duration_ms?: number;
-    status: string;
-    attrs: Record<string, unknown>;
-    text?: Record<string, unknown>;
-  }>;
-  cursor: string | null;
-}
-
 /** protocol/C6-agentd-api/schemas/session-lines.json */
 export interface SessionLinesResponse { lines: Array<{ seq: number; role: string; text: string; ts: number }>; next: number }
 
@@ -1644,22 +1593,6 @@ export interface EpisodeEvidenceResponse {
     outcome: string;
     reasons: string[];
   };
-}
-
-/** protocol/C6-agentd-api/schemas/diag-observation.json */
-export interface DiagObservationResponse {
-  request_id: string;
-  mode: string;
-  status: string;
-  reason: string | null;
-  app: string | null;
-  requested_at: string | null;
-  observed_at: string | null;
-  current: boolean;
-  description: string | null;
-  description_truncated: boolean;
-  content_available: boolean;
-  used_in_last_turn: boolean | null;
 }
 
 /** protocol/C6-agentd-api/schemas/conversations.json */
@@ -2810,12 +2743,9 @@ export interface AgentdResponses {
   'GET /proactive/settings': ProactiveSettingsResponse;
   'GET /proactive/stats': ProactiveStatsResponse;
   'GET /trace/turns': TraceTurnsResponse;
-  'GET /trace/decisions': TraceEventsPageResponse;
-  'GET /trace/events': TraceEventsResponse;
   'GET /sessions/:session_id/lines': SessionLinesResponse;
   'GET /trace/turns/:trace_id': TraceTurnResponse;
   'GET /episodes/:episode_id/evidence': EpisodeEvidenceResponse;
-  'GET /diag/observations/:request_id': DiagObservationResponse;
   'GET /conversations': ConversationsResponse;
   'GET /conversations/:conversation_id/turns': ConversationsTurnsResponse;
   'GET /character/runtime': CharacterRuntimeResponse;

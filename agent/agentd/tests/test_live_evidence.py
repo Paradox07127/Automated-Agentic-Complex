@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support
+from support import trace_events
 import test_live_commands as fixtures
 from brain.egress import EgressPolicy
 from infra.store import open_activity
@@ -58,7 +59,7 @@ class ConsentAndEffects(unittest.TestCase):
                     s.provider.emit(command)
                 s.done()
                 trace.flush()
-                events, _ = trace.events(kinds=["live.step"])
+                events = [e for e in trace_events(trace) if e["kind"] == "live.step"]
             finally:
                 db.close()
         self.assertEqual(len({e["trace_id"] for e in events}), 1)

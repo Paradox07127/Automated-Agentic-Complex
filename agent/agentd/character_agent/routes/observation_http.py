@@ -1,22 +1,32 @@
-from urllib.parse import parse_qs,urlparse
+from functools import wraps
 
-from character_agent.routes import service_or_refusal
+from character_agent.routes import served
 
 
-def route(h, method, path):
-    s=h.server
-    def reply(code,body): h.json(code,body);return True
-    refused,service=service_or_refusal(s,getattr(s.character_agent,'observations',None),'observation_unavailable')
-    if refused: return reply(*refused)
-    try:
-        query=parse_qs(urlparse(h.path).query)
-        if path=='/observation/sources':
-            return reply(200,service.search(query.get('query',[''])[0],limit=int(query.get('limit',['12'])[0]),
-                cursor=query.get('cursor',[None])[0],kind=query.get('kind',['all'])[0],
-                since=float(query['since'][0]) if 'since' in query else None,own_page=True))
-        source=path.split('/')
-        ident,view=source[3],source[4] if len(source)>4 else None
-        if view=='image': return reply(200,service.image(ident,own_page=True))
-        args={'offset':int(query.get('offset',['0'])[0]),'max_chars':int(query.get('max_chars',['16000'])[0])}
-        return reply(200,service.read(ident,**args,query=query.get('query',[None])[0],part=query.get('part',['text'])[0],own_page=True))
-    except (ValueError,TypeError): return reply(400,{'error':'invalid_observation_request'})
+def _read(action):
+    """An action that returns what of her observations the query asks for."""
+    @served(lambda server: getattr(server.character_agent, 'observations', None), 'observation_unavailable')
+    @wraps(action)
+    def answer(h, service, *args):
+        try:
+            return 200, action(h, service, *args)
+        except (ValueError, TypeError):
+            return 400, {'error': 'invalid_observation_request'}
+    return answer
+
+
+@_read
+def sources(h, service):
+    return service.search(h.arg('query', ''), limit=int(h.arg('limit', 12)), cursor=h.arg('cursor'), kind=h.arg('kind', 'all'),
+                          since=h.arg('since') and float(h.arg('since')), own_page=True)
+
+
+@_read
+def source(h, service, ident):
+    return service.read(ident, offset=int(h.arg('offset', 0)), max_chars=int(h.arg('max_chars', 16000)),
+                        query=h.arg('query'), part=h.arg('part', 'text'), own_page=True)
+
+
+@_read
+def image(h, service, ident):
+    return service.image(ident, own_page=True)

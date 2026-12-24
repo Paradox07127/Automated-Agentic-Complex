@@ -2,10 +2,9 @@ from collections import OrderedDict
 import secrets
 import threading
 
-from character import mod_settings_routes
+from character.routes import mod_settings_of
 from character_library import PackageError
 
-RECEIPT_PATH = "/avatar/looks/receipts"
 WAIT_S = 10.0  # s agentd waits for a set_appearance reply
 KEPT = 32
 APPEARANCE_FIELDS = ("id", "name", "kind", "desc")
@@ -96,7 +95,7 @@ class Looks:
         server = self.server
         try:
             package = server.characters.package(server.character)
-            pack, table = mod_settings_routes.read(package)
+            pack, table = mod_settings_of(package)
         except PackageError as error:
             return {"error": {"code": str(error)}}
         except ValueError:
@@ -147,13 +146,6 @@ class Looks:
             return True
 
 
-def route(h, method, path):
-    if path != RECEIPT_PATH:
-        return False
-    body = h.body()
-    if not _receipt_ok(body):
-        h.json(400, {"error": "invalid_receipt"})
-        return True
+def receipt(h, body):
     looks = getattr(h.server.character_agent, "looks", None)
     h.json(200, {"applied": looks is not None and looks.receipt(body)})
-    return True

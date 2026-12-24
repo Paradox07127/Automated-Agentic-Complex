@@ -196,7 +196,7 @@ LISTS_STEPS = 16
 INTEGRATION = "integration-token"
 # What the app, her model and an outside agent read of what was observed; the blacklist page itself lists the entries.
 LISTS_READS = ("/observation/sources", "/observation/briefs", "/task-understanding", "/episodes", "/brief/day",
-               "/trace/events", "/memory/export", "/memory/projects", "/memory/sessions")
+               "/memory/export", "/memory/projects", "/memory/sessions")
 
 
 class Watched(World):
@@ -472,10 +472,7 @@ class ListsRun:
         places["typed"] = dump(timeline.inputs(0))
         places["timeline"] = dump([timeline.now(), [timeline.records(s["segment"]) for s in timeline.segments()],
                                    server.summaries.latest()])
-        # A request's own record is matched to the focus window before it is read; the diagnostics page reads it alone.
-        places["capture"] = dump([capture.window_text(), capture.view(), [
-            world.request("GET", f"/diag/observations/{record['request_id']}")[1]
-            for record in capture.observations_snapshot()]])
+        places["capture"] = dump([capture.window_text(), capture.view()])
         return places
 
 

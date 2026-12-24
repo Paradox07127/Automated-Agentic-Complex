@@ -1,3 +1,4 @@
+from importlib import import_module
 from pathlib import Path
 import io
 import json
@@ -13,6 +14,7 @@ from api.handler import Handler  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from infra.store import open_store  # noqa: E402
+from route_registry import REGISTRY, SERVER  # noqa: E402
 import support  # noqa: E402
 
 HEX32 = "0123456789abcdef0123456789abcdef"
@@ -47,16 +49,12 @@ SAMPLES = {  # one value per template parameter that every pattern using that na
 }
 
 
-def pattern_of(path):
-    return path if isinstance(path, str) else path.pattern
-
-
 def concretise(template):
     return re.sub(r":([a-z_]+)", lambda m: SAMPLES[m.group(1)], template)
 
 
-def matches(path, value):
-    return path == value if isinstance(path, str) else path.fullmatch(value) is not None
+def matches(route, path):
+    return route.path == path if route.pattern is None else route.pattern.fullmatch(path) is not None
 
 
 class ProactiveRoutesTest(unittest.TestCase):
@@ -72,6 +70,14 @@ class ProactiveRoutesTest(unittest.TestCase):
         handler.handle_one_request()
         headers, response = handler.wfile.getvalue().split(b"\r\n\r\n", 1)
         return int(headers.split()[1]), json.loads(response)
+
+    def test_every_route_names_one_function_that_exists(self):
+        """A missing one, or one a class before it hides, shows only when the route is asked."""
+        missing = [f"{route.method} {route.path}" for route in REGISTRY
+                   if not callable(getattr(Handler if route.owner == SERVER else import_module(route.owner), route.action, None))]
+        self.assertEqual(missing, [])
+        names = [name for part in Handler.__bases__[1:] for name in vars(part) if not name.startswith("__")]
+        self.assertEqual({name for name in names if names.count(name) > 1}, set())
 
     def test_proactive_settings_are_saved_and_only_the_ui_token_reaches_them(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32") as tmp:

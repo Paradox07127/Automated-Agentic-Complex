@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from daemon.line import Line
 from brain.egress import EgressPolicy
 from brain.provider import Mouth
-from character_agent.routes.http import route
+from character_agent.routes.http import run_items
 from character_agent.integration import CharacterAgentController
 from personal.history import PAGE_MAX
 from daemon.agentd_server import AgentdServer
@@ -156,9 +156,9 @@ class AgentItemStreamTests(unittest.TestCase):
             self.assertEqual(store.items(run), [{**row, 'text': '', 'summary': None} for row in before[run]])
         self.assertEqual(store.items('other'), before['other'])
         replies, handler = [], Handler.__new__(Handler)
-        handler.server, handler.path, handler._auth = self.server, '/agent/runs/run/items', lambda _: True
+        handler.server = self.server
         handler.json = lambda status, data: replies.append((status, data))
-        self.assertTrue(route(handler, 'GET', '/agent/runs/run/items'))
+        run_items(handler, 'run')
         self.assertEqual(replies[-1][0], 200)
         self.assertNotIn('Private', json.dumps(replies[-1][1]))
 

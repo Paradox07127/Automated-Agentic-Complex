@@ -3,15 +3,26 @@ from infra.websocket import accept
 from mocap.service import MAX_LIVE_MESSAGE, MAX_SECONDS, MIN_SECONDS
 
 
-def _capture(h, svc):
-    body = h.body()
+def settings(h):
+    h.json(200, h.server.mocap.settings.public())
+
+
+def change_settings(h):
+    h.json(*h.server.mocap.settings.update(h.body()))
+
+
+def health(h):
+    h.json(200, h.server.mocap.health())
+
+
+def capture(h, body):
     video_path, seconds = body["video_path"].strip(), body.get("max_seconds", 15.0)
     if not video_path:
         return h.json(400, {"error": "invalid_mocap_request"})
     if not MIN_SECONDS <= seconds <= MAX_SECONDS:
         return h.json(400, {"error": "invalid_max_seconds"})
     try:
-        motion = svc.capture_video(video_path, seconds)
+        motion = h.server.mocap.capture_video(video_path, seconds)
     except ServiceError as error:
         if error.reason == "no_service":
             status = 409
@@ -23,7 +34,7 @@ def _capture(h, svc):
     h.json(200, {"motion": motion})
 
 
-def _live_stream(h, svc):
+def live_stream(h):
     from websockets.exceptions import InvalidHandshake
     h._replied = True
     try:
@@ -31,24 +42,7 @@ def _live_stream(h, svc):
     except InvalidHandshake:
         return
     with ws:
-        reason = svc.live_stream(ws)
+        reason = h.server.mocap.live_stream(ws)
     if reason not in (None, "no_service"):
         name = h._route_name()
         h.server.errors.record(reason, f"{name} ended", req=name)
-
-
-def route(h, method, path):
-    svc = h.server.mocap
-    if path not in ("/mocap/settings", "/mocap/health", "/mocap/capture", "/mocap/live/stream"):
-        return False
-    if path == "/mocap/health":
-        h.json(200, svc.health())
-    elif path == "/mocap/capture":
-        _capture(h, svc)
-    elif path == "/mocap/live/stream":
-        _live_stream(h, svc)
-    elif method == "GET":
-        h.json(200, svc.settings.public())
-    else:
-        h.json(*svc.settings.update(h.body()))
-    return True

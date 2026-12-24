@@ -19,9 +19,9 @@ class DaemonBoundariesTest(unittest.TestCase):
     tearDown = fixture.SemanticTests.tearDown
     factory = fixture.SemanticTests.factory
 
-    def handler(self, path):
+    def handler(self, **query):
         handler = object.__new__(Handler)
-        handler.server, handler.path, handler.headers = self.server, path, {}
+        handler.server, handler.query, handler.headers = self.server, {key: [value] for key, value in query.items()}, {}
         handler.json = Mock()
         return handler
 
@@ -66,7 +66,7 @@ class DaemonBoundariesTest(unittest.TestCase):
             return insert(rows, *args, **options)
 
         with patch.object(s.timeline, 'ingest', revoke):
-            self.handler('/context/timeline')._timeline_post({'records': [{'ts': time.time(), 'kind': 'click',
+            self.handler()._timeline_post({'records': [{'ts': time.time(), 'kind': 'click',
                 'app': 'Editor', 'tree': {'mode': 'full', 'text': 'window marker'}}]})
         self.assertEqual(s.timeline.db.execute('SELECT * FROM timeline').fetchall(), [])
 
@@ -84,8 +84,7 @@ class DaemonBoundariesTest(unittest.TestCase):
         self.assertEqual(status, 202, result)
         self.server._wait_for_closing_turns(time.monotonic() + 5)
         self.assertTrue(self.c.store.list())
-        h = self.handler('/memory?scope=history')
-        h.route_match = None
+        h = self.handler(scope='history')
         h._memory_delete()
         h.json.assert_called_once_with(200, {'facts_deleted': 0})
         self.assertEqual(self.server.history.page(model=True)[0], [])

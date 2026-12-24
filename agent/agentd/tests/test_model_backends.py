@@ -449,12 +449,13 @@ class ModelEndpointsTest(unittest.TestCase):
                 contextlib.closing(open_store(Path(directory) / "agentd.sqlite")) as db:
             meter = UsageMeter(db)
             handler = SettingsMixin()
-            handler.server = NS(usage=meter, character_agent=NS(
+            handler.json = lambda status, body: (status, body)
+            handler.server = NS(usage=meter, models=True, character_agent=NS(
                 engine=NS(meter=functools.partial(Engine.meter, NS(server=NS(usage=meter))), config=lambda wait: main, route_error=lambda config: None,
-                _pi_connection=lambda config: {"provider": "deepseek", "auth_source": "api_key"},
+                _pi_connection=lambda config: {"provider": "deepseek", "auth_source": "api_key"}, mended=lambda: None,
                 _session_factory=lambda definitions, config, actor_id, native_tools, retry: Session())))
             for _ in range(tests):
-                self.assertTrue(handler._model_test()["ok"])
+                self.assertEqual(handler._model_test(body={})[0], 200)
             self.assertIsNone(meter.refusal("memory_extract"))
             today = meter.today()
             self.assertEqual(today["by_call"]["model_test"]["calls"], tests)

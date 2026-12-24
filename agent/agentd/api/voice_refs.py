@@ -1,5 +1,4 @@
 import base64
-from urllib.parse import parse_qs, urlparse
 
 from voice.references import References, Refused
 from voice.tuning import BREEZE_LANGUAGES
@@ -15,7 +14,7 @@ class VoiceRefsMixin:
         return References(self.server.bindings.repository, self.server.voice_tuning)
 
     def _voice_references(self, cid):
-        language = parse_qs(urlparse(self.path).query).get("language", [None])[0]
+        language = self.arg("language")
         if language not in BREEZE_LANGUAGES:
             return self.json(400, {"error": "invalid_payload"})
         references = self._references(cid)

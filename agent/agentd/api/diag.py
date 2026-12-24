@@ -1,49 +1,35 @@
 import json
 import time
-from urllib.parse import parse_qs, urlparse
 
 from traces.trace_store import BATCH_MAX, PAGE_MAX
 
 
 class DiagMixin:
-    def _trace_read(self, _trace_id=None):
-        url = urlparse(self.path)
-        path, match, query = url.path, self.route_match, parse_qs(url.query)
+    def _trace_turn(self, trace_id):
         store = self.server.trace
         if store is None:
             return self.json(503, {"error": "no_trace"})
-        with_text = query.get("with_text", ["0"])[0] == "1"
-        if match:
-            found = store.turn(match.group(1), with_text)
-            if not found["events"]:
-                return self.json(404, {"error": "unknown_trace"})
-            return self.json(200, found)
-        one = lambda key: query[key][0] if key in query else None  # noqa: E731
+        found = store.turn(trace_id, self.arg("with_text") == "1")
+        if not found["events"]:
+            return self.json(404, {"error": "unknown_trace"})
+        self.json(200, found)
+
+    def _trace_turns(self):
+        store = self.server.trace
+        if store is None:
+            return self.json(503, {"error": "no_trace"})
         try:
-            raw = parse_qs(url.query, keep_blank_values=True)
-            limit = int(one("limit") or {"/trace/turns": 50, "/trace/events": PAGE_MAX}.get(path, 100))
+            limit = int(self.arg("limit", 50))
             if not 1 <= limit <= PAGE_MAX:
                 raise ValueError(limit)
-            if path == "/trace/turns":
-                ids = {key: raw[key] for key in ("turn_id", "trace_id") if key in raw}
-                turns = store.turns(one("since"), limit, one("source"), one("result"), **ids)
-                owners = self.server.history.conversations.owners_of_turns(t["turn_id"] for t in turns)
-                for turn in turns:
-                    turn["conversation_id"] = owners.get(turn["turn_id"])
-                body = {"turns": turns}
-            elif path == "/trace/events":
-                kinds = raw["kinds"][0].split(",") if "kinds" in raw else None
-                events, cursor = store.events(one("since"), one("until"), kinds, limit, raw.get("cursor", [None])[0])
-                body = {"events": events, "cursor": cursor}
-            else:
-                # parse_qs drops blank values, so an empty id is looked for in the raw query.
-                ids = {key: raw[key][0] for key in ("trace_id", "request_id") if key in raw}
-                if "" in ids.values():
-                    raise ValueError(ids)
-                body = {"events": store.decisions(one("kind"), one("since"), limit, **ids)}
+            ids = {key: self.query[key] for key in ("turn_id", "trace_id") if key in self.query}
+            turns = store.turns(self.arg("since"), limit, self.arg("source"), self.arg("result"), **ids)
         except (ValueError, TypeError):  # TypeError: a since without a time zone
             return self.json(400, {"error": "invalid_query"})
-        self.json(200, body)
+        owners = self.server.history.conversations.owners_of_turns(t["turn_id"] for t in turns)
+        for turn in turns:
+            turn["conversation_id"] = owners.get(turn["turn_id"])
+        self.json(200, {"turns": turns})
 
     def _trace_events(self, body):
         store = self.server.trace

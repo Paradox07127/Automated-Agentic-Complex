@@ -8,14 +8,14 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from test_trace_server import TraceServerCase  # noqa: E402
-from support import validate_stream  # noqa: E402
+from support import trace_events, validate_stream  # noqa: E402
 
 TITLE = "某个私密的窗口标题"
 
 
 class DiagStateTest(TraceServerCase):
     def tearDown(self):
-        self.assertEqual(validate_stream(self.request("GET", "/trace/events")[1]["events"]), [])
+        self.assertEqual(validate_stream(trace_events(self.server.trace)), [])
         self.assertEqual(self.server.trace_errors, 0)
         super().tearDown()
 

@@ -2,7 +2,6 @@ from contextlib import contextmanager, suppress
 import json
 import logging
 import os
-from urllib.parse import parse_qs, urlparse
 
 import c1
 from character.pack_rows import listed
@@ -227,7 +226,7 @@ class CharacterMixin:
 
     def _motion_edits_get(self):
         """?character_id=<the character the shell shows>"""
-        [character] = parse_qs(urlparse(self.path).query).get("character_id") or [""]
+        character = self.arg("character_id", "")
         with self._her_motions(character) as spatial:
             if spatial is not None:
                 self._motion_edits(character, spatial, [])

@@ -1,4 +1,4 @@
-from urllib.parse import parse_qs, urlparse
+from functools import wraps
 
 from api.views import _add_failures, _add_guide_actions
 from character_agent.services.taken_back import stop_readers
@@ -6,7 +6,6 @@ from daemon.constants import MAX_MESSAGE, say_text
 from daemon.lifecycle import line_end
 from daemon.line import Message
 from infra.store import checkpoint
-from route_registry import CONVERSATION_ACTION_PATH, CONVERSATION_PATH, CONVERSATION_TURNS_PATH, OWN_SESSION_PATH
 
 
 def conversations_snapshot(server, character):
@@ -25,148 +24,188 @@ def conversations_snapshot(server, character):
                  'busy': job_busy or character == server.character and _busy(server)}
 
 
-def route(h, method, path):
-    session = OWN_SESSION_PATH.fullmatch(path)
-    # ['conversations', conversation id, action or None]
-    conversation = path.split('/')[1:] + [None] if any(p.fullmatch(path) for p in (
-        CONVERSATION_PATH, CONVERSATION_TURNS_PATH, CONVERSATION_ACTION_PATH)) else None
-    reply, server = h.json, h.server
-    if server.closing: return reply(503, {'error': 'unavailable'})
+def _answers(action):
+    """An action that returns its status and body, or raises the code of its refusal."""
+    @wraps(action)
+    def answer(h, *args, **body):
+        if h.server.closing:
+            return h.json(503, {'error': 'unavailable'})
+        try:
+            reply = action(h, *args, **body)
+        except (ValueError, TypeError) as error:
+            code = str(error) if isinstance(error, ValueError) else 'invalid_payload'
+            reply = 404 if code in ('unknown_conversation', 'unknown_character') else 409 if code in (
+                'version_conflict', 'archived', 'busy', 'conversation_not_active', 'interaction_version_changed',
+                'interaction_cancelled', 'interaction_character_changed') else 400, {'error': code}
+        return h.json(*reply)
+    return answer
+
+
+def _conversation(server, ident):
+    item = server.history.conversations.get(ident)
+    if item is None: raise ValueError('unknown_conversation')
+    return item
+
+
+def _reload(server):
+    server.cancel_turn('client_cancel')
+    server.reload_conversation()
+
+
+def _own_session(h, ident, delete):
+    server = h.server
+    if server.sessions is None: return 503, {'error': 'no_sessions'}
+    owned = server.sessions.sessions.get(ident)
+    status, value = server.sessions.manage(ident, h.body(), delete=delete)
+    if status == 200 and delete and owned is not None and owned.native_id:
+        server.registry.forget_session(owned.target, owned.native_id)
+    return status, value
+
+
+@_answers
+def update_session(h, ident):
+    return _own_session(h, ident, False)
+
+
+@_answers
+def delete_session(h, ident):
+    return _own_session(h, ident, True)
+
+
+@_answers
+def conversations(h):
+    return conversations_snapshot(h.server, h.query.get('character', [h.server.character])[0])
+
+
+@_answers
+def turns(h, ident):
+    server, store = h.server, h.server.history.conversations
     try:
-        if session:
-            if server.sessions is None: return reply(503, {'error': 'no_sessions'})
-            owned = server.sessions.sessions.get(session[1])
-            status, value = server.sessions.manage(session[1], h.body(), delete=method == 'DELETE')
-            if status == 200 and method == 'DELETE' and owned is not None and owned.native_id:
-                server.registry.forget_session(owned.target, owned.native_id)
-            return reply(status, value)
-        store = server.history.conversations
-        if method == 'GET':
-            if path == '/conversations':
-                character = parse_qs(urlparse(h.path).query, keep_blank_values=True).get('character', [server.character])[0]
-                return reply(*conversations_snapshot(server, character))
-            if conversation[2] == 'turns':
-                query = parse_qs(urlparse(h.path).query)
-                try:
-                    before = int(query['before'][0]) if 'before' in query else None
-                    limit = int(query.get('limit', ['100'])[0])
-                except ValueError:
-                    raise ValueError('invalid_cursor') from None
-                running = server.running_turns(conversation[1])  # first: one that ends now is in the page
-                page = {**store.turns(conversation[1], before, limit), 'running': running}
-                _add_guide_actions(server, page['turns'])
-                _add_failures(server, page['turns'])
-                if server.memory is not None:
-                    sources = {'history:' + str(turn['turn_id'] or turn['id']): turn for turn in page['turns']}
-                    for source, facts in server.memory.learned(sources, store.get(conversation[1])['character_id']).items():
-                        sources[source]['learned'] = facts
-                return reply(200, page)
-        body = h.body()
-        if not isinstance(body, dict): raise ValueError('invalid_payload')
-        if conversation and conversation[2] == 'messages':
-            answered = None
-            with server._switch_lock:
-                if 'reply_to' not in body:
-                    if not say_text(body.get('text'), MAX_MESSAGE): raise ValueError('invalid_text')
-                    if not 1 <= len(body.get('scope_id', '-')) <= 128: raise ValueError('invalid_scope_id')
-                ident = conversation[1]
-                item = store.get(ident)
-                if item is None: raise ValueError('unknown_conversation')
-                if item['character_id'] != server.character:
-                    return reply(409, {'error': 'character_not_present', 'character_id': item['character_id']})
-                if item['archived']: raise ValueError('archived')
-                if not item['active']: raise ValueError('conversation_not_active')
-                controller = server.character_agent
-                if 'reply_to' in body:
-                    target = body['reply_to']
-                    if controller is None: return reply(503, {'error': 'character_runtime_unavailable'})
-                    card = controller.interactions.get(target['request_id'])
-                    if not card or card['conversation_id'] != ident:
-                        raise ValueError('invalid_reply_target')
-                    if card['state'] != 'pending': raise ValueError('interaction_version_changed')
-                    if (card['data'] or {}).get('character_id') != server.character:
-                        raise ValueError('invalid_reply_target')
-                    answered = card['request_id'], target['revision'], body['answers']
-                else:
-                    options = {k: body[k] for k in ('look', 'look_window', 'scope_id') if k in body}
-                    if 'quote_turn' in body:
-                        quote = body['quote_turn']
-                        row = store.turn(ident, quote['turn_id'])
-                        if row is None: raise ValueError('invalid_quote_turn')
-                        user = quote['part'] == 'user'
-                        options['reply_to'] = {'kind': 'turn', 'id': quote['turn_id'], 'speaker': 'user' if user else row['character_id'],
-                                               'text': row['user_text'] if user else row['reply']}
-            if answered is not None:
-                return reply(*controller.answer(*answered))
-            return reply(*server.say(Message(body['text'], conversation_id=ident, **options)))
-        with server._switch_lock:
-            if server.closing:
-                return reply(503, {'error': 'unavailable'})
-            if path == '/conversations':
-                character = body.get('character_id', server.character)
-                if character is None and 'character_id' not in body: return reply(409, {'error': 'no_character'})
-                if character not in server.characters.ids(): raise ValueError('unknown_character')
-                present = character == server.character
-                if present and _busy(server): raise ValueError('busy')
-                with server._write_lock:
-                    value = store.create(body.get('title', '新对话'), character)
-                if present:
-                    server.cancel_turn('client_cancel')
-                    server.reload_conversation()
-                return reply(201, value)
-            ident, action = conversation[1:3]
-            if action == 'cancel':
-                if 'run_id' not in body: raise ValueError('invalid_payload')
-                if store.get(ident) is None: raise ValueError('unknown_conversation')
-                controller = server.character_agent
-                if controller is None: return reply(503, {'error': 'character_runtime_unavailable'})
-                return reply(*controller.cancel_conversation(ident, body['run_id'], body['generation']))
-            activate, delete = action == 'activate', method == 'DELETE'
-            if delete:
-                item = store.get(ident)
-                if item is None:
-                    return reply(200, {'deleted': True})  # a retry after a lost answer
-                runs = server.runs
-                reload = item['character_id'] == server.character
-                if server.character_agent is not None: server.character_agent.end_waiting(ident)
-                with server._write_lock:
-                    deleted, found = store.delete(ident, body, runs=runs, traces=server.trace,
-                                                  busy_character=server.character if reload and _busy(server) else None)
-                    server.diag.redact(lambda item: None if item['data'].get('turn_id') in deleted else item)
-                    def scrub(item):
-                        data = item['data']
-                        if data.get('conversation_id') != ident and data.get('run_id') not in deleted \
-                                and data.get('line_id') not in deleted:
-                            return item
-                        return {**item, 'data': line_end(data)} \
-                            if item.get('event') == 'line' and data.get('final') else None
-                    server.feed.redact(scrub)
-                    server.feed.publish('conversation', {'action': 'deleted', 'conversation_id': ident})
-                stop_readers(server, found, 'context_changed', server.character_agent and server.character_agent.jobs)
-                server.stack_view.forget_runs(deleted)
-                server.stack_view.refresh()
-                if reload:
-                    server.cancel_turn('client_cancel')
-                    server.reload_conversation()
-                checkpoint(store)  # the WAL keeps no copy of the deleted turns
-                return reply(200, {'deleted': True})
-            with server._write_lock:
-                item = store.get(ident)
-                if item is None: raise ValueError('unknown_conversation')
-                present = item['character_id'] == server.character
-                if present and _busy(server) and (activate or item['active'] and body.get('archived')): raise ValueError('busy')
-                value = store.update(ident, body, activate=activate)
-                reload = present and item['active'] != value['active']
-            if reload:
-                server.cancel_turn('client_cancel')
-                server.reload_conversation()
-            return reply(200, value)
-    except (ValueError, TypeError) as error:
-        code = str(error) if isinstance(error, ValueError) else 'invalid_payload'
-        status = 404 if code in ('unknown_conversation', 'unknown_character') else 409 if code in (
-            'version_conflict', 'archived', 'busy', 'conversation_not_active', 'interaction_version_changed',
-            'interaction_cancelled', 'interaction_character_changed') else 400
-        return reply(status, {'error': code})
+        before = h.arg('before') and int(h.arg('before'))
+        limit = int(h.arg('limit', 100))
+    except ValueError:
+        raise ValueError('invalid_cursor') from None
+    running = server.running_turns(ident)  # first: one that ends now is in the page
+    page = {**store.turns(ident, before, limit), 'running': running}
+    _add_guide_actions(server, page['turns'])
+    _add_failures(server, page['turns'])
+    if server.memory is not None:
+        sources = {'history:' + str(turn['turn_id'] or turn['id']): turn for turn in page['turns']}
+        for source, facts in server.memory.learned(sources, store.get(ident)['character_id']).items():
+            sources[source]['learned'] = facts
+    return 200, page
+
+
+@_answers
+def create(h, body):
+    server = h.server
+    with server._switch_lock:
+        character = body.get('character_id', server.character)
+        if character is None and 'character_id' not in body: return 409, {'error': 'no_character'}
+        if character not in server.characters.ids(): raise ValueError('unknown_character')
+        present = character == server.character
+        if present and _busy(server): raise ValueError('busy')
+        with server._write_lock:
+            value = server.history.conversations.create(body.get('title', '新对话'), character)
+        if present: _reload(server)
+        return 201, value
+
+
+@_answers
+def message(h, ident, body):
+    server, store, answered = h.server, h.server.history.conversations, None
+    with server._switch_lock:
+        if 'reply_to' not in body and not say_text(body.get('text'), MAX_MESSAGE): raise ValueError('invalid_text')
+        item = _conversation(server, ident)
+        if item['character_id'] != server.character:
+            return 409, {'error': 'character_not_present', 'character_id': item['character_id']}
+        if item['archived']: raise ValueError('archived')
+        if not item['active']: raise ValueError('conversation_not_active')
+        controller = server.character_agent
+        if 'reply_to' in body:
+            target = body['reply_to']
+            if controller is None: return 503, {'error': 'character_runtime_unavailable'}
+            card = controller.interactions.get(target['request_id'])
+            if not card or card['conversation_id'] != ident:
+                raise ValueError('invalid_reply_target')
+            if card['state'] != 'pending': raise ValueError('interaction_version_changed')
+            if (card['data'] or {}).get('character_id') != server.character:
+                raise ValueError('invalid_reply_target')
+            answered = card['request_id'], target['revision'], body['answers']
+        else:
+            options = {k: body[k] for k in ('look', 'look_window', 'scope_id') if k in body}
+            if 'quote_turn' in body:
+                quote = body['quote_turn']
+                row = store.turn(ident, quote['turn_id'])
+                if row is None: raise ValueError('invalid_quote_turn')
+                user = quote['part'] == 'user'
+                options['reply_to'] = {'kind': 'turn', 'id': quote['turn_id'], 'speaker': 'user' if user else row['character_id'],
+                                       'text': row['user_text'] if user else row['reply']}
+    if answered is not None:
+        return controller.answer(*answered)
+    return server.say(Message(body['text'], conversation_id=ident, **options))
+
+
+@_answers
+def cancel(h, ident, body):
+    server = h.server
+    with server._switch_lock:
+        if 'run_id' not in body: raise ValueError('invalid_payload')
+        _conversation(server, ident)
+        if server.character_agent is None: return 503, {'error': 'character_runtime_unavailable'}
+        return server.character_agent.cancel_conversation(ident, body['run_id'], body['generation'])
+
+
+def _update(server, ident, body, activate):
+    with server._switch_lock:
+        with server._write_lock:
+            item = _conversation(server, ident)
+            present = item['character_id'] == server.character
+            if present and _busy(server) and (activate or item['active'] and body.get('archived')): raise ValueError('busy')
+            value = server.history.conversations.update(ident, body, activate=activate)
+        if present and item['active'] != value['active']: _reload(server)
+        return 200, value
+
+
+@_answers
+def activate(h, ident, body):
+    return _update(h.server, ident, body, True)
+
+
+@_answers
+def update(h, ident):
+    return _update(h.server, ident, h.body(), False)
+
+
+@_answers
+def delete(h, ident):
+    server, body, store = h.server, h.body(), h.server.history.conversations
+    if not isinstance(body, dict): raise ValueError('invalid_payload')
+    with server._switch_lock:
+        item = store.get(ident)
+        if item is None:
+            return 200, {'deleted': True}  # a retry after a lost answer
+        present = item['character_id'] == server.character
+        if server.character_agent is not None: server.character_agent.end_waiting(ident)
+        with server._write_lock:
+            deleted, found = store.delete(ident, body, runs=server.runs, traces=server.trace,
+                                          busy_character=server.character if present and _busy(server) else None)
+            server.diag.redact(lambda item: None if item['data'].get('turn_id') in deleted else item)
+            def scrub(item):
+                data = item['data']
+                if data.get('conversation_id') != ident and data.get('run_id') not in deleted \
+                        and data.get('line_id') not in deleted:
+                    return item
+                return {**item, 'data': line_end(data)} \
+                    if item.get('event') == 'line' and data.get('final') else None
+            server.feed.redact(scrub)
+            server.feed.publish('conversation', {'action': 'deleted', 'conversation_id': ident})
+        stop_readers(server, found, 'context_changed', server.character_agent and server.character_agent.jobs)
+        server.stack_view.forget_runs(deleted)
+        server.stack_view.refresh()
+        if present: _reload(server)
+        checkpoint(store)  # the WAL keeps no copy of the deleted turns
+        return 200, {'deleted': True}
 
 
 def _busy(server):

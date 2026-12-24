@@ -1,20 +1,20 @@
 
 
-def route(h, method, path):
-    inbox = h.server.inbox
-    if method == "GET":
-        h.json(200, inbox.view())
-    elif path == "/desktop/inbox/unread":
-        h.json(200, inbox.add_unread(h.body()))
-    elif path == "/desktop/inbox/notice":
-        body = h.body()
-        h.json(200, inbox.notice(body["id"], body["text"]))
-    elif path == "/desktop/inbox/unread/open":
-        h.json(200, {"item": inbox.open_unread()})
-    else:
-        body = h.body()
-        if "all" in body:
-            inbox.read_all()
-            h.json(200, {"session_id": None})
-        else:
-            h.json(200, {"session_id": inbox.read(body["id"])})
+def show(h):
+    h.json(200, h.server.inbox.view())
+
+
+def add_unread(h, body):
+    h.json(200, h.server.inbox.add_unread(body))
+
+
+def notice(h, body):
+    h.json(200, h.server.inbox.notice(body["id"], body["text"]))
+
+
+def open_unread(h, body):
+    h.json(200, {"item": h.server.inbox.open_unread()})
+
+
+def read(h, body):
+    h.json(200, {"session_id": h.server.inbox.read_all() if "all" in body else h.server.inbox.read(body["id"])})

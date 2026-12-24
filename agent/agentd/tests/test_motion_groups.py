@@ -60,7 +60,7 @@ class MotionGroupsRouteTest(test_spatial.ServerCase):
         def drawn(package, links):
             asked.append(links)
             return {**GRAPH, "chains": {"wave": []}}
-        with mock.patch("character.motion_graph_routes.motion_graph", drawn):
+        with mock.patch("character.routes.motion_graph", drawn):
             body = self.request("GET", "/characters/hero/motion-graph")[1]
         links = self.server.motion_edits.links("hero")
         self.assertEqual((body["chains"], body["chain_links"], asked), ({"wave": []}, links, [links]))

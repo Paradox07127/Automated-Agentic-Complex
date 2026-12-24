@@ -28,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_library import SUFFIX, container  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from traces.trace_format import validate_event  # noqa: E402
+from traces.trace_store import EVENT, _event  # noqa: E402
 
 UI = "ui-token"
 # A ProactiveLog that keeps nothing, for the thoughts and signals a test builds without a store.
@@ -558,6 +559,13 @@ def request(self, method, path, body=None, token=UI, timeout=5):
     data = json.loads(response.read() or b"null")
     conn.close()
     return response.status, data
+
+
+def trace_events(store):
+    """Every event in store, oldest first, without its texts."""
+    store.flush()
+    with store.lock:
+        return [_event(row) for row in store.db.execute(f"SELECT {EVENT} FROM trace_events ORDER BY id")]
 
 
 def validate_stream(events):
