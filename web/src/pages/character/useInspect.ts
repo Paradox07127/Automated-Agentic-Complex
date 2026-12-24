@@ -40,18 +40,19 @@ function stageFrame(stage: Element): [number, number, number, number] {
   return [x, y, clamp(s.width / l.width, 0, 1 - x), clamp(s.height / l.height, 0, 1 - y)];
 }
 
-/** Sends `camera` and the stage's place in the preview layer to the shell as the view, at most once a frame and only when it
- *  changed. The stage's place follows its size, the window's and its transitions; `stop` gives the whole layer back. */
-export function followStage(stage: HTMLElement, camera: () => Camera = home) {
+/** Sends `camera`, the stage's place in the preview layer and, with a `room`, the share of her side view its camera shows to the
+ *  shell as the view, at most once a frame and only when it changed. They follow the stage's size, the window's and the
+ *  transitions of the stage and the room; `stop` gives the whole layer back. */
+export function followStage(stage: HTMLElement, camera: () => Camera = home, room: Element | null = null) {
   let frame = 0;
   let sent = '';
-  // The stage's properties in transition: the place follows them every frame until they end.
+  // The properties in transition: the view follows them every frame until they end.
   const moving = new Set<string>();
   const flush = () => {
     cancelAnimationFrame(frame);
     frame = 0;
     if (moving.size > 0) schedule();
-    const v: PreviewView = { ...camera(), frame: stageFrame(stage) };
+    const v: PreviewView = { ...camera(), frame: stageFrame(stage), ...(room && { silhouette: 1 - Number(getComputedStyle(room).getPropertyValue('--room-close')) }) };
     const key = JSON.stringify(v);
     if (key === sent) return;
     sent = key;
@@ -61,7 +62,7 @@ export function followStage(stage: HTMLElement, camera: () => Camera = home) {
     if (!frame) frame = requestAnimationFrame(flush);
   };
   const run = (e: TransitionEvent) => {
-    if (e.target !== stage) return;
+    if (e.target !== e.currentTarget) return;
     if (e.type === 'transitionrun') moving.add(e.propertyName);
     else moving.delete(e.propertyName);
     schedule();
@@ -69,7 +70,10 @@ export function followStage(stage: HTMLElement, camera: () => Camera = home) {
   flush();
   const listening = new AbortController();
   const { signal } = listening;
-  for (const type of ['transitionrun', 'transitionend', 'transitioncancel'] as const) stage.addEventListener(type, run, { signal });
+  for (const type of ['transitionrun', 'transitionend', 'transitioncancel'] as const) {
+    stage.addEventListener(type, run, { signal });
+    room?.addEventListener(type, run as EventListener, { signal });
+  }
   window.addEventListener('resize', schedule, { signal });
   const ro = new ResizeObserver(schedule);
   ro.observe(stage);
@@ -94,7 +98,7 @@ export function useInspect(grip: HTMLElement | null, stage: HTMLElement | null, 
   useEffect(() => {
     if (!grip || !stage) return;
     let drag: { id: number; x: number; y: number; pan: boolean } | null = null;
-    const { flush, schedule, stop } = followStage(stage, () => camera.current);
+    const { flush, schedule, stop } = followStage(stage, () => camera.current, document.querySelector('[data-training-room]'));
     const changed = () => {
       setMoved(!atHome(camera.current));
       setLook({ turn: camera.current.turn, tilt: camera.current.tilt });

@@ -44,7 +44,8 @@ export interface PreviewSequence {
 /**
  * `avatar.preview.view`, the live preview's inspection camera (C3 预览 XPC `view`): `turn` degrees on her yaw, `tilt` degrees on her
  * pitch (±80), `zoom` the share 0.1–2 of the fitted frame shown, `pan` the shown centre's offset from the fit's in fitted-frame sizes
- * (y down), and `frame` where the fit sits in the placed rect as x, y, w, h shares of it (y down). Zoom and tilt are clamped.
+ * (y down), and `frame` where the fit sits in the placed rect as x, y, w, h shares of it (y down). `silhouette` is the share 0–1 of its
+ * opacity her side view on the 3D stage is drawn at, 0 without one. Zoom, tilt and silhouette are clamped.
  */
 export interface PreviewView {
   turn: number;
@@ -52,6 +53,7 @@ export interface PreviewView {
   zoom: number;
   pan?: [number, number];
   frame?: [number, number, number, number];
+  silhouette?: number;
 }
 
 /** `avatar.preview.control` of a stage preview. */

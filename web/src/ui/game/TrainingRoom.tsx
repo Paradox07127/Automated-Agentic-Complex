@@ -35,29 +35,35 @@ const CONTOURS = [
 
 /** 训练场 */
 export interface TrainingRoomProps {
+  /** The live preview draws the game's 3D stage over this room, its lattice, floor curves and her side view with it. */
+  stage?: boolean | undefined;
   /** Her side view on the wall behind her; it fades as the camera goes close. */
   silhouette?: string | undefined;
 }
 
 /** The page sets the camera: `--room-floor-y` (the floor line, from the top; default 76.9 %) and `--room-close` (0 the 总览 camera, 1 the closer 档案 one: its lattice, the floor panned left). */
-export function TrainingRoom({ silhouette }: TrainingRoomProps) {
+export function TrainingRoom({ stage, silhouette }: TrainingRoomProps) {
   return (
     <div className={styles.room} aria-hidden="true" data-training-room="" data-stub="TrainingRoom">
-      <svg className={styles.floor} viewBox="0 0 130 100" preserveAspectRatio="none">
-        {CONTOURS.map((d) => (
-          <path key={d} d={d} />
-        ))}
-      </svg>
-      <svg className={styles.lattice} viewBox="0 0 100 100" preserveAspectRatio="none">
-        {[LATTICE_OVERVIEW, LATTICE_CLOSE].map((segs, i) => (
-          <g key={i} className={i ? styles.close : styles.overview}>
-            {segs.map(([x1, y1, x2, y2]) => (
-              <line key={`${x1} ${y1} ${x2} ${y2}`} x1={x1} y1={y1} x2={x2} y2={y2} />
+      {!stage && (
+        <>
+          <svg className={styles.floor} viewBox="0 0 130 100" preserveAspectRatio="none">
+            {CONTOURS.map((d) => (
+              <path key={d} d={d} />
             ))}
-          </g>
-        ))}
-      </svg>
-      {silhouette && (
+          </svg>
+          <svg className={styles.lattice} viewBox="0 0 100 100" preserveAspectRatio="none">
+            {[LATTICE_OVERVIEW, LATTICE_CLOSE].map((segs, i) => (
+              <g key={i} className={i ? styles.close : styles.overview}>
+                {segs.map(([x1, y1, x2, y2]) => (
+                  <line key={`${x1} ${y1} ${x2} ${y2}`} x1={x1} y1={y1} x2={x2} y2={y2} />
+                ))}
+              </g>
+            ))}
+          </svg>
+        </>
+      )}
+      {!stage && silhouette && (
         <div className={styles.silhouette}>
           <img key={silhouette} src={silhouette} alt="" draggable={false} />
         </div>

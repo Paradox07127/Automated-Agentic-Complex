@@ -76,6 +76,7 @@ def _listed(library, row, package, refusal):
         except UNREAD as error:
             LOG.warning("%s: %s not read: %r", package.id, name, error)
             return otherwise
+    entry["stage"] = part("stage", lambda: listed(_presentation(package), "interaction", "stage.json"), False)
     entry["expressions"] = part("expressions", lambda: _expressions(package), [])
     entry["imports"] = part("imports", lambda: dict(zip(("outfits", "motions"), library.import_counts(package))), None)
     entry["outfits"] = part("outfits", lambda: _outfits(library, package), [])

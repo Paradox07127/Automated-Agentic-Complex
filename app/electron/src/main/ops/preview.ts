@@ -75,11 +75,12 @@ export function previewOps(ctx: OpsContext): PageOps {
       });
     },
     'avatar.preview.view': ([v]) => {
-      const { turn, zoom, tilt = 0, pan = [0, 0], frame = [0, 0, 1, 1] } = asObject(v) ?? {};
-      if (!finite(turn) || !finite(zoom) || !finite(tilt) || !numbers(pan, 2) || !numbers(frame, 4) || !inside(frame)) {
-        throw new BridgeFailure('invalid_args', '{turn, tilt?, zoom, pan?: [x, y], frame?: [x, y, w, h] inside 0–1}: finite numbers');
+      const { turn, zoom, tilt = 0, pan = [0, 0], frame = [0, 0, 1, 1], silhouette = 0 } = asObject(v) ?? {};
+      if (!finite(turn) || !finite(zoom) || !finite(tilt) || !finite(silhouette) || !numbers(pan, 2) || !numbers(frame, 4) || !inside(frame)) {
+        throw new BridgeFailure('invalid_args', '{turn, tilt?, zoom, pan?: [x, y], frame?: [x, y, w, h] inside 0–1, silhouette?}: finite numbers');
       }
-      host('avatar.preview.view').view({ turn, tilt: clamp(tilt, -80, 80), zoom: clamp(zoom, 0.1, 2), pan: pan as CameraView['pan'], frame: frame as CameraView['frame'] });
+      host('avatar.preview.view').view({ turn, tilt: clamp(tilt, -80, 80), zoom: clamp(zoom, 0.1, 2), pan: pan as CameraView['pan'], frame: frame as CameraView['frame'],
+        silhouette: clamp(silhouette, 0, 1) });
       return null;
     },
   };

@@ -85,6 +85,23 @@ describe('useInspect', () => {
     expect(last().pan![0] + 0.5 * last().zoom).toBeCloseTo(0.5);
   });
 
+  it('sends the share of her side view the room\'s camera shows, frame by frame while that camera moves', () => {
+    const room = document.body.appendChild(document.createElement('div'));
+    room.dataset.trainingRoom = '';
+    render(<Probe />);
+    expect(last().silhouette).toBe(1);
+    const transition = (type: string) => fireEvent(room, Object.assign(new Event(type), { propertyName: '--room-close' }));
+    transition('transitionrun');
+    room.style.setProperty('--room-close', '0.25');
+    flush();
+    expect(last().silhouette).toBe(0.75);
+    room.style.setProperty('--room-close', '1');
+    flush();
+    expect(last().silhouette).toBe(0);
+    transition('transitionend');
+    room.remove();
+  });
+
   it('a new character starts her at the default view; the frame asked for before does not send the old one; unmount resets', () => {
     const { rerender, unmount } = render(<Probe />);
     const el = grip();

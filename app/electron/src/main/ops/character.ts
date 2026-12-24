@@ -890,7 +890,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         const at = c.installed_at !== null && { installedAt: c.installed_at };
         if ('unreadable' in c) return { ...bare, name: c.name, active: false, ...at, damaged: true };
         const loadFailure = ctx.library.unloadable(id, c.package), active = id === current;
-        return { ...bare, name: c.name, en: c.en, active, voice: c.voice, version: c.version,
+        return { ...bare, name: c.name, en: c.en, active, voice: c.voice, version: c.version, stage: c.stage,
           ...Object.fromEntries((Object.keys(c.art) as ArtKind[]).map((kind) => [kind, `${SCHEME}://${HOST}/characters/${id}/${kind}.${ART_TYPES[kind]}`])), bytes: c.bytes, keptBytes: c.kept_bytes, ...at,
           ...(c.imports && { imports: c.imports }), ...(c.gender && { gender: c.gender }), ...(c.origin && { origin: c.origin as unknown as ModelOrigin }), ...(loadFailure && { loadFailure }),
           ...(active && looksOf(ctx, root, c)) };

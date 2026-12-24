@@ -116,6 +116,9 @@
                   "null"
                 ]
               },
+              "stage": {
+                "type": "boolean"
+              },
               "expressions": {
                 "type": "array",
                 "items": {
@@ -225,6 +228,7 @@
               "bytes",
               "kept_bytes",
               "origin",
+              "stage",
               "expressions",
               "imports",
               "outfits",

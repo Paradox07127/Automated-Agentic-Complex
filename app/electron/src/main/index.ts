@@ -613,7 +613,7 @@ const preview = previewTransport ? new PreviewController({
     hiddenLayers: hostLink.hiddenLayers }),
   library: (id) => loadMotionLibrary(roster, id, shellPlatform()),
   modSettings: (id) => looks.modSettings(id) ?? {},
-  renderArgs: () => lookArguments(readObject()),
+  renderArgs: () => [...lookArguments(readObject()), '--agentic-complex-scene-stage', 'charinfo'],
   dance: (character, id, signal) => danceFolder(character, id, signal),
 }) : null;
 const shownCharacter = () => currentCharacterOf(switcher, hostLink, launched);

@@ -39,6 +39,8 @@ export interface CharacterEntry {
   active: boolean;
   /** The package has a voice profile; without one she only shows text and never speaks (agentd `voice_enabled`). */
   voice: boolean;
+  /** The package has the game's 3D stage (`interaction/stage.json`): the live preview draws the room behind her. */
+  stage?: boolean;
   /** `agentic-complex-ui://app/characters/<id>/head.png`; absent when the package has no head. */
   head?: string;
   /** `agentic-complex-ui://app/characters/<id>/portrait.png` (the package's own file); absent when the package has no portrait. */

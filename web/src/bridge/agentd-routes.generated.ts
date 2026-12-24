@@ -320,6 +320,7 @@ export interface CharactersResponse {
     bytes: number;
     kept_bytes: number;
     origin: Record<string, unknown> | null;
+    stage: boolean;
     expressions: Array<{ id: string; name: string }>;
     imports: { outfits: number; motions: number } | null;
     outfits: Array<{ id: string; name: string; created_at: string; folder: boolean }>;
