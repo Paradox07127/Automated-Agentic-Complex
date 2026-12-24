@@ -43,7 +43,8 @@ class MainMovesOnlyByLandTest(unittest.TestCase):
 
     def test_moving_main_by_hand_is_blocked(self):
         for command in ('git merge work', 'git merge --ff-only work', 'git pull', 'git cherry-pick work', 'git rebase work',
-                        'git update-ref refs/heads/main work', 'git push . work:main'):
+                        'git update-ref refs/heads/main work', 'git push . work:main',
+                        'pushd wt && git status; popd; git merge work', 'cd wt && git status; cd -; git merge work'):
             with self.subTest(command=command):
                 self.assertEqual(self.code(command, self.repo), 2)
         for command in (f'cd {self.repo} && git merge work', f'git -C {self.repo} merge work',
@@ -53,6 +54,7 @@ class MainMovesOnlyByLandTest(unittest.TestCase):
 
     def test_other_branches_and_the_public_remote_pass(self):
         for command, cwd in (('git merge main', self.wt), ('git rebase main', self.wt), ('cd wt && git merge main', self.repo),
+                             ('pushd wt && git merge main', self.repo),
                              ('git merge --abort', self.repo), ('git merge-base main work', self.repo),
                              ('git push origin work:main', self.repo), ('git commit -m "x; git merge work"', self.repo)):
             with self.subTest(command=command):

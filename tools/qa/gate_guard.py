@@ -35,7 +35,7 @@ QUEUED = [
 ]
 GIT_MOVE = re.compile(r'(?:^|[;&|(\n]|\b(?:then|do|else)\s|' + SHELL_ARGUMENT + r'["\'])\s*(?:\w+=\S*\s+)*(?:\S*/)?git'
                       r'((?:\s+-[Cc]\s+\S+|\s+-\S+)*)\s+(merge|pull|cherry-pick|rebase|update-ref|push)(?=[\s;&|)]|$)([^;&|)\n]*)')
-CD = re.compile(r'(?:^|[;&|(\n])\s*cd\s+([^\s;&|)]+)')
+CD = re.compile(r'(?:^|[;&|(\n])\s*(?:(?:cd|pushd)\s+([^\s;&|)]+)|popd\b)')
 MOVE_MESSAGE = 'main 只由 land.py 移动：在工作树里提交后，后台跑 `python3 -I tools/qa/land.py --checkout <工作树>`'
 
 
@@ -69,8 +69,11 @@ def moves_main(commands, cwd):
     for move in GIT_MOVE.finditer(commands):
         options, verb, rest = move.groups()
         words = [word.strip('"\'') for word in rest.split()]
-        folder = Path(cwd)
-        for step in [*CD.findall(commands[:move.start() + 1]), *re.findall(r'-C\s+(\S+)', options)]:
+        folder, steps = Path(cwd), []
+        for step in CD.findall(commands[:move.start() + 1]):
+            # popd and `cd -` go back.
+            steps = [*steps, step] if step not in ('', '-') else steps[:-1]
+        for step in [*steps, *re.findall(r'-C\s+(\S+)', options)]:
             folder /= Path(step.strip('"\'')).expanduser()
         if verb == 'push':
             names = [word for word in words if not word.startswith('-')]
