@@ -205,7 +205,7 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
         directives.append('This message replies to your line quoted in the material; carry on from it.' if replied
                           else 'Replying to an earlier line of yours whose text is gone: follow this message and don\'t invent what you said.')
     if cancel.material:
-        quoted.append("\nReminder source material: " + cancel.material)
+        quoted.append("\n" + cancel.material)
     lore_parts = []
     for tier, header in LORE_LABELS.items():
         entries = [f"\n- {entry['text']}" for entry in lore if entry["tier"] == tier]
