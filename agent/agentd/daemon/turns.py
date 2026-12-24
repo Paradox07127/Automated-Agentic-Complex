@@ -112,7 +112,7 @@ class TurnsMixin:
                     generation = self._cut("supersede")[1]
                 line = Line(self, secrets.token_hex(6), generation, said.source, said.text, side=side)
                 if not side:
-                    self._line = line
+                    self._line = self._user_line = line
                 self._live_lines.add(line)  # from here a cut finds it
                 self.guide.own(line)
             try:
@@ -183,9 +183,9 @@ class TurnsMixin:
         return {"wait": wait, "refused": refused, "controls": controls, "image_later": image_later}
 
     def _with_unread(self, said):
-        """(text, shown) of said after what the user said just before it, when that line fails, or ends with this one, before she had
-        begun on it."""
-        line, text = self._line, said.text
+        """(text, shown) of said after what the user said last, when that line fails, or ends with this one, before she had begun
+        on it; what she says of her own in between changes nothing."""
+        line, text = self._user_line, said.text
         trace = line.trace
         before = trace.get("words")
         if not before or trace.get("begun") or trace["turn_id"] in self._erased or not self._current(trace) \

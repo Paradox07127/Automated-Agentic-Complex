@@ -73,7 +73,7 @@ class IntegrationFixture(test_server.FeedServerCase):
         conn, response = self.open_feed()
         status, body = self.request('POST', '/say', {'text': text, **kwargs})
         self.assertEqual(status, 202, body)
-        events = self.lines_until_final(response); conn.close()
+        events = self.lines_until_final(response, body['line_id']); conn.close()
         self.assertFalse(events[-1].get('error'), events)
         return body, events
 
@@ -1076,13 +1076,16 @@ class IntegrationTests(IntegrationFixture):
             go.set()
             until(self, lambda: self.sent and not self.server._live_lines, timeout=3)
         self.assertEqual(self.sent[0]['message'], SENT['answered'])
-        self.assertEqual([turn['user_text'] for turn in history_rows(self.server.history)][-2:], ['差旅报销', '要 A4 的'])
+        self.assertEqual([turn['user_text'] for turn in history_rows(self.server.history) if turn['source'] == 'text'][-2:],
+                         ['差旅报销', '要 A4 的'])  # the work may have reported its end already
         card, prompts = self.ask_first(writes=True)
         self.passes_on('差旅报销\n再试一次')
         with patch.object(self.controller, 'prepare', Mock(side_effect=ModelError('usage_limit'))):
             self.request('POST', '/say', {'text': '差旅报销'})
             until(self, lambda: not self.server._live_lines, timeout=3)
         self.assertEqual([row['request_id'] for row in self.controller.interactions.list()], [card['request_id']])
+        self.server.start_line('own-1', '歇会儿吧')  # she says something of her own in between
+        until(self, lambda: not self.server._live_lines, timeout=3)
         self.line('再试一次')
         self.assertEqual(self.sent[0]['message'], SENT['answered'])
 

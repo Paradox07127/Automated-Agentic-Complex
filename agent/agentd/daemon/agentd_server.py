@@ -317,7 +317,8 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self.session_logs = None
         self.spatial_thread = None
         self._live_lines = set()
-        self._line = self._last_delivered = Line(self)  # the newest line of the main session; the last one that delivered
+        # the newest line of the main session; the newest one the user's words opened; the last one that delivered
+        self._line = self._user_line = self._last_delivered = Line(self)
         self._voice_trials = set()
         self._turn_lock = threading.RLock()
         self._look = None  # request_id the current turn waits for

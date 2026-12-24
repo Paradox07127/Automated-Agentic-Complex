@@ -685,12 +685,15 @@ class SayTest(FeedServerCase):
         conn.close()
         return response.status, data
 
-    def lines_until_final(self, response):
+    def lines_until_final(self, response, line_id=None):
+        """The /feed's events of line_id, or of whichever line comes next, up to its final one."""
         events = []
         while not events or not events[-1]["final"]:
             event = self.next_event(response)
             if event["event"] == "line":
-                events.append(json.loads(event["data"]))
+                line = json.loads(event["data"])
+                if line_id in (None, line["line_id"]):
+                    events.append(line)
         return events
 
     def test_context_counts_sessions_and_cards_without_their_content_while_sessions_are_not_shared(self):
