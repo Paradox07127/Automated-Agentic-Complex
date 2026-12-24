@@ -1,6 +1,7 @@
 """Rows and permissions are read again on every call."""
 import base64
 import bisect
+from contextlib import suppress
 import datetime
 import hashlib
 import json
@@ -61,9 +62,8 @@ def _relevant(query, text):
     return any(_content(term) for term in set(terms(query)) & set(terms(text)))
 
 
-def _related(query, row):
-    query_words = set(terms(query))
-    return len(query_words & set(terms(f"{row['text']} {row['shown'].get('window', '')}"))) / max(1, len(query_words))
+def _related(words, row):
+    return len(words & set(terms(f"{row['text']} {row['shown'].get('window', '')}"))) / max(1, len(words))
 
 
 def _definitions():
@@ -196,39 +196,27 @@ class KnowledgeService(ToolSource):
             (f"; next: {row['next_step']}" if row["next_step"] else "") for row in rows)]),
             version=rows[0]["at"], at=rows[0]["at"])
 
-    def _memory_fts_scores(self, query):
-        if not query.strip() or self.memory is None:
-            return {}
-        return dict(self.memory.search(query, character_id=self.character_id, k=MAX_SCAN))
-
     def _visible_fact(self, row):
         """The record of a Memory.visible row that may be read here; None for no row or one that may not."""
         if row is not None and self._allowed("memory", row) and (row["source"] in TRUSTED or self.permitted is not None):
             return self._fact(row)
         return None
 
-    def _raw_rows(self, source, query="", visible=None, fts_scores=None):
+    def _turns(self, turn_ids):
+        """turn id -> the record of each of these turns that may be read here."""
+        return {ident: item for ident, row in self.history.newest(turn_ids).items()
+                if self._allowed("history", row) and (item := self._history(row)) is not None}
+
+    def _raw_rows(self, source, query=""):
         if not self._allowed(source):
             return
         if source == "memory" and self.memory is not None:
-            if visible is None:
-                visible = self.memory.visible(self.character_id)
-                fts_scores = self._memory_fts_scores(query)
-            candidates = []
-            for row in reversed(visible):
-                item = self._visible_fact(row)
-                if item is None:
-                    continue
-                if query.strip() and item["id"] not in fts_scores and _related(query, item) == 0:
-                    continue
-                candidates.append(item)
-            yield from candidates[:MAX_SCAN]
+            yield from filter(None, map(self._visible_fact, self.memory.visible(self.character_id)))
         elif source == "history" and self.history is not None:
             if query.strip():
-                for match in self.history.search(query, self.character_id, MAX_SCAN):
-                    row = self._raw_read(source, match["turn_id"])
-                    if row is not None:
-                        yield row
+                found = [match["turn_id"] for match in self.history.search(query, self.character_id, MAX_SCAN)]
+                turns = self._turns(found)
+                yield from (turns[ident] for ident in found if ident in turns)
                 return
             before, seen = None, 0
             while seen < MAX_SCAN:
@@ -242,14 +230,9 @@ class KnowledgeService(ToolSource):
                 if before is None:
                     break
         elif source == "episodes" and self.episodes is not None:
-            if query.strip():
-                ids = [row["id"] for row in self.episodes.search(query, k=MAX_SCAN, character_id=self.character_id)]
-            else:
-                with self.episodes.lock:
-                    ids = [row[0] for row in self.episodes.db.execute("SELECT id FROM episodes WHERE owner IS NULL OR owner IS ? ORDER BY start DESC, id DESC LIMIT ?", (self.character_id, MAX_SCAN))]
-            for ident in ids:
-                row = self.episodes.get(ident)
-                if row is not None and self._allowed(source, row):
+            for row in self.episodes.search(query, MAX_SCAN, character_id=self.character_id) if query.strip() \
+                    else self.episodes.latest(MAX_SCAN, character_id=self.character_id):
+                if self._allowed(source, row):
                     yield self._episode(row)
         elif source == "timed" and self.timed is not None:
             for row in self.timed.list()[:MAX_SCAN]:
@@ -275,12 +258,11 @@ class KnowledgeService(ToolSource):
                     yield item if len(item["text"]) <= len(excerpt) else \
                         {**item, "text": excerpt, "shown": {**item["shown"], "truncated": True}}
         elif source == 'days' and self.worklog is not None:
-            today = datetime.date.fromtimestamp(self.clock())
-            for back in range(DAYS_BACK):
-                for period in ('day', 'week'):
-                    row = self.worklog.day((today - datetime.timedelta(days=back)).isoformat(), period)
-                    if row is not None and row['state'] == 'completed' and self._allowed(source, row):
-                        yield self._day(row)
+            yield from self._days()
+
+    def _days(self, ident=None):
+        first = datetime.date.fromtimestamp(self.clock()) - datetime.timedelta(days=DAYS_BACK - 1)
+        return [self._day(row) for row in self.worklog.since(first.isoformat(), ident) if self._allowed('days', row)]
 
     def _day(self, row):
         body = row["body"]
@@ -301,16 +283,17 @@ class KnowledgeService(ToolSource):
             row=self.observations.get(ident)
             return self._observation(row) if row is not None else None
         if source == "history" and self.history is not None:
-            from personal.history import SELECT, COLUMNS
-            with self.history.lock:
-                raw = self.history.db.execute(SELECT + " WHERE turn_id = ? ORDER BY id DESC LIMIT 1", (ident,)).fetchone()
-            row = dict(zip(COLUMNS, raw)) if raw is not None else None
-            return self._history(row) if row is not None and self._allowed(source, row) else None
+            return self._turns([ident]).get(ident)
         if source == "episodes" and self.episodes is not None:
             row = self.episodes.get(ident)
             return self._episode(row) if row is not None and self._allowed(source, row) else None
         if source == "memory" and self.memory is not None:
-            return self._visible_fact(next((row for row in self.memory.visible(self.character_id) if row["fact_id"] == ident), None))
+            return self._visible_fact(next(iter(self.memory.visible(self.character_id, [ident])), None))
+        if source == "timed" and self.timed is not None:
+            with suppress(ValueError):  # it is not there
+                return self._timed(row) if self._allowed(source, row := self.timed.get(ident)) else None
+        if source == "days" and self.worklog is not None:
+            return next(iter(self._days(ident)), None)
         return next((row for row in self._raw_rows(source) if row["id"] == ident), None)
 
     def _remember(self, row):
@@ -349,17 +332,13 @@ class KnowledgeService(ToolSource):
         dependencies = self.dependencies() if dependencies is None else dependencies
         if not self.readable(dependencies):
             return False
-        facts = None
+        read = [dep["id"] for dep in dependencies if dep["source"] == "memory"]
+        facts = {fact["fact_id"]: fact for fact in self.memory.visible(self.character_id, read)} if read and self.memory is not None else {}
         for dep in dependencies:
             source = dep["source"]
             if source in CURRENT:
                 continue
-            if source == "memory" and self.memory is not None:
-                if facts is None:
-                    facts = {fact["fact_id"]: fact for fact in self.memory.visible(self.character_id)}
-                row = self._visible_fact(facts.get(dep["id"]))
-            else:
-                row = self._raw_read(source, dep["id"])
+            row = self._visible_fact(facts.get(dep["id"])) if source == "memory" else self._raw_read(source, dep["id"])
             if row is None and not (source == "observations" and self.observations is not None and self.observations.aged_out(dep)):
                 return False
         return True
@@ -477,19 +456,16 @@ class KnowledgeService(ToolSource):
     def facts(self):
         """Those of fact_ids still stored."""
         ids = self.fact_ids()
-        return [row for row in self.memory.visible(self.character_id) if row["fact_id"] in ids] if ids else []
+        return self.memory.visible(self.character_id, ids) if ids else []
 
     def _ranked(self, query, sources):
-        visible = self.memory.visible(self.character_id) if "memory" in sources and self.memory is not None else None
-        fts_scores = self._memory_fts_scores(query) if visible is not None else {}
-        ranked = []
+        words, ranked = set(terms(query)), []
+        bm25 = dict(self.memory.search(query, character_id=self.character_id, k=MAX_SCAN)) if "memory" in sources and self.memory is not None else {}
         for source in sources:
-            for row in self._raw_rows(source, query=query, visible=visible, fts_scores=fts_scores):
-                score = _related(query, row)
-                if source == "memory":
-                    bm25 = fts_scores.get(row["id"], 0.0)
-                    if bm25 > 0:
-                        score += bm25 / (1.0 + bm25)
+            for row in self._raw_rows(source, query):
+                score = _related(words, row)
+                if source == "memory" and row["id"] in bm25:
+                    score += bm25[row["id"]] / (1.0 + bm25[row["id"]])
                 if query.strip() and score == 0 and source not in CURRENT:
                     continue
                 ranked.append((score, row))

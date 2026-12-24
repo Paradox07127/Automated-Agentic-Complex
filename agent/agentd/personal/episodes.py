@@ -124,6 +124,12 @@ class Episodes:
             rows = self._shown(self.db.execute(f"{SELECT} WHERE e.id = ?", (episode_id,)))
         return _row(rows[0]) if rows else None
 
+    def latest(self, k, *, character_id):
+        with self.lock:
+            rows = self._shown(self.db.execute(f"{SELECT} WHERE e.owner IS NULL OR e.owner IS ? ORDER BY e.start DESC, e.id DESC",
+                                               (character_id,)), k)
+        return [_row(row) for row in rows]
+
     def search(self, query, k=3, *, character_id=None):
         match = match_query(query)
         if match is None:

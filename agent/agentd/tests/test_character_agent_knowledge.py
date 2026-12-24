@@ -14,6 +14,7 @@ from personal.timed import Timed
 from personal.episodes import Episodes
 from personal.history import History
 from personal.memory import Memory
+from personal.worklog import WorkLog
 from infra.store import open_store
 
 
@@ -182,6 +183,36 @@ class KnowledgeTests(unittest.TestCase):
         result = service.call("knowledge_search", {})
         self.assertEqual([r["id"] for r in result["items"]], [allowed])
         self.assertEqual(service.call("knowledge_read", {"source": "memory", "id": hidden})["error"]["code"], "source_unavailable")
+
+    def test_an_item_of_any_source_is_read_by_its_id_until_it_is_deleted_and_never_when_it_is_not_for_her(self):
+        """Both ways: a tool call, and the check whether what an earlier run read is still there."""
+        today = datetime.date.fromtimestamp(self.now)
+        worklog = WorkLog(self.db, lambda: "one", clock=lambda: self.now)
+        def report(back):
+            return worklog.put_day("day", (today - datetime.timedelta(days=back)).isoformat(), {
+                "headline": "整理了资料", "body": {}, "inject": "", "partial": False, "sources": ["ses-1"], "requires": []})
+        self.permissions["days"] = True
+        items = {"memory": (self.fact(), self.memory.delete), "history": (self.history_turn(), lambda ident: self.history.retract(ident, blank=True)),
+                 "episodes": (str(self.episode()), lambda ident: self.episodes.clear()), "days": (report(3), lambda ident: worklog.forget_days(lambda source: True)),
+                 "timed": (self.timed.add("喝水", at=self.now + 600)["id"], self.timed.delete)}
+        hidden = {"memory": self.fact("别人的约定", owner="two"), "history": self.history_turn("turn-2", character="two"),
+                  "episodes": str(add_episode(self.episodes, self.now - 60, self.now, "别人的事")), "days": report(40), "timed": "nothing"}
+        self.db.execute("UPDATE episodes SET owner = 'two' WHERE id = ?", (hidden["episodes"],))
+        denied, allow = set(), lambda source, item: item is None or source not in denied
+        service = KnowledgeService(self.memory, self.history, self.episodes, self.timed, permitted=allow, character_id="one",
+                                   clock=lambda: self.now, worklog=worklog)
+        read = lambda source, ident: service.call("knowledge_read", {"source": source, "id": ident})
+        for source, (ident, delete) in items.items():
+            with self.subTest(source):
+                kept = [{"source": source, "id": ident, "version": 1}]
+                for there in (True, False):
+                    self.assertEqual((read(source, ident).get("id"), service.valid(kept)), (ident, True) if there else (None, False))
+                    denied.add(source)
+                    self.assertEqual((read(source, ident)["error"]["code"], service.valid(kept)), ("source_unavailable", False))
+                    denied.clear()
+                    self.assertEqual((read(source, hidden[source])["error"]["code"], service.valid([{**kept[0], "id": hidden[source]}])),
+                                     ("source_unavailable", False))
+                    if there: delete(ident)
 
     def test_a_question_about_an_earlier_time_brings_back_its_episode_and_no_other(self):
         for days, title, text in ((5, "读书会场地比较", "比较了青禾书店和松间茶室两个读书会场地的价格和交通。"),

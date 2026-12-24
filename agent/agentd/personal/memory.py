@@ -329,8 +329,12 @@ class Memory:
         name = self.name()
         return None if name is None else name[1]
 
-    def visible(self, character_id):
-        return self._records(where=" AND (owner IS NULL OR owner=?)", args=(character_id,))
+    def visible(self, character_id, fact_ids=None):
+        """fact_ids: only those of them."""
+        if fact_ids is None:
+            return self._records(where=" AND (owner IS NULL OR owner=?)", args=(character_id,))
+        return self._records(where=" AND (owner IS NULL OR owner=?) AND f.fact_id IN (SELECT value FROM json_each(?))",
+                             args=(character_id, json.dumps(list(fact_ids))))
 
     def search(self, query, *, character_id=None, k=200):
         fts = match_query(query)

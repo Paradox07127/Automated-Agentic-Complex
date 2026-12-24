@@ -213,6 +213,11 @@ class WorkLog:
         with self.lock:
             return next(iter(self._days("period = ? AND date = ?", (period, date))), None)
 
+    def since(self, date, ident=None):
+        """The days and weeks that begin on date or later, partial ones too, newest first; ident: only that one."""
+        with self.lock:
+            return self._days("date >= ? AND id = COALESCE(?, id) ORDER BY date DESC, period", (date, ident))
+
     def reports(self):
         """The finished days and weeks, newest first."""
         with self.lock:

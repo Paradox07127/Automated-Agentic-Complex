@@ -226,6 +226,13 @@ class History:
             self.unfinished.clear()  # once committed: a rolled-back clear leaves running rows running
         return run_ids, found
 
+    def newest(self, turn_ids):
+        """turn id -> the newest row of the turn, as a model reads it."""
+        with self.lock:
+            rows = self.db.execute(f"{SELECT} WHERE turn_id IN (SELECT value FROM json_each(?)) ORDER BY id",
+                                   (json.dumps(list(turn_ids)),)).fetchall()
+        return {row[COLUMNS.index("turn_id")]: dict(zip(COLUMNS, row)) for row in rows}
+
     def search(self, query, character_id, k):
         match = match_query(query)
         if match is None:
