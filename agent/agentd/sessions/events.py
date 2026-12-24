@@ -65,7 +65,6 @@ class AgentEvent:
     tool_summary: str | None = None
     tool_target: str | None = None
     origin: dict | None = None
-    suggestions: list | None = None
     summary_truncated: bool = False
     summary_length: int = 0
     content_preview: str | None = None
@@ -244,34 +243,7 @@ def _build(source, payload, kind, now):
         content_preview=preview,
         content_preview_truncated=content is not None and len(content) > len(preview),
         content_preview_length=len(content) if content is not None else 0,
-        origin=_origin(payload.get("agentd_origin")),
-        suggestions=_suggestions(payload.get("permission_suggestions")))
-
-
-def _suggestion(raw):
-    if not isinstance(raw, dict):
-        return None
-    kind = raw.get("type")
-    if kind == "addRules" and raw.get("behavior") == "allow":
-        rules = raw.get("rules")
-        if not isinstance(rules, list) or not rules or not all(
-                isinstance(r, dict) and isinstance(r.get("toolName"), str)
-                and isinstance(r.get("ruleContent", ""), str) for r in rules):
-            return None
-        rules = [{k: r[k] for k in ("toolName", "ruleContent") if k in r} for r in rules]
-        return {"type": "addRules", "rules": rules, "behavior": "allow", "destination": "session"}
-    if kind == "setMode" and raw.get("mode") == "acceptEdits":  # every other mode, bypassPermissions first, drops
-        return {"type": "setMode", "mode": "acceptEdits", "destination": "session"}
-    if kind == "addDirectories":
-        directories = raw.get("directories")
-        if isinstance(directories, list) and directories and all(isinstance(d, str) for d in directories):
-            return {"type": "addDirectories", "directories": directories, "destination": "session"}
-    return None
-
-
-def _suggestions(raw):
-    kept = [s for s in map(_suggestion, raw) if s is not None] if isinstance(raw, list) else []
-    return kept or None
+        origin=_origin(payload.get("agentd_origin")))
 
 
 ORIGIN_KINDS = ("terminal", "desktop", "unknown")

@@ -333,10 +333,10 @@ class ApprovalModeTest(PermissionCase):
         self.assertEqual((told, card['options'], card['session_scope']),
                          ('allow-once', ['allow', 'allow_session', 'deny'], {'kind': 'rule', 'detail': 'git status …'}))
         self.decided.clear()
-        self.assertEqual(self.answered('deny', 'run', **self.bash('git status -s')), ('allow-once', None))
+        self.assertEqual(self.answered('deny', 'run', **self.bash('git status docs')), ('allow-once', None))
         self.assertEqual(self.decided, [('Bash', {'decision': 'allow', 'by': 'conversation'})])
         self.answered('allow_session', 'run', **self.bash('docker system df'))
-        for command in ('docker system prune -af', 'git push --force', 'git status; rm -rf x', 'git status > a', 'git status $(id)', 'git log', 'ls'):
+        for command in ('docker system prune -af', 'git push --force', 'git status; rm -rf x', 'git status > a', 'git status $(id)', 'git status -s', 'git log', 'ls'):
             with self.subTest(command):
                 self.assertIsNotNone(self.card('claude', **self.bash(command)))
         self.assertIsNotNone(self.card('codex', **self.bash('git status')))
@@ -359,7 +359,7 @@ class ApprovalModeTest(PermissionCase):
         folder.mkdir()
         edit = lambda path, tool='Write': {'title': tool, 'raw_input': {}, 'locations': [str(path)]}  # noqa: E731
         for request, detail in (
-                (self.bash('npm run build'), 'npm run build …'), (self.bash('python3 a.py'), 'python3 a.py'), (self.bash('git -C /x status'), 'git -C /x status'),
+                (self.bash('npm run build'), 'npm run build'), (self.bash('python3 a.py'), 'python3 a.py'), (self.bash('git -C /x status'), 'git -C /x status'),
                 (self.bash('docker run x'), 'docker run x'), (self.bash('git push'), None), (self.bash('rm a'), None), (self.bash('a && b'), None),
                 (edit(folder / 'a.md'), str(folder)), (edit(folder, 'Read'), str(folder)), (edit(folder / '.env'), None),
                 ({'title': 'mcp__notes__add', 'raw_input': {}}, 'mcp__notes__add'), ({'title': 'mcp__mail__send', 'raw_input': {}}, None),

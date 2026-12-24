@@ -321,9 +321,9 @@ def works(controller, work_id=None, *, everyone=False):
     asked it had no task. everyone: with another character's, those the user took back and the sessions the user began, these alone while her tasks are off."""
     server = controller.server
     cards = {card['run_id']: card for card in controller.approvals.pending(None if everyone else server.character)}
-    questions = {row['run_id']: row for row in controller.interactions.list() if everyone or row['data']['character_id'] == server.character}
-    hers = (row for row in rows(server, ids=[work_id] if work_id else None, sessions=everyone,
-                                      hers=not everyone or plugins.on('personal_agent')) if everyone or row['title'] and
+    tasks_on = not everyone or plugins.on('personal_agent')
+    questions = {row['run_id']: row for row in controller.interactions.list() if tasks_on and (everyone or row['data']['character_id'] == server.character)}
+    hers = (row for row in rows(server, ids=[work_id] if work_id else None, sessions=everyone, hers=tasks_on) if everyone or row['title'] and
             (row['kind'] != 'task' or row['runs']) and (row['kind'] != 'job' or controller.jobs) and
             (row['kind'] == 'job' or row['character_id'] in (None, server.character)))
     found = _wait_for_a_card(server, list(islice(hers, LISTED)))

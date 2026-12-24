@@ -3096,8 +3096,7 @@ export interface Resources {
         "other": "其他"
       },
       "scope": {
-        "allEdits": "本会话后续不再询问：工作区内的所有编辑及 mkdir/touch/rm/rmdir/mv/cp/sed",
-        "allEditsAnd": "本会话后续不再询问：工作区内的所有编辑及 mkdir/touch/rm/rmdir/mv/cp/sed；另含 {{detail}}",
+        "allEdits": "本会话后续不再询问：改动工作区里的文件，删除、密钥文件和以点开头的文件除外",
         "sameFiles": "本会话后续不再询问：对 {{files}} 的改动",
         "other": "本会话后续不再询问：{{detail}}"
       },

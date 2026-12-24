@@ -19,8 +19,7 @@
       "other": "Other"
     },
     "scope": {
-      "allEdits": "Won't ask again: every edit in the workspace and mkdir/touch/rm/rmdir/mv/cp/sed in this session",
-      "allEditsAnd": "Won't ask again: every edit in the workspace and mkdir/touch/rm/rmdir/mv/cp/sed in this session; also {{detail}}",
+      "allEdits": "Won't ask again: file edits in the workspace in this session, except deletions, secret files and dot files",
       "sameFiles": "Won't ask again: changes to {{files}}",
       "other": "Won't ask again: {{detail}}"
     },

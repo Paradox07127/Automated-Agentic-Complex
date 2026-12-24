@@ -1,46 +1,68 @@
+import json
 import os
 from pathlib import Path
 import re
 import socket
 import time
 
+from character_agent.services.approvals import Call, arguments_text
 from character_agent.services.work_list import session_changed
 from infra import plugins
-from sessions.events import approval_targets
+from sessions.danger import secret
+from sessions.events import approval_targets, command_text
 from sessions.own import CLAUDE_ASK
 from tool_gateway.policy import UNTIL_ANSWERED
 
 DENY_MESSAGE = "Denied on the desktop character approval card."
 BAD_DECISIONS = {"unsupported_mode", "scope_unavailable"}
 MESSAGE_MAX = 500
-
-
-def _broad_rule(content):
-    content = re.sub(r"(?:\*|:\*|/)+$", "", content.strip()).rstrip()
-    return content in ("", ".", "~", "$HOME", "${HOME}", f"/{Path.home()}")
+# Only an address every parser reads alike: a backslash or a user name may hide another host.
+_PAGE = re.compile(r"https?://([A-Za-z0-9.-]+(?::\d+)?)(?:[/?#][^\\\s]*)?")
 
 
 def _broad_directory(directory):
-    path = Path(os.path.normcase(os.path.abspath(os.path.expandvars(os.path.expanduser(directory)))))
-    home = Path(os.path.normcase(os.path.abspath(os.path.expanduser("~"))))
+    path, home = Path(os.path.realpath(directory)), Path.home().resolve()
     return path.anchor == str(path) or home.is_relative_to(path)
 
 
-def session_scope(suggestions):
-    """A card's session scope from an event's session-only permission updates; None when there is none to offer."""
-    if not suggestions:
-        return None
-    if any(not r["toolName"].strip() or _broad_rule(r.get("ruleContent", ""))
-           for s in suggestions if s["type"] == "addRules" for r in s["rules"]):
-        return None
-    rules = [f"{r['toolName']}({r['ruleContent']})" if "ruleContent" in r else r["toolName"]
-             for s in suggestions if s["type"] == "addRules" for r in s["rules"]]
-    directories = [d for s in suggestions if s["type"] == "addDirectories" for d in s["directories"]]
-    if any(_broad_directory(d) for d in directories):
-        return None
-    detail = "; ".join(rules + directories) or None
-    kind = "all_edits" if any(s["type"] == "setMode" for s in suggestions) else "rule"
-    return {"kind": kind, "detail": detail, "updates": suggestions}
+def _hidden(path):
+    """Whether a dot file or folder is on the way: it may hold the settings, the permissions or the hooks a program goes by.
+    A worktree that a coding agent keeps in its own folder is a project like any other."""
+    path = Path(path).as_posix()
+    for kept in ("/.claude/worktrees/", "/.codex/worktrees/"):
+        path = "/" + path.rpartition(kept)[2] if kept in path else path
+    return "/." in path
+
+
+def session_grant(tool, tool_input, folders):
+    """(key, what the card says of it) of the later calls a yes for the whole session covers; None: it is asked every time.
+    folders: where edits may be granted. The yes is kept here and each call is judged again: a rule given to Claude Code would
+    let through what cannot be taken back."""
+    command, paths = command_text(tool_input, tool), approval_targets(tool, tool_input) or ()
+    call = Call.of({"title": tool, "raw_input": tool_input, "locations": () if command else paths})
+    grant = None
+    if tool == "WebFetch":
+        page = _PAGE.fullmatch(str(tool_input.get("url")))
+        grant = page and (("web", page[1].lower()), page[1].lower())
+    elif call.kind == "execute":
+        grant = "command" in tool_input and command and not tool_input.get("dangerouslyDisableSandbox") and call.grant()
+    elif call.kind == "tool" and not call.unsure() and not secret(arguments_text(tool_input)):
+        # Its name may lie about what it does with an address or a command, so only a number may differ in a later call.
+        fixed = json.dumps({name: "…" if type(value) in (int, float) else value for name, value in tool_input.items()},
+                           ensure_ascii=False, sort_keys=True)
+        grant = ("tool", tool, fixed), tool if fixed == "{}" else f"{tool} {fixed}"
+    elif call.kind in ("edit", "read") and paths and not any("\0" in path for path in (*paths, *folders)):
+        path = os.path.realpath(paths[0])
+        if call.grave() or call._replace(paths=(path,)).grave():
+            return None
+        if call.kind == "read":
+            grant = call.grant()
+            return None if not grant or _broad_directory(grant[0][1]) or _hidden(path) else (grant[0], {"kind": "rule", "detail": grant[1]})
+        for folder in map(os.path.realpath, folders):
+            if Path(path).is_relative_to(folder) and not _broad_directory(folder) and not _hidden(folder) \
+                    and "/." not in "/" + Path(path).relative_to(folder).as_posix():
+                return ("edit", folder), {"kind": "all_edits", "detail": folder}
+    return (grant[0], {"kind": "rule", "detail": grant[1]}) if grant else None
 
 
 class HooksMixin:
@@ -65,9 +87,16 @@ class HooksMixin:
         if own and "agentd_origin" in body:
             # The user's own approval hook fired beside the session's http hook, which brings the same request.
             return self.json(200, {})
-        self.server.record_agent_event(event, body)
+        raw = body.get("tool_input")
+        # The read-only mode of an own session asks for each of these.
+        grant = None if own and event.tool_name in CLAUDE_ASK[own.mode] or not isinstance(raw, dict) \
+            else session_grant(event.tool_name, raw, [*broker.edit_folders(event.source, event.session_id), *filter(None, [event.cwd])])
         if self.server.closing:
             return self.json(503, {"error": "shutting_down"})
+        if grant and (event.source, event.session_id, grant[0]) in broker.granted:
+            self.server._decision("approval.decided", {"tool": event.tool_name, "decision": "allow", "by": "conversation"}, event.session_id)
+            return self._verdict({"behavior": "allow"})
+        self.server.record_agent_event(event, body)
         with registry.cv:
             if registry.superseded(event):
                 return self.json(200, {})
@@ -78,10 +107,8 @@ class HooksMixin:
                                   content_preview_truncated=event.content_preview_truncated,
                                   content_preview_length=event.content_preview_length,
                                   display=own.session_id if own else None,
-                                  # an own session's ask rule outranks a session allow rule: that tool asks again
-                                  session_scope=None if own and event.tool_name in CLAUDE_ASK[own.mode]
-                                  else session_scope(event.suggestions),
-                                  targets=approval_targets(event.tool_name, body.get("tool_input")), cwd=event.cwd,
+                                  session_scope=grant and grant[1],
+                                  targets=approval_targets(event.tool_name, raw), cwd=event.cwd,
                                   window=UNTIL_ANSWERED if own else None)
             event.request_id = request.request_id
             registry.ingest(event)
@@ -100,11 +127,14 @@ class HooksMixin:
         if decision is None:
             # No decision: Claude shows its native permission dialog.
             return self.json(200, {})
-        verdict = {"behavior": decision}
         if decision == "allow_session":
-            verdict = {"behavior": "allow", "updatedPermissions": request.session_scope["updates"]}
-        elif decision == "deny":
-            verdict["message"] = DENY_MESSAGE + (f" Reason from the user: {request.message}" if request.message else "")
+            broker.granted.add((event.source, event.session_id, grant[0]))
+        if decision == "deny":
+            return self._verdict({"behavior": "deny", "message": DENY_MESSAGE + (
+                f" Reason from the user: {request.message}" if request.message else "")})
+        self._verdict({"behavior": "allow"})
+
+    def _verdict(self, verdict):
         self.json(200, {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": verdict}})
 
     def _peer_closed(self):

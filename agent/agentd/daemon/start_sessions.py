@@ -124,6 +124,7 @@ def stop_following(server):
             if (card["source"], card["session_id"]) in server.registry.sessions.keys() - own:
                 server.broker.decide(card["request_id"], card["generation"], "deny")
         server.registry.keep_sessions(own)
+        server.broker.granted = {grant for grant in server.broker.granted.copy() if grant[:2] in own}
     server.presence_feed.poke()
     remove_approval_hook(server)
 

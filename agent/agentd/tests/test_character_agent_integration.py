@@ -987,6 +987,12 @@ class IntegrationTests(IntegrationFixture):
         self.assertIn('turn on 「功能」里的「派发任务与定时任务」', prompts[-1])
         self.assertNotIn('can answer on its card', prompts[-1])
 
+    def test_with_tasks_off_her_question_is_out_of_the_task_pages_reach(self):
+        card, _ = self.ask_first()
+        with patch.dict(plugins.resolved, personal_agent=False, coding_sessions=True):
+            self.assertEqual(self.request('POST', f"/work/{card['run_id']}/stop", {})[0], 404)
+        self.assertEqual([row['request_id'] for row in self.controller.interactions.list()], [card['request_id']])
+
     def passes_on(self, *words):
         """From now on she passes a chat message that ends with one of words on to the work that waits for it: self.sent, what
         that answers."""

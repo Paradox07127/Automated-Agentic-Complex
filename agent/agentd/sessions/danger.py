@@ -6,11 +6,11 @@ import re
 
 from infra.platform import name_alias
 
-COMMAND_TOOLS = {"Bash", "command", "commandExecution", "shell"}
+COMMAND_TOOLS = {"Bash", "PowerShell", "command", "commandExecution", "shell"}
 FILE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit", "fileChange"}
 _REST = r"[^\n;|&]*"  # the rest of one simple command
 _END = r"(?=[\s\"')]|$)"
-_DELETERS = r"(?<![\w-])(?:rm|rmdir|rd|ri|del|erase|remove-item)(?:\.exe)?(?=\s)"
+_DELETERS = r"(?<![\w-])(?:rm|rmdir|rd|ri|del|erase|remove-item)(?:\.exe)?(?=\s|$)"
 _GIT = r"(?<![\w-])git\s+(?:-[cC]\s+(?:\"[^\"]*\"|'[^']*'|\S+)\s+|-\S+\s+)*"
 # (rule, pattern): the first that matches names the rule on the card.
 TABLE = tuple((rule, re.compile(pattern)) for rule, pattern in (
@@ -33,19 +33,20 @@ TABLE = tuple((rule, re.compile(pattern)) for rule, pattern in (
                    r"|(?:eval|iex|invoke-expression)\s)"),
 ))
 # What else may not be taken back or reaches others: too common to mark on a card, so only looked at twice.
-_VERBS = ("delete|remove|destroy|drop|purge|prune|trash|truncate|shred|unlink|send|post|publish|submit|upload|push|deploy|release|reply"
+_VERBS = ("delete|remove|destroy|drop|purge|prune|trash|truncate|shred|unlink|send|post|publish|unpublish|submit|upload|push|deploy|release|reply"
           "|pay|buy|purchase|order|transfer|subscribe|unsubscribe|revoke")
 _WRAPPERS = r"(?:(?:\w+=\S*|env|command|nohup|time|timeout[ \t]+\S+|xargs)[ \t]+(?:-\S+[ \t]+)*)*"
 _PROGRAM = rf"(?:^|[\n;|&(`]|\s-\w*c\s+[\"']|-exec(?:dir)?\s)[ \t]*{_WRAPPERS}(?:[^\s;|&]*/)?"
+_REPO = r"(?:(?:-R|--repo)\s+\S+\s+)?"
 _WORD = r"(?!-)[^\s;|&]+[ \t]+"
 # A verb counts as the program, or as its subcommand right behind a plain word: `kubectl -n a delete`, not `swift build -c release`.
 _GRAVE_COMMAND = re.compile(
     rf"{_PROGRAM}(?:(?:{_VERBS})(?:\.\w+)?(?=[\s\"');|&]|$)|(?:mailx?|mutt|sendmail|osascript|scp|sftp|dropdb)\s|(?i:(?:remove|send|publish)-[a-z])"
     rf"|(?!(?:cat|cd|ls|rg|[ef]?grep|sed|awk|echo|printf|find|fd|head|tail|less|mkdir|touch|cp|mv|git|dir|type)\s)"
     rf"{_WORD}(?:(?:[^\s;|&]+[ \t]+){{0,3}}{_WORD})?(?:[\w-]+:)*(?:{_VERBS})(?:-\w+)*(?=[\s\"');|&]|$))"
-    rf"|{_DELETERS}|{_GIT}(?:push|send-email|stash\s+(?:drop|clear))\b|(?<![\w-])(?:"
-    rf"gh\s+(?:\w+\s+(?:create|comment|close|edit|merge|review)|api\s{_REST}(?<=\s)(?:-[XfF]|--(?:method|field|raw-field|input)))\b"
-    rf"|security\s+(?:find|dump|export)|rsync\s{_REST}(?<=\s)[\w.@-]+:"
+    rf"|{_DELETERS}|{_GIT}(?:(?:lfs\s+|subtree\s+)?push|send-email|stash\s+(?:drop|clear))\b|(?<![\w-])(?:"
+    rf"gh\s+(?:{_REPO}\w+\s+{_REPO}(?:create|comment|close|edit|merge|review)|api\s{_REST}(?<=\s)(?:-[XfF]|--(?:method|field|raw-field|input)))\b"
+    rf"|--push\b|npm\s+owner\s+(?:add|rm)\b|security\s+(?:find|dump|export)|rsync\s{_REST}(?<=\s)[\w.@-]+:"
     rf"|curl\s{_REST}(?<=\s)(?:-[a-zA-Z]*(?:[dFT]|X(?!\s*(?:GET|HEAD)\b))|--(?:data|json|form|upload-file|request))"
     rf"|wget\s{_REST}(?<=\s)--(?:post|body|method)|(?i:(?:invoke-(?:webrequest|restmethod)|iwr|irm)\s{_REST}(?<=\s)-(?:method\s+(?!get)|body|infile)))"
     r"|(?i:\b(?:drop\s+(?:table|database|schema|view|index)|delete\s+from|truncate\s+table)\b)"
@@ -114,13 +115,6 @@ def grave_command(command):
 def grave_name(name):
     """The same of a tool's name or title."""
     return _GRAVE_NAME.search(_words(name)) is not None or secret(name)
-
-
-def grave_call(tool, texts):
-    """The same of a coding session's call. texts: the paths of a file tool, else the command or what the card shows."""
-    if tool in FILE_TOOLS or tool == "Read":
-        return any(map(private, texts))
-    return grave_name(tool or "") or any(map(grave_command, texts))
 
 
 def reads(name):

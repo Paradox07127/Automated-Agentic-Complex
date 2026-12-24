@@ -5,10 +5,10 @@ import i18next from '../../i18n';
 import { unmasked } from '../../i18n/unmask';
 import styles from './ApprovalCard.module.css';
 
-/** What 本会话都允许 lets through without asking again (api/hooks.py session_scope, sessions/own.py, services/approvals.py); `detail` null: no rule beside the edits. */
+/** What 本会话都允许 lets through without asking again (api/hooks.py session_grant, sessions/own.py, services/approvals.py). */
 function scopeLine(scope: NonNullable<Approval['session_scope']>): string | null {
   const { kind, detail } = scope;
-  if (kind === 'all_edits') return detail ? i18next.t('features:approval.scope.allEditsAnd', { detail }) : i18next.t('features:approval.scope.allEdits');
+  if (kind === 'all_edits') return i18next.t('features:approval.scope.allEdits');
   if (!detail) return null;
   if (kind === 'same_files') return i18next.t('features:approval.scope.sameFiles', { files: detail.replaceAll('\n', i18next.t('features:shared.listSep')) });
   return i18next.t('features:approval.scope.other', { detail: unmasked(detail) });

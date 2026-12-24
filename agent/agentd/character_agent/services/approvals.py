@@ -2,9 +2,11 @@
 import json
 import os
 import re
+import shlex
 import time
 from typing import NamedTuple
 
+from infra.platform import CODEX_SHELL_POSIX
 from personal.history import is_conversation_id
 from sessions.danger import COMMAND_TOOLS, FILE_TOOLS, grave_command, grave_name, private, reads, secret
 from tool_gateway.policy import POLICY, UNTIL_ANSWERED
@@ -15,10 +17,12 @@ TOLD = 200  # characters of them her model reads
 ERRORS = {"denied": "user_declined", "cancelled": "run_cancelled"}
 NAMED = re.compile(r"([\w.\-]+)(?:: .*)?", re.DOTALL)  # "Bash: ls": the engine names the tool, then what it acts on
 
-# Programs whose first word says what they do, so a yes to one use of it can hold for the next.
-SUBCOMMANDS = {"brew", "bun", "cargo", "docker", "dotnet", "gh", "git", "go", "npm", "pip", "pip3", "pnpm", "swift", "uv", "yarn"}
-SCRIPTS = {"bun", "npm", "pnpm", "yarn"}  # `run` names a script of the project
-_WORD = re.compile(r"[a-z][a-z0-9:_-]*")
+# Commands that delete nothing and reach nobody whatever plain words follow.
+HARMLESS = {f"{program} {command}" for program, commands in {
+    "bun": "test", "cargo": "build check clippy fmt test", "docker": "images logs ps",
+    "git": "add blame commit diff log status", "go": "build test vet", "npm": "test", "pnpm": "test", "swift": "build test", "yarn": "test",
+}.items() for command in commands.split()}
+WORDED = {"-m", "-am", "--filter", "--"}  # what only words follow in these commands
 READS = ("read", "search", "fetch", "think")  # ACP kinds that change nothing
 
 
@@ -57,23 +61,25 @@ class Call(NamedTuple):
     text: str  # the command or the tool's name
     paths: tuple
     whole: bool  # False: what it was called with is cut short
+    sh: bool  # whether sh or a shell like it parts the words of the command
 
     @classmethod
     def of(cls, request):
         kind, raw, title = request.get("kind"), request.get("raw_input"), str(request.get("title") or "")
         raw = raw if isinstance(raw, dict) else {}
         name = title.split(":", 1)[0]
+        sh = name == "Bash" and kind is None or CODEX_SHELL_POSIX and name != "PowerShell"
         if kind is None:  # Claude Code sends none; its title names the tool
             kind = "execute" if name in COMMAND_TOOLS else "edit" if name in FILE_TOOLS else "read" if name == "Read" else None
         if kind == "execute" or kind in READS and "command" in raw:
             kind, text = "execute", arguments_text(raw) if "command" in raw else title
-        elif kind in (None, "other") and raw.get("serverName") and raw.get("tool_name"):
-            kind, text = "tool", f"{raw['serverName']} {raw['tool_name']}"
         elif kind in (None, "other") and name.startswith("mcp__"):
             kind, text = "tool", name
+        elif kind in (None, "other") and raw.get("serverName") and raw.get("tool_name"):
+            kind, text = "tool", f"{raw['serverName']} {raw['tool_name']}"
         else:
             text = title
-        return cls(kind, text, tuple(p for p in request.get("locations") or () if isinstance(p, str)), not raw.get("truncated"))
+        return cls(kind, text, tuple(p for p in request.get("locations") or () if isinstance(p, str)), not raw.get("truncated"), sh)
 
     def danger(self):
         """(dangerous, rule)"""
@@ -98,13 +104,18 @@ class Call(NamedTuple):
         if self.grave():
             return None
         if self.kind == "execute":
-            if re.search(r"[;&|<>$`(){}\\\n]", self.text) or not (words := self.text.split()):
+            if re.search(r"[;&|<>$`(){}\\\n\0]", self.text) or not self.text.strip():
                 return None
-            length = 3 if words[0] in SCRIPTS and words[1:2] == ["run"] else 2
-            if words[0] in SUBCOMMANDS and len(words) >= length and all(map(_WORD.fullmatch, words[1:length])) \
-                    and (length == 3 or words[1] not in ("run", "exec", "x")):
-                shown = " ".join(words[:length])
-                return ("command", shown), shown + " …"
+            try:
+                # Each PowerShell hands quoted words to a program in its own way, so there only the same command is the same.
+                words = shlex.split(self.text) if self.sh else []
+            except ValueError:  # an open quote
+                words = []
+            if " ".join(words[:2]) in HARMLESS:
+                # A yes holds for other plain words, never for another option or its value: `git log --output=<file>` writes.
+                kept = [word for index, word in enumerate(words) if index < 2 or re.search(r"^-|[*?\[]", word)
+                        or words[index - 1].startswith("-") and words[index - 1] not in WORDED]
+                return ("command", *kept), shlex.join(kept) + " …"
             return ("exactly", self.text), self.text
         if self.kind in ("read", "edit") and self.paths:
             [folder, *others] = {path if os.path.isdir(path) else os.path.dirname(path) for path in self.paths}

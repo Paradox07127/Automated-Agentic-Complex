@@ -12,6 +12,7 @@ import sys
 import threading
 import time
 
+from sessions.danger import private
 from sessions.events import approval_targets, command_text, fingerprint, tool_summary
 from sessions.registry import APPS
 from infra.tokens import write_secret
@@ -381,9 +382,10 @@ class CodexBackend(Backend):
                     raise ValueError("malformed fileChange changes")
                 summary = "\n\n".join(f"{c['kind']['type']} {c['path']}\n{c['diff']}" for c in changes)
                 targets = [p for c in changes for p in (c["path"], c["kind"].get("move_path")) if isinstance(p, str)]
-                # Without the change set the files cannot be judged, so the card stays single approval, as one that deletes or moves.
-                if all(c["kind"]["type"] != "delete" and not c["kind"].get("move_path") for c in changes):
-                    scope = {"kind": "same_files", "detail": "\n".join(c["path"] for c in changes), "updates": None}
+                # Without the change set the files cannot be judged, so the card stays single approval, as one that deletes, moves
+                # or touches a secret.
+                if all(c["kind"]["type"] != "delete" and not c["kind"].get("move_path") and not private(c["path"]) for c in changes):
+                    scope = {"kind": "same_files", "detail": "\n".join(c["path"] for c in changes)}
         decision = self._card(run, tool, summary, session_scope=scope, targets=targets)
         if decision == "allow_session" and scope:
             return {"decision": "acceptForSession"}

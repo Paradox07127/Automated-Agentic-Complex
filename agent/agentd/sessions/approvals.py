@@ -5,7 +5,6 @@ import secrets
 import threading
 import time
 
-from sessions.danger import grave_call
 from sessions.own import MODES
 from tool_gateway.policy import POLICY, UNTIL_ANSWERED
 from traces.trace_store import TURN_TRACE
@@ -54,10 +53,10 @@ class ApprovalRequest:
         self.display = self.display or f"{self.source}:{self.session_id}"
         self.trace_id = TURN_TRACE.get()
         self.created_at = time.time()
-        targets = (self.tool_summary or "",) if self.targets is None else self.targets
-        self.verdict = POLICY.card(self.kind, self.tool_name, targets, cwd=self.cwd, judged=self.danger)
-        if self.summary_truncated or self.content_preview_truncated or self.verdict.dangerous \
-                or self.danger is None and grave_call(self.tool_name, targets):
+        self.verdict = POLICY.card(self.kind, self.tool_name,
+                                   (self.tool_summary,) if self.targets is None else self.targets, cwd=self.cwd,
+                                   judged=self.danger)
+        if self.summary_truncated or self.content_preview_truncated or self.verdict.dangerous:
             self.session_scope = None
 
     def to_dict(self, now):
@@ -88,6 +87,7 @@ class ApprovalBroker:
         self.cv = threading.Condition()
         self._generation = itertools.count(1)
         self._requests = OrderedDict()
+        self.granted = set()  # (source, session id, key of api.hooks.session_grant): what the user allowed for a whole session
         self.on_decision = None
 
     def open(self, source, session_id, tool_name=None, agent_id=None, *, window=None, **card):
@@ -188,7 +188,12 @@ class ApprovalBroker:
         return self._cancel(lambda r: (r.source, r.session_id, r.agent_id) == (source, session_id, agent_id),
                             "agent_stopped")
 
+    def edit_folders(self, source, session_id):
+        """Where the user allowed the session every edit."""
+        return [key[1] for *of, key in self.granted.copy() if of == [source, session_id] and key[0] == "edit"]
+
     def cancel_session(self, source, session_id):
+        self.granted = {grant for grant in self.granted.copy() if grant[:2] != (source, session_id)}
         return self._cancel(lambda r: (r.source, r.session_id) == (source, session_id), "session_ended")
 
     def cancel_work(self, run_ids=None, reason="work_ended"):

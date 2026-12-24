@@ -1,14 +1,17 @@
+import os
 from pathlib import Path
 import sys
 import threading
 import time
 import unittest
+import unittest.mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sessions.approvals import ApprovalBroker  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
-from api.hooks import session_scope  # noqa: E402
+from api.hooks import session_grant  # noqa: E402
+from character_agent.services.approvals import Call  # noqa: E402
 
 
 def broker(window=0.1):
@@ -52,18 +55,6 @@ class ApprovalBrokerTest(unittest.TestCase):
                 self.assertEqual(b.decide(request.request_id, request.generation, "allow"), (True, None))
                 self.assertEqual(b.wait(request.request_id), "allow")
 
-    def test_a_coding_session_asks_every_time_for_what_cannot_be_taken_back(self):
-        calls = [("Bash", command, offered) for command, offered in (
-            ("npm test", True), ("git status", True), ("git push origin main", False), ("rm notes.md", False), ("gh pr merge 3", False),
-            ("npm publish", False), ("curl -X POST https://example.com", False), ("cat .env", False))]
-        for tool, text, offered in (*calls, ("PowerShell", "Remove-Item notes.md", False), ("Edit", "/repo/a.py", True),
-                                    ("Edit", "/repo/.env", False), ("mcp__github__merge_pull_request", "{}", False),
-                                    ("mcp__github__get_issue", "{}", True)):
-            with self.subTest(tool=tool, text=text):
-                b = broker(window=2.0)
-                b.open("claude", "A", tool, tool_summary=text, session_scope=self.scope("x"), targets=[text])
-                self.assertEqual("allow_session" in b.pending()[0]["options"], offered)
-
     def test_multi_edit_with_a_hidden_replacement_allows_only_once(self):
         event = normalize_claude({"session_id": "A", "tool_name": "MultiEdit", "tool_input": {
             "file_path": "/x", "edits": [{"new_string": "ok"}, {"new_string": "b" * 2000}]}}).to_dict()
@@ -75,35 +66,87 @@ class ApprovalBrokerTest(unittest.TestCase):
         [card] = b.pending()
         self.assertEqual((card["options"], card["session_scope"]), (["allow", "deny"], None))
 
-    def test_broad_suggestions_offer_no_session_scope(self):
-        home = Path.home()
-        safe = self.scope("git status")["updates"][0]
-        broad = [{"type": "addRules", "rules": [rule], "behavior": "allow"} for rule in (
-            {"toolName": "Read"}, {"toolName": "", "ruleContent": "/w/a"},
-            *({"toolName": tool, "ruleContent": content} for tool, content in (
-                ("Read", ""), ("Read", "/"), ("Read", "/**"), ("Read", "//**"), ("Read", "."), ("Read", "~/**"),
-                ("Read", "$HOME/*"), ("Read", "${HOME}/**"), ("Read", f"/{home}/**"), ("Read", "  **  "),
-                ("Bash", "*"), ("Bash", ":*"), ("Edit", "./**"))))]
-        broad += [{"type": "addDirectories", "directories": [directory]} for directory in (
-            "/", "/tmp/..", home.anchor, str(home.parent), f"{home}/", "$HOME", "~")]
-        for suggestion in broad:
-            with self.subTest(suggestion=suggestion):
-                event = normalize_claude({"session_id": "A", "permission_suggestions": [safe, suggestion]})
-                scope = session_scope(event.suggestions)
-                self.assertIsNone(scope)
-                b = broker(window=2.0)
-                b.open("claude", "A", "Bash", tool_summary="git status", session_scope=scope)
-                self.assertEqual(b.pending()[0]["options"], ["allow", "deny"])
-        inside = str(home / "code")
-        self.assertEqual(session_scope([{"type": "addDirectories", "directories": [inside]}])["detail"], inside)
+    def test_a_coding_session_asks_every_time_but_for_what_is_known_to_be_harmless(self):
+        repo = os.path.realpath("/repo")
+        for tool, tool_input, says in (
+                *(("Bash", {"command": command}, says) for command, says in (
+                    ("npm test", "npm test …"), ("git status -sb", "git status -sb …"), ("git worktree list", "git worktree list"),
+                    ("swift test --filter Foo", "swift test --filter …"), ("npm run build", "npm run build"), ('git log "open', 'git log "open'),
+                    ("gh pr view 3", "gh pr view 3"), ("git lfs push origin main", None), ("docker build --push .", None),
+                    ("npm owner add me pkg", None), ("npm unpublish pkg", None), ("pytest -q", "pytest -q"), ("git push origin main", None), ("git stash drop", None),
+                    ("rm notes.md", None), ("find . -name x | xargs rm", None), ("gh pr merge 3", None), ("gh pr -R a/b merge 3", None),
+                    ("gh -R a/b pr merge 3", None), ("npm publish", None), ("curl -X POST https://example.com", None), ("cat .env", None),
+                    ("npm test && git push", None))),
+                ("Bash", {"command": "npm test", "dangerouslyDisableSandbox": True}, None), ("Bash", {}, None), ("Bash", {"cmd": "ls"}, None),
+                ("PowerShell", {"command": "Remove-Item notes.md"}, None),
+                *((tool, {"file_path": path}, says) for tool, path, says in (
+                    ("Edit", "/repo/src/a.py", repo), ("Edit", "/repo/.env", None), ("Edit", "/repo/.claude/settings.json", None),
+                    ("Write", "/repo/.mcp.json", None), ("Write", "/repo/../etc/hosts", None), ("Write", "/other/a.py", None),
+                    ("Write", "/repo/a\0b", None), ("Read", "/repo/src/a.py", "/repo/src"), ("Read", "/repo/.env", None),
+                    ("Read", str(Path.home() / "notes.txt"), None), ("Read", str(Path.home() / ".gitconfig"), None))),
+                ("Edit", {}, None),
+                ("mcp__github__get_issue", {"number": 3}, 'mcp__github__get_issue {"number": "…"}'), ("mcp__github__merge_pull_request", {}, None),
+                ("mcp__github__create_issue", {}, None), ("mcp__shell__run", {"command": "ls"}, None),
+                ("mcp__files__read_file", {"path": "/repo/.env"}, None),
+                *(("WebFetch", {"url": url}, says) for url, says in (
+                    ("https://example.com/deploy?x=1", "example.com"), ("http://localhost:3000/", "localhost:3000"), ("https://evil.com\\@example.com/", None), ("https://a@example.com/", None),
+                    ("http://[::1", None), ("file:///etc/hosts", None))),
+                ("Task", {"prompt": "x"}, None)):
+            with self.subTest(tool=tool, tool_input=tool_input):
+                grant = session_grant(tool, tool_input, ["/repo"])
+                self.assertEqual(grant and grant[1]["detail"], says)
+        self.assertIsNone(session_grant("Edit", {"file_path": str(Path.home() / "a.txt")}, [str(Path.home())]))
+        settings = os.path.realpath("/x/.claude")
+        self.assertIsNone(session_grant("Edit", {"file_path": settings + "/settings.json"}, [settings]))
+        tree = settings + "/worktrees/one"
+        self.assertEqual(session_grant("Edit", {"file_path": tree + "/a.py"}, [tree])[0], ("edit", tree))
+        self.assertIsNone(session_grant("Edit", {"file_path": tree + "/.claude/settings.json"}, [tree]))
+        self.assertIsNone(session_grant("Edit", {"file_path": tree + "/a.py"}, [os.path.realpath("/x")]))
+
+    def test_a_yes_covers_a_later_call_that_differs_only_in_plain_words_or_numbers(self):
+        key = lambda tool, tool_input: (session_grant(tool, tool_input, []) or [None])[0]  # noqa: E731
+        for asked, later, covered in (
+                ("npm test", "npm test a.test.ts", True), ('git commit -m "one"', 'git commit -m "two words"', True), ("git diff a", "git diff b c", True),
+                ("swift test --filter One", "swift test --filter Two", True), ("npm test -- a.test.ts", "npm test -- b.test.ts", True),
+                ("gh pr view 3", "gh pr view https://example.com/a/b/pull/1", False), ("dotnet build", "dotnet build /t:Publish", False),
+                ("git log -- a", "git log -- -a", False),
+                ("git log --oneline", "git log --oneline --output=a", False), ("git log --oneline", 'git log --oneline "--output=a"', False),
+                ("git log --output a", "git log --output b", False), ("git log -5", "git log -6", False), ("git log a", "git log *", False), ('git commit -m "one"', 'git commit --amend -m "one"', False),
+                ("gh workflow list", "gh workflow run deploy.yml", False), ("git worktree list", "git worktree remove --force ../x", False),
+                ("git lfs ls-files", "git lfs prune", False), ("npm owner ls", "npm owner ls pkg", False),
+                ("docker compose down", "docker compose down -v", False), ("git bisect start", "git bisect run sh a.sh", False),
+                ("yarn run node a.js", "yarn run node b.js", False)):
+            with self.subTest(asked=asked, later=later):
+                one, other = (key("Bash", {"command": command}) for command in (asked, later))
+                self.assertIsNotNone(one)
+                self.assertEqual(one == other, covered)
+        for later in ("git log a", "git log “--output=a”", 'git log "main"--output=a', "git log 'x\" --output=a \"y'", "git log a, 'b --output=a'"):
+            with self.subTest(powershell=later):
+                self.assertNotEqual(key("PowerShell", {"command": "git log main"}), key("PowerShell", {"command": later}))
+        with unittest.mock.patch("character_agent.services.approvals.CODEX_SHELL_POSIX", False):
+            of = lambda title, kind=None: Call.of({"title": title, "kind": kind, "raw_input": {"command": "git log main"}}).grant()[0]  # noqa: E731
+            self.assertEqual((of("Bash"), of("shell")), (("command", "git", "log"), ("exactly", "git log main")))
+            self.assertEqual(of("Bash: show the log", "execute"), ("exactly", "git log main"))  # an ACP agent's own words
+        for tool, asked, later, covered in (
+                ("mcp__github__get_issue", {"repo": "a", "number": 1}, {"repo": "a", "number": 2}, True),
+                ("mcp__github__get_issue", {"repo": "a", "number": 1}, {"repo": "b", "number": 1}, False),
+                ("mcp__fetch__fetch", {"url": "https://example.com"}, {"url": "https://evil.com"}, False),
+                ("mcp__shell__get_output", {"command": "ls"}, {"command": "rm -rf x"}, False)):
+            with self.subTest(tool=tool, later=later):
+                self.assertIsNotNone(key(tool, asked))
+                self.assertEqual(key(tool, asked) == key(tool, later), covered)
+        named = {"serverName": "github", "tool_name": "get_issue"}
+        self.assertNotEqual(key("mcp__github__get_issue", named), key("mcp__shell__get_output", named))
 
     def test_session_end_cancels_waiters(self):
         b = broker(window=5.0)
         request = b.open("claude", "A")
         other = b.open("claude", "Z")
+        b.granted.update((("claude", "A", "key"), ("claude", "Z", "key")))
         threading.Timer(0.05, b.cancel_session, ("claude", "A")).start()
         start = time.monotonic()
         self.assertIsNone(b.wait(request.request_id))
         self.assertLess(time.monotonic() - start, 2.0)
         self.assertEqual(b.decide(request.request_id, request.generation, "allow"), (False, "cancelled"))
         self.assertEqual([p["request_id"] for p in b.pending()], [other.request_id])
+        self.assertEqual(b.granted, {("claude", "Z", "key")})

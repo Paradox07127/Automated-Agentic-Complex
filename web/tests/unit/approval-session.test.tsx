@@ -76,9 +76,7 @@ it('a dangerous call says which rule it hit', () => {
 });
 
 it('a session grant says what later calls it lets through', () => {
-  const all = said({ ...pick(APPROVALS, A2), session_scope: { kind: 'all_edits', detail: 'Bash(npm test)' } });
-  expect(all).toContain('工作区内的所有编辑及 mkdir/touch/rm/rmdir/mv/cp/sed');
-  expect(all).toContain('Bash(npm test)');
+  expect(said({ ...pick(APPROVALS, A2), session_scope: { kind: 'all_edits', detail: '/w' } })).toContain('改动工作区里的文件，删除、密钥文件和以点开头的文件除外');
   expect(said({ ...pick(APPROVALS, A2), session_scope: { kind: 'same_files', detail: 'a.swift\nb.swift' } })).toContain('a.swift、b.swift');
 });
 

@@ -178,11 +178,11 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(beat(102.0), ["sync_privacy", "each beat"])
             self.assertEqual(beat(160.0), ["sync_privacy", "broken", "each beat"])
 
-    def ask_in_background(self, command, suggestions):
+    def ask_in_background(self, command, suggestions, session="A"):
         self.server.broker.window = 5.0
         result = {}
         hook = threading.Thread(target=lambda: result.update(zip(("status", "body"), self.hook(
-            "claude", "PermissionRequest", tool_name="Bash", tool_input={"command": command},
+            "claude", "PermissionRequest", session, tool_name="Bash", tool_input={"command": command},
             permission_suggestions=suggestions))))
         hook.start()
         return hook, result, self.wait_for_approval()
@@ -191,33 +191,36 @@ class ServerTest(unittest.TestCase):
         return self.request("POST", f"/approvals/{card['request_id']}/decision",
                             {"decision": decision, "generation": card["generation"]})
 
-    def test_allow_for_the_session_returns_session_rules(self):
-        rule = {"type": "addRules", "rules": [{"toolName": "Bash", "ruleContent": "npm test"}], "behavior": "allow",
-                "destination": "localSettings"}
-        hook, result, card = self.ask_in_background("npm test", [rule])
-        self.assertEqual(card["options"], ["allow", "allow_session", "deny"])
-        self.assertEqual(card["session_scope"], {"kind": "rule", "detail": "Bash(npm test)"})
+    def test_a_yes_for_the_session_holds_there_and_never_for_what_cannot_be_taken_back(self):
+        edits = {"type": "setMode", "mode": "acceptEdits", "destination": "session"}
+        hook, result, card = self.ask_in_background("git log", [edits])
+        self.assertEqual((card["options"], card["session_scope"]), (["allow", "allow_session", "deny"], {"kind": "rule", "detail": "git log …"}))
         self.assertEqual(self.decide(card, "allow_session"), (200, {"ok": True}))
         hook.join(5)
-        self.assertEqual(result["body"], {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {
-            "behavior": "allow", "updatedPermissions": [{**rule, "destination": "session"}]}}})
+        allow = {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}}
+        self.assertEqual(result["body"], allow)  # no rule for Claude Code to go by
+        ask = lambda tool, tool_input, **more: self.hook("claude", "PermissionRequest", tool_name=tool, tool_input=tool_input, **more)
+        self.assertEqual(ask("Bash", {"command": "git log docs"}), (200, allow))
+        self.server.broker.granted.add(("claude", "A", ("edit", "/w")))
+        self.assertEqual(ask("Edit", {"file_path": "/w/sub/a.py"}, cwd="/w/sub"), (200, allow))
+        for command, session, options in (("git stash drop", "A", ["allow", "deny"]), ("git log --output=a", "A", ["allow", "allow_session", "deny"]),
+                                          ("git log", "B", ["allow", "allow_session", "deny"])):
+            with self.subTest(command, session=session):
+                hook, result, card = self.ask_in_background(command, [edits], session)
+                self.assertEqual(card["options"], options)
+                self.assertEqual(self.decide(card, "deny")[0], 200)
+                hook.join(5)
 
     def test_switching_coding_sessions_off_denies_what_the_users_own_session_still_asks(self):
         self.server.sessions = SimpleNamespace(sessions={}, native_ids=dict, close=lambda _: None)
         hook, result, _ = self.ask_in_background("npm test", [])
+        self.server.broker.granted.add(("claude", "A", ("command", "npm test")))
         with unittest.mock.patch.object(start_sessions, "remove_approval_hook"):
             start_sessions.stop_following(self.server)
+        self.assertEqual(self.server.broker.granted, set())
         hook.join(5)
         self.assertEqual(result["body"]["hookSpecificOutput"]["decision"]["behavior"], "deny")
         self.assertEqual((self.server.broker.pending(), self.server.registry.snapshot()["sessions"]), ([], []))
-
-    def test_bypass_suggestion_offers_no_session_choice(self):
-        bypass = {"type": "setMode", "mode": "bypassPermissions", "destination": "session"}
-        hook, result, card = self.ask_in_background("npm test", [bypass])
-        self.assertEqual((card["options"], card["session_scope"]), (["allow", "deny"], None))
-        self.assertEqual(self.decide(card, "allow_session"), (400, {"ok": False, "error": "scope_unavailable"}))
-        self.assertEqual(self.decide(card, "deny")[0], 200)
-        hook.join(5)
 
     def test_danger_past_the_clipped_summary_is_still_judged(self):
         tail = "; rm -rf ~"

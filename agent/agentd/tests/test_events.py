@@ -55,35 +55,6 @@ class NormalizeTest(unittest.TestCase):
         self.assertIsNone(approval_targets("Bash", {"cmd": ""}))
         self.assertIsNone(approval_targets("mcp__gh__create_issue", {"title": "x"}))
 
-    def test_permission_suggestions_keep_only_session_scoped_allows(self):
-        rule = {"type": "addRules", "rules": [{"toolName": "Bash", "ruleContent": "rm -rf node_modules"},
-                                              {"toolName": "Read"}],
-                "behavior": "allow", "destination": "localSettings"}
-        edits = {"type": "setMode", "mode": "acceptEdits", "destination": "session", "extra": 1}
-        dirs = {"type": "addDirectories", "directories": ["/x"], "destination": "userSettings"}
-        dropped = [{"type": "setMode", "mode": "bypassPermissions", "destination": "session"},
-                   {"type": "addRules", "rules": [{"toolName": "Bash"}], "behavior": "deny"},
-                   {"type": "addRules", "rules": [], "behavior": "allow"},
-                   {"type": "addRules", "rules": [{"toolName": "Bash", "ruleContent": 5}], "behavior": "allow"},
-                   {"type": "addDirectories", "directories": []},
-                   {"type": "addDirectories", "directories": [1]},
-                   {"type": "removeRules", "rules": [{"toolName": "Bash"}], "behavior": "allow"},
-                   "addRules", None]
-        payload = {**COMMON, "hook_event_name": "PermissionRequest", "tool_name": "Bash",
-                   "tool_input": {"command": "rm -rf node_modules"},
-                   "permission_suggestions": [rule, edits, dirs] + dropped}
-        event = normalize_claude(payload)
-        self.assertEqual(event.suggestions, [
-            {"type": "addRules", "rules": [{"toolName": "Bash", "ruleContent": "rm -rf node_modules"},
-                                           {"toolName": "Read"}], "behavior": "allow", "destination": "session"},
-            {"type": "setMode", "mode": "acceptEdits", "destination": "session"},
-            {"type": "addDirectories", "directories": ["/x"], "destination": "session"}])
-        without = normalize_claude({k: v for k, v in payload.items() if k != "permission_suggestions"})
-        self.assertEqual((event.tool_fp, event.tool_summary), (without.tool_fp, without.tool_summary))
-        self.assertIsNone(normalize_claude({**payload, "permission_suggestions": dropped}).suggestions)
-        self.assertIsNone(normalize_claude({**payload, "permission_suggestions": "x"}).suggestions)
-        self.assertIsNone(without.suggestions)
-
 
 class ToolTargetTest(unittest.TestCase):
     """The short action a session card shows: never a whole command, path, pattern or file body."""

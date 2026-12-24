@@ -19,8 +19,7 @@
       "other": "その他"
     },
     "scope": {
-      "allEdits": "今後は確認しません：このセッションでのワークスペース内のすべての編集と mkdir/touch/rm/rmdir/mv/cp/sed",
-      "allEditsAnd": "今後は確認しません：このセッションでのワークスペース内のすべての編集と mkdir/touch/rm/rmdir/mv/cp/sed；ほかに {{detail}}",
+      "allEdits": "今後は確認しません：このセッションでのワークスペース内のファイル編集（削除、機密ファイル、ドットで始まるファイルを除く）",
       "sameFiles": "今後は確認しません：{{files}} への変更",
       "other": "今後は確認しません：{{detail}}"
     },
