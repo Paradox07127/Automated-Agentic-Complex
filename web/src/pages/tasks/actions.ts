@@ -42,12 +42,13 @@ function unknownCause(e: unknown): boolean {
   return explain(e).code !== null;
 }
 
-/** Stop by source: a job, a character ledger task, an own coding session's turn, else the live run. */
+/** Stop by source: a job, a character ledger task, an own coding session's turn, a coding task's, else the live run. */
 async function stopOne(t: Task, view: TasksView): Promise<void> {
   const session = view.sessions.find((s) => s.own && s.task_id === t.id);
   const run = view.activeRuns[t.id];
   const coding = !t.job_id && !(t.target === 'character' && t.task_id);
   if (coding && session) await post(`/sessions/${seg(session.id)}/interrupt`);
+  else if (coding && t.task_id) await post(`/tasks/${seg(t.task_id)}/cancel`, {}); // Agent Sessions is off: no session is listed
   else if (coding && !run) throw new Error(i18next.t('tasks:actions.nothingToStop'));
   else if (!(await stopWork(t, run))) throw new Error(notStopped(t));
 }

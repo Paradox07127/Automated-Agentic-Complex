@@ -2,6 +2,7 @@ from pathlib import Path
 import sys
 import tempfile
 import time
+from types import SimpleNamespace
 import unittest
 import unittest.mock
 
@@ -9,6 +10,7 @@ import unittest.mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from daemon.agentd_server import AgentdServer  # noqa: E402
+from infra import plugins  # noqa: E402
 from sessions.own import SessionManager  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from sessions.tasks import TaskLedger  # noqa: E402
@@ -90,6 +92,19 @@ class TaskServerTest(unittest.TestCase):
 
     def end_turn(self, session, status, text=None):
         self.server.sessions.turn_ended(session, status, text, backend=session.backend)
+
+    def test_a_dispatched_task_is_stopped_by_its_own_id_with_agent_sessions_off(self):
+        self.server.character_agent = SimpleNamespace(close=lambda: None)
+        task, session = self.dispatch()
+        cancel = f"/tasks/{task['task_id']}/cancel"
+        with unittest.mock.patch.dict(plugins.resolved, coding_sessions=False):
+            self.assertEqual(self.request("POST", f"/sessions/{session.session_id}/interrupt", {})[0], 409)
+            self.assertEqual(self.request("POST", cancel, {}), (202, {"task_id": task["task_id"], "cancellation_requested": True}))
+            self.assertEqual(session.backend.interrupted, 1)
+            session.backend.client = SimpleNamespace(stderr=bytearray())
+            self.end_turn(session, "interrupted")
+            self.until(task["task_id"], "cancelled")
+            self.assertEqual(self.request("POST", cancel, {}), (409, {"error": "invalid_state"}))
 
     def test_a_restart_interrupts_a_running_task_with_one_announcement(self):
         task, _ = self.dispatch()

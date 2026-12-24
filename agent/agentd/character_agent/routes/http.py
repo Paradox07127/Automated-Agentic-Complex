@@ -216,12 +216,14 @@ def route(handler, method, path):
                         controller.deliveries.revoke(scope_id=scope[1])
             return reply(200, {"revoked": True})
         item = server.tasks.get(task[1])
-        if item is None or item["target"] != "character":
+        coding = item is not None and item["target"] != "character"
+        if item is None or coding and task[2] != "cancel":
             return reply(404, {"error": "unknown_character_task"})
         if task[2] == "cancel":
             if body or item["state"] != "running":
                 return reply(409, {"error": "invalid_state"})
-            if not controller.cancel_task(task[1]):
+            # A coding task runs on with Agent Sessions off, when its session's own routes answer nothing.
+            if not (server.sessions.interrupt(item["session_id"]) == "interrupted" if coding else controller.cancel_task(task[1])):
                 return reply(409, {"error": "task_not_active"})
             return reply(202, {"task_id": task[1], "cancellation_requested": True})
         with controller.store.lock:

@@ -57,6 +57,13 @@ describe('stopping a task', () => {
     expect(await screen.findByText(/已停止「/)).toBeTruthy();
   });
 
+  it('stops a coding task by the task while Agent Sessions is off and lists no session', async () => {
+    const { writes } = installBridge((m, p) => (m === 'GET' && p.startsWith('/sessions') ? { status: 200, body: { sessions: [] } } : null));
+    mountTasksPage(`&sel=${T2}`);
+    await confirmStop();
+    await waitFor(() => expect(writes()).toEqual([{ method: 'POST', path: `/tasks/${wireRow(T2).task_id}/cancel`, body: {} }]));
+  });
+
   it('a job agentd did not cancel is not said to be stopped', async () => {
     installBridge((_, p) => (p.endsWith('/cancel') ? { status: 200, body: { cancelled: false } } : null));
     mountTasksPage(`&sel=${T3}`);
