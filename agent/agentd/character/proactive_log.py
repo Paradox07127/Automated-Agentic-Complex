@@ -55,11 +55,20 @@ class ProactiveLog:
             self.db.execute("UPDATE proactive_log SET text = '', offer = NULL, reply = NULL"
                             " WHERE channel = ? AND text != ''", (channel,))
 
+    def withhold(self):
+        """No model hears again of what she has said so far, which may tell of what is gone; the words stay for the user."""
+        with self._lock, self.db:
+            last = self.db.execute("SELECT max(shown_at) FROM proactive_log").fetchone()[0] or 0
+            # repr() keeps every digit, SQLite's own text of a number does not
+            self.db.execute("INSERT INTO memory_settings (key, value) VALUES ('lines_withheld_until', ?)"
+                            " ON CONFLICT(key) DO UPDATE SET value = excluded.value", (repr(last),))
+
     def recent(self, count):
-        """[(text, outcome)] of what she said last on her own, newest first."""
+        """[(text, outcome)] of what she said last on her own and a model may hear of, newest first."""
         with self._lock:
-            return self.db.execute("SELECT text, outcome FROM proactive_log WHERE text != '' ORDER BY shown_at DESC, rowid DESC LIMIT ?",
-                                   (count,)).fetchall()
+            return self.db.execute("SELECT text, outcome FROM proactive_log WHERE text != '' AND shown_at > coalesce("
+                                   "(SELECT CAST(value AS REAL) FROM memory_settings WHERE key = 'lines_withheld_until'), 0)"
+                                   " ORDER BY shown_at DESC, rowid DESC LIMIT ?", (count,)).fetchall()
 
     def feedback(self, id, value, now=None):
         now = time.time() if now is None else now

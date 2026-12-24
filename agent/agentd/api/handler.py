@@ -504,6 +504,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             if getattr(controller, "observations", None) is not None:
                 controller.observations.clear()
             self.server.worklog.forget_days(lambda source: True)
+            self.server.forget_said()
             for kind in SEEN:
                 self.server._context_changed(kind, since=0)
             if controller is None:

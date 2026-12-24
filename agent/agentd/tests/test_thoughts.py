@@ -12,6 +12,7 @@ from character.gate import GROUPS, Gate  # noqa: E402
 from character.interactions import PRESETS  # noqa: E402
 from character.proactive_log import ProactiveLog  # noqa: E402
 from character.thoughts import HOLD, STAY, Thoughts, Trigger  # noqa: E402
+from character_agent.services.observation import task_id  # noqa: E402
 from observation.blacklist import HIDDEN  # noqa: E402
 from support import budget_store, user  # noqa: E402
 
@@ -30,12 +31,16 @@ class FakeSemantic:
     def __init__(self):
         self.calls, self.replies, self.error, self.outcomes = [], [], None, []
         self.language = "zh-Hans"
+        self.queued = lambda: None  # what happens while a request waits for its turn
         self._defaults = 0
 
     def reply(self):
         return self.language
 
     def run(self, purpose, instructions, evidence, *, valid=lambda: True, validate_output=None, **_):
+        self.queued()
+        if not valid():
+            raise ValueError("semantic_cancelled")
         self.calls.append({"purpose": purpose, "instructions": instructions, "evidence": evidence})
         if self.error is not None:
             error, self.error = self.error, None
@@ -79,7 +84,7 @@ class ThoughtsTest(unittest.TestCase):
         self.client, self.published = FakeSemantic(), []
         self.scene, self.stay, self.busy, self.allowed, self.user = scene(), None, False, True, user()
         self.rows, self.outcomes = [session("claude:A", "thinking", "/work/SECRET-PROJECT")], []
-        self.contexts, self.known = [], ""
+        self.contexts, self.known, self.title, self.tasks = [], "", "the user", []
         self.start()
 
     def start(self, **config):
@@ -91,7 +96,8 @@ class ThoughtsTest(unittest.TestCase):
                           sessions=lambda: {"sessions": self.rows, "outcomes": self.outcomes}, consent=lambda: self.allowed,
                           egress=EgressPolicy(), log=self.log, busy=lambda: self.busy, stay=lambda: self.stay,
                           clock=lambda: self.now, monotonic=lambda: self.now, spawn=lambda f: f(),
-                          greeting=lambda: "欢迎回来。", known=lambda: self.known)
+                          greeting=lambda: "欢迎回来。", known=lambda: self.known, user=lambda: self.title,
+                          tasks=lambda: self.tasks)
 
     def publish(self, event, data):
         self.published.append((event, data))
@@ -110,6 +116,12 @@ class ThoughtsTest(unittest.TestCase):
 
     def tell(self, kind="started", subject="s", **changes):
         return self.t.tell(Trigger(kind, subject, "A session started working.", session="claude:A", **changes))
+
+    def followed(self, was, state, **changes):
+        """A ten-minute summary leaves a task in this state."""
+        task = {**TASK, "state": state, **changes}
+        self.tasks = [{**task, "id": task_id(task["key"])}, *self.tasks]
+        self.t.followed([{**task, "state": was}] if was else [], [task])
 
     def ticks(self, seconds):
         for _ in range(seconds):
@@ -135,9 +147,9 @@ class ThoughtsTest(unittest.TestCase):
         ready = {"text": "测试没通过", "offer": None, "reply": None}
         self.tell("check_failed", ("claude:A", 1.0), words=ready, ready=True)
         self.tell("error", ("claude:A", 1.0))
-        self.t.followed([{**TASK, "state": "waiting"}], [{**TASK, "state": "result"}])
-        self.t.followed([{**TASK, "state": "waiting"}], [{**TASK, "state": "result"}])
-        self.t.followed([], [{**TASK, "key": "other", "state": "blocked"}])
+        self.followed("waiting", "result")
+        self.followed("waiting", "result")
+        self.followed(None, "blocked", key="other")
         self.assertEqual((self.kinds(), len(self.client.calls)), (["check_failed", "result", "stuck"], 2))
 
     def test_a_line_is_written_with_what_she_knows_about_the_user(self):
@@ -175,7 +187,7 @@ class ThoughtsTest(unittest.TestCase):
             self.tell("own_approval", ("approval", "r"), words={"text": "等你批准", **ready}, ready=True)
         self.tell("session_error", ("claude:C", T0), words={"text": "已中止", **ready}, ready=True)
         self.tell("error", ("claude:D", T0))
-        self.t.followed([{**TASK, "state": "waiting"}], [{**TASK, "state": "result"}])
+        self.followed("waiting", "result")
         while len(jobs) > 1:
             jobs.pop()()
         self.ticks(1)
@@ -318,11 +330,40 @@ class ThoughtsTest(unittest.TestCase):
 
     def test_a_trigger_that_waits_is_dropped_by_a_forget(self):
         self.user = user("meeting")
-        self.t.followed([], [{**TASK, "title": "SECRET-EVENT", "state": "blocked"}])
+        self.followed(None, "blocked", title="SECRET-EVENT")
         self.t.forget()
         self.user = user()
         self.ticks(3)
         self.assertEqual(self.client.calls, [])
+
+    def test_a_request_that_waits_its_turn_as_a_memory_goes_is_not_sent_and_is_written_again(self):
+        self.known = "SECRET-CHECKUP on Wednesday"
+
+        def deleted():
+            self.client.queued, self.known = lambda: None, ""
+            self.t.unword()
+        self.client.queued = deleted
+        self.t.back(3600)
+        self.assertEqual((self.client.calls, self.thoughts()), ([], []))
+        self.ticks(1)
+        self.assertEqual(len(self.thoughts()), 1)
+        self.assertNotIn("SECRET-CHECKUP", json.dumps(self.client.calls))
+
+    def test_what_waits_is_told_with_what_is_left_to_tell_of_when_it_is_worded(self):
+        self.title, self.user = "SECRET-NAME", user("meeting")
+        self.t.beat()
+        self.scene = scene("reading")
+        self.t.beat()
+        self.followed(None, "blocked", title="SECRET-TASK")
+        self.followed("waiting", "result", key="renamed", title="SECRET-TITLE")
+        self.title, self.user = "the user", user()
+        self.tasks = [{**self.tasks[0], "title": "A title of the user's"}]
+        self.ticks(3)
+        self.assertEqual(collections.Counter(self.kinds()), collections.Counter(["activity", "result"]))
+        sent = json.dumps([[call["evidence"][part] for part in ("reason", "material")] for call in self.client.calls])
+        self.assertIn("the user moved on", sent)
+        self.assertIn("A title of the user's", sent)
+        self.assertNotIn("SECRET", sent)
 
     def test_a_thought_asked_for_before_a_forget_is_never_shown(self):
         jobs = []
@@ -340,7 +381,7 @@ class ThoughtsTest(unittest.TestCase):
     def test_consent_off_sends_only_the_activity_and_session_states(self):
         self.allowed = False
         self.tell()
-        self.t.followed([], [{**TASK, "title": "SECRET-EVENT", "state": "blocked"}])
+        self.followed(None, "blocked", title="SECRET-EVENT")
         self.assertEqual(len(self.client.calls), 2)
         sent = json.dumps(self.client.calls, ensure_ascii=False)
         self.assertEqual(self.contexts, [])

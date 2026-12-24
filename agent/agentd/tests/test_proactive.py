@@ -8,6 +8,7 @@ from support import HANG, until, user, user_beat
 
 from brain.egress import EgressPolicy
 from character.thoughts import STAY, Trigger
+from character_agent.services.observation import task_id
 from daemon.start_behavior import start_thoughts
 import test_server
 from test_thoughts import FakeSemantic
@@ -61,6 +62,8 @@ class ProactiveServerTest(test_server.ObservedCase):
 
     def test_a_result_an_approval_and_a_welcome_with_a_finished_session_give_one_line_each(self):
         task = {"key": "k", "title": "修复渲染编译", "progress": "检查声明"}
+        self.server.character_agent.observations = types.SimpleNamespace(
+            tasks=lambda: [{**task, "id": task_id(state), "state": state} for state in ("result", "blocked")])
         for before, after in (("waiting", "result"), ("doing", "blocked")):
             for _ in range(2):
                 self.server.thoughts.followed([{**task, "key": after, "state": before}], [{**task, "key": after, "state": after}])
@@ -214,6 +217,46 @@ class ProactiveServerTest(test_server.ObservedCase):
                 self.assertEqual([line["text_delta"] for line in self.lines()[said:]], [again])
                 self.assertNotIn("SECRET-CHECKUP", self.model.calls[-1]["instructions"])
 
+    def test_what_she_said_goes_to_no_model_once_a_memory_is_gone_or_what_was_seen_is_excluded_or_deleted(self):
+        memory, log = self.server.memory, self.server.proactive_log
+        self.server.character_agent.forget_facts = lambda ids: None
+
+        def fact():
+            [row] = memory.visible(self.server.character)
+            return self.request("DELETE", f"/memory/facts/{row['fact_id']}?expected_version={row['version']}")
+        memory.add("SECRET-CHECKUP on Wednesday", source="user")
+        exclude = {"field": "titles", "value": "SECRET", "delete_existing": False}
+        for case, forget in (("memory", fact), ("exclusion", lambda: self.request("POST", "/blacklist", exclude)),
+                             ("seen", lambda: self.request("DELETE", "/attention"))):
+            with self.subTest(case):
+                self.now += 1
+                log.shown(case, "thought", "started", None, f"SECRET by {case}", None, None, self.now)
+                self.now += 1
+                self.assertEqual(forget()[0], 200)
+                self.start()  # also after a restart
+                self.server.thoughts.tell(Trigger("started", case, "A session started working."))
+                self.assertEqual(len(self.model.calls), 1)
+                self.assertNotIn(f"SECRET by {case}", self.sent())
+                self.assertEqual(log.text("thought", case), f"SECRET by {case}")
+
+    def test_a_welcome_that_waits_names_no_window_the_user_has_excluded_since(self):
+        self.server.gate.enabled = False
+        repo = {**CODE, "title": "SECRET-TITLE.py - SECRET-REPO"}
+        self.stay(5, repo)
+        self.now += 1
+        self.post(beat(self.now, repo, locked=True))
+        self.server.activity()
+        self.assertIn("SECRET", json.dumps(self.server.activity()["before_away"]))
+        self.now += 1200
+        self.stay(1, SAFARI)
+        self.server.gate.enabled, self.server.gate.focus = True, True
+        self.server.thoughts.back(1200.0)
+        self.assertEqual(self.request("POST", "/blacklist", {"field": "titles", "value": "SECRET", "delete_existing": False})[0], 200)
+        self.server.gate.focus = False
+        self.server.thoughts.tick()
+        self.assertEqual(len(self.model.calls), 1)
+        self.assertNotIn("SECRET", self.sent())
+
     def test_a_line_that_waits_is_written_again_after_a_conversation_or_the_history_is_deleted(self):
         topics = self.server.history.conversations
         self.server.character_agent.end_waiting, self.server.character_agent.deliveries = lambda ident: None, None
@@ -312,6 +355,7 @@ class ProactiveServerTest(test_server.ObservedCase):
             with self.subTest(case):
                 self.away()
                 hide()
+                self.server.sync_privacy()
                 self.server.proactive_log.db.execute("DELETE FROM proactive_log")
                 self.server.thoughts.back(1200.0)
                 self.assertEqual(len(self.model.calls), 1)

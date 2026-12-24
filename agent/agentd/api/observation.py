@@ -128,6 +128,8 @@ class ObservationMixin:
     def _forget_hidden(self, hides, delete_existing=False, summaries=(), changed=True):
         if changed:
             self.server.mark_forgotten()
+            self.server.forget_user_state()
+            self.server.forget_said()
         dropped = 0
         if self.server.capture is not None:
             dropped = self.server.capture.forget_hidden(hides, delete_existing)

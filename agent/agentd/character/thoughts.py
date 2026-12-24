@@ -14,6 +14,7 @@ from typing import Callable
 
 from brain.persona import PROMPT_USER, USER_SLOT
 from character.gate import GROUPS, WAITS_FOR
+from character_agent.services.observation import task_id
 from character_agent.services.semantic import room
 from infra.localtime import wall
 from infra.schema import TEXT, closed, nullable
@@ -88,15 +89,14 @@ AGENTS = {"claude": "Claude", "codex": "Codex"}
 
 @dataclass(frozen=True)
 class Trigger:
-    """A reason to speak up. subject: the event it is about, told once whatever the kind. facts and material: what the
-    model hears of it; read() gives both when it words the line, of what may be told by then. words: {text, offer, reply};
-    ready: they came with the trigger and no model writes them, so it shows also while she is busy. session: its
-    display_session. ended_away: a session that ended while the user was away. also: the subjects of other events the line
-    tells too. still: whether it is still so."""
+    """A reason to speak up. subject: the event it is about, told once whatever the kind. facts: what the model hears of
+    it, with USER_SLOT for the user and nothing that was seen or remembered; read() gives that and the material when it
+    words the line, of what may be told by then. words: {text, offer, reply}; ready: they came with the trigger and no
+    model writes them, so it shows also while she is busy. session: its display_session. ended_away: a session that ended
+    while the user was away. also: the subjects of other events the line tells too. still: whether it is still so."""
     kind: str
     subject: object
     facts: str = ""
-    material: str = ""
     read: Callable | None = None
     words: dict | None = None
     ready: bool = False
@@ -166,20 +166,21 @@ class Thoughts:
                  sessions=lambda: {"sessions": [], "outcomes": []}, consent=lambda: False, *, egress, log,
                  busy=lambda: False, stay=lambda: None, glance=lambda: None, greeting=lambda: None,
                  clock=time.time, monotonic=time.monotonic, spawn=_thread, work=lambda cwds: "", user=lambda: PROMPT_USER,
-                 known=lambda: ""):
-        """consent() -> titles and text may reach the model. stay() -> AttentionStore.dwell(). glance() -> what ends the look
-        at the front window, or None. greeting() -> the welcome of her card, for when no model can word one."""
+                 known=lambda: "", tasks=lambda: []):
+        """consent() -> titles and text may reach the model. tasks() -> those a model may be told of now. stay() ->
+        AttentionStore.dwell(). glance() -> what ends the look at the front window, or None. greeting() -> the welcome of her
+        card, for when no model can word one."""
         self.gate, self.publish, self.semantic, self.user = gate, publish, semantic, user
         self.scene, self.context, self.sessions, self.consent = scene, context, sessions, consent
         self.work, self.log, self.egress, self.busy, self.stay = work, log, egress, busy, stay
-        self.glance, self.greeting, self.known = glance, greeting, known
+        self.glance, self.greeting, self.known, self.tasks = glance, greeting, known, tasks
         self.clock, self.spawn = clock, spawn
         self.monotonic = monotonic  # for elapsed seconds, which a sleep of the computer does not add to
         self.on_decision = None
         self._lock = threading.Lock()
         self._held = {}  # subject -> Trigger that waits for a better moment, the newest last
         self._wording = None  # the Trigger being worded or said now
-        self._void = False  # what is being worded may tell of a memory deleted meanwhile
+        self._void = False  # what is being worded may tell of something that went meanwhile
         self._done = collections.OrderedDict()  # subjects told, and (kind, subject) of what she kept to herself
         self._generation = 0
         self._doing = None
@@ -249,7 +250,8 @@ class Thoughts:
             self.publish("conversation", {"action": "deleted", "conversation_id": THOUGHTS})
 
     def unword(self):
-        """A memory is gone: what the model wrote before is never said, and its reasons are worded anew."""
+        """Something she knew or saw is gone or excluded: a request with it is not sent, what the model wrote before is never
+        said, and its reasons are worded anew."""
         with self._lock:
             self._void = True
             self._held = {subject: self._kept(held) for subject, held in self._held.items()}
@@ -267,14 +269,26 @@ class Thoughts:
 
     def followed(self, known, made):
         """known: her tasks before a ten-minute summary that ended just now; made: those it wrote."""
-        states, user, expires = {task["key"]: task["state"] for task in known}, self.user(), self.clock() + WORK_HOLD
+        states, expires = {task["key"]: task["state"] for task in known}, self.clock() + WORK_HOLD
         for task in made:
             subject, was = (task["key"], task["state"]), states.get(task["key"])
-            material = f"{task['title']}: {task['progress']}" if self.consent() else ""
             if task["state"] == "blocked" and was != "blocked":
-                self.tell(Trigger("stuck", subject, f"{user} looks stuck on something.", material, expires=expires))
+                kind, facts = "stuck", "{} looks stuck on something."
             elif task["state"] == "result" and was not in (None, "result"):
-                self.tell(Trigger("result", subject, f"Something {user} was waiting on has a result.", material, expires=expires))
+                kind, facts = "result", "Something {} was waiting on has a result."
+            else:
+                continue
+            self.tell(Trigger(kind, subject, read=functools.partial(self._of_task, subject, facts), expires=expires,
+                              still=functools.partial(self._task, subject)))
+
+    def _task(self, subject):
+        """The task (key, state) names, or None once it is gone, may not be told of or has moved on."""
+        key, state = subject
+        return next((task for task in self.tasks() if task["id"] == task_id(key) and task["state"] == state), None)
+
+    def _of_task(self, subject, facts):
+        task = self._task(subject) if self.consent() else None
+        return facts.format(self.user()), f"{task['title']}: {task['progress']}" if task else ""
 
     def back(self, away_s, greeted=False):
         """The user is back after away_s seconds. greeted: the day's first greeting takes the place of a welcome."""
@@ -325,7 +339,7 @@ class Thoughts:
             return
         self._doing = activity
         if was != activity and "away" not in (was, activity):
-            self.tell(Trigger("activity", ("activity", self.clock()), f"{self.user()} moved on to something else.",
+            self.tell(Trigger("activity", ("activity", self.clock()), "{user_title} moved on to something else.",
                               expires=self.clock() + HOLD))
 
     def _stuck(self, scene):
@@ -334,7 +348,7 @@ class Thoughts:
         if on != self._stuck_on[0]:
             self._stuck_on = on, now
         if on is not None and now - self._stuck_on[1] >= STUCK_FOR:
-            self.tell(Trigger("stuck", on, f"{self.user()} seems to have been stuck on a problem for a while.",
+            self.tell(Trigger("stuck", on, "{user_title} seems to have been stuck on a problem for a while.",
                               still=lambda: self._stuck_on[0] == on))
 
     def _stays(self, activity):
@@ -342,7 +356,7 @@ class Thoughts:
         if run is None or run[1] < STAY or run[2].get("app") == HIDDEN["app"]:
             return
         start = run[0]
-        self.tell(Trigger("comment", ("stay", start), f"{self.user()} has stayed in the same window for a few minutes"
+        self.tell(Trigger("comment", ("stay", start), "{user_title} has stayed in the same window for a few minutes"
                           + (f", {DOING_NAMES[activity]}." if activity in DOING_NAMES else "."),
                           still=lambda: (run := self.stay()) is not None and run[0] == start))
 
@@ -370,7 +384,7 @@ class Thoughts:
                 self._refused(replace(trigger, words=words), why, generation)
                 return
             with self._lock:
-                if self._void and words and fresh and not trigger.ready and generation == self._generation:
+                if self._void and fresh and not trigger.ready and generation == self._generation:
                     self._held[trigger.subject] = self._kept(trigger)
                     return
                 remember(self._done, (trigger.kind, trigger.subject), True, KEPT)
@@ -406,7 +420,8 @@ class Thoughts:
         try:
             result = self.semantic.run("thought", instructions, evidence, schema=SCHEMA,
                                        validate_output=lambda value: parse(value, language),
-                                       valid=lambda: generation == self._generation and time.monotonic() < deadline)
+                                       valid=lambda: generation == self._generation and not self._void
+                                       and time.monotonic() < deadline)
             words = parse(result["value"], language)
         except ValueError as error:
             LOG.info("a line of her own (%s) was not worded: %s", trigger.kind, error)
@@ -419,7 +434,7 @@ class Thoughts:
 
     def _prompt(self, trigger):
         rows, recent = self.sessions()["sessions"], []
-        reason, material = trigger.read() if trigger.read else (trigger.facts, trigger.material)
+        reason, material = trigger.read() if trigger.read else (trigger.facts.replace(USER_SLOT, self.user()), "")
         if self.consent():
             observed, names = self.context()[:OBSERVED_CHARS], session_names(rows)
             listed = "; ".join(f"{names[s['display_session']]} ({s['effective_state']})" for s in rows[:8])

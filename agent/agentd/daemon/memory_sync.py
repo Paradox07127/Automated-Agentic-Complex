@@ -10,6 +10,14 @@ LOG = logging.getLogger(__name__)
 
 
 class MemorySyncMixin:
+    def forget_said(self):
+        """Something she knew or saw is gone or excluded: no line of her own that waits, and no model, takes up her words of
+        before."""
+        if self.thoughts is not None:
+            self.thoughts.unword()
+        if self.proactive_log is not None:
+            self.proactive_log.withhold()
+
     def _use_facts(self, line, facts):
         """facts: those the reply was given; which of them it says is recorded once its words are known."""
         with self._write_lock:
@@ -24,8 +32,7 @@ class MemorySyncMixin:
         if self.character_agent is not None:
             self.character_agent.forget_facts(set(fact_ids))
         delete()
-        if self.thoughts is not None:
-            self.thoughts.unword()
+        self.forget_said()
         checkpoint(self.memory)
 
     def _forget_derived(self, episode_ids, wait=True, *, reason="memory_changed", hides=None, revoked=()):
@@ -49,8 +56,7 @@ class MemorySyncMixin:
     def _memories_changed(self, fact_ids, *, reason="memory_changed"):
         """The facts went with what was seen: the words made from them go too."""
         fact_ids = set(fact_ids)
-        if self.thoughts is not None:
-            self.thoughts.unword()
+        self.forget_said()
         speaking = set() if self.character_agent is None else self.character_agent.cancel(reason, fact_ids=fact_ids)
         with self._write_lock:
             for run_id in speaking:
