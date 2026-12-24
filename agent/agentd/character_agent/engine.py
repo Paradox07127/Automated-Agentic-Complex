@@ -573,8 +573,8 @@ class Engine:
                                                        "workspace_dir")}
         self._runtime_changed()
 
-    def _session_factory(self, definitions, config, actor_id=None, native_tools=True, private_workspace=False,
-                         retry=True):
+    def _session_factory(self, definitions, config, actor_id=None, native_tools=True, folder=None, retry=True):
+        """folder: where its own tools start; None: in the user's Workspace."""
         if not plugins.on("light_ai"):
             raise ValueError("plugin_off")
         if self.session_factory_override:
@@ -582,11 +582,9 @@ class Engine:
         key = self._credential(config) if config["auth_source"] == "api_key" and config["backend"] != "acp" else ""
         runner_root = paths.runner(self.state_dir) / config["backend"]
         if actor_id: runner_root = runner_root / 'jobs' / actor_id
-        workspace = runner_root / "workspace" if private_workspace else self.settings.workspace()
-        if private_workspace:
-            workspace.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if folder: Path(folder).mkdir(mode=0o700, parents=True, exist_ok=True)
         common = dict(state_dir=runner_root,
-            api_key=key, model=self._model(config), workspace_dir=str(workspace), native_tools=native_tools)
+            api_key=key, model=self._model(config), workspace_dir=str(folder or self.settings.workspace()), native_tools=native_tools)
         if config["backend"] == "pi":
             if not retry:
                 common["retry"] = False

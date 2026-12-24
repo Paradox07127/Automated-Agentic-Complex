@@ -11,7 +11,6 @@ from character_agent.services.jobs import WORD
 from character_agent.run_tools import NativeTools, TaskTools
 from brain.language import localized
 from tool_gateway.registry import Offer
-from infra import paths
 from infra.canonical_json import digest
 
 
@@ -543,9 +542,7 @@ class _Run:
             self.emit(kind, tool=event.get("name", "unknown"), tool_call_id=event.get("tool_call_id"),
                       **({"ok": not _tool_failed(event.get("result"))} if kind == "tool_finished" else {}))
         elif kind == "files" and self.remember and self.runtime.workspace is not None:
-            # A job without a folder of the user's works in one that goes with it.
-            runner = self.runtime.state_dir / paths.RUNNER
-            if self.runtime.workspace.note_files(self.scope_id, self.run_id, [file for file in event["files"] if not Path(file).is_relative_to(runner)]):
+            if self.runtime.workspace.note_files(self.scope_id, self.run_id, event["files"]):
                 self.begin_task()
         elif kind == "result":
             self.ended = event

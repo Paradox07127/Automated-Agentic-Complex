@@ -231,11 +231,12 @@ class JobRunner:
         system += ('\nBackground job: the user handed you this work and reads your result directly, so write one that stands on its own, '
                    'without speech, intent or motion markers. The assignment in the material is the main session\'s plan; where it '
                    'conflicts with the user\'s latest request, follow the user.')
-        scope = self.controller.workspace.get_scope(p['scope_id']) if p['scope_id'] else None
-        # Without a folder of the user's its harness's own tools work in an empty one.
-        private = scope is None or scope['kind'] == 'output'
-        if private:
-            system += ('\nThis job has no folder of the user\'s; its own tools start in an empty one.')
+        scope = self.controller.workspace.get_scope(p['scope_id'])
+        # Without a folder of the user's its harness's own tools work in the one its files are handed over from.
+        folder = self.controller.workspace.output_folder(p['scope_id'], job['run_id']) if scope['kind'] == 'output' else None
+        if folder:
+            system += ('\nThis job has no folder of the user\'s; its own tools start in an empty one of the app\'s. '
+                       'Each file left in it is handed to the user, so remove drafts.')
         else:
             system += ('\nAuthorized material, to read with your own file tools as needed: '
                        + s.egress.observed(', '.join([f['path'] for f in scope.get('files', [])] + [r['path'] + '/' for r in scope['roots']])) + '.')
@@ -259,7 +260,7 @@ class JobRunner:
         knowledge = self.controller.knowledge(character_id=cid)
         runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir),
             lambda definitions, own_tools: self.engine._session_factory(definitions, config, job['run_id'],
-                                                                 private_workspace=private),
+                                                                 folder=folder),
             self.controller.workspace, backend=config['backend'], model=self.engine._model(config),
             event_sink=lambda event: self.controller._event(event, work_kind='background', job_id=job['job_id']),
             run_store=self.store, tools=self.tools, egress=s.egress)

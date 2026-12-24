@@ -1,8 +1,10 @@
 """Her work over HTTP: one list from today's tables, the words and the stop it takes, its event, and the files of a chat turn."""
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import date
 import json
 from pathlib import Path
+import shutil
 import sys
 import threading
 import time
@@ -12,19 +14,20 @@ from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from character_agent.engine import HARNESSES
 from character_agent.integration import CharacterAgentController
 from character_agent.services.memory_pipeline import MemoryPipeline
 from daemon.announce import told_id
 from daemon.line import Message
 from daemon.start_storage import make_coding_tasks_jobs
-from infra import paths, plugins
+from infra import plugins
 from infra.schema import load, problems
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
 from personal.brief_day import brief_day
 from sessions.own import OwnSession
 from support import HANG, old_delivery, old_task, until
-from test_character_agent_runtime import chat
+from test_character_agent_runtime import FakeSession, chat
 from test_plugin_routes import request
 import test_route_registry
 import test_work_tools
@@ -730,11 +733,10 @@ class TurnFilesTest(WorkListCase):
 
     def test_a_reply_carries_the_files_an_engine_s_own_tools_wrote_while_the_user_lets_them_be_known(self):
         made, scope = self.project / 'list.md', self.controller.workspace.allow_folder(str(self.project), 'read_only')['scope_id']
-        gone = paths.runner(self.root) / 'pi' / 'jobs' / 'x' / 'workspace' / 'gone.md'
         odd = lambda ident: str(Path(self.controller.workspace.output_folder(scope, ident)) / '.versions' / 'a.md')  # noqa: E731
 
         def script(session, prompt, options):
-            yield {'type': 'files', 'files': [str(made), str(self.project / '.env'), str(gone)]}
+            yield {'type': 'files', 'files': [str(made), str(self.project / '.env')]}
             yield {'type': 'files', 'files': [str(made)]}
             if (run := self.controller.runtime.active).scope_id: yield {'type': 'files', 'files': [odd(run.run_id)]}
             if 'stop' in prompt: self.controller.runtime.cancel('user_cancelled')
@@ -755,6 +757,28 @@ class TurnFilesTest(WorkListCase):
         self.controller.store.redact_items({first})
         self.assertEqual(files(), {first: None, stopped: of(stopped), scoped: None})
         self.assertEqual(self.controller.workspace.written([first]), {})
+
+    def test_a_file_the_engine_of_a_job_left_in_its_folder_is_the_job_s_and_outlives_the_engine(self):
+        engine, build = self.controller.engine, self.controller.engine._session_factory
+
+        def session(_engine, _config, common, _definitions):
+            def script(session, prompt, options):
+                (Path(common['workspace_dir']) / 'list.txt').write_text('1', encoding='utf-8')  # as its shell does, which tells of no file
+                yield {'type': 'result', 'success': True, 'text': '写好了。', 'usage': {}}
+            made = FakeSession(script)
+            made.interrupt_hook = lambda: shutil.rmtree(common['state_dir'], ignore_errors=True)  # as a real one closes
+            return made
+
+        def factory(definitions, config, *args, **kwargs):
+            with patch.object(engine, 'session_factory_override', None), \
+                    patch.dict(HARNESSES, {config['backend']: replace(HARNESSES[config['backend']], session=session)}):
+                return build(definitions, {**config, 'auth_source': 'existing_login'}, *args, **kwargs)
+        with patch.object(engine, '_session_factory', factory):
+            job = self.controller.submit_job('清单', '写清单', '写清单')
+            until(self, lambda: self.work(job['job_id'])['state'] in ('done', 'failed'), HANG)
+        self.assertEqual(self.work(job['job_id'])['state'], 'done')
+        [file] = self.work(job['job_id'])['files']
+        self.assertEqual((file['path'], Path(file['absolute_path']).read_text(encoding='utf-8')), ('list.txt', '1'))
 
     def test_with_tasks_off_a_reply_still_carries_its_files_and_one_goes_back_to_its_version_before(self):
         twice = self.written()
