@@ -343,7 +343,7 @@ test('a call in a browser counts as one after 5 minutes though our own microphon
     audio_clients: [client(4000, 'helper', true), client(9, 'com.google.Chrome', call)] })) } });
   t.sampler.agentd(true);
   await t.second();
-  assert.equal(t.sampler.othersRecord, true);
+  assert.deepEqual([t.sampler.othersRecord, t.sampler.checkedAt], [true, start * 1000 + 1000]);
   at = 299;
   await t.second();
   assert.equal(t.coarse.at(-1)!.mic_active, false);

@@ -72,6 +72,7 @@ Turn on [Keep Listening While Collaborating](app:features/liveOpenMic) and you n
 - It does not listen while she speaks. To interrupt her then, hold {key:hk_ptt} and talk.
 - Before a sentence is sent, say “never mind” or “cancel” to take it back.
 - The microphone is closed on standby, on the lock screen, in a meeting, while another app uses the microphone, when she or the whole app is hidden and while a card waits for you. It also closes when the collaboration ends.
+- If the screen locks, a meeting starts, another app uses the microphone or the whole app is hidden while you are talking, the words heard so far stay in the input box and are not sent by themselves.
 - It is closed too while the cursor is in the input box, and while words you wrote or kept are there. Send or clear them and she listens again.
 - It can pick up people near you. Mute it when she should not hear them.
 

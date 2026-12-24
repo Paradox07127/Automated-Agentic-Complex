@@ -11,10 +11,14 @@ import type { CollaborationState } from '../../../../../protocol/ui-bridge/deskt
 
 /** Heard words stay this long before they go out. */
 const SEND_MS = 2000;
+/** How often words due to go out look for a newer check. */
+const CHECK_MS = 100;
 /** The rest of her voice in the room after its last sample was played. */
 const VOICE_TAIL_MS = 300;
 /** How long the first Esc's hint stays; a second Esc while it shows stops her step, or ends the collaboration when none runs. */
 const ESCAPE_AGAIN_MS = 2000;
+/** What she is on, which changes under that hint. */
+const STEPS: readonly string[] = ['acting', 'yielding', 'responding', ...RESPONDING_PHASES];
 const SENT_MS = 1500;
 const PRESENCE_MS = 5000;
 /** agentd's longest `text`. */
@@ -44,8 +48,8 @@ export interface BarPorts {
   dictation?: { recorder: Recorder; locale(): Promise<string> };
   /** 协作时一直听我说. */
   listensOn(): boolean;
-  /** Nothing outside the session, such as a call or the locked screen, keeps the microphone closed. */
-  mayListen(): boolean;
+  /** Nothing outside the session, such as a call or the locked screen, keeps the microphone closed; with `since`, by a check no older. */
+  mayListen(since?: number): boolean;
   copy(text: string): void;
   /** The user ended the collaboration. */
   end(): void;
@@ -66,6 +70,8 @@ interface Take {
   begun: boolean;
   /** Words that waited to go out when it began. */
   late: boolean;
+  /** Something outside the session closed its microphone: its words never go out by themselves. */
+  cut: boolean;
   words: string;
   since: number | null;
   levels: number[];
@@ -80,6 +86,8 @@ export class Bar {
   private rev = 0;
   /** The user wrote part of `text` or held it back: it goes out only when the user sends it. */
   private typed = false;
+  /** Part of `text` was heard without a press: it goes out by itself only after a check that she may still listen. */
+  private overheard = false;
   /** The cursor is in the field. */
   private inField = false;
   private status: { text: string; tone: BarView['tone'] } = { text: '', tone: '' };
@@ -87,7 +95,7 @@ export class Bar {
   /** The status the Esc hint covers; while set, the next Esc stops her step or ends. */
   private escaped: { status: Bar['status']; stops: boolean } | null = null;
   private take: Take | null = null;
-  private draft: { id: string; before: string; asked: boolean } | null = null;
+  private draft: { id: string; before: string } | null = null;
   private counting: (() => void) | null = null;
   private counts = 0;
   private sending: { id: string; field: string } | null = null;
@@ -124,14 +132,16 @@ export class Bar {
     const always = !!dictation && this.o.listensOn(), allowed = always && this.o.mayListen();
     const may = allowed && !this.muted && !this.ended && !paused && rest === 'awake' && !this.herVoice && !this.card;
     // The user may no longer see the bar to take them back.
-    if (!allowed && this.draft && !this.draft.asked) this.holdBack();
+    if (!allowed && this.overheard) this.holdBack();
     // Words already on their way are kept.
     const own = this.take && !this.take.asked && this.take.phase !== 'finishing' ? this.take : null;
     // What the room says never goes among words the user writes.
     if (may && !this.inField && !this.typed) {
       if (!this.take && !dictation.recorder.recording) void this.open(this.take = this.newTake(false));
-    } else if (own && may && own.begun) this.finish(own);
-    else if (own) this.drop();
+    } else if (own?.begun && (may || !allowed)) {
+      own.cut ||= !allowed;
+      this.finish(own);
+    } else if (own) this.drop();
     const { take, acting } = this, said = take?.begun ? take : null;
     this.o.show({
       text: this.text + (said ? this.joined(said.words) : ''), rev: this.rev, status: this.status.text, tone: this.status.tone,
@@ -156,16 +166,20 @@ export class Bar {
   private joined(words: string): string { return (/[\x21-\x7e]$/.test(this.text) ? ' ' : '') + words; }
 
   private say(code: string, tone: BarView['tone'] = '', text = code && (this.words[code] ?? this.words.failed!)): void {
+    if (this.escaped?.stops && STEPS.includes(code)) {
+      this.escaped.status = { text, tone };
+      return;
+    }
     this.fading?.();
     this.fading = this.escaped = null;
     this.status = { text, tone };
-    if (code === 'sent') this.fade(SENT_MS, { text: '', tone: '' });
+    if (code === 'sent') this.fade(SENT_MS);
   }
 
-  private fade(ms: number, to: Bar['status']): void {
+  private fade(ms: number): void {
     this.fading = this.o.after(ms, () => {
+      this.status = this.escaped?.status ?? { text: '', tone: '' };
       this.fading = this.escaped = null;
-      this.status = to;
       this.draw();
     });
   }
@@ -229,7 +243,7 @@ export class Bar {
     if (asks) {
       this.stopCounting();
       this.inField = false;
-    } else if (this.finished && speaking && !refused) this.drop();
+    } else if (this.finished && speaking && !refused && !this.take!.cut) this.drop();
     if (this.take?.begun) return;
     if (code === 'ready') this.say(this.submitted && 'sent');
     else this.say(this.card?.proposal !== undefined ? 'correct' : code, '', code === 'acting' && request?.label ? request.label : undefined);
@@ -420,7 +434,7 @@ export class Bar {
       const { status } = this, stops = !!this.acting;
       this.say(stops ? 'escapeAgainStop' : 'escapeAgain');
       this.escaped = { status, stops };
-      this.fade(ESCAPE_AGAIN_MS, status);
+      this.fade(ESCAPE_AGAIN_MS);
     }
   }
 
@@ -458,7 +472,7 @@ export class Bar {
       void this.o.dictation!.recorder.cancel(t.sink);
       this.lose(t, why);
     };
-    const t: Take = { id: randomUUID(), asked, phase: 'opening', begun: false, late: false, words: '', since: null, levels: [], sink: {
+    const t: Take = { id: randomUUID(), asked, phase: 'opening', begun: false, late: false, cut: false, words: '', since: null, levels: [], sink: {
       level: (level) => {
         if (!mine() || !t.begun) return;
         t.levels = [...t.levels, level].slice(-LEVELS);
@@ -541,11 +555,11 @@ export class Bar {
     if (t.begun) this.say('processing');
     const got = await this.o.dictation!.recorder.stop();
     if (this.take !== t) return;
-    if ('why' in got) this.lose(t, got.why);
-    else if (!t.asked && !WORDS.test(got.text)) this.lose(t, 'nothing_heard');
+    const heard = 'text' in got && (t.asked || WORDS.test(got.text)) ? got.text : t.cut ? t.words : '';
+    if (!heard) this.lose(t, 'why' in got ? got.why : 'nothing_heard');
     else {
       if (!t.begun) this.begin(t);
-      this.keep(t, got.text);
+      this.keep(t, heard);
     }
     this.draw();
   }
@@ -553,14 +567,16 @@ export class Bar {
   private keep(t: Take, heard: string): void {
     this.take = null;
     t.release?.();
-    const before = this.text, text = before + this.joined(heard), back = t.late && TAKES_BACK.test(heard);
+    const before = this.text, text = before + this.joined(heard), back = t.late && !t.cut && TAKES_BACK.test(heard);
     if (back || text.length > MAX_TEXT) {
       this.post('draft_discard', { draft_id: t.id });
       if (back) this.set('');
       return this.say(back ? '' : 'longDraft');
     }
     this.set(text);
-    this.draft = { id: t.id, before, asked: t.asked };
+    this.overheard = !t.asked || (this.overheard && before !== '');
+    this.typed ||= t.cut;
+    this.draft = { id: t.id, before };
     this.post('draft_ready', { draft_id: t.id });
     this.say('editDraft');
     if (this.showParked() || this.card) return;
@@ -571,10 +587,16 @@ export class Bar {
   private count(): void {
     this.say('countdown');
     this.counts++;
-    this.counting = this.o.after(SEND_MS, () => {
-      this.send();
+    const since = this.o.now(), due = () => {
+      // Holds them back when she may not listen any more.
       this.draw();
-    });
+      if (!this.counting) return;
+      if (!this.overheard || this.o.mayListen(since)) this.send();
+      else if (this.o.now() - since < 2 * SEND_MS) this.counting = this.o.after(CHECK_MS, due);
+      else this.holdBack();
+      this.draw();
+    };
+    this.counting = this.o.after(SEND_MS, due);
   }
 
   private stopCounting(): boolean {

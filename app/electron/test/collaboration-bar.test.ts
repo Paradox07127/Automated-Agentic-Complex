@@ -19,7 +19,7 @@ function setup(o: { helper?: Record<string, () => FakeAnswer | Promise<FakeAnswe
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
   const posts: Record<string, unknown>[] = [], requests: { op: string; data: Record<string, unknown> }[] = [], offered: string[] = [];
   const s = {
-    posts, requests, offered, view: null as BarView | null, always: o.always ?? false, may: true, keyboard: false, yields: 0, ends: 0, hears: '最终文字',
+    posts, requests, offered, view: null as BarView | null, always: o.always ?? false, may: true, checked: Infinity, keyboard: false, yields: 0, ends: 0, hears: '最终文字',
     reply: (_phase: string): AgentdReply | Promise<AgentdReply> => ({ status: 200, body: {} }),
     phases: () => posts.map((p) => p.phase),
     mics: () => requests.filter((r) => r.op.startsWith('mic.')).map((r) => r.op),
@@ -67,7 +67,7 @@ function setup(o: { helper?: Record<string, () => FakeAnswer | Promise<FakeAnswe
       return true;
     },
     hasKeyboard: () => s.keyboard, draftTarget: () => null, dictation: { recorder, locale: async () => 'zh-CN' },
-    listensOn: () => s.always, mayListen: () => s.may, copy: () => {}, end: () => { s.ends += 1; }, restart: async () => {},
+    listensOn: () => s.always, mayListen: (since = 0) => s.may && s.checked >= since, copy: () => {}, end: () => { s.ends += 1; }, restart: async () => {},
     after: (ms, fn) => {
       const t = { at: clock + ms, fn, live: true };
       timers.push(t);
@@ -180,6 +180,32 @@ test('typing, a click in the field or Esc within the 2 s keeps the words and sen
     s.bar.act(act, { text: '最终文字改' });
     await s.advance(5000);
     assert.deepEqual([s.phases().includes('text'), s.view!.text, s.view!.sendsIn], [false, act === 'edit' ? '最终文字改' : '最终文字', null], act);
+  }
+});
+
+test('Esc twice within 2 s stops the step she is on by then, and never ends the collaboration', async () => {
+  for (const next of ['acting', 'yielding', 'responding', 'choosing']) {
+    const s = setup(), hint = said('escapeAgainStop'), text = next === 'acting' ? '填写合计' : said(next === 'choosing' ? 'choosing' : next);
+    s.bar.notice('acting', { token: 'a', label: '打开表格' });
+    s.bar.act('escape', {});
+    await s.advance(900);
+    s.bar.notice(next, { token: 'b', label: '填写合计' });
+    assert.equal(s.view!.status, hint, next);
+    s.bar.act('escape', {});
+    await settle(5);
+    assert.deepEqual([s.posts, s.view!.status, s.ends], [[{ mode: 'act', phase: 'interrupt', token: 'b' }], text, 0], next);
+    s.bar.notice(next, { token: 'c', label: '填写合计' });
+    s.bar.act('escape', {});
+    await s.advance(1900);
+    s.bar.notice(next, { token: 'd', label: '填写合计' });
+    await s.advance(100);
+    assert.equal(s.view!.status, text, next + ' once the hint is over');
+    s.bar.act('escape', {});
+    s.bar.notice(next, { token: 'e', label: '填写合计' });
+    s.bar.notice('ready');
+    s.bar.act('escape', {});
+    await settle(5);
+    assert.deepEqual([s.posts.length, s.ends], [1, 0], next + ' done meanwhile');
   }
 });
 
@@ -385,6 +411,62 @@ test('words it heard by itself wait for the user once it may not listen; words t
     await hold(pressed, '停一下');
     await pressed.advance(5000);
     assert.equal(pressed.phases().includes('text'), true, name);
+  }
+});
+
+test('words it heard by itself go out only after a check newer than them; words the user pressed for do not wait', async () => {
+  for (const may of [true, false]) {
+    const s = setup({ always: true });
+    await settle(5);
+    s.checked = 0;
+    await s.say('把合计发给老板');
+    await s.advance(2500);
+    assert.equal(s.phases().includes('text'), false, 'not checked yet');
+    s.may = may;
+    s.checked = Infinity;
+    await s.advance(200);
+    assert.deepEqual([s.phases().includes('text'), s.view!.text, s.view!.sendsIn], [may, may ? '' : '把合计发给老板', null]);
+  }
+  const unchecked = setup({ always: true });
+  await settle(5);
+  unchecked.checked = 0;
+  await unchecked.say('把合计发给老板');
+  await unchecked.advance(4500);
+  unchecked.checked = Infinity;
+  await unchecked.advance(5000);
+  assert.deepEqual([unchecked.phases().includes('text'), unchecked.view!.text, unchecked.view!.sendsIn], [false, '把合计发给老板', null], 'no check came');
+  const pressed = setup({ always: true });
+  pressed.checked = 0;
+  await hold(pressed);
+  await pressed.advance(2000);
+  assert.equal(pressed.phases().includes('text'), true);
+});
+
+test('a sentence cut short from outside closes the microphone at once and stays as a draft that never goes out by itself', async () => {
+  const cases: Record<string, [FakeAnswer, string, ((s: ReturnType<typeof setup>) => void)?]> = {
+    heard: [ok({ text: '把合计填上' }), '把合计填上'],
+    failed: [err('timeout'), '把合计'],
+    empty: [ok({ text: '' }), '把合计'],
+    'an error meanwhile': [ok({ text: '把合计填上' }), '把合计填上', (s) => s.bar.notice('failed')],
+    'a card meanwhile': [ok({ text: '把合计填上' }), '把合计填上', (s) => s.bar.notice('review', { token: 'r', label: '打开？' })],
+  };
+  for (const [name, [answer, text, meanwhile]] of Object.entries(cases)) {
+    const stop = Promise.withResolvers<FakeAnswer>(), s = setup({ always: true, helper: { 'mic.stop': () => stop.promise } });
+    await settle(5);
+    await s.tell('speech.partial', { text: '把合计' });
+    s.may = false;
+    s.bar.draw();
+    assert.deepEqual([s.open(), s.requests.at(-1)!.data.discard, s.view!.text], [0, undefined, '把合计'], name);
+    meanwhile?.(s);
+    s.may = true;
+    stop.resolve(answer);
+    await settle(5);
+    if (s.view!.card) s.bar.act('decline', {});
+    await s.advance(5000);
+    assert.deepEqual([s.view!.text, s.phases().includes('text'), s.phases().includes('draft_discard'), s.open()], [text, false, false, 0], name);
+    s.bar.act('send', {});
+    await settle(5);
+    assert.equal(s.posts.at(-1)!.text, text, name);
   }
 });
 

@@ -112,6 +112,8 @@ export class AttentionSampler {
   private polling = false;
   private last: AttentionSample | null = null;
   private answer: UserAnswer | null = null;
+  /** Unix ms of the last microphone read that `othersRecord` and agentd's answer both know of. */
+  checkedAt = 0;
   private reflexValue: ReflexState | null = null;
   private loggedFailure: string | null = null;
   private loggedCoarse: number | null = null;
@@ -418,6 +420,7 @@ export class AttentionSampler {
       // agentd may still be paused: reading resumes only once it says it is not, to a beat sent after the shell saw a pause.
       const next = decoded ?? (this.answer && { ...NO_ANSWER, paused: this.answer.paused });
       this.setAnswer(next && { ...next, paused: next.paused || pauseMark !== this.pauseMark || this.coarseFails >= COARSE_FAILS_PAUSE });
+      if (decoded && this.mediaSample) this.checkedAt = this.mediaSample.at;
       opened = !known && this.reading && this.ports.aware();
       if (ok) {
         if (edgesLeft > 0) this.pendingEdges.shift();
