@@ -21,8 +21,7 @@ _spec.loader.exec_module(c2)
 
 IDS = {"session_epoch": "E1", "turn_id": "T1", "speech_id": "S1"}
 V2 = {"utterance_id": "U1", "clause_id": "U1.c0", "clause_index": 0, "spoken_text_revision": 1,
-      "voice_profile_id": "voice_a.zh.default", "interrupt_policy": "immediate", "turn_generation": 0,
-      "trace_id": "t1"}
+      "interrupt_policy": "immediate", "turn_generation": 0, "trace_id": "t1"}
 REQUEST = ClauseRequest("你好", "voice_a", "zh", IDS, V2, 1792400000000, {})
 
 

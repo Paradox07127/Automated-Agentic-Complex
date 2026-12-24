@@ -208,7 +208,7 @@ class SpeechRelayTest(unittest.TestCase):
         lines = self.collect(relay, 2)
         self.assertEqual(lines[-1]["event"], "complete")
 
-    def test_a_speech_stuck_before_its_socket_does_not_hold_the_lock(self):
+    def test_a_speech_stuck_before_its_socket_holds_neither_the_lock_nor_the_next_line(self):
         tts, relay = self.relay()
         gate = threading.Event()
         self.addCleanup(gate.set)
@@ -218,7 +218,7 @@ class SpeechRelayTest(unittest.TestCase):
         def held(conn):  # only the first speech hangs in connect
             connects.append(conn)
             if len(connects) == 1:
-                gate.wait(5)
+                gate.wait(support.HANG)
             return real(conn)
         with mock.patch.object(speech_module.http.client.HTTPConnection, "connect", held):
             stuck = support.say_line(relay, "line-1", "一")
@@ -230,8 +230,8 @@ class SpeechRelayTest(unittest.TestCase):
             relay.receipt(stuck, "started", 0, 48000)
             self.assertLess(time.monotonic() - started, 0.1)
             support.say_line(relay, "line-2", "二")
-            gate.set()
             lines = self.collect(relay, 1)
+            gate.set()
             self.assertTrue(relay._speeches[stuck].done.wait(2))
         self.assertEqual({item["data"]["turn_id"] for item in relay.lines.since(0)}, {"line-2"})
         self.assertEqual(lines[-1]["event"], "complete")

@@ -37,8 +37,8 @@ class ClauseRequest:
     voice: str | None  # the TTS voice of the character on screen
     language: str | None
     ids: dict  # session_epoch, turn_id, speech_id
-    v2: dict | None  # a clause's request fields (utterance_id, clause_id, ...); None for a whole line
-    expires_at_ms: int
+    v2: dict  # the clause fields of speech.begin (utterance_id, clause_id, ...); empty for a test, which no renderer reads
+    expires_at_ms: int  # until then the engine may get ready
     tuning: dict  # the character's voice tuning request fields
     text_language: str | None = None  # the language the text is written in; None is the voice's
     character: str | None = None  # the id of the character it is spoken for, whose interface voice record an engine reads

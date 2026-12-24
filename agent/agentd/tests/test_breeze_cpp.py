@@ -72,7 +72,7 @@ class BreezeEngineTest(unittest.TestCase):
         return engine
 
     def request(self):
-        return ClauseRequest("你好。", "voiced", "zh", {}, None, int(time.time() * 1000) + 30_000, {},
+        return ClauseRequest("你好。", "voiced", "zh", {}, {}, int(time.time() * 1000) + 30_000, {},
                              character="voiced", package="voiced")
 
     def speak(self, engine):

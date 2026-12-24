@@ -3,7 +3,7 @@ import base64
 import time
 
 from voice.providers.base import EngineError
-from voice.providers.c2_writer import C2_CHANNELS, C2_FORMAT, C2_SCHEMAS, SAMPLE_RATE, c2_items
+from voice.providers.c2_writer import C2_CHANNELS, C2_FORMAT, C2_SCHEMA, SAMPLE_RATE, c2_items
 from voice.reasons_generated import BAD_STREAM, EMPTY_STREAM
 
 MAX_PCM_BYTES = 32 * 1024 * 1024
@@ -28,7 +28,7 @@ def _consume(lines, result, started, chunks):
         event = line.get("event")
         if first:
             clock = line.get("clock")
-            if event != "speech.begin" or line.get("schema") not in C2_SCHEMAS \
+            if event != "speech.begin" or line.get("schema") != C2_SCHEMA \
                     or not isinstance(clock, dict) or clock.get("sample_rate") != SAMPLE_RATE \
                     or line.get("format") != C2_FORMAT or line.get("channels") != C2_CHANNELS:
                 raise ValueError

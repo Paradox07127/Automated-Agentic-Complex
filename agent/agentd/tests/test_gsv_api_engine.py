@@ -78,7 +78,7 @@ class GsvApiEngineTest(unittest.TestCase):
                                   engine=lambda relay: GsvApiEngine(relay, self.voices.get)).engine
 
     def speak(self, character="aster"):
-        stream = self.engine.synthesize_clause(ClauseRequest("你好。", "voice_a", "zh", {}, None,
+        stream = self.engine.synthesize_clause(ClauseRequest("你好。", "voice_a", "zh", {}, {},
                                                              int(time.time() * 1000) + 60000, {}, character=character))
         try:
             return list(stream)

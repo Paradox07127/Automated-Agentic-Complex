@@ -197,7 +197,7 @@ class Ready:
 
 
 def clause(package="voiced"):
-    return ClauseRequest("你好。", package, "zh", {}, None, int(time.time() * 1000) + 60000, {}, package=package)
+    return ClauseRequest("你好。", package, "zh", {}, {}, int(time.time() * 1000) + 60000, {}, package=package)
 
 
 class EngineTest(Case):

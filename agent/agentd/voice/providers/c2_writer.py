@@ -8,7 +8,7 @@ from math import ceil, gcd
 
 from voice.providers.base import AudioChunk
 
-C2_SCHEMAS = ("endfield-speech-timeline-v1", "endfield-speech-timeline-v2")  # of a whole line, of a clause
+C2_SCHEMA = "endfield-speech-timeline-v2"
 SAMPLE_RATE = 48000  # C2 clock
 C2_FORMAT = "pcm_s16le"
 C2_CHANNELS = 1
@@ -43,11 +43,11 @@ class C2Writer:
         if self.rate is None:
             self.rate = item.sample_rate
             request = self.request
-            lines.append(self._line("speech.begin", schema=C2_SCHEMAS[0 if request.v2 is None else 1],
+            lines.append(self._line("speech.begin", schema=C2_SCHEMA,
                                     clock={"unit": "sample", "sample_rate": SAMPLE_RATE, "origin": "first_pcm_sample"},
                                     format=C2_FORMAT, channels=C2_CHANNELS,
                                     lang=request.text_language or request.language, engine=self.engine,
-                                    expires_at_ms=request.expires_at_ms, **(request.v2 or {})))
+                                    **request.v2))
         if item.sample_rate != self.rate:
             raise ValueError("sample rate changed within a clause")
         if self.rate == SAMPLE_RATE:

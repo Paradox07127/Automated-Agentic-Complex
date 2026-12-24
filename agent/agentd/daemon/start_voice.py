@@ -36,6 +36,7 @@ def use_voice(server, args, cid):
         server.voice, server.voice_kind = voice, kind
         relay = server.voice.relay()
         if relay is not None:
+            relay.lines = server.speech_lines
             relay.on_event = server.on_speech_event
             relay.tuning = lambda: request_fields(server.voice_tuning.get(server.character))
             relay.text_language = lambda: TEXT_LANGUAGES.get(server.reply_language_now())
@@ -44,10 +45,7 @@ def use_voice(server, args, cid):
                                              server.voice_tuning.get(server.character)["loudness_db"])
     if not start_optional(server, "speech", build):
         server.voice = NoVoice(START_FAILED)
-    relay = server.voice.relay()
-    if relay is not None:
-        relay.lines = server.speech_lines
-    server.speech = relay
+    server.speech = server.voice.relay()
     if isinstance(server.voice, EngineVoice):
         threading.Thread(target=__import__, args=("voice.postprocess",), name="voice-import", daemon=True).start()
         server.voice.probe()

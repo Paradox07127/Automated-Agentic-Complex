@@ -109,8 +109,7 @@ class SpeechMixin:
             if not cut:
                 return self.json(404, {"error": "no_speech"})
             return self.json(202, {"ok": True})
-        utterance_id = relay.utterance_of(speech_id)
-        voiced = (relay.turn_of(speech_id), utterance_id, None) if utterance_id is not None else None
+        voiced = (relay.turn_of(speech_id), relay.utterance_of(speech_id), None)
         result = relay.cancel_speech(speech_id, reason)
         if result == "unknown":
             return self.json(404, {"error": "unknown_speech"})

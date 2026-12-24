@@ -52,15 +52,14 @@ class SpeechControlMixin:
                 self._played_turn = self.speech.turn_of(speech_id)
                 self.spatial.wake()
         utterance_id = self.speech.utterance_of(speech_id)
-        if applied and state == "ended" and utterance_id is not None \
+        if applied and state == "ended" \
                 and (any(clause["state"] == "cancelled" for clause in self.speech.utterance(utterance_id))
                      or self.speech.was_cut(utterance_id) or self.speech.turn_of(speech_id) in self._cut_lines):
             self._dropped((self.speech.turn_of(speech_id), utterance_id, None))
         if not applied or state != "interrupted" or reason in PLAYER_GONE \
-                and not (utterance_id is not None and self.speech.was_cut(utterance_id)):
+                and not self.speech.was_cut(utterance_id):
             return applied, why
-        self._settle(self.speech.turn_of(speech_id), self.speech.heard(speech_id)[0] if utterance_id is None
-                     else self.speech.heard_utterance(utterance_id))
+        self._settle(self.speech.turn_of(speech_id), self.speech.heard_utterance(utterance_id))
         return applied, why
 
     def _settle(self, line_id, heard):

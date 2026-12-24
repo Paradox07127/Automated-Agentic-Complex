@@ -55,7 +55,7 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 def request():
-    return ClauseRequest("你好。", "voice_a", "zh", {}, None, int(time.time() * 1000) + 60000,
+    return ClauseRequest("你好。", "voice_a", "zh", {}, {}, int(time.time() * 1000) + 60000,
                          {"inference_overrides": {"temperature": 0.7}}, character="aster")
 
 

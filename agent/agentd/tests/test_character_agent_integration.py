@@ -1864,7 +1864,8 @@ class ScopedCancelTests(unittest.TestCase):
         voice = self.server.speech = Mock(engine=SimpleNamespace(provider='gsv_api'), language='zh')
         self.addCleanup(setattr, self.server, 'speech', None)
         voice.busy.return_value, voice.receipt.return_value = True, (True, None)
-        voice.clause_ref.return_value = voice.utterance_of.return_value = None
+        voice.clause_ref.return_value = {'utterance_id': 'u', 'clause_id': 'u.c0'}
+        voice.utterance_of.return_value, voice.utterance.return_value, voice.was_cut.return_value = 'u', (), False
         self.answered_while_busy(self.waiting_question())
         self.release.set()
         self.wait(lambda: not self.server._live_lines)
