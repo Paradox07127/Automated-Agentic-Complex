@@ -271,12 +271,15 @@ Condition all_of(IUIAutomation* automation, const std::vector<Condition>& parts)
     return join(automation, parts, &IUIAutomation::CreateAndConditionFromNativeArray);
 }
 
+namespace {
+
 Condition none_of(IUIAutomation* automation, const std::vector<Condition>& parts) {
     Condition made, any = any_of(automation, parts);
     if (any) automation->CreateNotCondition(any.Get(), &made);
     return made;
 }
 
+// property holds one of words, in any case and anywhere: UIA cannot bound words.
 Condition holds(IUIAutomation* automation, PROPERTYID property, const std::vector<const wchar_t*>& words) {
     constexpr auto flags =
         static_cast<PropertyConditionFlags>(PropertyConditionFlags_IgnoreCase | PropertyConditionFlags_MatchSubstring);
@@ -285,6 +288,7 @@ Condition holds(IUIAutomation* automation, PROPERTYID property, const std::vecto
     return any_of(automation, any);
 }
 
+// Holds a keyword of secure(), or a word of it.
 Condition secure_keyword(IUIAutomation* automation, std::initializer_list<PROPERTYID> properties) {
     std::vector<Condition> any;
     for (PROPERTYID property : properties) {
@@ -295,8 +299,6 @@ Condition secure_keyword(IUIAutomation* automation, std::initializer_list<PROPER
     }
     return any_of(automation, any);
 }
-
-namespace {
 
 // UIA threads only. Null when UIA cannot make it.
 IUIAutomationCondition* secure_control(IUIAutomation* automation) {

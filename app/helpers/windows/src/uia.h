@@ -121,11 +121,6 @@ inline Condition of_type(IUIAutomation* automation, CONTROLTYPEID type) {
 // Null when UIA cannot make them or a part is null.
 Condition any_of(IUIAutomation* automation, const std::vector<Condition>& parts);
 Condition all_of(IUIAutomation* automation, const std::vector<Condition>& parts);
-Condition none_of(IUIAutomation* automation, const std::vector<Condition>& parts);
-// property holds one of words, in any case and anywhere: UIA cannot bound words.
-Condition holds(IUIAutomation* automation, PROPERTYID property, const std::vector<const wchar_t*>& words);
-// Holds a keyword of secure(), or a word of it.
-Condition secure_keyword(IUIAutomation* automation, std::initializer_list<PROPERTYID> properties);
 
 // The desktop's element, which UIA answers as the focus when nothing has it.
 bool is_desktop(IUIAutomation* automation, IUIAutomationElement* element);

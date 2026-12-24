@@ -639,18 +639,20 @@ def models(checks, scratch, desktop):
 
 SECRETS = {name: f'c12-secret-{name}' for name in ('password', 'named', 'inner', 'document', 'nested')}
 VISIBLE = 'c12-visible'
+SHIPPING = 'c12-parcel'  # its field's name holds "pin"
 
 
 def secrets(checks, scratch, desktop):
     """No read of a window gives the text of a password edit, an edit labelled as one, an edit inside one or a document
-    that holds one, whichever has the focus; a plain edit beside them is read."""
+    that holds one, whichever has the focus; the plain edits beside them are read."""
     me = os.getpid()
     controls = {'visible': ('EDIT', VISIBLE, EDIT, 8, 8, 200, 24),
                 'password': ('EDIT', SECRETS['password'], PASSWORD, 8, 40, 200, 24),
                 'label': ('STATIC', '密码', 0, 8, 72, 60, 24), 'named': ('EDIT', SECRETS['named'], EDIT, 72, 72, 200, 24),
                 'outer': ('EDIT', 'x', PASSWORD, 8, 104, 280, 40), 'inner': ('EDIT', SECRETS['inner'], EDIT, 60, 6, 200, 24, 'outer'),
                 'document': ('RICHEDIT50W', SECRETS['document'], DOCUMENT, 8, 152, 280, 100),
-                'nested': ('EDIT', SECRETS['nested'], PASSWORD, 8, 40, 200, 24, 'document')}
+                'nested': ('EDIT', SECRETS['nested'], PASSWORD, 8, 40, 200, 24, 'document'),
+                'ship': ('STATIC', 'Shipping', 0, 300, 8, 70, 24), 'shipping': ('EDIT', SHIPPING, EDIT, 376, 8, 200, 24)}
     with Window('C12 replay secrets', controls=controls) as window, session(checks, 'secrets') as helper:
         def read(name):
             """Every read of the window with the focus on the control name: ax.selected_text, attention.sample, observe."""
@@ -676,8 +678,8 @@ def secrets(checks, scratch, desktop):
         selected, sample, seen = read('visible')
         event = helper.event('ax.notification', since=since, notification='focus') or {}
         checks.expect(selected == {'text': VISIBLE} and sample['secure_input'] is False and sample['focus_clear'] is True
-                      and VISIBLE in seen['tree'] and (event.get('element') or {}).get('value') == VISIBLE,
-                      'the plain edit beside them is read', f'{selected}, {seen["tree"]!a:.400}, event {event}')
+                      and VISIBLE in seen['tree'] and SHIPPING in seen['tree'] and (event.get('element') or {}).get('value') == VISIBLE,
+                      'the plain edits beside them are read', f'{selected}, {seen["tree"]!a:.400}, event {event}')
         checks.expect(seen['image_sensitive'] is True and 'image' not in seen, 'no picture is taken of a window with a password edit')
         clicks = ' '.join('{x},{y}'.format(**centre(window.controls[name])) for name in ('visible', 'inner', 'password'))
         with session(checks, 'clicks on secrets', AC_HELPER_INPUT_PROBE=clicks) as clicker:

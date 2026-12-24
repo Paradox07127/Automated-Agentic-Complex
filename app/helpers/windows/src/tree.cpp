@@ -389,50 +389,27 @@ PATTERNID press_pattern(IUIAutomationElement* element) {
 
 namespace {
 
-// No password control's value is asked for. UIA matches words as substrings: "Shipping" is then read on its own.
+// A password control's value is not asked for; one of a field that only sounds like one is dropped here.
 bool read_values(IUIAutomation* automation, IUIAutomationElement* root, uia::Reads& reads,
                  std::map<std::string, std::string>& values) {
-    const std::vector<const wchar_t*>& words = c12_generated::secure_words();
-    static const auto cache =
-        uia::make_cache(automation, {UIA_RuntimeIdPropertyId, UIA_ValueValuePropertyId}, AutomationElementMode_None);
+    static const auto cache = [automation] {
+        ComPtr<IUIAutomationCacheRequest> made;
+        uia::cache_request(automation)->Clone(&made);
+        for (PROPERTYID id : {UIA_RuntimeIdPropertyId, UIA_ValueValuePropertyId}) made->AddProperty(id);
+        return made;
+    }();
     static const uia::Condition field = uia::all_of(
         automation, {uia::condition(automation, UIA_IsPasswordPropertyId, false),
                      uia::condition(automation, UIA_IsValuePatternAvailablePropertyId, true),
                      uia::any_of(automation, {uia::of_type(automation, UIA_EditControlTypeId),
                                               uia::of_type(automation, UIA_DocumentControlTypeId),
                                               uia::of_type(automation, UIA_ComboBoxControlTypeId)})});
-    static const uia::Condition named =
-        uia::secure_keyword(automation, {UIA_ClassNamePropertyId, UIA_NamePropertyId, UIA_HelpTextPropertyId});
-    static const uia::Condition plain = uia::all_of(automation, {field, uia::none_of(automation, {named})});
-    static const uia::Condition with_word =
-        uia::all_of(automation, {field, uia::any_of(automation, {uia::holds(automation, UIA_NamePropertyId, words),
-                                                                 uia::holds(automation, UIA_HelpTextPropertyId, words)})});
-    if (!plain || !with_word) return false;
-    ComPtr<IUIAutomationElementArray> found, worded;
-    if (!reads.ok(root->FindAllBuildCache(TreeScope_Subtree, plain.Get(), cache.Get(), &found))) return false;
+    ComPtr<IUIAutomationElementArray> found;
+    if (!field || !reads.ok(root->FindAllBuildCache(TreeScope_Subtree, field.Get(), cache.Get(), &found))) return false;
     for (const auto& element : elements(found.Get())) {
         std::string at = key(element.Get());
-        if (!at.empty()) values[at] = win32::utf8(uia::cached_wide(element.Get(), UIA_ValueValuePropertyId).value_or(L""));
-    }
-    if (!reads.ok(root->FindAllBuildCache(TreeScope_Subtree, with_word.Get(), uia::cache_request(automation), &worded))) {
-        return false;
-    }
-    // Each is judged again as it is right before its value is read; the first timeout ends the reads.
-    for (const auto& found_one : elements(worded.Get())) {
-        ComPtr<IUIAutomationElement> element;
-        if (!reads.ok(found_one->BuildUpdatedCache(uia::cache_request(automation), &element)) || !element ||
-            uia::info(element.Get()).secure) {
-            if (reads.timed_out) return false;
-            continue;
-        }
-        SAFEARRAY* id = nullptr;
-        _variant_t value;
-        std::string at = reads.ok(element->GetRuntimeId(&id)) ? uia::runtime_key(id) : std::string();
-        if (!at.empty() && reads.ok(element->GetCurrentPropertyValue(UIA_ValueValuePropertyId, &value)) &&
-            value.vt == VT_BSTR) {
-            values[at] = win32::utf8(std::wstring(value.bstrVal, SysStringLen(value.bstrVal)));
-        }
-        if (reads.timed_out) return false;
+        if (at.empty() || uia::info(element.Get()).secure) continue;
+        values[at] = win32::utf8(uia::cached_wide(element.Get(), UIA_ValueValuePropertyId).value_or(L""));
     }
     return true;
 }
