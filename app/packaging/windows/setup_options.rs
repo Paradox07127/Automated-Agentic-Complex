@@ -57,8 +57,12 @@ impl InstallOptions {
     }
 }
 
-fn words<'a>(english: &'a str, chinese: &'a str) -> &'a str {
-    if unsafe { GetUserDefaultUILanguage() } & 0x3ff == 4 { chinese } else { english }
+pub fn words<'a>(english: &'a str, chinese: &'a str, japanese: &'a str) -> &'a str {
+    match unsafe { GetUserDefaultUILanguage() } & 0x3ff {
+        0x04 => chinese,
+        0x11 => japanese,
+        _ => english,
+    }
 }
 
 fn wide(value: impl AsRef<OsStr>) -> Vec<u16> {
@@ -132,7 +136,8 @@ fn within(path: &Path, parent: &Path) -> bool {
 /// Where the folder really is, its links and short names followed as far as it exists, and its nearest folder that exists.
 fn resolve(root: &Path) -> Result<(PathBuf, PathBuf)> {
     let existing = root.ancestors().find(|path| path.exists())
-        .context(words("The installation drive is unavailable.", "安装所在的磁盘不可用。"))?;
+        .context(words("The installation drive is unavailable.", "安装所在的磁盘不可用。",
+                       "インストール先のドライブが利用できません。"))?;
     let real = existing.canonicalize()?;
     let real = PathBuf::from(OsString::from_wide(&real.as_os_str().encode_wide().skip(4).collect::<Vec<_>>()));
     // By components: joining nothing would leave a separator at the end, which same_path tells apart.
@@ -151,25 +156,29 @@ fn validate_new(root: &Path, default: &Path, longest: usize) -> Result<PathBuf> 
         || !parts.all(|p| matches!(p, Component::Normal(name) if !name.to_string_lossy().ends_with([' ', '.'])
             && !name.to_string_lossy().contains(':')))
     {
-        bail!("{}", words("Choose a folder on a local fixed drive.", "请选择本机固定磁盘上的文件夹。"));
+        bail!("{}", words("Choose a folder on a local fixed drive.", "请选择本机固定磁盘上的文件夹。",
+                          "このPCの固定ドライブ上のフォルダを選んでください。"));
     }
     let (real, existing) = resolve(root)?;
     let drive = wide(real.ancestors().last().unwrap_or(&real));
     if unsafe { GetDriveTypeW(PCWSTR(drive.as_ptr())) } != DRIVE_FIXED {
-        bail!("{}", words("Choose a folder on a local fixed drive.", "请选择本机固定磁盘上的文件夹。"));
+        bail!("{}", words("Choose a folder on a local fixed drive.", "请选择本机固定磁盘上的文件夹。",
+                          "このPCの固定ドライブ上のフォルダを選んでください。"));
     }
     let mut protected = ["SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432",
         "ProgramData", "OneDrive", "OneDriveCommercial", "OneDriveConsumer"].into_iter().filter_map(env::var_os).map(PathBuf::from)
         .chain([known_path::get_local_app_data()?, known_path::get_roaming_app_data()?]);
     if !same_path(root, default) && protected.any(|folder| resolve(&folder).is_ok_and(|(folder, _)| within(&real, &folder))) {
         bail!("{}", words("Choose a folder outside system, app data and sync folders.",
-                          "请选择系统目录、应用数据目录及同步目录以外的文件夹。"));
+                          "请选择系统目录、应用数据目录及同步目录以外的文件夹。",
+                          "システム、アプリデータ、同期用のフォルダ以外の場所を選んでください。"));
     }
     if too_long(root, longest) {
-        bail!("{}", words("This location is too long. Choose a shorter path.", "此位置的路径太长。请选择更短的路径。"));
+        bail!("{}", words("This location is too long. Choose a shorter path.", "此位置的路径太长。请选择更短的路径。",
+                          "この場所はパスが長すぎます。短いパスを選んでください。"));
     }
     if fs::symlink_metadata(root).is_ok_and(|m| is_link(&m)) || root.exists() && fs::read_dir(root)?.next().is_some() {
-        bail!("{}\n{}", words("Choose an empty folder.", "请选择空文件夹。"), root.display());
+        bail!("{}\n{}", words("Choose an empty folder.", "请选择空文件夹。", "空のフォルダを選んでください。"), root.display());
     }
     Ok(existing)
 }
@@ -241,7 +250,9 @@ fn foreign_entries(root: &Path, app: &Manifest) -> Result<Vec<String>> {
 fn refuse_foreign(root: &Path, app: &Manifest) -> Result<()> {
     if is_link(&fs::symlink_metadata(root)?) {
         bail!("{}\n{}", words("The program folder is a link. Delete the link, or move the program back in its place, and retry.",
-                              "程序文件夹是一个链接。请删除该链接，或将程序移回原处后重试。"), root.display());
+                              "程序文件夹是一个链接。请删除该链接，或将程序移回原处后重试。",
+                              "プログラムフォルダがリンクになっています。リンクを削除するか、プログラムを元の場所に戻してから、もう一度お試しください。"),
+              root.display());
     }
     let mut foreign = foreign_entries(root, app)?;
     if foreign.len() > 10 {
@@ -251,7 +262,9 @@ fn refuse_foreign(root: &Path, app: &Manifest) -> Result<()> {
     if !foreign.is_empty() {
         bail!("{}\n{}\n{}", words(
             "The program folder holds files or links that Setup did not put there. Move them out of it and retry.",
-            "程序文件夹里有不是安装程序放入的文件或链接。请将它们移出后重试。"), root.display(), foreign.join("\n"));
+            "程序文件夹里有不是安装程序放入的文件或链接。请将它们移出后重试。",
+            "プログラムフォルダに、インストーラーが置いたものではないファイルやリンクがあります。外へ移してから、もう一度お試しください。"),
+            root.display(), foreign.join("\n"));
     }
     Ok(())
 }
@@ -287,8 +300,9 @@ impl std::error::Error for Newer {}
 
 impl std::fmt::Display for Newer {
     fn fmt(&self, out: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(out, "{}{}\n{}", words("A newer version is installed: ", "已安装更高版本："), self.version,
-               words("Run the Setup of that version or newer.", "请运行该版本或更高版本的安装程序。"))
+        write!(out, "{}{}\n{}", words("A newer version is installed: ", "已安装更高版本：", "より新しいバージョンがインストールされています："),
+               self.version, words("Run the Setup of that version or newer.", "请运行该版本或更高版本的安装程序。",
+                                   "そのバージョン以降のインストーラーを実行してください。"))
     }
 }
 
@@ -300,10 +314,12 @@ fn offer_to_open(app: &Manifest, newer: &Newer) -> Result<bool> {
     if dialogs::get_silent() || !program.get_main_exe_path().is_file() {
         return Ok(false);
     }
-    let body = format!("{}: {}\n{}: {}\n{}: {}", words("Installed version", "已安装版本"), newer.version,
-        words("Setup version", "安装包版本"), app.version, words("Program location", "程序位置"), newer.root.display());
-    let open = format!("{} {}", words("Open", "打开"), app.title);
-    if prompt(&app.title, words("A newer version is installed", "已安装更高版本"), &body, &[(ACCEPT, &open)], None)?.0 == ACCEPT {
+    let body = format!("{}: {}\n{}: {}\n{}: {}", words("Installed version", "已安装版本", "インストール済みのバージョン"), newer.version,
+        words("Setup version", "安装程序版本", "インストーラーのバージョン"), app.version,
+        words("Program location", "程序位置", "インストール先"), newer.root.display());
+    let open = words(&format!("Open {}", app.title), &format!("打开 {}", app.title), &format!("{} を開く", app.title)).to_owned();
+    let heading = words("A newer version is installed", "已安装更高版本", "より新しいバージョンがインストールされています");
+    if prompt(&app.title, heading, &body, &[(ACCEPT, &open)], None)?.0 == ACCEPT {
         shared::start_package(&program, None, None)?;
     }
     Ok(true)
@@ -318,11 +334,14 @@ fn locate(app: &Manifest, default: &Path, registered: Option<&PathBuf>, requeste
         .find_map(|(path, registered)| installed(path, app, registered).map(|version| (path.clone(), version)));
     if let Some((root, version)) = known {
         if requested.is_some_and(|path| !same_path(path, &root)) {
-            bail!("{}", words("Uninstall the current copy before changing its location.", "更换位置前请先卸载当前安装。"));
+            bail!("{}", words("Uninstall the current copy before changing its location.", "更换位置前请先卸载当前程序。",
+                              "場所を変えるには、先に現在のプログラムをアンインストールしてください。"));
         }
         if too_long(&root, longest) {
             bail!("{}", words("This version needs a shorter location. Uninstall it in Windows Settings, then run Setup again.",
-                              "此版本需要更短的安装位置。请在 Windows 设置中卸载后再运行安装程序。"));
+                              "此版本需要更短的安装位置。请在 Windows 设置中卸载后再运行安装程序。",
+                              "このバージョンでは、インストール先のパスを短くする必要があります。Windows の設定でアンインストールしてから、\
+                               インストーラーをもう一度実行してください。"));
         }
         if let Some(newer) = version.as_ref().filter(|version| **version > app.version) {
             return Err(Newer { root, version: newer.clone() }.into());
@@ -340,13 +359,15 @@ fn check_space_and_access(root: &Path, existing: &Path, needed: u64) -> Result<(
     unsafe { GetDiskFreeSpaceExW(PCWSTR(path.as_ptr()), Some(&mut available), None, None)? };
     if available < needed {
         let deficit_mb = (needed - available).div_ceil(1_000_000);
-        bail!("{}: {} MB ({})", words("Free additional disk space", "请额外腾出磁盘空间"), deficit_mb, root.display());
+        bail!("{}: {} MB ({})", words("Free additional disk space", "请额外腾出磁盘空间", "ディスクの空き容量がさらに必要です"),
+              deficit_mb, root.display());
     }
     // Velopack creates the new root here or renames the existing one, which takes the right to add a folder: a drive's root
     // gives every user that one but not the right to add a file.
     let probe = existing.join(format!(".setup-write-{}", shared::random_string(16)));
     fs::create_dir(&probe)
-        .with_context(|| format!("{}: {}", words("Cannot write to this folder", "无法写入此文件夹"), existing.display()))?;
+        .with_context(|| format!("{}: {}", words("Cannot write to this folder", "无法写入此文件夹", "このフォルダに書き込めません"),
+                                 existing.display()))?;
     fs::remove_dir(probe)?;
     Ok(())
 }
@@ -361,8 +382,9 @@ pub fn plan(pkg: &BundleZip, app: &Manifest, requested: Option<&PathBuf>) -> Res
         .open(local.join(format!(".{}-setup.lock", app.id)))
         .and_then(|lock| lock.try_lock().map(|_| lock).map_err(Into::into))
         .map_err(|error| anyhow!("{} ({error})", words(
-        "This installer is already open. Return to its window.",
-        "安装程序已打开。请返回原安装窗口。")))?;
+        "Setup is already open. Return to its window.",
+        "安装程序已打开。请返回原安装窗口。",
+        "インストーラーはすでに開いています。そのウィンドウに戻ってください。")))?;
     let longest = pkg.get_file_names()?.iter()
         .filter_map(|name| name.splitn(3, ['/', '\\']).nth(2))
         .map(|name| name.encode_utf16().count()).max().unwrap_or(0);
@@ -387,14 +409,16 @@ pub fn plan(pkg: &BundleZip, app: &Manifest, requested: Option<&PathBuf>) -> Res
         let mut problem = validate_new(&root, &default, longest).err();
         loop {
             if !dialogs::get_silent() {
-                let heading = format!("{} {}", words("Install", "安装"), app.title);
-                let mut body = format!("{}: {}\n{}: {}\n{}: {} MB", words("Version", "版本"), app.version,
-                    words("Program location", "程序位置"), root.display(),
-                    words("Required space", "所需空间"), needed.div_ceil(1_000_000));
+                let heading = words(&format!("Install {}", app.title), &format!("安装 {}", app.title),
+                    &format!("{} をインストール", app.title)).to_owned();
+                let mut body = format!("{}: {}\n{}: {}\n{}: {} MB", words("Version", "版本", "バージョン"), app.version,
+                    words("Program location", "程序位置", "インストール先"), root.display(),
+                    words("Required space", "所需空间", "必要な容量"), needed.div_ceil(1_000_000));
                 if let Some(error) = problem.take() { body.push_str(&format!("\n\n{error}")); }
-                let actions = [(ACCEPT, words("Install", "安装")), (BROWSE, words("Choose location…", "选择位置…"))];
+                let actions = [(ACCEPT, words("Install", "安装", "インストール")),
+                    (BROWSE, words("Choose location…", "选择位置…", "場所を選択…"))];
                 let (action, checked) = prompt(&app.title, &heading, &body, &actions,
-                    Some((words("Create a desktop shortcut", "创建桌面快捷方式"), desktop)))?;
+                    Some((words("Create a desktop shortcut", "创建桌面快捷方式", "デスクトップにショートカットを作成"), desktop)))?;
                 desktop = checked;
                 match action {
                     ACCEPT => (),
@@ -524,7 +548,8 @@ mod tests {
         let to_program = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(parent.join("moved")).arg(&program)
             .output().unwrap();
         let refused = [refused(&whole, "notes.txt"), refused(&file, "current"), refused(&linked, "packages"),
-                       refused(&parent.join("moved"), "The program folder is a link") || refused(&parent.join("moved"), "程序文件夹是一个链接")];
+                       ["The program folder is a link", "程序文件夹是一个链接", "プログラムフォルダがリンクになっています"]
+                           .iter().any(|line| refused(&parent.join("moved"), line))];
         let _ = fs::remove_dir(linked.join("packages"));
         let _ = fs::remove_dir(parent.join("moved"));
         fs::remove_dir_all(&parent).unwrap();

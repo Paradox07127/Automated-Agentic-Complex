@@ -15,9 +15,10 @@ diff --git a/src/bins/src/commands/install.rs b/src/bins/src/commands/install.rs
 index f242e5c..fbb179d 100644
 --- a/src/bins/src/commands/install.rs
 +++ b/src/bins/src/commands/install.rs
-@@ -1,16 +1,17 @@
+@@ -1,16 +1,18 @@
 +#[path = "setup_options.rs"]
-+pub(super) mod setup_options;
++pub(crate) mod setup_options;
++use setup_options::words;
 +
  use crate::setup_errors::SetupError;
  use crate::{dialogs, shared, windows};
@@ -37,7 +38,7 @@ index f242e5c..fbb179d 100644
  };
 
  /// Installs the given package. If `channel_override` is set, the installed manifest's `<channel>`
-@@ -34,44 +35,6 @@ pub fn install(pkg: &mut BundleZip, install_to: Option<&PathBuf>, start_args: Op
+@@ -34,44 +36,6 @@ pub fn install(pkg: &mut BundleZip, install_to: Option<&PathBuf>, start_args: Op
          return Ok(());
      }
 
@@ -82,7 +83,7 @@ index f242e5c..fbb179d 100644
      // does this app support this OS / architecture?
      if !app.os_min_version.is_empty() && !windows::is_os_version_or_greater(&app.os_min_version)? {
          return Err(SetupError::OsVersionRequired {
-@@ -89,108 +52,106 @@ pub fn install(pkg: &mut BundleZip, install_to: Option<&PathBuf>, start_args: Op
+@@ -89,108 +53,117 @@ pub fn install(pkg: &mut BundleZip, install_to: Option<&PathBuf>, start_args: Op
          .into());
      }
 
@@ -162,14 +163,17 @@ index f242e5c..fbb179d 100644
 +            std::fs::create_dir_all(root_path.parent().unwrap())?;
 +            std::fs::create_dir(root_path)?;
 +        } else if !shared::is_dir_empty(root_path) {
-+            anyhow::bail!("The installation folder changed. Close Setup and retry.");
++            anyhow::bail!("{}", words("The installation folder changed. Close Setup and retry.",
++                "安装文件夹已发生变化。请关闭安装程序后重试。",
++                "インストール先のフォルダが変更されました。インストーラーを閉じて、もう一度お試しください。"));
 +        }
 +        destination_owned = true;
 +        // The locator probes writability as it is constructed. Building it before
 +        // the root exists switches Update.exe to the default LocalAppData path.
 +        let locator = VelopackLocator::new_with_manifest(create_config_from_root_dir(root_path), app);
 +        if locator.get_update_path() != root_path.join("Update.exe") {
-+            anyhow::bail!("The selected folder cannot store the Windows updater.");
++            anyhow::bail!("{}", words("The updater cannot be saved in the selected folder.",
++                "所选文件夹无法存放更新程序。", "選んだフォルダには更新プログラムを保存できません。"));
 +        }
 +        let _mutex = locator.try_get_exclusive_lock()?;
 +        install_impl(pkg, &locator, &tx, channel_override)?;
@@ -190,7 +194,10 @@ index f242e5c..fbb179d 100644
 +            }
 +            if let Some(renamed) = root_path_renamed {
 +                if let Err(rollback) = shared::retry_io(|| fs::rename(&renamed, root_path)) {
-+                    anyhow::bail!("Installation failed: {error}. Recovery failed: {rollback}. Previous program: {}", renamed.display());
++                    anyhow::bail!("{}: {error}\n{}: {rollback}\n{}: {}",
++                        words("Installation failed", "安装失败", "インストールに失敗しました"),
++                        words("The previous program could not be put back", "未能恢复原程序", "元のプログラムを復元できませんでした"),
++                        words("The previous program is in", "原程序位于", "元のプログラムの場所"), renamed.display());
 +                }
 +            }
 +            return Err(error);
@@ -236,13 +243,18 @@ index f242e5c..fbb179d 100644
 +        warn!("The program was installed; shortcut creation failed: {}", error);
 +        if !dialogs::get_silent() {
 +            dialogs::show_generic_error(&locator.get_manifest_title(), &format!(
-+                "{}\n{}", error, locator.get_main_exe_path().display()));
++                "{}\n{}\n{}: {}", words("The program is installed, but a shortcut could not be created or updated.",
++                    "程序已安装，但未能创建或更新快捷方式。",
++                    "プログラムはインストールされましたが、ショートカットを作成または更新できませんでした。"),
++                error, words("Program location", "程序位置", "インストール先"), locator.get_main_exe_path().display()));
 +        }
 +    }
 +    if !dialogs::get_silent() {
 +        if let Err(error) = shared::start_package(&locator, start_args, Some(constants::HOOK_ENV_FIRSTRUN)) {
 +            warn!("The program was installed but could not open: {}", error);
-+            dialogs::show_generic_error(&locator.get_manifest_title(), &error.to_string());
++            dialogs::show_generic_error(&locator.get_manifest_title(), &format!("{}\n{}", words(
++                "The program is installed but could not be opened.", "程序已安装，但未能打开。",
++                "プログラムはインストールされましたが、開けませんでした。"), error));
 +        }
      }
 +    info!("Installation completed successfully!");
@@ -257,7 +269,7 @@ index f242e5c..fbb179d 100644
      channel_override: Option<&str>,
  ) -> Result<()> {
      info!("Starting installation!");
-@@ -236,11 +196,6 @@ fn install_impl(
+@@ -236,11 +209,6 @@ fn install_impl(
          .into());
      }
 
@@ -269,7 +281,7 @@ index f242e5c..fbb179d 100644
      info!("Starting process install hook");
      if !windows::run_hook(locator, constants::HOOK_CLI_INSTALL, 30) {
          dialogs::show_install_hook_warning(&locator.get_manifest_title());
-@@ -249,10 +204,5 @@ fn install_impl(
+@@ -249,10 +217,5 @@ fn install_impl(
      let _ = tx.send(100);
      windows::registry::write_uninstall_entry(locator)?;
 
@@ -354,7 +366,7 @@ diff --git a/src/bins/src/windows/shortcuts.rs b/src/bins/src/windows/shortcuts.
 index f0e7e39..0b3d0ae 100644
 --- a/src/bins/src/windows/shortcuts.rs
 +++ b/src/bins/src/windows/shortcuts.rs
-@@ -51,6 +51,59 @@ unsafe fn create_instance<T: Interface>(clsid: &GUID) -> Result<T> {
+@@ -51,6 +51,60 @@ unsafe fn create_instance<T: Interface>(clsid: &GUID) -> Result<T> {
      Ok(CoCreateInstance(clsid, None, CLSCTX_ALL)?)
  }
 
@@ -384,7 +396,8 @@ index f0e7e39..0b3d0ae 100644
 +                            Ok((existing_target, existing)) if owns(&existing_target) => existing,
 +                            _ if !wanted => return Ok(()),
 +                            Err(error) => return Err(error),
-+                            Ok(_) => bail!("A different shortcut already uses the name {}", path.display()),
++                            Ok(_) => bail!("{}: {}", crate::commands::setup_options::words("A different shortcut already uses this name",
++                                "已有另一个同名快捷方式", "同じ名前の別のショートカットがあります"), path.display()),
 +                        }
 +                    } else if wanted {
 +                        Lnk::create_new()?
