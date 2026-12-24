@@ -144,6 +144,27 @@ class WatchingTest(DirectedCase):
         self.assertEqual(self.looks(), [(101, "watching")])
 
 
+class DrowsyTest(DirectedCase):
+    def test_a_drowsy_character_makes_the_motions_her_package_has_for_being_sleepy(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        pack = Path(root) / "drowsy"
+        shutil.copytree(PACK, pack)
+        path = pack / "animation/intent-motion-map.json"
+        table = json.loads(path.read_text(encoding="utf-8"))
+        table["activities"]["yawn"] = {"sleepy": ["wave"]}
+        path.write_text(json.dumps(table), encoding="utf-8")
+        self.connect("drowsy", {"perform": True})
+        self.wear(MotionChooser(pack))
+        self.spatial._enter = False  # no entrance
+        self.directed()
+        self.run_clock(5)
+        self.routine.needs["drowsy"] = 1.0
+        self.step()
+        self.run_clock(5)
+        self.assertIn("wave", [m["clip"]["id"] for m in self.performs()])
+
+
 def rising_pack(root):
     """The demo pack in root with an exit on its seat use: sit_exit, which starts seated and ends standing."""
     pack = Path(root) / "rising"

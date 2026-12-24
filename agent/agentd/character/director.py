@@ -618,7 +618,7 @@ class Director:
         if mood:
             shot = {"name": "react", "mood": mood, "cause": "result", "detour": False}
         elif urge is not None and not (urge == "fidget" and not owed and self._favourite(s, now)):
-            shot = {"name": urge, "mood": "normal", "cause": "tired" if urge == "yawn" else "restless",
+            shot = {"name": urge, **({"mood": "sleepy", "cause": "tired"} if urge == "yawn" else {"mood": "normal", "cause": "restless"}),
                     "detour": urge == "fidget" and self.port.fidget("normal")}
         if shot is not None:
             self._one_shot = shot
