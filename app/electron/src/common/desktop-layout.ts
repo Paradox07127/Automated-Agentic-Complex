@@ -239,7 +239,7 @@ class Pass {
     const sideways = kept === 'left' || kept === 'right';
     const first: PanelSide = sideways ? kept : maxX(v) - maxX(k) >= k.x - v.x ? 'right' : 'left';
     const sides: PanelSide[] = [first, first === 'left' ? 'right' : 'left'];
-    const both = !chip || (sideways && this.input.holdSides) ? sides : sides.filter((s) => this.beside(s, chip, k, 0, 0) !== null);
+    const both = !chip || (sideways && this.input.holdSides) ? sides : sides.filter((s) => this.beside(s, chip, this.wholeOf(k), 0, 0) !== null);
     for (const side of [...both, ...(kept ? [kept] : []), ...sides, 'above', 'below'] as PanelSide[]) {
       const f = this.beside(side, r, k, maxY(head), midX(head));
       if (!f || this.blocked(r, f)) continue;
@@ -261,7 +261,14 @@ class Pass {
     return f ? this.placed(f, side, r) : this.noRoom(r);
   }
 
-  /** Under the bubble's hover row on its side, or beside her head without one. With her hover buttons in the way over the
+  /** `k` as wide as all of her: a card below her face would lie on her arms and body else. Her body comes along with her face. */
+  private wholeOf(k: Rect): Rect {
+    const { body, head, face } = this.input;
+    const b = boxGrow(body!, KEEP_OUT_MARGIN * this.u);
+    return boxUnion(k, { ...k, x: b.x + (face ? midX(face) - midX(head!) : 0), w: b.w });
+  }
+
+  /** Under the bubble's hover row beside all of her, or beside her head without one. With her hover buttons in the way over the
    *  bubble, or over the buttons. Else above her. */
   chip(r: PanelRequest, k: Rect, head: Rect): PanelPlacement {
     const by = this.out.bubble;
@@ -271,7 +278,7 @@ class Pass {
         ? this.placed(f, p.side, r) : this.above(r, k, head);
     }
     if (by.side === 'left' || by.side === 'right') {
-      const f = this.beside(by.side, r, k, maxY(head), midX(head)), b = this.request('bubble')!;
+      const f = this.beside(by.side, r, this.wholeOf(k), maxY(head), midX(head)), b = this.request('bubble')!;
       const y = cardIn(b.cardInsets, by.frame).y - (ACTS_ROW + GAP) * b.pixelsPerCss + r.cardInsets.top - r.size.h;
       if (f && y >= this.v.y && !this.blocked(r, { ...f, y }) && this.overDock(r, { ...f, y }, by.side).y === y) return this.placed({ ...f, y }, by.side, r);
       const over = maxY(cardIn(b.cardInsets, by.frame)) + GAP * this.u - r.cardInsets.bottom;

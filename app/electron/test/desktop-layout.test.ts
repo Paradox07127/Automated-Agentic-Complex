@@ -62,6 +62,23 @@ test('with no room for the chip opposite the bubble or above her, it stands unde
   assert.ok(inside(p.bubble!.frame, v) && inside(p.chip!.frame, v));
 });
 
+test('under a card at her head the status marks stand beside her whole body, on both sides and on the smallest screen', () => {
+  const card = request('bubble', 352, 176), marks = request('chip', 708, 256, { left: 337, right: 337, top: 4, bottom: 256 - 4 - 76 });
+  for (const w of [1024, 1512]) {
+    const screen: ScreenInfo = { id: 5, frame: r(0, 0, w, 640), visibleFrame: r(0, 0, w, 615) };
+    const body = r(w / 2 - 90, 40, 180, 460), face = r(w / 2 - 30, 440, 60, 60);
+    // As she walks her face goes first: her body is where it was.
+    for (const [side, step] of [['left', 0], ['right', 0], ['left', -20], ['right', 20]] as const) {
+      const p = place({ body, head: r(w / 2, 500, 0, 0), screen: null, lastScreen: null, screens: [screen], docked: null, mouse: { x: 0, y: 0 },
+        requests: [card, marks], memory: { side, hiddenAt: null }, now: 0, reserved: [], scale: 1, bust: null, face: { ...face, x: face.x + step },
+        holdSides: false, pixelsPerDip: () => 1 }).placements;
+      const chip = cardIn(marks.cardInsets, p.chip!.frame), where = `${w} ${side} ${step}: ${JSON.stringify(p)}`;
+      assert.deepEqual([p.bubble!.side, p.chip!.side, p.chip!.docked], [side, side, null], where);
+      assert.ok(!overlaps(chip, { ...body, x: body.x + step }) && !overlaps(chip, cardIn(card.cardInsets, p.bubble!.frame)) && inside(chip, screen.visibleFrame), where);
+    }
+  }
+});
+
 test('while her hover buttons are open the status marks stay, on screen, off the buttons, the bubble and her face', () => {
   const dock = request('dock', 212, 188), marks = request('chip', 708, 256, { left: 337, right: 337, top: 4, bottom: 256 - 4 - 118 });
   for (const h of [300, 460, 640]) {
