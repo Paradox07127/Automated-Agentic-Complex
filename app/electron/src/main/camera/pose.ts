@@ -3,13 +3,14 @@
 import { i18n } from '../../common/i18n.ts';
 import type { ActionRow } from '../../common/c3.ts';
 import { isObject } from '../../common/json.ts';
+import { WEAPON } from '../../common/placement.ts';
 import { afterSeconds } from '../../common/sleep.ts';
 import type { CommandResult, HostLink, PoseState } from '../renderer/link.ts';
 import { configStore } from '../config-store.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 /** `actions[].pose`, in menu order. */
-const POSE_SLOTS = ['stand', 'akimbo', 'sit', 'floor', 'lie'] as const;
+const POSE_SLOTS = ['stand', 'akimbo', 'sit', 'floor', 'lie', WEAPON] as const;
 
 interface PoseSlot {
   slot: (typeof POSE_SLOTS)[number];
@@ -32,7 +33,7 @@ const failureText = (reason: string): string => {
   }
 };
 
-interface PoseOptions { link: Pick<HostLink, 'on' | 'sendSetPose'>; configPath: string; log(line: string): void }
+interface PoseOptions { link: Pick<HostLink, 'on' | 'sendSetPose' | 'hiddenLayers'>; configPath: string; log(line: string): void }
 
 export class AvatarPoses {
   private readonly o: PoseOptions;
@@ -46,11 +47,19 @@ export class AvatarPoses {
   constructor(o: PoseOptions) {
     this.o = o;
     o.link.on((e) => {
+      if (e.kind === 'layers' && this.current !== null && this.current === this.weapon()?.id && this.weaponHidden) {
+        void this.set(null, false).catch((x: unknown) => o.log(`pose: her weapon is not put away: ${errorText(x)}`));
+      }
       if (e.kind !== 'message' || e.message.type !== 'actions' || e.message.error !== undefined) return;
       const { character, actions } = e.message;
       if (typeof character === 'string' && Array.isArray(actions)) this.listed(character, actions as ActionRow[]);
     });
   }
+
+  /** The slot that draws her weapon; undefined when she has none. */
+  weapon(): PoseSlot | undefined { return this.slots.find((s) => s.slot === WEAPON && s.id !== null); }
+
+  get weaponHidden(): boolean { return this.o.link.hiddenLayers.includes(WEAPON); }
 
   private listed(character: string, actions: ActionRow[]): void {
     if (character !== this.character) {
@@ -69,7 +78,7 @@ export class AvatarPoses {
       return this.o.log(`pose_lock: config.json unreadable: ${errorText(e)}`);
     }
     const id = isObject(locks) ? locks[character] : undefined;
-    if (typeof id === 'string' && this.slots.some((s) => s.id === id && s.reason === null)) this.o.link.sendSetPose(id, true);
+    if (typeof id === 'string' && this.slots.some((s) => s.id === id && s.reason === null && !(s.slot === WEAPON && this.weaponHidden))) this.o.link.sendSetPose(id, true);
   }
 
   /** Resolves once the avatar acks `ok`, then stores `id` as the character's lock when `lock` is true and clears it otherwise. */
@@ -102,5 +111,12 @@ export class AvatarPoses {
 /** `desktop.onState` `poses` for the desktop wheel; null when no slot has a row, as the avatar then did not list `poses`. */
 export function desktopPoses(poses: AvatarPoses): { slots: { title: string; id: string | null; reason: string | null }[]; current: string | null } | null {
   if (!poses.slots.some((s) => s.id !== null)) return null;
-  return { slots: poses.slots.map((s) => ({ title: i18n.t(`appMain:pose.titles.${s.slot}`), id: s.id, reason: s.reason })), current: poses.current };
+  const armed = poses.weaponHidden ? undefined : poses.weapon();
+  return {
+    slots: poses.slots.filter((s) => s.slot !== WEAPON || s === armed).map((s) => (s === armed && s.id === poses.current
+      // Automatic again, she puts it away.
+      ? { title: i18n.t('appMain:pose.stow'), id: null, reason: null }
+      : { title: i18n.t(`appMain:pose.titles.${s.slot}`), id: s.id, reason: s.reason })),
+    current: poses.current,
+  };
 }

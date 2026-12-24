@@ -125,8 +125,10 @@
       "akimbo": "Hands on Hips",
       "sit": "Sit",
       "floor": "Sit on Floor",
-      "lie": "Lie Down"
+      "lie": "Lie Down",
+      "weapon": "Draw Weapon"
     },
+    "stow": "Put Weapon Away",
     "noRow": "This Operator has no original motion for this pose",
     "unsupported": "This Operator version doesn’t support poses",
     "invalid": "The Operator doesn’t support this pose",

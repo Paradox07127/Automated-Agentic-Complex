@@ -11,14 +11,14 @@ import { FakeAvatar, linkEnd } from './fake-avatar.ts';
 import { until } from './wait.ts';
 
 function setup(settings: Record<string, unknown> = {}) {
-  const calls: [string, unknown][] = [], state = { running: true, settings, switches: { wave: false } as Record<string, boolean>, link: null as HostLink | null };
+  const calls: [string, unknown][] = [], state = { running: true, settings, switches: { wave: false } as Record<string, boolean>, link: null as HostLink | null, hidden: [] as string[] };
   const shown: [string, Record<string, boolean>][] = [];
   const reports = rendererReports({
     agentd: { request: async (_method, path, json) => {
       calls.push([path, json]);
       return { status: 200, body: Buffer.from(JSON.stringify(path === '/behavior/motion_prefs' ? { switches: state.switches, motion_overrides: { adjusted: [] } } : {})) };
     } },
-    agentdRunning: () => state.running, withBodyState: (put) => put(null), settings: () => state.settings, log: () => {}, companionLog: () => {},
+    agentdRunning: () => state.running, withBodyState: (put) => put(null), settings: () => state.settings, weaponHidden: () => state.hidden.includes('weapon'), log: () => {}, companionLog: () => {},
     motionSwitches: (character, switches) => {
       shown.push([character, switches]);
       state.link?.saveSwitches(character, switches).catch(() => {});
@@ -52,6 +52,21 @@ test('agentd hears whether she is shown at each change while it runs, and when i
   reports.visibility(false, 'capture_end');
   assert.ok(await until(1, () => posted('/avatar/visibility').length === 2));
   assert.deepEqual(posted('/avatar/visibility'), [{ visible: false, reason: 'user' }, { visible: true, reason: 'capture_end' }]);
+});
+
+test('agentd hears that her weapon is hidden when the switch changes, and not again when it does not', async () => {
+  const { reports, state, posted } = setup();
+  const layers = (hidden: string[]) => {
+    state.hidden = hidden;
+    reports.linkEvent({ kind: 'layers', event: { kind: 'changed', hidden } });
+  };
+  const sent = () => posted('/behavior/switches').map((b) => (b as { weapon_hidden?: boolean }).weapon_hidden === true);
+  layers(['weapon']);
+  assert.ok(await until(1, () => sent().length === 1));
+  layers(['weapon']);
+  layers([]);
+  assert.ok(await until(1, () => sent().length === 2));
+  assert.deepEqual(sent(), [true, false]);
 });
 
 test('with 状态影响行为 off agentd is told so when it starts', async () => {

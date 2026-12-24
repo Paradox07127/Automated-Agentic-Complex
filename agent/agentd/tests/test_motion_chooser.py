@@ -126,6 +126,48 @@ def families_pack(root):
     return pack
 
 
+ARMED_CLIPS = {  # name -> (length, loop, stance start, stance end, intent-motion-map row)
+    "draw": (1.0, False, "stand", "stand", {"next": "armed_loop", "exit": "stow"}),
+    "armed_loop": (2.0, True, "stand", "stand", {"hold_seconds": 8, "next": "stow", "exit": "stow"}),
+    "stow": (1.0, False, "stand", "stand", {})}
+
+
+def armed_pack(root, shown=5):
+    """The demo pack in root whose guard draws a weapon, holds it and puts it away; `shown`: the loop's weapon event."""
+    pack = Path(root) / "armed"
+    shutil.copytree(PACK, pack)
+    add_clips(pack, ARMED_CLIPS)
+    edit(pack, "animation/intent-motion-map.json", lambda m: m["activities"].update(guard={"*": ["draw"]}))
+    edit(pack, "animation/pose-families.json", lambda d: d["clips"].update({c: d["clips"]["nod"] for c in ARMED_CLIPS}))
+    edit(pack, "presentation.json", lambda d: d["interaction"]["data"].append(
+        {"file": "interaction/weapon-visibility-events.json"}))
+    (pack / "interaction" / "weapon-visibility-events.json").write_text(json.dumps({"clips": [
+        {"name": "armed_loop", "loop": True, "length": 2.0, "events": [{"time": 0.0, "parameter": shown}]}]}), encoding="utf-8")
+    return pack
+
+
+class ArmedGuardTest(unittest.TestCase):
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root)
+
+    def test_a_guard_holds_the_weapon_until_it_ends_also_while_a_tool_runs(self):
+        for state in (None, "running_tool"):
+            with self.subTest(state):
+                chooser = MotionChooser(armed_pack(tempfile.mkdtemp(dir=self.root)))
+                replay(chooser, 1)
+                self.assertTrue(chooser.offers("guard"))
+                chooser.handle_intent("idle", state, "s" if state else None)
+                chooser.set_activity("guard")
+                replay(chooser, 30)
+                self.assertEqual(chooser.current, "armed_loop")
+                chooser.set_activity("idle")
+                self.assertIn("stow", [c["clip"] for c in replay(chooser, 6)])
+
+    def test_a_guard_without_a_weapon_in_hand_is_not_offered(self):
+        self.assertFalse(MotionChooser(armed_pack(self.root, shown=0)).offers("guard"))
+
+
 class PoseFamilyTest(unittest.TestCase):
     def test_a_move_that_is_not_urgent_leaves_a_loop_through_its_end_clip(self):
         root = tempfile.mkdtemp()

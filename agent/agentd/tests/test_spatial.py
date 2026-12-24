@@ -7,6 +7,7 @@ import shutil
 import tempfile
 import threading
 import time
+from types import SimpleNamespace
 import unittest
 import unittest.mock
 
@@ -330,6 +331,13 @@ class MotionWakeServerTest(ServerCase):
 
 
 class SwitchServerTest(ServerCase):
+    def test_no_guard_while_her_weapon_is_hidden(self):
+        spatial = self.server.spatial
+        spatial.chooser = SimpleNamespace(offers=lambda name: True)
+        for hidden in (True, False):
+            self.assertEqual(self.request("PUT", "/behavior/switches", {**SWITCHES, "weapon_hidden": hidden})[0], 200)
+            self.assertEqual((spatial.offers("guard"), spatial.offers("fly")), (not hidden, True))
+
     def test_put_switches_stores_and_echoes(self):
         changed = {**SWITCHES, "stay_in_place": True}
         self.assertEqual(self.request("PUT", "/behavior/switches", changed), (200, changed))

@@ -21,7 +21,7 @@ import { avatarHovered } from '../common/desktop-hover.ts';
 import { remindersRoute } from '../common/stack-cards.ts';
 import type { KeepClearRect } from '../common/keepclear.ts';
 import { foldSettingRows } from '../common/looks.ts';
-import type { Point } from '../common/placement.ts';
+import { type Point, WEAPON } from '../common/placement.ts';
 import {
   componentStoreDir, type Config, IDS, launchCharacter, leavesService, startupCharacter, statusTitle,
 } from '../common/config.ts';
@@ -380,6 +380,7 @@ const overlays = new Overlays({
 const reports = rendererReports({
   agentd: agentdClient, agentdRunning: () => agentdState.kind === 'running', settings: readObject,
   dockOpen: () => desktop?.holdsWalks ?? false, reducedMotion: () => systemPreferences.getAnimationSettings().prefersReducedMotion,
+  weaponHidden: () => hostLink?.hiddenLayers.includes(WEAPON) ?? false,
   log: hostlinkLog,
   companionLog,
   playbackChanged: () => desktop?.pushState(),

@@ -2830,6 +2830,7 @@ export interface BehaviorSwitchesResponse {
   hold_free_walks?: boolean;
   reduce_motion?: boolean;
   window_push?: boolean;
+  weapon_hidden?: boolean;
 }
 
 /** protocol/C6-agentd-api/schemas/settings-reset.json */
@@ -3839,6 +3840,7 @@ export interface BehaviorSwitchesRequest {
   hold_free_walks?: boolean;
   reduce_motion?: boolean;
   window_push?: boolean;
+  weapon_hidden?: boolean;
 }
 
 /** protocol/C6-agentd-api/schemas/settings-changed-request.json */

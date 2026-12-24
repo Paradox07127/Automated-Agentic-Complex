@@ -6,6 +6,7 @@ import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { GUIDE_SETTINGS } from '../../common/onboarding.ts';
 import type { OpAnswer } from '../../common/op-types.ts';
+import { WEAPON } from '../../common/placement.ts';
 import {
   allowsRightOption, behaviorSwitches, idsOfKeys, isHotkeyRow, parseChanges, planSave, Rejection, ROWS, rowById, schema,
   type SettingValue, settingValues, snapshot, validateHotkey, valuesById, webHotkey, withSettings,
@@ -90,7 +91,7 @@ export function settingsOps(ctx: OpsContext): PageOps {
       case 'agentdLive': return tell(effect.keys, 'POST', '/settings/changed', { ui_language: ctx.uiLanguage() });
       case 'stateAffectsBehavior': return tell(['state_affects_behavior'], 'PUT', '/character/state/switch', { affects_behavior: effect.on });
       case 'behaviorSwitches': return tell(effect.keys, 'PUT', '/behavior/switches',
-        behaviorSwitches(configStore.readStrict(path), platform, ctx.dockOpen(), ctx.reducedMotion()));
+        behaviorSwitches(configStore.readStrict(path), platform, ctx.dockOpen(), ctx.reducedMotion(), ctx.avatar?.hiddenLayers.includes(WEAPON) === true));
       case 'loginItem':
         if (ctx.loginItem.enabled() === null) return [];
         ctx.loginItem.set(effect.on);

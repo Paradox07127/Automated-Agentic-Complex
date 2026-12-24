@@ -1827,6 +1827,8 @@ class Spatial:
         return sit
 
     def offers(self, name):
+        if name == "guard" and self.switches.get("weapon_hidden"):  # her guard is a stance with the weapon in hand
+            return False
         return self.chooser is not None and self.chooser.offers(name)
 
     def loop_left(self):

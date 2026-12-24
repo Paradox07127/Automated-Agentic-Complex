@@ -22,6 +22,8 @@ interface ReportPorts {
   dockOpen?(): boolean;
   /** The system asks for less motion. */
   reducedMotion?(): boolean;
+  /** Her weapon's switch is off. */
+  weaponHidden(): boolean;
   /** The hostlink log, `HOSTLINK ` in front. */
   log(line: string): void;
   /** The companion log. */
@@ -126,11 +128,17 @@ export function rendererReports(o: ReportPorts) {
     o.playbackChanged?.();
   };
 
+  let toldWeaponHidden = false;
   const putSwitches = async () => {
     const raw = o.settings();
-    const behavior = await status('PUT', '/behavior/switches', behaviorSwitches(raw, shellPlatform(), o.dockOpen?.() ?? false, o.reducedMotion?.() ?? false));
+    toldWeaponHidden = o.weaponHidden();
+    const behavior = await status('PUT', '/behavior/switches', behaviorSwitches(raw, shellPlatform(), o.dockOpen?.() ?? false, o.reducedMotion?.() ?? false, o.weaponHidden()));
     if (behavior !== 200) o.log(`behavior switches put status=${behavior}`);
     return raw;
+  };
+  const switchesChanged = () => {
+    if (!o.agentdRunning()) return;
+    visibilityTail = visibilityTail.then(async () => void await putSwitches());
   };
 
   return {
@@ -162,6 +170,7 @@ export function rendererReports(o: ReportPorts) {
         link += 1;
         return;
       }
+      if (e.kind === 'layers' && o.weaponHidden() !== toldWeaponHidden) switchesChanged();
       if (e.kind === 'hello') dispatchesUnit = e.hello.capabilities.includes('dispatch_unit');
       if (e.kind !== 'message' || e.message.type !== 'actions') return;
       if (e.message.error === undefined) {
@@ -193,9 +202,6 @@ export function rendererReports(o: ReportPorts) {
     },
     /** Her hover buttons opened or closed, or the system's reduce motion changed; while agentd is not running its next
      *  agentdReady sends them. */
-    dockChanged: () => {
-      if (!o.agentdRunning()) return;
-      visibilityTail = visibilityTail.then(async () => void await putSwitches());
-    },
+    dockChanged: switchesChanged,
   };
 }

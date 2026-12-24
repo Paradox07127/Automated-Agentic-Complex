@@ -21,6 +21,9 @@
     },
     "window_push": {
       "type": "boolean"
+    },
+    "weapon_hidden": {
+      "type": "boolean"
     }
   },
   "required": [

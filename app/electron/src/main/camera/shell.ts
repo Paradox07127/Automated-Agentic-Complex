@@ -9,7 +9,7 @@ import { AvatarPoses } from './pose.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 interface ShellCameraOptions extends CameraPorts {
-  link: CameraPorts['link'] & Pick<HostLink, 'sendCloseup' | 'sendSetPose' | 'on'>;
+  link: CameraPorts['link'] & Pick<HostLink, 'sendCloseup' | 'sendSetPose' | 'hiddenLayers' | 'on'>;
   avatarPid(): number | null | undefined;
 }
 

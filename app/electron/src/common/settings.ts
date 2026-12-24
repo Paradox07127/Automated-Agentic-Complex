@@ -453,8 +453,8 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
 export const stayInPlace = (saved: Record<string, unknown>): boolean => saved.stay_mode === 'stay' || saved.framing === 'bust';
 
 /** `PUT /behavior/switches`'s body from config.json; dockOpen, her hover buttons are open: she starts no free walk;
- *  reducedMotion, the system asks for less motion. */
-export function behaviorSwitches(raw: Record<string, unknown>, platform: ShellPlatform, dockOpen: boolean, reducedMotion = false): Record<string, boolean> {
+ *  reducedMotion, the system asks for less motion; weaponHidden, her weapon's switch is off: she stands no guard. */
+export function behaviorSwitches(raw: Record<string, unknown>, platform: ShellPlatform, dockOpen: boolean, reducedMotion: boolean, weaponHidden: boolean): Record<string, boolean> {
   const values = current(settingValues(raw), null, platform).values, bust = values.framing === 'bust';
   const body: Record<string, boolean> = {
     stay_in_place: stayInPlace(values),
@@ -465,6 +465,7 @@ export function behaviorSwitches(raw: Record<string, unknown>, platform: ShellPl
   if (dockOpen) body.hold_free_walks = true;
   if (values.reduce_motion === 'on' || reducedMotion) body.reduce_motion = true;
   if (values.allow_window_push === true) body.window_push = true;
+  if (weaponHidden) body.weapon_hidden = true;
   return body;
 }
 

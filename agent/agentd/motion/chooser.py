@@ -236,6 +236,12 @@ class Pack:
         self.crossfade = f32(m["crossfade_seconds"])
         self.ordered = kept(m["clips"])
         self.entries = {c: Entry.load(m["clips"][c]) for c in self.ordered}
+        # The loops with a weapon in her hands (an event's 1: shown, 4: also outside fights): she holds them until asked.
+        shown = _optional(lambda: pack_rows.find(root, pack, "interaction", "weapon-visibility-events.json"))
+        self.armed = {c["name"] for c in shown.get("clips", []) if any(e["parameter"] & 5 == 5 for e in c["events"])
+                      and c["name"] in self.entries and self.entries[c["name"]].exit and self.loop(c["name"])}
+        for clip in self.armed:
+            self.entries[clip].hold_policy = "while_requested"
         metadata = table("interaction/motion-metadata.json")["clips"]
         self.stances = {c: (r["stance_start"], r["stance_end"]) for c, r in metadata.items()}
         self.outside_bust = {c for c, row in metadata.items() if _outside_bust(row)}
@@ -1112,6 +1118,11 @@ class MotionChooser:
                     return p.posture(loop)
         return None
 
+    def _armed(self, name):
+        p = self.pack
+        return any(p.requested_loop(c) in p.armed for clips in p.activities.get(name, {}).values() for c in clips
+                   if self._drawable(c))
+
     def _responding(self):
         return (self.speaking or self.attending or self.semantic not in ("idle", "think")
                 or SESSION_EVENTS.get(self.last_input[1]) in URGENT_EVENTS)
@@ -1878,10 +1889,10 @@ class MotionChooser:
         p = self.pack
         loops = {p.requested_loop(c) for clips in p.activities.get(name, {}).values() for c in clips
                  if self._drawable(c) and (not self._crosses(p.normal, c) or self.path(p.normal, c) is not None)}
-        lifted = [loop for loop in loops if loop and p.posture(loop) in LIFTED]
-        return bool(lifted) and all(
+        held = [loop for loop in loops if loop and (p.posture(loop) in LIFTED or loop in p.armed)]
+        return bool(held) and all(
             p.posture(p.chain(e.exit)[-1]) == "stand" if (e := p.entries.get(loop)) is not None and e.exit
-            else self.path(loop, p.normal) is not None for loop in lifted)
+            else self.path(loop, p.normal) is not None for loop in held)
 
     def acting(self, name):
         start, p, d = self.activity_start, self.pack, self.deferred
@@ -1921,14 +1932,15 @@ class MotionChooser:
         key = event if event in p.event_names and intent in INTENTS else None
         current = p.entries.get(self.current)
         lifted = self._lifted_posture(activity)
-        takes_off = lifted is not None and current is not None and current.held
+        armed = self._armed(activity)
+        takes_off = (lifted is not None or armed) and current is not None and current.held
         r = self.requested
         if key and r and r.owner[0] == "session" and (r.owner[1] == key or {r.owner[1], key} <= BUSY_EVENTS) \
                 and not waits and not r.stopping and not takes_off:
             self._hold_session(intent, key, mood)
             return True
         lifted_hold = lifted is not None and (key is None or p.event_key(key, lifted) is not None
-                                              or key not in URGENT_EVENTS)
+                                              or key not in URGENT_EVENTS) or armed and key not in URGENT_EVENTS
         if intent in INTENTS and (key is None or lifted_hold or waits) \
                 and self._requested_activity(intent, activity, mood):
             if self.waiting_event and self.waiting_event == self.session_key \
@@ -1988,7 +2000,7 @@ class MotionChooser:
         owner = ("activity", name, intent)
         held_owner = self.requested.owner if self.requested else (
             self.pending[2] if self.pending and self.pending[0] == "held" else None)
-        if self._lifted_posture(name) and held_owner and held_owner[0] == "activity" and held_owner[1] == name:
+        if (self._lifted_posture(name) or self._armed(name)) and held_owner and held_owner[0] == "activity" and held_owner[1] == name:
             owner = ("activity", name, held_owner[2])
         if (self.requested and self.requested.owner == owner) or (
                 self.pending and self.pending[0] == "held" and self.pending[2] == owner):

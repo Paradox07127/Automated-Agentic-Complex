@@ -15,9 +15,14 @@ Click an outfit under "Outfits", and she puts it on on the desktop. The one with
 
 Outfits marked "MOD" are appearance mods you imported; the others come with the Operator pack. When the pack has only one outfit, only one is shown here.
 
-## Hide the weapon
+## Draw, put away or hide the weapon
 
-Some motions put a weapon in her hands. To hide it:
+1. Right-click her to open the [Quick Wheel](../her/wheel.en.md), open "Motions › Poses" and choose "Draw Weapon". She keeps it in hand.
+2. To put it away, choose "Put Weapon Away" in the same place.
+
+While you play a game or she is working, she sometimes draws it on her own and stands guard for a while.
+
+To hide the weapon:
 
 1. Click the "Weapon" tab at the top.
 2. Turn off "Show Weapon".
