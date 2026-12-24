@@ -1,7 +1,6 @@
 """Rows and permissions are read again on every call."""
 import base64
 import bisect
-from contextlib import suppress
 import datetime
 import hashlib
 import json
@@ -290,8 +289,11 @@ class KnowledgeService(ToolSource):
         if source == "memory" and self.memory is not None:
             return self._visible_fact(next(iter(self.memory.visible(self.character_id, [ident])), None))
         if source == "timed" and self.timed is not None:
-            with suppress(ValueError):  # it is not there
-                return self._timed(row) if self._allowed(source, row := self.timed.get(ident)) else None
+            try:
+                row = self.timed.get(ident)
+            except ValueError:  # it is not there
+                return None
+            return self._timed(row) if self._allowed(source, row) else None
         if source == "days" and self.worklog is not None:
             return next(iter(self._days(ident)), None)
         return next((row for row in self._raw_rows(source) if row["id"] == ident), None)

@@ -366,7 +366,8 @@ class CharacterAgentController:
         return RETENTION[self.settings.snapshot()["history_retention"]]
 
     def busy(self):
-        return bool(self.runtime and self.runtime.busy())
+        runtime = self.runtime  # read once: another thread sets it to None
+        return bool(runtime and runtime.busy())
 
     def cancel_sides(self, events, reason):
         with self._lock:
@@ -379,7 +380,8 @@ class CharacterAgentController:
             return self._side_runtimes.get(run_id, (None, None))[1]
 
     def _foreground_brief(self):
-        active = self.runtime and self.runtime.active
+        runtime = self.runtime  # read once: another thread sets it to None
+        active = runtime and runtime.active
         if active is None:
             return ''
         task = self.server.tasks.get(active.task_id) if active.task_id else None

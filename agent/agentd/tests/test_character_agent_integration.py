@@ -185,6 +185,21 @@ class IntegrationTests(IntegrationFixture):
         self.line('第二家吧')
         self.assertNotIn('花生', sent[-1])
 
+    def test_a_reply_under_way_that_read_a_memory_from_the_screen_leaves_no_words_once_the_memory_goes(self):
+        self.server.share_screen_text, read = True, {}
+        def script(session, prompt, options):
+            fact = self.server.memory.add('在看体检报告', 'observed_context', evidence=['episode:7@2026-12-24'])
+            read.update(options['tool_handler']('knowledge_read', {'source': 'memory', 'id': fact}))
+            yield {'type': 'text_delta', 'text': '你在看体检报告'}
+            self.server._forget_derived([7])
+            yield {'type': 'result', 'success': True, 'text': '你在看体检报告'}
+        self.script = script
+        said, _ = self.line('我在忙什么')
+        until(self, lambda: not self.server._live_lines)
+        self.assertIn('体检', json.dumps(read, ensure_ascii=False))
+        kept = str(history_rows(self.server.history)) + str(self.controller.store.items(said['run_id']))
+        self.assertNotIn('体检', kept)
+
     def test_a_selection_is_stored_masked_and_stays_masked_in_later_turns(self):
         secret, masked = {'text': '令牌 sk-abcdefghijklmnopqrstuvwx 寄给 a@example.com', 'app': '备忘录'}, '令牌 [已遮蔽:密钥] 寄给 [已遮蔽:邮箱]'
         for kept_masked in (True, False):  # False: it was sent while the setting was off
