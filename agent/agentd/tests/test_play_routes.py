@@ -98,7 +98,3 @@ class PlayRoutesTest(unittest.TestCase):
                     self.assertEqual(self.call(method, path, body), (409, {"error": "plugin_off", "plugin": "card_game"}))
         self.assertIsNone(self.server.card_table.game)
         self.assertEqual((self.feed(), self.turns.made), ([], []))
-
-
-if __name__ == "__main__":
-    unittest.main()

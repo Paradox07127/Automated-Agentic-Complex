@@ -124,7 +124,3 @@ class TailerTest(unittest.TestCase):
             self.write(target, b'{"secret":2}\n')
             self.tick()
         self.assertEqual(self.lines, [])
-
-
-if __name__ == "__main__":
-    unittest.main()

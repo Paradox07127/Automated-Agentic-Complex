@@ -167,6 +167,3 @@ class ModelToolTests(unittest.TestCase):
             path.write_bytes(struct.pack("<4s4I", b"glTF", 2, 20 + len(text) + len(data) - 20 - size, len(text), 0x4E4F534A) + text + data[20 + size:])
             code, told = self.run_tool("inspect", path, "--library", self.library.root, "--scratch", self.scratch)
             self.assertEqual((code, told.get("kind"), told.get("also")), (0, "model", ["motion"]))
-
-
-if __name__ == "__main__": unittest.main()

@@ -48,7 +48,3 @@ class FailOpenTest(unittest.TestCase):
         with self.assertRaises(OSError):
             codex_hook_forward.forward(self.PAYLOAD, url, HOOK, 0.5)
         self.assertFalse(proxied())
-
-
-if __name__ == "__main__":
-    unittest.main()

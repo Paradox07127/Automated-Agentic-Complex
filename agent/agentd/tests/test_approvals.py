@@ -95,7 +95,3 @@ class ApprovalBrokerTest(unittest.TestCase):
         self.assertLess(time.monotonic() - start, 2.0)
         self.assertEqual(b.decide(request.request_id, request.generation, "allow"), (False, "cancelled"))
         self.assertEqual([p["request_id"] for p in b.pending()], [other.request_id])
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -52,7 +52,3 @@ class FailureClassTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(classify_failure('model_error', [text], 401)['detail'], shown)
         self.assertEqual(failure_detail('saved key in text', secrets=('key',)), 'saved [redacted] in text')
-
-
-if __name__ == '__main__':
-    unittest.main()

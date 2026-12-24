@@ -43,7 +43,3 @@ class BreezePolicyTest(unittest.TestCase):
         splitter = ClauseSplitter("zh", breeze=True, sounds=True)
         self.assertEqual(splitter.feed("好好笑(la"), [])
         self.assertEqual(splitter.feed("ugh)真的。", [(0, "happy")]), ["好好笑", "(laugh)真的。"])
-
-
-if __name__ == "__main__":
-    unittest.main()

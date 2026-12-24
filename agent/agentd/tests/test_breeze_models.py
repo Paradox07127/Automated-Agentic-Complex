@@ -233,7 +233,3 @@ class VoiceModelsRoutesTest(Case):
             status, body = self.request("DELETE", f"/voice/models/{first}")
         self.assertEqual((status, body["error"]), (500, "delete_incomplete"))
         self.assertIn(first, [m["id"] for m in self.request("GET", "/voice/models")[1]["models"] if m["installed"]])
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -84,6 +84,3 @@ class RunItemTests(unittest.TestCase):
             self.store.db.commit()
             timer.call_args.args[1]()
             self.assertEqual([r['item_id'] for r in self.store.items('run')], ['recent'])
-
-
-if __name__ == '__main__': unittest.main()

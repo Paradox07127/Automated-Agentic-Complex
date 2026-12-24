@@ -220,7 +220,3 @@ class SummarizerTest(unittest.TestCase):
         self.summarizer.tick()
         self.summarizer.thread.join()
         self.assertEqual((self.server.sent, self.timeline.summaries.summarized(), self.summarizer.failures), ([], set(), {}))
-
-
-if __name__ == "__main__":
-    unittest.main()

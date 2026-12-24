@@ -110,7 +110,3 @@ class CodexLogTest(unittest.TestCase):
                 self.assertEqual((log.source, log.originator, log.own), ("cli", "codex_cli_rs", False))
                 for body in bodies:
                     self.assertLessEqual(set(body), A6)
-
-
-if __name__ == "__main__":
-    unittest.main()

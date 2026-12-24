@@ -21,7 +21,3 @@ class TryRouteTest(base.MotionCase):
         self.performer()
         self.assertEqual([self.fetch(path) for path in files], served)
         self.assertEqual([status for status, *_ in served], [200, 200])
-
-
-if __name__ == "__main__":
-    unittest.main()

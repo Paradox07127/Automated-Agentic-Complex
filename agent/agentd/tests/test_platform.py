@@ -172,7 +172,3 @@ class ApplicationsTests(unittest.TestCase):
         self.assertEqual(apps, {("Notes", "Notes.app"), ("备忘录", "Notes.app"), ("メモ", "Notes.app"),
                                 ("WeChat", "WeChat.app"), ("微信", "WeChat.app"), ("ウィーチャット", "WeChat.app"),
                                 ("Copy", "Copy.app"), ("微信", "Copy.app")})
-
-
-if __name__ == "__main__":
-    unittest.main()

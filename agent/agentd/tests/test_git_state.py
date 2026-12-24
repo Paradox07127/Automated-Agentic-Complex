@@ -46,7 +46,3 @@ class HardenedGitTest(unittest.TestCase):
         marker.unlink()
         self.assertIn(b"a.txt", git_state.run(str(repo.root), ("status", "--porcelain"), 5).stdout)
         self.assertFalse(marker.exists())
-
-
-if __name__ == "__main__":
-    unittest.main()

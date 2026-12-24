@@ -117,7 +117,3 @@ class RoutesTest(Case):
                          (200, {"tuning": EMPTY_BREEZE}))
         self.assertEqual(self.request("GET", f"/voice/reference?character=fixture&id={entry['id']}"),
                          (404, {"error": "no_reference"}))
-
-
-if __name__ == "__main__":
-    unittest.main()

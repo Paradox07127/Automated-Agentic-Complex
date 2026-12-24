@@ -43,7 +43,3 @@ class DictatedForm(unittest.TestCase):
         for goal in ('Fill Name with "Bob" and save', "把这个表填完", "在代号填入「BLUE」，点击审核，然后告诉我结果",
                      '在代号填入"B\\"L"，点击审核，最后显示「完成」'):
             self.assertIsNone(parse(goal), goal)
-
-
-if __name__ == "__main__":
-    unittest.main()

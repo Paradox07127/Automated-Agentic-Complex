@@ -107,7 +107,3 @@ class WorkLogStoreTest(unittest.TestCase):
         hides = lambda item: "Secret" in (item["app"] or "") or "Secret" in (item["title"] or "")  # noqa: E731
         self.assertEqual(set(self.log.delete_matching(hides)), {hidden, task})
         self.assertEqual([s["id"] for s in self.log.sessions_on(TODAY)], [kept])
-
-
-if __name__ == "__main__":
-    unittest.main()

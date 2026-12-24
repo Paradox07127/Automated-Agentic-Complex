@@ -100,7 +100,3 @@ class StreamTest(Case):
         reader.start()
         reader.join(5)
         self.assertTrue(ready, "no audio while the next segment is synthesized")
-
-
-if __name__ == "__main__":
-    unittest.main()

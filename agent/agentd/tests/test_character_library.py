@@ -323,6 +323,3 @@ class CharacterLibraryTests(unittest.TestCase):
         installed = Library(PROTOCOL / "library").package(packed.id)
         self.assertEqual(installed.card(), packed.card())
         self.assertIsNone(Library(PROTOCOL / "empty-library").package(packed.id))
-
-
-if __name__ == "__main__": unittest.main()

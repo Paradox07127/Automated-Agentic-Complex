@@ -386,7 +386,3 @@ class BaseModelTest(unittest.TestCase):
         self.assertEqual(self.finish(model).state, "ready")
         model.resume()
         self.assertTrue((other / base_model.MARKER).exists())
-
-
-if __name__ == "__main__":
-    unittest.main()

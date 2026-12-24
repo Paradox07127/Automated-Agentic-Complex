@@ -22,7 +22,3 @@ class FocusTest(unittest.TestCase):
             self.assertEqual(again.session["counts"]["sessions"], 1)
             now[0] += 1200
             self.assertFalse(Focus(path, clock=lambda: now[0]).running())  # its window ended while agentd was down
-
-
-if __name__ == "__main__":
-    unittest.main()

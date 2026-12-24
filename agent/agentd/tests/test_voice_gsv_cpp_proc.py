@@ -226,7 +226,3 @@ class GsvCppProcessesTest(unittest.TestCase):
         state, server_pid, sidecar_pid = json.loads(done.stdout.strip().splitlines()[-1])
         self.assertEqual(state, READY, done.stderr)
         self.assertTrue(gone_within([server_pid, sidecar_pid], 10))
-
-
-if __name__ == "__main__":
-    unittest.main()

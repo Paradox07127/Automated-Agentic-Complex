@@ -37,7 +37,3 @@ class CollectTest(unittest.TestCase):
                                       snapshot=lambda: ({**started, "window_text": False}, 1))))["items"]
         self.assertEqual([(items[name]["state"], items[name]["reason"]) for name in ("share_screen_text", "share_typed_text")],
                          [("unavailable", "off"), ("configured", None)])
-
-
-if __name__ == "__main__":
-    unittest.main()

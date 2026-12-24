@@ -37,7 +37,3 @@ class SpokenTest(unittest.TestCase):
                          "不要删除 staging 数据库，只删除 testing 数据库。")
         self.assertEqual(spoken_breeze("真好笑[笑]，(laugh)要3.5 GB[叹气](clears throat)。"),
                          "真好笑[笑]，(laugh)要3点五吉[叹气](clears throat)。")
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -24,7 +24,3 @@ class CheckResultTest(unittest.TestCase):
                 ("ls", {"error": "Exit code 1"}, None)):
             with self.subTest(command, body=body):
                 self.assertEqual(parse("Bash", {"command": command}, body), result)
-
-
-if __name__ == "__main__":
-    unittest.main()

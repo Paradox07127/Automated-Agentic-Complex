@@ -38,7 +38,3 @@ class AcpAgentsTest(unittest.TestCase):
                 (Path(home) / folder).mkdir(parents=True)
                 support.program(str(Path(home) / folder), command, "unused.py")
             self.assertLessEqual({"cline", "github-copilot-cli", "qwen-code"}, {agent["id"] for agent in acp_agents.find_local()})
-
-
-if __name__ == "__main__":
-    unittest.main()

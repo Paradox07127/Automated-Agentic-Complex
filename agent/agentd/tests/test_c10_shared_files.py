@@ -35,7 +35,3 @@ class PrivacyReaderTest(unittest.TestCase):
                          ({"window_text": True, "screenshots": False, "background_screenshots": False, "typed_text": False,
                            "agent_sessions": False}, {"window_text"}))
         self.assertIs(saved_switch(path, "share_screen_text"), True)
-
-
-if __name__ == "__main__":
-    unittest.main()

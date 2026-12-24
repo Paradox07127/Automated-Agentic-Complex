@@ -22,7 +22,3 @@ class RefusedTest(unittest.TestCase):
             if hidden is not None:
                 self.assertNotIn(hidden, line)
                 self.assertIn("retry later", line)
-
-
-if __name__ == "__main__":
-    unittest.main()

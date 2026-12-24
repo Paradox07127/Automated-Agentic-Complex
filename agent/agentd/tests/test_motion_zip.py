@@ -57,6 +57,3 @@ class ZipImportTests(unittest.TestCase):
         self.put("song/a.vmd", "song/joined/x.vmd")
         real = os.path.isjunction
         with mock.patch("os.path.isjunction", lambda p: Path(p).name == "joined" or real(p)): self.refused_folder()
-
-
-if __name__ == "__main__": unittest.main()

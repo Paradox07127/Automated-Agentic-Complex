@@ -188,7 +188,3 @@ class ClaudeInstallTest(InstallerCase):
                               timeout=10)
         self.assertEqual((done.returncode, done.stdout, done.stderr), (0, decision, b""))
         self.assertEqual(seen, [("/hook/claude", "Bearer tok-123", "S", float)])
-
-
-if __name__ == "__main__":
-    unittest.main()

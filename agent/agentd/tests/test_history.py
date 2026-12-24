@@ -314,7 +314,3 @@ class HistoryTest(unittest.TestCase):
             with closing(open_store(self.path)) as reopened:  # as main() opens it after a restart
                 self.assertEqual(tables(reopened, indexes=False), stored, message)
                 History(reopened, character_id="aster").page()
-
-
-if __name__ == "__main__":
-    unittest.main()

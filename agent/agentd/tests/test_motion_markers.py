@@ -35,7 +35,3 @@ class MotionMarkerTest(unittest.TestCase):
                        "[motion:|3]"):
             with self.subTest(marker=marker):
                 self.assertEqual(run([f"[intent:acknowledge]{marker}好的。"]), ("好的。", ["acknowledge"], []))
-
-
-if __name__ == "__main__":
-    unittest.main()

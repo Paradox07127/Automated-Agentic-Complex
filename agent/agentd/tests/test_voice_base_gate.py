@@ -156,7 +156,3 @@ class ServerBaseManageTest(FeedServerCase):
             status, body = self.request("DELETE", "/voice/base")
         self.assertEqual((status, body.get("error")), (500, "delete_incomplete"))
         self.assertTrue((self.base.root / "a.bin").exists())
-
-
-if __name__ == "__main__":
-    unittest.main()

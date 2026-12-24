@@ -108,7 +108,3 @@ class NowContextTest(unittest.TestCase):
         self.server.quiet_until = self.server.clock() + 60
         self.assertIsNone(self.server.activity()["now"])
         self.assertIsNone(self.now_line())
-
-
-if __name__ == "__main__":
-    unittest.main()

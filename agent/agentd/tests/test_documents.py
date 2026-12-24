@@ -73,7 +73,3 @@ class DocumentsTest(unittest.TestCase):
             self.assertCode('document_unreadable', Path(directory) / 'missing.pdf')
             (Path(directory) / 'folder.pdf').mkdir()
             self.assertCode('document_unreadable', Path(directory) / 'folder.pdf')
-
-
-if __name__ == '__main__':
-    unittest.main()

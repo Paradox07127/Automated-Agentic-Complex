@@ -169,7 +169,3 @@ class BlacklistTest(unittest.TestCase):
                     window = {"app": "Editor", "bundle_id": "editor.exe", "url_host": None, "title": f"plan.txt - C:\\work\\{folder}"}
                     self.assertEqual((bl.hides(window), entry_hides("titles", rule, window)), (hidden, hidden))
                 bl.remove("titles", rule)
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -15,7 +15,3 @@ class StopsTest(unittest.TestCase):
     def test_a_stop_phrase_inside_a_longer_instruction_is_not_a_stop(self):
         for text in ("别动这个文件", "等一下再发", "hold on to this file", "待ってから送信して"):
             self.assertFalse(intent.stops(text), text)
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -72,6 +72,3 @@ class PrepareMusicTests(unittest.TestCase):
         samples = [round(8000 * math.sin(2 * math.pi * f * i / 44100)) for i in range(frames) for f in (440, 660)]
         for suffix in (".aiff", ".aif"):
             self.check(aiff(self.root / ("tone" + suffix), samples, 2, 44100))
-
-
-if __name__ == "__main__": unittest.main()

@@ -25,7 +25,3 @@ class PackRowsTest(unittest.TestCase):
         link_file(self, self.character/'animation/link.json', Path(self.tmp.name)/'outside.json')
         with self.assertRaisesRegex(ValueError, 'pack_file_escapes:animation/link.json'):
             pack_rows.resolve(self.character, 'animation/link.json')
-
-
-if __name__ == '__main__':
-    unittest.main()

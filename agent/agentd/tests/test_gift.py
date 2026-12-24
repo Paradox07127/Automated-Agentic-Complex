@@ -72,7 +72,3 @@ class GiftTest(unittest.TestCase):
         self.assertLessEqual(len(self.server._live_lines), 1)
         asked.set()
         until(self, lambda: not self.server._live_lines, timeout=HANG)
-
-
-if __name__ == "__main__":
-    unittest.main()

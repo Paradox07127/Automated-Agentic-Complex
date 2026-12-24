@@ -92,7 +92,3 @@ class OpenAiRouteTest(Case):
                                                    "reason": "invalid_token"}))
                     self.assertNotIn(secret, json.dumps(reply, ensure_ascii=False) + stderr.getvalue())
         self.assertEqual(self.service.requests, [])
-
-
-if __name__ == "__main__":
-    unittest.main()

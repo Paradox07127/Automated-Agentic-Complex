@@ -82,7 +82,3 @@ class RoutesTest(unittest.TestCase):
         for version in ("0.3.0", "0.4.0"):
             view = self.request("POST", "/desktop/inbox/notice", {"id": "app-update", "text": version})[1]
         self.assertEqual([(x["id"], x["text"], x["unread"]) for x in view["recent"]], [("app-update", "0.4.0", True)])
-
-
-if __name__ == "__main__":
-    unittest.main()

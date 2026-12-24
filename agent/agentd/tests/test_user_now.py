@@ -146,7 +146,3 @@ class UserNowTest(unittest.TestCase):
                                         (window(None), {}, ("other", "withheld")), (window("video"), {}, ("coding", "user"))):
             with self.subTest("corrected", expected=expected):
                 self.assertEqual(judge("present", False, {**beat, **fields}, False, front, correction, 100), expected)
-
-
-if __name__ == "__main__":
-    unittest.main()

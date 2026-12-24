@@ -71,7 +71,3 @@ class DocumentReadTests(unittest.TestCase):
         with mock.patch.object(self.egress, 'observed', side_effect=lambda text: text.replace('Bravo', '[masked]')):
             result = self.read(self.folder_scope, path='sub/notes.pdf', first=2)
         self.assertEqual(result['sections'][0]['text'], '[masked] page two')
-
-
-if __name__ == '__main__':
-    unittest.main()

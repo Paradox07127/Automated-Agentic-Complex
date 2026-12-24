@@ -69,7 +69,3 @@ class GenerateRouteTest(base.MotionCase):
             self.assertEqual(self.fetch(f"/motions/{motion['id']}/{name}")[0], 200, name)
         self.assertEqual(json.loads(self.fetch(f"/motions/{motion['id']}/tracks")[2])["kind"], "walk")
         self.assertEqual(self.behaviors(), [])
-
-
-if __name__ == "__main__":
-    unittest.main()

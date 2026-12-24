@@ -88,7 +88,3 @@ class ClaudeLogTest(unittest.TestCase):
             {"type": "tool_result", "tool_use_id": "t", "content": [image]}]}))
         self.assertEqual(prompt["prompt"], "look")
         self.assertEqual(post["tool_response"], "")
-
-
-if __name__ == "__main__":
-    unittest.main()

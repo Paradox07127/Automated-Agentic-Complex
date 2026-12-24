@@ -89,7 +89,3 @@ class WholeGameTest(unittest.TestCase):
             self.assertLessEqual(len(left), 1)
             self.assertEqual(snap['winner'], left[0] if left else None)
             self.assertEqual(snap['events'][-1], {'type': 'game_end', 'winner': snap['winner']})
-
-
-if __name__ == '__main__':
-    unittest.main()

@@ -119,7 +119,3 @@ class HandedOffTest(unittest.TestCase):
             port = listener.getsockname()[1]
             self.assertEqual(port_program(port), Path(sys.executable).name.lower())
         self.assertIsNone(port_program(port))
-
-
-if __name__ == "__main__":
-    unittest.main()

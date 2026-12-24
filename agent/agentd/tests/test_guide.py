@@ -328,7 +328,3 @@ class ActTest(unittest.TestCase):
         self.guide.before_act("snap-1", "3")
         self.guide.after_act(ran=False)
         self.assertIsNone(self.told[-1])
-
-
-if __name__ == "__main__":
-    unittest.main()

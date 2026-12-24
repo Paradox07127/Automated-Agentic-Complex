@@ -57,7 +57,3 @@ class DeskLogTest(unittest.TestCase):
             self.at += 8 * 86400
             self.desk.tick()
             self.assertEqual(self.rows(), [])
-
-
-if __name__ == '__main__':
-    unittest.main()

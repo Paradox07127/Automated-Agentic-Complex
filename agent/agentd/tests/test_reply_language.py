@@ -70,7 +70,3 @@ class ReplyLanguageTests(unittest.TestCase):
         lang.observe("en", "帮我看下这个")
         self.assertEqual(lang.current("en"), "en")
         self.assertIsNone(lang.current("harness"))
-
-
-if __name__ == "__main__":
-    unittest.main()

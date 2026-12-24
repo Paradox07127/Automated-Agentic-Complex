@@ -78,6 +78,3 @@ class DesktopPresenceTests(unittest.TestCase):
         self.assertEqual({s['id']: s['status'] for s in value['sessions']}, {'claude:a': 'needs_you'})
         self.assertEqual({r['title'] for r in value['pending']['approvals']}, {('Edit: safe ' + 's' * 100)[:80], 'Bash:'})
         self.assertNotIn('PRIVATE_', json.dumps(value['pending']))
-
-
-if __name__ == '__main__': unittest.main()

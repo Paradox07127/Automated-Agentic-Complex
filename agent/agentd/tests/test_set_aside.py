@@ -35,7 +35,3 @@ class LoadJsonTest(unittest.TestCase):
                     self.assertEqual(load_json(path, LOG), found)
                 self.assertEqual((root / after).read_bytes(), data)
                 self.assertEqual({name: (root / name).read_bytes() for name in held}, held)
-
-
-if __name__ == "__main__":
-    unittest.main()
