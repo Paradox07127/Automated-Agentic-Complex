@@ -59,8 +59,11 @@ class FakeAuth:
 
 class PiConnectionCase(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        # A runner still open holds files in the directory, and Windows refuses to delete them.
+        self.addCleanup(join_reapers)
+        self.root = Path(tmp.name)
         self.models = ModelSettings(self.root / "models", MemorySecrets(), llm_url="http://127.0.0.1:11434/v1")
         self.auth = self.models.auth = FakeAuth()
         site = self.root / "harness.pi"
@@ -79,11 +82,6 @@ class PiConnectionCase(unittest.TestCase):
         c._auto_chosen = False
         c._pi_facts, c._served = None, {}
         c.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {"runtimes": self.rows, "scanned_at": 0})
-
-    def tearDown(self):
-        # A runner still open holds files in the directory, and Windows refuses to delete them.
-        join_reapers()
-        self.tmp.cleanup()
 
     def use(self, provider, api_key=None, **backend):
         self.models.save({"provider": provider, **backend})
