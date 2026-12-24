@@ -72,7 +72,9 @@ class WorkTurn:
                   'changes_files': {'type': 'boolean', 'description': 'With engine: true when the work must change files in the folder, such as '
                                     'fixing a bug. Where the user lets the engine only read, a card then asks them again.'},
                   'engine': {'type': 'string', 'enum': ['claude', 'codex'], 'description': 'Runs it in the user\'s own Claude Code (claude) or '
-                             'Codex (codex): when the user names one, or their own project must change. Omit it to do the work yourself.'}},
+                             'Codex (codex): when the user names one, or their own project must change. Omit it to do the work yourself.'},
+                  'files': {'type': 'array', 'items': {'type': 'string', 'minLength': 1}, 'description': 'Without engine: only files the user '
+                            'asked for by name, such as "report.md". Work that leaves one out is told as failed.'}},
                  ('title', 'instruction')),
             tool('work_manage', 'Read, change or stop work you handed over. read: its state, latest step, result and files; without work_id, all of it, '
                  'older work too. send: pass on what the user just said about it, whether it is running, waits for their answer or has ended: '
@@ -129,7 +131,7 @@ class WorkTurn:
                 granted = c.workspace.allow_folder(found['cwd'])
             scope_id = granted['scope_id']
         job = c.submit_job(args['title'], self.text, args['instruction'], scope_id, config=self.config,
-                           character_id=self.character_id, source_run_id=self.run_id, shown=self.shown, valid=self.current)
+                           character_id=self.character_id, source_run_id=self.run_id, named_files=args.get('files', ()), shown=self.shown, valid=self.current)
         self.spawned.append(job['job_id'])
         return {'work_id': job['job_id'], 'state': 'queued'}
 

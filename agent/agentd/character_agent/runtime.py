@@ -23,9 +23,9 @@ def _tool_failed(value):
     return bool(error or value.get('isError')) and code != ERRORS['denied']
 
 
-MISSING = {'zh-Hans': ('（你点名要的没有写出来：{}。这项任务没做完。）', '、', '「{}」'),  # the text, its separator, a section
-           'en': ('(You asked for this and it was not written: {}. This task is not complete.)', ', ', ' “{}”'),
-           'ja': ('（ご指定のものが書けていません：{}。このタスクは完了していません。）', '、', '「{}」')}
+MISSING = {'zh-Hans': ('（你点名要的文件没有写出来：{}。这项任务没做完。）', '、'),  # the text and its separator
+           'en': ('(You asked for this file and it was not written: {}. This task is not complete.)', ', '),
+           'ja': ('（ご指定のファイルが書けていません：{}。このタスクは完了していません。）', '、')}
 UNCONFIRMED = {'zh-Hans': '（电脑上有一步没能确认做成，这项任务不算做完。）',
                'en': '(One step on the computer could not be confirmed, so this task is not complete.)',
                'ja': '（パソコン上の操作のうち、完了を確認できなかったものがあるため、このタスクは完了していません。）'}
@@ -37,8 +37,8 @@ def undone(result, language):
            for e in result.get('effects', ())):
         yield localized(UNCONFIRMED, language)
     if result.get('missing'):
-        words, separator, section = localized(MISSING, language)
-        yield words.format(separator.join(m['path'] + (section.format(m['section']) if m['section'] else '') for m in result['missing']))
+        words, separator = localized(MISSING, language)
+        yield words.format(separator.join(result['missing']))
 
 
 @dataclass
@@ -336,14 +336,14 @@ class _Run:
     """One run, as its tool sources see it too. Calling it says whether it may still act."""
 
     def __init__(self, runtime, offer, knowledge, *, run_id, text, scope_id, generation, conversation_id, cancel, is_current, remember,
-                 allow_actions, expected_outputs, resume_run_id, on_tool, on_first_token):
+                 allow_actions, named_files, resume_run_id, on_tool, on_first_token):
         self.runtime, self.store, self.lock = runtime, runtime.store, runtime._lock
         self.offer, self.knowledge = offer, knowledge
         self.run_id, self.text, self.scope_id = run_id, text, scope_id
         self.generation, self.conversation_id = generation, conversation_id
         self.cancel, self.is_current, self.remember, self.allow_actions = cancel, is_current, remember, allow_actions
         self.on_tool, self.on_first_token = on_tool, on_first_token
-        self.expected_outputs, self.resume_run_id = expected_outputs, resume_run_id
+        self.named_files, self.resume_run_id = named_files, resume_run_id
         self.goal = text.split(WORD)[0]  # an added word is sent from the job alone, where it can be taken back
         self.task_id = self.previous = self.asked = None
         self.earlier = ()  # the runs this one goes on from, oldest first
@@ -388,7 +388,6 @@ class _Run:
             self.checkpointed = True
             self.store.checkpoint(self.run_id, self.task_id, {"task_id": self.task_id, "goal": self.goal,
                 "scope_id": self.scope_id, "dependencies": self.knowledge.dependencies(),
-                "expected_outputs": self.expected_outputs,
                 "artifacts": workspace.run_artifacts(self.run_id) if workspace is not None else [],
                 "backend": self.runtime.backend, "source_run_id": self.resume_run_id, "earlier_runs": self.earlier,
                 "unconfirmed": self.unconfirmed})
@@ -462,7 +461,6 @@ class _Run:
             raise ValueError("checkpoint_context_changed")
         self.goal = previous["goal"].split(WORD)[0]
         self.earlier = (*previous.get("earlier_runs", ()), self.resume_run_id)
-        self.expected_outputs = self.expected_outputs or previous.get("expected_outputs")
         if old_run["state"] != "completed":
             self.unconfirmed = previous.get("unconfirmed", [])
 
@@ -565,14 +563,15 @@ class _Run:
         if spawned and not workspace.written([self.run_id]) and not ledger.effects(self.run_id):
             self.emit('background_pending', task_id=self.task_id)
             return text, {'background_jobs': spawned}, 'background_pending'
-        if self.task_id is None and (self.expected_outputs is None or not self.runtime.tasks):
+        # What the user has said since may ask for other files.
+        named = [] if any(steer["state"] == "accepted" for steer in self.steers) else self.named_files
+        if self.task_id is None and not named:
             return text, None, 'answered'
         if self.task_id is None:
             self.begin_task()
-        missing = workspace.missing(self.run_id, self.expected_outputs, self.earlier) if self.expected_outputs is not None else []
         result = {"run_id": self.run_id, "backend": self.runtime.backend,
                   "artifacts": workspace.run_artifacts(self.run_id) if workspace is not None else [],
-                  "missing": missing, "effects": ledger.effects(self.run_id)}
+                  "missing": workspace.missing(self.scope_id, self.run_id, named, self.earlier) if named else [], "effects": ledger.effects(self.run_id)}
         said = list(undone(result, language))
         result["ok"] = not said
         return "\n\n".join(filter(None, (*said, text))), result, "failed" if said else "succeeded"
@@ -788,7 +787,7 @@ class PersonalAgentRuntime:
 
     def run(self, *, run_id, text, system_prompt, history, character_id, generation, knowledge, offer,
             scope_id=None, context="", quoted="", directives="", unheard=None, before_input="", cancelled=None, is_current=lambda: True,
-            expected_outputs=None, resume_run_id=None, allow_actions=True, memory=None, conversation_id=None, remember=True,
+            named_files=(), resume_run_id=None, allow_actions=True, memory=None, conversation_id=None, remember=True,
             setup_ms=None, on_first_token=None, on_tool=None, language=None, harness_tools=True):
         """offer: from offer(), with this knowledge; quoted: text of the user's window, a web page or a quote,
         sent whole each turn; memory: the offer's MemoryTurn, None when it has none."""
@@ -797,13 +796,13 @@ class PersonalAgentRuntime:
             conversation_id = self.conversation_id
         run = _Run(self, offer, knowledge, run_id=run_id, text=text, scope_id=scope_id, generation=generation,
                    conversation_id=conversation_id, cancel=cancel, is_current=is_current, remember=remember, allow_actions=allow_actions,
-                   expected_outputs=expected_outputs, resume_run_id=resume_run_id, on_tool=on_tool, on_first_token=on_first_token)
+                   named_files=named_files, resume_run_id=resume_run_id, on_tool=on_tool, on_first_token=on_first_token)
         while not self._serial.acquire(timeout=0.05):
             if not run():
                 return AgentReply(model=self.model, error="cancelled")
         acquired_at = time.monotonic()
         try:
-            if not allow_actions and (expected_outputs is not None or resume_run_id is not None):
+            if not allow_actions and (named_files or resume_run_id is not None):
                 raise ValueError("read_only_run")
             if self.store.get(run_id) is not None:
                 return AgentReply(model=self.model, error="duplicate_run")

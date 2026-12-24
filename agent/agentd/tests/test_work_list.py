@@ -317,13 +317,13 @@ class WorkItemTest(WorkListCase):
     def test_a_chat_turn_s_work_says_what_it_left_undone_and_which_files_were_opened(self):
         run_id = self.written()
         with self.controller.store.lock:
-            self.controller.store.db.execute("UPDATE character_runs SET result=json_set(result,'$.missing',json(?)) WHERE run_id=?",
-                                             ('[{"path":"附录.md","section":null}]', run_id)); self.controller.store.db.commit()
+            self.controller.store.db.execute("UPDATE character_runs SET result=json_set(result,'$.effects',json(?)) WHERE run_id=?",
+                                             ('[{"tool":"desktop_act","state":"unknown","receipt":null}]', run_id)); self.controller.store.db.commit()
         for opened in (False, True, True):
             [row] = self.works()
             self.assertEqual((row['id'], row['title'], row['state'], [file['opened'] for file in row['files']]),
                              ('character-' + run_id, '写一份周报', 'done', [opened]))
-            self.assertIn('附录.md', row['summary']); self.assertTrue(row['summary'].endswith('写好了。'))
+            self.assertIn('没能确认做成', row['summary']); self.assertTrue(row['summary'].endswith('写好了。'))
             self.call('POST', f"/work/{row['id']}/opened", {'path': 'report.md'})
 
     def test_the_day_names_a_chat_s_work_done_or_failed_without_the_key_in_it(self):

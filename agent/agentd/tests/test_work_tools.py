@@ -226,6 +226,26 @@ class WorkToolTests(unittest.TestCase):
         result = self.ended(ident)['result']
         self.assertLess(result.index('标题改成蓝色'), result.index('再短一点'))
 
+    def test_work_fails_only_when_a_file_the_user_asked_for_by_name_was_not_written(self):
+        written = []
+        def script(session, prompt, options):
+            for name in written: yield from session.use(options, 'artifact_write', {'path': name, 'content': 'x'})
+            yield {'type': 'result', 'success': True, 'text': '写好了'}
+        self.script = script
+        named = {'title': '周报', 'instruction': '写周报', 'files': ['周报.md', '数据.csv']}
+        whole = self.start(**{**named, 'files': []})['work_id']
+        self.assertEqual(self.ended(whole)['result'], '写好了')
+        written.append('周报.md')
+        lacks = self.start(**named)['work_id']
+        ended = self.ended(lacks, 'failed')
+        self.assertIn('数据.csv', ended['result']); self.assertNotIn('周报.md', ended['result'])
+        self.assertEqual([work['state'] for work in self.server._ended_work() if work['job_id'] == lacks], ['failed'])
+        written.append('数据.csv')
+        self.assertEqual(self.ended(self.start(**named)['work_id'])['result'], '写好了')
+        written.clear()  # what the user says since may ask for other files
+        self.manage('send', said='不要表格了', work_id=lacks)
+        self.assertEqual(self.ended(lacks)['result'], '写好了')
+
     def test_a_word_running_work_cannot_take_makes_it_go_on_once_it_is_done(self):
         for dropped in (False, True):
             with self.subTest(dropped=dropped):

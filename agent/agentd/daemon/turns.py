@@ -45,7 +45,7 @@ class TurnsMixin:
                 command = None
         if not plugins.on("screen_reading") and (said.look or said.look_window):
             return 409, {"error": "plugin_off", "plugin": "screen_reading"}
-        if not plugins.on("personal_agent") and (said.scope_id or said.expected_outputs or said.resume_run_id):
+        if not plugins.on("personal_agent") and (said.scope_id or said.resume_run_id):
             return 409, {"error": "plugin_off", "plugin": "personal_agent"}
         chat = None
         if command is None:
@@ -89,7 +89,7 @@ class TurnsMixin:
                 return 409, {"error": "conversation_not_active"}
             if self.closing:
                 return 503, {"error": "shutting_down"}
-            side = said.resume_run_id is None and said.expected_outputs is None and self.character_agent.busy()
+            side = said.resume_run_id is None and self.character_agent.busy()
             if scope_id:
                 try:
                     self.character_agent.workspace.validate_scope(scope_id)
@@ -130,7 +130,7 @@ class TurnsMixin:
             self.spatial.wake()
             self.wake_voice(said.source)
             threading.Thread(target=line.run, kwargs={
-                "scope_id": scope_id, "expected_outputs": said.expected_outputs, "resume_run_id": said.resume_run_id,
+                "scope_id": scope_id, "resume_run_id": said.resume_run_id,
                 "read_url": said.read_url, **asked}, daemon=True).start()
         # outside _switch_lock: user_now's subscribers claim lines, which takes it
         self.user_now.user_turn(lambda: line in self._live_lines)

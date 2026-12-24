@@ -59,7 +59,6 @@ class Message:
     look: bool = False
     voice_timing: dict | None = None  # Unix ms
     scope_id: str | None = None
-    expected_outputs: dict | None = None
     resume_run_id: str | None = None
     surface: str | None = None
     quote: dict | None = None

@@ -2,7 +2,7 @@
 from functools import wraps
 from urllib.parse import unquote
 
-from character_agent.services.workspace import WorkspaceError, _relative
+from character_agent.services.workspace import WorkspaceError
 from character_agent.services import work_list
 from character_agent.services.work_list import WorkError
 from character_agent.services.taken_back import revoke_deliveries
@@ -297,11 +297,3 @@ def run_items(h, controller, ident):
     if controller.store.get(ident) is None:
         return 404, {"error": "unknown_run"}
     return 200, {"items": controller.store.items(ident)}
-
-
-def validate_say(body):
-    expected = body.get("expected_outputs")
-    if expected is not None:
-        for artifact in expected["artifacts"]:
-            _relative(artifact["path"])
-    return {key: body.get(key) for key in ("scope_id", "expected_outputs", "resume_run_id")}

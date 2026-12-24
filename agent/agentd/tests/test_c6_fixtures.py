@@ -297,7 +297,7 @@ class C6SchemaTest(unittest.TestCase):
         # The payload CharacterAgentController.submit_job stores.
         jobs.submit("整理本周提交", {"user_request": "整理本周提交", "instruction": "整理本周提交", "scope_id": None,
                                  "config": controller.settings.snapshot(), "character_id": server.character, "consent_epoch": None,
-                                 "source_run_id": None, "expected_outputs": None},
+                                 "source_run_id": None},
                     conversation_id=conversation)
         server.timed = Timed(self.db)
         server.timed.add("提醒喝水", at=time.time() + 3600)

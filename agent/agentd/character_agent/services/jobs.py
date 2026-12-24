@@ -468,6 +468,7 @@ class JobCoordinator:
     def pause(self, reason):
         """Nothing more begins, and what runs is stopped for one of PAUSES."""
         with self.lock:
+            if self.stopped.is_set(): return
             self.stopped.set(); self.store.notify()
         self.cancel_all(reason)
 

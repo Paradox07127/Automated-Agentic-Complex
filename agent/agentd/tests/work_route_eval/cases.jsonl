@@ -18,3 +18,5 @@
 {"said": "谢谢，做得真好", "work": ["- [a1b2] 写周报 (done) (this conversation)"], "picks": [{"tool": "none"}]}
 {"said": "每周一和周四早上九点提醒我浇花", "work": [], "picks": [{"tool": "timed", "action": "add", "clock": "09:00", "days": [1, 4]}]}
 {"said": "十分钟后提醒我喝水", "work": [], "picks": [{"tool": "timed", "action": "add", "in_seconds": 600}]}
+{"said": "把 /Users/demo/meetings 里的会议记录整理一下，慢慢做，写成 纪要.md 和 待办.csv", "work": [], "picks": [{"tool": "work_start", "folder": "/Users/demo/meetings", "engine": null, "files": ["纪要.md", "待办.csv"]}]}
+{"said": "把 /Users/demo/meetings 里的会议记录慢慢整理成一份纪要文件", "work": [], "picks": [{"tool": "work_start", "folder": "/Users/demo/meetings", "engine": null, "files": null}]}

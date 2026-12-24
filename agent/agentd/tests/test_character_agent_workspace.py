@@ -81,12 +81,12 @@ class WorkspaceTests(WorkspaceCase):
         self.assertEqual(self.target().read_text(encoding='utf-8'), 'first')
         self.assertCode('no_previous_version', lambda: self.service.revert_artifact('run', 'out/report.md'))
 
-    def test_what_the_user_named_and_was_not_written_is_missing(self):
-        self.write('# 摘要\n内容')
-        expected = {'artifacts': [{'path': 'out/report.md', 'checks': {'required_sections': ['摘要', '结论']}},
-                                  {'path': 'table.csv'}]}
-        self.assertEqual(self.service.missing('run', expected),
-                         [{'path': 'out/report.md', 'section': '结论'}, {'path': 'table.csv', 'section': None}])
+    def test_a_file_the_user_named_counts_wherever_the_work_wrote_it(self):
+        scope = self.service.create_scope([str(self.inputs)])['scope_id']
+        self.write()
+        (self.inputs / 'notes.md').write_text('x', encoding='utf-8')
+        names = ['report.md', 'Report.MD', 'notes.md', str(self.inputs / 'notes.md'), 'table.csv']
+        self.assertEqual(self.service.missing(scope, 'run', names), ['table.csv'])
 
     def test_scope_mismatch_and_output_path_escapes_are_rejected(self):
         self.assertCode('invalid_path', lambda: self.write(path='../outside.md'))

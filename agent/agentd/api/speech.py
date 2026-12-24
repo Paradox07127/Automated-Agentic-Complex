@@ -81,16 +81,11 @@ class SpeechMixin:
                 page_host(read_url)
             except ValueError:
                 return 400, {"error": "invalid_payload", "field": "read_url"}
-        from character_agent.routes.http import validate_say
-        try:
-            options = validate_say(body)
-        except ValueError as error:
-            return 400, {"error": str(error)}
         if reply_to is not None:
             self.server.inbox.drop_unread(reply_to["id"])
         return self.server.say(Message(text, source, shown=shown, look=body.get("look", False),
                                        voice_timing=voice_timing, surface=body.get("surface"), quote=quote, reply_to=reply_to,
-                                       look_window=look_window, read_url=read_url, **options))
+                                       look_window=look_window, read_url=read_url, scope_id=body.get("scope_id")))
 
     def _speech_cancel(self, body):
         relay = self.server.speech

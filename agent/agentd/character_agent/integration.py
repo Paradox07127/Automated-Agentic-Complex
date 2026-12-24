@@ -234,11 +234,11 @@ class CharacterAgentController:
             self.jobs.publish()
 
     def submit_job(self, title, user_request, instruction, scope_id=None, *, config=None,
-                   character_id=None, source_run_id=None, expected_outputs=None, resume_run_id=None,
+                   character_id=None, source_run_id=None, named_files=(), resume_run_id=None,
                    conversation_id=_INFER_CONVERSATION, words_only=False, own_words=False, shown=None, valid=lambda: True,
                    stored=lambda job_id: None):
         """words_only: the job reads nothing of its conversation, which it only reports to. own_words: the user typed or said
-        user_request, though no chat turn asked for the job. shown: what of it they could read, where a button of hers sent some of it. stored: see JobStore.submit."""
+        user_request, though no chat turn asked for the job. named_files: those the user asked for by name, without which it fails. shown: what of it they could read, where a button of hers sent some of it. stored: see JobStore.submit."""
         jobs = self.jobs
         if not self.takes_work: raise ValueError('plugin_off')
         if not isinstance(user_request, str) or not 1 <= len(user_request) <= 8000 or not isinstance(instruction, str) or not 1 <= len(instruction) <= 8000:
@@ -262,7 +262,8 @@ class CharacterAgentController:
         own = None if scope_id else self.workspace.create_output_scope()['scope_id']
         payload = {'user_request': user_request, 'instruction': instruction, 'scope_id': scope_id or own,
                    'config': config, 'character_id': character_id or self.server.character, 'consent_epoch': epoch,
-                   'source_run_id': source_run_id, 'expected_outputs': expected_outputs}
+                   'source_run_id': source_run_id}
+        if named_files: payload['named_files'] = named_files
         if resume_run_id: payload['resume_run_id'] = resume_run_id
         if words_only: payload['words_only'] = True
         if own_words: payload['own_words'] = True
@@ -1172,7 +1173,7 @@ class CharacterAgentController:
         if runtime is not None and not held:
             runtime.close()
 
-    def _prepare(self, line_id, text, cancel, generation, source, trace, *, scope_id=None, expected_outputs=None,
+    def _prepare(self, line_id, text, cancel, generation, source, trace, *, scope_id=None,
                  wait=None, refused=None, resume_run_id=None, runtime=None, side=False, look_wait_ms=0, read_url=None):
         turn_started = datetime.now().astimezone()
         snapshot = self.settings.snapshot()
@@ -1264,7 +1265,7 @@ class CharacterAgentController:
             with self.tools.session(line_id, trace.get("began")):
                 answer = runtime.run(run_id=line_id, text=text, system_prompt=system, history=history,
                     character_id=server.character, generation=generation, scope_id=scope_id, context=context, quoted=quoted, directives=directives, unheard=unheard, before_input=before_input, language=server.word_language(),
-                    cancelled=cancel, is_current=current, expected_outputs=expected_outputs, resume_run_id=resume_run_id,
+                    cancelled=cancel, is_current=current, resume_run_id=resume_run_id,
                     allow_actions=native, remember=trace.get("remember", True),
                     knowledge=knowledge, offer=offer, memory=memory, harness_tools=native,
                     conversation_id=trace.get("conversation_id") or server.history.conversations.active,

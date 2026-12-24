@@ -53,7 +53,9 @@ class JobRunner:
     def _job_event(self, event):
         job = self.controller.jobs.store.get(event['job_id'], private=True)
         payload = (job or {}).get('payload') or {}
-        if event['state'] == 'succeeded' and job and job['state'] == 'succeeded' and \
+        # One whose engine ended well can lack only a file, and what the user has said since may tell about it.
+        ended_well = job and (job['state'] == 'succeeded' or ((job['result'] or {}).get('validation') or {}).get('ok') is False)
+        if ended_well and event['state'] == job['state'] and \
                 any(word['unread'] for word in payload.get('added', ())):
             if self.controller.jobs.stopped.is_set(): raise RuntimeError('scheduler_closed')  # the event comes again at the next start
             try: return self.resume_job(job['job_id'])
@@ -277,7 +279,7 @@ class JobRunner:
                 history=[], context=json.dumps(context,ensure_ascii=False),
                 before_input=self.controller.reply_language.tag(setting), language=s.word_language(),
                 character_id=cid, generation=job['generation'], conversation_id=job['conversation_id'], scope_id=p['scope_id'], cancelled=cancel, is_current=current,
-                expected_outputs=p.get('expected_outputs'), resume_run_id=None if p.get('start_fresh') else resume_id,
+                named_files=() if p.get('added') else p.get('named_files', ()), resume_run_id=None if p.get('start_fresh') else resume_id,
                 knowledge=knowledge, offer=offer,
                 on_first_token=lambda: s._step(trace, "model.first_token", span),
                 on_tool=lambda *event: s._trace_tool(trace, *event))

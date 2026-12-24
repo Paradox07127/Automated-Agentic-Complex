@@ -2468,8 +2468,6 @@ export interface SayRequestRequest {
   look_window?: null | { window_id: number; pid?: number; app?: string | null; bundle_id?: string | null; title?: string | null };
   read_url?: string | null;
   scope_id?: string | null;
-  resume_run_id?: string | null;
-  expected_outputs?: null | { artifacts: Array<{ path: string; checks?: { required_sections?: string[] } }> };
 }
 
 /** protocol/C6-agentd-api/schemas/speech-cancel-request.json */

@@ -415,21 +415,17 @@ class WorkspaceService:
             self.db.commit()
             return bool(found)
 
-    def missing(self, run_id, expected, earlier=()):
-        """What the user named and neither this run nor the earlier runs of its task (oldest first) wrote: a file, or a section of one."""
-        written = {artifact['path']: artifact for run in (*earlier, run_id) for artifact in self.run_artifacts(run)}
-        found = []
-        for item in expected['artifacts']:
-            path = _relative(item['path'])
-            file = path in written and Path(written[path]['absolute_path'])
+    def missing(self, scope_id, run_id, names, earlier=()):
+        """Those of the files the user asked for by name that neither this run nor the earlier runs of its task (oldest first) wrote,
+        and that are not in the folders the user gave it either."""
+        written = {PurePath(artifact['path']).name.casefold(): artifact for run in (*earlier, run_id) for artifact in self.run_artifacts(run)}
+        roots = [root['path'] for root in self.get_scope(scope_id)['roots']]
+
+        def there(name):
+            file = written.get(PurePath(name).name.casefold())
             # The user may have moved an earlier run's file away.
-            if not file or written[path]['run_id'] == run_id and not file.is_file():
-                found.append({'path': path, 'section': None}); continue
-            sections = item.get('checks', {}).get('required_sections', ())
-            try: text = _read(file.parent, file.name) if sections else ''
-            except WorkspaceError: text = ''
-            found += [{'path': path, 'section': section} for section in sections if section not in text]
-        return found
+            return file and (file['run_id'] != run_id or Path(file['absolute_path']).is_file()) or any(Path(root, name).is_file() for root in roots)
+        return [name for name in names if not there(name)]
 
     def _row(self, run_id, path):
         row = self._artifact(run_id, _relative(path))
