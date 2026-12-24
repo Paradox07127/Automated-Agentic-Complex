@@ -34,7 +34,8 @@ class NoCharacterTest(unittest.TestCase):
                                       "--gsv-server", str(root / "gsv_server"), "--gsv-sidecar-python", sys.executable,
                                       "--gsv-sidecar-script", str(root / "text_sidecar.py")],
                                      # Windows agentd stops at its stdin's EOF: the shell gives it a pipe.
-                                     stdin=subprocess.PIPE, stdout=self.log, stderr=subprocess.STDOUT, cwd=str(AGENTD))
+                                     stdin=subprocess.PIPE, stdout=self.log, stderr=subprocess.STDOUT, cwd=str(AGENTD),
+                                     env=support.home_env(root))
         self.addCleanup(self.stop)
         runtime = state / "ui-runtime.json"
         deadline = time.monotonic() + 30

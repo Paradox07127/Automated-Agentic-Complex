@@ -42,8 +42,8 @@ class ShutdownEndToEndTest(unittest.TestCase):
         self.pids_file = self.root / "pids"
         # On Windows without the user's own directories, where a real Claude Code can be.
         rest = os.path.join(os.environ["SystemRoot"], "System32") if os.name == "nt" else os.environ.get("PATH", "")
-        self.env = {**os.environ, "PATH": f"{self.root / 'bin'}{os.pathsep}{rest}", "G12_PIDS": str(self.pids_file),
-                    **{name: str(self.root / "home") for name in ("USERPROFILE", "APPDATA", "LOCALAPPDATA")}}
+        self.env = support.home_env(self.root / "home", PATH=f"{self.root / 'bin'}{os.pathsep}{rest}", G12_PIDS=str(self.pids_file),
+                                    **dict.fromkeys(("APPDATA", "LOCALAPPDATA"), str(self.root / "home")))
         self.argv = [sys.executable, str(AGENTD), "--port", "0", "--state-dir", str(self.root / "state"),
                      *support.saved_config(self.root, proactive_speech=False), "--plugin-on", "coding_sessions",
                      "--plugin-off", "light_ai"]  # with it on, a session runs the best Claude Code installed here

@@ -16,6 +16,7 @@ sys.path[:0] = [str(AGENTD), str(AGENTD / "tests")]
 
 from infra.plugins_generated import PLUGINS  # noqa: E402
 from infra.store import open_store  # noqa: E402
+from support import home_env  # noqa: E402
 from test_user_store_migrations import V2_MOVED  # noqa: E402
 
 IDS = ("light_ai", "voice", "screen_awareness", "screen_reading", "daily_brief", "coding_sessions", "personal_agent",
@@ -237,9 +238,7 @@ class PluginStartupTest(unittest.TestCase):
             return subprocess.run([sys.executable, "-I", str(Path(__file__).resolve()),
                                    "--port", "48810", "--state-dir", str(Path(directory) / "state"),
                                    "--privacy-config", str(config), *flags],
-                                  env={**os.environ, "HOME": directory, "USERPROFILE": directory,
-                                       "CLAUDE_CONFIG_DIR": str(Path(directory) / "claude"),
-                                       "CODEX_HOME": str(Path(directory) / "codex"), **env},
+                                  env=home_env(directory, **env),
                                   capture_output=True, text=True,
                                   encoding="utf-8", timeout=25)
 

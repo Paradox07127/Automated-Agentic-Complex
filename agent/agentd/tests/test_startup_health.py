@@ -14,7 +14,7 @@ import unittest
 AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
 
-from support import saved_config  # noqa: E402
+from support import home_env, saved_config  # noqa: E402
 
 # Runs main() with a task recovery that waits for a file and a memory pipeline that fails to start, as asked by env.
 MAIN = """
@@ -77,7 +77,7 @@ class MainStartupTest(unittest.TestCase):
              "--state-dir", str(self.state),
              *saved_config(home, proactive_speech=False, mute=True), "--plugin-on", "screen_awareness",
              "--plugin-on", "personal_agent", "--plugin-on", "coding_sessions", *args],
-            env={**os.environ, "HOME": str(home), "TEST_AGENTD": str(AGENTD), **env},
+            env=home_env(home, TEST_AGENTD=str(AGENTD), **env),
             # Windows agentd stops at its stdin's EOF: the shell gives it a pipe it closes to stop it.
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.addCleanup(self.stop)
@@ -166,7 +166,7 @@ class MainStartupTest(unittest.TestCase):
         self.ready()
         files = {path.name: path.read_bytes() for path in self.state.glob("*-runtime.json")}
         second = subprocess.run([sys.executable, "-I", "-c", MAIN, "--port", "0", "--state-dir", str(self.state)],
-                                env={**os.environ, "HOME": self.tmp.name, "TEST_AGENTD": str(AGENTD), "TEST_LOCK_WAIT": "0.2"},
+                                env=home_env(self.tmp.name, TEST_AGENTD=str(AGENTD), TEST_LOCK_WAIT="0.2"),
                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=20)
         self.assertEqual(second.returncode, 1, second.stdout)
         self.assertIn(b"another agentd is still running", second.stdout)

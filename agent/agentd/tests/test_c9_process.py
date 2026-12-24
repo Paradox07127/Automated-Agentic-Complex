@@ -48,7 +48,7 @@ class StopTest(unittest.TestCase):
             log = Path(tmp) / "agentd.log"
             with open(log, "wb") as out:
                 proc = subprocess.Popen([sys.executable, "-I", str(SERVER), "--parent-pid", str(os.getpid()), *args],
-                                        stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT)
+                                        stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT, env=support.home_env(tmp))
             try:
                 files = [state / "ui-runtime.json", state / "events-runtime.json"]
                 support.wait_for(lambda: all(f.exists() for f in files) or proc.poll() is not None, timeout=120, step=0.1)
@@ -81,7 +81,7 @@ class StopTest(unittest.TestCase):
             gone = subprocess.Popen([sys.executable, "-I", "-c", ""])
             gone.wait()
             done = subprocess.run([sys.executable, "-I", str(SERVER), "--parent-pid", str(gone.pid), *args],
-                                  stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+                                  stdin=subprocess.DEVNULL, capture_output=True, timeout=60, env=support.home_env(tmp))
             self.assertNotIn(b"Traceback", done.stderr)
             self.assertFalse(state.exists(), done.stderr)
 
@@ -93,7 +93,7 @@ class StopTest(unittest.TestCase):
             read, write = os.pipe()
             try:
                 parent = subprocess.Popen([sys.executable, "-I", "-c", PARENT, str(SERVER), str(state), *args],
-                                          stdin=read, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                                          stdin=read, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=support.home_env(tmp))
                 os.close(read)
                 # agentd holds the stdout pipe until it exits.
                 output = parent.communicate(timeout=180)[0].decode("utf-8", "replace")

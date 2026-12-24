@@ -20,7 +20,7 @@ from voice.credential import TtsCredential
 from api.handler import Handler  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from infra.platform import make_private_dir  # noqa: E402
-from support import assert_private, saved_config  # noqa: E402
+from support import assert_private, home_env, saved_config  # noqa: E402
 
 TOKENS = {"hook_token": "hook-token", "ui_token": "ui-token", "events_token": "events-token"}
 
@@ -121,7 +121,7 @@ class VoiceStartupTest(unittest.TestCase):
             [sys.executable, "-I", "-c", MAIN, "--parent-pid", str(os.getpid()), "--port", "0", "--state-dir", str(self.state),
              *saved_config(home, proactive_speech=False, mute=True, voice_provider="gsv_api",
                            services={"tts_api": {"mode": "url", "url": "http://127.0.0.1:9"}}), "--plugin-off", "screen_awareness"],
-            env={**os.environ, "HOME": str(home), "TEST_AGENTD": str(AGENTD)},
+            env=home_env(home, TEST_AGENTD=str(AGENTD)),
             # Windows agentd stops at its stdin's EOF: the shell gives it a pipe it closes to stop it.
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.addCleanup(self.stop)

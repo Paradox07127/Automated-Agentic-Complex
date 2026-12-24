@@ -208,6 +208,11 @@ def saved_config(directory, **settings):
     return ["--privacy-config", str(path)]
 
 
+def home_env(home, **env):
+    """The environment of a started agentd, which finds the settings of the user's other programs in home, not the real ones."""
+    return {**os.environ, "HOME": str(home), "USERPROFILE": str(home), "CLAUDE_CONFIG_DIR": "", "CODEX_HOME": "", **env}
+
+
 def serve_in_thread(server):
     """Starts server.serve_forever on a daemon thread and returns the thread; the short poll lets shutdown() return at once."""
     thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
