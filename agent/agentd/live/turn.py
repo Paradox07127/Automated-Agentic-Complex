@@ -78,6 +78,8 @@ _MESSAGES = {
     "queued": ("做完手上这件就来（在等 {n} 件）", "I'll get to it after this one ({n} waiting).",
                "今の作業が終わったらやります（{n} 件待ち）"),
     "job_waiting": ("后台任务需要你确认，请看任务页。", "The background task needs your input in Tasks.", "タスクに確認が必要です。"),
+    "unseen": ("要看着屏幕我才能动手。可以看的话，请再说一次。", "I need to see the screen to do that. If I may look, please ask again.",
+               "画面を見ないと操作できません。見てもよければ、もう一度言ってください。"),
     "outside_target": ("目标不在当前可操作的窗口里。", "The target is outside the active window.", "操作できるウィンドウの外です。"),
     "disabled": ("这个控件现在不能操作。", "That control is disabled.", "この項目は今は操作できません。"),
     "target_changed": ("窗口或选区变了，我停下了。", "The window or selection changed. I've stopped.", "ウィンドウか選択範囲が変わったので止めました。"),
@@ -981,6 +983,8 @@ class Turn:
             if self.handoff:
                 self._handoff()
                 return
+            if not self.frame:
+                raise Refused("unseen")
             if self.form:
                 self._prepare()
                 self._fill_form()

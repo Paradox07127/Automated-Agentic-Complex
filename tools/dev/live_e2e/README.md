@@ -97,7 +97,7 @@ python3 -I tools/dev/live_e2e/winrun.py --scenario all --repeats 3 --out <输出
 输出目录里有 `report.json`（每次重复的指标、栏里每次状态变化、journal 每一步、目标账本、读回树，以及各场景中位数）、`shots/`（每次结束时目标窗口的截图）和 `console.log`（开发控制台的输出）。
 
 - 「回车 → …」的时间是本工具按下回车到协作栏页面里文字变化（页面时钟）或目标窗口账本的时间，同一台机器的墙钟；「提交 → …」取自 agentd 自己的计时（journal 结束步的 `timings_ms`）。
-- 除 `stop` 外的请求场景都有 agentd 自己的分段（在每次重复的 `metrics` 里，`median` 里有各场景中位数）：`route_by` 是 journal `route` 步的 `by`（`local` 本地规则、`model` 路由模型、`fallback` 路由模型没给答案时用本地规则），`route_ms` 只有问过路由模型才有，`route_by` 的中位数写各取值的次数；「发出请求 → 首 token」是 `send_to_first_token`（发给模型到第一个 token），「提交 → 首 token」是 `request_to_first_token`（含取帧和排队），「提交 → 首次派发」「提交 → 核实」「提交 → 开始播放」是 `submit_to_first_action`、`submit_to_verified`、`submit_to_playback`。没有的记 null。`ask-while-acting` 的这些值取提问自己的请求。
+- 除 `stop` 外的请求场景都有 agentd 自己的分段（在每次重复的 `metrics` 里，`median` 里有各场景中位数）：`route_by` 是 journal `route` 步的 `by`（`local` 本地规则、`model` 路由模型、`user` 用户说了不要看屏幕、`fallback` 路由模型没给答案，她只看和答），`route_ms` 只有问过路由模型才有，`route_by` 的中位数写各取值的次数；「发出请求 → 首 token」是 `send_to_first_token`（发给模型到第一个 token），「提交 → 首 token」是 `request_to_first_token`（含取帧和排队），「提交 → 首次派发」「提交 → 核实」「提交 → 开始播放」是 `submit_to_first_action`、`submit_to_verified`、`submit_to_playback`。没有的记 null。`ask-while-acting` 的这些值取提问自己的请求。
 - 「提交 → 开始播放」先取结束步的 `submit_to_playback`，没有时取 journal 在播放晚于请求结束时补写的 `playback` 步。「回车 → 开始出声」是回车之后 agentd 收到的第一个渲染器 `playback.started` 事件。开会话时本工具只读一次 agentd 的 `/diag/state` 的 `mouth_voice`（`voice`、`character_voice`、`muted`），写进 `report.json` 的 `speech`；agentd 能出声（有语音中继、角色有声线、没静音）时，每次结束后最多再等 10 s 播放回执。本工具不改语音设置；关着时这两个值都是 null。底模还没下载好时 `mouth_voice` 看起来是开的，但回复只显示不出声，表现为能出声而没有一次播放回执。
 - 协作栏的状态每 50–100 ms 轮询一次进度，开窗类的毫秒数有这个粒度。
 - `sessions` 是 agentd 的 `live session summary` 和外壳的 `collaboration ended` 行，可以和各场景的用量差对账。

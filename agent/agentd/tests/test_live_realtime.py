@@ -348,6 +348,7 @@ class LiveWireTest(unittest.TestCase):
 
     @patch.dict(plugins.resolved, computer_use=True)
     def test_the_next_question_knows_the_last_answers_and_never_a_typed_value(self):
+        self.router.always = {"route": "ask", "view": False}
         self.begin()
         self.ask("写一封请假邮件", "mail")
         self.answer("mail", "您好，明天想请假一天。")

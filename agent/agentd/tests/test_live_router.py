@@ -108,13 +108,32 @@ class SessionRoutingTest(unittest.TestCase):
             s.frame(1)
         return s
 
-    def test_a_request_that_forbids_looking_takes_no_view_whatever_the_router_says(self):
-        fake = FakeRouter({"route": "ask", "view": True})
-        s = self.stream(fake, frame=False)
-        s.request("不要看屏幕，帮我想个标题", "auto")
-        self.assertTrue(support.wait_for(lambda: s.provider.texts == ["不要看屏幕，帮我想个标题"]))
-        self.assertEqual(s.provider.mode, "blind")
-        self.assertEqual(fake.calls, [])
+    def test_a_request_that_forbids_looking_sends_no_picture_whatever_the_router_says(self):
+        for text, answer, mode in (("不要看屏幕，帮我想个标题", "ask", "blind"), ("别截图，告诉我怎么插入页码", "guide", "blind"),
+                                   ("别看屏幕，点保存", "act", None)):
+            with self.subTest(text=text):
+                fake = FakeRouter({"route": answer, "view": True})
+                s = self.stream(fake)
+                s.request(text, "auto")
+                self.assertEqual([call[0] for call in fake.calls], [text])
+                if mode:
+                    self.assertTrue(support.wait_for(lambda: s.provider.texts == [text]))
+                    self.assertEqual(s.provider.mode, mode)
+                else:
+                    self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))
+                    self.assertEqual((s.provider.texts, s.dispatches), ([], []))
+                    self.assertIn("看着屏幕", "".join(d["text_delta"] for e, d in s.events if e == "line"))
+
+    def test_an_act_is_an_act_beside_words_about_a_window_a_picture_or_a_letter(self):
+        for text in ("不要截图，点保存", "不看这个页面了，点关闭", "不需要这个窗口了，关掉它", "写一封邮件，然后点发送",
+                     "write a short email in the reply box and press send", "Don't share the screen, click Next"):
+            with self.subTest(text=text):
+                fake = FakeRouter({"route": "act", "view": True})
+                s = self.stream(fake)
+                with patch("live.turn.Turn.start"):
+                    s.request(text, "auto")
+                turn = s.live._live.turn
+                self.assertEqual(([call[0] for call in fake.calls], turn.mode, turn.frame["seq"]), ([text], "act", 1))
 
     def test_the_router_decides_what_every_other_request_is(self):
         for text, answer, mode in (("用三点概括这一页", "ask", "ask"), ("把这一页的重点讲给我听", "ask", "ask"),

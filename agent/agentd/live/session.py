@@ -54,23 +54,21 @@ class Decision:
 
 def _local(text):
     """What needs no router; None for every other request."""
-    if no_view(text):
-        return Decision("ask", False, "local")
     if form := form_of(text):
         return Decision("act", True, "local", form=form)
     target = destination(text)
     return Decision("act", False, "local", target=target) if target else None
 
 
-def _decision(answer, ms):
-    """answer: the router's; without one she looks and answers, and never acts."""
-    if answer is None:
-        return Decision("ask", True, "fallback", ms)
-    route = answer["route"]
+def _decision(text, answer, ms):
+    """answer: the router's to text; without one she looks and answers, and never acts. A picture the user forbids is never sent."""
+    route = answer["route"] if answer else "ask"
+    by = "user" if no_view(text, act=route == "act") else "model" if answer else "fallback"
     if route not in ("act", "handoff"):
-        return Decision(route, route != "ask" or answer["view"], "model", ms, each_step=answer.get("each_step"))
+        view = route != "ask" or answer is None or answer["view"]
+        return Decision("ask" if by == "user" else route, view and by != "user", by, ms, each_step=answer and answer.get("each_step"))
     target = answer.get("target") if route == "act" else None
-    return Decision("act", route == "act" and not target, "model", ms, handoff=route == "handoff",
+    return Decision("act", route == "act" and not target and by != "user", by, ms, handoff=route == "handoff",
                     many=answer.get("steps") == "many", target=target, bans=tuple(answer.get("bans", ())),
                     each_step=answer.get("each_step"), before=answer.get("before", ()))
 
@@ -250,7 +248,7 @@ class LiveSessions:
             self._renew(live)
             live.request_id, live.voice_anchor = request, anchor
             try:
-                self._request(live, goal, "auto", spoken=spoken, decided=answer and _decision(answer, route_ms), began=began)
+                self._request(live, goal, "auto", spoken=spoken, decided=answer and _decision(goal, answer, route_ms), began=began)
             except ProviderError as error:
                 self._failed(live, error, dequeue=False)
 
@@ -337,7 +335,7 @@ class LiveSessions:
         else:
             self._renew(live)
         live.request_id, live.voice_anchor = request, anchor
-        self._request(live, goal, "auto", spoken=spoken, decided=answer and _decision(answer, route_ms))
+        self._request(live, goal, "auto", spoken=spoken, decided=answer and _decision(goal, answer, route_ms))
 
     def test_connection(self):
         """Sends no character prompt, input or capture."""
@@ -924,16 +922,15 @@ class LiveSessions:
             threading.Thread(target=self._await_view, args=(live, text, spoken, journal, decided), name="live-view",
                              daemon=True).start()
             return
-        frame = live.frames[live.last[0]] if live.last and (decided.view or not automatic) else None
+        sees = decided.view or not automatic
+        frame = live.frames[live.last[0]] if live.last and sees else None
         journal.step("route", mode=mode, destination=target.kind if target else None,
                      has_view=bool(frame), has_target=bool(frame and frame["pid"]), by=decided.by,
                      **({"route_ms": decided.ms} if decided.ms is not None else {}))
-        if mode == "act" and not target:
-            if not decided.handoff and (
-                    not frame or not frame["pid"] or
-                    # The model can turn to another display it was shown.
-                    len(frame["screens"]) == 1 and not overlaps(frame["screens"][0], frame["focus"])):
-                raise ProviderError("no_live_window")
+        # The model can turn to another display it was shown.
+        if mode == "act" and sees and not target and (not frame or not frame["pid"] or
+                                                      len(frame["screens"]) == 1 and not overlaps(frame["screens"][0], frame["focus"])):
+            raise ProviderError("no_live_window")
         each_step = live.each_step if decided.each_step is None else decided.each_step
         if not decided.handoff:
             live.each_step = each_step
@@ -952,7 +949,7 @@ class LiveSessions:
         if mode == "act":
             self._notice(live, "acting", token=live.turn.input_id)
         if not target and mode != "act":
-            live.session.text(text, mode if decided.view or not automatic else "plain" if live.turn.may_look else "blind")
+            live.session.text(text, mode if sees else "plain" if live.turn.may_look else "blind")
         if mode != "act":
             self._notice(live, "responding")
         self._announce()
@@ -977,7 +974,7 @@ class LiveSessions:
                 live.reactor.rest()
                 self._abandon(live, journal, "cancelled", "stopped", "interrupted")
                 return
-            decided = _decision(answer, route_ms)
+            decided = _decision(text, answer, route_ms)
             if moved and (decided.view or decided.mode == "act"):
                 # The draft was spoken over another focused control: no write or answer may take this one for it.
                 self._abandon(live, journal, "blocked", "stale_draft", "stale_draft")

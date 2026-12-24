@@ -1,6 +1,6 @@
 # Live collaboration routing evaluation
 
-It scores where the app sends the labelled requests of `utterances.jsonl`: the stop, takeover and no-look phrases, written
+It scores where the app sends the labelled requests of `utterances.jsonl`: the stop and takeover phrases, written
 addresses and fully dictated forms are decided on the device, and the model decides the rest. It does not exercise capture,
 redaction, the permission checks or real actions.
 

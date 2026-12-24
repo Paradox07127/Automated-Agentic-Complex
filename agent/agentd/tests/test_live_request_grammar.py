@@ -10,17 +10,22 @@ from live.intent import no_view, takes_over
 
 class ViewWords(unittest.TestCase):
     def test_a_negation_of_what_the_screen_shows_is_a_negation_of_the_screen(self):
-        # Phrasing -> whether she may look.
+        # Phrasing -> whether she may look to answer, to act.
         table = (
-            ("Please don't look at what is shown on my screen", False), ("Ignore whatever's on my screen", False),
-            ("Summarize my notes without capturing or sharing my screen", False), ("请不要截取或读取我屏幕上的任何内容", False),
-            ("画面を見たり、使ったりしないで", False), ("画面に映っているものを見ないでください", False),
-            ("Read the screen, don't share it", True), ("Why is there no content on my screen?", True),
-            ("不要保存，读一下屏幕上的内容", True), ("保存しないで、画面の内容を読んで", True),
+            ("Please don't look at what is shown on my screen", False, False), ("Ignore whatever's on my screen", False, False),
+            ("Summarize my notes without capturing or sharing my screen", False, True), ("请不要截取或读取我屏幕上的任何内容", False, False),
+            ("画面を見たり、使ったりしないで", False, False), ("画面に映っているものを見ないでください", False, False),
+            ("不用屏幕，直接告诉我", False, False), ("不要把它截图", False, True), ("画面を共有しないで、保存を押して", False, True),
+            ("不要看截图，直接回答", False, False), ("不要上传截图，点保存", False, False), ("Don't send a screenshot, click Save", False, False),
+            ("只要不看屏幕，怎么答都行", False, False), ("不看画面了，直接告诉我", False, False), ("不要用屏幕，点保存", False, False),
+            ("画面を使わずに保存して", False, False), ("Ignore this page and tell me a joke", False, True), ("不用截图，点保存", False, True),
+            ("Read the screen, don't share it", True, True), ("Why is there no content on my screen?", True, True),
+            ("不要保存，读一下屏幕上的内容", True, True), ("保存しないで、画面の内容を読んで", True, True),
+            ("要不要看屏幕右边那个", True, True), ("I don't see the window, bring it back", True, True), ("Don't close this window", True, True),
         )
-        for text, view in table:
+        for text, answers, acts in table:
             with self.subTest(text=text):
-                self.assertEqual(no_view(text), not view)
+                self.assertEqual((no_view(text), no_view(text, act=True)), (not answers, not acts))
 
 
 class TakeOver(unittest.TestCase):

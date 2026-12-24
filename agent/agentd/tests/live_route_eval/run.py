@@ -115,7 +115,7 @@ def decided(text, state, ask):
         return {**answer, "view": False}
     if answer and answer.get("target"):
         answer = {**answer, "target": targeted(text, **answer["target"])}
-    decision = own or _decision(answer, None)
+    decision = own or _decision(text, answer, None)
     return {**{key: value for key, value in dataclasses.asdict(decision).items() if value is not None},
             "route": "handoff" if decision.handoff else decision.mode,
             "when": answer.get("when", "now") if answer else "after" if operating else "now"}
