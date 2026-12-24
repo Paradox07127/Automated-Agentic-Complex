@@ -21,6 +21,25 @@ def stub_suite(sid, **extra):
                 line={'pass': f'{sid.upper()} ok', 'fail': f'{sid.upper()} fail'}, **extra)
 
 
+def stub_module(name):
+    """A test module that notes its name in <tmp>/ran, fails while <tmp>/fail-<name> exists and skips while <tmp>/skip-<name> does."""
+    return f'''import unittest
+from pathlib import Path
+TMP = Path(__file__).absolute().parents[2]
+
+
+class T(unittest.TestCase):
+    def test_one(self):
+        with open(TMP / 'ran', 'a', encoding='utf-8') as ran:
+            ran.write('{name}\\n')
+        self.assertFalse((TMP / 'fail-{name}').exists())
+
+    def test_two(self):
+        if (TMP / 'skip-{name}').exists():
+            self.skipTest('no input')
+'''
+
+
 SUITES = {
     'full_on': ['tools/qa/gate.py', 'tools/release/gate_receipt.py', 'tools/release/source_fingerprint.py',
                 'tools/platform/'],
@@ -34,6 +53,9 @@ SUITES = {
         'user': stub_suite('user', paths=['u/'], requires=['dep']),
         'l': stub_suite('l', paths=['l/']),
         'slow': dict(stub_suite('slow', paths=['l/']), run=['bash', '-c', 'echo slow >> {repo}/../ran; sleep 60']),
+        'm': {'paths': ['m/'], 'run': ['{agentd_python}', '-I', '-B', '-m', 'unittest', 'discover', '-s', '.', '-p', '{module}'],
+              'modules': {'dirs': ['m'], 'patterns': ['test_*.py']}, 'parse': 'unittest_modules', 'max_skipped': 0,
+              'line': 'M: Ran {tests} tests in {modules} modules'},
         't': dict(stub_suite('t', paths=['t/']),
                   run=['bash', '-c', 'echo t >> {repo}/../ran; echo "$RANDOM" > t/x.txt']),
     },
@@ -41,6 +63,7 @@ SUITES = {
         'p': {'phases': [{'lanes': [['a', 'b', 'n', 'f'], ['dep', 'user']]},
                          {'lanes': [[{'lock': 'stub', 'label': 'stub-{name}', 'suites': ['l']}]]}]},
         'inputs': {'phases': [{'lanes': [['a', 't']]}]},
+        'modules': {'phases': [{'lanes': [['m']]}]},
         'stopped': {'phases': [{'lanes': [[{'lock': 'stub', 'label': 'stub-{name}', 'suites': ['l', 'slow']}]]}]},
     },
 }
@@ -132,6 +155,28 @@ class Cache(unittest.TestCase):
         Path(self.tmp.name, 'fail-b').unlink()
         self.assertEqual(self.gate().returncode, 0)
         self.assertEqual(self.ran, {'b'} | ALWAYS)
+
+    def test_a_red_run_keeps_the_modules_that_passed_and_the_next_runs_the_rest(self):
+        modules = {'one', 'two', 'three'}
+        for name in modules:
+            write(self.root / f'm/test_{name}.py', stub_module(name))
+        fails, skips = Path(self.tmp.name, 'fail-one'), Path(self.tmp.name, 'skip-two')
+        fails.touch()
+        skips.touch()
+        for red in ({'one', 'two', 'three'}, {'one', 'two'}):  # a skip the suite does not allow is no pass
+            result = self.gate(profile='modules')
+            self.assertEqual((result.returncode, self.ran), (1, red), result.stdout + result.stderr)
+        fails.unlink()
+        skips.unlink()
+        for again, ran in (((), {'one', 'two'}), ((), set()), (('--no-cache',), modules)):
+            result = self.gate(*again, profile='modules')
+            self.assertEqual((result.returncode, self.ran), (0, ran), result.stdout + result.stderr)
+            self.assertIn('M: Ran 6 tests in 3 modules', result.stdout.splitlines())
+        for red, again in ((True, ()), (True, ('--no-cache',)), (False, ())):
+            fails.touch() if red else fails.unlink()
+            write(self.root / 'm/x.txt', 'changed\n')
+            self.assertEqual(self.gate(*again, profile='modules').returncode, int(red))
+            self.assertEqual(self.ran, modules if red else {'one'})
 
     def test_a_suite_reading_the_release_library_reruns_when_its_current_json_changes_and_no_other_does(self):
         doc = json.loads(json.dumps(SUITES))

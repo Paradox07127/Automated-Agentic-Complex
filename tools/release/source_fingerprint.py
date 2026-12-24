@@ -55,7 +55,7 @@ RELEASE_TOOLS = ['tools/release/' + name for name in (
     'notarize.py', 'flip_fuses.mjs', 'gate_receipt.py', 'source_fingerprint.py', 'publish_github.py',
     'component_index.py')] + [
     'voice/engine_build.py', 'tools/qa/gate.py', 'tools/qa/artifact_smoke.py',
-    'tools/platform/agentd-python.sh', 'tools/platform/gpu-lock.sh', 'tools/platform/fifo_lock.py',
+    'tools/platform/agentd-python.sh', 'tools/platform/gpu-lock.sh', 'tools/platform/fifo_lock.py', 'tools/platform/npm_ci.py',
     'tools/platform/sign_bundle.sh',
     'app/electron/build.mjs', 'app/electron/native/mac/build.mjs', 'web/vite.config.ts',
     'app/build_app.sh', 'characters/agentic_complex_build/motion_import/native/build.sh']

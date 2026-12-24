@@ -8,7 +8,7 @@
 
 ## 构建约束
 
-- 发行构建用 PATH 上的 `node`（版本不低于 `web/package.json` 的 `engines.node`，现为 24.22.1）。每次先 `npm ci --ignore-scripts --prefer-offline`（按 `package-lock.json` 重装 `node_modules`），再 `vite build --mode app`，平铺出 `main.html`、`stack.html` 和 `assets/`（页面清单是 `release.py` 的 `WEB_PAGES`，门禁的 web-build 套件查同一份），装进 web-ui 组件的 `payload/ui/`。
+- 发行构建用 PATH 上的 `node`（版本不低于 `web/package.json` 的 `engines.node`，现为 24.22.1）。先用 `tools/platform/npm_ci.py` 按 `package-lock.json` 装好 `node_modules`（锁文件没变就不重装），再 `vite build --mode app`，平铺出 `main.html`、`stack.html` 和 `assets/`（页面清单是 `release.py` 的 `WEB_PAGES`，门禁的 web-build 套件查同一份），装进 web-ui 组件的 `payload/ui/`。
 - 产物里不能有 `data:font`：app 的 CSP 只许 `agentic-complex-ui:` 的字体，所以 `vite.config.ts` 设 `assetsInlineLimit: 0`，`tools/release/release.py` 构建后检查。
 
 ## URL 状态

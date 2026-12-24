@@ -330,23 +330,18 @@ class Component:
     def steps(self, checkout, platform=sys.platform):
         """[(command, Popen kwargs, 'wait' | 'run')] or [(callable, {}, 'call')]: preparation, then the long-running process."""
         npm, npx = ('npm.cmd', 'npx.cmd') if platform == 'win32' else ('npm', 'npx')
+        npm_ci = [sys.executable, '-I', ROOT / 'tools/platform/npm_ci.py']
         if self.name == 'web':
             web = checkout / 'web'
-            steps = []
-            if not (web / 'node_modules').exists():
-                steps.append(([npm, 'ci', '--ignore-scripts', '--prefer-offline'], {'cwd': web}, 'wait'))
             env = {**os.environ, 'EF_DEV_HMR_PORT': str(WEB_PORT)}
-            return steps + [([npx, 'vite', '--host', '127.0.0.1', '--port', WEB_PORT, '--strictPort'], {'cwd': web, 'env': env}, 'run')]
+            return [([*npm_ci, web, '--engine-strict'], {}, 'wait'), ([npx, 'vite', '--host', '127.0.0.1', '--port', WEB_PORT, '--strictPort'], {'cwd': web, 'env': env}, 'run')]
         if self.name == 'review':
             env = {**os.environ, 'EF_REVIEW_CDP': f'http://127.0.0.1:{DEBUG_PORT}', 'EF_REVIEW_PORT': str(REVIEW_PORT)}
             return [(['node', checkout / 'tools/dev/ui_review.mjs'], {'env': env}, 'run')]
         electron, agentd, renderer = checkout / 'app/electron', Path(PARTS['agentd']), Path(PARTS['renderer'])
-        steps = []
-        if not (electron / 'node_modules').exists():
-            steps.append(([npm, 'ci', '--ignore-scripts', '--prefer-offline'], {'cwd': electron}, 'wait'))
-        # The gate's `npm ci --ignore-scripts` leaves the Electron runtime out.
-        if not (electron / 'node_modules/electron/dist').exists():
-            steps.append((['node', electron / 'node_modules/electron/install.js'], {'cwd': electron}, 'wait'))
+        steps = [([*npm_ci, electron], {}, 'wait'),
+                 # npm_ci.py runs no install script, so the Electron runtime is left out; a runtime that is there stays.
+                 (['node', electron / 'node_modules/electron/install.js'], {'cwd': electron}, 'wait')]
         if platform == 'win32':
             builds = [
                 # Into <checkout>\.local\build\helper-windows, where helperExecutable looks in a repo launch.

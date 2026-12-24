@@ -724,9 +724,6 @@ def pack(daemon, profile=None, local=False, beta=False):
             return 1
     with fifo_lock.held('pack', f'gate-daemon pack {sha[:12]}', daemon.locks):
         daemon.checkout(daemon.pk, sha)
-        for package in ('web', 'app/electron'):
-            subprocess.run(['npm', '--prefix', package, 'ci', '--ignore-scripts', '--prefer-offline'], cwd=daemon.pk,
-                           check=True, stdout=subprocess.DEVNULL)
         built = subprocess.run(['bash', 'app/build_app.sh', *(['--skip-notarization'] if local else []), *(['--channel', 'beta'] if beta else [])], cwd=daemon.pk, stdout=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
         # One-line receipts only: a failed smoke prints its JSON across lines, opening with a lone "{".
         receipts = [line for line in built.stdout.splitlines() if line.startswith('{') and line.endswith('}')]

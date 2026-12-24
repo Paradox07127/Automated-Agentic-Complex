@@ -49,8 +49,8 @@ python3 -I tools/dev/dev_console.py --release-renderer
 
 开发控制台给每个组件做这些事：
 
-- **web**：在所选工作树的 `web` 起 vite（`127.0.0.1:5190`，`EF_DEV_HMR_PORT=5190`），改网页即热更新。工作树没有 `node_modules` 时先在它的 `web` 里运行 `npm ci`。
-- **shell**：在所选工作树的 `app/electron` 里按需运行 `npm ci` 和 `node node_modules/electron/install.js`，再 `npm run build`；用 `swift build -c release` 建同一工作树的 `app/helpers/mac`；有渲染器源码时用 `swift build`（带 `--release-renderer` 时是 `-c release`）建渲染器；写 config.json；等 vite 起来后启动 `electron app/electron --config <config.json> --dev-web-server http://127.0.0.1:5190 --no-push-to-talk --no-attention [外壳参数…]`。主窗口和桌面浮层的页面都取自 vite，真桥不变（见 [Electron 外壳 · 开发模式](architecture/shell.md#开发模式)）。
+- **web**：在所选工作树的 `web` 起 vite（`127.0.0.1:5190`，`EF_DEV_HMR_PORT=5190`），改网页即热更新。先运行 `tools/platform/npm_ci.py`：依赖没装过或锁文件变了才重装。
+- **shell**：在所选工作树的 `app/electron` 里运行 `tools/platform/npm_ci.py` 和 `node node_modules/electron/install.js`（都只在缺了或变了时安装），再 `npm run build`；用 `swift build -c release` 建同一工作树的 `app/helpers/mac`；有渲染器源码时用 `swift build`（带 `--release-renderer` 时是 `-c release`）建渲染器；写 config.json；等 vite 起来后启动 `electron app/electron --config <config.json> --dev-web-server http://127.0.0.1:5190 --no-push-to-talk --no-attention [外壳参数…]`。主窗口和桌面浮层的页面都取自 vite，真桥不变（见 [Electron 外壳 · 开发模式](architecture/shell.md#开发模式)）。
 - **agentd**、**renderer**：在外壳里运行。开发控制台只选它们的工作树（写进 config.json 的 `agentd_dir`、`avatar_executable`），「应用并重启外壳」会重建并重启外壳。不重建、只重启 agentd 和渲染器时用外壳托盘的「重启后台服务与角色」，它会重读 config.json。
 
 Ctrl-C 先停外壳（外壳按顺序停渲染器、agentd 和 helper），再停 vite。
@@ -181,6 +181,6 @@ python -I app\helpers\windows\tests\replay.py
 
 只改文字（`suites.json` 的 `text` 列出的路径、README，以及键没有增减的 `protocol/i18n/` 文案）时，只跑 `repo-scan` 和 `text` 两个小套件，以及 `text` 的前置步骤 `web-ci`。文案增删了键，按普通改动选套件。
 
-改动用 `python3 -I tools/qa/land.py` 合入 `main`：它把候选叠在 `main` 上跑开发档，失败的套件重跑一次，通过就快进。合入检查的 PASS 就是结论，不再验第二遍，`refs/endfield/green` 随 `main` 前移。
+改动用 `python3 -I tools/qa/land.py` 合入 `main`：它把候选叠在 `main` 上跑开发档，失败的套件重跑一次（已通过的测试模块不再跑），通过就快进。合入检查的 PASS 就是结论，不再验第二遍，`refs/endfield/green` 随 `main` 前移。
 
 主线执行器（`python3 -I tools/qa/gate_daemon.py ensure` 启动，`status` 查看）每晚做一次完整检查：不用缓存跑提交档，失败就重跑一次。还是红就发通知，`status` 列出红的套件，`refs/endfield/green` 撤下，直到下一次合入或通过。之后在电脑空闲时跑需要屏幕和显卡的 Mac 档，有鼠标键盘操作就停下。这些套件只判断画面的内容、数量和先后，耗时打印出来，不影响结果。

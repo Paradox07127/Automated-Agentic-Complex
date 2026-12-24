@@ -79,7 +79,7 @@ def build_web(root,ui):
     except OSError:version='none'
     if not version.startswith('v') or tuple(map(int,version[1:].split('.')))<tuple(map(int,floor.removeprefix('>=').split('.'))):
         raise ValueError(f'web build needs node {floor} on PATH; found '+version)
-    subprocess.run(['npm','--prefix',str(web),'ci','--ignore-scripts','--prefer-offline'],check=True)
+    subprocess.run([sys.executable,'-I',str(root/'tools/platform/npm_ci.py'),str(web)],check=True)
     subprocess.run([str(web/'node_modules/.bin/vite'),'build','--mode','app','--outDir',str(ui),'--emptyOutDir'],cwd=web,check=True)
     check_web(ui)
     return ui
@@ -87,7 +87,7 @@ def build_web(root,ui):
 
 def build_electron(root):
     electron=root/'app/electron'
-    subprocess.run(['npm','--prefix',str(electron),'ci','--ignore-scripts','--prefer-offline'],check=True)
+    subprocess.run([sys.executable,'-I',str(root/'tools/platform/npm_ci.py'),str(electron)],check=True)
     subprocess.run(['npm','run','build'],cwd=electron,check=True)
 
 

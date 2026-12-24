@@ -13,6 +13,7 @@ adds suites and lanes; its phases follow the public ones when a lock block or a 
 come after those it requires. "os" lists the systems it runs on (default macos); "host": "win" runs it through HOST_RUNNER
 on the Windows host, in win-* profiles only. "fatal" skips the rest of its lane, or with "gate" every later phase.
 A PASS is reused for the same inputs (cache_keys) from <main checkout>/.local/cache/gate-results/, which all worktrees share.
+A suite with modules that fails keeps those that passed there too, and the next run on the same inputs runs the rest.
 Locks (tools/platform/fifo_lock.py) are taken in the order gate, gpu, private-build.
 """
 import argparse
@@ -87,6 +88,8 @@ class SuiteResult:
     log: object = None
     cached: object = None
     build_wait_s: float = 0.0
+    # {module: its unittest summary} of the modules that passed, on a whole run of a suite with modules.
+    modules: object = None
 
 
 # Parsers: (suite, output, exit code, module results or None) -> dict(lines, tests, failures, skipped, ok, nz).
@@ -537,11 +540,11 @@ def private_build(suite, ctx):
         yield round(waited, 1)
 
 
-def run_suite(suite, ctx):
+def run_suite(suite, ctx, passed=None):
     # The probe runs on a copy of the build, so that other worktrees can rebuild meanwhile.
     if not (inputs := suite.get('build_inputs')):
         with private_build(suite, ctx) as waited:
-            result = run_one(suite, ctx)
+            result = run_one(suite, ctx, passed or {})
             result.build_wait_s = waited
             return result
     with tempfile.TemporaryDirectory(dir=ctx['logs']) as root:
@@ -557,7 +560,7 @@ def run_suite(suite, ctx):
                 Path(ctx['logs'], log).write_text(message + '\n', encoding='utf-8')
                 return SuiteResult(suite['id'], [message], 'FAIL', 1, log=log, build_wait_s=waited)
         probe = dict(suite, run=[*suite['run'], root])
-        return dataclasses.replace(run_one(probe, ctx), build_wait_s=waited)
+        return dataclasses.replace(run_one(probe, ctx, {}), build_wait_s=waited)
 
 
 def c_headers(package):
@@ -605,11 +608,14 @@ def fresh_swift_build(suite, cwd):
     stamp.write_text(digest.hexdigest(), encoding='utf-8')
 
 
-def run_one(suite, ctx):
+def run_one(suite, ctx, passed):
+    """passed: {module: summary} of a run on the same inputs; those modules count as run."""
     start = time.time()
     logs = Path(ctx['logs'])
     env = dict(suite_environ(), AGENTD_PYTHON=ctx['agentd_python'])
     env.update({key: fill(value, ctx) for key, value in suite.get('env', {}).items()})
+    if ctx.get('fresh'):
+        env['AAC_NPM_FORCE'] = '1'
     timeout, modules = SUITE_TIMEOUT, None
     if 'modules' in suite:
         def one(entry):
@@ -626,14 +632,14 @@ def run_one(suite, ctx):
         except (FileNotFoundError, ValueError):
             last = {}
         # Longest first by the last run, a module it did not run first of all, so that no long one starts last.
-        order = sorted(names, key=lambda entry: -last.get(entry[0], float('inf')))
+        order = sorted((entry for entry in names if entry[0] not in passed), key=lambda entry: -last.get(entry[0], float('inf')))
         with ThreadPoolExecutor(suite.get('jobs', JOBS)) as pool:
             ran = {name: rest for name, *rest in pool.map(one, order)}
-        modules = [(name, *ran[name][:2]) for name, _, _ in names]
+        modules = [(name, *ran[name][:2]) if name in ran else (name, 0, passed[name]) for name, _, _ in names]
         stored.parent.mkdir(parents=True, exist_ok=True)
         partial = stored.with_suffix(f'.{os.getpid()}.tmp')
-        durations = {name: ran[name][2] for name, _, _ in names}
-        if suite.get('partial_modules'):
+        durations = {name: rest[2] for name, rest in ran.items()}
+        if suite.get('partial_modules') or passed:
             durations = {**last, **durations}
         partial.write_text(json.dumps(durations, indent=1) + '\n', encoding='utf-8')
         os.replace(partial, stored)
@@ -647,6 +653,10 @@ def run_one(suite, ctx):
     if code == 124 and modules is None:
         result.lines.append(f'{suite["id"]}: FAIL timed out after {timeout} s')
         result.status = 'FAIL'
+    if modules and result.status == 'FAIL' and not suite.get('partial_modules'):
+        summaries = {name: '\n'.join(re.findall(r'(?m)^(?:Ran \d+ tests?|OK\b).*', text)) for name, rc, text in modules if rc == 0}
+        # A skip over max_skipped is what failed the suite, so that module runs again.
+        result.modules = {name: text for name, text in summaries.items() if 'max_skipped' not in suite or 'skipped=' not in text}
     result.seconds, result.log = round(time.time() - start, 1), log
     return result
 
@@ -726,16 +736,17 @@ def schedule(phases):
     return nodes
 
 
-def run_profile(phases, ctx, hits=None, finished=None):
-    """(lines, results, skipped suites, passed, seconds per phase); finished gets each suite's result as it ends."""
-    hits, nodes = hits or {}, schedule(phases)
+def run_profile(phases, ctx, hits=None, finished=None, passed=None):
+    """(lines, results, skipped suites, passed, seconds per phase); finished gets each suite's result as it ends; passed:
+    passed_modules."""
+    hits, passed, nodes = hits or {}, passed or {}, schedule(phases)
     width = max([1, *map(len, phases)])
     done, running, spans, failed, stopped, abort = {}, {}, {}, set(), {}, None
 
     def run_one_of(suite, lock=None):
         if suite['id'] in hits:
             return hits[suite['id']]
-        result = dataclasses.replace(run_suite(suite, ctx), lock=lock)
+        result = dataclasses.replace(run_suite(suite, ctx, passed.get(suite['id'])), lock=lock)
         if finished:
             finished(result)
         return result
@@ -1025,15 +1036,24 @@ def cache_keys(doc, phases, repo, ctx, tools, *, inputs=None, index=None, digest
     return {suite['id']: key(suite['id']) for suite in suites}
 
 
+def stored_entries(keys, folder, suffix):
+    """{suite id: what its <key><suffix> holds} of the files there are."""
+    found = {}
+    for sid, key in keys.items():
+        # Another run's store_results may delete it at any moment.
+        with contextlib.suppress(FileNotFoundError):
+            found[sid] = json.loads((folder / sid / f'{key}{suffix}').read_text(encoding='utf-8'))
+    return found
+
+
+def passed_modules(keys, folder):
+    """{suite id: {module: summary}} of the modules that passed in the last run under the key, which failed."""
+    return stored_entries(keys, folder, '.modules.json')
+
+
 def cache_hits(phases, keys, folder):
     """{suite id: SuiteResult} of the stored results to reuse; a suite that another suite to run requires runs too."""
-    def stored_at(path):
-        # Another run's store_results may delete it at any moment.
-        try:
-            return json.loads(path.read_text(encoding='utf-8'))
-        except FileNotFoundError:
-            return None
-    stored = {sid: entry for sid, key in keys.items() if (entry := stored_at(folder / sid / f'{key}.json')) is not None}
+    stored = stored_entries(keys, folder, '.json')
     suites = planned(phases)
     while needed := {need for s in suites if s['id'] not in stored for need in s.get('requires', [])} & set(stored):
         for sid in needed:
@@ -1045,16 +1065,22 @@ def cache_hits(phases, keys, folder):
 
 
 def store_results(results, keys, folder, origin, store):
-    """Deletes the stored PASS of each suite that failed under its key, and stores the new PASS of those in store."""
+    """Deletes the stored PASS of each suite that failed under its key, and stores the new PASS, or the modules that passed,
+    of those in store."""
     for result in results:
-        if result.status != 'PASS' and result.id in keys:
-            (folder / result.id / f'{keys[result.id]}.json').unlink(missing_ok=True)
-        if result.id in store and result.status == 'PASS' and result.id in keys and not result.cached:
-            path = folder / result.id / f'{keys[result.id]}.json'
+        if result.id not in keys or result.cached:
+            continue
+        path = folder / result.id / f'{keys[result.id]}.json'
+        if result.status != 'PASS':
+            path.unlink(missing_ok=True)
+            path = path.with_suffix('.modules.json')
+            path.unlink(missing_ok=True)
+        if result.id in store and (result.status == 'PASS' or result.modules is not None):
             path.parent.mkdir(parents=True, exist_ok=True)
             # Other worktrees read the same folder; a reader sees the old file or the whole new one.
             partial = path.with_suffix(f'.{os.getpid()}.tmp')
-            partial.write_text(json.dumps(dict(dataclasses.asdict(result), **origin), indent=1) + '\n', encoding='utf-8')
+            entry = result.modules if result.status != 'PASS' else dict(dataclasses.asdict(result), **origin)
+            partial.write_text(json.dumps(entry, indent=1) + '\n', encoding='utf-8')
             os.replace(partial, path)
             for old in path.parent.glob('*.json'):
                 # Another run may have removed it since the glob.
@@ -1122,14 +1148,19 @@ def main(argv=None):
         agentd_python = os.environ.get('AGENTD_PYTHON') or subprocess.run(
             ['bash', str(RUNNER_ROOT / 'tools/platform/agentd-python.sh')], capture_output=True, text=True,
             encoding='utf-8', errors='replace', check=True).stdout.strip()
-        ctx = dict(repo=str(repo), logs=str(logs), agentd_python=agentd_python, name=repo.name)
+        ctx = dict(repo=str(repo), logs=str(logs), agentd_python=agentd_python, name=repo.name, fresh='1' if args.no_cache else '')
         tools = toolchain()
         initial_inputs, digests = {}, {}
         keys = cache_keys(doc, phases, repo, ctx, tools, inputs=initial_inputs, index=clean_index(repo), digests=digests)
         folder = cache_dir(repo)
         hits = {} if args.no_cache else cache_hits(phases, keys, folder)
+        kept = {} if args.no_cache else {sid: names for sid, names in passed_modules(keys, folder).items() if sid not in hits}
         if hits:
             head.append(f'CACHE: {len(hits)} of {len(planned(phases))} suites reused')
+        head += [f'CACHE: {len(names)} modules of {sid} passed before on the same inputs' for sid, names in kept.items()]
+        # This machine's load, one minute's average; Windows has none.
+        load = lambda: round(os.getloadavg()[0], 1) if hasattr(os, 'getloadavg') else None
+        load_start = load()
         started = datetime.datetime.now(datetime.timezone.utc)
         files, f0 = source_fingerprint.compute(repo, digests=digests)
         guard = release.source_state(repo)
@@ -1147,7 +1178,7 @@ def main(argv=None):
                 store_results(ended, keys, folder, origin, {sid for sid, key in keys.items() if now.get(sid) == key})
             os._exit(128 + signum)
         on_stop(stopped_keeping)
-        lines, results, skipped, passed, phases_s = run_profile(phases, ctx, hits, ended.append)
+        lines, results, skipped, passed, phases_s = run_profile(phases, ctx, hits, ended.append, kept)
         on_stop(stopped)
         ended = time.monotonic()
         lines = head + lines
@@ -1187,9 +1218,11 @@ def main(argv=None):
             suites_sha256=sha256(*suites_files()),
             runner_sha256=gate_receipt.runner_digest(RUNNER_ROOT, repo),
             host=dict(tools, macos=platform.mac_ver()[0]),
-            logs_kept=keep or not passed, suites=[dataclasses.asdict(r) for r in results], skipped_suites=skipped, selection=selection,
+            logs_kept=keep or not passed, suites=[dataclasses.asdict(dataclasses.replace(r, modules=None)) for r in results],
+            skipped_suites=skipped, selection=selection,
             cache=dict(enabled=not args.no_cache, reused=[r.id for r in results if r.cached]),
-            timing=dict(queue_s=round(queued, 1), setup_s=setup_s, phases_s=phases_s, teardown_s=round(time.monotonic() - ended, 1)))
+            timing=dict(queue_s=round(queued, 1), setup_s=setup_s, phases_s=phases_s, teardown_s=round(time.monotonic() - ended, 1),
+                        load_start=load_start, load_end=load()))
         stored = gate_receipt.write(receipt, logs if keep else None, gate_receipt.store_dir(repo))
         if not keep and passed:
             shutil.rmtree(logs)

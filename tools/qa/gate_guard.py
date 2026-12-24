@@ -26,7 +26,7 @@ RULES = [
     (re.compile(RUNS.format(script=r'release/release\.py')), None,
      f'打包 main 用 `{DAEMON} pack`，只在这台 Mac 上用的加 `--local`'),
     (re.compile(r'(?:^|[;&|(\n])\s*(?:\S*/)?ln\s+-\w*s[^;&|\n]*node_modules'), None,
-     '不软链 node_modules：web-ci 的 npm ci 会顺着软链清空被链的那份；工作树里让它缺着，门禁会 npm ci，自己要用就 `npm --prefix web ci --ignore-scripts --prefer-offline`'),
+     '不软链 node_modules：web-ci 的 npm ci 会顺着软链清空被链的那份；工作树里让它缺着，门禁会 npm ci，自己要用就 `python3 -I tools/platform/npm_ci.py web`'),
 ]
 QUEUE_MESSAGE = '门禁和 GPU 锁要排队：用 Bash 的 run_in_background: true 跑，跑完会通知你；不要轮询，也不要前台等'
 QUEUED = [
