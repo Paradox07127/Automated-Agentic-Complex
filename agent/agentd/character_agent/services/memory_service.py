@@ -131,6 +131,8 @@ class MemoryTurn(ToolSource):
     def _evidence(self, args):
         """The words of the user it was taken from, or their date alone when the message does not hold the quote."""
         words = args["evidence_quote"] if self._is_explicit_change(args) else ""
+        if self.knowledge is not None:
+            words = self.knowledge.egress.kept(words)
         return ["role_run:" + self.run_id, quoted(words, self.memory.clock())]
 
     def _change(self, args, approved=None):

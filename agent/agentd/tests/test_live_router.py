@@ -153,7 +153,7 @@ class SessionRoutingTest(unittest.TestCase):
         s.request("把这个向导走完", "auto")
         self.assertTrue(support.wait_for(lambda: fake.calls))
         s.request("等等", "auto")
-        self.assertEqual(s.live.input(dict(session_id=s.session, phase="panel", mode="ask"), None)[1]["code"], "ready")
+        self.assertEqual(s.live.input(dict(session_id=s.session, phase="panel", mode="ask"))[1]["code"], "ready")
         fake.go.set()
         self.assertTrue(fake.answered.wait(2))
         support.settle(self, "live-route")

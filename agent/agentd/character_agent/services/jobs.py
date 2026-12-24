@@ -8,6 +8,7 @@ import time
 import traceback
 import uuid
 
+from brain.egress import redact
 from sessions.tasks import DONE_BEFORE
 
 
@@ -206,7 +207,7 @@ class JobStore:
                 read, tasks = took_over or not all(word['unread'] for word in gone), set()
                 if took_over:  # what is left of it is the user's answer
                     payload['instruction'] = payload['user_request']
-                    self._rename('job', [ident], title and payload['user_request'][:200])
+                    self._rename('job', [ident], title and redact(payload['user_request'], contacts=False)[0][:200])
                 if read:
                     unsaid = self._unsay(payload, ident, state, run_id)
                     if runs is not None: tasks = runs.unsay(unsaid)

@@ -234,7 +234,7 @@ class CharacterAgentController:
         if resume_run_id: payload['resume_run_id'] = resume_run_id
         if words_only: payload['words_only'] = True
         try:
-            job = jobs.store.submit(title, payload, conversation_id=conversation_id, source_turn_id=source_run_id,
+            job = jobs.store.submit(self.server.egress.without_keys(title)[:200], payload, conversation_id=conversation_id, source_turn_id=source_run_id,
                                          require_conversation=require_conversation)
         except BaseException:
             if own: self.workspace.discard_output_scope(own)
@@ -321,7 +321,7 @@ class CharacterAgentController:
                     (None, self.server.egress.observed("Not a dropped file. The dropped files are: " + ", ".join(dropped)))
         # Masked while each value is still whole: in the lines of the card a password ends at its first space.
         asked = {key: request.get(key) for key in ("title", "kind", "raw_input", "locations")}
-        tool, title, summary = harness_call(json.loads(self.server.egress.user_text(json.dumps(asked, ensure_ascii=False))))
+        tool, title, summary = harness_call(json.loads(self.server.egress.without_keys(json.dumps(asked, ensure_ascii=False))))
         outcome, reason = self.approvals.ask(
             run_id, tool, summary, title=title, source=source, agent=agent_name, danger=harness_danger(request),
             valid=lambda: (self.store.get(run_id) or {}).get("state") == "running")
@@ -1027,7 +1027,7 @@ class CharacterAgentController:
                 self._close_side_spare()
         foreground = self.runtime
         if side and source in ('text', 'voice') and trace.get('remember', True) and foreground is not None:
-            steered = STEER_NOTE + self.server.egress.user_text(text)
+            steered = STEER_NOTE + text
             settled = lambda accepted, code: self.server._step(trace, "steer.settled", new_span_id(),  # noqa: E731
                                                                attrs={"accepted": accepted, "code": code})
             threading.Thread(target=foreground.steer, args=(steered, settled), name='foreground-steer', daemon=True).start()
@@ -1139,21 +1139,23 @@ class CharacterAgentController:
         if not current():
             return PreparedReply("", runtime.model, error="cancelled")
         egress = server.egress
+        if source not in ("text", "voice"):
+            text = egress.without_keys(text)  # an event, which may quote a window
         card = called(localized(card, self.reply_language.current(setting)), server.memory.title())
         main_session = not side
         native = main_session and source in ("text", "voice") and trace.get("remember", True)
         # A live proposal is a user-initiated, fresh request. Never transfer private context or a checkpoint.
         live_offer = None
         if native and not resume_run_id and not scope_id and plugins.on("screen_live") and server.live.active():
-            live_offer = server.live.review_offer(egress.user_text(text))
-        orchestration = OrchestrationTurn(self, egress.user_text(text), snapshot, server.character, scope_id, line_id,
-            utterance=text, live_offer=live_offer) if trace.get('remember', True) else None
+            live_offer = server.live.review_offer(text)
+        orchestration = OrchestrationTurn(self, text, snapshot, server.character, scope_id, line_id,
+            live_offer=live_offer) if trace.get('remember', True) else None
         question = QuestionTurn(self.interactions, snapshot['interactive_tools'], line_id, server.character,
-            egress.user_text(text), scope_id) if main_session and trace.get("remember", True) and plugins.on("personal_agent") else None
+            text, scope_id) if main_session and trace.get("remember", True) and plugins.on("personal_agent") else None
         product_guide = trace["product_guide"] = ProductGuideTurn(self, line_id) if not trace.get("plugin") else None
         mode = turn_mode(trace, source, main_session, native)
         knowledge = self.knowledge(temporary=not trace.get("remember", True))
-        memory = MemoryTurn(server.memory, line_id, egress.user_text(text), server.character, knowledge=knowledge,
+        memory = MemoryTurn(server.memory, line_id, text, server.character, knowledge=knowledge,
             approve=self._card(line_id, 'memory_propose', current), language=lambda: server.ui_language,
             allowed=source in ("text", "voice") and trace.get("remember", True))
         config = runtime.config
@@ -1187,7 +1189,7 @@ class CharacterAgentController:
                 over("first_token")
         try:
             with self.tools.session(line_id, trace.get("began")):
-                answer = runtime.run(run_id=line_id, text=egress.user_text(text), system_prompt=system, history=history,
+                answer = runtime.run(run_id=line_id, text=text, system_prompt=system, history=history,
                     character_id=server.character, generation=generation, scope_id=scope_id, context=context, quoted=quoted, directives=directives, unheard=unheard, before_input=before_input, language=server.word_language(),
                     cancelled=cancel, is_current=current, expected_outputs=expected_outputs, resume_run_id=resume_run_id,
                     allow_actions=native, remember=trace.get("remember", True),

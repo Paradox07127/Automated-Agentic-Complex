@@ -87,7 +87,7 @@ class ConsentAndEffects(unittest.TestCase):
                 s.emit("click", "删除")
                 review = s.notice("review")
                 self.assertEqual((s.dispatches, s.field), (["1"], "14"))
-                self.assertEqual(s.live.input(dict(mode="auto", session_id=s.session, token=review["token"], phase="decline"), None)[0], 200)
+                self.assertEqual(s.live.input(dict(mode="auto", session_id=s.session, token=review["token"], phase="decline"))[0], 200)
                 self.assertTrue(support.wait_for(lambda: results))
                 self.assertEqual((s.dispatches, results), (["1"], ["declined"]))
 
@@ -101,7 +101,7 @@ class ConsentAndEffects(unittest.TestCase):
         s.watch = lambda params: watching.wait(3) and {}
 
         def post(phase, token):
-            return s.live.input(dict(mode="act", session_id=s.session, token=token, phase=phase), None)[0]
+            return s.live.input(dict(mode="act", session_id=s.session, token=token, phase=phase))[0]
         self.assertEqual(post("confirm", pending["token"]), 200)
         token = s.notice("acting")["token"]
         self.assertEqual(post("interrupt", token), 200)
@@ -132,7 +132,7 @@ class ReadTable(unittest.TestCase):
             s.request("What is the total of this column?", "auto")
             self.assertTrue(support.wait_for(lambda: any(k == "live.read" for k, _ in s.events)))
             read = next(v for k, v in s.events if k == "live.read")
-            self.assertEqual(s.live.input({**read, "phase": "evidence", "mode": "auto", "lines": items}, None)[0], 200)
+            self.assertEqual(s.live.input({**read, "phase": "evidence", "mode": "auto", "lines": items})[0], 200)
             s.notice("ready")
         self.assertFalse(s.provider.texts)
 
@@ -261,7 +261,7 @@ class ReadBrowser(unittest.TestCase):
             s.provider.emit(provider.Say("", True, 1, s.revision))
             review = s.notice("review")
             s.live.blacklist.title = "Sample"
-            s.live.input(dict(session_id=s.session, phase="confirm", mode="auto", token=review["token"]), None)
+            s.live.input(dict(session_id=s.session, phase="confirm", mode="auto", token=review["token"]))
             self.assertTrue(support.wait_for(lambda: results))
         launch.assert_not_called()
         self.assertEqual(results, ["blocked"])

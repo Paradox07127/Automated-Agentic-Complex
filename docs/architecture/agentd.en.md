@@ -112,7 +112,7 @@ The amounts estimate what agentd can verify; they are not provider bills. Extern
 ## Redaction
 
 - agentd does not check text against original game lines at run time; the build tools check them when a character package is built.
-- Before text goes to a model it is masked (the `redact_sensitive` setting, on by default): the user's own words lose only API keys, tokens, private keys and labeled passwords, those in connection strings too; screen content, observations and her lines sent again also lose email addresses, phone numbers, bank card numbers, Chinese ID card numbers and US Social Security numbers. Only international numbers with a + and mainland Chinese mobile numbers (with or without 86) count as phone numbers; other numbers without a +, such as landlines, are not masked. Mask counts per kind are kept for the diagnostics page.
+- Before text goes to a model it is masked (the `redact_sensitive` setting, on by default): the user's own words, tasks and answers go as written, but task titles, stored quotes, trace events and what is passed on to a coding session lose keys and labeled passwords; screen content, observations and her lines sent again lose API keys, tokens, private keys and labeled passwords, those in connection strings too, email addresses, phone numbers, bank card numbers, Chinese ID card numbers and US Social Security numbers. Only international numbers with a + and mainland Chinese mobile numbers (with or without 86) count as phone numbers; other numbers without a +, such as landlines, are not masked. Mask counts per kind are kept for the diagnostics page.
 
 ## Characters and conversation requests
 

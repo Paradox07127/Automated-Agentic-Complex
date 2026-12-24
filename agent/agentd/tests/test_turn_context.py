@@ -210,11 +210,24 @@ class TurnContextTests(unittest.TestCase):
         self.assertNotIn('token=42', tail)
         self.assertIn('Your last lines on an event opened with: "token=[已', tail)
 
-    def test_history_keeps_the_users_own_phone_and_masks_her_retelling(self):
-        self.said('我的电话是 13812345678', '屏幕上那个号码是 13987654321')
+    def test_a_typed_connection_string_arrives_whole_and_the_one_in_a_window_masked(self):
+        typed, shown = 'postgres://admin:S3cretPw99@db.internal/prod', 'postgres://root:Wind0wPw77@db.internal/prod'
+        self.server.context = lambda *_, **__: '\nFront window: "' + shown + '"'
+        self.prepare('把 ' + typed + ' 写进配置')
+        call = self.sessions[-1].calls[-1]
+        self.assertIn('把 ' + typed + ' 写进配置', call['prompt'])
+        self.assertIn('postgres://root:[已遮蔽:', call['prompt'])
+        self.assertNotIn('Wind0wPw77', str(call))
+        # An event of the app's own may quote a window title.
+        self.c.prepare('event-1', '<event kind="back">\n' + shown + '\n</event>', threading.Event(), self.server.turn_generation,
+                       'proactive', {'remember': True, 'history': -1})
+        self.assertNotIn('Wind0wPw77', str([s.calls for s in self.sessions]))
+
+    def test_history_keeps_the_users_own_words_and_masks_her_retelling(self):
+        self.said('我的电话是 13812345678，token=typed42', '屏幕上那个号码是 13987654321')
         self.prepare('记住了吗')
         [[user, assistant]] = self.sessions[-1].calls[-1]['history']
-        self.assertEqual(user['content'], '我的电话是 13812345678')
+        self.assertEqual(user['content'], '我的电话是 13812345678，token=typed42')
         self.assertEqual(assistant['content'], '屏幕上那个号码是 [已遮蔽:电话]')
 
 

@@ -115,7 +115,7 @@ class _Live:
         self.started = self.active = now
         self.dormant = self.offline = False
         self.reopening = False
-        self.held = None  # the user's last (words, egress) while a new provider connection opens
+        self.held = None  # the user's last words while a new provider connection opens
         self.lost = None  # while a connection lost during the session reopens: [the turn it cut, character] at the loss
         self.retried = None
         self.queued = deque()
@@ -282,10 +282,9 @@ class LiveSessions:
         live.voice_anchor = None
         live.takeover = []
 
-    def _during(self, live, text, egress, request, accepted, spoken):
+    def _during(self, live, goal, request, accepted, spoken):
         if len(live.queued) + len(live.routing) >= QUEUE:
             return 409, {"error": "queue_full"}
-        goal = egress.user_text(text) if egress else text
         anchor = None
         if spoken:
             anchor, live.voice_anchor, live.draft_id, live.draft_target = live.voice_anchor, None, None, None
@@ -638,13 +637,13 @@ class LiveSessions:
                 live.session.dismissed()
                 self._notice(live, "ready")
 
-    def input(self, data, egress):
+    def input(self, data):
         if data.get("phase") not in ("text", "confirm"):
-            return self._input(data, egress)
+            return self._input(data)
         with self._lock:
             live = self._live
             before = live and (live.waiting or live.turn)
-            result = self._input(data, egress)
+            result = self._input(data)
             active = live and live is self._live and (live.waiting or live.turn)
             if result[0] != 200 or not active or active is before:
                 return result
@@ -653,7 +652,7 @@ class LiveSessions:
         self._user_turn(lambda: not journal.ended)
         return result
 
-    def _input(self, data, egress):
+    def _input(self, data):
         with self._lock:
             live = self._live
             if live is None or data["session_id"] != live.session_id or \
@@ -685,7 +684,7 @@ class LiveSessions:
                 return 200, {"ok": True}
             if live.reopening and phase in ("text", "interrupt"):
                 if phase == "text" and not stops(data["text"].strip()):
-                    live.held = data, egress
+                    live.held = data
                     return 200, {"ok": True}
                 if live.held or live.queued or live.routing or live.lost and live.lost[0]:
                     if live.lost:
@@ -728,7 +727,7 @@ class LiveSessions:
                     self._notice(live, "ready")
                     if phase == "decline":
                         return 200, {"ok": True}
-                    return self._input({"session_id": live.session_id, "phase": "text", "mode": "auto", "text": text}, egress)
+                    return self._input({"session_id": live.session_id, "phase": "text", "mode": "auto", "text": text})
                 turn = live.turn
                 if not turn or not turn.review_id or data.get("token") != turn.review_id:
                     return 409, {"error": "stale_review"}
@@ -780,7 +779,7 @@ class LiveSessions:
                 if not stop:
                     was_acting = live.turn and live.turn.mode == "act"
                     if was_acting and not takes_over(text):
-                        return self._during(live, text, egress, request, accepted, bool(draft))
+                        return self._during(live, text, request, accepted, bool(draft))
                     if moved and (found := _local(text)) and found.mode == "act":
                         return 409, {"error": "stale_draft"}
                     anchor = live.voice_anchor if draft else None
@@ -794,9 +793,8 @@ class LiveSessions:
                         self._acknowledge(live, live.receipts if was_acting else live.takeover)
                         return accepted()
                     live.takeover = []
-                    goal = egress.user_text(text) if egress else text
                     live.voice_anchor = anchor
-                    self._request(live, goal, mode, spoken=bool(draft), moved=moved)
+                    self._request(live, text, mode, spoken=bool(draft), moved=moved)
                     if live.reactor.acknowledge(cue):
                         (live.waiting or live.turn.journal).elapsed("submit_to_acknowledgement")
                     return accepted()
@@ -1117,7 +1115,7 @@ class LiveSessions:
                 held, live.held = live.held, None
                 if held:
                     try:
-                        status, body = self._input(*held)
+                        status, body = self._input(held)
                         refused = body["error"] if status != 200 else None
                     except ProviderError as error:
                         refused = error.code

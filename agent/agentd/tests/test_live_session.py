@@ -193,7 +193,7 @@ class LiveSessionTest(unittest.TestCase):
 
     def ask(self, text, mode="ask"):
         return self.live.input({"session_id": self.live.state()["session_id"], "phase": "text",
-                                "text": text, "mode": mode}, None)
+                                "text": text, "mode": mode})
 
     def later(self, seconds=1.0):
         self.now += seconds
@@ -233,12 +233,12 @@ class LiveSessionTest(unittest.TestCase):
         def pending():
             self.assertEqual(self.live.review_offer(text)()["effect"], "not_executed")
             self.assertIsNone(self.live.review_offer(text))
-            panel = self.live.input(dict(request, phase="panel"), None)[1]
+            panel = self.live.input(dict(request, phase="panel"))[1]
             self.assertIn(text, panel["label"])
             self.assertNotIn(text, str(self.events))
             return panel["token"]
         def decide(token, phase="confirm", **extra):
-            return self.live.input(dict(request, phase=phase, token=token, **extra), None)[0]
+            return self.live.input(dict(request, phase=phase, token=token, **extra))[0]
         duplicate = self.live.review_offer(text)
         self.assertEqual(decide(pending(), "decline"), 200)
         self.assertIn("error", duplicate())
@@ -271,7 +271,7 @@ class LiveSessionTest(unittest.TestCase):
         with self.assertRaisesRegex(provider.ProviderError, "no_live_window"):
             self.ask("保存", "act")
         self.live.frame(2, "anBlZw==", 640, 400, 7, 1.0, pid=42, **window_view(BOUNDS, 640, 400))
-        self.assertEqual(self.live.input({"session_id": "old"}, None)[0], 409)
+        self.assertEqual(self.live.input({"session_id": "old"})[0], 409)
         self.ask("点击保存", "guide")
         self.assertEqual(self.session.mode, "guide")
         self.frame(3, window_id=9)
@@ -352,7 +352,7 @@ class LiveSessionTest(unittest.TestCase):
 
         def aside(turn):
             return self.live.input(dict(session_id=self.live.state()["session_id"], mode="act", phase="aside",
-                                        token="character:" + turn.run_id), None)[0]
+                                        token="character:" + turn.run_id))[0]
         self.assertEqual((aside(first), aside(second)), (409, 200))
         watching.set()
         support.settle(self, "live-commands")
@@ -416,7 +416,7 @@ class LiveSessionTest(unittest.TestCase):
         self.live.expire()
         self.assertEqual((self.session.frames, self.session.texts, self.live.state()["on"]), ([], [], True))
         presence = {"session_id": self.live.state()["session_id"], "phase": "presence", "mode": "ask"}
-        self.assertEqual(self.live.input(presence, None)[0], 200)
+        self.assertEqual(self.live.input(presence)[0], 200)
         state = self.live.state()
         self.assertEqual((state["on"], state["phase"]), (True, "waiting"))
         self.assertNotIn("dormant", state)
@@ -516,10 +516,10 @@ class LiveSessionTest(unittest.TestCase):
         def spoken(text, *phases, draft=True):
             before = len(self.relay.calls)
             for phase in phases:
-                self.live.input(dict(session_id=self.live.state()["session_id"], phase=phase, mode="auto", draft_id="d"), None)
+                self.live.input(dict(session_id=self.live.state()["session_id"], phase=phase, mode="auto", draft_id="d"))
             if text:
                 data = dict(session_id=self.live.state()["session_id"], phase="text", mode="auto", text=text)
-                self.live.input({**data, **({"draft_id": "d"} if draft else {})}, None)
+                self.live.input({**data, **({"draft_id": "d"} if draft else {})})
             return [c[2] for c in self.relay.calls[before:] if c[0] == "clause"]
 
         with patch("live.reactor.Reactor.listen", ready):
@@ -603,12 +603,12 @@ class QueuedRequestTest(unittest.TestCase):
         return s.live._live.turn
 
     def type(self, s, text):
-        return s.live.input(dict(phase="text", session_id=s.session, mode="auto", text=text), None)
+        return s.live.input(dict(phase="text", session_id=s.session, mode="auto", text=text))
 
     def test_a_stop_while_requests_wait_stops_her_and_starts_none_of_them(self):
         stops = (lambda s, turn: self.type(s, "等等"),
                  lambda s, turn: s.live.input(dict(phase="interrupt", session_id=s.session, mode="act",
-                                                   token=turn.input_id), None))
+                                                   token=turn.input_id)))
         for stop in stops:
             with self.subTest(stop=stops.index(stop)):
                 s = self.stream()
@@ -624,7 +624,7 @@ class QueuedRequestTest(unittest.TestCase):
                 self.assertNotIn("这个按钮是干什么的", s.provider.texts)
 
     def draft(self, s, phase, **extra):
-        return s.live.input(dict(phase=phase, session_id=s.session, mode="auto", draft_id="spoken", **extra), None)[0]
+        return s.live.input(dict(phase=phase, session_id=s.session, mode="auto", draft_id="spoken", **extra))[0]
 
     def dictate(self, s, text):
         """The talk key pressed, then text sent, while she acts."""
@@ -968,7 +968,7 @@ class ReconnectTest(unittest.TestCase):
         return opened
 
     def acting(self, s, goal=GOAL):
-        self.assertEqual(s.live.input(dict(phase="text", session_id=s.session, mode="auto", text=goal), None)[0], 200)
+        self.assertEqual(s.live.input(dict(phase="text", session_id=s.session, mode="auto", text=goal))[0], 200)
         self.assertTrue(support.wait_for(lambda: s.provider.texts == [goal]))
         return s.live._live.turn
 
@@ -1027,7 +1027,7 @@ class ReconnectTest(unittest.TestCase):
         self.assertTrue(support.wait_for(lambda: s.live.state()["phase"] == "reconnecting"))
         since = len(s.events)
         for text in texts:
-            self.assertEqual(s.live.input(dict(phase="text", session_id=s.session, mode="auto", text=text), None)[0], 200)
+            self.assertEqual(s.live.input(dict(phase="text", session_id=s.session, mode="auto", text=text))[0], 200)
         gate.set()
         self.assertTrue(support.wait_for(lambda: opened and (s.live._live is None or not s.live._live.reopening)))
         with s.live._lock:
@@ -1054,7 +1054,7 @@ class ReconnectTest(unittest.TestCase):
                 self.assertTrue(support.wait_for(lambda: s.live._live.offline))
                 sent = [dict(phase="text", text="讲个笑话")] if asked else [dict(phase="presence")]
                 for data in (*sent, stop):
-                    self.assertEqual(s.live.input(dict(data, session_id=s.session, mode="auto"), None)[0], 200)
+                    self.assertEqual(s.live.input(dict(data, session_id=s.session, mode="auto"))[0], 200)
                 gate.set()
                 self.assertTrue(support.wait_for(lambda: opened and (opened[0].closed.is_set() or s.live._live and not s.live._live.reopening)))
                 support.settle(self, "live-wake", "live-route")
@@ -1078,7 +1078,7 @@ class ReconnectTest(unittest.TestCase):
                 s.provider.emit(Ended("connection_lost"), wait=False)
                 self.assertTrue(support.wait_for(lambda: s.live.state()["phase"] == "reconnecting"))
                 since = len(s.events)
-                s.live.input(dict(phase="text", session_id=s.session, mode="auto", text="点击审核", request_id="r", **draft), None)
+                s.live.input(dict(phase="text", session_id=s.session, mode="auto", text="点击审核", request_id="r", **draft))
                 gate.set()
                 self.assertTrue(support.wait_for(lambda: opened and not s.live._live.reopening))
                 with s.live._lock:
@@ -1092,7 +1092,7 @@ class ReconnectTest(unittest.TestCase):
         self.acting(s).asked = True
         s.provider.emit(Ended("connection_lost"), wait=False)
         self.assertTrue(support.wait_for(lambda: s.live.state()["phase"] == "reconnecting"))
-        s.live.input(dict(phase="text", session_id=s.session, mode="auto", text="点击审核", request_id="r", draft_id="gone"), None)
+        s.live.input(dict(phase="text", session_id=s.session, mode="auto", text="点击审核", request_id="r", draft_id="gone"))
         gate.set()
         self.assertTrue(support.wait_for(lambda: not s.live._live.reopening))
         notices = [d for e, d in s.events if e == "live.notice"]

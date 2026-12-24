@@ -445,11 +445,12 @@ class Turn:
         self._announce(f"{label}\n{self.goal}")
         try:
             # Only the user's own words: no model text, screenshots, folder grant or conversation history.
-            job = controller.submit_job(self.goal[:200], self.goal, self.goal, words_only=True, valid=self.current)
+            job = controller.submit_job(self.goal, self.goal, self.goal, words_only=True, valid=self.current)
         except ValueError:
             raise Refused("background_off") from None
         self.owner._track(self.live, controller, job["job_id"])
-        self.expected = self.goal if len(self.goal) <= 40 else self.goal[:39] + "…"
+        title = job["title"]
+        self.expected = title if len(title) <= 40 else title[:39] + "…"
         self.result = "background"
 
     def _same_picture(self, frame, params):
@@ -466,7 +467,7 @@ class Turn:
         if self.mode != "act" or not self.desktop:
             raise Refused("read_only")
         old = self.desktop.view
-        # A masked secret from the goal is a placeholder, never the user's literal.
+        # A secret masked in what she read is a placeholder, never the user's literal.
         if op in ("fill", "insert") and "[已遮蔽:" in str(command.args[-1] if command.args else ""):
             raise Refused("blocked")
         if self.voice and not self.sent:

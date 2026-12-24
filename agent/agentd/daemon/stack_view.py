@@ -2,6 +2,8 @@ import logging
 import threading
 import time
 
+from brain.egress import redact
+
 LOG = logging.getLogger(__name__)
 DONE_LIFE = 20.0
 BRIEF_LIFE = 30.0
@@ -109,7 +111,7 @@ class StackView:
                 fresh.append({"card": {"id": ident, "kind": "notice", "variant": "reminder", "title": c["text"],
                                        "commitment_id": c["id"], "commitment_revisions": {c["id"]: c["revision"]}},
                               "key": c["revision"], "at": ms(c.get("due_at")), "level": "reminder",
-                              "note": _note("reminder", c["text"], commitment_id=c["id"])})
+                              "note": _note("reminder", redact(c["text"], contacts=False)[0], commitment_id=c["id"])})
         self._sync("reminders", fresh)
         self._let_go("rem-", {f"rem-{c['id']}" for c in rows})
         open_ = {c["id"] for c in rows if c.get("handled_at") is None}

@@ -84,7 +84,7 @@ def probe():
         assert code == 200
         agent = server.character_agent
         today = time.strftime("%Y-%m-%d")
-        snapshot = {"caps": caps, "degraded": server.degraded, "mute": server.muted, "sent": server.egress.user_text("sk-ant-" + "a1B2" * 12),
+        snapshot = {"caps": caps, "degraded": server.degraded, "mute": server.muted, "sent": server.egress.without_keys("sk-ant-" + "a1B2" * 12),
                     "brief": [request(server, "GET", f"/brief/{query}")[0] for query in (f"day?date={today}", f"range?from={today}&to={today}")]}
         if os.environ.get("TEST_USER_COARSE"):
             for age in (2, 1):

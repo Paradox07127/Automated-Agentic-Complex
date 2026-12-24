@@ -47,7 +47,7 @@ A window title marked "old form, write it again" was kept from an earlier versio
 
 | Content | What she sees on screen and on web pages | What you type or say yourself |
 | --- | --- | --- |
-| API Keys, tokens, private keys, labeled passwords | Covered | Covered |
+| API Keys, tokens, private keys, labeled passwords | Covered | Not covered |
 | Email addresses, phone numbers | Covered | Not covered |
 | Bank card numbers, ID card numbers | Covered | Not covered |
 | US Social Security numbers | Covered | Not covered |
@@ -57,9 +57,9 @@ It recognizes things by their format, and it cannot recognize everything:
 - A password written as "password: abc123", or the same in Chinese, is covered. Worded another way, such as "my password is abc123", it is **not** covered.
 - Verification codes, names and addresses are **not** covered.
 - Content inside pictures is not covered, including screenshots and the view during collaboration.
-- Tasks handed to Claude Code or Codex, and files she opens directly with her own reading tools, do not go through it. Only text taken out of a PDF, Word, Excel or PowerPoint file you chose for her is covered.
+- What you write to Claude Code or Codex yourself, and files she opens directly with her own reading tools, do not go through it. Only text taken out of a PDF, Word, Excel or PowerPoint file you chose for her is covered.
 
-So do not send her passwords.
+What you write in a chat, a task or an answer goes to the model service you chose exactly as you wrote it, so she can use it. In the title and notifications of a task, and in what she passes on to Claude Code or Codex, keys and labeled passwords are masked. Do not send her a password that service should not see.
 
 ## See what gets sent out
 

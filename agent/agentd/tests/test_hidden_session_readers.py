@@ -52,7 +52,7 @@ class HiddenSessionReaders(test_server.FeedServerCase):
         ledger, self.server.tasks = self.server.tasks, types.SimpleNamespace(lock=threading.Lock(), db=db)
         controller = types.SimpleNamespace(server=self.server, settings=types.SimpleNamespace(workspace=lambda: self.state),
                                            workspace=types.SimpleNamespace(folders=list))
-        turn = WorkTurn(controller, "x", "x", {}, "aster", None, "run")
+        turn = WorkTurn(controller, "x", {}, "aster", None, "run")
         text["work by folder name"] = json.dumps(turn._folder("gardenproj"))
         text["work by focus"] = json.dumps(turn._folder(None))
         folders = {name: str(self.state / "x" / name) for name in ("orchardproj", "gardenproj")}

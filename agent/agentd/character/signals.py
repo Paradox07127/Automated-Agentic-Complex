@@ -132,7 +132,7 @@ class Signals:
                         self._seen.pop(('check_failed', (f'{event.source}:{event.session_id}', label)), None)
             if event.kind == 'stop':
                 message = body.get('last_assistant_message')
-                turn['message'] = self.egress.user_text(message) if isinstance(message, str) else ''
+                turn['message'] = self.egress.without_keys(message) if isinstance(message, str) else ''
             if event.kind == 'stop_failure':
                 error = body.get('error_type') or body.get('error')
                 turn['error'] = error if isinstance(error, str) else ''

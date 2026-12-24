@@ -182,14 +182,14 @@ class JobRunner:
                    'the first sentence names that folder and the files. Without files to write, deliver text in the result.')
         if setting != 'harness':
             system += '\n' + turn_context.SYSTEM_RULE
-        context = {'local_time': local_time(datetime.now().astimezone()), 'background_assignment': s.egress.user_text(p['instruction'])}
+        context = {'local_time': local_time(datetime.now().astimezone()), 'background_assignment': p['instruction']}
         try:
             turns = None if p.get('words_only') else \
                 s.history.conversations.turns(job['conversation_id'], limit=6, model=True)['turns']
         except ValueError:  # deleted, or a job of no conversation
             turns = None
         if turns is not None:
-            context['recent_conversation'] = [{'user': s.egress.user_text(turn['user_text']), 'reply': s.egress.observed(turn['reply'])}
+            context['recent_conversation'] = [{'user': turn['user_text'], 'reply': s.egress.observed(turn['reply'])}
                                               for turn in turns]
         previous = job['previous_run_id'] or p.get('resume_run_id')
         # A run that read words since taken back may repeat them in what it said.
@@ -215,7 +215,7 @@ class JobRunner:
             resume_id = job['previous_run_id']
             if not resume_id or not self.store.load_checkpoint(run_id=resume_id):
                 resume_id = p.get('resume_run_id')
-            answer = runtime.run(run_id=job['run_id'], text=s.egress.user_text(p['user_request']), system_prompt=system,
+            answer = runtime.run(run_id=job['run_id'], text=p['user_request'], system_prompt=system,
                 history=[], context=json.dumps(context,ensure_ascii=False),
                 before_input=self.controller.reply_language.tag(setting), language=s.word_language(),
                 character_id=cid, generation=job['generation'], conversation_id=job['conversation_id'], scope_id=p['scope_id'], cancelled=cancel, is_current=current,

@@ -94,7 +94,7 @@ def bench(name, runs=50):
         if event == "live.notice" and data["code"] == "review":
             # The user approves every card, off the session's lock.
             grant = dict(session_id=data["session_id"], mode="act", phase="confirm", token=live._live.notice["token"])
-            threading.Thread(target=live.input, args=(grant, None), daemon=True).start()
+            threading.Thread(target=live.input, args=(grant,), daemon=True).start()
 
     live = LiveSessions(Guide(publish), publish, lambda: False, lambda: provider.REALTIME,
                         lambda: "en", lambda: None, api_key=lambda: "offline_bench", character=lambda: "Bench",
@@ -118,7 +118,7 @@ def bench(name, runs=50):
                 server.restart()
                 picture()
                 code, reply = live.input({"phase": "text", "mode": scenario["mode"], "text": scenario["request"],
-                                          "request_id": f"bench-{index}", "session_id": live.state()["session_id"]}, None)
+                                          "request_id": f"bench-{index}", "session_id": live.state()["session_id"]})
                 if code != 200:
                     record["error"] = "input:" + str(reply.get("error"))
                     continue
@@ -126,7 +126,7 @@ def bench(name, runs=50):
                                         timeout=TURN_LIMIT, step=.002):
                     record["error"] = "timeout"
                     live.input({"phase": "interrupt", "mode": scenario["mode"],
-                                "session_id": live.state()["session_id"]}, None)
+                                "session_id": live.state()["session_id"]})
                 current = live._live
                 record["verified"] = sum(r.get("verified") is True for r in (current.receipts if current else []))
                 record["presses"], record["page"] = desk["presses"], desk["page"]

@@ -131,7 +131,7 @@ With the app’s built-in Pi engine, web search also needs a search service (Bra
 
 ## Data and cost
 
-- What you say, her persona and related memories are sent to the model you chose. Text that looks like a key is masked before it is sent.
+- What you say, her persona and related memories are sent to the model you chose. What you say goes as you wrote it; in text read from the screen, things like keys are masked first.
 - Chats and memories are stored only on your computer. They stay when you change the model or the AI Engine.
 - The “Daily Spending Limit” row shows today’s cost. Models with no public price (local models, Codex and others) are counted at an estimate. **This is not a real bill.**
 - When you turn off “AI Chat”, she no longer replies and no longer records new chats. After you change this switch, the background service restarts by itself. Wait a few seconds for it to take effect.

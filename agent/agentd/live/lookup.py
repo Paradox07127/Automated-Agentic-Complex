@@ -27,7 +27,7 @@ _EXCLUDE = re.compile(
 def eligible(text, egress):
     return (text and len(text) <= 400 and outside(text) == text.strip()
             and not _EXCLUDE.search(text) and not re.search(r'[\x00-\x1f\u202a-\u202e\u2066-\u2069]', text)
-            and egress.user_text(text) == text and "已遮蔽" not in text)
+            and egress.without_keys(text) == text and "已遮蔽" not in text)
 
 
 def requested(text, egress):

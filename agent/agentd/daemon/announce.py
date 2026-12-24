@@ -427,7 +427,7 @@ class AnnounceMixin:
 
     def approval_missed(self, request, line):
         """A card of another program ended unanswered: a row in the messages says so, silently."""
-        what = " ".join(self.egress.user_text(request.tool_summary or request.tool_name or "").split())
+        what = " ".join(self.egress.without_keys(request.tool_summary or request.tool_name or "").split())
         self.inbox.notice(f"approval-{request.request_id}", self._headlines()[line].format(
             agent=APPS.get(request.source, request.source), what=what if len(what) <= 80 else what[:79] + "…"))
 

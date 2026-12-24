@@ -102,18 +102,18 @@ for body in (%s):
         self.assertEqual(counts, {"key": 5, "email": 0, "phone": 0, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0})
         self.assertEqual(redact(masked), (masked, {"key": 0, "email": 0, "phone": 0, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0}))
 
-    def test_user_text_masks_private_keys_and_keeps_personal_numbers(self):
+    def test_without_keys_masks_private_keys_and_keeps_personal_numbers(self):
         from brain.egress import EgressPolicy
         policy = EgressPolicy()
         text = "我的卡 4111111111111111\n-----BEGIN PRIVATE KEY-----\nMIIEvQ\n-----END PRIVATE KEY-----"
-        self.assertEqual(policy.user_text(text), "我的卡 4111111111111111\n[已遮蔽:私钥]")
+        self.assertEqual(policy.without_keys(text), "我的卡 4111111111111111\n[已遮蔽:私钥]")
         self.assertEqual(policy.observed("屏幕上 4111111111111111"), "屏幕上 [已遮蔽:银行卡]")
         self.assertEqual(policy.redactions, {"key": 0, "email": 0, "phone": 0, "private_key": 1, "card": 1,
                                              "id_card": 0, "ssn": 0})
 
-    def test_user_text_masks_a_connection_strings_password_and_keeps_the_address(self):
+    def test_without_keys_masks_a_connection_strings_password_and_keeps_the_address(self):
         from brain.egress import EgressPolicy
-        self.assertEqual(EgressPolicy().user_text("连 postgres://admin:S3cretPw99@db.internal/prod，问题找 bob@example.com"),
+        self.assertEqual(EgressPolicy().without_keys("连 postgres://admin:S3cretPw99@db.internal/prod，问题找 bob@example.com"),
                          "连 postgres://admin:[已遮蔽:密钥]@db.internal/prod，问题找 bob@example.com")
 
 class EgressPolicyTest(unittest.TestCase):
@@ -122,11 +122,11 @@ class EgressPolicyTest(unittest.TestCase):
         policy = EgressPolicy()
         for value in (True, None, ""):
             with self.subTest(value=value):
-                masked = policy.user_text(json.dumps({"password": value, "other": 1234}))
+                masked = policy.without_keys(json.dumps({"password": value, "other": 1234}))
                 self.assertEqual(json.loads(masked), {"password": value, "other": 1234})
         for value in ("hunter2", 1234, ["hunter2"], {"nested": "hunter2"}):
             with self.subTest(value=value):
-                masked = policy.user_text(json.dumps({"password": value, "other": 1234}))
+                masked = policy.without_keys(json.dumps({"password": value, "other": 1234}))
                 self.assertEqual(json.loads(masked), {"password": "[已遮蔽:密钥]", "other": 1234})
 
     def test_thought_evidence_is_redacted(self):

@@ -89,7 +89,8 @@ class TracingMixin:
         attrs = {"source": source} if voice_timing is None else {"source": source, "voice_timing": voice_timing}
         if gift is not None:
             attrs.update(gift_id=gift["gift_id"], count=gift["count"], action_ids=gift["action_ids"])
-        self._step(trace, "input.received", trace["span"], attrs=attrs, texts={"text": text})
+        self._step(trace, "input.received", trace["span"], attrs=attrs,
+                   texts={"text": self.egress.without_keys(text) if self.egress is not None else text})
         return trace
 
     def _current(self, trace):

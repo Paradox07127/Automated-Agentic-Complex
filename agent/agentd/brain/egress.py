@@ -571,11 +571,15 @@ class EgressPolicy:
     def set_redact(self, on):
         self.masks = on
 
+    def kept(self, text):
+        """Text as agentd keeps it; it counts as masked only when it is sent."""
+        return redact(text)[0] if self.masks else text
+
     def observed(self, text):
         return self._masked(text, True)
 
-    def user_text(self, text):
-        # The user's own phone numbers and emails are what the turn is about; only keys stay hidden.
+    def without_keys(self, text):
+        # Text around the user's work, not from the screen: a command to allow, a tool's title, what an agent reports.
         return self._masked(text, False)
 
     def _masked(self, text, contacts):

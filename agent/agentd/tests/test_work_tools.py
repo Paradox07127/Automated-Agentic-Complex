@@ -117,8 +117,10 @@ class WorkToolTests(unittest.TestCase):
         scope = until(self, lambda: self.controller.workspace.folder_scope(str(self.project)))
         self.workers.done.clear()
         inside = self.project / 'web'; inside.mkdir()
-        second = self.start(engine='claude', folder=str(inside))
+        second = self.start(engine='claude', folder=str(inside), title='登录 密码：hunter22secret', instruction='用 密码：hunter22secret 登录')
         self.assertTrue(self.workers.done.wait(HANG))
+        self.assertEqual(self.server.tasks.get(second['work_id'])['title'], '登录 密码：[已遮蔽:密钥]')
+        self.assertEqual(self.workers.created[-1][-1], '用 密码：[已遮蔽:密钥] 登录')
         self.assertEqual((second['state'], second['mode'], self.workers.modes), ('running', 'workspace_write', ['workspace_write'] * 2))
         self.assertEqual(self.server.broker.pending(), [])
         self.controller.workspace.revoke_scope(scope['scope_id'])
@@ -490,7 +492,7 @@ class WorkToolTests(unittest.TestCase):
 
         def answers(work_id):
             self.controller.store.begin(work_id, self.server.history.conversations.active, self.server.character, 0)
-            self.manage('send', said='给老板看', text='张三的工资给老板看', work_id=work_id, run=work_id)
+            self.manage('send', said='给老板看，密码：hunter22secret', text='张三的工资给老板看', work_id=work_id, run=work_id)
             [job] = until(self, lambda: jobs.list(states=('waiting_user', 'succeeded')), HANG)
             until(self, lambda: job['state'] == 'waiting_user' or self.controller.deliveries.list()['deliveries'], HANG)
         for name, asks in (('it asked again', 2), ('it ended', 1)):
@@ -498,6 +500,7 @@ class WorkToolTests(unittest.TestCase):
                 sent, stored = self.taken_over(asks, answers)
                 self.assertNotIn('张三', stored)
                 [job] = jobs.list()
+                self.assertEqual(job['title'], '给老板看，密码：[已遮蔽:密钥]')
                 self.assertEqual(self.controller.interactions.list(), [])
                 self.assertEqual(self.manage('send', said='接着做', work_id=job['job_id'])['message'], SENT['resumed'])
                 until(self, lambda: jobs.get(job['job_id'])['state'] == 'succeeded', HANG)
@@ -617,11 +620,14 @@ class WorkToolTests(unittest.TestCase):
         ident = self.start(engine='codex', folder=str(self.project))['work_id']
         self.server.tasks.transition(ident, 'approved')
         self.server.tasks.transition(ident, 'running', session_id='own:1')
-        stopped = []
+        stopped, told = [], []
         self.server.sessions = SimpleNamespace(sessions={'own:1': SimpleNamespace(state='awaiting_approval', last_line=None)},
-                                               interrupt=lambda ident: stopped.append(ident) or 'interrupted')
+                                               interrupt=lambda ident: stopped.append(ident) or 'interrupted',
+                                               pass_on=lambda ident, text, run_id: told.append(text) or 'noted')
         self.addCleanup(setattr, self.server, 'sessions', None)
         self.assertEqual(self.manage('read')['works'][0]['state'], WAITING)
+        self.manage('send', said='登录用 密码：hunter22secret')
+        self.assertEqual(told, ['登录用 密码：[已遮蔽:密钥]'])
         self.assertTrue(self.manage('stop')['stopped'])
         self.assertEqual(stopped, ['own:1'])
 

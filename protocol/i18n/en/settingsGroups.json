@@ -703,7 +703,7 @@
     "maskSection": "Masking & Exclusions",
     "maskInfo": "While Screen Awareness is on, chats carry the names and times of today’s 5 most used apps; excluded apps are left out. The contents of private windows are not read, except the picture you choose for video motion capture.",
     "masked": "Masked this launch: <list/>",
-    "maskDesc": "Masks keys, emails, phone, card and ID numbers the Operator reads; in what you type or say, only keys. Not in screenshots"
+    "maskDesc": "Masks keys, emails, phone, card and ID numbers the Operator reads; what you type or say goes as it is. Not in screenshots"
   },
   "secrets": {
     "mocapFail": {

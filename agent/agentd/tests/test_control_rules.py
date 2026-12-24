@@ -101,7 +101,7 @@ class Shell:
         """The user clicks in another app."""
         self.still.clear()
         self.live.live.input(dict(session_id=self.live.session, mode="act", phase="aside",
-                                  token="character:" + self.live.live._live.turn.run_id), None)
+                                  token="character:" + self.live.live._live.turn.run_id))
 
     def rest(self):
         """The user has let go of the mouse and the keyboard for long enough."""
@@ -258,7 +258,7 @@ class CollaborationRules(unittest.TestCase):
         """The user says one more request while she works: it waits for the first."""
         self.s.router.always = dict(ACT, when="after")
         self.assertEqual(self.s.live.input(dict(phase="text", mode="auto", session_id=self.s.session, text="点击审核",
-                                                request_id="later"), None)[0], 200)
+                                                request_id="later"))[0], 200)
         self.assertTrue(support.wait_for(lambda: self.s.live._live.queued))
 
     def test_a_request_that_waited_when_stop_was_pressed_never_starts(self):

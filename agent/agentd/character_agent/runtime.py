@@ -224,7 +224,7 @@ class _Items:
             if event.get(key) is not None:
                 item[key] = event[key]
         if summary is not None:
-            item['summary'] = self.run.runtime.egress.user_text(summary)[:200]
+            item['summary'] = self.run.runtime.egress.without_keys(summary)[:200]
         self._report_tools(event, item)
         if status == 'delta' and item['kind'] in ('assistant_text', 'reasoning_summary') and len(item['text']) < 65536:
             item['text'].extend((event.get('text') or '').encode('utf-8')[:65536 - len(item['text'])])
@@ -340,7 +340,8 @@ class _Run:
                 raise ValueError("cancelled")
             if self.task_id is None and tasks is not None:
                 self.task_id = "character-" + self.run_id
-                tasks.create(self.task_id, "character", str(self.runtime.state_dir), self.goal[:200], "workspace_write")
+                tasks.create(self.task_id, "character", str(self.runtime.state_dir),
+                             self.runtime.egress.without_keys(self.goal)[:200], "workspace_write")
                 tasks.transition(self.task_id, "approved", result={"authority": "user_request_and_scope"})
                 tasks.transition(self.task_id, "running")
                 self.active["task_id"] = self.task_id

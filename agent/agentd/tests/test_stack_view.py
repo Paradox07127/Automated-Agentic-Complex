@@ -201,6 +201,14 @@ class StackViewTest(unittest.TestCase):
         self.assertNotIn("d-2", self.cards())
         self.assertEqual(self.sources.rows["tasks"][2]["delivery"]["state"], "produced")
 
+    def test_a_reminders_notification_hides_a_password_that_its_card_shows(self):
+        self.settings["system"] = True
+        self.sources.rows["commitments"] = [reminder(text="改路由器，密码：hunter22secret")]
+        self.view.refresh()
+        [card] = self.view.view()["cards"]
+        self.assertIn("hunter22secret", card["title"])
+        self.assertNotIn("hunter22secret", card["presentation"]["note"]["text"])
+
     def test_a_reminder_seen_on_its_card_stays_until_the_user_settles_it(self):
         self.sources.rows["commitments"] = [reminder()]
         self.view.refresh()

@@ -144,7 +144,7 @@ class DesktopStream(unittest.TestCase):
 
     def request(self, text, mode="act", **extra):
         self.revision += 1
-        result = self.live.input(dict(phase="text", session_id=self.session, mode=mode, text=text, **extra), None)
+        result = self.live.input(dict(phase="text", session_id=self.session, mode=mode, text=text, **extra))
         if self.router.go.is_set():
             self.assertTrue(support.wait_for(lambda: (live := self.live._live) is None or not (live.waiting or live.routing)))
         return result
@@ -454,12 +454,12 @@ class DesktopStream(unittest.TestCase):
         self.assertTrue(support.wait_for(lambda: any(e.get("sent") is True for e in getattr(self.provider, "receipts", []))))
         token = next(d["token"] for _, d in self.events if d.get("code") == "acting")
         interrupt = dict(phase="interrupt", session_id=self.session, mode="act", token=token)
-        self.assertEqual(self.live.input(interrupt, None)[0], 200)
+        self.assertEqual(self.live.input(interrupt)[0], 200)
         self.emit("click", "审核")
         self.assertEqual(self.provider.receipts[-1], {"skipped": "user_takeover"})
         self.revision += 1
         self.request("点击审核")
-        self.assertEqual(self.live.input(interrupt, None)[0], 409)
+        self.assertEqual(self.live.input(interrupt)[0], 409)
         self.emit("click", "审核")
         self.done()
         self.assertEqual(self.dispatches, ["1", "3"])
@@ -488,8 +488,8 @@ class DesktopStream(unittest.TestCase):
     def speak(self, text):
         draft = dict(session_id=self.session, mode="auto", draft_id=f"draft-{self.revision}")
         for phase in ("draft_begin", "draft_ready"):
-            self.assertEqual(self.live.input(dict(draft, phase=phase), None)[0], 200)
-        self.assertEqual(self.live.input(dict(draft, phase="text", text=text, request_id=draft["draft_id"]), None)[0], 200)
+            self.assertEqual(self.live.input(dict(draft, phase=phase))[0], 200)
+        self.assertEqual(self.live.input(dict(draft, phase="text", text=text, request_id=draft["draft_id"]))[0], 200)
         self.revision = self.provider.revision
 
     def test_a_spoken_stop_phrase_stops_her_work_and_keeps_the_session(self):
@@ -515,7 +515,7 @@ class DesktopStream(unittest.TestCase):
         self.assertNotIn("label", find())
         self.assertNotIn("token", find())
         self.assertTrue(self.live.state()["panel_pending"])
-        result = self.live.input(dict(session_id=self.session, phase="panel", mode="ask"), None)
+        result = self.live.input(dict(session_id=self.session, phase="panel", mode="ask"))
         self.assertEqual(result[1]["code"], code)
         return result[1]
 
@@ -532,10 +532,10 @@ class DesktopStream(unittest.TestCase):
         self.assertIn("发送", review["label"])
         grant = dict(session_id=self.session, phase="confirm", mode="act", token=review["token"])
         self.assertEqual(self.dispatches, [])
-        self.assertEqual(self.live.input({**grant, "token": "old"}, None)[0], 409)
-        self.assertEqual(self.live.input({**grant, "text": "not a text field"}, None)[0], 409)
-        self.assertEqual(self.live.input(grant, None)[0], 200)
-        self.assertEqual(self.live.input(grant, None)[0], 409)
+        self.assertEqual(self.live.input({**grant, "token": "old"})[0], 409)
+        self.assertEqual(self.live.input({**grant, "text": "not a text field"})[0], 409)
+        self.assertEqual(self.live.input(grant)[0], 200)
+        self.assertEqual(self.live.input(grant)[0], 409)
         self.emit("click", "发送")
         self.done()
         self.assertEqual(self.dispatches, ["2"])
@@ -544,7 +544,7 @@ class DesktopStream(unittest.TestCase):
         def answered(phase, sent):
             review = self.notice("review")
             self.assertEqual(self.dispatches, [])
-            self.assertEqual(self.live.input(dict(session_id=self.session, phase=phase, mode="act", token=review["token"]), None)[0], 200)
+            self.assertEqual(self.live.input(dict(session_id=self.session, phase=phase, mode="act", token=review["token"]))[0], 200)
             self.done()
             self.assertEqual(self.dispatches, sent)
 
@@ -577,10 +577,10 @@ class DesktopStream(unittest.TestCase):
         self.assertFalse(any(d.get("code") == "review" for _, d in self.events))
 
     def test_delegation_uses_only_the_users_request_and_no_screen_or_chat_history(self):
-        goal = "请在后台整理以下会议要点，整理前先问我，周五复盘"
+        goal, named = ("请在后台整理以下会议要点，整理前先问我，周五复盘，密码：" + word for word in ("hunter22secret", "[已遮蔽:密钥]"))
         self.controller.jobs = Mock()
         self.controller.jobs.store.get.return_value = {"state": "queued"}
-        self.controller.submit_job = Mock(return_value={"job_id": "task"})
+        self.controller.submit_job = Mock(return_value={"job_id": "task", "title": named})
         self.router.always = {"route": "handoff", "view": False}
         with patch.dict(plugins.resolved, personal_agent=True):
             self.request(goal, "auto")
@@ -588,9 +588,9 @@ class DesktopStream(unittest.TestCase):
             self.assertIn(goal, review["label"])
             self.controller.submit_job.assert_not_called()
             confirm = dict(session_id=self.session, phase="confirm", mode="act", token=review["token"])
-            self.live.input(confirm, None)
+            self.live.input(confirm)
             self.notice("ready")
-            self.assertEqual(self.live.input(confirm, None)[0], 409)
+            self.assertEqual(self.live.input(confirm)[0], 409)
         self.assertEqual(self.controller.submit_job.call_args.args, (goal, goal, goal))
         asked = self.controller.submit_job.call_args.kwargs
         self.assertEqual(("conversation_id" in asked, asked["words_only"]), (False, True))  # told in the open conversation, reading none of it
@@ -600,7 +600,7 @@ class DesktopStream(unittest.TestCase):
         self.live.job_updated("task", "succeeded")
         self.live.job_updated("task", "succeeded")
         lines = "".join(d["text_delta"] for name, d in self.events if name == "line")
-        self.assertIn("「" + goal + "」已交给后台", lines)
+        self.assertIn("「" + named + "」已交给后台", lines)
         self.assertEqual(lines.count("有结果了"), 1)
         self.assertNotIn("没完成", lines)
 
@@ -616,7 +616,7 @@ class DesktopStream(unittest.TestCase):
         self.emit("click", "发送")
         confirm = dict(phase="confirm", session_id=self.session, mode="act", token=self.notice("review")["token"])
         self.actions["2"] = "删除"
-        self.assertEqual(self.live.input(confirm, None)[0], 200)
+        self.assertEqual(self.live.input(confirm)[0], 200)
         self.done()
         self.assertFalse(self.dispatches)
 
@@ -653,7 +653,7 @@ class DesktopStream(unittest.TestCase):
         """Approves the card that shows."""
         token = self.notice("review")["token"]
         self.events.clear()
-        self.assertEqual(self.live.input(dict(session_id=self.session, phase="confirm", mode="act", token=token), None)[0], 200)
+        self.assertEqual(self.live.input(dict(session_id=self.session, phase="confirm", mode="act", token=token))[0], 200)
 
     def test_a_moving_key_repeats_and_return_does_not(self):
         self.form()
@@ -1027,7 +1027,7 @@ class StepLoop(unittest.TestCase):
         s.notice("acting")
         s.aside = True
         return s.live.input(dict(session_id=s.session, phase="aside", mode="act",
-                                 token="character:" + s.live._live.turn.run_id), None)[0]
+                                 token="character:" + s.live._live.turn.run_id))[0]
 
     def picture(self):
         """A new picture of the window, taken now."""
@@ -1049,10 +1049,10 @@ class StepLoop(unittest.TestCase):
         s.client.call = read
         results = s.results()
         req = dict(mode="auto", session_id=s.session, draft_id="dictated")
-        self.assertEqual(s.live.input(dict(req, phase="draft_begin", target=TARGET), None)[0], 200)
+        self.assertEqual(s.live.input(dict(req, phase="draft_begin", target=TARGET))[0], 200)
         self.assertTrue(support.wait_for(lambda: s.live._live.voice_anchor is not None))
-        self.assertEqual(s.live.input(dict(req, phase="draft_ready"), None)[0], 200)
-        self.assertEqual(s.live.input(dict(req, phase="text", text="输入「周三」", request_id="dictated", target=TARGET), None)[0], 200)
+        self.assertEqual(s.live.input(dict(req, phase="draft_ready"))[0], 200)
+        self.assertEqual(s.live.input(dict(req, phase="text", text="输入「周三」", request_id="dictated", target=TARGET))[0], 200)
         self.assertTrue(support.wait_for(lambda: s.live._live.turn))
         turn = s.live._live.turn
         self.assertTrue(support.wait_for(lambda: turn.yields))

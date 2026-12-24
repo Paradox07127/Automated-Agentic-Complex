@@ -47,7 +47,7 @@ related: screen-awareness, screen-reading, local-data, permissions
 
 | 内容 | 她从屏幕和网页看到的 | 你自己打字或说的 |
 | --- | --- | --- |
-| API Key、令牌、私钥、写明的密码 | 遮住 | 遮住 |
+| API Key、令牌、私钥、写明的密码 | 遮住 | 不遮 |
 | 邮箱、电话 | 遮住 | 不遮 |
 | 银行卡号、身份证号 | 遮住 | 不遮 |
 | 美国社会安全号 | 遮住 | 不遮 |
@@ -57,9 +57,9 @@ related: screen-awareness, screen-reading, local-data, permissions
 - 写成「密码：abc123」「密码是 abc123」的密码会遮住。换个说法，比如「密码 abc123」，就**不会**遮住。
 - 验证码、姓名和地址**不会**遮住。
 - 图片里的内容不会遮住，包括截图和协作时的画面。
-- 交给 Claude Code、Codex 的任务，以及她用自己的读取工具直接打开的文件，不经过它；只有从你选给她的 PDF、Word、Excel、PowerPoint 里取出的文字会遮住。
+- 你直接写给 Claude Code、Codex 的话，以及她用自己的读取工具直接打开的文件，不经过它；只有从你选给她的 PDF、Word、Excel、PowerPoint 里取出的文字会遮住。
 
-所以不要把密码发给她。
+你自己写进对话、任务或回答里的内容会原样发给你选的模型服务，她能照着用；任务的标题和通知，以及她转交给 Claude Code、Codex 的话里，密钥和写明的密码会遮住。不想让那个服务看到的密码，不要发给她。
 
 ## 看看什么会发出去
 

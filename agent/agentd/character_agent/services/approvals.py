@@ -50,7 +50,7 @@ class WorkApprovals:
 
     def ask(self, run_id, tool, summary, *, valid, title=None, source="agentd", agent=None, danger=(False, None)):
         """('allowed', 'denied' or 'cancelled', why the user refused or None), once the user answered or valid() is False."""
-        run, mask = self.store.get(run_id), self.egress().user_text
+        run, mask = self.store.get(run_id), self.egress().without_keys
         if run is None or not valid():
             return "cancelled", None
         shown = mask(summary)
@@ -67,7 +67,7 @@ class WorkApprovals:
             self.changed()
         if decision is None or not valid():
             return "cancelled", None
-        return ("allowed", None) if decision == "allow" else ("denied", request.message and mask(request.message))
+        return ("allowed", None) if decision == "allow" else ("denied", request.message)
 
     def pending(self, character_id=None):
         """What waits, as her model reads it: title is one line, never a whole file or script."""

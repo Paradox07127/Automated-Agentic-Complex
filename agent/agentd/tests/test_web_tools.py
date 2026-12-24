@@ -75,9 +75,9 @@ class OfferTests(unittest.TestCase):
 
 class FetchTests(unittest.TestCase):
     def test_a_declined_card_fetches_nothing_and_asks_again_next_time(self):
-        approvals, fetch = Approvals('denied', '太慢了'), FakeFetch()
+        approvals, fetch = Approvals('denied', '太慢了，用 sk-abcdefghijklmnopqrstuvwx'), FakeFetch()
         session = turn(approve=approvals, fetch=fetch)
-        self.assertEqual(session.call('web_fetch', {'url': 'https://lake.example/a'}), {'error': {'code': 'user_declined', 'retryable': False, 'user_said': '太慢了'}})
+        self.assertEqual(session.call('web_fetch', {'url': 'https://lake.example/a'}), {'error': {'code': 'user_declined', 'retryable': False, 'user_said': '太慢了，用 sk-abcdefghijklmnopqrstuvwx'}})
         self.assertEqual(fetch.urls, [])
         session.call('web_fetch', {'url': 'https://lake.example/a'})
         self.assertEqual(len(approvals.cards), 2)

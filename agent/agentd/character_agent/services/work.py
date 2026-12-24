@@ -99,9 +99,8 @@ def latest_step(controller, work):
 
 
 class WorkTurn:
-    def __init__(self, controller, text, utterance, config, character_id, scope_id, run_id):
-        """text: the user's words as her model reads them; utterance: as they were said."""
-        self.controller, self.text, self.utterance, self.config = controller, text, utterance, config
+    def __init__(self, controller, text, config, character_id, scope_id, run_id):
+        self.controller, self.text, self.config = controller, text, config
         self.character_id, self.scope_id, self.run_id = character_id, scope_id, run_id
         self.current, self.spawned = lambda: False, []
 
@@ -159,8 +158,9 @@ class WorkTurn:
             granted = c.workspace.folder_scope(found['cwd'], moded=True)
             mode = granted and granted['mode']
             if writes and mode == 'read_only': mode = None
+            mask = server.egress.without_keys
             work_id = server.dispatcher.propose(
-                engine, found['cwd'], args['instruction'], args['title'], utterance=self.utterance[:500],
+                engine, found['cwd'], mask(args['instruction']), mask(args['title']), utterance=mask(self.text)[:500],
                 cwd_from={'source': 'agent', 'project': args.get('folder'), 'matched': found['matched']},
                 requested_by={'kind': 'agent', 'run_id': self.run_id, 'character_id': self.character_id,
                               'conversation_id': run['conversation_id'] if run else None},
@@ -307,7 +307,8 @@ class WorkTurn:
             return self._go_on(work, meant)
         if not work['session_id']:
             raise ValueError('not_started')
-        sent = c.server.sessions.pass_on(work['session_id'], '\n'.join(filter(None, (self.text, meant))), self.run_id)
+        words = c.server.egress.without_keys('\n'.join(filter(None, (self.text, meant))))
+        sent = c.server.sessions.pass_on(work['session_id'], words, self.run_id)
         if sent not in ('started', 'noted'):
             raise ValueError(sent if sent in ('plugin_off', 'scope_revoked') else 'session_' + sent)
         return 'resumed' if sent == 'started' else 'later'

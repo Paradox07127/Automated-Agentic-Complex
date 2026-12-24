@@ -76,7 +76,7 @@ class LiveWireTest(unittest.TestCase):
 
     def request(self, phase, mode="ask", **fields):
         status, _ = self.live.input({"phase": phase, "mode": mode, "session_id": self.live.state()["session_id"],
-                                     **fields}, None)
+                                     **fields})
         self.assertEqual(status, 200)
 
     def frame(self, seq):
@@ -138,7 +138,7 @@ class LiveWireTest(unittest.TestCase):
         return request["input"][0]["content"][0]["text"]
 
     def panel(self):
-        return self.live.input(dict(phase="panel", mode="ask", session_id=self.live.state()["session_id"]), None)[1]
+        return self.live.input(dict(phase="panel", mode="ask", session_id=self.live.state()["session_id"]))[1]
 
     @patch.dict(plugins.resolved, computer_use=True)
     @patch("live.turn.launch")

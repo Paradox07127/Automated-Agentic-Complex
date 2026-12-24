@@ -25,8 +25,10 @@ from api.speech import SpeechMixin
 from daemon import announce, start_agent, start_sessions
 from infra import plugins
 from infra.secrets import ModelError
+from infra.store import open_activity
 from models.usage import NO_LIMITS
 from personal.history import PAGE_MAX
+from traces.trace_store import TraceStore
 import test_server
 from test_character_agent_runtime import FakeSession, chat
 
@@ -108,6 +110,33 @@ class IntegrationTests(IntegrationFixture):
         until(self, lambda: not self.server._live_lines)
         self.server.history.retract(turns()[0]['turn_id'], blank=True)
         self.assertNotIn('陈默', json.dumps(self.db.execute('SELECT * FROM conversation_settings').fetchall(), ensure_ascii=False))
+
+    def test_a_password_the_user_typed_reaches_the_model_and_the_conversation_and_nothing_that_names_or_logs_the_work(self):
+        secret, sent = 'hunter22secret', []
+        activity = open_activity(self.root / 'activity.sqlite'); self.addCleanup(activity.close)
+        trace = self.server.trace = TraceStore(activity, 1)
+        def script(session, prompt, options):
+            sent.append(prompt)
+            options['tool_handler']('memory_propose', {'operation': 'add', 'text': '要登录资料站', 'evidence_quote': '登录用 密码：' + secret})
+            yield from session.use(options, 'artifact_write', {'path': 'r.md', 'content': 'x'})
+            yield {'type': 'result', 'success': True, 'text': '好了'}
+        self.script = script
+        said = '整理资料，登录用 密码：' + secret
+        self.line(said, scope_id=self.scope_id())
+        until(self, lambda: not self.server._live_lines)
+        self.server.stack_view.refresh()
+        job = self.controller.submit_job('字' * 180 + '密码：' + secret, said, said)
+        self.assertEqual(job['title'], '字' * 180 + '密码：[已遮蔽:密钥]')
+        self.assertIn(secret, sent[0])
+        self.assertIn(secret, history_rows(self.server.history)[-1]['user_text'])
+        [note] = [card['presentation']['note'] for card in self.server.stack_view.view()['cards']]
+        self.assertEqual(note['text'], '整理资料，登录用 密码：[已遮蔽:密钥]')
+        trace.flush()
+        for db, table in ((self.db, 'tasks'), (self.db, 'personal_deliveries'), (self.db, 'facts'), (trace.db, 'trace_events')):
+            with self.subTest(table):
+                rows = str([tuple(row) for row in db.execute('SELECT * FROM ' + table)])
+                self.assertNotIn(secret, rows)
+                self.assertIn('[已遮蔽:密钥]', rows)
 
     def test_a_memory_stays_without_the_words_it_was_taken_from_when_their_turn_is_deleted(self):
         def script(session, prompt, options):
@@ -557,7 +586,7 @@ class IntegrationTests(IntegrationFixture):
             until(self, lambda: len(said) == 2, 3)
         self.assertEqual(said, ['后台读 https://hill.example/a', ''])
 
-    def test_background_assignment_and_bridged_paths_pass_egress(self):
+    def test_a_background_assignment_is_sent_as_written_and_bridged_paths_pass_egress(self):
         seen = []
         def script(session, prompt, options):
             seen.append(prompt + options['system_prompt'])
@@ -568,8 +597,8 @@ class IntegrationTests(IntegrationFixture):
         scope = self.controller.workspace.create_scope([str(folder)], str(self.root / 'outputs'))['scope_id']
         job = self.controller.submit_job('核对', '核对资料', '计划：用 sk-abcdefghijklmnopqrstuvwx 登录', scope)
         until(self, lambda: seen and self.controller.jobs.store.get(job['job_id'])['state'] not in ('running', 'queued'), 3)
-        self.assertIn('计划：用 [已遮蔽:密钥] 登录', seen[0])
-        self.assertNotIn('sk-abcdefghijklmnopqrstuvwx', seen[0]); self.assertNotIn('folder-secret-1234', seen[0])
+        self.assertIn('计划：用 sk-abcdefghijklmnopqrstuvwx 登录', seen[0])
+        self.assertNotIn('folder-secret-1234', seen[0])
 
     def test_a_background_job_counts_as_model_use_done_failed_or_resumed_and_can_reach_the_daily_warning(self):
         self.server._stopped.set(); self.server._ticker.join(2)  # she would tell each end in a chat run of her own
@@ -611,7 +640,7 @@ class IntegrationTests(IntegrationFixture):
                 until(self, lambda: not self.server._live_lines)
                 self.assertEqual(stored(), before)
 
-    def test_the_users_own_words_keep_contacts_but_not_keys(self):
+    def test_the_users_own_words_reach_the_model_as_typed(self):
         from datetime import datetime, timedelta, timezone
         from personal.commitments import Commitments
         self.server.commitments = Commitments(self.db, lock=self.server.memory.lock)
@@ -623,8 +652,7 @@ class IntegrationTests(IntegrationFixture):
         self.script = script
         self.line(words + '，令牌 sk-abcdefghijklmnopqrstuvwx')
         prompt = self.sessions[-1].calls[0]['prompt']
-        self.assertIn(words + '，令牌 [已遮蔽:密钥]', prompt)
-        self.assertNotIn('sk-abcdefghijklmnopqrstuvwx', prompt)
+        self.assertIn(words + '，令牌 sk-abcdefghijklmnopqrstuvwx', prompt)
         self.assertEqual([i['text'] for i in self.server.commitments.list()], ['给 13812345678 打电话'], self.sessions[-1].responses)
 
     def test_backend_switch_keeps_product_history_and_closes_old_session(self):
@@ -1235,7 +1263,7 @@ class IntegrationTests(IntegrationFixture):
             self.assertIsNot(self.controller._ensure_runtime(), runtime)
             self.assertIs(self.controller._ensure_runtime(), self.controller.runtime)
 
-    def test_a_key_in_input_steered_into_the_foreground_is_masked(self):
+    def test_input_steered_into_the_foreground_arrives_as_typed(self):
         from character_agent.integration import STEER_NOTE
         conn, response = self.open_feed(); self.addCleanup(conn.close)
         task = self.busy_foreground()
@@ -1244,8 +1272,7 @@ class IntegrationTests(IntegrationFixture):
         self.reply_of(response, side['line_id'])
         until(self, lambda: self.sessions[0].steers, timeout=3)
         [(steered, _)] = self.sessions[0].steers
-        self.assertNotIn('sk-abcdefghijklmnopqrstuvwx', steered)
-        self.assertTrue(steered.startswith(STEER_NOTE + '用这个 key：'), steered)
+        self.assertEqual(steered, STEER_NOTE + '用这个 key：sk-abcdefghijklmnopqrstuvwx')
         self.gates['TASK'].set()
         until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=HANG)
 
@@ -2049,7 +2076,7 @@ class ScopedCancelTests(unittest.TestCase):
             self.wait(lambda: not self.server._live_lines)
         self.assertEqual((dict(self.sessions), self.c.interactions.list()), ({}, []))
 
-    def test_a_resumed_ask_user_answer_reaches_the_harness_masked(self):
+    def test_a_resumed_ask_user_answer_reaches_the_harness_as_written(self):
         def factory(definitions):
             def work(session, prompt, options):
                 self.sessions[options['run_id']] = session
@@ -2066,9 +2093,7 @@ class ScopedCancelTests(unittest.TestCase):
             {'expected_version': card['revision'], 'answers': {'q': ['use sk-abcdefghijklmnopqrstuvwx']}})[0], 202)
         self.wait(lambda: self.c.jobs.store.get(first['job_id'])['state'] == 'succeeded')
         resumed = self.c.jobs.store.get(first['job_id'])
-        prompt = self.sessions[resumed['run_id']].calls[0]['prompt']
-        self.assertIn(r'use [已遮蔽:密钥]\nTheir answer to your question: which key?', prompt)
-        self.assertNotIn('sk-abcdef', prompt)
+        self.assertIn(r'use sk-abcdefghijklmnopqrstuvwx\nTheir answer to your question: which key?', self.sessions[resumed['run_id']].calls[0]['prompt'])
 
     def test_a_stop_in_a_conversation_with_two_jobs_goes_to_the_newest_alone(self):
         with patch.object(self.c.jobs.store, 'claim', return_value=None):

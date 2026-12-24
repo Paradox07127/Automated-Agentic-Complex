@@ -113,9 +113,11 @@ def render_observations(tasks, screen, offered):
 def _egressed(history, egress):
     for turn in history:
         for message in turn:
-            # Her lines may retell the screen; the user's own words keep their contacts.
-            message["content"] = egress.user_text(message["content"]) \
-                if message.get("role") == "user" else egress.observed(message["content"])
+            # The user's own words stay as they are; an event may quote a window, and her lines may retell the screen.
+            if message.get("role") != "user":
+                message["content"] = egress.observed(message["content"])
+            elif message["content"].startswith("<event "):
+                message["content"] = egress.without_keys(message["content"])
     return history
 
 

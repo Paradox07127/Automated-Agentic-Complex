@@ -50,7 +50,7 @@ def route(h, method, path):
         elif path == "/live/input":
             if _input(body):
                 try:
-                    result = live.input(body, h.server.egress)
+                    result = live.input(body)
                 except ProviderError as error:
                     result = 409, {"error": error.code}
         elif frame := _frame(body):
