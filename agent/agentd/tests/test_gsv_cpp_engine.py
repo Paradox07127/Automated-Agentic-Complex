@@ -412,6 +412,7 @@ class ServerRequestsTest(Case):
         self.server.go.set()
         for thread in (first, line):
             thread.join(10)
+        support.until(self, lambda: self.server.events[-1] == ("end", another))  # noted after the client has all of it
         self.assertEqual(self.server.events, [("switch", "v5turbo"), ("tts", voiced), ("end", voiced),
                                               ("tts", another), ("end", another)])
 
