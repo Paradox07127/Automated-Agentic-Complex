@@ -288,14 +288,18 @@ class GateDaemonTest(unittest.TestCase):
         shown = lambda: next(line for line in self.status().splitlines() if line.startswith(gate_daemon.WIN_DESKTOP))
         # In use: the tier passes without them, and says that nobody has checked them.
         self.assertEqual(self.win_run(tests=[[]]), self.c0)
-        receipt = json.loads(Path(self.daemon.load()['win']['receipt']).read_text(encoding='utf-8'))
-        self.assertEqual(shown(), receipt['desktop'])
-        self.assertEqual(shown(), 'helper-win desktop scenarios: not checked since the start')
+        receipt = lambda: Path(self.daemon.load()['win']['receipt'])
+        noted = lambda: json.loads(receipt().read_text(encoding='utf-8'))['desktop']
+        self.assertEqual((shown(), noted()), ('helper-win desktop scenarios: not checked since the start',) * 2)
+        # Idle, but its GPU works for somebody: they stay unchecked.
+        self.win_run(tick=True, gpu=95, desktop=[0])
+        self.assertEqual((self.desktops, shown()), (0, noted()))
         # Idle later, on the same commit: red twice takes the verdict back.
         self.assertIsNone(self.win_run(tick=True, desktop=[1, 1]))
         self.assertEqual((self.daemon.load()['win']['result'], self.daemon.load()['win']['red'], self.desktops),
                          ('FAIL', [gate_daemon.WIN_DESKTOP], 2))
         self.assertIn(' FAIL at ', shown())
+        self.assertEqual(shown(), noted())
         # A new commit runs them again; still in use, the same sources stay red.
         self.c0 = passed = self.commit_file('one', '1', 'Change one')
         self.assertIsNone(self.win_run(tests=[[]]))
@@ -306,8 +310,17 @@ class GateDaemonTest(unittest.TestCase):
         self.c0 = self.commit_file('app/helpers/windows/source', '2', 'Change the helper')
         self.assertEqual((self.win_run(tests=[[]]), self.desktops), (self.c0, 1))
         self.assertEqual(shown(), f'helper-win desktop scenarios: not checked since {passed[:12]}')
+        # So long after the tier's verdict that its receipt is gone, a red one still takes it back.
         self.git('update-ref', gate_daemon.GREEN, self.c0)
+        receipt().unlink()
         self.assertEqual(self.win_run(tick=True, desktop=[1, 1]), passed)
+        self.assertEqual(self.daemon.load()['win']['result'], 'FAIL')
+        self.c0 = self.commit_file('app/helpers/windows/source', '3', 'Change it again')
+        self.win_run(tests=[[]])
+        self.git('update-ref', gate_daemon.GREEN, self.c0)
+        self.win_run(tick=True, desktop=[0])
+        self.assertIn(' PASS at ', shown())
+        self.assertEqual(shown(), noted())
 
     def electron_pack(self):
         """A main whose sources the fingerprint reads, with npm and build_app stubs."""

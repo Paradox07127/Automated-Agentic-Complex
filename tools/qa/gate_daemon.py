@@ -532,8 +532,7 @@ class Daemon:
                     passed, red, receipt = done
                 if passed and self.win_desktop(sha, logs) == 'FAIL':
                     passed, red = False, [WIN_DESKTOP]
-                written = json.loads(Path(receipt).read_text(encoding='utf-8'))
-                Path(receipt).write_text(json.dumps(dict(written, desktop=self.win_desktop_note(sha)), indent=1) + '\n', encoding='utf-8')
+                self.win_receipt(receipt, sha)
                 if passed:
                     git(self.root, 'update-ref', GREEN_WIN, sha)
                 elif red != [WIN_DESKTOP]:
@@ -547,7 +546,7 @@ class Daemon:
 
     def win_desktop(self, sha, logs):
         """PASS or FAIL of WIN_DESKTOP on the sources of sha, from a run now unless they passed before; None when nobody has
-        judged them, because the host had no idle desktop."""
+        judged them, because the host had no idle desktop or its GPU was busy."""
         sources = git(self.root, 'rev-parse', *(f'{sha}:{path}' for path in WIN_DESKTOP_SOURCES)).split()
         was = self.load().get('win_desktop') or {}
         known = was.get('result') if was.get('sources') == sources else None
@@ -555,6 +554,9 @@ class Daemon:
             return known
         for _ in range(2):  # a FAIL reruns once
             with fifo_lock.held('win-gate', f'gate-daemon win {sha[:12]}', self.locks):
+                busy = win_gpu_busy(self.root)
+                if busy is None or busy >= WIN_BUSY_GPU:
+                    return known
                 code = self.winhost(logs / 'desktop.log', WIN_DESKTOP_S, 'test', '--checkout', str(self.gw), '--task', WIN_TASK,
                                     '--interactive', '--when-idle', 'helper-win')
             if code not in (0, 1):
@@ -574,6 +576,12 @@ class Daemon:
             return f'{WIN_DESKTOP}: {done["result"]} at {done["at"]} on {done["sha"][:12]}; log {done["log"]}'
         return f'{WIN_DESKTOP}: not checked since {done["sha"][:12] if done else "the start"}'
 
+    def win_receipt(self, receipt, sha):
+        """Writes what is known of WIN_DESKTOP into the receipt of the Windows tier on sha."""
+        path = Path(receipt)
+        written = json.loads(path.read_text(encoding='utf-8'))
+        path.write_text(json.dumps(dict(written, desktop=self.win_desktop_note(sha)), indent=1) + '\n', encoding='utf-8')
+
     def win_desktop_late(self, win):
         """The scenarios the last verdict of the Windows tier left unchecked; a red one takes that verdict back."""
         sha = win['sha']
@@ -582,10 +590,13 @@ class Daemon:
             logs.mkdir(parents=True, exist_ok=True)
             with fifo_lock.held('runner-win', f'gate-daemon win {sha[:12]}', self.locks):
                 known = self.win_desktop(sha, logs)
+            receipt = win['receipt'] if Path(win['receipt']).is_file() else None  # winhost.py prunes them after a day
+            if known and receipt:
+                self.win_receipt(receipt, sha)
             if known == 'FAIL':
                 passed = self.load()['win_desktop']['passed']
                 git(self.root, 'update-ref', *([GREEN_WIN, passed] if passed else ['-d', GREEN_WIN]))
-                self.finish('win', sha, False, [WIN_DESKTOP], win['receipt'])
+                self.finish('win', sha, False, [WIN_DESKTOP], receipt)
             elif known is None:
                 self.win_retry_at = time.monotonic() + WIN_RETRY_S
 
