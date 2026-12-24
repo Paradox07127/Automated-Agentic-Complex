@@ -42,13 +42,29 @@ AGENTD_DEV_CATALOG="$PWD/fixtures/characters/current.json" ../../.venv/bin/pytho
 
 - 一个 PR 只做一件事，写明改了什么、怎么验证的。
 - 写明用户影响和验证方法。改功能时，先复用已有场景，同时替换或删除过时期望。仅为现有测试发现不了的独立故障补用例，选能暴露问题且开销最小的一层。跨进程或设备才能暴露的故障才需要相应的端到端测试。
-- 代码、标识符和提交信息用英文；提交信息一行标题，说明这次提交之后的行为。
+- 代码、标识符和提交信息用英文。
 - 会改变界面或行为的改动，请先开 issue 讨论。
 
 - One change per pull request. Say what it changes and how you checked it.
 - Explain the user impact and how to verify it. Reuse an existing scenario and replace or remove obsolete expectations when behavior changes. Add a case only for a distinct failure that existing tests would miss. Choose the least expensive layer that exposes it. Reserve end-to-end tests for risks that require process or device interaction.
-- Code, identifiers and commit messages are in English. A commit message is one title line that states the behaviour after the commit.
+- Code, identifiers and commit messages are in English.
 - Open an issue first for a change to the interface or to behaviour.
+
+## 提交 / Commits
+
+- 一个提交只做一件事，能单独撤回。一个功能合入时是一个提交；补漏的改动先并回原提交。
+- 标题写成 `类型(模块): 做了什么`，不超过 72 个字符，例如 `fix(agentd): keep the picked service when its key is gone`。
+- 类型只用 `feat`（新功能）、`fix`（修错）、`refactor`（行为不变的改写）、`perf`（性能）、`test`、`docs`、`build`（构建、打包、依赖和仓库工具）。
+- 模块用小写英文写改动所在的部分，例如 `agentd`、`web`、`electron`、`helper-mac`、`helper-win`、`renderer`、`protocol`、`voice`、`motion`、`mocap`、`qa`、`release`。
+- 标题下空一行，用 1–3 行写原因和对用户的影响。
+- `main` 的历史是一条直线，不带合并提交。
+
+- A commit does one thing and can be reverted alone. A feature lands as one commit; fold later corrections into the commit they correct.
+- A title is `type(module): what it does`, at most 72 characters, for example `fix(agentd): keep the picked service when its key is gone`.
+- The types are `feat` (a new feature), `fix`, `refactor` (same behaviour), `perf`, `test`, `docs` and `build` (build, packaging, dependencies and repository tools).
+- The module names the part that changes, in lower case, for example `agentd`, `web`, `electron`, `helper-mac`, `helper-win`, `renderer`, `protocol`, `voice`, `motion`, `mocap`, `qa` or `release`.
+- After an empty line, 1–3 lines give the reason and the effect on the user.
+- The history of `main` is one line without merge commits.
 
 你提交的内容按本仓库的 [AGPL-3.0 许可证](LICENSE)发布。
 

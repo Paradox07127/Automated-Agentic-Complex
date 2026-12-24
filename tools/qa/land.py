@@ -2,7 +2,7 @@
 """Lands worktree branches on main in batches.
 
 Usage: land.py [--checkout <worktree>] [--tries N]
-A run rebases its worktree on main unless it holds main already, queues a request in <main checkout>/.local/land-queue/ and waits for the `land` lock.
+A run rebases its worktree on main unless it holds main already, refuses merge commits, queues a request in <main checkout>/.local/land-queue/ and waits for the `land` lock.
 The run that gets it stacks up to BATCH requests in .claude/worktrees/land-batch, runs the dev gate there with its output
 in .local/gate-logs/land-<branch>-<time>.log, and on GATE PASS fast-forwards main and refs/endfield/green. That PASS is
 the verdict on the commits; gate_daemon.py, started here when it does not run, checks the whole of main once a night.
@@ -411,7 +411,7 @@ def main(argv=None):
               f'commit them with `git add -f` or delete them:\n' + ''.join(f'{name}\n' for name in missed),
               end='', file=sys.stderr)
         return 4
-    # A branch that already holds main keeps its merges: a rebase would replay their solved conflicts.
+    # A rebase would replay the solved conflicts of a branch that merged main; its merges are refused below instead.
     holds = git(worktree, 'merge-base', '--is-ancestor', 'main', 'HEAD').returncode == 0
     rebase = None if holds else git(worktree, 'rebase', 'main')
     if rebase and rebase.returncode:
@@ -423,6 +423,12 @@ def main(argv=None):
         print(f'resolve them, `git -C {worktree} add <files>` and `git -C {worktree} rebase --continue`, then run '
               f'land.py again; or give up with `git -C {worktree} rebase --abort`', file=sys.stderr)
         return 2
+    merges = git(worktree, 'log', '--merges', '--abbrev=12', '--format=%h %s', 'main..HEAD').stdout
+    if merges:
+        print(f'LAND REFUSED: main takes no merge commits (CONTRIBUTING.md):\n{merges}'
+              f'One feature: `git -C {worktree} reset --soft main` and commit it once. Several: `git -C {worktree} rebase '
+              'main` drops the merges; keep one commit for each feature', file=sys.stderr)
+        return 4
     branch = git(worktree, 'rev-parse', '--abbrev-ref', 'HEAD').stdout.strip().replace('/', '-')
     log = main_checkout / '.local/gate-logs' / f'land-{branch}-{time.strftime("%Y%m%d-%H%M%S")}.log'
     log.parent.mkdir(parents=True, exist_ok=True)
