@@ -6,6 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sessions.events import normalize_claude, normalize_codex  # noqa: E402
 from sessions.registry import Registry  # noqa: E402
+from sessions.titles import clean  # noqa: E402
 
 A = ("claude", "A")
 B = ("codex", "B")
@@ -75,6 +76,13 @@ class MultiSessionTest(unittest.TestCase):
         reg.set_quiet(False)  # the quiet cleared her body's session
         reg.feed_again()
         self.assertEqual([state for _, state, _ in asked], ["thinking"] * 2)
+
+    def test_a_long_title_ends_before_a_character_the_cut_would_split(self):
+        family, china, japan = "\U0001f468\u200d\U0001f469\u200d\U0001f467", "\U0001f1e8\U0001f1f3", "\U0001f1ef\U0001f1f5"
+        for text, title in (("a" * 59 + family, "a" * 59), ("a" * 57 + china + japan, "a" * 57 + china), ("a" * 59 + "e\u0301", "a" * 59),
+                            ("中" * 70, "中" * 60), ("中" * 57 + family, "中" * 57), (family + "中", family + "中")):
+            with self.subTest(text):
+                self.assertEqual(clean(text), title)
 
     def test_failed_commands_in_a_running_turn_are_no_stop(self):
         reg = Registry()

@@ -2,12 +2,13 @@
 import re
 import unicodedata
 
-TITLE_MAX = 60  # graphemes of a session's title
+TITLE_MAX = 60  # characters of a session's title
 MACHINE_BLOCK = re.compile(r"<(?P<tag>[A-Za-z][\w:.-]*)(?:\s[^<>]*)?>.*?</(?P=tag)\s*>", re.DOTALL)
 TAG = re.compile(r"</?[A-Za-z][\w:.-]*(?:\s[^<>]*)?/?>")
 ESCAPE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|.)?", re.DOTALL)
 INTERRUPTED = re.compile(r"\[Request interrupted by user[^\]]*\]")
 BIDI = frozenset("؜‎‏‪‫‬‭‮⁦⁧⁨⁩")
+FLAGS = re.compile("[\U0001f1e6-\U0001f1ff]*$")
 JOINER = "‍"
 
 
@@ -15,25 +16,9 @@ def _unreadable(char):
     return char == "�" or char in BIDI or unicodedata.category(char) in ("Cc", "Cs", "Co")
 
 
-def _regional(char):
-    return "\U0001f1e6" <= char <= "\U0001f1ff"
-
-
 def _extends(char):
     return char == JOINER or unicodedata.category(char) in ("Mn", "Mc", "Me") \
         or "︀" <= char <= "️" or "\U0001f3fb" <= char <= "\U0001f3ff" or "\U000e0020" <= char <= "\U000e007f"
-
-
-def _graphemes(text):
-    cluster = ""
-    for char in text:
-        paired = _regional(char) and len(cluster) == 1 and _regional(cluster)
-        if cluster and not (cluster.endswith(JOINER) or paired or _extends(char)):
-            yield cluster
-            cluster = ""
-        cluster += char
-    if cluster:
-        yield cluster
 
 
 def clean(text):
@@ -43,4 +28,9 @@ def clean(text):
     text = " ".join("".join(" " if c.isspace() else "" if _unreadable(c) else c for c in text).split())
     if not any(unicodedata.category(c)[0] in "LN" for c in TAG.sub("", text)):
         return None
-    return "".join(list(_graphemes(text))[:TITLE_MAX]).strip()
+    end = TITLE_MAX if len(text) > TITLE_MAX else 0
+    while end and (_extends(text[end]) or text[end - 1] == JOINER):
+        end -= 1
+    if end:
+        text = text[:end - len(FLAGS.search(text, 0, end).group()) % 2]  # two letters make a flag
+    return text.strip()
