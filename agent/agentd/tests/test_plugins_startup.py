@@ -251,6 +251,7 @@ class PluginStartupTest(unittest.TestCase):
         result = self.run_main(*flags, **env)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("Exception in thread", result.stderr)
+        self.assertNotRegex(result.stderr, "stack: .* not read")
         return json.loads(next(line[9:] for line in result.stdout.splitlines() if line.startswith("snapshot ")))
 
     def test_a_question_agentd_gives_back_as_it_starts_is_on_the_desktop_once_it_is_ready(self):

@@ -54,6 +54,8 @@ class ServerSources:
     def questions(self):
         if not plugins.on("personal_agent"):
             return None
+        if self.server.character_agent is None:  # agentd still starts
+            raise Unavailable("character_runtime_unavailable")
         status, body = snapshot_part(self.server, "interactions")
         if status != 200:
             raise Unavailable(body.get("error"))
