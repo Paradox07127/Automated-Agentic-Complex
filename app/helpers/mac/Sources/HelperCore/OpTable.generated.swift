@@ -96,6 +96,8 @@ enum C12Ops {
 
     /// ops.json "incognito_words": the word in brackets behind the name of a private window of Chrome.
     static let incognitoWords = ["anonimni način", "anonimno", "anonym", "anonymní režim", "gizli mod", "hali fiche", "in incognito", "incognito", "incògnit", "incógnito", "inkognito", "inkognito režīms", "inkognitó mód", "modo anônimo", "navegação anónima", "navigation privée", "samaran", "ανώνυμη περιήγηση", "анонімний перегляд", "без архивирања", "инкогнито", "גלישה בסתר", "التصفح المتخفي", "ناشناس", "پوشیدگی", "गुप्त", "ছদ্মবেশী", "છૂપી", "மறைநிலை", "అజ్ఞాతంగా", "ಅದೃಶ್ಯ", "ആള്മാറാട്ടം", "โหมดไม่ระบุตัวตน", "ማንነትን የማያሳውቅ", "ẩn danh", "シークレット モード", "无痕", "無痕模式", "시크릿 모드"]
+    /// ops.json "terminal_words": a page's field whose title, description or class holds one anywhere is a terminal.
+    static let terminalWords = ["terminal", "xterm", "终端", "終端", "ターミナル", "터미널", "терминал"]
 
     /// ops.json "refused_keys" of macOS: control.act refuses a key whose modifiers hold all of one's and whose key is
     /// its key, or any key when it names none.

@@ -7,6 +7,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <tuple>
 
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
@@ -25,6 +26,14 @@ int main(int argc, char** argv) {
         const bool ok = uia::secure(false, true, L"", text_of("title"), text_of("description")) == row.get("secure")->b;
         ++(ok ? passed : failed);
         if (!ok) std::printf("FAIL %s\n", json::dump(row).c_str());
+    }
+    // A terminal in a page runs each line typed into it: names that VS Code gives its own, and the class of xterm.js.
+    for (const auto& [class_name, name, is] : {std::tuple(L"", L"Terminal 1, bash", true), std::tuple(L"", L"终端 1，bash", true),
+                                               std::tuple(L"", L"終端 1，bash", true), std::tuple(L"", L"ターミナル 1、bash", true),
+                                               std::tuple(L"xterm-helper-textarea", L"", true), std::tuple(L"note", L"Message", false)}) {
+        const bool ok = uia::terminal(class_name, name, L"") == is;
+        ++(ok ? passed : failed);
+        if (!ok) std::printf("FAIL terminal %s %s\n", win32::utf8(class_name).c_str(), win32::utf8(name).c_str());
     }
     std::printf("SECURE-NAMES: %d passed, %d failed\n", passed, failed);
     return failed ? 1 : 0;

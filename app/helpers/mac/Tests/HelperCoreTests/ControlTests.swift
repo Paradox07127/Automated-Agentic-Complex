@@ -269,6 +269,14 @@ final class ControlTests: XCTestCase {
         XCTAssertEqual(keyboard("insert_text", field, moved: field, text: "a\nb", multiline: true).went, ["forward", "post"])
     }
 
+    /// Names that VS Code gives a terminal in a page, and the class of xterm.js.
+    func testATerminalInAPageIsKnownInEachLanguage() {
+        for names in [["Terminal 1, bash"], ["终端 1，bash"], ["終端 1，bash"], ["ターミナル 1、bash"], ["", "xterm-helper-textarea"]] {
+            XCTAssertTrue(AXRules.isTerminal(names), "\(names)")
+        }
+        XCTAssertFalse(AXRules.isTerminal(["Message", "note"]))
+    }
+
     /// A line break typed into a page must not be the Return that sends a message.
     func testATypedLineBreakIsShiftReturn() throws {
         let events = try XCTUnwrap(ControlInput.typing("a\r\n\nb"))

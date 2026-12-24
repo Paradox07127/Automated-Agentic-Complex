@@ -248,6 +248,12 @@ enum AXRules {
             || C12Ops.secureWords.contains { holds(identity, word: $0) }
     }
 
+    /// Whether a page's field with these names and classes is a terminal, as uia::terminal on Windows.
+    static func isTerminal(_ names: [String]) -> Bool {
+        let text = names.joined(separator: " ").lowercased()
+        return C12Ops.terminalWords.contains(where: text.contains)
+    }
+
     /// `word` in `text` with no ASCII letter or digit right before or after it, as uia::holds_word on Windows.
     static func holds(_ text: String, word: String) -> Bool {
         let scalars = Array(text.unicodeScalars), letters = Array(word.unicodeScalars)

@@ -220,6 +220,15 @@ inline bool secure(bool password, bool field, const std::wstring& class_name, co
     return false;
 }
 
+// Whether a page's field is a terminal, as AXRules.isTerminal on macOS.
+inline bool terminal(const std::wstring& class_name, const std::wstring& name, const std::wstring& help) {
+    const std::wstring text = win32::lower(class_name + L" " + name + L" " + help);
+    for (const wchar_t* word : c12_generated::terminal_words()) {
+        if (text.find(word) != std::wstring::npos) return true;
+    }
+    return false;
+}
+
 // A property that did not come back keeps its default.
 struct Info {
     CONTROLTYPEID type = 0;

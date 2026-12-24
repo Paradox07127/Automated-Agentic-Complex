@@ -133,6 +133,12 @@ inline const std::vector<const wchar_t*>& incognito_words() {
     return table;
 }
 
+// ops.json "terminal_words": a page's field whose Name, HelpText or class name holds one anywhere is a terminal.
+inline const std::vector<const wchar_t*>& terminal_words() {
+    static const std::vector<const wchar_t*> table = {L"terminal", L"xterm", L"终端", L"終端", L"ターミナル", L"터미널", L"терминал"};
+    return table;
+}
+
 // ops.json "refused_keys" of Windows: control.act refuses a key whose modifiers hold all of one's and whose key is its
 // key, or any key when it names none.
 inline const std::vector<const char*>& refused_keys() {

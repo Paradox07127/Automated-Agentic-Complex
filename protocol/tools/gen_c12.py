@@ -46,8 +46,8 @@ def load():
     if (any(k != k.lower() for k in keywords["substrings"]) or
             not all(re.fullmatch("[a-z0-9]+", w) for w in keywords["words"])):
         raise SystemExit("secure_keywords: substrings are lower case, words lower-case ASCII letters and digits")
-    if any(w != w.lower() for w in spec["incognito_words"]["words"]):
-        raise SystemExit("incognito_words: lower case")
+    if any(w != w.lower() for key in ("incognito_words", "terminal_words") for w in spec[key]["words"]):
+        raise SystemExit("incognito_words, terminal_words: lower case")
     return {**spec, "ops": ops, "events": events, "limits": limits}
 
 
@@ -125,7 +125,9 @@ def render_swift(spec):
             "    /// or digit next to it is a password control.",
             f"    static let secureWords = [{quoted(spec['secure_keywords']['words'])}]", "",
             '    /// ops.json "incognito_words": the word in brackets behind the name of a private window of Chrome.',
-            f"    static let incognitoWords = [{quoted(spec['incognito_words']['words'])}]", "",
+            f"    static let incognitoWords = [{quoted(spec['incognito_words']['words'])}]",
+            '    /// ops.json "terminal_words": a page\'s field whose title, description or class holds one anywhere is a terminal.',
+            f"    static let terminalWords = [{quoted(spec['terminal_words']['words'])}]", "",
             '    /// ops.json "refused_keys" of macOS: control.act refuses a key whose modifiers hold all of one\'s and whose key is',
             "    /// its key, or any key when it names none.",
             f"    static let refusedKeys = [{quoted(spec['refused_keys']['macos'])}]", "",
@@ -174,6 +176,8 @@ def render_cpp(spec):
             *cpp_list("const wchar_t*", "secure_words", [f'L"{k}"' for k in spec["secure_keywords"]["words"]]),
             '// ops.json "incognito_words": the word in brackets behind the name of a private window of Chrome.',
             *cpp_list("const wchar_t*", "incognito_words", [f'L"{k}"' for k in spec["incognito_words"]["words"]]),
+            '// ops.json "terminal_words": a page\'s field whose Name, HelpText or class name holds one anywhere is a terminal.',
+            *cpp_list("const wchar_t*", "terminal_words", [f'L"{k}"' for k in spec["terminal_words"]["words"]]),
             '// ops.json "refused_keys" of Windows: control.act refuses a key whose modifiers hold all of one\'s and whose key is its',
             "// key, or any key when it names none.",
             *cpp_list("const char*", "refused_keys", [f'"{k}"' for k in spec["refused_keys"]["windows"]]),

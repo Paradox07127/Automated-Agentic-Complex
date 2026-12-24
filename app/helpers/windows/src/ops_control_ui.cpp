@@ -1067,7 +1067,7 @@ bool composing(IUIAutomationElement* control, Reads& reads) {
 // A multi-line field of a website, where Shift+Enter breaks the line; not a terminal in a page, which runs each line.
 bool takes_lines(IUIAutomation* automation, IUIAutomationElement* field, Reads& reads) {
     const Info i = uia::info(field);
-    if (win32::lower(i.name + L" " + i.help).find(L"terminal") != std::wstring::npos) return false;
+    if (uia::terminal(i.class_name, i.name, i.help)) return false;
     _variant_t aria;
     if (!reads.ok(field->GetCurrentPropertyValue(UIA_AriaPropertiesPropertyId, &aria)) || aria.vt != VT_BSTR ||
         !aria.bstrVal || !std::wcsstr(aria.bstrVal, L"multiline=true")) {

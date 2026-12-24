@@ -821,9 +821,9 @@ enum Control {
             insertable: { !(projected && reader.string($0, kAXRoleAttribute) == kAXTextAreaRole) && settable($0, kAXSelectedTextAttribute) },
             // A terminal in a page runs each line it is given.
             multiline: {
-                let id = reader.identity($0).id
+                let (id, more) = reader.identity($0, ["AXDOMClassList"])
                 return (kind == .browser || target.appId == Browser.safari) && id.role == kAXTextAreaRole
-                    && ![id.title, id.description].contains { $0?.localizedCaseInsensitiveContains("terminal") == true }
+                    && !AXRules.isTerminal([id.title, id.description].compactMap(\.self) + (more[0] as? [String] ?? []))
             },
             insert: { element throws(Outcome) in try insert(text, into: element, reader, request) },
             forward: { () throws(Outcome) in try front(target, window, request, raise: !flag(params, "streaming")) },

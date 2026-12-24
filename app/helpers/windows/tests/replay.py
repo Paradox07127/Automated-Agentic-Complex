@@ -1218,13 +1218,13 @@ def browsers(checks, scratch, desktop):
                 checks.expect(got == want, f'on a page with a password box, a selection {part} gives {want}', got)
 
         page = scratch / 'chat.html'
-        page.write_text('''<!doctype html><title>C12 replay chat</title><textarea aria-label="note"></textarea><input aria-label="line">
-            <textarea aria-label="Terminal input"></textarea>''', encoding='utf-8')
+        page.write_text('''<!doctype html><meta charset="utf-8"><title>C12 replay chat</title><textarea aria-label="note"></textarea><input aria-label="line">
+            <textarea aria-label="终端 1，bash"></textarea><textarea aria-label="shell" class="xterm-helper-textarea"></textarea>''', encoding='utf-8')
         site = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(http.server.SimpleHTTPRequestHandler, directory=scratch))
         threading.Thread(target=site.serve_forever, daemon=True).start()
         with session(checks, 'line breaks', AC_HELPER_INPUT_RECORD='1') as typist, browser(checks, typist, 'msedge.exe') as open_window:
             shift_enter = [(16, 0), (13, 0), (13, 2), (16, 2)]
-            for name, want in (('note', shift_enter), ('line', []), ('Terminal input', [])) if open_window else ():
+            for name, want in (('note', shift_enter), ('line', []), ('终端 1，bash', []), ('shell', [])) if open_window else ():
                 if name == 'note':
                     opened = open_window('--new-window', f'http://127.0.0.1:{site.server_port}/chat.html')
                     bring_front(window.hwnd) and bring_front(opened['window_id'])

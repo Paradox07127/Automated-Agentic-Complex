@@ -17,6 +17,10 @@
       "ಅದೃಶ್ಯ", "ആള്മാറാട്ടം", "โหมดไม่ระบุตัวตน", "ማንነትን የማያሳውቅ", "ẩn danh", "シークレット モード", "无痕", "無痕模式", "시크릿 모드"
     ]
   },
+  "terminal_words": {
+    "description": "How both helpers tell a terminal in a web page, which runs each line it is given: a field whose title, description or class holds one of these anywhere, lower case and matched case-blind. xterm is the class xterm.js gives its field in every language.",
+    "words": ["terminal", "xterm", "终端", "終端", "ターミナル", "터미널", "терминал"]
+  },
   "refused_keys": {
     "macos": ["cmd+q", "cmd+tab", "cmd+space", "cmd+shift+q", "ctrl+cmd+q", "cmd+alt+escape"],
     "windows": ["alt+f4", "alt+tab", "cmd", "ctrl+alt+delete", "ctrl+shift+escape"]
