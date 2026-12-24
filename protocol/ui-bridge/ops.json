@@ -96,7 +96,7 @@
     "mocap.stopLive": {"on": ["main"]},
     "avatar.playPlaylist": {"on": ["main", "stack"]},
     "avatar.stopPlaylist": {"on": ["main"]},
-    "avatar.playlistState": {"on": ["main"]},
+    "avatar.playlistState": {"on": ["main", "stack"]},
     "mmd.list": {"on": ["main"]},
     "mmd.detail": {"on": ["main"]},
     "mmd.scan": {"on": ["main"]},

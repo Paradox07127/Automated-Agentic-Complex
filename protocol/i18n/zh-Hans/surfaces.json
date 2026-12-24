@@ -252,6 +252,8 @@
     "dances": "舞蹈",
     "playlist": "播放演出列表",
     "playlistDesc": "从头播放演出列表",
+    "playlistGoOn": "继续演出列表",
+    "playlistGoOnDesc": "从第 {{n}} 支继续",
     "emptySetlist": "演出列表为空，请先在舞蹈页添加舞蹈",
     "goGenerate": "动作生成",
     "goGenerateDesc": "在角色页通过一句话生成新动作",

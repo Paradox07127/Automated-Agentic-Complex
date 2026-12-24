@@ -25,6 +25,7 @@ export function Setlist({ who, cards, list, blocked: off }: SetlistProps) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
   const [drag, setDrag] = useState<number | null>(null);
   const { items, now } = list;
+  const playOff = off ?? (items.length === 0 ? t('setlist.addFirst') : null);
   const total = cards.reduce((s, c) => s + (c.durationS ?? 0), 0);
   const drop = (to: number) => {
     if (drag == null || drag === to || off != null) return setDrag(null);
@@ -52,7 +53,12 @@ export function Setlist({ who, cards, list, blocked: off }: SetlistProps) {
         <SecHead title={t('setlist.titleOf', { name: who })} count={t('setlist.sum', { count: items.length, total: Number(total.toFixed(1)) })} variant="panel" hue="ink" />
       </div>
       <div className={styles.ctl}>
-        <PlayBar size="sm" list modes={list.modes} onModes={list.setModes} modesOff={off != null} label={t('setlist.playAll')} playing={now.playing} off={off ?? (items.length === 0 ? t('setlist.addFirst') : null)} onPlay={list.toggle} onStop={list.toggle} />
+        <PlayBar size="sm" list modes={list.modes} onModes={list.setModes} modesOff={off != null} label={t(list.resume == null ? 'setlist.playAll' : 'setlist.playFromStart')} playing={now.playing} off={playOff} onPlay={list.toggle} onStop={list.toggle} />
+        {list.resume != null && (
+          <Btn size="sm" disabled={playOff != null} disabledReason={playOff ?? ''} onClick={list.goOn}>
+            {t('setlist.goOn', { n: list.resume })}
+          </Btn>
+        )}
       </div>
       <ReadIssue shell q={list.source} what={t('reads.setlist')} />
       {cards.length === 0 ? (

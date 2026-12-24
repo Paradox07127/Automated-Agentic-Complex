@@ -21,8 +21,10 @@ export interface CmdItem extends GameWheelItem {
   id: CmdActionId;
   /** The main window page the item opens. */
   to?: NavTarget;
-  /** A dance in her saved setlist, or 播放歌单: the index from which the list plays. */
+  /** A dance in her saved setlist: the index from which the list plays. */
   start?: number;
+  /** 继续演出列表: the list goes on where its last show stopped. */
+  resume?: true;
   /** A dance outside her setlist: its action id, played on its own. */
   play?: string;
   /** A pose: its row's action id, null for 自动. */
@@ -126,12 +128,16 @@ export function placeItems(s: DesktopState | null): CmdItem[] {
   ];
 }
 
-/** 动作's level: 舞蹈 and 播放歌单 (off while her setlist holds no dance she has) while 舞蹈 is on, and 姿态. */
-export function actionItems(s: DesktopState | null, setlist: readonly string[], actions: readonly AvatarAction[]): CmdItem[] {
+/** 动作's level: 舞蹈 and 播放演出列表 (off while her setlist holds no dance she has; 继续演出列表 once a show stopped at `resume`)
+ *  while 舞蹈 is on, and 姿态. */
+export function actionItems(s: DesktopState | null, setlist: readonly string[], resume: string | null, actions: readonly AvatarAction[]): CmdItem[] {
   const t = i18next.t;
+  const listed = setlistDances(setlist, actions), left = listed.findIndex((d) => d.a.id === resume);
   const dances: CmdItem[] = [
     { id: 'dances', label: t('surfaces:ring.dances'), icon: 'play', deeper: true },
-    { id: 'playlist', label: t('surfaces:ring.playlist'), icon: 'radio', desc: t('surfaces:ring.playlistDesc'), start: 0, ...(setlistDances(setlist, actions).length === 0 && { off: t('surfaces:ring.emptySetlist') }) },
+    left < 0
+      ? { id: 'playlist', label: t('surfaces:ring.playlist'), icon: 'radio', desc: t('surfaces:ring.playlistDesc'), ...(listed.length === 0 && { off: t('surfaces:ring.emptySetlist') }) }
+      : { id: 'playlist', label: t('surfaces:ring.playlistGoOn'), icon: 'radio', desc: t('surfaces:ring.playlistGoOnDesc', { n: left + 1 }), resume: true },
   ];
   return [
     ...(!s || s.plugins.includes('dance') ? dances : []),

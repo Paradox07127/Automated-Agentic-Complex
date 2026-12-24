@@ -54,7 +54,7 @@ After the import, she reloads once. When it says "Imported" and the dance is in 
 | Centered on Full Screen (default) | Dances with music or a camera fill the whole screen, filmed with the dance's camera |
 | In Place | She dances right where she is |
 
-She can dance without this page open too: right-click her, choose "Motions › Dances", and pick one; or choose "Play Setlist". Up to 7 dances are listed there, with the ones in the setlist first.
+She can dance without this page open too: right-click her, choose "Motions › Dances", and pick one; or choose "Play Setlist" ("Continue Setlist" when the last show stopped partway). Up to 7 dances are listed there, with the ones in the setlist first.
 
 **To stop**: click "Stop on Desktop" on this page, or click "Stop Motion" in the [Quick Wheel](../her/wheel.en.md).
 
@@ -87,16 +87,18 @@ The timeline under the stage has three tracks: "Body", "Camera" and "Music". The
 
 Put several dances in a row and dance them one after another.
 
-1. Click "＋" to the right of a dance to add it.
+1. Click "＋" to the right of a dance to add it. To add many at once, narrow the library down with the search box or "Playable", then click "Add All to Setlist" next to the search box; right after importing several dances, click "Add to Setlist" on the "Imported" line. Dances already in the list and ones not synced yet are left out.
 2. Drag, or click ◀ ▶, to change the order. Click "Remove" for ones you don't want.
 3. Choose the speed and how it repeats, then click "Play All".
 
 | Setting | Choices |
 | --- | --- |
-| Repeat | No Repeat, Repeat One, Repeat All |
+| Repeat | No Repeat, Repeat One, Repeat All, Shuffle |
 | Speed | 0.5×, 1×, 2× |
 
-If another motion interrupts it, Play All stops; click it again.
+"Shuffle" plays every dance once, then goes on in a new order, until you stop her.
+
+If another motion interrupts the show, or you click "Stop", it ends. Click "Continue from No. N" to go on from the beginning of the dance it stopped at, or "Play from Start" to start over. You can also right-click her on the desktop and choose "Motions › Continue Setlist". After you quit the app, it no longer remembers where the show stopped.
 
 ## While she dances
 

@@ -258,6 +258,8 @@
     "dances": "Dances",
     "playlist": "Play Setlist",
     "playlistDesc": "Plays the setlist from the start",
+    "playlistGoOn": "Continue Setlist",
+    "playlistGoOnDesc": "Continues from No. {{n}}",
     "emptySetlist": "The setlist is empty. Add dances on the Dance page first.",
     "goGenerate": "Motion Generation",
     "goGenerateDesc": "Make a new motion from one sentence on the Operator page",

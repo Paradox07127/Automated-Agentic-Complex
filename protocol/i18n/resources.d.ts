@@ -4183,7 +4183,8 @@ export interface Resources {
       "music": "音乐",
       "noMusic": "缺少音乐",
       "lipSync": "口型",
-      "add": "加入演出列表"
+      "add": "加入演出列表",
+      "addAll": "全部加入演出列表"
     },
     "import": {
       "needBody": "请至少勾选一条身体动作",
@@ -4222,9 +4223,12 @@ export interface Resources {
       "noLoop": "不循环",
       "one": "单曲",
       "all": "全部",
+      "shuffle": "随机",
       "aria": "演出列表",
       "titleOf": "{{name}}的演出列表",
       "playAll": "连播",
+      "playFromStart": "从头连播",
+      "goOn": "继续第 {{n}} 支",
       "addFirst": "请先将舞蹈加入列表",
       "sum_other": "{{count}} 项 │ 共 {{total}} s",
       "empty": "列表为空：点击舞蹈库中已同步舞蹈右侧的 ＋ 添加",
@@ -8425,6 +8429,8 @@ export interface Resources {
       "dances": "舞蹈",
       "playlist": "播放演出列表",
       "playlistDesc": "从头播放演出列表",
+      "playlistGoOn": "继续演出列表",
+      "playlistGoOnDesc": "从第 {{n}} 支继续",
       "emptySetlist": "演出列表为空，请先在舞蹈页添加舞蹈",
       "goGenerate": "动作生成",
       "goGenerateDesc": "在角色页通过一句话生成新动作",

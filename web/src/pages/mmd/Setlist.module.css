@@ -17,10 +17,12 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--ef-sp-6) var(--ef-sp-8);
+  /* The panel cuts what leaves it: room for the last key's rim. */
+  padding-right: 2px;
 }
 
-/* 连播 / 停止 at the line's right end. */
-.ctl > [data-stub='Btn'] {
+/* 连播 / 停止, and 继续 after it, at the line's right end. */
+.ctl > [data-stub='GameSeg'] + [data-stub='Btn'] {
   margin-left: auto;
 }
 

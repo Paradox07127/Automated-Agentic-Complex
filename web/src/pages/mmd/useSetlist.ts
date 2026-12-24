@@ -7,7 +7,7 @@ import { shellReason } from '../../domain/errorText';
 import type { RegionSource } from '../../ui';
 
 const EMPTY: MotionPlaylist = { items: [], ...ONCE };
-const IDLE: PlaylistState = { playing: false, index: null, id: null };
+const IDLE: PlaylistState = { playing: false, index: null, id: null, resume: null };
 
 const failed = (what: 'saveFailed' | 'stopFailed' | 'playFailed') => (e: unknown) => toast(i18next.t(`mmd:setlist.${what}`, { reason: shellReason(e) }), { severity: 'danger' });
 
@@ -20,6 +20,9 @@ export interface Setlist {
   setModes: (m: PlayModes) => void;
   /** 连播 while idle, 停止 while the desktop plays it. */
   toggle: () => void;
+  /** The place, from 1, of the dance the last show stopped at; null with nothing to go on with. */
+  resume: number | null;
+  goOn: () => void;
   /** Why the list cannot change yet: it is being read, or its read failed; null once read. */
   off: string | null;
   /** The read of the list, or of the desktop's run of it. */
@@ -133,6 +136,17 @@ export function useSetlist(character: string, ids: string[], active: boolean): S
     const kept = saved.items.flatMap((id) => (ids.includes(id) ? rest.splice(0, 1) : [id]));
     save({ ...saved, items: [...kept, ...rest] });
   };
+  // The desktop plays the list on disk, so it starts once the edits are there.
+  const play = (...from: Parameters<ReturnType<typeof getBridge>['avatar']['playPlaylist']>) =>
+    void (async () => {
+      for (let s: Promise<void> | null = null; s !== saves.current; await s) s = saves.current;
+    })()
+      .then(() => getBridge().avatar.playPlaylist(...from))
+      .then((r) => {
+        if (!r.ok) toast(i18next.t(r.reason === 'empty' ? 'mmd:setlist.emptyList' : 'mmd:setlist.refused'), { severity: 'danger' });
+        refresh.current?.();
+      }, failed('playFailed'));
+  const left = now.resume === null ? -1 : items.indexOf(now.resume);
   return {
     items,
     modes: { speed: saved.speed, loop: saved.loop },
@@ -144,18 +158,12 @@ export function useSetlist(character: string, ids: string[], active: boolean): S
       put(next);
     },
     setModes: (m) => save({ ...saved, ...m }),
-    toggle: () =>
-      void (now.playing
-        ? getBridge().avatar.stopPlaylist().then(() => refresh.current?.(), failed('stopFailed'))
-        : // The desktop plays the list on disk, so it starts once the edits are there.
-          (async () => {
-            for (let s: Promise<void> | null = null; s !== saves.current; await s) s = saves.current;
-          })()
-            .then(() => getBridge().avatar.playPlaylist())
-            .then((r) => {
-              if (!r.ok) toast(i18next.t(r.reason === 'empty' ? 'mmd:setlist.emptyList' : 'mmd:setlist.refused'), { severity: 'danger' });
-              refresh.current?.();
-            }, failed('playFailed'))),
+    toggle: () => {
+      if (now.playing) void getBridge().avatar.stopPlaylist().then(() => refresh.current?.(), failed('stopFailed'));
+      else play();
+    },
+    resume: left < 0 ? null : left + 1,
+    goOn: () => play({ resume: true }),
     off: playbackError || readError ? i18next.t('mmd:setlist.unread') : read === character ? null : i18next.t('mmd:setlist.reading'),
     source: {
       status: readError || playbackError ? 'error' : shown && read !== character ? 'pending' : 'success',

@@ -371,9 +371,9 @@ export function avatarOps(ctx: OpsContext): PageOps {
       return (await motionEdits(character, { chain: { package_key: p.package_key, links: p.links, edits: p.edits } })).chain_links;
     },
     'avatar.playPlaylist': async ([value]) => {
-      const start = asObject(value)?.start ?? 0;
-      if (typeof start !== 'number' || !Number.isInteger(start) || start < 0) {
-        throw new BridgeFailure('invalid_args', '{start?: item index}');
+      const { start = null, resume = false } = asObject(value) ?? {};
+      if ((start !== null && (typeof start !== 'number' || !Number.isInteger(start) || start < 0)) || typeof resume !== 'boolean') {
+        throw new BridgeFailure('invalid_args', '{start?: item index, resume?: boolean}');
       }
       const h = playlistOf(ctx);
       const notStarted = { ok: false, reason: 'not_started' };
@@ -391,9 +391,11 @@ export function avatarOps(ctx: OpsContext): PageOps {
       const hers = new Set(rows.filter(playsAlone).map((a) => a.id));
       const saved = savedPlaylist(ctx);
       const items = saved.items.filter((id) => hers.has(id));
-      const from = saved.items.slice(0, start).filter((id) => hers.has(id)).length;
-      if (from >= items.length) return { ok: false, reason: 'empty' };
-      h.player.start({ ...saved, items }, from);
+      const at = resume ? saved.items.indexOf(h.player.resume ?? '') : start ?? 0;
+      const from = saved.items.slice(0, at).filter((id) => hers.has(id)).length;
+      if (at < 0 || from >= items.length) return { ok: false, reason: 'empty' };
+      if (resume) h.player.goOn({ ...saved, items }, from);
+      else h.player.start({ ...saved, items }, start === null ? null : from);
       return h.player.state.kind === 'playing' ? { ok: true } : notStarted;
     },
     'avatar.stopPlaylist': () => {
@@ -403,9 +405,10 @@ export function avatarOps(ctx: OpsContext): PageOps {
       return { ok: true };
     },
     'avatar.playlistState': () => {
-      const h = playlistOf(ctx), character = characterId();
-      const now = character === null ? null : h.player.position(savedPlaylist(ctx).items);
-      return { playing: now !== null, index: now?.index ?? null, id: now?.id ?? null };
+      const h = playlistOf(ctx), character = characterId(), { items } = savedPlaylist(ctx);
+      const now = character === null ? null : h.player.position(items);
+      const { resume } = h.player;
+      return { playing: now !== null, index: now?.index ?? null, id: now?.id ?? null, resume: resume !== null && items.includes(resume) ? resume : null };
     },
     'avatar.onStats': watch('avatar.onStats', statsSource),
   };

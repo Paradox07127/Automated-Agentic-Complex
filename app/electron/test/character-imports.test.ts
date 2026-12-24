@@ -337,7 +337,7 @@ over('an edit or a list meant for a character no longer current is refused and r
 }, { agentd: { json: async () => ({ status: 200, body: { character: 'si' } }) } as unknown as OpsContext['agentd'] });
 
 over('the playlist is one for every character; saving it keeps the other config keys, a bad one saves nothing', async (f) => {
-  const config = join(f.dir, 'config.json'), list = { items: ['b', 'c'], loop: 'all', speed: 0.5 };
+  const config = join(f.dir, 'config.json'), list = { items: ['b', 'c'], loop: 'shuffle', speed: 0.5 };
   writeFileSync(config, '{"python":"/py"}');
   assert.deepEqual(await f.call('character.getPlaylist', 'si'), { items: [], loop: 'off', speed: 1 });
   for (const bad of [{ ...list, speed: 3 }, { ...list, items: Array(193).fill('a') }, { ...list, items: [''] }]) {

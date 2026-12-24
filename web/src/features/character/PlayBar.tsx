@@ -47,6 +47,7 @@ export function PlayBar({ modes, onModes, list, label, stopLabel, playing, off, 
                     { value: 'off', label: t('mmd:setlist.noLoop') },
                     { value: 'one', label: t('mmd:setlist.one') },
                     { value: 'all', label: t('mmd:setlist.all') },
+                    { value: 'shuffle', label: t('mmd:setlist.shuffle') },
                   ]
                 : [
                     { value: 'off', label: t('character:commit.once') },

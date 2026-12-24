@@ -44,7 +44,8 @@
     "music": "Music",
     "noMusic": "No Music",
     "lipSync": "Lip Sync",
-    "add": "Add to Setlist"
+    "add": "Add to Setlist",
+    "addAll": "Add All to Setlist"
   },
   "import": {
     "needBody": "Select at least one body motion",
@@ -86,9 +87,12 @@
     "noLoop": "No Repeat",
     "one": "Repeat One",
     "all": "Repeat All",
+    "shuffle": "Shuffle",
     "aria": "Setlist",
     "titleOf": "{{name}}’s Setlist",
     "playAll": "Play All",
+    "playFromStart": "Play from Start",
+    "goOn": "Continue from No. {{n}}",
     "addFirst": "Add dances to the list first",
     "sum_one": "{{count}} item │ {{total}} s total",
     "sum_other": "{{count}} items │ {{total}} s total",

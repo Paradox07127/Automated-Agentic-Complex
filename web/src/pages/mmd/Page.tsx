@@ -90,8 +90,11 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     void qc.invalidateQueries({ queryKey: ['mmd', 'detail'] });
     void qc.invalidateQueries({ queryKey: ['character', 'motions'] });
   };
+  // The dances of the import whose result shows.
+  const [imported, setImported] = useState<string[]>([]);
   const mmdImport = useMmdImport((added) => {
     refresh();
+    setImported(added.map((a) => a.id));
     if (added[0]) setSel(added[0].id);
   });
   // Files dropped on her open this page with `?drop=`: they are scanned as if picked here, once, as the token is good for one scan.
@@ -102,6 +105,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     scanned.current = dropped;
     mmdImport.scan({ drop: dropped });
   }, [dropped]);
+  if (mmdImport.running && imported.length > 0) setImported([]);
   const importing = useImportState();
   const library = useMotionLibrary({ character: current, onChanged: refresh });
   const [edit, setEdit] = useState<MotionEdit | null>(null);
@@ -232,7 +236,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
       () => setLooping(null),
       (e: unknown) => toast(t('page.stopFailed', { reason: shellReason(e) }), { severity: 'danger' }),
     );
-  const add = (id: string) => setlist.put([...setlist.items, id]);
+  const add = (...more: string[]) => setlist.put([...setlist.items, ...more]);
   const addable = (id: string) => ids.includes(id) && !setlist.items.includes(id);
   const onKey = (e: MmdEntry, key: string) => {
     if ((key === 'Enter' || key === '+') && addable(e.id) && listOff == null) add(e.id);
@@ -258,6 +262,18 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     const a = mine.find((x) => x.id === id);
     return { id, title: e?.title ?? a?.label ?? id, durationS: e?.durationS ?? a?.durationS ?? null };
   });
+
+  // A row's own + adds one dance; these keys are for several.
+  const addKey = (more: string[], label: string) =>
+    more.length > 1 && (
+      <Btn size="sm" icon="plus" disabled={listOff != null} disabledReason={listOff ?? ''} onClick={() => add(...more)}>
+        {label}
+      </Btn>
+    );
+  const addShown = visible.rows.map((e) => e.id).filter(addable);
+  const addImported = imported.filter(addable);
+  // The import's result has the key while the library shows the same dances.
+  const sameAdd = status?.kind === 'note' && addShown.length === addImported.length && addShown.every((id) => addImported.includes(id));
 
   const importLabel = t(mmdImport.running ? 'page.importBusy' : 'page.importMmd');
   // An empty library has nothing to play: importing is then the screen's one primary action, in the library's middle.
@@ -384,8 +400,13 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                       onKey={onKey}
                       under={
                         <>
-                          {entries.length > 0 && <SearchField value={query} label={t('page.searchLabel')} placeholder={t('page.searchPlaceholder')} onChange={setQuery} />}
-                          {status && <Status line={status} />}
+                          {entries.length > 0 && (
+                            <div className={styles.find}>
+                              <SearchField value={query} label={t('page.searchLabel')} placeholder={t('page.searchPlaceholder')} onChange={setQuery} />
+                              {!sameAdd && addKey(addShown, t('library.addAll'))}
+                            </div>
+                          )}
+                          {status && <Status line={status} end={addKey(addImported, t('library.add'))} />}
                         </>
                       }
                       open={(e) => (

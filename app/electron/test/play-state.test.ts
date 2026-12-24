@@ -199,11 +199,11 @@ test('after any run of plays, stops, setlist steps, 舞蹈 off and renderer answ
           if (id.startsWith('mmd_')) danceOff = false;
           void (rng() < 0.5 ? call : ring)('avatar.playAction', id, 1, { loop });
         } else if (r < 0.29 && dance) {
-          const start = pick([0, 1]);
-          trace.push(`setlist from ${start}`);
+          const from = pick([{ start: 0 }, { start: 1 }, { resume: true }, undefined]);
+          trace.push(`setlist from ${JSON.stringify(from)}`);
           danceOff = false;
           listStopped = false;
-          void (rng() < 0.5 ? call : ring)('avatar.playPlaylist', { start });
+          void (rng() < 0.5 ? call : ring)('avatar.playPlaylist', ...(from ? [from] : []));
         } else if (r < 0.37) {
           trace.push('stop');
           await call('avatar.stopAction');

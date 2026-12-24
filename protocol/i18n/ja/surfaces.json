@@ -252,6 +252,8 @@
     "dances": "ダンス",
     "playlist": "セットリストを再生",
     "playlistDesc": "セットリストを最初から再生",
+    "playlistGoOn": "セットリストを再開",
+    "playlistGoOnDesc": "{{n}} 曲目から再開",
     "emptySetlist": "セットリストが空です。先にダンスページでダンスを追加してください",
     "goGenerate": "モーション生成",
     "goGenerateDesc": "オペレーターページで一文から新しいモーションを生成",

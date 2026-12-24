@@ -1,4 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import en from '../../../protocol/i18n/en/mmd.json' with { type: 'json' };
+import ja from '../../../protocol/i18n/ja/mmd.json' with { type: 'json' };
+import zh from '../../../protocol/i18n/zh-Hans/mmd.json' with { type: 'json' };
 
 test.use({ viewport: { width: 900, height: 600 } });
 
@@ -48,6 +51,34 @@ for (const lang of ['en', 'ja'])
       }).map((k) => k.textContent),
     );
     expect(over, 'names that run under their value').toEqual([]);
+  });
+
+for (const [lang, t] of Object.entries({ 'zh-Hans': zh, en, ja }))
+  test(`adding dances with long names and going on with the setlist fit beside their neighbours (${lang})`, async ({ page }) => {
+    await open(page, 'character?pane=mmd', lang);
+    const key = (name: string) => page.getByRole('button', { name, exact: true });
+    await key(t.page.importMmd).first().click();
+    const sheet = page.getByRole('dialog');
+    await sheet.getByRole('checkbox').nth(1).click();
+    await sheet.getByRole('textbox').first().fill('とても長い曲名のサンプルソング feat. ながいなまえ');
+    await sheet.locator('[data-stub="Btn"][data-variant="primary"]').click();
+    const result = page.locator('[data-motion-import]');
+    await expect(result.getByRole('button')).toBeVisible();
+    expect(await sideways(page)).toEqual([]);
+    const inside = () => page.locator('[data-pane="mmd"]').evaluate((panel) => {
+      const right = panel.getBoundingClientRect().right;
+      return [...panel.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().right > right).map((b) => b.textContent);
+    });
+    expect(await inside()).toEqual([]);
+    // Another dance picked folds the result away, and the search has the key.
+    await page.locator('[data-mmd] button[aria-pressed="false"]').first().click();
+    await expect(key(t.library.addAll)).toBeVisible();
+    expect(await inside()).toEqual([]);
+    await key(t.library.addAll).click();
+    await key(t.setlist.playAll).click();
+    await page.locator('[data-playlist] [data-stub="GameSeg"] + [data-stub="Btn"]').click();
+    await expect(key(t.setlist.playFromStart)).toBeVisible();
+    expect(await inside()).toEqual([]);
   });
 
 test('an open list shows its longest option whole', async ({ page }) => {

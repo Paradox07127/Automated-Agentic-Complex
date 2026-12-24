@@ -70,6 +70,7 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
   // 舞蹈's dances. Until it reads, 送礼物 stays open, 播放歌单 is off and 舞蹈 has no dances; a failed read greys 送礼物.
   const [actions, setActions] = useState<AvatarAction[] | 'unread' | null>(null);
   const [setlist, setSetlist] = useState<string[]>([]);
+  const [resume, setResume] = useState<string | null>(null);
   const who = state?.character?.id ?? null;
   useEffect(() => {
     if (!bridge.capabilities.avatar) return;
@@ -78,6 +79,7 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
     // The setlist of the character the ring names; another one current by then is refused.
     const read = who === null ? Promise.resolve([]) : bridge.character.getPlaylist(who).then((list) => list.items, () => []);
     void read.then((items) => live && setSetlist(items));
+    bridge.avatar.playlistState().then((s) => live && setResume(s.resume), () => {});
     return () => {
       live = false;
     };
@@ -123,14 +125,14 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
         items: wheelItems(state, names, actions === 'unread' ? t('ring.actionsUnread') : actions && giftOff(actions)),
         center: { en: 'AGENTIC COMPLEX', name: state?.character?.name ?? t('common:nav.operator'), desc: sharing ? liveLabel(sharing) : t('ring.standby') },
       };
-    const motions = actionItems(state, setlist, names);
+    const motions = actionItems(state, setlist, resume, names);
     const levels: Record<CmdLevel, (CmdItem | null)[]> = {
       play: playItems(state), quiet: quietItems(), view: viewItems(state), place: placeItems(state),
       poses: poseItems(state), dances: danceItems(state, setlist, names), actions: motions,
     };
     const [en, name] = OPENED_BY[level];
     return { items: levels[level], center: { en: en ?? `0${motions.length}`, name: t(name), desc: '' } };
-  }, [level, state, setlist, actions, sharing, t]);
+  }, [level, state, setlist, resume, actions, sharing, t]);
   return (
     <div data-theme="dark" data-keys={keys || undefined} data-region={custom ? undefined : ''} className={styles.box} style={{ width: WHEEL_BOX, height: WHEEL_BOX }}>
       {custom ? (

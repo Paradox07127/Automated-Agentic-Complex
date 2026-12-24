@@ -281,6 +281,8 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   // One list for every character, as native's `motion_playlist`.
   let playlist: MotionPlaylist = { items: [], loop: 'off', speed: 1 };
   let playing: number | null = null;
+  // Where the last show stopped; the preview has no clock, so none ends by itself.
+  let stoppedAt: string | null = null;
   // The characters whose weapon `avatar.setWeapon` hid.
   const weaponHidden = new Set<string>();
   let tries = 0;
@@ -438,16 +440,18 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         weaponHidden[shown ? 'delete' : 'add'](c);
       },
       playPlaylist: async (o) => {
-        const start = o?.start ?? 0;
+        const any = playlist.loop === 'shuffle' ? Math.floor(Math.random() * playlist.items.length) : 0;
+        const start = o && 'resume' in o ? playlist.items.indexOf(stoppedAt ?? '') : o?.start ?? any;
         if (playlist.items[start] === undefined) return { ok: false, reason: 'empty' };
         playing = start;
         return { ok: true };
       },
       stopPlaylist: async () => {
+        if (playing !== null) stoppedAt = playlist.items[playing] ?? null;
         playing = null;
         return { ok: true };
       },
-      playlistState: async () => ({ playing: playing !== null, index: playing, id: playing === null ? null : playlist.items[playing] ?? null }),
+      playlistState: async () => ({ playing: playing !== null, index: playing, id: playing === null ? null : playlist.items[playing] ?? null, resume: playing === null && stoppedAt !== null && playlist.items.includes(stoppedAt) ? stoppedAt : null }),
       // A browser has no live preview: the stage keeps its art.
       preview: { show: async () => false, hide: done, sequence: async () => false, onProgress: () => none, view: done,
         onPosition: () => none, facial: async () => false, playGenerated: async () => false, control: done },

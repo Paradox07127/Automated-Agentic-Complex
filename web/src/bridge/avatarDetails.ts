@@ -58,18 +58,20 @@ export interface AvatarAction {
 export interface MotionPlaylist {
   /** Action ids, 1–64 bytes each, at most 192. */
   items: string[];
-  loop: 'off' | 'one' | 'all';
+  /** `shuffle` plays every item once a round in a random order, round after round. */
+  loop: 'off' | 'one' | 'all' | 'shuffle';
   speed: 0.5 | 1 | 2;
 }
 
-/** `avatar.playPlaylist`: `reason` is `empty` (no item she can play from `start` on) or `not_started` (the avatar took nothing). */
+/** `avatar.playPlaylist`: `reason` is `empty` (no item she can play from `start` on, or no show to `resume`) or `not_started` (the avatar took nothing). */
 export type PlaylistPlayResult = { ok: true } | { ok: false; reason: string };
 
-/** `avatar.playlistState`: the item playing now; `index` and `id` are null while the list is idle, and `index` is null when a single slot plays an action not in the list. */
+/** `avatar.playlistState`: the item playing now; `index` and `id` are null while the list is idle, and `index` is null when a single slot plays an action not in the list. `resume` is the item the last show stopped at before its end, while the list still has it and nothing of it plays. */
 export interface PlaylistState {
   playing: boolean;
   index: number | null;
   id: string | null;
+  resume: string | null;
 }
 
 /** Reply of setActionSwitches: the switches now in effect, the changes not taken, and why. */

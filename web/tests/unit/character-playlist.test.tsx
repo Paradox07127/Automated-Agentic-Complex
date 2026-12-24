@@ -50,17 +50,67 @@ describe('MMD list', () => {
   it('lets the speed and the repeat be picked before the first dance is added', async () => {
     const set = vi.spyOn(bridge.character, 'setPlaylist');
     await mount();
-    await click(within(await list()).getByRole('radio', { name: '单曲' }));
-    expect(set).toHaveBeenLastCalledWith('si', { items: [], loop: 'one', speed: 1 });
+    await click(within(await list()).getByRole('radio', { name: '随机' }));
+    expect(set).toHaveBeenLastCalledWith('si', { items: [], loop: 'shuffle', speed: 1 });
   });
 
   it('stops the list from its one key', async () => {
     await bridge.character.setPlaylist('si', { items: ['mmd_a', 'mmd_b'], loop: 'off', speed: 1 });
     const stop = vi.spyOn(bridge.avatar, 'stopPlaylist');
-    vi.spyOn(bridge.avatar, 'playlistState').mockResolvedValue({ playing: true, index: 1, id: 'mmd_b' });
+    vi.spyOn(bridge.avatar, 'playlistState').mockResolvedValue({ playing: true, index: 1, id: 'mmd_b', resume: null });
     await mount();
     await click(await within(await list()).findByRole('button', { name: /停止/ }));
     expect(stop).toHaveBeenCalled();
+  });
+
+  it('goes on from the dance a stopped show left, or from the start', async () => {
+    await bridge.character.setPlaylist('si', { items: ['mmd_x', 'mmd_a', 'mmd_b'], loop: 'off', speed: 1 });
+    vi.spyOn(bridge.avatar, 'playlistState').mockResolvedValue({ playing: false, index: null, id: null, resume: 'mmd_b' });
+    const play = vi.spyOn(bridge.avatar, 'playPlaylist').mockResolvedValue({ ok: true });
+    await mount();
+    const band = within(await list());
+    await click(await band.findByRole('button', { name: '继续第 2 支' }));
+    expect(play).toHaveBeenLastCalledWith({ resume: true });
+    await click(band.getByRole('button', { name: '从头连播' }));
+    expect(play).toHaveBeenLastCalledWith();
+    // Its dance taken out, there is nothing to go on with.
+    await press(row('mmd_b'), 'Delete');
+    expect(band.queryByRole('button', { name: /继续/ })).toBeNull();
+    expect(band.getByRole('button', { name: '连播' })).toBeTruthy();
+  });
+
+  it('adds every dance the search shows that she can play and the list lacks, in one save', async () => {
+    const more = ['乙一', '乙二', '乙三'].map((label, i) => ({ ...MMD[1]!, id: `mmd_b${i}`, label }));
+    install([...MMD, ...more]);
+    const baked = (a: AvatarAction, state: 'baked' | 'pending') => ({ ...LIBRARY[0]!, id: a.id, title: a.label, characters: [{ id: 'si', state, reason: null }] });
+    const late = { ...MMD[1]!, id: 'mmd_late', label: '乙四' };
+    vi.spyOn(bridge.mmd, 'list').mockResolvedValue({ ok: true, entries: [...LIBRARY, ...more.map((a) => baked(a, 'baked')), baked(late, 'pending')] });
+    await bridge.character.setPlaylist('si', { items: ['mmd_b1'], loop: 'off', speed: 1 });
+    const set = vi.spyOn(bridge.character, 'setPlaylist');
+    await mount();
+    await waitFor(() => expect(row('mmd_b1')).not.toBeNull());
+    await act(async () => void fireEvent.change(screen.getByRole('textbox', { name: '搜索舞蹈' }), { target: { value: '乙' } }));
+    await click(screen.getByRole('button', { name: '全部加入演出列表' }));
+    expect(set).toHaveBeenCalledExactlyOnceWith('si', { items: ['mmd_b1', 'mmd_b', 'mmd_b0', 'mmd_b2'], loop: 'off', speed: 1 });
+    expect(screen.queryByRole('button', { name: '全部加入演出列表' })).toBeNull();
+  });
+
+  it('adds the dances of the import that just finished from its result', async () => {
+    vi.mocked(bridge.mmd.list).mockRestore();
+    await mount();
+    const set = vi.spyOn(bridge.character, 'setPlaylist');
+    // The import key as if a folder of songs was picked.
+    const scan = bridge.mmd.scan.bind(bridge.mmd);
+    vi.spyOn(bridge.mmd, 'scan').mockImplementation(() => scan({ folder: true }));
+    await click(await screen.findByRole('button', { name: '导入 MMD…' }));
+    await click(within(await screen.findByRole('dialog', { name: '导入 MMD' })).getByRole('button', { name: /^导入 \d+ 支$/ }));
+    const result = await screen.findByText(/已导入 \d+ 支舞蹈/, {}, { timeout: 5000 });
+    const made = (await bridge.mmd.list() as { entries: { id: string }[] }).entries.map((e) => e.id).filter((id) => id.startsWith('mmd_dance_'));
+    expect(made.length).toBeGreaterThan(1);
+    const line = within(result.closest('[data-motion-import]')!.parentElement!);
+    await click(await line.findByRole('button', { name: '加入演出列表' }));
+    expect(set.mock.lastCall![1].items).toEqual(made);
+    expect(line.queryByRole('button', { name: '加入演出列表' })).toBeNull();
   });
 
   it('starts the list only once the edits made just before are saved', async () => {

@@ -62,7 +62,7 @@ export function mmdEntries(line: Json): MmdEntry[] {
 export const ART_TYPES = { head: 'png', portrait: 'png', silhouette: 'webp', card: 'webp' } as const;
 export type ArtKind = keyof typeof ART_TYPES;
 
-const LOOPS = ['off', 'one', 'all'];
+const LOOPS = ['off', 'one', 'all', 'shuffle'];
 /** The play speeds a page may ask for. */
 export const SPEEDS: readonly number[] = [0.5, 1, 2];
 
@@ -76,11 +76,11 @@ export function decodePlaylist(raw: unknown): MotionPlaylist {
   return { items, loop, speed };
 }
 
-/** `character.setPlaylist`'s argument: at most 192 action ids, `off|one|all`, 0.5, 1 or 2. */
+/** `character.setPlaylist`'s argument: at most 192 action ids, `off|one|all|shuffle`, 0.5, 1 or 2. */
 export function playlistArg(value: unknown): MotionPlaylist {
   if (!isObject(value) || !Array.isArray(value.items) || value.items.length > 192 || typeof value.loop !== 'string'
     || !LOOPS.includes(value.loop) || typeof value.speed !== 'number' || !SPEEDS.includes(value.speed)) {
-    throw new BridgeFailure('invalid_args', '{items, loop: off|one|all, speed: 0.5|1|2}');
+    throw new BridgeFailure('invalid_args', '{items, loop: off|one|all|shuffle, speed: 0.5|1|2}');
   }
   if (!value.items.every((i) => motionID(i) !== null)) throw new BridgeFailure('invalid_args', 'items: action ids of 1-64 bytes');
   return { items: value.items as string[], loop: value.loop as MotionPlaylist['loop'], speed: value.speed as MotionPlaylist['speed'] };

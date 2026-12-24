@@ -92,6 +92,22 @@ describe('her wheel', () => {
     expect(play).toHaveBeenCalledExactlyOnceWith({ start: 0 });
   });
 
+  it.each([[null, '播放演出列表', undefined], ['mmd_love', '继续演出列表', { resume: true }]])('plays her setlist from its start, or goes on where the last show stopped (%s)', async (resume, name, asks) => {
+    const { bridge, open, press, wheel } = await wheelOn();
+    const dance = (id: string): AvatarAction => ({ id, label: id, enabled: true, section: 'mmd', playable: true });
+    vi.spyOn(bridge.avatar, 'actions').mockResolvedValue([dance('mmd_jile'), dance('mmd_love')]);
+    vi.spyOn(bridge.character, 'getPlaylist').mockResolvedValue({ items: ['mmd_gone', 'mmd_jile', 'mmd_love'], loop: 'off', speed: 1 });
+    vi.spyOn(bridge.avatar, 'playlistState').mockResolvedValue({ playing: false, index: null, id: null, resume });
+    const play = vi.spyOn(bridge.avatar, 'playPlaylist').mockResolvedValue({ ok: true });
+    await open();
+    await press('1');
+    expect(screen.getByRole('menuitem', { name: `2 ${name}` })).toBeTruthy();
+    await press('ArrowRight', 'ArrowRight');
+    if (resume) expect(wheel().textContent).toContain('从第 2 支继续');
+    await press('2');
+    expect(play.mock.calls).toEqual([asks ? [asks] : []]);
+  });
+
   it('the held right button back on 舞蹈 over an empty slot opens it', async () => {
     const { command, press } = await wheelOn();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });

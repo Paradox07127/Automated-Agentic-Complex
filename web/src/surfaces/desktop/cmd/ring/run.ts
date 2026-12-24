@@ -10,7 +10,7 @@ import { reasonOrOff } from '../../reason';
 import type { CmdActionId, CmdItem, CmdLevel } from '../actions';
 
 /** A wheel item that runs; the others open a level or 自定义时长's card. */
-export type RunItem = Pick<CmdItem, 'label' | 'to' | 'start' | 'play' | 'pose' | 'minutes'> & { id: Exclude<CmdActionId, CmdLevel | 'quietCustom'> };
+export type RunItem = Pick<CmdItem, 'label' | 'to' | 'start' | 'resume' | 'play' | 'pose' | 'minutes'> & { id: Exclude<CmdActionId, CmdLevel | 'quietCustom'> };
 
 type RunState = Pick<DesktopState, 'live' | 'freeRoam' | 'framing'> | null;
 
@@ -76,7 +76,7 @@ export async function runCmdAction(item: RunItem, state: RunState): Promise<void
           return;
         }
         // The list plays on from this dance with its own loop setting.
-        const r = await avatar.playPlaylist({ start: item.start ?? 0 });
+        const r = await avatar.playPlaylist(...(item.resume ? [{ resume: item.resume }] : item.start !== undefined ? [{ start: item.start }] : []));
         if (!r.ok) desktop.notice(t('surfaces:ring.receipt.danceFailed', { name: item.label, reason: t(r.reason === 'empty' ? 'surfaces:ring.receipt.notInSetlist' : 'surfaces:ring.receipt.noResponse') }));
         return;
       }

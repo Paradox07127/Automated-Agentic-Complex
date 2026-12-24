@@ -78,7 +78,8 @@ export type AvatarOps = MotionAvatarOps & {
   /** Shows or hides the weapon some motions put in her hands; main surface only. */
   setWeapon(character: string, shown: boolean): Promise<void>;
   /** Plays the MMD list from item `start` (default 0), skipping the items the current character cannot play; not on onboarding. */
-  playPlaylist(o?: { start?: number }): Promise<PlaylistPlayResult>;
+  /** From the item `start`, or with `resume` from the one the last show stopped at; without either from the first, or any when shuffled. */
+  playPlaylist(o?: { start?: number } | { resume: true }): Promise<PlaylistPlayResult>;
   stopPlaylist(): Promise<{ ok: true }>;
   playlistState(): Promise<PlaylistState>;
   preview: PreviewOps;
