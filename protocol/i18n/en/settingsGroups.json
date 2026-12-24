@@ -511,7 +511,7 @@
       "dshLogin": "Uses the account signed in to the DeepSeek app",
       "api_key": "Uses the API Key saved below (billed by usage)",
       "own": "Uses whichever sign-in works, and says so above",
-      "info": "A ChatGPT account can be signed in to Codex in the terminal, to Codex in this app, or to Pi; any one of them is enough. Another one is used only while the one you picked is signed out, and never a pay-per-use API key. “Use API Credentials” uses the key saved below (billed by usage)."
+      "info": "A ChatGPT account can be signed in to Codex in the terminal, to Codex in this app, or to Pi; any one of them is enough. Another one is used only while the one you picked is signed out, and never a pay-per-use API key. “OpenAI API” uses the key saved below (billed by usage)."
     },
     "acpOwnLogin": "Uses the ACP agent’s own sign-in; after picking an agent, you can sign in here",
     "mainModelDesc": "Leave empty to use the AI engine’s default model",
@@ -576,21 +576,8 @@
       "noProtocol": "Connection entry unavailable",
       "notSignedIn": "Not signed in"
     },
-    "feature": {
-      "domain_tools": "Files & outputs",
-      "memory_write_and_journal": "Long-term memory & records",
-      "automatic_memory_observation_proactive": "Auto memory & context",
-      "goal_and_job_interaction": "Background tasks",
-      "parallel_background_tasks": "Parallel tasks",
-      "clarification_and_approval": "Questions & approvals",
-      "native_shell": "Native run tools",
-      "native_resume": "Native session resume",
-      "native_computer_use": "Native computer control"
-    },
     "notReady": "Not ready: {{reason}}",
     "autoSelected": "Auto-selected",
-    "supports": "Supports",
-    "noFeatures": "Save and refresh to see what this AI engine supports",
     "busy": "A task is running; switching AI engines or changing settings will interrupt it"
   },
   "kernelLogin": {

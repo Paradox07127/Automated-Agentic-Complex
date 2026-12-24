@@ -4,30 +4,6 @@ import type { WireRuntimePublic } from '../domain/wire';
 import { WIRE_RUNTIME } from './fixtures';
 import { ACP_GONE } from './fixtures/acpAgents';
 
-const feature = (implemented: boolean, reason: string | null = null, enabled?: boolean) => ({ implemented, ...(enabled === undefined ? {} : { enabled }), reason });
-
-/** character_agent/services/capabilities.py describe() for the selected Codex; public()'s `capabilities`. */
-const CAPABILITIES = {
-  backend: WIRE_RUNTIME.backend,
-  authenticated: true,
-  entry_supported: true,
-  task_verified: null,
-  features: {
-    domain_tools: feature(true),
-    automatic_memory_observation_proactive: feature(true),
-    goal_and_job_interaction: feature(true),
-    memory_write_and_journal: feature(true),
-    native_shell: feature(true, 'kernel_own_tools', true),
-    clarification_and_approval: feature(true, 'product_request_inbox', WIRE_RUNTIME.interactive_tools),
-    native_resume: feature(false, 'product_checkpoints_only'),
-    parallel_background_tasks: feature(true),
-    // Codex searches with its own web_search; agentd's web_fetch reads pages.
-    web_access: { implemented: true, enabled: WIRE_RUNTIME.web_access !== 'off', mode: WIRE_RUNTIME.web_access, reason: null,
-      search_via: WIRE_RUNTIME.web_access === 'off' ? null : 'kernel',
-      fetch_via: WIRE_RUNTIME.web_access === 'search_and_fetch' ? 'agentd' : null, backend_required: false },
-  },
-};
-
 const profile = (id: string, title: string, base_url: string, docs: string) => ({
   id, title, base_url, docs, harness: 'pi', auth_source: 'api_key',
 });
@@ -35,7 +11,8 @@ const profile = (id: string, title: string, base_url: string, docs: string) => (
 /** integration.py public() for the selected Codex; provider_profiles is providers.py catalog(). */
 const PUBLIC = {
   ...WIRE_RUNTIME,
-  capabilities: CAPABILITIES as unknown as WireRuntimePublic['capabilities'],
+  // Codex searches with its own web_search; agentd's web_fetch reads pages.
+  web: { search_via: 'kernel' as const, fetch_via: null, backend_required: false },
   provider_profiles: [
     profile('xai', 'Grok / xAI', 'https://api.x.ai/v1', 'https://docs.x.ai/developers/tools/function-calling'),
     profile('deepseek', 'DeepSeek', 'https://api.deepseek.com', 'https://api-docs.deepseek.com/'),

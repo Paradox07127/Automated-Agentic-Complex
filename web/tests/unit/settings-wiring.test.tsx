@@ -202,11 +202,7 @@ it('deletes recent records and the activity log, says how many, and drops the ca
   expect(reload.mock.calls).toEqual([['purged'], ['purged']]);
 });
 
-const searching = (): Loaded => {
-  const caps = d.runtime.capabilities as { features: Record<string, unknown> };
-  return { ...d, runtime: { ...d.runtime, capabilities: { ...caps, features: { ...caps.features,
-    web_access: { mode: 'search', search_via: 'agentd', fetch_via: null, backend_required: true } } } } as WireRuntimePublic };
-};
+const searching = (): Loaded => ({ ...d, runtime: { ...d.runtime, web_access: 'search', web: { search_via: 'agentd', fetch_via: null, backend_required: true } } });
 
 it('asks before another service drops the saved key, and keeps the service when the ask is canceled', async () => {
   request.mockImplementation((method, p, body) =>

@@ -1614,31 +1614,7 @@ export interface CharacterRuntimeResponse {
     detail: string | null;
     accounts: Record<string, { signed_in: boolean; email: string | null; plan: string | null }>;
   };
-  capabilities: {
-    backend: string;
-    authenticated: boolean;
-    entry_supported: boolean;
-    task_verified: unknown;
-    features: {
-      domain_tools: { implemented: boolean; reason: unknown };
-      automatic_memory_observation_proactive: { implemented: boolean; reason: unknown };
-      goal_and_job_interaction: { implemented: boolean; reason: unknown };
-      memory_write_and_journal: { implemented: boolean; reason: unknown };
-      web_access: {
-        implemented: boolean;
-        enabled: boolean;
-        mode: string;
-        reason: unknown;
-        search_via: unknown;
-        fetch_via: unknown;
-        backend_required: boolean;
-      };
-      native_shell: { implemented: boolean; enabled: boolean; reason: string | null };
-      clarification_and_approval: { implemented: boolean; enabled: boolean; reason: string | null };
-      native_resume: { implemented: boolean; reason: string | null };
-      parallel_background_tasks: { implemented: boolean; reason: unknown };
-    };
-  };
+  web: { search_via: 'kernel' | 'agentd' | null; fetch_via: 'kernel' | 'agentd' | null; backend_required: boolean };
   provider_profiles: Array<{ id: string; title: string; base_url: string; docs: string; harness: string; auth_source: string }>;
 }
 

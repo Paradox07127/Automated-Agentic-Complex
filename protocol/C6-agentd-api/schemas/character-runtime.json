@@ -463,208 +463,32 @@
     "product_login": {
       "$ref": "character-login.json"
     },
-    "capabilities": {
+    "web": {
       "type": "object",
       "properties": {
-        "backend": {
-          "type": "string"
+        "search_via": {
+          "enum": [
+            "kernel",
+            "agentd",
+            null
+          ]
         },
-        "authenticated": {
-          "type": "boolean"
+        "fetch_via": {
+          "enum": [
+            "kernel",
+            "agentd",
+            null
+          ]
         },
-        "entry_supported": {
-          "type": "boolean"
-        },
-        "task_verified": {},
-        "features": {
-          "type": "object",
-          "properties": {
-            "domain_tools": {
-              "type": "object",
-              "properties": {
-                "implemented": {
-                  "type": "boolean"
-                },
-                "reason": {}
-              },
-              "required": [
-                "implemented",
-                "reason"
-              ],
-              "additionalProperties": false
-            },
-            "automatic_memory_observation_proactive": {
-              "type": "object",
-              "properties": {
-                "implemented": {
-                  "type": "boolean"
-                },
-                "reason": {}
-              },
-              "required": [
-                "implemented",
-                "reason"
-              ],
-              "additionalProperties": false
-            },
-            "goal_and_job_interaction": {
-              "type": "object",
-              "properties": {
-                "implemented": {
-                  "type": "boolean"
-                },
-                "reason": {}
-              },
-              "required": [
-                "implemented",
-                "reason"
-              ],
-              "additionalProperties": false
-            },
-            "memory_write_and_journal": {
-              "type": "object",
-              "properties": {
-                "implemented": {
-                  "type": "boolean"
-                },
-                "reason": {}
-              },
-              "required": [
-                "implemented",
-                "reason"
-              ],
-              "additionalProperties": false
-            },
-            "web_access": {
-              "type": "object",
-              "properties": {
-                "implemented": {
-                  "type": "boolean"
-                },
-                "enabled": {
-                  "type": "boolean"
-                },
-                "mode": {
-                  "type": "string"
-                },
-                "reason": {},
-                "search_via": {},
-                "fetch_via": {},
-                "backend_required": {
-                  "type": "boolean"
-                }
-              },
-              "required": [
-                "implemented",
-                "enabled",
-                "mode",
-                "reason",
-                "search_via",
-                "fetch_via",
-                "backend_required"
-              ],
-              "additionalProperties": false
-            },
-            "native_shell": {
-              "type": "object",
-              "properties": {
-                "implemented": {
-                  "type": "boolean"
-                },
-                "enabled": {
-                  "type": "boolean"
-                },
-                "reason": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                }
-              },
-              "required": [
-                "implemented",
-                "enabled",
-                "reason"
-              ],
-              "additionalProperties": false
-            },
-            "clarification_and_approval": {
-              "type": "object",
-              "properties": {
-                "implemented": {
-                  "type": "boolean"
-                },
-                "enabled": {
-                  "type": "boolean"
-                },
-                "reason": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                }
-              },
-              "required": [
-                "implemented",
-                "enabled",
-                "reason"
-              ],
-              "additionalProperties": false
-            },
-            "native_resume": {
-              "type": "object",
-              "properties": {
-                "implemented": {
-                  "type": "boolean"
-                },
-                "reason": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                }
-              },
-              "required": [
-                "implemented",
-                "reason"
-              ],
-              "additionalProperties": false
-            },
-            "parallel_background_tasks": {
-              "type": "object",
-              "properties": {
-                "implemented": {
-                  "type": "boolean"
-                },
-                "reason": {}
-              },
-              "required": [
-                "implemented",
-                "reason"
-              ],
-              "additionalProperties": false
-            }
-          },
-          "required": [
-            "domain_tools",
-            "automatic_memory_observation_proactive",
-            "goal_and_job_interaction",
-            "memory_write_and_journal",
-            "web_access",
-            "native_shell",
-            "clarification_and_approval",
-            "native_resume",
-            "parallel_background_tasks"
-          ],
-          "additionalProperties": false
+        "backend_required": {
+          "type": "boolean",
+          "description": "Searching needs a search service and none is set up."
         }
       },
       "required": [
-        "backend",
-        "authenticated",
-        "entry_supported",
-        "task_verified",
-        "features"
+        "search_via",
+        "fetch_via",
+        "backend_required"
       ],
       "additionalProperties": false
     },
@@ -737,7 +561,7 @@
     "busy",
     "pi_session",
     "product_login",
-    "capabilities",
+    "web",
     "provider_profiles",
     "models_by_backend"
   ],
@@ -876,56 +700,10 @@
           }
         }
       },
-      "capabilities": {
-        "backend": "codex",
-        "authenticated": true,
-        "entry_supported": true,
-        "task_verified": null,
-        "features": {
-          "domain_tools": {
-            "implemented": true,
-            "reason": null
-          },
-          "automatic_memory_observation_proactive": {
-            "implemented": true,
-            "reason": null
-          },
-          "goal_and_job_interaction": {
-            "implemented": true,
-            "reason": null
-          },
-          "memory_write_and_journal": {
-            "implemented": true,
-            "reason": null
-          },
-          "web_access": {
-            "implemented": true,
-            "enabled": false,
-            "mode": "off",
-            "reason": null,
-            "search_via": null,
-            "fetch_via": null,
-            "backend_required": false
-          },
-          "native_shell": {
-            "implemented": true,
-            "enabled": true,
-            "reason": "kernel_own_tools"
-          },
-          "clarification_and_approval": {
-            "implemented": true,
-            "enabled": true,
-            "reason": "product_request_inbox"
-          },
-          "native_resume": {
-            "implemented": false,
-            "reason": "product_checkpoints_only"
-          },
-          "parallel_background_tasks": {
-            "implemented": true,
-            "reason": null
-          }
-        }
+      "web": {
+        "search_via": null,
+        "fetch_via": null,
+        "backend_required": false
       },
       "models_by_backend": {},
       "provider_profiles": [

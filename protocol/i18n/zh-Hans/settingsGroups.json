@@ -508,7 +508,7 @@
       "dshLogin": "使用 DeepSeek 客户端中的已登录账号",
       "api_key": "使用下方保存的 API Key（按用量计费）",
       "own": "自动使用已登录的那一处，并在上方写明",
-      "info": "ChatGPT 账号可以在终端的 Codex、应用内的 Codex 或 Pi 里登录，任一处登录了就能用；你选的那一处没有登录时才改用别处，且不会改用按量计费的 API Key。「使用 API 凭据」使用下方保存的 API Key（按用量计费）。"
+      "info": "ChatGPT 账号可以在终端的 Codex、应用内的 Codex 或 Pi 里登录，任一处登录了就能用；你选的那一处没有登录时才改用别处，且不会改用按量计费的 API Key。「OpenAI API」使用下方保存的 API Key（按用量计费）。"
     },
     "acpOwnLogin": "使用 ACP 智能体自身登录方式；选定智能体后，可在此完成登录",
     "mainModelDesc": "留空时使用 AI 引擎的默认模型",
@@ -573,21 +573,8 @@
       "noProtocol": "通信入口不可用",
       "notSignedIn": "未登录"
     },
-    "feature": {
-      "domain_tools": "资料与产物工具",
-      "memory_write_and_journal": "长期记忆与生成记录",
-      "automatic_memory_observation_proactive": "自动记忆与现场理解",
-      "goal_and_job_interaction": "后台任务交互",
-      "parallel_background_tasks": "后台任务并行",
-      "clarification_and_approval": "澄清与操作审批",
-      "native_shell": "AI 引擎原生执行工具",
-      "native_resume": "AI 引擎原生会话恢复",
-      "native_computer_use": "AI 引擎原生电脑操作"
-    },
     "notReady": "未就绪：{{reason}}",
     "autoSelected": "自动选择",
-    "supports": "支持能力",
-    "noFeatures": "保存并刷新后将显示该 AI 引擎支持的能力",
     "busy": "当前正在执行任务；切换 AI 引擎或更改配置将中断本次运行"
   },
   "kernelLogin": {

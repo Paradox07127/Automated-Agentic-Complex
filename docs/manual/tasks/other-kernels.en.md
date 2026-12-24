@@ -150,9 +150,9 @@ To switch back: click the Pi card.
 
 **There is no “Test Connection”**: only Pi has it. For an external AI engine, just say something to her to see if it works.
 
-**I signed in in the terminal, but it still says not signed in here**: click “Check Again”. “Account Source” must not be “Use API Credentials”.
+**I signed in in the terminal, but it still says not signed in here**: click “Check Again”, and pick “ChatGPT Account (Automatic)”, not “OpenAI API”.
 
-**You want Codex to use another provider’s compatible API**: the API key under “Account Source” is meant to be an official OpenAI key. For other providers, use Pi’s “Compatible API”.
+**You want Codex to use another provider’s compatible API**: “OpenAI API” works only with an official OpenAI key. For other providers, use Pi’s “Compatible API”.
 
 **The program that runs the chat didn’t start in time**: click “Check Again”. If that does not help, run the program once by itself in a terminal and see what it reports.
 

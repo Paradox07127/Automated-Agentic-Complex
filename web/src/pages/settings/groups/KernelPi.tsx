@@ -54,7 +54,7 @@ export function WorkspaceRow({ off }: { off?: string }) {
   return <PathRow id="workspace" desc={off ?? t('kernelPi.workspaceDesc')} off={off} value={String(model.value('workspace') || defaultWorkspaceText())} pick={(files) => files.pickFolder({ purpose: 'session_cwd' })} none={t('kernelPi.noFolder')} />;
 }
 
-export function KernelPi({ children, more }: { children?: ReactNode; more?: ReactNode }) {
+export function KernelPi({ children }: { children?: ReactNode }) {
   const { t } = useTranslation('settingsGroups');
   const { runtime } = useSettings();
   const c = useControls();
@@ -104,7 +104,6 @@ export function KernelPi({ children, more }: { children?: ReactNode; more?: Reac
         ) : (
           <SetRow id="piTools" title={labelOf('piTools')} control={<Missing why="na" reason={t('kernelPi.notStarted')} />} />
         ))}
-      {more}
     </SetSection>
   );
 }

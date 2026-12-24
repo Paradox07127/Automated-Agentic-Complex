@@ -19,7 +19,6 @@ from character_agent.services.approvals import Call, WorkApprovals, harness_call
 from character_agent.services.interactions import InteractionService, QuestionTurn, answer_text, asked_text, question_text
 from character_agent.services.memory_service import MemoryTurn
 from character_agent.services.product_guide import ProductGuideTurn
-from character_agent.services.capabilities import own_tools_in_chat
 from character_agent.services.jobs import JobCoordinator, JobStore
 from character_agent.services.orchestration import OrchestrationTurn
 from character_agent.engine import DEFAULT_MODEL, Engine, KernelNotReady, account, finished_attrs
@@ -1141,7 +1140,7 @@ class CharacterAgentController:
     def _line_runtime(self, config, actor_id, native):
         runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir),
             lambda definitions, own_tools: self.engine._session_factory(definitions, config, actor_id,
-                native_tools=own_tools and own_tools_in_chat(config['backend'])),
+                native_tools=own_tools and (config['backend'] != 'pi' or plugins.on('personal_agent'))),
             self.workspace if self.jobs else None, backend=config['backend'], model=self.engine._model(config),
             event_sink=self._event, run_store=self.store, tools=self.tools, egress=self.server.egress,
             fresh_turns=actor_id is not None and config['backend'] != 'pi',

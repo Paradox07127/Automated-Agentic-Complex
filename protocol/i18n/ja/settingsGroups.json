@@ -508,7 +508,7 @@
       "dshLogin": "DeepSeek アプリでログイン済みのアカウントを使います",
       "api_key": "下に保存した API Key を使います（従量課金）",
       "own": "ログイン済みのものを自動で使い、上に表示します",
-      "info": "ChatGPT アカウントは、ターミナルの Codex、アプリ内の Codex、Pi のどれかでログインしていれば使えます。選んだ場所がログアウトしている間だけ別の場所を使い、従量課金の API Key に切り替わることはありません。「API 認証情報を使用」は下に保存した API Key を使います（従量課金）。"
+      "info": "ChatGPT アカウントは、ターミナルの Codex、アプリ内の Codex、Pi のどれかでログインしていれば使えます。選んだ場所がログアウトしている間だけ別の場所を使い、従量課金の API Key に切り替わることはありません。「OpenAI API」は下に保存した API Key を使います（従量課金）。"
     },
     "acpOwnLogin": "ACP エージェント自体のログイン方法を使います。エージェントを選ぶと、ここでログインできます",
     "mainModelDesc": "空欄のときは AIエンジンのデフォルトモデルを使います",
@@ -573,21 +573,8 @@
       "noProtocol": "通信の入口が使用できません",
       "notSignedIn": "未ログイン"
     },
-    "feature": {
-      "domain_tools": "資料と成果物のツール",
-      "memory_write_and_journal": "長期記憶と生成記録",
-      "automatic_memory_observation_proactive": "自動記憶と状況理解",
-      "goal_and_job_interaction": "バックグラウンドタスク",
-      "parallel_background_tasks": "バックグラウンドタスクの並列実行",
-      "clarification_and_approval": "確認と操作の承認",
-      "native_shell": "エンジン独自の実行ツール",
-      "native_resume": "エンジン独自のセッション再開",
-      "native_computer_use": "エンジン独自のPC操作"
-    },
     "notReady": "準備未完了：{{reason}}",
     "autoSelected": "自動選択",
-    "supports": "対応機能",
-    "noFeatures": "保存して更新すると、この AIエンジンが対応する機能を表示します",
     "busy": "タスクを実行中です。AIエンジンの切り替えや設定の変更で中断されます"
   },
   "kernelLogin": {

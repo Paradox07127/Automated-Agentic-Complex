@@ -7,7 +7,6 @@ from character_agent.harness import acp_agents, deepseek
 from character_agent.harness.discovery import DiscoveryService
 from character_agent.harness.pi_config import user_models_path
 from character_agent.harness.registry import HARNESSES, acp_agent, native_web
-from character_agent.services.capabilities import describe as describe_capabilities
 from character_agent.services.kernel_login import KernelLogin
 from character_agent.services.providers import PROFILES, catalog, connection
 from character_agent.services.settings import RuntimeSettings, engine_defaults
@@ -287,8 +286,11 @@ class Engine:
                     != config["approval_mode"] else None,
                 "pi_session": self._pi_facts, "product_login": self.logins.public()}
         self._last_public = value
-        value["capabilities"] = describe_capabilities(config, selected,
-            kernel_web=native_web(config), search_ready=self.web_search.backend() is not None)
+        mode, native = config["web_access"], native_web(config)
+        search_via = None if mode == "off" else "kernel" if "search" in native else "agentd"
+        value["web"] = {"search_via": search_via,
+                        "fetch_via": None if mode != "search_and_fetch" else "kernel" if "fetch" in native else "agentd",
+                        "backend_required": search_via == "agentd" and self.web_search.backend() is None}
         value['provider_profiles'] = catalog()
         return value
 

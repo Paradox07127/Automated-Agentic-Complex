@@ -5,7 +5,7 @@ import i18next from '../../../i18n';
 import { kernelBreak } from '../../../features/kernel';
 import { usePlugins } from '../../../shell/plugins';
 import { openHelp } from '../../../features/help/open';
-import { Btn, Fold, Pill, RadioDot, Select, Skel } from '../../../ui';
+import { Btn, RadioDot, Select, Skel } from '../../../ui';
 import { LoadBar } from '../../../ui/game';
 import { useControls } from '../controls';
 import { SettingsCtx, useSettings } from '../ctx';
@@ -210,45 +210,6 @@ function EngineNote({ wanted }: { wanted: string | null }) {
   );
 }
 
-/** What the saved kernel can do as agentd reports it (`capabilities.features`): wired ones as chips, lit while switched on. */
-const FEATURE = [
-  'domain_tools',
-  'memory_write_and_journal',
-  'automatic_memory_observation_proactive',
-  'goal_and_job_interaction',
-  'parallel_background_tasks',
-  'clarification_and_approval',
-  'native_shell',
-  'native_resume',
-  'native_computer_use',
-] as const;
-
-function Supports() {
-  const { t } = useTranslation(['settingsGroups', 'common']);
-  const { model, runtime, goRow } = useSettings();
-  const features = (runtime!.wire.capabilities as { features?: Record<string, { implemented?: boolean; enabled?: boolean }> } | undefined)?.features ?? {};
-  const computerUse = model.value('plugins.computer_use') === true;
-  const shown = FEATURE.filter((key) => features[key]?.implemented);
-  return (
-    <Fold id="kernel.supports" label={t('kernelCard.supports')} count={shown.length + 1}>
-      <div className={styles.can} role="list" aria-label={t('kernelCard.supports')}>
-        {shown.map((key) => (
-          <span key={key} role="listitem">
-            <Pill dashed={features[key]?.enabled === false}>{t(`kernelCard.feature.${key}`)}</Pill>
-          </span>
-        ))}
-        {Object.keys(features).length === 0 && <span className={styles.t3}>{t('kernelCard.noFeatures')}</span>}
-        <span role="listitem">
-          <Pill size="lg" dashed={!computerUse}>
-            {labelOf('plugins.computer_use')}
-            {!computerUse && <Btn variant="link" onClick={() => goRow('plugins.computer_use')}>{t('common:actions.turnOnInSettings')}</Btn>}
-          </Pill>
-        </span>
-      </div>
-    </Fold>
-  );
-}
-
 function OtherSections({ acp, background, mainKey, models: kernelModels }: { acp: AcpState; background: ReactNode; mainKey: string; models: KernelModels }) {
   const { t } = useTranslation('settingsGroups');
   const { model, ro, agentdOff, runtime, models } = useSettings();
@@ -429,12 +390,11 @@ function RunSection() {
   const exeRow = local && (
     <PathRow id="exe" desc={t('kernel.exe.descAuto')} value={String(model.value('exe') || t('kernel.exe.auto'))} pick={(files) => files.pickFile({ purpose: 'runtime_executable' })} none={t('kernel.exe.noFile')} />
   );
-  if (selected === 'pi') return <KernelPi more={<Supports />}>{exeRow}</KernelPi>;
+  if (selected === 'pi') return <KernelPi>{exeRow}</KernelPi>;
   return (
     <SetSection title={t('engine.run')}>
       {exeRow}
       <WorkspaceRow />
-      <Supports />
     </SetSection>
   );
 }

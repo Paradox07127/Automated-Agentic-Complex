@@ -149,13 +149,6 @@
   font-size: 12px;
 }
 
-.can {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
 /* Fixed in-window keys: one key legend each, as many columns as fit. */
 .fixedKeys {
   display: grid;

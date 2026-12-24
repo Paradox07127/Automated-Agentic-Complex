@@ -16,8 +16,6 @@ import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import { KeyEditor } from './ApiKey';
 
-interface WebFeature { mode: string; search_via: 'kernel' | 'agentd' | null; fetch_via: 'kernel' | 'agentd' | null; backend_required: boolean }
-
 const APPROVAL_MODES = ['ask', 'auto', 'all'] as const;
 const LEVELS = ['off', 'search', 'search_and_fetch'] as const;
 const PROVIDERS = [
@@ -31,10 +29,11 @@ function WebAccessSection() {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { runtime, ro, model } = useSettings();
   const c = useControls();
-  const web = (runtime?.wire.capabilities as { features?: { web_access?: WebFeature } } | undefined)?.features?.web_access;
+  const web = runtime?.wire.web;
+  const mode = runtime?.wire.web_access ?? 'off';
   const qc = useQueryClient();
   const [saving, setSaving] = useState(false);
-  const needsService = web?.mode !== 'off' && web?.search_via === 'agentd';
+  const needsService = web?.search_via === 'agentd';
   const queryKey = ['settings', 'web-search'];
   const search = useQuery({ queryKey, queryFn: () => get<AgentWebSearchResponse>('/agent/web-search'), enabled: needsService, refetchOnWindowFocus: false });
   const backend = search.data;
@@ -50,10 +49,10 @@ function WebAccessSection() {
       setSaving(false);
     }
   };
-  const via = (v: WebFeature['search_via']) => (v === 'kernel' ? t('webAccess.viaKernel') : v === 'agentd' ? t('webAccess.searchService') : null);
+  const via = (v: 'kernel' | 'agentd' | null) => (v === 'kernel' ? t('webAccess.viaKernel') : v === 'agentd' ? t('webAccess.searchService') : null);
   const searchVia = via(web?.search_via ?? null);
-  const same = runtime?.selected === 'codex' && web !== undefined && web.mode !== 'off';
-  const desc = same ? t('webAccess.codexSame') : !web || web.mode === 'off' ? i18next.t('settings:rowDesc.webAccess')
+  const same = runtime?.selected === 'codex' && mode !== 'off';
+  const desc = same ? t('webAccess.codexSame') : !web || mode === 'off' ? i18next.t('settings:rowDesc.webAccess')
     : web.backend_required ? t('webAccess.noSearch')
     : [searchVia && t('webAccess.searchVia', { via: searchVia }), web.fetch_via && t('webAccess.fetchVia', { via: web.fetch_via === 'kernel' ? t('webAccess.viaKernel') : t('webAccess.builtIn') })].filter(Boolean).join(' │ ');
   const name = PROVIDERS.find((o) => o.value === backend?.provider)?.label ?? backend?.provider ?? '';
