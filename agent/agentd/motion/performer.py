@@ -4,6 +4,7 @@ import json
 import logging
 import math
 from pathlib import Path
+import random
 import re
 import secrets
 import shutil
@@ -27,13 +28,14 @@ from motion.catalog import prompt_key
 from motion.provider import HttpMotionProvider
 from character.director import ONE_SHOT_WAIT
 from traces.trace_store import new_trace_id
+from voice.providers.local_proc import READY
 
 LOG = logging.getLogger(__name__)
 PERFORM_BUDGET = 4.0  # s from a reply's marker to the publish; the clause's authored gesture plays meanwhile
 REQUEST_BUDGET = 2.5  # s: the host plays the pack's clip once a requested motion is this late
 RETARGET_RESERVE = 0.3  # s kept for retarget and store after generate
 MIN_TOE_CM = -3.0  # a perform whose source toes sink deeper than this below Kimodo's ground: not published
-MIN_PELVIS_M = 0.45  # a walk, turn or lean whose target pelvis drops below this is collapsed/fallen: not published
+MIN_PELVIS_M = 0.45  # a walk or turn whose target pelvis drops below this is collapsed/fallen: not published
 LOW_END = 0.85  # of her standing pelvis height: a perform that ends lower gets RISE after it
 RISE = ("A person stands up straight.", 2.0)
 TRIES = 3
@@ -41,6 +43,7 @@ TRIES = 3
 MAX_SKIN_STEP_DEG = 60.0
 PRIORITY = 1
 HOST_WAIT = 6.0  # s an offered library row's files stay: the host waits up to 5 s for them before it plays
+FAVOURITE_SHARE = 0.5
 RECEIPT_WAIT = 1.0  # s the user's play of a library motion waits for the renderer's first receipt of it
 TRY_BUDGET = 30.0  # s for a try's generate: the motion service's own timeout
 WARM_EVERY = 60.0  # s between two warms; the service keeps its text encoder 15 idle minutes by default
@@ -485,7 +488,7 @@ class Performer:
                     "detail": redact(plain_text(done.stderr[-1000:]), contacts=False)[0][-500:]}
 
     def play_kept(self, motion_id, generation, source="user", offer=None):
-        """POST /motions/library/<id>/play: the user's perform of a library motion; source tick: her own ambient one.
+        """POST /motions/library/<id>/play: the user's perform of a library motion; source tick: her own idle one.
         None for a motion she lacks or that another body made, else {accepted, reason?}; the user's waits RECEIPT_WAIT
         for the renderer's rejection, her own never waits: it runs on the Director's thread."""
         package, row = self._row(motion_id)
@@ -509,6 +512,14 @@ class Performer:
         if source == "user" and answered.wait(RECEIPT_WAIT) and heard[0][0] == "rejected":
             return {"accepted": False, "reason": heard[0][1]}
         return {"accepted": True}
+
+    def play_favourite(self, offer):
+        """Her idle moment: FAVOURITE_SHARE of them do the motion the user kept that she did longest ago, through offer."""
+        if not (plugins.on("motion_generation") or plugins.on("motion_capture")) or random.random() >= FAVOURITE_SHARE:
+            return False
+        rows = [row for row in self.library_rows() if row["kept"] and row["checks"] == [] and self.fits(row.get("path"))]
+        played = rows and self.play_kept(min(rows, key=longest_ago)["id"], self.generation(), source="tick", offer=offer)
+        return bool(played and played["accepted"])
 
     def request(self, body):
         """Runs a checked POST /motions/generate body on the geometry thread; a newer request for the same
@@ -646,8 +657,17 @@ class Performer:
             return {"ok": False, "reason": _reason(error, f"{stage}_failed")}
         return {"ok": True, "total_ms": ms_between(called, self.clock()), **health}
 
-    def ranges(self):
-        return {} if self.service_url is None else self.client.parameters(self.service_url)
+    def ranges(self, ask=False):
+        """Of the service's parameters; ask: one that never answered is asked, which takes up to DOCUMENT_TIMEOUT, but an
+        installed one only while it runs."""
+        url = self.service_url
+        if ask and url is not None and not self.client.answered(url) \
+                and (self.installed is None or self.installed.status().state == READY):
+            try:
+                self.client.health(url, self.settings.token())
+            except ServiceError as error:
+                LOG.info("motion ranges not read: %s", error.reason)
+        return {} if url is None else self.client.parameters(url)
 
     def clip(self, motion_id):
         """MotionStore.get of motion_id, else the current character's library motion of that id; None without either."""
@@ -766,10 +786,9 @@ class Performer:
                                                 [(prompt, seconds)], constraints=constraints)
                 done = self.clock()
                 self._in_time(began, REQUEST_BUDGET)
-                return npz, done, heading_problems(kind, seconds, constraints, retarget.heading(npz)) \
-                    if kind in HEADED else []
+                return npz, done, heading_problems(kind, seconds, constraints, retarget.heading(npz))
             npz, generated, problems = generate()
-            checked = {"retried": False, "problems": problems} if kind in HEADED else {}
+            checked = {"retried": False, "problems": problems}
             if problems and self._left(began, REQUEST_BUDGET) >= 1.2 * (generated - called):
                 checked["retried"] = True
                 npz, generated, problems = generate()
@@ -777,7 +796,7 @@ class Performer:
             if problems:
                 raise ServiceError("off_heading")
             stage = "retarget"
-            clip = _retargeted(retarget, npz, model, kind, geometry=body["geometry"])
+            clip = _retargeted(retarget, npz, model, kind)
             retargeted = self.clock()
             self._in_time(began, REQUEST_BUDGET)
             checks = _failed_checks(clip.quality, kind)
@@ -1059,16 +1078,12 @@ class MotionStore:
 
 # Geometry: rig root frame, Unity left-handed, metres, +z her forward, +x her right hand, yaw degrees toward +x.
 # SOMA yaw is positive toward her left, and the service takes radians.
-# Kimodo moves frame 0's root to x=z=0, so sit_loop and sit_exit have the seat as origin; the retarget puts them back.
 REQUEST_ID = re.compile(r"mr-[0-9a-f]{16}")
 SECONDS = (1, 10)
 BEHAVIOR_ID_MAX = 64  # bytes
-GEOMETRY = {"turn": {"yaw"}, "walk": {"to", "end_yaw"}, "window_loop": {"hips"}, "sit_enter": {"seat"},
-            "sit_loop": {"seat"}, "sit_exit": {"seat"}, "lean": {"hand", "grip"}}
+GEOMETRY = {"turn": {"yaw"}, "walk": {"to", "end_yaw"}}
 SIDESTEP_MAX = 1.5  # m: longer walks turn, walk and turn back
 SLIGHT_TURN = 45  # degrees
-WINDOW_HIPS_Y = 1.10  # m in Kimodo: the feet hang 8-13 cm off its ground
-SEAT_AT = 2.5  # s: sit_enter has the hips on the seat by then
 
 
 def _number(value):
@@ -1076,10 +1091,9 @@ def _number(value):
 
 
 def _failed_checks(quality, kind):
-    failures = [("skin", quality["skin_offset_ratio"] > 1 or quality["skin_step_deg"] > MAX_SKIN_STEP_DEG)]
-    if kind in ("perform", "walk", "turn", "lean"):
-        failures.append(("floor", min(quality["toe_min_cm"], quality["target_toe_min_cm"]) < MIN_TOE_CM))
-    if kind in ("walk", "turn", "lean"):
+    failures = [("skin", quality["skin_offset_ratio"] > 1 or quality["skin_step_deg"] > MAX_SKIN_STEP_DEG),
+                ("floor", min(quality["toe_min_cm"], quality["target_toe_min_cm"]) < MIN_TOE_CM)]
+    if kind != "perform":
         failures.append(("pelvis", quality["pelvis_min_m"] < MIN_PELVIS_M))
     return [name for name, failed in failures if failed]
 
@@ -1134,20 +1148,14 @@ def _motion(motion_id, package, length_s, travels):
     return {"id": motion_id, "package": package, "length_s": length_s, **({"travels": True} if travels else {})}
 
 
-def _point(value, size):
-    return isinstance(value, list) and len(value) == size and all(_number(v) for v in value)
-
-
 def _geometry(kind, geometry):
     if set(geometry) != GEOMETRY[kind]:
         return False
     if kind == "turn":
         return _number(geometry["yaw"]) and abs(geometry["yaw"]) <= 180
-    if kind == "walk":
-        return _point(geometry["to"], 2) and _number(geometry["end_yaw"]) and abs(geometry["end_yaw"]) <= 180
-    if kind == "lean":
-        return geometry["hand"] in ("left", "right") and _point(geometry["grip"], 3)
-    return _point(next(iter(geometry.values())), 3)
+    to = geometry["to"]
+    return isinstance(to, list) and len(to) == 2 and all(map(_number, to)) \
+        and _number(geometry["end_yaw"]) and abs(geometry["end_yaw"]) <= 180
 
 
 def check(body):
@@ -1172,10 +1180,6 @@ def _side(value):
     return "left" if value > 0 else "right"
 
 
-def _hips(times, pos):
-    return [{"joint": "Hips", "t": t, "pos": pos} for t in times]
-
-
 def _norm_deg(deg):
     d = ((deg + 180) % 360) - 180
     return 180.0 if d == -180.0 and deg > 0 else d
@@ -1192,54 +1196,30 @@ def build(kind, seconds, geometry, to_soma):
         how = "turns slightly" if abs(geometry["yaw"]) <= SLIGHT_TURN else "turns around"
         return (f"a person {how} to their {_side(yaw)}",
                 {"root": [_root(0), _root(0.8 * T, yaw=yaw), _root(T, yaw=yaw)]})
-    if kind == "walk":
-        x, z = geometry["to"]
-        _, _, end_z = end = to_soma([x, 0, z])
-        end_yaw = math.radians(_norm_deg(to_soma(geometry["end_yaw"])))
-        side = _side(end[0])
-        if math.hypot(x, z) <= SIDESTEP_MAX:
-            return (f"a person side-steps to the {side} and stops", {"root": [_root(0), _root(T, end[0], end_z, end_yaw)]})
-        back = "right" if side == "left" else "left"
-        mid_yaw = math.pi / 2 if side == "left" else -math.pi / 2
+    x, z = geometry["to"]
+    _, _, end_z = end = to_soma([x, 0, z])
+    end_yaw = math.radians(_norm_deg(to_soma(geometry["end_yaw"])))
+    side = _side(end[0])
+    if math.hypot(x, z) <= SIDESTEP_MAX:
+        return (f"a person side-steps to the {side} and stops", {"root": [_root(0), _root(T, end[0], end_z, end_yaw)]})
+    back = "right" if side == "left" else "left"
+    mid_yaw = math.pi / 2 if side == "left" else -math.pi / 2
 
-        def u(f):
-            """The share of the line walked by f of T: none during the first turn, all after the last."""
-            return min(max((f - 0.1) / 0.8, 0), 1)
-        return (f"a person turns to the {side}, walks four steps, then turns {back} to face the front again "
-                "and stands still",
-                {"root": [_root(0),
-                          _root(0.25 * T, end[0] * u(0.25), end_z * u(0.25), mid_yaw),
-                          _root(T / 2, end[0] / 2, end_z / 2, mid_yaw),
-                          _root(0.75 * T, end[0] * u(0.75), end_z * u(0.75), mid_yaw),
-                          _root(T, end[0], end_z, end_yaw)]})
-    if kind == "window_loop":
-        x, _, z = to_soma(geometry["hips"])
-        return ("a person sits on the edge of a high table, swinging their legs",
-                {"effectors": _hips((0, T / 3, 2 * T / 3, T), [x, WINDOW_HIPS_Y, z])})
-    if kind == "lean":
-        hand = "RightHand" if geometry["hand"] == "right" else "LeftHand"
-        grip = to_soma(geometry["grip"])
-        at = {}
-        for t in [*map(float, range(1, math.ceil(T))), T]:
-            at.setdefault(min(round(t * 30), round(T * 30) - 1), t)
-        return (f"a person leans against a wall with their {geometry['hand']} hand",
-                {"root": [_root(0)], "effectors": [{"joint": hand, "t": t, "pos": grip} for t in at.values()]})
-    seat = to_soma(geometry["seat"])
-    if kind == "sit_enter":
-        return "a person sits down on a stool", {"root": [_root(0)], "effectors": _hips((min(SEAT_AT, T),), seat)}
-    on_seat = [0, seat[1], 0]
-    if kind == "sit_loop":
-        return "a person sits on a stool, shifting slightly", {"effectors": _hips((0, T / 3, 2 * T / 3, T), on_seat)}
-    return ("a person stands up from a stool",
-            {"root": [_root(T, -seat[0], -seat[2])], "effectors": _hips((0,), on_seat)})
-
-
-HEADED = ("walk", "turn")
+    def u(f):
+        """The share of the line walked by f of T: none during the first turn, all after the last."""
+        return min(max((f - 0.1) / 0.8, 0), 1)
+    return (f"a person turns to the {side}, walks four steps, then turns {back} to face the front again "
+            "and stands still",
+            {"root": [_root(0),
+                      _root(0.25 * T, end[0] * u(0.25), end_z * u(0.25), mid_yaw),
+                      _root(T / 2, end[0] / 2, end_z / 2, mid_yaw),
+                      _root(0.75 * T, end[0] * u(0.75), end_z * u(0.75), mid_yaw),
+                      _root(T, end[0], end_z, end_yaw)]})
 
 
 def heading_problems(kind, seconds, constraints, heading):
     """What is wrong with a generated walk's or turn's heading (degrees per frame from frame 0, positive to her left, at
-    30 fps) against the yaw of its constraints' root keys, kind in HEADED; [] when it passes."""
+    30 fps) against the yaw of its constraints' root keys; [] when it passes."""
     if not heading:
         return []
     keys = sorted(constraints["root"], key=lambda k: k["t"])

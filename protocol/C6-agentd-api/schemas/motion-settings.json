@@ -10,9 +10,6 @@
     "token_set": {
       "type": "boolean"
     },
-    "ambient": {
-      "type": "boolean"
-    },
     "parameters": {
       "type": "object",
       "properties": {
@@ -98,7 +95,6 @@
   "required": [
     "backend",
     "token_set",
-    "ambient",
     "parameters",
     "ranges"
   ],
@@ -107,14 +103,12 @@
     {
       "backend": "generated",
       "token_set": true,
-      "ambient": true,
       "parameters": {},
       "ranges": {}
     },
     {
       "backend": "generated",
       "token_set": true,
-      "ambient": false,
       "parameters": {
         "steps": 8,
         "text_weight": 2.5

@@ -90,6 +90,8 @@ class InstalledMotionTest(base.MotionCase):
             self.server.motion.warm("generated")
         self.assertIsNone(self.installed.status().server_pid)
         self.install()
+        self.assertEqual(self.request("GET", "/motion/settings")[1]["ranges"], {})
+        self.assertEqual(self.installed.status().state, "stopped")  # looking at the settings loads no model
         # A first start that took most of its own time leaves the motion all of its time.
         clock, start = self.server.motion.clock, self.server.motion._start_service
 
@@ -100,6 +102,7 @@ class InstalledMotionTest(base.MotionCase):
             status, tested = self.request("POST", "/motion/test", {})
         self.assertEqual((status, tested["ok"], tested.get("model")), (200, True, "ARDY-test"), tested)
         self.assertIsNotNone(self.installed.status().server_pid)
+        self.assertEqual(self.request("GET", "/motion/settings")[1]["ranges"]["steps"]["max"], 10)
         self.assertEqual(self.request("POST", "/components/remove", {"id": COMPONENT})[0], 200)
         self.assertEqual((self.installed.status().server_pid, self.store.installed()), (None, []))
         self.assertEqual(self.request("POST", "/motion/test", {}), (200, {"ok": False, "reason": "no_service"}))

@@ -17,6 +17,7 @@ from infra.secrets import MemorySecrets
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.start_motion import HandedOff  # noqa: E402
 from motion.performer import Performer, ServiceError  # noqa: E402
+from motion.provider import HttpMotionProvider  # noqa: E402
 from motion.settings import MotionSettings  # noqa: E402
 import support  # noqa: E402
 from support import wait_for  # noqa: E402
@@ -54,6 +55,9 @@ class FakeClient:
     def capabilities(self, url):
         return {}
 
+    def answered(self, url):
+        return True
+
     def parameters(self, url):
         return {"steps": {"min": 1, "max": 10, "default": 8}}
 
@@ -85,10 +89,9 @@ class FakeRetarget:
     def skeleton(self, doc):
         self.doc = doc
 
-    def clip(self, npz_bytes, motion_id, kind="perform", geometry=None, *, model):
-        self.geometry = geometry
+    def clip(self, npz_bytes, motion_id, kind="perform", *, model):
         keys = b"EFKEY001" + npz_bytes
-        tracks = {"schema": "endfield-generated-tracks/v1", "id": motion_id, "kind": kind, "rate_hz": 30, "loop": False}
+        tracks = {"schema": "endfield-generated-tracks/v1", "id": motion_id, "kind": kind, "rate_hz": 30}
         if kind == "perform":
             tracks = None
         return ({"schema": "metal-actor-clip-v1", "name": motion_id, "length": 3.0, "frame_rate": 30, "loop": False,
@@ -286,11 +289,11 @@ class SettingsRouteTest(MotionCase):
     def test_put_never_echoes_the_token_and_persists(self):
         rest = {"parameters": {}, "ranges": {"steps": {"min": 1, "max": 10, "default": 8}}}
         self.assertEqual(self.request("GET", "/motion/settings"),
-                         (200, {"backend": "game", "token_set": False, "ambient": True, **rest}))
+                         (200, {"backend": "generated", "token_set": False, **rest}))
         status, saved = self.request("PUT", "/motion/settings", SERVICE)
         self.assertEqual(status, 200)
         self.assertNotIn("service-secret", json.dumps(saved))
-        self.assertEqual(saved, {"backend": "generated", "token_set": True, "ambient": True, **rest})
+        self.assertEqual(saved, {"backend": "generated", "token_set": True, **rest})
         over = {"backend": "generated", "parameters": {"steps": 11}}
         self.assertEqual(self.request("PUT", "/motion/settings", over), (400, {"error": "invalid_parameters"}))
         self.server.motion.serve(None)  # no service, no ranges
@@ -304,7 +307,7 @@ class SettingsRouteTest(MotionCase):
         self.assertNotIn("service-secret", json.dumps(self.request("GET", "/motion/settings")))
         # an update without a token keeps the saved one
         self.assertEqual(self.request("PUT", "/motion/settings", {"backend": "generated"}),
-                         (200, {"backend": "generated", "token_set": True, "ambient": True, **rest}))
+                         (200, {"backend": "generated", "token_set": True, **rest}))
         reloaded = MotionSettings(self.state, self.settings.secrets)
         self.assertEqual((reloaded.backend, reloaded.token()), ("generated", "service-secret"))
         self.assertNotIn("service-secret", (self.state / "motion-settings.json").read_text(encoding="utf-8"))
@@ -313,7 +316,26 @@ class SettingsRouteTest(MotionCase):
         self.assertEqual(self.request("PUT", "/motion/settings", {})[0], 400)
         status, saved = self.request("PUT", "/motion/settings", {"backend": "game", "token": ""})
         self.assertEqual((status, saved["token_set"]), (200, False))
-        self.assertEqual(MotionSettings(self.state, MemorySecrets()).backend, "game")
+        self.assertEqual(MotionSettings(self.state, self.settings.secrets).backend, "game")
+
+    def test_opening_the_settings_reads_the_ranges_of_a_service_that_came_up_later(self):
+        client = HttpMotionProvider()
+        self.server.motion.client = client
+        health = {"ok": True, "format": "endfield-soma30-npz/v1", "parameters": {"steps": {"min": 1, "max": 10, "default": 8}}}
+        with patch.object(HttpMotionProvider, "_call", side_effect=ServiceError("unreachable")):
+            self.assertEqual(self.request("GET", "/motion/settings")[1]["ranges"], {})
+        with patch.object(HttpMotionProvider, "_call", return_value=json.dumps(health).encode()):
+            self.assertEqual(self.request("GET", "/motion/settings")[1]["ranges"], health["parameters"])
+
+    def test_a_save_never_waits_for_the_service_and_one_without_numbers_is_asked_once(self):
+        self.server.motion.client = HttpMotionProvider()
+        plain = json.dumps({"ok": True, "format": "endfield-soma30-npz/v1"}).encode()
+        with patch.object(HttpMotionProvider, "_call", return_value=plain) as called:
+            self.assertEqual(self.request("PUT", "/motion/settings", {"backend": "game"})[0], 200)
+            self.assertEqual(called.call_count, 0)
+            for _ in range(2):
+                self.assertEqual(self.request("GET", "/motion/settings")[1]["ranges"], {})
+            self.assertEqual(called.call_count, 1)
 
 
 if __name__ == "__main__":

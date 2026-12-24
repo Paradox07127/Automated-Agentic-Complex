@@ -59,7 +59,7 @@ def _req(server, method, path, body=None):
 
 def her_motions(state, package):
     """The Performer whose motions a captured one joins; it makes none of its own."""
-    return Performer(MotionSettings(state, MemorySecrets()), lambda *args: None, package, Path(state) / "motion-cache",
+    return Performer(MotionSettings(state, MemorySecrets()), lambda *args: None, package, Path(state) / "rig-cache",
                      offer=lambda spec: (True, None))
 
 

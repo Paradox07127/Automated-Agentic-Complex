@@ -276,7 +276,6 @@ def main():
     kimodo = p.add_argument_group('kimodo')
     kimodo.add_argument('--half', choices=('fp16', 'none'), default='none')
     kimodo.add_argument('--fast-sampler', choices=('on', 'off'), default='off')
-    kimodo.add_argument('--warm-prompts', help='a JSON list of prompts to encode at start')
     kimodo.add_argument('--lora', help='lora.pt from lora/train.py')
     args = p.parse_args()
     token = Path(args.token_file).read_text(encoding='utf-8').strip()
@@ -286,8 +285,7 @@ def main():
         threading.Thread(target=exit_with, args=(args.parent_pid,), daemon=True).start()
     if args.backend == 'kimodo':
         from backend_kimodo import KimodoBackend
-        warm = json.loads(Path(args.warm_prompts).read_text(encoding='utf-8')) if args.warm_prompts else []
-        backend = KimodoBackend(args.device, half=args.half, fast_sampler=args.fast_sampler == 'on', warm_prompts=warm, lora=args.lora)
+        backend = KimodoBackend(args.device, half=args.half, fast_sampler=args.fast_sampler == 'on', lora=args.lora)
     else:
         # These load on the first prompt, long after the service reports healthy.
         needed = [args.text_model, args.text_projection, args.translate_model if args.text_encoder == 'adapter' else args.llama_server]

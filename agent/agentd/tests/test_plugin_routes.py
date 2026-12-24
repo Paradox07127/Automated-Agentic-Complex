@@ -85,7 +85,7 @@ class PluginRoutesTest(unittest.TestCase):
         server.memory = Memory(db)  # the store alone: no plug-in's object is built
         # The daemon builds the performer whatever motion generation is: off, it plays the game's motions.
         server.motion = Performer(MotionSettings(Path(tmp), MemorySecrets()), server.registry.publish_event,
-                                  lambda: None, Path(tmp) / "motion-cache", offer=lambda spec: (True, None))
+                                  lambda: None, Path(tmp) / "rig-cache", offer=lambda spec: (True, None))
         server.events_token, server.integration_token = "events", "integration"
         history = server.history = History(db, lock=server.memory.lock, character_id=None)
         self.enterContext(patch.dict(plugins.resolved, dict.fromkeys(plugins.DEFAULTS, False)))

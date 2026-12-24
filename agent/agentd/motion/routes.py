@@ -98,7 +98,7 @@ def route(h, method, path):
         else:
             h.send_bytes(found[1], "application/octet-stream")
     elif method == "GET":
-        h.json(200, {**motion.settings.public(), "ranges": motion.ranges()})
+        h.json(200, {**motion.settings.public(), "ranges": motion.ranges(ask=True)})
     else:
         body = h.body()
         status, reply = motion.settings.update(body, motion.ranges())

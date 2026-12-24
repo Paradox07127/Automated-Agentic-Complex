@@ -84,7 +84,7 @@ def lock_ankles(rig, Q, T, worlds, legs, intervals):
         # The free pose's bend off its own hip-ankle line: a goal far from the free ankle keeps the knee's side.
         knee = w[:, ca, :3, 3]-w[:, th, :3, 3]; line = units(free[frames]-w[:, th, :3, 3])
         hint = knee-np.sum(knee*line, -1, keepdims=True)*line+.05*units(fwd)
-        overshoot = max(overshoot, rig.solve_limb_frames(Q, T, (th, ca, fo), goal, endR=rig.rotations(w[:, fo]), hints=hint, frames=frames))
+        overshoot = max(overshoot, rig.solve_limb_frames(Q, T, (th, ca, fo), goal, endR=rig.rotations(w[:, fo]), hints=hint, frames=frames).max(initial=0))
     return overshoot
 
 
@@ -109,7 +109,7 @@ def ground_toes(rig, Q, T, legs, heights):
         th, ca, fo, to = leg
         lift = heights[side]-worlds[:, to, 1, 3]; frames = np.flatnonzero(lift > 0); w = worlds[frames]
         goal = w[:, fo, :3, 3].copy(); goal[:, 1] += lift[frames]
-        overshoot = max(overshoot, rig.solve_limb_frames(Q, T, (th, ca, fo), goal, endR=rig.rotations(w[:, fo]), frames=frames))
+        overshoot = max(overshoot, rig.solve_limb_frames(Q, T, (th, ca, fo), goal, endR=rig.rotations(w[:, fo]), frames=frames).max(initial=0))
     return overshoot
 
 
@@ -231,15 +231,13 @@ class SomaToRig:
             self.calibration, self.reference_clip = 'reference-pose', reference['clip']
             ret.hips_from_rotation = True
 
-    def bake(self, xyz, rot, contacts, foot_lock=True, strip_hips_drift=False, ground=False):
-        """Q (F,N,4), T (F,N,3) in the rig's RH frame and the per-clip report fields. ground: the rig's rest hips height stands for
-        the source's standing hips height over its ground y=0, not for its frame-0 hips height."""
+    def bake(self, xyz, rot, contacts, strip_hips_drift=False):
+        """Q (F,N,4), T (F,N,3) in the rig's RH frame and the per-clip report fields. The rig's rest hips height stands for
+        the source's standing hips height over its ground y=0."""
         r, ret = self.rig, self.ret
         rot, despiked = despike(rot, self.parents)
-        if ground:
-            xyz = xyz.copy(); xyz[..., 1] -= hover(xyz, self.feet, self.feet_y)[:, None]
-        root = xyz[0, self.hips].copy()
-        if ground: root[1] = self.stand_hips_y
+        xyz = xyz.copy(); xyz[..., 1] -= hover(xyz, self.feet, self.feet_y)[:, None]
+        root = xyz[0, self.hips].copy(); root[1] = self.stand_hips_y
         F = len(xyz); Q, T, worlds = ret.frames(xyz, rot, root)
         removed = 0.0
         if strip_hips_drift and F > 1:
@@ -248,16 +246,15 @@ class SomaToRig:
             worlds = r.fk(Q, T, self.leg['L']+self.leg['R'])
         intervals = {side: contact_intervals(contacts[:, self.ankle_column[side]]) for side in 'LR'}
         free = {side: worlds[:, self.leg[side][2], :3, 3] for side in 'LR'}
-        overshoot = lock_ankles(r, Q, T, worlds, self.leg, intervals) if foot_lock else 0.0
+        overshoot = lock_ankles(r, Q, T, worlds, self.leg, intervals)
         elbows, knees = self.hinges[::2], self.hinges[1::2]
         hinge_limbs(r, Q, T, knees)
         hinge_limbs(r, Q, T, elbows, steady=True)
-        if ground:
-            # After the hinge pass: its swivel share follows the knee bend, which a lift changes. The second pass turns the
-            # lifted knees back onto their hinges and leaves the hinged ones as they are.
-            heights = {side: r.rest[self.leg[side][3], 1, 3]+ret.scale*(xyz[:, k, 1]-stand) for side, (k, stand) in self.toe.items()}
-            overshoot = max(overshoot, ground_toes(r, Q, T, self.leg, heights))
-            hinge_limbs(r, Q, T, knees)
+        # After the hinge pass: its swivel share follows the knee bend, which a lift changes. The second pass turns the
+        # lifted knees back onto their hinges and leaves the hinged ones as they are.
+        heights = {side: r.rest[self.leg[side][3], 1, 3]+ret.scale*(xyz[:, k, 1]-stand) for side, (k, stand) in self.toe.items()}
+        overshoot = max(overshoot, ground_toes(r, Q, T, self.leg, heights))
+        hinge_limbs(r, Q, T, knees)
         spread_twists(r, self.twist, Q)
         feet = [self.leg[side][2] for side in 'LR']; ankles = r.fk(Q, T, feet)[:, feet][..., :3, 3]
         before = np.concatenate([ankle_speeds(free[side], intervals[side]) for side in 'LR'])

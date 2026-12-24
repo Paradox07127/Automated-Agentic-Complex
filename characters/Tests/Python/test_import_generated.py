@@ -9,6 +9,7 @@ CHARACTERS=Path(__file__).resolve().parents[2]
 sys.path[:0]=[str(CHARACTERS),str(Path(__file__).resolve().parent)]
 from agentic_complex_build import secondary_fit
 from agentic_complex_build.import_generated import SomaToRig
+from agentic_complex_build.style_retarget import free_arms,segment_closest
 from agentic_complex_build.mmd import rotation
 from agentic_complex_build.mmd.native_rig import NativeRig
 from agentic_complex_build.motion_import.bake import HumanoidToRig
@@ -62,6 +63,32 @@ class GeneratedImportTests(unittest.TestCase):
     def still(self,frames):
         return np.repeat(self.neutral[None],frames,0),np.broadcast_to(np.eye(3),(frames,30,3,3)).copy(),np.zeros((frames,4),bool)
 
+    def testStraightRaisedArmsAndADeepBowStayAsTheModelMadeThem(self):
+        """Fails when a rule bends a straight elbow, holds the back up or eases the ends to a rest pose."""
+        frames=30;xyz,rot,contacts=self.still(frames);si=self.si;convert=SomaToRig(self.rig,self.sk)
+        arms={side:[si[side+n]for n in('Arm','ForeArm','Hand','HandThumbEnd','HandMiddleEnd')]for side in('Left','Right')}
+        raised=rot.copy()
+        for side,(_,_,hand,*_)in arms.items():
+            along=self.neutral[hand]-self.neutral[arms[side][0]];angle=np.arctan2(along[0],along[1])
+            raised[:,arms[side]]=rotvec_matrix([0,0,angle*.95])
+        bowed=rot.copy();bowed[:,1:22]=rotvec_matrix([math.radians(67),0,0])
+        for name,pose in(('raised',raised),('bow',bowed)):
+            Q,T,_=convert.bake(xyz,pose,contacts);W=self.rig.fk(Q,T);at=lambda n:W[0,self.rig.humanoid[n],:3,3]
+            if name=='raised':self.assertGreater(at('leftHand')[1],at('head')[1])
+            else:self.assertLess(at('neck')[1]-at('hips')[1],.5*np.linalg.norm(at('neck')-at('hips')))
+            self.assertLess(rotation_angles(free_arms(self.rig,Q,T,30,convert.twist),Q).max(),1e-3,name)
+    def testAHandInTheThighIsTurnedOutAtTheShoulder(self):
+        frames=30;xyz,rot,contacts=self.still(frames);si=self.si;convert=SomaToRig(self.rig,self.sk);ids=self.rig.humanoid
+        chain=[si['Left'+n]for n in('Arm','ForeArm','Hand','HandThumbEnd','HandMiddleEnd')]
+        along=self.neutral[chain[2]]-self.neutral[chain[0]];hip=self.neutral[si['LeftLeg']]-[0,.05,0]-self.neutral[chain[0]]
+        axis=np.cross(along,hip);axis/=np.linalg.norm(axis);turn=math.acos(along@hip/np.linalg.norm(along)/np.linalg.norm(hip))
+        rot[:,chain]=rotvec_matrix(axis*turn);Q,T,_=convert.bake(xyz,rot,contacts);out=free_arms(self.rig,Q,T,30,convert.twist)
+        def gap(q):
+            W=self.rig.fk(q,T)[:,:,:3,3];p=W[:,ids['leftHand']]+.5*(W[:,ids['leftMiddleProximal']]-W[:,ids['leftHand']])
+            return np.linalg.norm(p-segment_closest(p,W[:,ids['leftUpperLeg']],W[:,ids['leftLowerLeg']]),axis=-1).min()
+        self.assertGreater(gap(out),gap(Q)+.02)
+        changed=np.flatnonzero(rotation_angles(out,Q).max(0)>1e-3);self.assertIn(ids['leftUpperArm'],changed)
+        self.assertNotIn(ids['leftLowerArm'],changed)
     def testAFootHeldAheadOfAnImportedBodyKeepsTheKneeForward(self):
         """The hips move back over planted feet: the knee must not turn over to bend backward."""
         frames=30;at={n:i for i,n in enumerate(CANONICAL)};neutral=self.neutral[[self.si.get(n,self.si['Hips'])for n in CANONICAL]]
@@ -144,7 +171,8 @@ class GeneratedImportTests(unittest.TestCase):
                 R=rot[f,si[upper]]@rotvec_matrix(h*bend[f])@rotvec_matrix(np.cross(h,w)*math.radians(12))@rotvec_matrix(w*math.radians(20))
                 rot[f,si[lower]]=R
                 for end in ends:rot[f,si[end]]=R@rotvec_matrix([.2,.1,0])
-        before=convert.ret.frames(xyz,rot,xyz[0,si['Hips']])[2]
+        xyz[:,self.sk['foot_indices'],1]-=1  # no toe is lifted to its source's height
+        root=xyz[0,si['Hips']].copy();root[1]=convert.stand_hips_y;before=convert.ret.frames(xyz,rot,root)[2]
         Q,T,_=convert.bake(xyz,rot,contacts);after=self.rig.fk(Q,T)
         for upper,lower,_,a,b,c,back in limbs:
             a,b,c=ids[a],ids[b],ids[c];h=self.rig.restR[b].T@self.hinge_axis(upper,lower,back)
@@ -157,7 +185,7 @@ class GeneratedImportTests(unittest.TestCase):
         # Fails when a walk made 8 cm above the floor plays there, or a jump, or a sit with the feet up, is pressed down.
         frames=90;xyz,rot,contacts=self.still(frames);feet=[self.rig.ids['Bip001_L_Foot'],self.rig.ids['Bip001_R_Foot']]
         xyz[:,:,1]-=self.neutral[self.sk['foot_indices'],1].min();convert=SomaToRig(self.rig,self.sk);rest=self.rig.rest[feet,1,3]
-        ankles=lambda source:(lambda Q,T,_:self.rig.fk(Q,T,feet)[:,feet,1,3])(*convert.bake(source,rot,contacts,ground=True))
+        ankles=lambda source:(lambda Q,T,_:self.rig.fk(Q,T,feet)[:,feet,1,3])(*convert.bake(source,rot,contacts))
         rise=lambda high,first,last:xyz+(high*((np.arange(frames)>=first)&(np.arange(frames)<last)))[:,None,None]*np.array([0,1,0])
         np.testing.assert_allclose(ankles(rise(.08,0,frames)),np.broadcast_to(rest,(frames,2)),atol=1e-6)
         late=ankles(rise(.08,30,frames));self.assertLess(np.abs(np.r_[late[:30],late[45:]]-rest).max(),1e-6)
@@ -168,7 +196,7 @@ class GeneratedImportTests(unittest.TestCase):
         short=ankles(rise(.08,30,66));np.testing.assert_allclose(np.r_[short[:30],short[33:63],short[66:]],np.broadcast_to(rest,(84,2)),atol=1e-6)
         seated=[rise(high,0,frames)for high in(0,.3)]
         for pose in seated:pose[:,self.si['Hips'],1]=.1
-        baked=[convert.bake(pose,rot,contacts,ground=True)for pose in seated]
+        baked=[convert.bake(pose,rot,contacts)for pose in seated]
         np.testing.assert_allclose(baked[1][1][:,self.rig.hips,1],baked[0][1][:,self.rig.hips,1],atol=1e-6)
         # The raised feet of the seated pose stay raised.
         np.testing.assert_allclose(self.rig.fk(*baked[1][:2],feet)[:,feet,1,3],np.broadcast_to(rest+.3*convert.ret.scale,(frames,2)),atol=1e-6)
@@ -178,7 +206,7 @@ class GeneratedImportTests(unittest.TestCase):
         rot[:,si['LeftLeg']]=rotvec_matrix([math.radians(30),0,0]);rot[:,si['LeftShin']]=rotvec_matrix([-math.radians(30),0,0])
         contacts[3:13,0]=True
         convert=SomaToRig(self.rig,self.sk);foot=self.rig.ids['Bip001_L_Foot']
-        Q,T,info=convert.bake(xyz,rot,contacts,foot_lock=True,strip_hips_drift=True)
+        Q,T,info=convert.bake(xyz,rot,contacts,strip_hips_drift=True)
         expected=math.hypot(0.04,0.03)*(frames-1)*convert.ret.scale
         self.assertAlmostEqual(info['removed_travel_m'],expected,places=4)
         self.assertLess(np.linalg.norm(T[-1,self.rig.hips,[0,2]]-T[0,self.rig.hips,[0,2]]),1e-6)

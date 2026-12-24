@@ -48,14 +48,14 @@ export const saveModels = (body: Record<string, unknown>) => post<WireModelSetti
 export const testModels = () => post<WireModelTest>('/model/test', {});
 
 export type MotionParameter = 'steps' | 'text_weight' | 'path_weight';
-/** `ambient`: she makes up new motions while idle (generated backend only). A parameter left out is at the service's default; `ranges` is empty until the motion service has answered. */
+/** A parameter left out is at the service's default; `ranges` is empty until the motion service has answered. */
 export type MotionSource = MotionSettingsResponse;
 /** POST /motion/test: health, skeleton and one short clip retargeted for the current character; total_ms is its generate and retarget. */
 export const testMotion = (body: { token?: string }) =>
   post<{ ok: boolean; total_ms?: number; model?: string; device?: string; reason?: string }>('/motion/test', body);
 export const readMotion = () => get<MotionSource>('/motion/settings');
 /** A token `''` removes the saved one; no `token` key keeps it. `parameters` replaces all the saved ones. */
-export const saveMotion = (body: { backend?: MotionSource['backend']; token?: string; ambient?: boolean; parameters?: MotionSource['parameters'] }) => put<MotionSource>('/motion/settings', body);
+export const saveMotion = (body: { backend?: MotionSource['backend']; token?: string; parameters?: MotionSource['parameters'] }) => put<MotionSource>('/motion/settings', body);
 
 export type MocapSource = MocapSettingsResponse;
 export interface MocapHealth extends MocapSource {

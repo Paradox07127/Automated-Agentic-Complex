@@ -42,15 +42,13 @@ python3 packaging/native_bundle.py verify DIRECTORY
 | `text_encoder_adapter.py` | Qwen3-Embedding-0.6B + kimodo-qwen3-0.6b 适配层文本编码器（torch），由 `server.py --text-encoder adapter` 在进程内运行 |
 | `text_encoder_mlx.py` | 文本编码器共用的嵌入缓存、按需加载与空闲释放，以及 Apple Silicon 上用 MLX 把中文动作描述译成英文 |
 | `backend_kimodo.py` | Kimodo 与 Qwen3-8B 文本编码的加载和生成 |
-| `geometry-prompts.json` | 启动时预编码的几何提示词（`--warm-prompts`） |
 | `bench.py` | 验收基准 |
 | `lora/train.py` | Kimodo LoRA 微调，结果由 `server.py --backend kimodo --lora` 合入 |
 
 起服务（Kimodo；ARDY 用 `motion/run_mac.sh` 或 `motion/run_windows.bat`）：
 
 ```sh
-python3 -I -u motion/server.py --backend kimodo --token-file <token> --host 127.0.0.1 --port 48830 --device mps \
-  --warm-prompts motion/geometry-prompts.json
+python3 -I -u motion/server.py --backend kimodo --token-file <token> --host 127.0.0.1 --port 48830 --device mps
 ```
 
 Kimodo 需要的环境变量见 `motion/backend_kimodo.py` 开头；`server.py` 的参数见 `--help`。

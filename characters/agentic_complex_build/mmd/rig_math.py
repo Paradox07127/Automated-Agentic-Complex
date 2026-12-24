@@ -45,16 +45,17 @@ def swing(a,b):
 def units(v):
     return v/np.maximum(np.linalg.norm(v,axis=-1,keepdims=True),1e-12)
 def swings(a,b):
-    """swing over a leading frame axis: a, b (F,3) -> (F,3,3)."""
+    """swing over leading axes: a, b (...,3) -> (...,3,3)."""
     a=units(a);b=units(b);v=np.cross(a,b);c=np.sum(a*b,-1);k=np.zeros(a.shape+(3,))
-    k[:,0,1],k[:,0,2],k[:,1,2]=-v[:,2],v[:,1],-v[:,0];k[:,1,0],k[:,2,0],k[:,2,1]=v[:,2],-v[:,1],v[:,0]
-    out=np.eye(3)+k+k@k/np.maximum(1+c,1e-12)[:,None,None];flip=c<-.999999
+    k[...,0,1],k[...,0,2],k[...,1,2]=-v[...,2],v[...,1],-v[...,0];k[...,1,0],k[...,2,0],k[...,2,1]=v[...,2],-v[...,1],v[...,0]
+    out=np.eye(3)+k+k@k/np.maximum(1+c,1e-12)[...,None,None];flip=c<-.999999
     if flip.any():
         af=a[flip];axis=units(np.where(abs(af[:,:1])<.8,np.cross(af,[1,0,0]),np.cross(af,[0,1,0])))
         out[flip]=rotation.as_matrix(rotation.from_rotvec(axis*np.pi))
     return out
 def basis(right,up):
-    x=unit(right);y=unit(up-x*np.dot(up,x));return np.stack([x,y,np.cross(x,y)],axis=1)
+    """(...,3,3) with columns right, up made square to it, and their cross product; right and up are (...,3)."""
+    x=units(right);y=units(up-x*np.sum(up*x,-1,keepdims=True));return np.stack([x,y,np.cross(x,y)],axis=-1)
 # Segment, its child (humanoid bones), twist nodes (extras.twist names) and the cumulative share of the roll on each. Upper
 # arm: the centre of the half segment each node skins. Forearm: the split the game's clips use and its skin weights are painted for.
 TWIST_SHARES=(('UpperArm','LowerArm',('UpperArmTwist','UpperArmTwist1'),(.25,.75)),
@@ -112,18 +113,15 @@ class Rig:
         return world
     def rotations(self,world):
         r=world[...,:3,:3];return r/np.linalg.norm(r,axis=-2)[...,None,:]
-    def set_world_rotation(self,q,t,j,r):
-        par=self.parent[j];pw=np.eye(3) if par<0 else self.fk(q,t,[par])[par,:3,:3]
-        q[j]=rotation.from_matrix(np.linalg.inv(pw)@r)
-    def solve_limb(self,q,t,chain,target,endR=None,hint=None):
-        """solve_limb_frames on the one frame q (N,4), t (N,3), in place."""
-        return self.solve_limb_frames(q[None],t[None],chain,np.asarray(target)[None],None if endR is None else np.asarray(endR)[None],
-                                      None if hint is None else np.asarray(hint)[None])
+    def set_world_rotation(self,q,t,j,r,on=slice(None)):
+        """Gives node j of q (F,N,4) the world rotations r (F,3,3), in place, on the frames on (an index or a mask)."""
+        par=self.parent[j];pw=np.eye(3) if par<0 else self.fk(q[on],t[on],[par])[:,par,:3,:3]
+        q[on,j]=rotation.from_matrix(np.linalg.inv(pw)@r[on])
     def solve_limb_frames(self,Q,T,chain,targets,endR=None,hints=None,frames=None):
         """Two-bone IK of chain on each of frames (default every frame) of Q (F,N,4), T (F,N,3), in place; targets, endR and hints
-        have one row per solved frame. Returns the largest overshoot."""
+        have one row per solved frame. Returns the overshoot of each."""
         frames=np.arange(len(Q)) if frames is None else np.asarray(frames,int)
-        if not len(frames):return 0.0
+        if not len(frames):return np.zeros(0)
         a,b,c=[self.ids[x] if isinstance(x,str) else x for x in chain];q,t=Q[frames],T[frames];w=self.fk(q,t,[a,b,c])
         wa,wb=self.rotations(w[:,[a,b]]).swapaxes(0,1);p,e,h=w[:,a,:3,3],w[:,b,:3,3],w[:,c,:3,3]
         l1=np.linalg.norm(e-p,axis=-1);l2=np.linalg.norm(h-e,axis=-1)
@@ -136,7 +134,7 @@ class Rig:
         for j,r in [(a,swings(e-p,desired_elbow-p)@wa),(b,swings(h-e,clamped-desired_elbow)@wb)]+([] if endR is None else [(c,endR)]):
             par=self.parent[j];pw=np.eye(3) if par<0 else self.fk(q,t,[par])[:,par,:3,:3]
             q[:,j]=rotation.from_matrix(np.linalg.inv(pw)@r);Q[frames,j]=q[:,j]
-        return float(max(0,np.max(rawdist-l1-l2)))
+        return np.maximum(0,rawdist-l1-l2)
     def finger(self,side,n):
         """Finger n's (0 thumb .. 4 little) joint nodes from the hand out and its tip node, None for each the rig lacks;
         without a named tip, the last joint's first child."""

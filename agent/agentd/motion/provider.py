@@ -36,9 +36,13 @@ class HttpMotionProvider:
         with self._lock:
             return self._parameters.get(url, {})
 
+    def answered(self, url):
+        with self._lock:
+            return url in self._parameters
+
     def generate(self, url, token, parts, *, timeout, seed=None, constraints=None, **parameters):
-        """The npz bytes of one motion that does parts [(prompt, seconds)] in a row; constraints: the service's {root,
-        effectors}; timeout: s; parameters: numbers for those of parameters(url), kept within their range. A request
+        """The npz bytes of one motion that does parts [(prompt, seconds)] in a row; constraints: the service's {root};
+        timeout: s; parameters: numbers for those of parameters(url), kept within their range. A request
         beyond the service's declared capabilities is refused without a call."""
         seconds = sum(s for _, s in parts)
         declared, ranges = self.capabilities(url), self.parameters(url)
@@ -46,9 +50,6 @@ class HttpMotionProvider:
             raise ServiceError("unsupported_segments")
         if "max_seconds" in declared and seconds > declared["max_seconds"]:
             raise ServiceError("exceeds_max_seconds")
-        if "effectors" in declared and any(e.get("joint") not in declared["effectors"]
-                                           for e in (constraints or {}).get("effectors", [])):
-            raise ServiceError("unsupported_effector")
         listed = [{"prompt": prompt, "seconds": s} for prompt, s in parts]
         body = listed[0] if len(listed) == 1 else {"segments": listed}
         body.update({k: v for k, v in (("seed", seed), ("constraints", constraints)) if v is not None})
@@ -99,8 +100,8 @@ class HttpMotionProvider:
         return doc
 
     def health(self, url, token):
-        """{model?, device?} of GET /v1/health, which must declare WIRE_FORMAT and may declare capabilities {effectors,
-        max_seconds, fps, segments} and parameters {<PARAMETERS>: {min, max, default}}; keeps both for generate."""
+        """{model?, device?} of GET /v1/health, which must declare WIRE_FORMAT and may declare capabilities
+        {max_seconds, fps, segments} and parameters {<PARAMETERS>: {min, max, default}}; keeps both for generate."""
         doc = self._document(url, "/v1/health", token)
         if doc.get("ok") is not True:
             raise ServiceError("provider_not_ready")
@@ -109,10 +110,9 @@ class HttpMotionProvider:
         declared = doc.get("capabilities", {})
         if not isinstance(declared, dict):
             raise ServiceError("invalid_motion_capabilities")
-        effectors, most = declared.get("effectors", []), declared.get("max_seconds", 1)
+        most = declared.get("max_seconds", 1)
         segments, parameters = declared.get("segments", 1), doc.get("parameters", {})
-        if not (isinstance(effectors, list) and all(isinstance(e, str) for e in effectors)
-                and type(most) in (int, float) and most > 0 and declared.get("fps", FPS) == FPS
+        if not (type(most) in (int, float) and most > 0 and declared.get("fps", FPS) == FPS
                 and type(segments) is int and segments > 0 and isinstance(parameters, dict)
                 and all(isinstance(p, dict) and all(type(p.get(k)) in (int, float) for k in ("min", "max", "default"))
                         for p in parameters.values())):

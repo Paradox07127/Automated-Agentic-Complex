@@ -197,7 +197,7 @@ class Director:
         # kept until one runs: a target drawn at each poll would never match the one refused
         self._step = None
         self.facts, self.behavior = None, None
-        self.ambient = None
+        self.favourite = lambda offer: False  # plays, through offer, a motion the user kept: whether it plays one
         self.activity = None
         self._given = self._shown = None
         self._one_shot = None
@@ -436,8 +436,6 @@ class Director:
             self.port.trace_level(previous, self.level, self._why(s, hard))
         if facts is not None:
             self._show(s, now, facts, hard)
-            if self.ambient is not None:
-                self.ambient.tick(s, facts, self.level)
 
     def _spell_of(self, hard, now):
         if hard != ("think", "session_busy"):
@@ -618,18 +616,17 @@ class Director:
         urge = None if mood or not free else "fidget" if owed else self.routine.urge(sustained == "relax")
         if mood:
             shot = {"name": "react", "mood": mood, "cause": "result", "detour": False}
-        elif urge is not None and not (urge == "fidget" and not owed and self._ambient(s, now)):
+        elif urge is not None and not (urge == "fidget" and not owed and self._favourite(s, now)):
             shot = {"name": urge, "mood": "normal", "cause": "tired" if urge == "yawn" else "restless",
                     "detour": urge == "fidget" and self.port.fidget("normal")}
         if shot is not None:
             self._one_shot = shot
         return self._one_shot
 
-    def _ambient(self, s, now):
-        if self.ambient is None or any(r["behavior"]["type"] in c1.EXECUTORS and not r["spec"].get("chosen")
-                                       for r in self.port.active.values()):
+    def _favourite(self, s, now):
+        if any(r["behavior"]["type"] in c1.EXECUTORS and not r["spec"].get("chosen") for r in self.port.active.values()):
             return False
-        return self.ambient.play(lambda spec: self.port.submit(spec, s, now)[:2])
+        return self.favourite(lambda spec: self.port.submit(spec, s, now)[:2])
 
     def _sit_from_cover(self, s, now):
         """From behind a window she sits on its top."""

@@ -219,7 +219,6 @@ export const PLUGINS = [
     "web": {
       "settings": [
         "features.motionBackend",
-        "features.motionAmbient",
         "features.motionSteps",
         "features.motionTextWeight",
         "features.motionPathWeight",

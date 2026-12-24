@@ -154,7 +154,7 @@ class KimodoBackend(SomaBackend):
     max_steps = 100
     default_steps = 50
 
-    def __init__(self, device, half='none', fast_sampler=False, warm_prompts=(), lora=None, encode=None, english=lambda prompt: prompt):
+    def __init__(self, device, half='none', fast_sampler=False, lora=None, encode=None, english=lambda prompt: prompt):
         """encode(prompt) -> its text vector [1, TEXT_DIM] on device, and english(prompt) -> the English it embeds, in place
         of the Qwen3-8B text path."""
         self.device = device
@@ -167,9 +167,6 @@ class KimodoBackend(SomaBackend):
         self.sk = self.model.skeleton
         self._encode, self.english = encode or qwen_encoder(device), english
         self._reference()
-        with torch.inference_mode():
-            for prompt in warm_prompts:
-                self._encode(prompt)
 
     def _reference(self):
         """Effectors are reached from the public right-hand example's first frame."""

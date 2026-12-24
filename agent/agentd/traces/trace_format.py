@@ -82,7 +82,7 @@ KINDS = frozenset({
     "window.decided", "proactive.feedback", "dispatch.proposed", "dispatch.decided", "dispatch.failed",
     "dispatch.finished", "approval.opened", "approval.decided", "approval.retired", "desktop.lease_opened",
     "tool.verdict", "desktop.lease_released", "desktop.task_member", "motion.published", "motion.fallback",
-    "motion.matched", "face.expression", "gaze.target", "table.cards", "motion.ambient", "live.step",
+    "motion.matched", "face.expression", "gaze.target", "table.cards", "live.step",
 })
 ENDS = {"observation.settled", "model.finished", "speech.finished", "playback.ended", "playback.interrupted",
         "motion.ended", "cancel.acked", "dispatch.finished", "approval.decided", "approval.retired",

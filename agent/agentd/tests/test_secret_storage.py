@@ -80,9 +80,9 @@ class CredentialStorageTest(unittest.TestCase):
         path.write_text(damaged, encoding="utf-8")
         motion = MotionSettings(self.state, self.store)
         self.assertEqual((self.state / "motion-settings.json.unreadable").read_text(encoding="utf-8"), damaged)
-        self.assertEqual(motion.update({"backend": "generated", "ambient": False})[0], 200)
+        self.assertEqual(motion.update({"backend": "game"})[0], 200)
         kept = path.read_text(encoding="utf-8")
-        self.assertEqual(json.loads(kept)["ambient"], False)
+        self.assertEqual(json.loads(kept)["backend"], "game")
         with patch.object(Path, "read_bytes", side_effect=PermissionError(13, "in use")):
             refused = MotionSettings(self.state, self.store)
             refused_mocap = MocapSettings(self.state, self.store)

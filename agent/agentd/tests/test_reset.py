@@ -138,7 +138,7 @@ class ResetTest(unittest.TestCase):
         workspace.close()
         settings = RuntimeSettings(self.state, lambda provider: None)
         settings.save({**settings.snapshot(), "scope_id": scope})
-        for directory in (tried := self.state / TRIED_DIR, spoken := self.state / RUN_DIR):
+        for directory in (gone := (self.state / TRIED_DIR, self.state / RUN_DIR, paths.rig_cache(self.state))):
             directory.mkdir(parents=True)
             (directory / "keys.bin").write_bytes(b"keys")
         self.stop()
@@ -151,7 +151,7 @@ class ResetTest(unittest.TestCase):
         for table in ATTENTION:
             self.assertEqual(self.count("attention.sqlite", table), 0, table)
         self.assertIsNone(RuntimeSettings(self.state, lambda provider: None).snapshot()["scope_id"])
-        self.assertEqual((tried.exists(), spoken.exists()), (False, False))
+        self.assertEqual([d for d in gone if d.exists()], [])
 
     def test_a_history_clear_cut_off_between_its_two_stores_is_finished_by_the_next_clear(self):
         from character_agent.integration import CharacterAgentController

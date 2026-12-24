@@ -262,10 +262,10 @@ it('removes the web search key only after a confirm', async () => {
 });
 
 it.each([
-  ['/motion/settings', { backend: 'generated' }, <MotionTokenRow key="motion" pending={false} app={false} configured />],
+  ['/motion/settings', { backend: 'generated' }, <MotionTokenRow key="motion" pending={false} app={false} configured up />],
   ['/mocap/settings', { include_hands: false }, <MocapTokenRow key="mocap" pending={false} app={false} />],
 ])('移除 clears the token saved at %s', async (path, src, row) => {
-  request.mockImplementation((method) => Promise.resolve({ status: 200, body: { ...src, token_set: method === 'GET', ambient: false, parameters: {}, ranges: {} } } as never));
+  request.mockImplementation((method) => Promise.resolve({ status: 200, body: { ...src, token_set: method === 'GET', parameters: {}, ranges: {} } } as never));
   render(<Harness d={d}>{row}</Harness>);
   await click(await screen.findByRole('button', { name: '移除' }));
   expect(sent('PUT', path)).toBeUndefined();
@@ -393,29 +393,12 @@ it('asks before 智能体会话 goes off, counting what its reading deletes, the
   expect(save).toHaveBeenCalledWith({ agent_sessions: false, 'plugins.coding_sessions': false });
 });
 
-it('MotionTokenRow saves one switch while the save of another is out, and neither answer undoes the other', async () => {
-  pluginsOn('motion_generation');
-  const src = { backend: 'generated', token_set: false, ambient: false, parameters: {}, ranges: { steps: { min: 1, max: 10, default: 8 } } };
-  const answers: Array<(body: object) => void> = [];
-  request.mockImplementation((method) => (method === 'GET' ? Promise.resolve({ status: 200, body: src } as never) : new Promise((done) => answers.push((body) => done({ status: 200, body: { ...src, ...body } } as never)))));
-  render(<Harness d={d}><MotionTokenRow pending={false} app={false} configured /></Harness>);
-  const [realtime, ambient] = await screen.findAllByRole('switch');
-  await waitFor(() => expect(realtime!.getAttribute('aria-checked')).toBe('true'));  // both wait for the settings
-  await click(ambient!);
-  await click(realtime!);
-  expect(request.mock.calls.filter(([method]) => method === 'PUT').map(([, , body]) => body)).toEqual([{ ambient: true }, { backend: 'game' }]);
-  await act(async () => answers[1]!({ backend: 'game' }));
-  await act(async () => answers[0]!({ ambient: true }));
-  expect(realtime!.getAttribute('aria-checked')).toBe('false');
-});
-
-it('MotionTokenRow keeps a newer number when an earlier save answers late, and opens the numbers once the service answers', async () => {
-  vi.useFakeTimers({ shouldAdvanceTime: true });
+it('MotionTokenRow keeps a newer number when an earlier save answers late, and opens the numbers once the service runs', async () => {
   pluginsOn('motion_generation');
   let ranges = {};
   const answers: Array<() => void> = [];
   const sent: unknown[] = [];
-  const reply = (parameters: object) => ({ status: 200, body: { backend: 'generated', token_set: false, ambient: false, parameters, ranges } }) as never;
+  const reply = (parameters: object) => ({ status: 200, body: { backend: 'generated', token_set: false, parameters, ranges } }) as never;
   vi.spyOn(window.agenticComplex!.agentd, 'request').mockImplementation((method, _path, body) => {
     if (method === 'GET') return Promise.resolve(reply({}));
     const { parameters } = body as { parameters: object };
@@ -427,16 +410,14 @@ it('MotionTokenRow keeps a newer number when an earlier save answers late, and o
     fireEvent.change(box, { target: { value } });
     fireEvent.blur(box);
   };
-  render(<Harness d={d}><MotionTokenRow pending={false} app={false} configured /></Harness>);
+  const { rerender } = render(<Harness d={d}><MotionTokenRow pending={false} app={false} configured up={false} /></Harness>);
   const steps = await screen.findByRole<HTMLInputElement>('spinbutton', { name: '去噪步数' });
+  await act(async () => {});
   expect(steps.disabled).toBe(true);
   const weight = { min: 0, max: 5, default: 2 };
-  // The poll starts on the fake clock before it is moved.
-  await act(async () => {});
   ranges = { steps: { min: 1, max: 10, default: 8 }, text_weight: weight, path_weight: weight };
-  await act(async () => {});
-  await act(() => vi.advanceTimersByTimeAsync(3100));
-  expect(steps.disabled).toBe(false);
+  rerender(<Harness d={d}><MotionTokenRow pending={false} app={false} configured up /></Harness>);
+  await waitFor(() => expect(steps.disabled).toBe(false));
   type('去噪步数', '6');
   type('听从描述的程度', '2.5');
   await act(async () => answers[0]!());

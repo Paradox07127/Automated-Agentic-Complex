@@ -98,42 +98,40 @@ function TokenRow({ id, service, desc, info, label, saved, setToken, off, pendin
   );
 }
 
-/** `app`: the app's own service, which has no token; `configured`: a service is set up, and under `app` its component installed. */
-export function MotionTokenRow({ pending, app, configured }: { pending: boolean; app: boolean; configured: boolean }) {
+/** `app`: the app's own service, which has no token; `configured`: a service is set up, and under `app` its component installed;
+ *  `up`: the service runs or answers, so agentd can ask it for its ranges. */
+export function MotionTokenRow({ pending, app, configured, up }: { pending: boolean; app: boolean; configured: boolean; up: boolean }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, agentdOff } = useSettings();
   const motionOn = usePlugins().motion_generation;
-  /** The switches being saved. An answer sets only what its save sent: it can land after a newer save's. */
-  const [saving, setSaving] = useState({ backend: false, ambient: false });
+  const [saving, setSaving] = useState(false);
   const [refused, setRefused] = useState<MotionSource['parameters']>({});
   /** The numbers last sent: an earlier save's answer is older than what the fields show. */
   const latest = useRef<MotionSource['parameters']>(null);
   const { src, setSrc, token, setToken, save, rev, notRead } = useServiceSecret<MotionSource>(motionOn, readMotion, saveMotion);
+  const readRanges = () => void readMotion().then(({ ranges }) => setSrc((s) => s && { ...s, ranges }), (e) => console.error('reading motion ranges failed', e));
   const { test, testing, runTest } = useConnectionTest(rev, async () => {
     const typed = token.trim();
     const r = await testMotion(typed ? { token: typed } : {});
+    if (r.ok) readRanges();
     return r.ok ? { ok: true, text: [t('secrets.motionPassed', { ms: String(r.total_ms) }), r.model, r.device].filter(Boolean).join(' │ ') } : { ok: false, text: testFailure(r.reason, motionOwn), note: testFailureNote(r.reason, motionOwn) };
   }, (reason) => reason);
   const generated = src?.backend === 'generated';
-  // agentd has the ranges only once the service has answered it, which it asks after the switch goes on or a test.
-  const awaiting = motionOn && configured && !agentdOff && generated && Object.keys(src.ranges).length === 0;
+  const awaiting = up && src !== null && Object.keys(src.ranges).length === 0;
   useEffect(() => {
-    if (!awaiting) return;
-    const timer = setInterval(() => void readMotion().then(({ ranges }) => Object.keys(ranges).length > 0 && setSrc((s) => s && { ...s, ranges }), (e) => console.error('reading motion ranges failed', e)), 3000);
-    return () => clearInterval(timer);
-  }, [awaiting, setSrc]);
+    if (awaiting) readRanges();
+  }, [awaiting]);
   const saveFailed = (row: string) => (e: unknown) => model.notify({ message: t('secrets.motionSaveFailed', { error: failure(e).text }), severity: 'danger', about: [row] });
-  const flip = (body: Pick<MotionSource, 'backend'> | Pick<MotionSource, 'ambient'>, done: string) => {
-    const row = 'backend' in body ? 'backend' : 'ambient';
-    const busy = (on: boolean) => setSaving((s) => ({ ...s, [row]: on }));
-    busy(true);
-    void saveMotion(body)
+  const flip = (on: boolean) => {
+    const backend = on ? 'generated' : 'game';
+    setSaving(true);
+    void saveMotion({ backend })
       .then(({ ranges }) => {
-        setSrc((s) => s && { ...s, ...body, ranges });
-        settled([row]);
-        model.notify({ message: done, severity: 'success' });
-      }, saveFailed(row))
-      .finally(() => busy(false));
+        setSrc((s) => s && { ...s, backend, ranges });
+        settled(['backend']);
+        model.notify({ message: on ? t('secrets.motionOn') : t('secrets.motionOff'), severity: 'success' });
+      }, saveFailed('backend'))
+      .finally(() => setSaving(false));
   };
   const saveParameters = (parameters: MotionSource['parameters'], done: string) => {
     if (!src) return;
@@ -162,10 +160,8 @@ export function MotionTokenRow({ pending, app, configured }: { pending: boolean;
   const need = !motionOn ? t('secrets.needPlugin') : !configured ? t(app ? 'secrets.needComponent' : 'secrets.needService') : undefined;
   const backendReason = (motionOn && pending ? t('shared.pendingSave') : need) ?? (off ? notRead : undefined);
   const backendDesc = need ?? (src == null ? notRead : generated ? t('secrets.backendOn') : t('secrets.backendOff'));
-  const ambientReason = backendReason ?? (generated ? undefined : t('secrets.ambientNeedRealtime'));
-  const ambientDesc = need ?? (src == null ? notRead : generated ? t('secrets.ambientDesc') : t('secrets.ambientNeedRealtime'));
-  const parameterReason = (key: MotionParameter) => ambientReason ?? (src?.ranges[key] ? undefined : t('secrets.parameterNeedService'));
-  const resetReason = ambientReason ?? (src && Object.keys(src.ranges).length > 0 ? undefined : t('secrets.parameterNeedService'));
+  const parameterReason = (key: MotionParameter) => backendReason ?? (src?.ranges[key] ? undefined : t('secrets.parameterNeedService'));
+  const resetReason = backendReason ?? (src && Object.keys(src.ranges).length > 0 ? undefined : t('secrets.parameterNeedService'));
   return (
     <>
       <SetRow
@@ -177,24 +173,9 @@ export function MotionTokenRow({ pending, app, configured }: { pending: boolean;
           <Switch
             label={t('secrets.realtime')}
             checked={generated}
-            disabled={off || !configured || pending || saving.backend}
+            disabled={off || !configured || pending || saving}
             disabledReason={backendReason}
-            onChange={(on) => flip({ backend: on ? 'generated' : 'game' }, on ? t('secrets.motionOn') : t('secrets.motionOff'))}
-          />
-        }
-      />
-      <SetRow
-        id="motionAmbient"
-        title={t('secrets.ambient')}
-        desc={ambientDesc}
-        info={t('secrets.ambientInfo')}
-        control={
-          <Switch
-            label={t('secrets.ambient')}
-            checked={generated && src.ambient}
-            disabled={ambientReason !== undefined || saving.ambient}
-            disabledReason={ambientReason}
-            onChange={(ambient) => flip({ ambient }, ambient ? t('secrets.ambientOn') : t('secrets.ambientOff'))}
+            onChange={flip}
           />
         }
       />

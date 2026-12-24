@@ -362,7 +362,7 @@ class C6SchemaTest(unittest.TestCase):
         server.runs.keep_detail("native-extract", {"sources": []}, lambda: True, outcome="committed")
         server.component_store = ComponentStore(state / "components")
         server.mocap = MocapService(MocapSettings(state, MemorySecrets()), lambda: server.characters.package(server.character),
-                                    state / "mocap-cache", state / "motion-cache")
+                                    None, state / "rig-cache")
         server.sessions = SessionManager(server.broker, lambda *a, **k: None, state, "http://127.0.0.1:48810",
                                          HOOK, store=self.db)
         own = OwnSession("codex", "/Users/demo/work/orbit", "整理周报")
@@ -467,7 +467,7 @@ class C6SchemaTest(unittest.TestCase):
         server.live_key = LiveCredential(state, MemorySecrets())
         server.component_store = ComponentStore(state / "components")
         server.mocap = MocapService(MocapSettings(state, MemorySecrets()), lambda: server.characters.package(server.character),
-                                    state / "mocap-cache", state / "motion-cache")
+                                    None, state / "rig-cache")
         server.component_index = ComponentIndex("http://127.0.0.1:9/index.json", COMPONENT_PLATFORM)
         server.bindings = Bindings(state, server.characters, lambda: "game")
         server.voice_tuning = VoiceTuning(state)

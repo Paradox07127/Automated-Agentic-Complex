@@ -5,14 +5,12 @@ import secrets
 import subprocess
 import sys
 import tempfile
-from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from motion import catalog  # noqa: E402
-from motion.ambient import Ambient  # noqa: E402
 from motion.performer import LIBRARY_LOOSE, TriedStore, prompt_key  # noqa: E402
 import test_motion_performer as base  # noqa: E402
 
@@ -187,19 +185,24 @@ class LibraryRouteTest(base.MotionCase):
         self.performer()
         self.ids = seed(self.server.motion.tried, "a person waves", 2)
 
-    def test_a_favorite_taken_from_a_video_is_done_when_idle_without_motion_generation(self):
+    def test_when_idle_she_does_a_motion_the_user_kept_the_one_longest_unused_first(self):
         performer, offered = self.performer(), []
-        ambient = Ambient(performer, lambda: "game", lambda: 1, lambda: "normal", rng=SimpleNamespace(random=lambda: 0.0))
+        performer.generation = lambda: 1
         [made], [taken] = (seed(performer.tried, words, source=source, package=performer.package())
                            for words, source in (("waves", "chat"), ("spins", "capture")))
         def offer(spec):
             offered.append(spec["motion"]["id"])
             return True, None
-        self.assertFalse(ambient.play(offer))
-        for motion_id in (made, taken):
-            performer.change(motion_id, {"kept": True})
-        self.assertTrue(ambient.play(offer))
-        self.assertEqual(offered, [taken])
+        with patch("motion.performer.random.random", return_value=0.0):
+            self.assertFalse(performer.play_favourite(offer), "nothing kept")
+            for motion_id in (made, taken):
+                performer.change(motion_id, {"kept": True})
+            self.assertTrue(performer.play_favourite(offer))
+            performer.tried.played(performer.package(), made)
+            self.assertTrue(performer.play_favourite(offer))
+            self.assertEqual(offered, [made, taken])
+            with patch("motion.performer.plugins.on", return_value=False):
+                self.assertFalse(performer.play_favourite(offer), "both features off")
 
     def test_delete_drops_it_from_disk(self):
         files = self.request("GET", f"/motions/{self.ids[0]}/files")[1]

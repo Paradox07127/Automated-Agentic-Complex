@@ -215,21 +215,7 @@ class InstantHmrBackend:
             else:
                 active = speeds[i] < 0.26 and ys[i] <= floor_y + 0.12
             mask[i] = active
-        # Swings shorter than 3 frames are filled, then contacts shorter than 4 dropped.
-        out = mask.copy()
-        for val, min_len in ((False, 3), (True, 4)):
-            i = 0
-            while i < F:
-                if out[i] == val:
-                    j = i + 1
-                    while j < F and out[j] == val:
-                        j += 1
-                    if (j - i) < min_len and (val or (i > 0 and j < F)):
-                        out[i:j] = not val
-                    i = j
-                else:
-                    i += 1
-        return out.astype(np.float32)
+        return mask.astype(np.float32)
 
     def _fit_body(self, bgr, box, camera):
         """InstantHMR's _estimate_fit of the person in `box`, filmed by the camera of the picture whose box is `camera`; both are

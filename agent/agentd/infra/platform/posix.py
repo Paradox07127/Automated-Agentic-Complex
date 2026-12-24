@@ -5,7 +5,6 @@ import errno
 import fcntl
 import os
 from pathlib import Path
-import re
 import select
 import shutil
 import signal
@@ -258,16 +257,6 @@ def store_app_folders(prefix):
 
 def start_menu_programs(name):
     return []
-
-
-def read_ac_power():
-    """A Mac without a battery reads AC Power too; None: unknown."""
-    try:
-        done = subprocess.run(["/usr/bin/pmset", "-g", "batt"], capture_output=True, encoding="utf-8", timeout=5)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    source = re.search(r"Now drawing from '([^']+)'", done.stdout)
-    return source and source[1] == "AC Power"
 
 
 class _Usage(C.Structure):

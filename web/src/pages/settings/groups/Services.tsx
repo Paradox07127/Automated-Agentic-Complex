@@ -62,7 +62,7 @@ const STATE = {
 const OWNER = new Map<string, PluginId>(PLUGINS.flatMap((p) => p.required_services.map((s) => [s, p.id] as const)));
 
 /** Rows inside a card other than its own `svc_<id>_…` fields. */
-const CARD_OF: Readonly<Record<string, ServiceId>> = { motionBackend: 'motion', motionAmbient: 'motion', motionSteps: 'motion', motionTextWeight: 'motion', motionPathWeight: 'motion', motionToken: 'motion', mocapToken: 'mocap' };
+const CARD_OF: Readonly<Record<string, ServiceId>> = { motionBackend: 'motion', motionSteps: 'motion', motionTextWeight: 'motion', motionPathWeight: 'motion', motionToken: 'motion', mocapToken: 'mocap' };
 const inCard = (row: string, id: ServiceId) => row === serviceRow(id) || row.startsWith(`${serviceRow(id)}_`) || CARD_OF[row] === id;
 
 /** The voice card's row; the service cards below it are `serviceRow`'s. */
@@ -295,7 +295,7 @@ function Service({ id, use, record, runtime, components, ...run }: ServiceProps)
     <>
       {draft.mode === 'app' ? components && <ServiceComponentLine c={components} id={id} /> : fields}
       {/* Keyed by the saved record: a test result, a typed token and the read belong to the service it names. */}
-      {id === 'motion' && <MotionTokenRow key={JSON.stringify(record)} pending={dirty} app={draft.mode === 'app'} configured={record.mode === 'app' ? installed !== false : record.mode !== 'off'} />}
+      {id === 'motion' && <MotionTokenRow key={JSON.stringify(record)} pending={dirty} app={draft.mode === 'app'} configured={record.mode === 'app' ? installed !== false : record.mode !== 'off'} up={managed ? rt?.state?.kind === 'running' : rt?.reachable === true} />}
       {id === 'mocap' && <MocapTokenRow key={JSON.stringify(record)} pending={dirty} app={draft.mode === 'app'} unpublished={components?.body != null && noServiceVersion(components.body, id)} />}
     </>
   );

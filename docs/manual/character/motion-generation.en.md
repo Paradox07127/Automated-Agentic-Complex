@@ -59,20 +59,15 @@ All generated motions are under "Operator’s Motions" below. Click one to see i
 
 ## Motions on her own while chatting
 
-Both switches below need the motion generation component installed, or your own service connected, first.
+This works as soon as the motion generation component is installed, or your own service is connected; there is nothing else to turn on.
 
 | Switch | When on | Default |
 | --- | --- | --- |
-| [Live Motion Generation in Chat](app:features/motionBackend) | While chatting, when none of her existing motions fits, she makes one on the spot | Off |
-| [New Motions While Idle](app:features/motionAmbient) | When you are at the computer but not busy, she quietly makes one, saves it in "Operator’s Motions", and does it later when idle | Same as the switch above |
+| [Live Motion Generation in Chat](app:features/motionBackend) | While chatting, when none of her existing motions fits, she makes one on the spot | On |
 
 A motion in chat must be ready within 4 seconds. If it isn't, she uses one of her existing motions, so you never wait. If the same description was made before, the finished one is used.
 
-While idle, she makes at most one motion every 10 minutes, and stops while 4 of the motions she made this way are not in Favorites. Favorites do not count; deleting or favoriting one makes room for another. She doesn't make any when:
-
-- The laptop isn't plugged in.
-- You are typing, in a meeting, playing a game, using a full-screen app, or away from the computer.
-- She is talking, listening to you, or hidden.
+While she is idle, she sometimes does one of the motions in your favorites.
 
 ## Common problems
 

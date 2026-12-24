@@ -7,7 +7,7 @@ import type { MockRoute } from './types';
 const unknown = bad('unknown_motion', 404);
 
 const source: Omit<MotionSource, 'token_set'> = {
-  backend: 'game', ambient: false, parameters: {},
+  backend: 'generated', parameters: {},
   ranges: { steps: { min: 1, max: 10, default: 8 }, text_weight: { min: 0, max: 5, default: 2 }, path_weight: { min: 0, max: 5, default: 2 } },
 };
 

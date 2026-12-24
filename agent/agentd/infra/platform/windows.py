@@ -71,12 +71,6 @@ class _SecurityAttributes(ctypes.Structure):
                 ("bInheritHandle", wintypes.BOOL)]
 
 
-class _PowerStatus(ctypes.Structure):
-    _fields_ = [("ACLineStatus", ctypes.c_ubyte), ("BatteryFlag", ctypes.c_ubyte), ("BatteryLifePercent", ctypes.c_ubyte),
-                ("SystemStatusFlag", ctypes.c_ubyte), ("BatteryLifeTime", wintypes.DWORD),
-                ("BatteryFullLifeTime", wintypes.DWORD)]
-
-
 class _MemoryStatus(ctypes.Structure):
     _fields_ = [("dwLength", wintypes.DWORD), ("dwMemoryLoad", wintypes.DWORD), ("ullTotalPhys", ctypes.c_uint64),
                 ("rest", ctypes.c_uint64 * 6)]
@@ -110,7 +104,6 @@ _declare(_kernel32.GetProcessTimes, wintypes.BOOL, wintypes.HANDLE, *[ctypes.POI
 _declare(_kernel32.CreateNamedPipeW, wintypes.HANDLE, wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD,
          wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(_SecurityAttributes))
 _declare(_kernel32.LocalFree, ctypes.c_void_p, ctypes.c_void_p)
-_declare(_kernel32.GetSystemPowerStatus, wintypes.BOOL, ctypes.POINTER(_PowerStatus))
 _declare(_kernel32.GlobalMemoryStatusEx, wintypes.BOOL, ctypes.POINTER(_MemoryStatus))
 _declare(_kernel32.K32GetProcessMemoryInfo, wintypes.BOOL, wintypes.HANDLE, ctypes.POINTER(_MemoryCounters), wintypes.DWORD)
 _declare(_advapi32.OpenProcessToken, wintypes.BOOL, wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE))
@@ -524,13 +517,6 @@ def start_menu_programs(name):
         return []
     finally:
         pythoncom.CoUninitialize()
-
-
-def read_ac_power():
-    status = _PowerStatus()
-    if not _kernel32.GetSystemPowerStatus(ctypes.byref(status)):
-        return None
-    return {1: True, 0: False}.get(status.ACLineStatus)  # 255: unknown
 
 
 def own_memory():

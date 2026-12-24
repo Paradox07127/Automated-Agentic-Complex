@@ -27,7 +27,6 @@ import time
 USER_MACHINE = "the user's computer" if sys.platform == "win32" else "the user's Mac"
 OS_NAME = "windows" if sys.platform == "win32" else "macos"
 SHORTCUT_MODIFIER = "ctrl" if sys.platform == "win32" else "cmd"
-AC_POWER_TTL = 60.0  # seconds
 COMPONENT_PLATFORM = {("darwin", "arm64"): "macos-arm64", ("win32", "amd64"): "windows-x64",
                       ("win32", "x86_64"): "windows-x64"}.get((sys.platform, platform.machine().lower()))
 MODEL_MEMORY = "win_vram_gib" if sys.platform == "win32" else "mac_ram_gib"
@@ -90,7 +89,7 @@ if sys.platform == "win32":
                                         dir_lock_path, interrupt_socket, launch_desktop_app, lock_dir, lock_file,
                                         lower_priority, machine_memory, make_private_dir, make_private_tree, new_group_options,
                                         open_private_file, own_memory, owned_by_current_user,
-                                        port_program, private_mode, read_ac_power, release_group, secret_store,
+                                        port_program, private_mode, release_group, secret_store,
                                         serve_ipc, set_private_mode, signal_group, start_menu_programs,
                                         store_app_folders, sync_directory, track_group, unlock_file, user_app_dir,
                                         watch_parent)
@@ -123,7 +122,7 @@ else:
                                       dir_lock_path, interrupt_socket, launch_desktop_app, lock_dir, lock_file,
                                       lower_priority, machine_memory, make_private_dir, make_private_tree, new_group_options,
                                       open_private_file, own_memory, owned_by_current_user,
-                                      port_program, private_ipc_endpoint, private_mode, read_ac_power, release_group,
+                                      port_program, private_ipc_endpoint, private_mode, release_group,
                                       secret_store, serve_ipc, set_private_mode, signal_group, start_menu_programs,
                                       store_app_folders, sync_directory, track_group, unlock_file,
                                       user_app_dir, watch_parent)
@@ -155,14 +154,3 @@ def run_tree(argv, timeout, **options):
         finally:
             release_group(proc)
     return subprocess.CompletedProcess(argv, proc.returncode, out, err)
-
-
-_ac_power = [None, -AC_POWER_TTL]
-
-
-def on_ac_power():
-    now = time.monotonic()
-    if now - _ac_power[1] >= AC_POWER_TTL:
-        _ac_power[:] = [read_ac_power(), now]
-    return _ac_power[0]
-

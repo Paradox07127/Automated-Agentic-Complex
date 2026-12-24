@@ -10,9 +10,6 @@
     "token": {
       "type": "string"
     },
-    "ambient": {
-      "type": "boolean"
-    },
     "parameters": {
       "type": "object",
       "properties": {
@@ -33,14 +30,12 @@
   "anyOf": [
     {"required": ["backend"]},
     {"required": ["token"]},
-    {"required": ["ambient"]},
     {"required": ["parameters"]}
   ],
   "examples": [
     {
       "backend": "generated",
       "token": "service-secret",
-      "ambient": false,
       "parameters": {
         "steps": 8
       }

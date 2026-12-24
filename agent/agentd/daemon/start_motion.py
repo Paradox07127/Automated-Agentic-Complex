@@ -92,7 +92,7 @@ def start(server, args, motion_settings, mocap_settings):
     state_dir = server.state_dir
     installed = InstalledMotion(state_dir / RUN_DIR, lambda: server.component_store.payload(MOTION)) if args.motion_app else None
     server.motion = Performer(motion_settings, server.registry.publish_event,
-                              lambda: server.characters.package(server.character), state_dir / "motion-cache",
+                              lambda: server.characters.package(server.character), paths.rig_cache(state_dir),
                               offer=server.spatial.offer, stage=lambda: server.spatial.motion_stage(), trace=server._trace,
                               generation=server.spatial.generation,
                               titles=lambda: server.characters.motion_titles(server.character),
@@ -105,20 +105,12 @@ def start(server, args, motion_settings, mocap_settings):
     server.spatial.asked_acting = server.motion.acting
     if server.spatial.chooser is not None:
         server.spatial.chooser.walks = server.motion.walks(server.characters.package(server.character))
-    from motion.ambient import Ambient
-    ambient = Ambient(server.motion, lambda: effective(server)["motion"]["driver"], lambda: server.turn_generation,
-                      lambda: server.user_now.snapshot()["stage"])
-
-    def rest():
-        on = plugins.on("motion_generation") or plugins.on("motion_capture")
-        server.spatial.director.ambient = ambient if on else None
-    rest()
+    server.spatial.director.favourite = server.motion.play_favourite
 
     def generate(on):
         server.motion.serve(None if not on else args.motion_url if installed is None else MOTION)
         if installed is not None:
             installed.recheck()
-        rest()
         if on:
             server.motion.prewarm(server.motion.settings.backend if server.character is None
                                   else effective(server)["motion"]["driver"])
@@ -127,16 +119,16 @@ def start(server, args, motion_settings, mocap_settings):
         args.component_store or paths.local_support_dir(state_dir) / "components",
         on_end=lambda id, changed: server.feed.publish("components_changed", {"id": id, "changed": changed}),
         hf_source=lambda: saved_value(args.privacy_config, "voice_model_source"))
-    shutil.rmtree(state_dir / "mocap-cache", ignore_errors=True)  # an earlier version kept clips of the user's videos there
+    for old in ("motion-cache", "mocap-cache"):  # an earlier version's, the second with clips of the user's videos
+        shutil.rmtree(state_dir / old, ignore_errors=True)
     server.mocap = MocapService(mocap_settings,
                                 lambda: server.characters.package(server.character), server.motion,
-                                state_dir / "motion-cache",
+                                paths.rig_cache(state_dir),
                                 service_url=args.mocap_url,
                                 installed=InstalledMocap(state_dir / "mocap-run", lambda: server.component_store.payload(MOCAP))
                                 if args.mocap_app else None)
 
     def follow(on):
-        rest()
         if server.mocap.installed is not None:
             server.mocap.installed.recheck()
     server.on_switch["motion_capture"] = follow

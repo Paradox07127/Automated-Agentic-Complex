@@ -24,12 +24,7 @@
     "kind": {
       "enum": [
         "turn",
-        "walk",
-        "window_loop",
-        "sit_enter",
-        "sit_loop",
-        "sit_exit",
-        "lean"
+        "walk"
       ]
     },
     "geometry": {
@@ -54,42 +49,6 @@
           "type": "number",
           "minimum": -180,
           "maximum": 180
-        },
-        "hips": {
-          "type": "array",
-          "items": {
-            "type": "number",
-            "minimum": -100000,
-            "maximum": 100000
-          },
-          "minItems": 3,
-          "maxItems": 3
-        },
-        "seat": {
-          "type": "array",
-          "items": {
-            "type": "number",
-            "minimum": -100000,
-            "maximum": 100000
-          },
-          "minItems": 3,
-          "maxItems": 3
-        },
-        "hand": {
-          "enum": [
-            "left",
-            "right"
-          ]
-        },
-        "grip": {
-          "type": "array",
-          "items": {
-            "type": "number",
-            "minimum": -100000,
-            "maximum": 100000
-          },
-          "minItems": 3,
-          "maxItems": 3
         }
       }
     }
@@ -150,138 +109,6 @@
           "required": [
             "to",
             "end_yaw"
-          ],
-          "additionalProperties": false
-        }
-      }
-    },
-    {
-      "properties": {
-        "kind": {
-          "const": "window_loop"
-        },
-        "geometry": {
-          "properties": {
-            "hips": {
-              "type": "array",
-              "items": {
-                "type": "number",
-                "minimum": -100000,
-                "maximum": 100000
-              },
-              "minItems": 3,
-              "maxItems": 3
-            }
-          },
-          "required": [
-            "hips"
-          ],
-          "additionalProperties": false
-        }
-      }
-    },
-    {
-      "properties": {
-        "kind": {
-          "const": "sit_enter"
-        },
-        "geometry": {
-          "properties": {
-            "seat": {
-              "type": "array",
-              "items": {
-                "type": "number",
-                "minimum": -100000,
-                "maximum": 100000
-              },
-              "minItems": 3,
-              "maxItems": 3
-            }
-          },
-          "required": [
-            "seat"
-          ],
-          "additionalProperties": false
-        }
-      }
-    },
-    {
-      "properties": {
-        "kind": {
-          "const": "sit_loop"
-        },
-        "geometry": {
-          "properties": {
-            "seat": {
-              "type": "array",
-              "items": {
-                "type": "number",
-                "minimum": -100000,
-                "maximum": 100000
-              },
-              "minItems": 3,
-              "maxItems": 3
-            }
-          },
-          "required": [
-            "seat"
-          ],
-          "additionalProperties": false
-        }
-      }
-    },
-    {
-      "properties": {
-        "kind": {
-          "const": "sit_exit"
-        },
-        "geometry": {
-          "properties": {
-            "seat": {
-              "type": "array",
-              "items": {
-                "type": "number",
-                "minimum": -100000,
-                "maximum": 100000
-              },
-              "minItems": 3,
-              "maxItems": 3
-            }
-          },
-          "required": [
-            "seat"
-          ],
-          "additionalProperties": false
-        }
-      }
-    },
-    {
-      "properties": {
-        "kind": {
-          "const": "lean"
-        },
-        "geometry": {
-          "properties": {
-            "hand": {
-              "enum": [
-                "left",
-                "right"
-              ]
-            },
-            "grip": {
-              "type": "array",
-              "items": {
-                "type": "number",
-                "minimum": -100000,
-                "maximum": 100000
-              },
-              "minItems": 3,
-              "maxItems": 3
-            }
-          },
-          "required": [
-            "hand",
-            "grip"
           ],
           "additionalProperties": false
         }

@@ -42,15 +42,13 @@ python3 packaging/native_bundle.py verify DIRECTORY
 | `text_encoder_adapter.py` | Qwen3-Embedding-0.6B + kimodo-qwen3-0.6b adapter text encoder (torch), run in-process by `server.py --text-encoder adapter` |
 | `text_encoder_mlx.py` | What the text encoders share: the embedding cache, load on demand with idle release, and the MLX translation of Chinese motion descriptions into English on Apple Silicon |
 | `backend_kimodo.py` | Loading and generation for Kimodo and the Qwen3-8B text encoder |
-| `geometry-prompts.json` | Geometry prompts encoded at startup (`--warm-prompts`) |
 | `bench.py` | Acceptance benchmark |
 | `lora/train.py` | Kimodo LoRA fine-tuning; `server.py --backend kimodo --lora` merges the result |
 
 Start the service (Kimodo; for ARDY use `motion/run_mac.sh` or `motion/run_windows.bat`):
 
 ```sh
-python3 -I -u motion/server.py --backend kimodo --token-file <token> --host 127.0.0.1 --port 48830 --device mps \
-  --warm-prompts motion/geometry-prompts.json
+python3 -I -u motion/server.py --backend kimodo --token-file <token> --host 127.0.0.1 --port 48830 --device mps
 ```
 
 The environment variables Kimodo needs are at the top of `motion/backend_kimodo.py`; `server.py --help` lists its arguments.

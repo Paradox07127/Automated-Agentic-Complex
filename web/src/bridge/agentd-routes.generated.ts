@@ -1091,7 +1091,6 @@ export interface ModelSettingsResponse {
 export interface MotionSettingsResponse {
   backend: 'game' | 'generated';
   token_set: boolean;
-  ambient: boolean;
   parameters: { steps?: number; text_weight?: number; path_weight?: number };
   ranges: {
     steps?: { min: number; max: number; default: number };
@@ -3434,7 +3433,7 @@ export interface PlayBlackjackReceiptsRequestRequest { request_id: string; seq: 
 export interface MotionsGenerateRequestRequest {
   request_id: string;
   behavior_id: string;
-  kind: 'turn' | 'walk' | 'window_loop' | 'sit_enter' | 'sit_loop' | 'sit_exit' | 'lean';
+  kind: 'turn' | 'walk';
   seconds: number;
   geometry: Record<string, unknown>;
 }
@@ -3546,7 +3545,6 @@ export interface ProactiveSettingsRequestRequest { quiet_enabled?: boolean; quie
 export type MotionSettingsRequestRequest = {
   backend?: 'game' | 'generated';
   token?: string;
-  ambient?: boolean;
   parameters?: { steps?: number; text_weight?: number; path_weight?: number };
 };
 

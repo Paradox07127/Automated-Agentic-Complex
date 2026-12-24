@@ -10,12 +10,7 @@
     "kind": {
       "enum": [
         "turn",
-        "walk",
-        "window_loop",
-        "sit_enter",
-        "sit_loop",
-        "sit_exit",
-        "lean"
+        "walk"
       ]
     },
     "seconds": {
