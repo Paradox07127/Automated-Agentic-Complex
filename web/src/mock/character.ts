@@ -5,7 +5,7 @@ import { bad, ok } from './respond';
 import { at, HOUR, NOW, WIRE_CHARACTER_STATE } from './fixtures';
 import { hashQuery, pageAsks } from '../ui/pageQuery';
 
-// Character page endpoints in agentd's shapes (server.py:1407-1415, 4649-4662, 4102-4111).
+// Character page endpoints in agentd's shapes.
 
 /** A mood drop at 13:40, and dips of the days before it. */
 const EXTRA_CAUSES: WireCharacterState['causes'] = [

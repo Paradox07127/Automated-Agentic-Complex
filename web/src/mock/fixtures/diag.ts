@@ -1,7 +1,5 @@
 import type {
   RenderSample,
-  StageStatus,
-  Turn,
   TurnResult,
 } from '../../domain';
 import { at, DAY, NOW, seeded, SECOND } from './clock';
@@ -10,7 +8,6 @@ import { at, DAY, NOW, seeded, SECOND } from './clock';
 interface TurnDot {
   /** trace_id. */
   id: string;
-  turn_id?: string;
   started_at: number;
   duration_ms: number;
   result: TurnResult;
@@ -33,88 +30,25 @@ export const RENDER_STATS: RenderSample[] = Array.from({ length: 60 }, (_, i) =>
 
 export const PIPELINE = { fps_target: 60, gpu_allocated_mb: 412 };
 
-type StageRow = [string, number, number, StageStatus?];
-const turn = (
-  id: string,
-  t: [number, number, number],
-  source: string,
-  result: TurnResult,
-  duration_ms: number,
-  stages: StageRow[],
-  marks: Turn['marks'] = [],
-): Turn => ({
-  id,
-  turn_id: `turn-${id}`,
-  started_at: at(...t),
-  source,
-  result,
-  duration_ms,
-  stages: stages.map(([name, start_ms, d, status]) => ({ name, start_ms, duration_ms: d, status: status ?? 'done' })),
-  marks,
-});
-
-/** Trace turns. tr6 was cut by push-to-talk: its last stage is interrupted, not failed; marks name their reference. */
-export const TURNS: Turn[] = [
-  turn('tr0', [14, 32, 4], '对话', 'running', 2600, [['接收输入', 0, 40], ['读取上下文', 40, 260], ['模型调用', 300, 2300, 'current']]),
-  turn(
-    'tr1',
-    [14, 31, 58],
-    '对话 · 旁路',
-    'ok',
-    1800,
-    [['接收输入', 0, 40], ['读取上下文', 40, 220], ['动作决策', 260, 180], ['模型调用', 440, 1120], ['工具：git log', 1560, 140], ['写回记忆', 1700, 60], ['语音输出', 1760, 40]],
-    [{ at_ms: 1020, label: '首字 1.02 s（模型后 0.58 s）' }],
-  ),
-  turn('tr2', [14, 31, 2], '主动发言 · 久坐', 'skipped', 400, [['接收观察', 0, 30], ['动作决策', 30, 340], ['门控：免打扰外但刚说过话', 370, 30]]),
-  turn(
-    'tr3',
-    [14, 29, 40],
-    '对话',
-    'ok',
-    6200,
-    [['接收输入', 0, 50], ['读取上下文', 50, 400], ['模型调用', 450, 5300], ['写回记忆', 5750, 450]],
-    [{ at_ms: 1570, label: '首字 1.57 s（模型后 1.12 s）' }],
-  ),
-  turn(
-    'tr6',
-    [14, 28, 15],
-    '语音 · 按住说话',
-    'interrupted',
-    3100,
-    [['接收输入', 0, 80], ['读取上下文', 80, 300], ['模型调用', 380, 2400], ['语音输出', 2780, 320, 'interrupted']],
-    [
-      { at_ms: 1240, label: '首字 1.24 s（模型后 0.86 s）' },
-      { at_ms: 3100, label: '打断 · ptt' },
-    ],
-  ),
-  turn('tr4', [14, 26, 11], '角色运行 · 周报 v2', 'ok', 42_000, [['计划', 0, 3000], ['工具：读文件', 3000, 6000], ['模型调用', 9000, 28_000], ['写入产物', 37_000, 5000]]),
-  turn(
-    'tr7',
-    [14, 25, 51],
-    '对话',
-    'ok',
-    9000,
-    [['接收输入', 0, 40], ['读取上下文', 40, 300], ['模型调用', 340, 8200], ['写回记忆', 8540, 460]],
-    [{ at_ms: 1100, label: '首字 1.10 s（模型后 0.76 s）' }],
-  ),
-  turn('tr5', [14, 24, 3], '观察摘要', 'failed', 900, [['读取窗口文字', 0, 300], ['模型调用', 300, 600, 'failed']]),
-  turn(
-    'tr8',
-    [14, 14, 0],
-    '对话',
-    'ok',
-    12_000,
-    [['接收输入', 0, 40], ['读取上下文', 40, 360], ['模型调用', 400, 11_200], ['写回记忆', 11_600, 400]],
-    [{ at_ms: 1800, label: '首字 1.80 s（模型后 1.40 s）' }],
-  ),
-];
+/** Trace turns; tr6 was cut by push-to-talk. */
+const TURNS: TurnDot[] = ([
+  ['tr0', at(14, 32, 4), '对话', 'running', 2600],
+  ['tr1', at(14, 31, 58), '对话 · 旁路', 'ok', 1800],
+  ['tr2', at(14, 31, 2), '主动发言 · 久坐', 'skipped', 400],
+  ['tr3', at(14, 29, 40), '对话', 'ok', 6200],
+  ['tr6', at(14, 28, 15), '语音 · 按住说话', 'interrupted', 3100],
+  ['tr4', at(14, 26, 11), '角色运行 · 周报 v2', 'ok', 42_000],
+  ['tr7', at(14, 25, 51), '对话', 'ok', 9000],
+  ['tr5', at(14, 24, 3), '观察摘要', 'failed', 900],
+  ['tr8', at(14, 14, 0), '对话', 'ok', 12_000],
+] as const).map(([id, started_at, source, result, duration_ms]) => ({ id, started_at, source, result, duration_ms }));
 
 const DOT_SOURCES = ['对话', '主动发言', '观察摘要', '角色运行', '语音'];
 
 /** Turns of the last 24 h (`/trace/turns?since`). Today's only failure is tr5; earlier failures fall before midnight. */
 export const TURN_DOTS: TurnDot[] = (() => {
   const rnd = seeded(11);
-  const out: TurnDot[] = TURNS.map((x) => ({ id: x.id, turn_id: x.turn_id, started_at: x.started_at, duration_ms: x.duration_ms, result: x.result, source: x.source }));
+  const out: TurnDot[] = [...TURNS];
   for (let i = 0; i < 150; i++) {
     const t = NOW - DAY + Math.round(rnd() * DAY);
     const h = new Date(t).getHours();

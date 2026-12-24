@@ -13,7 +13,6 @@ import {
   NOW,
   seeded,
   TURN_DOTS,
-  TURNS,
   WIRE_CHARACTER_STATE,
   WIRE_DIAG_BUDGET,
   WIRE_DIAG_CONNECTIONS,
@@ -192,8 +191,7 @@ const WEEK: WireTraceTurn[] = (() => {
 
 /** `/trace/turns` rows, newest first: the fixture turns, the rest of the last 24 h, then the week. */
 export const TRACE_TURNS: WireTraceTurn[] = [
-  ...TURNS.map((t) => row(t.id, t.source, t.started_at, t.result, t.duration_ms)),
-  ...TURN_DOTS.filter((d) => !TURNS.some((t) => t.id === d.id)).map((d) => row(d.id, d.source, d.started_at, d.result, d.duration_ms)),
+  ...TURN_DOTS.map((d) => row(d.id, d.source, d.started_at, d.result, d.duration_ms)),
   ...WEEK.filter((w) => isoToMs(w.started_at) < NOW - DAY),
 ].sort((a, b) => isoToMs(b.started_at) - isoToMs(a.started_at));
 

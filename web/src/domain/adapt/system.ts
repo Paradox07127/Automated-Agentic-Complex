@@ -91,7 +91,6 @@ const TURN_RESULT: Readonly<Record<string, TurnResult>> = {
   interrupted: 'interrupted',
 };
 
-/** `/trace/turns` row; the list has no stages or marks. */
 export function fromTraceTurn(w: WireTraceTurn): Turn {
   return {
     id: w.trace_id,
@@ -101,8 +100,6 @@ export function fromTraceTurn(w: WireTraceTurn): Turn {
     result: TURN_RESULT[w.result] ?? 'unknown',
     trace_result: w.result,
     duration_ms: w.duration_ms,
-    stages: [],
-    marks: [],
   };
 }
 

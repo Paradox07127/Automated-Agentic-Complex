@@ -17,9 +17,6 @@ export type RunState =
   | 'waiting_user'
   | 'completed';
 
-/** Presence `role.phase`. */
-export type RunPhase = 'prepare' | 'tool' | 'verify' | 'awaiting';
-
 /** Job / task status (`/agent/tasks`, `/tasks`; tasks.py TRANSITIONS plus job states). */
 export type TaskStatus =
   | 'proposed'
@@ -51,9 +48,6 @@ export type DeliveryState = 'produced' | 'presented' | 'viewed';
 
 /** Trace turn result (diag timeline, turn waterfall header). */
 export type TurnResult = 'ok' | 'failed' | 'interrupted' | 'skipped' | 'running' | 'unknown';
-
-/** One stage inside a trace turn or a waterfall row. */
-export type StageStatus = 'done' | 'current' | 'failed' | 'interrupted';
 
 /** NodeChain node state (delivery chain, link health, hook chain, kernel chain, run step track fallback). */
 export type NodeState = 'done' | 'ok' | 'current' | 'waiting' | 'broken' | 'unreachable' | 'todo';
@@ -87,7 +81,6 @@ export type VisualStateKey =
   | StepStatus
   | DeliveryState
   | TurnResult
-  | StageStatus
   | NodeState
   | EffectiveState
   | 'warning'

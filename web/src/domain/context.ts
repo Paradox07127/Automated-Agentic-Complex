@@ -1,7 +1,7 @@
 // Memory, observation and conversation entities. All times are epoch milliseconds.
 import type { MemoryResponse } from '../bridge/agentd-routes.generated';
 import type { WireGuideAction, WireTurn } from './wire/context';
-import type { FactKind, MemorySource, StageStatus, TurnResult } from './states';
+import type { FactKind, MemorySource, TurnResult } from './states';
 
 /** One recent use of a fact: `injected` into a prompt or `mentioned` in a reply. */
 export interface FactUse {
@@ -85,15 +85,7 @@ export type Message =
   /** `question_id`: 32 hex request id. */
   | { kind: 'question'; question_id: string; at: number };
 
-/** One stage in a trace turn. Offsets are relative to the turn start. */
-interface TurnStage {
-  name: string;
-  start_ms: number;
-  duration_ms: number;
-  status: StageStatus;
-}
-
-/** `/trace/turns` row with its stages. */
+/** `/trace/turns` row. */
 export interface Turn {
   /** trace_id. */
   id: string;
@@ -103,7 +95,4 @@ export interface Turn {
   result: TurnResult;
   trace_result?: string;
   duration_ms: number;
-  stages: TurnStage[];
-  /** Key moments, e.g. "首字 1.24 s（模型后 0.86 s）". */
-  marks: Array<{ at_ms: number; label: string }>;
 }

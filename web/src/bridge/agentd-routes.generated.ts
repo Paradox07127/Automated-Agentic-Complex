@@ -644,7 +644,10 @@ export interface MemoryResponse {
     last_used_at: number | null;
     score: number;
     quiet: boolean;
+    uses_today: number;
     use_count: number;
+    last_injected_at: number | null;
+    last_mentioned_at: number | null;
     recent_uses: Array<{ line_id: string; at: number; mode: 'injected' | 'mentioned' }>;
   }>;
   counts: {

@@ -234,7 +234,7 @@ function sessionTask(s: Session): Task {
 }
 
 /**
- * One task list: `/agent/tasks` rows first; a ledger row already listed there as `task:<id>` is dropped (tk:11);
+ * One task list: `/agent/tasks` rows first; a ledger row already listed there as `task:<id>` is dropped;
  * every external session adds an `ext:` row, and every own session no dispatch card names a row of its own.
  */
 export function mergeTasks(agentTasks: readonly Task[], ledger: readonly Task[], sessions: readonly Session[]): Task[] {

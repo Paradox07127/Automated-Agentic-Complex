@@ -19,7 +19,7 @@ export const S_5E10 = 'claude:5e10c3a2-7b9d-4f1e-8a6c-2d4e6f8a0b1c';
 export const S_9A41 = 'codex:9a41b7e2-3c5d-4e6f-9a0b-1c2d3e4f5a6b';
 export const S_D0C2 = 'claude:d0c24f6a-8b1c-4d3e-9f5a-7b9c1d3e5f70';
 
-/** Own coding session of T2 (`own:<12hex>`); its approval cards carry this id as session_id and display_session (own.py:618-621). */
+/** Own coding session of T2 (`own:<12hex>`); its approval cards carry this id as session_id and display_session. */
 export const S_C07A = 'own:c07a1b2c3d4e';
 
 /** `/approvals` request ids (16 hex). */

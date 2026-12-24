@@ -24,7 +24,7 @@ export function runFailure(failed: WireTaskDetail['failed']): { reason: string; 
   return { reason, ...(code === 'scope_revoked' ? { fix: i18next.t('domain:run.restoreAccess') } : {}), ...detail };
 }
 
-/** Live runs (running or waiting_user) keyed by the canonical id of the task row whose run_id they are (tk:86). */
+/** Live runs (running or waiting_user) keyed by the canonical id of the task row whose run_id they are. */
 export function indexActiveRuns(runs: readonly WireRun[], tasks: readonly Task[]): Record<string, ActiveRun> {
   const out: Record<string, ActiveRun> = {};
   for (const r of runs) {
@@ -37,10 +37,8 @@ export function indexActiveRuns(runs: readonly WireRun[], tasks: readonly Task[]
       generation: r.generation,
       conversation_id: r.conversation_id,
       state: r.state as RunState,
-      phase: r.state === 'waiting_user' ? 'awaiting' : null,
       started_at: secToMs(r.started_at),
       since: secToMs(r.state_since),
-      plan: null,
     };
   }
   return out;

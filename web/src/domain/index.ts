@@ -1,4 +1,3 @@
-// Shared domain layer. Page workers import from here and never edit it.
 export type * from './states';
 export type * from './work';
 export type * from './context';

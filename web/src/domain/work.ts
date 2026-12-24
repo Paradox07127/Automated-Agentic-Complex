@@ -2,7 +2,6 @@
 import type {
   DeliveryState,
   PendingKind,
-  RunPhase,
   RunState,
   SessionState,
   StepStatus,
@@ -79,13 +78,11 @@ export interface ActiveRun {
   generation: number;
   conversation_id: string | null;
   state: RunState;
-  phase: RunPhase | null;
   started_at: number;
   /** Since when `state` holds (the run's state_since). */
   since: number | null;
   /** Current tool name while state is running_tool. */
   tool?: string;
-  plan: Plan | null;
 }
 
 interface PendingBase {
@@ -100,7 +97,7 @@ interface PendingBase {
   resolved?: boolean;
 }
 
-/** `/approvals` card (approvals.py:56-74). `since` = fetched_at − (window_s − seconds_left) s: the broker keeps no epoch start. */
+/** `/approvals` card (approvals.py). `since` = fetched_at − (window_s − seconds_left) s: the broker keeps no epoch start. */
 export interface Approval extends PendingBase {
   kind: 'approval';
   generation: number;
@@ -192,7 +189,7 @@ export interface Artifact {
   opened: boolean;
 }
 
-/** `personal_deliveries` row (deliveries.py:14-30). Send `revision` and `generation` back; `version` is display only. */
+/** `personal_deliveries` row (deliveries.py). Send `revision` and `generation` back; `version` is display only. */
 export interface Delivery {
   id: DeliveryId;
   task_id: CanonicalTaskId;

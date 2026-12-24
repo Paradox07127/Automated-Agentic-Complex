@@ -1,4 +1,4 @@
-// The desktop bubble's cards: agentd's (`GET /stack`), its approvals mapped as the task page's are (bridge/stackWatch.ts).
+// The desktop bubble's cards: agentd's (`GET /stack`, feed `stack`) merged with the shell's own by the page (bridge/stackWatch.ts).
 import type { TaskKey } from './ids';
 import type { Approval, Question } from './work';
 
