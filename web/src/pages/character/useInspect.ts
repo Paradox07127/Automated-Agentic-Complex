@@ -30,7 +30,7 @@ const spun = (c: Camera, dx: number, dy: number) => {
 };
 
 /** Where `stage` sits in the page's preview layer, as x, y, w, h shares of it inside 0–1; the whole rect without a layer. */
-export function stageFrame(stage: Element): [number, number, number, number] {
+function stageFrame(stage: Element): [number, number, number, number] {
   const layer = document.querySelector(PREVIEW_LAYER);
   const l = layer?.getBoundingClientRect();
   if (!l || l.width <= 0 || l.height <= 0) return [0, 0, 1, 1];
@@ -38,6 +38,50 @@ export function stageFrame(stage: Element): [number, number, number, number] {
   const x = clamp((s.left - l.left) / l.width, 0, 1);
   const y = clamp((s.top - l.top) / l.height, 0, 1);
   return [x, y, clamp(s.width / l.width, 0, 1 - x), clamp(s.height / l.height, 0, 1 - y)];
+}
+
+/** Sends `camera` and the stage's place in the preview layer to the shell as the view, at most once a frame and only when it
+ *  changed. The stage's place follows its size, the window's and its transitions; `stop` gives the whole layer back. */
+export function followStage(stage: HTMLElement, camera: () => Camera = home) {
+  let frame = 0;
+  let sent = '';
+  // The stage's properties in transition: the place follows them every frame until they end.
+  const moving = new Set<string>();
+  const flush = () => {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    if (moving.size > 0) schedule();
+    const v: PreviewView = { ...camera(), frame: stageFrame(stage) };
+    const key = JSON.stringify(v);
+    if (key === sent) return;
+    sent = key;
+    send(v);
+  };
+  const schedule = () => {
+    if (!frame) frame = requestAnimationFrame(flush);
+  };
+  const run = (e: TransitionEvent) => {
+    if (e.target !== stage) return;
+    if (e.type === 'transitionrun') moving.add(e.propertyName);
+    else moving.delete(e.propertyName);
+    schedule();
+  };
+  flush();
+  const listening = new AbortController();
+  const { signal } = listening;
+  for (const type of ['transitionrun', 'transitionend', 'transitioncancel'] as const) stage.addEventListener(type, run, { signal });
+  window.addEventListener('resize', schedule, { signal });
+  const ro = new ResizeObserver(schedule);
+  ro.observe(stage);
+  const layer = document.querySelector(PREVIEW_LAYER);
+  if (layer) ro.observe(layer);
+  const stop = () => {
+    listening.abort();
+    ro.disconnect();
+    cancelAnimationFrame(frame);
+    send({ ...home(), frame: [0, 0, 1, 1] });
+  };
+  return { flush, schedule, stop };
 }
 
 export function useInspect(grip: HTMLElement | null, stage: HTMLElement | null, character: string) {
@@ -49,23 +93,8 @@ export function useInspect(grip: HTMLElement | null, stage: HTMLElement | null, 
   useEffect(() => reset.current(), [character]);
   useEffect(() => {
     if (!grip || !stage) return;
-    let frame = 0;
-    let sent = '';
     let drag: { id: number; x: number; y: number; pan: boolean } | null = null;
-    // The stage's properties in transition: the frame follows them every frame until they end.
-    const moving = new Set<string>();
-    const flush = () => {
-      frame = 0;
-      if (moving.size > 0) schedule();
-      const v: PreviewView = { ...camera.current, frame: stageFrame(stage) };
-      const key = JSON.stringify(v);
-      if (key === sent) return;
-      sent = key;
-      send(v);
-    };
-    const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(flush);
-    };
+    const { flush, schedule, stop } = followStage(stage, () => camera.current);
     const changed = () => {
       setMoved(!atHome(camera.current));
       setLook({ turn: camera.current.turn, tilt: camera.current.tilt });
@@ -73,8 +102,6 @@ export function useInspect(grip: HTMLElement | null, stage: HTMLElement | null, 
     };
     update.current = changed;
     reset.current = () => {
-      cancelAnimationFrame(frame);
-      frame = 0;
       camera.current = home();
       setMoved(false);
       setLook({ turn: 0, tilt: 0 });
@@ -125,17 +152,6 @@ export function useInspect(grip: HTMLElement | null, stage: HTMLElement | null, 
       c.zoom = zoom;
       changed();
     };
-    const run = (e: Event) => {
-      if (e.target !== stage) return;
-      moving.add((e as TransitionEvent).propertyName);
-      schedule();
-    };
-    const end = (e: Event) => {
-      if (e.target !== stage) return;
-      moving.delete((e as TransitionEvent).propertyName);
-      schedule();
-    };
-    flush();
     const listening = new AbortController();
     const { signal } = listening;
     grip.addEventListener('pointerdown', down, { signal });
@@ -144,22 +160,12 @@ export function useInspect(grip: HTMLElement | null, stage: HTMLElement | null, 
     grip.addEventListener('pointercancel', up, { signal });
     grip.addEventListener('wheel', wheel, { passive: false, signal });
     grip.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
-    stage.addEventListener('transitionrun', run, { signal });
-    stage.addEventListener('transitionend', end, { signal });
-    stage.addEventListener('transitioncancel', end, { signal });
-    window.addEventListener('resize', schedule, { signal });
-    const ro = new ResizeObserver(schedule);
-    ro.observe(stage);
-    const layer = document.querySelector(PREVIEW_LAYER);
-    if (layer) ro.observe(layer);
     return () => {
       listening.abort();
-      ro.disconnect();
-      cancelAnimationFrame(frame);
+      stop();
       reset.current = () => {};
       update.current = () => {};
       delete grip.dataset.grabbing;
-      send(home());
     };
   }, [grip, stage]);
   return {

@@ -6,9 +6,6 @@ import { getBridge, type ActionProgress, type MmdDetail, type MmdEntry, type Pre
 import { PlayKey, useSeekBar, type TransportOp } from '../../features/character/Transport';
 import styles from './Timeline.module.css';
 
-/** m:ss, seconds cut down (the epsilon keeps 3 s from reading 2). */
-const clock = (s: number): string => minSec(Math.floor(Math.max(0, s) + 1e-6));
-
 interface TimelineProps {
   entry: MmdEntry;
   detail: MmdDetail | null;
@@ -57,7 +54,7 @@ export function Timeline(p: TimelineProps) {
           {p.entry.title}
         </b>
         <span className={styles.clock} aria-label={tr('timeline.clock')}>
-          {`${clock(t)} / ${clock(total)}`}
+          {`${minSec(t)} / ${minSec(total)}`}
         </span>
       </div>
       <div className={styles.lanes}>
@@ -79,7 +76,7 @@ export function Timeline(p: TimelineProps) {
           aria-valuemin={0}
           aria-valuemax={total}
           aria-valuenow={Math.floor(t + 1e-6)}
-          aria-valuetext={`${clock(t)} / ${clock(total)}`}
+          aria-valuetext={`${minSec(t)} / ${minSec(total)}`}
           title={now ? undefined : tr('timeline.notPlaying')}
           data-transport-bar=""
           data-seek={now ? '' : undefined}

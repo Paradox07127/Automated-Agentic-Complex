@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { getBridge, type CharacterEntry, type MmdEntry, type PreviewControl, type PreviewView } from '../../bridge';
+import { getBridge, type CharacterEntry, type MmdEntry, type PreviewControl } from '../../bridge';
 import { useRoster } from '../../data/roster';
 import { useNative } from '../../data/settings';
 import type { CharacterProfile } from '../../domain';
@@ -19,7 +19,7 @@ import { useSceneReport, type SceneReport } from '../character/operatorScene';
 import { Panel } from '../character/Panel';
 import { Rail } from '../character/Rail';
 import { goTo } from '../character/Side';
-import { stageFrame } from '../character/useInspect';
+import { followStage } from '../character/useInspect';
 import type { SwitchState } from '../character/useSwitch';
 import { Off } from '../memory/Power';
 import { useSettingsModel } from '../settings/model';
@@ -31,7 +31,7 @@ import { useActionTransport } from '../../features/character/Transport';
 import { currentOf, RUNTIME_DOWN, useHostCharacter, useMmdSync } from '../../features/character/useHostCharacter';
 import { importStageLabel, useImportState } from '../../features/character/useImportState';
 import { useMotionLibrary } from '../../features/character/useMotionLibrary';
-import { PREVIEW_LAYER, useLivePreview } from '../../features/character/usePreview';
+import { useLivePreview } from '../../features/character/usePreview';
 import { ImportDialog } from './ImportDialog';
 import { Inspector } from './Inspector';
 import { filtered, Library, notBaked, stateOf, type MmdFilter } from './Library';
@@ -448,37 +448,8 @@ function Stage(p: StageProps) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const preview = useLivePreview(p.character ? el : null, { character: p.character, action: p.action, request: p.request, loop: p.loop, stage: true, blocked: p.blocked || p.desk });
-  // The stage's place in the preview layer goes to the shell as the view's frame, at most once a frame and only when it changed.
   const on = !!p.character;
-  useEffect(() => {
-    if (!el || !on) return;
-    const send = (v: PreviewView) => void getBridge().avatar.preview.view(v).catch(() => {});
-    let frame = 0;
-    let sent = '';
-    const flush = () => {
-      frame = 0;
-      const v: PreviewView = { turn: 0, zoom: 1, frame: stageFrame(el) };
-      const key = JSON.stringify(v);
-      if (key === sent) return;
-      sent = key;
-      send(v);
-    };
-    const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(flush);
-    };
-    flush();
-    window.addEventListener('resize', schedule);
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
-    ro?.observe(el);
-    const layer = document.querySelector(PREVIEW_LAYER);
-    if (layer) ro?.observe(layer);
-    return () => {
-      window.removeEventListener('resize', schedule);
-      ro?.disconnect();
-      cancelAnimationFrame(frame);
-      send({ turn: 0, zoom: 1, frame: [0, 0, 1, 1] });
-    };
-  }, [el, on]);
+  useEffect(() => (el && on ? followStage(el).stop : undefined), [el, on]);
   const failed = !p.why && preview.phase === 'failed' ? preview.message : null;
   return (
     <div ref={setEl} className={styles.stage} data-preview-stage="" data-live={preview.phase === 'live' || undefined}>

@@ -3,18 +3,13 @@ import { useTranslation } from 'react-i18next';
 import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 import { getBridge, type ActionProgress } from '../../bridge';
 import { bridgeFailure, shellReason } from '../../domain/errorText';
+import { minSec } from '../../domain/time';
 import { Icon } from '../../ui';
 import type { Toast } from '../../shell/feedback';
 import styles from './Transport.module.css';
 
 export type TransportOp = 'pause' | 'resume' | 'seek';
 const STEP_S = 5;
-
-function clock(s: number): string {
-  const t = Math.max(0, Math.floor(s));
-  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), ss = String(t % 60).padStart(2, '0');
-  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
-}
 
 /** While `still` holds, a report that moves only `tS` leaves the owner as it is: `Transport` reads it itself. */
 export function useActionTransport(toast: Toast, still?: { readonly current: boolean }) {
@@ -105,9 +100,9 @@ export function Transport({ progress, onControl, seeking }: { progress: ActionPr
     <div role="group" aria-label={tr('character.transport.label')} className={styles.tr} data-transport="" data-paused={paused || undefined}>
       <PlayKey paused={paused} onToggle={toggle} />
       <span className={styles.time} aria-hidden="true">
-        <b>{clock(t)}</b>
+        <b>{minSec(t)}</b>
         <span className={styles.of}> / </span>
-        {clock(total)}
+        {minSec(total)}
       </span>
       <div
         role="slider"
@@ -116,7 +111,7 @@ export function Transport({ progress, onControl, seeking }: { progress: ActionPr
         aria-valuemin={0}
         aria-valuemax={total}
         aria-valuenow={t}
-        aria-valuetext={`${clock(t)} / ${clock(total)}`}
+        aria-valuetext={`${minSec(t)} / ${minSec(total)}`}
         className={styles.bar}
         data-transport-bar=""
         data-dragging={dragging || undefined}

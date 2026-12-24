@@ -69,5 +69,9 @@ export function isUrgent(secondsLeft: number | null | undefined): boolean {
   return secondsLeft != null && secondsLeft <= 10;
 }
 
-/** m:ss of whole seconds; the minutes run past 59. */
-export const minSec = (s: number): string => `${Math.floor(s / 60)}:${pad2(s % 60)}`;
+/** m:ss, from an hour on h:mm:ss; seconds cut down (the epsilon keeps 3 s from reading 2). */
+export function minSec(s: number): string {
+  const whole = Math.floor(Math.max(0, s) + 1e-6);
+  const h = Math.floor(whole / 3600), m = Math.floor((whole % 3600) / 60);
+  return h > 0 ? `${h}:${pad2(m)}:${pad2(whole % 60)}` : `${m}:${pad2(whole % 60)}`;
+}
