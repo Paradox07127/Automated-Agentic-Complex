@@ -116,6 +116,13 @@ def grave_name(name):
     return _GRAVE_NAME.search(_words(name)) is not None or secret(name)
 
 
+def grave_call(tool, texts):
+    """The same of a coding session's call. texts: the paths of a file tool, else the command or what the card shows."""
+    if tool in FILE_TOOLS or tool == "Read":
+        return any(map(private, texts))
+    return grave_name(tool or "") or any(map(grave_command, texts))
+
+
 def reads(name):
     """Whether the name of an MCP server's tool says that it only reads."""
     return _READ_NAME.match(_words(name)) is not None

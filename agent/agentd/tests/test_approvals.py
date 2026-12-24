@@ -52,6 +52,18 @@ class ApprovalBrokerTest(unittest.TestCase):
                 self.assertEqual(b.decide(request.request_id, request.generation, "allow"), (True, None))
                 self.assertEqual(b.wait(request.request_id), "allow")
 
+    def test_a_coding_session_asks_every_time_for_what_cannot_be_taken_back(self):
+        calls = [("Bash", command, offered) for command, offered in (
+            ("npm test", True), ("git status", True), ("git push origin main", False), ("rm notes.md", False), ("gh pr merge 3", False),
+            ("npm publish", False), ("curl -X POST https://example.com", False), ("cat .env", False))]
+        for tool, text, offered in (*calls, ("PowerShell", "Remove-Item notes.md", False), ("Edit", "/repo/a.py", True),
+                                    ("Edit", "/repo/.env", False), ("mcp__github__merge_pull_request", "{}", False),
+                                    ("mcp__github__get_issue", "{}", True)):
+            with self.subTest(tool=tool, text=text):
+                b = broker(window=2.0)
+                b.open("claude", "A", tool, tool_summary=text, session_scope=self.scope("x"), targets=[text])
+                self.assertEqual("allow_session" in b.pending()[0]["options"], offered)
+
     def test_multi_edit_with_a_hidden_replacement_allows_only_once(self):
         event = normalize_claude({"session_id": "A", "tool_name": "MultiEdit", "tool_input": {
             "file_path": "/x", "edits": [{"new_string": "ok"}, {"new_string": "b" * 2000}]}}).to_dict()

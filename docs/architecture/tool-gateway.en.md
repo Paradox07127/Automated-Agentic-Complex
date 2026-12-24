@@ -56,7 +56,7 @@ The rules are one table in [danger.py](../../agent/agentd/sessions/danger.py): a
 | `none` | Available without prompting for read-only tools, and tools that revoke their own grant. | — | Current call |
 | `run_actions` | The run mode determines whether the tool may be called (`actions` is a foreground text or voice run recorded in memory); a call in any other mode returns `tool_not_allowed_in_mode`. | — | Current run |
 | `scope` | Restricted to the workspace in the run's `scope_id`. | — | Current run |
-| `card` | Broker card. Dangerous calls offer a one-time grant only. | A hook card of a terminal session: `hook_timeout - margin` (55 s by default). A reminder an outside program asks for: 600 s. Every other card waits until the user answers or its work is over | Current call or a user-selected session scope |
+| `card` | Broker card. Dangerous calls, and those of a coding session that delete, move, reach others or touch a secret, offer a one-time grant only. | A hook card of a terminal session: `hook_timeout - margin` (55 s by default). A reminder an outside program asks for: 600 s. Every other card waits until the user answers or its work is over | Current call or a user-selected session scope |
 | `native_panel` | Companion's executor decides: allowed while the plug-in is on, with no per-window grant. agentd only names the method. | — | Current call |
 
 ## Time limits

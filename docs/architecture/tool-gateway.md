@@ -56,7 +56,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 | `none` | 不经授权：只读工具、撤销自身授权的工具 | 无 | 本次调用 |
 | `run_actions` | 由 run 的模式决定能否调用（`actions` 是前台 text/voice 且记入记忆的 run）；其它模式调用时返回 `tool_not_allowed_in_mode` | 无 | 本次 run |
 | `scope` | 限定在 run 的 `scope_id` 工作区内 | 无 | 本次 run |
-| `card` | broker 卡片；危险时不给「本会话都允许同类操作」 | 终端会话的 hook 卡片为 `hook_timeout - margin`（默认 55 s），外部程序建提醒的卡片 600 s；其余一直等到用户回答或这件事结束 | 本次调用，或用户选的会话范围 |
+| `card` | broker 卡片；危险的，以及编程会话里删除、移动、对外发送、碰到密钥的，不给「本会话都允许同类操作」 | 终端会话的 hook 卡片为 `hook_timeout - margin`（默认 55 s），外部程序建提醒的卡片 600 s；其余一直等到用户回答或这件事结束 | 本次调用，或用户选的会话范围 |
 | `native_panel` | 由 Companion 执行端把关：插件开着就允许，不逐窗口授权；agentd 只命名方法 | 无 | 本次调用 |
 
 ## 时长

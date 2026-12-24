@@ -55,7 +55,7 @@ The card shows what is about to run and how many seconds are left.
 | --- | --- |
 | Approve | Allows this one time only |
 | Deny | Does not allow it. On the Tasks page you can write a reason under “Details” |
-| Allow similar actions for this session | Check it on the Tasks page and then approve. Similar actions in this session are not asked again |
+| Allow similar actions for this session | Check it on the Tasks page and then approve. Similar actions in this session are not asked again. Deleting, pushing, publishing and actions marked dangerous do not offer it and ask every time |
 | Collapse | Puts it aside to handle later on the [Tasks](app:tasks) page |
 
 Dangerous actions, such as deleting a folder or a force push, are marked in red with the danger spelled out. To approve one, click “Approve” and then “Confirm”; the keyboard works the same way.

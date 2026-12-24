@@ -381,8 +381,9 @@ class CodexBackend(Backend):
                     raise ValueError("malformed fileChange changes")
                 summary = "\n\n".join(f"{c['kind']['type']} {c['path']}\n{c['diff']}" for c in changes)
                 targets = [p for c in changes for p in (c["path"], c["kind"].get("move_path")) if isinstance(p, str)]
-                # Without the change set the files cannot be judged, so the card stays single approval.
-                scope = {"kind": "same_files", "detail": "\n".join(c["path"] for c in changes), "updates": None}
+                # Without the change set the files cannot be judged, so the card stays single approval, as one that deletes or moves.
+                if all(c["kind"]["type"] != "delete" and not c["kind"].get("move_path") for c in changes):
+                    scope = {"kind": "same_files", "detail": "\n".join(c["path"] for c in changes), "updates": None}
         decision = self._card(run, tool, summary, session_scope=scope, targets=targets)
         if decision == "allow_session" and scope:
             return {"decision": "acceptForSession"}

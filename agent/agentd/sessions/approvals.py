@@ -5,6 +5,7 @@ import secrets
 import threading
 import time
 
+from sessions.danger import grave_call
 from sessions.own import MODES
 from tool_gateway.policy import POLICY, UNTIL_ANSWERED
 from traces.trace_store import TURN_TRACE
@@ -53,10 +54,10 @@ class ApprovalRequest:
         self.display = self.display or f"{self.source}:{self.session_id}"
         self.trace_id = TURN_TRACE.get()
         self.created_at = time.time()
-        self.verdict = POLICY.card(self.kind, self.tool_name,
-                                   (self.tool_summary,) if self.targets is None else self.targets, cwd=self.cwd,
-                                   judged=self.danger)
-        if self.summary_truncated or self.content_preview_truncated or self.verdict.dangerous:
+        targets = (self.tool_summary or "",) if self.targets is None else self.targets
+        self.verdict = POLICY.card(self.kind, self.tool_name, targets, cwd=self.cwd, judged=self.danger)
+        if self.summary_truncated or self.content_preview_truncated or self.verdict.dangerous \
+                or self.danger is None and grave_call(self.tool_name, targets):
             self.session_scope = None
 
     def to_dict(self, now):
