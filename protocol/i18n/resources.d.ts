@@ -2388,7 +2388,7 @@ export interface Resources {
         "unknown_auth_method": "该 ACP 智能体未提供此登录方式，请点击「重新检测」后重试",
         "missing_anthropic_api_key": "尚未保存 Anthropic API Key",
         "secret_store_unavailable": "系统凭据存储无法访问",
-        "credential_permissions": "无法安全读取本地凭据文件（须为当前用户所有、只有一个链接、权限为 600）。请修正该文件，或删除后在「设置 › AI 引擎」重新登录；仍失败请复制诊断信息",
+        "credential_permissions": "无法安全读取本地凭据文件：它须归当前用户所有，且其他人不能读取。请修正该文件，或删除后在「设置 › AI 引擎」重新登录；仍失败请复制诊断信息",
         "runtime_settings_unreadable": "无法读取 AI 引擎配置文件",
         "local_no_auth_requires_compatible": "「本地无需密钥」仅支持兼容 API",
         "unauthenticated_provider_requires_loopback": "无密钥连接仅支持本地回环地址",
