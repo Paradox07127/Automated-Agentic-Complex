@@ -27,8 +27,7 @@ from live.record import ACCEPTED, DISPATCHING, REFUSED, UNKNOWN, VERIFIED, begin
 from live.provider import Say
 
 LOG = logging.getLogger(__name__)
-STILL = {"move": 1.0, "key": 1.5, "click": 1.5, "drag": 1.5, "wheel": 1.5}  # s she waits after each kind of input
-HANDOVER = 20  # s of the user's own input in a row after which the request is theirs
+WATCH_WAIT = 30  # seconds a wait for the user to be still may take: the shell itself hands over after 20
 AFTER_INPUT = ("Earlier commands may already have taken effect. Use this picture to decide what to do next. "
                "Do not repeat those actions blindly.")
 VIEW_WAIT = 2.5  # seconds a request waits for the first picture of a capture
@@ -180,18 +179,14 @@ class Turn:
         self.first_seq = live.last[0] if live.last else None
         self.started = self.journal.started
         self.cancelled = threading.Event()
-        self.monitored = threading.Event()
-        self.quiet_until = 0
         self.yields = False
         self.asked = False
-        self.aside = None  # monotonic time the user's current run of input began
-        self._still = 0  # monotonic time she may look again
-        self._typing = None  # monotonic time of the first act in a row refused because the user types in this app
+        self.aside = False  # the user works, and she waits for them
+        self._touched = False  # they went on since she last began to wait
         self._input = (-1, 0.0)
         self._fresh = -1
         self._paused = None
         self._edited = None
-        self.monitor_ready = False
         self.reviewed = threading.Event()
         self.review_id = None
         self.review_text = None
@@ -200,7 +195,7 @@ class Turn:
         self.approved = False
         self.queue = queue.Queue(MAX_LINES + 2)
         controller = owner._controller()
-        self.run_id = "live-" + secrets.token_hex(10)  # the one desktop run of the whole request
+        self.run_id = journal.run_id
         self._leases = controller.tools.desktop if controller else None
         self.desktop = None
         self.receipts = []
@@ -226,10 +221,11 @@ class Turn:
 
     def start(self):
         if self._leases:
-            self._leases.enter(self.run_id)
+            self._leases.enter(self.run_id, self.journal.began)
         threading.Thread(target=self._run, name="live-commands", daemon=True).start()
 
     def carry(self, turn):
+        self.journal.began = turn.journal.began
         self.receipts = [dict(r) for r in turn.receipts]
         self.sent, self.spent, self._done = turn.sent, set(turn.spent), list(turn._done)
         self.voice, self._anchor, self._edited = turn.voice, turn._anchor, turn._edited
@@ -245,7 +241,6 @@ class Turn:
         with self.owner._lock:
             self._release()
             self.cancelled.set()
-        self.monitored.set()
         self.read_done.set()
         self.reviewed.set()
         if self._leases:
@@ -256,7 +251,7 @@ class Turn:
             pass
 
     def submit(self, event):
-        if self.aside is not None or event.seq < self._fresh:
+        if self.aside or event.seq < self._fresh:
             return
         if isinstance(event, Command):
             self.journal.step("command", "failed" if event.failure else "ok", op=event.op,
@@ -269,12 +264,11 @@ class Turn:
                 self.owner._interrupt(self.live, reason="queue_full")
                 self.owner._notice(self.live, "interrupted")
 
-    def step_aside(self, kind):
-        """Under the owner's lock. False once the user's input has gone on for HANDOVER s."""
-        now = time.monotonic()
-        if self.aside is None:
-            self.aside = now
-            self.journal.step("aside", input=kind)
+    def step_aside(self):
+        """Under the owner's lock: the user works."""
+        if not self.aside:
+            self.aside = True
+            self.journal.step("aside")
             self.live.session.cut(self.revision)
             while True:
                 try:
@@ -282,11 +276,8 @@ class Turn:
                 except queue.Empty:
                     break
             self.queue.put_nowait(_ASIDE)
-        elif now - self.aside > HANDOVER:
-            return False
-        self._still = max(self._still, now + STILL[kind])
+        self._touched = True
         self._input = (self.live.high_water, time.time())
-        return True
 
     @contextmanager
     def held(self):
@@ -410,8 +401,6 @@ class Turn:
             self.review_text = editable
             self.approved = False
             self.reviewed.clear()
-            self.monitor_ready = False
-            self.monitored.clear()
             self.journal.reviewing = time.monotonic()
             self.owner._notice(self.live, "review", token=self.review_id, label=label,
                                **({"proposal": editable} if editable is not None else {}))
@@ -420,7 +409,7 @@ class Turn:
                 raise Refused("declined")
         finally:
             self.journal.reviewed()
-        self._wait_for_monitor()
+        self._watch()
 
     def _announce(self, label):
         """Say on the bar what she does next; a request to be asked first still gets the card."""
@@ -429,24 +418,19 @@ class Turn:
             return
         with self.held():
             self.owner._notice(self.live, "acting", token=self.input_id, label=label)
-        self._wait_for_monitor()
+        self._watch()
 
-    def _wait_for_monitor(self):
-        # The host must be listening for physical takeover even on routes that never observe an AX window.
-        self.monitored.wait(3)
+    def _watch(self, aside=False):
+        """The shell watches the user's own input for this request from now on, also on routes that never read a window.
+        Returns once they are still. aside: after input it already saw, which it otherwise forgets."""
+        if self._leases is None:
+            raise Refused("unavailable")
+        result = self._leases.call(self.run_id, "desktop_watch", {"aside": True} if aside else {}, timeout=WATCH_WAIT,
+                                   is_current=self.current)
         if not self.current():
             raise Refused("interrupted")
-        if not self.monitor_ready:
-            raise Refused("input_monitor_unavailable")
-
-    def _quiet(self):
-        while (remaining := self.quiet_until - time.monotonic()) > 0:
-            if self.cancelled.wait(remaining):
-                raise Refused("interrupted")
-        if not self.current():
-            raise Refused("interrupted")
-        if self.aside is not None:
-            raise Refused("pointer_moved")
+        if result.get("error"):
+            raise Refused(result["error"]["code"])
 
     def _handoff(self):
         if self.mode != "act" or self.receipts:
@@ -583,7 +567,6 @@ class Turn:
             if self.corrected:
                 raise
             try:
-                self._quiet()
                 latest = self.desktop.observe()
                 if not same_review(old, latest, action) or self._resolve(command, frame, latest) != action:
                     raise Refused("target_changed") from None
@@ -613,7 +596,6 @@ class Turn:
             self._settle(write, UNKNOWN)
             raise Refused("unverified")
         self._settle(write, ACCEPTED)
-        self._typing = None
         receipt.update(sent=True, actor="assistant", reason="dispatched")
         presses = op in ("click", "double")
 
@@ -953,7 +935,7 @@ class Turn:
                 self._announce(window["url_host"] + "\n" + note + "\n" + self.candidate_title)
                 if self.owner.blacklist and self.owner.blacklist.hides({**window, "title": self.candidate_title}):
                     raise Refused("blocked")
-            self._quiet()
+            self._watch(aside=True)
             self.journal.elapsed("submit_to_first_action")
             receipt = dict(op=kind, sent=None, verified=False, actor=None, reason="pending")
             self.receipts.append(receipt)
@@ -1080,7 +1062,7 @@ class Turn:
         if self.mode == "act":
             if not plugins.on("computer_use"):
                 raise Refused("computer_use_off")
-            self._wait_for_monitor()
+            self._watch()
             if self.destination:
                 self._open()
                 return
@@ -1102,22 +1084,18 @@ class Turn:
         self.yields = self.mode == "act"
         while True:
             try:
+                if self.aside and self._step_aside():
+                    return
                 return self._replies()
             except Refused as exc:
                 if not self._yielded(exc):
                     raise
-            if self._step_aside():
-                return
 
     def _yielded(self, exc):
         with self.owner._lock:
-            if exc.code in ("user_paused", "user_typing") and self.aside is None and self.yields and self.current():
-                if exc.code == "user_typing":
-                    self._typing = self._typing or time.monotonic()
-                    if time.monotonic() - self._typing > HANDOVER:
-                        raise Refused("user_paused", False)
-                self.step_aside("key" if exc.code == "user_typing" else "click")
-        if self.aside is None or exc.code not in ("user_input", "user_paused", "user_typing", "pointer_moved", "target_changed",
+            if exc.code in ("user_paused", "user_typing") and self.yields and self.current():
+                self.step_aside()
+        if not self.aside or exc.code not in ("user_input", "user_paused", "user_typing", "pointer_moved", "target_changed",
                                                   "stale_snapshot"):
             return False
         if exc.code != "user_input" and self.receipts and self.receipts[-1].get("sent") is not True:
@@ -1130,19 +1108,25 @@ class Turn:
             if self.current():
                 self.owner._notice(self.live, "yielding", token=self.input_id)
         while True:
-            while (remaining := self._still - time.monotonic()) > 0:
-                if self.cancelled.wait(remaining):
-                    raise Refused("interrupted")
+            self._touched = False
+            try:
+                self._watch(aside=True)
+            except Refused as exc:
+                with self.held():
+                    if exc.code == "user_paused":
+                        self.owner._taken_over(self.live)
+                        raise Refused("interrupted") from None
+                raise
             fresh = self.owner._new_picture(self, self._input, 2)
             with self.owner._lock:
                 if not self.current():
                     raise Refused("interrupted")
-                if self._still > time.monotonic():
+                if self._touched:
                     continue
                 picture = fresh or (self.live.frames[self.live.last[0]] if self.live.last else None)
                 if picture is None:
                     raise Refused("unverified")
-                self.aside, self._fresh = None, picture["seq"]
+                self.aside, self._fresh = False, picture["seq"]
                 while not self.queue.empty():
                     self.queue.get_nowait()
                 self.owner._notice(self.live, "acting", token=self.input_id,
@@ -1219,7 +1203,7 @@ class Turn:
                 self._handle(event)
                 if self.corrected or self.result == "background":
                     return
-                if self.aside is not None:
+                if self.aside:
                     raise Refused("user_input")
                 continue
             self._unread = 0
@@ -1298,7 +1282,7 @@ class Turn:
         except queue.Empty:
             self.result = "sent" if self.sent else "response_timeout"
         except Refused as exc:
-            if self.receipts and self.receipts[-1].get("sent") is not True:
+            if self.receipts and self.receipts[-1].get("sent") is not True and not self.aside:
                 refused = exc.dispatched is False or exc.code in ("pointer_moved", "composition_active", "desktop_busy",
                                        "input_monitor_unavailable", "computer_use_off", "stale_snapshot", "secure_input", "secure_element")
                 self._record(self.receipts[-1], reason=exc.code, **({"sent": False} if refused else {}))
@@ -1353,6 +1337,8 @@ class Turn:
                               verified=sum(r.get("verified") is True for r in self.receipts))
             self.live.reactor.rest()
             self.live.turn = None
+            if self.result == "stopped":
+                self.live.drop_queue()
             self.owner._acquire_view(self.live)
             if self.live.request_id and not self.destination and not self.manual:
                 reply = text if self.result else self._answer or "".join(self._parts)

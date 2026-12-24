@@ -2,6 +2,7 @@
 from pathlib import Path
 import sys
 import tempfile
+import threading
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -95,15 +96,16 @@ class ConsentAndEffects(unittest.TestCase):
         s.request("回一下这封邮件", "auto")
         s.provider.emit(Command("click", ("发送",), 1, s.revision), wait=False)
         pending = s.notice("review")
-        s.monitor = False
         s.events.clear()
+        watching = threading.Event()
+        s.watch = lambda params: watching.wait(3) and {}
 
         def post(phase, token):
             return s.live.input(dict(mode="act", session_id=s.session, token=token, phase=phase), None)[0]
         self.assertEqual(post("confirm", pending["token"]), 200)
         token = s.notice("acting")["token"]
         self.assertEqual(post("interrupt", token), 200)
-        self.assertEqual(post("armed", token), 409)
+        watching.set()
         self.assertEqual(post("confirm", pending["token"]), 409)
         self.assertFalse(s.dispatches)
 

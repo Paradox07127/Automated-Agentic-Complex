@@ -3380,7 +3380,6 @@ export interface LiveInputRequestRequest {
   seq?: number;
   lines?: unknown;
   text?: unknown;
-  input?: 'move' | 'key' | 'click' | 'drag' | 'wheel';
   draft_id?: string;
   unbound?: true;
   target?: {

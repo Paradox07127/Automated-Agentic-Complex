@@ -160,6 +160,17 @@ class ComputerUseTest(unittest.TestCase):
         self.assertEqual(error.exception.code, "target_changed")
         self.assertEqual(self.client.snapshots, {})
 
+    def test_the_user_working_on_does_not_take_back_what_an_act_came_to(self):
+        for answer, facts in (({"result": {"action_id": "a", "effect": "confirmed", "verified": True, "user_acted": True}},
+                               {"action_id": "a", "effect": "confirmed", "verified": True}),
+                              ({"error": {"code": "user_paused", "message": "", "dispatched": False}}, {"dispatched": False})):
+            self.native.reply = lambda r: {"id": r["id"], "result": {**OBSERVED, "snapshot_id": "snap"}}
+            seen = self.client.call("desktop_observe", OBSERVE)["snapshot_id"]
+            self.native.reply = lambda r, answer=answer: {"id": r["id"], **(answer if r["method"] == "desktop_act" else
+                                                                            {"error": {"code": "user_paused", "message": ""}})}
+            self.assertEqual(self.client.call("desktop_act", {"snapshot_id": seen, "action": "press", "element_id": "2"}),
+                             {**facts, "user_acted": True})
+
     def test_an_app_asked_for_by_name_is_taken_only_when_the_name_is_that_app_s_id_exe_or_name(self):
         notepad = {**TARGET, "bundle_id": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"}
         for asked, names, ok in (("notepad.exe", ["Notepad.exe", "记事本"], True), ("记事本", ["Notepad.exe", "记事本"], True),

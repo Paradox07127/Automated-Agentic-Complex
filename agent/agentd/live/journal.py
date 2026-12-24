@@ -7,7 +7,8 @@ class Journal:
     def __init__(self, trace, timings=None, turn=None):
         self.trace = trace
         self.id = new_trace_id()
-        self.started = time.monotonic()
+        self.run_id = "live-" + self.id  # the one desktop run of the whole request
+        self.started, self.began = time.monotonic(), time.time() * 1000
         self.ended = False
         self.timings, self.turn = timings, turn
         self.playback = False

@@ -155,9 +155,13 @@ def acting(goal):
     return SimpleNamespace(mode="act", goal=goal, receipts=[], cancel=lambda reason: None)
 
 
-def arm(live, event, data):
-    if event == "live.notice" and data["code"] == "acting":
-        return live.input(dict(session_id=data["session_id"], mode="act", phase="armed", token=data["token"]), None)
+def watched(watch=lambda: {}):
+    """A character agent whose shell answers a request's desktop_watch with watch() and shows it no window."""
+    def call(run_id, method, params, **_):
+        return watch() if method == "desktop_watch" else {"error": {"code": "desktop_unavailable"}}
+    desktop = SimpleNamespace(enter=lambda *_: None, release=lambda *_: None, call=call)
+    return SimpleNamespace(tools=SimpleNamespace(desktop=desktop), busy=lambda: False, jobs=None, server=SimpleNamespace(usage=None),
+                           settings=SimpleNamespace(snapshot=lambda: {"web_access": "off"}))
 
 
 class LiveSessionTest(unittest.TestCase):
@@ -168,17 +172,11 @@ class LiveSessionTest(unittest.TestCase):
         registered = patch.dict(provider.PROVIDERS, {"scripted": self.open})
         registered.start()
         self.addCleanup(registered.stop)
-        self.monitor = True
-
-        def publish(event, data):
-            self.events.append((event, data))
-            if self.monitor:
-                arm(self.live, event, data)
-
-        self.live = LiveSessions(self.guide, publish,
+        self.controller = watched()
+        self.live = LiveSessions(self.guide, lambda event, data: self.events.append((event, data)),
                                  paused=lambda: self.paused, provider=lambda: "scripted",
                                  language=lambda: "zh-Hans", voice=lambda: self.relay, clock=lambda: self.now,
-                                 router=lambda key: self.router)
+                                 router=lambda key: self.router, controller=lambda: self.controller)
         self.assertEqual(self.live.start()[0], 200)
         self.addCleanup(self.live.stop)
         self.session = self.opened[0]
@@ -341,18 +339,23 @@ class LiveSessionTest(unittest.TestCase):
     @patch.dict(plugins.resolved, computer_use=True)
     @patch("live.turn.launch")
     def test_a_missing_watch_and_a_physical_takeover_prevent_a_launch(self, launch):
-        self.monitor = False
-        def reply(phase, token):
-            return self.live.input(dict(session_id=self.live.state()["session_id"], mode="act", phase=phase, token=token), None)[0]
+        watching = threading.Event()
+        self.controller = watched(lambda: watching.wait(3) and {"error": {"code": "input_monitor_unavailable"}})
         self.ask("打开 https://example.org/", "auto")
-        first = self.live._live.turn.input_id
-        self.assertEqual(reply("unwatched", first), 200)
+        first = self.live._live.turn
+        watching.set()
         self.assertTrue(support.wait_for(lambda: self.live._live.turn is None))
+        watching.clear()
+        self.controller = watched(lambda: watching.wait(3) and {})
         self.ask("打开 https://example.org/", "auto")
-        second = self.live._live.turn.input_id
-        self.assertEqual(reply("armed", first), 409)
-        self.assertEqual(reply("interrupt", second), 200)
-        self.assertEqual(reply("armed", second), 409)
+        second = self.live._live.turn
+
+        def aside(turn):
+            return self.live.input(dict(session_id=self.live.state()["session_id"], mode="act", phase="aside",
+                                        token="character:" + turn.run_id), None)[0]
+        self.assertEqual((aside(first), aside(second)), (409, 200))
+        watching.set()
+        support.settle(self, "live-commands")
         launch.assert_not_called()
 
     def test_stop_during_open_cannot_start_a_session_later(self):

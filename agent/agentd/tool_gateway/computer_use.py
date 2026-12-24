@@ -158,7 +158,8 @@ def validate(method, params, *, internal=False):
     """internal: agentd built params itself, so desktop_observe may carry OWN_OBSERVE_FLAGS, as a model's never may."""
     if method == "desktop_status" and isinstance(params, dict) and set(params) == {"switches_only"} and params["switches_only"] is True:
         return
-    if method in ("desktop_release", "desktop_cancel") and params == {}:
+    if method in ("desktop_release", "desktop_cancel") and params == {} or \
+            method == "desktop_watch" and internal and params in ({}, {"aside": True}):
         return
     if method not in TOOL_NAMES + GUIDE_TOOL_NAMES or not isinstance(params, dict):
         raise ComputerUseError("invalid_arguments", "Unknown desktop tool or non-object arguments")
@@ -308,7 +309,12 @@ class ComputerControlClient:
             result = {"user_acted": True, **({"dispatched": False} if error.dispatched is False else {})}
         pinned = {k: acted_on["target"][k] for k in ("pid", "window_id")} if acted_on is not None else None
         if method == "desktop_act" and result.get("user_acted"):
-            now = self.call("desktop_observe", {"target": pinned, **acted_on["flags"]}, timeout=timeout)
+            try:
+                now = self.call("desktop_observe", {"target": pinned, **acted_on["flags"]}, timeout=timeout)
+            except ComputerUseError as error:
+                if error.code != "user_paused":
+                    raise
+                now = {}  # the user works on: what the act came to stands without the window
             return {**{k: result[k] for k in ("action_id", "effect", "verified", "dispatched") if k in result}, **now,
                     "user_acted": True}
         if method in ("desktop_observe", "desktop_act") and isinstance(result.get("snapshot_id"), str):

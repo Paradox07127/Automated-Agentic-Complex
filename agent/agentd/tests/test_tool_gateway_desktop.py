@@ -2,11 +2,12 @@
 import time
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from support import until
 from tool_gateway.computer_use import ComputerUseError
 from tool_gateway import desktop
+from tool_gateway.gateway import ToolGateway
 from tool_gateway.registry import tool_error
 
 
@@ -45,6 +46,11 @@ class LeaseTests(unittest.TestCase):
         desktop.release_session(self.config, 'own-1', 'own_interrupt')
         until(self, lambda: len(calls) == 4, timeout=3)
         self.assertEqual(calls[3], ('own-1', 'desktop_cancel'))
+
+    def test_a_chat_run_began_when_its_line_was_said(self):
+        tools = ToolGateway(Mock())
+        with tools.session('run-a', 5.0):
+            self.assertEqual(tools.desktop._runs['run-a'].started_at, 5.0)
 
     def test_a_run_tells_the_shell_when_it_began_and_the_shell_keeps_it_from_a_cancel_to_its_end(self):
         made, calls = [], []

@@ -11,8 +11,9 @@ class ToolGateway:
         self.desktop = DesktopLeases(computer_control, egress, report, user_input=user_input)
 
     @contextmanager
-    def session(self, run_id):
-        self.desktop.enter(run_id)
+    def session(self, run_id, started_at=None):
+        """started_at: Unix milliseconds of the user's line: a Stop pressed since holds the run."""
+        self.desktop.enter(run_id, started_at)
         try:
             yield
         finally:

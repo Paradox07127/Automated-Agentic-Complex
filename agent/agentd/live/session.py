@@ -100,7 +100,6 @@ class _Live:
         self.display = None  # the bounds of the display the model chose as the large view; None: the pointer's
         self.waiting = None
         self.consulting = None  # the waiting journal while the router decides
-        self.quiet_until = 0
         self.panel_reply = self.request_id = None
         self.requests = set()  # IDs only. A late delivery must not become a fresh turn during this session.
         self.scope = scope
@@ -251,11 +250,11 @@ class LiveSessions:
     def _dequeue(self, live):
         while live.queued and not (live.turn or live.waiting or live.drafting or live.draft_id or live.notice or
                                    live.dormant or live.reopening or live.done.is_set() or self._paused()):
-            goal, request, answer, route_ms, spoken, anchor = live.queued.popleft()
+            goal, request, answer, route_ms, spoken, anchor, began = live.queued.popleft()
             self._renew(live)
             live.request_id, live.voice_anchor = request, anchor
             try:
-                self._request(live, goal, "auto", spoken=spoken, decided=answer and _decision(answer, route_ms))
+                self._request(live, goal, "auto", spoken=spoken, decided=answer and _decision(answer, route_ms), began=began)
             except ProviderError as error:
                 self._failed(live, error, dequeue=False)
 
@@ -326,7 +325,7 @@ class LiveSessions:
             self._report_jobs(live)
             return
         if acting and not now or live.drafting or live.draft_id:
-            live.queued.append((goal, request, answer, route_ms, spoken, anchor))
+            live.queued.append((goal, request, answer, route_ms, spoken, anchor, time.time() * 1000))
             turn = live.turn
             if acting and live.notice and live.notice["code"] == "acting" and live.notice.get("token") == turn.input_id:
                 # The shell keeps watching for the user's input only through an acting notice with this token.
@@ -506,7 +505,7 @@ class LiveSessions:
                 live.drafting = False
                 live.drop_draft()
             elif recording:
-                hers = turn.aside is None and (turn.sent or bool(launched) or live.opening()) if turn else live.opening()
+                hers = not turn.aside and (turn.sent or bool(launched) or live.opening()) if turn else live.opening()
                 live.voice_anchor = HERS if hers else None
                 if hers:
                     live.draft_target = None
@@ -684,7 +683,7 @@ class LiveSessions:
                 self._wake(live)
             if phase == "presence":
                 return 200, {"ok": True}
-            if live.reopening and (phase == "text" or phase == "interrupt" and "input" not in data):
+            if live.reopening and phase in ("text", "interrupt"):
                 if phase == "text" and not stops(data["text"].strip()):
                     live.held = data, egress
                     return 200, {"ok": True}
@@ -697,51 +696,24 @@ class LiveSessions:
                     return 200, {"ok": True}
                 if phase == "interrupt":
                     return 200, {"ok": True}
-            if phase in ("nudge", "interrupt") and live.waiting:
-                if not live.notice or live.notice.get("token") != data["token"]:
-                    return 409, {"error": "stale_turn"}
-                if phase == "nudge":
-                    live.quiet_until = time.monotonic() + .18
-                else:
-                    if "input" not in data:
-                        live.drop_queue()
-                    self._interrupt(live, reason="user_takeover")
-                    self._notice(live, "interrupted")
-                return 200, {"ok": True}
-            if phase == "nudge":
-                turn = live.turn
-                if not turn or turn.review_id or turn.mode != "act" or data["token"] != turn.input_id:
-                    return 409, {"error": "stale_turn"}
-                turn.quiet_until = time.monotonic() + .18
-                if turn.aside is not None:
-                    turn.step_aside("move")
-                return 200, {"ok": True}
-            if phase in ("armed", "unwatched"):
-                turn = live.turn
-                if not turn or turn.mode != "act" or turn.review_id or data["token"] != turn.input_id or turn.monitored.is_set():
-                    return 409, {"error": "stale_turn"}
-                turn.monitor_ready = phase == "armed"
-                turn.monitored.set()
-                return 200, {"ok": True}
-            if phase == "interrupt":
+            if phase in ("interrupt", "aside"):
+                turn, notice = live.turn, live.notice or {}
                 # A late event from a previous response must not interrupt a newer question or review.
-                turn = live.turn
-                if not turn or turn.review_id or data["token"] != turn.input_id:
-                    return 409, {"error": "stale_turn"}
-                if "input" not in data:
-                    live.drop_queue()
-                if "input" in data and turn.yields:
-                    began = turn.aside is None
-                    if turn.step_aside(data["input"]):
-                        if began:
-                            self._notice(live, "yielding", token=turn.input_id)
+                if phase == "aside":
+                    # The shell saw the user's own input: only what acts now or will act yields to it.
+                    journal = live.waiting or turn and turn.journal
+                    if not journal or data["token"] != "character:" + journal.run_id or \
+                            notice.get("code") not in ("acting", "yielding", "readingView"):
+                        return 409, {"error": "stale_turn"}
+                    if turn and turn.yields:
+                        turn.step_aside()
+                        self._notice(live, "yielding", token=turn.input_id)
                         return 200, {"ok": True}
-                    self._interrupt(live, reason="user_takeover")
-                    live.session.feedback(live.revision, live.receipts + [{"skipped": "user_takeover"}])
-                    self._acknowledge(live, live.receipts)
-                    return 200, {"ok": True}
+                elif data["token"] != notice.get("token") if live.waiting else \
+                        not turn or turn.review_id or data["token"] != turn.input_id:
+                    return 409, {"error": "stale_turn"}
                 self._interrupt(live, reason="user_takeover")
-                if turn.mode == "act":
+                if turn and turn.mode == "act":
                     live.takeover = live.receipts
                     live.session.feedback(live.revision, live.receipts + [{"skipped": "user_takeover"}])
                 self._notice(live, "interrupted")
@@ -914,11 +886,16 @@ class LiveSessions:
             live.lost[0] = None
         self._end_waiting(live, reason)
         self._acquire_view(live)
-        live.quiet_until = 0
         heard = live.reactor.close(keep_notes=keep_notes)
         live.revision += 1
         live.session.interrupt(heard)
         self._frames.notify_all()
+
+    def _taken_over(self, live):
+        """Under _lock: the user worked on for so long that the request is theirs."""
+        self._interrupt(live, reason="user_takeover")
+        live.session.feedback(live.revision, live.receipts + [{"skipped": "user_takeover"}])
+        self._acknowledge(live, live.receipts)
 
     def _acknowledge(self, live, receipts):
         live.takeover = []
@@ -926,9 +903,11 @@ class LiveSessions:
         live.reactor.say(Say(takeover_reply(receipts, self._language()), True, live.high_water, live.revision))
         self._notice(live, "ready")
 
-    def _request(self, live, text, mode, *, spoken=False, journal=None, decided=None, moved=False, carry=None):
+    def _request(self, live, text, mode, *, spoken=False, journal=None, decided=None, moved=False, carry=None, began=None):
+        """began: when a request that waited was said, for a Stop pressed since."""
         if journal is None:
             journal = Journal(self.trace, live.timings, live.revision)
+            journal.began = began or journal.began
             live.reactor.bind(journal)
             journal.step("input", source="voice" if spoken else "text", model=live.model)
         try:
@@ -987,8 +966,6 @@ class LiveSessions:
         if live.notice:
             # A stop in flight must still apply after the first image.
             live.turn.input_id = live.notice["token"]
-            live.turn.quiet_until = live.quiet_until
-            live.quiet_until = 0
             live.notice = None
         if mode == "act":
             self._notice(live, "acting", token=live.turn.input_id)
@@ -1031,7 +1008,19 @@ class LiveSessions:
             except ProviderError as error:
                 self._failed(live, error)
 
-    def _await_view(self, live, text, spoken, journal, decided=None):
+    def _await_view(self, live, text, spoken, journal, decided):
+        controller = self._controller() if decided.mode == "act" else None
+        if controller:
+            # The user's own input ends it already while the first picture is awaited.
+            controller.tools.desktop.enter(journal.run_id, journal.began)
+            controller.tools.desktop.call(journal.run_id, "desktop_watch", {"aside": True}, timeout=VIEW_WAIT)
+        try:
+            self._first_view(live, text, spoken, journal, decided)
+        finally:
+            if controller and not (live.turn and live.turn.journal is journal):
+                controller.tools.desktop.release(journal.run_id, "run_end")
+
+    def _first_view(self, live, text, spoken, journal, decided):
         with self._frames:
             def current():
                 return self._live is live and live.waiting is journal and not live.done.is_set()

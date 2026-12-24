@@ -65,9 +65,9 @@ class DesktopLeases:
         self._lock = threading.Lock()
         self._runs = {}
 
-    def enter(self, run_id):
+    def enter(self, run_id, started_at=None):
         with self._lock:
-            self._runs[run_id] = _Run(time.time() * 1000)
+            self._runs.setdefault(run_id, _Run(started_at or time.time() * 1000))
 
     def stop(self, reason):
         self._stop_runs(lambda run: True, reason)

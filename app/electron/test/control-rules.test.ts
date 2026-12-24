@@ -44,7 +44,7 @@ async function shell() {
       return { status: 200, body: method === 'GET' ? { on: true, wanted: true, session_id: 'live', watch_input: true } : {} };
     } } });
   const host = new ControlHost({ ...common, endpoint: 'none', enabled: () => ({ read: true, act: true, images: false }),
-    newId: () => 'id', onState: () => {},
+    newId: () => 'id', onState: () => {}, aside: (run) => live.aside(run), focusSafe: () => live.mayAct(),
     sleep: (ms, signal) => new Promise((done) => {
       timers.push({ at: clock + ms, done });
       signal.addEventListener('abort', () => done(), { once: true });
@@ -89,8 +89,8 @@ async function shell() {
     },
     /** A collaboration's request `run` may act from now on. */
     async collaborate(run: string) {
-      feed({ event: 'live.notice', data: JSON.stringify({ session_id: 'live', code: 'acting', token: run }) });
-      await wait(0);
+      feed({ event: 'live.notice', data: JSON.stringify({ session_id: 'live', code: 'acting', token: 'notice' }) });
+      assert.deepEqual((await ask(run, 'desktop_watch')).result, {});
       told.length = 0;
     },
     /** What agentd heard of the user's own input since. */

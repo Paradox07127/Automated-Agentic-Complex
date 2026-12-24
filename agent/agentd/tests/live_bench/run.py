@@ -21,7 +21,7 @@ from live import provider, realtime  # noqa: E402
 from live.desktop import View  # noqa: E402
 from live.session import LiveSessions  # noqa: E402
 from live_bench.fake_realtime import FakeRealtime  # noqa: E402
-from test_live_session import FakeRouter, arm  # noqa: E402
+from test_live_session import FakeRouter, watched  # noqa: E402
 
 SCENARIOS = Path(__file__).resolve().parent / "scenarios"
 TURN_LIMIT = 10
@@ -91,7 +91,6 @@ def bench(name, runs=50):
             ends.append((status, attrs))
 
     def publish(event, data):
-        arm(live, event, data)
         if event == "live.notice" and data["code"] == "review":
             # The user approves every card, off the session's lock.
             grant = dict(session_id=data["session_id"], mode="act", phase="confirm", token=live._live.notice["token"])
@@ -99,7 +98,7 @@ def bench(name, runs=50):
 
     live = LiveSessions(Guide(publish), publish, lambda: False, lambda: provider.REALTIME,
                         lambda: "en", lambda: None, api_key=lambda: "offline_bench", character=lambda: "Bench",
-                        trace=trace, router=lambda key: FakeRouter(always=scenario.get("route")))
+                        trace=trace, router=lambda key: FakeRouter(always=scenario.get("route")), controller=watched)
     with FakeRealtime(scenario["replies"]) as server, patch.object(realtime, "URL", server.url), \
             patch.dict(plugins.resolved, computer_use=True), patch("live.turn.Desktop.acquire", view), \
             patch("live.turn.Desktop.observe", view), patch("live.turn.Desktop.perform", perform):

@@ -129,10 +129,8 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertTrue(support.wait_for(lambda: post("panel")[1].get("monitor")))
         waiting = post("panel")[1]
         self.assertEqual(waiting["code"], "readingView")
-        self.assertEqual(post("nudge", token=waiting["token"])[0], 200)
         self.assertEqual(self.server.live.state()["capture_id"], first)
-        self.assertEqual(post("interrupt", token=waiting["token"], input="hover")[0], 400)
-        self.assertEqual(post("interrupt", token=waiting["token"], input="click")[0], 200)
+        self.assertEqual(post("aside", token="character:" + self.server.live._live.waiting.run_id)[0], 200)
         self.assertEqual(self.visual_request(sid), first)
         self.assertEqual(post("interrupt", token=waiting["token"])[0], 409)
         self.assertTrue(support.wait_for(lambda: self.server.live.state()["phase"] == "readingView"))

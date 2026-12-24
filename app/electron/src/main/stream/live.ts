@@ -68,12 +68,9 @@ export class LiveStream {
   private brokenCapture: string | null = null;
   private awaitingFirstFrame = false;
   private seq = 0;
-  private monitor: Promise<boolean> | null = null;
+  private watching = false;
   private needsMonitor = false;
-  private acknowledged: string | null = null;
   private inputToken: string | null = null;
-  /** When the user's input of each kind last went to agentd while she acts. */
-  private inputSent = new Map<string, number>();
   private escapeAt: { at: number; token: string } | null = null;
   private noticeVersion = 0;
   private panelPhase: string | null = null;
@@ -124,33 +121,30 @@ export class LiveStream {
     return false;
   }
 
+  /** Escape twice, whichever app has the keyboard; the rest of the user's input is the control host's to watch. */
   private watch(on: boolean) {
-    if (on === !!this.monitor) return;
+    if (on === this.watching) return;
+    this.watching = on;
     this.escapeAt = null;
-    const request = (params: Record<string, unknown>) => this.ports.helper.request('input.watch', params, undefined, 'live');
+    const request = (params: Record<string, unknown>) => this.ports.helper.request('input.watch', params, undefined, 'live').catch(() => {});
     // Another watcher can keep the watch on after this stop: turn the Escape reports off first.
-    if (!on) void request({ enabled: true, escape: false }).catch(() => {});
-    const ready = request(on ? { enabled: true, escape: true } : { enabled: false })
-      .then(r => r.ok && r.result.watching === true, () => false);
-    this.monitor = on ? ready : null;
-    this.acknowledged = null;
+    if (!on) void request({ enabled: true, escape: false });
+    void request(on ? { enabled: true, escape: true } : { enabled: false });
   }
 
-  private async arm(token: string) {
-    const id = this.sessionId, monitor = this.monitor;
-    if (!id || !monitor || this.acknowledged === token) return;
-    const ready = await monitor;
-    if (this.sessionId !== id || this.inputToken !== token || monitor !== this.monitor) return;
-    const panel = this.ports.panelFocused();
-    if (ready && this.share && (!await this.focusSafe(panel) || panel !== this.ports.panelFocused())) {
-      if (this.sessionId === id && this.inputToken === token) this.dropView();
-      return;
-    }
-    if (this.sessionId !== id || this.inputToken !== token || monitor !== this.monitor ||
-        this.acknowledged === token || !this.policy()) return;
-    this.acknowledged = token;
-    // Only acknowledge monitoring. No approval or operation is replayed on a feed reconnect.
-    await this.input(ready ? 'armed' : 'unwatched', 'act', { token });
+  /** She may begin to act: what was seen beside a password field or a system prompt does not stand. */
+  async mayAct(): Promise<boolean> {
+    const id = this.sessionId, panel = this.ports.panelFocused();
+    if (!this.share || await this.focusSafe(panel) && panel === this.ports.panelFocused()) return true;
+    if (this.sessionId === id) this.dropView();
+    return false;
+  }
+
+  /** The user's own input came in on her request `run`. */
+  aside(run: string): void {
+    if (!this.sessionId) return;
+    this.inputsTaken++;
+    void this.input('aside', 'act', { token: run });
   }
 
   /** Stops sharing here and asks agentd to end. */
@@ -273,30 +267,10 @@ export class LiveStream {
     if (name === 'input.activity') this.activity(data);
   }
 
-  private activity({ own, kind, key, motion, at }: Record<string, unknown>): void {
-    const token = this.inputToken;
+  private activity({ own, key, at }: Record<string, unknown>): void {
     if (!this.sessionId) return;
-    // Input in this app's own windows (the helper's `own`) is not the user working in the shared app.
     if (own === true) this.inputsOwn++;
-    else if (key === 'escape' && token) this.escape(at, token);
-    else if (kind !== 'mouse_up' && token) {
-      // The native host invalidates the snapshot. Launch and browser actions also need to yield.
-      if (kind === 'move' && motion === 'nudge') return void this.input('nudge', 'act', { token });
-      if (this.panelPhase === 'acting' || this.panelPhase === 'yielding') {
-        // She steps aside; each later input keeps her waiting, so the token stays and each kind goes at most every 100 ms.
-        const input = kind === 'key' ? 'key' : kind === 'scroll' ? 'wheel' : kind === 'mouse_down' ? 'click'
-          : motion === 'drag' ? 'drag' : 'move';
-        const now = this.ports.now();
-        if (now - (this.inputSent.get(input) ?? -Infinity) < 100) return;
-        this.inputSent.set(input, now);
-        this.inputsTaken++;
-        return void this.input('interrupt', 'act', { token, input });
-      }
-      // Stop the rest of a streamed answer even if it is still waiting on a frame or a transcription.
-      this.inputToken = null;
-      this.inputsTaken++;
-      void this.input('interrupt', 'act', { token });
-    }
+    else if (key === 'escape' && this.inputToken) this.escape(at, this.inputToken);
   }
 
   /** An Escape press in another app while she acts: the second within ESCAPE_TWICE_S of the first is the bar's stop. */
@@ -358,7 +332,7 @@ export class LiveStream {
   }
 
   private waitingForHost(code: string) {
-    return ['acting', 'yielding', 'transcribing', 'manual', 'review', ...RESPONDING_PHASES, 'responding'].includes(code);
+    return ['acting', 'yielding', 'manual', 'review', ...RESPONDING_PHASES, 'responding'].includes(code);
   }
 
   private notice(data: Record<string, unknown>, privateCard: boolean) {
@@ -366,10 +340,9 @@ export class LiveStream {
     if (typeof code !== 'string') return;
     this.noticeVersion++;
     this.busy(this.waitingForHost(code) ? code : null);
-    this.changes.track(code === 'acting' || code === 'yielding' || code === 'transcribing' || code === 'review');
-    const physical = code === 'acting' || code === 'yielding' || code === 'transcribing' ||
-      (code === 'readingView' && data.monitor === true);
-    this.inputToken = physical && typeof token === 'string' ? token : null;
+    this.changes.track(code === 'acting' || code === 'yielding' || code === 'review');
+    const stoppable = code === 'acting' || code === 'yielding' || (code === 'readingView' && data.monitor === true);
+    this.inputToken = stoppable && typeof token === 'string' ? token : null;
     this.syncWatch();
     if (code === 'frame_timeout') {
       this.reader.reset();
@@ -385,10 +358,8 @@ export class LiveStream {
       this.ports.notice('answer', { token, label });
       return;
     }
-    if (code === 'transcribing') return; // Guard physical takeover without implying permission to act.
     if (typeof token === 'string' && (this.inputToken || (this.waitingForHost(code) &&
         !['review', 'manual'].includes(code)))) {
-      if (code === 'acting') void this.arm(token);
       this.ports.notice(code, { token, label: typeof hint === 'string' ? hint : typeof label === 'string' ? label : '' });
       if (data.private === true) void this.refreshPanel();
     } else if (code !== 'review' && code !== 'manual') this.ports.notice(code);

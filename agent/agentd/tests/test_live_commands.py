@@ -3,6 +3,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import threading
 import time
 from types import SimpleNamespace
 import unittest
@@ -21,7 +22,8 @@ from brain.request_bounds import wants_confirmation  # noqa: E402
 from live.session import LiveSessions
 from live import turn as turns
 from live.turn import message
-from test_live_session import ACT, ASK, FakeRouter, ScriptedSession, arm, opens, window_view
+from test_live_session import ACT, ASK, FakeRouter, ScriptedSession, opens, window_view
+from tool_gateway.computer_use import ComputerUseError
 from tool_gateway.gateway import ToolGateway
 
 BOUNDS = dict(x=-800, y=45, width=800, height=520)
@@ -81,15 +83,28 @@ print('linear')
 class DesktopStream(unittest.TestCase):
     def setUp(self):
         self.events, self.dispatches, self.calls = [], [], []
-        self.monitor, self.router = True, FakeRouter(always=ACT)
+        self.router, self.watch = FakeRouter(always=ACT), lambda params: {}
         self.state = "待处理"
         self.actions = {"1": "保存草稿", "2": "发送", "3": "审核"}
         self.guide = Guide(self.publish)
-        self.client = SimpleNamespace(call=self.call, config=object(), session_id="isolated", timeout=3)
+        self.client = SimpleNamespace(call=self.call, config=SimpleNamespace(socket_path="/nowhere"), session_id="isolated", timeout=3)
+        self.aside = False
+
+        def answer(method, args, **kw):
+            if method == "desktop_watch":
+                result = self.watch(args)
+                self.aside = False
+                return result
+            if self.aside:
+                raise ComputerUseError("user_paused", "synthetic", dispatched=False if method == "desktop_act" else None)
+            result = self.client.call(method, args, **kw)
+            self.aside = self.aside or result.get("user_acted") is True or result.get("error", {}).get("code") == "user_typing"
+            return result
+        shell = SimpleNamespace(config=self.client.config, session_id="isolated", timeout=3, call=answer)
         self.controller = SimpleNamespace(tools=ToolGateway(Mock(), computer_control=lambda: self.client.config),
                                           busy=lambda: False, server=SimpleNamespace(usage=None))
         for mock in (patch.dict(plugins.resolved, computer_use=True, screen_reading=True),
-                     patch("tool_gateway.desktop.ComputerControlClient", return_value=self.client),
+                     patch("tool_gateway.desktop.ComputerControlClient", return_value=shell),
                      patch("tool_gateway.desktop.revoke_session"),
                      patch.dict(provider.PROVIDERS, {"local": self.open})):
             mock.start()
@@ -112,8 +127,6 @@ class DesktopStream(unittest.TestCase):
 
     def publish(self, name, data):
         self.events.append((name, data))
-        if self.monitor:
-            arm(self.live, name, data)
 
     def call(self, method, args, **kwargs):
         self.calls.append((method, args))
@@ -401,13 +414,15 @@ class DesktopStream(unittest.TestCase):
 
     def test_user_intervenes_between_steps_no_second_input(self):
         self.after = lambda _: {"user_acted": True}
-        with patch.dict(turns.STILL, dict.fromkeys(turns.STILL, .2)):
-            self.request("点击保存草稿，然后点击审核")
-            self.emit("click", "保存草稿")
-            self.notice("yielding")
-            self.emit("click", "审核")
-            # The window did not change, so no newer picture comes: she asks again on the newest.
-            self.assertTrue(support.wait_for(lambda: self.provider.receipts[-1].get("skipped") == "user_input"))
+        still = threading.Event()
+        self.watch = lambda params: {} if not params or still.wait(3) else None
+        self.request("点击保存草稿，然后点击审核")
+        self.emit("click", "保存草稿")
+        self.notice("yielding")
+        self.emit("click", "审核")
+        still.set()
+        # The window did not change, so no newer picture comes: she asks again on the newest.
+        self.assertTrue(support.wait_for(lambda: self.provider.receipts[-1].get("skipped") == "user_input"))
         self.done()
         self.assertEqual(self.dispatches, ["1"])
 
@@ -857,7 +872,6 @@ class StepLoop(unittest.TestCase):
         s.request('Fill Name with "Bob"')
         return results
 
-    @patch.dict(turns.STILL, dict.fromkeys(turns.STILL, .05))
     def test_a_step_refused_while_the_user_types_goes_out_once_after_the_pause(self):
         s = self.s
         results = self.typing_refusals(2)
@@ -870,17 +884,19 @@ class StepLoop(unittest.TestCase):
         self.assertTrue(support.wait_for(lambda: results))
         self.assertEqual((s.dispatches, results), (["1"], ["verified"]))
 
-    @patch.dict(turns.STILL, dict.fromkeys(turns.STILL, .05))
-    @patch.object(turns, "HANDOVER", .1)
-    def test_typing_that_goes_on_hands_the_work_to_the_user(self):
+    def test_work_the_shell_says_is_the_users_now_ends_with_what_was_done(self):
         s = self.s
-        results = self.typing_refusals(9)
+        self.typing_refusals(1)
+
+        def watch(params):
+            if params:
+                raise ComputerUseError("user_paused", "synthetic")
+            return {}
+        s.watch = watch
         s.emit("fill", "Bob")
-        self.assertTrue(support.wait_for(lambda: self.asked, timeout=5))
-        self.picture()
-        s.provider.emit(Command("fill", ("Bob",), self.seq, s.revision))
-        self.assertTrue(support.wait_for(lambda: results))
-        self.assertEqual((s.dispatches, results), ([], ["user_paused"]))
+        self.assertTrue(support.wait_for(lambda: {"skipped": "user_takeover"} in getattr(s.provider, "receipts", [])[-1:]))
+        self.assertEqual((s.dispatches, s.live._live.turn), ([], None))
+        self.assertTrue(s.live.state()["on"])
 
     def test_more_steps_than_one_reply_holds_go_on(self):
         s = self.s
@@ -1005,18 +1021,19 @@ class StepLoop(unittest.TestCase):
         self.assertEqual(s.dispatches, ["3"])
         self.assertTrue(s.live.state()["on"])
 
-    def touch(self, kind):
-        """The user's own input of kind while she acts, as the shell reports it."""
+    def touch(self):
+        """The user's own input while she acts, as the shell reports it."""
         s = self.s
-        token = s.notice("acting")["token"]
-        return s.live.input(dict(session_id=s.session, phase="interrupt", mode="act", token=token, input=kind), None)[0]
+        s.notice("acting")
+        s.aside = True
+        return s.live.input(dict(session_id=s.session, phase="aside", mode="act",
+                                 token="character:" + s.live._live.turn.run_id), None)[0]
 
     def picture(self):
         """A new picture of the window, taken now."""
         self.seq += 1
         self.s.live.frame(self.seq, "dGVzdA==", 1600, 1040, 123, time.time(), pid=88, **window_view(BOUNDS, 1600, 1040))
 
-    @patch.dict(turns.STILL, dict.fromkeys(turns.STILL, .2))
     def test_a_dictated_insert_does_not_follow_focus_the_user_moved_while_she_waited(self):
         s = self.s
         focus = ["1"]
@@ -1040,7 +1057,7 @@ class StepLoop(unittest.TestCase):
         turn = s.live._live.turn
         self.assertTrue(support.wait_for(lambda: turn.yields))
         focus[0] = "2"
-        self.assertEqual(self.touch("click"), 200)
+        self.assertEqual(self.touch(), 200)
         self.picture()
         self.assertTrue(support.wait_for(lambda: results or self.asked))
         if self.asked:
@@ -1078,7 +1095,6 @@ class StepLoop(unittest.TestCase):
         self.assertEqual([args["target"]["pid"] for method, args in s.calls if method == "desktop_observe" and "target" in args][-1], 99)
         s.live.stop()
 
-    @patch.dict(turns.STILL, dict.fromkeys(turns.STILL, .2))
     def test_a_save_after_a_verified_edit_does_not_go_to_the_document_the_user_switched_to(self):
         s = self.s
         s.form()
@@ -1095,7 +1111,7 @@ class StepLoop(unittest.TestCase):
         s.emit("fill", "Bob")
         self.assertTrue(support.wait_for(lambda: any(r.get("verified") for r in getattr(s.provider, "receipts", []))))
         document[0] = "Draft B"
-        self.assertEqual(self.touch("click"), 200)
+        self.assertEqual(self.touch(), 200)
         self.picture()
         self.assertTrue(support.wait_for(lambda: self.asked))
         s.provider.emit(Command("key", (SHORTCUT_MODIFIER + "+s",), self.seq, s.revision))

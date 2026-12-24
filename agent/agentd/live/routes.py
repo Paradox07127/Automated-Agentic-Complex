@@ -63,9 +63,9 @@ def route(h, method, path):
 _PHASES = {
     "panel": (None, "", ""), "presence": ("ask", "", ""),
     "evidence": ("auto", "token seq lines", ""),
-    **dict.fromkeys(("armed", "unwatched", "nudge"), ("act", "token", "")),
+    "aside": ("act", "token", ""),
     **dict.fromkeys(("decline", "dismiss"), (None, "token", "")),
-    "confirm": (None, "token", "text"), "interrupt": (None, "token", "input"),
+    "confirm": (None, "token", "text"), "interrupt": (None, "token", ""),
     "draft_begin": ("auto", "draft_id", "target unbound"),
     **dict.fromkeys(("draft_ready", "draft_discard"), ("auto", "draft_id", "")),
     "text": (None, "text", "request_id draft_id target"), "end": (None, "", "request_id"),

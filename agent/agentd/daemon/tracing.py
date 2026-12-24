@@ -82,7 +82,7 @@ class TracingMixin:
                     voice_timing=None, gift=None, detached=False):
         trace = {"trace_id": trace_id or new_trace_id(), "turn_id": line_id, "generation": generation,
                  "span": new_span_id(), "observation": new_span_id(), "last": causation, "cancel": None,
-                 "done": False, "source": source, "marks": [],
+                 "began": time.time() * 1000, "done": False, "source": source, "marks": [],
                  "character_id": self.character, "history": self.history_generation, "trace_generation": self.trace_generation, "remember": remember}
         if not detached:
             self._turn_trace = trace

@@ -147,18 +147,6 @@ test('table recognition requires text consent and the exact shared frame, never 
   stream.agentd(false);
 });
 
-test('keys and clicks in this app\'s own windows neither nudge nor revoke the active turn; input elsewhere still does', async () => {
-  const { h, stream } = await streaming();
-  h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'acting', token: 'one', label: 'confirm' }) });
-  for (const data of [{ kind: 'key' }, { kind: 'mouse_down' }, { kind: 'scroll' }, { kind: 'move', motion: 'nudge' }, { kind: 'move', motion: 'continuous' }]) {
-    stream.event('input.activity', { ...data, own: true });
-  }
-  assert.deepEqual(h.inputs, []);
-  stream.event('input.activity', { kind: 'key', own: false });
-  assert.deepEqual(h.inputs, [{ session_id: 'session', phase: 'interrupt', mode: 'act', token: 'one', input: 'key' }]);
-  stream.agentd(false);
-});
-
 test('Escape pressed twice within a second elsewhere stops her as the bar\'s stop does; once, too slow or our own does not', async () => {
   const { h, stream } = await streaming({ state: { ...ON, watch_input: true } });
   const acting = (token: string) =>
@@ -168,13 +156,13 @@ test('Escape pressed twice within a second elsewhere stops her as the bar\'s sto
   await settle();
   assert.deepEqual(h.calls.filter(([op]) => op === 'input.watch').map(([, p]) => p), [{ enabled: true, escape: true }]);
   escape(10);
-  assert.deepEqual(h.inputs.filter(i => (i as { phase: string }).phase !== 'armed'), []);
+  assert.deepEqual(h.inputs, []);
   escape(11.1);
   escape(11.5, true);
   escape(12.2);
-  assert.deepEqual(h.inputs.filter(i => (i as { phase: string }).phase !== 'armed'), []);
+  assert.deepEqual(h.inputs, []);
   escape(13.1);
-  assert.deepEqual(h.inputs.filter(i => (i as { phase: string }).phase !== 'armed'),
+  assert.deepEqual(h.inputs,
     [{ session_id: 'session', phase: 'interrupt', mode: 'act', token: 'one' }]);
   escape(13.2);
   assert.equal(h.inputs.filter(i => (i as { phase: string }).phase === 'interrupt').length, 1);
@@ -236,16 +224,6 @@ test('dictation does not wait for a browser that is slow to tell its page', asyn
     resolve({ ok: false, error: { code: 'cancelled', message: '' } }), { once: true }));
   const late = Promise.withResolvers<string>(), timer = setTimeout(late.resolve, 1000, 'waited');
   try { assert.equal(await Promise.race([stream.draftTarget(), late.promise]), null); } finally { clearTimeout(timer); stream.agentd(false); }
-});
-
-test('physical input can revoke pending dictation before routing, without showing an action', async () => {
-  const shown: string[] = [];
-  const { h, stream } = await streaming({ notice: code => shown.push(code) });
-  h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'transcribing', token: 'voice' }) });
-  stream.event('input.activity', { kind: 'key' });
-  assert.deepEqual(h.inputs, [{ session_id: 'session', phase: 'interrupt', mode: 'act', token: 'voice' }]);
-  assert.deepEqual(shown, []);
-  stream.agentd(false);
 });
 
 test('the panel can stop the current action before a hint arrives and after reconnecting', async () => {
@@ -403,16 +381,14 @@ test('a changed view, a locked screen and a new session invalidate old work even
 
 const barFocus = (pid = OWN, app = pid): FakeAnswer => ({ ok: true, result: { focus: { pid, role: 'AXTextArea' }, app_pid: app } });
 
-/** An `acting` notice while the panel is focused (`panel`) and the helper answers `answers`: the inputs posted and
- *  whether the view was invalidated. */
+/** Whether she may act while the panel is focused (`panel`) and the helper answers `answers`, and whether the view was
+ *  invalidated. */
 async function actingWith(panel: boolean, answers: Record<string, (params: Record<string, unknown>) => FakeAnswer>) {
   const { h, stream } = await streaming({ state: { ...ON, watch_input: true } });
   const invalidated = h.invalidated.length;
   h.panel = panel;
   Object.assign(h.answers, answers);
-  h.feed!({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'acting', token: 'one' }) });
-  await settle();
-  const seen = { inputs: [...h.inputs], invalidated: h.invalidated.length > invalidated };
+  const seen = { may: await stream.mayAct(), invalidated: h.invalidated.length > invalidated };
   stream.agentd(false);
   return seen;
 }
@@ -452,7 +428,7 @@ test('a lost connection keeps only the entry while manual end and permission los
   }
 });
 
-test('an acting notice is not armed and drops the view under secure input, an unverified bar focus or an unclear focus', async () => {
+test('she may not act, and the view is dropped, under secure input, an unverified bar focus or an unclear focus', async () => {
   const signals = (o: Record<string, unknown>) => (): FakeAnswer => ({ ok: true, result: { focus_clear: true, locked: false, secure_input: false, ...o } });
   const cases: [boolean, Record<string, () => FakeAnswer>][] = [
     [true, { 'ax.focused': () => barFocus(), 'attention.sample': signals({ secure_input: true }) }],
@@ -463,8 +439,9 @@ test('an acting notice is not armed and drops the view under secure input, an un
     [false, { 'ax.focused': () => barFocus(), 'attention.sample': signals({ focus_clear: false }) }],
   ];
   for (const [panel, answers] of cases) {
-    assert.deepEqual(await actingWith(panel, answers), { inputs: [], invalidated: true }, JSON.stringify(answers));
+    assert.deepEqual(await actingWith(panel, answers), { may: false, invalidated: true }, JSON.stringify(answers));
   }
+  assert.deepEqual(await actingWith(false, {}), { may: true, invalidated: false });
 });
 
 test('losing the helper retires a grant even if the supervisor restarts immediately', async () => {

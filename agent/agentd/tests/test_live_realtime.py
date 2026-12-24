@@ -19,7 +19,7 @@ from live import provider, realtime
 from live.desktop import Refused, View
 from live.lookup import _ANSWER
 from live.session import LiveSessions
-from test_live_session import FakeRouter, arm, opens, window_view
+from test_live_session import FakeRouter, opens, watched, window_view
 from character.guide import Guide
 from websockets.sync.server import serve
 
@@ -35,7 +35,7 @@ class LiveWireTest(unittest.TestCase):
         self.live = LiveSessions(Guide(self.emit), self.emit, lambda: False,
                                  lambda: provider.REALTIME, lambda: "zh-Hans", lambda: None,
                                  api_key=lambda: "offline_test", character=lambda: "Aster",
-                                 router=lambda key: self.router)
+                                 router=lambda key: self.router, controller=watched)
         server = serve(self.peer, "127.0.0.1", 0)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -49,7 +49,6 @@ class LiveWireTest(unittest.TestCase):
 
     def emit(self, name, event):
         self.events.append((name, event))
-        arm(self.live, name, event)
 
     def peer(self, sock):
         self.socket = sock

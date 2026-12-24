@@ -121,6 +121,8 @@ export const SETTLE_BUSY_MAX_MS = 5000;
 export const AX_RETRY_MS = 2200;
 /** Independent deadlines. A later move must never shorten the quiet time of a click. */
 export const USER_QUIET_MS = { move: 180, key: 600, click: 800 } as const;
+/** How long a collaboration waits after the user's own input, and how long they go on in a row until the work is theirs. */
+export const ASIDE_MS = { move: 1000, other: 1500, handover: 20_000 } as const;
 export const DRIVER = 'agentic-complex-native-ax-v1';
 
 /** The most a scroll moves, either way. */

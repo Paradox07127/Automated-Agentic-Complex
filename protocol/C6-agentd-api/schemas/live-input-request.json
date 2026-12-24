@@ -25,15 +25,6 @@
     },
     "lines": {},
     "text": {},
-    "input": {
-      "enum": [
-        "move",
-        "key",
-        "click",
-        "drag",
-        "wheel"
-      ]
-    },
     "draft_id": {
       "type": "string",
       "minLength": 1,

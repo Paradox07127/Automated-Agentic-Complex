@@ -1259,7 +1259,7 @@ class CharacterAgentController:
             if over is not None:
                 over("first_token")
         try:
-            with self.tools.session(line_id):
+            with self.tools.session(line_id, trace.get("began")):
                 answer = runtime.run(run_id=line_id, text=egress.user_text(text), system_prompt=system, history=history,
                     character_id=server.character, generation=generation, scope_id=scope_id, context=context, quoted=quoted, directives=directives, unheard=unheard, before_input=before_input, language=server.word_language(),
                     cancelled=cancel, is_current=current, expected_outputs=expected_outputs, resume_run_id=resume_run_id,

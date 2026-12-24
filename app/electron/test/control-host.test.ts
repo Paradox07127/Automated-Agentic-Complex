@@ -661,6 +661,80 @@ test('Stop between two acts refuses every run that began before it, also one tha
   } finally { h.cleanup(); }
 });
 
+test('a collaboration request waits 1 s after the mouse, 1.5 s after a key or click, and is the user\'s after 20 s in a row', async () => {
+  for (const [data, still] of [[{ kind: 'move', motion: 'continuous' }, 1000], [{ kind: 'move', motion: 'drag' }, 1500], [{ kind: 'key' }, 1500], [{ kind: 'scroll' }, 1500]] as const) {
+    const h = await setup();
+    try {
+      assert.deepEqual((await h.ask('desktop_watch')).result, {});
+      h.host.event('input.activity', { ...data });
+      assert.equal((await h.ask('desktop_observe', { ...TARGET, streaming: true })).error?.code, 'user_paused');
+      const from = h.clock;
+      assert.deepEqual((await h.ask('desktop_watch', { aside: true })).result, {});
+      assert.equal(h.clock - from, still, JSON.stringify(data));
+      assert.ok(await h.observe({ ...TARGET, streaming: true }));
+    } finally { h.cleanup(); }
+  }
+  for (const [seconds, code] of [[3, undefined], [25, 'user_paused']] as const) {
+    const h = await setup();
+    try {
+      await h.ask('desktop_watch');
+      for (let s = 0; s <= seconds; s += 1) {
+        h.host.event('input.activity', { kind: 'key' });
+        await h.advance(s < seconds ? 1000 : 0);
+      }
+      assert.equal((await h.ask('desktop_watch', { aside: true })).error?.code, code, `${seconds} s`);
+    } finally { h.cleanup(); }
+  }
+});
+
+test('a pointer move long after a refused typed act is an aside of its own, not the end of one', async () => {
+  const h = await setup();
+  try {
+    await h.ask('desktop_watch');
+    const id = await h.observe();
+    h.host.event('input.activity', { kind: 'key', own: true });
+    h.hooks.onSleep = () => h.host.event('input.activity', { kind: 'key', own: true });
+    h.state.panel = true;
+    assert.equal((await h.ask('desktop_act', { snapshot_id: id, action: 'key', key: 'return' })).error?.code, 'user_typing');
+    h.hooks.onSleep = () => {};
+    assert.deepEqual((await h.ask('desktop_watch', { aside: true })).result, {});
+    await h.advance(21_000);
+    h.host.event('input.activity', { kind: 'move', motion: 'continuous' });
+    assert.deepEqual((await h.ask('desktop_watch', { aside: true })).result, {});
+  } finally { h.cleanup(); }
+});
+
+test('the input watch ends with the last run, also after a helper crash and by agentd\'s feed alone', async () => {
+  for (const crash of [true, false]) {
+    const h = await setup(), run = { session_id: 'character:r1' };
+    try {
+      assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe(TARGET, run), ...PRESS }, run)).result);
+      if (crash) {
+        h.host.helper(false);
+        h.host.helper(true);
+        await h.observe(TARGET, { session_id: 'other' });
+        await h.ask('desktop_release', {}, { session_id: 'other' });
+      } else h.host.feed({ id: '1', event: 'agent_run', data: JSON.stringify({ run_id: 'r1', phase: 'completed' }) });
+      await h.advance(0);
+      assert.deepEqual(h.sent('input.watch').at(-1)![1], { enabled: false }, `crash=${crash}`);
+      h.host.event('input.activity', { kind: 'key' });
+      assert.equal(h.host.computerUse.active, false);
+    } finally { h.cleanup(); }
+  }
+});
+
+test('Escape alone and a nudge begin no aside, and a Stop ends the wait for the user at once', async () => {
+  const h = await setup();
+  try {
+    await h.ask('desktop_watch');
+    for (const data of [{ kind: 'key', key: 'escape' }, { kind: 'move', motion: 'nudge' }]) h.host.event('input.activity', data);
+    assert.ok(await h.observe());
+    h.host.event('input.activity', { kind: 'key' });
+    h.hooks.onSleep = () => void h.host.stopControl();
+    assert.equal((await h.ask('desktop_watch', { aside: true })).error?.code, 'stopped');
+  } finally { h.cleanup(); }
+});
+
 test('a window of the app whose title cannot be read does not make her ask which one, nor marks the named one as a double', async () => {
   const { h, all } = await sameWindows(), chat = { session_id: 'character:c1' };
   (all.windows[1] as { title: string | null }).title = null;

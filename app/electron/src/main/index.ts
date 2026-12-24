@@ -1029,6 +1029,8 @@ const control = sharedBlacklist ? shellControl({
   behind: target => frames?.behind(target) ?? false,
   ownPids,
   panelFocused: () => collaboration.holdingFocus(),
+  aside: run => live?.aside(run),
+  focusSafe: () => live?.mayAct() ?? Promise.resolve(true),
   log: companionLog,
   onState: () => desktop?.pushState(),
 }) : null;

@@ -645,11 +645,8 @@ class Desktop:
         target = result["target"]
         if target["bounds"] != self.bounds or any(target[k] != v for k, v in self.target.items()):
             raise Refused("target_changed")
-        if self.view:
-            if target != self.view["target"]:
-                raise Refused("target_changed")
-            if result.get("user_inputs") != self.view.get("user_inputs") and not self.read_only:
-                raise Refused("user_paused")
+        if self.view and target != self.view["target"]:
+            raise Refused("target_changed")
         self.view = result
         return result
 
@@ -662,6 +659,4 @@ class Desktop:
             raise Refused("read_only")
         if not plugins.on("computer_use"):
             raise Refused("computer_use_off")
-        if self.view.get("user_inputs") is None:
-            raise Refused("input_monitor_unavailable")
         return self._call("desktop_act", snapshot_id=self.view["snapshot_id"], **action.params)

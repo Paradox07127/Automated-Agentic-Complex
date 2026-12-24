@@ -6,7 +6,7 @@ import { win32 } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { type BlacklistRules, type RawWindow, sampleKnown, windowTab } from '../../common/attention.ts';
 import {
-  ACTIONS, actParams, chooseApp, type ComputerUseActivity, type ComputerUsePhase, type RunningApp,
+  ACTIONS, actParams, ASIDE_MS, chooseApp, type ComputerUseActivity, type ComputerUsePhase, type RunningApp,
   computerUseState, type ControlEnabled, ControlError, type ControlReadState, controlRefusal, type ControlRequest, type ControlResponse,
   type ControlTarget, decodeApps, decodeRequest, defaultAction, displayText, DRIVER, errorResponse, helperFailure,
   lookalikes, observedElements, observedTree, okResponse, POINT_ACTIONS, sameFrame, sameRead, sameTarget,
@@ -31,6 +31,10 @@ export interface ControlPorts {
   sharedCrop?(target: ControlTarget): Promise<string | null>;
   /** The collaboration works on this window of another display, which is not in front yet: its first action brings it there. */
   behind?(target: ControlTarget): boolean;
+  /** The user's own input came in on the collaboration's request `run`: it waits, or ends, until `desktop_watch` answers. */
+  aside?(run: string): void;
+  /** False while a password field or a system prompt has the focus beside a picture the collaboration shares. */
+  focusSafe?(): Promise<boolean>;
   /** config.json's `screen_reading` and `computer_use` plug-ins now; both off while config.json fails to load. */
   enabled(): ControlEnabled;
   /** `<agentd_state_dir>/blacklist.json`'s rules now. */
@@ -84,6 +88,12 @@ interface Run {
   intervened: boolean;
   /** The windows it acted in, until its release or cancel, a Stop, or the end of the helper or agentd. */
   readonly windows: Set<number>;
+  /** It is a collaboration's request: it steps aside for the user's input and asks with `desktop_watch` when it may go on. */
+  live: boolean;
+  /** The user works since `since` and she waits until `until`, or for good once it is `taken`: nothing is read or acted on. */
+  aside: { since: number; until: number; taken: boolean } | null;
+  /** When the first of its acts in a row was refused because the user types in this app. */
+  typingSince: number | null;
 }
 
 /** A window as the run `run` read it last; its key is the helper's snapshot id. */
@@ -127,6 +137,8 @@ export class ControlHost {
   private ownKeyQuietUntil = -Infinity;
   private inputMonitorAvailable = false;
   private inputAsk = 0;
+  /** The watch being turned on: whoever needs it meanwhile waits for the same answer. */
+  private inputStarting: Promise<void> | null = null;
   private names = new Map<number, string | null>();
   private target: ControlTarget | null = null;
   private active = false;
@@ -177,7 +189,7 @@ export class ControlHost {
     this.writer = null;
     const working = this.working();
     for (const run of this.runs.values()) {
-      run.watched = false;
+      run.watched = run.acted = false;
       run.windows.clear();
     }
     void this.enqueue(() => {
@@ -195,14 +207,22 @@ export class ControlHost {
     return [...this.runs.values()].some((run) => run.windows.size > 0);
   }
 
-  /** agentd's `/feed`: a run that ended has no task any more. */
+  /** agentd's `/feed`: a run that ended is over here too, also when its release is lost. */
   feed(e: StreamEvent): void {
     const ended = !this.closed && e.event === 'agent_run' ? asObject(parseJson(e.data)) : null;
     if (typeof ended?.run_id !== 'string' || !RUN_ENDS.includes(ended.phase)) return;
     const run = this.runs.get(`character:${ended.run_id}`);
-    void this.enqueue(() => {
-      if (run === undefined || run.windows.size === 0) return;
-      run.windows.clear();
+    if (run !== undefined) void this.release(run);
+  }
+
+  /** `run` is over: at once, as what the same session asks from now on is its next turn's. */
+  private release(run: Run): Promise<void> {
+    this.cancel(run, new ControlError('stopped', 'actionStopped'));
+    this.runs.delete(run.id);
+    return this.enqueue(async () => {
+      if (this.writer === run) this.writer = null;
+      if ((run.acted || run.watched) && !this.needsWatch()) await this.watchInput(false);
+      this.dropObservations((o) => o.run === run);
       this.publishRest();
     });
   }
@@ -213,7 +233,14 @@ export class ControlHost {
     if (this.closed) return;
     if (name === 'input.activity') {
       if (data.kind === 'mouse_up') return;
-      if (data.own !== true) this.userIntervened(data.kind === 'key' || data.kind === 'move' ? data.kind : 'click', data.motion === 'nudge');
+      if (data.own !== true) {
+        // Escape twice is a stop, and once is none of the user's work.
+        if (data.key !== 'escape') {
+          this.userWorks(data.kind === 'move' && data.motion !== 'drag' ? ASIDE_MS.move : ASIDE_MS.other,
+            data.motion === 'nudge' && this.acting === null);
+        }
+        this.userIntervened(data.kind === 'key' || data.kind === 'move' ? data.kind : 'click', data.motion === 'nudge');
+      }
       else if (data.kind === 'key') this.ownKeyQuietUntil = this.ports.now() + USER_QUIET_MS.key;
     } else if (name === 'control.request' && Number.isInteger(data.conn)) void this.serve(data.conn as number, data.request);
   }
@@ -257,12 +284,50 @@ export class ControlHost {
     void this.interruptAll(new ControlError('user_paused', 'userTookInput'), i18n.t('appCommon:computerControl.messages.intervened'));
   }
 
+  /** The user's own input: each collaboration request waits `ms` after it. A nudge only prolongs a wait. */
+  private userWorks(ms: number, nudge: boolean): void {
+    for (const run of this.runs.values()) {
+      if (run.live && !(nudge && run.aside === null) && this.stepAside(run, ms)) this.ports.aside?.(run.id);
+    }
+  }
+
+  /** `run` waits from now, or goes on waiting; whether the wait is a new one. `from`: when the user's work began. */
+  private stepAside(run: Run, ms: number, from = this.ports.now()): boolean {
+    const now = this.ports.now(), going = run.aside !== null && now < run.aside.until ? run.aside : null;
+    const since = going?.since ?? from;
+    run.aside = { since, until: Math.max(going?.until ?? 0, now + ms),
+      taken: going?.taken === true || now - since > ASIDE_MS.handover };
+    return going === null;
+  }
+
+  /** `desktop_watch`: from its first one on, the user's input is watched for `run`. Answers once they are still; after an
+   *  aside (`params.aside`) once that is over, `user_paused` when the work became theirs. */
+  private async watch(run: Run, params: Record<string, unknown>, signal: AbortSignal): Promise<Record<string, unknown>> {
+    this.allowed('act', run);
+    if (params.aside !== true) run.aside = run.typingSince = null;
+    run.live = run.watched = true;
+    if (!this.inputMonitorAvailable) await this.watchInput(true);
+    if (params.aside !== true && await this.ports.focusSafe?.() === false) throw new ControlError('secure_input', 'secureInput');
+    for (;;) {
+      throwIfAborted(signal);
+      this.allowed('act', run);
+      if (!this.inputMonitorAvailable) throw new ControlError('input_monitor_unavailable', 'inputMonitor');
+      if (run.aside?.taken === true) throw new ControlError('user_paused', 'userTookInput');
+      const left = Math.max(this.quietUntil, run.aside?.until ?? 0) - this.ports.now();
+      if (left <= 0) break;
+      await this.ports.sleep(left, signal);
+    }
+    run.aside = null;
+    run.intervened = false;
+    return {};
+  }
+
   /** One socket request, answered with `control.respond`. */
   async serve(conn: number, raw: unknown): Promise<void> {
     const generation = this.helperGeneration, request = decodeRequest(raw);
     let response: ControlResponse;
     if (request === null) response = errorResponse(asObject(raw)?.id ?? null, 'invalid_request', '请求缺少会话或方法');
-    else if (request.method === 'desktop_cancel' || request.method === 'desktop_release') response = await this.handle(request);
+    else if (['desktop_cancel', 'desktop_release', 'desktop_watch'].includes(request.method)) response = await this.handle(request);
     else if (this.executing >= EXECUTIONS) response = errorResponse(request.id, 'bridge_busy', '桌面工具繁忙，请先等待或取消当前任务');
     else {
       this.executing += 1;
@@ -297,47 +362,45 @@ export class ControlHost {
     }
     if (method === 'desktop_release') {
       if (run === undefined) return Promise.resolve(okResponse(id, { released: false }));
-      const released = run;
-      this.cancel(released, new ControlError('stopped', 'actionStopped'));
-      // At once: what the same session asks from now on is its next turn's.
-      this.runs.delete(sessionId);
-      return this.enqueue(async () => {
-        if (this.writer === released) this.writer = null;
-        if ((released.acted || released.watched) && !this.needsWatch()) await this.watchInput(false);
-        this.dropObservations((o) => o.run === released);
-        this.publishRest();
-        return okResponse(id, { released: true });
-      });
+      return this.release(run).then(() => okResponse(id, { released: true }));
     }
     if (run === undefined) {
       run = { id: sessionId, cancel: new AbortController(), stopped: startedAt !== null && startedAt <= this.stoppedAt,
-        watched: false, acted: false, intervened: false, windows: new Set() };
+        watched: false, acted: false, intervened: false, windows: new Set(), live: false, aside: null, typingSince: null };
       this.runs.set(sessionId, run);
     }
-    return this.answer(id, method, params, run, run.cancel.signal);
+    const asked = run, { signal } = run.cancel, answer = () => this.answer(id, method, params, asked, signal);
+    // `desktop_watch` waits for the user, not for the request at hand.
+    return method === 'desktop_watch' ? answer() : this.enqueue(answer);
   }
 
-  private answer(id: unknown, method: string, params: Record<string, unknown>, run: Run, signal: AbortSignal): Promise<ControlResponse> {
-    return this.enqueue(async () => {
-      this.actSent = false;
-      try {
-        if (method === 'desktop_status') return okResponse(id, await this.status(run, params));
-        if (!['desktop_observe', 'desktop_act'].includes(method)) throw new ControlError('unknown_method', 'unknownMethod');
-        this.allowed(method === 'desktop_act' ? 'act' : 'read', run);
-        if (method === 'desktop_observe') return okResponse(id, await this.observe(run, params, signal));
-        return okResponse(id, await this.act(run, params, signal));
-      } catch (e) {
-        if (e instanceof ControlError) {
-          if (!['user_paused', 'pointer_moved', 'user_typing'].includes(e.code)) this.publish('failed', e.shown());
-          // Only this host's own refusal before control.act proves that no input began.
-          const undone = method === 'desktop_act' && !this.actSent && e.helperCode === null;
-          return { id, error: { code: e.code, message: e.message, ...(undone && { dispatched: false as const }) } };
-        }
-        this.ports.log(`computer control: ${String(e)}`);
-        this.publish('failed', i18n.t('appMain:control.failed'));
-        return errorResponse(id, 'native_error', '桌面工具未能完成');
+  private async answer(id: unknown, method: string, params: Record<string, unknown>, run: Run, signal: AbortSignal): Promise<ControlResponse> {
+    if (method === 'desktop_act') this.actSent = false;
+    // What the user does to a live act, or keeps it from by typing in this app, she steps aside for too.
+    const yields = (from?: number) => { if (run.live && run.aside === null) this.stepAside(run, ASIDE_MS.other, from); };
+    try {
+      if (method === 'desktop_watch') return okResponse(id, await this.watch(run, params, signal));
+      if (method === 'desktop_status') return okResponse(id, await this.status(run, params));
+      if (!['desktop_observe', 'desktop_act'].includes(method)) throw new ControlError('unknown_method', 'unknownMethod');
+      this.allowed(method === 'desktop_act' ? 'act' : 'read', run);
+      if (run.aside !== null) throw new ControlError('user_paused', 'userTookInput');
+      if (method === 'desktop_observe') return okResponse(id, await this.observe(run, params, signal));
+      const done = await this.act(run, params, signal);
+      if (done.user_acted === true) yields();
+      return okResponse(id, done);
+    } catch (e) {
+      if (e instanceof ControlError) {
+        if (!['user_paused', 'pointer_moved', 'user_typing'].includes(e.code)) this.publish('failed', e.shown());
+        if (e.code === 'user_typing') yields(run.typingSince ??= this.ports.now());
+        if (e.code === 'user_paused') yields();
+        // Only this host's own refusal before control.act proves that no input began.
+        const undone = method === 'desktop_act' && !this.actSent && e.helperCode === null;
+        return { id, error: { code: e.code, message: e.message, ...(undone && { dispatched: false as const }) } };
       }
-    });
+      this.ports.log(`computer control: ${String(e)}`);
+      this.publish('failed', i18n.t('appMain:control.failed'));
+      return errorResponse(id, 'native_error', '桌面工具未能完成');
+    }
   }
 
   private async status(run: Run, params: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -674,6 +737,7 @@ export class ControlHost {
     const mutated = (o: Look) => o.run === run || sameTarget(o.target, target);
     try {
       this.actSent = true;
+      run.typingSince = null;
       const r = await this.call('control.act', helperParams, stop).catch((e: unknown) => {
         // Only the helper's own refusal says nothing was done; after a timeout, an exit or an interruption the action may have run.
         if (e instanceof ControlError && ['native_error', 'stopped', 'user_paused'].includes(e.code)) this.dropObservations(mutated);
@@ -860,13 +924,22 @@ export class ControlHost {
   }
 
   /** Only the latest ask's answer counts. */
-  private async watchInput(on: boolean): Promise<void> {
+  private watchInput(on: boolean): Promise<void> {
+    if (on && this.inputStarting !== null) return this.inputStarting;
+    const asked = this.askInput(on);
+    this.inputStarting = on ? asked : null;
+    return asked;
+  }
+
+  private async askInput(on: boolean): Promise<void> {
     this.inputMonitorAvailable = false;
     for (const o of this.observed.values()) o.input = null;
     const ask = ++this.inputAsk;
     const r = await this.ports.helper.request('input.watch', { enabled: on }, undefined, 'control');
     if (!r.ok) this.ports.log(`computer control: ${on ? 'user input detection unavailable: ' : ''}input.watch failed code=${r.error.code}`);
-    if (ask === this.inputAsk) this.inputMonitorAvailable = on && r.ok;
+    if (ask !== this.inputAsk) return;
+    this.inputMonitorAvailable = on && r.ok;
+    this.inputStarting = null;
   }
 
   private async listen(): Promise<void> {
