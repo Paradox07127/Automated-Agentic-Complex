@@ -12,7 +12,7 @@ from infra import schema  # noqa: E402
 DEFINITIONS = {path.stem: schema.load(path)
                for path in (Path(__file__).resolve().parents[3] / "protocol/C1-agent-events/messages").glob("*.json")}
 TARGETS = {"idle": (None,), "observe": ("window", "point", None), "short_walk": ("window", "point", "edge", "step", "stage"),
-           "sit": ("window", "object", None), "hold_window_edge": ("window",),
+           "sit": ("window", None), "hold_window_edge": ("window",),
            "attend_session": ("session",), "accompany": (None,), "listen": ("user", None), "think": (None,), "face": (None,),
            "perform": (None,), "dispatch_unit": ("point", "rect")}
 UNIT_HOLD_S = (0.3, 10)
