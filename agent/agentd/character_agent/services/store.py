@@ -2,6 +2,7 @@ import json
 import threading
 import time
 import uuid
+from character_agent.services.jobs import WORD
 from infra.store import open_private_db
 
 RUN_STORE_SCHEMA = """
@@ -125,24 +126,26 @@ class RunStore:
                  text, value.get('parent_item_id'), now, now, steps))
             self.db.commit()
 
-    def redact_items(self, run_ids):
+    def redact_items(self, run_ids, *, checkpoints=True):
+        """checkpoints: theirs go too, so that no run goes on from them."""
         with self.lock:
             for run_id in run_ids:
                 self._redacted_runs.add(run_id)
                 self.db.execute("UPDATE character_runs SET delivery_eligible=0,delivery_revoked=1 WHERE run_id=?", (run_id,))
                 self.db.execute("UPDATE character_run_items SET text='',summary=NULL,steps=NULL WHERE run_id=?", (run_id,))
-                self.db.execute('DELETE FROM character_checkpoints WHERE run_id=?', (run_id,))
+                if checkpoints: self.db.execute('DELETE FROM character_checkpoints WHERE run_id=?', (run_id,))
             self.db.commit()
             self.db.truncate_wal()
 
-    def unsay(self, run_ids, lines):
-        """Take these lines out of what the checkpoints of the runs say the user asked. The tasks of the runs."""
+    def unsay(self, run_ids, *, goal=False):
+        """Take the words added to a job, with goal also what it was to do, out of what a later run goes on from. The tasks of the runs."""
         with self.lock:
             tasks = {self.get(run_id)['task_id'] for run_id in run_ids if self.get(run_id)} - {None}
             for run_id in run_ids:
-                for goal, in self.db.execute("SELECT json_extract(data,'$.goal') FROM character_checkpoints WHERE run_id=?", (run_id,)).fetchall():
-                    for line in lines: goal = goal and goal.replace(line, '')
-                    self.db.execute("UPDATE character_checkpoints SET data=json_set(data,'$.goal',?) WHERE run_id=?", (goal, run_id))
+                for raw, in self.db.execute('SELECT data FROM character_checkpoints WHERE run_id=?', (run_id,)).fetchall():
+                    data = json.loads(raw)
+                    data['goal'] = '' if goal else data['goal'].split(WORD)[0]
+                    self.db.execute('UPDATE character_checkpoints SET data=? WHERE run_id=?', (json.dumps(data, ensure_ascii=False), run_id))
             self.db.commit()
         return tasks
 

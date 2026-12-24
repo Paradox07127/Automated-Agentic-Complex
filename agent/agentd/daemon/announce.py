@@ -285,12 +285,14 @@ class AnnounceMixin:
         agent, cutoff, ended = self.character_agent, float(self.memory.setting("results_told_from")), []
         for job in agent.jobs.store.results_since(cutoff, limit=-1, states=("succeeded", "failed", "interrupted")):
             payload, result = job["payload"] or {}, job["result"] or {}
+            if job["run_id"] in payload.get("unsaid", ()):
+                result = {**result, "reply": None, "unsaid": True}  # it may repeat words since taken back
             if job["title"] and (job["state"] != "interrupted" or result.get("reason") in RESTARTED):
                 ended.append({"key": job["run_id"], "run_id": job["run_id"], "at": job["updated_at"], "state": job["state"],
                               "id": "job:" + job["job_id"], "title": job["title"], "by": "you, in the background",
                               "character_id": payload.get("character_id"), "conversation_id": job["conversation_id"],
                               "source_run_id": payload.get("source_run_id"), "asked": payload.get("user_request"),
-                              "reply": result.get("reply") or result.get("error") or ""})
+                              "reply": result.get("reply") or result.get("error") or "", "unsaid": "unsaid" in result})
         for task in self.tasks.ended_since(cutoff):
             if self._handed_over(task) and (task["state"] != "interrupted" or not (task["result"] or {}).get("reason")):
                 asked = task["requested_by"]
@@ -341,7 +343,7 @@ class AnnounceMixin:
         if shared:
             turn = conversation_id and work["source_run_id"] and conversations.turn(conversation_id, work["source_run_id"], model=True)
             if not coding:
-                reply = delivery and delivery["summary"] or work["reply"]
+                reply = delivery and not work["unsaid"] and delivery["summary"] or work["reply"]
             elif work["reason"] == "not_started":
                 reply = localized(NOT_STARTED, self.word_language())[1]
             else:

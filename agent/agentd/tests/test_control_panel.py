@@ -172,7 +172,7 @@ class ControlPanelTest(test_server.FeedServerCase):
         runs.begin('turn-original', item['id'], self.server.character, 1)
         TaskLedger(self.history.db, lock=self.history.lock).create('task-original', 'character', self.tmp.name, 'TITLE', 'workspace_write')
         runs.finish('turn-original', 'completed', task_id='task-original')
-        self.server.character_agent = SimpleNamespace(store=runs, busy=lambda: False, _lock=threading.RLock(),
+        self.server.character_agent = SimpleNamespace(store=runs, jobs=None, busy=lambda: False, _lock=threading.RLock(),
             runtime=None, _runtime_config=None, on_configured=None, close=lambda: None, end_waiting=lambda ident: None)
         self.addCleanup(setattr, self.server, 'character_agent', None)
         trace = self.server._open_trace('turn-original', 1, 'text', 'deleted trace', detached=True)

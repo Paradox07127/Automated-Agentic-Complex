@@ -7,6 +7,7 @@ import time
 
 from character_agent.services.approvals import ERRORS
 from character_agent.services.interactions import ASK_TOOL
+from character_agent.services.jobs import WORD
 from character_agent.services.store import TERMINAL
 from character_agent.run_tools import NativeTools, TaskTools
 from brain.language import localized
@@ -289,7 +290,7 @@ class _Run:
         self.cancel, self.is_current, self.remember, self.allow_actions = cancel, is_current, remember, allow_actions
         self.on_tool, self.active = on_tool, active
         self.expected_outputs, self.resume_run_id = expected_outputs, resume_run_id
-        self.goal = text
+        self.goal = text.split(WORD)[0]  # an added word is sent from the job alone, where it can be taken back
         self.task_id = self.previous = self.asked = None
         self.earlier = ()  # the runs this one goes on from, oldest first
         self.unconfirmed = []  # tools of earlier runs whose effect was never confirmed
@@ -339,7 +340,7 @@ class _Run:
                 raise ValueError("cancelled")
             if self.task_id is None and tasks is not None:
                 self.task_id = "character-" + self.run_id
-                tasks.create(self.task_id, "character", str(self.runtime.state_dir), self.text[:200], "workspace_write")
+                tasks.create(self.task_id, "character", str(self.runtime.state_dir), self.goal[:200], "workspace_write")
                 tasks.transition(self.task_id, "approved", result={"authority": "user_request_and_scope"})
                 tasks.transition(self.task_id, "running")
                 self.active["task_id"] = self.task_id
@@ -626,7 +627,7 @@ class PersonalAgentRuntime:
                     raise ValueError("scope_changed")
                 if not knowledge.valid(previous.get("dependencies", [])):
                     raise ValueError("checkpoint_context_changed")
-                run.goal = previous["goal"]
+                run.goal = previous["goal"].split(WORD)[0]
                 run.earlier = (*previous.get("earlier_runs", ()), resume_run_id)
                 run.expected_outputs = expected_outputs or previous.get("expected_outputs")
             previous = run.previous

@@ -1,6 +1,7 @@
 from urllib.parse import parse_qs, urlparse
 
 from api.views import _add_failures, _add_guide_actions
+from character_agent.services.taken_back import stop_readers
 from daemon.constants import MAX_MESSAGE, say_text
 from daemon.lifecycle import line_end
 from infra.store import checkpoint
@@ -128,8 +129,8 @@ def route(h, method, path):
                 reload = item['character_id'] == server.character
                 if server.character_agent is not None: server.character_agent.end_waiting(ident)
                 with server._write_lock:
-                    deleted = store.delete(ident, body, runs=runs, traces=server.trace,
-                                           busy_character=server.character if reload and _busy(server) else None)
+                    deleted, found = store.delete(ident, body, runs=runs, traces=server.trace,
+                                                  busy_character=server.character if reload and _busy(server) else None)
                     server.diag.redact(lambda item: None if item['data'].get('turn_id') in deleted else item)
                     def scrub(item):
                         data = item['data']
@@ -140,7 +141,9 @@ def route(h, method, path):
                             if item.get('event') == 'line' and data.get('final') else None
                     server.feed.redact(scrub)
                     server.feed.publish('conversation', {'action': 'deleted', 'conversation_id': ident})
+                stop_readers(server, found, 'context_changed', server.character_agent and server.character_agent.jobs)
                 server.stack_view.forget_runs(deleted)
+                server.stack_view.refresh()
                 if reload:
                     server.cancel_turn('client_cancel')
                     server.reload_conversation()

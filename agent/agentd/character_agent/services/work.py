@@ -278,9 +278,10 @@ class WorkTurn:
             detail = {'folder': None if hidden else task['cwd'], 'mode': task['mode'], 'reason': (task['result'] or {}).get('reason')}
         else:
             files = [file for run_id in work['runs'] for file in c.workspace.run_artifacts(run_id)]
-            job = c.jobs.store.get(work['id']) if work['kind'] == 'job' else None
+            job = c.jobs.store.get(work['id'], private=True) if work['kind'] == 'job' else None
             result = (job['result'] if job else server.tasks.get(work['id'])['result']) or {}
             reply, detail = result.get('reply') or c.store.answer(work['runs'][-1]), {'reason': result.get('error') or result.get('reason')}
+            if job and job['run_id'] in (job['payload'] or {}).get('unsaid', ()): reply = None  # it may repeat words since taken back
         return {**self._public(work), **{key: value for key, value in detail.items() if value},
                 **({'result': reply[:4000]} if reply else {}), 'files': [file['absolute_path'] for file in files[:12]]}
 

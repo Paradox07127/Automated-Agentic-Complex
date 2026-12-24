@@ -191,7 +191,9 @@ class JobRunner:
         if turns is not None:
             context['recent_conversation'] = [{'user': s.egress.user_text(turn['user_text']), 'reply': s.egress.observed(turn['reply'])}
                                               for turn in turns]
-        if last := self.store.answer(job['previous_run_id'] or p.get('resume_run_id')):
+        previous = job['previous_run_id'] or p.get('resume_run_id')
+        # A run that read words since taken back may repeat them in what it said.
+        if previous not in p.get('unsaid', ()) and (last := self.store.answer(previous)):
             context['what_you_handed_in_last'] = s.egress.observed(last)
         knowledge = self.controller.knowledge(character_id=cid)
         runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir),

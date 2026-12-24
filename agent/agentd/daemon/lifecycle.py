@@ -203,12 +203,15 @@ class LifecycleMixin:
         self.memory.forget_prompts(reason)
 
     def clear_history(self):
+        from character_agent.services.taken_back import stop_readers
         self.cancel_turn("client_cancel")
         with self._write_lock:
             self.history_generation += 1
             self._cut_lines.clear()
-        run_ids = self.history.clear(self.runs)
+        run_ids, found = self.history.clear(self.runs)
+        stop_readers(self, found, "context_changed", self.character_agent and self.character_agent.jobs)
         self.stack_view.forget_runs(run_ids)
+        self.stack_view.refresh()
         self.memory.forget_prompts("context_changed")
         unread_gone = self.inbox.forget_unread()
         def scrub(item):

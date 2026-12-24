@@ -192,14 +192,14 @@ class History:
                 self._index(row_id, user_text, "interrupted", "", heard)
 
     def clear(self, runs=None):
-        """Returns the run ids it forgot. runs, the run store, forgets them first: a failure after that leaves the history to be cleared again."""
+        """Returns the run ids it forgot and what take_back() found, for stop_readers(). runs, the run store, forgets them first: a failure after that leaves the history to be cleared again."""
         with (runs.lock if runs is not None else nullcontext()), self.lock:
             with self.db:
                 live = "SELECT run_id FROM personal_job_runs WHERE job_id IN (SELECT job_id FROM personal_jobs WHERE state IN ('queued','running'))"
                 run_ids = {row[0] for row in self.db.execute(
                     "SELECT turn_id FROM history_turns UNION SELECT run_id FROM personal_deliveries WHERE conversation_id IS NOT NULL"
                     f" UNION SELECT run_id FROM personal_job_runs WHERE conversation_id IS NOT NULL EXCEPT {live}")} - {None}
-                JobStore(self).take_back(run_ids)
+                found = JobStore(self).take_back(run_ids, runs)
                 if runs is not None:
                     runs.forget_runs(run_ids)
                 open_jobs = ("SELECT run_id FROM personal_job_runs WHERE job_id IN (SELECT job_id FROM personal_jobs WHERE state IN"
@@ -218,7 +218,7 @@ class History:
                 if conversations.character_id is not None:
                     conversations._create('新对话', conversations.character_id)
             self.unfinished.clear()  # once committed: a rolled-back clear leaves running rows running
-        return run_ids
+        return run_ids, found
 
     def search(self, query, character_id, k):
         match = match_query(query)
@@ -388,7 +388,7 @@ class Conversations:
         return self.get(ident)
 
     def delete(self, ident, body, *, runs=None, traces=None, busy_character=None):
-        """Its run ids. The other files forget them first: a failure after that leaves the conversation listed, to be deleted again."""
+        """Its run ids and what take_back() found, for stop_readers(). The other files forget them first: a failure after that leaves the conversation listed, to be deleted again."""
         # RunStore readers and delivery production take its lock before the shared-store lock.
         with (runs.lock if runs is not None else nullcontext()), self.lock:
             character, run_ids, task_ids = self._deletion_targets(ident, body, runs, busy_character)
@@ -396,7 +396,7 @@ class Conversations:
                 for task_id in task_ids:
                     self.db.execute("DELETE FROM task_events WHERE task_id IN (SELECT task_id FROM tasks WHERE task_id=? AND target='character')", (task_id,))
                     self.db.execute("DELETE FROM tasks WHERE task_id=? AND target='character'", (task_id,))
-            JobStore(self).take_back(run_ids)
+            found = JobStore(self).take_back(run_ids, runs)
             if traces is not None:
                 traces.forget(run_ids)
             if runs is not None:
@@ -412,7 +412,7 @@ class Conversations:
                 if self.db.execute('SELECT 1 FROM conversation_settings WHERE key=? AND value=?',
                                    ('active:' + character, ident)).fetchone():
                     self._create('新对话', character)
-        return run_ids
+        return run_ids, found
 
     def _deletion_targets(self, ident, body, runs, busy_character):
         """Caller holds both store locks."""

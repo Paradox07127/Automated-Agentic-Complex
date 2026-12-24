@@ -1,4 +1,5 @@
 """A job's state and its event commit together."""
+from contextlib import nullcontext
 import json
 import logging
 from pathlib import Path
@@ -15,6 +16,7 @@ def encode(value):
 
 
 LOG = logging.getLogger(__name__)
+WORD = '\nThe user adds this time: '  # before each word added to a request
 PAUSES = ('shutdown', 'plugin_off')  # reasons that stop only what runs, for it to go on
 PUBLISH_RETRY = 5  # seconds before a job event nobody took is sent again
 JOB_COLUMNS = ('job_id', 'goal_id', 'title', 'state', 'run_id', 'previous_run_id',
@@ -39,12 +41,12 @@ def job_record(row, private=False):
 
 
 def _said(word):
-    return '\nThe user adds this time: ' + word['said']
+    return WORD + word['said']
 
 
-def _add(payload, said, meant, run_id, unread=False):
-    """run_id: the turn that said it; unread: the run under way has not read it. Its id."""
-    word = {'id': uuid.uuid4().hex, 'run_id': run_id, 'said': said, 'meant': meant, 'unread': unread}
+def _add(payload, said, meant, run_id):
+    """run_id: the turn that said it. Its id; unread until a run takes the job up or reads it under way."""
+    word = {'id': uuid.uuid4().hex, 'run_id': run_id, 'said': said, 'meant': meant, 'unread': True}
     payload['added'] = [*payload.get('added', ()), word]
     if len(payload['user_request']) + sum(len(_said(word)) for word in payload['added']) > 16000: raise ValueError('job_revision_too_large')
     return word['id']
@@ -141,7 +143,9 @@ class JobStore:
             row = self.db.execute(queued).fetchone()
             if row is None:
                 self.db.commit(); return None
-            self.db.execute("UPDATE personal_jobs SET state='running',updated_at=? WHERE job_id=?", (self.clock(), row[0]))
+            payload = json.loads(self.db.execute('SELECT payload FROM personal_jobs WHERE job_id=?', row).fetchone()[0])
+            for word in payload.get('added', ()): word['unread'] = False
+            self.db.execute("UPDATE personal_jobs SET state='running',payload=?,updated_at=? WHERE job_id=?", (encode(payload), self.clock(), row[0]))
             self._event(row[0], 'running')
             claimed = self.db.execute('SELECT * FROM personal_jobs WHERE job_id=?', (row[0],)).fetchone()
             self.db.commit()
@@ -169,7 +173,7 @@ class JobStore:
                                   (ident, run_id)).fetchone()
             if row is None: return None, None
             payload = json.loads(row[1])
-            word_id = _add(payload, said, meant, said_in, unread=row[0] == 'running')
+            word_id = _add(payload, said, meant, said_in)
             self.db.execute('UPDATE personal_jobs SET payload=? WHERE job_id=?', (encode(payload), ident)); self.db.commit()
         return row[0], word_id
 
@@ -183,20 +187,36 @@ class JobStore:
                 if word['id'] == word_id: word['unread'] = not read
             self.db.execute('UPDATE personal_jobs SET payload=? WHERE job_id=?', (encode(payload), row[0])); self.db.commit()
 
-    def take_back(self, run_ids):
-        """Forget the words these turns added, for a coding session too. Of each job that held some: (the job, the lines gone from its request, whether the run
-        under way has read one)."""
+    def take_back(self, run_ids, runs=None):
+        """Forget the words these turns added, for a coding session too, and what the job's runs in the run store `runs` keep of them;
+        of a task that goes on from one of these turns, also what it was to do. Of each job that held some: (the job, its tasks
+        renamed for that, whether the run under way has read one)."""
         found = []
-        with self.lock:
-            for ident, state, raw in self.db.execute("SELECT job_id,state,payload FROM personal_jobs "
-                                                     "WHERE json_extract(payload,'$.added') IS NOT NULL").fetchall():
+        with (runs.lock if runs is not None else nullcontext()), self.lock:
+            went_on = runs.continuations(run_ids) if runs is not None else set()
+            if went_on: self._rename('task', runs.unsay(went_on, goal=True), '')
+            went_on |= set(run_ids)
+            for ident, title, state, run_id, raw in self.db.execute(
+                    "SELECT job_id,title,state,run_id,payload FROM personal_jobs WHERE payload IS NOT NULL").fetchall():
                 payload = json.loads(raw)
-                gone = [word for word in payload['added'] if word['run_id'] in run_ids]
-                if not gone: continue
-                payload['added'] = [word for word in payload['added'] if word not in gone]
+                took_over = payload.get('resume_run_id') in went_on
+                gone = [word for word in payload.get('added', ()) if word['run_id'] in run_ids]
+                if not gone and not took_over: continue
+                payload['added'] = [word for word in payload.get('added', ()) if word not in gone]
+                read, tasks = took_over or not all(word['unread'] for word in gone), set()
+                if took_over:  # what is left of it is the user's answer
+                    payload['instruction'] = payload['user_request']
+                    self._rename('job', [ident], title and payload['user_request'][:200])
+                if read:
+                    payload['unsaid'] = [row[0] for row in self.db.execute('SELECT run_id FROM personal_job_runs WHERE job_id=?', (ident,))
+                                         if state != 'queued' or row[0] != run_id]
+                    for word in payload['added']: word['meant'] = ''  # it may repeat a question about them
+                    if runs is not None: tasks = runs.unsay(payload['unsaid'])
                 self.db.execute('UPDATE personal_jobs SET payload=? WHERE job_id=?', (encode(payload), ident))
-                found.append((self.get(ident), [_said(word) for word in gone],
-                              state in ('running', 'waiting_user') and not all(word['unread'] for word in gone)))
+                job = self.get(ident)
+                # A run names its task by the whole request, the taken-back words with it.
+                self._rename('task', tasks, job['title'])
+                found.append((job, tasks, read and state in ('running', 'waiting_user')))
             for ident, raw in self.db.execute("SELECT task_id,requested_by FROM tasks "
                                               "WHERE json_extract(requested_by,'$.added') IS NOT NULL").fetchall():
                 asked = json.loads(raw)
@@ -204,6 +224,11 @@ class JobStore:
                 self.db.execute('UPDATE tasks SET requested_by=? WHERE task_id=?', (encode(asked), ident))
             self.db.commit()
         return found
+
+    def _rename(self, kind, idents, title):
+        for ident in idents:
+            self.db.execute(f"UPDATE {'personal_jobs' if kind == 'job' else 'tasks'} SET title=? WHERE {kind}_id=?", (title, ident))
+            self.db.execute('UPDATE personal_deliveries SET title=? WHERE canonical_task_id=?', (title, f'{kind}:{ident}'))
 
     def resume(self, ident, *, text='', meant='', said_in=None, config=None, consent_epoch=None, start_fresh=False):
         if len(text) > 8000: raise ValueError('invalid_job_revision')
@@ -214,7 +239,6 @@ class JobStore:
             payload = json.loads(row[2])
             # A taken-back turn's words were blanked from what it dispatched: only the user's new words can go on.
             if not payload.get('user_request') and not text.strip(): raise ValueError('job_not_resumable')
-            for word in payload.get('added', ()): word['unread'] = False
             if text.strip(): _add(payload, text, meant, said_in)
             if config is not None: payload['config'] = config
             if consent_epoch is not None: payload['consent_epoch'] = consent_epoch

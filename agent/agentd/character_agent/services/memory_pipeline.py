@@ -184,6 +184,7 @@ class MemoryPipeline:
                 if scope:
                     try: c.workspace.validate_scope(scope)
                     except ValueError: continue
+                if job['run_id'] in job['payload'].get('unsaid', ()): job['result'].pop('reply', None)
                 result.append(knowledge.sanitize({'source_id':'job:'+job['job_id'], 'user':job['payload']['user_request'],
                     'character_id':job['payload'].get('character_id'), 'content':job['result'], 'at':job['updated_at'], 'verified':job['state']=='succeeded', 'kind':'role_task', 'requires':[], 'scope_id':scope}, part='memory_source'))
         return result, held

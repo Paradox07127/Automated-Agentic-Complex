@@ -2,9 +2,23 @@ from character_agent.services.deliveries import DeliveryService
 from character_agent.services.jobs import JobStore
 
 
+def stop_readers(server, found, reason, jobs, *, interrupted=True):
+    """End the jobs of found, from JobStore.take_back(), whose run has read a word it took back; returns those runs.
+    Call it with no store lock held. jobs: as in blank_titles()."""
+    stopped = set()
+    for job, _, read in found:
+        if not read: continue
+        if jobs is None:
+            JobStore(server.memory).settle(job['job_id'], 'interrupted' if interrupted else 'cancelled', {'reason': reason}, from_states=('waiting_user',))
+        else:
+            jobs.cancel(job['job_id'], reason, interrupted=interrupted, run_id=job['run_id'], generation=job['generation'])
+        stopped.add(job['run_id'])
+    return stopped
+
+
 def blank_titles(server, run_ids, reason, *, jobs=None, interrupted=False):
     """What quotes these runs goes from the jobs, tasks and reports they made. jobs: the coordinator, None while no
-    background work runs. Returns the ids of the runs of jobs they sent, and of runs stopped because they had read their words."""
+    background work runs. Returns the ids of the runs of jobs they sent."""
     run_ids, quoted, dispatched = set(run_ids) - {None}, [], set()
     memory, tasks = server.memory, server.tasks
     store = jobs.store if jobs else JobStore(memory)
@@ -30,16 +44,10 @@ def blank_titles(server, run_ids, reason, *, jobs=None, interrupted=False):
                                  "WHERE job_id=?", (job['job_id'],))
                 dispatched |= runs
         store.db.commit()
-    stopped, renamed = set(), {}
-    for job, lines, read in store.take_back(run_ids):
-        # A run names its task by the whole request, the taken-back words with it.
-        renamed |= dict.fromkeys(server.runs.unsay(attempts[job['job_id']], [server.egress.user_text(line) for line in lines]), job['title'])
-        if not read: continue
-        if jobs is None:
-            store.settle(job['job_id'], 'interrupted' if interrupted else 'cancelled', {'reason': reason}, from_states=('waiting_user',))
-        else:
-            jobs.cancel(job['job_id'], reason, interrupted=interrupted, run_id=job['run_id'], generation=job['generation'])
-        stopped.add(job['run_id'])
+    found = store.take_back(run_ids, server.runs)
+    renamed = {task_id for _, own, _ in found for task_id in own}
+    stopped = stop_readers(server, found, reason, jobs, interrupted=interrupted)
+    server.runs.redact_items(stopped, checkpoints=False)  # the job goes on from there, without the words
     owned = run_ids.union(*(runs for _, runs, _ in quoted))
     with server.runs.lock:
         task_ids = {task_id for run_id, task_id in server.runs.db.execute(
@@ -47,7 +55,6 @@ def blank_titles(server, run_ids, reason, *, jobs=None, interrupted=False):
     task_ids.update((job['result'] or {}).get('task_id') for job, _, _ in quoted)
     task_ids.discard(None)
     with memory.lock:
-        memory.db.executemany('UPDATE tasks SET title=? WHERE task_id=?', [(title, task_id) for task_id, title in renamed.items()])
         memory.db.executemany("UPDATE tasks SET title='' WHERE task_id=?", [(task_id,) for task_id in task_ids])
         memory.db.executemany("UPDATE personal_deliveries SET title='' WHERE canonical_task_id=?",
             [('job:' + job['job_id'],) for job, _, _ in quoted] + [('task:' + task_id,) for task_id in task_ids])
@@ -63,4 +70,4 @@ def blank_titles(server, run_ids, reason, *, jobs=None, interrupted=False):
     for task_id in task_ids:
         task = tasks.get(task_id)
         server.feed.publish('task', {'task_id': task_id, 'state': task['state'] if task else None})
-    return dispatched | stopped
+    return dispatched

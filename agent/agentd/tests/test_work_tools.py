@@ -11,6 +11,8 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import control_panel
+from character_agent.services.memory_pipeline import MemoryPipeline
 from character_agent.services.orchestration import OrchestrationTurn
 from character_agent.services.work import SENT, UNPRESSED, WAITING
 from brain.egress import EgressPolicy
@@ -276,12 +278,261 @@ class WorkToolTests(unittest.TestCase):
             reply = self.ended(ident)['result']
             take_back()
             kept(ident, 'succeeded')
-            self.assertEqual(self.manage('read', work_id=ident)['result'], reply)
+            self.assertEqual(jobs.get(ident)['result']['reply'], reply)  # the user still reads it
+            self.assertNotIn('result', self.manage('read', work_id=ident))
+            sent = [item for item in MemoryPipeline(self.controller).candidates()[0] if item['source_id'] == 'job:' + ident]
+            self.assertEqual(len(sent), 1); self.assertNotIn('蓝色', str(sent))
+            [work] = [work for work in self.server._ended_work() if work['id'] == 'job:' + ident]
+            with patch.object(self.server, '_must_wait', return_value=False), patch.object(self.server, 'claim_line') as claim:
+                self.server._tell_work(work)
+            self.assertIn('周报', str(claim.call_args)); self.assertNotIn('蓝色', str(claim.call_args))
             goes_on(ident, gate, begun)
         with self.subTest('waiting in line'), patch.object(self.controller.jobs, 'start'), patch.object(jobs, 'claim', return_value=None):
             ident = self.start(said='写周报', title='周报', instruction='写周报')['work_id']
             added(4, ident)[1]()
             kept(ident, 'queued')
+
+    def delete_topic(self, topic):
+        body = {'expected_version': self.server.history.conversations.get(topic)['revision']}
+        request = SimpleNamespace(server=self.server, body=lambda: body, json=lambda *reply: reply)
+        self.assertEqual(control_panel.route(request, 'DELETE', '/conversations/' + topic), (200, {'deleted': True}))
+
+    def goes_on_without(self, take_back, used=lambda: ()):
+        """Work goes on with a word of the user's, take_back(topic, what the turn had used) forgets it, and the work goes on again."""
+        history, store, jobs = self.server.history, self.controller.store, self.controller.jobs.store
+        for turn in ('asked', 'wrote', 'under way'):  # what the run that read the word did
+            with self.subTest(turn):
+                topic, go, sent, dependencies = history.conversations.active, threading.Event(), [], used()
+                store.begin(turn, topic, self.server.character, 0)
+                store.finish(turn, 'completed', dependencies=dependencies)
+                history.record(turn_id=turn, source='text', character_id=self.server.character, persona_revision=None,
+                               user_text='再加上张三的工资', reply='好', state='completed', started_at=1, conversation_id=topic)
+                history.conversations.create()
+                def script(session, prompt, options):
+                    sent.append(prompt + str(options))
+                    if len(sent) == 2:
+                        yield from session.use(options, 'artifact_write', {'path': 'report.md', 'content': '周报'})
+                        store.item({'run_id': options['run_id'], 'item_id': 'said', 'seq': 99, 'kind': 'assistant_text',
+                                    'status': 'completed', 'text': '加上了张三的工资'})
+                        if turn == 'under way': until(self, lambda: go.is_set() or options['cancelled'](), HANG)
+                        if turn != 'wrote':
+                            yield from session.use(options, 'ask_user', {'questions': [{'id': 'use', 'question': '张三的工资给谁看？'}]})
+                    yield {'type': 'result', 'success': True, 'text': '好了'}
+                self.script = script
+                ident = self.controller.submit_job('周报', '写周报', '写周报', conversation_id=None)['job_id']
+                state = lambda *states: until(self, lambda: jobs.get(ident)['state'] in states, HANG)  # noqa: E731
+                state('succeeded')
+                self.manage('send', said='再加上张三的工资', text='张三的也算', work_id=ident, run=turn)
+                until(self, lambda: store.answer(jobs.get(ident)['run_id']), HANG)
+                if turn != 'under way': state('waiting_user', 'succeeded')
+                self.assertIn('张三', sent[1])
+                take_back(topic, dependencies)
+                go.set()
+                until(self, lambda: not self.controller._background_runtimes, HANG)
+                self.assertNotIn('张三', str([tuple(row) for table in ('character_checkpoints', 'character_interactions')
+                                            for row in store.db.execute('SELECT * FROM ' + table)]))
+                self.assertEqual(jobs.get(ident)['state'], 'succeeded' if turn == 'wrote' else 'interrupted')
+                self.manage('send', said='接着做', work_id=ident, run='later')
+                state('succeeded', 'failed')
+                self.assertEqual((jobs.get(ident)['state'], len(sent)), ('succeeded', 3))
+                for kept in ('写周报', '接着做', 'report.md'): self.assertIn(kept, sent[2])
+                self.assertNotIn('张三', sent[2])
+
+    def test_work_goes_on_without_a_word_from_a_conversation_the_user_deleted(self):
+        self.goes_on_without(lambda topic, used: self.delete_topic(topic))
+
+    def test_only_work_that_read_a_word_stops_waiting_when_its_topic_is_deleted_and_its_card_goes(self):
+        def script(session, prompt, options):
+            if '接着做' not in prompt:
+                yield from session.use(options, 'ask_user', {'questions': [{'id': 'use', 'question': '周报给谁看？'}]})
+            yield {'type': 'result', 'success': True, 'text': '好了'}
+        self.script = script
+        conversations, jobs, stack = self.server.history.conversations, self.controller.jobs.store, self.server.stack_view
+        topic = conversations.active
+        self.server.history.record(turn_id='adding', source='text', character_id=self.server.character, persona_revision=None,
+                                   user_text='再加上张三的工资', reply='好', state='completed', started_at=1, conversation_id=topic)
+        conversations.create()
+        with patch.object(self.controller.jobs, 'start'), patch.object(jobs, 'claim', return_value=None):  # it reads the word as it begins
+            read, other = (self.controller.submit_job('周报', '写周报', '写周报', conversation_id=None) for _ in range(2))
+            self.manage('send', said='再加上张三的工资', work_id=read['job_id'], run='adding')
+        self.controller.jobs.start()
+        until(self, lambda: {jobs.get(job['job_id'])['state'] for job in (read, other)} == {'waiting_user'}, HANG)
+        asking = lambda: {card['request']['run_id'] for card in stack.view()['cards'] if card['kind'] == 'question'}  # noqa: E731
+        stack.refresh()
+        self.assertEqual(asking(), {read['run_id'], other['run_id']})
+        self.delete_topic(topic)
+        self.assertEqual([jobs.get(job['job_id'])['state'] for job in (read, other)], ['interrupted', 'waiting_user'])
+        self.assertEqual(asking(), {other['run_id']})
+        self.assertIn((read['job_id'], 'interrupted'), [(item['data']['job_id'], item['data']['state']) for item in self.server.feed.since(0)
+                                                        if item['event'] == 'background_job'])
+        self.assertEqual(self.manage('send', said='接着做', work_id=read['job_id'])['message'], SENT['resumed'])
+        until(self, lambda: jobs.get(read['job_id'])['state'] == 'succeeded', HANG)
+
+    def test_work_goes_on_without_a_word_from_a_history_the_user_cleared(self):
+        self.goes_on_without(lambda topic, used: self.server.clear_history())
+
+    def test_work_goes_on_without_a_word_from_a_memory_the_user_deleted(self):
+        def forget(topic, used):
+            self.server.memory.delete(used[0]['id']); self.server._memories_changed([used[0]['id']])
+        self.goes_on_without(forget, lambda: [{'source': 'memory', 'version': 1,
+                                               'id': self.server.memory.add('张三的工资', 'asserted_by_user')}])
+
+    def test_work_goes_on_without_a_word_taken_back_with_what_she_saw(self):
+        self.goes_on_without(lambda topic, used: self.controller.cancel('context_changed', since=0),
+                             lambda: [{'source': 'observations', 'id': 'frame', 'version': 1}])
+
+    def answered_task(self, said, *, read=()):
+        """Work that asked for whom it is, after it read the words read said in a topic of their own; the user then answers with
+        the words said, each in a topic of its own: (its id, the prompts it sends), and a release of its line. Its question and what
+        it says name 张三 once it read that."""
+        history, sent = self.server.history, []
+
+        def script(session, prompt, options):
+            sent.append(prompt + str(options))
+            if '再加上张三的工资' in prompt or not read and len(sent) == 1:
+                yield from session.use(options, 'ask_user', {'questions': [{'id': 'use', 'question': '张三的给谁看？' if read else '给谁看？'}]})
+            yield {'type': 'result', 'success': True, 'text': '好了'}
+
+        def topic(text):
+            history.conversations.create()
+            ident, run = history.conversations.active, 'turn-' + text
+            self.controller.store.begin(run, ident, self.server.character, 0)
+            self.controller.store.finish(run, 'completed')
+            history.record(turn_id=run, source='text', character_id=self.server.character, persona_revision=None,
+                           user_text=text, reply='好', state='completed', started_at=1, conversation_id=ident)
+            return ident, run
+        self.script, jobs = script, self.controller.jobs.store
+        ident = self.controller.submit_job('周报', '写周报', '写周报', conversation_id=None)['job_id']
+        topics = {}
+        for text in read:
+            until(self, lambda: jobs.get(ident)['state'] == 'succeeded', HANG)
+            topics[text], run = topic(text)
+            self.manage('send', said=text, work_id=ident, run=run)
+        until(self, lambda: jobs.get(ident)['state'] == 'waiting_user', HANG)
+        held = patch.object(jobs, 'claim', return_value=None)
+        held.start(); self.addCleanup(patch.stopall)
+        for text in said:
+            topics[text], run = topic(text)
+            self.assertEqual(self.manage('send', said=text, work_id=ident, run=run)['message'], SENT['answered'])
+        history.conversations.create()
+
+        def go_on():
+            held.stop(); jobs.notify()
+            until(self, lambda: jobs.get(ident)['state'] in ('succeeded', 'waiting_user'), HANG)
+        return ident, sent, topics, go_on
+
+    def test_an_answer_that_waits_is_kept_when_words_its_task_had_read_are_deleted(self):
+        ident, sent, topics, go_on = self.answered_task(['给老板看'], read=['再加上张三的工资'])
+        self.assertIn('张三', sent[-1])
+        self.delete_topic(topics['再加上张三的工资'])
+        go_on()
+        self.assertIn('给老板看', sent[-1])
+        self.assertNotIn('张三', sent[-1])
+        rows = [self.controller.store.db.execute('SELECT * FROM ' + table) for table in ('character_checkpoints', 'character_interactions')]
+        self.assertNotIn('张三', str([tuple(row) for found in rows for row in found]))
+
+    def taken_over(self, asks, go_on):
+        """A task that a topic of its own asked for and that go_on(its work) takes over in another; its first asks runs end with a
+        question. The topic is deleted then: what the prompts were sent, and what is stored of the task."""
+        history, store, sent = self.server.history, self.controller.store, []
+
+        def script(session, prompt, options):
+            sent.append(prompt + str(options))
+            if len(sent) <= 2: options['tool_handler']('artifact_write', {'path': 'report.md', 'content': 'x'})
+            if len(sent) <= asks:
+                yield from session.use(options, 'ask_user', {'questions': [{'id': 'use', 'question': '张三的工资给谁看？'}]})
+            yield {'type': 'result', 'success': True, 'text': '好了'}
+        self.script, topic = script, history.conversations.active
+        self.server.say('算一下张三的工资')
+        until(self, lambda: self.controller.interactions.list() and not self.server._live_lines, HANG)
+        [work] = self.manage('read')['works']
+        history.conversations.create()
+        go_on(work['work_id'])
+        until(self, lambda: len(sent) == 2 and not self.controller._background_runtimes and not self.server._live_lines, HANG)
+        self.assertIn('张三', sent[1])
+        self.delete_topic(topic)
+        rows = [db.execute('SELECT * FROM ' + table) for db, table in (
+            (store.db, 'character_checkpoints'), (self.db, 'personal_jobs'), (self.db, 'tasks'), (self.db, 'personal_deliveries'))]
+        return sent, str([tuple(row) for found in rows for row in found])
+
+    def test_a_task_taken_over_from_a_deleted_topic_goes_on_without_that_topic_s_words(self):
+        jobs = self.controller.jobs.store
+
+        def answers(work_id):
+            self.controller.store.begin(work_id, self.server.history.conversations.active, self.server.character, 0)
+            self.manage('send', said='给老板看', text='张三的工资给老板看', work_id=work_id, run=work_id)
+            [job] = until(self, lambda: jobs.list(states=('waiting_user', 'succeeded')), HANG)
+            until(self, lambda: job['state'] == 'waiting_user' or self.controller.deliveries.list()['deliveries'], HANG)
+        for name, asks in (('it asked again', 2), ('it ended', 1)):
+            with self.subTest(name):
+                sent, stored = self.taken_over(asks, answers)
+                self.assertNotIn('张三', stored)
+                [job] = jobs.list()
+                self.assertEqual(self.controller.interactions.list(), [])
+                self.assertEqual(self.manage('send', said='接着做', work_id=job['job_id'])['message'], SENT['resumed'])
+                until(self, lambda: jobs.get(job['job_id'])['state'] == 'succeeded', HANG)
+                for kept in ('给老板看', '接着做', 'report.md'): self.assertIn(kept, sent[2])
+                self.assertNotIn('张三', sent[2])
+                self.server.clear_history()
+
+    def test_a_task_that_went_on_in_another_chat_keeps_no_words_of_its_deleted_topic(self):
+        def resumes(work_id):
+            checkpoint = self.controller.store.load_checkpoint(task_id=work_id)
+            self.server.say('继续', scope_id=checkpoint['scope_id'], resume_run_id=checkpoint['run_id'])
+        _, stored = self.taken_over(2, resumes)
+        self.assertNotIn('张三', stored)
+
+    def test_an_answer_deleted_while_it_waits_never_reaches_a_model(self):
+        ident, sent, topics, go_on = self.answered_task(['加上张三的工资'])
+        self.delete_topic(topics['加上张三的工资'])
+        go_on()
+        self.assertEqual(len(sent), 2)
+        self.assertNotIn('张三', str(sent))
+
+    def test_an_answer_goes_on_with_the_task_that_was_cut_off_before_it_used_it(self):
+        ident, sent, topics, go_on = self.answered_task(['给老板看'])
+        jobs, answer, cut = self.controller.jobs.store, self.script, []
+
+        def cut_off(session, prompt, options):  # its run begins and is stopped before it says or does anything
+            cut.append(prompt)
+            until(self, lambda: options['cancelled'](), HANG)
+            yield {'type': 'result', 'success': False, 'error': 'cancelled'}
+        self.script = cut_off
+        threading.Thread(target=go_on, daemon=True).start()
+        until(self, lambda: cut, HANG)
+        self.controller.jobs.cancel_all('plugin_off')
+        until(self, lambda: not self.controller._background_runtimes, HANG)
+        self.assertEqual(jobs.get(ident)['state'], 'interrupted')
+        self.script = answer
+        self.controller.job_runner.resume_job(ident)
+        until(self, lambda: jobs.get(ident)['state'] == 'succeeded', HANG)
+        self.assertIn('给老板看', sent[-1])
+
+    def test_an_answer_stays_when_a_word_that_waits_in_line_with_it_goes(self):
+        history, store, sent = self.server.history, self.controller.jobs.store, []
+        def script(session, prompt, options):
+            sent.append(prompt + str(options))
+            if len(sent) == 1:
+                yield from session.use(options, 'ask_user', {'questions': [{'id': 'use', 'question': '给谁看？'}]})
+            yield {'type': 'result', 'success': True, 'text': '好了'}
+        self.script = script
+        ident = self.controller.submit_job('周报', '写周报', '写周报', conversation_id=None)['job_id']
+        until(self, lambda: store.get(ident)['state'] == 'waiting_user', HANG)
+        topic = history.conversations.active
+        self.controller.store.begin('b', topic, self.server.character, 0)
+        self.controller.store.finish('b', 'completed')
+        history.record(turn_id='b', source='text', character_id=self.server.character, persona_revision=None,
+                       user_text='再加上张三的工资', reply='好', state='completed', started_at=1, conversation_id=topic)
+        history.conversations.create()
+        with patch.object(store, 'claim', return_value=None):  # it waits in line
+            self.manage('send', said='给老板看', work_id=ident, run='c')
+            until(self, lambda: store.get(ident)['state'] == 'queued', HANG)
+            self.manage('send', said='再加上张三的工资', work_id=ident, run='b')
+            history.conversations.delete(topic, {'expected_version': history.conversations.get(topic)['revision']}, runs=self.controller.store)
+        store.notify()
+        until(self, lambda: store.get(ident)['state'] == 'succeeded', HANG)
+        self.assertIn('给老板看', sent[1])
+        self.assertNotIn('张三', sent[1])
 
     def test_a_word_answers_the_question_work_waits_for(self):
         def script(session, prompt, options):
