@@ -16,4 +16,4 @@ export function writeLibrary(library: string, rows: (Partial<CatalogEntry> & { i
 
 /** One of `GET /characters`. */
 export const listed = (id: string, over: Partial<Character> = {}): Character => ({ ...PACKAGE(id), name: id, installed_at: null, en: '', gender: null, render: true,
-  vulkan_frame: true, voice: false, overlay: null, bytes: 0, kept_bytes: 0, origin: null, stage: false, expressions: [], imports: null, outfits: [], warnings: {}, art: {}, ...over });
+  vulkan_frame: true, voice: false, overlay: null, bytes: 0, kept_bytes: 0, origin: null, expressions: [], imports: null, outfits: [], warnings: {}, art: {}, ...over });

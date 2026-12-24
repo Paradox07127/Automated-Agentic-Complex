@@ -58,8 +58,9 @@ export function mmdEntries(line: Json): MmdEntry[] {
     characters: (e.characters as Json[]).map((c: Json) => ({ id: c.id, state: c.state, reason: c.reason ?? null })) }) as MmdEntry);
 }
 
-/** The files `characters/<id>/<kind>.png` may name. */
-export type ArtKind = 'head' | 'portrait';
+/** The pictures of a package, each at `characters/<id>/<kind>.<its type>`. */
+export const ART_TYPES = { head: 'png', portrait: 'png', silhouette: 'webp', card: 'webp' } as const;
+export type ArtKind = keyof typeof ART_TYPES;
 
 const LOOPS = ['off', 'one', 'all'];
 /** The play speeds a page may ask for. */

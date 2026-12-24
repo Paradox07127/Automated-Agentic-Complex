@@ -604,7 +604,7 @@ const preview = previewTransport ? new PreviewController({
     hiddenLayers: hostLink.hiddenLayers }),
   library: (id) => loadMotionLibrary(roster, id, shellPlatform()),
   modSettings: (id) => looks.modSettings(id) ?? {},
-  renderArgs: () => [...lookArguments(readObject()), '--agentic-complex-scene-stage', 'charinfo'],
+  renderArgs: () => lookArguments(readObject()),
 }) : null;
 const shownCharacter = () => currentCharacterOf(switcher, hostLink, launched);
 /** The renderer restart after a package write; the preview keeps each action's old bundle until told. */

@@ -9,7 +9,7 @@ import { BridgeFailure } from '../../common/bridge.ts';
 import { detailOf, MAX_DETAIL } from '../../common/c3.ts';
 import { recordError } from '../log.ts';
 import {
-  decodePlaylist, importedMotions, mmdEntries, type MotionFailure,
+  ART_TYPES, type ArtKind, decodePlaylist, importedMotions, mmdEntries, type MotionFailure,
   MotionFailureError, motionID, motionTitle, playlistArg, resultLine, toolFailure,
 } from '../../common/character.ts';
 import { type ImportProgress, RELOADING } from '../../common/import-state.ts';
@@ -953,8 +953,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         const at = c.installed_at !== null && { installedAt: c.installed_at };
         if ('unreadable' in c) return { ...bare, name: c.name, active: false, ...at, damaged: true };
         const loadFailure = ctx.library?.unloadable(id, c.package), active = id === current;
-        return { ...bare, name: c.name, en: c.en, active, voice: c.voice, version: c.version, stage: c.stage,
-          ...Object.fromEntries(Object.keys(c.art).map((kind) => [kind, `${SCHEME}://${HOST}/characters/${id}/${kind}.png`])), bytes: c.bytes, keptBytes: c.kept_bytes, ...at,
+        return { ...bare, name: c.name, en: c.en, active, voice: c.voice, version: c.version,
+          ...Object.fromEntries((Object.keys(c.art) as ArtKind[]).map((kind) => [kind, `${SCHEME}://${HOST}/characters/${id}/${kind}.${ART_TYPES[kind]}`])), bytes: c.bytes, keptBytes: c.kept_bytes, ...at,
           ...(c.imports && { imports: c.imports }), ...(c.gender && { gender: c.gender }), ...(c.origin && { origin: c.origin as unknown as ModelOrigin }), ...(loadFailure && { loadFailure }),
           ...(active && looksOf(ctx, root, c)) };
       });

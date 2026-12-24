@@ -35,12 +35,12 @@ const CONTOURS = [
 
 /** 训练场 */
 export interface TrainingRoomProps {
-  /** Her package draws the game's 3D CharInfo stage in the live preview, her shadow with it; the room around it is still this one. */
-  stage?: boolean | undefined;
+  /** Her side view on the wall behind her; it fades as the camera goes close. */
+  silhouette?: string | undefined;
 }
 
-/** The page sets the camera: `--room-floor-y` (the floor line, from the top; default 76.9 %) and `--room-close` (0 the 总览 camera, 1 the closer 档案 one: its lattice, the floor panned left, her shadow), and the stage's span: `--room-stage-l`, `--room-stage-r` (insets from the room's sides, default 28 %) and `--room-stage-b` (from its bottom, default 0). */
-export function TrainingRoom({ stage }: TrainingRoomProps) {
+/** The page sets the camera: `--room-floor-y` (the floor line, from the top; default 76.9 %) and `--room-close` (0 the 总览 camera, 1 the closer 档案 one: its lattice, the floor panned left). */
+export function TrainingRoom({ silhouette }: TrainingRoomProps) {
   return (
     <div className={styles.room} aria-hidden="true" data-training-room="" data-stub="TrainingRoom">
       <svg className={styles.floor} viewBox="0 0 130 100" preserveAspectRatio="none">
@@ -57,9 +57,9 @@ export function TrainingRoom({ stage }: TrainingRoomProps) {
           </g>
         ))}
       </svg>
-      {!stage && (
-        <div className={styles.scene}>
-          <i className={styles.disk} />
+      {silhouette && (
+        <div className={styles.silhouette}>
+          <img key={silhouette} src={silhouette} alt="" draggable={false} />
         </div>
       )}
       <div className={styles.shade} />

@@ -449,7 +449,7 @@ export function CharacterPage() {
           <Ground tone="stage" />
         </span>
       ) : (
-        <TrainingRoom stage={her?.stage} />
+        <TrainingRoom silhouette={her?.silhouette} />
       )}
       {!noCatalog && <ReadIssue shell q={list} what={t('reads.list')} />}
       <ReadIssue q={cs} what={t('reads.state')} />

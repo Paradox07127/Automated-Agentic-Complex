@@ -116,9 +116,6 @@
                   "null"
                 ]
               },
-              "stage": {
-                "type": "boolean"
-              },
               "expressions": {
                 "type": "array",
                 "items": {
@@ -243,6 +240,54 @@
                       "mark"
                     ],
                     "additionalProperties": false
+                  },
+                  "silhouette": {
+                    "type": "object",
+                    "properties": {
+                      "file": {
+                        "type": "string"
+                      },
+                      "offset": {
+                        "type": "integer"
+                      },
+                      "size": {
+                        "type": "integer"
+                      },
+                      "mark": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "file",
+                      "offset",
+                      "size",
+                      "mark"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "card": {
+                    "type": "object",
+                    "properties": {
+                      "file": {
+                        "type": "string"
+                      },
+                      "offset": {
+                        "type": "integer"
+                      },
+                      "size": {
+                        "type": "integer"
+                      },
+                      "mark": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "file",
+                      "offset",
+                      "size",
+                      "mark"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [],
@@ -264,7 +309,6 @@
               "bytes",
               "kept_bytes",
               "origin",
-              "stage",
               "expressions",
               "imports",
               "outfits",
@@ -312,7 +356,6 @@
           "bytes": 2048,
           "kept_bytes": 512,
           "origin": null,
-          "stage": true,
           "expressions": [
             {
               "id": "data_facialmorph_emotion_happym",

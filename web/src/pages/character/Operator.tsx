@@ -420,7 +420,7 @@ export function Operator(p: OperatorProps) {
       />
       {isBare && <FullWindow deco="page" />}
       {overview && !manage && (
-        <CharKeys {...who} onManage={() => go({ pane: 'manage' })} run={packageRun} bare={isBare} onBare={setBare} name={ch?.name} en={ch?.en} />
+        <CharKeys {...who} onManage={() => go({ pane: 'manage' })} run={packageRun} bare={isBare} onBare={setBare} onPersona={ch && (() => go({ pane: 'persona' }))} name={ch?.name} en={ch?.en} />
       )}
       {manage && (
         <Manage {...who} onBack={() => go({})} backoff={p.backoff} hidden={hidden} failure={p.avatarFailure ?? null} onRestart={wake.onClick} onImport={p.onImportPackage} picking={p.importPicking} onRebuild={p.onRebuild} onRemove={p.onRemovePackage} onExport={p.onExportPackage} run={packageRun} unloadable={cantLoad} />
@@ -435,7 +435,6 @@ export function Operator(p: OperatorProps) {
           active={ch?.active}
           voice={voice}
           facts={{ look: lookRow?.name, version: ch?.version, bytes: ch?.bytes, profile }}
-          onPersona={() => go({ pane: 'persona' })}
           pack={{
             onExport: ch && !ch.origin ? () => p.onExportPackage(ch) : undefined,
             onRemove: ch ? () => p.onRemovePackage([ch]) : undefined,

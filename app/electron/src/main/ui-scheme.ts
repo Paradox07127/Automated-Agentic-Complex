@@ -1,12 +1,12 @@
 // agentic-complex-ui://app/ over one root directory, with `art/` from the UI art directory
 // the web-ui component copies into its ui/art, `game-ui/` from the game UI art directory it copies into its ui/game-ui,
-// `characters/<id>/head.png` and `portrait.png` from the character packages and `characters/<id>/looks/<look id>.png` from the
+// `characters/<id>/<kind>` (ART_TYPES: `head.png`, `card.webp` and so on) from the character packages and `characters/<id>/looks/<look id>.png` from the
 // look pictures (renderer/look-thumbs.ts).
 import { existsSync, realpathSync } from 'node:fs';
 import { type FileHandle, open, realpath } from 'node:fs/promises';
 import { extname, join, sep } from 'node:path';
 import { Readable } from 'node:stream';
-import type { ArtKind } from '../common/character.ts';
+import { ART_TYPES, type ArtKind } from '../common/character.ts';
 import { CSP, HOST, MIME_TYPES, SCHEME } from '../common/ui.ts';
 
 /** For vite's `assets/`, whose names carry their content's hash, and fonts; the pages and other files are asked again. */
@@ -48,7 +48,7 @@ export interface UiServe {
 }
 
 /** Answers requests from `root`'s files, streamed as they are on disk, `art/` from `art`'s, `game-ui/` from `gameUi`'s;
- *  `characters` and `looks` give the PNG of a character's art and of one of her looks, null for none. `root` must exist, a
+ *  `characters` and `looks` give a character's picture and the PNG of one of her looks, null for none. `root` must exist, a
  *  missing `art` or `gameUi` leaves its part to `root`. Every answer carries the CSP; a page is marked. */
 export function uiServer(root: string, art: string | null = null, characters: ((id: string, kind: ArtKind) => Promise<Buffer | null>) | null = null,
   gameUi: string | null = null, looks: ((id: string, look: string) => Buffer | null) | null = null): UiServe {
@@ -56,18 +56,19 @@ export function uiServer(root: string, art: string | null = null, characters: ((
   const marks = bases['game-ui'] !== null || existsSync(join(realRoot, 'game-ui')) ? '<html data-kit=""' : '<html';
   const mark = (html: string) => html.replace('<html', marks);
 
-  const characterPng = async (parts: string[]): Promise<Buffer | null> => {
+  const characterPicture = async (parts: string[]): Promise<Buffer | null> => {
     const [, id, name, look] = parts;
     if (parts.length === 4) return name === 'looks' && look!.endsWith('.png') ? looks?.(id!, look!.slice(0, -4)) ?? null : null;
-    return parts.length === 3 && (name === 'head.png' || name === 'portrait.png') ? characters?.(id!, name.slice(0, -4) as ArtKind) ?? null : null;
+    const kind = parts.length === 3 && (Object.keys(ART_TYPES) as ArtKind[]).find((k) => name === `${k}.${ART_TYPES[k]}`);
+    return kind ? characters?.(id!, kind) ?? null : null;
   };
 
   const serve = async (url: string) => {
     const parts = partsOf(url);
     if (parts === null) return missing();
     if (parts[0] === 'characters') {
-      const png = await characterPng(parts);
-      return png === null ? missing() : found('image/png', 'no-cache', png.length, png as Uint8Array<ArrayBuffer>);
+      const picture = await characterPicture(parts);
+      return picture === null ? missing() : found(MIME_TYPES[extname(parts.at(-1)!).slice(1)]!, 'no-cache', picture.length, picture as Uint8Array<ArrayBuffer>);
     }
     const own = Object.hasOwn(bases, parts[0]!) ? bases[parts[0]!]! : null;
     let path: string, file: FileHandle;

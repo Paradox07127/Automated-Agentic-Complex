@@ -65,7 +65,6 @@ interface NameBlockProps {
   activity: string | null;
   offline: boolean;
   facts?: NameFacts | undefined;
-  onPersona?: (() => void) | undefined;
   pack?: PackActions | undefined;
 }
 
@@ -118,13 +117,6 @@ export function NameBlock(p: NameBlockProps) {
           <PanelHead look="bar" title={t('name.records')} />
           <KV look="cells" items={items.map((c) => ({ key: t(`profile.${PROFILE_KEYS[c.label]}`), value: c.value }))} />
         </section>
-      )}
-      {p.onPersona && (
-        <div className={styles.persona}>
-          <Btn variant="ghost" size="sm" tail="chev" onClick={p.onPersona}>
-            {t('persona.title')}
-          </Btn>
-        </div>
       )}
     </div>
   );

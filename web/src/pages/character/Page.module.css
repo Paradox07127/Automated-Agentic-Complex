@@ -24,42 +24,12 @@
   --deck-h: 48px;
 }
 
-/* The room draws her shadow around the stage's span (Stage.module.css): on a detail page between the
-   left edge and the panel (rail 96 inset 22, gaps 22 and 12, the panel's tier from Operator.module.css) above the status slot and the action bar.
-   总览 keeps the room's own camera, the game's 总览 one (floor line at 76.9 %). Every other
-   section stands her left of a panel as the game's 档案 does, so it takes that closer camera: the floor line at 87.6 %,
+/* 总览 keeps the room's own camera, the game's 总览 one (floor line at 76.9 %). Every other section stands her left of a
+   panel as the game's 档案 does, so it takes that closer camera, its floor line behind her feet by as much as on 总览 and
    raised by what lifts her off the bottom. */
 .page[data-stage-span] > [data-training-room] {
-  --room-rail: 118px;
-  --room-panel: var(--panel-w);
-  --room-stage-l: 8px;
-  --room-stage-r: calc(var(--room-rail) + 34px + var(--room-panel));
-  --room-stage-b: calc(var(--deck-h) + var(--slot-h));
-  --room-floor-y: calc(87.6% - var(--deck-h));
+  --room-floor-y: calc(76.9% - var(--deck-h));
   --room-close: 1;
-}
-
-/* The panel is a drawer over the stage there (Operator.module.css). */
-@container page (max-width: 1040px) {
-  .page[data-stage-span] > [data-training-room] {
-    --room-panel: 0px;
-  }
-}
-
-@container page (max-width: 1100px) {
-  .page:not([data-stage-span]) > [data-training-room] {
-    --room-stage-l: 30%;
-    --room-stage-r: 30%;
-  }
-}
-
-.page[data-compact][data-stage-span] > [data-training-room] {
-  --room-rail: 72px;
-}
-
-/* The rail stays wider outside Chinese (Operator.module.css). */
-.page[data-compact][data-stage-span]:not(:lang(zh)) > [data-training-room] {
-  --room-rail: 92px;
 }
 
 /* The edge ornaments: on the room, under her. */

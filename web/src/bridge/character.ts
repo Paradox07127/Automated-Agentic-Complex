@@ -39,12 +39,14 @@ export interface CharacterEntry {
   active: boolean;
   /** The package has a voice profile; without one she only shows text and never speaks (agentd `voice_enabled`). */
   voice: boolean;
-  /** The package has showcase data (`interaction/stage.json`): her 3D stage draws the training room's lattice, floor curves and shadow. */
-  stage?: boolean;
   /** `agentic-complex-ui://app/characters/<id>/head.png`; absent when the package has no head. */
   head?: string;
   /** `agentic-complex-ui://app/characters/<id>/portrait.png` (the package's own file); absent when the package has no portrait. */
   portrait?: string;
+  /** `agentic-complex-ui://app/characters/<id>/silhouette.webp`, her side view behind her on 总览; absent when the package has none. */
+  silhouette?: string;
+  /** `…/card.webp`, the framed ground of 主页's card, dark on its left; absent when the package has none. */
+  card?: string;
   /** The current character only: the user's outfits her package lacks; `folder`: their mod folder is kept, and this version cannot take it. */
   missingOutfits?: { id: string; name: string; folder: boolean }[];
   /** The current character only, and only when she has a weapon. */

@@ -198,7 +198,7 @@ const DAMAGED = { id: 'unnamed', name: '未命名角色包', en: 'UNKNOWN', dama
 const UNLOADABLE = { si: { loadFailure: { code: 'pack_frame_missing', detail: 'no vulkan\\frame.bin in characters\\si' } } } as const;
 /** A preview built with `VITE_AC_ART=1` serves the demo roster's art under `characters/<id>/`; without it there is none to ask for. */
 const DEMO_ART = import.meta.env.VITE_AC_ART === '1';
-const art = (id: string, file: string) => (DEMO_ART ? { [file]: `characters/${id}/${file}.png` } : {});
+const art = (id: string, file: string, ext = 'png') => (DEMO_ART ? { [file]: `characters/${id}/${file}.${ext}` } : {});
 const thumb = (id: string, look: string) => (DEMO_ART ? { thumb: `characters/${id}/looks/${look}.png` } : {});
 
 export { guideDemo } from './guideDemo';
@@ -464,7 +464,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     character: {
       list: async () => pageAsks('character', 'state') === 'loading' ? new Promise<never>(() => {}) : [...CHARACTERS.filter((c) => !removed.has(c.id)).map((c) => ({
         ...c, version: FAKE_VERSIONS[c.id], bytes: FAKE_BYTES[c.id], ...PACKAGE_FACTS[c.id], gender: GENDERS[c.id], active: c.id === character, voice: !NO_VOICE.has(c.id), stage: c.id === 'si',
-        ...art(c.id, 'head'), ...art(c.id, 'portrait'),
+        ...art(c.id, 'head'), ...art(c.id, 'portrait'), ...art(c.id, 'silhouette', 'webp'), ...art(c.id, 'card', 'webp'),
         appearances: [...(CHARACTER_LOOKS[c.id] ?? []).map((l) => ({ ...l, ...(l.kind === 'imported' ? { warnings: [] } : {}), ...thumb(c.id, l.id) })), ...outfit.looks(c.id)],
         ...(c.id === character && outfit.missing.size > 0 ? { missingOutfits: [...outfit.missing.values()] } : {}),
         ...(c.id === character ? { weaponShown: !weaponHidden.has(c.id) } : {}),

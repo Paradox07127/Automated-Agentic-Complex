@@ -7,7 +7,7 @@
   min-height: 0;
 }
 
-/* A state row under it keeps its height and the block scrolls; the padding keeps the 设定 key's focus ring and shadow inside the clip. */
+/* A state row under it keeps its height and the block scrolls; the padding keeps the ⋯ key's focus ring inside the clip. */
 .block:not(:last-child) {
   margin: 0 calc(-1 * var(--ef-sp-8)) calc(-1 * var(--ef-sp-8));
   padding: 0 var(--ef-sp-8) var(--ef-sp-8);
@@ -44,9 +44,5 @@
   gap: var(--ef-sp-6);
   min-width: 0;
   margin-bottom: var(--ef-sp-14);
-}
-
-.persona {
-  display: flex;
 }
 

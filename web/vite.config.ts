@@ -10,6 +10,9 @@ const SAMPLE = /[\\/]src[\\/](mock|bridge[\\/]fake)[\\/]|((?<![\\/]shell)[\\/]de
 
 /** The game's UI art the app carries; the public checkout has none. */
 const GAME_UI = fileURLToPath(new URL('../private/ui-assets/game-ui', import.meta.url));
+/** The pictures of the fake bridge's characters (VITE_AC_ART=1). */
+const DEMO_CHARACTERS = fileURLToPath(new URL('../private/ui-assets/demo-characters', import.meta.url));
+const TYPES: Record<string, string> = { png: 'image/png', webp: 'image/webp', json: 'application/json' };
 
 export default defineConfig(({ mode }) => ({
   base: './',
@@ -20,12 +23,14 @@ export default defineConfig(({ mode }) => ({
       name: 'game-ui-art',
       apply: () => !process.env.EF_DEV_HMR_PORT && existsSync(GAME_UI),
       configureServer: (server) => {
-        server.middlewares.use('/game-ui', (req, res, next) => {
-          const file = join(GAME_UI, normalize(decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname)));
-          if (!/\.(png|json)$/.test(file) || !existsSync(file)) return next();
-          res.setHeader('Content-Type', file.endsWith('.json') ? 'application/json' : 'image/png');
-          createReadStream(file).pipe(res);
-        });
+        for (const [path, dir] of [['/game-ui', GAME_UI], ['/characters', DEMO_CHARACTERS]] as const)
+          server.middlewares.use(path, (req, res, next) => {
+            const file = join(dir, normalize(decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname)));
+            const type = TYPES[file.slice(file.lastIndexOf('.') + 1)];
+            if (!type || !existsSync(file)) return next();
+            res.setHeader('Content-Type', type);
+            createReadStream(file).pipe(res);
+          });
       },
       transformIndexHtml: { order: 'pre', handler: (html, ctx) => (ctx.server ? html.replace('<html', '<html data-kit=""') : html) },
     },

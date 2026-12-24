@@ -25,7 +25,6 @@ export interface StageProps {
   active?: boolean | undefined;
   voice?: VoiceBinding | null | undefined;
   facts?: NameFacts | undefined;
-  onPersona?: (() => void) | undefined;
   pack?: PackActions | undefined;
   mode: StageMode;
   activity: string | null;
@@ -128,13 +127,13 @@ export function Stage(p: StageProps) {
           </div>
         )}
         {!overview && p.sw.phase !== 'idle' && <SwitchStatus onStage sw={p.sw} currentName={p.currentName} onRetry={p.onRetry} onDismiss={p.onDismiss} />}
-        {dev && p.characterId && !blocked && !p.bare && <ViewCube turn={inspect.turn} tilt={inspect.tilt} aim={inspect.aim} spin={inspect.spin} />}
         {p.characterId && inspect.moved && !p.bare && (
           <span className={styles.reset}>
             <IconBtn icon="look" label={t('stage.resetView')} onClick={inspect.reset} />
           </span>
         )}
       </div>
+      {dev && p.characterId && !blocked && !p.bare && <ViewCube className={styles.cube} turn={inspect.turn} tilt={inspect.tilt} aim={inspect.aim} spin={inspect.spin} />}
       {!overview ? (
         <div className={styles.slot} data-g="info">
           {line && (
@@ -146,7 +145,7 @@ export function Stage(p: StageProps) {
         </div>
       ) : (
         <div className={styles.details} data-g="info">
-          {p.name && <NameBlock name={p.name} en={p.en} active={p.active && !p.hidden} voice={p.voice} facts={p.facts} onPersona={p.onPersona} pack={p.pack} activity={p.sw.phase !== 'idle' ? null : p.activity} offline={p.offline} />}
+          {p.name && <NameBlock name={p.name} en={p.en} active={p.active && !p.hidden} voice={p.voice} facts={p.facts} pack={p.pack} activity={p.sw.phase !== 'idle' ? null : p.activity} offline={p.offline} />}
           {p.characterId === '' && p.sw.phase === 'idle' && (
             <span className={styles.tag} role="status">{t('stage.none')}</span>
           )}

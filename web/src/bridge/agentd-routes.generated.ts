@@ -357,7 +357,6 @@ export interface CharactersResponse {
     bytes: number;
     kept_bytes: number;
     origin: Record<string, unknown> | null;
-    stage: boolean;
     expressions: Array<{ id: string; name: string }>;
     imports: { outfits: number; motions: number } | null;
     outfits: Array<{ id: string; name: string; created_at: string; folder: boolean }>;
@@ -365,6 +364,8 @@ export interface CharactersResponse {
     art: {
       head?: { file: string; offset: number; size: number; mark: string };
       portrait?: { file: string; offset: number; size: number; mark: string };
+      silhouette?: { file: string; offset: number; size: number; mark: string };
+      card?: { file: string; offset: number; size: number; mark: string };
     };
   }>;
 }

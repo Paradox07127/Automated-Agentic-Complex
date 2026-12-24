@@ -241,3 +241,13 @@
     opacity: 0;
   }
 }
+
+/* 视角方块 at the scene's top right, beside the rail or the panel: clear of her and of the names on her left. */
+.frame .cube {
+  top: 12px;
+  right: calc(var(--rail) + 12px);
+}
+
+.frame[data-mode='detail'] .cube {
+  right: calc(var(--rail) + var(--gap) + var(--panel-room) + 12px);
+}

@@ -52,3 +52,10 @@ test('no address reads a file outside the pages', async () => {
   const looks = uiServer(root, null, null, null, () => Buffer.from('a look'));
   assert.equal((await looks('agentic-complex-ui://app/characters%2F..%2Flooks%2Fa.png')).status, 404);
 });
+
+test('a picture of a character is served under its own type only', async () => {
+  const serve = uiServer(root, null, async () => Buffer.from('x')), url = 'agentic-complex-ui://app/characters/si/card';
+  const reply = await serve(`${url}.webp`);
+  assert.deepEqual([reply.status, reply.headers.get('Content-Type')], [200, 'image/webp']);
+  assert.equal((await serve(`${url}.png`)).status, 404);
+});

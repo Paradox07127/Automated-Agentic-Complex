@@ -87,7 +87,7 @@ export class Roster {
     return c !== undefined && 'unreadable' in c;
   }
 
-  /** The PNG behind `characters/<id>/<kind>.png`; null without one. */
+  /** The picture behind `characters/<id>/<kind>.<its type>`; null without one. */
   async art(id: string, kind: ArtKind): Promise<Buffer | null> {
     const read = async () => {
       const c = this.of(id), place = c === undefined || 'unreadable' in c ? undefined : c.art[kind];

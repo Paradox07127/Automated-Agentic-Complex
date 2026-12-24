@@ -1,6 +1,6 @@
-/* 视角方块 at the stage's top-right corner: the cube turned with the camera (--turn, --tilt on .box), a key on each face, the X, Y, Z axes from its left-bottom-back corner. */
+/* 视角方块, placed by the page: the cube turned with the camera (--turn, --tilt on .box), a key on each face, the X, Y, Z axes from its left-bottom-back corner. */
 .cube {
-  --vc: 36px;
+  --vc: 48px;
   --vc-h: calc(var(--vc) / 2);
   --vc-axis: calc(var(--vc) + 14px);
 
@@ -8,9 +8,9 @@
   top: 20px;
   right: 16px;
   z-index: 3;
-  width: 88px;
-  height: 88px;
-  perspective: 320px;
+  width: 112px;
+  height: 112px;
+  perspective: 420px;
   cursor: grab;
   pointer-events: auto;
   touch-action: none;
@@ -187,11 +187,9 @@
 
 @container op (max-width: 1100px) or (max-height: 560px) {
   .cube {
-    --vc: 26px;
+    --vc: 38px;
 
-    top: 14px;
-    right: 10px;
-    width: 66px;
-    height: 66px;
+    width: 92px;
+    height: 92px;
   }
 }

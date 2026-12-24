@@ -28,6 +28,8 @@ interface CharKeysProps extends Omit<HeadStripProps, 'listRef' | 'onImport' | 'o
   run: ImportState | null;
   bare: boolean;
   onBare: (bare: boolean) => void;
+  /** Opens 设定; undefined without a character. */
+  onPersona?: (() => void) | undefined;
   name?: string | undefined;
   en?: string | undefined;
 }
@@ -111,51 +113,60 @@ export function CharKeys(p: CharKeysProps) {
       </div>
     );
   return (
-    <div ref={boxRef} className={styles.keys} data-g="bottomMenu" data-char-keys="">
-      <CornerKey ref={gridKey} kind="list" label={t('manage.all')} expanded={open} onClick={() => setOpen((v) => !v)} data-guide="char-manage" />
-      <span className={styles.pv}>
-        <CornerKey ref={bareKey} kind="preview" label={t('keys.hideUi')} onClick={() => (setOpen(false), p.onBare(true))} />
-      </span>
-      <span className={styles.hint}>{t('keys.camera')}</span>
-      {open && (
-        <div className={pop.pop} role="dialog" aria-label={t('manage.all')} data-theme="dark">
-          <div className={pop.hd}>
-            <span>{t('manage.all')}</span>
-            <i aria-hidden="true" />
-            <Btn variant="secondary" size="sm" onClick={() => (setOpen(false), p.onManage())} data-guide="char-manage-open">
-              {t('keys.manageShort')}
-            </Btn>
+    <>
+      {p.onPersona && (
+        <button type="button" className={styles.file} data-g="bottomMenu" data-stub="PersonaKey" onClick={p.onPersona}>
+          <span className={styles.light} aria-hidden="true" />
+          <KitGlyph name="icon_profile_record_2" size={24} />
+          <span className={styles.fileName}>{t('persona.title')}</span>
+        </button>
+      )}
+      <div ref={boxRef} className={styles.keys} data-g="bottomMenu" data-char-keys="">
+        <CornerKey ref={gridKey} kind="list" label={t('manage.all')} expanded={open} onClick={() => setOpen((v) => !v)} data-guide="char-manage" />
+        <span className={styles.pv}>
+          <CornerKey ref={bareKey} kind="preview" label={t('keys.hideUi')} onClick={() => (setOpen(false), p.onBare(true))} />
+        </span>
+        <span className={styles.hint}>{t('keys.camera')}</span>
+        {open && (
+          <div className={pop.pop} role="dialog" aria-label={t('manage.all')} data-theme="dark">
+            <div className={pop.hd}>
+              <span>{t('manage.all')}</span>
+              <i aria-hidden="true" />
+              <Btn variant="secondary" size="sm" onClick={() => (setOpen(false), p.onManage())} data-guide="char-manage-open">
+                {t('keys.manageShort')}
+              </Btn>
+            </div>
+            <nav className={pop.grid} aria-label={t('manage.all')}>
+              {p.roster.map((c) => {
+                const h = headState(c, p, g);
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className={pop.card}
+                    aria-current={h.on ? 'true' : undefined}
+                    data-target={p.pending === c.id || undefined}
+                    disabled={h.disabled}
+                    title={h.title}
+                    onClick={() => (setOpen(false), !h.on && p.onPick(c))}
+                  >
+                    <span className={pop.art} aria-hidden="true">
+                      {c.damaged ? <Icon name="warn" size={24} /> : <CharacterArt src={c.head} name={c.name} kind="head" shape="square" w={84} h={84} />}
+                    </span>
+                    <span className={pop.name}>{c.name}</span>
+                  </button>
+                );
+              })}
+            </nav>
           </div>
-          <nav className={pop.grid} aria-label={t('manage.all')}>
-            {p.roster.map((c) => {
-              const h = headState(c, p, g);
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  className={pop.card}
-                  aria-current={h.on ? 'true' : undefined}
-                  data-target={p.pending === c.id || undefined}
-                  disabled={h.disabled}
-                  title={h.title}
-                  onClick={() => (setOpen(false), !h.on && p.onPick(c))}
-                >
-                  <span className={pop.art} aria-hidden="true">
-                    {c.damaged ? <Icon name="warn" size={24} /> : <CharacterArt src={c.head} name={c.name} kind="head" shape="square" w={84} h={84} />}
-                  </span>
-                  <span className={pop.name}>{c.name}</span>
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-      )}
-      {p.run && (
-        <div className={styles.run}>
-          <ImportRun state={p.run} />
-        </div>
-      )}
-    </div>
+        )}
+        {p.run && (
+          <div className={styles.run}>
+            <ImportRun state={p.run} />
+          </div>
+        )}
+      </div>
+    </>
   );
 }
 
