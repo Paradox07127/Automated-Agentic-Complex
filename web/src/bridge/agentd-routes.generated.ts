@@ -817,7 +817,7 @@ export interface DesktopPresenceResponse {
     approvals: Array<{ title: string | null }>;
     questions_more: number;
     approvals_more: number;
-    reminders: Array<{ at: number; state: string }>;
+    reminders: Array<{ id: string; at: number; state: string }>;
     waiting: number;
   };
   agent: { state: string; since: number | null };

@@ -116,6 +116,8 @@ interface ColumnInput {
   waiting: number;
   /** Approval and question cards the bubble shows open: no mark while it shows all that waits. */
   asking: number;
+  /** The reminders the bubble shows open. */
+  told: ReadonlySet<string>;
   /** A voice card is listening. */
   listening: boolean;
   /** A screen read just came back: the eye shows. */
@@ -127,7 +129,7 @@ const PRIMARY_MAX = 3;
 const RUNNING: ReadonlySet<string> = new Set(['thinking', 'running_tool', 'subagent', 'compacting', 'background']);
 
 /** Her face, what waits on the user (`primary`) and what reads the user (`signs`). `bar` is her main line, `now` agentd's clock in epoch ms. */
-export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number, { collaboration, seen, unread, waiting, asking, listening, looked }: ColumnInput): StatusColumn {
+export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number, { collaboration, seen, unread, waiting, asking, told, listening, looked }: ColumnInput): StatusColumn {
   const mark = (kind: PrimaryKind, rest: Partial<PrimaryMark> = {}): PrimaryMark => ({ kind, count: 0, errors: [], ...rest });
   if (p?.offline) return { mood: null, primary: [mark('offline')], signs: [] };
   const role = p?.role?.state ?? 'idle';
@@ -146,7 +148,7 @@ export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number
   ];
   const errors = failures.filter((e): e is UnseenError => e !== false && !seen.has(e.key));
   // An armed one later today has not rung yet: the stack it opens lists only the ones due.
-  const reminders = (p?.pending?.reminders ?? []).filter((x) => x.state === 'due' || x.at * 1000 <= now).length;
+  const reminders = (p?.pending?.reminders ?? []).filter((x) => (x.state === 'due' || x.at * 1000 <= now) && !told.has(x.id)).length;
   const primary = [
     waiting > asking ? mark('waiting', { count: waiting }) : null,
     errors.length > 0 ? mark('error', { errors }) : null,
@@ -164,9 +166,7 @@ export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number
 
   const bodyMood = p?.role?.body.mood ?? 'normal';
   const mood: MoodKey =
-    errors.length > 0 ? 'troubled'
-    : waiting > 0 || role === 'awaiting_approval' || role === 'awaiting_input' ? 'asking'
-    : thinking ? 'thinking'
+    thinking ? 'thinking'
     : working ? 'busy'
     : p?.role?.body.activity === 'sleep' ? 'asleep'
     : BODY_MOODS.has(bodyMood) ? (bodyMood as MoodKey)

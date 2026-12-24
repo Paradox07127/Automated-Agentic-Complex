@@ -4,12 +4,10 @@ import styles from './MoodMark.module.css';
 import mark from '../../../ui/game/StatusMark.module.css';
 
 /** Her face at the top of the status column (MoodMark): her state first, else her body's activity and mood. */
-export type MoodKey = 'troubled' | 'asking' | 'thinking' | 'busy' | 'asleep' | 'normal' | 'happy' | 'sad' | 'surprised' | 'sleepy' | 'low';
+export type MoodKey = 'thinking' | 'busy' | 'asleep' | 'normal' | 'happy' | 'sad' | 'surprised' | 'sleepy' | 'low';
 
 /** 每种表情的一个词 */
 const MOOD_KEY = {
-  troubled: 'game:mood.troubled',
-  asking: 'game:mood.asking',
   thinking: 'common:status.thinking',
   busy: 'game:mood.busy',
   asleep: 'game:mood.asleep',
@@ -32,31 +30,14 @@ const dots = (
 );
 
 const FACE: Record<MoodKey, ReactNode> = {
-  troubled: (
-    <>
-      <path d="M8 10.5l4.5 2M23 11l-4 1.6" />
-      {dots}
-      <path d="M11 22.5q1.25-1.6 2.5 0t2.5 0 2.5 0 2.5 0" />
-      <path data-tint="red" d="M22.4 5.7q1.3 0 1.3-1.3M26.3 4.4q0 1.3 1.3 1.3M27.6 8.3q-1.3 0-1.3 1.3M23.7 9.6q0-1.3-1.3-1.3" strokeWidth="1.6" />
-    </>
-  ),
-  asking: (
-    <>
-      <path d="M8.5 11l4-.8" />
-      {dots}
-      <path d="M13 21.5h5" />
-      <path data-tint="orange" d="M23 6.3a2.4 2.4 0 1 1 3.1 2.3c-.7.3-1 .8-1 1.5v.6" strokeWidth="1.8" />
-      <circle data-tint="orange" cx="25.1" cy="13.6" r="1.1" stroke="none" />
-    </>
-  ),
   thinking: (
     <>
       <circle cx="12" cy="12.5" r="1.6" fill="currentColor" stroke="none" />
       <circle cx="22" cy="12.5" r="1.6" fill="currentColor" stroke="none" />
       <path d="M13.5 21.5h5" />
-      <circle data-tint="blue" cx="20" cy="7" r="1.2" stroke="none" />
-      <circle data-tint="blue" cx="23.5" cy="7" r="1.2" stroke="none" />
-      <circle data-tint="blue" cx="27" cy="7" r="1.2" stroke="none" />
+      <circle data-tint="" cx="20" cy="7" r="1.2" stroke="none" />
+      <circle data-tint="" cx="23.5" cy="7" r="1.2" stroke="none" />
+      <circle data-tint="" cx="27" cy="7" r="1.2" stroke="none" />
     </>
   ),
   busy: (
@@ -64,14 +45,14 @@ const FACE: Record<MoodKey, ReactNode> = {
       <path d="M8.5 11.5l4 1M23.5 11.5l-4 1" />
       <path d="M9.5 15h3M19.5 15h3" />
       <path d="M12.5 21.5h7" />
-      <path data-tint="blue" d="M26.5 8q2.4 3.5 0 5-2.4-1.5 0-5z" strokeWidth="1.5" />
+      <path data-tint="" d="M26.5 8q2.4 3.5 0 5-2.4-1.5 0-5z" strokeWidth="1.5" />
     </>
   ),
   asleep: (
     <>
       <path d="M8.5 14.5q2.5 2.4 5 0M18.5 14.5q2.5 2.4 5 0" />
       <path d="M14.5 21.5q1.5 1 3 0" />
-      <path data-tint="blue" d="M20 7h3.5L20 11h3.5M24.5 5h2.3l-2.3 2.6h2.3" strokeWidth="1.5" />
+      <path data-tint="" d="M20 7h3.5L20 11h3.5M24.5 5h2.3l-2.3 2.6h2.3" strokeWidth="1.5" />
     </>
   ),
   normal: (

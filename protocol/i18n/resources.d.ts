@@ -3644,8 +3644,6 @@ export interface Resources {
       "loadingName": "正在载入 {{name}}"
     },
     "mood": {
-      "troubled": "烦恼",
-      "asking": "等待回应",
       "busy": "在处理任务",
       "asleep": "睡眠中",
       "normal": "平静",

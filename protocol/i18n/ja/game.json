@@ -27,8 +27,6 @@
     "loadingName": "{{name}} を読み込み中"
   },
   "mood": {
-    "troubled": "困っている",
-    "asking": "返事待ち",
     "busy": "タスク処理中",
     "asleep": "睡眠中",
     "normal": "穏やか",

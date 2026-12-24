@@ -28,8 +28,6 @@
     "loadingName": "Loading {{name}}"
   },
   "mood": {
-    "troubled": "Troubled",
-    "asking": "Waiting for a reply",
     "busy": "Working on a task",
     "asleep": "Asleep",
     "normal": "Calm",

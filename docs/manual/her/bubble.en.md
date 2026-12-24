@@ -66,7 +66,7 @@ At the top is her face: her mood, or what she is doing. Hold the mouse over it t
 | Diamond with an exclamation mark | Some items wait for you; the menu bar shows the same number | Open the cards |
 | Diamond with an exclamation mark (collaboration) | A collaboration step waits for you to confirm | Open the collaboration bar |
 | Triangle with an exclamation mark | A task or action failed | See it and mark it as seen |
-| Bell | A reminder is due | Open the reminders |
+| Bell | A reminder is due and the bubble is not showing it | Open the reminders |
 | Speech box | There are lines she said that you did not see | Show them again |
 
 ### Listening or watching

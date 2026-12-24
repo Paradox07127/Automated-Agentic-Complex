@@ -161,6 +161,9 @@
           "items": {
             "type": "object",
             "properties": {
+              "id": {
+                "type": "string"
+              },
               "at": {
                 "type": "number"
               },
@@ -169,6 +172,7 @@
               }
             },
             "required": [
+              "id",
               "at",
               "state"
             ],

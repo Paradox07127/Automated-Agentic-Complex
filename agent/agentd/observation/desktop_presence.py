@@ -19,7 +19,7 @@ def _reminders(timed, now):
     t = time.localtime(now)
     today = time.mktime((t.tm_year, t.tm_mon, t.tm_mday, 0, 0, 0, 0, 0, -1))
     tomorrow = time.mktime((t.tm_year, t.tm_mon, t.tm_mday + 1, 0, 0, 0, 0, 0, -1))
-    return [{'at': c['at'], 'state': c['state']} for c in timed.list(('on', 'due'))
+    return [{'id': c['id'], 'at': c['at'], 'state': c['state']} for c in timed.list(('on', 'due'))
             if c['does'] == 'tell' and c['at'] is not None and c['at'] < tomorrow and (c['at'] >= today or c['state'] == 'due')]
 
 

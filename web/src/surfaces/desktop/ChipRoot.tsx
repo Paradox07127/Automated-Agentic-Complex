@@ -84,7 +84,7 @@ export function ChipRoot() {
   const bar = useLine(still);
   const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
 
-  // An approval the bubble shows on its paper card is not marked again; a listening voice card and a screen read are.
+  // An approval or a reminder the bubble shows on its card is not marked again; a listening voice card and a screen read are.
   const [cards, setCards] = useState<StackPayload['cards']>([]);
   const [listening, setListening] = useState(false);
   const [looked, setLooked] = useBrief<{ id: string; title: string }>(LOOK_MS);
@@ -104,6 +104,7 @@ export function ChipRoot() {
   );
   const asks = cards.filter(isAskCard);
   const asking = asks.filter((c) => !c.collapsed).length;
+  const told = new Set(cards.flatMap((c) => (c.kind === 'notice' && c.variant === 'reminder' && !c.collapsed ? Object.keys(c.timed_revisions ?? {}) : [])));
   const shown = !anchor.docked;
   // Her hover buttons are open: only the marks stay.
   const near = state?.dockOpen === true;
@@ -114,7 +115,7 @@ export function ChipRoot() {
   const now = Date.now() + (presence?.sampled_at != null ? presence.sampled_at * 1000 - received : 0);
   const live = state?.live;
   const collaboration = live?.on && !state?.hidden ? (live.pending ? 'review' : 'active') : undefined;
-  const column = columnOf(presence, bar, now, { collaboration, seen, unread: state?.unread?.count ?? 0, waiting: state?.waiting ?? 0, asking, listening, looked: looked != null });
+  const column = columnOf(presence, bar, now, { collaboration, seen, unread: state?.unread?.count ?? 0, waiting: state?.waiting ?? 0, asking, told, listening, looked: looked != null });
   const rootRef = useRef<HTMLDivElement>(null);
   useRegions(rootRef);
   useMountedLog('chip');

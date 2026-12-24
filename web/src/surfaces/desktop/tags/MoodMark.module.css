@@ -11,14 +11,6 @@
   fill: currentColor;
 }
 
-.face [data-tint='red'] {
-  color: var(--ef-danger-vivid);
-}
-
-.face [data-tint='orange'] {
-  color: var(--ef-g-reddot);
-}
-
-.face [data-tint='blue'] {
+.face [data-tint] {
   color: var(--ef-mission-accent);
 }
