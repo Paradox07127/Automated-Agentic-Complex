@@ -320,8 +320,8 @@ def with_requires(suites, picked):
 
 
 def private_changes(repo, doc, base):
-    """The git-ignored files under the suite paths modified after base's commit time, and what a checkout's own clone of the
-    private repository changed or deleted."""
+    """The git-ignored files under the suite paths modified after base's commit time. In a checkout's own clone of the private
+    repository, what differs from the main it was cloned at."""
     since = int(git(repo, 'show', '-s', '--format=%ct', base))
     paths = {path for suite in doc['suites'].values() for path in suite.get('paths', [])}
     # check-ignore refuses a path beyond a symbolic link, and a worktree's ignored top directory is one.
@@ -330,6 +330,12 @@ def private_changes(repo, doc, base):
                                  capture_output=True, text=True, encoding='utf-8', errors='replace').stdout.split())
     entries = sorted(path for path in paths if path.split('/', 1)[0] in ignored)
     found = set()
+    own = Path(repo, 'private')
+    if (own / '.git').exists() and not own.is_symlink() and git(own, 'rev-parse', '--verify', '-q', PRIVATE_BASE):
+        # A landing gives the files of the live copy, and so of a clone, a later time than main's commit has.
+        entries = [entry for entry in entries if entry.split('/', 1)[0] != own.name]
+        for listed in (['diff', '--name-only', '--no-renames', PRIVATE_BASE], ['ls-files', '--others', '--exclude-standard']):
+            found.update(f'{own.name}/{path}' for path in git(own, *listed).splitlines() if path)
     for entry in entries:
         root = Path(repo, entry)
         if root.is_file() and root.stat().st_mtime > since:
@@ -340,9 +346,6 @@ def private_changes(repo, doc, base):
                 path = Path(directory, name)
                 if name != '.DS_Store' and path.is_file() and path.stat().st_mtime > since:
                     found.add(path.relative_to(repo).as_posix())
-    own = Path(repo, 'private')
-    if (own / '.git').exists() and not own.is_symlink():
-        found.update(f'{own.name}/{path}' for path in git(own, 'diff', '--name-only', '--no-renames', PRIVATE_BASE).splitlines() if path)
     return found
 
 

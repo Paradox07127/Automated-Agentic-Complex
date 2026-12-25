@@ -145,10 +145,13 @@ class LandPrivateTest(LandCase):
         self.assertEqual((own / 'other.txt').read_text(encoding='utf-8'), 'old\n')
         self.assertEqual((live / 'other.txt').read_text(encoding='utf-8'), 'being edited\n')
         self.assertLess((own / 'mine.txt').stat().st_mtime, time.time() - 900)
+        # Landed later than main's commit was made: no change of this checkout.
+        os.utime(own / 'other.txt')
+        self.write(own, 'new.txt', 'new\n')
         self.git(own, 'rm', '-q', 'mine.txt')
         self.git(own, 'commit', '-q', '-m', 'removed')
-        doc = {'suites': {'a': {'paths': [f'{own.name}/gate-suites.json']}}}
-        self.assertEqual(gate.private_changes(self.tmp / 'fresh', doc, 'main'), {f'{own.name}/mine.txt'})
+        doc = {'suites': {'a': {'paths': [f'{own.name}/']}}}
+        self.assertEqual(gate.private_changes(self.tmp / 'fresh', doc, 'main'), {f'{own.name}/mine.txt', f'{own.name}/new.txt'})
 
 
 if __name__ == '__main__':
