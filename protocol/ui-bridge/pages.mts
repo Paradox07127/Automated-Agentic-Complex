@@ -56,5 +56,5 @@ export const KEYED_PAGES = (Object.keys(PAGES) as RouteId[]).filter((id): id is 
 export const WINDOW_KEYS = {
   hk_cmdk: { key: '⌘K', label: 'common:nav.quickSearch' },
   hk_new: { key: '⌘N', label: 'common:actions.assignTask' },
-  hk_find: { key: '⌘F', label: 'common:actions.findSettings' },
+  hk_find: { key: '⌘F', label: 'common:actions.findInPage' },
 } as const;

@@ -37,11 +37,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The board's search capsule is 30 high. */
-.root > [data-stub='SearchField'] {
-  height: 30px;
-}
-
 /* Its padding leaves room for the chosen card's brackets; the margin puts the cards on the column's edges. */
 .scroll {
   display: grid;

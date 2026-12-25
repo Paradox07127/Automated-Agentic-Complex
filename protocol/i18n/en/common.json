@@ -63,7 +63,7 @@
     "pause": "Pause",
     "play": "Play",
     "assignTask": "Assign Task",
-    "findSettings": "Search Settings",
+    "findInPage": "Search This Page",
     "restartBackgroundService": "Restart Background Service",
     "quitAgenticComplex": "Quit Agentic Complex"
   },

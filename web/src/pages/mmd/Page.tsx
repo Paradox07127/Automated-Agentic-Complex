@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge, type CharacterEntry, type MmdEntry, type PreviewControl } from '../../bridge';
+import { keyText } from '../../bridge/platformText';
 import { useRoster } from '../../data/roster';
 import { useNative } from '../../data/settings';
 import type { CharacterProfile } from '../../domain';
@@ -410,7 +411,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                         <>
                           {entries.length > 0 && (
                             <div className={styles.find}>
-                              <SearchField value={query} label={t('page.searchLabel')} placeholder={t('page.searchPlaceholder')} onChange={setQuery} />
+                              <SearchField value={query} label={t('page.searchLabel')} placeholder={t('page.searchPlaceholder')} shortcut={keyText('⌘F')} onChange={setQuery} />
                               {!sameAdd && addKey(addShown, t('library.addAll'))}
                             </div>
                           )}

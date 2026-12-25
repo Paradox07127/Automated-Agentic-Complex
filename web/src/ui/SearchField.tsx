@@ -27,6 +27,8 @@ export function SearchField({ value, label, placeholder, inputRef, onChange, onS
     const want = shortcut.at(-1)!.toLowerCase();
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || overlayOpen() || e.altKey || e.shiftKey || e.metaKey === ctrl || e.ctrlKey !== ctrl || e.key.toLowerCase() !== want) return;
+      // A tab kept mounted under another one leaves the key to the box in view.
+      if (own.current?.closest('[hidden]')) return;
       e.preventDefault();
       own.current?.focus();
       own.current?.select();

@@ -255,6 +255,9 @@
 
 .slot[data-slot='status']:has(input) {
   min-width: 160px;
+  /* Room for the field's shadow and focus ring. */
+  overflow: clip;
+  overflow-clip-margin: 8px;
 }
 
 /* A placeholder too long for the field ends in …; the field's label reads it in full. */
@@ -332,6 +335,9 @@
   align-items: center;
   justify-content: flex-end;
   min-width: 0;
+  /* Room for the last field's shadow and focus ring: it ends where the clip does. */
+  margin-right: -8px;
+  padding-right: 8px;
   overflow-x: clip;
 }
 

@@ -1,4 +1,4 @@
-/* The game's search capsule: 27 high, no rim, a light face, the key shadow straight below, a grey glass. */
+/* The game's search capsule: 27 high, no rim, a light face, a soft shadow below, a grey glass. */
 .field {
   display: flex;
   flex: none;
@@ -11,13 +11,13 @@
   border-radius: var(--ef-r-input);
   background: var(--ef-kit-input);
   color: var(--ef-kit-input-icon);
-  box-shadow: var(--ef-shadow-kit-key);
+  box-shadow: var(--ef-shadow-kit-drop);
 }
 
 .field:focus-within {
   box-shadow:
     0 0 0 2px var(--ef-focus),
-    var(--ef-shadow-kit-key);
+    var(--ef-shadow-kit-drop);
 }
 
 .input {

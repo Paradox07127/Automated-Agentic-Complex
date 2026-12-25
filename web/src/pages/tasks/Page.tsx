@@ -440,7 +440,7 @@ export function TasksPage() {
                 extra={
                   // Esc that clears the search stops here, so it does not also leave the editor or the note.
                   <span className={styles.search} onKeyDown={(e) => e.key === 'Escape' && q && e.stopPropagation()}>
-                    <SearchField value={q} label={t('page.search.label')} placeholder={t('page.search.placeholder')} onChange={setQ} />
+                    <SearchField value={q} label={t('page.search.label')} placeholder={t('page.search.placeholder')} shortcut={keyText('⌘F')} onChange={setQ} />
                   </span>
                 }
               />

@@ -27,6 +27,24 @@ test.describe('a choice keeps the focus after it is saved', () => {
     });
 });
 
+test('⌘F goes to the search box of the page that is open', async ({ page }) => {
+  for (const [hash, name, tab] of [
+    ['chat?plugins=all', '搜索话题'],
+    ['tasks?plugins=all&tab=done', '搜索历史任务'],
+    ['character?plugins=all&pane=mmd&songs=12', '搜索舞蹈'],
+    ['character?plugins=all&pane=motion', '搜索动作'],
+    ['character?plugins=all&pane=motion', '搜索表情', '表情'],
+    ['character?plugins=all&pane=chain', '搜索片段或触发'],
+  ] as const) {
+    await open(page, `${hash}&still=1`);
+    if (tab) await page.getByRole('tab', { name: tab }).click();
+    const box = page.getByRole('textbox', { name, exact: true });
+    await expect(box).toBeVisible();
+    await page.keyboard.press('Meta+f');
+    await expect.soft(box, name).toBeFocused({ timeout: 1000 });
+  }
+});
+
 test('功能 in the smallest window: Tab reaches every feature, Enter opens its details, whose key works, and Esc goes back to it', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 600 });
   await open(page, 'features?plugins=all&still=1');

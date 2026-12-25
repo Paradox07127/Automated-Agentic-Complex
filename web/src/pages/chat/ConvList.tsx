@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { get } from '../../bridge/agentd';
 import type { HistoryResponse } from '../../bridge/agentd-routes.generated';
+import { keyText } from '../../bridge/platformText';
 import { gameClips } from '../../design/gameClips.generated';
 import type { Conversation } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
@@ -256,7 +257,7 @@ export function ConvList(p: ConvListProps) {
   return (
     <nav ref={root} className={styles.root} aria-label={t('topics.label')}>
       {p.contact && <Contact c={p.contact} topics={all} unread={Object.values(unread).reduce((n, x) => n + x, 0)} />}
-      <SearchField value={q} label={t('topics.search')} placeholder={t('topics.search')} onChange={setQ} />
+      <SearchField value={q} label={t('topics.search')} placeholder={t('topics.search')} shortcut={keyText('⌘F')} onChange={setQ} />
       <div ref={scroll} className={styles.scroll}>
         {listed ? (
           <div className={styles.topics} role="group" aria-label={t('topics.whose', { name: p.who })} onContextMenu={onMenu} onKeyDown={onKey}>

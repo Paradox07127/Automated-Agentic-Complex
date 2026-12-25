@@ -1871,7 +1871,7 @@ export interface Resources {
       "pause": "暂停",
       "play": "播放",
       "assignTask": "派发任务",
-      "findSettings": "搜索设置",
+      "findInPage": "搜索当前页",
       "restartBackgroundService": "重启后台服务",
       "quitAgenticComplex": "退出 Agentic Complex"
     },

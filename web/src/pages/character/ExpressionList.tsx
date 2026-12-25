@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { getBridge } from '../../bridge';
+import { keyText } from '../../bridge/platformText';
 import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
 import { Btn, Empty, ReadIssue, SearchField, Skel } from '../../ui';
@@ -59,7 +60,7 @@ export function ExpressionList(p: ExpressionListProps) {
   return (
     <div className={styles.pane} data-expressions="">
       <ReadIssue shell q={read} what={t('common:nav.expressions')} />
-      <SearchField value={q} label={t('expressions.search')} placeholder={t('expressions.searchPlaceholder')} onChange={setQ} />
+      <SearchField value={q} label={t('expressions.search')} placeholder={t('expressions.searchPlaceholder')} shortcut={keyText('⌘F')} onChange={setQ} />
       {!mine ? (
         <Skel rows={8} still={read.isError} />
       ) : mine.length === 0 ? (

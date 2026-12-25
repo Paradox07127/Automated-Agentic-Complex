@@ -17,7 +17,7 @@ test('a key without a modifier, or a right key alone outside push-to-talk, is no
 });
 
 test("a key the main window uses is taken, under that key's own name, on both systems", () => {
-  for (const [platform, combo, conflictWith] of [['mac', 'command+f', '搜索设置'], ['mac', 'command+n', '派发任务'], ['windows', 'control+k', '搜索'], ['windows', 'control+2', '对话']] as const) {
+  for (const [platform, combo, conflictWith] of [['mac', 'command+f', '搜索当前页'], ['mac', 'command+n', '派发任务'], ['windows', 'control+k', '搜索'], ['windows', 'control+2', '对话']] as const) {
     assert.deepEqual(validateHotkey('hk_quick', combo, () => ({}), null, platform), { ok: false, conflictWith });
   }
 });

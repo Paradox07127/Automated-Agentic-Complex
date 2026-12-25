@@ -36,7 +36,7 @@ These keys are fixed and cannot be changed. On Windows, use Ctrl in place of ⌘
 | Home, Daily Report, Chat, Memory | ⌘0, ⌘1, ⌘2, ⌘3 |
 | Operator, Tasks, Features | ⌘4, ⌘5, ⌘6 |
 | Settings | ⌘, |
-| Search in Settings | ⌘F |
+| Search This Page, where it has a search box | ⌘F |
 | Assign Task: open Chat, ready to type | ⌘N |
 | Previous or next tab | Q, E |
 | Go up one level; at the top of a page, go Home | Esc |

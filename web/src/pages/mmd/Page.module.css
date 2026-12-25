@@ -154,6 +154,9 @@
   gap: 10px;
   min-width: 0;
   min-height: 0;
+  /* Room for the search field's shadow and focus ring; the margin keeps the rows where the panel puts them. */
+  margin: 0 -4px;
+  padding: 0 4px;
   overflow: hidden auto;
 }
 
