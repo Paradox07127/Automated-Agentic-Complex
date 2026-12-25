@@ -5,7 +5,7 @@ import { basename } from 'node:path';
 
 const [label = 'ELECTRON-UNIT', ...files] = process.argv.slice(2);
 const unit = () => globSync('test/**/*.test.ts').filter((f) => basename(f) !== 'e2e-headless.test.ts');
-const run = spawnSync(process.execPath, ['--test', '--test-concurrency=4', '--test-reporter=tap', ...(files.length ? files : unit())],
+const run = spawnSync(process.execPath, ['--test', '--test-concurrency=8', '--test-reporter=tap', ...(files.length ? files : unit())],
   { encoding: 'utf8', maxBuffer: 1 << 28, timeout: 30 * 60_000 });
 const tap = run.stdout ?? '';
 process.stdout.write(tap);
