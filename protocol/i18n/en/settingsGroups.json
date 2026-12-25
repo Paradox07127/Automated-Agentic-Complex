@@ -295,7 +295,7 @@
       "unavailable": "Can’t download now: {{reason}}",
       "noIndex": "this version of the app has no download catalog",
       "noVersion": "no version is published for this computer yet",
-      "installed": "{{title}} installed; restarting the background service",
+      "installed": "{{title}} installed",
       "ownServer": "Use your own service address"
     },
     "motion": {

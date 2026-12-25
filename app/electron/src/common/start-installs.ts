@@ -1,6 +1,6 @@
 // The one owner of component downloads: what a choice that is on needs, begun at the app's start without asking, and what a page asked
-// for, with the settings that wait for it; and agentd started again with every component installed or removed. An ask is kept on disk
-// until its install ended, so the next start goes on with it.
+// for, with the settings that wait for it; and agentd started again with every component of its own installed or removed. An ask is kept
+// on disk until its install ended, so the next start goes on with it.
 import type { AgentdApi } from './c6.ts';
 import { idsOfKeys, type SettingValue } from './settings.ts';
 import { isObject, parseJson } from './json.ts';
@@ -39,6 +39,9 @@ export function startInstalls(o: {
   wishes: { read(): InstallWishes; write(wishes: InstallWishes): void };
   wait(ms: number): Promise<void>;
   changed(installs: StartInstalls): void;
+  /** The components on disk are read again, without agentd's restart: it has no part in the card table. `keys`: the config keys saved for
+   *  it, which agentd and the shell then take. */
+  recompose(keys: string[]): void;
   /** `what`: the components and the pages' ids of the saved rows it is for. */
   restart(what: string[]): void;
   log(line: string): void;
@@ -75,9 +78,9 @@ export function startInstalls(o: {
   };
   const place = (id: string, version: string) => { placed[id] = { id, version, op: 'install', state: 'installing', fraction: null, reason: null }; };
 
-  /** Saves what waited for `ids` and asks for agentd's restart. */
+  /** Saves what waited for `ids` and has them used, by agentd's restart but for the card table. */
   const finish = (ids: string[]) => {
-    const asked = ids.filter((id) => id in wishes);
+    const asked = ids.filter((id) => id in wishes), waited = { ...wishes };
     const values: Record<string, SettingValue> = Object.assign({}, ...asked.map((id) => wishes[id]));
     let ready = ids;
     try {
@@ -92,8 +95,14 @@ export function startInstalls(o: {
       }
       ready = ids.filter((id) => !asked.includes(id));
     }
+    if (ready.includes(CARD_TABLE)) {
+      end(CARD_TABLE, null);
+      delete placed[CARD_TABLE];
+      o.recompose(Object.keys(waited[CARD_TABLE] ?? {}));
+      ready = ready.filter((id) => id !== CARD_TABLE);
+    }
     tell();
-    if (ready.length > 0) o.restart([...ready, ...(ready === ids ? idsOfKeys(Object.keys(values)) : [])]);
+    if (ready.length > 0) o.restart([...ready, ...idsOfKeys(ready.flatMap((id) => Object.keys(waited[id] ?? {})))]);
   };
 
   const follow = async (alive: () => boolean) => {
@@ -221,7 +230,10 @@ export function startInstalls(o: {
     async remove(id) {
       // Before agentd tells of the end: nothing is saved for it.
       end(id, null);
-      return (await ask('POST', '/components/remove', { id })).status === 200;
+      const removed = (await ask('POST', '/components/remove', { id })).status === 200;
+      // The page reads the list again at this answer, which agentd's event can come after.
+      if (removed && id === CARD_TABLE) o.recompose([]);
+      return removed;
     },
     ended(data) {
       const e = parseJson(data);

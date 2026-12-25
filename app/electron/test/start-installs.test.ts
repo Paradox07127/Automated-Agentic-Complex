@@ -26,26 +26,27 @@ function app(available: WireComponentEntry[], poll: () => void, disk: { wishes: 
       if (path === '/components/cancel' && !running) return { status: 404, body: {} };
       if (path === '/components/install' || path === '/components/cancel') body.jobs = body.jobs.filter((j) => j.id !== id);
       if (path === '/components/install') body.jobs.push({ ...json as { id: string; version: string }, op: 'install', state: 'downloading', fraction: 0.4, reason: null });
-      if (path === '/components/remove') tell(id, true);
+      if (path === '/components/remove') setImmediate(() => tell(id, true));
       return { status: path === '/components/install' ? 202 : 200, body: body as unknown as Record<string, unknown> };
     } } as unknown as AgentdApi,
     used: () => used, saved: () => disk.config, save: (values) => { sent.push(`save ${JSON.stringify(values)}`); Object.assign(disk.config, values); },
     wishes: { read: () => structuredClone(disk.wishes), write: (wishes) => { disk.wishes = structuredClone(wishes); } }, log: () => {},
-    wait: async () => { await new Promise((r) => setImmediate(r)); poll(); }, changed: (list) => { state.shown = list; }, restart: (what) => { sent.push(`restart ${what.join()}`); },
+    wait: async () => { await new Promise((r) => setImmediate(r)); poll(); }, changed: (list) => { state.shown = list; }, recompose: (keys) => { sent.push(['recompose', ...keys].join(' ')); }, restart: (what) => { sent.push(`restart ${what.join()}`); },
   });
   return { ...state, state, run: () => installs.run(() => state.live), installs,
     /** Until no download is followed. */
     settled: async () => { for (let i = 0; i < 40; i++) await new Promise((r) => setImmediate(r)); } };
 }
 
-test('what is on and not in the app is downloaded, and the backend starts again for each', async () => {
+test('what is on and not in the app is downloaded; the backend starts again for the voice and goes on under the card table', async () => {
   const polls = [() => t.job('voice.gsv', { state: 'done' }), () => t.job('props.cardtable', { state: 'done' })];
   const t = app([offer('voice.gsv', '1.9.0'), offer('voice.gsv', '1.10.0'), offer('props.cardtable', '1.1.0')], () => {
     assert.equal((t.state.shown['props.cardtable'] as WireComponentJob).fraction, 0.4);
     polls.shift()!();
   });
   await t.run();
-  assert.deepEqual(t.sent, ['install voice.gsv 1.10.0', 'install props.cardtable 1.1.0', 'restart voice.gsv', 'restart props.cardtable']);
+  assert.deepEqual(t.sent, ['install voice.gsv 1.10.0', 'install props.cardtable 1.1.0', 'restart voice.gsv', 'recompose']);
+  assert.deepEqual(t.state.shown, { 'voice.gsv': { id: 'voice.gsv', version: '1.10.0', op: 'install', state: 'installing', fraction: null, reason: null } });
   t.used.push({ id: 'voice.gsv' }, { id: 'props.cardtable' });
   await t.run();
   assert.deepEqual([t.state.shown, t.sent.length], [{}, 4]);
@@ -186,7 +187,8 @@ test('a download asked for once the backend started again with nothing to downlo
   t.installs.install('props.cardtable', { 'plugins.card_game': true });
   await t.settled();
   assert.deepEqual(t.sent, ['install voice.gsv 1.0.0', 'restart voice.gsv', 'install props.cardtable 1.1.0',
-    'save {"plugins.card_game":true}', 'restart props.cardtable,plugins.card_game']);
+    'save {"plugins.card_game":true}', 'recompose plugins.card_game']);
+  assert.deepEqual(t.state.shown, {});
 });
 
 test('an engine the user chose away from without a network is not downloaded once it is back', async () => {
@@ -214,17 +216,20 @@ test('a canceled download saves nothing and does not come back; two installs sav
   t.installs.install('voice.gsv', { voice_provider: 'gsv_cpp' });
   t.installs.install('props.cardtable', { 'plugins.card_game': true });
   await t.settled();
-  assert.deepEqual(t.sent, ['install voice.gsv 1.0.0', 'install props.cardtable 1.1.0', 'save {"plugins.card_game":true}', 'restart props.cardtable,plugins.card_game', 'save {"voice_provider":"gsv_cpp"}', 'restart voice.gsv,voiceProvider']);
+  assert.deepEqual(t.sent, ['install voice.gsv 1.0.0', 'install props.cardtable 1.1.0', 'save {"plugins.card_game":true}', 'recompose plugins.card_game', 'save {"voice_provider":"gsv_cpp"}', 'restart voice.gsv,voiceProvider']);
 });
 
-test('a removed component restarts the backend and is not downloaded again under the choice that used it', async () => {
+test('a removed component is no longer used and not downloaded again under the choice that used it', async () => {
   const t = app(both, () => {}, { wishes: {}, config: { 'plugins.card_game': true } });
   t.used.push({ id: 'props.cardtable' });
   await t.run();
   assert.equal(await t.installs.remove('props.cardtable'), true);
+  // The page reads the components again at this answer, which can come before agentd's event.
+  assert.deepEqual(t.sent, ['remove props.cardtable', 'recompose']);
   t.used.length = 0;
+  await t.settled();
   await t.run();
-  assert.deepEqual(t.sent, ['remove props.cardtable', 'restart props.cardtable']);
+  assert.deepEqual(t.sent.filter((s) => s !== 'recompose'), ['remove props.cardtable']);
 });
 
 for (const id of ['service.motion', 'service.mocap']) {

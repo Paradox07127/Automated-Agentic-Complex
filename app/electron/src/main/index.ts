@@ -97,7 +97,7 @@ import { markSeen, seenIn } from './ops/guide.ts';
 import { type OpsContext, registry, unloadedRegistry } from './ops/index.ts';
 import { ObservationControl } from './ops/observation.ts';
 import { helperStatus } from './ops/permissions.ts';
-import { saveSettings } from './ops/settings.ts';
+import { saveSettings, tellAgentd } from './ops/settings.ts';
 import { coalescedRestart, cutOff, ProcessHistory } from './ops/supervisor.ts';
 import { runAgentdTool, stopTools as stopRunningTools } from './ops/tools.ts';
 import { HelperSupervisor } from './helper/supervisor.ts';
@@ -582,6 +582,10 @@ const installs = startInstalls({
   agentd: agentdClient, used: () => composition?.inUse ?? null, saved: () => settingValues(readObject()), wait: sleep, log: companionLog,
   save: (values) => { saveSettings(configPath, values); settingsChanges.changed(Object.keys(values)); }, wishes: wishFile(supportDir, companionLog),
   changed: (list) => runtime.set({ installs: list }), restart: (what) => agentdRestart.restartSoon(what),
+  recompose: (keys) => {
+    recompose(config);
+    if (keys.length > 0) void tellAgentd(mainCtx!, keys).then(() => settingsKeysChanged(keys));
+  },
 });
 /** Downloads what a choice that is on needs, while this agentd runs. */
 function downloadNeeded(): void {

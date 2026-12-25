@@ -294,7 +294,7 @@
       "unavailable": "现在下载不了：{{reason}}",
       "noIndex": "这个版本的应用没有下载目录",
       "noVersion": "还没有适合这台电脑的版本",
-      "installed": "{{title}}已装好，正在重启后台服务",
+      "installed": "{{title}}已装好",
       "ownServer": "改用自己的服务地址"
     },
     "motion": {

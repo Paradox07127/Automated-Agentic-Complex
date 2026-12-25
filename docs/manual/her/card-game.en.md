@@ -12,7 +12,7 @@ Set up a card table on the desktop and play twenty-one with the Operator. Each o
 
 ## Start a game
 
-1. In [Features › Cards with the Operator](app:features/plugins.card_game), click **Turn On**. The first time, you are asked to download the card table art, and once it is installed the background service restarts once by itself, which takes a few seconds, and the feature is on. After that the switch takes effect at once.
+1. In [Features › Cards with the Operator](app:features/plugins.card_game), click **Turn On**. The first time, you are asked to download the card table art, and once it is installed she leaves the desktop for a few seconds and comes back, and the feature is on. After that the switch takes effect at once.
 2. Right-click her and choose **Play › Cards**.
 
 The table is set, she sits down at it, and the first round starts. If a game is already running, choosing **Cards** again does not start a new one.

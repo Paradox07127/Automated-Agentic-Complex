@@ -14,11 +14,11 @@ export interface ComponentInUse {
 export interface ComponentsOps {
   /** null outside a packaged app, whose parts are the checkout's. */
   list(): Promise<ComponentInUse[] | null>;
-  /** Downloads and installs `id`, then saves `changes` (settings rows by id) and restarts the backend. It goes on at the app's next start;
+  /** Downloads and installs `id`, then saves `changes` (settings rows by id) and restarts what runs with it. It goes on at the app's next start;
    *  `app.onRuntime`'s `installs` says how far it is. */
   install(id: string, changes: Record<string, SettingValue>): Promise<null>;
   /** Stops it, saving nothing; false when it had ended. */
   cancel(id: string): Promise<boolean>;
-  /** Removes the installed copy and restarts the backend; false when the store has none. */
+  /** Removes the installed copy and restarts what ran with it; false when the store has none. */
   remove(id: string): Promise<boolean>;
 }
