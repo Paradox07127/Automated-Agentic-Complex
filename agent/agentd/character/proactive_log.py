@@ -2,6 +2,7 @@
 import time
 
 ANSWERED_IN = 90  # seconds after a line in which what the user says answers it
+TOLD = ("text != '' AND shown_at > coalesce((SELECT CAST(value AS REAL) FROM memory_settings WHERE key = 'lines_withheld_until'), 0)")
 
 
 class ProactiveLog:
@@ -66,9 +67,15 @@ class ProactiveLog:
     def recent(self, count):
         """[(text, outcome)] of what she said last on her own and a model may hear of, newest first."""
         with self._lock:
-            return self.db.execute("SELECT text, outcome FROM proactive_log WHERE text != '' AND shown_at > coalesce("
-                                   "(SELECT CAST(value AS REAL) FROM memory_settings WHERE key = 'lines_withheld_until'), 0)"
+            return self.db.execute(f"SELECT text, outcome FROM proactive_log WHERE {TOLD}"
                                    " ORDER BY shown_at DESC, rowid DESC LIMIT ?", (count,)).fetchall()
+
+    def thoughts(self, since, count):
+        """[(id, shown_at, text, offer)] of her last thoughts shown after since that a model may hear of, oldest first. What she says in a
+        conversation is in its history and not here."""
+        with self._lock:
+            return self.db.execute(f"SELECT id, shown_at, text, offer FROM proactive_log WHERE {TOLD} AND channel = 'thought'"
+                                   " AND shown_at > ? ORDER BY shown_at DESC, rowid DESC LIMIT ?", (since, count)).fetchall()[::-1]
 
     def feedback(self, id, value, now=None):
         now = time.time() if now is None else now

@@ -155,12 +155,11 @@ class ProactiveServerTest(test_server.ObservedCase):
         topics.create()
         report("two", "SECRET-TWO is done")
         self.assertEqual(self.request("DELETE", f"/conversations/{gone}", {"expected_version": topics.get(gone)["revision"]})[0], 200)
-        self.assertEqual([text for text, _ in log.recent(9)], ["SECRET-TWO is done", *thoughts])
+        self.assertEqual(log.recent(9), [], "a line of hers may tell of the chat that went")
+        words = lambda: [text for text, in log.db.execute("SELECT text FROM proactive_log WHERE text != '' ORDER BY shown_at DESC")]  # noqa: E731
+        self.assertEqual(words(), ["SECRET-TWO is done", *thoughts])
         self.server.clear_history()
-        self.assertEqual([text for text, _ in log.recent(9)], thoughts)
-        self.server.thoughts.tell(Trigger("started", "s", "A session started working."))
-        self.assertIn(thoughts[0], json.dumps(self.model.calls[-1], ensure_ascii=False))
-        self.assertNotIn("is done", json.dumps(self.model.calls[-1]))
+        self.assertEqual(words(), thoughts, "the user keeps her words")
 
     def test_a_report_that_outlives_a_clear_of_the_history_leaves_no_words(self):
         self.server.character_agent.end_waiting = self.server.cancel_turn = lambda reason: None  # the line finishes after the clear
@@ -282,6 +281,7 @@ class ProactiveServerTest(test_server.ObservedCase):
             self.assertEqual(self.request("DELETE", f"/conversations/{gone}", {"expected_version": topics.get(gone)["revision"]})[0], 200)
         for case, delete, again in (("one conversation", one, "The build is quiet."), ("the history", self.server.clear_history, "One more session to watch.")):
             with self.subTest(case):
+                self.chat(case, "SECRET plan", "That SECRET is safe with me.")
                 self.model.replies = [json.dumps({"thought": words, "offer": None, "reply": None})
                                       for words in (f"You told me a SECRET in {case}.", again)]
                 said, run = len(self.lines()), self.model.run
@@ -292,11 +292,74 @@ class ProactiveServerTest(test_server.ObservedCase):
                 self.model.run = answers
                 self.server.thoughts.tell(Trigger("started", case, "A session started working."))
                 self.assertEqual(self.lines()[said:], [])
+                self.assertIn("SECRET", json.dumps(self.model.calls[-1]["evidence"]))
                 delete()
                 self.server.gate.user = user
                 self.now += 1
                 self.server.thoughts.tick()
                 self.assertEqual([line["text_delta"] for line in self.lines()[said:]], [again])
+                self.assertNotIn("SECRET", json.dumps(self.model.calls[-1]["evidence"]))
+
+    def chat(self, ident, user_text, reply, at=None):
+        """A turn of the chat that ended."""
+        self.server.history.record(turn_id=ident, source="text", character_id=self.server.character, persona_revision="1", user_text=user_text,
+                                   reply=reply, state="completed", started_at=self.now if at is None else at)
+
+    def test_a_line_worded_as_a_turn_of_the_chat_goes_is_written_again_without_it(self):
+        fact, run = self.server.memory.add("SECRET-CHECKUP on Wednesday", source="user"), self.model.run
+        self.chat("gone", "SECRET-CHECKUP on Wednesday", "Noted.")
+        self.chat("kept", "Is the build done?", "Nearly.")
+        self.server.memory.record_uses([(fact, 1)], "gone", "mentioned")
+        retract = self.server.history.retract
+
+        def worded(turn_id, blank=False):  # its words come between the deletion of the memory and that of the turn
+            self.model.run = answers
+            self.server.thoughts.tell(Trigger("started", "s", "A session started working."))
+            self.server.history.retract = retract
+            return retract(turn_id, blank)
+
+        def answers(*args, **kwargs):
+            self.model.run, self.server.gate.user = run, lambda: user(user_speaking=True)
+            return run(*args, **kwargs)
+        self.server.history.retract, self.server.character_agent.cancel = worded, lambda *args, **kwargs: set()
+        self.server._memories_changed([fact])
+        self.assertIn("SECRET", json.dumps(self.model.calls[-1]["evidence"]))
+        self.server.gate.user = user
+        self.now += 1
+        self.server.thoughts.tick()
+        self.assertEqual((len(self.model.calls), len(self.lines())), (2, 1))
+        sent = json.dumps(self.model.calls[-1]["evidence"])
+        self.assertIn("Is the build done?", sent)
+        self.assertNotIn("SECRET", sent)
+
+    def test_her_own_line_knows_the_last_two_turns_of_the_chat_with_what_must_not_leave_masked(self):
+        for n, (said, reply) in enumerate((("old words", "old answer"), ("mail alice@example.com about it", "sent"), ("and the tests?", "all green"))):
+            self.chat(f"c{n}", said, reply)
+        self.server.thoughts.tell(Trigger("started", "s", "A session started working."))
+        sent = self.model.calls[-1]["evidence"]["observed"]
+        for words in ("about it", "sent", "and the tests?", "all green"):
+            self.assertIn(words, sent)
+        for words in ("old words", "old answer", "alice@example.com"):
+            self.assertNotIn(words, sent)
+        for side in (0, 1):  # a number that the cut to 1500 characters would halve is hidden whole
+            words = ["go on", "all right"]
+            words[side] = "x" * 1484 + " 4111 1111 1111 1111"
+            self.chat(f"cut{side}", *words)
+            self.server.thoughts.tell(Trigger("started", f"s{side}", "Another session started working."))
+            self.assertIn("x" * 1484 + " [已", self.model.calls[-1]["evidence"]["observed"])
+
+    def test_an_old_error_line_in_a_terminal_is_no_reason_to_offer_help(self):
+        support.open_timeline(self, self.state / "timeline.sqlite", self.server.attention.blacklist, self.server, clock=self.server.clock)
+        self.server.share_typed_text = True
+        terminal = {"app": "Terminal", "bundle_id": "com.apple.Terminal", "pid": 5, "window_id": 6, "title": "zsh"}
+        self.stay(1, terminal)
+        for command in ("ls", "git status", "make test"):
+            row = support.typed(self.now, "foo.c:3: error: missing ;\n$ " + command, app="Terminal", bundle_id="com.apple.Terminal", window_id=6)
+            self.assertEqual(self.request("POST", "/context/timeline", {"records": [row]}, support.UI)[0], 200)
+            self.stay(1, terminal)
+        self.assertNotIn("stuck", self.server.context())
+        self.stay(130, terminal)
+        self.assertNotIn("stuck", [reason for reason, in self.server.proactive_log.db.execute("SELECT trigger FROM proactive_log")])
 
     def test_do_not_disturb_silences_her_until_it_is_off(self):
         self.assertEqual(self.request("PUT", "/observation/quiet", {"on": True}), (200, {"quiet": True, "quiet_until": None}))

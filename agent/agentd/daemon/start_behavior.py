@@ -10,6 +10,8 @@ from daemon.named_sessions import named_sessions
 from infra import plugins
 from personal.rituals import Rituals
 
+CHAT_TURNS = 2  # of the chat with the user, that a line of her own is worded with
+
 
 def thought_work(server, allowed, cwds):
     projects = {project(cwd) for cwd in cwds} - {None}
@@ -48,7 +50,8 @@ def start_thoughts(server):
                                greeting=greeting, clock=server.clock,
                                known=lambda: server.character_agent.knowledge().known(),
                                tasks=lambda: server.character_agent.observations.tasks(),
-                               loaded=lambda: server.character is not None)
+                               loaded=lambda: server.character is not None,
+                               chat=lambda: server.history.exchanges(server.character, CHAT_TURNS))
     server.thoughts.on_decision = server._decision
     server.signals = Signals(server.gate, server.thoughts, server.registry, sessions=server.sessions,
                              presence=lambda: server.user_now.snapshot()["presence"],

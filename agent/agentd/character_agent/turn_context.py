@@ -4,10 +4,12 @@ import re
 from brain.language import SYSTEM_RULE, localized
 from brain.markers import unsounded
 from brain.persona import catchphrases_in, manner_of, render_guide_examples, render_persona
+from character.thoughts import RECENT
 from character_agent.services.interactions import question_text, said_before
 from character_agent.services.semantic import MARKER
 from character_agent.services.work import ENDED_FOR, OPEN, latest_step, works
 from infra import plugins
+from infra.localtime import local
 from infra.platform import USER_MACHINE
 from observation.privacy import saved_switch
 from voice.voice_provider import ENGINE_INFO
@@ -224,9 +226,21 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
                                      model=True)
             replied = row and row['reply']
         if replied:
+            if trace['reply_to']['kind'] == 'thought':
+                controller.told_thoughts.add(line_id)
+                trace["told_thoughts"] = True
             quoted.append('\nYour line the user is replying to: "' + replied + '"')
         directives.append('This message replies to your line quoted in the material; carry on from it.' if replied
                           else 'Replying to an earlier line of yours whose text is gone: follow this message and don\'t invent what you said.')
+    if source in ("text", "voice"):
+        last = server.history.exchanges(server.character, 1)
+        said = server.proactive_log.thoughts(max(server.character_since, last[0][0] if last else 0), RECENT)
+        lines = [f'\n- {local(at):%Y-%m-%d %H:%M} "{words}"' + (f' (a button offers: "{offer}")' if offer else "")
+                 for ident, at, words, offer in said if ident != trace.get("reply_to", {}).get("id")]
+        if lines:
+            controller.told_thoughts.add(line_id)
+            trace["told_thoughts"] = True
+            context += "\nWhat you said to the user on your own since their last message, oldest first; this message may answer it:" + "".join(lines)
     if cancel.material:
         quoted.append("\n" + cancel.material)
     lore_parts = []

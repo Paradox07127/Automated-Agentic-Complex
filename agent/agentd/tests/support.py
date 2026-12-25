@@ -639,6 +639,9 @@ class KernelLines:
     def renew(self):
         pass
 
+    def forget_thoughts(self):
+        pass
+
     def busy(self):
         return False
 

@@ -120,7 +120,9 @@ When you come back after 10 minutes or more, she welcomes you, at most once in 2
 
 She mentions the same thing only once. A thumbs down on her bubble stops that kind of remark for today; it comes back tomorrow, or earlier when you give a thumbs up. Ignoring or closing a bubble does not make her say less later.
 
-She does not speak up while you are in a meeting, watching something full screen, or when you have hidden her; while you type, her words show as text only.
+She does not speak up while you are in a meeting, watching something full screen, or when you have hidden her. While you type, she still says it aloud.
+
+To answer something she said on her own, just go on talking; you need not click “Reply” first. She knows what she just said, and where your chat had got to.
 
 ## Common settings
 

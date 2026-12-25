@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402,F401
+from character_agent.runtime import PersonalAgentRuntime  # noqa: E402
 from character_agent.services.knowledge import NOTED_NOTE  # noqa: E402
 from daemon.line import Line  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
@@ -232,6 +233,53 @@ class TurnContextTests(unittest.TestCase):
     def said(self, user, reply):
         self.server.history.record(turn_id='earlier', source='text', character_id=self.server.character, persona_revision='1',
                                    user_text=user, reply=reply, state='completed', started_at=0)
+
+    def test_a_chat_turn_is_told_what_she_said_on_her_own_since_the_last_one(self):
+        log, now = self.server.proactive_log, time.time()
+        record = lambda ident, at, state='completed': self.server.history.record(turn_id=ident, source='text', character_id=self.server.character,  # noqa: E731
+            persona_revision='1', user_text='嗯', reply='好', state=state, started_at=at)
+        def told(text='什么意思？', **trace):
+            self.prepare(text, **trace)
+            return self.sessions[-1].calls[-1]['prompt']
+        log.shown('t0', 'thought', 'comment', None, '早先那句', None, None, now - 300)
+        record('earlier', now - 200)
+        log.shown('l1', 'line', 'work_report', None, '报告那句', None, None, now - 100)
+        log.shown('t1', 'thought', 'comment', None, '发给 alice@example.com 了吗', '要我看看吗？', '好', now - 90)
+        log.shown('t2', 'thought', 'comment', None, '测试又红了', None, None, now - 80)
+        prompt = told()
+        self.assertIn('发给 [已遮蔽:邮箱] 了吗', prompt)
+        self.assertIn('要我看看吗？', prompt)
+        self.assertLess(prompt.index('了吗'), prompt.index('测试又红了'))
+        for words in ('早先那句', '报告那句', 'alice@example.com'):
+            self.assertNotIn(words, prompt)
+        self.assertEqual(told(reply_to={'kind': 'thought', 'id': 't2'}).count('测试又红了'), 1)
+        record('failed', now - 10, 'failed')  # the engine may not have heard it
+        self.assertIn('测试又红了', told())
+        self.server.character_since = now - 85  # another character said the first
+        self.assertEqual(['了吗' in (prompt := told()), '测试又红了' in prompt], [False, True])
+        kept = self.sessions[-1]
+        told()
+        self.assertIs(self.sessions[-1], kept, 'one engine session goes on')
+        self.server.forget_said()
+        self.assertNotIn('测试又红了', told())
+        self.assertIsNot(self.sessions[-1], kept, 'that session had read it')
+        log.shown('t3', 'thought', 'comment', None, '还在下载', None, None, time.time())
+        run = PersonalAgentRuntime.run
+
+        def deleted_first(runtime, **kwargs):  # the user deletes between the words being put together and the engine getting them
+            self.server.forget_said()
+            return run(runtime, **kwargs)
+        with patch.object(PersonalAgentRuntime, 'run', deleted_first):
+            self.assertIn('还在下载', told())
+        kept = self.sessions[-1]
+        told()
+        self.assertIsNot(self.sessions[-1], kept, 'nor does one that got it after the deletion')
+
+    def test_no_engine_is_started_for_a_line_of_hers_that_may_never_come(self):
+        started = []
+        with patch('character_agent.integration.threading.Thread', side_effect=lambda *args, **kwargs: started.append(kwargs.get('name')) or MagicMock()):
+            self.tap('tap-1')
+        self.assertNotIn('embodied-warm', started)
 
     def test_the_openings_of_her_event_lines_pass_egress(self):
         from brain.persona import cue

@@ -183,6 +183,7 @@ class LifecycleMixin:
         self.runs.redact_items((), screen=True)  # of a job that goes on, too
         jobs = self.character_agent.jobs
         stop_readers(self, found, "context_changed", jobs)
+        self.forget_said()  # her own lines are worded with the chat
         if jobs:
             self.character_agent.job_runner.drop_cards()
         many_changed(self)

@@ -171,6 +171,16 @@ class History:
                     break
         return turns[::-1]
 
+    def exchanges(self, character_id, count):
+        """[(started_at, what the user said or "" where the app wrote it, her reply)] of the last count turns of the user's in the
+        conversation, oldest first."""
+        with self.lock:
+            return self.db.execute(
+                f"SELECT started_at, CASE WHEN resume_run_id IS NULL THEN user_text ELSE '' END, {MODEL_REPLY} FROM history_turns"
+                f" WHERE {HEARD} AND source IN ('text', 'voice')"
+                " AND event_id IN (SELECT event_id FROM conversation_turns WHERE conversation_id = ?) ORDER BY id DESC LIMIT ?",
+                (self.conversations._selected(character_id), count)).fetchall()[::-1]
+
     def page(self, before=None, limit=50, model=False):
         if not 1 <= limit <= PAGE_MAX:
             raise ValueError(f"limit must be 1-{PAGE_MAX}")

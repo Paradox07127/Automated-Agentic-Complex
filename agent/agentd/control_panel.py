@@ -214,6 +214,7 @@ def delete(h, ident):
         server.feed.redact(scrub)
         server.feed.publish('conversation', {'action': 'deleted', 'conversation_id': ident})
     stop_readers(server, found, 'context_changed', server.character_agent.jobs)
+    server.forget_said()  # her own lines are worded with the chat
     many_changed(server)
     server.stack_view.forget_runs(deleted)
     server.stack_view.refresh()

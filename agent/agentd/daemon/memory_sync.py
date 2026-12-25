@@ -17,6 +17,8 @@ class MemorySyncMixin:
             self.thoughts.unword()
         if self.proactive_log is not None:
             self.proactive_log.withhold()
+        if self.character_agent is not None:
+            self.character_agent.forget_thoughts()
 
     def _use_facts(self, line, facts):
         """facts: those the reply was given; which of them it says is recorded once its words are known."""
@@ -79,6 +81,7 @@ class MemorySyncMixin:
                     self.trace.forget([*line_ids, *speaking])
                 except sqlite3.Error:
                     LOG.exception("trace_forget_failed")
+        self.forget_said()  # her own lines are worded with the chat, which has lost these turns only now
         checkpoint(self.memory)
 
     def _context_changed(self, kind, *, reason="context_changed", since=None):

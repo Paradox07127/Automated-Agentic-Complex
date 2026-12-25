@@ -152,6 +152,7 @@ class CharacterAgentController:
         self.web_search = WebSearchSettings(state_dir, MemorySecrets() if secrets is None else secrets)
         self.workspace = WorkspaceService(paths.character_files(self.state_dir), egress=server.egress)
         self.runtime = None
+        self.told_thoughts = set()  # the turns that were told a line she said on her own
         self._closing = False
         self.store = server.runs
         self.tools = ToolGateway(self.store, computer_control=lambda: server.computer_control,
@@ -952,6 +953,12 @@ class CharacterAgentController:
         with self._lock:
             return {runtime for runtime in (self.runtime, self._embodied, *(side for _, side in self._side_runtimes.values())) if runtime}
 
+    def forget_thoughts(self):
+        """No engine session goes on that was told a line she said on her own."""
+        told, self.told_thoughts = self.told_thoughts, set()
+        for runtime in self._line_runtimes():
+            runtime.renew(told)
+
     def forget_facts(self, fact_ids):
         """The user deleted these facts: background work, and a question that waits, stop when they read one, and go on without it
         when told to. A reply under way ends as it would."""
@@ -1288,6 +1295,8 @@ class CharacterAgentController:
                     setup_ms={"context_build_ms": round((time.monotonic() - building) * 1000),
                               "lock_wait_ms": lock_wait_ms, "look_wait_ms": look_wait_ms})
         finally:
+            if trace.get("told_thoughts") and line_id not in self.told_thoughts:  # forgotten before the session took this turn
+                runtime.renew({line_id})
             # `busy` turns false when the run lets go of the runtime, after its last event.
             self.engine._runtime_changed()
         result = answer.result or {}

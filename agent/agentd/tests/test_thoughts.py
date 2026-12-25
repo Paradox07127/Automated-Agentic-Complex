@@ -388,6 +388,19 @@ class ThoughtsTest(unittest.TestCase):
                 self.ticks(2)
                 self.assertEqual(self.kinds(), [*told, kind])
 
+    def test_a_line_waits_for_the_models_turn_until_it_is_old_or_no_longer_true(self):
+        for waited, so, told in ((90, True, ["started"]), (int(HOLD) + 1, True, []), (90, False, [])):
+            with self.subTest(waited=waited, so=so):
+                self.setUp()
+                true = [True]
+
+                def others():  # a summary holds the model
+                    self.now += waited
+                    true[0] = so
+                self.client.queued = others
+                self.tell(expires=self.now + HOLD, still=lambda: true[0])
+                self.assertEqual((self.kinds(), len(self.client.calls)), (told, len(told)))
+
     def test_a_line_that_failed_for_good_is_not_told_as_her_silence(self):
         dropped = []
         self.t.on_decision = lambda kind, attrs, key: dropped.append((kind, attrs["reason"]))
