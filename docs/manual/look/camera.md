@@ -81,7 +81,7 @@ related: move, wheel, picture, window-play
 
 ## 她身体朝哪边
 
-[伴随朝向](app:settings/behavior/beh.watch)转的是她的身体，不是镜头：
+[角色朝向](app:settings/behavior/beh.watch)转的是她的身体，不是镜头：
 
 | 选项 | 她会怎样 |
 | --- | --- |

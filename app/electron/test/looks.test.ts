@@ -274,7 +274,7 @@ test('avatar.setActionSwitches: agentd answers each save, she gets the table it 
   assert.deepEqual([table.wave, mirrored.length], [false, 2]);
 });
 
-test('看向鼠标 among her motions and 注视鼠标指针 in the settings are one setting, for her and after a restart', async () => {
+test('看向鼠标 among her motions and 鼠标视线跟随 in the settings are one setting, for her and after a restart', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'look-row-')), path = join(dir, 'config.json');
   const sent: unknown[] = [], told: string[][] = [];
   const row = { name: '', section: 'touch', trigger: '', duration: 0, missing: null, required_reason: null };

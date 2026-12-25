@@ -85,7 +85,6 @@ export function GeneralGroup() {
         <SetRow
           id="winBg"
           title={labelOf('winBg')}
-          subtitle={t('general.winBg.subtitle')}
           desc={noGlass ?? t('general.winBg.desc')}
           info={t('general.winBg.info')}
           disabled={noGlass != null}

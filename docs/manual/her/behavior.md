@@ -51,7 +51,7 @@ related: move, touch, sleep, window-play, focus
 
 | 设置 | 效果 | 默认 |
 | --- | --- | --- |
-| [注视鼠标指针](app:settings/behavior/beh.mouse) | 鼠标动的时候看着它，停下约 4 秒后看别处 | 开 |
+| [鼠标视线跟随](app:settings/behavior/beh.mouse) | 鼠标动的时候看着它，停下约 4 秒后看别处 | 开 |
 | [唤醒或解锁时问候](app:settings/behavior/beh.greet) | 你离开几分钟回来，她看你一眼；离开超过 10 分钟，她会打招呼。她正坐着时，抬头看你、招招手 | 开 |
 | [语音同步表情](app:settings/behavior/beh.face) | 说话时，表情跟着这句话的情绪变 | 开 |
 | [头发与衣物物理模拟](app:settings/behavior/beh.physics) | 头发和衣服跟着动作飘 | 开 |

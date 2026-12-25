@@ -434,8 +434,7 @@
     "winBg": {
       "desc": "Frosted shows the desktop behind the window; Opaque saves power and keeps text clearer.",
       "infoWindows": "Shown as opaque while the system has Transparency effects off or High contrast on. Dialogs, menus and cards always have a solid background, so text stays readable.",
-      "info": "Shown as opaque while the system has Reduce transparency on. Dialogs, menus and cards always have a solid background, so text stays readable.",
-      "subtitle": "Frosted shows the desktop behind; Opaque is a solid color"
+      "info": "Shown as opaque while the system has Reduce transparency on. Dialogs, menus and cards always have a solid background, so text stays readable."
     },
     "glassAlpha": {
       "desc": "The higher the value, the less you can see behind the window.",

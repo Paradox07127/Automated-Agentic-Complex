@@ -7139,8 +7139,7 @@ export interface Resources {
       },
       "winBg": {
         "desc": "磨砂会透出窗口后面的桌面；不透明更省电，字也更清楚。",
-        "info": "系统开启「降低透明度」时将按不透明显示。对话框、菜单与卡片始终为实色底，不影响文字可读性。",
-        "subtitle": "磨砂模式可透出后方桌面，不透明模式使用纯色背景"
+        "info": "系统开启「降低透明度」时将按不透明显示。对话框、菜单与卡片始终为实色底，不影响文字可读性。"
       },
       "glassAlpha": {
         "desc": "数值越大，越看不清窗口后面的内容。",
@@ -7710,7 +7709,7 @@ export interface Resources {
       "sit_on_windows": "允许坐在窗口顶部",
       "allow_window_push": "允许{{ta}}轻推窗口",
       "lean_on_edges": "允许扶靠窗口边缘",
-      "look_at_cursor": "注视鼠标指针",
+      "look_at_cursor": "鼠标视线跟随",
       "drag_inertia": "拖动惯性",
       "render_secondary_motion": "头发与衣物物理模拟",
       "render_imported_physics": "舞蹈与动作复刻的增强物理",
@@ -7737,7 +7736,7 @@ export interface Resources {
       "render_light_yaw": "主光源水平角度",
       "render_light_pitch": "主光源俯仰角度",
       "render_light_strength": "主光源强度",
-      "render_facing_mode": "伴随朝向",
+      "render_facing_mode": "角色朝向",
       "render_camera_yaw": "水平旋转",
       "render_camera_pitch": "俯仰角度",
       "render_camera_zoom": "镜头缩放",
@@ -7888,7 +7887,7 @@ export interface Resources {
         "corridor": "简洁走廊"
       },
       "render_outline": {
-        "original": "原作",
+        "original": "默认",
         "subtle": "柔和外轮廓",
         "contrast": "增强外轮廓"
       },

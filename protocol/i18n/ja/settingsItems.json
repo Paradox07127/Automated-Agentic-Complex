@@ -192,7 +192,7 @@
       "corridor": "シンプルな通路"
     },
     "render_outline": {
-      "original": "元のまま",
+      "original": "デフォルト",
       "subtle": "ソフトな外輪郭",
       "contrast": "強調した外輪郭"
     },
