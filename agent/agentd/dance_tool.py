@@ -26,7 +26,7 @@ import time
 
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
-from character_library import LAST, UNDO_S, Library, PackageError, need_space, read_json, write_json
+from character_library import DAMAGE, LAST, UNDO_S, Library, PackageError, need_space, read_json, write_json
 from infra.platform import lower_priority, plain_path
 from motion.mmd_songs import scan
 from motion.zip_import import AUDIO, Failure, fail, placed
@@ -167,9 +167,17 @@ def import_songs(args):
 def bake_name(package): return "%s@%d.%d" % (package.id, package.path.stat().st_mtime_ns // 1_000_000, BAKE)
 
 
+def packages(library):
+    """The installed packages that open; an outdated or damaged one shows on the character page."""
+    for entry in library.snapshot()["characters"]:
+        try: package = library.load_entry(entry)
+        except DAMAGE: continue
+        yield package
+
+
 def list_songs(args):
     library = Library(args.library)
-    names = {bake_name(package): package.id for package in library.packages()}
+    names = {bake_name(package): package.id for package in packages(library)}
     failed = {}
     for path in folder_of(library).glob("cache/*/*/failed.json"):
         if path.parent.name in names: failed.setdefault(path.parents[1].name, {})[names[path.parent.name]] = read_json(path)["reason"]
@@ -363,7 +371,7 @@ def strip(package):
 def clean(args):
     """Takes the dances earlier versions baked into the characters out of them all; those it changed."""
     library, changed = Library(args.library), []
-    for package in library.packages():
+    for package in packages(library):
         if not package.render_enabled or not any(row["id"].startswith("mmd_") for row in animation_rows(package)): continue
         with library.staging() as stages:
             staged = on_stage(package, stages / "overlay")

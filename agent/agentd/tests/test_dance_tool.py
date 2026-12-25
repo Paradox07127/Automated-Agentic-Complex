@@ -175,3 +175,17 @@ class DanceToolTests(unittest.TestCase):
         revision = library.snapshot()["revision"]
         self.assertEqual((self.tool("clean")["characters"], library.snapshot()["revision"]), ([], revision))
         library.install(exported, replace=True); self.assertEqual(rows(), {"fixture_0"})
+
+    def test_a_character_whose_package_is_outdated_takes_no_song_from_the_others(self):
+        import motion_tool
+        from character_library import container
+        library = self.installed(others=["second"])
+        package = library.package("fixture"); stage = self.root / "stage"
+        self.old_dance(motion_tool.on_stage(package, stage), stage)
+        library.publish_overlay("fixture", stage, built_from=package.key_text)
+        [song] = self.add((self.vmd("one"), None))
+        outdated = library.package("second"); archive = container.Package(outdated.path)
+        files = {name: bytes(archive.read(name)) for name in archive.names()}
+        outdated.path.unlink(); container.write(outdated.path, dict(files, **{"bundle.json": json.dumps(dict(outdated.native_entry, format=1)).encode()}))
+        self.assertEqual(set(self.listed()), {song["id"]})
+        self.assertEqual(self.tool("clean")["characters"], ["fixture"])
