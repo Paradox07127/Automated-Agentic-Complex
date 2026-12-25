@@ -53,8 +53,8 @@ MOTION_ASKED_NOTE = ("The user may ask you to act something out, imitate somethi
                      "yourself for exactly that thing. Asked for a chicken, for example: "
                      "[motion:flaps bent elbows like a chicken|4].")
 MOTION_BUSY_NOTE = "No [motion:] marker this turn."
-MOTION_RISE_NOTE = ("You are seated. Write a [motion:...|seconds] marker only if this message of the user's asks you to do a motion: "
-                    "you will stand up first by yourself, so leave standing up out of it, and going somewhere is not an act.")
+MOTION_RISE_NOTE = ("You are seated or holding on to a window. Write a [motion:...|seconds] marker only if this message of the user's asks "
+                    "you to do a motion: you will stand up or let go first by yourself, so leave that out of it, and going somewhere is not an act.")
 
 CATCHPHRASE_REPLIES = 3
 CATCHPHRASE_NOTE = ("Catchphrases in your last {} replies: {}. Word this reply another way from its first word; never "
@@ -278,7 +278,7 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     openings = list(dict.fromkeys(hit.group() for hit in starts if hit)) if source == "proactive" else []
     reminded = motion and (motion != "game" or phrases)
     asked = source in ("text", "voice")
-    held = reminded and server.spatial.holds_posture(asked=asked)
+    held = reminded and server.spatial.holds_posture()
     rises = held and asked and server.spatial.can_rise()
     recent = server.motion.recent_prompts() if motion is True and not held else []
     known = server.motion.library_prompts() if motion is True and not held else []

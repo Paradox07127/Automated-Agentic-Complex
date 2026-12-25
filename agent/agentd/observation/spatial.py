@@ -27,6 +27,7 @@ RETURN_LOOK = 5.0  # seconds she looks up at the user on a return she does not s
 GAVE_WAY_REST = 9.0  # seconds after a cover in which she starts no walk or window seat of her own
 TAKEN = ("drag", "user", "local", "pose")
 SEATS = ("seat", "window_seat")
+LEAVING = ("edge", "drag", "local")  # holders after a window behavior was cancelled: her hand opens, or she falls and lands
 KEPT = 64
 CLIPS_OPEN = 32
 ASKED_WAIT_MAX = 60  # seconds past its lifetime an asked offer waits for a walk or a clip over her seat
@@ -39,7 +40,8 @@ SEAT_COVERED = "covered"
 BODY = ("full_body", "contact")
 TASK = ("session", "agent", "decision")
 SPOKEN = ("speech", "agent")
-HELD = ("sit", "hold_window_edge", "short_walk")
+CONTACT = ("sit", "hold_window_edge")
+HELD = (*CONTACT, "short_walk")
 IN_PLACE = ("face", "idle", "think", "listen", "accompany")
 BLOCKING = ("offstage",)
 CONSUMING = BLOCKING + ("quiet",)
@@ -59,8 +61,8 @@ def _waits(spec):
     return bool(spec.get("chosen")) and spec.get("start") == "after_exit"
 
 
-def _asked_walk(spec):
-    return spec["type"] == "short_walk" and bool(spec.get("asked"))
+def _model_walk(spec):
+    return spec["type"] == "short_walk" and spec["trigger"]["source"] == "agent"
 
 
 def _autonomous(spec):
@@ -287,7 +289,8 @@ class Spatial:
                     self._leave(seat)
                     return
             if not stale and not expired:
-                if seat is not None and (seat["phase"] not in c1.ENDED or self.posture() != "stand") or self._held_off(deferred):
+                if seat is not None and (seat["phase"] not in c1.ENDED or self.posture() != "stand"
+                                         or self.body_state.holder in LEAVING) or self._held_off(deferred):
                     return
             del self._deferred[0]
             if stale or expired:
@@ -307,7 +310,7 @@ class Spatial:
         dropped = [d for d in self._deferred if walk or d[0]["type"] == "perform"]
         self._deferred = [d for d in self._deferred if d not in dropped]
         longer = bool(self._deferred) or seat is not None and not seat.get("leaving") \
-            or any(_asked_walk(r["spec"]) for r in self.active.values())
+            or any(_model_walk(r["spec"]) for r in self.active.values())
         self._deferred.append((spec, now, None if self._deferred else seat,
                                spec["expires_at_ms"] + ASKED_WAIT_MAX * 1000 * longer))
         for deferred in dropped:
@@ -608,10 +611,9 @@ class Spatial:
                 return False, "busy"
             return True, None
 
-    def holds_posture(self, asked=False):
+    def holds_posture(self):
         with self._lock:
-            return self.body_state.holder in SEATS or any(
-                r["behavior"]["type"] in HELD and not (asked and r["behavior"]["type"] == "short_walk") for r in self.active.values())
+            return self.body_state.holder in SEATS or any(r["behavior"]["type"] in CONTACT for r in self.active.values())
 
     def _contended(self, spec, lapsed=()):
         """Under the lock: admit's busy. An expired sit owns its channels until the renderer has stood her up."""
@@ -630,7 +632,7 @@ class Spatial:
         stop step) or a clip the chooser drew, but for a loop."""
         spec = record["spec"]
         if spec["type"] == "short_walk":
-            return record["phase"] == "running" or _asked_walk(spec)
+            return record["phase"] == "running" or _model_walk(spec)
         if _waits(spec) and "running_at" not in record:
             return True
         if not spec.get("chosen") or spec.get("loop") or self.chooser is None:
@@ -653,7 +655,7 @@ class Spatial:
                     return True, None
             self._flush_deferred(s, now)
             refused = self.admit(spec, s, now)[1]
-            if (refused == "busy" and (spec.get("asked") or spec["type"] == "perform" and not self._deferred)
+            if (refused == "busy" and (spec.get("asked") or not self._deferred)
                     or refused == "posture" and spec.get("asked")) and self._held_off(spec):
                 self._defer(spec, now)
                 return True, None
@@ -1001,7 +1003,7 @@ class Spatial:
                 self.director.dropped(self.clock())
             if taken and not self._taken_from_chooser():
                 self._came_free()
-            if state["holder"] == "drag" and self._rising():
+            if self._blocked("dragging") and self._rising():  # holder "drag" is also her fall off a window's top
                 self._drop_deferred("user_drag")
             self._motion_wake.set()
 

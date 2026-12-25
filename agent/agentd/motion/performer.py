@@ -57,7 +57,9 @@ MOVES = ("left", "right", "center", "closer", "farther", "back")
 MOVE_TOOL = {"name": "avatar_move", "description":
     "Walk to another place on the user's screen and stay there: left or right side, center (front middle), closer to the "
     "user, farther away, or back (far behind). Nothing else moves you to another place. A [motion:...] marker in the same "
-    "reply plays when you get there. It may be refused (already_there: you stand there or cannot go nearer, no_stage, busy, typing, stage and so on); accepted only means it was sent, so do not describe it as done when refused.",
+    "reply plays when you get there. When the user asks you to come, you first get up from a seat or a window you went to by "
+    "yourself. It may be refused (already_there: you stand there or cannot go nearer; posture: you sit where the user put you, "
+    "or nobody asked you to get up, and the user can drag you off; no_stage, busy, typing, stage and so on); accepted only means it was sent, so do not describe it as done when refused.",
     "input_schema": {"type": "object", "properties": {
         "where": {"type": "string", "enum": list(MOVES), "description": "Left and right are the user's, as seen on the screen."}},
         "required": ["where"], "additionalProperties": False}}

@@ -828,15 +828,17 @@ class Director:
         return reason == "unsupported"
 
     def leavable(self, later=False):
-        """Her floor sit when she can stand up from it now (later: or once what plays over it ends), else None."""
+        """Her floor sit, or the window seat or edge her routine chose, when she can leave it now (later: or once what plays
+        over it ends), else None. The renderer brings her down from a window without a clip of hers."""
+        held = next((r for r in self.port.active.values() if r["behavior"]["type"] in ("sit", "hold_window_edge")), None)
+        if self._rose is not None or held is None or held.get("exiting") \
+                or not later and (held["phase"] != "running" or self.port.performing()):
+            return None
+        if held["behavior"]["target"] is not None:
+            return held if held["behavior"]["trigger"]["source"] == "tick" else None
         pack = self.port.chooser.pack if self.port.chooser is not None else None
         end = (pack.seat_use or {}).get("exit") if pack is not None else None
-        sit = next((r for r in self.port.active.values() if r["behavior"]["type"] == "sit"), None)
-        if self._rose is not None or end not in (pack.lengths if pack is not None else ()) \
-                or pack.posture(end) != "stand" or sit is None or sit["behavior"]["target"] is not None \
-                or sit.get("exiting") or not later and (sit["phase"] != "running" or self.port.performing()):
-            return None
-        return sit
+        return held if end in (pack.lengths if pack is not None else ()) and pack.posture(end) == "stand" else None
 
     def _send_unit(self, s, now, scene, window):
         """The behavior id her unit went out as; False: none goes to this place, None: a later poll may send it."""

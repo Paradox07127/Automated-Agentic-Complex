@@ -29,6 +29,8 @@ Drag her and let go on the top edge of a window. She sits there until you drag h
 
 When she sits on a window by herself, she fades out where she is, then fades in on top of the window. When she gets down, or when that window is closed or minimized, she drops back to the bottom edge of the screen.
 
+When she went to a window top or a window edge by herself and you ask her in the chat to come over or to do a motion, she first gets down or lets go, and then does it. From where you put her she does not come when asked; drag her away when you want her to leave.
+
 ## Let her push windows
 
 1. Turn on [Allow Operator to Nudge Windows](app:settings/desktop/beh.push).

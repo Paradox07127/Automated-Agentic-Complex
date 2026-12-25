@@ -297,6 +297,68 @@ class AskedRiseTest(DirectedCase):
         self.assertValid()
 
 
+class AskedLeaveTest(DirectedCase):
+    """On a window's top or side she went to by herself, what the user asked for brings her down or has her let go first."""
+
+    def report(self, holder, *blocks):
+        self.rev = getattr(self, "rev", 1) + 1
+        self.spatial.body_report({**BODY, "rev": self.rev, "holder": holder, "blocks": list(blocks)})
+
+    def acts(self):
+        walk = {"type": "short_walk", "target": {"kind": "stage", "across": -0.6}, "exit": ["user_drag"], "behavior_id": "b-mv-0123456789abcdef"}
+        asked = {**perform(self.generation), "asked": True}
+        return {"walk": {**{k: v for k, v in asked.items() if k != "action"}, **walk}, "motion": asked}
+
+    def moves(self):
+        return [m["behavior_id"] for m in self.sent if m["type"] in ("sit", "hold_window_edge", "short_walk", "perform")]
+
+    def test_she_leaves_the_place_of_her_routine_and_then_does_what_was_asked(self):
+        # what the renderer reports from the cancel on: the fall and the landing, or the hand that opens
+        for place, holder, leaving in (("window_top", "window_seat", ("drag", "local")), ("window_edge", "edge", ("edge",))):
+            for name in ("walk", "motion"):
+                with self.subTest(place=place, act=name):
+                    self.setUp()
+                    self.connect("demo", {"short_walk@stage": True})
+                    self.do(place)
+                    [held] = self.moves()
+                    self.report(holder)
+                    del self.unity[held]
+                    self.s.update(speaking=True, line_id="l-1")
+                    self.assertEqual((self.spatial.can_rise(), self.spatial.offer(self.acts()[name])), (True, (True, None)))
+                    self.flush()
+                    self.assertEqual([c[1] for c in self.cancels() if c[0] == held], ["expired"])
+                    for report in leaving:
+                        self.report(report)
+                        self.do((place, "walk"))
+                    self.receipt(held, "cancelled")
+                    self.do((place, "walk"))
+                    self.assertEqual(self.moves(), [held], "the renderer still has her on the way")
+                    self.report(None)
+                    self.step()
+                    self.assertEqual(self.moves(), [held, self.acts()[name]["behavior_id"]])
+                    self.assertValid()
+
+    def test_the_user_s_drag_as_she_comes_down_drops_it(self):
+        self.connect("demo", {"short_walk@stage": True})
+        self.do("window_top")
+        self.report("window_seat")
+        del self.unity[self.sent[-1]["behavior_id"]]
+        self.assertEqual(self.spatial.offer(self.acts()["walk"]), (True, None))
+        self.report("drag", "dragging")
+        self.assertEqual(self.spatial._deferred, [])
+
+    def test_a_window_the_user_put_her_on_keeps_her(self):
+        self.connect("demo", {"short_walk@stage": True})
+        self.report("window_seat")  # a seat of the renderer's own, with no behavior
+        self.s.update(speaking=True, line_id="l-1")
+        self.assertFalse(self.spatial.can_rise())
+        for name, act in self.acts().items():
+            with self.subTest(name):
+                self.assertEqual(self.spatial.offer(act), (False, "posture"))
+        self.flush()
+        self.assertEqual((self.sent, self.cancels()), ([], []))
+
+
 class LeavingSeatTest(DirectedCase):
     def test_a_seat_the_renderer_is_leaving_gets_no_more_gestures_and_the_next_one_does(self):
         root = tempfile.mkdtemp()

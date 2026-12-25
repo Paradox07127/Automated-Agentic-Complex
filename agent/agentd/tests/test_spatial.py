@@ -366,6 +366,31 @@ def perform(generation):
             "action": {"id": "dialog_single_wave1", "length_s": 2.0}}
 
 
+class OwnWalkTest(SpatialCase):
+    def test_an_act_of_a_line_nobody_asked_for_waits_for_the_end_of_her_own_walk(self):
+        move = {**{k: v for k, v in perform(self.generation).items() if k != "action"}, "type": "short_walk",
+                "target": {"kind": "stage", "across": -0.6}, "behavior_id": "b-mv-0123456789abcdef"}
+        for act in (perform(self.generation), move):
+            with self.subTest(act["type"]):
+                self.setUp()
+                self.connect("demo", {"short_walk@stage": True})
+                self.do("walk")
+                moves = lambda: [m["behavior_id"] for m in self.sent if m["type"] in ("short_walk", "perform")]  # noqa: E731
+                [walk] = moves()
+                self.s.update(speaking=True, line_id="l-1")
+                self.assertEqual((self.spatial.holds_posture(), self.spatial.offer(act)), (False, (True, None)))
+                self.step()
+                self.assertEqual((moves(), self.cancels()), ([walk], []))
+                self.receipt(walk, "completed")
+                self.assertEqual(moves(), [walk, act["behavior_id"]])
+        self.setUp()
+        self.connect("demo", {"short_walk@stage": True})
+        self.s.update(speaking=True, line_id="l-1")
+        self.assertEqual([self.spatial.offer(act) for act in (move, perform(self.generation))], [(True, None)] * 2)
+        self.flush()
+        self.assertEqual(self.ids(), [move["behavior_id"]], "a motion of the same line plays when she gets there")
+
+
 class ServerCase(unittest.TestCase):
     def setUp(self):
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI, events_token=EVENTS)
