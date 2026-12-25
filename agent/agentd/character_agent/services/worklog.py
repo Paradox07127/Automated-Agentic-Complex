@@ -201,13 +201,13 @@ class WorkLogService:
 
     def run_session(self, segment, now):
         key = (segment["kind"], segment["session_key"], segment["start"])
-        held = self.held.get(key)
+        held, sources = self.held.get(key), canonical_json.digest(segment["sources"])
         if held is None:
             # After a restart: text past the coding log's TEXT_KEEP_S is blank, so a new digest would differ.
             stored = next((row for row in self.log.sessions_on(datetime.date.fromtimestamp(segment["start"]).isoformat())
                            if (row["kind"], row["session_key"], row["start"]) == key), None)
-            held = (stored["sources"], stored) if stored is not None else None
-        before = held[1] if held is not None and held[0] == segment["sources"] else None
+            held = (stored["sources_sha256"], stored) if stored is not None else None
+        before = held[1] if held is not None and held[0] == sources else None
         if before is not None and not (before["state"] == "pending" or before["state"] == "failed"
                                        and before["attempts"] < ATTEMPTS and now - before["updated_at"] >= RETRY):
             return before["state"]
@@ -245,7 +245,7 @@ class WorkLogService:
         if row["state"] == "pending" or row["state"] == "failed" and row["attempts"] < ATTEMPTS:
             outcome = self._ask(ident, full, material, generation)
             row = self.log.stored_session(ident) or row
-        self.held[key] = (segment["sources"], row)
+        self.held[key] = (sources, row)
         return outcome if outcome in (*CAPS, "unavailable") else row["state"]
 
     def _previous(self, segment):

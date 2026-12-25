@@ -5,12 +5,13 @@ import json
 import threading
 import time
 
+from infra.canonical_json import digest
 from observation.blacklist import judges
 from observation.timeline import made_from
 from personal.episodes import NO_WINDOW, hides_any
 
 SESSION_COLUMNS = ("id", "character_id", "kind", "agent", "session_key", "project", "cwd", "day", "start", "end",
-                   "status", "title", "body", "yours", "agent_events", "away", "requires", "sources",
+                   "status", "title", "body", "yours", "agent_events", "away", "requires", "sources_sha256",
                    "input_sha256", "run_id", "model", "state", "attempts", "created_at", "updated_at")
 SELECT_SESSION = f"SELECT {', '.join(SESSION_COLUMNS)} FROM session_summaries WHERE character_id = ?"
 DAY_COLUMNS = ("id", "character_id", "period", "date", "timezone", "headline", "body", "inject", "partial", "sources",
@@ -123,7 +124,7 @@ class WorkLog:
                "project": project, "cwd": cwd, "day": datetime.date.fromtimestamp(start).isoformat(), "start": start,
                "end": end, "status": "unknown", "title": "", "body": "{}", "yours": yours,
                "agent_events": agent_events, "away": int(away), "requires": _dump(sorted(set(requires))),
-               "sources": _dump(list(sources)), "input_sha256": input_sha256, "state": "pending", "created_at": now,
+               "sources_sha256": digest(list(sources)), "input_sha256": input_sha256, "state": "pending", "created_at": now,
                "updated_at": now}
         with self.lock:
             if self._stale(generation):
@@ -132,7 +133,7 @@ class WorkLog:
                 f"INSERT INTO session_summaries ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})"
                 " ON CONFLICT(id) DO UPDATE SET end = excluded.end, project = excluded.project, cwd = excluded.cwd,"
                 " yours = excluded.yours, agent_events = excluded.agent_events, away = excluded.away,"
-                " requires = excluded.requires, sources = excluded.sources,"
+                " requires = excluded.requires, sources_sha256 = excluded.sources_sha256,"
                 " state = CASE WHEN input_sha256 = excluded.input_sha256 THEN state ELSE 'pending' END,"
                 " input_sha256 = excluded.input_sha256, updated_at = excluded.updated_at", tuple(row.values()))
             self.db.commit()

@@ -1,4 +1,5 @@
 from contextlib import closing, suppress
+import json
 import logging
 import os
 from pathlib import Path
@@ -6,6 +7,7 @@ import sqlite3
 import threading
 
 from infra import paths
+from infra.canonical_json import digest
 
 
 LOG = logging.getLogger(__name__)
@@ -26,7 +28,7 @@ SCHEMA = (
     "CREATE UNIQUE INDEX IF NOT EXISTS personal_delivery_version ON personal_deliveries(canonical_task_id,delivery_version)",
     "CREATE TABLE IF NOT EXISTS personal_delivery_events (delivery_id TEXT NOT NULL, revision INTEGER NOT NULL,"
     " state TEXT NOT NULL, at REAL NOT NULL, actor TEXT NOT NULL, PRIMARY KEY(delivery_id,revision))",
-    'CREATE TABLE IF NOT EXISTS session_summaries (id TEXT PRIMARY KEY, character_id TEXT NOT NULL, kind TEXT NOT NULL, agent TEXT, session_key TEXT NOT NULL, project TEXT, cwd TEXT, day TEXT NOT NULL, start REAL NOT NULL, end REAL NOT NULL, status TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, task_id TEXT, yours INTEGER NOT NULL DEFAULT 0, agent_events INTEGER NOT NULL DEFAULT 0, away INTEGER NOT NULL DEFAULT 0, requires TEXT NOT NULL, sources TEXT NOT NULL, input_sha256 TEXT NOT NULL, run_id TEXT, model TEXT, state TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, created_at REAL NOT NULL, updated_at REAL NOT NULL)',
+    'CREATE TABLE IF NOT EXISTS session_summaries (id TEXT PRIMARY KEY, character_id TEXT NOT NULL, kind TEXT NOT NULL, agent TEXT, session_key TEXT NOT NULL, project TEXT, cwd TEXT, day TEXT NOT NULL, start REAL NOT NULL, end REAL NOT NULL, status TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, task_id TEXT, yours INTEGER NOT NULL DEFAULT 0, agent_events INTEGER NOT NULL DEFAULT 0, away INTEGER NOT NULL DEFAULT 0, requires TEXT NOT NULL, sources_sha256 TEXT NOT NULL, input_sha256 TEXT NOT NULL, run_id TEXT, model TEXT, state TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, created_at REAL NOT NULL, updated_at REAL NOT NULL)',
     'CREATE INDEX IF NOT EXISTS session_summaries_day ON session_summaries(character_id, day, start)',
     'CREATE INDEX IF NOT EXISTS session_summaries_task ON session_summaries(task_id)',
     'CREATE INDEX IF NOT EXISTS session_summaries_key ON session_summaries(session_key, start)',
@@ -231,7 +233,7 @@ def truncate_owed():
 
 PRIVATE_PRAGMAS = ("journal_mode=WAL", "busy_timeout=5000", "journal_size_limit=4194304", "secure_delete=ON")
 
-USER_VERSION = 4
+USER_VERSION = 5
 MIGRATIONS = {2: ("ALTER TABLE commitments ADD COLUMN handled_at REAL",
                   *(f"ALTER TABLE model_usage DROP COLUMN {name}" for name in ("incomplete", "failed", "cancelled", "local")))}
 
@@ -248,6 +250,15 @@ class NewerStoreError(Exception):
 
     def __init__(self, path, version):
         super().__init__(f"{path} is at user_version {version}; this agentd reads up to {USER_VERSION}")
+
+
+def _digest_sources(db):
+    """A session's list of source ids, up to 900 KB, becomes the digest it is compared by; none is summarised again."""
+    if not db.execute("SELECT 1 FROM pragma_table_info('session_summaries') WHERE name = 'sources'").fetchone():
+        return
+    db.execute("ALTER TABLE session_summaries RENAME COLUMN sources TO sources_sha256")
+    for ident, sources in db.execute("SELECT id, sources_sha256 FROM session_summaries").fetchall():
+        db.execute("UPDATE session_summaries SET sources_sha256 = ? WHERE id = ?", (digest(json.loads(sources)), ident))
 
 
 def _back_up(db, path):
@@ -307,8 +318,12 @@ def open_store(path, split=None, merge=None):
                 db.execute(statement)
             if 0 < version < 4:
                 merge(db)
+            if 0 < version < 5:
+                _digest_sources(db)
             db.execute(f"PRAGMA user_version = {USER_VERSION}")
-        if left or 0 < version < 4:
+        if 0 < version < 5:
+            db.execute("PRAGMA incremental_vacuum").fetchall()  # gives the lists' pages back to the disk
+        if left or 0 < version < 5:
             db.truncate_wal()
         return db
     except BaseException:

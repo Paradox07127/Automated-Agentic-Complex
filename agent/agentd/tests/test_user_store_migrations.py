@@ -436,6 +436,19 @@ class UserStoreMigrationsTest(unittest.TestCase):
                 lists.remove(field, value)
             self.assertIsNotNone(log.day("2026-11-04"))
 
+    def test_the_sources_of_a_session_become_the_digest_that_keeps_it_from_being_summarised_again(self):
+        sources = [f"rec-{n}" for n in range(3)]
+        with closing(open_store(self.path)) as db:
+            ident = WorkLog(db, lambda: "aster").add_segment("agent_session", "s1", NOON, NOON + 60, input_sha256="h", requires=[],
+                                                             sources=sources)
+            written = db.execute("SELECT sources_sha256 FROM session_summaries").fetchall()
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("ALTER TABLE session_summaries RENAME COLUMN sources_sha256 TO sources")
+            db.execute("UPDATE session_summaries SET sources = ?", (json.dumps(sources),))
+            db.execute("PRAGMA user_version = 4")
+        with closing(open_store(self.path)) as db:
+            self.assertEqual(db.execute("SELECT id, sources_sha256 FROM session_summaries").fetchall(), [(ident, *written[0])])
+
     def test_a_store_from_a_newer_version_is_refused_untouched(self):
         open_store(self.path).close()
         with closing(sqlite3.connect(self.path)) as db:
