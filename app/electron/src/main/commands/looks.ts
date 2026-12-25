@@ -13,7 +13,7 @@ interface LooksCommandOptions {
 }
 
 /** agentd's `/feed` `looks` event: her own change of appearance or one appearance's mod switches, checked by agentd
- *  against `character`. */
+ *  against `character`; with neither, only the question what she wears. */
 interface FeedLooks {
   request_id: string;
   character: string;

@@ -40,7 +40,7 @@ class AvatarOutfitToolTest(integration.IntegrationFixture):
 
     def test_a_valid_call_publishes_one_looks_event_and_returns_its_receipt(self):
         event, joined = self.change({"appearance": "mod_a",
-                                     "mods": {"appearance": "mod_a", "values": {"coat": 1}}, "reason": "下雨了"})
+                                     "mods": {"appearance": "mod_a", "values": {"coat": 1}}})
         self.assertRegex(event["request_id"], r"^[0-9a-f]{16}$")
         self.assertEqual(event, {"seq": event["seq"], "request_id": event["request_id"], "character": "fixture",
                                  "appearance": "mod_a",
@@ -49,14 +49,22 @@ class AvatarOutfitToolTest(integration.IntegrationFixture):
         self.assertEqual(self.request("POST", "/shell/receipts", receipt), (200, {"applied": True}))
         self.assertEqual(joined(), {"ok": True, "appearance": "mod_a", "values": {"coat": 1, "color": 0}})
         self.assertEqual(self.looks(), [])
-        self.assertEqual(self.native("avatar_outfits_list", {})["current"], {"appearance": "mod_a", "values": {"coat": 1, "color": 0}})
         self.assertEqual(self.request("POST", "/shell/receipts", receipt), (200, {"applied": False}))
 
-    def test_what_she_wears_follows_a_receipt_that_came_after_she_stopped_waiting(self):
-        with patch("character.looks.WAIT_S", 0.3):
-            event, joined = self.change({"appearance": "mod_a", "reason": "下雨了"})
-            self.assertEqual(joined(), {"ok": False, "reason": "timeout"})
+    def test_the_list_says_what_the_shell_shows_her_in_now(self):
+        result = {}
+        thread = threading.Thread(target=lambda: result.update(self.native("avatar_outfits_list", {})), daemon=True)
+        thread.start()
+        support.until(self, self.looks)
+        [event] = self.looks()
+        self.assertEqual(event, {"seq": event["seq"], "request_id": event["request_id"], "character": "fixture"})
+        shown = {"appearance": "mod_a", "values": {"coat": 1}}
+        self.request("POST", "/shell/receipts", {"request_id": event["request_id"], "ok": True, "result": shown})
+        thread.join(5)
+        self.assertEqual(result["current"], shown)
+        with patch("character.looks.WAIT_S", 0.1):
+            self.assertIsNone(self.native("avatar_outfits_list", {})["current"])
+
+    def test_a_call_that_changes_nothing_is_refused_and_not_sent(self):
+        self.assertEqual(self.native("avatar_outfit", {}), {"error": {"code": "invalid_arguments"}})
         self.assertEqual(self.looks(), [])
-        receipt = {"request_id": event["request_id"], "ok": True, "result": {"appearance": "mod_a", "values": {}}}
-        self.assertEqual(self.request("POST", "/shell/receipts", receipt), (200, {"applied": True}))
-        self.assertEqual(self.native("avatar_outfits_list", {})["current"], {"appearance": "mod_a", "values": {}})

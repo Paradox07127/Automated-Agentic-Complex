@@ -11,13 +11,13 @@ class ShellRequests:
 
     def __init__(self, feed):
         self._feed, self._lock = feed, threading.Lock()
-        self._asked = OrderedDict()  # request_id -> (Future of its receipt, what each receipt is given to)
+        self._asked = OrderedDict()  # request_id -> Future of its receipt
 
-    def ask(self, event, body, wait_s, took=lambda receipt: None):
-        """The receipt, or None when none came within wait_s seconds; took also gets one that comes later."""
+    def ask(self, event, body, wait_s):
+        """The receipt, or None when none came within wait_s seconds."""
         request_id, answer = secrets.token_hex(8), Future()
         with self._lock:
-            self._asked[request_id] = answer, took
+            self._asked[request_id] = answer
             while len(self._asked) > KEPT:
                 self._asked.popitem(last=False)
         asked = self._feed.publish(event, {"request_id": request_id, **body})
@@ -32,9 +32,8 @@ class ShellRequests:
     def receipt(self, body):
         """Whether it answers something asked."""
         with self._lock:
-            answer, took = self._asked.pop(body["request_id"], (None, None))
+            answer = self._asked.pop(body["request_id"], None)
         if answer is None:
             return False
-        took(body)
         answer.set_result(body)
         return True

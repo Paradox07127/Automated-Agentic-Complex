@@ -17,3 +17,14 @@ test('her own change of outfit stops at the first failure, and one meant for ano
   assert.deepEqual([calls, posted.map((p) => [p.ok, p.reason])], [['mod_a'], [[false, 'no link'], [false, 'character_changed'], [false, 'unreadable']]]);
   assert.ok(logged.includes('FEED looks unreadable'));
 });
+
+test('a request without a change answers what she wears and changes nothing', async () => {
+  const posted: unknown[] = [];
+  const looks = { setAppearance: async () => assert.fail(), saveModSettings: async () => assert.fail(),
+    modSettings: () => ({ mod_a: { coat: 1 } }) } as unknown as Parameters<typeof looksCommands>[0]['looks'];
+  const feed = looksCommands({ looks, link: { currentCharacter: 'pelica', currentAppearance: 'mod_a' }, log: () => {},
+    post: async (_path, body) => { posted.push(body); return { status: 200 }; } });
+  feed({ event: 'looks', id: '1', data: JSON.stringify({ seq: 5, request_id: '0123456789abcdef', character: 'pelica' }) });
+  assert.ok(await until(2, () => posted.length === 1));
+  assert.deepEqual(posted, [{ request_id: '0123456789abcdef', ok: true, result: { appearance: 'mod_a', values: { coat: 1 } } }]);
+});
