@@ -84,7 +84,7 @@ class ThoughtsTest(unittest.TestCase):
         self.client, self.published = FakeSemantic(), []
         self.scene, self.stay, self.busy, self.allowed, self.user = scene(), None, False, True, user()
         self.rows, self.outcomes = [session("claude:A", "thinking", "/work/SECRET-PROJECT")], []
-        self.contexts, self.known, self.title, self.tasks = [], "", "the user", []
+        self.contexts, self.known, self.title, self.tasks, self.loaded = [], "", "the user", [], True
         self.start()
 
     def start(self, **config):
@@ -97,7 +97,7 @@ class ThoughtsTest(unittest.TestCase):
                           egress=EgressPolicy(), log=self.log, busy=lambda: self.busy, stay=lambda: self.stay,
                           clock=lambda: self.now, monotonic=lambda: self.now, spawn=lambda f: f(),
                           greeting=lambda: "欢迎回来。", known=lambda: self.known, user=lambda: self.title,
-                          tasks=lambda: self.tasks)
+                          tasks=lambda: self.tasks, loaded=lambda: self.loaded)
 
     def publish(self, event, data):
         self.published.append((event, data))
@@ -142,6 +142,17 @@ class ThoughtsTest(unittest.TestCase):
         held(lambda: self.gate.set_muted({"thought", "back"}))
         held(lambda: setattr(self.gate, "enabled", False))
         held(lambda: setattr(self, "user", user(stage="offstage", presence="away")))
+
+    def test_without_a_character_nothing_is_worded_and_what_happens_after_one_loads_is(self):
+        self.busy = True
+        self.tell(subject="held")
+        self.busy = self.loaded = False
+        self.tell()
+        self.ticks(1)
+        self.assertEqual((self.client.calls, self.thoughts()), ([], []))
+        self.loaded = True
+        self.tell()
+        self.assertEqual(self.kinds(), ["started"])
 
     def test_one_event_gives_one_line_whatever_kinds_it_comes_as(self):
         ready = {"text": "测试没通过", "offer": None, "reply": None}

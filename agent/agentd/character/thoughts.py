@@ -166,14 +166,14 @@ class Thoughts:
                  sessions=lambda: {"sessions": [], "outcomes": []}, consent=lambda: False, *, egress, log,
                  busy=lambda: False, stay=lambda: None, glance=lambda: None, greeting=lambda: None,
                  clock=time.time, monotonic=time.monotonic, spawn=_thread, work=lambda cwds: "", user=lambda: PROMPT_USER,
-                 known=lambda: "", tasks=lambda: []):
+                 known=lambda: "", tasks=lambda: [], loaded=lambda: True):
         """consent() -> titles and text may reach the model. tasks() -> those a model may be told of now. stay() ->
         AttentionStore.dwell(). glance() -> what ends the look at the front window, or None. greeting() -> the welcome of her
-        card, for when no model can word one."""
+        card, for when no model can word one. loaded() -> there is a character to say anything."""
         self.gate, self.publish, self.semantic, self.user = gate, publish, semantic, user
         self.scene, self.context, self.sessions, self.consent = scene, context, sessions, consent
         self.work, self.log, self.egress, self.busy, self.stay = work, log, egress, busy, stay
-        self.glance, self.greeting, self.known, self.tasks = glance, greeting, known, tasks
+        self.glance, self.greeting, self.known, self.tasks, self.loaded = glance, greeting, known, tasks, loaded
         self.clock, self.spawn = clock, spawn
         self.monotonic = monotonic  # for elapsed seconds, which a sleep of the computer does not add to
         self.on_decision = None
@@ -189,6 +189,8 @@ class Thoughts:
 
     def tell(self, trigger):
         """True when she says it now or keeps it for a better moment; the same event is told only once."""
+        if not self.loaded():
+            return False
         with self._lock:
             if trigger.subject in self._done or (trigger.kind, trigger.subject) in self._done:
                 return False
@@ -212,6 +214,8 @@ class Thoughts:
 
     def tick(self):
         """Once a second: says one line of what waited, when its moment has come."""
+        if not self.loaded():
+            return
         with self._lock:
             if not self._held or self._wording is not None:
                 return

@@ -47,7 +47,8 @@ def start_thoughts(server):
                                glance=lambda: server.glance_over if server.glance(None, None) is None else None,
                                greeting=greeting, clock=server.clock,
                                known=lambda: server.character_agent.knowledge().known(),
-                               tasks=lambda: server.character_agent.observations.tasks())
+                               tasks=lambda: server.character_agent.observations.tasks(),
+                               loaded=lambda: server.character is not None)
     server.thoughts.on_decision = server._decision
     server.signals = Signals(server.gate, server.thoughts, server.registry, sessions=server.sessions,
                              presence=lambda: server.user_now.snapshot()["presence"],
