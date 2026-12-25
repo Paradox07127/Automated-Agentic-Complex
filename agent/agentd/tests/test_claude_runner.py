@@ -104,6 +104,26 @@ class ClaudeRunnerTest(unittest.TestCase):
         runner.query("run-2")
         self.assertEqual(runner.next("permission_request")[0]["run_id"], "run-2")
 
+    def test_a_stop_takes_with_it_the_words_said_meanwhile_and_the_commands_that_run_on(self):
+        for script in ("shell", "shell-old"):
+            with self.subTest(script):
+                workspace = tempfile.TemporaryDirectory()
+                self.addCleanup(workspace.cleanup)
+                runner = Link(self, "claude", script, native_tools=True, workspace_dir=workspace.name)
+                runner.next("ready")
+                runner.query()
+                runner.next("item")
+                runner.runner.send({"type": "steer", "run_id": "run-1", "steer_id": "s", "text": "Also this"})
+                self.assertTrue(runner.next("steer_result")[0]["accepted"])
+                runner.runner.send({"type": "interrupt", "run_id": "run-1"})
+                if script == "shell-old":  # its answer to those words would pass for the answer to the next message
+                    self.assertEqual(runner.next("error")[0]["code"], "cancelled")
+                    continue
+                self.assertEqual(runner.next("result")[0]["subtype"], "cancelled")
+                runner.query("run-2")
+                self.assertEqual(runner.next("result")[0]["text"], "Read my notes")
+                self.assertIn({"subtype": "stop_task", "task_id": "task-1"}, [entry["request"] for entry in runner.logged("control")])
+
     def test_a_tool_the_session_starts_with_is_never_left_to_claude_codes_tool_search(self):
         workspace = tempfile.TemporaryDirectory()
         self.addCleanup(workspace.cleanup)

@@ -3,7 +3,7 @@ import re
 
 from brain.language import SYSTEM_RULE, localized
 from brain.markers import unsounded
-from brain.persona import catchphrases_in, render_guide_examples, render_persona
+from brain.persona import catchphrases_in, manner_of, render_guide_examples, render_persona
 from character_agent.services.interactions import question_text, said_before
 from character_agent.services.semantic import MARKER
 from character_agent.services.work import ENDED_FOR, OPEN, latest_step, works
@@ -242,19 +242,18 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
 
 
 def build_turn_prompts(controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
-                       source, side, resume_run_id, scope_id, setting, card, motion, embodied, own_model, mouth,
+                       source, side, resume_run_id, scope_id, setting, card, own_card, motion, embodied, own_model, mouth,
                        history, lore, unheard, egress, offer, knowledge):
+    """own_card: card before the reply language changed parts of it."""
     phrases = server.motion.phrases() if motion and server.motion is not None else []
     server.sync_privacy()  # a consent revoked in the saved config holds for the facts and observation context too
     mode, offered = offer.mode, {definition['name'] for definition in offer.definitions}
     knowledge.lore = mouth.lore
     voice = None if server.speech is None else ENGINE_INFO[server.speech.engine.provider]
     sounds = voice is not None and voice.breeze and saved_switch(server.privacy_config, "voice_inline_sounds")
-    spoken_zh = voice is not None and not server.muted and not voice.reads_english
-    system = render_persona(card, motion, phrases, embodied=embodied, own_model=own_model,
-                            sounds=controller.reply_language.current(setting) if sounds else None, spoken_zh=spoken_zh,
-                            on_event=mode == "embodied_only") + \
-        ("" if mode == "embodied_only" else "\n\n" + RULES) + ("\n" + TEACHING if "desktop_show" in offered and not side else "") + \
+    said = dict(sounds=controller.reply_language.current(setting) if sounds else None,
+                spoken_zh=voice is not None and not server.muted and not voice.reads_english)
+    system = ("" if mode == "embodied_only" else "\n\n" + RULES) + ("\n" + TEACHING if "desktop_show" in offered and not side else "") + \
         ("\n" + SIDE_INSTRUCTIONS if side else "")
     if not trace.get("remember", True):
         system += ("\nNothing in this turn enters long-term memory, so propose no memory changes, write no files, take no desktop "
@@ -267,6 +266,8 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
             "".join(f"\n- {entry['keys'][0]}" for entry in mouth.lore.entries)
     if setting != "harness":
         system += "\n" + SYSTEM_RULE
+    sheet = lambda card, **said: render_persona(card, motion, phrases, embodied=embodied, own_model=own_model,  # noqa: E731
+                                                on_event=mode == "embodied_only", **said)
     used = catchphrases_in(card, [turn[1]["content"] for turn in history[-CATCHPHRASE_REPLIES:]])
     on_event = [turn[0]["content"].startswith("<event ") for turn in history]
     history = _egressed(history, egress)
@@ -300,4 +301,4 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
             context += '\nSelected material (read it with your own file tools, without asking which; copy each path exactly ' \
                        'as written here, do not retype it, and do not list its folder): '
             context += egress.observed(', '.join(names[:32])) + (f' ({len(names)} in all)' if len(names) > 32 else '')
-    return system, before_input, history, unheard_text, context, quoted, directives
+    return sheet(card, **said) + system, sheet(own_card) + system, manner_of(card, **said), before_input, history, unheard_text, context, quoted, directives

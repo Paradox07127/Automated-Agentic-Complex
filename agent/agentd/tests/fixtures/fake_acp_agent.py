@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Scripted ACP v1 agent for the ACP runner and backend tests; stdout is ACP JSON-RPC only.
 
-FAKE_ACP_SCRIPT picks the prompt turn (normal, exit, permissions, web, edit, writes, own_tool, echo).
+FAKE_ACP_SCRIPT picks the prompt turn (normal, exit, permissions, web, edit, writes, own_tool, busy, echo).
 FAKE_ACP_LOG names a JSON-lines file that records each session/new and each permission answer.
 FAKE_ACP_GRANDCHILD=1 starts, with session/new, a process that holds a file open in the session cwd and
 appends to <FAKE_ACP_LOG>.beat every 50 ms for 30 s.
@@ -118,6 +118,8 @@ def turn(request_id):
     elif SCRIPT == "exit":
         chunk("partial")
         os._exit(3)
+    elif SCRIPT == "busy":
+        return send({"id": request_id, "error": {"code": -32603, "message": "Internal error: Overloaded"}})
     elif SCRIPT in ("permissions", "web"):
         for call in PERMISSION_CALLS if SCRIPT == "permissions" else WEB_CALLS:
             answer = request("session/request_permission", {"sessionId": state["session"], "toolCall": call,

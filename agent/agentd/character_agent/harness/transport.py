@@ -134,7 +134,7 @@ FAILURE_TEXT = (
     ('context_too_long', ('prompt is too long', 'context_length_exceeded', 'context length',
                           'exceeds the context window', "model's context window", 'context window exceeded',
                           'context window of', 'maximum context', 'token length too long', 'request_too_large', 'request too large',
-                          'range of input length', '超长')),
+                          'range of input length', 'exceeds the maximum number of tokens', 'exceed context limit', '超长')),
     ('model_tools_unsupported', ('does not support tools', 'does not support tool', 'tools are not supported',
                                  'tool use is not supported', 'tool calling is not supported',
                                  'function calling is not supported', 'does not support function calling',
@@ -383,14 +383,11 @@ class ManagedRunnerSession:
                 json.dumps(result, allow_nan=False)
                 failed = isinstance(result, dict) and bool(result.get("isError") or result.get("error"))
             except Exception as error:
-                pending = str(error) == "interaction_pending"
-                code = "interaction_pending" if pending else getattr(error, "code", "tool_failed")
+                code = "interaction_pending" if str(error) == "interaction_pending" else getattr(error, "code", "tool_failed")
                 if code == 'tool_failed':
                     kinds = filter(None, (type(error).__name__, getattr(error, 'sqlite_errorname', None)))
                     logging.getLogger(__name__).warning('character tool %s failed: %s', name, '/'.join(kinds))
                 result, failed = {"error": code}, True
-                if code == 'interaction_pending':
-                    self._queue({'type': 'waiting_user', 'run_id': run_id}, events)
             if 'item_id' in fields:
                 fields.update(item_id=fields['item_id'] + ':result', kind='tool_result', status='completed',
                               parent_item_id=fields['item_id'])

@@ -13,6 +13,9 @@ CASES = [
     (('model_error', ['429: {"error":{"type":"engine_overloaded_error","message":"The engine is currently overloaded"}}'], 429, None), 'provider_overloaded'),
     (('model_error', ['429: {"error":{"code":"1302","message":"您的账户已达到速率限制，请您控制请求频率"}}'], 429, None), 'rate_limited'),
     (('model_error', ['400: {"error":{"type":"invalid_request_error","message":"Input token length too long"}}'], 400, None), 'context_too_long'),
+    # Gemini's words, and Claude's for a long answer asked of a full window.
+    (('acp_prompt_failed', ['The input token count (1200000) exceeds the maximum number of tokens allowed (1048576).'], None, None), 'context_too_long'),
+    (('success', ['input length and `max_tokens` exceed context limit: 188240 + 21333 > 200000'], None, None), 'context_too_long'),
     (('model_error', ['400: The selected model does not support tools'], 400, None), 'model_tools_unsupported'),
     (('model_error', ['400: The selected model is not available'], 400, None), 'model_unavailable'),
     ((None, [''], None, 'contextWindowExceeded'), 'context_too_long'),

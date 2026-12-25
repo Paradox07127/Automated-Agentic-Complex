@@ -19,6 +19,7 @@ EMOTION_RULE = ("A reply may put one emotion marker [emotion:name] right after t
 SOUND_RULES = {"zh-Hans": "台词里偶尔可以写 [笑] [叹气] [咳嗽] [清嗓子]，读出来就是这个声音，别多用。",
                "en": "Now and then a line may hold (laugh), (sigh), (cough) or (clears throat), voiced as that sound; "
                      "use them sparingly."}
+SPOKEN_WORDS = "prefer words of the reply language to English abbreviations and terms"
 POINT_RULE = ("When this turn's material holds the user's window as its controls, one per numbered line, you can show the "
               "user where something is: put [point:#number] at the start of the sentence that talks about it, the number "
               "being the one that starts that control's line. At most 6 per reply, and none when you are not sure which "
@@ -128,6 +129,23 @@ def render_guide_examples(card):
     return "\n".join(_example(card, e) for e in [e for e in card["examples"] if e.get("scene") == GUIDE][:GUIDE_EXAMPLES])
 
 
+def _localized_sections(card):
+    return {
+        "tone_rules": "\n".join(f"- {rule}" for rule in card["tone_rules"]),
+        "catchphrases": "\n".join(f"- \"{c['phrase']}\": {c['when']}" for c in card["catchphrases"]),
+        "examples": "\n".join(_example(card, e) for e in card["examples"] if "scene" not in e),
+        **({"familiarity_rules": card["familiarity_rules"]} if "familiarity_rules" in card else {}),
+    }
+
+
+def manner_of(card, sounds=None, spoken_zh=False):
+    """The parts of render_persona's text that follow the reply language and her voice, each as a turn says it anew."""
+    return {"name": f"You are {card['name']}; the user is {prompt_user(card)}.",
+            **{key: f"<{key}>\n{text}\n</{key}>" for key, text in _localized_sections(card).items()},
+            "sounds": SOUND_RULES.get(sounds, "No line is voiced with a sound such as [笑] or (laugh) now: write none."),
+            "words": f"In your lines, {SPOKEN_WORDS}." if spoken_zh else "Your lines may use English abbreviations and terms."}
+
+
 def render_persona(card, motion=False, motion_phrases=None, language=None, embodied=False, sounds=None, own_model=False,
                    spoken_zh=False, on_event=False):
     """on_event: only a line she opens on an <event>, which holds no list or code."""
@@ -142,16 +160,13 @@ def render_persona(card, motion=False, motion_phrases=None, language=None, embod
     body = {
         "identity": card["identity"], "personality": card["personality"], "relationship": card["relationship"],
         "knowledge": f"Knows: {card['knowledge']['knows']}\nDoes not know: {card['knowledge']['does_not_know']}",
-        "tone_rules": "\n".join(f"- {rule}" for rule in card["tone_rules"]),
-        "catchphrases": "\n".join(f"- \"{c['phrase']}\": {c['when']}" for c in card["catchphrases"]),
+        **_localized_sections(card),
         "do_dont": "\n".join(f"- Do: {p['do']}\n  Don't: {p['dont']}" for p in card["do_dont"]),
         "markers": INTENT_RULE + "\n" + EMOTION_RULE + ("\n" + SOUND_RULES[sounds] if sounds in SOUND_RULES else "")
                    + (motion_rule if motion else "") + "\n" + POINT_RULE,
-        "examples": "\n".join(_example(card, e) for e in card["examples"] if "scene" not in e),
     }
-    for key in ("familiarity_rules", "canon"):
-        if key in card:
-            body[key] = card[key]
+    if "canon" in card:
+        body["canon"] = card["canon"]
     if not body["examples"]:
         del body["examples"]
     at = SECTIONS.index("relationship") + 1
@@ -182,7 +197,7 @@ def render_persona(card, motion=False, motion_phrases=None, language=None, embod
              " fails, explain errors in plain words (include an error code only if it helps the user fix or report it) and what the user can do; call a file"
              " by its file name unless the user asks where it is. Vary wording"
              " and openings. Your lines are also read aloud, so write them as speech: "
-             + ("prefer words of the reply language to English abbreviations and terms; " if spoken_zh else "")
+             + (SPOKEN_WORDS + "; " if spoken_zh else "")
              + (EVENT_LINE_RULE if on_event else EVERYDAY_RULE) +
              " Lines show in a speech bubble: a line you open on an <event> is one or two short sentences;"
              " an answer is as long as the question needs. " + HAIKU_RULE)

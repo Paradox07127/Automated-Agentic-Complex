@@ -311,7 +311,11 @@ class CodexTurnTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_cancel_while_the_turn_starts_interrupts_the_new_turn(self):
         subject, frames = await self.start("slow-start")
         await asyncio.sleep(.1)
-        await subject.interrupt("run-1")
+        with patch.object(subject.client, "request", wraps=subject.client.request) as asked:
+            await subject.interrupt("run-1")
+            await asyncio.sleep(0)
+        # An interrupt leaves the commands Codex runs beside its turns.
+        self.assertIn("thread/backgroundTerminals/clean", [call.args[0] for call in asked.call_args_list])
         # wait_for would cancel the run, which then ends as cancelled anyway.
         self.assertTrue((await asyncio.wait({subject.run_task}, timeout=30))[0])
         # The session id: Codex itself said that the turn is over, so it does not go on unseen.

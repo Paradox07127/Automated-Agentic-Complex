@@ -507,9 +507,17 @@ class CodexRunner(Runner):
             code = "steer_failed"
         self.steer_result(message, code)
 
+    async def end_commands(self):
+        """Those that Codex runs beside its turns, which an interrupt leaves."""
+        try:
+            await self.client.request("thread/backgroundTerminals/clean", {"threadId": self.thread_id}, timeout=2)
+        except RunnerFailure:  # an older Codex, or one that has exited
+            pass
+
     async def interrupt(self, run_id):
         if not self.cancel_active(run_id):
             return
+        self.client.serve(self.end_commands())
         if self.turn_id:
             # By the time the request fails, run_task may be the next run's.
             task = self.run_task

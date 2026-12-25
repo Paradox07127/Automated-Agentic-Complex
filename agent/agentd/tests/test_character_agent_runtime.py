@@ -25,9 +25,9 @@ from tool_gateway.registry import ToolSource
 
 
 class FakeSession:
-    running = True
-
+    """As a real one, its engine lives on after a result, also that of a stopped run, and is gone when its stream ends without one."""
     def __init__(self, script):
+        self.running = True
         self.script = script
         self.calls = []
         self.responses = []
@@ -42,7 +42,17 @@ class FakeSession:
 
     def stream(self, prompt, **options):
         self.calls.append({'prompt': prompt, **options})
-        yield from self.script(self, prompt, options)
+        ended = False
+        try:
+            for event in self.script(self, prompt, options):
+                ended = event['type'] == 'result'
+                yield event
+        except ValueError as error:
+            ended = str(error) == 'interaction_pending'
+            if not ended: raise
+            yield {'type': 'result', 'success': False, 'subtype': 'cancelled'}
+        finally:
+            self.running = ended
 
     def use(self, options, name, args):
         ident = 'call-' + str(len(self.responses))
@@ -108,7 +118,8 @@ class RuntimeTests(unittest.TestCase):
 
     def factory(self, definitions, harness_tools=True):
         self.definitions.append(definitions)
-        session = FakeSession(self.script); self.sessions.append(session)
+        # A kept session runs the script current at each run.
+        session = FakeSession(lambda *args: self.script(*args)); self.sessions.append(session)
         return session
 
     def make_runtime(self, run_store=None):
@@ -306,10 +317,91 @@ class RuntimeTests(unittest.TestCase):
         self.assertIsNone(self.run_agent('run-3', scope_id=None).error)
         self.assertIsNot(turns[2], turns[0])
 
-    def test_a_session_that_read_a_folder_ends_with_the_turns_that_may_read_it(self):
-        for index, scope in enumerate((None, self.scope, self.scope, None)):
-            self.assertIsNone(self.run_agent(f'run-{index}', scope_id=scope).error)
-        self.assertEqual([len(session.calls) for session in self.sessions], [3, 1])
+    def test_after_a_stop_a_failure_or_a_question_the_next_message_goes_on_in_the_same_session(self):
+        from character_agent.services.interactions import InteractionService
+        service = InteractionService(self.runtime.store)
+        self.addCleanup(service.close)
+        stop = threading.Event()
+        def stopped(session, prompt, options):
+            yield {'type': 'text_delta', 'text': 'Hel'}
+            stop.set()
+            yield {'type': 'text_delta', 'text': 'lo'}
+            yield {'type': 'result', 'success': False, 'subtype': 'cancelled'}
+        def overloaded(session, prompt, options):
+            yield {'type': 'result', 'success': False, 'error': 'failed', 'failure': {'code': 'provider_overloaded'}}
+        def asks(session, prompt, options):
+            yield from session.use(options, 'artifact_write', {'path': 'report.md', 'content': 'draft'})
+            options['tool_handler']('ask_user', {'questions': [{'id': 'q', 'question': 'Who is it for?'}]})
+        def turn(run, script, history=(), **options):
+            self.script = script
+            return self.run_agent(run, history=list(history), sources=[Questions(service, run)], **{'scope_id': None, **options})
+        self.assertIsNone(turn('run-1', chat).error)
+        self.runtime.delivered([])
+        self.assertEqual(turn('run-2', stopped, cancelled=stop).error, 'cancelled')
+        # What the user heard of the stopped reply is in the history, and no one said it was delivered.
+        cut = [[{'role': 'user', 'content': 'Hi'}, {'role': 'assistant', 'content': 'Hel'}]]
+        self.assertEqual(turn('run-3', overloaded, cut).failure['code'], 'provider_overloaded')
+        self.assertEqual(turn('run-4', asks, cut).result, {'state': 'waiting_user'})
+        folder = self.runtime.store.load_checkpoint(run_id='run-4')['scope_id']
+        self.assertIsNone(turn('run-5', chat, cut, resume_run_id='run-4', scope_id=folder).error)
+        self.assertEqual([len(session.calls) for session in self.sessions], [5])
+
+    def test_a_failure_the_same_session_would_meet_again_ends_it(self):
+        for run, code in enumerate(('context_too_long', 'refusal', 'request_rejected', 'auth_expired')):
+            with self.subTest(code):
+                self.script = lambda *_, code=code: iter([{'type': 'result', 'success': False, 'error': 'failed', 'failure': {'code': code}}])
+                self.assertEqual(self.run_agent(f'failed-{run}', scope_id=None).failure['code'], code)
+                self.assertEqual(len(self.sessions[-1].calls), 1)
+
+    def test_a_session_whose_every_message_fails_for_no_known_reason_is_left_after_the_second(self):
+        broken = lambda *_: iter([{'type': 'result', 'success': False, 'error': 'failed', 'failure': {'code': 'unknown'}}])  # noqa: E731
+        for run, script in enumerate((broken, chat, broken, broken, chat)):
+            self.script = script
+            self.run_agent(f'run-{run}', scope_id=None)
+        self.assertEqual([len(session.calls) for session in self.sessions], [4, 1])
+
+    def test_deleting_a_fact_a_stopped_run_read_ends_its_session(self):
+        fact, stop = self.memory.add('The meeting room is on floor 3', 'asserted_by_user'), threading.Event()
+        def read_and_stopped(session, prompt, options):
+            yield from session.use(options, 'knowledge_read', {'source': 'memory', 'id': fact})
+            stop.set()
+            yield {'type': 'result', 'success': False, 'subtype': 'cancelled'}
+        self.script = read_and_stopped
+        self.assertEqual(self.run_agent(scope_id=None, cancelled=stop).error, 'cancelled')
+        self.script = chat
+        self.assertIsNone(self.run_agent('run-2', scope_id=None).error)
+        self.assertEqual(len(self.sessions), 1)
+        self.memory.delete(fact)
+        self.assertIsNone(self.run_agent('run-3', scope_id=None).error)
+        self.assertEqual([len(session.calls) for session in self.sessions], [2, 1])
+
+    def test_a_follow_up_reads_the_file_given_before_until_it_is_taken_back(self):
+        read, table = [], self.inputs.resolve() / 'table.xlsx'
+        table.write_bytes(b'x')
+        def script(session, prompt, options):
+            read.append((yield from session.use(options, 'document_read', {'path': str(table)})))
+            yield from chat(session, prompt, options)
+        self.script = script
+        follow_up = lambda run, **options: self.assertIsNone(self.run_agent(run, scope_id=None, **options).error)  # noqa: E731
+        with patch('character_agent.services.documents.extract', lambda *_, **__: {'title': None, 'sections': []}):
+            follow_up('before')
+            self.assertIsNone(self.run_agent('given').error)
+            follow_up('after')
+            default = self.root / 'default'; default.mkdir()  # a folder the user lets every message read
+            self.assertIsNone(self.run_agent('with-default', scope_id=self.workspace.create_scope([str(default)], str(self.root / 'out'))['scope_id']).error)
+            follow_up('elsewhere', conversation_id='another')
+            follow_up('job', mode='background')  # work of its own is not handed the chat's files
+            self.assertEqual([value.get('error', {}).get('code') for value in read],
+                             ['scope_required', None, None, None, 'scope_required', 'scope_required'])
+            self.assertIsNone(self.runtime.store.get('after')['scope_id'])
+            self.runtime.invalidate('new session')
+            follow_up('fresh')  # its session was given the file by no turn, and has read it
+            sessions = len(self.sessions)
+            self.workspace.revoke_scope(self.scope)
+            self.runtime.leave_scope(self.scope, 'scope_revoked')
+            follow_up('taken-back')
+        self.assertEqual(read[-1]['error']['code'], 'path_not_allowed')
+        self.assertEqual(len(self.sessions), sessions + 1)
 
     def test_files_of_any_kind_and_size_are_listed_and_a_file_the_request_names_must_exist(self):
         files = {'report.pdf': b'%PDF-1.7\xff\x00', 'data.csv': b'a,b\n' * 500_000, 'chart.png': b'\x89PNG\x00'}
@@ -532,23 +624,11 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(self.runtime.tools.ledger.effects('run-1')[0]['state'], 'unknown')
         self.assertEqual(self.task(result.task_id)['state'], 'failed')
 
-    def test_a_kept_session_is_told_what_changed_since_the_turn_before(self):
-        def sent(run, *jobs, window=''):
-            context = 'Local time: 10:00' + ('\nBackground jobs:\n' + '\n'.join('- ' + job for job in jobs) if jobs else '')
-            self.run_agent(run=run, context=context, quoted=window)
-            return self.sessions[0].calls[-1]['prompt']
-        both = 'Text in the window:\n- 买牛奶\n- 交周报'
-        sent('run-1', 'scan (running)', window=both)
-        self.assertNotIn('scan', sent('run-2', window='Text in the window:\n- 交周报'))
-        third = sent('run-3', 'scan (running)', window=both)
-        self.assertIn('- scan (running)', third)
-        self.assertIn(both, third)
-        added = sent('run-4', 'scan (running)', 'build (queued)')
-        self.assertIn('- build (queued)', added); self.assertNotIn('scan', added)
-        same = sent('run-5', 'scan (running)', 'build (queued)')
-        self.assertIn('Background jobs: (unchanged)', same); self.assertNotIn('- build', same)
-        gone = sent('run-6', 'build (queued)')
-        self.assertIn('- build (queued)', gone); self.assertNotIn('(unchanged)', gone)
+    def test_a_kept_session_is_given_each_turns_whole_material(self):
+        # The engine may have summed up the turn that held it.
+        for run in ('run-1', 'run-2'):
+            self.run_agent(run, context='Your work now:\n- scan (running)')
+        self.assertIn('Your work now:\n- scan (running)', self.sessions[0].calls[1]['prompt'])
 
     def test_her_acts_on_the_desktop_settle_the_task_by_what_each_was_seen_to_do(self):
         self.runtime.native_tools = [dict(name='desktop_act', description='fixture', input_schema={'type': 'object'})]

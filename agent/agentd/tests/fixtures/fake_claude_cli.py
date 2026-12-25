@@ -12,6 +12,9 @@ refused  its own check refuses `touch a` three times in one turn; a turn whose w
 unchecked  its own check does not run: auto mode refuses the same Bash call until the app sets another mode, which asks about it;
 structured  says a word, then hands the answer for its --json-schema to its own StructuredOutput tool;
 works  never ends its turn;
+shell  runs its own Bash, one more command beside its turns, and never ends its first turn: a message sent meanwhile waits for a
+turn of its own, unless an interrupt drops it; each later turn says its message again;
+shell-old  the same in an older CLI, which knows no such interrupt;
 offline  ten retries of a request that got no answer, then answers; busy  ten of a 529, then answers.
 FAKE_CLAUDE_LOG names a JSON-lines file that records the permission tool's replies.
 """
@@ -24,7 +27,7 @@ SCRIPT = os.environ.get("FAKE_CLAUDE_SCRIPT", "normal")
 LOG = os.environ.get("FAKE_CLAUDE_LOG")
 SESSION = "11111111-2222-3333-4444-555555555555"
 write_lock = threading.Lock()
-state = {"tools": [], "costs": 0.0, "mode": sys.argv[sys.argv.index("--permission-mode") + 1]}
+state = {"queued": None, "stopped": False, "tools": [], "costs": 0.0, "mode": sys.argv[sys.argv.index("--permission-mode") + 1]}
 asked = {}
 
 
@@ -99,7 +102,7 @@ def init():
     send({"type": "system", "subtype": "init", "cwd": os.getcwd(), "model": "claude-fake-1", "permissionMode": state["mode"],
           "tools": ["mcp__agentic_complex__" + t["name"] for t in state["tools"]] + ["StructuredOutput"] * ("--json-schema" in sys.argv),
           "mcp_servers": [{"name": "agentic_complex", "status": "connected"}], "apiKeySource": "none",
-          "slash_commands": [], "skills": [], "agents": ["general-purpose", "Explore"],
+          "capabilities": [] if SCRIPT == "shell-old" else ["interrupt_cancel_queued_v1"], "slash_commands": [], "skills": [], "agents": ["general-purpose", "Explore"],
           "plugins": [{"name": "cc-plugin-agents-md", "path": "builtin", "source": "cc-plugin-agents-md@builtin"}]})
 
 
@@ -166,6 +169,14 @@ def turn(said):
         behavior = reply["response"]["behavior"]
         text_message("msg_p", behavior)
         result(result=behavior)
+    elif SCRIPT.startswith("shell"):
+        if state["queued"] is None:
+            state["queued"] = []
+            send({"type": "system", "subtype": "background_tasks_changed", "tasks": [{"task_id": "task-1", "task_type": "local_bash"}]})
+            assistant("msg_1", [{"type": "tool_use", "id": "toolu_1", "name": "Bash", "input": {"command": "sleep 300"}}])
+        else:
+            text_message("msg_" + os.urandom(4).hex(), said)
+            result(result=said)
     elif SCRIPT != "works":
         for attempt in range(1, 11):
             send({"type": "system", "subtype": "api_retry", "attempt": attempt, "max_retries": 10, "retry_delay_ms": 10,
@@ -180,15 +191,25 @@ def main():
         if message.get("type") == "control_request":
             if message["request"]["subtype"] == "mcp_set_servers":
                 threading.Thread(target=set_server, args=(message["request_id"],), daemon=True).start()
+            elif message["request"]["subtype"] == "interrupt" and SCRIPT.startswith("shell"):
+                if SCRIPT == "shell" and message["request"].get("cancel_queued"):
+                    state["queued"].clear()
+                state["stopped"] = True
+                answer(message["request_id"], {})
+                result(subtype="error_during_execution", is_error=True)
             else:
+                log("control", request=message["request"])
                 state["mode"] = message["request"].get("mode", state["mode"])
                 answer(message["request_id"], {"claude_code_version": "2.1.327-fake"})
         elif message.get("type") == "control_response":
             slot = asked[message["response"]["request_id"]]
             slot[1] = message["response"]
             slot[0].set()
+        elif message.get("type") == "user" and state["queued"] is not None and not state["stopped"]:
+            state["queued"].append(message["message"]["content"])
         elif message.get("type") == "user":
-            threading.Thread(target=turn, args=(message["message"]["content"],), daemon=True).start()
+            for said in (*(state["queued"] or ()), message["message"]["content"]):
+                threading.Thread(target=turn, args=(said,), daemon=True).start()
 
 
 if __name__ == "__main__":

@@ -245,8 +245,10 @@ class AcpRunner(McpRunner):
             self.emit({"type": "result", "run_id": run["id"], "success": False, "subtype": "cancelled"})
         except Exception as error:
             code = str(error) if isinstance(error, RunnerFailure) else type(error).__name__
-            if code == AcpAgent.REJECTED:
-                code = "acp_prompt_failed"
+            if code == AcpAgent.REJECTED:  # the agent answered, so its session goes on
+                self.emit({"type": "result", "run_id": run["id"], "success": False, "subtype": "failed", "error": "acp_prompt_failed",
+                           "failure": classify_failure("acp_prompt_failed", [error.detail])})
+                return
             self.emit({"type": "error", "run_id": run["id"], "code": code,
                        "failure": classify_failure(code, [error.detail] if isinstance(error, RpcError) else None),
                        "message": "ACP character harness failed"})

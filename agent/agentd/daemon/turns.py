@@ -88,7 +88,7 @@ class TurnsMixin:
                 return 409, {"error": "conversation_not_active"}
             if self.closing:
                 return 503, {"error": "shutting_down"}
-            side = said.resume_run_id is None and self.character_agent.busy()
+            side = said.resume_run_id is None and self.character_agent.working()
             if scope_id:
                 try:
                     self.character_agent.workspace.validate_scope(scope_id)

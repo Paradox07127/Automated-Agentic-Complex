@@ -106,7 +106,37 @@ class TurnContextTests(unittest.TestCase):
                     patch.object(self.server, 'speech', SpeechRelay(
                         None, 1, 'voice', 'zh', engine=lambda _: SimpleNamespace(provider=provider))):
                 self.prepare('你好')
-                self.assertEqual('to English abbreviations' in self.sessions[-1].calls[-1]['system_prompt'], avoided)
+                call = self.sessions[-1].calls[-1]
+                self.assertEqual('to English abbreviations' in call['system_prompt'] + call['prompt'], avoided)
+
+    def test_another_language_or_her_mute_is_told_once_and_ends_no_session(self):
+        card = self.server.characters.load_card(self.server.character)
+        english = {**card, 'i18n': {'en': {'name': 'Aster-EN', 'tone_rules': ['Keep it dry.']}}}
+        parts = {'name': 'You are Aster-EN;', 'tone': 'Keep it dry.', 'sounds': '(laugh)', 'words': 'prefer words of the reply language'}
+        def said(text, provider='breeze_cpp', muted=False):
+            relay = SpeechRelay(None, 1, 'voice', 'zh', engine=lambda _: SimpleNamespace(provider=provider))
+            with patch.object(self.server, 'speech', relay), patch.object(self.server, 'muted', muted), \
+                    patch('character_agent.turn_context.saved_switch', lambda *_: True):
+                self.prepare(text)
+            prompt = self.sessions[-1].calls[-1]['prompt']
+            return prompt, [part for part, words in parts.items() if words in prompt]
+        with patch.object(self.server.characters, 'load_card', lambda _: english):
+            self.assertEqual(said('你好，今天怎么样')[1], [])
+            prompt, told = said('Please tell me what you think of this.')
+            self.assertEqual(told, ['name', 'tone', 'sounds'])
+            self.assertIn('<reply_language>English</reply_language>', prompt)
+            self.assertEqual(said('And what would you do about it?')[1], [])
+            prompt, told = said('那我们还是说中文吧')
+            self.assertEqual(told, [])
+            self.assertIn('\n- ' + card['tone_rules'][0] + '\n', prompt)
+            self.assertIn('[笑]', prompt)
+            self.assertEqual(said('换个声音', 'gsv_cpp')[1], ['sounds', 'words'])  # told that no sound is voiced now
+            self.assertIn('Your lines may use English abbreviations', said('静音了', 'gsv_cpp', True)[0])
+            self.assertEqual([len(session.calls) for session in self.sessions], [6])
+            self.sessions[-1].running = False  # a new one begins with the language and voice of its first turn
+            self.assertEqual(said('Good morning, how are you?')[1], [])
+        system = self.sessions[-1].calls[0]['system_prompt']
+        for words in ('Aster-EN', 'Keep it dry.', '(laugh)'): self.assertIn(words, system)
 
     def test_another_window_or_a_new_preference_keeps_the_cached_prompt_and_a_forgotten_one_leaves_it(self):
         def turn(index):

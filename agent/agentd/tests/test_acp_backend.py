@@ -79,6 +79,15 @@ class AcpSessionTest(AcpHarnessCase):
         self.addCleanup(session.close)
         return session
 
+    def test_a_message_the_agent_answers_with_an_error_leaves_its_session_open(self):
+        self.agent("busy")
+        session = self.session()
+        for run_id in ("run-1", "run-2"):
+            end = list(session.stream("Read my notes", system_prompt="Synthetic assistant.", run_id=run_id))[-1]
+            self.assertEqual((end["success"], end["error"], end["failure"]["code"]), (False, "acp_prompt_failed", "provider_overloaded"))
+        self.assertTrue(session.running)
+        self.assertEqual(len(self.agent_log("session_new")), 1)
+
     def test_edit_goes_on_an_approval_card(self):
         self.agent("edit")
         for decision, agent_answer in (("allow", "allow-once"), ("deny", "reject-once")):

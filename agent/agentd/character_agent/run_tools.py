@@ -1,6 +1,7 @@
 """The tools a run itself serves: its task and files, and the desktop and her body."""
 import uuid
 
+from character_agent.services.workspace import WorkspaceError
 from infra.canonical_json import digest
 from tool_gateway.registry import ToolSource, tool
 
@@ -28,8 +29,8 @@ class TaskTools(ToolSource):
             if not run.previous:
                 return {"error": {"code": "checkpoint_artifact_unavailable"}}
             return self.workspace.read_artifact(run.resume_run_id, args["path"])
-        if name == "document_read" and (not run.scope_id or self.workspace.get_scope(run.scope_id)["kind"] == "output"):
-            return NOTHING_ATTACHED
+        if name == "document_read":
+            return self._read(run, args)
         if name == "artifact_write":
             self.workspace.text_file(**args)  # refused before it makes a folder and a task
             if not run.scope_id:
@@ -37,6 +38,22 @@ class TaskTools(ToolSource):
             run.begin_task()
         return self.workspace.call(name, args, scope_id=run.scope_id, run_id=run.run_id, is_current=run,
                                    previous_run_id=run.resume_run_id)
+
+    def _read(self, run, args):
+        """From what came with this message, else from what the user gave this chat before, the last first."""
+        answer = NOTHING_ATTACHED
+        for scope_id in dict.fromkeys((run.scope_id, *(run.store.chat_scopes(run.conversation_id) if run.offer.mode == "actions" else ()))):
+            if scope_id is None or self.workspace.get_scope(scope_id)["kind"] == "output":
+                continue
+            run.runtime.reads(scope_id)
+            try:
+                return self.workspace.call("document_read", args, scope_id=scope_id, run_id=run.run_id, is_current=run)
+            except WorkspaceError as error:
+                if error.code == "path_not_allowed":
+                    answer = {"error": {"code": error.code, "message": str(error)}}
+                elif scope_id == run.scope_id or error.code not in ("scope_revoked", "scope_expired", "scope_changed"):
+                    raise
+        return answer
 
 
 class NativeTools(ToolSource):

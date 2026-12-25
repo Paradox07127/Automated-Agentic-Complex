@@ -153,6 +153,8 @@ class ClaudeRunner(McpRunner):
         self.permission_mode = None  # what the CLI says it runs in
         self.seen_tool_ids = set()
         self.abandoned = 0
+        self.capabilities = ()  # as the CLI's init lists them
+        self.background = []  # ids of the commands and agents the CLI runs beside its turns
         self.total_cost_usd = 0.0
 
     async def start_client(self):
@@ -226,6 +228,7 @@ class ClaudeRunner(McpRunner):
         if kind == "system" and message.get("subtype") == "init":
             self.session_id = message.get("session_id") or self.session_id
             self.model = message.get("model") or self.model
+            self.capabilities = message.get("capabilities") or ()
             if self.native:
                 self.runs_in(message["permissionMode"])
                 return
@@ -247,6 +250,9 @@ class ClaudeRunner(McpRunner):
             # The CLI takes turns in order: while a cancelled turn's result is due, an init is that turn's.
             if run and "done" in run and not self.abandoned:
                 run["inventory"] = True
+            return
+        if kind == "system" and message.get("subtype") == "background_tasks_changed":
+            self.background = [task["task_id"] for task in message["tasks"]]
             return
         retry = kind == "system" and message.get("subtype") == "api_retry"
         if not retry and kind not in ("stream_event", "assistant", "user", "result"):
@@ -361,7 +367,7 @@ class ClaudeRunner(McpRunner):
     async def run(self, message):
         run = self.active
         run.update(text=[], text_items=[], completed=set(), errors=[], message=None, tools={}, writes={}, inventory=self.native,
-                   declined=set(), done=asyncio.get_running_loop().create_future())
+                   declined=set(), steered=False, done=asyncio.get_running_loop().create_future())
         self.seen_tool_ids.clear()
         try:
             await self.client.write(user_message(history_prompt(message["prompt"], message.get("history")), self.session_id))
@@ -427,6 +433,7 @@ class ClaudeRunner(McpRunner):
         if run["done"].done() or not run["tools"] and not any(owner == run["id"] and not future.done()
                                         for owner, future in [*self.pending.values(), *self.permissions.values()]):
             return self.steer_result(message, "not_steerable_now")
+        run["steered"] = True
         try:
             await self.client.write(user_message(message.get("text"), self.session_id))
         except RunnerFailure:
@@ -436,9 +443,14 @@ class ClaudeRunner(McpRunner):
     async def interrupt(self, run_id):
         if not self.cancel_active(run_id):
             return
+        # What it still has queued, the end of a task too, would get a turn of its own, whose answer the next run would take for its own.
+        # An older CLI cannot drop it: its session ends.
+        if self.active["steered"] and "interrupt_cancel_queued_v1" not in self.capabilities:
+            return self.abort_turn("cancelled")
         # By the time the request fails, run_task may be the next run's.
         task = self.run_task
-        try:
-            await self.client.control({"subtype": "interrupt"}, timeout=2)
-        except RunnerFailure:
+        *_, answer = await asyncio.gather(*(self.client.control(request, timeout=2) for request in (
+            *({"subtype": "stop_task", "task_id": ident} for ident in self.background),
+            {"subtype": "interrupt", "cancel_queued": True})), return_exceptions=True)
+        if isinstance(answer, RunnerFailure):
             task.cancel()

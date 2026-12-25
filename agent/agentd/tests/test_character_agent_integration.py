@@ -124,6 +124,63 @@ class IntegrationTests(IntegrationFixture):
         self.request('DELETE', '/conversations/' + active, {'expected_version': conversations.get(active)['revision']})
         self.assertNotIn(active, str(self.db.execute('SELECT * FROM conversation_settings').fetchall()))
 
+    def held(self):
+        """[(prompts)] of each session that ran, in the order they began."""
+        return [[call['prompt'] for call in session.calls] for session in self.sessions if session.calls]
+
+    def test_what_is_said_after_a_stop_goes_on_in_the_session_that_was_stopped_also_while_it_winds_down(self):
+        self.line('先看看资料')
+        begun, ends = threading.Event(), threading.Event()
+        def stopped(session, prompt, options):
+            yield {'type': 'text_delta', 'text': '我看看'}
+            begun.set()
+            until(self, options['cancelled'], HANG)
+            ends.wait(HANG)
+            yield {'type': 'result', 'success': False, 'subtype': 'cancelled'}
+        self.script = stopped
+        self.server.say(Message('接着做'))
+        self.assertTrue(begun.wait(HANG))
+        self.assertEqual(self.server.cancel_turn('client_cancel')[0], 'cancelled')
+        self.script = chat
+        status, said = self.server.say(Message('换个做法'))
+        self.assertEqual((status, said['side']), (202, False))
+        ends.set()
+        until(self, lambda: not self.server._live_lines, HANG)
+        [prompts] = self.held()
+        self.assertEqual(len(prompts), 3)
+        self.assertIn('换个做法', prompts[2])
+
+    def test_a_file_taken_back_ends_the_session_that_read_it_also_after_later_turns(self):
+        scope = self.scope_id()
+        self.line('看看这份资料', scope_id=scope)
+        self.line('第二部分再细说')
+        self.assertEqual([len(prompts) for prompts in self.held()], [2])
+        self.assertEqual(self.request('POST', '/agent/scopes/' + scope + '/revoke', {})[0], 200)
+        self.line('那先这样')
+        self.assertEqual([len(prompts) for prompts in self.held()], [2, 1])
+
+    def test_a_turn_taken_back_ends_the_session_that_was_given_it_as_history_also_after_a_stop(self):
+        said, _ = self.line('PRIVATE WORDS')
+        self.sessions[-1].running = False  # its engine ended after a while without a message
+        begun = threading.Event()
+        def stopped(session, prompt, options):
+            begun.set()
+            until(self, options['cancelled'], HANG)
+            yield {'type': 'result', 'success': False, 'subtype': 'cancelled'}
+        self.script = stopped
+        self.server.say(Message('接着做'))
+        self.assertTrue(begun.wait(HANG))
+        self.server.cancel_turn('client_cancel')
+        until(self, lambda: not self.server._live_lines, HANG)
+        self.assertIn('PRIVATE WORDS', str(self.sessions[-1].calls[0]['history']))
+        self.script = chat
+        fact, _ = self.read_fact()  # what those words told her, which no session has read
+        self.server.memory.record_uses([(fact, 1)], said['line_id'], 'mentioned')
+        self.take_back(fact)
+        self.line('那先这样')
+        self.assertEqual([len(prompts) for prompts in self.held()], [1, 1, 1])
+        self.assertNotIn('PRIVATE WORDS', str(self.sessions[-1].calls))
+
     def test_words_the_user_selected_stay_with_the_turn_and_are_not_the_users_own(self):
         outcome = {}
         def script(session, prompt, options):

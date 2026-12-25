@@ -641,6 +641,9 @@ class KernelLines:
     def busy(self):
         return False
 
+    def working(self):
+        return self.busy()
+
     def prepare(self, line_id, text, cancel, generation, source, trace, wait=None, refused=None, **options):
         """The line's material, else its context as the controller's own context(...) gives it; the kinds that
         context used are recorded as the controller records them."""

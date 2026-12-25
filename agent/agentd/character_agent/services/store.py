@@ -320,6 +320,13 @@ class RunStore:
             self.db.commit()
             return True
 
+    def chat_scopes(self, conversation_id):
+        """The scopes the chat runs of a conversation were given, the last one first."""
+        with self.lock:
+            return [row[0] for row in self.db.execute(
+                "SELECT scope_id FROM character_runs WHERE conversation_id=? AND scope_id IS NOT NULL AND purpose='conversation' "
+                "GROUP BY scope_id ORDER BY MAX(rowid) DESC", (conversation_id,))]
+
     def keep_detail(self, run_id, detail, current, *, outcome=None):
         """detail: what the run read and said. Nothing is kept once current() is False: the user took back what it read."""
         with self.lock:

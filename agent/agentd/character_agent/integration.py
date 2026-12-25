@@ -442,6 +442,12 @@ class CharacterAgentController:
         runtime = self.runtime  # read once: another thread sets it to None
         return bool(runtime and runtime.busy())
 
+    def working(self):
+        """Whether a run is under way that the user has not stopped: what they say now is said beside it."""
+        runtime = self.runtime
+        active = runtime and runtime.active
+        return bool(active and not active.cancel.is_set())
+
     def cancel_sides(self, events, reason):
         with self._lock:
             runtimes = [runtime for cancel, runtime in self._side_runtimes.values() if cancel in events]
@@ -966,8 +972,7 @@ class CharacterAgentController:
         with self.store.lock:
             affected = {row[0] for row in self.store.db.execute(
                 "SELECT run_id FROM character_runs WHERE scope_id=? AND state IN ('running','waiting_user')", (scope_id,))}
-        for runtime in self._line_runtimes():
-            for run_id in affected: runtime.invalidate(reason, run_id=run_id)
+        affected |= {runtime.leave_scope(scope_id, reason) for runtime in self._line_runtimes()} - {None}
         roots = [root['path'] for root in self.workspace.get_scope(scope_id)['roots']]
         shut = lambda folder, mode: any(map(Path(folder).is_relative_to, roots)) and not self.job_runner.lets_work_in(folder, mode)  # noqa: E731
         for job in self.jobs.store.list(states=('queued', 'running', 'waiting_user', 'interrupted'), limit=None, private=True) if self.jobs else ():
@@ -1036,7 +1041,9 @@ class CharacterAgentController:
         # Before invalidate, so the ending run's own run_end release cannot take the lease first.
         self.tools.desktop.release_all(reason)
         for runtime in foreground:
-            if reason != "turn_cancelled" or runtime.busy():
+            if reason == "turn_cancelled":
+                runtime.cancel(reason)
+            else:
                 runtime.invalidate(reason)
         for side in self._line_runtimes().difference(foreground):
             side.cancel(reason)
@@ -1229,7 +1236,8 @@ class CharacterAgentController:
         egress = server.egress
         if source not in ("text", "voice"):
             text = egress.without_keys(text)  # an event, which may quote a window
-        card = called(localized(card, self.reply_language.current(setting)), server.memory.title())
+        title = server.memory.title()
+        own_card, card = called(card, title), called(localized(card, self.reply_language.current(setting)), title)
         main_session = not side
         native = main_session and source in ("text", "voice") and trace.get("remember", True)
         # A live proposal is a user-initiated, fresh request. Never transfer private context or a checkpoint.
@@ -1252,9 +1260,9 @@ class CharacterAgentController:
                              said=trace.get("shown", text) if source in ("text", "voice") else "") \
             if trace.get("remember", True) and (main_session or read_url) else None
         offer = runtime.offer(mode, knowledge, memory, orchestration, question, product_guide, web)
-        system, before_input, history, unheard, context, quoted, directives = turn_context.build_turn_prompts(
+        system, fixed, manner, before_input, history, unheard, context, quoted, directives = turn_context.build_turn_prompts(
             self, server, trace, text, wait, refused, turn_started, cancel, line_id,
-            source, side, resume_run_id, scope_id, setting, card, motion, package.render_enabled, own_model(package.document), mouth,
+            source, side, resume_run_id, scope_id, setting, card, own_card, motion, package.render_enabled, own_model(package.document), mouth,
             history, lore, unheard, egress, offer, knowledge)
         span, started = new_span_id(), time.monotonic()
         server._step(trace, "model.started", span, attrs={"model": runtime.model or DEFAULT_MODEL, "call": "character_agent", "kernel": runtime.backend})
@@ -1275,7 +1283,7 @@ class CharacterAgentController:
             cancel.end_glance("first_token")
         try:
             with self.tools.session(line_id, trace.get("began")):
-                answer = runtime.run(run_id=line_id, text=text, system_prompt=system, history=history,
+                answer = runtime.run(run_id=line_id, text=text, system_prompt=system, fixed=fixed, manner=manner, history=history, turn_ids=turn_ids,
                     character_id=server.character, generation=generation, scope_id=scope_id, context=context, quoted=quoted, directives=directives, unheard=unheard, before_input=before_input, language=server.word_language(),
                     cancelled=cancel, is_current=current, resume_run_id=resume_run_id,
                     allow_actions=native, remember=trace.get("remember", True),

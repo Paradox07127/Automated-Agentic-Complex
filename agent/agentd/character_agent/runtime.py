@@ -1,3 +1,4 @@
+from contextlib import closing
 from dataclasses import dataclass, field
 import json
 from pathlib import Path
@@ -68,37 +69,11 @@ def prompt_truncated(window, tokens):
     return window is not None and isinstance(tokens, int) and (tokens >= window - 64 or tokens == window // 2 + 2)
 
 
-UNCHANGED_LEFT_OUT = "Lines left out here are unchanged since your last turn in this conversation."
-
-
-def _blocks(context):
-    blocks, heading = {}, None
-    for line in context.split("\n"):
-        if line.startswith("- "):
-            blocks.setdefault(heading, set()).add(line)
-        elif line.endswith(":"):
-            heading = line
-    return blocks
-
-
-def _unsent(context, last):
-    """context without the "- " lines last had under the same heading; a list that lost a line is given whole."""
-    current = _blocks(context)
-    out, heading, skipped = [], None, False
-    for line in context.split("\n"):
-        if line.startswith("- "):
-            if line in last.get(heading, ()) and last[heading] <= current[heading]:
-                skipped = True
-                continue
-        elif line.endswith(":"):
-            heading = line
-            if heading in current and last.get(heading) == current[heading]:
-                line += " (unchanged)"
-        out.append(line)
-    return UNCHANGED_LEFT_OUT + "\n" + "\n".join(out) if skipped else context
-
-
 ADDED_NOTE = "Added to your system prompt since this conversation began:\n"
+MANNER_NOTE = "From this reply on, these replace the parts of your character sheet that they name:\n"
+# Failures the same session would meet again: it holds what was refused, or its process the sign-in it began with.
+# One of no known kind ends it the second time in a row.
+LASTING = {"context_too_long", "refusal", "request_rejected", "auth_expired"}
 
 
 def _added_lines(old, new):
@@ -184,22 +159,24 @@ class SessionKeeper:
         self.factory = factory
         self.session = None
         self.warm = None  # the harness_tools of a session no run has used
-        self._begin(None, "")
+        self._begin(None, "", "", {})
 
-    def _begin(self, key, system_prompt):
+    def _begin(self, key, system_prompt, fixed, manner):
         self.key = key  # None: the next run begins a new session
-        self.system_prompt = self.last_prompt = system_prompt  # what it began with, and what the last run would have it be
-        self.scope_id = self.knowledge = None
+        self.system_prompt = system_prompt  # what it began with
+        self.fixed, self.manner = fixed, manner  # as PersonalAgentRuntime.run takes them, of the last run the engine heard
+        self.knowledge = None
         self.history = None  # the digest of the only history it goes on from; None: any
-        self.runs, self.dependencies, self.blocks = set(), [], {}
+        self.runs, self.scopes, self.dependencies = set(), set(), []
+        self.told = set()  # the turns of the conversation it was given, its own runs among them
+        self.failure = None  # the code of what broke its last run
         self.window, self.truncation_told = _UNREAD, False
 
-    def take(self, run_id, definitions, harness_tools, *, character_id, system_prompt, history, scope_id, resumed):
-        """(whether the session of earlier runs goes on, the lines of system_prompt it was not given)"""
-        key, added = digest([character_id, definitions, harness_tools]), _added_lines(self.last_prompt, system_prompt)
-        # Every tool call checks this run's scope, but the session still holds what it read in an earlier one.
-        reused = self.session is not None and self.key == key and self.session.running and not resumed and added is not None \
-            and self.scope_id in (None, scope_id) and self.history in (None, digest(history)) \
+    def take(self, run_id, definitions, harness_tools, *, character_id, system_prompt, fixed, manner, history, turn_ids, scope_id, resume_run_id):
+        """(whether the session of earlier runs goes on, the lines of fixed and the parts of manner it was not given)"""
+        key, added = digest([character_id, definitions, harness_tools]), _added_lines(self.fixed, fixed)
+        reused = self.session is not None and self.key == key and self.session.running and added is not None \
+            and resume_run_id in (None, *self.runs) and self.history in (None, digest(history)) \
             and (self.knowledge is None or self.knowledge.valid(self.dependencies))
         if not reused:
             if self.session is not None and self.warm == harness_tools:
@@ -209,10 +186,20 @@ class SessionKeeper:
                     self.session.close()
                 self.session = self.factory(definitions, harness_tools)
             self.warm, added = None, ""
-            self._begin(key, system_prompt)
-        self.last_prompt, self.scope_id = system_prompt, scope_id
+            self._begin(key, system_prompt, fixed, manner)
         self.runs.add(run_id)
-        return reused, added
+        self.told.update(turn_ids)
+        self.scopes.add(scope_id)
+        return reused, added, "\n".join(text for part, text in manner.items() if self.manner.get(part) != text)
+
+    def ended(self, run_id, knowledge, failure=None):
+        """The run is over, well or not: the session holds what it read. failure: the code of what broke it."""
+        if run_id in self.runs:
+            if failure in LASTING or failure == self.failure == "unknown":
+                self.key = None
+            self.failure = failure
+            self.knowledge, self.history = knowledge, None
+            self.dependencies += [d for d in knowledge.dependencies() if d not in self.dependencies]
 
     def drop(self):
         """The session, for the caller to close once it holds no lock."""
@@ -508,8 +495,6 @@ class _Run:
         if event.get('item_id'):
             self.items.take(event)
         kind = event.get("type")
-        if kind == "waiting_user":
-            raise ValueError("interaction_pending")
         if kind == "network":
             self.emit("reconnected" if event["ok"] else "reconnecting")
         elif kind == "plan":
@@ -603,8 +588,7 @@ class _Run:
         usage = ended.get("usage") or {}
         with self.lock:
             if not self(): raise ValueError(self.reason or "cancelled")
-            kept.knowledge, kept.history = self.knowledge, None
-            kept.dependencies += [d for d in dependencies if d not in kept.dependencies]
+            kept.ended(self.run_id, self.knowledge)
             if kept.window is not None and self.window is not None and kept.window < self.window:
                 kept.key = None  # Pi sums a conversation up in time only when it knows the real window
             self.store.finish(self.run_id, "completed", task_id=self.task_id, sdk_session_id=ended.get("session_id"),
@@ -628,14 +612,14 @@ class _Run:
         if self.cancel.is_set() or not self.is_current():
             code = self.reason or getattr(self.cancel, "reason", None) or code
             state = "interrupted" if self.interrupted or getattr(self.cancel, "interrupted", False) else "cancelled"
-        runtime._kept.key = None
         if code == "interaction_pending" and state == "failed":
+            runtime._kept.ended(self.run_id, self.knowledge)
             self.wait_for_user()
             self.emit("waiting_user", task_id=self.task_id)
-            runtime._kept.session.interrupt()
             return AgentReply(self.asked, self.model, task_id=self.task_id, result={"state": "waiting_user"})
         from character_agent.harness.transport import classify_failure
         failure = ended.get("failure") or getattr(error, "failure", None) or classify_failure(code)
+        runtime._kept.ended(self.run_id, self.knowledge, failure["code"] if state == "failed" else None)
         if self.begun:
             store.finish(self.run_id, state, task_id=self.task_id, dependencies=self.knowledge.dependencies(),
                          result={"error": code, "failure": failure}, model=self.model, usage=ended.get("usage"))
@@ -758,7 +742,7 @@ class PersonalAgentRuntime:
         kept = self._kept
         with self._lock:
             if self.cancel(reason, run_id=run_id, interrupted=interrupted) is None and run_id is not None:
-                if run_id not in kept.runs: return
+                if run_id not in kept.runs: return self.renew({run_id})
                 if self.active is not None and self.active.run_id in kept.runs:
                     self.cancel(reason, run_id=self.active.run_id, interrupted=interrupted)
             kept.key = None
@@ -767,10 +751,24 @@ class PersonalAgentRuntime:
         if warm is not None:
             warm.close()
 
-    def renew(self, run_ids):
-        """The next run starts a new session when this one read any of run_ids; a run under way goes on."""
+    def reads(self, scope_id):
+        """The run under way reads this folder or these files, which are not its own."""
         with self._lock:
-            if self._kept.runs & run_ids:
+            self._kept.scopes.add(scope_id)
+
+    def leave_scope(self, scope_id, reason):
+        """The user took this folder or these files back: a session that read them goes on no more, and a run under way in it ends.
+        Returns that run's id."""
+        with self._lock:
+            if scope_id not in self._kept.scopes and getattr(self.active, "scope_id", None) != scope_id:
+                return None
+            self._kept.key = None
+            return self.cancel(reason)
+
+    def renew(self, run_ids):
+        """The next run starts a new session when this one holds any of run_ids; a run under way goes on."""
+        with self._lock:
+            if (self._kept.runs | self._kept.told) & run_ids:
                 self._kept.key = None
 
     def close(self):
@@ -791,11 +789,12 @@ class PersonalAgentRuntime:
         return Offer(mode, [knowledge, NativeTools(self.native_tools, self.native_handler, self.tools.ledger),
                             TaskTools(self.workspace if self.tasks else None), *filter(None, sources)])
 
-    def run(self, *, run_id, text, system_prompt, history, character_id, generation, knowledge, offer,
+    def run(self, *, run_id, text, system_prompt, history, character_id, generation, knowledge, offer, fixed=None, manner={}, turn_ids=(),
             scope_id=None, context="", quoted="", directives="", unheard=None, before_input="", cancelled=None, is_current=lambda: True,
             named_files=lambda: (), resume_run_id=None, allow_actions=True, memory=None, conversation_id=None, remember=True,
             setup_ms=None, on_first_token=None, on_tool=None, language=None, harness_tools=True):
-        """offer: from offer(), with this knowledge; quoted: text of the user's window, a web page or a quote,
+        """fixed: system_prompt without what follows the reply language and her voice, which manner holds by part: a session is told
+        of a change of these and goes on; None: all of it. turn_ids: the turns of history. offer: from offer(), with this knowledge; quoted: text of the user's window, a web page or a quote,
         sent whole each turn; memory: the offer's MemoryTurn, None when it has none; named_files(): those it must have written once it ends."""
         cancel, reply, kept = cancelled or threading.Event(), None, self._kept
         if conversation_id is None:
@@ -823,32 +822,33 @@ class PersonalAgentRuntime:
                     purpose='background_job' if offer.mode == 'background' else 'conversation')
                 run.begun = True
             memory_open_ms = run.open(memory)
-            reused, added = kept.take(run_id, offer.definitions, harness_tools, character_id=character_id, system_prompt=system_prompt,
-                                      history=history, scope_id=scope_id, resumed=resume_run_id is not None)
+            fixed = system_prompt if fixed is None else fixed
+            reused, added, changed = kept.take(run_id, offer.definitions, harness_tools, character_id=character_id, system_prompt=system_prompt,
+                                               fixed=fixed, manner=manner, history=history, turn_ids=turn_ids, scope_id=scope_id, resume_run_id=resume_run_id)
             context += run.previous_work()
             run.emit("running", backend=self.backend, model=self.model,
                      queue_ms=round((acquired_at-run.enqueued_at)*1000),
                      context_setup_ms=round((time.monotonic()-acquired_at)*1000),
                      work_kind='background' if offer.mode == 'background' else 'foreground',
                      memory_open_ms=memory_open_ms, session_reused=reused, **(setup_ms or {}))
-            last, kept.blocks = kept.blocks, _blocks(context)
-            if reused and self.backend != "pi":
-                context = _unsent(context, last)
             context += quoted
             if unheard and reused:
                 context += unheard
             if added:
                 directives = "\n".join(filter(None, (ADDED_NOTE + added, directives)))
+            if changed:
+                before_input = "\n".join(filter(None, (MANNER_NOTE + changed, before_input)))
             prompt = _turn_prompt(text, before_input, context, directives)
             run.requested_at = time.monotonic()
-            events = _without_directives(kept.session.stream(prompt, system_prompt=kept.system_prompt, history=history,
-                                         cancelled=lambda: not run(), run_id=run_id, tool_handler=run.tool))
             knowledge.record_prompt_uses(run_id)
-            for event in events:
-                if run.suspended: raise ValueError("interaction_pending")
-                if not run():
-                    break
-                run.follow(event)
+            with closing(_without_directives(kept.session.stream(prompt, system_prompt=kept.system_prompt, history=history,
+                                             cancelled=lambda: not run(), run_id=run_id, tool_handler=run.tool))) as events:
+                for event in events:
+                    if not run():  # stream() stops the engine; left before its result, it would end the engine and the session
+                        continue
+                    kept.fixed, kept.manner = fixed, manner
+                    run.follow(event)
+            if run.suspended: raise ValueError("interaction_pending")
             reply = run.complete(language)
         except Exception as error:
             reply = run.fail(error)

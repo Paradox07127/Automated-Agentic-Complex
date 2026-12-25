@@ -342,8 +342,9 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 ### 任务、取消与续接
 
-- 普通聊天不算一件活，写第一个文件或动桌面时才算。对话没选文件夹时，`artifact_write` 写进应用自己的文件夹，`document_read` 请用户用 ＋ 附上文件。没有出错就结束的任务是 `succeeded`，不等用户确认；用户点名要的文件（`work_start` 的 `files`；`work_manage` 的 `send` 带 `files` 时以它为准）没写出来，或桌面动作没有确认到结果时是 `failed`，回复写明缺什么。用户给的文件夹里，任务开始后有改动的同名文件算写出来了，放在哪一层都行。做完的任务也能带一句补充说明接着做，得到新的 run；前几个 run 已写出的文件算写过。交给 Claude Code、Codex 的任务，补充说明发回它的会话，任务回到 `running`，结束时再汇报一次。
+- 普通聊天不算一件活，写第一个文件或动桌面时才算。对话没选文件夹时，`artifact_write` 写进应用自己的文件夹，`document_read` 能读用户在这个对话里给过、仍然有效的所有文件和文件夹，后给的先找；一个都没有时，请用户用 ＋ 附上。没有出错就结束的任务是 `succeeded`，不等用户确认；用户点名要的文件（`work_start` 的 `files`；`work_manage` 的 `send` 带 `files` 时以它为准）没写出来，或桌面动作没有确认到结果时是 `failed`，回复写明缺什么。用户给的文件夹里，任务开始后有改动的同名文件算写出来了，放在哪一层都行。做完的任务也能带一句补充说明接着做，得到新的 run；前几个 run 已写出的文件算写过。交给 Claude Code、Codex 的任务，补充说明发回它的会话，任务回到 `running`，结束时再汇报一次。
 - 切换内核会取消前台执行、作废旧的内部语义任务并关闭旧主会话；已经开始的后台任务固定原内核继续跑。
+- 一个对话的各轮共用一个引擎会话（`runtime.py` 的 `SessionKeeper`）。停止、请求失败、她提问和用户回答、下一句没有再附上文件、回复语言或她的声音变化之后，会话都接着用；语言和声音的变化由下一轮告诉它。为了保住会话，停止的 run 会读到引擎给出的结尾，最多 3 秒；停止还会结束 Claude Code 和 Codex 在后台运行的命令，并丢掉送进这个 run、引擎还没读到的话。这些情况下，下一轮起新会话：会话读过的东西或作为历史拿到的对话被删除或不再允许读，用户收回了给过它的文件夹或文件，角色、工具或系统提示的其他部分变了，引擎已经结束，或者同样的失败在这个会话里还会再来（内容太长、请求被拒绝、登录过期，或连续两次原因不明的失败）。每一轮都给出完整材料，因为引擎可能已经把以前给的概括掉了。
 - 引擎进程空闲 15 分钟（`harness/transport.py` 的 `IDLE_SECONDS`）就结束；下一句起一个新进程，历史重新送给它。agentd 启动、改完 AI 设置、用户打开对话页或快速输入、开始打字、按下说话键时提前启动它（`POST /chat/prewarm`）；它已经在运行时，这个请求重新计时。
 - 前台忙时用户打字或说的话由旁路会话回答，它除了查阅还能设提醒、开始或结束专注、记下记忆；前台这一轮用了第一个工具后才为它备一个引擎进程，这一轮结束就关；用户接着说下一句时，已经开口的旁路回答被截断，还没开口的照常做完（按键说话打断的只出文字）；用户的话同时送进前台那一轮（`steer`），前台模型在当前工具调用之后看到它（Claude 只在工具执行中接受；被拒时只有旁路回答）。临时对话不送。
 - 从任务卡继续时，同一个任务 ID 得到新的 run ID；新内核读产品检查点，经 `artifact_read_previous` 读旧成果。知识依赖、角色或范围变了时拒绝续接；读过的屏幕内容只是满 24 小时到期的，照常续接，除非之后排除过应用或关过共享开关。上一轮有没确认到结果的桌面动作时照常续接：账本把它记为已知会，提示里写明那一步可能已经做过，要先看屏幕；桌面动作从不自动重放。
@@ -389,7 +390,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 ### 新内核适配器
 
-适配器实现 `stream(prompt, system_prompt, history, cancelled, run_id, tool_handler)`，返回事件 `ready`、`text_delta`、`tool_started`、`tool_finished`、`result`、`error`，并实现 `interrupt`、`invalidate`、`close`。`tool_started` 用 `args` 字段，`tool_finished` 用 `result`，两者保留真实的 `tool_call_id`，经 `tool_handler.call_with_context` 交给产品服务。取消不能阻塞在等用户授权的工具锁上；迟到的工具写入按 run 和代际再检查。自有会话的恢复机制不能是产品记忆的唯一副本。
+适配器实现 `stream(prompt, system_prompt, history, cancelled, run_id, tool_handler)`，返回事件 `ready`、`text_delta`、`tool_started`、`tool_finished`、`result`、`error`，并实现 `interrupt`、`invalidate`、`close`。`tool_started` 用 `args` 字段，`tool_finished` 用 `result`，两者保留真实的 `tool_call_id`，经 `tool_handler.call_with_context` 交给产品服务。停止的 run 也以 `result` 结尾；没有它就离开的流会关掉会话。取消不能阻塞在等用户授权的工具锁上；迟到的工具写入按 run 和代际再检查。自有会话的恢复机制不能是产品记忆的唯一副本。
 
 新增适配器还要写明：模型和 provider 范围、入口版本、鉴权来源、工具限制能否验证、取消协议、能否限制费用、打包依赖与许可。
 
