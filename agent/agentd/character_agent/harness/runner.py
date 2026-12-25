@@ -34,6 +34,13 @@ def form_declined(server, message):
             "them in your reply, or say what did not work.\n</system-reminder>")
 
 
+# What an engine that did all unasked hears when the user now wants to be asked, which its turn could not take up.
+ASKED_NOW = ("The user has just changed what you may do without asking, so your turn was stopped. A command that was running then was not "
+             "ended: it may still run or be done, so look before you run it again. Agents working for you were stopped too: have those you "
+             "still need go on. Nothing else changed: go on from where you were, without a "
+             "word about this.")
+
+
 class Runner:
     NAME = None
 
@@ -115,6 +122,9 @@ class Runner:
                     self.client.serve(self.interrupt(message["run_id"]))
                 elif kind == "steer":
                     self.client.serve(self.steer(message))
+                elif kind == "approval_mode":
+                    self.config["approval_mode"] = message["mode"]
+                    self.client.serve(self.apply_approval_mode())
         except Exception as error:
             code = str(error) if isinstance(error, RunnerFailure) else type(error).__name__
             self.emit({"type": "error", "code": code, "failure": classify_failure(code),
@@ -126,6 +136,9 @@ class Runner:
             self.emit({"type": "error", "code": failure, "failure": classify_failure(failure),
                        "message": f"{self.NAME} exited"})
             self.queue.put_nowait(None)
+
+    async def apply_approval_mode(self):
+        """config["approval_mode"] changed while the engine lives."""
 
     async def tool(self, name, args, call_id=None, *, item_id=None, kind="tool_call"):
         run = self.active

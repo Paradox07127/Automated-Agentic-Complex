@@ -89,7 +89,7 @@ class Engine:
         self._broken = False
         self.mended_at = None  # epoch s: from then on a request that failed for the engine's own reason may work
         self._pi_facts = None
-        self._approval_modes = {}  # engine -> (the approval_mode it was started with, the one it said it runs in)
+        self._approval_modes = {}  # engine -> (the approval_mode it was given, the one it said it runs in)
         self._served = {}  # (address, model) -> the context window its server was seen to hold, in tokens
         self._acp_probes = {}
         self._kernel_models = {}
@@ -570,8 +570,8 @@ class Engine:
         return {"provider": "compatible", "auth_source": auth, "base_url": endpoint, "api": "openai-completions",
                 "supports_images": compatible["supports_images"]}
 
-    def _approval_runs_in(self, config, mode):
-        self._approval_modes[config["backend"]] = (config["approval_mode"], mode)
+    def _approval_runs_in(self, backend, asked, mode):
+        self._approval_modes[backend] = (asked, mode)
         self._runtime_changed()
 
     def approval_in_force(self, backend, chosen):
@@ -600,7 +600,7 @@ class Engine:
             if not retry:
                 common["retry"] = False
         else:
-            common.update(web_access=config["web_access"], approval_mode=config["approval_mode"])
+            common.update(web_access=config["web_access"], approval_mode=self.settings.snapshot()["approval_mode"])
         return HARNESSES[config["backend"]].session(self, config, common, definitions)
 
     def _served_window(self, config):

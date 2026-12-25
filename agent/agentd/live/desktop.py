@@ -293,7 +293,7 @@ class Act:
 class Past:
     """What became of an act before."""
     act: Act
-    outcome: str  # "done", "lost" (it went out and its answer was lost), "refused" by the user, "stop": refused, and all after it
+    outcome: str  # "done", "lost" (it went out and its answer was lost) or "refused" by the user
     at: float  # Unix seconds
     run: str = ""
 
@@ -318,7 +318,7 @@ def evidence(act, words, past, numbers, agreed=None, told_not_to=()):
     lines = [(n, ("▶ " if n == act.place else "") + _cut(line, _LINE_LENGTH)) for n, line in enumerate(act.around)]
     now = {**told(act, around="\n".join(_nearest(lines, act.place, _AROUND, 4))), "she_says": act.effect}
     since = min((at for _, at in words), default=0)
-    before = [{**told(p.act), "effect": p.act.effect, "became": "refused" if p.outcome == "stop" else p.outcome,
+    before = [{**told(p.act), "effect": p.act.effect, "became": p.outcome,
                "said_before": sum(at <= p.at for _, at in words)} for p in past if p.at >= since][-10:]
     since_card = {}
     if agreed:
@@ -412,16 +412,16 @@ def found_again(step, old, view):
 
 def settled(step, known, each_step, judge, ask, look):
     """step, an Action, as it may go: plainly harmless, judged free or allowed on a card, and still the same in the window read after that.
-    known: the acts found harmless before; each_step(wait): whether the user wants a card for every act, wait: another question holds
-    this one up anyway; judge(act, agreed): (the effect it was found to have, whether it may go, None without an answer), agreed: the text
-    of the card they said yes to and its Act; ask(step): that text; look(step): the same step in the window as it is now."""
+    known: the acts found harmless before; each_step: the user wants a card for every act; judge(act, agreed): (the effect it was found
+    to have, whether it may go, None without an answer), agreed: the text of the card they said yes to and its Act; ask(step): that text;
+    look(step): the same step in the window as it is now."""
     agreed, going = None, set()
     for _ in range(4):
         said, plain = step.act, step.act.harmless or step.act in known
         effect, free = ("none", True) if plain else judge(said, agreed)
         if effect == "none" and not said.drawn:
             known.add(said)
-        if free and not agreed and each_step(not plain):
+        if free and not agreed and each_step:
             free = False
         if plain and free and not agreed:
             return step

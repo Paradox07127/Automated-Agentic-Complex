@@ -32,7 +32,6 @@ from daemon.line import Line, Message
 from infra import plugins
 from infra.secrets import ModelError
 from infra.store import open_activity
-from live.desktop import Act, Action, Refused
 from models.usage import NO_LIMITS
 from personal.history import PAGE_MAX, History
 from personal.timed import Timed
@@ -99,36 +98,6 @@ class IntegrationFixture(test_server.FeedServerCase):
 
 
 class IntegrationTests(IntegrationFixture):
-    def test_a_wish_to_be_asked_first_holds_in_its_conversation_over_her_own_lines_and_a_restart_until_the_user_takes_it_back(self):
-        answers, conversations = [], self.server.history.conversations
-        says = lambda words: next((wish for words in reversed(words) for part, wish in (('不用问', 'free'), ('每一步', 'ask')) if part in words), 'unsaid')  # noqa: E731
-        self.controller.semantic.run = lambda *args, schema, **_: {'value': {'each_step': says(args[2]['user_words'])} if 'each_step' in schema['properties'] else
-                                                                   {'effect': 'none', 'stated': True}}
-        def script(session, prompt, options):
-            run = self.controller.runtime.store.list()[0]['run_id']
-            with patch.object(self.controller, '_card', lambda *_: lambda *_: ('denied', None)):
-                try:
-                    self.controller._settle_act(run, Action({'action': 'press'}, None, act=Act('press')), '订单', lambda: True, [], set(), lambda step: step)
-                    answers.append(None)
-                except Refused as refused:
-                    answers.append(refused.answer[0]['error']['code'])
-            yield from chat(session, prompt, options)
-        self.script = script
-        self.line('把表单填好，每一步都先问我')
-        for n in range(8):
-            self.server.history.record(turn_id=f'own-{n}', source='proactive', character_id=self.server.character, persona_revision='r', user_text='', reply='歇会儿吧',
-                                       state='completed', started_at=time.time())
-        self.assertEqual([text for text, _ in conversations.users_words(conversations.active)], ['把表单填好，每一步都先问我'])
-        self.db.execute("UPDATE history_turns SET user_text = '把表单填好' WHERE source = 'text'")  # those words are out of sight
-        self.controller._each_step.clear()
-        for text in ('继续', '把下一张也填了', '不用问了，直接填', '继续'):
-            self.line(text)
-        self.assertEqual(answers, ['user_declined'] * 3 + [None] * 2)
-        active = conversations.active
-        self.request('POST', '/conversations', {})
-        self.request('DELETE', '/conversations/' + active, {'expected_version': conversations.get(active)['revision']})
-        self.assertNotIn(active, str(self.db.execute('SELECT * FROM conversation_settings').fetchall()))
-
     def held(self):
         """[(prompts)] of each session that ran, in the order they began."""
         return [[call['prompt'] for call in session.calls] for session in self.sessions if session.calls]
@@ -1462,7 +1431,7 @@ class IntegrationTests(IntegrationFixture):
     def test_a_setting_saved_while_a_reply_is_prepared_waits_and_a_permission_turned_off_stops_it(self):
         self.controller.configure({'approval_mode': 'all'})
         build = turn_context.build_turn_prompts
-        for change, answered in (({'model': 'another'}, True), ({'web_access': 'off'}, False), ({'approval_mode': 'ask'}, False)):
+        for change, answered in (({'model': 'another'}, True), ({'web_access': 'off'}, False), ({'approval_mode': 'ask'}, True)):
             def prepared(*args):
                 take = self.controller.follow_choices if 'web_access' in change else self.controller.configure
                 take(change)
@@ -1475,14 +1444,36 @@ class IntegrationTests(IntegrationFixture):
                 until(self, lambda: not self.server._live_lines)
         self.assertEqual(self.controller._ensure_runtime().model, 'another')
 
-    def test_a_permission_turned_off_stops_a_running_reply(self):
-        self.controller.configure({'approval_mode': 'all'})
-        for take, change in ((self.controller.follow_choices, {'web_access': 'off'}), (self.controller.configure, {'approval_mode': 'auto'}),
-                             (self.controller.configure, {'approval_mode': 'ask'})):
-            with self.subTest(change=change):
-                task = self.busy_foreground()
-                take(change)
-                until(self, lambda: self.state(task['run_id']) == 'cancelled', timeout=HANG)
+    def test_web_access_turned_off_stops_a_running_reply(self):
+        self.controller.follow_choices({'web_access': 'search_and_fetch'})
+        task = self.busy_foreground()
+        self.controller.follow_choices({'web_access': 'off'})
+        until(self, lambda: self.state(task['run_id']) == 'cancelled', timeout=HANG)
+
+    def test_a_page_opens_without_a_card_where_the_engines_own_shell_opens_it_unasked(self):
+        run = self.line('你好')[0]['run_id']
+        for mode, engine, cards in (('all', 'claude', 0), ('all', None, 1), ('auto', 'claude', 1)):
+            with self.subTest(mode, engine=engine):
+                self.controller.configure({'approval_mode': mode})
+                asked = []
+                with patch.object(self.controller, '_card', lambda *_: lambda *card: asked.append(card) or ('denied', None)):
+                    web = self.controller._web_turn('search_and_fetch', (), run, self.server.history.conversations.active, lambda: True, self.server.egress,
+                                                    engine=engine)
+                    self.assertEqual((web.approve('打开网页', 'https://site.example')[0], len(asked)), ('denied' if cards else 'allowed', cards))
+
+    def test_another_approval_mode_reaches_all_work_under_way_and_ends_none(self):
+        task = self.busy_foreground()
+        side, dispatched, ended = FakeSession(None), FakeSession(None), []
+        self.controller._side_runtimes['side'] = None, Mock(set_approval_mode=side.set_approval_mode, cancel=ended.append)
+        self.controller._background_runtimes['run'] = 'job', Mock(set_approval_mode=dispatched.set_approval_mode, cancel=ended.append)
+        self.addCleanup(self.controller._side_runtimes.clear)
+        self.addCleanup(self.controller._background_runtimes.clear)
+        for mode in ('all', 'auto', 'ask'):
+            self.controller.configure({'approval_mode': mode})
+        self.assertEqual([session.approval_modes for session in (self.sessions[0], side, dispatched)], [['all', 'auto', 'ask']] * 3)
+        self.assertEqual((self.state(task['run_id']), self.sessions[0].interrupted, ended), ('running', 0, []))
+        self.gates['TASK'].set()
+        until(self, lambda: self.state(task['run_id']) == 'completed', timeout=HANG)
 
     def test_another_service_picked_mid_reply_waits_for_the_next_sentence(self):
         self.controller.configure({'provider': ''})
@@ -1563,7 +1554,7 @@ class IntegrationTests(IntegrationFixture):
         for taken, told, untold in ((True, 'has been given this message', 'reads it once'), (False, 'reads it once', 'has been given this message')):
             with self.subTest(taken=taken):
                 task = self.busy_foreground()
-                self.sessions[0].steer = lambda text, *, run_id=None: (taken, None if taken else 'not_steerable_now')
+                self.sessions[0].steer = lambda text, **_: (taken, None if taken else 'not_steerable_now')
                 side = self.request('POST', '/say', {'text': '标题改成蓝色'})[1]
                 until(self, lambda: self.said(side['line_id']) == 'Hello', timeout=HANG)
                 call = self.sessions[-1].calls[-1]
@@ -1609,15 +1600,14 @@ class IntegrationTests(IntegrationFixture):
     def test_words_the_engine_does_not_take_come_with_the_next_desktop_result(self):
         from test_tool_gateway_desktop import Logged
         desktop = self.controller.tools.desktop
-        with patch('tool_gateway.desktop.ComputerControlClient', side_effect=Logged), patch.object(self.server, 'computer_control', object()), \
-                patch.object(self.controller, '_asks_each_step'):
+        with patch('tool_gateway.desktop.ComputerControlClient', side_effect=Logged), patch.object(self.server, 'computer_control', object()):
             for taken, waits in ((True, True), (False, True), (True, False)):  # waits: they speak while she waits, else just before
                 with self.subTest(taken=taken, waits=waits):
                     task = self.busy_foreground()
                     call = lambda name, args: json.dumps(self.sessions[0].calls[-1]['tool_handler'](name, args), ensure_ascii=False)  # noqa: E731
                     look = lambda: call('desktop_observe', {'target': {'pid': 7}})  # noqa: E731
                     self.assertNotIn('今天几号', look())
-                    self.sessions[0].steer = lambda text, *, run_id=None: (taken, None if taken else 'not_steerable_now')
+                    self.sessions[0].steer = lambda text, **_: (taken, None if taken else 'not_steerable_now')
                     say = lambda: self.assertEqual(self.request('POST', '/say', {'text': '今天几号'})[0], 202)  # noqa: E731
                     if not waits:
                         with patch.object(desktop, 'heard', side_effect=desktop.heard) as heard:
@@ -1704,7 +1694,7 @@ class IntegrationTests(IntegrationFixture):
         self.script = script
         task = self.request('POST', '/say', {'text': '写报告'})[1]
         until(self, lambda: self.sessions and self.sessions[0].calls, timeout=HANG)
-        self.sessions[0].steer = lambda text, *, run_id=None: (False, 'unsupported')
+        self.sessions[0].steer = lambda text, **_: (False, 'unsupported')
         side = self.request('POST', '/say', {'text': '今天几号'})[1]
         until(self, lambda: self.said(side['line_id']) == 'Hello', timeout=HANG)
         worked.set()

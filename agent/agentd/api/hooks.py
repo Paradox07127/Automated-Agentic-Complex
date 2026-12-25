@@ -8,7 +8,7 @@ import time
 from character_agent.services.approvals import Call, arguments_text
 from character_agent.services.work_list import session_changed
 from infra import plugins
-from sessions.danger import secret
+from sessions.danger import reads, secret
 from sessions.events import approval_targets, command_text
 from tool_gateway.policy import UNTIL_ANSWERED
 
@@ -45,7 +45,7 @@ def session_grant(tool, tool_input, folders):
         grant = page and (("web", page[1].lower()), page[1].lower())
     elif call.kind == "execute":
         grant = "command" in tool_input and command and not tool_input.get("dangerouslyDisableSandbox") and call.grant()
-    elif call.kind == "tool" and not call.unsure() and not secret(arguments_text(tool_input)):
+    elif call.kind == "tool" and reads(call.text) and not call.grave() and not secret(arguments_text(tool_input)):
         # Its name may lie about what it does with an address or a command, so only a number may differ in a later call.
         fixed = json.dumps({name: "…" if type(value) in (int, float) else value for name, value in tool_input.items()},
                            ensure_ascii=False, sort_keys=True)
@@ -93,6 +93,9 @@ class HooksMixin:
             return self.json(503, {"error": "shutting_down"})
         if grant and (event.source, event.session_id, grant[0]) in broker.granted:
             self.server._decision("approval.decided", {"tool": event.tool_name, "decision": "allow", "by": "conversation"}, event.session_id)
+            return self._verdict({"behavior": "allow"})
+        if own and self.server.sessions.approval(own) == "all":  # chosen after the session began
+            self.server._decision("approval.decided", {"tool": event.tool_name, "decision": "allow", "by": "setting"}, event.session_id)
             return self._verdict({"behavior": "allow"})
         self.server.record_agent_event(event, body)
         with registry.cv:

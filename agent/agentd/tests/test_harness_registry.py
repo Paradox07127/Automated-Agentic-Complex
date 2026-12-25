@@ -68,4 +68,4 @@ class SessionConfigTests(unittest.TestCase):
                     session = self.session(backend)
                     self.assertEqual(session.config.wire()["approval_mode"], mode)
                     session.on_approval_mode("ask")
-                    self.assertEqual((told.call_args.args[0]["backend"], told.call_args.args[1]), (backend, "ask"))
+                    self.assertEqual(told.call_args.args, (backend, mode, "ask"))

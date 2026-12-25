@@ -284,6 +284,141 @@ class ApprovalModeTest(OwnSessionTestCase):
         self.wait(lambda: not session.busy)
         self.assertEqual((session.backend is first, first.alive(), session.backend.approval, session.state), (False, False, "ask", "done"))
 
+    def test_a_new_setting_reaches_the_turn_under_way_and_ends_no_work(self):
+        for target, script, started, mode, said in (
+                ("claude", WAITING_CLAUDE, "ask", "all", "default"), ("claude", WAITING_CLAUDE, "ask", "auto", "auto"),
+                ("claude", WAITING_CLAUDE, "all", "ask", "default"), ("codex", WAITING_CODEX, "ask", "auto", "auto_review"),
+                ("codex", WAITING_CODEX, "ask", "all", "user"), ("codex", WAITING_CODEX, "all", "ask", "on-request workspaceWrite")):
+            with self.subTest(target, started=started, mode=mode):
+                manager = self.manager(script_argv(script))
+                manager.approval_mode = lambda: started
+                session = manager.create(target, self.folder, "go", mode="workspace_write")
+                self.wait(lambda: session.last_line == "at it")
+                manager.approval_mode = lambda: mode
+                manager.approval_mode_changed()
+                self.wait(lambda: not session.busy)
+                self.assertEqual((session.state, session.last_line), ("done", said))
+                manager.close(0)
+                manager.store.close()
+
+    def test_words_a_stopped_codex_turn_had_not_read_go_into_the_one_that_asks(self):
+        for job in (None, "job"):
+            with self.subTest(job=job):
+                manager = self.manager(script_argv(WAITING_CODEX))
+                manager.approval_mode = lambda: "all"
+                session = manager.create("codex", self.folder, "go", mode="workspace_write", run=SessionRun(job))
+                self.wait(lambda: session.last_line == "at it")
+                self.assertEqual(manager.message(session.session_id, "make it blue"), "joined")
+                manager.approval_mode = lambda: "ask"
+                manager.approval_mode_changed()
+                self.wait(lambda: not session.busy)
+                self.assertEqual((session.last_line, session.unread), ("on-request workspaceWrite make it blue", []))
+                manager.close(0)
+                manager.store.close()
+
+    def test_a_stricter_setting_stops_the_sub_agents_too_and_holds_for_what_they_do_next(self):
+        manager = self.manager(script_argv(CODEX_WITH_A_FREE_SUB_AGENT))
+        manager.approval_mode = lambda: "all"
+        session = manager.create("codex", self.folder, "go", mode="workspace_write")
+        self.wait(lambda: session.last_line == "at it")
+        manager.approval_mode = lambda: "ask"
+        manager.approval_mode_changed()
+        self.wait(lambda: not session.busy)
+        self.assertEqual(session.last_line, "rests on-request workspaceWrite, stopped works, works on-request workspaceWrite")
+
+    def test_a_setting_changed_while_the_engine_starts_holds_for_its_first_turn(self):
+        manager = self.manager(script_argv(WAITING_CODEX))
+        mode, named = ["all"], manager.set_native_id
+        manager.approval_mode = lambda: mode[0]
+
+        def starting(*args):
+            mode[0] = "ask"
+            manager.approval_mode_changed()
+            return named(*args)
+        manager.set_native_id = starting
+        session = manager.create("codex", self.folder, "go", mode="workspace_write")
+        self.wait(lambda: not session.busy)
+        self.assertEqual((session.state, session.last_line), ("done", "on-request workspaceWrite"))
+
+    def test_a_card_that_waits_is_answered_when_the_user_allows_all(self):
+        manager, session = self.start("codex", REFUSING_CODEX)
+        self.card()
+        manager.approval_mode = lambda: "all"
+        manager.approval_mode_changed()
+        self.wait(lambda: not session.busy)
+        self.assertEqual((session.state, session.last_line), ("done", "done"))
+
+
+# One sub-agent works and one rests; the second turn says what was changed and stopped of them.
+CODEX_WITH_A_FREE_SUB_AGENT = r'''
+import json, sys
+def emit(message): print(json.dumps(message), flush=True)
+def on(thread, method, **params): emit({"method": method, "params": {"threadId": thread, **params}})
+turns, told = 0, []
+for line in sys.stdin:
+    message = json.loads(line)
+    method, params = message.get("method"), message.get("params") or {}
+    if method == "turn/start":
+        turns += 1
+        emit({"id": message["id"], "result": {"turn": {"id": f"t{turns}"}}})
+        on("thr", "turn/started", turn={"id": f"t{turns}"})
+        if turns == 1:
+            on("rests", "turn/started", turn={"id": "r"})
+            on("rests", "turn/completed", turn={"id": "r", "status": "completed"})
+            on("works", "turn/started", turn={"id": "w"})
+            on("thr", "item/agentMessage/delta", delta="at it")
+        else:
+            on("thr", "item/completed", item={"type": "agentMessage", "text": ", ".join(sorted(told))})
+            on("thr", "turn/completed", turn={"id": "t2", "status": "completed"})
+        continue
+    if method == "thread/settings/update":
+        told.append(f"{params['threadId']} {params['approvalPolicy']} {params['sandboxPolicy']['type']}")
+    elif method == "turn/interrupt":
+        if params["threadId"] != "thr": told.append("stopped " + params["threadId"])
+        on(params["threadId"], "turn/completed", turn={"id": params["turnId"], "status": "interrupted"})
+    if "id" in message:
+        emit({"id": message["id"], "result": {"thread": {"id": "thr"}}})
+'''
+# A turn that ends with the permission mode it is given.
+WAITING_CLAUDE = r'''
+import json, sys
+def emit(message): print(json.dumps({**message, "session_id": "native-1"}), flush=True)
+for line in sys.stdin:
+    message = json.loads(line)
+    if message["type"] == "user":
+        emit({"type": "system", "subtype": "init"})
+        emit({"type": "assistant", "message": {"content": [{"type": "text", "text": "at it"}]}})
+    elif message["request"]["subtype"] == "set_permission_mode":
+        emit({"type": "control_response", "response": {"subtype": "success", "request_id": message["request_id"], "response": {}}})
+        emit({"type": "result", "result": message["request"]["mode"]})
+'''
+# A turn that ends with the reviewer it is given; one that is stopped is followed by one that ends with its policy.
+WAITING_CODEX = r'''
+import json, sys
+def emit(message): print(json.dumps(message), flush=True)
+def end(turn, status, text=None):
+    if text: emit({"method": "item/completed", "params": {"threadId": "t", "turnId": turn, "item": {"type": "agentMessage", "id": "m", "text": text}}})
+    emit({"method": "turn/completed", "params": {"threadId": "t", "turn": {"id": turn, "status": status}}})
+turns = 0
+for line in sys.stdin:
+    message = json.loads(line)
+    method, params = message.get("method"), message.get("params") or {}
+    if "id" not in message: continue
+    if method == "turn/start":
+        turns += 1
+        emit({"id": message["id"], "result": {"turn": {"id": str(turns)}}})
+        emit({"method": "turn/started", "params": {"threadId": "t", "turn": {"id": str(turns)}}})
+        if turns == 1: emit({"method": "item/agentMessage/delta", "params": {"threadId": "t", "turnId": "1", "itemId": "m", "delta": "at it"}})
+        else:
+            text = params["input"][0]["text"]
+            emit({"method": "item/completed", "params": {"threadId": "t", "turnId": str(turns), "item": {"type": "userMessage", "id": "u", "content": params["input"]}}})
+            end(str(turns), "completed", " ".join(filter(None, (params["approvalPolicy"], params["sandboxPolicy"]["type"], text.partition("\n\n")[2]))))
+        continue
+    emit({"id": message["id"], "result": {"thread": {"id": "t"}, "config": {}, "data": []}})
+    if method == "turn/interrupt": end("1", "interrupted")
+    if method == "turn/settings/update": end("1", "completed", params["approvalsReviewer"])
+'''
+
 
 # A turn whose one call the engine's own check refuses, until the user's words name it.
 REFUSING_CLAUDE = r'''

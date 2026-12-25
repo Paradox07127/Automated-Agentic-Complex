@@ -53,7 +53,7 @@ Before a step that sends, pays, deletes or gives someone access, when you did no
 
 The card says what it is done to: which file, to whom, dropped where. Addresses and numbers are masked, with a note that says whether it is the one you named.
 
-To check every step, say “ask me before each step”. In this conversation, every click and every field then waits for your yes, and one no stops that job. She remembers it after a restart, until you say she need not ask.
+To check every step, say “ask me before each step”. She then asks you in the chat before each step and waits for your answer, until you say she need not ask.
 
 > [!NOTE]
 > She scrolls, types and selects right away. Before she clicks another button, she judges from it and the words around it what it will do, which takes a second or two more the first time. She may not recognize a button that is only a picture, so make the last click yourself when it matters.

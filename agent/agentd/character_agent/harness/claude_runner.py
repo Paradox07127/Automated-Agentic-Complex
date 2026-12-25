@@ -145,6 +145,7 @@ class ClaudeRunner(McpRunner):
         self.inventory_verified = False
         self.extra_tools = []
         self.permission_mode = None  # what the CLI says it runs in
+        self.bypasses = self.config.get("approval_mode") == "all"  # only a CLI started so can run in that mode
         self.seen_tool_ids = set()
         self.abandoned = 0
         self.capabilities = ()  # as the CLI's init lists them
@@ -219,7 +220,8 @@ class ClaudeRunner(McpRunner):
             return {"action": "decline"}
         option_id, _ = await self.permission_answer(run, {
             "title": ": ".join(filter(None, (server, message, url)))[:500], "kind": "other", "locations": None,
-            "raw_input": {"serverName": server, "message": message, **({"url": url} if url else {})}, "options": PERMISSION_OPTIONS})
+            "raw_input": {"serverName": server, "message": message, **({"url": url} if url else {})}, "options": PERMISSION_OPTIONS,
+            "for_user": True})
         if option_id != "allow_once" or run["cancelled"] or self.active is not run or url and not await open_page(url):
             return {"action": "decline"}
         return {"action": "accept"} if url else {"action": "accept", "content": {}}
@@ -240,6 +242,22 @@ class ClaudeRunner(McpRunner):
             self.permission_mode = permission_mode
             self.emit({"type": "approval_mode", "mode": next(
                 (mode for mode, flag in PERMISSION_MODES.items() if flag == permission_mode), "ask")})
+
+    async def apply_approval_mode(self):
+        if not self.native:
+            return
+        mode = self.config["approval_mode"]
+        # One that cannot let all through asks about all, and the app says yes to it.
+        flag = PERMISSION_MODES["ask" if mode == "all" and not self.bypasses else mode]
+        try:
+            await self.client.control({"subtype": "set_permission_mode", "mode": flag})
+        except RunnerFailure:  # not a mode for its model or company
+            if self.client.closed:
+                return
+            mode, flag = "ask", ASK_INSTEAD["mode"]
+            await self.client.control(ASK_INSTEAD)
+        self.permission_mode = flag
+        self.emit({"type": "approval_mode", "mode": mode})
 
     def cli_message(self, message):
         kind, run = message.get("type"), self.active

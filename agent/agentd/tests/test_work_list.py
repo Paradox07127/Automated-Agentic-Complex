@@ -637,7 +637,7 @@ class WorkWordsTest(WorkListCase):
         go, begun = threading.Event(), threading.Event()
 
         def script(session, prompt, options):
-            session.steer = lambda text, *, run_id: (session.steers.append(text), (taken, None if taken else 'x'))[1]
+            session.steer = lambda text, **_: (session.steers.append(text), (taken, None if taken else 'x'))[1]
             yield from session.use(options, 'artifact_write', {'path': 'report.md', 'content': '周报'})
             begun.set()
             while not go.wait(.01) and not options['cancelled'](): pass

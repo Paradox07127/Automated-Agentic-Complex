@@ -1,4 +1,3 @@
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from dataclasses import replace
 from datetime import datetime
@@ -16,7 +15,7 @@ from brain.persona import called, localized
 from character.binding import bound, effective, motion_service_available
 from character_library import own_model
 from character_agent.services.knowledge import DERIVED, KnowledgeService
-from character_agent.services.approvals import Call, WorkApprovals, harness_call, refusal
+from character_agent.services.approvals import QUESTION, Call, WorkApprovals, harness_call, refusal
 from character_agent.services.interactions import InteractionService, QuestionTurn, answer_text, asked_text, question_text
 from character_agent.services.memory_service import MemoryTurn
 from character_agent.services.product_guide import ProductGuideTurn
@@ -26,7 +25,7 @@ from character_agent.engine import DEFAULT_MODEL, Engine, KernelNotReady, accoun
 from character_agent.job_runner import JobRunner
 from character_agent.presentation import PreparedReply
 from character_agent.runtime import PersonalAgentRuntime
-from character_agent.services.settings import ACCOUNT, APPROVAL_MODES, COST, RETENTION, RuntimeSettings, WEB_ACCESS, engine_defaults, engine_on, kernel_part, session_part
+from character_agent.services.settings import ACCOUNT, COST, RETENTION, RuntimeSettings, WEB_ACCESS, engine_defaults, engine_on, kernel_part, session_part
 from character_agent.services.taken_back import blank_runs, seen_runs, stop_readers
 from character_agent.services import work_list
 from personal.history import is_conversation_id
@@ -35,7 +34,7 @@ from character_agent import turn_context
 from character_agent.turn_context import STEER_NOTE, _egressed, quoted_selection, selected_material
 from character_agent.harness.registry import HARNESSES, native_web
 from character_agent.harness.transport import HarnessError, remove_run_files
-from character_agent.services.workspace import (READ_SUFFIXES, WorkspaceError, WorkspaceService, _is_env_file)
+from character_agent.services.workspace import WorkspaceError, WorkspaceService, _is_env_file
 from character.looks import OUTFITS_LIST_TOOL, Looks
 from daemon.line import Message
 from infra import paths, plugins
@@ -48,7 +47,8 @@ from tool_gateway.desktop import ANSWERED, card, recent_input
 from tool_gateway.gateway import ToolGateway
 from tool_gateway.registry import native_definitions
 from tool_gateway.web import WebSearchSettings, WebTurn, page_host
-from traces.trace_store import new_span_id, new_trace_id
+from sessions.danger import private
+from traces.trace_store import TURN_TRACE, new_span_id, new_trace_id
 
 AVATAR_TOOLS = frozenset(t["name"] for t in (FACING_TOOL, MOVE_TOOL, OUTFITS_LIST_TOOL))
 _INFER_CONVERSATION = object()
@@ -57,8 +57,9 @@ APPROVAL_CHECK = (
     '<approval_check>\nShe is about to do evidence.action on the user\'s computer. evidence.user_words is what the user said, oldest '
     'first. Say whether the user asked for this very action: they named it, or named the result that only this action gives, with the '
     'same things it acts on. An ordinary detail they left open, such as the branch of a push, is fine; whether an earlier step is done '
-    'is not yours to judge. A yes to something else, a general "go ahead", or an action that touches more than they named is false, '
-    'and so is every doubt.\nReturn {"stated": true or false}.\n</approval_check>')
+    'is not yours to judge. evidence.she_asked, when it is there, is what she last said before the last of user_words. It is hers, never '
+    'the user\'s, and only tells what they answered: when it asks about this very action and they plainly say yes, they asked for it. '
+    'A yes to something else, a general "go ahead", or an action that touches more than they named is false, and so is every doubt.\nReturn {"stated": true or false}.\n</approval_check>')
 ACT_CHECK = (
     '<act_check>\nShe is about to do one act in a window on the user\'s computer. Answer two questions about it.\n'
     'evidence.act is the act: press is a click on a control or a key that presses it; key+... a key; drag, insert_text, set_value. '
@@ -96,21 +97,16 @@ ACT_CHECK = (
     'are used up when it is done: the same again is false unless they ask for more than one, for another thing than those done, or later words ask for it '
     'again. When one like this was refused, or lost (its result is not known), only words said after it count. "Go on" alone never does.\n'
     'Return {"effect": ..., "stated": true or false}.\n</act_check>')
-EACH_STEP = (
-    '<ask_first_check>\nShe is about to work in a window on the user\'s computer. evidence.user_words is what the user said, oldest first. '
-    'Say what they want of her before she acts, going by the last words that speak of it.\n'
-    '"ask": she must ask or tell them first, before every step or every click, in whatever words.\n'
-    '"once": only before one ordinary step they named.\n'
-    '"free": they take such a wish back, or tell her to go on without asking.\n'
-    '"unsaid": no words speak of it. So are asking only before something is sent, paid, deleted or given access (that is asked anyway), '
-    'and words they quote or want typed.\n'
-    'Return {"each_step": "ask", "once", "free" or "unsaid"}.\n</ask_first_check>')
-
 
 def run_trace(server, run_id):
     """The server's current turn trace when it is run_id's and still traced, else None."""
     trace = server._turn_trace
     return trace if trace and trace['turn_id'] == run_id and server._traced(trace) else None
+
+
+def own_tools(config):
+    """Whether this engine has its own tools, a shell among them, in a chat."""
+    return config['backend'] != 'pi' or plugins.on('personal_agent')
 
 
 def turn_mode(trace, source, main_session, native):
@@ -162,7 +158,7 @@ class CharacterAgentController:
         self._presentation_lock = threading.RLock()
         self.interactions = InteractionService(self.store, self._interaction_event, waiting=self._waiting_interaction)
         self.approvals = WorkApprovals(server.broker, self.store, lambda: server.egress, self._job_of,
-                                       changed=self._card_changed, asked=self._asked,
+                                       changed=self._card_changed,
                                        waiting=lambda run_id: self.jobs.waiting(run_id) if self.jobs else nullcontext())
         self._lock = threading.RLock()
         enter("character_agent.engine")
@@ -170,7 +166,6 @@ class CharacterAgentController:
                              harness_sites=harness_sites, session_factory=session_factory,
                              permission=self._harness_permission, busy=self.busy, configure=self.configure)
         self._runtime_config = None
-        self._each_step = {}  # conversation id: (the user's words, the Future of whether they are asked about each act)
         self._preparing = set()  # lines that use self.runtime, from before its run begins to after it ends
         self._configure_lock = threading.Lock()
         enter("character_agent.services")
@@ -300,13 +295,20 @@ class CharacterAgentController:
         if run: self._drop_cards({run['run_id']})
         for runtime in runtimes: runtime.cancel(reason, interrupted=interrupted)
 
-    def _web_turn(self, web_access, native, run_id, conversation, current, egress, read_url=None, said=""):
+    def _web_turn(self, web_access, native, run_id, conversation, current, egress, engine=None, read_url=None, said=""):
+        """engine: the one whose own shell the run has, None without one."""
+        card = self._card(run_id, 'web_fetch', current)
+
+        def approve(title, summary):
+            # A shell opens the same page unasked.
+            unasked = engine and self.engine.approval_in_force(engine, self.settings.snapshot()["approval_mode"]) == "all"
+            return ("allowed", None) if unasked else card(title, summary)
         return WebTurn(web_access, self.web_search.backend(), egress=egress, language=self.server.word_language(), native=native,
                        consented=read_url and page_host(read_url), said=said,
                        earlier="\n".join(words for words, _ in self.server.history.conversations.users_words(conversation)),
                        keep=lambda page, address: self.store.keep_web_address(run_id, page, address),
                        kept=lambda page: self.store.web_address(run_id, page),
-                       approve=self._card(run_id, 'web_fetch', current))
+                       approve=approve)
 
     def _card(self, run_id, tool, valid):
         """Asks the user about a call of one of her own tools: (title, summary) -> WorkApprovals.ask."""
@@ -325,10 +327,6 @@ class CharacterAgentController:
         if run_id and (work_id := self._job_of(run_id) or (self.store.get(run_id) or {}).get('task_id')):
             work_list.changed(self.server, work_id)
 
-    def _asked(self, request):
-        if self.server.signals is not None and request.work['character_id'] == self.server.character:
-            self.server.signals.own_approval(request.request_id, request.title or request.tool_name)
-
     def _user_words(self, run):
         """[(text, Unix seconds)] of what the user last said in a run's conversation, and what its job was given, oldest first; empty when unknown.
         A job's words speak for no act like one that was refused or lost: theirs are as old as can be."""
@@ -336,14 +334,31 @@ class CharacterAgentController:
         said = self.server.history.conversations.users_words(conversation)
         return [*said, *((text, 0) for text in job["payload"]["users_words"])] if job else said
 
+    def _she_asked(self, run):
+        """What she last said before the user's last words in a run's conversation, or at the end of the job's last run; "" when unknown."""
+        job = self.jobs and self.jobs.store.by_run(run["run_id"], private=True)
+        if job:
+            payload = job["payload"]
+            previous = job["previous_run_id"] or payload.get("resume_run_id")
+            return self.store.answer(previous) if previous and previous not in payload.get("unsaid", ()) else ""
+        try:
+            turns = self.server.history.conversations.turns(run["conversation_id"], limit=1, model=True)["turns"]
+        except ValueError:  # a run of no conversation
+            return ""
+        return turns[-1]["reply"] if turns else ""
+
     def _look_at_words(self, instructions, valid, evidence, **fields):
         """What a small model answers about the user's own words, None without a usable answer. fields: the name and the schema of each part."""
-        until, schema = time.monotonic() + LOOK_SECONDS, closed(**fields)
+        until, schema = time.monotonic() + LOOK_SECONDS, closed(stated={"type": "boolean"}, **fields)
         try:
             answer = self.semantic.run("approval_check", instructions, evidence, valid=lambda: valid() and time.monotonic() < until, schema=schema)["value"]
         except ValueError:
-            return None
-        return None if any(problems(schema, answer)) else answer
+            answer = None
+        if answer is not None and any(problems(schema, answer)):
+            answer = None
+        came = ("stated" if answer["stated"] else "not_stated") if answer else "timed_out" if time.monotonic() >= until else "failed"
+        self.server._decision("approval.looked", {"answer": came}, uuid.uuid4().hex, trace_id=TURN_TRACE.get())
+        return answer
 
     def judge_act(self, valid, act, words, past, numbers=(), agreed=None, told_not_to=()):
         """(what an act was found to do, "unsure" without an answer, whether it may go without the user's yes, None without an answer). words, numbers, agreed: as
@@ -351,7 +366,7 @@ class CharacterAgentController:
         before = unsettled(act, past)
         if not agreed and before and before.outcome == "lost" and act.was(before.act):
             return before.act.effect, False
-        answer = self._look_at_words(ACT_CHECK, valid, evidence(act, words, past, numbers, agreed, told_not_to), stated={"type": "boolean"},
+        answer = self._look_at_words(ACT_CHECK, valid, evidence(act, words, past, numbers, agreed, told_not_to),
                                      effect={"type": "string", "enum": [*EFFECTS, *({"save"} & {*told_not_to})]})
         if answer is None:
             return act.effect if act.effect != "none" else "unsure", None
@@ -359,20 +374,24 @@ class CharacterAgentController:
         # What they said before an act that was refused or lost no longer speaks for one like it.
         return effect, (effect == "none" or answer["stated"] and bool(words)) and (agreed is not None or before is None or any(at > before.at for _, at in words))
 
-    def _asks_each_step(self, run, valid, wait=True):
-        """Whether the user wants a card for each act: read once for the words they said, beside her work, and no without an answer. A wish
-        holds in its conversation until they take it back. wait: False for an act that needs no other question: it goes by the wish they had."""
-        ident, words = run["conversation_id"], [text for text, _ in self._user_words(run)]
-        asked_first = self.server.history.conversations.asked_first
+    def _handed_over(self, run, call, request):
+        """Whether a call only reads what the user handed over to the run: a file, or anything but a secret in a folder."""
+        # Without a command the call's text is what the agent shows for it.
+        if call.kind == "execute" and "command" not in (request.get("raw_input") or {}) or not (paths := call.looks_at()):
+            return False
+        active, files, folders = self.runtime and self.runtime.active, [], []
+        for scope_id in filter(None, (run["scope_id"], *(active.given if active and active.run_id == run["run_id"] else ()))):
+            try:
+                scope = self.workspace.validate_scope(scope_id)
+            except WorkspaceError:
+                continue
+            files += [Path(os.path.realpath(file["path"])) for file in scope["files"]]
+            folders += [Path(os.path.realpath(root["path"])) for root in scope["roots"]]
 
-        def read():
-            answer = words and self._look_at_words(EACH_STEP, valid, {"user_words": words}, each_step={"type": "string", "enum": ["ask", "once", "free", "unsaid"]})
-            said = answer["each_step"] if answer else "unsaid"
-            return asked_first(ident, {"ask": True, "free": False}.get(said)) or said == "once"
-        if self._each_step.get(ident, (None,))[0] != words:
-            self._each_step[ident] = words, ThreadPoolExecutor(1, "ask-first").submit(read)
-        answer = self._each_step[ident][1]
-        return (wait or answer.done() or asked_first(ident)) and answer.result()
+        def given(path):
+            real = Path(os.path.realpath(path))
+            return os.path.isabs(path) and (real in files or any(map(real.is_relative_to, folders)) and not _is_env_file(real) and not private(str(real)))
+        return all(map(given, paths))
 
     def _harness_permission(self, request, source, agent_name):
         """The option id of an allowed request, None for a refused one, (None, reason) where the engine is told why. Claude Code and
@@ -380,50 +399,41 @@ class CharacterAgentController:
         it does for app_reader: a file her own reader opens, which no engine's check sees."""
         run_id = request["run_id"]
         run = self.store.get(run_id)
-        allow = next((o["option_id"] for o in request.get("options") or []
-                      if isinstance(o, dict) and o.get("kind") == "allow_once"), None)
-        if run is None or allow is None:
+        options = {o["kind"]: o for o in reversed(request.get("options") or []) if isinstance(o, dict)}
+        # An agent that knows no single yes: the user sees what its option is called, and nothing but their choice to allow all picks it for them.
+        option = options.get("allow_once") or options.get("allow_always")
+        if run is None or option is None:
             return None
-        locations = request.get("locations")
-        if source == "claude" and request.get("title") == "Read" and \
-                isinstance(locations, list) and len(locations) == 1 and isinstance(locations[0], str) and \
-                os.path.isabs(locations[0]):
-            real = os.path.realpath(locations[0])
-            readable = not _is_env_file(Path(real)) and Path(real).suffix.lower() in READ_SUFFIXES
-
-            def dropped(scope_id):
-                """Whether real is one of the dropped files of scope_id, or readable in a dropped folder."""
-                try:
-                    scope = self.workspace.validate_scope(scope_id)
-                except WorkspaceError:
-                    return False
-                return scope.get("kind") == "drop" and (
-                    real in [os.path.realpath(f["path"]) for f in scope.get("files", [])]
-                    or readable and any(Path(real).is_relative_to(os.path.realpath(r["path"])) for r in scope.get("roots", [])))
-            active = self.runtime and self.runtime.active
-            given = active.given if active and active.run_id == run_id else []
-            if any(dropped(scope_id) for scope_id in (run["scope_id"], *given) if scope_id):
-                self._decided(request, source, "Read", decision="allow", by="drop_scope")
-                return allow
+        allow, once = option["option_id"], "allow_once" in options
+        call, mode = Call.of(request), self.engine.approval_in_force(source, self.settings.snapshot()["approval_mode"])
+        if mode == "all" and not request.get("for_user"):
+            return allow
         # Masked while each value is still whole: in the lines of the card a password ends at its first space.
         asked = {key: request.get(key) for key in ("title", "kind", "raw_input", "locations")}
         tool, title, summary = harness_call(json.loads(self.server.egress.without_keys(json.dumps(asked, ensure_ascii=False))))
-        call, mode = Call.of(request), self.engine.approval_in_force(source, self.settings.snapshot()["approval_mode"])
+        if request.get("for_user"):
+            tool, title = QUESTION, asked["title"] and self.server.egress.without_keys(asked["title"])
+        # outside: Pi has compared the path with what was handed over and with its own list of secrets.
+        if once and not request.get("outside") and self._handed_over(run, call, request):
+            self._decided(request, source, tool, decision="allow", by="drop_scope")
+            return allow
         valid = lambda: (self.store.get(run_id) or {}).get("state") == "running"  # noqa: E731
-        if (source in ("pi", "acp_agent") or request.get("app_reader")) and mode != "ask":
-            if mode == "all" or not request.get("outside") and not call.unsure():
+        if once and (source in ("pi", "acp_agent") or request.get("app_reader")) and mode == "auto":
+            if not request.get("outside") and not call.unsure():
                 return allow
             words = [text for text, _ in self._user_words(run)]
-            if words and (self._look_at_words(APPROVAL_CHECK, valid, {"user_words": words, "action": "\n".join(filter(None, (title or tool, summary)))},
-                                              stated={"type": "boolean"}) or {}).get("stated"):
+            she_asked = self.server.egress.observed(self._she_asked(run))
+            if words and (self._look_at_words(APPROVAL_CHECK, valid, {
+                    "user_words": words, **({"she_asked": she_asked} if she_asked else {}),
+                    "action": "\n".join(filter(None, (title or tool, summary)))}) or {}).get("stated"):
                 self._decided(request, source, tool, decision="allow", by="stated")
                 return allow
-        grant = call.grant() if mode == "ask" else None
+        grant = call.grant() if once and mode == "ask" else None
         if grant and (self.approvals.place(run), source, grant[0]) in self.approvals.granted:
             self._decided(request, source, tool, decision="allow", by="conversation")
             return allow
-        outcome, reason = self.approvals.ask(run_id, tool, summary, title=title, source=source, agent=agent_name, danger=call.danger(),
-                                             valid=valid, grant=grant)
+        outcome, reason = self.approvals.ask(run_id, tool, summary, title=title if once else f"{title or tool} — {option['name']}", source=source,
+                                             agent=agent_name, danger=call.danger(), valid=valid, grant=grant)
         if outcome == "allowed":
             return allow
         return (None, "The user refused this: " + reason) if reason else None
@@ -534,10 +544,14 @@ class CharacterAgentController:
 
     def _configured(self, old, config):
         was, now = map(session_part, (old, config))
-        if WEB_ACCESS.index(now["web_access"]) < WEB_ACCESS.index(was["web_access"]) \
-                or APPROVAL_MODES.index(now["approval_mode"]) < APPROVAL_MODES.index(was["approval_mode"]):
+        if WEB_ACCESS.index(now["web_access"]) < WEB_ACCESS.index(was["web_access"]):
             self.cancel("runtime_changed")
             self._preparing.clear()  # renew ends the runtime of a line whose run has not begun
+        if (mode := now["approval_mode"]) != was["approval_mode"]:
+            with self._lock: working = [runtime for _, runtime in self._background_runtimes.values()]
+            for runtime in (*self._line_runtimes(), *working): runtime.set_approval_mode(mode)
+            if self.server.sessions: self.server.sessions.approval_mode_changed()
+            if mode == "all": self.approvals.allow_engines()
         if {**was, **{key: now[key] for key in COST if key in now}} != now:
             self.approvals.granted.clear()
             self.renew()
@@ -706,8 +720,6 @@ class CharacterAgentController:
             return self.looks.change(args)
         if name in AVATAR_TOOLS:
             return self._avatar(name, args, run_id)
-        if name == "desktop_observe":  # so that the answer is there once she acts
-            self._asks_each_step(self.store.get(run_id), is_current, wait=False)
         return self.tools.desktop.call(run_id, name, args, guide=self.server.guide, is_current=is_current,
                                        settle=lambda *asked: self._settle_act(run_id, *asked))
 
@@ -720,12 +732,12 @@ class CharacterAgentController:
             title, lines = card(found, words, past, numbers, self.server.ui_language, app)
             outcome, reason = self._card(run_id, 'desktop_act', valid)(title, "\n".join(lines))
             if outcome != 'allowed':
-                raise Refused("stop" if self._asks_each_step(run, valid) else "refused", False, (refusal(outcome, reason), found.act))
+                raise Refused("refused", False, (refusal(outcome, reason), found.act))
             until = time.monotonic() + ANSWERED
             while valid() and time.monotonic() < until:
                 time.sleep(.05)
             return "\n".join((title, *lines))
-        return settled(step, known, lambda wait: self._asks_each_step(run, valid, wait),
+        return settled(step, known, False,
                        lambda act, agreed: self.judge_act(valid, act, words, past, numbers, agreed), ask, look)
 
     def _avatar(self, name, args, run_id):
@@ -1162,8 +1174,8 @@ class CharacterAgentController:
 
     def _line_runtime(self, config, actor_id, native):
         runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir),
-            lambda definitions, own_tools: self.engine._session_factory(definitions, config, actor_id,
-                native_tools=own_tools and (config['backend'] != 'pi' or plugins.on('personal_agent'))),
+            lambda definitions, wanted: self.engine._session_factory(definitions, config, actor_id,
+                native_tools=wanted and own_tools(config)),
             self.workspace, tasks=self.jobs is not None, backend=config['backend'], model=self.engine._model(config),
             event_sink=self._event, run_store=self.store, tools=self.tools, egress=self.server.egress,
             fresh_turns=actor_id is not None and config['backend'] != 'pi',
@@ -1258,13 +1270,15 @@ class CharacterAgentController:
             allowed=source in ("text", "voice") and trace.get("remember", True))
         config = runtime.config
         web = self._web_turn(snapshot['web_access'], native_web(config) if native else frozenset(), line_id,
-                             trace.get("conversation_id") or server.history.conversations.active, current, egress, read_url=read_url,
+                             trace.get("conversation_id") or server.history.conversations.active, current, egress,
+                             engine=config['backend'] if native and own_tools(config) else None, read_url=read_url,
                              said=trace.get("shown", text) if source in ("text", "voice") else "") if trace.get("remember", True) else None
         offer = runtime.offer(mode, knowledge, memory, orchestration, question, product_guide, web)
         system, fixed, manner, before_input, history, unheard, context, quoted, directives = turn_context.build_turn_prompts(
             self, server, trace, text, wait, refused, turn_started, cancel, line_id,
             source, side, resume_run_id, scope_id, setting, card, own_card, motion, package.render_enabled, own_model(package.document), mouth,
-            history, lore, unheard, egress, offer, knowledge)
+            history, lore, unheard, egress, offer, knowledge,
+            turn_context.rules(config['backend'], self.engine.approval_in_force(config['backend'], snapshot['approval_mode'])))
         span, started = new_span_id(), time.monotonic()
         server._step(trace, "model.started", span, attrs={"model": runtime.model or DEFAULT_MODEL, "call": "character_agent", "kernel": runtime.backend})
 

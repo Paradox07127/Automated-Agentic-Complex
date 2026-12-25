@@ -385,7 +385,7 @@ class Turn:
             nonlocal before
             old, before = before, self.desktop.observe()
             return self._same_step(step, command, frame, old, before)
-        action = settled(action, self._known, lambda _: self.each_step, judge, ask, look)
+        action = settled(action, self._known, self.each_step, judge, ask, look)
         if shown and self.review_text != text:
             self.corrected = True
             try:

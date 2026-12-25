@@ -113,7 +113,8 @@ class Offer:
 
 
 ASKED = (" Before an act with a consequence a card asks the user, unless they told you to do that very act: so act, do not ask them in "
-         "words, and after a no leave it.")
+         "words, and after a no leave it. When the user wants to be asked before each step, ask them in words before each one and wait for "
+         "their answer.")
 
 
 def native_definitions(*, desktop, act=False):

@@ -677,6 +677,21 @@ class PiSDKTests(unittest.TestCase):
         for text in ('PDF-SKILL-TEXT', 'PDF-FORMS-TEXT', 'line 1\\n'):
             self.assertIn(text, transcript)
 
+    def test_what_the_user_handed_over_is_read_and_the_folders_they_let_be_changed_are_worked_in_without_a_card(self):
+        dropped, folder = self.root / 'Downloads' / 'plan.md', self.root / 'project'
+        dropped.parent.mkdir(); folder.mkdir()
+        for path in (dropped, dropped.parent / 'next.md', folder / 'a.md', folder / '.env'):
+            path.write_text('TEXT', encoding='utf-8')
+        steps = [('read', dropped), ('read', dropped.parent / 'next.md'), ('read', folder / 'a.md'), ('read', folder / '.env')]
+        write = {'name': 'write', 'args': {'path': str(folder / 'b.md'), 'content': 'x'}}
+        for folders, outside in (([], True), ([str(folder)], False)):
+            with self.subTest(folders=folders):
+                asked = []
+                model = self.model([*({'name': name, 'args': {'path': str(path)}} for name, path in steps), write, 'Done.'])
+                session, _ = self.workspace_session(model, permission=lambda request: asked.append((request['title'], bool(request.get('outside')))))
+                self.assertTrue(self.run_session(session, material=[str(dropped), str(folder)], folders=folders)[-1]['success'])
+                self.assertEqual(asked, [(f'read: {path}', True) for _, path in steps[1::2]] + [(f"write: {folder / 'b.md'}", outside)])
+
     def test_pis_own_tools_follow_the_working_folder_and_the_users_pi_settings(self):
         workspace, user = self.root / 'Workspace', self.root / 'user-pi'
         self.skill(workspace / '.agents' / 'skills' / 'project-one'); self.skill(workspace / '.pi' / 'skills' / 'project-two')

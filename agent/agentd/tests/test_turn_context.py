@@ -11,10 +11,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402,F401
 from character_agent.runtime import PersonalAgentRuntime  # noqa: E402
 from character_agent.services.knowledge import NOTED_NOTE  # noqa: E402
+from character_agent.turn_context import rules  # noqa: E402
 from daemon.line import Line  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from test_character_agent_runtime import FakeSession, chat  # noqa: E402
+
+
+class RulesTest(unittest.TestCase):
+    def test_she_asks_in_words_only_where_no_card_will_and_is_never_told_not_to(self):
+        for engine, asks in (('claude', ()), ('codex', ('ask', 'auto')), ('pi', ('auto',)), ('acp_agent', ('auto',))):
+            for mode in ('ask', 'auto', 'all'):
+                with self.subTest(engine, mode=mode):
+                    told = rules(engine, mode)
+                    self.assertEqual(('ask them, but for desktop_act' in told, 'do not ask' in told), (mode in asks, False))
 
 
 class TurnContextTests(unittest.TestCase):

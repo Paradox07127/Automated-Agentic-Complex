@@ -521,6 +521,15 @@ class SayTest(FeedServerCase):
         # Control: with the line over and no speech playing, nothing is cut.
         self.assertEqual(self.request("POST", "/speech/cancel", {"reason": "barge_in"}), (404, {"error": "no_speech"}))
 
+    def test_once_the_user_allows_all_a_handed_over_session_that_began_before_gets_its_yes_without_a_card(self):
+        own = SimpleNamespace(session_id="own:1", mode="workspace_write")
+        self.server.sessions = SimpleNamespace(sessions={}, native_ids=lambda: {"A": own}, approval=lambda session: "all", own_id=lambda sid: sid,
+                                               reap=lambda: None, close=lambda _: None)
+        status, body = self.request("POST", "/hook/claude", {"hook_event_name": "PermissionRequest", "session_id": "A", "cwd": "/w",
+                                                             "tool_name": "Bash", "tool_input": {"command": "rm -rf build"}}, token=HOOK)
+        self.assertEqual((status, body["hookSpecificOutput"]["decision"]), (200, {"behavior": "allow"}))
+        self.assertEqual(self.server.broker.recent(9), [])
+
     def test_voice_deny_rejects_the_single_pending_card(self):
         self.server.broker.window = 5.0
         status, body = self.say("拒绝")

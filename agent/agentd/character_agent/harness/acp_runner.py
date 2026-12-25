@@ -139,8 +139,9 @@ class AcpRunner(McpRunner):
             raise RunnerFailure("unsupported_acp_request")
         run, tool_call = self.active, params.get("toolCall") or {}
         options = {option["optionId"]: option for option in params["options"]}
-        allow, reject = (next((o for o in options.values() if o.get("kind") == kind), None)
-                         for kind in ("allow_once", "reject_once"))
+        allow, always, reject = (next((o for o in options.values() if o.get("kind") == kind), None)
+                                 for kind in ("allow_once", "allow_always", "reject_once"))
+        allow = allow or always
         # reject_always would keep the denial, so without reject_once the only safe answer is cancelled.
         if params.get("sessionId") != self.session_id or not run:
             return outcome(reject)
@@ -165,8 +166,6 @@ class AcpRunner(McpRunner):
         if run["cancelled"]:
             return outcome(None)
         choice = options.get(option_id)
-        if choice and choice.get("kind") == "allow_always":
-            choice = allow
         return outcome(choice if choice and self.active is run else reject)
 
     def agent_notification(self, method, params):

@@ -112,7 +112,7 @@ class DesktopStream(unittest.TestCase):
             agreed = evidence["user_words"][-1].startswith("agreed: ")
             return {"value": {"effect": effect, "stated": agreed or effect in self.asked_for and sum(one["became"] == "done" for one in evidence["before"]) < self.times}}
         self.controller = SimpleNamespace(tools=ToolGateway(Mock(), computer_control=lambda: self.client.config), semantic=SimpleNamespace(run=judge),
-                                          busy=lambda: False, server=SimpleNamespace(usage=None))
+                                          busy=lambda: False, server=SimpleNamespace(usage=None, _decision=Mock()))
         for method in ("judge_act", "_look_at_words"):
             setattr(self.controller, method, MethodType(getattr(CharacterAgentController, method), self.controller))
         for mock in (patch.dict(plugins.resolved, computer_use=True, screen_reading=True),

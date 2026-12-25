@@ -112,6 +112,22 @@ class ClaudeRunnerTest(unittest.TestCase):
             runner.cli_message({"type": "system", "subtype": "init", "permissionMode": told})
         self.assertEqual([(e["type"], e["mode"]) for e in emitted], [("approval_mode", mode) for mode in ("auto", "ask", "ask")])
 
+    def test_a_new_approval_mode_reaches_the_turn_under_way_and_a_cli_that_cannot_let_all_through_asks_the_app(self):
+        for started, changes in (("ask", (("auto", "auto"), ("all", "default"), ("ask", "default"))), ("all", (("ask", "default"), ("all", "bypassPermissions")))):
+            with self.subTest(started):
+                workspace = tempfile.TemporaryDirectory()
+                self.addCleanup(workspace.cleanup)
+                runner = Link(self, "claude", "works", native_tools=True, workspace_dir=workspace.name, approval_mode=started)
+                runner.next("ready")
+                runner.query()
+                for mode, _ in changes:
+                    runner.runner.send({"type": "approval_mode", "mode": mode})
+                    while runner.next("approval_mode")[0]["mode"] != mode:  # the turn's own start tells the mode too
+                        pass
+                self.assertEqual([told["request"]["mode"] for told in runner.logged("control") if told["request"]["subtype"] == "set_permission_mode"],
+                                 [flag for _, flag in changes])
+                self.assertEqual(runner.runner.active["cancelled"], False)
+
     def test_what_the_clis_own_check_refused_is_asked_once_and_runs_on_the_users_yes(self):
         for option_id, said, turns in (("allow_once", "refuseddone", 2), ("reject_once", "refused", 1)):
             with self.subTest(option_id):
@@ -256,7 +272,7 @@ class UnansweredInterruptTest(unittest.IsolatedAsyncioTestCase):
 
         async def start(run_id):
             runner.active = {"id": run_id, "cancelled": False}
-            runner.run_task = asyncio.create_task(runner.run({"prompt": "Hi"}))
+            runner.run_task = asyncio.create_task(runner.run({"prompt": "Hi", "folders": []}))
             await asyncio.sleep(0)
             return runner.run_task
 
@@ -325,7 +341,7 @@ class RestrictedToolInventoryTest(unittest.IsolatedAsyncioTestCase):
             frames = []
             runner.emit = frames.append
             runner.active = {"id": "run-1", "cancelled": False}
-            task = asyncio.create_task(runner.run({"prompt": "Read my notes"}))
+            task = asyncio.create_task(runner.run({"prompt": "Read my notes", "folders": []}))
             await asyncio.sleep(0)
             init = {"type": "system", "subtype": "init", "session_id": "s"}
             if extra is not None:

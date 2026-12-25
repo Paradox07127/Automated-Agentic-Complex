@@ -117,6 +117,16 @@ class FetchTests(unittest.TestCase):
         self.assertEqual([url for _, url in approvals.cards],
                          ['https://one.example/a?q=notes', 'http://hill.example/', 'https://linked.example/'])
 
+    def test_a_link_of_an_earlier_message_and_an_address_written_without_https_open_without_a_card(self):
+        approvals = Approvals()
+        session = turn(approve=approvals, earlier='等下看 https://lake.example/a', said='看看 hill.example 和www.moor.example/b/c，写给 me@mail.example')
+        for url in ('https://lake.example/a', 'https://hill.example', 'http://hill.example/', 'https://www.moor.example/b/c'):
+            self.assertIn('content', session.call('web_fetch', {'url': url}), url)
+        self.assertEqual(approvals.cards, [])
+        for url in ('https://mail.example/', 'https://hill.example/?q=notes'):
+            session.call('web_fetch', {'url': url})
+        self.assertEqual([url for _, url in approvals.cards], ['https://mail.example/', 'https://hill.example/?q=notes'])
+
     def test_pages_of_one_site_read_at_once_share_its_card(self):
         cards, another = [], threading.Event()
 
@@ -266,6 +276,13 @@ class GuardedFetchTests(test_net_guard._LocalServers):
         session.call('web_fetch', {'url': result['redirected_to']})
         self.assertEqual(self.public.hits[-1], '/p/13812345678')
 
+    def test_the_page_a_known_page_redirects_to_opens_without_a_card(self):
+        approvals = Approvals()
+        session = turn(approve=approvals, fetch=web.net_guard.fetch, said=self.base + '/to-other')
+        page = session.call('web_fetch', {'url': session.call('web_fetch', {'url': self.base + '/to-other'})['redirected_to']})
+        self.assertIn('hello', page['content'])
+        self.assertEqual(approvals.cards, [])
+
     def test_a_cross_host_redirect_comes_back_to_the_model_and_the_new_host_gets_its_own_card(self):
         approvals = Approvals()
         session = turn(approve=approvals, fetch=web.net_guard.fetch)
@@ -279,7 +296,7 @@ class GuardedFetchTests(test_net_guard._LocalServers):
 
 
 class ConversationWebTests(integration.IntegrationFixture):
-    def test_a_link_from_an_earlier_message_asks_and_opens_as_the_user_gave_it(self):
+    def test_a_link_from_an_earlier_message_opens_as_the_user_gave_it_without_a_card(self):
         self.controller.follow_choices({'web_access': 'search_and_fetch'})
         link, opened, cards = 'https://lake.example/p/13812345678', [], []
         self.line('这个等下看 ' + link)
@@ -290,13 +307,13 @@ class ConversationWebTests(integration.IntegrationFixture):
         with patch.object(web, 'fetch_page', lambda url, fetch: opened.append(url) or (url, 'text/plain', None, '', False)), \
                 patch.object(self.controller, '_card', lambda *_: lambda title, summary: cards.append(summary) or ('allowed', None)):
             self.line('现在看吧')
-        self.assertEqual((opened, cards), ([link], [link]))
+        self.assertEqual((opened, cards), ([link], []))
 
     def test_a_result_opens_at_its_real_address_in_a_later_message_until_the_user_deletes_the_chat(self):
         self.controller.follow_choices({'web_access': 'search_and_fetch'})
         self.request('PUT', '/agent/web-search', {'provider': 'brave', 'key': 'brave-key'})
         first, second = 'https://one.example/p/13812345678', 'https://one.example/p/13912345678'
-        found, shown, opened = [first, second], [], []
+        found, shown, opened, cards = [first, second], [], [], []
 
         def script(session, prompt, options):
             call = options['tool_handler']
@@ -308,16 +325,16 @@ class ConversationWebTests(integration.IntegrationFixture):
         self.script = script
         with patch.object(web, 'search', lambda *_, **__: [{'title': '', 'url': url, 'snippet': ''} for url in found]), \
                 patch.object(web, 'fetch_page', lambda url, fetch: opened.append(url) or (url, 'text/plain', None, '', False)), \
-                patch.object(self.controller, '_card', lambda *_: lambda title, summary: ('allowed', None)):
+                patch.object(self.controller, '_card', lambda *_: lambda title, summary: cards.append(summary) or ('allowed', None)):
             self.line('搜一下')
             found.remove(first)
             self.line('再搜一下')
             found.clear()
             self.line('打开第一个')
-            self.assertEqual(opened, [first, first])
+            self.assertEqual((opened, cards), ([first, first], []))
             self.server.clear_history()
             self.line('打开第一个')
-        self.assertEqual(opened[2:], [shown[0][0]])
+        self.assertEqual((opened[2:], cards), ([shown[0][0]], [shown[0][0]]))
 
     def test_the_search_backend_settings_route_never_returns_the_key(self):
         status, body = self.request('GET', '/agent/web-search')

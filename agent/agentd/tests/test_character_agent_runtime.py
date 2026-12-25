@@ -5,6 +5,7 @@ No CLI, model endpoint, production state or Dispatcher is used by this suite.
 import json
 import os
 from pathlib import Path
+import shutil
 import tempfile
 import threading
 import unittest
@@ -38,6 +39,10 @@ class FakeSession:
         self.interrupt_hook = None
         self.steers = []
         self.prewarmed = 0
+        self.approval_modes = []
+
+    def set_approval_mode(self, mode):
+        self.approval_modes.append(mode)
 
     def prewarm(self):
         self.prewarmed += 1
@@ -70,7 +75,7 @@ class FakeSession:
         self.interrupted += 1
         if self.interrupt_hook: self.interrupt_hook()
 
-    def steer(self, text, *, run_id=None):
+    def steer(self, text, *, run_id=None, material=()):
         self.steers.append((text, run_id))
         return True, None
 
@@ -314,7 +319,7 @@ class RuntimeTests(unittest.TestCase):
                             return
                         yield {'type': 'result', 'success': True, 'text': 'Blue.', 'usage': {'output_tokens': 2}, 'cost_usd': .5}
                         return
-                    session.steer = lambda text, *, run_id: (session.steers.append(text), (True, None) if in_tool or way == 'dropped' else (False, 'not_steerable_now'))[1]
+                    session.steer = lambda text, **_: (session.steers.append(text), (True, None) if in_tool or way == 'dropped' else (False, 'not_steerable_now'))[1]
                     self.runtime.steer('Make it blue', lambda *answer: told.append(answer), turn_id='side')
                     if way == 'tool':
                         in_tool.append(True)
@@ -336,6 +341,22 @@ class RuntimeTests(unittest.TestCase):
                     self.assertEqual(len(self.sessions), sessions + 1)
                 if way == 'dropped':
                     self.assertEqual((reply.usage, reply.cost_usd), ({'output_tokens': 3}, .75))
+
+    def test_a_folder_that_is_gone_when_the_user_adds_words_ends_neither_the_run_nor_its_answer(self):
+        given = self.workspace.create_scope([str(self.inputs)])['scope_id']
+        for taken in (False, True):
+            with self.subTest(taken=taken):
+                self.inputs.mkdir(exist_ok=True)
+
+                def script(session, prompt, options):
+                    if 'Make it blue' not in prompt:
+                        shutil.rmtree(self.inputs)
+                        session.steer = lambda text, **_: (taken, None if taken else 'not_steerable_now')
+                        self.runtime.steer('Make it blue', lambda *_: None, turn_id='side', scope_id=given)
+                    yield {'type': 'result', 'success': True, 'text': 'Blue.' if 'Make it blue' in prompt else 'Renamed.'}
+                self.script = script
+                reply = self.run_agent(f'run-{taken}', scope_id=given)
+                self.assertEqual((reply.error, reply.text), (None, 'Renamed.' if taken else 'Renamed.Blue.'))
 
     def test_deleting_a_fact_ends_a_session_that_read_it_two_turns_ago(self):
         fact = self.memory.add('The meeting room is on floor 3', 'asserted_by_user')

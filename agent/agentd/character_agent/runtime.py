@@ -10,6 +10,7 @@ from character_agent.services.approvals import ERRORS
 from character_agent.services.interactions import ASK_TOOL
 from character_agent.services.jobs import WORD
 from character_agent.services.semantic import MARKER
+from character_agent.services.workspace import WorkspaceError
 from character_agent.run_tools import NativeTools, TaskTools
 from brain.language import localized
 from tool_gateway.registry import BUILTIN, Offer
@@ -518,6 +519,17 @@ class _Run:
         if old_run["state"] != "completed":
             self.unconfirmed = previous.get("unconfirmed", [])
 
+    def handed_over(self):
+        """(the files and folders the user handed over to be read, those of the folders the engine may change), without what is gone or taken back"""
+        scopes = []
+        for scope_id in filter(None, (self.scope_id, *self.given)):
+            try:
+                scopes.append(self.runtime.workspace.validate_scope(scope_id))
+            except WorkspaceError:
+                pass
+        return ([given["path"] for scope in scopes for part in ("files", "roots") for given in scope[part]],
+                [root["path"] for scope in scopes if scope.get("mode") == "workspace_write" for root in scope["roots"]])
+
     def open(self, memory):
         """Its folder, its sources and the task it goes on with. Returns how long memory took to open, in ms."""
         workspace, previous, opened_ms = self.runtime.workspace, self.previous, 0
@@ -747,6 +759,12 @@ class PersonalAgentRuntime:
                 session.interrupt()
         return run.run_id if run else None
 
+    def set_approval_mode(self, mode):
+        """The user chose another for the engine's own tools: a run under way goes on by it."""
+        with self._lock: session = self._kept.session
+        if session is not None:
+            session.set_approval_mode(mode)
+
     def steer(self, text, settled, *, turn_id=None, scope_id=None):
         """Sends text into the run under way. settled(accepted, code) hears each answer of the engine. turn_id: the user's turn it comes
         from; what the engine does not take then stays with the run, which ends only once the model has read it. None: the caller keeps
@@ -761,6 +779,7 @@ class PersonalAgentRuntime:
                 if scope_id:
                     run.given.append(scope_id)
                     self._kept.scopes.add(scope_id)
+                    word["material"] = run.handed_over()[0]
         if working:
             return self._give(run, word)
         settled(False, "no_active_run")
@@ -769,7 +788,7 @@ class PersonalAgentRuntime:
     def _give(self, run, word):
         """Offers one of the run's words to its engine."""
         session = self._kept.session  # None until the run has its own
-        accepted, code = (False, "not_steerable_now") if run.answering or session is None else session.steer(word["text"], run_id=run.run_id)
+        accepted, code = (False, "not_steerable_now") if run.answering or session is None else session.steer(word["text"], run_id=run.run_id, material=word.get("material", ()))
         # Held while settled runs, so a drop the run reports meanwhile is told after this answer.
         with word["lock"]:
             with self._answered:
@@ -934,9 +953,11 @@ class PersonalAgentRuntime:
             while prompt:
                 first, run.ended, broke = run.ended, {}, None
                 run.requested_at = time.monotonic()
+                material, folders = run.handed_over()
                 try:
                     with closing(_without_directives(kept.session.stream(prompt, system_prompt=kept.system_prompt, history=history,
-                                                     cancelled=lambda: not run(), run_id=run_id, tool_handler=run.tool))) as events:
+                                                     cancelled=lambda: not run(), run_id=run_id, tool_handler=run.tool,
+                                                     material=material, folders=folders))) as events:
                         for event in events:
                             if not run():  # stream() stops the engine; left before its result, it would end the engine and the session
                                 continue

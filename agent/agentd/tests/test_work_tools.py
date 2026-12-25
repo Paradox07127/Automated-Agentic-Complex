@@ -196,7 +196,7 @@ class WorkToolTests(unittest.TestCase):
         """Her job as it runs: each run waits for a release, then hands in what its request says last."""
         gate, begun = threading.Semaphore(0), threading.Semaphore(0)
         def script(session, prompt, options):
-            session.steer = lambda text, *, run_id: (session.steers.append(text), (steers, None if steers else 'x'))[1]
+            session.steer = lambda text, **_: (session.steers.append(text), (steers, None if steers else 'x'))[1]
             begun.release()
             while not gate.acquire(timeout=.01) and not options['cancelled'](): pass
             if '蓝色' in prompt: yield from session.use(options, 'artifact_write', {'path': 'report.md', 'content': '周报'})

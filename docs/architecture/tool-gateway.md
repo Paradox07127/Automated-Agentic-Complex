@@ -27,24 +27,33 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 | 内核自带工具（含用户自己的 MCP 服务）的审批 | 内核 runner 的权限请求 → `integration.py` `_harness_permission` → `approvals.ask` | 设置 `approval_mode`，见[动手前要不要问](#动手前要不要问) | `card` | broker 卡片 | `approval.*` |
 | own 会话的 `desktop_*`（MCP facade） | `tools/computer_use_mcp.py` | 无；Companion 决定 | `native_panel` | Companion 执行端 | — |
 | 角色的其它内置工具 | `runtime.py` → `registry.offer(mode, ...)` | 无；只提供该模式允许的工具，调用其他已传入的工具返回 `tool_not_allowed_in_mode`；记忆、编排、提问工具只在有对应会话的 run 里传入 | `none`, `run_actions`, `scope` | 无 | 无 |
-| 角色的 `web_search`、`web_fetch` | `runtime.py` → `tool_gateway/web.py` `WebTurn.call` → `approvals.ask` | 搜索不发卡。抓取用户自己发的链接、搜索结果里的网页不发卡，其他网页在一次 run 里每个新主机发一次卡；不跟往别的主机的跳转。用户在这个对话最近几句里给的链接按真实地址请求。这个对话里出现过的搜索结果和跳转目标也按真实地址请求：模型读到的是遮蔽后的写法，遮蔽标记后面带几个只属于这个地址的字母；真实地址由 run store 只放在内存里，agentd 重启或用户删掉消息后就没有了。其他地址遮蔽后再请求，网页正文里带遮蔽标记的地址也一样。搜索词只遮密钥和写明的密码。请求的 User-Agent 写应用名、版本（外壳经 `AAC_APP_VERSION` 给）和文档站地址 | `none`, `card` | broker 卡片 | `approval.*` |
+| 角色的 `web_search`、`web_fetch` | `runtime.py` → `tool_gateway/web.py` `WebTurn.call` → `approvals.ask` | 搜索不发卡。抓取用户在这个对话最近几句里给的链接或网站名（不写 `https://` 也算）、这个对话里搜到的网页，和它们跳转到的网页不发卡；`all` 里引擎有自己的 shell 时，什么网页都不发卡；其他网页在一次 run 里每个新主机发一次卡；不跟往别的主机的跳转。用户在这个对话最近几句里给的链接按真实地址请求。这个对话里出现过的搜索结果和跳转目标也按真实地址请求：模型读到的是遮蔽后的写法，遮蔽标记后面带几个只属于这个地址的字母；真实地址由 run store 只放在内存里，agentd 重启或用户删掉消息后就没有了。其他地址遮蔽后再请求，网页正文里带遮蔽标记的地址也一样。搜索词只遮密钥和写明的密码。请求的 User-Agent 写应用名、版本（外壳经 `AAC_APP_VERSION` 给）和文档站地址 | `none`, `card` | broker 卡片 | `approval.*` |
 
 `tool.verdict` 字段为 `tool, method, dangerous, rule, reason`，经 `ApprovalBroker.report` 进决策 trace（格式见 [trace_checks.py](../../agent/agentd/tests/trace_checks.py)）；own 会话以 session id 为键。
 
 ## 动手前要不要问
 
-`character-runtime.json` 的 `approval_mode`（设置 › AI 引擎）管所有引擎的自带工具，对话、任务和派出去的会话都照它；改成更严的一档会停下正在写的回复，派出去的会话从下一回合起换进程。
+`character-runtime.json` 的 `approval_mode`（设置 › AI 引擎）管所有引擎的自带工具，对话、任务和派出去的会话都照它；换一档时，正在做的对话、旁路和派出去的活马上照新的来，都不停下：
+
+- Claude Code 用 `set_permission_mode` 换。没有以 `bypassPermissions` 启动的进程进不了这一档，换到 `all` 时它留在 `default`，它问的每一次由应用回答允许。
+- Codex 用 `turn/settings/update` 换这一回合的审查方。`all` 的回合没有沙箱，这个改不了：换到更严的一档时应用打断它，在同一条线程上用新的策略接着做。用户中途加进来、模型还没读到的话随新回合再给它；正在跑的命令不停，应用会告诉模型。它派出的子智能体也换成新的策略（`thread/settings/update`），正在做的那些同样被打断。
+- Pi 和 ACP agent 每次都问应用，应用按当前的设置回答。
+- 换到 `all` 时，引擎已经在等的卡片都算允许。用户的 MCP 服务直接问用户的话（确认或打开网页，`QUESTION`）不算在内：哪一档都由用户答。
+
+用户交过来的东西，哪个引擎读都不发卡：拖进来或选中的文件，和这些文件夹里除密钥文件外的一切，用 `ls` 列出它们也算（`_handed_over`）。允许修改的文件夹算引擎干活的地方：Codex 的 `runtimeWorkspaceRoots`，Pi 当作工作区里面；不交给 Claude Code 作附加目录，否则那里的 `.env` 不出卡就会被读走。只给看的文件夹不算。
 
 | 引擎 | `ask` | `auto`（默认） | `all` |
 |---|---|---|---|
 | Claude Code | `--permission-mode default` | `auto` | `bypassPermissions` |
 | Codex | `on-request`、`user`、`workspace-write` | `on-request`、`auto_review`、`workspace-write` | `never`、`danger-full-access` |
-| Pi、ACP agent | 每次发卡 | 直接做；危险、删除、对外发送、碰密钥的调用、名字看不出只是读取的外部工具，以及 Pi 越出工作区的（读已载入的 Skill 和 Pi 自己存下的输出不算），先由后台小模型（用途 `approval_check`）看用户自己的话里有没有点名要做（定时任务的指令不算用户的话；她写的按钮发出去的话，只算按钮上显示的字，即 `/say` 的 `shown`），没有、说不准、失败或超过 6 秒就发卡 | 直接做 |
+| Pi、ACP agent | 每次发卡 | 直接做；卡片会标红的危险操作（`danger.py` 的表）、碰密钥的调用、名字写明会发送、付款或删除的外部工具，以及 Pi 越出工作区的（读已载入的 Skill 和 Pi 自己存下的输出不算），先由后台小模型（用途 `approval_check`）看用户自己的话里有没有点名要做（定时任务的指令不算用户的话；她写的按钮发出去的话，只算按钮上显示的字，即 `/say` 的 `shown`），没有、说不准、失败或超过 6 秒就发卡；她上一句问了什么单独给它（`she_asked`），所以用户答一声「好」也算数。结果记为 `approval.looked`：`stated`、`not_stated`、`timed_out` 或 `failed` | 直接做 |
 
 - 引擎自己的审查在 `auto` 里拒掉的调用（Claude 结果里的 `permission_denials`，Codex 的 `item/autoApprovalReview/completed`），一轮结束时每个发一张卡；用户允许后，应用以用户的身份说「允许这一次」，同一个 run 接着做。
 - Claude 自己的审查没有运行时（例如网关不转发它），`auto` 会拒掉每个要审的调用（`permission_denials` 里带 `auto_mode_unchecked`）。应用随即把这个进程改成 `default`，让它把被拒的调用重做一遍，每个按普通卡片问。
 - 应用自己的工具（`mcp__agentic_complex`）用规则直接放行给 Claude Code：由网关判断，不经过 `auto` 的审查。
 - `ask` 里的卡片可以选「本会话都允许同类操作」：同一个对话（没有对话的后台任务：只那一件）、同一个引擎里，同一种动作（无害的命令按程序加子命令和同样的选项，其他命令和 PowerShell 里的命令要一字不差，改文件按文件夹，外部工具按服务和工具名）不再发卡，记一条 `approval.decided`（`by: conversation`）。危险的、删除和对外发送的、带管道、重定向或多条命令的不给选。换设置或退出应用后失效。
+- 不会出卡片的地方，系统提示要求模型做收不回来、用户又没明说的事之前先用话问：`ask` 和 `auto` 里的 Codex（它在工作文件夹里删改不发卡），`auto` 里的 Pi 和 ACP agent（删除、发送不发卡）。其他情况由卡片或 Claude Code 自己的审查去问；`all` 里没有这一句（`turn_context.rules`）。
+- ACP agent 的请求没有「允许一次」时，卡片上写出它给的那个选项的名字，由用户选。
 - 引擎没有照所选的来（例如公司规定关掉了自动），`GET /character/runtime` 的 `approval_applied` 写它实际用的那一档。
 - 只读的派发会话、第一次用某个文件夹、抓取新主机的网页，对话和实时桌面协作里屏幕上没明说的发送、付款、删除和授权，都不受这个设置影响。
 - Codex 的审查只管沙箱不许的动作：在 `auto` 里，工作文件夹里的删改不问。
@@ -102,7 +111,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 - 角色的 `desktop_act` 用 `consequence` 说它认为这一步会留下什么：`none`、`send`、`pay`、`delete` 或 `allow`。这只是证据，不是结论。发出前由 `DesktopLeases._consent` 看一眼。`live/desktop.py` 的 `described` 把动作写成一份 `Act`：落到哪个控件，同一行和最近一层里的文字（`part`），拖到哪里，要输入什么，控件周围的几行。小模型、卡片和点头后的核对都用这一份，实时桌面协作也走它。代码只认出明显无害的动作（`Act.harmless`，见 `_harmless`）：滚动、选中、移动焦点、在回车不会发送的地方打字、编辑键、选标签页或行，以及全名在短表里的「搜索」「更多」这类按钮；「返回」「关闭窗口」只在工具栏里才算。判断看动作是什么，不看页面上的词。其他动作都问小模型，所以没认出来只是多问一次，不会漏掉。回车、空格和含空白的输入找不到焦点时不发，回 `focus_unknown`。
 - `settled` 走完一个动作的询问，对话和实时桌面协作共用。`CharacterAgentController.judge_act` 问后台小模型（`approval_check`），它一起回答两件事：`effect`，这一步马上会做成哪件收不回来的事；`stated`，用户自己的话有没有要这一步。有 `effect` 又没有 `stated` 就发审批卡；`LOOK_SECONDS`（6 秒）内没有回答也发，卡上写明她现在判断不了能不能收回。判为没有后果的动作在这个 run 里记住，同一个动作、同一个控件、周围文字相同时不再问。`evidence` 把屏幕上的文字作为不可信内容单独给它，附上这段对话里做过的动作，和每个动作发生前用户说过几句。被遮蔽的邮箱、电话和卡号在 agentd 里带着原文的哈希（`brain/egress.py` 的 `tagged`，密钥只在本进程里）：核对时比哈希，小模型和卡片只看到编了号的遮蔽字；每个是不是用户说的那个，由代码另外列出，不写进屏幕的文字里。点头或判定之后 agentd 重读窗口（点头的先等 `ANSWERED`，1 秒），行号变了就按控件重新找（`found_again`）。动作、控件、输入的文字、拖动的终点和遮蔽字的哈希由代码比较（`Act.still`），有不同就不发，把新窗口交给模型。只是周围变了，就再问一次小模型，附上用户同意的那张卡（`agreed:`）和卡片之后变了的行（`since_card`）：还是同一件事就发，否则出新卡。钟表这类它放过一次的行可以接着变；没有小模型回答时，只有时间和秒数可以变。窗口没有控件信息时，还比较落点周围 `BESIDE`（32 点）内的画面。
 - 有后果的动作做过、回执丢了或被拒绝，都记在账本里，跟着这段对话：文字是遮蔽过的，输入的内容只留长度和开头几个字。同一次请求里，拒绝过的动作不再发也不再判；回执丢了的回 `unknown_result`。之后的请求里，用户在那之前说的话不再算数，同类动作由新说的话决定；回执丢了的同一个动作一定先发卡，卡上写明可能已经做过。删除看到的内容、排除应用时一起删除、清空历史或全部，都会抹掉这些文字（`redact_items` 的 `screen`），只留下它做成了什么。
-- 用户想每一步都先被问时，每个动作都发卡。同一个小模型对用户的每句新话读一次，在她干活的同时进行，无害的动作不等它；这个意愿存在 `conversation_settings` 里，到用户收回为止；只点名某一步要先问的，只管这一个 run。小模型没有回答，算没有这个意愿。
+- 用户想每一步都先被问时，由她的模型自己照做：`desktop_act` 的说明要它每一步之前用话问，等到回答再做。实时桌面协作另有路由，每一步出卡。
 - 动作连续 `USER_ACTED_MAX`（3）次撞上用户自己的键鼠，这个 run 就不再操作桌面。教用户自己做时（`turn_context.TEACHING`）她用 `desktop_show` 和 `desktop_wait_user` 一步步带到做完。
 - 角色的 `desktop_show(snapshot_id, element_id, text)` 和 `desktop_wait_user(snapshot_id, element_id, timeout_s)` 由 agentd 自己执行，不发给外壳：`desktop_show` 在本租约的快照表里查这一行，交给指引服务画框（`text` 截到 40 字），查不到返回 `stale_snapshot`。`desktop_wait_user`（默认 30 秒，1–120）每 0.7 秒经本租约重读一次同一窗口（外壳按 `previous` 给差异），并听指引服务转来的按下（`POST /annotations/pressed`）；按下后等 0.4 秒再读。用户没碰键鼠时窗口自己的变化（例如系统改未命名文稿的标题）不算用户的一步：每次重读都带 `watch_input`，外壳回 `user_inputs`（用户的按键、点击、滚动的累计数，鼠标移动不算），两次读之间它没变大，这期间的变化就是窗口自己的；它变大了，0.4 秒后再读一次，两次读到的变化合起来判定。外壳给不出数（`user_inputs` 为 null，输入监听开不了）时退回 `user_now` 的 `input_active`（外壳每 2 秒一次的 `POST /user/coarse` 里 HID 空闲不超过 2 秒，鼠标移动也算；`desktop.recent_input`），为 false 时跳过这次读；没有心跳（`presence` 为 `unknown`）或观察暂停时信号不算数，照旧每 0.7 秒读。跳过过读时，超时前再读一次，超时结果带上这次读到的窗口。目标行消失时不论谁引起都结束等待。`target`：按在这条标注里，或目标行在差异里是 `~`（值、选中、展开变了）或 `-`（消失而窗口还在）；`elsewhere`：别的行变了（只在上述读里），或按在本窗口另一条框里；`timeout`；`stopped`：外壳回 `stopped`、本 run 不再是当前的，或本 run 被停止（用户的停止，或等待时用户发起了新一轮）；`window_gone`：外壳回 `target_ambiguous` 或 `target_changed`。行号随差异里上方的 `+`、`-` 平移；外壳给整棵树（窗口被截断）时与上一棵整树逐行比较。返回 `{outcome, element_id, snapshot_id, target, mode, tree, lines, truncated, focused, pointer, selected_text}`，不含 `elements`。等待时不持有租约锁。
 
@@ -117,7 +126,7 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 | 写入方 | 工具 | `run_id` | 回执 |
 |---|---|---|---|
 | 角色 run（`runtime.py`） | `desktop_act` | 角色 run id | `{"effect", "tool"}`；`effect` 为 `confirmed` 或 `not_executed` 时 `committed`，否则 `unknown` |
-| 角色 run（`tool_gateway/desktop.py`） | `desktop_act.said` | 角色 run id | 有后果或被拒绝的 `Act`，不含周围的几行；状态 `lost`（发出前写下）、`done`、`refused`、`stop`。`effects` 不返回它；那一轮的文字或看到的屏幕内容删掉时只留种类 |
+| 角色 run（`tool_gateway/desktop.py`） | `desktop_act.said` | 角色 run id | 有后果或被拒绝的 `Act`，不含周围的几行；状态 `lost`（发出前写下）、`done`、`refused`。`effects` 不返回它；那一轮的文字或看到的屏幕内容删掉时只留种类 |
 
 - 同一 effect id 再次调用时，`committed` 返回原回执，其它状态返回 `effect_unknown`；输入或 run 不同则 `effect_conflict`。
 - 处理器抛异常时记为 `unknown`；进程退出则留在 `prepared`，由重启清扫处理。续跑一个角色 run 时，`acknowledge` 结清它没确认到结果的效果，并把工具名交给提示：那一步可能已经做过，先看屏幕。

@@ -9,8 +9,8 @@ import sqlite3
 from fsutil import atomic_write_json, read_json
 from infra.platform import lock_file
 
-from .codex_client import DECLINED, POLICIES, AppServer, app_server_argv, granted, handshake, refused
-from .runner import PERMISSION_OPTIONS, Runner, form_declined
+from .codex_client import DECLINED, POLICIES, AppServer, app_server_argv, granted, handshake, refused, turn_policy
+from .runner import ASKED_NOW, PERMISSION_OPTIONS, Runner, form_declined
 from .stdio import RpcError, RunnerFailure, refuse
 from .transport import classify_failure
 
@@ -122,6 +122,8 @@ class CodexRunner(Runner):
         self.turn_id = None
         self.model = None
         self.token_usage = {}
+        self.approval_mode = None  # the one its thread is in
+        self.helpers = {}  # the thread of a sub-agent -> its turn, None while it rests
         # What start_client found for self.config: the CLI's version (None when unknown), its -c settings and the
         # config app-server read back.
         self.cli_version, self.settings, self.effective = None, {}, {}
@@ -256,7 +258,7 @@ class CodexRunner(Runner):
         start = {"model": self.model, "modelProvider": self.settings.get("model_provider"), "ephemeral": True,
                  "dynamicTools": await self.dynamic_tools(message["tools"])}
         if native:
-            workspace = config["workspace_dir"]
+            workspace, self.approval_mode = config["workspace_dir"], config["approval_mode"]
             start.update(POLICIES[config["approval_mode"]], cwd=workspace, developerInstructions=message["system_prompt"],
                          runtimeWorkspaceRoots=[workspace])
         else:
@@ -313,7 +315,8 @@ class CodexRunner(Runner):
         option_id, _ = await self.permission_answer(run, {
             "title": title[:500] if isinstance(title, str) else "", "kind": kind,
             "locations": [location] if isinstance(location, str) else None, "raw_input": raw_input,
-            "options": PERMISSION_OPTIONS})
+            "options": PERMISSION_OPTIONS,
+            "for_user": method == "mcpServer/elicitation/request" and meta.get("codex_approval_kind") != "mcp_tool_call"})
         return accepted if option_id == "allow_once" and self.active is run and not run["cancelled"] else DECLINED[method]
 
     async def server_request(self, method, params):
@@ -360,9 +363,12 @@ class CodexRunner(Runner):
                 await self.client.request('thread/inject_items', {'threadId': self.thread_id, 'items': injected})
             if run["cancelled"]:
                 raise asyncio.CancelledError
+            run.update(folders=message["folders"], unread=[])  # unread: words that joined the turn and Codex has not given its model
             await self.start_turn(run, message["prompt"])
             while True:
                 method, params = await self.client.next_event()
+                if method in ("turn/started", "turn/completed") and params.get("threadId") not in (None, self.thread_id):
+                    self.helpers[params["threadId"]] = params["turn"]["id"] if method == "turn/started" else None
                 if params.get("threadId") not in (None, self.thread_id) or params.get("turnId") not in (None, self.turn_id):
                     continue
                 if method == "error" and params["willRetry"]:
@@ -411,6 +417,9 @@ class CodexRunner(Runner):
                     items[item_id] = fields
                     if method in ("item/started", "item/completed"):
                         if method == "item/completed":
+                            if native_kind == "userMessage":
+                                read = "".join(part.get("text", "") for part in item["content"])
+                                run["unread"] = [words for words in run["unread"] if words not in read]
                             if native_kind == "fileChange" and item["status"] == "completed":
                                 self.wrote(run, [change["kind"].get("move_path") or change["path"] for change in item["changes"]
                                                  if change["kind"]["type"] != "delete"])
@@ -449,6 +458,10 @@ class CodexRunner(Runner):
                 elif method == "turn/completed" and params.get("turn", {}).get("id") == self.turn_id:
                     turn = params["turn"]
                     error = turn.get("error") or {}
+                    if turn.get("status") == "interrupted" and run.get("asked_now") and not run["cancelled"]:
+                        self.turn_id = run["asked_now"] = None
+                        await self.start_turn(run, "\n\n".join([ASKED_NOW, *run["unread"]]))  # an interrupt drops them
+                        continue
                     success = turn.get("status") == "completed" and not error and not run["cancelled"]
                     if success and turned_down:
                         self.turn_id = None
@@ -485,7 +498,14 @@ class CodexRunner(Runner):
                 self.active = None
 
     async def start_turn(self, run, text):
-        result = await self.client.request("turn/start", {"threadId": self.thread_id, "input": [{"type": "text", "text": text}],
+        native = {}
+        if self.config.get("native_tools"):
+            asked = self.config["approval_mode"]
+            native = {"runtimeWorkspaceRoots": [self.config["workspace_dir"], *run["folders"]]}
+            if asked != self.approval_mode:
+                native.update(turn_policy(asked, self.effective.get("sandbox_workspace_write") or {}))
+                self.approval_mode = asked
+        result = await self.client.request("turn/start", {"threadId": self.thread_id, "input": [{"type": "text", "text": text}], **native,
             **({"outputSchema": self.config["output_schema"]} if self.config.get("output_schema") else {})})
         self.turn_id = result["turn"]["id"]
         if run["cancelled"]:
@@ -494,6 +514,35 @@ class CodexRunner(Runner):
                 await self.client.interrupt(self.thread_id, self.turn_id, timeout=2)
             except RunnerFailure:
                 raise asyncio.CancelledError from None
+        if native and self.config["approval_mode"] != asked:
+            await self.apply_approval_mode()
+
+    async def apply_approval_mode(self):
+        """A turn cannot change what its sandbox lets through, only who answers what it asks: one that did all unasked is stopped, and
+        goes on in a turn that asks. A sub-agent that did is stopped as well."""
+        run, mode, turn_id = self.active, self.config["approval_mode"], self.turn_id
+        if not self.config.get("native_tools"):
+            return
+        self.emit({"type": "approval_mode", "mode": mode})
+        for thread, turn in list(self.helpers.items()):
+            try:
+                await self.client.request("thread/settings/update", {
+                    "threadId": thread, **turn_policy(mode, self.effective.get("sandbox_workspace_write") or {})})
+                if turn and self.approval_mode == "all" and mode != "all":
+                    await self.client.interrupt(thread, turn)
+            except RunnerFailure:  # its turn just ended, or its thread is gone
+                pass
+        if not run or run["cancelled"] or not turn_id:
+            return  # the next turn starts in it
+        try:
+            if self.approval_mode == "all" and mode != "all":
+                run["asked_now"] = True
+                await self.client.interrupt(self.thread_id, turn_id)
+            else:
+                await self.client.request("turn/settings/update", {
+                    "threadId": self.thread_id, "turnId": turn_id, "approvalsReviewer": POLICIES[mode]["approvalsReviewer"]})
+        except RunnerFailure:  # the turn just ended, or an older Codex: the next one starts in it
+            pass
 
     async def steer(self, message):
         run = self.active
@@ -505,6 +554,7 @@ class CodexRunner(Runner):
         try:
             await self.client.request("turn/steer", {"threadId": self.thread_id,
                 "input": [{"type": "text", "text": message.get("text")}], "expectedTurnId": self.turn_id})
+            run["unread"].append(message["text"])
         except RpcError as error:
             info = (error.error.get("data") or {}).get("codexErrorInfo") or {}
             text = error.detail

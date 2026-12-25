@@ -177,7 +177,7 @@ class RuntimeRouteTests(unittest.TestCase):
         self.assertEqual((chosen['approval_mode'], self.controller.engine.public()['approval_applied']), ('auto', None))
         for backend, mode, applied in (('another', 'ask', None), (chosen['backend'], 'auto', None), (chosen['backend'], 'ask', 'ask')):
             with self.subTest(backend=backend, mode=mode):
-                engine._approval_runs_in({**chosen, 'backend': backend}, mode)
+                engine._approval_runs_in(backend, chosen['approval_mode'], mode)
                 self.assertEqual(engine.public()['approval_applied'], applied)
         self.assertIsNone(self.put({'approval_mode': 'all'})['approval_applied'])
 

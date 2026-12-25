@@ -9,7 +9,7 @@ from typing import NamedTuple
 
 from infra.platform import CODEX_SHELL_POSIX
 from personal.history import is_conversation_id
-from sessions.danger import COMMAND_TOOLS, FILE_TOOLS, grave_command, grave_name, private, reads, secret
+from sessions.danger import COMMAND_TOOLS, FILE_TOOLS, grave_command, grave_name, private, secret
 from tool_gateway.policy import POLICY, UNTIL_ANSWERED
 from tool_gateway.registry import tool_error
 
@@ -26,6 +26,7 @@ HARMLESS = {f"{program} {command}" for program, commands in {
 }.items() for command in commands.split()}
 WORDED = {"-m", "-am", "--filter", "--"}  # what only words follow in these commands
 READS = ("read", "search", "fetch", "think")  # ACP kinds that change nothing
+COMPOUND = re.compile(r"[;&|<>$`(){}\\\n\0]")  # more than one command of plain words
 
 
 def refusal(outcome, reason=None):
@@ -57,6 +58,10 @@ def harness_call(request):
         purpose = raw.get("description") if isinstance(raw, dict) and "command" in raw else None
         return named[1][:128], purpose if isinstance(purpose, str) and purpose else None, summary
     return kind, title if title and title != text else None, summary
+
+
+# The tool named on the card of what an MCP server asks the user, which no approval mode answers for them.
+QUESTION = "elicitation"
 
 
 class Call(NamedTuple):
@@ -100,15 +105,33 @@ class Call(NamedTuple):
         return self.kind != "edit" and (grave_command if self.kind == "execute" else grave_name)(self.text)
 
     def unsure(self):
-        """Whether automatic mode looks for it in the user's words: a tool of an MCP server says what it does only by its name."""
-        return self.grave() or self.kind == "tool" and not reads(self.text)
+        """Whether automatic mode looks for it in the user's words: the short table of dangers, a secret, or a tool whose name says
+        that it sends, pays or deletes, as a command's text would."""
+        if self.danger()[0] or any(map(private, self.paths)) or self.kind == "execute" and not self.whole:
+            return True
+        if self.kind in ("edit", "delete", "move"):
+            return False
+        return (secret if self.kind == "execute" or self.kind in READS else grave_name)(self.text)
+
+    def looks_at(self):
+        """The files it only reads or the folders it only lists; none when it may do more or does not name them. The text of a call of
+        kind execute must be its command."""
+        if self.kind == "read":
+            return self.paths
+        if self.kind != "execute" or not self.whole or not self.sh or COMPOUND.search(self.text):
+            return ()
+        try:
+            program, *words = shlex.split(self.text)
+        except ValueError:  # an open quote, or no word
+            return ()
+        return tuple(word for word in words if not word.startswith("-")) if program == "ls" else ()
 
     def grant(self):
         """(key, what the card says of it) of the calls a yes for the whole conversation covers; None: it is asked every time."""
         if self.grave():
             return None
         if self.kind == "execute":
-            if re.search(r"[;&|<>$`(){}\\\n\0]", self.text) or not self.text.strip():
+            if COMPOUND.search(self.text) or not self.text.strip():
                 return None
             try:
                 # Each PowerShell hands quoted words to a program in its own way, so there only the same command is the same.
@@ -128,13 +151,12 @@ class Call(NamedTuple):
 
 
 class WorkApprovals:
-    def __init__(self, broker, store, egress, job_of, changed=lambda run_id=None: None, asked=lambda card: None,
+    def __init__(self, broker, store, egress, job_of, changed=lambda run_id=None: None,
                  waiting=lambda run_id: nullcontext()):
         """egress(): masks what a card shows. job_of(run_id): the id of the job a run belongs to, or None. changed(run_id) is called
-        after a card of the run opened and after it closed, changed() after several did; asked(request) once a card waits;
-        waiting(run_id) is held while one does."""
+        after a card of the run opened and after it closed, changed() after several did; waiting(run_id) is held while one waits."""
         self.broker, self.store, self.egress, self.job_of = broker, store, egress, job_of
-        self.changed, self.asked, self.waits = changed, asked, waiting
+        self.changed, self.waits = changed, waiting
         self.granted = set()  # (place(), engine, key of Call.grant): what the user allowed for a whole conversation
 
     def place(self, run):
@@ -156,7 +178,6 @@ class WorkApprovals:
             work={"run_id": run_id, "conversation_id": run["conversation_id"], "character_id": run["character_id"],
                   "job_id": self.job_of(run_id), "agent": agent})
         self.changed(run_id)
-        self.asked(request)
         try:
             with self.waits(run_id):
                 decision = self.broker.wait(request.request_id, valid=valid)
@@ -179,6 +200,12 @@ class WorkApprovals:
         """The ids of this conversation's runs that wait for the user's yes."""
         return {card["work"]["run_id"] for card in self.broker.pending()
                 if card["work"] and card["work"]["conversation_id"] == conversation_id}
+
+    def allow_engines(self):
+        """The user lets the engines act unasked: the cards of theirs that wait are answered."""
+        for card in self.broker.pending():
+            if card["work"] and card["source"] != "agentd" and card["tool_name"] != QUESTION:
+                self.broker.decide(card["request_id"], card["generation"], "allow")
 
     def cancel(self, run_ids=None):
         if self.broker.cancel_work(run_ids):

@@ -32,7 +32,7 @@ TABLE = tuple((rule, re.compile(pattern)) for rule, pattern in (
     ("unparsable", rf"(?i)(?<![\w-])(?:(?:powershell|pwsh)(?:\.exe)?\s{_REST}(?<=\s)(?:[-/]e(?:c|nc\w*)?\s|[-/]c\w*\s+\"[^'\"]*'[^'\"]*\")"
                    r"|(?:eval|iex|invoke-expression)\s)"),
 ))
-# What else may not be taken back or reaches others: too common to mark on a card, so only looked at twice.
+# What else may not be taken back or reaches others: too common to mark on a card, so one yes never covers more than one of it.
 _VERBS = ("delete|remove|destroy|drop|purge|prune|trash|truncate|shred|unlink|send|post|publish|unpublish|submit|upload|push|deploy|release|reply"
           "|pay|buy|purchase|order|transfer|subscribe|unsubscribe|revoke")
 _WRAPPERS = r"(?:(?:\w+=\S*|env|command|nohup|time|timeout[ \t]+\S+|xargs)[ \t]+(?:-\S+[ \t]+)*)*"

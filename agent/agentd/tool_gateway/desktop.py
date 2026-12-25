@@ -172,7 +172,7 @@ class DesktopLeases:
         step = Action(args, None, act=described(view, args, args["consequence"]))
         past = [Past(Act(**kept), state, at, of) for of, state, kept, at in self._ledger.noted(run_id)]
         for one in past:
-            if one.run == run_id and (one.outcome == "stop" or one.outcome != "done" and step.act.was(one.act)):
+            if one.run == run_id and one.outcome != "done" and step.act.was(one.act):
                 return args, None, LOST if one.outcome == "lost" else tool_error("user_declined", message=DECLINED, dispatched=False)
         picture = step.act.drawn and _around(shot, args)
 

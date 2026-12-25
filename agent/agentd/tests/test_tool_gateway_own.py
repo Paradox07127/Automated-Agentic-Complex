@@ -76,6 +76,13 @@ class OwnApprovalPolicyTest(unittest.TestCase):
                 self.assertIn(shown, card["tool_summary"])
         self.assertEqual(self.native.requests, [])
 
+    def test_with_all_allowed_a_servers_question_still_waits_for_the_user_and_a_tool_of_its_does_not(self):
+        self.manager.approval_mode = lambda: "all"
+        other = {**self.FORM, "serverName": "other", "message": "Delete the repository?"}
+        self.assertEqual(self.backend._decision("mcpServer/elicitation/request", other, self.session.run), {"action": "accept", "content": {}})
+        card, reply = self.answer("mcpServer/elicitation/request", {**other, "_meta": None}, "deny")
+        self.assertEqual((card["tool_name"], reply), ("elicitation", {"action": "decline", "content": None}))
+
     def test_permissions_request_opens_card(self):
         permissions = {"network": {"enabled": True}}
         params = {"threadId": "thread-1", "turnId": "turn-1", "itemId": "item-1", "cwd": self.tmp.name,

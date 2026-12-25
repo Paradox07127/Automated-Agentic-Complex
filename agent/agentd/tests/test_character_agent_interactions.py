@@ -94,31 +94,30 @@ class PermissionCase(InteractionCase):
         self.workspace = WorkspaceService(self.root / 'state')
         self.addCleanup(self.workspace.close)
         self.mode, self.in_force, self.stated, self.looked, self.decided = 'ask', None, False, [], []
-        self.words_read, self.each_step, self.asks_first = [], lambda evidence: 'unsaid', False
         self.effect = lambda evidence: evidence['she_says']
         self.goes_on = lambda evidence: False  # whether the judge finds the act of a card they said yes to unchanged
-        conversations = SimpleNamespace(users_words=lambda _: [('把 old.txt 删掉', 1), ('就现在', 2)], asked_first=self.asked_first)
-        server = SimpleNamespace(_turn_trace=None, egress=EgressPolicy(), history=SimpleNamespace(conversations=conversations))
+        conversations = SimpleNamespace(users_words=lambda _: [('把 old.txt 删掉', 1), ('就现在', 2)], turns=lambda *_, **__: {'turns': []})
+        self.traced = []  # what the trace has of each look at the user's words
+        server = SimpleNamespace(_turn_trace=None, _decision=lambda kind, attrs, *_, **__: self.traced.append(attrs), egress=EgressPolicy(), history=SimpleNamespace(conversations=conversations))
         self.asked = queue.Queue()
-        self.approvals = WorkApprovals(self.broker, self.store, lambda: server.egress, lambda run_id: 'job-of-' + run_id,
-                                       asked=self.asked.put)
+        self.approvals = WorkApprovals(self.broker, self.store, lambda: server.egress, lambda run_id: 'job-of-' + run_id)
+        opens = self.broker.open
+
+        def opened(*args, **more):
+            card = opens(*args, **more)
+            self.asked.put(card)
+            return card
+        self.broker.open = opened
         self.addCleanup(self.approvals.cancel)
         self.controller = SimpleNamespace(runtime=None,
             store=self.store, approvals=self.approvals, workspace=self.workspace, server=server, jobs=None,
             settings=SimpleNamespace(snapshot=lambda: {'approval_mode': self.mode}), semantic=SimpleNamespace(run=self.look),
             engine=SimpleNamespace(approval_in_force=lambda source, chosen: self.in_force or chosen),
-            _each_step={}, _decided=lambda request, source, tool, **answer: self.decided.append((tool, answer)))
-        for method in ('_user_words', 'judge_act', '_look_at_words', '_asks_each_step', '_native', '_settle_act', '_card'):
+            _decided=lambda request, source, tool, **answer: self.decided.append((tool, answer)))
+        for method in ('_user_words', 'judge_act', '_look_at_words', '_native', '_settle_act', '_card', '_handed_over', '_she_asked'):
             setattr(self.controller, method, MethodType(getattr(CharacterAgentController, method), self.controller))
 
-    def asked_first(self, _, wish=None):
-        self.asks_first = self.asks_first if wish is None else wish
-        return self.asks_first
-
     def look(self, purpose, instructions, evidence, schema, **_):
-        if 'each_step' in schema['properties']:
-            self.words_read.append(evidence)
-            return {'value': {'each_step': self.each_step(evidence)}}
         self.looked.append(evidence)
         if self.stated is None:
             raise ValueError('semantic_incomplete')
@@ -246,7 +245,16 @@ class HarnessPermissionTest(PermissionCase):
         self.approvals.cancel()
         worker.join(5)
 
-    def test_a_request_without_an_allow_once_opens_no_card(self):
+    def test_an_option_that_allows_always_is_picked_only_by_the_user_who_reads_its_name(self):
+        self.begin('run')
+        options = [{'option_id': 'always', 'name': 'Allow all edits', 'kind': 'allow_always'}, {'option_id': 'no', 'name': 'No', 'kind': 'reject_once'}]
+        request = {'source': 'acp_agent', 'title': 'Read a.md', 'kind': 'read', 'raw_input': {}, 'options': options}
+        for self.mode, cards in (('ask', 1), ('auto', 1), ('all', 0)):
+            with self.subTest(self.mode):
+                told, card = self.answered('allow', 'run', **request)
+                self.assertEqual((told, card and (card['title'], card['options'])), ('always', ('Read a.md — Allow all edits', ['allow', 'deny']) if cards else None))
+
+    def test_a_request_without_an_allow_opens_no_card(self):
         self.begin('run')
         self.assertIsNone(self.ask('run', title='Read', raw_input={}, options=[{'option_id': 'reject-once', 'kind': 'reject_once'}]))
         self.assertEqual(self.broker.recent(9), [])
@@ -268,7 +276,9 @@ class ApprovalModeTest(PermissionCase):
         write = {'title': 'write: a.md', 'kind': 'edit', 'raw_input': {'path': 'a.md'}, 'locations': ['/w/a.md']}
         for source in ('pi', 'acp_agent'):
             for mode, request, cards in (('ask', self.bash('ls'), 1), ('ask', write, 1), ('auto', self.bash('ls'), 0), ('auto', write, 0),
-                                         ('auto', {'title': 'mcp__notes__list', 'raw_input': {}}, 0),
+                                         ('auto', {'title': 'mcp__notes__list', 'raw_input': {}}, 0), ('auto', {'title': 'mcp__db__query', 'raw_input': {}}, 0),
+                                         ('auto', self.bash('rm build/out.tmp'), 0), ('auto', self.bash('git push origin feature'), 0),
+                                         ('auto', self.bash('make release'), 0), ('auto', self.bash('curl -X POST localhost:8080'), 0),
                                          ('auto', self.bash('cat docs/release-notes.md'), 0), ('auto', self.bash('rg -n delete src'), 0),
                                          ('auto', {'title': 'Read docs/release-notes.md', 'kind': 'read', 'raw_input': {}}, 0), ('all', self.bash('rm -rf ~'), 0)):
                 with self.subTest(source, mode=mode, request=request['title']):
@@ -279,9 +289,9 @@ class ApprovalModeTest(PermissionCase):
     def test_in_automatic_mode_a_grave_call_runs_only_if_the_user_named_it(self):
         self.mode = 'auto'
         outside = {'title': 'read: /x/a.txt', 'kind': 'read', 'raw_input': {'path': '/x/a.txt'}, 'locations': ['/x/a.txt'], 'outside': True}
-        requests = (self.bash('rm old.txt'), self.bash('git push --force'), {'title': 'mcp__mail__send', 'raw_input': {'to': 'ann'}}, outside,
-                    self.bash('docker system prune -af'), {'title': 'mcp__cal__create_event', 'raw_input': {'with': 'ann'}},
-                    {'title': 'Read .env', 'kind': 'read', 'raw_input': {}}, {'title': 'Search', 'kind': 'search', 'raw_input': {'command': 'rm a.txt'}},
+        requests = (self.bash('rm -rf old'), self.bash('git push --force'), {'title': 'mcp__mail__send', 'raw_input': {'to': 'ann'}}, outside,
+                    self.bash('cat ~/.ssh/config'), {'title': 'Read .env', 'kind': 'read', 'raw_input': {}},
+                    {'title': 'Search', 'kind': 'search', 'raw_input': {'command': 'sudo ls'}},
                     {'title': 'Edit', 'kind': 'edit', 'raw_input': {}, 'locations': ['/Users/me/.ssh/config']},
                     {'title': 'Bash', 'kind': 'execute', 'raw_input': {'command': 'x' * 9, 'truncated': True}})
         for stated, cards in ((True, 0), (False, 1), (None, 1)):
@@ -291,7 +301,13 @@ class ApprovalModeTest(PermissionCase):
                     self.decided.clear()
                     self.assertEqual(self.card('pi', **request) is not None, bool(cards))
                     self.assertEqual([answer for _, answer in self.decided], [] if cards else [{'decision': 'allow', 'by': 'stated'}])
-        self.assertEqual(self.looked[0], {'user_words': ['把 old.txt 删掉', '就现在'], 'action': 'Bash\nrm old.txt'})
+        self.assertEqual(self.looked[0], {'user_words': ['把 old.txt 删掉', '就现在'], 'action': 'Bash\nrm -rf old'})
+
+    def test_what_she_asked_is_told_apart_from_what_the_user_said(self):
+        self.mode, self.stated = 'auto', True
+        self.controller.server.history.conversations.turns = lambda *_, **__: {'turns': [{'reply': '要把旧分支强推上去吗？'}]}
+        self.assertIsNone(self.card('pi', **self.bash('git push --force')))
+        self.assertEqual(self.looked, [{'user_words': ['把 old.txt 删掉', '就现在'], 'she_asked': '要把旧分支强推上去吗？', 'action': 'Bash\ngit push --force'}])
 
     def test_a_card_opens_when_the_look_at_the_users_words_has_to_wait(self):
         def waits(*_, valid, **__):
@@ -302,8 +318,13 @@ class ApprovalModeTest(PermissionCase):
         self.mode, self.controller.semantic.run = 'auto', waits
         started = time.monotonic()
         with patch('character_agent.integration.LOOK_SECONDS', .05):
-            self.assertIsNotNone(self.card('pi', **self.bash('rm old.txt')))
+            self.assertIsNotNone(self.card('pi', **self.bash('rm -rf old')))
+            self.assertEqual(self.traced[-1], {'answer': 'timed_out'})
         self.assertLess(time.monotonic() - started, 4)
+        for self.stated, came in ((False, 'not_stated'), (None, 'failed')):
+            self.controller.semantic.run = self.look
+            self.card('pi', **self.bash('rm -rf old'))
+            self.assertEqual(self.traced[-1], {'answer': came})
 
     def test_what_she_wrote_into_a_schedule_is_not_what_the_user_said(self):
         self.mode, self.stated = 'auto', True
@@ -316,16 +337,16 @@ class ApprovalModeTest(PermissionCase):
                 self.looked.clear()
                 stored = {**payload, **more}
                 self.controller.jobs = SimpleNamespace(store=SimpleNamespace(
-                    by_run=lambda *_, **__: {'payload': {**stored, 'users_words': users_words(stored)}}))
+                    by_run=lambda *_, **__: {'previous_run_id': None, 'payload': {**stored, 'users_words': users_words(stored)}}))
                 self.assertEqual(self.card('pi', **self.bash('git push --force')) is None, words is not None)
                 self.assertEqual([evidence['user_words'] for evidence in self.looked], [words] if words else [])
 
-    def test_what_claude_code_and_codex_leave_to_the_user_is_a_card_in_every_mode(self):
+    def test_what_claude_code_and_codex_leave_to_the_user_is_a_card_until_the_user_allows_all(self):
         for source in ('claude', 'codex'):
             for mode in ('ask', 'auto', 'all'):
                 with self.subTest(source, mode=mode):
                     self.mode = mode
-                    self.assertIsNotNone(self.card(source, **self.bash('ls')))
+                    self.assertEqual(self.card(source, **self.bash('ls')) is not None, mode != 'all')
         self.assertEqual(self.looked, [])
 
     @patch('character_agent.services.approvals.CODEX_SHELL_POSIX', True)
@@ -387,44 +408,58 @@ class AppReaderPermissionTest(PermissionCase):
                     self.assertEqual((told, card is not None), ('allow-once', opens))
 
 
-class HarnessPermissionDropScopeTest(PermissionCase):
-    """A Claude Read of a file the user dropped on her needs no card; one of another file is asked about as any."""
+class ServerQuestionTest(PermissionCase):
+    def test_what_an_mcp_server_asks_the_user_is_theirs_to_answer_in_every_mode(self):
+        self.begin('run')
+        for self.mode in ('ask', 'auto', 'all'):
+            for source in ('claude', 'codex'):
+                with self.subTest(self.mode, source=source):
+                    told, card = self.answered('allow', 'run', source=source, title='notes: Delete the repository?', kind='other',
+                                               raw_input={'message': 'Delete the repository?'}, for_user=True)
+                    self.assertEqual((told, card and card['title']), ('allow-once', 'notes: Delete the repository?'))
+
+
+class HandedOverTest(PermissionCase):
+    """What the user handed over is read without a card on every engine; any other file, and a secret in a folder, is asked about."""
 
     def setUp(self):
         super().setUp()
         self.downloads = self.root / 'Downloads'
         self.downloads.mkdir()
         self.dropped = self.downloads / 'HYTu01.txt'
-        for path in (self.dropped, self.downloads / 'other.txt', self.downloads / '.env'):
-            path.write_text('private', encoding='utf-8')
+        for name in ('HYTu01.txt', 'other.txt', 'main.swift', '.env', 'server.pem'):
+            (self.downloads / name).write_text('private', encoding='utf-8')
 
-    def drop(self, path):
-        scope = self.workspace.create_scope(files=[str(path)])['scope_id']
-        self.begin('run', scope)
-        return scope
+    def cards(self, source, path, kind='read'):
+        """How many cards a request of this engine for the file opens; each is refused."""
+        request = {'title': 'Read' if kind == 'read' else 'Write', 'raw_input': {'file_path': str(path)}} if source == 'claude' else \
+            {'title': f'{kind}: {path}', 'kind': kind, 'raw_input': {'path': str(path)}}
+        told, card = self.answered('deny', 'run', source=source, locations=[str(path)], **request)
+        self.assertEqual(told, None if card else 'allow-once')
+        return int(card is not None)
 
-    def read(self, path):
-        return self.ask('run', title='Read', locations=[str(path)], raw_input={'file_path': str(path)})
-
-    def test_a_dropped_file_allows_itself_until_its_scope_is_revoked_and_a_file_beside_it_opens_a_card(self):
-        scope = self.drop(self.dropped)
-        self.assertEqual(self.read(self.dropped), 'allow-once')
-        self.assertEqual(self.broker.recent(9), [])
-        other = self.downloads / 'other.txt'
-        told, card = self.answered('allow', 'run', title='Read', locations=[str(other)], raw_input={'file_path': str(other)})
-        self.assertEqual((told, card is not None), ('allow-once', True))
-        self.workspace.revoke_scope(scope)
-        self.unasked()
-        self.assertIsNone(self.read(self.dropped))
-        self.assertEqual(len(self.broker.recent(9)), 2)
-
-    def test_a_dropped_folder_allows_its_readable_files_and_not_its_env_file(self):
-        self.drop(self.downloads)
-        self.assertEqual(self.read(self.downloads / 'other.txt'), 'allow-once')
-        self.assertEqual(self.broker.recent(9), [])
-        self.unasked()
-        self.assertIsNone(self.read(self.downloads / '.env'))
-        self.assertEqual(len(self.broker.recent(9)), 1)
+    def test_a_file_or_folder_the_user_handed_over_is_read_without_a_card_until_it_is_taken_back(self):
+        in_folder = {'HYTu01.txt': 0, 'main.swift': 0, '.env': 1, 'server.pem': 1}
+        for scope, expected in ((dict(files=[str(self.dropped)]), {'HYTu01.txt': 0, 'other.txt': 1}), (dict(files=[str(self.downloads)]), in_folder),
+                                (dict(roots=[str(self.downloads)]), in_folder)):
+            scope_id = self.workspace.create_scope(**scope)['scope_id']
+            self.store.db.execute('DELETE FROM character_runs')
+            self.begin('run', scope_id)
+            for source in ('claude', 'codex', 'pi', 'acp_agent'):
+                with self.subTest(source, **scope):
+                    self.assertEqual({name: self.cards(source, self.downloads / name) for name in expected}, expected)
+                    self.assertEqual(self.cards(source, self.dropped, 'edit'), 1)
+            free = 0 if '.env' in expected else 1  # only a folder of theirs is listed
+            for command, cards in ((f'ls -la {self.downloads}', free), (f"ls '{self.downloads}'", free), ('ls', 1), (f'ls {self.root}', 1),
+                                   (f'ls {self.downloads} {self.root}', 1), (f'ls {self.downloads}; rm a', 1), (f'cat {self.downloads}/.env', 1)):
+                with self.subTest(command, **scope):
+                    self.assertEqual(self.answered('deny', 'run', source='claude', title='Bash: ' + command, raw_input={'command': command})[1] is not None, bool(cards))
+            # Neither a command cut before its end nor an agent's own words for one say what runs.
+            for source, raw in (('claude', {'command': f'ls {self.downloads}', 'truncated': True}), ('acp_agent', {'cmd': 'rm -rf ~/Documents'}), ('acp_agent', None)):
+                with self.subTest(source, raw=raw, **scope):
+                    self.assertIsNotNone(self.answered('deny', 'run', source=source, title=f'ls {self.downloads}', kind='execute', raw_input=raw)[1])
+            self.workspace.revoke_scope(scope_id)
+            self.assertEqual(self.cards('claude', self.dropped), 1)
 
 
 class DesktopActTest(PermissionCase):
@@ -578,26 +613,12 @@ class DesktopActTest(PermissionCase):
 
     def test_while_nobody_can_judge_only_an_act_that_may_leave_something_asks_and_says_so(self):
         self.stated = None
-        self.each_step = lambda evidence: evidence['user_words'].index('没有')
         self.window(self.rows_of((0, 'AXWindow', '百科'), (1, 'AXSearchField', '搜索'), (1, 'AXButton', '编辑')))
         for act in (dict(action='scroll', element_id='1', delta_y=9), dict(action='insert_text', element_id='1', text='长江'), dict(action='key', key='return', element_id='1')):
             self.assertEqual(self.act(**act)[1], [])
         self.decisions = ['allow']
         self.assertEqual(self.act('press', element_id='2')[1], [('在「小店」里点「编辑」', '「百科」\n我现在判断不了这一步能不能收回。')])
-        self.assertEqual((len(self.sent), len(self.words_read), self.asks_first), (4, 1, False))
-
-    def test_a_harmless_act_waits_for_no_question(self):
-        asked, answer = threading.Event(), threading.Event()
-
-        def slow(evidence):
-            asked.set()
-            answer.wait(5)
-            return 'ask'
-        self.each_step, self.decisions = slow, ['deny']
-        self.assertEqual(self.code('set_value', element_id='3', text='Ada'), ('confirmed', 0))
-        self.assertTrue(asked.wait(5))
-        answer.set()
-        self.assertEqual(self.code('press', element_id='2'), ('user_declined', 1))
+        self.assertEqual(len(self.sent), 4)
 
     def test_an_act_judged_free_is_judged_again_on_what_the_window_says_by_then_and_a_clock_does_not_hold_it_up(self):
         def notice(text, seconds):
@@ -1040,20 +1061,3 @@ class DesktopActTest(PermissionCase):
         for self.mode in ('ask', 'auto', 'all'):
             self.assertEqual(self.act('press', element_id='1')[1], [])
         self.assertEqual(self.sent, [('press', '1')] * 3)
-
-    def test_a_request_to_be_asked_at_each_step_opens_a_card_for_each_act_and_goes_on_with_the_request(self):
-        self.said, self.decisions, self.stated = ['把姓名填上再点下一步，每一步都先问我'], ['allow', 'allow', 'deny', 'deny', 'deny'], True
-        self.each_step = lambda evidence: 'ask'
-        self.assertEqual(self.act('press', element_id='2')[1], [('在「小店」里点「下一步」', '「订单」')])
-        self.assertEqual(self.act('set_value', element_id='3', text='Ada')[1], [('在「小店」里填写「姓名」', '「订单」\n「Ada」')])
-        self.assertEqual(self.code('scroll', element_id='0', delta_y=-100), ('user_declined', 1))
-        self.assertEqual(self.code('press', element_id='2'), ('user_declined', 0))
-        self.assertEqual((self.sent, len(self.looked), len(self.words_read)), ([('press', '2'), ('set_value', '3')], 1, 1))
-        self.new_run('resumed')
-        self.assertEqual(self.code('press', element_id='2'), ('user_declined', 1))
-        # The wish holds over other requests until the user takes it back.
-        for n, (wish, cards) in enumerate((('unsaid', 1), ('free', 0), ('unsaid', 0), ('once', 1), ('unsaid', 0))):
-            self.each_step, self.decisions = lambda evidence: wish, ['allow']
-            self.said.append(wish)
-            self.new_run(f'next {n}')
-            self.assertEqual(self.code('press', element_id='2'), ('confirmed', cards))

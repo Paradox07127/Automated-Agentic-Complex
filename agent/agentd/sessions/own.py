@@ -21,10 +21,11 @@ from tool_gateway.policy import POLICY, UNTIL_ANSWERED
 from brain.egress import EgressPolicy
 from brain.language import localized
 from character_agent.harness.claude_runner import ASK_INSTEAD, PERMISSION_MODES, ClaudeCli, call_words, unchecked, user_message
-from character_agent.harness.codex_client import DECLINED, POLICIES, AppServer, granted, handshake, refused
-from character_agent.harness.runner import allowed_words, unchecked_words
+from character_agent.harness.codex_client import DECLINED, POLICIES, AppServer, granted, handshake, refused, turn_policy
+from character_agent.harness.runner import ASKED_NOW, allowed_words, unchecked_words
 from character_agent.harness.stdio import RpcError, RunnerFailure, on_loop
 from character_agent.harness.transport import without_own_env
+from character_agent.services.approvals import QUESTION
 
 DETAIL_MAX = 4000
 STDERR_TAIL = 2000  # bytes of stderr kept since the process's last turn ended
@@ -199,6 +200,7 @@ class ClaudeBackend(Backend):
         self.tools = set()  # the calls of the main agent under way
         self.takes_back = False  # whether a stop can take back a word the CLI has queued
         super().__init__(manager, session)
+        self.bypasses = self.approval == "all"  # only a CLI started so can run in that mode
 
     def connect(self, argv, env, cwd, **options):
         return ClaudeCli(argv, env, cwd, self.messages.put, **options)
@@ -213,6 +215,19 @@ class ClaudeBackend(Backend):
     def interrupt(self):
         # A word the CLI still has queued would begin a turn of its own.
         on_loop(self.client.control({"subtype": "interrupt", "cancel_queued": True}))
+
+    def set_approval_mode(self, mode):
+        self.approval, self.asks = mode, False
+
+        async def change():
+            try:  # one that cannot let all through asks about all, and its hook gets the yes (api/hooks.py)
+                await self.client.control({"subtype": "set_permission_mode", "mode": PERMISSION_MODES[
+                    "ask" if mode == "all" and not self.bypasses else mode]})
+            except RunnerFailure:  # not a mode for its model or company
+                if not self.client.closed:
+                    self.asks = True
+                    await self.client.control(ASK_INSTEAD)
+        on_loop(change())
 
     def handle(self, event):
         kind = event.get("type")
@@ -257,6 +272,8 @@ class CodexBackend(Backend):
         self.ended = set()  # turns whose run was stopped before Codex named them
         self.changes, self.refused = {}, {}
         self.helpers = {}  # the thread of a sub-agent at work -> (the run it began in, its turn)
+        self.threads = set()  # those of all its sub-agents, the ones at rest too
+        self.asked_now = None  # the stricter approval mode its turn is stopped for, to go on in it
         super().__init__(manager, session)
         try:
             # The name its rollouts are told from the user's own by (sessions/codex_log.py).
@@ -283,6 +300,7 @@ class CodexBackend(Backend):
             run.commands[params["item"]["id"]] = thread
         elif method == "turn/started" and thread != self.session.native_id:
             self.helpers[thread] = run, params["turn"]["id"]
+            self.threads.add(thread)
             if run.cancelled.is_set():
                 on_loop(self._end(thread, params["turn"]["id"], run.commands))
         elif method == "turn/completed":
@@ -298,10 +316,10 @@ class CodexBackend(Backend):
     def request(self, method, params):
         return on_loop(self.client.request(method, params)).result()
 
-    def send(self, text):
+    def send(self, text, policy=None):
         self.session.text, self.turn_id = "", None
         started = on_loop(self.client.request("turn/start", {"threadId": self.session.native_id,
-                                                             "input": [{"type": "text", "text": text}]}))
+                                                             "input": [{"type": "text", "text": text}], **(policy or {})}))
         threading.Thread(target=self._started, args=(started, self.session.run), daemon=True).start()
 
     def steer(self, text):
@@ -349,6 +367,30 @@ class CodexBackend(Backend):
                 if terminal["itemId"] in commands:
                     await self.client.request("thread/backgroundTerminals/terminate", {"threadId": thread, "processId": terminal["processId"]})
 
+    def set_approval_mode(self, mode):
+        """As CodexRunner.apply_approval_mode; a later turn gets a process in the new mode."""
+        with self.manager.lock:
+            turn_id = self.turn_id
+            stops = self.approval == "all" and mode != "all"
+            self.asked_now = mode if stops or self.asked_now else None
+        on_loop(self._change(mode, stops, turn_id))
+
+    async def _change(self, mode, stops, turn_id):
+        # The sub-agents first: the turn the session goes on in may give them work.
+        for thread in self.threads.copy():
+            try:
+                sandbox = (await self.client.request("config/read", {"includeLayers": False})).get("config", {}).get("sandbox_workspace_write") or {}
+                await self.client.request("thread/settings/update", {"threadId": thread, **turn_policy(mode, sandbox)})
+                if stops and thread in self.helpers:
+                    await self.client.interrupt(thread, self.helpers[thread][1])
+            except RunnerFailure:  # its turn just ended, or its thread is gone
+                pass
+        if turn_id and stops:
+            await self.client.interrupt(self.session.native_id, turn_id)
+        elif turn_id:
+            await self.client.request("turn/settings/update", {"threadId": self.session.native_id, "turnId": turn_id,
+                                                               "approvalsReviewer": POLICIES[mode]["approvalsReviewer"]})
+
     def handle(self, message):
         method, params, reply = message
         if reply is not None:
@@ -370,6 +412,8 @@ class CodexBackend(Backend):
             with self.manager.lock:
                 if params["turn"]["id"] not in self.ended:
                     self.turn_id = params["turn"]["id"]
+                    if self.asked_now:
+                        on_loop(self.client.interrupt(self.session.native_id, self.turn_id))
         elif method == "item/agentMessage/delta":
             self.session.text += params.get("delta", "")
             self.manager.progress(self.session, "thinking", self.session.text)
@@ -386,6 +430,13 @@ class CodexBackend(Backend):
             self.turn_id = None
             status, turned_down = params["turn"].get("status"), self.refused
             self.refused = {}
+            asked_now, self.asked_now = self.asked_now, None
+            if status == "interrupted" and asked_now:
+                sandbox = self.request("config/read", {"includeLayers": False}).get("config", {}).get("sandbox_workspace_write") or {}
+                with self.manager.lock:
+                    if self.manager.run_current(self.session, self.session.run):  # else the user stopped it meanwhile
+                        self.approval = asked_now
+                        return self.send("\n\n".join([ASKED_NOW, *self.session.unread]), turn_policy(asked_now, sandbox))
             if not self.finish(status, self.session.text if status == "completed" else None, turned_down):
                 # After the end, which keeps a later request of that turn from opening a card.
                 self.manager.broker.cancel_session(self.session.target, self.session.session_id)
@@ -411,7 +462,9 @@ class CodexBackend(Backend):
             return None
         scope = targets = None
         if method == "mcpServer/elicitation/request":
-            tool = "elicitation"
+            tool = QUESTION
+            if (params.get("_meta") or {}).get("codex_approval_kind") == "mcp_tool_call" and self.manager.approval(self.session) == "all":
+                return accepted
             summary = "\n".join(str(params[key]) for key in ("serverName", "message", "url") if params.get(key))
         elif method == "item/permissions/requestApproval":
             tool, shown = "permissions", json.dumps(accepted["permissions"], ensure_ascii=False)
@@ -529,6 +582,17 @@ class SessionManager:
         decides whatever the setting."""
         return None if session.mode == "read_only" else self.approval_mode()
 
+    def approval_mode_changed(self):
+        """The user chose another: the turns under way go by it too."""
+        with self.lock:
+            working = {session: session.backend for session in self.sessions.values()
+                       if session.busy and session.backend and session.mode != "read_only"}
+        for session, backend in working.items():
+            backend.set_approval_mode(mode := self.approval(session))
+            for card in self.broker.pending() if mode == "all" else ():
+                if card["session_id"] in (session.session_id, session.native_id) and card["tool_name"] not in ("desktop_control", QUESTION):
+                    self.broker.decide(card["request_id"], card["generation"], "allow")
+
     def _computer_config(self, session_id):
         name = hashlib.sha256(session_id.encode()).hexdigest()[:24]
         return self.state_dir / f"own-computer-mcp-{name}.json"
@@ -641,7 +705,7 @@ class SessionManager:
             if not self.run_current(session, session.run) or session.run.phase != "running": return False
             taken = session.backend.steer(text)
             if taken is None: return False
-            if session.run.job is None: session.unread.append(text)  # a job keeps its own (JobStore.resume)
+            session.unread.append(text)
         try:
             taken.result()
         except RunnerFailure:
@@ -700,6 +764,8 @@ class SessionManager:
                 self.add_line(session, "user", text)
                 self.progress(session, "thinking", None)
                 backend.send("\n\n".join([*session.unread, told]))
+            if created and backend.approval != (mode := self.approval(session)):  # chosen while it started
+                backend.set_approval_mode(mode)
             return "started"
         except SessionCancelled:
             if created:
@@ -765,6 +831,8 @@ class SessionManager:
         with self.lock:  # the turn's end cannot slip between the check and the card
             if run is not None and not self.run_current(session, run):
                 return None
+            if self.approval(session) == "all" and tool not in ("desktop_control", QUESTION):
+                return "allow"
             self.progress(session, "awaiting_approval", None)
             request = self.broker.open(session.target, session.session_id, tool, tool_summary=summary[:DETAIL_MAX],
                                        window=UNTIL_ANSWERED, display=session.session_id, session_scope=session_scope, targets=targets,
@@ -851,6 +919,7 @@ class SessionManager:
             job = None
             if session.run is not None:
                 session.run.phase, job = "idle", session.run.job
+            if job is not None: session.unread = []  # a job keeps its own (JobStore.resume)
             session.idle_since = time.monotonic()
             try:
                 if not self.progress(session, {"completed": "done", "interrupted": "idle"}.get(status, "error"), text,

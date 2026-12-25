@@ -1,6 +1,6 @@
 """One caller owns a stream; a separate reader serves its requests."""
 import contextvars
-from dataclasses import asdict
+from dataclasses import asdict, replace
 import functools
 import json
 import logging
@@ -312,6 +312,15 @@ class ManagedRunnerSession:
     def _open(self, env):
         raise NotImplementedError
 
+    def set_approval_mode(self, mode):
+        """The user chose another: the run under way goes by it too. An engine that asks about every call hears its answers by it already."""
+        if not hasattr(self.config, "approval_mode"):
+            return
+        with self._state_lock:
+            self.config, link = replace(self.config, approval_mode=mode), self._link
+        if link is not None:
+            self._reply(link, {"type": "approval_mode", "mode": mode})
+
     def _send(self, message, link):
         link.send(message)
 
@@ -410,8 +419,8 @@ class ManagedRunnerSession:
     def _dispatch_permission(self, link, events, message):
         request = {key: message.get(key) for key in
                    ("run_id", "request_id", "title", "kind", "locations", "raw_input", "options")}
-        # refused: the engine's own check did; outside: it leaves the Workspace or reads a private file
-        request.update({key: True for key in ("refused", "outside") if message.get(key)})
+        # refused: the engine's own check did; outside: it leaves the Workspace or reads a private file; for_user: an MCP server asks them
+        request.update({key: True for key in ("refused", "outside", "for_user") if message.get(key)})
         reply = {"type": "permission_result", "run_id": request["run_id"], "request_id": request["request_id"]}
         active = self._admit(link, message, request["request_id"])
         if active is None:
@@ -516,8 +525,10 @@ class ManagedRunnerSession:
         finally:
             self._stream_lock.release()
 
-    def stream(self, prompt, *, system_prompt, history=None, cancelled=None, run_id=None, tool_handler=None, timeout=None):
-        """timeout: the caller's own limit in seconds; without one a run lasts until its result or a cancel."""
+    def stream(self, prompt, *, system_prompt, history=None, cancelled=None, run_id=None, tool_handler=None, timeout=None,
+               material=(), folders=()):
+        """timeout: the caller's own limit in seconds; without one a run lasts until its result or a cancel. The engine's own tools read
+        material, files and folders the user handed over, and work in folders, those they let be changed, as in the Workspace."""
         if not self._stream_lock.acquire(blocking=False):
             raise HarnessError("run_busy")
         self._cancel_idle()
@@ -543,7 +554,7 @@ class ManagedRunnerSession:
             if link is None:
                 raise HarnessError("runner_not_running")
             self._send({"type": "query", "run_id": run_id, "prompt": prompt,
-                        "history": history if self._first_query else None}, link)
+                        "history": history if self._first_query else None, "material": list(material), "folders": list(folders)}, link)
             self._first_query = False
             started = True
             if active["cancelled"]:  # interrupted before the engine knew the run
@@ -614,8 +625,9 @@ class ManagedRunnerSession:
             if self._idle_timer is timer:
                 self.close()
 
-    def steer(self, text, *, run_id):
-        """Sends `text` to the model inside run run_id. Returns (accepted, code), code None when accepted."""
+    def steer(self, text, *, run_id, material=()):
+        """Sends `text` to the model inside run run_id. material: as stream's, with the files that come with it. Returns (accepted, code), code
+        None when accepted."""
         steer_id = secrets.token_hex(12)
         waiter = [threading.Event(), None]
         with self._state_lock:
@@ -624,7 +636,7 @@ class ManagedRunnerSession:
                 return False, "no_active_run"
             self._steers[steer_id] = waiter
         try:
-            link.send({"type": "steer", "run_id": run_id, "steer_id": steer_id, "text": text})
+            link.send({"type": "steer", "run_id": run_id, "steer_id": steer_id, "text": text, "material": list(material)})
             if not waiter[0].wait(self.STEER_WAIT):
                 return False, "steer_timeout"
         except HarnessError:

@@ -93,7 +93,7 @@ def pi_catalog(integration, provider):
 
 def _cli_session(integration, session, config):
     if session.config.native_tools:
-        session.on_approval_mode = lambda mode: integration._approval_runs_in(config, mode)
+        session.on_approval_mode = lambda mode: integration._approval_runs_in(config["backend"], session.config.approval_mode, mode)
     return session
 
 

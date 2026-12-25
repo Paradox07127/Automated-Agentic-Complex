@@ -62,8 +62,15 @@ class AcpSessionTest(AcpHarnessCase):
         self.controller = SimpleNamespace(store=self.store, workspace=None, server=server,
                                           settings=SimpleNamespace(snapshot=lambda: {"approval_mode": "ask"}),
                                           engine=SimpleNamespace(approval_in_force=lambda source, chosen: chosen),
-                                          approvals=WorkApprovals(self.broker, self.store, lambda: server.egress, lambda run_id: None, asked=self.card),
-                                          _acp_logins={}, _runtime_changed=mock.Mock())
+                                          approvals=WorkApprovals(self.broker, self.store, lambda: server.egress, lambda run_id: None),
+                                          _handed_over=lambda *_: False, _acp_logins={}, _runtime_changed=mock.Mock())
+        opens = self.broker.open
+
+        def opened(*args, **more):
+            card = opens(*args, **more)
+            self.card(card)
+            return card
+        self.broker.open = opened
         self.controller._harness_permission = MethodType(CharacterAgentController._harness_permission, self.controller)
 
     def card(self, request):

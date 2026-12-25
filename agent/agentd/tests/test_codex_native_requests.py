@@ -73,7 +73,8 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
         return 'item/autoApprovalReview/completed', {'threadId': 'thread', 'turnId': self.runner.turn_id, 'review': {'status': status}, 'action': action}
 
     async def test_what_codexs_own_reviewer_refused_is_asked_once_and_goes_on_in_a_second_turn_on_the_users_yes(self):
-        self.runner.config.update(native_tools=True, output_schema=None, auth_mode='existing_login')
+        self.runner.config.update(native_tools=True, output_schema=None, auth_mode='existing_login', workspace_dir='/work', approval_mode='auto')
+        self.runner.approval_mode = 'auto'
         push = {'type': 'command', 'command': 'git push', 'cwd': '/work', 'source': 'shell'}
         for option_id, turns in (('allow_once', 2), ('reject_once', 1), (None, 1)):
             with self.subTest(option_id):
@@ -85,7 +86,7 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
                     said.append(params['input'][0]['text'])
                     return {'turn': {'id': f'turn-{len(said)}'}}
                 self.client.request = request
-                task = asyncio.create_task(self.runner.run({'prompt': 'Send it'}))
+                task = asyncio.create_task(self.runner.run({'prompt': 'Send it', 'folders': []}))
                 await asyncio.sleep(0.01)
                 for event in (self.reviewed('approved', {**push, 'command': 'ls'}), self.reviewed('denied', push), self.reviewed('denied', push),
                               ('turn/completed', {'threadId': 'thread', 'turn': {'id': 'turn-1', 'status': 'completed'}})):
@@ -106,6 +107,75 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(len(said), turns)
                 self.assertTrue(turns == 1 or said[1].endswith('git push'), said)
                 self.assertIsNone(self.runner.active)
+
+    async def test_a_new_approval_mode_reaches_the_turn_under_way_and_one_that_did_all_unasked_goes_on_in_a_turn_that_asks(self):
+        self.runner.effective = {'sandbox_workspace_write': {'network_access': True}}
+        for started, mode, reviewer, turns in (('ask', 'auto', 'auto_review', 1), ('auto', 'ask', 'user', 1), ('ask', 'all', 'user', 1), ('all', 'ask', None, 2)):
+            with self.subTest(started, mode=mode):
+                self.events.clear()
+                self.runner.config.update(native_tools=True, output_schema=None, auth_mode='existing_login', workspace_dir='/work', approval_mode=started)
+                self.runner.approval_mode = started
+                self.runner.active = {'id': 'run', 'cancelled': False}
+                asked, begun, said = [], [], []
+
+                async def request(method, params, timeout=30):
+                    asked.append((method, params))
+                    if method == 'turn/start':
+                        begun.append(params)
+                        said.append(params['input'][0]['text'])
+                        return {'turn': {'id': f'turn-{len(begun)}'}}
+
+                async def interrupt(thread_id, turn_id, timeout=30):
+                    self.client.events.put_nowait(('turn/completed', {'threadId': 'thread', 'turn': {'id': turn_id, 'status': 'interrupted'}}))
+                self.client.request, self.client.interrupt = request, interrupt
+                task = asyncio.create_task(self.runner.run({'prompt': 'Tidy up', 'folders': ['/project']}))
+                await asyncio.sleep(0.01)
+                for words in ('Skip the drafts', 'Make it blue'):
+                    await self.runner.steer({'run_id': 'run', 'steer_id': words, 'text': words})
+                self.client.events.put_nowait(('item/completed', {'threadId': 'thread', 'turnId': 'turn-1', 'item': {
+                    'type': 'userMessage', 'id': 'u', 'content': [{'type': 'text', 'text': 'Skip the drafts'}]}}))
+                await asyncio.sleep(0.01)
+                self.runner.config['approval_mode'] = mode
+                await self.runner.apply_approval_mode()
+                await asyncio.sleep(0.01)
+                self.assertFalse(task.done())
+                self.assertEqual([params['approvalsReviewer'] for method, params in asked if method == 'turn/settings/update'], [reviewer] if reviewer else [])
+                self.client.events.put_nowait(('turn/completed', {'threadId': 'thread', 'turn': {'id': f'turn-{turns}', 'status': 'completed'}}))
+                await asyncio.wait_for(task, 5)
+                self.assertEqual((self.events[-1]['success'], [turn['runtimeWorkspaceRoots'] for turn in begun]), (True, [['/work', '/project']] * turns))
+                if turns == 2:
+                    self.assertEqual((begun[1]['approvalPolicy'], begun[1]['sandboxPolicy']['type'], begun[1]['sandboxPolicy']['networkAccess']),
+                                     ('on-request', 'workspaceWrite', True))
+                    self.assertTrue(said[1].endswith('\nMake it blue') and 'Skip the drafts' not in said[1], said)  # what the stopped turn had not read
+
+    async def test_a_new_approval_mode_reaches_the_sub_agents_and_stops_those_that_did_all_unasked(self):
+        self.runner.effective = {}
+        for started, mode, stopped in (('all', 'ask', ['sub-turn', 'main']), ('ask', 'auto', [])):
+            with self.subTest(started, mode=mode):
+                self.runner.config.update(native_tools=True, output_schema=None, auth_mode='existing_login', workspace_dir='/work', approval_mode=started)
+                self.runner.approval_mode, self.runner.active = started, {'id': 'run', 'cancelled': False}
+                asked, interrupted = [], []
+
+                async def request(method, params, timeout=30):
+                    asked.append((method, params))
+                    return {'turn': {'id': 'main'}}
+
+                async def interrupt(thread_id, turn_id, timeout=30):
+                    interrupted.append(turn_id)
+                self.client.request, self.client.interrupt = request, interrupt
+                task = asyncio.create_task(self.runner.run({'prompt': 'Tidy up', 'folders': []}))
+                for event in (('turn/started', {'threadId': 'works', 'turn': {'id': 'sub-turn'}}), ('turn/started', {'threadId': 'rests', 'turn': {'id': 'r'}}),
+                              ('turn/completed', {'threadId': 'rests', 'turn': {'id': 'r', 'status': 'completed'}})):
+                    self.client.events.put_nowait(event)
+                await asyncio.sleep(0.01)
+                self.runner.config['approval_mode'] = mode
+                await self.runner.apply_approval_mode()
+                self.assertEqual([(params['threadId'], params['approvalPolicy'], params['approvalsReviewer'], params['sandboxPolicy']['type'])
+                                  for method, params in asked if method == 'thread/settings/update'],
+                                 [(thread, 'on-request', 'user' if mode == 'ask' else 'auto_review', 'workspaceWrite') for thread in ('works', 'rests')])
+                self.assertEqual(interrupted, stopped)
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
 
     async def test_the_approval_setting_starts_the_thread_with_codexs_own_words_for_it(self):
         self.runner.config.update(native_tools=True, model='default', workspace_dir='/work', approval_mode='auto')
@@ -136,7 +206,7 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
     async def test_mcp_tool_approval_reaches_the_user_card(self):
         self.runner.config['native_tools'] = True
         frame, reply = await self.approval(40, 'mcpServer/elicitation/request', self.elicitation(), 'allow_once')
-        self.assertEqual((frame['title'], frame['kind']), ('notes: Allow notes to run tool "write"?', 'other'))
+        self.assertEqual((frame['title'], frame['kind'], frame['for_user']), ('notes: Allow notes to run tool "write"?', 'other', False))
         self.assertEqual(reply, {'id': 40, 'result': {'action': 'accept', 'content': {}}})
         for ident, option_id in ((41, 'reject_once'), (42, None)):
             _, reply = await self.approval(ident, 'mcpServer/elicitation/request', self.elicitation(), option_id)
@@ -154,6 +224,7 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
                 frame, reply = await self.approval(43, 'mcpServer/elicitation/request',
                                                    self.elicitation(**{**page, 'url': url}), option_id)
                 self.assertIn(url, frame['title'])
+                self.assertTrue(frame['for_user'])
                 self.assertEqual([call.args for call in browser.call_args_list], [(url,)] * opened)
                 self.assertEqual(reply, {'id': 43, 'result': result})
         _, reply = await self.approval(44, 'mcpServer/elicitation/request', self.elicitation(_meta=None), 'allow_once')

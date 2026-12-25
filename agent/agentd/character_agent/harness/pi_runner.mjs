@@ -184,7 +184,7 @@ function pathNeedsApproval(toolName, input, cwd, others = []) {
   return !inside || isSecretPath(resolved) || isSecretPath(realTarget);
 }
 function readNeedsApproval(toolName, input, cwd) {
-  return pathNeedsApproval(toolName, input, cwd, ownReads) ||
+  return pathNeedsApproval(toolName, input, cwd, [...ownReads, ...(active?.material ?? [])]) ||
     toolName === "grep" && globTargetsSecretOrEscape(input.glob) ||
     toolName === "find" && globTargetsSecretOrEscape(input.pattern);
 }
@@ -249,7 +249,7 @@ async function approve(event, cwd) {
     emit("permission_request", { run_id: run.id, request_id: requestId, kind,
       title: (subject ? `${event.toolName}: ${subject}` : event.toolName).slice(0, 500),
       locations: location ? [location] : null, raw_input: input, options: PERMISSION_OPTIONS,
-      outside: gatedRead || kind === "edit" && pathNeedsApproval(event.toolName, input, cwd) });
+      outside: gatedRead || kind === "edit" && pathNeedsApproval(event.toolName, input, cwd, run.folders) });
   });
   if (option === "allow_once" && active === run && !run.cancelled) {
     // The user approved this one file's lines; a folder's search still leaves out private files.
@@ -586,7 +586,9 @@ function usage(run) {
 async function query(message) {
   const run = { id: message.run_id, cancelled: false, offline: false, failures: 0, cost: 0, text: [], textItem: null,
     streamed: "", shown: "", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 }, steers: [],
-    approvedGreps: new Set(), writes: new Map() };
+    approvedGreps: new Set(), writes: new Map(),
+    // What the user handed over to be read, and the folders of it they let be changed: real paths.
+    material: message.material.map(realOrNearest), folders: message.folders.map(realOrNearest) };
   active = run;
   try {
     // The connection's current key; a subscription token may have been refreshed since init.
@@ -636,6 +638,7 @@ function steer(message) {
   const run = active;
   if (!run || run.id !== message.run_id || run.cancelled || run.limit) return steerResult(message, "no_active_run");
   const entry = { role: "user", content: [{ type: "text", text: message.text }], timestamp: Date.now() };
+  if (message.material.length) run.material = message.material.map(realOrNearest);
   session.agent.steer(entry);
   run.steers.push(entry);
   steerResult(message);

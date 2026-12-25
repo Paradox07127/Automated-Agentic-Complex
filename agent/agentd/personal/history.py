@@ -24,7 +24,6 @@ EXCHANGE = ("persona_revision IS NOT NULL AND source != 'tap'"
             """ AND (source != 'ritual' OR user_text LIKE '<event kind="report"%')""")
 RUNNING = "running:"
 QUOTE = "quote:"  # + event id -> {"text", "app"}: what the user had selected
-ASK_FIRST = "ask-first:"  # + conversation id
 OPENED_FOR = "opened-for:"  # + character id -> "<topic archived while active> <topic opened in its place>"
 SHOWED = "shown:"  # + event id -> what the button that sent user_text, which she wrote, showed of it
 QUOTED = f"(SELECT value FROM conversation_settings WHERE key = '{QUOTE}' || h.event_id)"
@@ -400,14 +399,6 @@ class Conversations:
                 " AND h.resume_run_id IS NULL AND words != '' ORDER BY h.id DESC LIMIT 6", (SHOWED, ident)).fetchall()
         return rows[::-1]
 
-    def asked_first(self, ident, wish=None):
-        """Whether the user wants to be asked before each step she does for them in this conversation. wish: what they say of it now."""
-        with self.lock, self.db:
-            if wish is not None:
-                self.db.execute("INSERT OR REPLACE INTO conversation_settings VALUES(?,?)", (ASK_FIRST + ident, "1" if wish else ""))
-            row = self.db.execute("SELECT value FROM conversation_settings WHERE key = ?", (ASK_FIRST + ident,)).fetchone()
-        return row is not None and row[0] == "1"
-
     def turn(self, ident, turn_id, states=None, model=False):
         among = "" if states is None else " AND h.state IN (" + ",".join("?" * len(states)) + ")"
         columns = SHOWN.replace("h.reply", MODEL_REPLY) if model else SHOWN
@@ -452,7 +443,6 @@ class Conversations:
                 if of == ident and not self.has_live_job(opened) and self.db.execute(
                         "DELETE FROM conversations WHERE id=? AND revision=1 AND id NOT IN (SELECT conversation_id FROM conversation_turns)",
                         (opened,)).rowcount:
-                    self.db.execute('DELETE FROM conversation_settings WHERE key=?', (ASK_FIRST + opened,))
                     if active == opened:
                         self.db.execute("INSERT OR REPLACE INTO conversation_settings VALUES(?,?)", (active_key, ident))
         return self.get(ident)
@@ -480,7 +470,6 @@ class Conversations:
                 self.db.execute('DELETE FROM history_turns WHERE event_id IN (SELECT event_id FROM conversation_turns WHERE conversation_id=?)', (ident,))
                 self.db.execute('DELETE FROM conversation_turns WHERE conversation_id=?', (ident,))
                 self.db.execute('DELETE FROM conversations WHERE id=?', (ident,))
-                self.db.execute('DELETE FROM conversation_settings WHERE key=?', (ASK_FIRST + ident,))
                 forget_index(self.db, run_ids, conversation_id=ident)
                 if self.db.execute('SELECT 1 FROM conversation_settings WHERE key=? AND value=?',
                                    ('active:' + character, ident)).fetchone():

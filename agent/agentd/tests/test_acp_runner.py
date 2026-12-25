@@ -50,7 +50,7 @@ class AcpRunnerTest(unittest.TestCase):
         result, _ = runner.next("result")
         self.assertTrue(result["success"])
         self.assertEqual(self.permission_answers(runner),
-                         {"call_exec": "allow-once", "call_edit": "reject-always", "call_other": "allow-once"})
+                         {"call_exec": "allow-once", "call_edit": "reject-always", "call_other": "allow-always"})
 
     def test_without_native_tools_every_kind_is_rejected_without_asking(self):
         runner = self.asked("permissions")

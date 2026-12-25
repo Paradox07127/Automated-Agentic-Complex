@@ -229,7 +229,8 @@ class JobRunner:
                              service_available=motion_service_available(s))
         setting = self.settings.snapshot()['reply_language']
         card = called(localized(card, self.controller.reply_language.current(setting)), s.memory.title())
-        system = render_brief_persona(card) + '\n' + turn_context.RULES
+        system = render_brief_persona(card) + '\n' + turn_context.rules(
+            config['backend'], self.engine.approval_in_force(config['backend'], config['approval_mode']))
         system += ('\nBackground job: the user handed you this work and reads your result directly, so write one that stands on its own, '
                    'without speech, intent or motion markers.')
         scope = self.controller.workspace.get_scope(p['scope_id'])
@@ -277,7 +278,7 @@ class JobRunner:
             QuestionTurn(self.interactions, config['interactive_tools'], job["run_id"], cid, p["user_request"], p["scope_id"],
                          job["job_id"]),
             self.controller._web_turn(config['web_access'], native_web(config), job['run_id'], job['conversation_id'], current, s.egress,
-                                      said='\n'.join(p['users_words'])))
+                                      engine=config['backend'], said='\n'.join(p['users_words'])))
         with self._lock: self.controller._background_runtimes[job['run_id']] = (job['job_id'], runtime)
         span, started = new_span_id(), time.monotonic()
         s._step(trace, "model.started", span, attrs={"model": runtime.model or DEFAULT_MODEL, "call": "character_agent", "kernel": config["backend"]})

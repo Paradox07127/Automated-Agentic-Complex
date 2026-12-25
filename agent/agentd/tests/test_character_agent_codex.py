@@ -329,7 +329,7 @@ class CodexTurnTests(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(subject.client.disconnect)
         subject.thread_id, subject.model = "thread-1", "model"
         subject.active = {"id": "run-1", "cancelled": False}
-        subject.run_task = asyncio.create_task(subject.run({"prompt": "Synthetic", "history": None}))
+        subject.run_task = asyncio.create_task(subject.run({"prompt": "Synthetic", "history": None, "folders": []}))
         return subject, frames
 
     async def test_a_cancel_while_the_turn_starts_interrupts_the_new_turn(self):

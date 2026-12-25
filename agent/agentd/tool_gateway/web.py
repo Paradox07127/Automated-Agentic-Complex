@@ -53,6 +53,8 @@ FETCH_CARD = {"zh-Hans": "读取 {host} 上的网页", "en": "Read a web page on
 
 LINK = re.compile(r"https?://[^\s<>\"'`，。；：！？、（）《》「」【】“”]+", re.I)
 MASK = re.compile(r"\[已遮蔽:[^\]]*\]")
+# A site the user wrote without https://, in ASCII letters; what stands before an @ or in a longer address is none.
+SITE = re.compile(r"(?<![\w@./:-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?![\w@-])(?::\d+)?(?:/[^\s<>\"'`，。；：！？、（）《》「」【】“”]*)?", re.I | re.A)
 TAG_KEY = secrets.token_bytes(32)
 CJK = re.compile("[\u3040-\u30ff\u3400-\u9fff]")
 
@@ -234,7 +236,9 @@ def fetch_page(url, *, fetch=net_guard.fetch):
 
 def _links(text):
     """The links in text. Words written straight after one, 看https://a.example/b这页, may or may not be part of it: both count."""
-    for link in LINK.findall(text) + LINK.findall(CJK.sub(" ", text)):
+    texts = text, CJK.sub(" ", text)
+    for link in [link for part in texts for link in LINK.findall(part)] + \
+            [scheme + site for part in texts for site in SITE.findall(part) for scheme in ("https://", "http://")]:
         while link[-1] in ".,;:!?([{" or link[-1] in ")]}" and link.count(link[-1]) > link.count("([{"[")]}".index(link[-1])]):
             link = link[:-1]
         yield link
@@ -252,7 +256,7 @@ def _page(url):
 
 class WebTurn(ToolSource):
     """egress: for text bound to the model; said: the user's own message this turn; earlier: what they said before in the conversation.
-    keep(page, address) and kept(page) -> address or None: the addresses shown masked in the whole conversation."""
+    keep(key, address) and kept(key) -> address or None: what the whole conversation remembers, the addresses shown masked and the known pages."""
 
     def __init__(self, web_access, backend, *, approve, egress, language=None, transport=None, fetch=net_guard.fetch,
                  native=frozenset(), consented=None, said="", earlier="", keep=None, kept=None):
@@ -261,8 +265,6 @@ class WebTurn(ToolSource):
         self.names = offered(web_access, backend is not None, native)
         self.allowed, self._lock = set(), threading.Lock()
         self._cards = {}  # host -> the card that is open for it
-        # Pages web_search returned or the user linked, as the model reads them: these open without a card.
-        self.known = {_page(link) for link in _links(said)}
         self.addresses = {_page(link): link for link in _links(earlier + "\n" + said)}  # the links the user gave
         shown = {}
         self.keep, self.kept = keep or shown.__setitem__, kept or shown.get
@@ -291,6 +293,10 @@ class WebTurn(ToolSource):
         self.keep(_page(shown), address)
         return shown
 
+    def _know(self, address):
+        """A page web_search returned or a known page leads to opens without a card in the whole conversation, as the user's links do."""
+        self.keep(("known", _page(address)), address)
+
     def call(self, name, args, call_id=None):
         if name not in self.names:
             return tool_error("tool_not_available")
@@ -303,8 +309,8 @@ class WebTurn(ToolSource):
         query = self.egress.without_keys(args["query"])
         results = [{key: self._shown(value) if key == "url" else self.observed(value) for key, value in item.items()}
                    for item in search(self.backend, query, args.get("count", 5), transport=self.transport)]
-        with self._lock:
-            self.known.update(_page(item["url"]) for item in results)
+        for item in results:
+            self._know(item["url"])
         return {"query": query, "provider": self.backend.provider, "trust": "external_untrusted", "notice": NOTICE,
                 "results": results}
 
@@ -317,8 +323,9 @@ class WebTurn(ToolSource):
             host = net_guard.host(address)
         except net_guard.NetGuardError as error:
             raise WebError(error.code) from error
+        known = page in self.addresses or self.kept(("known", page)) is not None
         with self._lock:
-            allowed = host in self.allowed or self.ask and page in self.known
+            allowed = host in self.allowed or self.ask and known
             if not allowed and not self.ask:
                 raise WebError("site_not_allowed")
             card = None if allowed else self._cards.setdefault(host, {"lock": threading.Lock(), "answer": None})
@@ -338,7 +345,10 @@ class WebTurn(ToolSource):
         except WebError as error:
             if error.code != "redirected":
                 raise
-            return {"url": url, "redirected_to": self._shown(error.detail["location"]), "trust": "external_untrusted",
+            moved = self._shown(error.detail["location"])
+            if known:
+                self._know(moved)
+            return {"url": url, "redirected_to": moved, "trust": "external_untrusted",
                     "notice": MOVED}
         final = self._shown(final)
         start, size = args.get("start_index", 0), args.get("max_chars", FETCH_CHARS)

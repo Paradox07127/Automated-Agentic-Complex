@@ -49,8 +49,8 @@ class Link:
             if event["type"] == kind:
                 return event, seen
 
-    def query(self, run_id="run-1"):
-        self.runner.send({"type": "query", "run_id": run_id, "prompt": "Read my notes", "history": None})
+    def query(self, run_id="run-1", folders=()):
+        self.runner.send({"type": "query", "run_id": run_id, "prompt": "Read my notes", "history": None, "material": [], "folders": list(folders)})
 
     def permit(self, request, option_id, run_id="run-1"):
         self.runner.send({"type": "permission_result", "run_id": run_id, "request_id": request["request_id"],

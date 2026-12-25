@@ -19,6 +19,15 @@ POLICIES = {
     "all": {"approvalPolicy": "never", "approvalsReviewer": "user", "sandbox": "danger-full-access"}}
 
 
+def turn_policy(approval_mode, sandbox):
+    """What turn/start takes to change a thread to the mode. sandbox: the user's sandbox_workspace_write, which a thread starts with by itself."""
+    policy = POLICIES[approval_mode]
+    return {"approvalPolicy": policy["approvalPolicy"], "approvalsReviewer": policy["approvalsReviewer"],
+            "sandboxPolicy": {"type": "dangerFullAccess"} if approval_mode == "all" else {
+                "type": "workspaceWrite", "writableRoots": sandbox.get("writable_roots", []), "networkAccess": sandbox.get("network_access", False),
+                "excludeTmpdirEnvVar": sandbox.get("exclude_tmpdir_env_var", False), "excludeSlashTmp": sandbox.get("exclude_slash_tmp", False)}}
+
+
 def toml_value(value):
     if isinstance(value, dict):
         return "{" + ",".join(json.dumps(k) + "=" + toml_value(v) for k, v in value.items()) + "}"
