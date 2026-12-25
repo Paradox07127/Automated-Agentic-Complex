@@ -62,10 +62,15 @@ class SaidNameTest(unittest.TestCase):
         [second] = self.names()
         self.assertEqual((second["fact_id"], second["text"], second["version"]), (first["fact_id"], "阿林", 2))
 
+    def test_a_name_corrected_without_a_quote_is_used(self):
+        self.propose("叫我阿林", text="阿林", evidence_quote="叫我阿林")
+        [name] = self.names()
+        self.propose("对，改过来吧", operation="correct", fact_id=name["fact_id"], expected_version=name["version"], text=TITLE)
+        self.assertEqual(self.server.memory.title(), TITLE)
+
     def test_a_name_without_the_users_words_against_them_or_in_a_temporary_conversation_is_not_stored(self):
         for said, args in (("你好", {"evidence_quote": "叫我小林"}), ("叫我开会", {"evidence_quote": "叫我开会"}), ("叫我小林", {}),
                            ("叫我小林", {"evidence_quote": "叫我小林", "scope": "character"}),
-                           ("叫我小林别记住", {"evidence_quote": "叫我小林"}),
                            ("叫我小林", {"evidence_quote": "叫我小林", "allowed": False})):
             self.assertIn("error", self.propose(said, text=TITLE, **args), (said, args))
         self.assertEqual(self.names(), [])

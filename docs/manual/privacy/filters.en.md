@@ -59,7 +59,7 @@ It recognizes things by their format, and it cannot recognize everything:
 - Content inside pictures is not covered, including screenshots and the view during collaboration.
 - What you write to Claude Code or Codex yourself, and files she opens directly with her own reading tools, do not go through it. Only text taken out of a PDF, Word, Excel or PowerPoint file you chose for her is covered.
 
-What you write in a chat, a task or an answer goes to the model service you chose exactly as you wrote it, so she can use it. In the title and notifications of a task, and in what she passes on to Claude Code or Codex, keys and labeled passwords are masked. Do not send her a password that service should not see.
+What you write in a chat, a task or an answer goes to the model service you chose exactly as you wrote it, so she can use it. So does a phone number or email address you asked her to remember. In the title and notifications of a task, and in what she passes on to Claude Code or Codex, keys and labeled passwords are masked. Do not send her a password that service should not see.
 
 ## See what gets sent out
 

@@ -1,4 +1,5 @@
 """What an extraction may store, replace and be sent."""
+import json
 from pathlib import Path
 import sys
 import time
@@ -68,20 +69,14 @@ class MemoryAuthorityTests(unittest.TestCase):
         self.assertIn('用户说过报告要先给证据', self.sent_existing())
         self.assertNotIn('屏幕上看到用户在改报告', self.sent_existing())
 
-    def test_not_to_remember_or_to_forget_is_heard_in_every_reply_language(self):
-        withheld = ('这个不用记', '刚才那句别记下来', '帮我把这件事忘掉', '无需保存这段',
-                    "can you forget what I said", "ok, don't remember this", "That was private, don't save it",
-                    "You don't need to remember that", "please forget my address",
-                    "  don't remember this password", "This is private — don't remember it", "Hi, forget my address", '你别记下来',
-                    'これは覚えないで', '今の話は記録しないでください', 'さっきのことは忘れて')
-        kept = ('你要特别记住我对花生过敏', '昨天，忘记带伞了', '别忘了记这个', '记得别迟到', '不要记错时间', '我忘记带钥匙了',
-                "don't forget this", "Please don't forget to save the file", "I don't remember where I parked",
-                'これは覚えておいて', '忘れないでね', '昨日のことを忘れてしまった')
-        now = time.time()
-        for i, text in enumerate(withheld + kept):
-            self.server.history.record(turn_id='deny-'+str(i), source='text', character_id='aster', persona_revision='v1',
-                user_text=text, reply='好', state='completed', started_at=now-8*3600+i)
-        self.assertEqual([row['user'] for row in self.pipeline.sources()], list(kept))
+    def test_the_model_reads_a_wish_not_to_remember_beside_what_it_is_about(self):
+        said = ["Don't save the file yet. I moved to Berlin last month.", 'My old address is 5 Elm Street.', "Please don't remember that.",
+                '忘掉旧方案，周五交付分页导出', '保存しないで。明るいテーマが好き']
+        for i, text in enumerate(said):
+            self.source(text=text, ident=f'turn-{i}')
+        self.assertEqual([row['user'] for row in self.pipeline.sources()], said)
+        self.daily()
+        self.assertEqual([row['user'] for row in json.loads(self.sent_existing())['evidence']['sources']], said)
 
     def test_a_name_needs_the_users_own_words_with_the_title_in_them(self):
         source = {'source_id':'history:one', 'kind':'conversation', 'user':'以后叫我阿林就行了', 'assistant':'好的，小林', 'at':time.time()}

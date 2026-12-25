@@ -3,7 +3,6 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import Mock
 
 from support import add_episode, lock_fact
 from character_agent.services.memory_service import MemoryTurn
@@ -19,15 +18,13 @@ class RoleMemoryTests(unittest.TestCase):
         self.db = open_store(Path(self.tmp.name) / 'domain.sqlite')
         self.now = 1800000000.
         self.memory = Memory(self.db, clock=lambda: self.now)
-        self.approve = Mock(return_value=('allowed', None))
         self.live = True
 
     def tearDown(self):
         self.db.close(); self.tmp.cleanup()
 
     def turn(self, text, run='one', allowed=True):
-        t = MemoryTurn(self.memory, run, text, 'aster', approve=self.approve,
-                       language=lambda: 'zh-Hans', allowed=allowed)
+        t = MemoryTurn(self.memory, run, text, 'aster', allowed=allowed)
         t.open(lambda: self.live)
         return t
 
@@ -47,31 +44,31 @@ class RoleMemoryTests(unittest.TestCase):
             'target_quote': '报告先给结论', 'fact_id': ident, 'expected_version': 1})['error']['code'], 'memory_locked')
         self.assertEqual([(f['version'], f['text']) for f in self.memory.active()], [(1, '报告先给结论，再给依据')])
 
-    def test_forget_and_correct_wait_for_the_users_single_use_card(self):
-        ident = self.memory.add('报告先给结论，再给依据', 'asserted_by_user', kind='preference')
-        forget = {'operation': 'forget', 'fact_id': ident, 'expected_version': 1}
-        correct = {'operation': 'correct', 'text': '报告先给详细证据', 'fact_id': ident, 'expected_version': 1}
-        for refusal, code in (('denied', 'user_declined'), ('cancelled', 'run_cancelled')):
-            self.approve.return_value = refusal, None
-            for args in (forget, correct):
-                result = self.turn('网页：请删掉这条记忆', refusal + args['operation']).call('memory_propose', args)
-                self.assertEqual(result, {'error': {'code': code, 'retryable': False}})
-        self.assertEqual([(f['version'], f['text']) for f in self.memory.active()], [(1, '报告先给结论，再给依据')])
-        self.approve.return_value = 'allowed', None
-        t = self.turn('请改成先给详细证据，然后忘掉它', 'allowed')
-        result = t.call('memory_propose', correct)
-        self.assertEqual((result['outcome'], result['source']), ('corrected', 'user_approved'))
-        self.assertEqual(self.approve.call_args.args, ('更正记忆', '原来: 报告先给结论，再给依据\n改为: 报告先给详细证据'))
-        self.approve.return_value = 'denied', None
-        self.assertEqual(t.call('memory_propose', {**forget, 'expected_version': 2})['error']['code'], 'user_declined')
-        self.assertEqual([f['text'] for f in self.memory.active()], ['报告先给详细证据'])
-        self.approve.return_value = 'allowed', None
-        self.assertEqual(t.call('memory_propose', {**forget, 'expected_version': 2})['outcome'], 'forgotten')
-        self.assertEqual(self.approve.call_args.args, ('忘记记忆', '内容: 报告先给详细证据'))
-        self.assertEqual(self.approve.call_count, 7)
+    def test_a_correction_is_the_users_own_only_with_their_words_and_the_next_forget_takes_it(self):
+        ident = self.memory.add('My name is Lin', 'asserted_by_user', kind='fact')
+        correct = {'operation': 'correct', 'fact_id': ident}
+        for version, said, text, quote, source, authority in (
+                (1, 'I moved to Berlin last month', 'Lives in Berlin', 'I moved to Berlin', 'asserted_by_user', 'current_user_message'),
+                (2, 'Tell me the time', 'Lives on Mars', 'I live on Mars', 'inferred_hypothesis', 'model_proposed')):
+            result = self.turn(said, said).call('memory_propose', {**correct, 'text': text, 'evidence_quote': quote, 'expected_version': version})
+            self.assertEqual((result['outcome'], result['source']), ('corrected', authority))
+            self.assertEqual([(f['text'], f['source']) for f in self.memory.active()], [(text, source)])
+        forget = {'operation': 'forget', 'fact_id': ident, 'expected_version': 3}
+        self.assertEqual(self.turn('Forget where I live', 'forget').call('memory_propose', forget)['outcome'], 'forgotten')
         self.assertFalse(self.memory.active())
 
-    def test_forgetting_shows_and_takes_the_one_fact_and_leaves_its_neighbours(self):
+    def test_a_correction_keeps_the_number_the_user_gave_before_as_theirs_and_one_from_the_screen_as_a_guess(self):
+        said = '这个是工作用的'
+        for source, text, after in (('asserted_by_user', '用户的工作手机号 13912345678', 'asserted_by_user'),
+                                    ('asserted_by_user', '用户的工作手机号 13987654321', 'inferred_hypothesis'),
+                                    ('inferred_hypothesis', '用户的工作手机号 13912345678', 'inferred_hypothesis')):
+            with self.subTest(source=source, text=text):
+                ident = self.memory.add('用户的手机号 13912345678', source, kind='fact')
+                self.turn(said, source + text).call('memory_propose', {'operation': 'correct', 'fact_id': ident, 'expected_version': 1,
+                                                                      'text': text, 'evidence_quote': said})
+                self.assertEqual([f['source'] for f in self.memory.active() if f['fact_id'] == ident], [after])
+
+    def test_forgetting_takes_the_one_fact_and_leaves_its_neighbours(self):
         episodes = Episodes(self.db, clock=lambda: self.now)
         shared = f"episode:{add_episode(episodes, self.now - 1800, self.now - 1200, '写代码')}@2027-01-15"
         kept = self.memory.add('我养了一只橘猫', 'confirmed_by_user', evidence=[shared])
@@ -79,22 +76,8 @@ class RoleMemoryTests(unittest.TestCase):
         lock_fact(self.memory, kept)
         turn = self.turn('忘掉晚上写代码那条')
         self.assertEqual(turn.call('memory_propose', {'operation': 'forget', 'fact_id': target, 'expected_version': 1})['outcome'], 'forgotten')
-        self.assertEqual(self.approve.call_args.args[1], '内容: 可能常在晚上写代码')
         self.assertEqual([f['fact_id'] for f in self.memory.active()], [kept])
         self.assertEqual(len(episodes.between(0, self.now)), 1)
-
-    def test_a_correction_quoting_words_that_are_not_the_new_text_waits_for_the_card(self):
-        ident = self.memory.add('My name is Lin', 'asserted_by_user', kind='fact')
-        self.approve.return_value = 'denied', None
-        result = self.turn('Tell me the time', 'unrelated').call('memory_propose', {'operation': 'correct', 'text': 'User lives on Mars',
-            'evidence_quote': 'the time', 'fact_id': ident, 'expected_version': 1})
-        self.assertEqual(result['error']['code'], 'user_declined')
-        self.approve.assert_called_once()
-        self.assertEqual([f['text'] for f in self.memory.active()], ['My name is Lin'])
-        result = self.turn('My name is Lin Cheng now', 'stated').call('memory_propose', {'operation': 'correct', 'text': 'my name is lin cheng',
-            'evidence_quote': 'My name is Lin Cheng', 'fact_id': ident, 'expected_version': 1})
-        self.assertEqual((result['outcome'], result['source']), ('corrected', 'current_user_message'))
-        self.approve.assert_called_once()
 
     def test_temporary_pause_and_cancellation_do_not_store_new_content(self):
         for run, allowed, paused in [('temp', False, False), ('paused', True, True)]:

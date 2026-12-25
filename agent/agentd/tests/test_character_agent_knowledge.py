@@ -103,7 +103,7 @@ class KnowledgeTests(unittest.TestCase):
 
     def test_sensitive_material_and_metadata_pass_egress_and_policy_changes_invalidate(self):
         secret = "sk-" + "a" * 28
-        ident = self.fact("请用 private@example.com，测试 " + secret, evidence=["contact private@example.com"])
+        ident = self.fact("请用 private@example.com，测试 " + secret, "inferred_hypothesis", evidence=["contact private@example.com"])
         egress = EgressPolicy(redact=False)
         service = self.make_service(egress=egress)
         raw = service.call("knowledge_read", {"source": "memory", "id": ident})
@@ -114,6 +114,23 @@ class KnowledgeTests(unittest.TestCase):
         self.assertNotIn(secret, json.dumps(clean))
         self.assertNotIn("private@example.com", json.dumps(clean))
         self.assertTrue(service.valid())
+
+    def test_a_number_the_user_told_her_reaches_her_and_one_from_elsewhere_or_a_key_does_not(self):
+        secret = "sk-" + "a" * 28
+        for said, text, quote, given in (
+                ("记住我的手机号 138 1234 5678，密钥 " + secret, "用户的手机号是 13812345678，密钥 " + secret, "我的手机号 138 1234 5678", "13812345678"),
+                ("记住我的邮箱 Lin@example.com", "用户的邮箱是 lin@example.com", "我的邮箱 Lin@example.com", "lin@example.com"),
+                ("记住屏幕上那个客服电话", "客服电话是 13987654321", "屏幕上那个客服电话", None)):
+            with self.subTest(text):
+                turn = MemoryTurn(self.memory, "run", said, "one")
+                turn.open(lambda: True)
+                ident = turn.call("memory_propose", {"operation": "add", "text": text, "evidence_quote": quote})["fact_id"]
+                service = self.make_service()
+                for shown in (service.known(), service.call("knowledge_read", {"source": "memory", "id": ident})["text"],
+                              json.dumps(service.call("knowledge_search", {"query": text[:6]}), ensure_ascii=False)):
+                    self.assertNotIn(secret, shown)
+                    self.assertIn(given or "客服电话是 [已遮蔽:电话]", shown)
+                self.assertNotIn("13987654321", service.known())
 
     def test_observation_results_follow_current_redaction_and_register_every_observation(self):
         frames = {f"obs-{n:032x}": {"id": f"obs-{n:032x}", "text": f"第{n}帧 联系 private@example.com", "origin": "accessibility",
@@ -171,7 +188,7 @@ class KnowledgeTests(unittest.TestCase):
                 if "revoke-now" in value:
                     test.permissions["memory"] = False
                 return super().observed(value)
-        self.fact("revoke-now")
+        self.fact("revoke-now", "inferred_hypothesis")
         service = self.make_service(egress=Revoking())
         self.assertEqual(service.call("knowledge_search", {})["error"]["code"], "source_changed")
         self.assertEqual(service.dependencies(), [])

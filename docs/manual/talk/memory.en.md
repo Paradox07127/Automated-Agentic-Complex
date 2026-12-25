@@ -47,13 +47,13 @@ When it is open, you can also see its **Source**: which line or which screen rec
 A memory you locked in an earlier version stays that way: she neither changes nor deletes it, not even when you ask her to in chat. Edit or delete it here.
 
 > [!TIP]
-> You can also say in chat “Forget that I like iced Americanos.” A “Forget memory” card pops up beside her. It is deleted only when you click “Approve”. The card waits until you answer it.
+> You can also say in chat “Forget that I like iced Americanos” or “I moved to Berlin, change that.” She does it at once and says so in a line. What she deletes cannot be restored.
 
 ## Which Operators know
 
 All Operators know things about you. Things only between you and one Operator, such as nicknames and jokes, are known only to that Operator.
 
-When you chat, the app sends your name and the memories about you to the model you chose, newest first, up to about 6000 characters; she looks up older ones when she needs them. With a local model, they do not leave your computer.
+When you chat, the app sends your name and the memories about you to the model you chose, newest first, up to about 6000 characters; she looks up older ones when she needs them. A phone number or email address you told her goes as it is, so she can use it; one she noted from the screen is masked. Labeled passwords and keys are always masked. With a local model, they do not leave your computer.
 
 ## Projects and Recap
 
@@ -73,7 +73,7 @@ Click “Manage” at the right of the bottom bar in “Profile”:
 
 Turn off “Auto Record” at the top of the page. Existing memories are used as before, and what you say while it is off is not added later either. You can still “Add” things yourself.
 
-If you just do not want one message remembered, say “don’t remember this” or “don’t save this” in that message, for example “I’m seeing a doctor next week, don’t remember this.” She does not remember that message, later sorting skips it too, and what comes after is remembered as usual. It works the same in Chinese or Japanese.
+If there is just one thing you do not want remembered, tell her, for example “I’m seeing a doctor next week, don’t remember this”, or add “don’t remember what I just said” afterwards. She and the later sorting leave that out as you asked, and the rest is remembered as usual. Any language works. She goes by her own understanding of what you said, so check “Profile” if you want to be sure.
 
 ## Common questions
 

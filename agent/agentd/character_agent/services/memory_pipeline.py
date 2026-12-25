@@ -1,7 +1,6 @@
 import datetime as dt
 import json
 import logging
-import re
 import threading
 import time
 import uuid
@@ -21,21 +20,12 @@ FAILURES = LoopFailures(logging.getLogger(__name__))
 MATERIAL = frozenset(("context_too_long", "output_truncated", "refusal", "request_rejected",
                       "invalid_semantic_json", "semantic_object_required"))
 
-# 别 after 特, 分, 区 ... is part of another word (特别记住, 分别记录), not "don't"; 这个别记 still is.
-DENY_WRITE = re.compile(r"(?<![要用必])(?:不要|(?<![特分区性级类识辨告离道送差])(?<!(?<![这那])个)别|不用|不必|无需|不需要)(?:再)?(?:帮我)?(?:记住|记录|记下|保存|记(?![错仇恨]))|"
-                        r"(?:^|[,.;:!?，。…—–\n]|\s-|\b(?:please|just|and|but|so|ok|okay|hey)\s)\s*(?:do not|don[\'’]?t)\s+(?:remember|save|store|memori[sz]e)\b|"
-                        r"\b(?:no need to|you (?:do not|don[\'’]?t) (?:need|have) to)\s+(?:remember|save|store|memori[sz]e)\b|"
-                        r"(?:覚え|記憶し|記録し|保存し|メモし)(?:ないで|なくて(?:いい|良い)|ちゃだめ)", re.I)
-# An ask to forget counts, a statement that one forgot (我忘记带钥匙了, 忘れてしまった) does not.
-FORGET_REQUEST = re.compile(r"^\s*(?:请)?(?:忘记|删除.{0,12}记忆|更正.{0,12}记忆)|(?:^|[,.;:!?，。…—–\n]|\s-)\s*(?:请)?(?:忘掉|forget\b)|(?:请|帮我)(?:把.{0,12})?(?:忘记|忘掉)|"
-                            r"\b(?:please|(?:can|could|would|will) you(?: please)?)\s+forget\b|"
-                            r"(?:忘れて|記憶から消して)(?:ください|下さい|ほしい|欲しい|くれ)?[ねよ]?\s*[。！!]*$", re.I)
-
 INSTRUCTIONS = '''Write down what happened in sources. The reader is the character days or weeks from now, who relies on it to carry on the user's work. Empty lines like "you are using some app" or "opened some page" are of no use to it.
 projects keep the project's goal, constraints, decisions and their reasons, actual results, commits, test results, temporary paths, open issues and next steps. Write each project so whoever takes it over can continue directly, such as "the export endpoint now pages because a single request timed out; the paged version passes its tests, the front end is not wired yet", not "worked on the export". Leave fields without evidence empty.
 A conversation that states preferences, habits, agreements or facts about the user is a matter too: put them in its summary and its project as the user said them.
 Do not widen time ranges: one "Friday" cannot become "every Friday", and one agreement cannot become periodic, daily or a lasting habit; keep a period only when the source states it.
 When sources contradict each other, recent outweighs old, and the user's own words beat the assistant's words and observations.
+When the user asks in sources not to remember something or to forget it, do as they ask: keep nothing of it, what they said just before included when that is what they mean, and do not mention the request or that something was left out. Only a request about the character's memory is one: "no need to save the draft" or "don't save yet", said of their work, is not.
 Do not record credentials such as passwords, tokens, keys, verification codes or ID numbers, nor other people's private matters. Do not guess personality, health or mood.
 Return JSON: {"title":"concrete matter","summary":"informative complete summary",
 "projects":[{"subject":"matter","goal":"goal","constraints":["constraint"],
@@ -66,6 +56,7 @@ Keep what a good assistant would note after a day beside the user, even when it 
 - how they want things done, decisions they stated with their reasons, plans with dates;
 - agreements with the character, and how they ask to be called.
 Keep a memory only when it would still help in an unrelated conversation a month from now. Do not keep as a memory: task progress, counts of items done, commits and test results; an instruction or judgment that applies to one task, such as "push this build without asking", unless it shows a general taste, which you then write in general terms; a window title, a one-off command or temporary path; credentials, other people's private matters, or guesses about personality, health or mood.
+When the user asks in sources not to remember something or to forget it, do as they ask: keep nothing of it, what they said just before included when that is what they mean, and do not mention the request or that something was left out. Only a request about the character's memory is one: "no need to save the draft" or "don't save yet", said of their work, is not.
 Write each memory as one plain statement about the user, specific enough to use without the source, such as "prefers capsule-shaped buttons in the app's UI", not "worked on buttons".
 When a memory means the same as one in existing, return its fact_id in same_as; when the user changed their mind, write the new version and put the old fact_id in supersedes. Do not repeat existing memories otherwise.
 Set scope=shared for facts about the user; scope=character only for things between this character and the user, and cite their conversation for those. How the user asks to be called is kind=name with scope=shared, text only the bare title, quoting the user's own sentence with the title in it; 叫我 with an action (叫我开会) asks for a reminder or a call and is no name, and neither is what someone else is called.
@@ -162,7 +153,6 @@ class MemoryPipeline:
                     if held_row is None: held_row = row['id']
                     continue
                 if row['started_at'] < cutoff or row['source'] not in ('text','voice') or row['state'] not in ('completed','interrupted','cancelled') or not row['user_text']: continue
-                if DENY_WRITE.search(row['user_text']) or FORGET_REQUEST.search(row['user_text']): continue
                 page.append((row, knowledge.sanitize({'source_id':'history:'+str(row['turn_id'] or row['id']), 'user':row['user_text'],
                     'character_id':row['character_id'], 'assistant':row['reply'] if row['state'] != 'cancelled' else '',
                     'at':row['started_at'], 'verified':False, 'kind':'conversation', 'requires':[], '_history_id':row['id']}, part='memory_source', complete=True)))
@@ -284,7 +274,7 @@ class MemoryPipeline:
                                         " AND state IN ('completed','interrupted') ORDER BY id", (lo, hi, s.character)).fetchall()
         for raw in rows:
             row = dict(zip(COLUMNS, raw))
-            if row['started_at'] < since or not row['user_text'] or DENY_WRITE.search(row['user_text']) or FORGET_REQUEST.search(row['user_text']): continue
+            if row['started_at'] < since or not row['user_text']: continue
             result.append({'source_id':'history:'+str(row['turn_id'] or row['id']), 'kind':'conversation', 'at':row['started_at'],
                            'user':row['user_text'], 'assistant':row['reply']})
         with s.memory.lock:

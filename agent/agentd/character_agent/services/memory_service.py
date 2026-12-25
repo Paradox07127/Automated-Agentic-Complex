@@ -1,26 +1,19 @@
-"""An added fact is the user's own only when evidence_quote is in the current user message."""
+"""A fact is the user's own only when evidence_quote is in the current user message."""
 import hashlib
 import uuid
 
-from character_agent.services.approvals import refusal
-from character_agent.services.memory_pipeline import DENY_WRITE, current_name
-from personal.memory import normalized_text
+from character_agent.services.memory_pipeline import current_name
+from personal.memory import TRUSTED, normalized_text
 from personal.quotes import quoted
 from tool_gateway.registry import ToolSource, tool_error
-from brain.language import localized
+from brain.egress import contacts
 from infra.canonical_json import dump
-
-CHANGE_CARD = {'zh-Hans': {'correct': ('更正记忆', '原来', '改为'), 'forget': ('忘记记忆', '内容')},
-               'en': {'correct': ('Correct memory', 'Now', 'New'), 'forget': ('Forget memory', 'Memory')},
-               'ja': {'correct': ('記憶を訂正する', '現在', '変更後'), 'forget': ('記憶を忘れる', '内容')}}
 
 
 class MemoryTurn(ToolSource):
-    def __init__(self, memory, run_id, text, character_id, *, knowledge=None, approve=None, language=lambda: None, allowed=True):
-        """knowledge: the run's KnowledgeService, told of what is changed here. approve(title, summary): asks the user about a
-        change they did not say; None: asks nothing."""
+    def __init__(self, memory, run_id, text, character_id, *, knowledge=None, allowed=True):
+        """knowledge: the run's KnowledgeService, told of what is changed here."""
         self.memory, self.knowledge = memory, knowledge
-        self.approve, self.language = approve, language
         self.run_id, self.text, self.character_id, self.allowed = run_id, text, character_id, allowed
         self.epoch, self.current, self.opened = None, lambda: False, False
         self.changed, self.stored, self.receipts = [], [], {}
@@ -28,15 +21,16 @@ class MemoryTurn(ToolSource):
     @staticmethod
     def tool_definitions():
         return [{"name": "memory_propose", "description":
-            "Save, correct or forget a lasting fact about the user; an add is stored at once. For correct and forget pass the fact_id "
-            "and version knowledge_search gives. Say what happened only from the outcome returned.",
+            "Save, correct or forget a lasting fact about the user, at once; a forgotten one cannot be brought back. Correct or forget when "
+            "the user asks, and say it in one line afterwards; do not delete what they did not mention. Save nothing they asked you not to "
+            "remember. For correct and forget pass the fact_id and version knowledge_search gives. Say what happened only from the outcome returned.",
             "input_schema": {"type": "object", "properties": {
                 "operation": {"type": "string", "enum": ["add", "correct", "forget"]},
                 "text": {"type": "string", "maxLength": 2000, "description": "The fact as stored; for kind name only the title (小林)."},
                 "scope": {"type": "string", "enum": ["shared", "character"], "description": "character: nicknames, promises, jokes between you two; shared (default): the rest."},
                 "kind": {"type": "string", "enum": ["fact", "preference", "experience", "agreement", "birthday", "name"],
                          "description": "name: what everyone calls the user (叫我小林就行, not 叫我开会, a reminder); needs scope shared and evidence_quote."},
-                "evidence_quote": {"type": "string", "maxLength": 2000, "description": "The user's own words in this message, verbatim. A forget always asks the user on a card; a correct asks unless the new text is part of these words."},
+                "evidence_quote": {"type": "string", "maxLength": 2000, "description": "The user's own words in this message, verbatim, with each number and address that text adds; without them the fact counts as your guess."},
                 "fact_id": {"type": "string", "maxLength": 128},
                 "expected_version": {"type": "integer", "minimum": 1},
                 "target_quote": {"type": "string", "maxLength": 2000}},
@@ -63,21 +57,12 @@ class MemoryTurn(ToolSource):
 
     def _propose(self, args, call_id):
         digest = hashlib.sha256(dump(args).encode()).hexdigest()
-        with self.memory.lock:
+        with self.memory.forgetting(), self.memory.lock:
             if not self._valid():
                 return tool_error("memory_write_not_allowed")
             if call_id and call_id in self.receipts:
                 old_hash, receipt = self.receipts[call_id]
                 return receipt if old_hash == digest else tool_error("memory_call_conflict")
-            card = self._card(args)
-        if card is not None:
-            title, *names = localized(CHANGE_CARD, self.language())[args['operation']]
-            outcome, reason = self.approve(title, '\n'.join(f'{name}: {text}' for name, text in zip(names, card)))
-            if outcome != 'allowed':
-                return refusal(outcome, reason)
-        with self.memory.forgetting(), self.memory.lock:
-            if not self._valid():
-                return tool_error("memory_write_not_allowed")
             revision, changed_count, stored_count = self.memory.revision, len(self.changed), len(self.stored)
             db = self.memory.db
             changed = False
@@ -87,7 +72,7 @@ class MemoryTurn(ToolSource):
                     db.execute("BEGIN IMMEDIATE")
                     db.execute("SAVEPOINT role_memory_change")
                     try:
-                        result = self._change(args, approved=card)
+                        result = self._change(args)
                         if not self._valid():
                             raise ValueError("memory_write_not_allowed")
                     except (ValueError, KeyError) as exc:
@@ -109,24 +94,10 @@ class MemoryTurn(ToolSource):
         quote = args.get("evidence_quote")
         return quote is not None and len(quote.strip()) >= 2 and quote in self.text
 
-    def _is_explicit_correction(self, args):
-        text = args.get("text", "")
-        return self._is_explicit_change(args) and bool(text.strip()) \
-            and normalized_text(text) in normalized_text(args["evidence_quote"])
-
-    def _card(self, args):
-        """Under lock: the texts the approval card shows (a correct: the fact, the new text; a forget: the fact). None when
-        no card is due: an add, an explicit correction, or a call the store refuses anyway."""
-        op = args['operation']
-        if op not in ('correct', 'forget') or self.approve is None:
-            return None
-        row = self.memory.db.execute("SELECT version,text FROM facts WHERE fact_id=? AND state='active' AND (owner IS NULL OR owner=?)",
-                                     (args.get('fact_id'), self.character_id)).fetchone()
-        if row is None or args.get('expected_version') != row[0] or self.memory._locked(args['fact_id']):
-            return None
-        if op == 'correct':
-            return None if self._is_explicit_correction(args) else (row[1], args.get('text', ''))
-        return (row[1],)
+    def _is_users_own(self, args, stated):
+        """stated: the user's own fact this corrects, or "". False too for a text with a number or address neither it nor the quote has:
+        that may come from the screen, and only a guess stays masked."""
+        return self._is_explicit_change(args) and contacts(args.get("text", "")) <= contacts(args["evidence_quote"]) | contacts(stated)
 
     def _evidence(self, args):
         """The words of the user it was taken from, or their date alone when the message does not hold the quote."""
@@ -135,35 +106,32 @@ class MemoryTurn(ToolSource):
             words = self.knowledge.egress.kept(words)
         return ["role_run:" + self.run_id, quoted(words, self.memory.clock())]
 
-    def _change(self, args, approved=None):
+    def _change(self, args):
         op, text, kind = args["operation"], args.get("text", ""), args.get("kind", "fact")
         if "evidence_quote" in args and len(args["evidence_quote"]) < 2:
             raise ValueError("unsupported_user_evidence")
         if op != "forget" and not text.strip():
             raise ValueError("memory_requires_verbatim_evidence")
         db = self.memory.db
-        ident, version = args.get("fact_id"), args.get("expected_version")
-        explicit_change = False
+        ident, version, stated = args.get("fact_id"), args.get("expected_version"), ""
         if op != "add":
-            row = db.execute("SELECT version,kind,text,owner FROM facts WHERE fact_id=? AND state='active' AND (owner IS NULL OR owner=?)", (ident,self.character_id)).fetchone()
+            row = db.execute("SELECT version,kind,text,owner,source FROM facts WHERE fact_id=? AND state='active' AND (owner IS NULL OR owner=?)", (ident,self.character_id)).fetchone()
             if row is None:
                 raise ValueError("unknown_fact")
             if version != row[0]:
                 raise ValueError("memory_version_changed")
             if self.memory._locked(ident):
                 raise ValueError("memory_locked")
-            explicit_change = op == "correct" and self._is_explicit_correction(args)
-            # The fact only now matches expected_version, so no card showed it.
-            if self.approve is not None and not explicit_change and not approved:
-                raise ValueError("memory_version_changed")
-            kind = row[1]
+            kind, stated = row[1], row[2] if row[4] in TRUSTED else ""
+        explicit = self._is_users_own(args, stated)
+        source = "asserted_by_user" if explicit else "inferred_hypothesis"
+        if op == "correct" and kind == "name":
+            source = row[4]  # a name of any other source calls the user nothing
         if op == "add":
             if ident is not None or version is not None:
                 raise ValueError("invalid_arguments")
-            explicit = self._is_explicit_change(args)
             if kind == "name":
                 return self._name(args)
-            source = "asserted_by_user" if explicit else "inferred_hypothesis"
             # Her own guess must not bring back words the user had erased; the user asking again may.
             if not explicit and self.memory._suppressed(text):
                 raise ValueError('previously_rejected')
@@ -175,10 +143,10 @@ class MemoryTurn(ToolSource):
             ident, version = str(uuid.uuid4()), 1
             self.memory._insert(ident, version, kind, text, source, dump(self._evidence(args)), None, owner=owner,
                                 by="character")
-            outcome, authority = "stored", "current_user_message" if explicit else "model_proposed"
+            outcome = "stored"
             self.stored.append(ident)
         elif op == "correct":
-            self.memory._correct(ident, version, kind, text, "asserted_by_user", None, row[3], self._evidence(args), by="character")
+            self.memory._correct(ident, version, kind, text, source, None, row[3], self._evidence(args), by="character")
             version += 1
             self.changed.append((ident, False))
             outcome = "corrected"
@@ -188,12 +156,11 @@ class MemoryTurn(ToolSource):
             self.changed.append((ident, True))
             outcome = "forgotten"
         self.memory.revision += 1
-        if op != "add":
-            authority = "user_approved" if approved else "current_user_message" if explicit_change else "model_proposed"
-        return {"outcome": outcome, "fact_id": ident, "version": version, "source": authority}
+        return {"outcome": outcome, "fact_id": ident, "version": version, "source": "current_user_message" if explicit else "model_proposed"}
 
     def _name(self, args):
-        if args.get("scope") == "character" or not self._is_explicit_correction(args) or DENY_WRITE.search(self.text):
+        if args.get("scope") == "character" or not self._is_explicit_change(args) \
+                or normalized_text(args["text"]) not in normalized_text(args["evidence_quote"]):
             raise ValueError("unsupported_user_evidence")
         title, old = args["text"].strip(), current_name(self.memory.db)
         if old and old[2] == title:

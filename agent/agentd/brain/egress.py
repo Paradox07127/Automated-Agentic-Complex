@@ -678,6 +678,11 @@ def untagged(text):
     return _TAGGED.sub(r"[已遮蔽:\1]", text)
 
 
+def contacts(text):
+    """{(its sort, its tag)} of each address and number in text."""
+    return {found for found in _TAGGED.findall(tagged(text, redact(text)[0])) if found[0] not in ("密钥", "私钥")}
+
+
 def masked(text, numbers):
     """text with each mask as `[已遮蔽:邮箱 1]`. numbers: {(its sort, its tag): the number of its value}, which grows."""
     return _TAGGED.sub(lambda m: f"[已遮蔽:{m[1]} {numbers.setdefault(m.groups(), len(numbers) + 1)}]", text)

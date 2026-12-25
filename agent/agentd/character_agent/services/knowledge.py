@@ -152,6 +152,10 @@ class KnowledgeService(ToolSource):
                     for key,item in (items if complete else items[:100])}
         return value if value is None or isinstance(value, (bool, int, float)) else str(type(value).__name__)
 
+    def _masked(self, text, authority):
+        """authority: the source of a fact; None: not a fact."""
+        return self.egress.without_keys(text) if authority in TRUSTED else self.egress.observed(text)
+
     @staticmethod
     def _record(source, ident, text, *, version, at, **shown):
         """shown: the fields the model gets besides source, id, the local time of at and text; one that is None is left out."""
@@ -349,8 +353,8 @@ class KnowledgeService(ToolSource):
 
     def _render(self, row, budget, offset=0):
         """What the model reads of row in at most budget characters; None when not even its fields fit."""
-        item = self.sanitize({"source": row["source"], "id": row["id"], "text": row["text"], **row["shown"]})
-        text = item["text"][offset:]
+        item = self.sanitize({"source": row["source"], "id": row["id"], **row["shown"]})
+        text = self._masked(row["text"], row.get("authority"))[offset:]
         # After the egress, which may take a time for a phone number.
         item = {"source": item.pop("source"), "id": item.pop("id"), "date": _local(row["at"]), **item, "text": text}
         if row["source"] == "memory":
@@ -444,7 +448,7 @@ class KnowledgeService(ToolSource):
         for row in reversed(self.memory.visible(self.character_id)) if self.memory is not None and self._allowed("memory") else ():
             if row["quiet"] or self._visible_fact(row) is None:
                 continue
-            text = self.egress.observed(row["text"])
+            text = self._masked(row["text"], row["source"])
             left -= len(text)
             if left < 0:
                 break

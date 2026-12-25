@@ -385,7 +385,7 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(history[0][0]['content'], 'first native conversation')
         self.assertFalse(any('second native conversation' in str(row) for row in history))
 
-    def test_with_only_the_default_plugins_forgetting_a_memory_shows_a_card_the_desktop_can_allow(self):
+    def test_with_only_the_default_plugins_a_memory_the_user_asks_to_forget_goes_at_once(self):
         ident = self.server.memory.add('报告先给结论', 'asserted_by_user', kind='preference')
         outcome = {}
 
@@ -395,16 +395,6 @@ class IntegrationTests(IntegrationFixture):
         self.script = script
         with patch.dict(plugins.resolved, plugins.DEFAULTS):
             self.assertEqual(self.request('POST', '/say', {'text': '忘掉报告那条'})[0], 202)
-            stack = self.server.stack_view
-
-            def cards():
-                stack.refresh()
-                return [c['approval'] for c in stack.view()['cards'] if c['kind'] == 'approval']
-            [card] = until(self, cards, timeout=3)
-            self.assertEqual((card['title'], card['tool_summary']), ('忘记记忆', '内容: 报告先给结论'))
-            status, body = self.request('POST', f"/approvals/{card['request_id']}/decision",
-                                        {'generation': card['generation'], 'decision': 'allow'})
-            self.assertEqual(status, 200, body)
             until(self, lambda: outcome, timeout=3)
         self.assertEqual(outcome.get('outcome'), 'forgotten', outcome)
         self.assertEqual(self.server.memory.active(), [])

@@ -1254,7 +1254,6 @@ class CharacterAgentController:
         mode = turn_mode(trace, source, main_session, native)
         knowledge = self.knowledge(temporary=not trace.get("remember", True))
         memory = MemoryTurn(server.memory, line_id, trace.get("shown", text), server.character, knowledge=knowledge,
-            approve=self._card(line_id, 'memory_propose', current), language=lambda: server.ui_language,
             allowed=source in ("text", "voice") and trace.get("remember", True))
         config = runtime.config
         web = self._web_turn(snapshot['web_access'], native_web(config) if native else frozenset(), line_id,
