@@ -15,10 +15,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from infra import plugins  # noqa: E402
 from infra.store import truncate_owed  # noqa: E402
-from observation.attention import AFK_AFTER, AttentionStore  # noqa: E402
+from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import DEFAULTS, Blacklist  # noqa: E402
 from observation.summary import summarize  # noqa: E402
 from observation.timeline import SEGMENT_S  # noqa: E402
+from observation.user_now import AWAY_AFTER  # noqa: E402
 from support import HANG, add_episode, add_session, earlier, wait_for  # noqa: E402
 from test_clear_properties import World, tables  # noqa: E402
 
@@ -50,7 +51,7 @@ class AttentionTest(unittest.TestCase):
         t = start
         while t <= start + seconds:
             self.now = t
-            self.store.ingest(beat(t, front, **kw))
+            self.store.ingest(beat(t, front, **kw), absent=False)
             t += step
 
     def items(self, by="app", since=T0 - 1, until=None):
@@ -60,13 +61,13 @@ class AttentionTest(unittest.TestCase):
         self.feed(T0, 20, SAFARI)
         # No input after T0 + 20: idle grows until it crosses the AFK threshold.
         t = T0 + 21
-        while t <= T0 + 20 + AFK_AFTER + 30:
+        while t <= T0 + 20 + AWAY_AFTER + 30:
             self.now = t
-            self.store.ingest(beat(t, SAFARI, idle=t - (T0 + 20)))
+            self.store.ingest(beat(t, SAFARI, idle=t - (T0 + 20)), absent=t - (T0 + 20) >= AWAY_AFTER)
             t += 1
         summary = self.store.summary(T0 - 1, self.now + 1, "app")
         self.assertAlmostEqual(summary["active_s"], 20.0, delta=1.0)
-        self.assertGreater(summary["afk_s"], AFK_AFTER)
+        self.assertGreater(summary["afk_s"], AWAY_AFTER)
         # Once AFK is seen, the time since the last input counts as AFK too.
         self.assertLessEqual(self.items()["Safari"], 21.0)
 
@@ -89,14 +90,14 @@ class AttentionTest(unittest.TestCase):
                               if s < until and s + d > since])
 
     def test_a_hidden_front_window_and_one_beats_ago_have_no_window_id(self):
-        self.store.ingest(beat(T0, CODE))
+        self.store.ingest(beat(T0, CODE), absent=False)
         self.assertEqual(self.store.front_window_id(), 2)
         self.now += 6
         self.assertIsNone(self.store.front_window_id())
         hides = Path(self.tmp.name) / "hides.json"
         hides.write_text(json.dumps({**DEFAULTS, "bundle_ids": [CODE["bundle_id"]]}), encoding="utf-8")
         self.store.blacklist = Blacklist(hides)
-        self.store.ingest(beat(self.now, CODE))
+        self.store.ingest(beat(self.now, CODE), absent=False)
         self.assertIsNone(self.store.front_window_id())
 
     def test_secure_input_drops_the_title(self):
@@ -114,7 +115,7 @@ class AttentionTest(unittest.TestCase):
             with self.subTest(delete=delete):
                 self.now = T0 + 10
                 delete()
-                self.store.ingest(beat(T0 + 9, SAFARI))
+                self.store.ingest(beat(T0 + 9, SAFARI), absent=False)
                 self.assertEqual(self.store.events("window"), [])
 
     def test_input_never_reaches_sqlite(self):

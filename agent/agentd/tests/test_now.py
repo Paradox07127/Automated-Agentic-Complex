@@ -96,7 +96,7 @@ class NowContextTest(unittest.TestCase):
                                      rec(t, "selection", app="Chrome", window_id=5, title=title, target=None,
                                          text="Food 300.")])
         self.server.attention.ingest({"ts": t, "idle_s": 0, "front": {
-            "app": "Chrome", "bundle_id": "com.google.Chrome", "window_id": 5, "title": title, "url_host": "docs.example.com"}})
+            "app": "Chrome", "bundle_id": "com.google.Chrome", "window_id": 5, "title": title, "url_host": "docs.example.com"}}, absent=False)
         self.server.capture = MagicMock(
             window_text=lambda: {"app": "Chrome", "title": title, "text": "Back Reload\nRent 900. Food 300.\n"},
             view=lambda: None, observations_snapshot=lambda: [])

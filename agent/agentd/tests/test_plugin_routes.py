@@ -98,7 +98,7 @@ class PluginRoutesTest(unittest.TestCase):
         attention = server.her_tally = AttentionStore(server.state_dir / "attention.sqlite", lists)
         self.addCleanup(attention.close)
         for ts in (1000.0, 1001.0):
-            attention.ingest({"ts": ts, "front": bank, "mouse": None, "idle_s": 0})
+            attention.ingest({"ts": ts, "front": bank, "mouse": None, "idle_s": 0}, absent=False)
         with server.activity_db as db:
             for ident, app in (("a", "Bank"), ("b", "Notes")):
                 db.execute("INSERT INTO observation_frames VALUES(?,'aster',1000,'[]','k',?,'h',NULL)", (ident, json.dumps({"app": app})))

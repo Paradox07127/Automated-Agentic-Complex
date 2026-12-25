@@ -229,7 +229,7 @@ This assumes agentd runs with `--port 48800 --state-dir /tmp/agentd-test/state -
 Stored in `<state-dir>/attention.sqlite`. Timeline spans are kept for 7 days, and the per-day tables (`rollup`, `clips`) for 30 days, or less when `history_retention` in config.json is shorter. The merge rules follow ActivityWatch:
 
 - A heartbeat with the same data in the same bucket that arrives within 5 s of the end of the previous span extends that span; a gap longer than 5 s counts as unknown and is not filled from the previous state. When the window changes, the previous span extends to the switch time.
-- AFK: `idle_s` ≥ 180, a locked screen, or sleep.
+- AFK: as `user_now` judges it (away, locked or asleep); each heartbeat brings it to `ingest`.
 - Gaze: the front window counts, unless the user scrolled or clicked over another window in the last 5 s and pressed no key since; then the window under the mouse does; 5 s or more on one window counts as a gaze.
 - Window titles and sites go to the mouth and into the activity summaries only with `share_screen_text` on; selected text is recorded with `share_typed_text`, and goes to the mouth only with `share_screen_text` on too.
 

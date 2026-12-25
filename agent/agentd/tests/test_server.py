@@ -1181,7 +1181,7 @@ class AwarenessOffDeleteTest(FeedServerCase):
         self.server.state_dir = state = Path(self.tmp.name)
         with contextlib.closing(AttentionStore(state / "attention.sqlite",
                                                Blacklist(state / "blacklist.json"))) as attention:
-            attention.ingest({"ts": time.time(), "idle_s": 0, "front": {"app": "Xcode", "window_id": 7}})
+            attention.ingest({"ts": time.time(), "idle_s": 0, "front": {"app": "Xcode", "window_id": 7}}, absent=False)
         for path in ("/observation?range=15m", "/attention"):
             with self.subTest(path), unittest.mock.patch("api.observation.checkpoint", return_value=False):
                 self.assertEqual(self.request("DELETE", path), (500, {"error": "delete_incomplete"}))

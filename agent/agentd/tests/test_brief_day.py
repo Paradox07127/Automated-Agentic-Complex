@@ -225,7 +225,7 @@ class BriefDayTest(unittest.TestCase):
         code = {'app': 'Code', 'bundle_id': 'com.microsoft.VSCode', 'pid': 1, 'window_id': 2, 'title': 'x'}
         for n in range(601):
             self.attention.ingest({'ts': self.clock(8) + n, 'front': code, 'mouse': None, 'idle_s': 0.0,
-                                   'locked': False, 'asleep': False, 'secure_input': False})
+                                   'locked': False, 'asleep': False, 'secure_input': False}, absent=False)
             if n % 60 == 0:
                 self.attention.her(self.clock(8) + n, 'sit')
         self.attention.clip(self.clock(8), 'wave', 2.0)

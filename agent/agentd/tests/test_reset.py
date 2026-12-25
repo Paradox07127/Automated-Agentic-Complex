@@ -112,7 +112,7 @@ class ResetTest(unittest.TestCase):
             server.memory.db.execute("INSERT INTO fact_sightings VALUES(?,'seed','2026-01-01',0.9)", (fact,)); server.memory.db.commit()
         server.rituals.said(["morning"], "seed-ritual")
         server.memory.set_paused(False)
-        server.attention.ingest({"ts": now, "idle_s": 0, "front": {"app": "Xcode", "window_id": 7}})
+        server.attention.ingest({"ts": now, "idle_s": 0, "front": {"app": "Xcode", "window_id": 7}}, absent=False)
         server.capture.budget.reserve("budget-1")
         self.request("POST", "/say", {"text": ""}, headers={"Idempotency-Key": "seed-key"})
 
@@ -203,7 +203,7 @@ class ResetLocalDataTest(unittest.TestCase):
 
     def test_a_corrupt_store_is_removed_and_the_others_are_still_cleared(self):
         attention = AttentionStore(self.state / "attention.sqlite", Blacklist(self.state / "blacklist.json"))
-        attention.ingest({"ts": time.time(), "idle_s": 0, "front": {"app": "Xcode", "window_id": 7}})
+        attention.ingest({"ts": time.time(), "idle_s": 0, "front": {"app": "Xcode", "window_id": 7}}, absent=False)
         attention.close()
         self.assertGreater(self.count("attention.sqlite", "events"), 0)
         (self.state / "agentd.sqlite").write_bytes(b"not a database " * 512)

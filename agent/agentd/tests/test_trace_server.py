@@ -220,7 +220,7 @@ class ProactiveGlanceTest(test_character_agent_integration.IntegrationFixture):
         attention.ingest({"ts": time.time(), "front": {"app": "Code", "bundle_id": "com.microsoft.VSCode", "pid": 11,
                                                        "window_id": window_id, "title": "server.py"},
                           "mouse": None, "idle_s": 0.0, "locked": False, "asleep": False,
-                          "secure_input": False})
+                          "secure_input": False}, absent=False)
 
     def proactive(self):
         """Its line's glance events, and the behaviors and cancels it sent, once it ended."""

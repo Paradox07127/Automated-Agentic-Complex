@@ -501,7 +501,7 @@ class C6SchemaTest(unittest.TestCase):
         front = {"window_id": 101, "app": "Code", "bundle_id": "com.microsoft.VSCode", "title": "diagnostics.ts"}
         for offset in range(-240, 1, 5):
             attention.ingest({"ts": now + offset, "front": front, "mouse": None, "idle_s": 0.0, "locked": False,
-                              "asleep": False, "secure_input": False})
+                              "asleep": False, "secure_input": False}, absent=False)
         # Without window text: sharing it would start a new consent epoch, which retires the seeded observation tasks.
         server.capture = CaptureManager(server.feed, blacklist, lambda: front, self.db, share_text=False)
         test_integration_routes.IntegrationRoutesTest.performer(self)

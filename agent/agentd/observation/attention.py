@@ -12,7 +12,6 @@ from observation.blacklist import HIDDEN, judges
 
 SCHEMA_VERSION = 5
 PULSE = 5.0  # C6: beats further apart leave an unknown gap
-AFK_AFTER = 180.0  # idle seconds, without an away judgment from the caller
 GAZE_MIN = 5.0  # seconds
 GAZE_INPUT = 5.0  # seconds since a scroll or click that makes the window under the mouse the gaze
 WINDOW_KEYS = ("bundle_id", "pid", "window_id", "app", "own")
@@ -52,14 +51,13 @@ class AttentionStore:
         self._her = None
         self._pruned = None
         self._secure = False
-        self._idle = None
         self._input_at = None
         self._declared = None  # (bundle id, category) the latest beat gave its front app
         self._hidden_front_wid = None
         self.revision = 0  # +1 at each change of what the reads below give
         self.raw_floor = float("-inf")  # clock time of the last delete; nothing from before it is stored
         self._beat_ts = float("-inf")
-        self._beat_kind, self._beat_afk = None, True
+        self._beat_kind, self._beat_absent = None, True
         self._closed = False
         self._open = {}
         self._gaze_since = None
@@ -102,16 +100,13 @@ class AttentionStore:
         with self.lock:
             return window_id is not None and self._hidden_front_wid == window_id
 
-    def idle_s(self):
-        """None before any heartbeat read one."""
-        return self._idle
-
     def app_category(self, window):
         """None unless window is the latest beat's front app."""
         declared, bundle = self._declared, window.get("bundle_id")
         return declared[1] if bundle and declared is not None and declared[0] == bundle else None
 
-    def ingest(self, beat, absent=None):
+    def ingest(self, beat, absent):
+        """absent: whether the user is away, as user_now judges it."""
         ts, idle = float(beat["ts"]), beat["idle_s"]
         if idle is None:
             idle = None if self._input_at is None else ts - self._input_at
@@ -126,8 +121,6 @@ class AttentionStore:
         mouse = self.blacklist.scrub(beat.get("mouse"))
         if mouse is not None:
             mouse.pop("category", None)
-        afk = absent if absent is not None else \
-            idle is not None and idle >= AFK_AFTER or bool(beat.get("locked") or beat.get("asleep"))
         counts = beat.get("input") or {}
         pointed = min(counts.get("scroll_idle_s", math.inf), counts.get("click_idle_s", math.inf))
         gaze_moved = mouse is not None and pointed < GAZE_INPUT and pointed < counts.get("key_idle_s", math.inf) \
@@ -138,14 +131,13 @@ class AttentionStore:
         with self.lock:
             if ts <= self.raw_floor or ts < self._beat_ts:
                 return False
-            if not self._beat_afk and 0 < ts - self._beat_ts <= PULSE:
+            if not self._beat_absent and 0 < ts - self._beat_ts <= PULSE:
                 # The seconds since the last beat are its app's and active only up to PULSE after the latest input.
                 until = ts if last_input is None else min(ts, last_input + PULSE)
                 self._spread(self._beat_ts, until,
                              ("active",) if self._beat_kind is None else ("active", f"app:{self._beat_kind}"))
             self.revision += 1
-            self._beat_ts, self._idle = ts, idle
-            self._beat_kind, self._beat_afk = kind, afk
+            self._beat_ts, self._beat_kind, self._beat_absent = ts, kind, absent
             if idle is not None:
                 self._input_at = ts - idle
             self._secure = secure
@@ -153,8 +145,8 @@ class AttentionStore:
             self._hidden_front_wid = beat["front"].get("window_id") if front.get("app") == HIDDEN["app"] else None
             self._prune()
             self._heartbeat("window", ts, front if kind is None else {**front, "app_category": kind})
-            self._afk(ts, 0.0 if idle is None else idle, afk)
-            if not afk:
+            self._afk(ts, 0.0 if idle is None else idle, absent)
+            if not absent:
                 last = self._last("focus")
                 contiguous = last is not None and ts <= last[1] + last[2] + PULSE
                 gaze = mouse if gaze_moved else front

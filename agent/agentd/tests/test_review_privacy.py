@@ -52,7 +52,7 @@ class HookTitleTest(unittest.TestCase):
 
     def test_a_prompt_under_secure_input_keeps_no_title(self):
         self.attention.ingest({'ts': time.time(), 'idle_s': 0, 'front': {'app': 'Terminal', 'window_id': 7},
-                               'secure_input': True})
+                               'secure_input': True}, absent=False)
         self.hook('my password is hunter2')
         self.assertEqual(self.prompts(), [])
         self.assertEqual(self.server.registry.titles(), {})

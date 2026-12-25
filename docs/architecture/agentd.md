@@ -229,7 +229,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 存储在 `<state-dir>/attention.sqlite`。时间线区间保留 7 天，按天汇总的表（`rollup`、`clips`）保留 30 天（config.json 的 `history_retention` 更短时按它）。合并规则照 ActivityWatch：
 
 - 同一 bucket 里数据相同、时间落在上一段末尾 5 s 内的心跳并进上一段；超过 5 s 的空档算 unknown，不用上一个状态补。窗口变了时，上一段延到切换时刻。
-- AFK：`idle_s` ≥ 180、锁屏或睡眠。
+- AFK：由 `user_now` 判断（离开、锁屏或睡眠），随心跳交给 `ingest`。
 - 注视：默认算前台窗口；5 s 内在另一扇窗上滚动或点击过、之后没有按键时，算鼠标所在窗口；同一窗口 ≥ 5 s 算注视。
 - 窗口标题和网址只在 `share_screen_text` 开着时给「嘴」、进活动摘要；选中的文字由 `share_typed_text` 记录，给「嘴」还要 `share_screen_text` 开着。
 

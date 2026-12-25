@@ -44,7 +44,7 @@ class PrivacyRevocationTest(unittest.TestCase):
         self.attention=AttentionStore(self.root/'attention.sqlite',black)
         self.addCleanup(self.attention.close)
         self.front={"window_id":42,"pid":1234,"app":"Fixture","title":"Synthetic"}
-        self.attention.ingest({"ts":time.time(),"idle_s":0,"front":self.front})
+        self.attention.ingest({"ts":time.time(),"idle_s":0,"front":self.front},absent=False)
         self.server=AgentdServer(('127.0.0.1',0),'hook','ui',attention=self.attention,
                                 share_screen_text=True,tick_interval=1000)
         give_stores(self, self.server)
