@@ -16,6 +16,24 @@ PRICES = {
     "claude-sonnet-5-5": {"short": (2, 2.5, 4, 0.10, 10), "long": (2, 2.5, 4, 0.10, 10)},
 }
 CAPS = frozenset(("usage_cap", "day_cap"))  # the user's own daily limit; the purpose's runs for one day
+# The engine is away: out of quota, offline, busy, signed out, missing or not set up. What it was given is not at fault.
+AWAY = frozenset((
+    "quota_exhausted", "rate_limited", "provider_overloaded", "provider_error", "network", "timeout", "local_model_offline",
+    "auth_expired", "credentials_rejected", "access_denied", "model_unavailable", "pi_model_unavailable", "model_access_denied",
+    "sign_in_required", "auth_unavailable", "plan_usage_not_enabled", "credential_permissions",
+    "native_login_required", "product_login_required", "product_login_checking", "acp_auth_required",
+    "missing_provider_api_key", "missing_api_key", "pi_connection_missing", "pi_models_unreadable", "pi_provider_model_required",
+    "select_model", "llm_service_off", "plugin_off", "settings_unreadable", "secret_store_unavailable", "invalid_api_url",
+    "local_no_auth_requires_compatible", "unauthenticated_provider_requires_loopback", "native_login_requires_native_provider",
+    "runtime_missing", "runtime_unavailable", "runtime_discovery_pending", "runtime_protocol_unavailable", "local_runtime_missing",
+    "local_node_missing", "pi_node_version_mismatch", "pi_runtime_unavailable", "sdk_unavailable", "sdk_startup_timeout",
+    "runner_not_running", "runner_disconnected", "claude_cli_unavailable", "claude_cli_exited", "claude_control_timeout",
+    "claude_mcp_unavailable", "codex_runtime_unavailable", "codex_exited", "codex_request_timeout", "acp_agent_missing",
+    "acp_agent_unlockable", "acp_agent_unavailable", "acp_agent_exited", "acp_request_timeout", "acp_protocol_version_unsupported"))
+# Of those, what one prompt alone may cause while the engine answers every other.
+UNSURE = frozenset(("timeout", "provider_error", "runner_disconnected", "claude_cli_exited", "claude_control_timeout",
+                    "codex_exited", "codex_request_timeout", "acp_agent_exited", "acp_request_timeout"))
+DEFERRED = CAPS | AWAY | {"semantic_cancelled"}  # a background call failed with one of these says nothing of its material
 
 
 class Purpose(NamedTuple):
@@ -102,7 +120,8 @@ class UsageMeter:
         self._running = collections.Counter()
 
     def record(self, model, call, usage, status="completed", local=False, *, provider=None, channel=None,
-               cost_usd=None, cost_source=None):
+               cost_usd=None, cost_source=None, counted=True):
+        """counted: whether the call takes one of its purpose's runs for the day."""
         model = getattr(usage, "model", model)
         provider = provider or getattr(usage, "provider", None) or "unknown"
         channel = channel or getattr(usage, "channel", None) or {"anthropic": "anthropic_api", "openai": "openai_api",
@@ -160,10 +179,10 @@ class UsageMeter:
                 item["local"] += int(local)
                 self.db.execute(
                     f"INSERT INTO model_usage (day, model, call, calls, {', '.join(TOKENS)}, cost_usd, channel_json)"
-                    " VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?) "
-                    "ON CONFLICT(day, model, call) DO UPDATE SET calls = calls + 1, channel_json = excluded.channel_json, "
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                    "ON CONFLICT(day, model, call) DO UPDATE SET calls = calls + excluded.calls, channel_json = excluded.channel_json, "
                     + ", ".join(f"{name} = {name} + excluded.{name}" for name in (*TOKENS, "cost_usd")),
-                    (day, model, call, *tokens, price if price is not None else 0.0,
+                    (day, model, call, int(counted), *tokens, price if price is not None else 0.0,
                      json.dumps(details, separators=(",", ":"))))
                 after = self._total()[0] if watch else None
                 self.db.commit()

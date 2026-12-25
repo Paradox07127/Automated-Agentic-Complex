@@ -2,6 +2,7 @@
 import datetime
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from observation.blacklist import Blacklist
 import worklog_case
@@ -54,6 +55,31 @@ class WorkLogL1Test(worklog_case.WorkLogCase):
         self.assertEqual([c["purpose"] for c in self.service.client.calls], ["worklog_fast"])
         self.assertIn("请修好 HostLink 断线重连", self.service.client.calls[0]["messages"][0]["content"])
         self.assertEqual([r["state"] for r in self.rows()], ["completed"])
+
+    def test_a_segment_that_waits_alone_holds_no_other_one(self):
+        self.session()
+        self.session(session="s2")
+        self.now = T0 + 30 * MIN
+        for self.away, states in (("timeout", {"pending"}), (None, {"pending", "completed"})):
+            self.service.client = Client([ValueError("timeout"), summary()])
+            self.service.tick(self.now)
+            self.assertEqual({r["state"] for r in self.rows()}, states)
+
+    def test_a_segment_that_failed_before_is_asked_after_those_that_did_not(self):
+        self.session()
+        self.session(T0 + 5 * MIN, "s2")
+        self.now, asked = T0 + 40 * MIN, []
+
+        def run(*_, item, **__):
+            asked.append(item)
+            raise ValueError("timeout")
+        self.service.client = SimpleNamespace(run=run)
+        self.service.tick(self.now)
+        first, second = asked
+        asked.clear()
+        self.tried = {first}
+        self.service.tick(self.now)
+        self.assertEqual(asked, [second, first])
 
     def test_an_item_without_words_is_left_out(self):
         self.session()

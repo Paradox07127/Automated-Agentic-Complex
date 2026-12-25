@@ -187,13 +187,18 @@ class FakeSemantic:
     """SemanticService.run as the finder sees it: waiting runs while the run waits for its slot, before valid is checked."""
 
     def __init__(self):
-        self.calls, self.waiting = [], None
+        self.calls, self.waiting, self.waits = [], None, None
 
     def reply(self):
         return 'zh-Hans'
 
+    def away(self, purpose):
+        return self.waits
+
     def run(self, purpose, instructions, evidence, *, valid=lambda: True, **_):
         self.waiting()
+        if self.waits is not None:
+            raise ValueError(self.waits)
         if not valid():
             raise ValueError('semantic_cancelled')
         self.calls.append(evidence)
@@ -227,6 +232,18 @@ class WorkSignalsTest(unittest.TestCase):
         self.gate.check = off
         self.tick(6 * 3600)
         self.assertEqual(self.client.calls, [])
+
+    def test_the_repeat_check_of_the_day_waits_for_an_engine_that_is_away(self):
+        self.repeat_data()
+        asked = []
+        self.client.waiting = lambda: asked.append(self.now) or setattr(self.client, 'waits', 'rate_limited')
+        self.tick(6 * 3600)
+        self.tick(60)
+        self.assertEqual((len(asked), self.client.calls), (1, []))
+        self.client.waits, self.client.waiting = None, lambda: None
+        self.tick(60)
+        self.tick(60)
+        self.assertEqual(len(self.client.calls), 1)
 
     def test_repeat_summaries_are_not_sent_once_consent_changes_while_queued(self):
         def revoke():

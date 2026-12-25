@@ -36,15 +36,15 @@ class DailyPassTests(unittest.TestCase):
         self.lists = Blacklist(Path(self.tmp.name) / 'blacklist.json')
         support.open_timeline(self, Path(self.tmp.name) / 'timeline.sqlite', self.lists, self.server, clock=lambda: self.now)
         self.calls, self.reply, self.during_run, self.run_error = [], {'no_new_knowledge': True, 'memories': []}, None, None
-        def run(purpose, instructions, evidence, *, schema, valid, validate_output, character_id):
+        def run(purpose, instructions, evidence, *, schema, valid, validate_output, character_id, item):
             self.calls.append(evidence)
             if self.run_error: raise ValueError(self.run_error)
             if self.during_run: self.during_run()
             validate_output(self.reply)
             return {'run_id': f'day-run-{len(self.calls)}', 'value': self.reply,
                     'evidence': []}
-        controller = SimpleNamespace(server=self.server, semantic=SimpleNamespace(run=run), _permitted=lambda source, row=None: True,
-                                     knowledge=lambda **_: SimpleNamespace(sanitize=lambda item, part: item), jobs=None, observations=None,
+        controller = SimpleNamespace(server=self.server, semantic=SimpleNamespace(run=run, chars=lambda most: most), _permitted=lambda source, row=None: True,
+                                     knowledge=lambda **_: SimpleNamespace(sanitize=lambda item, part, complete: item), jobs=None, observations=None,
                                      store=SimpleNamespace(keep_detail=Mock()))
         self.pipeline = MemoryPipeline(controller, clock=lambda: self.now)
         self.day = datetime.datetime(2026, 12, 16, 10, 0).timestamp()

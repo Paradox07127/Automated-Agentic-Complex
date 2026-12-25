@@ -1,6 +1,7 @@
 """Work-memory L1 input: the steps of the user's coding sessions, each kept as one short line, cut into segments and
 worker batches and pressed into a bounded input."""
 import datetime
+import json
 from pathlib import Path
 import sys
 import unittest
@@ -51,6 +52,16 @@ class WorkLogDigestTest(unittest.TestCase):
                  self.entry(T0 + 8 * MIN, "stop", {"last_assistant_message": "改好了"}, cwd=cwd)]
         cut = segments(short, [], T0 + 120 * MIN)
         self.assertEqual([(s["kind"], s["project"]) for s in cut], [("worker_batch", "Endfield")])
+
+    def test_every_prompt_is_told_and_what_does_not_fit_goes_the_least_useful_first(self):
+        rows = [self.entry(T0 + i * MIN, "prompt_submit", {"prompt": f"第 {i} 件事"}) for i in range(30)]
+        rows += [self.entry(T0 + 30 * MIN + i, "tool_end", bash(f"echo {i}", "ok"), tool="Bash") for i in range(60)]
+        [cut] = segments(rows, [], T0 + 120 * MIN)
+        tags = lambda lines: [line["tag"] for line in lines]  # noqa: E731
+        self.assertEqual(tags(digest(cut, None)["lines"]), ["user"] * 30 + ["cmd"] * 60)
+        pressed = digest(cut, None, 1800)
+        self.assertEqual((tags(pressed["lines"]).count("user"), pressed["lines"][-1]["text"]), (30, "echo 59"))
+        self.assertLessEqual(len(json.dumps(pressed, ensure_ascii=False)), 1800)
 
     def test_each_step_is_the_line_the_record_needs_whatever_the_size_of_what_it_said(self):
         long = "x" * 9000

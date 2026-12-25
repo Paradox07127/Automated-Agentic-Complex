@@ -1,4 +1,6 @@
 """Persistent memory ingestion cursors and reset-aware admission backoff."""
+from contextlib import suppress
+import json
 from pathlib import Path
 import sys
 import time
@@ -52,6 +54,67 @@ class MemoryCursorTests(unittest.TestCase):
         self.assertIsNone(self.pipeline.run_once());self.assertEqual(len(self.sessions),calls)
         self.assertTrue(self.db.execute('SELECT version FROM agent_memory_processed').fetchone()[0].startswith('quarantined:'))
 
+    def failing(self, code):
+        def script(session, prompt, options):
+            self.asked+=1
+            yield {'type':'result','success':False,'error':code,'failure':{'code':code}}
+        self.asked=0
+        self.c.engine.session_factory_override=lambda definitions:semantic_fixture.FakeSession(script)
+
+    def beats(self, step, count):
+        for _ in range(count):
+            self.c.engine.mended()  # the wait for the engine is over
+            with suppress(ValueError): step()
+
+    def test_what_the_model_cannot_take_ends_after_its_tries_and_an_engine_that_is_away_costs_no_message(self):
+        self.source()
+        self.pipeline.clock=lambda:time.time()-660+28*3600
+        for step in (self.pipeline.run_once,self.pipeline.run_day):
+            self.failing('quota_exhausted');self.beats(step,50)
+            self.assertEqual((self.asked,self.db.execute('SELECT * FROM agent_memory_processed').fetchall()),(50,[]))
+        for step,code,tries in ((self.pipeline.run_day,'context_too_long',1),(self.pipeline.run_once,'output_truncated',3)):
+            self.failing(code);self.beats(step,6)
+            self.assertEqual(self.asked,tries)
+
+    def test_a_batch_that_always_times_out_does_not_hold_the_day_pass(self):
+        self.source()
+        self.pipeline.clock=lambda:time.time()-660+28*3600
+        self.failing('timeout')
+        now=0
+        self.c.semantic.monotonic=lambda:now
+        for now in (0,60):
+            with self.assertRaisesRegex(ValueError,'timeout'):self.pipeline.run_once()
+        self.assertEqual(self.asked,2)
+        self.c.engine.session_factory_override=lambda definitions:semantic_fixture.FakeSession(lambda *_:iter([
+            {'type':'result','success':True,'text':json.dumps({'memories':[],'episodes':[],'no_new_knowledge':True})}]))
+        self.assertIsNotNone(self.pipeline.run_day())
+
+    def test_a_day_too_long_for_a_window_seen_only_now_is_read_again_with_less(self):
+        for n in range(8): self.source('这一天说的话'*150,ident=f'turn-{n}')
+        self.pipeline.clock=lambda:time.time()-660+28*3600
+        read=[]
+        def script(session, prompt, options):
+            read.append(len(prompt))
+            yield {'type':'ready','context_window':8192}
+            if len(prompt)>6000: yield {'type':'result','success':False,'error':'error','failure':{'code':'context_too_long'}}
+            else: yield {'type':'result','success':True,'text':json.dumps({'memories':[],'episodes':[],'no_new_knowledge':True})}
+        self.c.engine.session_factory_override=lambda definitions:semantic_fixture.FakeSession(script)
+        with self.assertRaisesRegex(ValueError,'context_too_long'):self.pipeline.run_day()
+        self.assertIsNotNone(self.pipeline.run_day());self.assertEqual(len(read),2)
+
+    def test_one_bad_project_goes_alone(self):
+        self.source()
+        good={'subject':'报告','goal':'先给证据','evidence':['history:turn-one','history:invented']}
+        self.reply={'title':'报告','summary':'先给证据','no_new_knowledge':False,'projects':[good,
+            {'subject':'编的','goal':'编的','evidence':['history:invented']},{'subject':'空的','evidence':['history:turn-one']},'no project']}
+        episode=self.server.episodes.get(self.pipeline.run_once()['episode_id'])
+        self.assertEqual([thread['subject'] for thread in episode['threads']],['报告'])
+
+    def test_with_no_character_the_day_pass_reads_and_writes_nothing(self):
+        self.source();self.server.character=None
+        self.assertIsNone(self.pipeline.run_day())
+        self.assertIsNone(self.server.memory.setting('agent_memory_day_cursor'))
+
     def test_history_cleared_while_sources_are_read_sends_nothing(self):
         self.source()
         read=self.pipeline.sources
@@ -60,8 +123,8 @@ class MemoryCursorTests(unittest.TestCase):
         with patch.object(self.pipeline,'sources',cleared):
             with self.assertRaisesRegex(ValueError,'semantic_cancelled'):self.pipeline.run_once()
         read_day=self.pipeline.day_sources
-        def cleared_day(day):
-            selected=read_day(day);self.server.history_generation+=1;return selected
+        def cleared_day(*args):
+            selected=read_day(*args);self.server.history_generation+=1;return selected
         # The source is 660 s old and a day is due 4 h into the next: this clock makes the source's own day the one read.
         self.pipeline.clock=lambda:time.time()-660+28*3600
         with patch.object(self.pipeline,'sources',lambda:[]),patch.object(self.pipeline,'day_sources',cleared_day):

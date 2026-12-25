@@ -87,7 +87,7 @@ In [Features › Daily Report](app:features/plugins.daily_brief), click “Turn 
 
 **It says “Nothing to report for this period”**: she did not record enough to write a report. Talk with her a bit more, or turn on Screen Awareness.
 
-**It says “Failed to write”**: the reason follows. She tries again by herself every 10 minutes, 3 times in all, or you can click “Retry This One”.
+**It says “Failed to write”**: the reason follows. She tries again by herself every 10 minutes, 3 times in all, or you can click “Retry This One”. Times when the AI engine is out of quota, offline or signed out don’t count: she writes the report once it works again.
 
 **It says “Today’s use reached the limit you set”**: raise the [daily limit](../basics/usage-cap.en.md), or wait until tomorrow. Reports of the last 7 days are written later by themselves.
 

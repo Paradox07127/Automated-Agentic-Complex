@@ -2,16 +2,17 @@ import datetime
 from itertools import takewhile
 import json
 import logging
+from operator import itemgetter
 import threading
 import time
 
 from character_agent.services import work_list
 from character_agent.services.semantic import room
-from character_agent.services.worklog_digest import digest, segments
+from character_agent.services.worklog_digest import LIMIT, digest, segments
 from infra import canonical_json
 from infra.localtime import day_span
 from infra.schema import TEXT, array_of, closed
-from models.usage import CAPS
+from models.usage import CAPS, DEFERRED, UNSURE
 from observation.timeline import SEGMENT_S
 
 LOG = logging.getLogger(__name__)
@@ -20,10 +21,6 @@ TICK = 60
 RECENT = 24 * 3600
 ATTEMPTS = 3
 RETRY = 600  # seconds before a failed segment is asked again
-UNAVAILABLE = {"semantic_cancelled", "runtime_unavailable", "acp_agent_missing", "acp_agent_unlockable",
-               "pi_connection_missing", "pi_models_unreadable", "select_model", "auth_expired", "quota_exhausted",
-               "rate_limited", "network", "provider_overloaded", "provider_error", "access_denied", "model_unavailable",
-               "settings_unreadable", "secret_store_unavailable", "local_model_offline", "runner_disconnected"}
 STATUSES = ("done", "ongoing", "needs_you", "blocked", "abandoned", "unknown")
 MOST = {"did": 8, "next_steps": 3}
 TITLE = (2, 40)
@@ -32,14 +29,14 @@ OWN_TASKS = 20  # latest tasks of her own a day's report sees
 SETTINGS = {"weekly": True, "minute": 9 * 60}  # minute: of the local day, from which the day before is written
 KEEP_S = 30 * 86400
 REFRESH = (3, 2 * 3600, 6)  # today's partial report: new sources, seconds since the last refresh, refreshes a day
-DAY_SESSIONS = (60, 200)  # latest session summaries of a day the call sees, characters of each
-DAY_CHARS, DAY_CHATS = 60000, 800  # characters the call sees of a day's ten-minute summaries, and of one episode
+DAY_CHARS = 60000  # characters the call sees of what a day's summaries, sessions and conversations tell
 BACKFILL_DAYS = 7  # days before today a missing report is still written for
 HEADLINE = 60
 OPEN_LOOPS = 5
 SUGGESTIONS = 3
 PERIODS = {"day": "daily", "week": "weekly"}  # day_summaries' name -> the API's
 INJECT_BYTES = 2000
+SEGMENT_KEY = itemgetter("kind", "session_key", "start")  # what names a segment however often the log is cut
 
 INSTRUCTIONS = '''Write the work record of one coding session segment for picking the work up later. Its readers are the character and the daily report later on: from this record alone they must learn what the segment set out to do, whether it got done, where it stopped and what comes next; they never see the raw material. Return only JSON.
 Write the matter itself: goal, what was done, results, what blocks it, next steps. The text carries no notes like "this is not evidence of..." or "maybe"; what you are unsure of stays out of the text.
@@ -117,6 +114,16 @@ def _items(value):
     return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
 
 
+def _share(lengths, most):
+    """The length to which texts of these lengths are cut to be at most most together: the short ones stay whole."""
+    for n, length in enumerate(sorted(lengths)):
+        share = most // (len(lengths) - n)
+        if length > share:
+            return share
+        most -= length
+    return max(lengths, default=0)
+
+
 def report_id(period, date):
     return f"{PERIODS[period]}-{date}"
 
@@ -134,7 +141,9 @@ class WorkLogService:
         self.worker = None
         self.held, self.held_generation = {}, None
         self.refreshed = (None, 0)
-        self.failed = {}  # (period, date) -> {code, attempts, at, retry_at} of the last write, None retry_at: no more
+        # (period, date, partial) -> {code, attempts, answers, alone, at, retry_at} of the last write; answers: semantic.answers then;
+        # alone: how often it failed with a code that is no attempt though the engine had answered since the time before; None retry_at: no more
+        self.failed = {}
         self.writing = None  # the (period, date) being written
 
     def start(self):
@@ -190,8 +199,8 @@ class WorkLogService:
         runs = attention.afk_runs(since, now) if attention is not None else []
         # The stored away runs, not the live stage: a restart must cut the same segments.
         away_runs = [(start, end) for start, end, kind in runs if kind == "afk"]
-        for segment in segments(observations.coding(since), runs, now,
-                                lambda at: any(start <= at <= end for start, end in away_runs)):
+        cut = segments(observations.coding(since), runs, now, lambda at: any(start <= at <= end for start, end in away_runs))
+        for segment in sorted(cut, key=lambda segment: self.controller.semantic.failed(FAST, SEGMENT_KEY(segment))):
             if not segment["closed"] or segment["end"] < now - RECENT:
                 continue
             if self.stopped.is_set() or self.server.memory.paused():
@@ -200,7 +209,7 @@ class WorkLogService:
                 break
 
     def run_session(self, segment, now):
-        key = (segment["kind"], segment["session_key"], segment["start"])
+        key = SEGMENT_KEY(segment)
         held, sources = self.held.get(key), canonical_json.digest(segment["sources"])
         if held is None:
             # After a restart: text past the coding log's TEXT_KEEP_S is blank, so a new digest would differ.
@@ -228,7 +237,7 @@ class WorkLogService:
         # The WINDOW fields the lists judge the summary by.
         full["windows"] = sorted({(e["agent"], e["bundle_id"], None, mask(title)) for e in entries for title in e["titles"]}
                                  | {tuple(w) for w in (previous["windows"] if previous else ())}, key=str)
-        material = digest(full, previous)
+        material = digest(full, previous, self.controller.semantic.chars(LIMIT))
         ident = self.log.add_segment(
             full["kind"], full["session_key"], full["start"], full["end"],
             input_sha256=canonical_json.digest(material),
@@ -264,25 +273,27 @@ class WorkLogService:
                 "next_steps": [step["text"] for step in body.get("next_steps", [])], "requires": row["requires"],
                 "windows": body.get("windows", [])}
 
-    def _call(self, purpose, system, material, schema, generation, automatic=True):
+    def _call(self, purpose, system, material, schema, generation, item, automatic=True):
         """(None or an error code, model, value, reply language); generation: the log's, read before material was, so a
         delete since cancels the run."""
-        knowledge = self.controller.knowledge()
-        material = knowledge.sanitize(material, part="worklog_source")
         reply = self.controller.semantic.reply()
         system = system.format(title=f"{TITLE[0]}-{room(TITLE[1], reply)}", headline=room(HEADLINE, reply), suggestions=SUGGESTIONS)
         try:
-            result = self.controller.semantic.run(purpose, system, {"material": material}, schema=schema,
+            result = self.controller.semantic.run(purpose, system, {"material": material}, schema=schema, item=item, asked=not automatic,
                                                   valid=lambda: self.log.generation == generation and not self.stopped.is_set() and not
                                                   (self.server.screen_paused() if automatic else self.server.observation_paused()))
         except ValueError as error:
             return str(error), None, None, reply
         return None, result["model"], result["value"], reply
 
+    def _alone(self, code):
+        """Whether a call that failed with code waits by itself while the engine takes the others."""
+        return code in UNSURE and self.controller.semantic.away() is None
+
     def _ask(self, ident, segment, material, generation):
-        code, model, value, reply = self._call(FAST, INSTRUCTIONS, material, SCHEMA, generation)
-        if code in CAPS or code in UNAVAILABLE:
-            return code if code in CAPS else "unavailable"
+        code, model, value, reply = self._call(FAST, INSTRUCTIONS, material, SCHEMA, generation, SEGMENT_KEY(segment))
+        if code in DEFERRED:
+            return code if code in CAPS else "pending" if self._alone(code) else "unavailable"  # "pending": the round goes on
         result = None if value is None else self.validate_session(value, material, reply)
         if result is not None:
             result["windows"] = segment["windows"]
@@ -317,7 +328,7 @@ class WorkLogService:
                 return
             with self.write_lock:
                 code = self._write(period, date, partial)
-            if code in CAPS or code in UNAVAILABLE:
+            if code in DEFERRED:
                 return
 
     def _days_due(self, now):
@@ -346,9 +357,10 @@ class WorkLogService:
                 due.append(("day", date, True))
         monday = today - datetime.timedelta(days=today.weekday())
         week = (monday - datetime.timedelta(days=7)).isoformat()
-        # Its days first: one still to be written, now or at its next try.
+        # Its days first: one still to be written, now or at its next try, unless that one alone keeps failing.
         open_days = [date for period, date, _ in due if period == "day"] \
-            + [date for (period, date, _), failed in self.failed.items() if period == "day" and failed["retry_at"] is not None]
+            + [date for (period, date, partial), failed in self.failed.items()
+               if period == "day" and not partial and failed["retry_at"] is not None and failed["alone"] < ATTEMPTS]
         if config["weekly"] and (today != monday or ripe) and self.log.day_state(week, "week") is None \
                 and not waits("week", week, False) and not any(week <= date < monday.isoformat() for date in open_days):
             due.append(("week", week, False))
@@ -363,7 +375,7 @@ class WorkLogService:
         partial report, whose sources the material leaves out."""
         server, date, (begin, end) = self.server, day.isoformat(), day_span(day)
         so_far = next(iter(self._kept([so_far])), None)
-        sessions = self._kept(s for s in self.log.sessions_on(date) if s["state"] == "completed")[-DAY_SESSIONS[0]:]
+        sessions = self._kept(s for s in self.log.sessions_on(date) if s["state"] == "completed")
         tasks = self._own_tasks(begin, end)
         there = server.memory.was_there(server.character)
         summaries = self._kept(s for s in server.summaries.between(begin, end) if there(s["segment"], s["segment"] + SEGMENT_S)) \
@@ -385,19 +397,21 @@ class WorkLogService:
             sessions = [s for s in sessions if s["id"] not in read]
             summaries = [s for s in summaries if f"tl-{s['segment']}" not in read]
             chats = [e for e in chats if f"episode:{e['id']}" not in read]
-        most = max(DAY_CHARS // max(len(summaries), 1), 400)
 
         def text(s):
-            steps = "; ".join(step["text"] for step in s["body"].get("next_steps", []))
-            return "; ".join(part for part in (s["title"], s["body"].get("outcome", ""),
-                                               "next: " + steps if steps else "") if part)[:DAY_SESSIONS[1]]
+            steps, did = ("; ".join(item["text"] for item in s["body"].get(key, [])) for key in ("next_steps", "did"))
+            return "; ".join(part for part in (s["title"], s["body"].get("outcome", ""), "next: " + steps if steps else "",
+                                               "did: " + did if did else "") if part)
+        worked, talked = [text(s) for s in sessions], [f"{e['title']}\n{e['description']}" for e in chats]
+        most = _share([len(told) for told in (*(s["text"] for s in summaries), *worked, *talked)],
+                      self.controller.semantic.chars(DAY_CHARS))
         material = {"date": date,
                     "summaries": [{"start": _hhmm(s["segment"]), "text": s["text"][:most]} for s in summaries],
                     "sessions": [{"id": s["id"], "start": _hhmm(s["start"]), "end": _hhmm(s["end"]),
                                   "project": s["body"].get("project") or s["project"], "status": s["status"],
-                                  "text": text(s)} for s in sessions],
+                                  "text": told[:most]} for s, told in zip(sessions, worked)],
                     "tasks": [{"title": t["title"], "state": t["state"]} for t in tasks],
-                    "chats": [{"start": _hhmm(e["start"]), "text": f"{e['title']}\n{e['description']}"[:DAY_CHATS]} for e in chats],
+                    "chats": [{"start": _hhmm(e["start"]), "text": told[:most]} for e, told in zip(chats, talked)],
                     "previous": before[0]["headline"] if before else ""}
         if so_far is not None:
             material["so_far"] = self._report(so_far)
@@ -435,7 +449,7 @@ class WorkLogService:
             self._tell(period, date, "running")
         try:
             code, model, value, reply = self._call(DEEP, DAY_INSTRUCTIONS if period == "day" else WEEK_INSTRUCTIONS,
-                                                   built["material"], DAY_SCHEMA, generation, automatic)
+                                                   built["material"], DAY_SCHEMA, generation, (period, date), automatic)
             result = None if code else self.validate_day(value, reply)
             if code is None and result is None:
                 code = "invalid_brief_shape"
@@ -462,8 +476,11 @@ class WorkLogService:
                 self.refreshed = (date, (self.refreshed[1] if self.refreshed[0] == date else 0) + 1)
         elif not (code == "semantic_cancelled"
                   and (automatic or self.log.day_state(date, period) is not None)):  # else asked again, or dismissed
-            attempts = self.failed.get(key, {"attempts": 0})["attempts"] + (code not in CAPS and code not in UNAVAILABLE)
-            self.failed[key] = {"code": code, "attempts": attempts, "at": now,
+            answers = self.controller.semantic.answers
+            before = self.failed.get(key, {"attempts": 0, "alone": 0, "answers": answers})
+            attempts = before["attempts"] + (code not in DEFERRED)
+            self.failed[key] = {"code": code, "attempts": attempts, "answers": answers, "at": now,
+                                "alone": before["alone"] + (self._alone(code) and answers > before["answers"]),
                                 "retry_at": day_span(datetime.date.fromtimestamp(now))[1] if code in CAPS else
                                 None if attempts >= ATTEMPTS else now + RETRY}
         if not partial:

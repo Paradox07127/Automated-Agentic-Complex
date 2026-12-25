@@ -122,12 +122,12 @@ class Engine:
         return [{**row, "login_command": shell_quote(row["path"]) + HARNESSES[row["backend"]].login_suffix}
                 for row in self.discovery.scan(wait=wait)["runtimes"]]
 
-    def meter(self, purpose, config, model, status, usage, cost_usd, duration_ms):
+    def meter(self, purpose, config, model, status, usage, cost_usd, duration_ms, counted=True):
         """Counts one call of the engine config names, and returns what its trace step says of it."""
         usage = usage or {}
         provider, channel = account(config)
         self.server.usage.record(model, purpose, SimpleNamespace(**usage), status=status, local=bool(self.settings.runs_here(config)),
-                                 provider=provider, channel=channel,
+                                 provider=provider, channel=channel, counted=counted,
                                  cost_usd=cost_usd, cost_source=None if cost_usd is None else "sdk_estimate")
         return usage_attrs(purpose, config["backend"], model, status, usage, cost_usd, duration_ms)
 

@@ -103,9 +103,12 @@ class Server:
         self.closing = self.paused = False
         self.visible = True
         self.usage = UsageMeter(store, clock=self.clock)
-        self.character_agent = SimpleNamespace(semantic=SimpleNamespace(run=self.run, usage=None), observations=SimpleNamespace(
+        self.character_agent = SimpleNamespace(semantic=SimpleNamespace(run=self.run, usage=None, chars=lambda most: most,
+                                                                         away=lambda purpose, item: self.waits.get(item),
+                                                                         failed=lambda purpose, item: False), observations=SimpleNamespace(
             tasks_before=lambda segment: None, pictures=lambda start, end: [], pictured=lambda since: set()))
         self.asked, self.sent, self.during = [], [], None
+        self.waits = {}  # segment: the code its call waits out
 
     def clock(self):
         return self.now
@@ -116,7 +119,7 @@ class Server:
     def screen_paused(self):
         return not self.visible or self.paused
 
-    def run(self, purpose, instructions, evidence, *, schema, validate_output, valid=lambda: True):
+    def run(self, purpose, instructions, evidence, *, schema, validate_output, item, valid=lambda: True):
         self.asked.append(purpose)
         if cap := self.usage.refusal(purpose):
             raise ValueError(cap)
@@ -201,6 +204,25 @@ class SummarizerTest(unittest.TestCase):
         self.assertEqual(self.drained(), summary.FAILURES)
         self.assertEqual(self.summarizer.failures, {T0: summary.FAILURES})
         self.assertEqual(self.timeline.summaries.summarized(), set())
+
+    def test_a_segment_waits_for_an_engine_that_is_away(self):
+        self.segments(T0)
+
+        def away():
+            raise ValueError("quota_exhausted")
+        self.server.during = away
+        for _ in range(summary.FAILURES + 1):
+            self.summarizer.tick()
+            self.summarizer.thread.join()
+        self.server.during = None
+        self.drained()
+        self.assertEqual(self.timeline.summaries.summarized(), {T0})
+
+    def test_a_segment_that_waits_alone_holds_no_later_one(self):
+        self.segments(T0, T0 + SEGMENT_S)
+        self.server.waits = {T0: "timeout"}
+        self.assertEqual(self.drained(), 1)
+        self.assertEqual(self.timeline.summaries.summarized(), {T0 + SEGMENT_S})
 
     def test_a_summary_made_from_records_revoked_during_the_call_is_not_stored(self):
         self.segments(T0)

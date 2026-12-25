@@ -33,6 +33,10 @@ class FakeSemantic:
         self.language = "zh-Hans"
         self.queued = lambda: None  # what happens while a request waits for its turn
         self._defaults = 0
+        self.waits = None  # the code of an engine that is away
+
+    def away(self, purpose=None):
+        return self.waits
 
     def reply(self):
         return self.language
@@ -338,6 +342,59 @@ class ThoughtsTest(unittest.TestCase):
         self.client.error = ValueError("model_unavailable")
         self.t.back(900)
         self.assertEqual([thought["text"] for thought in self.thoughts()], ["欢迎回来。"])
+
+    def test_a_line_whose_words_cannot_be_asked_for_ends_with_one_log_line_and_her_glance(self):
+        def missing():
+            raise ValueError("unknown character None")
+        looks = []
+        self.t.user, self.t.glance = missing, lambda: looks.append("on") or (lambda: looks.append("off"))
+        self.scene, self.stay = scene("other"), (T0 - STAY, STAY, {"app": "Code"})
+        with self.assertLogs("character.thoughts") as logged:
+            for _ in range(5):
+                self.t.beat()
+                self.ticks(2)
+        self.assertEqual((len(logged.output), looks, self.thoughts()), (1, ["on", "off"], []))
+
+    def test_a_line_the_engine_could_not_word_is_told_once_it_is_back_and_until_it_is_old(self):
+        for back_after, told in ((60, ["started"]), (200, [])):
+            with self.subTest(back_after):
+                self.setUp()
+                self.dropped = []
+                self.t.on_decision = lambda kind, attrs, key: self.dropped.append((kind, attrs["reason"]))
+                self.client.queued = lambda: setattr(self.client, "waits", "rate_limited")
+                self.client.error = ValueError("rate_limited")
+                self.tell(expires=T0 + HOLD)
+                self.client.queued = lambda: None
+                self.ticks(back_after)
+                self.assertEqual((len(self.client.calls), self.dropped), (1, []))
+                self.client.waits = None
+                self.ticks(1)
+                self.assertEqual((self.kinds(), self.dropped), (told, []))
+
+    def test_a_line_that_waits_for_the_model_holds_no_ready_one_but_those_it_tells_itself(self):
+        jobs, ready = [], {"text": "已完成", "offer": None, "reply": None}
+        for kind, also, told in (("comment", (), ["turn_done"]), ("back", (("claude:B", T0),), [])):
+            with self.subTest(kind):
+                self.setUp()
+                self.t.spawn = jobs.append
+                self.tell(kind, "queued", also=also)
+                self.user = user(user_speaking=True)
+                self.tell("turn_done", ("claude:B", T0), words=ready, ready=True)
+                self.t.spawn = lambda fn: fn()
+                self.user = user()
+                self.ticks(2)
+                self.assertEqual(self.kinds(), told)
+                jobs.pop()()
+                self.ticks(2)
+                self.assertEqual(self.kinds(), [*told, kind])
+
+    def test_a_line_that_failed_for_good_is_not_told_as_her_silence(self):
+        dropped = []
+        self.t.on_decision = lambda kind, attrs, key: dropped.append((kind, attrs["reason"]))
+        self.client.error = ValueError("refusal")
+        self.tell()
+        self.ticks(3)
+        self.assertEqual((len(self.client.calls), dropped), (1, [("thought.dropped", "refusal")]))
 
     def test_a_trigger_that_waits_is_dropped_by_a_forget(self):
         self.user = user("meeting")

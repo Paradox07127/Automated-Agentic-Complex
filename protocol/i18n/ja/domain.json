@@ -376,6 +376,7 @@
       "meeting_ends": "会議が終わる",
       "fullscreen_ends": "全画面が終わる",
       "screen_readable": "パスワード欄や除外したウィンドウから離れる",
+      "engine_back": "AIエンジンがまた使えるようになる",
       "focus_ends": "集中が終わる",
       "dnd_ends": "サイレントが終わる"
     }

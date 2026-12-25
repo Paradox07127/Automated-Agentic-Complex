@@ -13,10 +13,11 @@ from character.binding import bound, effective
 from character_agent.harness.registry import HARNESSES
 from character_agent.harness.transport import HarnessError
 from character_agent.services.knowledge import DEFINITIONS
+from character_agent.services.settings import session_part
 from infra.errors_generated import ERRORS
 from infra.platform import USER_MACHINE
 from infra.schema import TEXT, closed
-from models.usage import PURPOSES
+from models.usage import AWAY, CAPS, PURPOSES, UNSURE
 from tool_gateway.registry import check
 
 LOG = logging.getLogger(__name__)
@@ -25,6 +26,7 @@ REPAIR = ('The previous output was not one JSON object: code is the reason. Gene
           'JSON Schema and add no content the material does not hold.')
 IMAGE = '\nCall observation_image first to see the screenshot authorized for this run, then answer from what you see.'
 THOUGHT_EXAMPLES = 4
+AWAY_WAIT = 60, 1800  # seconds automatic work first waits for an engine that is away, doubled up to the second
 MARKER = re.compile(r'\[(?:intent|emotion|motion|point):[^\]]*\]')
 
 
@@ -126,6 +128,52 @@ class SemanticService:
         self.epoch = 0
         self.sessions = {}
         self.on_usage = None
+        self.monotonic = time.monotonic
+        self._away = None, {}  # (engine, {None: its wait, (purpose, item): that of one call}); a wait: (code, seconds, until)
+        self.answers = 0  # how many calls an engine has answered
+        self._window = None, None  # (engine, its context window in tokens or None) of the last run
+
+    def _engine(self, config):
+        """What a failure or a window belongs to; a mended engine is another one."""
+        return session_part(config), self.controller.engine.mended_at
+
+    def _background(self):
+        try: return self._engine(self.controller.engine.config(background=True))
+        except ValueError: return None  # run() raises it
+
+    def away(self, purpose=None, item=None):
+        """The code of the failure that this automatic call waits out now, or None. Without a call: what all of them wait out."""
+        engine, waits = self._away
+        now = self.monotonic()
+        code = next((wait[0] for call in (None, (purpose, item)) if (wait := waits.get(call)) and now < wait[2]), None)
+        return code if code is not None and engine == self._background() else None
+
+    def failed(self, purpose, item):
+        """Whether this call failed with a code of UNSURE and has had no answer since: ask for one that did not first."""
+        return (purpose, item) in self._away[1]
+
+    def _put_off(self, engine, code, call):
+        """A code of UNSURE holds back all calls the first time a call fails with one, and after that only this call."""
+        with self.lock:
+            if self._away[0] != engine: self._away = engine, {}
+            waits, now = self._away[1], self.monotonic()
+            key = call if code in UNSURE and call in waits else None
+            _, waited, until = waits.get(key, (code, 0, now))
+            if now >= until:
+                wait = min(max(2*waited, AWAY_WAIT[0]), AWAY_WAIT[1])
+                waits[key] = code, wait, now+wait
+            if code in UNSURE and key is None: waits[call] = waits[None]
+
+    def _answered(self, engine, call):
+        """Ends the wait of call; None: the one that holds back all."""
+        with self.lock:
+            if call is None: self.answers += 1
+            if self._away[0] == engine: self._away[1].pop(call, None)
+
+    def chars(self, most):
+        """The characters of material, at most most, that one prompt takes: half the background model's window, at a token a character."""
+        engine, window = self._window
+        return most if window is None or engine != self._background() else min(most, window//2)
 
     def reply(self):
         return self.controller.reply_language.current(self.controller.settings.snapshot()['reply_language'])
@@ -137,13 +185,16 @@ class SemanticService:
         with self.scheduler.condition: self.scheduler.condition.notify_all()
         for session in sessions: session.interrupt()
 
-    def run(self, purpose, instructions, evidence, *, schema=None, valid=lambda: True, image=None, validate_output=None, knowledge_service=None, character_id=None):
+    def run(self, purpose, instructions, evidence, *, schema=None, valid=lambda: True, image=None, validate_output=None, knowledge_service=None, character_id=None, asked=False, item=None):
+        """asked: the user waits for it, so it does not wait for an engine that was away. item: which piece of the purpose's work this is."""
         c, s = self.controller, self.controller.server
         row = PURPOSES[purpose]
         config = c.engine.config(background=True)
         if config['background'] or config['backend'] in ('pi', 'acp'):
             failure = c.engine.route_error(config)
             if failure: raise ValueError(failure)
+        automatic = row.day is not None and not asked
+        if automatic and (code := self.away(purpose, item)): raise ValueError(code)
         meter = self.usage
         with self.lock: epoch = self.epoch
         queued_current = lambda: valid() and epoch == self.epoch and not s.closing
@@ -153,20 +204,22 @@ class SemanticService:
             raise ValueError(cap)
         queued_at = time.monotonic()
         self.scheduler.acquire(purpose,queued_current)
-        if meter and (cap := meter.start(purpose)):
+        if code := automatic and self.away(purpose, item) or meter and meter.start(purpose):
             self.scheduler.release(purpose)
-            paused()
-            raise ValueError(cap)
+            if code in CAPS: paused()
+            raise ValueError(code)
         ident = 'semantic-' + uuid.uuid4().hex
         session = None
         state, output, sdk_result, error_code = 'failed', '', {}, None
         output_parts = []
         tool_errors=[]
         reported_usage, reported_costs, used = {}, [], None
+        engine = self._engine(config)
         started = time.monotonic()
         timing = {'queue_ms': round((started-queued_at)*1000), 'adapter_ready_ms': None, 'first_output_ms': None}
         try:
             config = c.engine.config(background=True)
+            engine = self._engine(config)
             _, consent = s.sync_privacy()
             selected_character=s.character
             if character_id is not None and purpose != 'memory_extract': raise ValueError('invalid_semantic_character')
@@ -194,7 +247,7 @@ class SemanticService:
             if reply:
                 system += (f'\nWrite the free-text values in {language.SUPPORTED[reply]}; keep JSON keys, enum values, ids, '
                            'names and verbatim quotes as they are.')
-            context = knowledge.sanitize({'evidence': evidence},part='semantic_context')
+            context = knowledge.sanitize({'evidence': evidence},part='semantic_context',complete=True)
             prompt = json.dumps(context, ensure_ascii=False, allow_nan=False)
             tools = [DEFINITIONS[name] for name in row.tools]
             if image is not None:
@@ -244,7 +297,9 @@ class SemanticService:
                         timeout=None if deadline is None else deadline-time.monotonic()):
                     if tool_errors: raise ValueError(tool_errors[0])
                     kind = event.get('type')
-                    if kind == 'ready': timing['adapter_ready_ms'] = round((time.monotonic()-requested_at)*1000)
+                    if kind == 'ready':
+                        timing['adapter_ready_ms'] = round((time.monotonic()-requested_at)*1000)
+                        self._window = engine, event.get('context_window')
                     if timing['first_output_ms'] is None and (kind == 'text_delta' and event.get('text') or kind == 'tool_started' or kind == 'result' and event.get('success')):
                         timing['first_output_ms'] = round((time.monotonic()-requested_at)*1000)
                     if not current(): raise ValueError('semantic_cancelled')
@@ -261,6 +316,7 @@ class SemanticService:
                             if isinstance(value,(int,float)): split[name] = split.get(name,0)+value
                 reported_costs.append(sdk_result.get('cost_usd'))
                 if not sdk_result.get('success'): raise ValueError(failure_code(sdk_result,sdk_result.get('error') or 'semantic_incomplete'))
+                self._answered(engine, None)
                 output = sdk_result.get('text') or ''.join(output_parts)
                 try:
                     result = structured(output)
@@ -272,6 +328,7 @@ class SemanticService:
                     attempt_prompt = json.dumps({**context,'output_repair':{'code':code,'instruction':REPAIR}},ensure_ascii=False,allow_nan=False)
             if not current() or not knowledge.valid(): raise ValueError('semantic_cancelled')
             state = 'completed'
+            self._answered(engine, (purpose, item))
             return {'run_id':ident,'value':result,'backend':config['backend'],
                     'model':sdk_result.get('model') or c.engine._model(config)}
         except Exception as exc:
@@ -280,6 +337,7 @@ class SemanticService:
             named = isinstance(exc, ValueError) and re.fullmatch(r'[a-z][a-z0-9_]{0,63}', str(exc))
             error_code = code = str(exc) if named else type(exc).__name__
             if code == 'semantic_cancelled': state = 'cancelled'
+            if code in AWAY: self._put_off(engine, code, (purpose, item))
             if code == 'auth_expired': c.engine.check_login()
             raise ValueError(code) from None
         finally:
@@ -290,7 +348,8 @@ class SemanticService:
                 if session and meter:
                     try:
                         used = c.engine.meter(purpose, config, sdk_result.get('model') or c.engine._model(config), state, sdk_result.get('usage'),
-                                              sdk_result.get('cost_usd'), round((time.monotonic()-started)*1000))
+                                              sdk_result.get('cost_usd'), round((time.monotonic()-started)*1000),
+                                              counted=error_code not in AWAY)
                     except Exception:
                         state = 'failed'
                         raise ValueError('usage_meter_failed') from None

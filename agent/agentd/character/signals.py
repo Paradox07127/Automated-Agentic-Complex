@@ -279,7 +279,7 @@ class Signals:
         moment, worklog, version = datetime.datetime.fromtimestamp(now), self.worklog, self._version()
         if version is None or self._repeat_day == moment.date() or (moment.hour, moment.minute) < REPEAT_FROM \
                 or self._repeat_checked is not None and now - self._repeat_checked < REPEAT_RECHECK \
-                or self.gate.check('repeat') is not None:
+                or self.gate.check('repeat') is not None or self.semantic.away('repeat') is not None:
             return
         if datetime.date.fromtimestamp(self.thoughts.log.last('repeat')) == moment.date():
             self._repeat_day = moment.date()
@@ -306,6 +306,8 @@ class Signals:
         else:
             return
         if found is None:
+            if self.semantic.away('repeat') is not None:
+                self._repeat_day = None  # the engine was away: it is looked for once that is over
             return
         evidence = [s for s in summaries if s['id'] in found['evidence']]
         what, language = found['what'], self.language()

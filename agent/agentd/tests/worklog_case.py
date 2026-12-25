@@ -75,6 +75,9 @@ class WorkLogCase(unittest.TestCase):
         self.db = open_store(Path(self.tmp.name) / "agentd.sqlite")
         self.addCleanup(self.db.close)
         self.now, self.paused, self.hidden = self.start, False, False
+        self.away = None  # the code of an engine that is away
+        self.tried = set()  # the items that failed alone before
+        self.fits = 60000  # characters a prompt may take
         activity = open_activity(Path(self.tmp.name) / "activity.sqlite")
         self.addCleanup(activity.close)
         self.obs = Observations(activity)
@@ -97,8 +100,10 @@ class WorkLogCase(unittest.TestCase):
             client = self.service.client if purpose == "worklog_fast" else self.service.deep
             if client is None:  # the kernel is busy: the work log asks nothing more this tick
                 raise ValueError("runtime_unavailable")
-            return client.run(purpose, *args, **kwargs)
-        controller = NS(semantic=NS(run=run, reply=lambda: "zh-Hans"), server=self.server, observations=self.obs,
+            answer = client.run(purpose, *args, **kwargs)
+            controller.semantic.answers += 1
+            return answer
+        controller = NS(semantic=NS(run=run, answers=0, reply=lambda: "zh-Hans", chars=lambda most: min(most, self.fits), away=lambda: self.away, failed=lambda purpose, item: item in self.tried), server=self.server, observations=self.obs,
                         knowledge=lambda: NS(sanitize=lambda value, part="knowledge", observed=None: value),
                         store=NS(get=self.runs.get), retention=lambda: None, _permitted=lambda source, row=None: True)
         self.service = WorkLogService(controller, clock=lambda: self.now)

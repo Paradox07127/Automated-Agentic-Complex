@@ -143,7 +143,8 @@ class ContextInputMixin:
         self.server.focus.beat(category(beat["front"]), beat["ts"], presence == "present")
         if self.server.thoughts is not None:
             self.server.nudge(beat)
-            self.server.thoughts.beat()
+            if self.server.character is not None:
+                self.server.thoughts.beat()
         self.server.capture.secure_input(beat.get("secure_input") is True)
 
     def _timeline_post(self, body):

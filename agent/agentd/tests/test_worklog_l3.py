@@ -1,6 +1,7 @@
 """Work-memory L3: day and week summaries by one model call each, and their readers: the chat's work-memory block,
 the evening report and knowledge_search."""
 import datetime
+import json
 from pathlib import Path
 import sys
 import threading
@@ -116,7 +117,7 @@ class WorkLogL3Test(worklog_case.WorkLogCase):
         self.assertEqual(len(client.calls), 1)
         go.set(); self.service.worker.join(5)
         self.assertEqual((len(client.calls), [said["state"] for _, said in self.told]), (1, ["running", "completed"]))
-        self.assertEqual(self.service._call("worklog_deep", "", {}, {}, self.log.generation)[0], "semantic_cancelled")
+        self.assertEqual(self.service._call("worklog_deep", "", {}, {}, self.log.generation, DAY)[0], "semantic_cancelled")
         new.tick(self.now)
         self.assertGreater(len(client.calls), 1)
 
@@ -132,6 +133,39 @@ class WorkLogL3Test(worklog_case.WorkLogCase):
         self.service.deep = Client([reply()])
         self.service.summarize_due(self.now)
         self.assertIsNotNone(self.log.day("2026-11-30", "week"))
+
+    def test_the_week_waits_for_a_day_while_the_engine_is_away_and_not_for_one_that_always_times_out(self):
+        self.log.put_day("day", "2026-12-04", {"headline": "h", "body": reply(), "inject": "",
+                                               "partial": False, "sources": [], "requires": []})
+        self.l1("sun", datetime.datetime(2026, 12, 6, 15).timestamp(), "真机复测")
+        self.now = datetime.datetime(2026, 12, 6, 22).timestamp()
+        self.service._settle("day", "2026-12-06", True, "timeout", True)  # today's partial report, of a day now over
+        self.now = datetime.datetime(2026, 12, 7, 12).timestamp()
+
+        def run(purpose, system, evidence, *, item, **_):
+            asked.append(item)
+            if item[0] == "day":
+                raise ValueError("timeout")
+            return {"model": "m", "value": reply()}
+        self.service.deep = NS(run=run)
+
+        def hours(count, answered=0):
+            for _ in range(count * 60):
+                self.service.summarize_due(self.now)
+                self.service.controller.semantic.answers += answered  # calls of other work
+                self.now += MIN
+        # Away, first with other work that failed too, then with this day alone, which holds back no other call.
+        for self.away in ("timeout", None):
+            asked = []
+            hours(6)
+            self.assertEqual(set(asked), {("day", "2026-12-06")})
+        asked = []
+        hours(1, answered=1)
+        self.assertEqual(asked.count(("week", "2026-11-30")), 1)
+        self.assertIsNotNone(self.log.day("2026-11-30", "week"))
+        self.assertEqual(self.service.reports()[1][0]["attempts"], 0)
+        self.write(reply("交了周报"))
+        self.assertIsNotNone(self.log.day("2026-12-06"))
 
     def seen(self, at, text, app="Safari"):
         """A ten-minute summary of what app showed at at."""
@@ -317,6 +351,35 @@ class WorkLogL3Test(worklog_case.WorkLogCase):
         self.assertIn("早上的事0", final)
         self.assertIn("下午的事2", final)
         self.assertNotIn("早上写了周报", final)
+
+    def test_the_report_of_a_busy_day_hears_of_every_session_and_what_was_done_in_it(self):
+        def session(n, done):
+            ident = self.log.add_segment("agent_session", f"s{n}", T0 + n * MIN, T0 + (n + 1) * MIN, input_sha256="h",
+                                         requires=["agent_sessions"], sources=["obs-1"], agent="claude", project="Endfield", cwd="/w")
+            self.log.complete_segment(ident, {**summary(f"会话{n}"), "did": [{"text": done, "verified": True}]})
+        for n in range(80):
+            session(n, f"做完{n}。" + "改" * 300 + "完")
+        self.now = T0 + 24 * HOUR
+        told = lambda: [row["text"] for row in json.loads(self.write(reply())[0].split("\n")[1])["sessions"]]  # noqa: E731
+        texts = told()
+        self.assertEqual([f"做完{n}。" in text and text.endswith("完") for n, text in enumerate(texts)], [True] * 80)
+        self.log.delete_permissions({"agent_sessions"})
+        for n in range(80):
+            session(n, "改" * 300 if n else "做完了")
+        self.fits = 8000
+        texts = told()
+        self.assertIn("做完了", texts[0])
+        self.assertEqual({len(text) for text in texts[1:]}, {101})
+
+    def test_an_engine_that_is_away_uses_up_none_of_a_reports_tries(self):
+        self.seen(T0, "写周报")
+        self.now = T0 + 24 * HOUR
+        for _ in range(40):
+            self.write(ValueError("local_runtime_missing"))
+            self.now += MIN
+        self.assertEqual(self.service.reports()[1][0]["attempts"], 0)
+        self.write(reply("交了周报"))
+        self.assertEqual(self.reports(), [("daily", DAY, "交了周报")])
 
     def test_a_character_gets_no_report_of_days_before_she_came(self):
         self.now = T0 - 6 * 24 * HOUR

@@ -9,10 +9,9 @@ SMALL_SPAN, SMALL_ENTRIES = 3 * 60, 10
 WORKER_SPAN = 15 * 60
 WORKTREE = re.compile(r"/\.claude/worktrees/.*$")
 AGENT_WORKTREE = re.compile(r"/\.claude/worktrees/agent-[0-9a-f]+(?:/|$)")
-LIMIT = 24000  # characters of digest's input as JSON
+LIMIT = 24000  # most characters of a digest as JSON
 PREVIOUS_TEXT = 200
 TOOLS_KEPT = 20
-LATEST = {"user": 6, "orchestrator": 6, "agent": 6, "check": 20, "edit": 20, "cmd": 20, "fail": 20}
 DROP_ORDER = ("cmd", "edit", "fail", "check", "agent", "orchestrator", "user")
 PROMPT_TAGS = ("user", "orchestrator")
 
@@ -111,36 +110,36 @@ def segments(entries, attention_runs, now, offstage=lambda at: False):
 
 
 def _kept(lines):
-    first = next((line for line in lines if line["tag"] in PROMPT_TAGS), None)
-    kept, counts, edited = [], {}, set()
+    """Without the earlier edits of a file edited again."""
+    kept, edited = [], set()
     for line in reversed(lines):
         if line["tag"] == "edit":
             if line["text"] in edited:
                 continue
             edited.add(line["text"])
-        counts[line["tag"]] = counts.get(line["tag"], 0) + 1
-        if counts[line["tag"]] <= LATEST[line["tag"]] or line is first:
-            kept.append(line)
+        kept.append(line)
     return kept[::-1]
 
 
-def _fit(made):
+def _fit(made, limit):
     lines = made["lines"]
     first = next((line for line in lines if line["tag"] in PROMPT_TAGS), None)
     order = [line for tag in DROP_ORDER for line in lines if line["tag"] == tag and line is not first]
     order += [first] if first is not None else []
+    size, dropped = len(_dump(made)), set()
     for line in order:
-        if len(_dump({**made, "lines": lines})) <= LIMIT:
+        if size <= limit:
             break
-        lines = [kept for kept in lines if kept is not line]
-    return {**made, "lines": lines}
+        size -= len(_dump(line)) + 2  # the ", " after it
+        dropped.add(id(line))
+    return {**made, "lines": [line for line in lines if id(line) not in dropped]}
 
 
 def _in_worktree(cwd):
     return bool(cwd) and bool(AGENT_WORKTREE.search(_posix(cwd)))
 
 
-def digest(segment, previous):
+def digest(segment, previous, limit=LIMIT):
     lines, tools, subagents = [], {}, 0
     for entry in segment["entries"]:
         if entry["tool"]:
@@ -157,4 +156,4 @@ def digest(segment, previous):
                  "start": iso(segment["start"]), "end": iso(segment["end"]), "away": segment["away"],
                  "sessions": segment["sessions"], "subagents": subagents,
                  "tools": dict(sorted(tools.items(), key=lambda kv: -kv[1])[:TOOLS_KEPT]),
-                 "lines": _kept(lines), "previous": previous})
+                 "lines": _kept(lines), "previous": previous}, limit)

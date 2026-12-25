@@ -6,7 +6,7 @@ import threading
 import time
 
 from infra.schema import TEXT, array_of, closed
-from models.usage import CAPS
+from models.usage import DEFERRED
 from observation.blacklist import judges
 from observation.now import CLICKS, target_label
 from observation.privacy import saved_switch
@@ -21,7 +21,6 @@ MIN_RECORDS = 3
 PREVIOUS = 2
 SETTLE_S = 60
 FAILURES = 2
-DEFERRED = CAPS | {"semantic_cancelled"}
 CHECK_EVERY = 30.0  # seconds between looks for a due segment
 SWITCHES = ("share_screen_text", "share_typed_text", "share_background_screenshots")
 INSTRUCTIONS = """You write the ten-minute summary of one user's desktop activity from a compact record of it, and bring the list of the user's tasks up to date. The readers of both are search when the user asks what they did, the desktop character's chat, her memory and the daily and weekly report; write what such a reader can use as it is and so saves the user time later.
@@ -160,10 +159,10 @@ SCHEMA = closed(title=TEXT, summary=TEXT, threads=array_of(closed(name=TEXT, poi
                                       next_step=TEXT)))
 
 
-def summarize(timeline, segment, run, recording=lambda: True, tasks=None, pictures=()):
+def summarize(timeline, segment, run, recording=lambda: True, tasks=None, pictures=(), chars=lambda most: most):
     """The stored summary's answer; None, without a run, for too little to write from; False when recording() or what was
     read changed first. run(instructions, evidence, current) -> the answer; nothing may be sent once current() is False.
-    tasks: what ObservationService.tasks_before() gives; pictures: observation rows."""
+    tasks: what ObservationService.tasks_before() gives; pictures: observation rows. chars: SemanticService.chars."""
     revision = timeline.revision
     records, made = timeline.given(segment)
     if not pictures and not enough(len(records), any(r["kind"] == READ for r in records)):
@@ -177,7 +176,7 @@ def summarize(timeline, segment, run, recording=lambda: True, tasks=None, pictur
             and timeline.summaries.before(segment, PREVIOUS) == previous
         return now if same else None
     current = lambda: recording() and unchanged() is not None  # noqa: E731
-    evidence = {"record": digest(records), "previous": [row["text"] for row in previous]}
+    evidence = {"record": digest(records, chars(CAP)), "previous": [row["text"] for row in previous]}
     if tasks is not None:
         evidence["tasks"] = {key: tasks[key] for key in ("current", "rejected")}
     if pictures:
@@ -233,9 +232,11 @@ class Summarizer:
         self.failures = {segment: n for segment, n in self.failures.items() if segment in kept}
         written = pictured | {g["segment"] for g in segments if enough(g["records"], g["read"])}
         due = [segment for segment in sorted(written - done) if now - KEEP_S <= segment <= now - SEGMENT_S - SETTLE_S
-               and self.failures.get(segment, 0) < FAILURES]
+               and self.failures.get(segment, 0) < FAILURES
+               and s.character_agent.semantic.away("observation_summary", segment) is None]
         if due:
-            self.thread = threading.Thread(target=self._run, args=(due[0],), name="observation-summary", daemon=True)
+            segment = min(due, key=lambda segment: s.character_agent.semantic.failed("observation_summary", segment))
+            self.thread = threading.Thread(target=self._run, args=(segment,), name="observation-summary", daemon=True)
             self.thread.start()
 
     def recording(self):
@@ -247,11 +248,11 @@ class Summarizer:
         tasks = observations.tasks_before(segment)
 
         def run(instructions, evidence, current):
-            return semantic.run("observation_summary", instructions, evidence, schema=SCHEMA, validate_output=check,
+            return semantic.run("observation_summary", instructions, evidence, schema=SCHEMA, validate_output=check, item=segment,
                                 valid=lambda: current() and not self.server.screen_paused())["value"]
         try:
             made = summarize(self.server.timeline, segment, run, self.recording, tasks,
-                             observations.pictures(segment, segment + SEGMENT_S))
+                             observations.pictures(segment, segment + SEGMENT_S), lambda most: semantic.chars(most))
             if made is None:
                 self.failures[segment] = FAILURES
             elif made and tasks is not None:

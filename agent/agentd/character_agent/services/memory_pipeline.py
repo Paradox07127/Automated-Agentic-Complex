@@ -17,6 +17,9 @@ from observation.timeline import SEGMENT_S
 from personal.history import COLUMNS, SELECT
 
 FAILURES = LoopFailures(logging.getLogger(__name__))
+# The model was reached and could do nothing with this material: it ends after its tries.
+MATERIAL = frozenset(("context_too_long", "output_truncated", "refusal", "request_rejected",
+                      "invalid_semantic_json", "semantic_object_required"))
 
 # 别 after 特, 分, 区 ... is part of another word (特别记住, 分别记录), not "don't"; 这个别记 still is.
 DENY_WRITE = re.compile(r"(?<![要用必])(?:不要|(?<![特分区性级类识辨告离道送差])(?<!(?<![这那])个)别|不用|不必|无需|不需要)(?:再)?(?:帮我)?(?:记住|记录|记下|保存|记(?![错仇恨]))|"
@@ -40,11 +43,12 @@ Return JSON: {"title":"concrete matter","summary":"informative complete summary"
 "unresolved":["open issue"],"next_steps":["next step"],"evidence":["source_id"]}],
 "no_new_knowledge":false}.
 Projects cite ids from sources. When brief activity has no lasting value, return no_new_knowledge=true, projects=[].
-Otherwise title, summary and projects all need content, and each project gives at least one of goal, constraints, decisions, unresolved or next_steps, or the whole extraction is void.'''
+Otherwise title, summary and projects all need content, and each project gives at least one of goal, constraints, decisions, unresolved or next_steps, or it is dropped.'''
 
 
 # A batch call waits for BATCH_MIN sources, a source BATCH_WAIT_S old, or QUIET_S after the last pending conversation line.
 BATCH_MIN = 6
+BATCH_CHARS = 40000
 BATCH_WAIT_S = 3600
 QUIET_S = 600
 
@@ -161,7 +165,7 @@ class MemoryPipeline:
                 if DENY_WRITE.search(row['user_text']) or FORGET_REQUEST.search(row['user_text']): continue
                 page.append((row, knowledge.sanitize({'source_id':'history:'+str(row['turn_id'] or row['id']), 'user':row['user_text'],
                     'character_id':row['character_id'], 'assistant':row['reply'] if row['state'] != 'cancelled' else '',
-                    'at':row['started_at'], 'verified':False, 'kind':'conversation', 'requires':[], '_history_id':row['id']}, part='memory_source')))
+                    'at':row['started_at'], 'verified':False, 'kind':'conversation', 'requires':[], '_history_id':row['id']}, part='memory_source', complete=True)))
             ids = [item['source_id'] for _, item in page]
             with s.memory.lock:
                 processed = dict(s.memory.db.execute('SELECT source_id,version FROM agent_memory_processed WHERE source_id IN (' + ','.join('?' for _ in ids) + ')', ids)) if ids else {}
@@ -187,7 +191,7 @@ class MemoryPipeline:
                     except ValueError: continue
                 left_out = {'told_at', 'opened', *(('reply',) if job['run_id'] in job['payload'].get('unsaid', ()) else ())}
                 result.append(knowledge.sanitize({'source_id':'job:'+job['job_id'], 'user':job['payload']['user_request'],
-                    'character_id':job['payload'].get('character_id'), 'content':{key: value for key, value in (job['result'] or {}).items() if key not in left_out}, 'at':job['updated_at'], 'verified':job['state']=='succeeded', 'kind':'role_task', 'requires':[], 'scope_id':scope}, part='memory_source'))
+                    'character_id':job['payload'].get('character_id'), 'content':{key: value for key, value in (job['result'] or {}).items() if key not in left_out}, 'at':job['updated_at'], 'verified':job['state']=='succeeded', 'kind':'role_task', 'requires':[], 'scope_id':scope}, part='memory_source', complete=True))
         return result, held
 
     def sources(self):
@@ -197,7 +201,7 @@ class MemoryPipeline:
         with s.memory.lock:
             ids = [item['source_id'] for item in result]
             processed = dict(s.memory.db.execute('SELECT source_id,version FROM agent_memory_processed WHERE source_id IN (' + ','.join('?' for _ in ids) + ')',ids))
-        selected, size = [], 0
+        selected, size, most = [], 0, self.controller.semantic.chars(BATCH_CHARS)
         for item in result:
             version = source_version(item)
             if processed.get(item['source_id']) in (version,'forgotten','quarantined:'+version): continue
@@ -206,9 +210,9 @@ class MemoryPipeline:
             if selected and selected[0].get('character_id') != item.get('character_id'):
                 break
             length = len(json.dumps(item, ensure_ascii=False))
-            if selected and (size + length > 40000 or len(selected) >= 12): break
+            if selected and (size + length > most or len(selected) >= 12): break
             selected.append({**item,'version':version}); size += length
-            if size >= 40000: break
+            if size >= most: break
         return selected
 
     def due(self, sources):
@@ -243,9 +247,9 @@ class MemoryPipeline:
         shown = [{k:v for k,v in source.items() if k!='version'} for source in sources]
         try:
             run = c.semantic.run('memory_extract', INSTRUCTIONS, {'sources':shown}, schema=SCHEMA,
-                                 valid=valid, validate_output=validate_output, character_id=character_id)
+                                 valid=valid, validate_output=validate_output, character_id=character_id, item='batch')
         except ValueError as exc:
-            if str(exc) not in ('invalid_semantic_json', 'semantic_object_required'): raise
+            if str(exc) not in MATERIAL: raise
             self._quarantine(sources, str(exc))
             return {'run_id':None,'state':'rejected','reason':str(exc)}
         try:
@@ -267,7 +271,8 @@ class MemoryPipeline:
         return [row for row in s.summaries.between(*day_span(day)) if row['segment'] >= since
                 and there(row['segment'], row['segment']+SEGMENT_S) and s.kept_allowed(row['requires'])]
 
-    def day_sources(self, day):
+    def day_sources(self, day, most):
+        """The material of day, at most most characters of it."""
         s, c = self.server, self.controller
         since = float(s.memory.setting('agent_memory_since') or 0)
         lo, hi = day_span(day)
@@ -290,37 +295,35 @@ class MemoryPipeline:
         for item in sorted(result, key=lambda item: (item['kind'] == 'summary', item['at'])):
             if item['source_id'] in forgotten: continue
             seen = {k:item.pop(k) for k in ('requires','windows') if k in item}
-            item = knowledge.sanitize({**item, 'character_id':s.character}, part='memory_source')
+            item = knowledge.sanitize({**item, 'character_id':s.character}, part='memory_source', complete=True)
             length = len(json.dumps(item, ensure_ascii=False))
-            if size + length > DAY_CHARS: continue
+            if size + length > most: continue
             size += length
             selected.append({**item, 'version':source_version(item), **seen})
-            # KnowledgeService.sanitize keeps the first 100 items of a list.
-            if len(selected) >= 100: break
         return sorted(selected, key=lambda item: item['at'])
 
     def run_day(self):
         s, c, memory = self.server, self.controller, self.server.memory
         valid = self._fence()
-        if memory.paused() or not valid(): return None
+        if memory.paused() or not valid() or not s.characters.available(s.character): return None
         last = dt.datetime.fromtimestamp(self.clock() - DAY_DUE_S).date() - dt.timedelta(days=1)
         cursors = json.loads(memory.setting('agent_memory_day_cursor') or '{}')
         day = last - dt.timedelta(days=DAY_CATCH_UP - 1)
         if s.character in cursors:
             day = max(day, dt.date.fromisoformat(cursors[s.character]) + dt.timedelta(days=1))
         if day > last: return None
+        most = c.semantic.chars(DAY_CHARS)
         while True:
             mark_id = f'day:{day.isoformat()}:{s.character}'
             with memory.lock:
                 marked = memory.db.execute('SELECT 1 FROM agent_memory_processed WHERE source_id=?', (mark_id,)).fetchone()
             if not marked and s.observation_paused() and self.day_summaries(day): return None  # the day is read after the pause
-            sources = None if marked else self.day_sources(day)
+            sources = None if marked else self.day_sources(day, most)
             if sources: break
             cursors[s.character] = day.isoformat()
             memory.set_setting('agent_memory_day_cursor', json.dumps(cursors))
             if day == last: return None
             day += dt.timedelta(days=1)
-        if not s.characters.available(s.character): return None
         mark = (mark_id, digest([(r['source_id'], r['version']) for r in sources]))
         findings = None
         def validate_output(value):
@@ -333,13 +336,14 @@ class MemoryPipeline:
         run = None
         try:
             run = c.semantic.run('memory_extract', DAY_INSTRUCTIONS, {'day':day.isoformat(), 'sources':shown, 'existing':existing},
-                                 schema=DAY_SCHEMA, valid=valid, validate_output=validate_output, character_id=s.character)
+                                 schema=DAY_SCHEMA, valid=valid, validate_output=validate_output, character_id=s.character, item='day')
             if isinstance(findings, ValueError): raise findings
-            if not valid() or digest([(r['source_id'], r['version']) for r in self.day_sources(day)]) != mark[1]:
+            if not valid() or digest([(r['source_id'], r['version']) for r in self.day_sources(day, most)]) != mark[1]:
                 raise ValueError('memory_sources_changed')
             return self.commit(run, sources, findings, valid, day=mark)
         except ValueError as exc:
-            if run is None and str(exc) not in ('invalid_semantic_json', 'semantic_object_required'): raise
+            # The failed run may have been the first to tell the window: then the day is read again with less.
+            if run is None and (str(exc) not in MATERIAL or str(exc) == 'context_too_long' and c.semantic.chars(DAY_CHARS) < most): raise
             if run:
                 c.store.keep_detail(run['run_id'], None, valid, outcome='rejected')
             if str(exc) not in ('memory_sources_changed', 'memory_sources_already_processed'):
@@ -369,24 +373,26 @@ class MemoryPipeline:
         by_id = {s['source_id']:s for s in sources}
         projects = value.get('projects')
         if type(value.get('no_new_knowledge')) is not bool: raise ValueError('invalid_memory_shape')
-        if not isinstance(projects,list) or len(projects)>12:
+        if not isinstance(projects,list):
             raise ValueError('invalid_memory_shape')
         if value['no_new_knowledge']:
             if projects: raise ValueError('conflicting_memory_noop')
             return {'projects':[], 'accepted':[], 'rejected':[], 'noop':True}
         if not projects or not isinstance(value.get('title'),str) or not isinstance(value.get('summary'),str) or not value['title'].strip() or not value['summary'].strip():
             raise ValueError('insufficient_memory_information')
+        kept = []
         for p in projects:
-            if not isinstance(p,dict) or not isinstance(p.get('subject'),str) or not p['subject'].strip() or \
-                    not isinstance(p.get('evidence'),list) or not p['evidence'] or any(not isinstance(i,str) or i not in by_id for i in p['evidence']):
-                raise ValueError('invalid_project_evidence')
+            if not isinstance(p,dict) or not isinstance(p.get('subject'),str) or not p['subject'].strip() or not isinstance(p.get('evidence'),list):
+                continue
+            known = [i for i in p['evidence'] if isinstance(i,str) and i in by_id]
             if any(not isinstance(p.get(k,''),str) for k in ('goal','outcome')) or any(not isinstance(p.get(k,[]),list) or any(not isinstance(v,str) for v in p.get(k,[])) for k in ('constraints','unresolved','next_steps')) or not isinstance(p.get('decisions',[]),list):
-                raise ValueError('invalid_project_shape')
+                continue
             if any(not isinstance(d,dict) or any(not isinstance(d.get(k),str) for k in ('decision','reason')) for d in p.get('decisions',[])):
-                raise ValueError('invalid_project_shape')
-            if not any(p.get(k) for k in ('goal','constraints','decisions','unresolved','next_steps')):
-                raise ValueError('insufficient_memory_information')
-        return {'projects':projects,'accepted':[],'rejected':[],'noop':False}
+                continue
+            if known and any(p.get(k) for k in ('goal','constraints','decisions','unresolved','next_steps')):
+                kept.append({**p,'evidence':known})
+        if not kept: raise ValueError('insufficient_memory_information')
+        return {'projects':kept,'accepted':[],'rejected':[],'noop':False}
 
     def validate_day(self, value, sources):
         proposed = value.get('memories')

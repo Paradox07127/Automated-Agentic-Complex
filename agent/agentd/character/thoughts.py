@@ -26,7 +26,6 @@ from sessions.registry import WAITING, own_app_wait, remember
 
 LOG = logging.getLogger(__name__)
 THOUGHTS = "thoughts"  # the conversation_id of everything she says on her own: a delete of it takes back what still shows
-TIMEOUT = 60  # seconds from asking to the answer, waiting for the semantic slot included; a later one is dropped
 HOLD = 120.0  # seconds a passing thought waits for a better moment
 BACK_HOLD = 600.0  # seconds after the return a welcome may still be said
 WORK_HOLD = SEGMENT_S + 300  # seconds a task's news stays news: until the next ten-minute summary has told more
@@ -58,8 +57,7 @@ ASK = ("evidence.observed is the desktop scene right now, the sessions being tra
        "how you feel about it or what you make of it, clearly enough to follow without the material. "
        "A line that fits anywhere, like \"so busy\" or \"keep going\", tells {user_title} you are not looking. Do not open by "
        "narrating what you see (\"I see…\", \"I noticed…\", 我看见, 我看到, 我留意到), and do not tell {user_title} what "
-       "they just asked a session to do. thought is null when you have nothing to say that your recent lines did not say; after "
-       "several lines in a row without an answer, speak only for something that matters to them.\n"
+       "they just asked a session to do. thought is null when you have nothing to say that your recent lines did not say.\n"
        "offer: a button on the bubble; when {user_title} clicks it, you do it. Write one only when the material holds something "
        "waiting to be handled: an error, a session waiting for their reply, a next step written in work memory, a "
        "result just finished and not yet checked; make it a short question to {user_title} (such as \"Want me to check that "
@@ -217,23 +215,32 @@ class Thoughts:
         if not self.loaded():
             return
         with self._lock:
-            if not self._held or self._wording is not None:
+            if not self._held:
                 return
             now, generation = self.clock(), self._generation
             self._held = {subject: held for subject, held in self._held.items() if held.expires > now}
             newest = {held.slot: held for held in self._held.values()}
         for trigger in sorted(newest.values(), key=lambda held: ORDER.index(held.group)):
+            if not self._beside(self._wording, trigger):
+                continue
             fresh = trigger.still()
             if fresh and self._why_not(trigger) is not None:
                 continue
             with self._lock:
-                if self._wording is not None or (held := self._held.pop(trigger.subject, None)) is None:
+                held = self._held.get(trigger.subject)
+                if held is None or not self._beside(self._wording, held):
                     return
-                trigger = held  # its words may have gone since
-                self._wording, self._void = trigger if fresh else None, False
+                trigger = self._held.pop(trigger.subject)  # its words may have gone since
+                if self._wording is None:
+                    self._wording, self._void = trigger if fresh else None, False
             if fresh:
                 self.spawn(lambda: self._say(trigger, generation))
                 return
+
+    @staticmethod
+    def _beside(wording, trigger):
+        """Whether trigger can be said while wording waits for the model: it has its words, and wording does not tell it too."""
+        return wording is None or trigger.words is not None and trigger.subject not in (wording.subject, *wording.also)
 
     def waiting(self):
         """{group: the events what is held of it waits for}"""
@@ -368,7 +375,12 @@ class Thoughts:
         why = self.gate.check(trigger.kind)
         if why is None and not trigger.ready and (scene := self.scene()) is not None and scene["withheld"]:
             why = "unreadable"  # a password field has the keyboard, or the window in front is one she may not see
-        return "busy" if why is None and not trigger.ready and self.busy() else why
+        if why is None and not trigger.ready and self.busy():
+            why = "busy"
+        if why is None and trigger.words is None and self.semantic.away("thought") \
+                and (trigger.kind != "back" or self.greeting() is None):
+            why = "engine_away"
+        return why
 
     def _refused(self, trigger, why, generation):
         self.gate.refuse(trigger.kind, why)
@@ -382,18 +394,20 @@ class Thoughts:
 
     def _say(self, trigger, generation):
         try:
-            words = trigger.words or self._word(trigger, generation)
-            fresh, why = trigger.still(), words and self._why_not(trigger)
+            words, failed = (trigger.words, None) if trigger.words else self._word(trigger, generation)
+            fresh = trigger.still() and self.clock() < trigger.expires
+            why = words and self._why_not(replace(trigger, words=words))
+            later = failed == "semantic_cancelled" or failed is not None and self.semantic.away("thought") is not None
             if fresh and why:
                 self._refused(replace(trigger, words=words), why, generation)
                 return
             with self._lock:
-                if self._void and fresh and not trigger.ready and generation == self._generation:
+                if (self._void or later) and fresh and not trigger.ready and generation == self._generation:
                     self._held[trigger.subject] = self._kept(trigger)
                     return
                 remember(self._done, (trigger.kind, trigger.subject), True, KEPT)
                 dropped = "reset" if generation != self._generation else "gone" if not fresh or trigger.subject in self._done \
-                    else "silent" if words is None \
+                    else failed or "silent" if words is None \
                     else "similar" if not trigger.ready and trigger.kind != "back" \
                     and any(_similar(words["text"], text) for text, _ in self.log.recent(RECENT)) else None
                 if dropped is None:
@@ -417,24 +431,28 @@ class Thoughts:
                                  "at": wall(self.clock())})
 
     def _word(self, trigger, generation):
-        """What she says, or None."""
-        over, words = self.glance() if trigger.kind in GLANCES else None, None
-        deadline, language = time.monotonic() + TIMEOUT, self.semantic.reply()
-        instructions, evidence = self._prompt(trigger)
+        """(what she says, or None; the code of what kept her from finding words, or None)"""
+        over, words, failed = self.glance() if trigger.kind in GLANCES else None, None, None
+        # valid is asked many times a second, and still() may read a store.
+        still = functools.lru_cache(maxsize=1)(lambda second: trigger.still())
         try:
+            language = self.semantic.reply()
+            instructions, evidence = self._prompt(trigger)
             result = self.semantic.run("thought", instructions, evidence, schema=SCHEMA,
                                        validate_output=lambda value: parse(value, language),
                                        valid=lambda: generation == self._generation and not self._void
-                                       and time.monotonic() < deadline)
+                                       and self.clock() < trigger.expires
+                                       and still(int(self.monotonic())))
             words = parse(result["value"], language)
-        except ValueError as error:
-            LOG.info("a line of her own (%s) was not worded: %s", trigger.kind, error)
+        except Exception as error:
+            failed = str(error) if str(error).isidentifier() else type(error).__name__
+            LOG.info("a line of her own (%s) was not worded: %s: %s", trigger.kind, type(error).__name__, error)
         finally:
             if over is not None:
                 over()
         if words is None and trigger.kind == "back" and (text := self.greeting()) is not None:
-            words = {"text": text, "offer": None, "reply": None}
-        return words
+            words, failed = {"text": text, "offer": None, "reply": None}, None
+        return words, failed
 
     def _prompt(self, trigger):
         rows, recent = self.sessions()["sessions"], []

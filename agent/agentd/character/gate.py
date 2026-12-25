@@ -10,7 +10,8 @@ from character.moment import OWN, moment
 
 # what a line she holds back for a better moment waits for; one refused for any other reason is not said later
 WAITS_FOR = {"dnd": "dnd_ends", "meeting": "meeting_ends", "offstage": "stage_normal", "quiet": "stage_normal", "focus": "focus_ends",
-             "user_speaking": "user_speech_ends", "fullscreen": "fullscreen_ends", "unreadable": "screen_readable", "busy": "speech_ends"}
+             "user_speaking": "user_speech_ends", "fullscreen": "fullscreen_ends", "unreadable": "screen_readable", "busy": "speech_ends",
+             "engine_away": "engine_back"}
 # the kinds of what she says on her own -> what the user knows them as: mutes, asks for less of, and a day counts; others are their own
 GROUPS = {"activity": "thought", "started": "thought", "result": "thought",
           **dict.fromkeys(("needs_input", "error", "approval_wait", "own_approval", "check_failed", "session_error", "run_quiet", "turn_done"), "session")}
