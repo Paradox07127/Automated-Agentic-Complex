@@ -196,7 +196,7 @@ class PerformerTest(MotionCase):
     def test_a_motion_refused_while_she_speaks_is_made_afterwards_and_used_the_next_time(self):
         performer, speaking = self.handed_off()
         for _ in range(2):
-            performer.start([("twirls slowly", 3.0)], 4, "turn-1")
+            performer.start([("慢慢转一圈", 3.0)], 4, "turn-1")
             self.assertTrue(wait_for(lambda: self.traced))
             self.assertEqual([(kind, attrs["reason"]) for kind, _, attrs in self.traced], [("motion.fallback", "busy")])
             self.traced.clear()
@@ -206,13 +206,13 @@ class PerformerTest(MotionCase):
         self.assertTrue(wait_for(performer.library))
         self.assertTrue(wait_for(lambda: not performer.generating()))
         speaking.add("the next line")
-        performer.start([("twirls slowly", 3.0)], 4, "turn-2")
+        performer.start([("慢慢转一圈", 3.0)], 4, "turn-2")
         self.assertEqual([(kind, attrs.get("cached")) for kind, _, attrs in self.traced], [("motion.published", True)])
         self.assertEqual((len(self.client.calls), len(performer.library())), (1, 1))
 
     def test_a_motion_refused_while_she_speaks_is_not_made_after_a_stop_or_when_the_turn_is_not_remembered(self):
         performer, speaking = self.handed_off()
-        performer.start([("twirls slowly", 3.0)], 4, "turn-1", remember=False)
+        performer.start([("慢慢转一圈", 3.0)], 4, "turn-1", remember=False)
         self.assertTrue(wait_for(lambda: len(self.traced) == 1))
         for cut in ("stop", "switch"):
             count = len(self.traced)

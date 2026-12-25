@@ -58,10 +58,6 @@ class MotionNamesTest(integration.IntegrationFixture):
         stream.feed(reply)
         return stream.motions
 
-    def test_words_that_name_no_motion_and_are_not_english_never_reach_the_generator(self):
-        self.server.motion.start([("后空翻", 3.0)], 0, "trace-1")
-        self.assertEqual((self.offered, self.traced), ([], [("motion.fallback", "not_english")]))
-
     def test_she_is_told_the_names_and_one_way_to_act_and_one_to_walk(self):
         self.server.motion.serve("http://127.0.0.1:9")
         for backend in ("game", "generated"):

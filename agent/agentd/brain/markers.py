@@ -20,7 +20,7 @@ _MARKED = re.compile(rf"(?:\[motion:(?=[^\[\]\n]{{0,{MAX_MOTION_MARKER - 8}}}(?:
                      r"\[(?:intent|emotion|point):)[^\[\]\n]*(?:\]|\Z)")
 _HALF = re.compile(r"\[(?:" + "|".join(kind[:n] for kind in _KINDS for n in range(1, len(kind) + 1)) + r")\Z")
 _ELEMENT = re.compile(r"^#(\d{1,4})$")
-MOTION_TEXT = re.compile(r"[^\[\]|>\n]{1,160}")  # an act in English, or the name of one of her motions
+MOTION_TEXT = re.compile(r"[^\[\]|>\n]{1,160}")  # an act in words, or the name of one of her motions
 _MOTION = re.compile(rf"^({MOTION_TEXT.pattern})\|(\d+(?:\.\d+)?)$")
 MOTION_SECONDS = (1, 6)
 SOUNDS = ("[笑]", "[叹气]", "[咳嗽]", "[清嗓子]", "(laugh)", "(sigh)", "(cough)", "(clears throat)")

@@ -144,9 +144,6 @@ class Performer:
         prompt = written(parts)
         texts = {"prompt": prompt} if remember else {}
         hit = catalog.named(*parts[0], self._hers()) if len(parts) == 1 else None
-        if hit is None and not prompt.isascii():
-            self.trace("motion.fallback", trace_id, attrs={"reason": "not_english"}, texts=texts)
-            return
         if remember:
             self._recent.append(prompt)
         if hit is not None:
