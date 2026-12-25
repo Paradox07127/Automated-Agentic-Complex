@@ -115,10 +115,11 @@ class Store:
             out.append(item)
         return out
 
-    def payload(self, id):
-        """The payload directory of the installed component id, None when there is none."""
+    def payload(self, id, oldest="0"):
+        """The payload directory of the installed component id, None when there is none or only a version before oldest."""
         version = self._read().get(id)
-        path = self.root / id / version / "payload" if version is not None else None
+        numbers = lambda v: [int(n) for n in v.split(".")]  # noqa: E731
+        path = self.root / id / version / "payload" if version is not None and numbers(version) >= numbers(oldest) else None
         return path if path is not None and path.is_dir() else None
 
     def jobs(self):

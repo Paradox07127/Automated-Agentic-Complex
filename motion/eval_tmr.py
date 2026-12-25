@@ -5,8 +5,8 @@ Per batch of (prompt, motion) pairs: t2m_sim, kimodo's text-motion similarity (c
 rescaled to [0, 1]; mean and median), and R@1 / R@3, the share of motions whose own prompt ranks within the top k when
 each motion retrieves among the batch's distinct prompts.
 TMR_DIR holds the weights (TMR-SOMA-RP-v1/) and kimodo's source (kimodo/), which has the TMR code. MODELS_DIR is
-run_mac.sh's: TMR's text side takes the 4096-d prompt feature from the same Qwen3-Embedding-0.6B + adapter encoder the
-motion service uses, standing in for the LLM2Vec encoder TMR was trained with.
+run_mac.sh's: TMR's text side takes the 4096-d prompt feature from the same text encoder as the motion service, standing in for
+the LLM2Vec encoder TMR was trained with.
 usage: eval_tmr.py --tmr TMR_DIR MODELS_DIR --out DIR --motions TEXT_DIR
          (a bench.py text dir: meta.json + joints.npz)
        eval_tmr.py --tmr TMR_DIR MODELS_DIR --out DIR --prompts PROMPTS.json --steps N [N ...] --seeds S [S ...]
@@ -28,12 +28,7 @@ JOINTS = 30
 MAX_FRAMES = 300  # TMR-SOMA-RP-v1's longest input, 10 s at 30 fps
 KS = (1, 3)
 TMR_MODEL = 'TMR-SOMA-RP-v1'
-
-
-def text_paths(models_dir):
-    """(text model, adapter, translator) as run_mac.sh names them in models_dir."""
-    return (models_dir / 'Qwen3-Embedding-0.6B', models_dir / 'kimodo-qwen3-0.6b-adapter/adapter.safetensors',
-            models_dir / 'Qwen3.5-2B-8bit')
+TEXT_MODEL = 'Multilingual-kimodo'  # in MODELS_DIR
 
 
 def tmr_input(posed_joints, fps):
@@ -107,18 +102,12 @@ class Tmr:
         self.models_dir = Path(models_dir)
 
     def texts(self, prompts):
-        """[P, 256] unit embeddings; the text encoder loads for the call and is closed after it."""
+        """[P, 256] unit embeddings; the text encoder loads for the call."""
         from kimodo.sanitize import sanitize_text
-        from text_encoder_adapter import AdapterEncoder
-        from text_encoder_mlx import CJK
-        encoder = AdapterEncoder(*text_paths(self.models_dir), 'cpu')
-        try:
-            # kimodo's TMR sanitizes a prompt before its text encoder
-            texts = [sanitize_text(p) for p in prompts]
-            feats = np.stack([encoder.embed(encoder.translate(t) if CJK.search(t) else t) for t in texts])
-        finally:
-            encoder.close()
-        x = self.torch.from_numpy(feats.astype(np.float32))[:, None]
+        from text_encoder_multilingual import MultilingualEncoder
+        encoder = MultilingualEncoder(self.models_dir / TEXT_MODEL, 'cpu')
+        # kimodo's TMR sanitizes a prompt before its text encoder
+        x = self.torch.from_numpy(np.stack([encoder.embed(sanitize_text(p))[0] for p in prompts]))[:, None]
         mask = self.torch.ones((len(prompts), 1), dtype=self.torch.bool)
         return self.model.encode_text({'x': x, 'mask': mask}, unit_vector=True).numpy()
 
@@ -136,11 +125,10 @@ def generate(tmr, models_dir, prompts, steps_list, seeds, out):
     """{'ardy-steps<N>': score() + latency} for ARDY generating every prompt x seed at each step count."""
     from backend_ardy import ArdyBackend
     from bench import SECONDS, START, pct
+    from text_encoder import LazyTextEncoder
     texts = list(dict.fromkeys(prompts))
     text_emb = tmr.texts(texts)
-    text_model, text_projection, translate_model = text_paths(models_dir)
-    backend = ArdyBackend('mps', text_encoder='adapter', text_model=text_model, text_projection=text_projection,
-                          translate_model=translate_model)
+    backend = ArdyBackend('mps', LazyTextEncoder(models_dir / TEXT_MODEL, 'mps'))
     root = [{'frame': round(k['t']*FPS), 'x': k['x'], 'z': k['z'], 'yaw': k['yaw']} for k in START]
     results = {}
     for steps in steps_list:
@@ -153,7 +141,7 @@ def generate(tmr, models_dir, prompts, steps_list, seeds, out):
                 motion, encode_ms, generate_ms = backend.generate([(text, SECONDS*FPS)], seed, steps, backend.default_weights, root, [])
                 records.append({'seed': seed, 'prompt': text, 'wall_ms': (time.perf_counter()-t)*1e3, 'encode_ms': encode_ms, 'generate_ms': generate_ms})
                 batch.append(tmr_input(motion['posed_joints'], FPS))
-            joints[f'qwen-seed{seed}'] = np.stack(batch)
+            joints[f'seed{seed}'] = np.stack(batch)
             batch_prompts += texts
             clips += batch
         text_dir = out / f'ardy-steps{steps}'

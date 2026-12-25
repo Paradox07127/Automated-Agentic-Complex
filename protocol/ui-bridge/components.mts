@@ -83,8 +83,8 @@ export function compareVersions(a: string, b: string): number {
 
 /** The oldest copies this app runs with: from 0.1.6 on gsv_server cuts the reply of a line it failed to speak; Pi's copies with only
  *  Pi's own version do not say which app they are for, as `requires` does since; from 1.1 on the card table's package has the format of
- *  the characters' (package_format.py). */
-export const OLDEST: Readonly<Record<string, string>> = { [VOICE_ENGINE]: '0.1.6', 'harness.pi': '1.10.0.1', [CARD_TABLE]: '1.1' };
+ *  the characters' (package_format.py); the motion service reads the text encoder that service.motion has from 1.2 on. */
+export const OLDEST: Readonly<Record<string, string>> = { [VOICE_ENGINE]: '0.1.6', 'harness.pi': '1.10.0.1', [CARD_TABLE]: '1.1', 'service.motion': '1.2' };
 export const fits = (id: string, version: string): boolean => !Object.hasOwn(OLDEST, id) || compareVersions(version, OLDEST[id]!) >= 0;
 
 /** The newest version of `id` this computer can install and this app runs with. */

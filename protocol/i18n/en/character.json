@@ -226,6 +226,7 @@
     "turnOn": "Turn On in Features",
     "connect": "Connect",
     "install": "Install",
+    "update": "Update",
     "prompt": "Motion Description",
     "placeholder": "Wave happily, then spin around once",
     "busy": "Generating Motion",
@@ -236,6 +237,7 @@
     "needPrompt": "Enter a motion description first",
     "noService": "Motion generation service is not connected",
     "noComponent": "The motion generation component is not installed yet. Once it is, one sentence makes a new motion",
+    "oldComponent": "The installed motion generation component doesn’t work with this version of the app. Once it is updated, one sentence makes a new motion",
     "madeSeconds": "Generated motion │ {{seconds}} s"
   },
   "herMotions": {

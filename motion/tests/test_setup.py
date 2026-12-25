@@ -1,0 +1,20 @@
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import setup_windows  # noqa: E402
+
+
+class CheckDriverTest(unittest.TestCase):
+    def test_a_driver_without_a_gpu_is_told_what_is_missing(self):
+        """nvidia-smi then exits with an error it prints where the GPUs would be."""
+        failed = subprocess.CompletedProcess([], 9, "NVIDIA-SMI has failed because it couldn't communicate, and NVIDIA GPU is in WDDM mode.\n", '')
+        with mock.patch.object(subprocess, 'run', return_value=failed), self.assertRaisesRegex(SystemExit, 'needs an NVIDIA GPU'):
+            setup_windows.check_driver()
+
+
+if __name__ == '__main__':
+    unittest.main()

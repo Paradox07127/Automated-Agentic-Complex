@@ -13,9 +13,11 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(ROOT / 'tools/release')]
 import build_mocap_component as mocap
 import build_motion_component as build
+import build_components  # after those two: it puts agentd, which has packages named mocap and motion, first on the path
 import component_fakes as fakes
 import component_index
 
+TEXT_FILES = ('config.json', 'encoder.json', 'tokenizer.json', 'model.safetensors')
 PLATFORMS = {'macos-arm64': ('darwin', 'arm64'), 'windows-x64': ('win32', 'AMD64')}
 # What agentd starts the installed service with, in a process of its own: agentd has packages named as the build's.
 COMMAND = """import json, sys
@@ -29,12 +31,11 @@ with patch.object(components.service, 'COMPONENT_PLATFORM', sys.argv[3]), patch.
 """
 
 
-# torch with the parts the setup leaves out and the calls it converts the projection with.
-TORCH = {'torch/__init__.py': "def load(path, weights_only): return open(path, 'rb').read()", 'torch/lib/c10.dll': '', 'torch/include/a.h': '',
+# torch with the parts the setup leaves out.
+TORCH = {'torch/__init__.py': '', 'torch/lib/c10.dll': '', 'torch/include/a.h': '',
          'torch/lib/c10.lib': '', 'torch-2.14.1+cu130.data/scripts/torchrun': '', 'torch-2.14.1+cu130.data/purelib/torchgen.py': ''}
-SAFETENSORS = {'safetensors/__init__.py': '', 'safetensors/torch.py': "def save_file(tensors, path): open(path, 'wb').write(tensors)"}
-PACKAGES = {'packages': {'torch-2.14.1+cu130-cp312-cp312-win_amd64.whl': TORCH, 'safetensors-0.8.0-cp312-cp312-any.whl': SAFETENSORS,
-                         'antlr4-python3-runtime-4.9.3.tar.gz': None}, 'ardy': {'e706e27acc.tar.gz': None}}
+PACKAGES = {'packages': {'torch-2.14.1+cu130-cp312-cp312-win_amd64.whl': TORCH, 'antlr4-python3-runtime-4.9.3.tar.gz': None},
+            'ardy': {'e706e27acc.tar.gz': None}}
 
 
 class BuildMotionComponentTest(unittest.TestCase):
@@ -45,13 +46,10 @@ class BuildMotionComponentTest(unittest.TestCase):
         """build.main() for platform: every repository lists one more file, and its small files without a sha256."""
         def fetch(url, dest, sha256=None):
             dest.parent.mkdir(parents=True, exist_ok=True)
-            if url == build.LLAMA[0]:
-                fakes.wheel(dest, {'llama-server.exe': ''})
-            else:
-                dest.write_bytes(fakes.python_archive(platform) if 'python-build-standalone' in url else url.encode())
+            dest.write_bytes(fakes.python_archive(platform) if 'python-build-standalone' in url else url.encode())
 
         def hf_files(repo, revision):
-            names = next((names for name, _, names in build.MODELS[platform] if name == repo), build.PROJECTION[2:])
+            names = next(names for name, _, names in build.MODELS if name == repo)
             names = [name + 'mean.npy' if name.endswith('/') else name for name in names]
             return {'README.md': None, **{name: None if name.endswith('.json') else hashlib.sha256(
                 build.hf_url(repo, revision, name).encode()).hexdigest() for name in names}}
@@ -60,8 +58,7 @@ class BuildMotionComponentTest(unittest.TestCase):
             if '-c' in argv:
                 payload = argv[0].parents[len(Path(mocap.PYTHON_PATH[platform]).parts) - 1]
                 self.placed = {path.relative_to(payload).as_posix() for path in payload.rglob('*')}
-                self.projection = [path.read_text(encoding='utf-8') for path in payload.glob('projection/*')]
-            return subprocess.CompletedProcess(argv, returncode, 'Vulkan0: a GPU')
+            return subprocess.CompletedProcess(argv, returncode)
         system, machine = PLATFORMS[platform]
         with patch.object(sys, 'argv', ['build', '--version', '1.0', '--out', str(self.out)]), patch.object(sys, 'platform', system), \
              patch.object(mocap, 'machine', return_value=machine), patch.object(mocap, 'check_driver'), \
@@ -78,7 +75,7 @@ class BuildMotionComponentTest(unittest.TestCase):
                 self.assertIn({'name': 'setup/wheels/torch-2.14.1_cu130-cp312-cp312-win_amd64.whl',
                                'url': 'https://files.example/torch-2.14.1%2Bcu130-cp312-cp312-win_amd64.whl'},
                               [{key: file[key] for key in ('name', 'url')} for file in entry['files']])
-                self.assertEqual(entry['requires'], {'component-setup': '1'})
+                self.assertEqual(entry['requires'], {'component-setup': '1', 'motion-encoder': '1'})
                 site = mocap.SITE_PACKAGES[platform]
                 self.assertLessEqual({f'{site}/{name}' for name in ('torch/lib/c10.dll', 'torchgen.py', 'packages_built.py', 'ardy_built.py')},
                                      self.placed)
@@ -87,10 +84,17 @@ class BuildMotionComponentTest(unittest.TestCase):
                                                     capture_output=True, text=True, check=True).stdout)
                 payload = self.out / 'payload'
                 needed = {Path(part).relative_to(payload).as_posix() for part in command if Path(part).is_relative_to(payload)}
-                self.assertGreater(len(needed), 3)
-                self.assertLessEqual(needed, self.placed)
-        repo, revision, name = build.PROJECTION
-        self.assertEqual(self.projection, [build.hf_url(repo, revision, name)])
+                encoder = 'models/Multilingual-kimodo'
+                self.assertEqual(needed, {mocap.PYTHON_PATH[platform], encoder})
+                # What server.py looks for there, and the terms the weights may only be passed on with.
+                self.assertLessEqual({*needed, *(f'{encoder}/{name}' for name in (*TEXT_FILES, 'LICENSE', 'LICENSE-LLAMA-3.txt', 'NOTICE'))},
+                                     self.placed)
+
+    def test_the_apps_oldest_component_is_the_same_in_the_shell_and_agentd(self):
+        """Else one of them offers or runs a component the other does not."""
+        agentd = subprocess.run([sys.executable, '-I', '-c', 'import sys; sys.path.insert(0, sys.argv[1]); import motion.installed; '
+                                 'print(motion.installed.OLDEST)', str(ROOT / 'agent/agentd')], capture_output=True, text=True, check=True).stdout
+        self.assertEqual(build_components.oldest()['service.motion'], agentd.strip())
 
     def test_a_trial_that_fails_or_an_archive_github_refuses_leaves_no_entry(self):
         with self.assertRaises(SystemExit):

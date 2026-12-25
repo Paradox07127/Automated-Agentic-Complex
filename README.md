@@ -149,7 +149,7 @@ flowchart LR
 ### 动作、三维导入与视频动捕
 
 - **[NVIDIA ARDY](https://github.com/nv-tlabs/ardy)** & **[NVIDIA Kimodo](https://github.com/nv-tlabs/kimodo)**：可选动作生成服务（SOMA-30）的两个后端（默认 ARDY），根轨迹/末端约束格式取自 Kimodo。
-- **[kimodo-qwen3-projection](https://huggingface.co/Qian2501/kimodo-qwen3-projection)**：让动作生成改用 Qwen3 文本编码的社区投影权重（部署时下载）。
+- **[jina-embeddings-v5-text-nano](https://huggingface.co/jinaai/jina-embeddings-v5-text-nano-text-matching)**：动作生成的文本编码器 [Multilingual-kimodo](https://huggingface.co/Iridium-193/Multilingual-kimodo) 由它训练而来（CC BY-NC 4.0，安装时下载）。
 - **[InstantHMR](https://github.com/Naturalpad-studio/InstantHMR)** & **[MediaPipe Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker)**：可选视频动捕服务（`mocap/`）的身体姿态、3D 手指与面部/视线追踪后端。
 - **[YOLOX](https://github.com/Megvii-BaseDetection/YOLOX)**：视频动捕的人物检测。
 - **[ufbx](https://github.com/ufbx/ufbx)**：外部 FBX 动作导入解析库。

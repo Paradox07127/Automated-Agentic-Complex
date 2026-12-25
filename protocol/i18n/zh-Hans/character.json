@@ -224,6 +224,7 @@
     "turnOn": "前往开启",
     "connect": "前往连接",
     "install": "前往安装",
+    "update": "前往更新",
     "prompt": "动作描述",
     "placeholder": "开心地挥手，再转一圈",
     "busy": "正在生成动作",
@@ -234,6 +235,7 @@
     "needPrompt": "请先输入动作描述",
     "noService": "尚未连接动作生成服务",
     "noComponent": "动作组件还没有安装，装好后写一句话就能做新动作",
+    "oldComponent": "已装的动作组件和现在的应用不合用，更新后写一句话就能做新动作",
     "madeSeconds": "生成的动作 │ {{seconds}} 秒"
   },
   "herMotions": {

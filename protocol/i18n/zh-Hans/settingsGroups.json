@@ -302,8 +302,8 @@
       "needs": "需要 Apple 芯片的 Mac",
       "needsWindows": "需要 NVIDIA 显卡和 580 或更新的驱动",
       "local": "动作在这台电脑上生成，你写的描述不会上传",
-      "source": "生成动作的模型 ARDY 来自 NVIDIA，理解文字的模型 Qwen 来自阿里巴巴",
-      "licence": "使用时要遵守它们的许可：ARDY 是 NVIDIA 开放模型协议，Qwen 是 Apache 2.0"
+      "source": "生成动作的模型 ARDY 来自 NVIDIA，理解文字的模型是我们在 Jina AI 的模型上训练的，中文、日文、英文都能直接读",
+      "licence": "使用时要遵守它们的许可：ARDY 是 NVIDIA 开放模型协议；理解文字的模型是 CC BY-NC 4.0，仅限非商业用途"
     },
     "mocap": {
       "title": "{{what}}？",
@@ -787,6 +787,7 @@
     "unreachable": "无法连接",
     "installed": "已安装",
     "notInstalled": "未安装",
+    "needsUpdate": "需要更新",
     "connectMode": "{{name}} 连接方式",
     "noUrl": "未填写地址",
     "baseDownloadFailed": "下载底模失败：{{error}}",

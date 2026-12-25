@@ -151,10 +151,10 @@ def install(entry, paths, root):
     return store.payload(entry['id'])
 
 
-def build(id, doc, title, description, stage, trial):
+def build(id, doc, title, description, stage, trial, requires={}):
     """The command line, described by doc, that builds the component id. stage(payload, work, platform) fills payload and returns the
     entry's files, listed(); work keeps downloads for the next build. trial(payload, env, platform) fails unless the installed payload
-    works, whose Python runs with env."""
+    works, whose Python runs with env. requires: what it needs of the app besides running its setup.py."""
     p = argparse.ArgumentParser(description=doc, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--version', required=True)
     p.add_argument('--out', type=Path, required=True)
@@ -174,7 +174,7 @@ def build(id, doc, title, description, stage, trial):
         payload.mkdir(parents=True)
         files = stage(payload, work, platform)
         # An app whose store runs no setup.py is not offered it.
-        write_component(payload, id, args.version, {'python': PYTHON_PATH[platform]}, {}, {'component-setup': '1'}, platform=platform)
+        write_component(payload, id, args.version, {'python': PYTHON_PATH[platform]}, {}, {'component-setup': '1', **requires}, platform=platform)
         print('packing', flush=True)
         entry = write_archive(payload.parent, scratch / 'packed', 'engine', title, description, [file for file, _ in files])
         name, url = archive_name(entry), 'https://build.invalid/component.tar.gz'

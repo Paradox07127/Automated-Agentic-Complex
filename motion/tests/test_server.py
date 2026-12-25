@@ -18,6 +18,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import server  # noqa: E402
+from text_encoder import LazyTextEncoder  # noqa: E402
 
 TOKEN = 'test-token'
 J = 30
@@ -35,6 +36,7 @@ class FakeBackend:
 
     def __init__(self):
         self.requests = []
+        self.text = LazyTextEncoder('', 'cpu')
 
     def generate(self, segments, seed, steps, weights, root, effectors):
         self.requests.append(dict(segments=segments, seed=seed, steps=steps, weights=weights, root=root, effectors=effectors))
@@ -125,8 +127,8 @@ class Backend:
     def __init__(self, *args, **options): pass
 sys.modules['backend_ardy'] = types.SimpleNamespace(ArdyBackend=Backend)
 server.main()
-''', sys.argv[1], '--port', '0', '--parent-pid', str(os.getpid()), '--token-file', sys.argv[2], '--text-encoder', 'llama',
-    '--text-model', sys.argv[2], '--text-projection', sys.argv[2], '--llama-server', sys.argv[2]], stdout=subprocess.PIPE, text=True)
+''', sys.argv[1], '--port', '0', '--parent-pid', str(os.getpid()), '--token-file', sys.argv[2], '--text-model', sys.argv[3]],
+    stdout=subprocess.PIPE, text=True)
 print(child.pid, child.stdout.readline(), flush=True)
 """
 
@@ -134,10 +136,13 @@ print(child.pid, child.stdout.readline(), flush=True)
 class StartTest(unittest.TestCase):
     @unittest.skipIf(sys.platform == 'win32', 'agentd ends the service with a job object there')
     def test_it_names_the_port_the_system_gave_it_and_ends_with_the_process_that_started_it(self):
-        token = Path(self.enterContext(tempfile.TemporaryDirectory())) / 'token'
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        token = directory / 'token'
         token.write_text(TOKEN, encoding='utf-8')
-        out = subprocess.run([sys.executable, '-I', '-c', PARENT, str(Path(server.__file__).parent), str(token)], stdout=subprocess.PIPE,
-                             text=True, timeout=30).stdout
+        for name in server.TEXT_FILES:
+            (directory / name).touch()
+        out = subprocess.run([sys.executable, '-I', '-c', PARENT, str(Path(server.__file__).parent), str(token), str(directory)],
+                             stdout=subprocess.PIPE, text=True, timeout=30).stdout
         pid, port = re.match(r'(\d+) listening on 127\.0\.0\.1:(\d+) ', out).groups()
         self.assertNotEqual(port, '0')
         deadline = time.monotonic() + 10
@@ -145,17 +150,6 @@ class StartTest(unittest.TestCase):
             while time.monotonic() < deadline:
                 os.kill(int(pid), 0)
                 time.sleep(0.05)
-
-
-class TextEncoderTest(unittest.TestCase):
-    def test_an_unreadable_cache_file_starts_an_empty_cache(self):
-        from text_encoder_mlx import EmbedCache
-        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / 'embed-cache.npz'
-        path.write_bytes(b'not a zip')
-        with mock.patch('sys.stderr', io.StringIO()) as err:
-            cache = EmbedCache(path)
-        self.assertEqual(len(cache), 0)
-        self.assertIn(str(path), err.getvalue())
 
 
 class Download:
@@ -212,9 +206,9 @@ class SegmentFramesTest(unittest.TestCase):
 
 
 class ActsTest(unittest.TestCase):
-    def test_an_act_in_place_does_not_travel_and_a_turn_goes_to_the_route_model(self):
-        import acts
-        for travels, goes, texts in (
+    def test_an_english_act_in_place_does_not_travel_and_a_turn_goes_to_the_route_model(self):
+        text = LazyTextEncoder('', 'cpu')  # no model: the words alone tell
+        for travels, goes, prompts in (
                 (True, True, ('A person walks to the left.', 'A person is running with hands on hips.', 'A person walks forward.',
                               'A person skips happily.', 'A person moves to the right.', 'A person strides ahead.',
                               'A person slides to the left.', 'A person backs away.', 'A person moves quickly across the room.',
@@ -224,9 +218,9 @@ class ActsTest(unittest.TestCase):
                                 'A person skips a rope.', 'A person is running late and looks at their watch.',
                                 'A person moves their hand to the right.', 'A person turns their head to the left.',
                                 'A person dances to the music.', 'A person moves side to side.', 'A person hops back and forth.'))):
-            for text in texts:
-                with self.subTest(text=text):
-                    self.assertEqual((acts.travels(text), acts.goes(text)), (travels, goes))
+            for prompt in prompts:
+                with self.subTest(prompt):
+                    self.assertEqual((text.travels(prompt), text.goes(prompt)), (travels, goes))
 
 
 if __name__ == '__main__':

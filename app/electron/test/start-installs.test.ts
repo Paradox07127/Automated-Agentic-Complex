@@ -229,10 +229,10 @@ test('a removed component restarts the backend and is not downloaded again under
 
 for (const id of ['service.motion', 'service.mocap']) {
   test(`${id}, which agentd starts when used, restarts nothing`, async () => {
-    const t = app([offer(id, '1.0.0')], () => t.job(id, { state: 'done' }), { wishes: {}, config: {} });
+    const t = app([offer(id, '1.2.0')], () => t.job(id, { state: 'done' }), { wishes: {}, config: {} });
     await t.run();
     t.installs.install(id, {});
     await t.settled();
-    assert.deepEqual([t.sent, t.state.shown], [[`install ${id} 1.0.0`], {}]);
+    assert.deepEqual([t.sent, t.state.shown], [[`install ${id} 1.2.0`], {}]);
   });
 }

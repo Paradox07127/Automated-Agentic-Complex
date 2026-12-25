@@ -303,8 +303,8 @@
       "needs": "Needs a Mac with Apple silicon",
       "needsWindows": "Needs an NVIDIA graphics card with driver 580 or newer",
       "local": "Motions are made on this computer, and the descriptions you write are never uploaded",
-      "source": "ARDY, the model that makes the motions, is from NVIDIA; Qwen, the model that reads the text, is from Alibaba",
-      "licence": "Their licenses apply when you use them: the NVIDIA Open Model Agreement for ARDY, Apache 2.0 for Qwen"
+      "source": "ARDY, the model that makes the motions, is from NVIDIA; the model that reads the text is one we trained from a Jina AI model, and it reads Chinese, Japanese and English",
+      "licence": "Their licenses apply when you use them: the NVIDIA Open Model Agreement for ARDY, and CC BY-NC 4.0, for non-commercial use only, for the model that reads the text"
     },
     "mocap": {
       "title": "{{what}}?",
@@ -790,6 +790,7 @@
     "unreachable": "Can’t connect",
     "installed": "Installed",
     "notInstalled": "Not installed",
+    "needsUpdate": "Needs an update",
     "connectMode": "{{name}} connection type",
     "noUrl": "No address entered",
     "baseDownloadFailed": "Couldn’t download the base model: {{error}}",

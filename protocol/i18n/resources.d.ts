@@ -867,6 +867,7 @@ export interface Resources {
       "turnOn": "前往开启",
       "connect": "前往连接",
       "install": "前往安装",
+      "update": "前往更新",
       "prompt": "动作描述",
       "placeholder": "开心地挥手，再转一圈",
       "busy": "正在生成动作",
@@ -877,6 +878,7 @@ export interface Resources {
       "needPrompt": "请先输入动作描述",
       "noService": "尚未连接动作生成服务",
       "noComponent": "动作组件还没有安装，装好后写一句话就能做新动作",
+      "oldComponent": "已装的动作组件和现在的应用不合用，更新后写一句话就能做新动作",
       "madeSeconds": "生成的动作 │ {{seconds}} 秒"
     },
     "herMotions": {
@@ -7013,8 +7015,8 @@ export interface Resources {
         "none": "内置组件还没有发布适合这台电脑的版本，暂时装不了。请改选「地址」接上你自己运行的动作生成服务",
         "needs": "需要 Apple 芯片的 Mac",
         "local": "动作在这台电脑上生成，你写的描述不会上传",
-        "source": "生成动作的模型 ARDY 来自 NVIDIA，理解文字的模型 Qwen 来自阿里巴巴",
-        "licence": "使用时要遵守它们的许可：ARDY 是 NVIDIA 开放模型协议，Qwen 是 Apache 2.0"
+        "source": "生成动作的模型 ARDY 来自 NVIDIA，理解文字的模型是我们在 Jina AI 的模型上训练的，中文、日文、英文都能直接读",
+        "licence": "使用时要遵守它们的许可：ARDY 是 NVIDIA 开放模型协议；理解文字的模型是 CC BY-NC 4.0，仅限非商业用途"
       },
       "mocap": {
         "title": "{{what}}？",
@@ -7489,6 +7491,7 @@ export interface Resources {
       "unreachable": "无法连接",
       "installed": "已安装",
       "notInstalled": "未安装",
+      "needsUpdate": "需要更新",
       "connectMode": "{{name}} 连接方式",
       "noUrl": "未填写地址",
       "baseDownloadFailed": "下载底模失败：{{error}}",

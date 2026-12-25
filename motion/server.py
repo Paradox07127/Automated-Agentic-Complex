@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """Motion service: keeps an ARDY (default) or Kimodo backend loaded and returns one generated SOMA-30 motion per request.
 
-GET /v1/health, GET /v1/skeleton, POST /v1/generate (npz bytes, B=1), POST /v1/warm (202 at once, no body; a lazily
-loaded text encoder loads on a thread). Every request needs `Authorization: Bearer <token>`.
+GET /v1/health, GET /v1/skeleton, POST /v1/generate (npz bytes, B=1), POST /v1/warm (202 at once, no body; the
+text encoder loads on a thread). Every request needs `Authorization: Bearer <token>`.
 Generations run one at a time on one worker thread; one more may wait, further requests get 503.
-run_mac.sh and run_windows.bat start it with their text encoder.
+run_mac.sh and run_windows.bat start it.
 """
 import argparse
-import hashlib
 import hmac
 import io
 import json
@@ -26,7 +25,7 @@ from urllib.parse import urlsplit
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from text_encoder_mlx import IDLE_S  # noqa: E402
+from text_encoder import IDLE_S, LazyTextEncoder  # noqa: E402
 
 FPS = 30
 MAX_PROMPT = 300
@@ -35,6 +34,7 @@ WEIGHT = (0.0, 5.0)  # what text_weight and path_weight may be
 TIMEOUT_S = 30.0
 MAX_BODY = 1 << 16
 CAPACITY = 2  # one running, one waiting
+TEXT_FILES = ('config.json', 'encoder.json', 'tokenizer.json', 'model.safetensors')
 EFFECTOR_JOINTS = ('LeftHand', 'RightHand', 'LeftFoot', 'RightFoot', 'Hips')
 
 
@@ -182,14 +182,12 @@ def serve(backend, token, host, port, default_steps):
                 return
             path, b = urlsplit(self.path).path, backend
             if path == '/v1/health':
-                health = {'ok': True, 'model': b.model_name, 'device': b.device, 'busy': worker.busy, 'lora': b.lora,
+                health = {'ok': True, 'model': b.model_name, 'device': b.device, 'busy': worker.busy, 'lora': b.lora, 'text_encoder': b.text.status(),
                           'format': 'endfield-soma30-npz/v1',
                           'capabilities': {'effectors': list(EFFECTOR_JOINTS), 'max_seconds': SECONDS[1], 'fps': FPS, 'segments': b.max_segments},
                           'parameters': {'steps': {'min': b.min_steps, 'max': b.max_steps, 'default': default_steps},
                                          **{k: {'min': WEIGHT[0], 'max': WEIGHT[1], 'default': d}
                                             for k, d in zip(('text_weight', 'path_weight'), b.default_weights)}}}
-                if hasattr(b, 'text_status'):
-                    health['text_encoder'] = b.text_status()
                 self._json(200, health)
             elif path == '/v1/skeleton':
                 self._json(200, {**b.skeleton, 'lora': b.lora})
@@ -202,8 +200,7 @@ def serve(backend, token, host, port, default_steps):
                 return
             path = urlsplit(self.path).path
             if path == '/v1/warm':
-                if hasattr(backend, 'warm_text'):
-                    threading.Thread(target=backend.warm_text, name='text-warm', daemon=True).start()
+                threading.Thread(target=backend.text.warm, name='text-warm', daemon=True).start()
                 return self._send(202, b'')
             if path != '/v1/generate':
                 return self._json(404, {'error': 'not found'})
@@ -259,14 +256,8 @@ def main():
     p.add_argument('--parent-pid', type=int, help='exit once this process, which started the service, has')
     p.add_argument('--device', choices=('cuda', 'mps', 'cpu'), default='cuda')
     p.add_argument('--default-steps', type=int)
-    text = p.add_argument_group('ardy and both')
-    text.add_argument('--text-encoder', choices=('llama', 'adapter'), default='adapter')
-    text.add_argument('--text-model', help='a directory for adapter, a GGUF for llama')
-    text.add_argument('--text-projection')
-    text.add_argument('--translate-model', help='adapter: the MLX Qwen3.5 directory')
-    text.add_argument('--llama-server', help='llama: the llama-server executable')
-    text.add_argument('--text-idle-s', type=float, default=IDLE_S, help='the encoder is released after so long unused; 0: never')
-    text.add_argument('--embed-cache', help="an .npz file; its name gets the text model's name and a hash of the other text files")
+    p.add_argument('--text-model', type=Path, required=True, help="the text encoder's directory")
+    p.add_argument('--text-idle-s', type=float, default=IDLE_S, help='the encoder is released after so long unused; 0: never')
     kimodo = p.add_argument_group('kimodo')
     kimodo.add_argument('--lora', help='lora.pt from lora/train.py')
     args = p.parse_args()
@@ -275,28 +266,20 @@ def main():
         sys.exit(f'empty token file: {args.token_file}')
     if args.parent_pid is not None:
         threading.Thread(target=exit_with, args=(args.parent_pid,), daemon=True).start()
+    # It loads on the first prompt, long after the service reports healthy.
+    missing = [str(args.text_model / name) for name in TEXT_FILES if not (args.text_model / name).exists()]
+    if missing:
+        sys.exit(f'text encoder files missing: {", ".join(missing)}; run the motion setup (setup_mac.py or setup_windows.py) again')
+    text = LazyTextEncoder(args.text_model, args.device, args.text_idle_s)
     if args.backend == 'kimodo':
         from backend_kimodo import KimodoBackend
-        backend = KimodoBackend(args.device, lora=args.lora)
+        backend = KimodoBackend(args.device, text, lora=args.lora)
+    elif args.backend == 'both':
+        from backend_both import BothBackend
+        backend = BothBackend(args.device, text)
     else:
-        # These load on the first prompt, long after the service reports healthy.
-        needed = [args.text_model, args.text_projection, args.translate_model if args.text_encoder == 'adapter' else args.llama_server]
-        if args.text_encoder == 'adapter' and args.text_projection:
-            needed.append(Path(args.text_projection).parent / 'config.json')
-        missing = [str(f) for f in needed if not f or not Path(f).exists()]
-        if missing:
-            sys.exit(f'motion text models missing: {", ".join(missing)}; run the motion setup (setup_mac.py or setup_windows.py) again')
-        cache = args.embed_cache and Path(args.embed_cache)
-        if cache:  # one file per encoder: another quantization, projection or translator embeds differently
-            files = hashlib.sha256('\0'.join((args.text_encoder, args.text_projection, args.translate_model or '')).encode()).hexdigest()[:8]
-            cache = cache.with_name(f'{cache.stem}-{Path(args.text_model).name.removesuffix(".gguf")}-{files}{cache.suffix}')
-        if args.backend == 'both':
-            from backend_both import BothBackend as Backend
-        else:
-            from backend_ardy import ArdyBackend as Backend
-        backend = Backend(args.device, text_encoder=args.text_encoder, text_model=args.text_model, text_projection=args.text_projection,
-                          translate_model=args.translate_model, llama_server=args.llama_server, text_idle_s=args.text_idle_s,
-                          embed_cache=cache)
+        from backend_ardy import ArdyBackend
+        backend = ArdyBackend(args.device, text)
     server = serve(backend, token, args.host, args.port, args.default_steps or backend.default_steps)
     print(f'listening on {args.host}:{server.server_address[1]} model {backend.model_name} device {args.device}', flush=True)
     server.serve_forever()

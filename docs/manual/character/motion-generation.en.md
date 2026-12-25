@@ -26,7 +26,7 @@ It needs a motion generation component, which you install with one click in the 
 
 The download size and the space it takes are shown when you install. The models and software packages come from their publishers’ own addresses (Hugging Face, GitHub, PyTorch and the Python package index). The download is large, so check your network and disk space first; while it installs, it needs extra free space for a short time, at most as much as the download. You can click "Cancel" while it downloads. If it doesn't install, the row says why; click "Install" to try again, and what was downloaded is not downloaded again.
 
-The component stays only in the app's own folder and doesn't change other software on your computer. If you don't want it anymore, click "Remove" on the same row. ARDY, the model that makes the motions, is from NVIDIA and is used under the NVIDIA Open Model Agreement; Qwen, the model that reads the text, is from Alibaba and is used under Apache 2.0.
+The component stays only in the app's own folder and doesn't change other software on your computer. If you don't want it anymore, click "Remove" on the same row. ARDY, the model that makes the motions, is from NVIDIA and is used under the NVIDIA Open Model Agreement; the model that reads the text is one we trained from a Jina AI model, and is used under CC BY-NC 4.0, for non-commercial use only.
 
 If you have deployed your own motion generation service, choose "Address" as the connection mode, fill it in, and click "Save"; then paste the service's token into [Motion Generation Service Token](app:features/motionToken) and click "Save". When you change the address, the old token is not sent to the new one: enter a new token. It works again if you go back to the old address, or click "Remove" to delete it. `http://` works only for this computer, the local network, `.local` and Tailscale addresses; every other address must use `https://`.
 
@@ -36,7 +36,7 @@ If you have deployed your own motion generation service, choose "Address" as the
 ## Generate a motion
 
 1. Open [Operator › Motions](app:character/motion) and click the "Generate" tab.
-2. Describe the motion in up to 300 characters, and click "Generate".
+2. Describe the motion in Chinese, Japanese or English, in up to 300 characters, and click "Generate".
 3. When it's ready, the preview on the left plays it once. If you don't like it, change the description, or click "Regenerate".
 4. To see her do it on the desktop, click "Desktop Preview" at the bottom.
 
@@ -74,6 +74,7 @@ While she is idle, she sometimes does one of the motions in your favorites.
 | Message | What to do |
 | --- | --- |
 | The motion generation component is not installed yet | Click "Install", then "Install" on the "Motion Generation Component" row |
+| The installed motion generation component doesn’t work with this version of the app | Click "Update", then "Update" on the "Motion Generation Component" row |
 | Motion generation service is not connected | Click "Connect", then choose "Built-In" as the connection mode and install the motion generation component, or choose "Address", fill it in and click "Save" |
 | No version of the built-in component is published for this computer yet | Click "Refresh" and try again. If there is still none, deploy the service yourself as on this page on the website, then choose "Address" to connect it |
 | The motion generation service is not set up or unreachable | See whether the motion generation component is installed; with your own service, whether it is running and the address and token are right. Then click "Test Connection" |
@@ -104,10 +105,8 @@ The setup script downloads models and packages from Hugging Face, GitHub and the
 
 | Installed on | Downloads | Total |
 | --- | --- | --- |
-| Mac | Motion model ARDY 0.77 GB, text model Qwen3-Embedding-0.6B 1.21 GB plus its adapter 0.07 GB, Qwen3.5-2B for translating Chinese into English 4.57 GB, Python packages 0.26 GB | About 6.9 GB |
-| Windows | Motion model ARDY 0.77 GB plus projection 0.07 GB, the `Q4_K_M` build of the text model Qwen3-8B 5.03 GB, llama.cpp 0.04 GB, the CUDA build of PyTorch 1.99 GB | About 7.9 GB, plus the other Python packages ARDY needs; see their download pages for sizes |
-
-On Windows, with the `Q6_K` build, the text model is 6.73 GB.
+| Mac | Motion model ARDY 0.77 GB, text model Multilingual-kimodo 0.25 GB, Python packages 0.20 GB | About 1.2 GB |
+| Windows | Motion model ARDY 0.77 GB, text model Multilingual-kimodo 0.25 GB, the CUDA build of PyTorch 1.99 GB, other Python packages 0.09 GB | About 3.1 GB |
 
 ### Step 1: Make a token
 
@@ -134,8 +133,6 @@ python3.12 motion/setup_mac.py ~/motion-service
 cd Automated-Agentic-Complex
 py -3.12 motion\setup_windows.py D:\motion-service
 ```
-
-The default text model is `Q4_K_M`. If you have plenty of video memory, you can add `--quant Q6_K` at the end: a little better quality, a little more memory.
 
 When it's done, the last line prints a start command. Note it down, and replace `TOKEN_FILE` in it with the full path of your token file.
 
@@ -168,9 +165,8 @@ If the answer has `"ok": true`, it's ready. Then paste the line in the token fil
 | Option | What it does | Default |
 | --- | --- | --- |
 | `--text-idle-s <seconds>` | How long without a new description before the text model is released from memory; 0 keeps it loaded | 900 |
-| `--text-model <file>` | On Windows, the path of the `Q6_K` model when you use it | `Q4_K_M` |
 
-After the text model is released, the next new description has to load it again and takes a few seconds longer.
+After the text model is released, the next new description has to load it again and takes a little longer.
 
 ## Connect another motion model
 

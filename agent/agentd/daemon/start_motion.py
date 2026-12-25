@@ -8,7 +8,7 @@ from infra import paths, plugins
 from infra.platform import MODEL_MEMORY, port_program
 from infra.service_http import ServiceError
 from infra.urls import is_loopback
-from motion.installed import COMPONENT as MOTION, InstalledProvider, RUN_DIR, Server as InstalledMotion
+from motion.installed import COMPONENT as MOTION, InstalledProvider, OLDEST as OLDEST_MOTION, RUN_DIR, Server as InstalledMotion
 from motion.provider import HttpMotionProvider
 from observation.privacy import saved_value
 from voice.providers.breeze_cpp_proc import list_devices, run_device
@@ -91,7 +91,8 @@ def start(server, args, motion_settings, mocap_settings):
     from mocap.service import MocapService
     state_dir = server.state_dir
     motion_settings.follow(vars(args))
-    installed = InstalledMotion(state_dir / RUN_DIR, lambda: server.component_store.payload(MOTION)) if args.motion_app else None
+    installed = InstalledMotion(state_dir / RUN_DIR, lambda: server.component_store.payload(MOTION, OLDEST_MOTION)) \
+        if args.motion_app else None
     server.motion = Performer(motion_settings, server.registry.publish_event,
                               lambda: server.characters.package(server.character), paths.rig_cache(state_dir),
                               offer=server.spatial.offer, stage=lambda: server.spatial.motion_stage(), trace=server._trace,

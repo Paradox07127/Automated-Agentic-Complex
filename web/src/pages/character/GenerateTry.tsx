@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
+import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
 import { navigate } from '../../shell/nav';
@@ -54,7 +55,7 @@ function tryReason(reason: string): string {
 export function GenerateTry(p: GenerateTryProps) {
   const { t } = useTranslation(['character', 'common']);
   // null until it is read; a failed read leaves it to the model's own answer.
-  const [setup, setSetup] = useState<{ app: boolean; off: boolean } | null>(null);
+  const [setup, setSetup] = useState<{ app: boolean; off: boolean; old?: boolean } | null>(null);
   const [text, setText] = useState('');
   const [run, setRun] = useState<{ character: string; run: Run }>({ character: p.character, run: { phase: 'idle' } });
   const [made, setMade] = useState(0);
@@ -63,9 +64,11 @@ export function GenerateTry(p: GenerateTryProps) {
   const shown = useRef(p.character);
   shown.current = p.character;
   const { motion_generation: enabled, motion_capture: captures } = usePlugins();
+  // Read again when an install of the component begins or ends.
+  const installing = useRuntimeSnapshot()?.installs[SERVICE_COMPONENT.motion]?.state;
   useEffect(() => {
     if (enabled) readServiceSetup('motion').then(setSetup, () => setSetup({ app: false, off: false }));
-  }, [enabled]);
+  }, [enabled, installing]);
   const now = run.character === p.character ? run.run : ({ phase: 'idle' } as const);
 
   const generate = () => {
@@ -97,9 +100,9 @@ export function GenerateTry(p: GenerateTryProps) {
     return (
       <div className={styles.pane}>
         <div className={styles.connect} data-generate={enabled ? 'off' : 'plugin-off'}>
-          <p className={styles.why}>{install ? t('generate.noComponent') : enabled ? t('generate.noService') : offReason('motion_generation')}</p>
+          <p className={styles.why}>{install ? t(setup.old ? 'generate.oldComponent' : 'generate.noComponent') : enabled ? t('generate.noService') : offReason('motion_generation')}</p>
           <Btn variant="primary" go onClick={() => navigate(enabled ? { page: 'features', item: 'svc_motion', ...(install && { focus: `set-comp_${SERVICE_COMPONENT.motion}` }) } : switchRoute('motion_generation'))}>
-            {t(install ? 'generate.install' : enabled ? 'generate.connect' : 'generate.turnOn')}
+            {t(install ? (setup.old ? 'generate.update' : 'generate.install') : enabled ? 'generate.connect' : 'generate.turnOn')}
           </Btn>
         </div>
         <HerMotions character={p.character} stamp={p.stamp} toast={p.toast} selected={p.selected} onSelect={p.onSelect} onTable={p.onTable} off={enabled || captures ? undefined : offReason('motion_generation')} />

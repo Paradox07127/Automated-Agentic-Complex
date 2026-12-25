@@ -7,7 +7,7 @@ import { formatClock } from '../../../../../protocol/ui-bridge/time.mts';
 import { get, post } from '../../../bridge/agentd';
 import type { ComponentInUse } from '../../../bridge/components';
 import { useRuntimeSnapshot } from '../../../data/runtimeSnapshot';
-import { type AppService, CARD_TABLE, compareVersions, isServiceComponent, offerOf, refusal, RUNNING, SERVICE_COMPONENT, type StartInstalls, VOICE_ENGINE, type WireComponentEntry, type WireComponentJob, type WireComponents } from '../../../../../protocol/ui-bridge/components.mts';
+import { type AppService, CARD_TABLE, compareVersions, fits, isServiceComponent, offerOf, refusal, RUNNING, SERVICE_COMPONENT, type StartInstalls, VOICE_ENGINE, type WireComponentEntry, type WireComponentJob, type WireComponents } from '../../../../../protocol/ui-bridge/components.mts';
 import { Btn } from '../../../ui';
 import { LoadBar } from '../../../ui/game';
 import { failure } from '../api';
@@ -47,7 +47,7 @@ interface ComponentRow {
   job: WireComponentJob | null;
   /** A failed install, a broken store copy, one this app cannot use, or an entry it cannot or that is revoked; `bad` for the first two. */
   note: { text: string; bad: boolean; info?: string } | null;
-  /** agentd's store has a whole copy that this app does not launch with. */
+  /** agentd's store has a whole copy that this app does not run with. */
   unfit: boolean;
 }
 
@@ -71,7 +71,8 @@ function componentRows(launched: readonly ComponentInUse[] | null, body: WireCom
     const job = at && 'id' in at ? at : (jobs.find((j) => j.id === id) ?? null);
     const current = inUse?.version ?? stored?.version ?? null;
     // agentd runs a service's component straight from the store.
-    const unfit = launched !== null && inUse === null && stored !== null && !stored.broken && !isServiceComponent(id) && !(job && RUNNING.has(job.state));
+    const unfit = stored !== null && !stored.broken && !(job && RUNNING.has(job.state))
+      && (isServiceComponent(id) ? !fits(id, stored.version) : launched !== null && inUse === null);
     const refused = body !== null && offer === null ? refusal(body, id) : null;
     // What the app launches with needs no other version.
     const why = refused === 'needs_app' && (inUse !== null || (stored !== null && !unfit)) ? null : refused;
@@ -249,18 +250,23 @@ export function ComponentLine({ c, row, info, confirm }: { c: Components; row: C
   );
 }
 
-export const hasService = (b: WireComponents, id: AppService) => b.store.installed.some((c) => c.id === SERVICE_COMPONENT[id]);
+/** Built-in service `id`'s component: none, a version this app does not run with (`old`), or one it does. */
+export function serviceCopy(b: WireComponents, id: AppService): 'none' | 'old' | 'ok' {
+  const copy = b.store.installed.find((c) => c.id === SERVICE_COMPONENT[id]);
+  return copy === undefined ? 'none' : fits(copy.id, copy.version) ? 'ok' : 'old';
+}
 
 /** The index has no built-in service `id` for this computer and none is installed, so 应用内置 cannot be installed here. */
 export const noServiceVersion = (b: WireComponents, id: AppService) =>
-  !b.available.some((e) => e.id === SERVICE_COMPONENT[id]) && !hasService(b, id) && (b.index.state === 'ready' || b.index.reason === 'unpublished');
+  !b.available.some((e) => e.id === SERVICE_COMPONENT[id]) && serviceCopy(b, id) === 'none' && (b.index.state === 'ready' || b.index.reason === 'unpublished');
 
-/** Whether service `id` is set up, for the pages that use it: `off` with 关闭, or with 应用内置 (`app`) and no component installed; `unpublished`: none can be. */
-export async function readServiceSetup(id: AppService): Promise<{ app: boolean; off: boolean; unpublished: boolean }> {
+/** Whether service `id` is set up, for the pages that use it: `off` with 关闭, or with 应用内置 (`app`) and no component installed that this app runs with; `old`: the installed one needs an update; `unpublished`: none can be installed. */
+export async function readServiceSetup(id: AppService): Promise<{ app: boolean; off: boolean; old?: boolean; unpublished: boolean }> {
   const { mode } = (await getBridge().services.read())[id];
   if (mode !== 'app') return { app: false, off: mode === 'off', unpublished: false };
   const b = await get<WireComponents>('/components');
-  return { app: true, off: !hasService(b, id), unpublished: noServiceVersion(b, id) };
+  const copy = serviceCopy(b, id);
+  return { app: true, off: copy !== 'ok', old: copy === 'old', unpublished: noServiceVersion(b, id) };
 }
 
 function Refresh({ c, reading = false }: { c: Components; reading?: boolean }) {

@@ -18,7 +18,7 @@ import { FirstUseLine, firstUse } from '../firstUse';
 import { labelOf, usePluginsOn } from '../registry';
 import { SetRow } from '../SetRow';
 import { BreezeRows, breezeEstimate, useBreezeModels, useVoiceBase } from './BreezeModels';
-import { ComponentLine, hasService, noServiceVersion, ServiceComponentLine, setFirstUse, useFirstUses, useMissing, type Components } from './Components';
+import { ComponentLine, noServiceVersion, serviceCopy, ServiceComponentLine, setFirstUse, useFirstUses, useMissing, type Components } from './Components';
 import { MocapTokenRow, MotionTokenRow } from './ServiceSecrets';
 import { TtsSecretRows } from './SpeakService';
 import type { ServiceId, ServiceMode, ServiceRecord } from '../../../../../protocol/ui-bridge/shell.mts';
@@ -266,6 +266,9 @@ function Card({ row, name, use, ctl, note, children }: { row: string; name: stri
   );
 }
 
+/** 应用内置's lamp by what serviceCopy finds. */
+const COPY = { none: ['idle', 'notInstalled'], old: ['broken', 'needsUpdate'], ok: ['ok', 'installed'] } as const;
+
 function Service({ id, use, record, runtime, components, ...run }: ServiceProps) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const compact = useCompact();
@@ -277,14 +280,14 @@ function Service({ id, use, record, runtime, components, ...run }: ServiceProps)
   const { row, name, dirty, draft, locked, pickMode, fields } = useServiceCard(id, record, { disabled: run.disabled, unreachable });
   const { managed, rt, controls, note } = useRun(id, record, runtime, run, pluginOff);
   // Undefined until the components are read.
-  const installed = components?.body ? hasService(components.body, id) : undefined;
+  const copy = components?.body ? serviceCopy(components.body, id) : undefined;
   // 关闭 already shows on the 接法 segments, so an off service has no lamp.
   let lamp: ReactNode = null;
   if (dirty) lamp = <StatusTag state="waiting" label={t('services.unsaved')} />;
   else if (record.mode !== 'off' && pluginOff)
     lamp = savedOn[owner!] ? <StatusTag state="waiting" label={t('shared.restartToApply')} /> : <StatusTag state="stopped" label={t('services.pluginOff')} />;
   else if (record.mode === 'app') {
-    if (installed !== undefined) lamp = <StatusTag state={installed ? 'ok' : 'idle'} label={installed ? t('services.installed') : t('services.notInstalled')} />;
+    if (copy !== undefined) lamp = <StatusTag state={COPY[copy][0]} label={t(`services.${COPY[copy][1]}`)} />;
   } else if (record.mode !== 'off' && !managed) {
     const reachable = rt?.reachable ?? null;
     lamp = reachable === null ? <StatusTag state="waiting" label={t('services.checking')} />
@@ -295,7 +298,7 @@ function Service({ id, use, record, runtime, components, ...run }: ServiceProps)
     <>
       {draft.mode === 'app' ? components && <ServiceComponentLine c={components} id={id} /> : fields}
       {/* Keyed by the saved record: a test result, a typed token and the read belong to the service it names. */}
-      {id === 'motion' && <MotionTokenRow key={JSON.stringify(record)} pending={dirty} app={draft.mode === 'app'} configured={record.mode === 'app' ? installed !== false : record.mode !== 'off'} up={managed ? rt?.state?.kind === 'running' : rt?.reachable === true} />}
+      {id === 'motion' && <MotionTokenRow key={JSON.stringify(record)} pending={dirty} app={draft.mode === 'app'} configured={record.mode === 'app' ? copy === undefined || copy === 'ok' : record.mode !== 'off'} up={managed ? rt?.state?.kind === 'running' : rt?.reachable === true} />}
       {id === 'mocap' && <MocapTokenRow key={JSON.stringify(record)} pending={dirty} app={draft.mode === 'app'} unpublished={components?.body != null && noServiceVersion(components.body, id)} />}
     </>
   );

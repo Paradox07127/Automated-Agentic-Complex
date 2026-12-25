@@ -149,7 +149,7 @@ This project builds on, integrates, or takes inspiration from the following open
 ### Motion, 3D Import & Video Mocap
 
 - **[NVIDIA ARDY](https://github.com/nv-tlabs/ardy)** & **[NVIDIA Kimodo](https://github.com/nv-tlabs/kimodo)**: The two backends of the optional SOMA-30 motion generation service (ARDY by default); the root/end-effector constraint format is Kimodo's.
-- **[kimodo-qwen3-projection](https://huggingface.co/Qian2501/kimodo-qwen3-projection)**: Community projection weights that let motion generation use a Qwen3 text encoder (downloaded at deployment).
+- **[jina-embeddings-v5-text-nano](https://huggingface.co/jinaai/jina-embeddings-v5-text-nano-text-matching)**: What [Multilingual-kimodo](https://huggingface.co/Iridium-193/Multilingual-kimodo), the text encoder of motion generation, was trained from (CC BY-NC 4.0, downloaded when installed).
 - **[InstantHMR](https://github.com/Naturalpad-studio/InstantHMR)** & **[MediaPipe Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker)**: Body pose, 3D hand, and facial/iris-gaze tracking backends for optional video motion capture (`mocap/`).
 - **[YOLOX](https://github.com/Megvii-BaseDetection/YOLOX)**: Person detection for video motion capture.
 - **[ufbx](https://github.com/ufbx/ufbx)**: FBX parser used for external motion import.

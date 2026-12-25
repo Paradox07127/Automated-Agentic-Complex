@@ -56,7 +56,7 @@ describe('settings › 服务 › 组件', () => {
 
   it.each([
     ['动捕组件', 'service.mocap', ['228 MB', '546 MB', '非商业']],
-    ['动作组件', 'service.motion', ['4.8 GB', '5.7 GB', '本应用的文件夹', 'Apple 芯片', 'ARDY', 'Apache 2.0']],
+    ['动作组件', 'service.motion', ['1.2 GB', '2.0 GB', '本应用的文件夹', 'Apple 芯片', 'ARDY', '仅限非商业用途']],
   ])('安装%s downloads only after its size, needs, place and licence were shown and agreed to', async (title, id, told) => {
     const { install } = await draw();
     const ask = async () => {
@@ -89,6 +89,20 @@ describe('settings › 服务 › 组件', () => {
     expect(install.mock.calls).toEqual([['props.cardtable', {}]]);
   });
 
+  it('a service\'s component this app no longer runs with says so on its row, with its update or that there is none', async () => {
+    const app = cardTable(null, []), motion = componentsBody().available.find((e) => e.id === 'service.motion')!, old = { ...motion, version: '1.1' };
+    app.body.store.installed = [{ id: motion.id, version: '1.1', bytes: 1, platform: 'macos-arm64', broken: null }];
+    app.body.available = [old, motion];
+    await draw(app);
+    expect(row('动作组件').textContent).toContain('已装的版本和现在的应用不合用，需要更新');
+    expect(within(row('动作组件')).getByRole('button', { name: '更新动作组件' })).toBeTruthy();
+    cleanup();
+    app.body.available = [old];
+    await draw(app);
+    expect(row('动作组件').textContent).toContain('没有适合这个版本应用的下载');
+    expect(within(row('动作组件')).queryByRole('button', { name: /^(安装|更新)/ })).toBeNull();
+  });
+
   it('a component only another version of the app runs with says so and offers nothing', async () => {
     for (const stored of [null, '1.0.0']) {
       await draw(cardTable(stored, [['2.0.0', false, true]]));
@@ -106,13 +120,14 @@ describe('settings › 服务 › 组件', () => {
   });
 
   it('刷新 stays while the list is not published and an installed component no longer fits', async () => {
-    for (const [stored, there] of [['1.0.0', true], [null, false]] as const) {
+    for (const [stored, there, motion] of [['1.0.0', true, null], [null, false, null], [null, true, '1.1']] as const) {
       const app = cardTable(stored, []);
+      if (motion) app.body.store.installed.push({ id: 'service.motion', version: motion, bytes: 1, platform: 'macos-arm64', broken: null });
       Object.assign(app.body.index, { state: 'failed', reason: 'unpublished' });
       await draw(app);
-      // Two are the services', which have nothing to install either.
-      expect(screen.getAllByRole('button', { name: '刷新' })).toHaveLength(there ? 3 : 2);
-      for (const title of ['动作组件', '动捕组件']) expect(row(title).textContent).toContain('还没有发布适合这台电脑的版本');
+      // The services with nothing installed have one each.
+      expect(screen.getAllByRole('button', { name: '刷新' })).toHaveLength((there ? 1 : 0) + (motion ? 1 : 2));
+      for (const title of motion ? ['动捕组件'] : ['动作组件', '动捕组件']) expect(row(title).textContent).toContain('还没有发布适合这台电脑的版本');
       expect(screen.queryByText('还没有适合这台电脑的版本') !== null).toBe(there);
       cleanup();
     }

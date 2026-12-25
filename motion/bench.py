@@ -2,7 +2,7 @@
 """Acceptance benchmark for the motion service.
 
 1. cold: the first generate after start; warm: 10 more ("a person waves their right hand", 4 s, --steps or the service's default), wall and X-Generate-Ms.
-2. text: the first prompt of each prompt class x seeds 0-4, written as a score_p7.py motion dir (<out>/text: meta.json, joints.npz).
+2. text: the first prompt of each prompt class x seeds 0-4, written as eval_tmr.py's text dir (<out>/text: meta.json, joints.npz).
 3. turn90: the turn90 root scene (gen_geom.py), seed 0; end error of the smooth root against the origin.
 4. --tmr: eval_tmr.py's TMR-SOMA-RP-v1 scores of the text motions (TMR_DIR and MODELS_DIR as there).
 usage: bench.py --url URL [--token-file PATH] [--steps N] [--tmr TMR_DIR MODELS_DIR] --prompts prompts.json --out DIR   (prints the summary JSON)
@@ -82,8 +82,8 @@ def main():
         batch = []
         for label, text in zip(labels, texts):
             motion, r = c.generate(prompt=text, seconds=SECONDS, **steps, seed=seed, constraints={'root': START})
-            batch.append(motion['posed_joints'][0].astype('f4')); records.append({'cond': 'qwen', 'seed': seed, 'label': label, **r})
-        joints[f'qwen-seed{seed}'] = np.stack(batch)
+            batch.append(motion['posed_joints'][0].astype('f4')); records.append({'seed': seed, 'label': label, **r})
+        joints[f'seed{seed}'] = np.stack(batch)
     text_dir = out / 'text'; text_dir.mkdir(exist_ok=True)
     np.savez_compressed(text_dir / 'joints.npz', **joints)
     (text_dir / 'meta.json').write_text(json.dumps({'framework': health['model'], 'model': health['model'], 'steps': a.steps if a.steps is not None else health['parameters']['steps']['default'], 'frames': SECONDS*30, 'fps': 30,

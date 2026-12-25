@@ -1,8 +1,8 @@
 """LoRA fine-tuning of Kimodo-SOMA-RP-v1.2 on a clip dataset, mixed with Kimodo's own samples (notes/research/
 kimodo-finetune-20261105/lora-report.md). server.py --lora merges the result.
 
-  encode      vectors of every manifest text and the eval prompts through the service's Qwen3 projection, keyed by the
-              text's sha256.
+  encode      vectors of every manifest text and the eval prompts from the service's text encoder, keyed by the text's
+              sha256.
   selfsample  Kimodo samples through the service's generate path: each generate body (no seed) of the --prompts JSON
               list for seeds 0..N-1, written as a dataset with the prompt as caption.
   train       rank-8 LoRA (--rank, --alpha) on the q/k/v rows of in_proj_weight in the 32 attention layers of both stages
@@ -36,6 +36,8 @@ from kimodo import constraints as cs  # noqa: E402
 from kimodo.geometry import cont6d_to_matrix  # noqa: E402
 from kimodo.motion_rep.stats import Stats  # noqa: E402
 from kimodo.skeleton.kinematics import joints_from_global_rots  # noqa: E402
+from text_encoder import LazyTextEncoder  # noqa: E402
+from text_encoder_multilingual import MultilingualEncoder  # noqa: E402
 
 DEV = 'cuda'
 MAX_FRAMES = 10*sv.FPS
@@ -243,11 +245,6 @@ def save_replace(obj, path):
     os.replace(tmp, path)
 
 
-def text_encoder_id():
-    qwen, projection = bk.qwen_paths()
-    return f'{qwen.name} mean-pooled through {projection.name} sha256 {hashlib.sha256(projection.read_bytes()).hexdigest()}'
-
-
 def manifest_texts(dirs):
     texts = {}
     for d in dirs:
@@ -261,10 +258,10 @@ def manifest_texts(dirs):
 def encode(args):
     texts = manifest_texts(args.data)
     texts.update({text_key(p): p for p in EVAL_PROMPTS})
-    backend = bk.KimodoBackend(DEV)
-    with torch.inference_mode():
-        vecs = {k: backend._encode(t)[0].float().cpu().clone() for k, t in texts.items()}
-    encoder = text_encoder_id()
+    reader = MultilingualEncoder(args.text_model, DEV)
+    vecs = {k: torch.from_numpy(reader.embed(t)[0]) for k, t in texts.items()}
+    weights = Path(args.text_model, 'model.safetensors').read_bytes()
+    encoder = f'{Path(args.text_model).name} sha256 {hashlib.sha256(weights).hexdigest()}'
     torch.save({'encoder': encoder, 'texts': texts, 'vecs': vecs}, args.out)
     print(json.dumps({'texts': len(texts), 'encoder': encoder, 'out': args.out}))
 
@@ -277,7 +274,7 @@ def selfsample(args):
         raise SystemExit(f'{args.prompts}: bodies {several} have several segments; selfsample takes one prompt per body')
     out = Path(args.out)
     (out/'clips').mkdir(parents=True, exist_ok=True)
-    backend = bk.KimodoBackend(DEV)
+    backend = bk.KimodoBackend(DEV, LazyTextEncoder(args.text_model, DEV))
     rows = []
     for i, body in enumerate(bodies):
         for seed in range(args.seeds):
@@ -292,7 +289,7 @@ def selfsample(args):
 
 
 def service(model, vecs):
-    """KimodoBackend over an already loaded model whose prompts come from vecs (prompt: [4096]) instead of Qwen."""
+    """KimodoBackend over an already loaded model whose prompts come from vecs (prompt: [4096]) instead of a text encoder."""
     b = object.__new__(bk.KimodoBackend)
     b.model, b.device, b.sk = model, DEV, model.skeleton
     b._encode = lambda prompt: vecs[prompt][None]
@@ -525,9 +522,11 @@ def main():
     sub = p.add_subparsers(dest='cmd', required=True)
     e = sub.add_parser('encode')
     e.add_argument('--data', action='append', required=True)
+    e.add_argument('--text-model', required=True, help="the text encoder's directory")
     e.add_argument('--out', required=True)
     s = sub.add_parser('selfsample')
     s.add_argument('--prompts', required=True)
+    s.add_argument('--text-model', required=True, help="the text encoder's directory")
     s.add_argument('--seeds', type=int, required=True)
     s.add_argument('--out', required=True)
     t = sub.add_parser('train')

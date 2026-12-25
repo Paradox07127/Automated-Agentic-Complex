@@ -12,7 +12,7 @@ from components.index import Index
 from components.store import Store
 from infra.platform import COMPONENT_PLATFORM
 from infra.service_http import ServiceError
-from motion.installed import COMPONENT, InstalledProvider, Server
+from motion.installed import COMPONENT, OLDEST, InstalledProvider, Server
 from motion.performer import Performer
 
 # Prints the line motion/server.py prints once it listens. It takes a moment to start and to generate.
@@ -52,16 +52,16 @@ class InstalledMotionTest(base.MotionCase):
         self.store = self.server.component_store = Store(self.state / "components")
         self.server.component_index = Index(None)
         (self.state / "server.py").write_text(SCRIPT, encoding="utf-8")
-        self.installed = Server(self.state / "run", lambda: self.store.payload(COMPONENT), self.state / "server.py")
+        self.installed = Server(self.state / "run", lambda: self.store.payload(COMPONENT, OLDEST), self.state / "server.py")
         self.addCleanup(self.installed.close)
         self.provider = InstalledProvider(self.installed)
         self.provider.skeleton = lambda url, token: {}
 
-    def install(self):
-        folder = self.store.root / COMPONENT / "1.0"
+    def install(self, version=OLDEST):
+        folder = self.store.root / COMPONENT / version
         support.component_python(folder / "payload")
         (folder / "component.json").write_text(json.dumps({"platform": "macos-arm64", "bytes": 1}), encoding="utf-8")
-        (self.store.root / "installed.json").write_text(json.dumps({COMPONENT: "1.0"}), encoding="utf-8")
+        (self.store.root / "installed.json").write_text(json.dumps({COMPONENT: version}), encoding="utf-8")
 
     def test_every_request_finds_the_service_whenever_it_last_started_and_keeps_it_running(self):
         self.install()
@@ -84,7 +84,7 @@ class InstalledMotionTest(base.MotionCase):
 
     def test_an_update_ends_the_service_that_runs_from_the_old_files_and_the_next_request_runs_the_new_ones(self):
         self.install()
-        data, entry = packages.archive(COMPONENT, "1.1", COMPONENT_PLATFORM, setup="")
+        data, entry = packages.archive(COMPONENT, "1.10", COMPONENT_PLATFORM, setup="")
         opener = catalog.FakeOpener({**catalog.listing([entry]), entry["url"]: data})
         self.store._opener = opener
         self.server.component_index = Index(catalog.INDEX_URL, COMPONENT_PLATFORM, opener, {"runtime.python": "3.13.9"})
@@ -94,22 +94,25 @@ class InstalledMotionTest(base.MotionCase):
         self.provider.health(COMPONENT, None)
         self.assertIsNotNone(self.installed.status().server_pid)
         self.request("POST", "/components/refresh", {})
-        self.assertEqual(self.request("POST", "/components/install", {"id": COMPONENT, "version": "1.1"})[0], 202)
+        self.assertEqual(self.request("POST", "/components/install", {"id": COMPONENT, "version": "1.10"})[0], 202)
         support.until(self, lambda: self.store.jobs()[0]["state"] in ("done", "failed"))
         self.assertEqual((self.store.jobs()[0]["reason"], self.installed.status().server_pid), (None, None))
-        self.assertFalse((self.store.root / COMPONENT / "1.0").exists())
+        self.assertFalse((self.store.root / COMPONENT / OLDEST).exists())
         self.provider.health(COMPONENT, None)
         self.assertIsNotNone(self.installed.status().server_pid)
 
-    def test_it_works_as_soon_as_its_component_is_installed_and_not_once_that_is_removed(self):
+    def test_it_works_as_soon_as_a_component_it_runs_with_is_installed_and_not_once_that_is_removed(self):
         self.server.motion = Performer(self.settings, lambda *args: None, lambda: base.fixture_package(self.state / "pkg"),
                                        self.state / "cache", offer=lambda spec: (True, None), client=self.provider,
                                        retarget=base.FakeRetarget, installed=self.installed, service_url=COMPONENT)
-        with self.assertNoLogs("voice.providers.local_proc"):
-            self.assertEqual(self.request("POST", "/motion/test", {}), (200, {"ok": False, "reason": "no_service"}))
-            self.server.motion.prewarm("generated")
-            self.server.motion.warm("generated")
-        self.assertIsNone(self.installed.status().server_pid)
+        for version in (None, "1.1"):  # the second has the models of an earlier app's service
+            with self.subTest(version), self.assertNoLogs("voice.providers.local_proc"):
+                if version is not None:
+                    self.install(version)
+                self.assertEqual(self.request("POST", "/motion/test", {}), (200, {"ok": False, "reason": "no_service"}))
+                self.server.motion.prewarm("generated")
+                self.server.motion.warm("generated")
+                self.assertIsNone(self.installed.status().server_pid)
         self.install()
         self.assertEqual(self.request("GET", "/motion/settings")[1]["ranges"], {})
         self.assertEqual(self.installed.status().state, "stopped")  # looking at the settings loads no model

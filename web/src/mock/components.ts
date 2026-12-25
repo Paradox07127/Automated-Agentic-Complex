@@ -22,7 +22,7 @@ const entry = (e: Pick<WireComponentEntry, 'id' | 'version' | 'kind' | 'title' |
 const AVAILABLE: readonly WireComponentEntry[] = [
   entry({ id: 'voice.gsv', version: '1.1.0', kind: 'engine', title: 'GPT-SoVITS 引擎', bytes: 398_458_880 }),
   entry({ id: 'props.cardtable', version: '1.2.0', kind: 'weights', title: '牌桌素材', bytes: 31_457_280 }),
-  entry({ id: 'service.motion', version: '1.0', kind: 'engine', title: 'Motion generation service', bytes: 5_120_525_948, installed_bytes: 6_080_097_444 }),
+  entry({ id: 'service.motion', version: '1.2', kind: 'engine', title: 'Motion generation service', bytes: 1_255_000_000, installed_bytes: 2_200_000_000 }),
   entry({ id: 'service.mocap', version: '1.0', kind: 'engine', title: 'Motion capture service', bytes: 238_738_605, installed_bytes: 573_000_000 }),
   entry({ id: 'engine.mocap', version: '2.0.0', kind: 'engine', title: 'Video Mocap Engine', bytes: 1_288_490_188 }),
   entry({ id: 'runtime.cuda', version: '12.4', kind: 'runtime', title: 'CUDA Runtime', bytes: 2_147_483_648, revoked: '签名密钥已轮换', installable: false }),

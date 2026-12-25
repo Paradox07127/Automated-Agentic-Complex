@@ -32,29 +32,29 @@ python3 packaging/native_bundle.py verify DIRECTORY
 
 `motion/` provides reference implementations with NVIDIA ARDY (default, `ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60`) and Kimodo that generate SOMA-30 motion from a text description. agentd's Motion Generation feature can connect to any compatible service. See [External motion generation service](motion-provider.en.md).
 
-`services.motion` defaults to `app`: agentd (`agent/agentd/motion/installed.py`) runs the app's own `motion/server.py` (in the agentd component's `payload/services/motion`) on ARDY, with the Python and models of the component `service.motion`. It starts at the first use, stops 15 minutes after the last one, listens on a free loopback port and gets a new token at each start. Without the component the reason is `no_service`; a start that fails gives `ensure_failed`. Its output is `motion-run/logs/server.out` in the state directory; it holds the motion descriptions, and clearing local data deletes it.
+`services.motion` defaults to `app`: agentd (`agent/agentd/motion/installed.py`) runs the app's own `motion/server.py` (in the agentd component's `payload/services/motion`) on ARDY, with the Python and models of the component `service.motion`. It starts at the first use, stops 15 minutes after the last one, listens on a free loopback port and gets a new token at each start. Without the component, or with one before `OLDEST` in `installed.py`, the reason is `no_service`; a start that fails gives `ensure_failed`. Its output is `motion-run/logs/server.out` in the state directory; clearing local data deletes it.
 
 | File | Contents |
 |---|---|
 | `server.py` | HTTP service: `GET /v1/health`, `GET /v1/skeleton`, `POST /v1/generate`, `POST /v1/warm`; every request must carry `Authorization: Bearer <token>`; defaults to `--backend ardy` (autoregressive diffusion) and also supports `--backend kimodo` and `--backend both` |
-| `backend_ardy.py` | Loading and generation for ARDY with a text encoder (`--text-encoder adapter` or `llama`; the latter uses Qwen3-8B) |
-| `backend_both.py` | `--backend both`: ARDY and Kimodo in one service sharing ARDY's text encoder; acts done on the spot and several acts in a row come from Kimodo, a single act that goes somewhere and routes from ARDY |
-| `text_encoder_llama.py` | The Qwen3-8B GGUF text encoder on llama.cpp's `llama-server` (Vulkan on Windows, Metal on macOS), used by `server.py --text-encoder llama` |
-| `text_encoder_adapter.py` | Qwen3-Embedding-0.6B + kimodo-qwen3-0.6b adapter text encoder (torch), run in-process by `server.py --text-encoder adapter` |
-| `text_encoder_mlx.py` | What the text encoders share: the embedding cache, load on demand with idle release, and the MLX translation of Chinese motion descriptions into English on Apple Silicon |
-| `backend_kimodo.py` | Loading and generation for Kimodo and the Qwen3-8B text encoder |
+| `backend_ardy.py` | Loading and generation for ARDY |
+| `backend_both.py` | `--backend both`: ARDY and Kimodo in one service sharing a text encoder; acts done on the spot and several acts in a row come from Kimodo, a single act that goes somewhere and routes from ARDY |
+| `text_encoder_multilingual.py` | The text encoder (torch, on MPS or CUDA): reads Chinese, Japanese and English as typed, gives a 4096-d vector and says whether an act described in Chinese or Japanese travels or turns |
+| `acts.py` | Tells from the words of an English prompt whether the act travels or turns |
+| `text_encoder.py` | Loads the text encoder on demand, releases it when idle and keeps what it said of recent prompts |
+| `backend_kimodo.py` | Loading and generation for Kimodo |
 | `bench.py` | Acceptance benchmark |
 | `lora/train.py` | Kimodo LoRA fine-tuning; `server.py --backend kimodo --lora` merges the result |
 
 Start the service (Kimodo; for ARDY use `motion/run_mac.sh` or `motion/run_windows.bat`):
 
 ```sh
-python3 -I -u motion/server.py --backend kimodo --token-file <token> --host 127.0.0.1 --port 48830 --device mps
+python3 -I -u motion/server.py --backend kimodo --text-model <text encoder directory> --token-file <token> --host 127.0.0.1 --port 48830 --device mps
 ```
 
 The environment variables Kimodo needs are at the top of `motion/backend_kimodo.py`; `server.py --help` lists its arguments.
 
-On an Apple Silicon Mac, run `motion/setup_mac.py <deploy dir>` once with Python 3.12: it makes `<deploy dir>/venv`, installs the hash-pinned `motion/requirements-mac.lock` and ARDY (the same commit as `setup_windows.py`), puts the ARDY weights, Qwen3-Embedding-0.6B, the kimodo-qwen3-0.6b adapter and Qwen3.5-2B converted to MLX in `<deploy dir>/models`, and prints the local command for `motion/run_mac.sh`. On Windows use `motion/setup_windows.py`, described in [External motion generation service](motion-provider.en.md).
+On an Apple Silicon Mac, run `motion/setup_mac.py <deploy dir>` once with Python 3.12: it makes `<deploy dir>/venv`, installs the hash-pinned `motion/requirements-mac.lock` and ARDY (the same commit as `setup_windows.py`), puts the ARDY weights and the text encoder Multilingual-kimodo in `<deploy dir>/models`, and prints the local command for `motion/run_mac.sh`. On Windows use `motion/setup_windows.py`, described in [External motion generation service](motion-provider.en.md).
 
 ## Video motion capture service (optional add-on)
 

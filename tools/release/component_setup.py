@@ -1,8 +1,7 @@
 """payload/setup/setup.py of service.motion and service.mocap (build_mocap_component.py puts it there). agentd's component store runs it
 with the payload's own Python once the entry's files are beside it, and removes setup/ when it is done. Offline, it makes the
-installed layout of what is in setup/: wheels/*.whl, <folder>.zip and projection/*.pt."""
+installed layout of the wheels in setup/wheels/."""
 import compileall
-import importlib
 import json
 from pathlib import Path
 import re
@@ -31,20 +30,9 @@ def main():
     for wheel in sorted(setup.glob('wheels/*.whl')):
         print(f'unpacking {wheel.name}', flush=True)
         unpack_wheel(wheel, packages)
-    for archive in setup.glob('*.zip'):
-        print(f'unpacking {archive.name}', flush=True)
-        with zipfile.ZipFile(archive) as z:
-            z.extractall(payload / archive.stem)
     for library in packages.glob('nvidia/**/*.dll'):  # those of onnxruntime, which looks in one folder
         (payload / 'cuda').mkdir(exist_ok=True)
         library.rename(payload / 'cuda' / library.name)
-    for tensors in setup.glob('projection/*.pt'):
-        print(f'converting {tensors.name}', flush=True)
-        importlib.invalidate_caches()
-        import torch
-        from safetensors.torch import save_file
-        (payload / 'projection').mkdir()
-        save_file(torch.load(tensors, weights_only=True), payload / 'projection' / f'{tensors.stem}.safetensors')
     # The service runs with -B and writes none itself.
     print('compiling', flush=True)
     compileall.compile_dir(payload / 'python', quiet=2, workers=0)

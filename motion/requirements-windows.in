@@ -1,5 +1,4 @@
 # As requirements-mac.in, on CUDA: what the motion component the app installs runs with (tools/release/build_motion_component.py).
-# Its text encoder is llama.cpp and needs no package.
 # lock: uv pip compile --generate-hashes --python-platform x86_64-pc-windows-msvc --python-version 3.12 --torch-backend cu130 requirements-windows.in -o requirements-windows.lock
 
 # ARDY's runtime dependencies
@@ -18,3 +17,6 @@ torch==2.14.1
 tqdm==4.70.1
 transformers==5.8.1
 vector-quantize-pytorch==1.25.2
+
+# text_encoder_multilingual.py, with safetensors and torch
+tokenizers==0.22.2

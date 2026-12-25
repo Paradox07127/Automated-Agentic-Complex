@@ -1,22 +1,19 @@
 #!/usr/bin/env python3
 """Deploys the motion service on a Windows PC with an NVIDIA GPU, for run_windows.bat.
 
-usage: python setup_windows.py DIR [--quant Q4_K_M|Q6_K]
+usage: python setup_windows.py DIR
 Makes DIR\\venv (this Python 3.12's venv with requirements-windows.lock and ARDY) and DIR\\models:
-ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60, the Qwen3-8B projection as safetensors, Qwen3-8B-<quant>.gguf and
-llama.cpp's Vulkan llama-server in llama.cpp\\. Files already in place are kept, so a failed run can be repeated.
-Prints the command run_windows.bat is started with. Needs an NVIDIA driver of 580 or newer for torch's CUDA 13.0.
+ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60 and the text encoder Multilingual-kimodo. Files already in place are kept, so a failed
+run can be repeated. Prints the command run_windows.bat is started with. Needs an NVIDIA driver of 580 or newer for torch's CUDA 13.0.
 """
 import argparse
 import hashlib
 import json
 import os
-import shutil
 import subprocess
 import sys
 import urllib.error
 import urllib.request
-import zipfile
 from pathlib import Path
 
 TORCH_INDEX = 'https://download.pytorch.org/whl/cu130'
@@ -24,11 +21,7 @@ MIN_DRIVER = 580
 ARDY_CODE = 'https://github.com/nv-tlabs/ardy/archive/e706e27acc88070918308a10922b8f7174d0825e.tar.gz' \
             '#sha256=0bb84932cd51125d3f84bc807f6e89c3bacb1285f5a172a5c83382e0e672a640'
 ARDY_MODEL = ('nvidia/ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60', 'e6c6804fb6b55636ad927145d74959fd46882ccd')
-PROJECTION = ('Qian2501/kimodo-qwen3-projection', '8b1cb2c951bdf213a523c5a280f694c11a83dfa5', 'qwen3_8b_projection.pt')
-GGUF = ('Qwen/Qwen3-8B-GGUF', '7c41481f57cb95916b40956ab2f0b139b296d974')
-# The sha256 is the release asset's digest on GitHub.
-LLAMA = ('https://github.com/ggml-org/llama.cpp/releases/download/b13145/llama-b13145-bin-win-vulkan-x64.zip',
-         'fb1c536678ac01fb08246789acf1d80010ff6be6b805fd429e0f13e64db8f0f9')
+ENCODER = ('Iridium-193/Multilingual-kimodo', '0dae66688f6ce3d9f3d62da1ba14ee543f1d4f5f')
 CHUNK = 1 << 20
 
 
@@ -125,44 +118,9 @@ def check_driver():
     print(f'GPU {name}, driver {driver}', flush=True)
 
 
-def fetch_projection(python, projection):
-    """The Qwen3-8B projection as safetensors at projection, converted by python, which has torch and safetensors."""
-    if projection.exists():
-        return
-    repo, revision, name = PROJECTION
-    pt = projection.with_name(name)
-    fetch_hf(repo, revision, name, pt)
-    part = projection.with_name(projection.name + '.part')
-    run('projection', [str(python), '-I', '-c', 'import sys, torch; from safetensors.torch import save_file; '
-                       'save_file(torch.load(sys.argv[1], weights_only=True), sys.argv[2])', str(pt), str(part)])
-    part.replace(projection)
-    pt.unlink()
-
-
-def fetch_llama(folder):
-    """llama.cpp's Vulkan build in folder."""
-    if (folder / 'llama-server.exe').exists():
-        return
-    archive = folder.with_name(LLAMA[0].rsplit('/', 1)[1])
-    fetch(LLAMA[0], archive, LLAMA[1])
-    part = folder.with_name(folder.name + '.part')
-    if part.exists():
-        shutil.rmtree(part)
-    with zipfile.ZipFile(archive) as z:
-        z.extractall(part)
-    archive.unlink()
-    if not (part / 'llama-server.exe').exists():
-        shutil.rmtree(part)
-        fail(f'{LLAMA[0]} has no llama-server.exe at its top level')
-    if folder.exists():  # left by an extraction that stopped before llama-server.exe
-        shutil.rmtree(folder)
-    part.rename(folder)
-
-
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('dir')
-    p.add_argument('--quant', choices=('Q4_K_M', 'Q6_K'), default='Q4_K_M')
     args = p.parse_args()
     if sys.platform != 'win32':
         fail('this sets up Windows; on a Mac use setup_mac.py')
@@ -177,16 +135,11 @@ def main():
                      '--extra-index-url', TORCH_INDEX, '-r', str(here / 'requirements-windows.lock')])
     install_ardy(python)
 
-    fetch_hf_repo(*ARDY_MODEL, models / ARDY_MODEL[0].split('/')[1])
+    for repo, revision in (ARDY_MODEL, ENCODER):
+        fetch_hf_repo(repo, revision, models / repo.split('/')[1])
 
-    fetch_projection(python, (models / 'kimodo-qwen3-projection' / PROJECTION[2]).with_suffix('.safetensors'))
-    fetch_hf(*GGUF, f'Qwen3-8B-{args.quant}.gguf', models / f'Qwen3-8B-{args.quant}.gguf')
-
-    fetch_llama(models / 'llama.cpp')
-
-    extra = '' if args.quant == 'Q4_K_M' else f' --text-model "{models / f"Qwen3-8B-{args.quant}.gguf"}"'
     print('\nready. Local command for the motion service (TOKEN_FILE holds the token entered in the settings):')
-    print(f'"{here / "run_windows.bat"}" "{python}" "{models}" "TOKEN_FILE" 48830{extra}')
+    print(f'"{here / "run_windows.bat"}" "{python}" "{models}" "TOKEN_FILE" 48830')
 
 
 if __name__ == '__main__':

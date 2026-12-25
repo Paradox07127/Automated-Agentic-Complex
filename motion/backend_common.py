@@ -7,8 +7,6 @@ import types
 import numpy as np
 import torch
 
-from acts import travels
-
 TEXT_DIM = 4096
 # (upper, middle, end) joints the effector IK bends; a Hips effector moves the whole reference pose.
 LIMBS = {'LeftHand': ('LeftArm', 'LeftForeArm', 'LeftHand'), 'RightHand': ('RightArm', 'RightForeArm', 'RightHand'),
@@ -66,11 +64,15 @@ def placement(root, frame):
 
 class SomaBackend:
     """A model that generates SOMA-30 motions with KimodoMotionRep features. A subclass sets cs (its package's constraints
-    module), device, model and sk, calls _set_reference, and has _encode(prompt) -> [1, TEXT_DIM] on device, english(prompt) ->
-    the English that embeds, _headings(yaws) -> what cs takes for them, and _part."""
+    module), device, model, sk and text (a LazyTextEncoder), calls _set_reference, and has _headings(yaws) -> what cs takes for
+    them, and _part."""
     default_weights = (2.0, 2.0)  # text, path
     max_segments = 4
     lora = None  # {'name'} of the merged LoRA
+
+    def _encode(self, prompt):
+        """[1, TEXT_DIM] on device."""
+        return torch.from_numpy(self.text.encode(prompt)).to(self.device)[None]
 
     def _set_reference(self, pos, rot):
         """Takes the pose [1, 30, ...] effectors are reached from, moved over the origin, and makes the skeleton document."""
@@ -160,7 +162,7 @@ class SomaBackend:
                 pos, rot, ground = last['posed_joints'][0], last['global_rot_mats'][0], last['smooth_root_pos'][0][..., [0, 2]]
                 # An act on the spot after a walk would be done walking on, unless a root or Hips key places her.
                 if not (own_root or any(e['joint'] == 'Hips' for e in own_effectors)
-                        or (text.strip() and travels(self.english(text)))):
+                        or (text.strip() and self.text.travels(text))):
                     x, z = (ground[-1]+(ground[-1]-ground[0])/(JOINED-1)*30*STOPPING_S).tolist()
                     own_root = [{'frame': before+f, 'x': x, 'z': z, 'yaw': None}
                                 for f in sorted({min(STOPPED, frames-1), *range(STOPPED, frames, 30), frames-1})]

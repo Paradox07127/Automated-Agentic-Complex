@@ -32,29 +32,29 @@ python3 packaging/native_bundle.py verify DIRECTORY
 
 `motion/` 提供 NVIDIA ARDY（默认，`ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60`）与 Kimodo 的参考实现，按文字描述生成 SOMA-30 动作。agentd 的「动作生成」功能可接入兼容服务。[外接动作生成接口](motion-provider.md)
 
-`services.motion` 默认是 `app`：agentd（`agent/agentd/motion/installed.py`）用组件 `service.motion` 里的 Python 和模型，运行 app 自带的 `motion/server.py`（在 agentd 组件的 `payload/services/motion`），后端是 ARDY。它在第一次用到时启动，最后一次用完 15 分钟后停下，监听一个空闲的本机端口，每次启动换一个令牌。组件没装时原因是 `no_service`，启动失败是 `ensure_failed`。它的输出在状态目录的 `motion-run/logs/server.out`，里面有动作描述，「清除本地数据」会删掉。
+`services.motion` 默认是 `app`：agentd（`agent/agentd/motion/installed.py`）用组件 `service.motion` 里的 Python 和模型，运行 app 自带的 `motion/server.py`（在 agentd 组件的 `payload/services/motion`），后端是 ARDY。它在第一次用到时启动，最后一次用完 15 分钟后停下，监听一个空闲的本机端口，每次启动换一个令牌。组件没装，或已装的版本低于 `installed.py` 的 `OLDEST` 时，原因是 `no_service`，启动失败是 `ensure_failed`。它的输出在状态目录的 `motion-run/logs/server.out`，「清除本地数据」会删掉。
 
 | 文件 | 内容 |
 |---|---|
 | `server.py` | HTTP 服务：`GET /v1/health`、`GET /v1/skeleton`、`POST /v1/generate`、`POST /v1/warm`，每个请求都要带 `Authorization: Bearer <token>`；默认 `--backend ardy`（自回归扩散），也支持 `--backend kimodo` 和 `--backend both` |
-| `backend_ardy.py` | ARDY 与文本编码（`--text-encoder adapter` 或 `llama`；后者用 Qwen3-8B）的加载和生成 |
-| `backend_both.py` | `--backend both`：ARDY 与 Kimodo 在同一服务里共用 ARDY 的文本编码，原地动作和连续几个动作由 Kimodo 生成，走向某处的单个动作和路线由 ARDY 生成 |
-| `text_encoder_llama.py` | 跑在 llama.cpp `llama-server` 上的 Qwen3-8B GGUF 文本编码（Windows 用 Vulkan，macOS 用 Metal），由 `server.py --text-encoder llama` 使用 |
-| `text_encoder_adapter.py` | Qwen3-Embedding-0.6B + kimodo-qwen3-0.6b 适配层文本编码器（torch），由 `server.py --text-encoder adapter` 在进程内运行 |
-| `text_encoder_mlx.py` | 文本编码器共用的嵌入缓存、按需加载与空闲释放，以及 Apple Silicon 上用 MLX 把中文动作描述译成英文 |
-| `backend_kimodo.py` | Kimodo 与 Qwen3-8B 文本编码的加载和生成 |
+| `backend_ardy.py` | ARDY 的加载和生成 |
+| `backend_both.py` | `--backend both`：ARDY 与 Kimodo 在同一服务里共用一个文本编码器，原地动作和连续几个动作由 Kimodo 生成，走向某处的单个动作和路线由 ARDY 生成 |
+| `text_encoder_multilingual.py` | 文本编码器（torch，MPS 或 CUDA）：直接读中文、日文和英文，给出 4096 维向量，并判断中文、日文描述的动作是否走动、是否转身 |
+| `acts.py` | 从英文描述的用词判断动作是否走动、是否转身 |
+| `text_encoder.py` | 文本编码器的按需加载、空闲释放，和最近提示词的结果 |
+| `backend_kimodo.py` | Kimodo 的加载和生成 |
 | `bench.py` | 验收基准 |
 | `lora/train.py` | Kimodo LoRA 微调，结果由 `server.py --backend kimodo --lora` 合入 |
 
 起服务（Kimodo；ARDY 用 `motion/run_mac.sh` 或 `motion/run_windows.bat`）：
 
 ```sh
-python3 -I -u motion/server.py --backend kimodo --token-file <token> --host 127.0.0.1 --port 48830 --device mps
+python3 -I -u motion/server.py --backend kimodo --text-model <文本编码器目录> --token-file <token> --host 127.0.0.1 --port 48830 --device mps
 ```
 
 Kimodo 需要的环境变量见 `motion/backend_kimodo.py` 开头；`server.py` 的参数见 `--help`。
 
-Apple Silicon Mac 上用 Python 3.12 运行一次 `motion/setup_mac.py <部署目录>`：它建 `<部署目录>/venv`，装带 hash 的 `motion/requirements-mac.lock` 和 ARDY（与 `setup_windows.py` 同一提交），把 ARDY 权重、Qwen3-Embedding-0.6B、kimodo-qwen3-0.6b 适配层和转成 MLX 的 Qwen3.5-2B 放到 `<部署目录>/models`，最后打印 `motion/run_mac.sh` 的本机命令。Windows 用 `motion/setup_windows.py`，见[外接动作生成接口](motion-provider.md)。
+Apple Silicon Mac 上用 Python 3.12 运行一次 `motion/setup_mac.py <部署目录>`：它建 `<部署目录>/venv`，装带 hash 的 `motion/requirements-mac.lock` 和 ARDY（与 `setup_windows.py` 同一提交），把 ARDY 权重和文本编码器 Multilingual-kimodo 放到 `<部署目录>/models`，最后打印 `motion/run_mac.sh` 的本机命令。Windows 用 `motion/setup_windows.py`，见[外接动作生成接口](motion-provider.md)。
 
 ## 视频动捕服务（可选扩展）
 

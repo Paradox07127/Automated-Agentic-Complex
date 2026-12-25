@@ -13,6 +13,7 @@ import { HerMotions } from '../../src/pages/character/HerMotions';
 import { toast as pushToast, ToastHost } from '../../src/shell/toast';
 import { hashQuery } from '../../src/ui/pageQuery';
 import { pluginsOn, pluginsReset } from './plugins';
+import type { StartInstalls, WireComponentJob } from '../../../protocol/ui-bridge/components.mts';
 import type { ServiceRecord } from '../../../protocol/ui-bridge/shell.mts';
 
 type Row = { id: string; prompt: string; title: string; travels: boolean; action: string | null; source: 'chat' | 'ambient' | 'try'; length_s: number; created: number; plays: number; kept: boolean; playable: boolean };
@@ -232,7 +233,7 @@ describe('角色的动作 under 生成', () => {
     expect(calls).toEqual([['DELETE', '/motions/library/gm-000000000000000a', undefined]]);
   });
 
-  it('leads to the component\'s row while the built-in service has none installed, and to the words once it has', async () => {
+  it('leads to the component\'s row while the built-in service has none installed or an old one, and to the words once it has', async () => {
     const body = componentsBody();
     bridge = createFakeBridge({ surface: 'main', still: true, routes: [...routes(), { method: 'GET', path: '/components', handler: () => ({ status: 200, body }) }] });
     window.agenticComplex = bridge;
@@ -240,8 +241,17 @@ describe('角色的动作 under 生成', () => {
     await click(await screen.findByRole('button', { name: /前往安装/ }));
     expect(hashQuery().get('focus')).toBe('set-comp_service.motion');
     cleanup();
-    body.store.installed = [{ id: 'service.motion', version: '1.0', bytes: 1, platform: 'macos-arm64', broken: null }];
+    const install = (version: string) => { body.store.installed = [{ id: 'service.motion', version, bytes: 1, platform: 'macos-arm64', broken: null }]; };
+    install('1.1');
+    let tell = (_: StartInstalls) => {};
+    const { onRuntime } = bridge.app;
+    bridge.app.onRuntime = (cb) => onRuntime((s) => { tell = (installs) => cb({ ...s, installs }); tell({ 'service.motion': job }); });
+    const job: WireComponentJob = { id: 'service.motion', version: '1.2', op: 'install', state: 'downloading', fraction: 0, reason: null };
     render(<Try />);
+    await click(await screen.findByRole('button', { name: /前往更新/ }));
+    expect(screen.getByText(/已装的动作组件和现在的应用不合用/)).toBeTruthy();
+    install('1.2');
+    act(() => tell({}));
     expect(await screen.findByRole('textbox', { name: '动作描述' })).toBeTruthy();
   });
 

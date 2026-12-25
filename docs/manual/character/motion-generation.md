@@ -26,7 +26,7 @@ related: motions, motion-graph, motion-capture
 
 要下载多少、装好后占多少空间，安装时会显示。模型和软件包各从发布者自己的地址下载（Hugging Face、GitHub、PyTorch 和 Python 软件包索引）。下载比较大，先看一下网络和磁盘空间；安装时会临时多占一些空间，最多和下载大小一样。下载时可以点「取消」；没装成的话，那一行会写明原因，再点「安装」重试，下载好的部分不用重新下载。
 
-组件只放在应用自己的文件夹里，不改动电脑上的其他软件。不想要了，在同一行点「移除」。生成动作的模型 ARDY 来自 NVIDIA，按 NVIDIA 开放模型协议使用；理解文字的模型 Qwen 来自阿里巴巴，按 Apache 2.0 许可使用。
+组件只放在应用自己的文件夹里，不改动电脑上的其他软件。不想要了，在同一行点「移除」。生成动作的模型 ARDY 来自 NVIDIA，按 NVIDIA 开放模型协议使用；理解文字的模型是我们在 Jina AI 的模型上训练的，按 CC BY-NC 4.0 许可使用，只能用于非商业用途。
 
 已经自己部署了动作生成服务的，连接方式选「地址」，填好后点「保存」，再在[令牌](app:features/motionToken)里粘贴服务的令牌，点「保存」。换了地址，原来的令牌不会发到新地址，要填新的；换回原地址可以接着用，也可以点「移除」删掉。`http://` 只能用于本机、局域网、`.local` 和 Tailscale 地址，其他地址必须是 `https://`。
 
@@ -36,7 +36,7 @@ related: motions, motion-graph, motion-capture
 ## 生成一个动作
 
 1. 打开[角色 › 动作](app:character/motion)，点「生成」页签。
-2. 写下动作，最多 300 个字，点「生成」。
+2. 写下动作，中文、日文、英文都可以，最多 300 个字，点「生成」。
 3. 做好后，左边的预览会播放一遍。不满意就改改描述，或点「重新生成」。
 4. 想看她在桌面上做，点底部的「桌面预览」。
 
@@ -74,6 +74,7 @@ related: motions, motion-graph, motion-capture
 | 写着 | 怎么办 |
 | --- | --- |
 | 动作组件还没有安装 | 点「前往安装」，在「动作组件」一行点「安装」 |
+| 已装的动作组件和现在的应用不合用 | 点「前往更新」，在「动作组件」一行点「更新」 |
 | 尚未连接动作生成服务 | 点「前往连接」，连接方式选「应用内置」并安装动作组件，或选「地址」填好后点「保存」 |
 | 内置组件还没有发布适合这台电脑的版本 | 点「刷新」再试；还是没有，就照网站上这一页自己部署，再选「地址」接上它 |
 | 动作生成服务未配置或无法连接 | 看动作组件装好没有；用自己的服务时，看它开着没有、地址和令牌对不对。再点「测试连接」 |
@@ -104,10 +105,8 @@ git clone https://github.com/Paradox07127/Automated-Agentic-Complex.git
 
 | 装在哪 | 要下载的 | 合计 |
 | --- | --- | --- |
-| Mac | 动作模型 ARDY 0.77 GB，文字模型 Qwen3-Embedding-0.6B 1.21 GB 和它的适配层 0.07 GB，把中文译成英文的 Qwen3.5-2B 4.57 GB，Python 软件包 0.26 GB | 约 6.9 GB |
-| Windows | 动作模型 ARDY 0.77 GB 和投影 0.07 GB，文字模型 Qwen3-8B 的 `Q4_K_M` 版 5.03 GB，llama.cpp 0.04 GB，PyTorch 的 CUDA 版 1.99 GB | 约 7.9 GB，另加 ARDY 要的其他 Python 软件包，大小以下载页为准 |
-
-Windows 上换用 `Q6_K` 版时，文字模型是 6.73 GB。
+| Mac | 动作模型 ARDY 0.77 GB，文字模型 Multilingual-kimodo 0.25 GB，Python 软件包 0.20 GB | 约 1.2 GB |
+| Windows | 动作模型 ARDY 0.77 GB，文字模型 Multilingual-kimodo 0.25 GB，PyTorch 的 CUDA 版 1.99 GB，其他 Python 软件包 0.09 GB | 约 3.1 GB |
 
 ### 第 1 步：建一个令牌
 
@@ -134,8 +133,6 @@ python3.12 motion/setup_mac.py ~/motion-service
 cd Automated-Agentic-Complex
 py -3.12 motion\setup_windows.py D:\motion-service
 ```
-
-默认的文字模型是 `Q4_K_M`。显存宽裕时可以在末尾加 `--quant Q6_K`，质量高一点，占用也多一点。
 
 装好后，最后一行会打印一条启动命令，把它记下来，将里面的 `TOKEN_FILE` 换成令牌文件的完整路径。
 
@@ -168,9 +165,8 @@ curl -H "Authorization: Bearer <令牌>" http://127.0.0.1:48830/v1/health
 | 参数 | 作用 | 默认 |
 | --- | --- | --- |
 | `--text-idle-s <秒>` | 多久没有新描述就把文字模型从内存里放掉，0 是一直留着 | 900 |
-| `--text-model <文件>` | Windows 上换用 `Q6_K` 模型时填它的路径 | `Q4_K_M` |
 
-文字模型放掉以后，下一次新描述要重新加载，会慢几秒。
+文字模型放掉以后，下一次新描述要重新加载，会慢一点。
 
 ## 接别的动作模型
 

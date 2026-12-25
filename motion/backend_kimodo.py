@@ -1,14 +1,11 @@
-"""Kimodo-SOMA-RP-v1.2 and its Qwen3-8B text path, loaded once on a cuda, mps or cpu device.
+"""Kimodo-SOMA-RP-v1.2, loaded once on a cuda, mps or cpu device.
 
-Text: Qwen3-8B mean-pooled last hidden state through the community projection, injected as one text token. An empty prompt
-takes the constraints-only branch. Output is the native SOMA-30 motion_rep.inverse, without post-processing.
-Needs CHECKPOINT_DIR, CHECKPOINTS_DIR, MOTION_QWEN (the Qwen3-8B directory), MOTION_QWEN_PROJECTION (the projection
-safetensors) and HF_HUB_OFFLINE=1.
+The text vector is injected as one text token. An empty prompt takes the constraints-only branch. Output is the native SOMA-30
+motion_rep.inverse, without post-processing. Needs CHECKPOINT_DIR, CHECKPOINTS_DIR and HF_HUB_OFFLINE=1.
 """
 import functools
 import io
 import math
-import os
 from pathlib import Path
 
 import torch
@@ -111,28 +108,6 @@ def to_device(c, device):
     return c
 
 
-def qwen_paths():
-    """(Qwen3-8B directory, projection safetensors)"""
-    return Path(os.environ['MOTION_QWEN']), Path(os.environ['MOTION_QWEN_PROJECTION'])
-
-
-def qwen_encoder(device):
-    """encode(prompt) -> [1, 4096] Qwen3-8B mean-pooled last hidden state of prompt through the projection."""
-    from safetensors.torch import load_file
-    from transformers import AutoModel, AutoTokenizer
-    qwen_dir, projection = qwen_paths()
-    tok = AutoTokenizer.from_pretrained(qwen_dir)
-    qwen = AutoModel.from_pretrained(qwen_dir, dtype=torch.bfloat16, use_safetensors=True).to(device).eval()
-    sd = load_file(str(projection)); proj = torch.nn.Linear(sd['weight'].shape[1], sd['weight'].shape[0]).to(device).eval()
-    proj.load_state_dict(sd)
-
-    @functools.lru_cache(256)
-    def encode(prompt):
-        h = qwen(**tok([prompt], return_tensors='pt', truncation=True, max_length=512).to(device)).last_hidden_state
-        return proj((h.sum(1)/h.shape[1]).float())
-    return encode
-
-
 class KimodoBackend(SomaBackend):
     cs = cs
     model_name = MODEL
@@ -140,10 +115,9 @@ class KimodoBackend(SomaBackend):
     max_steps = 100
     default_steps = 50
 
-    def __init__(self, device, lora=None, encode=None, english=lambda prompt: prompt):
-        """encode(prompt) -> its text vector [1, TEXT_DIM] on device, and english(prompt) -> the English it embeds, in place
-        of the Qwen3-8B text path."""
-        self.device = device
+    def __init__(self, device, text, lora=None):
+        """text: a LazyTextEncoder."""
+        self.device, self.text = device, text
         self.model = load_on(device, lambda d: load_model(MODEL, device=d, text_encoder=NoText()))
         if lora is not None:
             lora = torch.load(io.BytesIO(Path(lora).read_bytes()), map_location='cpu', weights_only=True)
@@ -156,7 +130,6 @@ class KimodoBackend(SomaBackend):
             block.forward = functools.partial(_forward_unmasked if device == 'cpu' else _forward_half, block)
         self.model._generate = functools.partial(_generate_fast, self.model, {})
         self.sk = self.model.skeleton
-        self._encode, self.english = encode or qwen_encoder(device), english
         self._reference()
 
     def _reference(self):

@@ -302,8 +302,8 @@
       "needs": "Apple シリコンの Mac が必要です",
       "needsWindows": "NVIDIA のグラフィックスカードと、バージョン 580 以降のドライバーが必要です",
       "local": "モーションはこのコンピューター内で生成され、入力した説明はアップロードされません",
-      "source": "モーションを生成するモデル ARDY は NVIDIA、文章を理解するモデル Qwen は Alibaba のものです",
-      "licence": "利用にはそれぞれのライセンスが適用されます。ARDY は NVIDIA Open Model Agreement、Qwen は Apache 2.0 です"
+      "source": "モーションを生成するモデル ARDY は NVIDIA のものです。文章を理解するモデルは Jina AI のモデルをもとに私たちが学習させたもので、日本語・中国語・英語をそのまま読めます",
+      "licence": "利用にはそれぞれのライセンスが適用されます。ARDY は NVIDIA Open Model Agreement、文章を理解するモデルは CC BY-NC 4.0（非商用利用のみ）です"
     },
     "mocap": {
       "title": "{{what}}しますか？",
@@ -787,6 +787,7 @@
     "unreachable": "接続できません",
     "installed": "インストール済み",
     "notInstalled": "未インストール",
+    "needsUpdate": "更新が必要",
     "connectMode": "{{name}} の接続方法",
     "noUrl": "アドレス未入力",
     "baseDownloadFailed": "ベースモデルをダウンロードできませんでした：{{error}}",

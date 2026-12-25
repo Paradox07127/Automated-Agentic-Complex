@@ -283,7 +283,7 @@ class IndexTest(unittest.TestCase):
                 (Path(directory) / id).mkdir()
                 (Path(directory) / id / "component.json").write_text(json.dumps({"id": id, "version": "7", "provides": provides}),
                                                                      encoding="utf-8")
-            self.assertEqual(provided(Path(directory)), {"runtime.python": platform.python_version(), "component-setup": "1", "renderer": "7",
+            self.assertEqual(provided(Path(directory)), {"runtime.python": platform.python_version(), "component-setup": "1", "motion-encoder": "1", "renderer": "7",
                                                          "props-table": "1", "agentd": "7", "C6": "1"})
 
 

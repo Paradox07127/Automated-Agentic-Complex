@@ -10,13 +10,14 @@ from motion.provider import HttpMotionProvider
 from voice.providers.local_proc import FAILED
 
 COMPONENT = "service.motion"
-RUN_DIR = "motion-run"  # in the state directory; its log holds the prompts
+OLDEST = "1.2"  # the first whose models server.py reads; the shell's is in protocol/ui-bridge/components.mts
+RUN_DIR = "motion-run"  # in the state directory
 
 
 class Server(InstalledService):
     NAME, PLUGIN = "motion", "motion_generation"
-    READY_S = 120.0  # it listens once the motion model is loaded; the text models load at the first prompt
-    IDLE_S = 900.0  # as long as the service keeps its text models: a motion has no time for a new start
+    READY_S = 120.0  # it listens once the motion model is loaded; the text encoder loads at the first prompt
+    IDLE_S = 900.0  # as long as the service keeps its text encoder: a motion has no time for a new start
 
     @contextmanager
     def ready(self, timeout=None):
@@ -29,19 +30,9 @@ class Server(InstalledService):
     def _options(self, payload, env):
         token, token_file, models = secrets.token_urlsafe(32), self.root / "token", payload / "models"
         atomic_write_text(token_file, token)
-        env.update(CHECKPOINTS_DIR=plain_path(models), HF_HUB_OFFLINE="1")
-        if COMPONENT_PLATFORM == "windows-x64":
-            encoder = ["--device", "cuda", "--text-encoder", "llama",
-                       "--text-model", plain_path(models / "Qwen3-8B-GGUF/Qwen3-8B-Q4_K_M.gguf"),
-                       "--llama-server", plain_path(payload / "llama.cpp/llama-server.exe"),
-                       "--text-projection", plain_path(payload / "projection/qwen3_8b_projection.safetensors")]
-        else:
-            env["PYTORCH_ENABLE_MPS_FALLBACK"] = "1"
-            encoder = ["--device", "mps", "--text-encoder", "adapter",
-                       "--text-model", plain_path(models / "Qwen3-Embedding-0.6B"),
-                       "--text-projection", plain_path(models / "kimodo-qwen3-0.6b-adapter/adapter.safetensors"),
-                       "--translate-model", plain_path(models / "Qwen3.5-2B-8bit")]
-        return ["--backend", "ardy", "--token-file", plain_path(token_file), *encoder], token
+        env.update(CHECKPOINTS_DIR=plain_path(models), HF_HUB_OFFLINE="1", PYTORCH_ENABLE_MPS_FALLBACK="1")
+        return ["--backend", "ardy", "--device", "cuda" if COMPONENT_PLATFORM == "windows-x64" else "mps",
+                "--token-file", plain_path(token_file), "--text-model", plain_path(models / "Multilingual-kimodo")], token
 
 
 class InstalledProvider(HttpMotionProvider):
