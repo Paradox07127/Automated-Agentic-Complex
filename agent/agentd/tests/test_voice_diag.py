@@ -11,8 +11,8 @@ sys.path.insert(0, str(AGENTD))
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra.secrets import MemorySecrets
 from voice.credential import TtsCredential
-from voice.speech import SpeechRelay  # noqa: E402
 from infra.platform import make_private_dir  # noqa: E402
+import support  # noqa: E402
 from support import assert_private, fetch  # noqa: E402
 
 TOKENS = {"hook_token": "hook-token", "ui_token": "ui-token", "events_token": "events-token"}
@@ -24,8 +24,7 @@ class VoiceSettingsTest(unittest.TestCase):
                 patch.object(AgentdServer, '_tick_loop'):
             self.server = AgentdServer(("127.0.0.1", 0), **TOKENS)
         self.addCleanup(self.server.server_close)
-        self.server.speech = SpeechRelay("http://127.0.0.1/tts", epoch=1, character="voice_a", language="zh",
-                                         token="old-token", engine=unittest.mock.Mock())
+        self.server.speech = support.speech_relay("http://127.0.0.1/tts", epoch=1, token="old-token", engine=unittest.mock.Mock())
         self.server.voice_kind = "gsv_api"
         self.server.tts_credentials = {service: TtsCredential(Path(self.enterContext(tempfile.TemporaryDirectory()))
                                                               / f"{service}-token", MemorySecrets())

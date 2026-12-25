@@ -13,7 +13,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from daemon import start_voice  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
-from voice.speech import SpeechRelay  # noqa: E402
 from voice.tuning import EMPTY, VoiceTuning  # noqa: E402
 import support  # noqa: E402
 from support import KernelLines, serve_in_thread  # noqa: E402
@@ -40,13 +39,13 @@ class SpeechGainTest(unittest.TestCase):
         server.voice_tuning = VoiceTuning(tmp.name)
         server.breeze_models = None
         url = f"http://127.0.0.1:{self.tts.server_port}"
-        server.bindings = SimpleNamespace(voice_provider="gsv_api", voice_url=url)
+        server.bindings = SimpleNamespace(voice_provider="gsv_api", voice_url=url, voice=lambda cid: ("voice_a", "zh"), package=lambda cid: None)
         server.tts_credentials = {"tts_api": SimpleNamespace(get=lambda: "tts-token")}
 
     def start(self):
         """main's voice wiring for the on-screen character on a relay to the fake service."""
         def provider(args, bindings, cid, epoch, token, **kwargs):
-            relay = SpeechRelay(bindings.voice_url, epoch, "voice_a", "zh", token=token, engine=speech_helpers.ServiceEngine)
+            relay = support.speech_relay(bindings.voice_url, epoch, token=token, engine=speech_helpers.ServiceEngine)
             return SimpleNamespace(relay=lambda: relay, close=lambda: None,
                                    on_speech=lambda kind, attrs: None)
         with mock.patch.object(start_voice, "make_provider", provider):

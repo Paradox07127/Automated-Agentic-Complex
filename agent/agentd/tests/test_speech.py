@@ -135,7 +135,7 @@ class SpeechRelayTest(unittest.TestCase):
                 yield AudioChunk(b"\x01\x00" * 4800, 48000)
 
         engine = Local()
-        relay = SpeechRelay(None, "test", "voice", "zh", engine=lambda _: engine)
+        relay = support.speech_relay(None, "test", engine=lambda _: engine)
         text = "嗯，我在。"
         prepared = relay.prepare_local(text, lambda: True)
         self.assertTrue(relay.prepared_for(prepared, text))
@@ -160,8 +160,7 @@ class SpeechRelayTest(unittest.TestCase):
         serve_in_thread(tts)
         self.addCleanup(tts.server_close)
         self.addCleanup(tts.shutdown)
-        return tts, SpeechRelay(f"http://127.0.0.1:{tts.server_port}", epoch=1792300000, character="voice_a",
-                                language="zh", engine=ServiceEngine)
+        return tts, support.speech_relay(f"http://127.0.0.1:{tts.server_port}", epoch=1792300000, engine=ServiceEngine)
 
     def held(self, *requests, **fake):
         """relay() whose streams for `requests` stop after their first line until the event returned is set."""
@@ -440,7 +439,7 @@ class SpokenTextTest(unittest.TestCase):
         for provider, said in (("breeze_cpp", written), ("breeze_api", written), ("openai_speech", written),
                                ("gsv_cpp", chinese), ("gsv_api", chinese)):
             with self.subTest(provider=provider):
-                relay = SpeechRelay(None, 1, "voice", "zh", engine=lambda _: SimpleNamespace(provider=provider))
+                relay = support.speech_relay(None, 1, engine=lambda _: SimpleNamespace(provider=provider))
                 self.assertEqual(relay.request(written).text, said)
 
 
@@ -449,7 +448,7 @@ class BreezePacingTest(unittest.TestCase):
     and come back as their own C2 streams, cut in a pause; a group's last clause ends with a pause by its mark."""
 
     def spoken(self, engine, texts, emotions=None, end=True):
-        relay = SpeechRelay(None, 1, "voice", "zh", engine=lambda _: engine)
+        relay = support.speech_relay(None, 1, engine=lambda _: engine)
         utterance = relay.begin_utterance("line-1", generation=2)
         ids = [relay.add_clause(utterance, text, emotion=(emotions or {}).get(text)) for text in texts]
         if end:

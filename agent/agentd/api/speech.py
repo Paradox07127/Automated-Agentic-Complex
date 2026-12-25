@@ -235,8 +235,8 @@ class SpeechMixin:
             engine.endpoint = WithToken(relay, body["token"])
         if engine.health()[1] == "base_not_ready":
             return self.json(200, failed("base_not_ready"))
-        request = clause(relay, hello(relay.language), relay.character, relay.language, relay.tuning(),
-                         self.server.character, relay.package)
+        speaker, language, package = relay.voice()
+        request = clause(relay, hello(language), speaker, language, relay.tuning(), self.server.character, package)
         with self.server.voice_trial():
             result = synthesized(engine, request)
         self.json(200, result)

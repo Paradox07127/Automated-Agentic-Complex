@@ -27,7 +27,6 @@ from voice.providers.breeze_cpp import BreezeApiEngine, BreezeCppEngine  # noqa:
 from voice.providers.gsv_cpp_proc import GsvCppStatus  # noqa: E402
 from voice.providers.local_engine import STREAM_S  # noqa: E402
 from voice.providers.local_proc import READY  # noqa: E402
-from voice.speech import SpeechRelay  # noqa: E402
 from voice.tuning import EMPTY_BREEZE, VoiceTuning  # noqa: E402
 
 FIXTURE = TESTS.parents[2] / "protocol" / "character-library" / "fixtures" / "voice-model-package"
@@ -209,7 +208,7 @@ class BreezeEngineTest(unittest.TestCase):
 
     def test_the_user_s_server_is_sent_the_saved_token_and_her_clip_again_after_a_restart(self):
         server = BreezeServer(self, "secret", prefix="/breeze")
-        engine = SpeechRelay(server.url, 1, "voice", "zh", token="secret",
+        engine = support.speech_relay(server.url, 1, token="secret",
                              engine=lambda relay: BreezeApiEngine(relay, self.tuning, self.resolver)).engine
         self.addCleanup(engine._drop)
         self.assertEqual(self.speak(engine), server.pcm)
@@ -219,7 +218,7 @@ class BreezeEngineTest(unittest.TestCase):
 
     def test_a_test_with_a_token_not_yet_saved_sends_that_token_and_leaves_her_next_line_alone(self):
         server = BreezeServer(self, "saved")
-        engine = SpeechRelay(server.url, 1, "voice", "zh", token="saved",
+        engine = support.speech_relay(server.url, 1, token="saved",
                              engine=lambda relay: BreezeApiEngine(relay, self.tuning, self.resolver)).engine
         self.addCleanup(engine._drop)
         self.speak(engine)

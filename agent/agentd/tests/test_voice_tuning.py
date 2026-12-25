@@ -16,7 +16,6 @@ from api.speech import PREVIEW  # noqa: E402
 from character.binding import Bindings  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from voice.providers.breeze_cpp import BreezeApiEngine, speech_fields  # noqa: E402
-from voice.speech import SpeechRelay  # noqa: E402
 from voice.tuning import BREEZE_INSTRUCTIONS, EMPTY, EMPTY_BREEZE, VoiceTuning, request_fields, wav_reply  # noqa: E402
 import support  # noqa: E402
 from support import fetch, serve_in_thread, wait_for  # noqa: E402
@@ -112,7 +111,7 @@ class RouteCase(unittest.TestCase):
         self.server.character = "birch"
         self.server.bindings = Bindings(self.state_dir, self.server.characters, lambda: "game")
         self.server.voice_tuning = VoiceTuning(self.state_dir)
-        self.server.speech = SpeechRelay(None, epoch=1, character="voice_b", language="zh", engine=mock.Mock())
+        self.server.speech = support.speech_relay(None, epoch=1, engine=mock.Mock())
 
 
 class PreviewTest(RouteCase):
@@ -125,7 +124,7 @@ class PreviewTest(RouteCase):
     def test_a_breeze_preview_follows_the_emotion_and_its_strength_and_reads_numbers_as_a_reply_does(self):
         with mock.patch("voice.voice_provider.References.has_any", return_value=True):
             self.server.bindings = Bindings(self.state_dir, self.server.characters, lambda: "game", voice_provider="breeze_api")
-            relay = self.server.speech = SpeechRelay("http://127.0.0.1:9/breeze", 1, "voice", "zh",
+            relay = self.server.speech = support.speech_relay("http://127.0.0.1:9/breeze", 1,
                 engine=lambda relay: BreezeApiEngine(relay, self.server.voice_tuning, None))
             asked, speaking = [], []
 
@@ -166,8 +165,7 @@ class SpeechBodyTest(unittest.TestCase):
         serve_in_thread(tts)
         self.addCleanup(tts.server_close)
         self.addCleanup(tts.shutdown)
-        relay = SpeechRelay(f"http://127.0.0.1:{tts.server_port}", epoch=1, character="voice_a", language="zh",
-                            engine=speech_helpers.ServiceEngine)
+        relay = support.speech_relay(f"http://127.0.0.1:{tts.server_port}", epoch=1, engine=speech_helpers.ServiceEngine)
         with tempfile.TemporaryDirectory() as tmp:
             store = VoiceTuning(tmp)
             store.put("aster", {**EMPTY, "top_k": 30})

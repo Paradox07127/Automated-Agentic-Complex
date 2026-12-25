@@ -13,7 +13,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
 
-from test_speech import FakeTTS, SpeechRelay
+from test_speech import FakeTTS
 import test_speech as fixture
 import support
 from support import serve_in_thread
@@ -52,7 +52,7 @@ class SpeechTransportTest(unittest.TestCase):
         self.addCleanup(self.tts.shutdown)
 
     def relay(self):
-        return SpeechRelay(f'https://127.0.0.1:{self.tts.server_port}/tts', 'epoch', 'voice_b', 'zh',
+        return support.speech_relay(f'https://127.0.0.1:{self.tts.server_port}/tts', 'epoch',
                            token='synthetic-bearer', engine=fixture.ServiceEngine)
 
     def test_trusted_https_stream_carries_audio_and_authentication(self):

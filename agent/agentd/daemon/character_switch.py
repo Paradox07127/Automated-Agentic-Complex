@@ -169,9 +169,6 @@ class CharacterSwitchMixin:
         reactions = self.spatial.prepare_motion(chooser)
         bindings = getattr(self, "bindings", None)
         voice = self.characters.voice(cid) if bindings is None else bindings.voice(cid)
-        if voice is not None:
-            speaker, language = voice
-            package = cid if bindings is None else bindings.package(cid)
         with self._write_lock:
             if plugins.on("light_ai"):
                 with self.history.lock, self.history.db:
@@ -180,8 +177,6 @@ class CharacterSwitchMixin:
             self.character_voice_enabled = voice is not None
             if mouth is not None:
                 self.mouth = mouth
-            if voice is not None and self.speech is not None:
-                self.speech.character, self.speech.language, self.speech.package = speaker, language, package
             self.character, self.character_since = cid, self.clock()
         # She has changed: a step failing from here is logged and the switch still answers 200.
         steps = (("noting the character's time", lambda: self.memory.character_came(cid)),

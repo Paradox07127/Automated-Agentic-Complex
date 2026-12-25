@@ -9,11 +9,11 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import support  # noqa: E402
 from support import fetch, serve_in_thread  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from test_openai_speech_engine import FakeService  # noqa: E402
 from test_speech import FakeTTS, ServiceEngine  # noqa: E402
-from voice.speech import SpeechRelay  # noqa: E402
 from voice.voice_provider import make_provider  # noqa: E402
 
 class Case(unittest.TestCase):
@@ -39,8 +39,7 @@ class TypedTokenRouteTest(Case):
     def setUp(self):
         super().setUp()
         self.tts = self.serve(FakeTTS())
-        self.server.speech = SpeechRelay(f"http://127.0.0.1:{self.tts.server_port}", epoch=1, character="voice_a",
-                                         language="zh", token="saved-token", engine=ServiceEngine)
+        self.server.speech = support.speech_relay(f"http://127.0.0.1:{self.tts.server_port}", epoch=1, token="saved-token", engine=ServiceEngine)
 
     def test_the_token_on_screen_is_the_one_tested(self):
         status, reply = self.request({"token": "typed-token"})

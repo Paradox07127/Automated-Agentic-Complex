@@ -40,7 +40,6 @@ from voice.providers.base import ClauseRequest, EngineError  # noqa: E402
 from voice.providers.gsv_cpp import GsvCppEngine, voice_clip  # noqa: E402
 from voice.providers.gsv_cpp_proc import GsvCppStatus  # noqa: E402
 from voice.providers.local_proc import FAILED, READY, STOPPED  # noqa: E402
-from voice.speech import SpeechRelay  # noqa: E402
 from voice.tuning import VoiceTuning  # noqa: E402
 from voice.voice_provider import EngineVoice  # noqa: E402
 
@@ -206,7 +205,7 @@ class EngineTest(Case):
                               library_dir=self.repository.catalog.parent, state_dir=self.state_dir,
                               env={"FAKE_GSV_RECORD": str(self.record), "FAKE_GSV_DEVICES": DGPU_AND_IGPU, **env})
         self.addCleanup(procs.close)
-        relay = SpeechRelay(None, epoch=1, character="voiced", language="zh", package="voiced",
+        relay = support.speech_relay(None, epoch=1, voice=("voiced", "zh", "voiced"),
                             engine=lambda relay: GsvCppEngine(self.base, procs, self.repository))
         voice = EngineVoice(relay, base=self.base, processes=procs)
         relay.on_event = lambda kind, speech_id, attrs: voice.on_speech(kind, attrs)
@@ -478,6 +477,25 @@ class SwitchTest(Case):
         server._live_lines = set()
         self.assertEqual(self.spoken(), [self.clip("pelica")])
         self.assertTrue(server.set_character("pelica_b"))
+        self.assertEqual(self.spoken(), [self.clip("pelica_b")])
+
+    def test_a_switch_while_her_voice_is_rebuilt_gives_the_new_character_her_own_clip(self):
+        self.install_copy("pelica", "perlica")
+        self.install_copy("pelica_b", "perlica")
+        self.enterContext(mock.patch.object(EngineVoice, "probe"))
+        server, args = self.agentd()
+        server.rebuild_voice = lambda cid: start_voice.use_voice(server, args, cid)
+        server.rebuild_voice("pelica")
+        make, switch = start_voice.make_provider, threading.Thread(target=server.set_character, args=("pelica_b",))
+
+        def meanwhile(*given, **named):
+            made = make(*given, **named)
+            switch.start()
+            support.until(self, lambda: server.character == "pelica_b")
+            return made
+        with mock.patch.object(start_voice, "make_provider", meanwhile):
+            server.renew_voice()
+        switch.join(10)
         self.assertEqual(self.spoken(), [self.clip("pelica_b")])
 
     def test_a_switch_to_a_character_without_a_voice_tells_the_shell_that_it_is_off(self):

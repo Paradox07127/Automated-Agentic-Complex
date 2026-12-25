@@ -259,7 +259,6 @@ def make_provider(args, bindings, character, epoch, token, *, models=None, tunin
     reason = unsupported(bindings, character)
     if reason is not None:
         return NoVoice(reason)
-    voice, language = bindings.voice(character)
     repository = bindings.repository
     idle_s = lambda: IDLE_S.get(saved_value(args.privacy_config, "voice_unload_after"))  # noqa: E731
     base = processes = None
@@ -285,6 +284,4 @@ def make_provider(args, bindings, character, epoch, token, *, models=None, tunin
         engine = lambda relay: OpenAiSpeechEngine(relay, lambda cid: bindings.interface(cid, "openai_speech"))  # noqa: E731
     else:
         engine = lambda relay: BreezeApiEngine(relay, tuning, References(repository, tuning).current)  # noqa: E731
-    speech = SpeechRelay(bindings.voice_url, epoch, character=voice, language=language, token=token, engine=engine,
-                         package=bindings.package(character))
-    return EngineVoice(speech, base=base, processes=processes)
+    return EngineVoice(SpeechRelay(bindings.voice_url, epoch, token=token, engine=engine), base=base, processes=processes)

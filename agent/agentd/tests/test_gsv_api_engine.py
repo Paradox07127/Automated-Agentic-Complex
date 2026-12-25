@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from voice.providers.base import AudioChunk, ClauseRequest, EngineError  # noqa: E402
 from voice.providers.gsv_api import GsvApiEngine  # noqa: E402
-from voice.speech import SpeechRelay  # noqa: E402
+import support  # noqa: E402
 from support import serve_in_thread  # noqa: E402
 
 VOICE = {"gpt_weights": "GPT_weights/voice_b.ckpt", "sovits_weights": "SoVITS_weights/voice_b.pth",
@@ -73,8 +73,7 @@ class GsvApiEngineTest(unittest.TestCase):
         self.addCleanup(self.service.server_close)
         self.addCleanup(self.service.shutdown)
         self.voices = {"aster": dict(VOICE)}
-        self.engine = SpeechRelay(f"http://127.0.0.1:{self.service.server_port}/gsv", epoch=1, character="voice_a",
-                                  language="zh", token="api-token",
+        self.engine = support.speech_relay(f"http://127.0.0.1:{self.service.server_port}/gsv", epoch=1, token="api-token",
                                   engine=lambda relay: GsvApiEngine(relay, self.voices.get)).engine
 
     def speak(self, character="aster"):

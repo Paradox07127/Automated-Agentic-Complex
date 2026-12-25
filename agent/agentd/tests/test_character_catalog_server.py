@@ -21,7 +21,6 @@ class CatalogSwitchTest(helpers.FeedServerCase):
         super().setUp()
         self.server.mouth = support.FakeMouth(["[intent:greet]嗯。"])
         self.server.speech = support.FakeRelay()
-        self.server.speech.character, self.server.speech.language = "voice_a", "zh"
         self.server.mouth_factory = lambda cid: support.FakeMouth(["[intent:greet]哼。"])
         self.packages = tempfile.TemporaryDirectory(); self.addCleanup(self.packages.cleanup)
         root = Path(self.packages.name); library = Library(root / "library")
@@ -29,7 +28,7 @@ class CatalogSwitchTest(helpers.FeedServerCase):
             source = root / cid; fixture(source, cid, voice=cid != "third"); library.install(support.pack(source))
         self.server.characters = Repository(library.root / "current.json"); self.library = library
 
-    def test_catalog_silent_switch_keeps_text_and_never_uses_previous_voice(self):
+    def test_catalog_silent_switch_keeps_text_and_uses_no_voice(self):
         self.server.set_character("third")
         self.assertEqual(self.server.character, "third")
         self.assertTrue(self.server._text_only("text"))
@@ -37,9 +36,6 @@ class CatalogSwitchTest(helpers.FeedServerCase):
         self.server.set_character("aster")
         self.assertTrue(self.server.character_voice_enabled)
         self.assertFalse(self.server._text_only("text"))
-        self.assertEqual((self.server.speech.character, self.server.speech.language), ("aster", "zh"))
-        self.server.set_character("birch")
-        self.assertEqual(self.server.speech.character, "birch")
 
     def test_the_list_names_a_damaged_character_beside_the_others_and_says_where_each_picture_is(self):
         overlay = self.library.overlay_dir("birch", "1.0.0"); (overlay / "ui").mkdir(parents=True)

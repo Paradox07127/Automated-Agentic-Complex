@@ -12,7 +12,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from daemon.line import Message  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
-from voice.speech import SpeechRelay  # noqa: E402
 from voice.providers.base import AudioChunk  # noqa: E402
 import test_capture  # noqa: E402
 import test_server  # noqa: E402
@@ -37,8 +36,7 @@ def relay_for(case,tts_class=test_speech.FakeTTS, clock=time.monotonic, **fake):
     serve_in_thread(tts)
     case.addCleanup(tts.server_close)
     case.addCleanup(tts.shutdown)
-    return tts, SpeechRelay(f"http://127.0.0.1:{tts.server_port}", epoch=1, character="voice_a", language="zh",
-                            clock=clock, engine=test_speech.ServiceEngine)
+    return tts, support.speech_relay(f"http://127.0.0.1:{tts.server_port}", epoch=1, clock=clock, engine=test_speech.ServiceEngine)
 
 
 class GatedEngine:
@@ -196,7 +194,7 @@ class TurnTest(test_server.FeedServerCase):
             with self.subTest(kind=kind, run=run, replies=replies), patch("daemon.speech_control.STOP_WAIT", 0.05):
                 asked = []
                 engine = GatedEngine(asked)
-                relay = server.speech = SpeechRelay(None, 1, "voice_a", "zh", clock=lambda: 100.0, engine=lambda _: engine)
+                relay = server.speech = support.speech_relay(None, 1, clock=lambda: 100.0, engine=lambda _: engine)
                 relay.on_event, relay.generation = server.on_speech_event, server.turn_generation
                 controller.obey = run != "ignores"
                 controller.release.clear()

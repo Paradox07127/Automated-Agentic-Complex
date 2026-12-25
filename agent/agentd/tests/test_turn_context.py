@@ -14,7 +14,6 @@ from character_agent.services.knowledge import NOTED_NOTE  # noqa: E402
 from character_agent.turn_context import rules  # noqa: E402
 from daemon.line import Line  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from voice.speech import SpeechRelay  # noqa: E402
 from test_character_agent_runtime import FakeSession, chat  # noqa: E402
 
 
@@ -114,8 +113,8 @@ class TurnContextTests(unittest.TestCase):
     def test_a_voice_that_reads_english_is_not_asked_to_avoid_it(self):
         for provider, avoided in (("openai_speech", False), ("breeze_cpp", False), ("gsv_cpp", True)):
             with self.subTest(provider=provider), \
-                    patch.object(self.server, 'speech', SpeechRelay(
-                        None, 1, 'voice', 'zh', engine=lambda _: SimpleNamespace(provider=provider))):
+                    patch.object(self.server, 'speech', support.speech_relay(
+                        None, 1, engine=lambda _: SimpleNamespace(provider=provider))):
                 self.prepare('你好')
                 call = self.sessions[-1].calls[-1]
                 self.assertEqual('to English abbreviations' in call['system_prompt'] + call['prompt'], avoided)
@@ -125,7 +124,7 @@ class TurnContextTests(unittest.TestCase):
         english = {**card, 'i18n': {'en': {'name': 'Aster-EN', 'tone_rules': ['Keep it dry.']}}}
         parts = {'name': 'You are Aster-EN;', 'tone': 'Keep it dry.', 'sounds': '(laugh)', 'words': 'prefer words of the reply language'}
         def said(text, provider='breeze_cpp', muted=False):
-            relay = SpeechRelay(None, 1, 'voice', 'zh', engine=lambda _: SimpleNamespace(provider=provider))
+            relay = support.speech_relay(None, 1, engine=lambda _: SimpleNamespace(provider=provider))
             with patch.object(self.server, 'speech', relay), patch.object(self.server, 'muted', muted), \
                     patch('character_agent.turn_context.saved_switch', lambda *_: True):
                 self.prepare(text)

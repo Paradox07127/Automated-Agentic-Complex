@@ -237,15 +237,11 @@ def read_capped(response):
 
 
 class SpeechRelay:
-    def __init__(self, tts_url, epoch, character, language, clock=time.monotonic, token=None,
-                 package=None, *, engine):
-        """tts_url: None for an engine that runs here. character, language: the TTS voice of the character on screen.
-        package: the id of the package whose voice model speaks her; None for a user's voice.
-        engine: callable(relay) -> the engine that synthesizes each clause."""
+    def __init__(self, tts_url, epoch, clock=time.monotonic, token=None, *, engine):
+        """tts_url: None for an engine that runs here. engine: callable(relay) -> the engine that synthesizes each clause."""
         self.scheme, self.host, self.port, self.base, self.token = \
             Endpoint(None, None, None, "", token) if tts_url is None else endpoint(tts_url, token)
         self.epoch = str(epoch)
-        self.character, self.language, self.package = character, language, package
         self.lines = Feed(512)  # C2 lines for /speech, the server's own feed once she speaks there
         self._current = None
         self._speeches = OrderedDict()
@@ -257,12 +253,15 @@ class SpeechRelay:
         self.clock = clock
         self.generation = None  # agentd's current turn_generation; None compares nothing
         self.on_event = lambda kind, speech_id, attrs: None
+        self.voice = lambda: (None, None, None)  # callable: the on-screen character's TTS voice, its language and package
         self.tuning = dict  # callable: the on-screen character's voice tuning request fields
         self.text_language = lambda: None  # the language lines are written in (zh, en, ja), None the voice's
         self.on_screen = lambda: None  # the on-screen character's id, whose interface voice an engine reads
         self.gain = lambda: 1.0  # the speaker gain each speech.begin carries
         self._paces = OrderedDict()  # a Breeze voice's samples per _estimated_samples sample by voicing and language
         self.engine = engine(self)
+
+    language = property(lambda self: self.voice()[1])
 
     def begin_utterance(self, turn_id, generation=None, trace_id=None, interrupt_policy="immediate"):
         """Open a line spoken clause by clause; the previous one ends by its own interrupt_policy."""
@@ -687,7 +686,8 @@ class SpeechRelay:
         return False
 
     def request(self, text, text_language=None, ids={}, v2={}, emotion=None):
-        return self.request_for(text, self.character, self.language, self.tuning(), self.on_screen(), self.package,
+        voice, language, package = self.voice()
+        return self.request_for(text, voice, language, self.tuning(), self.on_screen(), package,
                                 text_language=text_language or self.text_language(), ids=ids, v2=v2, emotion=emotion)
 
     def request_for(self, text, voice, language, tuning, character, package, *, text_language=None, ids, v2={}, emotion=None):

@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from voice.providers.base import AudioChunk, ClauseRequest, EngineError  # noqa: E402
 from voice.providers.openai_speech import OpenAiSpeechEngine  # noqa: E402
-from voice.speech import SpeechRelay  # noqa: E402
+import support  # noqa: E402
 from support import serve_in_thread  # noqa: E402
 
 VOICE = {"model": "kokoro", "voice": "zf_xiaoxiao"}
@@ -66,8 +66,7 @@ class SpeechTest(unittest.TestCase):
         self.addCleanup(thread.join, 2)
         self.addCleanup(self.service.server_close)
         self.addCleanup(self.service.shutdown)
-        self.engine = SpeechRelay(f"http://127.0.0.1:{self.service.server_port}/kokoro", epoch=1, character="voice_a",
-                                  language="zh", token="openai-token",
+        self.engine = support.speech_relay(f"http://127.0.0.1:{self.service.server_port}/kokoro", epoch=1, token="openai-token",
                                   engine=lambda relay: OpenAiSpeechEngine(relay, {"aster": VOICE}.get)).engine
 
     def speak(self):

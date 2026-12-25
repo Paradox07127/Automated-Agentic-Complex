@@ -21,6 +21,12 @@ def use_voice(server, args, cid):
     if "speech" in server.degraded:
         server.degraded.remove("speech")
 
+    def spoken_with():
+        cid = server.character
+        # a package that cannot be read now is refused by the engine, which reads it too
+        voice = server.bindings.voice(cid) if server.characters.available(cid) else None
+        return (None, None, None) if voice is None else (*voice, server.bindings.package(cid))
+
     def build():
         if cid is None:
             server.voice = without_character(args, server.bindings)
@@ -44,6 +50,7 @@ def use_voice(server, args, cid):
         if relay is not None:
             relay.lines = server.speech_lines
             relay.on_event = server.on_speech_event
+            relay.voice = spoken_with
             relay.tuning = lambda: request_fields(server.voice_tuning.get(server.character))
             relay.text_language = lambda: TEXT_LANGUAGES.get(server.reply_language_now())
             relay.on_screen = lambda: server.character

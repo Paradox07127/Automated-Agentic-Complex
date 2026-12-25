@@ -13,7 +13,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402
 from voice.providers.base import AudioChunk, ClauseRequest, ClauseStream, EngineError  # noqa: E402
 from voice.providers.c2_writer import c2_items  # noqa: E402
-from voice.speech import SpeechRelay  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("c2_validate", ROOT / "protocol/C2-speech-stream/validate.py")
 c2 = importlib.util.module_from_spec(_spec)
@@ -121,7 +120,7 @@ class WriterTest(unittest.TestCase):
 
 class RelayTest(unittest.TestCase):
     def relay(self, engine):
-        relay = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_a", language="zh", engine=engine)
+        relay = support.speech_relay("http://127.0.0.1:9", epoch=1, engine=engine)
         seen = []
         relay.on_event = lambda kind, speech_id, attrs: seen.append((kind, attrs))
         return relay, seen

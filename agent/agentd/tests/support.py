@@ -718,6 +718,14 @@ class ScriptedMouth(Mouth):
         self.usage = self.script.usage
 
 
+def speech_relay(*args, voice=("voice", "zh", None), **kwargs):
+    """A SpeechRelay whose on-screen character speaks with voice: (TTS voice, language, package)."""
+    from voice.speech import SpeechRelay
+    relay = SpeechRelay(*args, **kwargs)
+    relay.voice = lambda: voice
+    return relay
+
+
 class FakeRelay:
     """Records what the server asks: ("speak", turn_id, text) per clause sent to TTS, ("cancel", reason, immediate)."""
     language, epoch = "zh", "1"

@@ -712,23 +712,21 @@ class ClauseIntentTest(FeedServerCase):
 
 
 class CharacterSwitchTest(FeedServerCase):
-    """A switch swaps persona and voice at once; one that fails leaves the old character."""
+    """A switch swaps the persona at once; one that fails leaves the old character."""
     say, request, lines_until_final = SayTest.say, SayTest.request, SayTest.lines_until_final
 
     def setUp(self):
         super().setUp()
         self.server.mouth = FakeMouth(["[intent:greet]嗯。"])
         self.server.speech = FakeRelay()
-        self.server.speech.character, self.server.speech.language = "voice_a", "zh"
         self.server.mouth_factory = lambda cid: FakeMouth(["[intent:greet]哼。"])
 
     def switch(self, cid="birch"):
         return self.request("POST", "/character", {"id": cid})
 
-    def test_a_switch_swaps_persona_and_voice_and_a_repeat_changes_nothing(self):
+    def test_a_switch_swaps_persona_and_a_repeat_changes_nothing(self):
         self.assertEqual(self.switch(), (200, {"id": "birch", "changed": True}))
         self.assertEqual(self.request("GET", "/state")[1]["character"], "birch")
-        self.assertEqual((self.server.speech.character, self.server.speech.language), ("voice_b", "zh"))
         conn, response = self.open_feed()
         self.start_line("你好")
         events = self.lines_until_final(response)
@@ -781,7 +779,7 @@ class CharacterSwitchTest(FeedServerCase):
         self.assertEqual(self.server.turn_generation, cut, "a character that does not load cuts nothing")
         with unittest.mock.patch.object(characters.Repository, "voice", side_effect=RuntimeError("voice")):
             self.assertEqual(self.switch()[0], 500)
-        self.assertEqual((self.server.character, self.server.speech.character), ("aster", "voice_a"))
+        self.assertEqual(self.server.character, "aster")
         self.assertIs(self.server.mouth, old)
         self.assertEqual(self.say("静音"), (200, {"command": "mute"}))
         self.assertEqual(self.switch()[0], 200)
@@ -805,9 +803,8 @@ class SpeechStreamTest(FeedServerCase):
             return json.loads(response.fp.readline()[len("data: "):])
         return response, read
 
-    def relay(self, voice):
-        from voice.speech import SpeechRelay
-        return SpeechRelay("http://127.0.0.1:9", epoch=1, character=voice, language="zh", engine=unittest.mock.Mock())
+    def relay(self):
+        return support.speech_relay("http://127.0.0.1:9", epoch=1, engine=unittest.mock.Mock())
 
     def follow(self, relay):
         """Her voice is rebuilt as a voice that speaks through relay."""
@@ -827,7 +824,7 @@ class SpeechStreamTest(FeedServerCase):
         events, read = self.open_events()
         read("snapshot")
         for n, voice in enumerate(("voice_a", "voice_b"), 1):
-            relay = self.relay(voice)
+            relay = self.relay()
             self.follow(relay)
             relay.lines.publish(None, {"event": "speech.begin", "speech_id": voice, "seq": 0})
             self.assertEqual(json.loads(response.fp.readline()),

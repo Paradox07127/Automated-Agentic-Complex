@@ -128,7 +128,6 @@ class BindingRoutesTest(BindingCase):
         super().setUp()
         self.server.bindings = self.load()
         self.server.speech = support.FakeRelay()
-        self.server.speech.character, self.server.speech.language = "voice_a", "zh"
         self.server.mouth = support.FakeMouth([])
 
     def test_put_saves_motion_and_persona_overrides_and_answers_the_effective_binding(self):
