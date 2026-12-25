@@ -26,7 +26,7 @@ PROBE = """
 import fs from "node:fs";
 import { windowsNameAlias, isSecretPath, redactGrepResult } from RUNNER_URL;
 const cases = JSON.parse(fs.readFileSync(CASES, "utf8")).cases;
-const grep = redactGrepResult({ toolName: "grep", isError: false, input: { path: WORKSPACE },
+const grep = redactGrepResult({ toolName: "grep", isError: false,
   content: [{ type: "text", text: GREP }] }, WORKSPACE);
 process.stdout.write(JSON.stringify({ aliases: cases.map(c => windowsNameAlias(c.path)),
   private: cases.map(c => isSecretPath(c.path)), grep: grep ?? null }));

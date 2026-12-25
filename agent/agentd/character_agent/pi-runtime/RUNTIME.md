@@ -1,6 +1,6 @@
 # Endfield Pi runtime
 
-Pinned npm package: `@earendil-works/pi-coding-agent` **1.10.0**, MIT.
+Pinned npm package: `@earendil-works/pi-coding-agent` **1.12.0**, MIT.
 Official source: https://github.com/earendil-works/pi/tree/main/packages/coding-agent
 SDK reference: https://pi.dev/docs/latest/sdk
 Minimum Node: **22.19.0**.

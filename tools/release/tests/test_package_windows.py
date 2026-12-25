@@ -156,7 +156,7 @@ class PackageWindowsTests(unittest.TestCase):
         pi = json.loads((package / 'resources/components/harness.pi/component.json').read_text(encoding='utf-8'))
         self.assertEqual(pi['version'], f"{pi_version()}.{pi_bundle(lock_hashes())}")
         self.assertTrue(build_components.accepted(pi, receipt['accepts']))
-        for other in (dict(pi, version=pi_version(), requires={}), dict(pi, requires={build_components.PI_BUNDLE: '1'})):
+        for other in (dict(pi, version='1.10.0', requires={}), dict(pi, requires={build_components.PI_BUNDLE: '1'})):
             self.assertFalse(build_components.accepted(other, receipt['accepts']))
         app = package / 'resources/app'
         entry = json.loads((app / 'package.json').read_text(encoding='utf-8'))['main']

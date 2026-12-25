@@ -2,12 +2,12 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 import { randomUUID } from "node:crypto";
 
 // Equals transport.py's MAX_FRAME.
 const MAX_FRAME = 40 * 1024 * 1024;
-let seq = 0, session, config, modelRuntime, active, closing = false, acceptsImages = false, priced = false;
+let seq = 0, session, config, modelRuntime, piPaths, active, closing = false, acceptsImages = false, priced = false;
 // The transcript entry the latest run started after.
 // Lowercase words of the failures no retry fixes and of a lost network, from init.
 let noRetry = [], offlineWords = [];
@@ -32,7 +32,6 @@ const SECRET_PREFIXES = [".env.", "id_rsa.", "id_ed25519.", "id_ecdsa.", "id_dsa
 const SECRET_EXTENSIONS = [".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".kdbx", ".ppk"];
 const HOME_ROOT_RE = /^(?:\/users\/[^/]+|\/home\/[^/]+|\/root|[a-z]:\/users\/[^/]+)\//;
 const WIN_SYSTEM_RE = /^[a-z]:\/programdata\/ssh\//;
-const UNICODE_SPACES = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g;
 // What the user's MCP servers may add once they connect: codemode and tool_search reach the servers' tools.
 const MCP_TOOLS = ["codemode", "tool_search", "list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource", "mcp__*"];
 const PERMISSION_OPTIONS = [{ option_id: "allow_once", name: "Allow", kind: "allow_once" },
@@ -102,27 +101,11 @@ async function callTool(name, toolCallId, args, signal) {
     emit("tool_request", { run_id: run.id, tool_call_id: toolCallId, name, args });
   });
 }
-// The path Pi's tool opens, by pi-coding-agent dist/utils/paths.js normalizePath and resolvePath, and for read
-// dist/core/tools/path-utils.js resolveReadPath. Null when Pi cannot resolve it.
+// The path Pi's tool opens, by Pi's own rules: write creates the name as written, the other tools find an existing one.
+// Null when Pi cannot resolve it.
 function resolveToolPath(rawPath, cwd, toolName) {
-  let target = typeof rawPath === "string" && rawPath.length > 0 ? rawPath : ".";
-  target = target.replace(UNICODE_SPACES, " ");
-  if (target.startsWith("@")) target = target.slice(1);
-  if (process.platform === "win32" && target.startsWith("/") && !target.startsWith("//") && !target.includes("\\")) {
-    const drive = /^\/(?:mnt\/|cygdrive\/)?([a-z])(?:\/(.*))?$/i.exec(target);
-    if (drive) target = `${drive[1].toUpperCase()}:\\${drive[2]?.replaceAll("/", "\\") ?? ""}`;
-  }
-  if (target === "~") target = os.homedir();
-  else if (target.startsWith("~/") || (process.platform === "win32" && target.startsWith("~\\"))) {
-    target = path.join(os.homedir(), target.slice(2));
-  } else if (/^file:\/\//.test(target)) {
-    try { target = fileURLToPath(target); } catch { return null; }
-  }
-  const resolved = path.resolve(cwd, target);
-  if (toolName !== "read" || fs.existsSync(resolved)) return resolved;
-  const nfd = resolved.normalize("NFD");
-  const variants = [resolved.replace(/ (AM|PM)\./gi, "\u202F$1."), nfd, resolved.replace(/'/g, "\u2019"), nfd.replace(/'/g, "\u2019")];
-  return variants.find(variant => variant !== resolved && fs.existsSync(variant)) ?? resolved;
+  const target = typeof rawPath === "string" && rawPath.length > 0 ? rawPath : ".";
+  try { return toolName === "write" ? piPaths.resolveToCwd(target, cwd) : piPaths.resolveReadPath(target, cwd); } catch { return null; }
 }
 // Throws when a name that may exist cannot be resolved, such as a folder that cannot be searched or a symlink loop.
 function realOrNearest(target) {
@@ -203,9 +186,8 @@ function readNeedsApproval(toolName, input, cwd) {
 const GREP_WITHHELD = "The search results were withheld: a line could not be traced to a file in the Workspace that is not private.";
 // Pi's tool_result hook: drops each grep line of an existing secret file and keeps those of an existing other file.
 // Pi's details list no match paths and a file name may hold "\n" and ":N: ", so one line traced to neither withholds all.
-function redactGrepResult(event, cwd) {
+function redactGrepResult(event, searchPath) {
   if (event.toolName !== "grep" || event.isError || !Array.isArray(event.content)) return undefined;
-  const searchPath = resolveToolPath(event.input?.path, cwd);
   let base = searchPath;
   try { if (!fs.statSync(searchPath).isDirectory()) base = path.dirname(searchPath); } catch { base = null; }
   // "secret", "kept", or null when the line names no existing file for certain; any ":N: " or "-N- " prefix counts.
@@ -369,7 +351,7 @@ async function init(message) {
   offlineWords = message.offline;
   const { sdk, pkg, credentials, runtime } =
     await (preload?.dir === config.runtime_dir && !config.models_path ? preload.sdk : loadSdk(config.runtime_dir, config.models_path));
-  modelRuntime = runtime;
+  modelRuntime = runtime; piPaths = sdk;
   const key = config.auth_source === "none" ? "agentic-complex-loopback" : config.api_key;
   const trim = url => String(url || "").replace(/\/+$/, "");
   // A model in Pi's catalog keeps its metadata; another address only reroutes it.
@@ -414,7 +396,7 @@ async function init(message) {
     // Pi passes the original result on when this hook throws.
     inline("agentic-complex-grep-redact", [["tool_result", [event => {
       if (active?.approvedGreps.delete(event.toolCallId)) return undefined;
-      try { return redactGrepResult(event, cwd); } catch { return { content: [{ type: "text", text: GREP_WITHHELD }] }; }
+      try { return redactGrepResult(event, resolveToolPath(event.input?.path, cwd, "grep")); } catch { return { content: [{ type: "text", text: GREP_WITHHELD }] }; }
     }]]])];
   // With Pi's own tools, Pi's own MCP servers and Skills from the user's Pi configuration (agentd names the paths).
   const extensionRuntime = sdk.createExtensionRuntime();

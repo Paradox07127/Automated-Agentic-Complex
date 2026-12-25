@@ -443,13 +443,18 @@ class PiSDKTests(unittest.TestCase):
         (outside / 'data.txt').write_text('secret outside', encoding='utf-8')
         workspace = self.root / 'Workspace'; workspace.mkdir()
         (workspace / 'notes.md').write_text('Normal workspace note.', encoding='utf-8')
-        # Pi's read opens these when the name as written is missing: a curly quote, a narrow space before "AM.".
+        # Pi opens these when the name as written is missing: a curly quote, a narrow space before "AM.".
         (workspace / 'it\u2019s').symlink_to(outside)
         (workspace / 'shot 9\u202fAM.txt').symlink_to(outside / 'data.txt')
+        # Pi opens a name as written before the same name with plain spaces, and keeps a leading "@".
+        for written, plain in (('memo\u3000a.txt', 'memo a.txt'), ('@b.txt', 'b.txt')):
+            (workspace / written).symlink_to(outside / 'data.txt')
+            (workspace / plain).write_text('Another workspace note.', encoding='utf-8')
         url = (outside / 'data.txt').as_uri()
         gated = [('read', url), ('read', url.replace('/data.txt', '/%64ata.txt')),
                  ('read', 'file://localhost' + url[len('file://'):]), ('read', 'file://elsewhere/data.txt'),
-                 ('read', "it's/data.txt"), ('read', 'shot 9 AM.txt'),
+                 ('read', "it's/data.txt"), ('read', 'shot 9 AM.txt'), ('read', 'memo\u3000a.txt'), ('read', '@b.txt'),
+                 ('grep', "it's"), ('find', "it's"), ('ls', "it's"),
                  ('grep', outside.as_uri()), ('find', outside.as_uri()), ('ls', outside.as_uri())]
         seamless = [('read', 'notes.md'), ('read', str(workspace / 'notes.md')), ('read', (workspace / 'notes.md').as_uri())]
         args = {'read': {}, 'grep': {'pattern': 'secret'}, 'find': {'pattern': '*.txt'}, 'ls': {}}
@@ -467,7 +472,7 @@ class PiSDKTests(unittest.TestCase):
     def test_windows_spellings_of_a_path_outside_the_workspace_require_an_approval_card(self):
         def spellings(file):
             drive, rest = file.drive[0].lower(), file.as_posix()[2:]
-            return [f'/{drive}{rest}', f'/mnt/{drive}{rest}', f'/cygdrive/{drive}{rest}', str(file), file.as_uri(), f'@{file}']
+            return [f'/{drive}{rest}', f'/mnt/{drive}{rest}', f'/cygdrive/{drive}{rest}', str(file), file.as_uri()]
         workspace = self.root / 'Workspace'; workspace.mkdir()
         outside, notes = self.root / 'data.txt', workspace / 'notes.md'
         outside.write_text('secret outside', encoding='utf-8')
