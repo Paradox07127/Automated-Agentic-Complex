@@ -267,9 +267,7 @@
     "switchOn": "「{{name}}」をオンにする",
     "switchOff": "「{{name}}」をオフにする",
     "switchRow": "「{{name}}」を変更する",
-    "resetPage": "このページをデフォルトに戻す",
     "regionPage": "このページの設定",
-    "back": "戻る",
     "resetNone": "このページはすでにデフォルトのままです",
     "resetTitle": "このページをデフォルトに戻しますか？",
     "resetCount_other": "{{count}} 件の設定をデフォルトに戻します"

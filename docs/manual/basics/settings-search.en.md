@@ -30,7 +30,7 @@ Settings of a feature that is off don't show up. Turn the feature on first on th
 
 There are two ways, and they cover different things.
 
-**Restore This Page’s Defaults**: at the bottom left of [Operator](app:settings/behavior), [Desktop](app:settings/desktop) and [Graphics](app:settings/render) only. It changes just the page in front of you: it first lists what will change and runs only after you click “Reset to default”.
+**Reset to Default at the bottom right of a page**: on [Operator](app:settings/behavior), [Desktop](app:settings/desktop) and [Graphics](app:settings/render) only. It changes just the page in front of you: it first lists what will change and runs only after you click **Reset to Default** again.
 
 **Restore Default Settings**: in [Settings › About](app:settings/about/reset). It first lists what will change and runs only after you confirm. All ordinary settings are restored; those on the right stay:
 

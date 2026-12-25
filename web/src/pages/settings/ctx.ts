@@ -18,7 +18,7 @@ export const runtimeView = (w: WireRuntimePublic): RuntimeView => ({ ...fromRunt
 /** `purged`: an exclusion deleted recorded data, so every page's reads of it are dropped. */
 export type Reloadable = 'runtime' | 'models' | 'diag' | 'blacklist' | 'scopes' | 'purged';
 
-/** A group's 恢复这一页的默认值: how many rows it puts back, and the call. */
+/** A page's 恢复默认: how many rows it puts back, and the call. */
 export interface PageReset {
   n: number;
   run: () => void;
@@ -57,7 +57,7 @@ export interface SettingsCtxValue {
   attention?: Readonly<Record<string, string>>;
   goRow: (id: string) => void;
   goPage: Go;
-  /** 恢复这一页的默认值 of 角色, 桌面 and 画面, shown in the page's foot; absent outside the page. */
+  /** 恢复默认 of 角色, 桌面 and 画面, shown in the page's foot; absent outside the page. */
   pageReset?: PageReset | null;
   setPageReset?: (r: PageReset | null) => void;
 }

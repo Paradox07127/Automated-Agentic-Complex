@@ -39,7 +39,7 @@ const client = () => createQueryClient();
 const fakeClock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
-/** The settings page as far as the group needs it: the model, its confirms and 恢复这一页的默认值. */
+/** The settings page as far as the group needs it: the model, its confirms and 恢复默认. */
 function Bar({ tab }: { tab: CharTab }) {
   const [reset, setPageReset] = useState<PageReset | null>(null);
   const model = useSettingsModel({ native: useNative().data });
@@ -50,7 +50,7 @@ function Bar({ tab }: { tab: CharTab }) {
       <output data-testid="ok">{model.ok}</output>
       {reset && reset.n > 0 && (
         <Btn size="sm" onClick={reset.run}>
-          {`恢复这一页的默认值（${reset.n}）`}
+          {`恢复默认（${reset.n}）`}
         </Btn>
       )}
     </SettingsCtx.Provider>
@@ -65,7 +65,7 @@ function view(tab: CharTab) {
   );
 }
 
-const resetBtn = () => screen.queryByRole('button', { name: /^恢复这一页的默认值/ }) as HTMLButtonElement | null;
+const resetBtn = () => screen.queryByRole('button', { name: /^恢复默认（/ }) as HTMLButtonElement | null;
 
 describe('CharGroup', () => {
   it('keeps her clear of the main window while it is open, and lets go once it is closed', async () => {
@@ -96,7 +96,7 @@ describe('CharGroup', () => {
     expect(screen.queryByRole('switch', { name: '泛光' })).toBeNull();
   });
 
-  it('hands the foot 恢复这一页的默认值 with the changed rows\' count, puts the group back with it, and takes it back once none is changed', async () => {
+  it('hands the foot 恢复默认 with the changed rows\' count, puts the group back with it, and takes it back once none is changed', async () => {
     setDevMode(false);
     const save = vi.spyOn(getBridge().settings, 'save');
     view('render');
@@ -106,7 +106,7 @@ describe('CharGroup', () => {
     await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 0, 'rnd.lightPitch': 1 }));
     fireEvent.click(screen.getByRole('switch', { name: '自动近景切换' }));
     await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.closeup': 'events' }));
-    await waitFor(() => expect(resetBtn()?.textContent).toBe('恢复这一页的默认值（2）'));
+    await waitFor(() => expect(resetBtn()?.textContent).toBe('恢复默认（2）'));
     fireEvent.click(resetBtn()!);
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '恢复默认' }));
     await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.lightPitch': 0, 'rnd.closeup': 'off' }));

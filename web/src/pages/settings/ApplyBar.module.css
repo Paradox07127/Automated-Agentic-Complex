@@ -1,5 +1,5 @@
-/* 设置's foot (.a-foot): one line under the list, as wide as its 880 column, 20 above the window's bottom edge; the reset key,
-   the description line taking the free width, the states and the actions, then ESC 返回. */
+/* 设置's foot (.a-foot): one line under the list, as wide as its 880 column, 20 above the window's bottom edge; the
+   description line taking the free width, the states and the actions, then the reset key. */
 .foot {
   display: flex;
   align-items: center;
@@ -8,10 +8,6 @@
   width: min(100% - 2 * var(--ef-sp-12), 880px);
   min-width: 0;
   padding: var(--ef-sp-12) 0 var(--ef-sp-20);
-}
-
-.foot > [data-stub='Kbd'] {
-  flex: none;
 }
 
 /* 功能's foot bar under its canvas or list. */

@@ -5911,9 +5911,7 @@ export interface Resources {
       "switchOn": "开启「{{name}}」",
       "switchOff": "关闭「{{name}}」",
       "switchRow": "更改「{{name}}」",
-      "resetPage": "恢复这一页的默认值",
       "regionPage": "本页设置",
-      "back": "返回",
       "resetNone": "这一页已经是默认值",
       "resetTitle": "恢复这一页的默认值？",
       "resetCount_other": "将把 {{count}} 项设置恢复为默认值"

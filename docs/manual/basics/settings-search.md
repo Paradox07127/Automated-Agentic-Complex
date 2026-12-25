@@ -30,7 +30,7 @@ related: hotkeys, launch-at-login
 
 有两种，管的范围不一样。
 
-**恢复这一页的默认值**：只在[角色](app:settings/behavior)、[桌面](app:settings/desktop)和[画面](app:settings/render)的左下角，只改眼前这一页。会先列出要恢复的项，点「恢复默认」才执行。
+**页面右下角的「恢复默认」**：只在[角色](app:settings/behavior)、[桌面](app:settings/desktop)和[画面](app:settings/render)有，只改眼前这一页。会先列出要恢复的项，再点一次「恢复默认」才执行。
 
 **恢复默认设置**：在[设置 › 关于](app:settings/about/reset)，点了先列出要改什么，再点「恢复默认」才执行。普通设置都会恢复，下面右边这些不动：
 

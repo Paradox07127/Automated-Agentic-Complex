@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Btn, Kbd, SRowFoot, StatusTag } from '../../ui';
+import { Btn, SRowFoot, StatusTag } from '../../ui';
 import { FootBar } from '../../ui/game';
 import { getBridge } from '../../bridge';
 import { useBackendRecovering } from '../../data/runtimeSnapshot';
@@ -54,18 +54,17 @@ export function ApplyBar({ features = false, told = false }: { features?: boolea
     );
   return (
     <div role="group" aria-label={t('applyBar.regionPage')} className={styles.foot}>
+      <SRowFoot />
+      {bar}
       {reset && (
         <Btn
           size="lg"
           go
           onClick={() => (reset.n === 0 ? model.notify({ message: t('applyBar.resetNone') }) : reset.run())}
         >
-          {t('applyBar.resetPage')}
+          {t('common:actions.resetToDefault')}
         </Btn>
       )}
-      <SRowFoot />
-      {bar}
-      <Kbd variant="bar" items={[{ keys: ['ESC'], label: t('applyBar.back') }]} />
     </div>
   );
 }

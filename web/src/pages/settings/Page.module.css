@@ -107,14 +107,14 @@
   min-height: 0;
 }
 
-/* The list column (.s-body): 880 wide and centred, the 6 px scroll bar 10 past its right edge, 16 above the first row, 32
-   under the last. The 16 at the left matches the 10 and the bar at the right, so the rows stay centred. */
+/* The list column (.s-body): 880 wide and centred, the 6 px scroll bar 10 past its right edge, 16 above the first row and
+   none under the last: the foot row has its own. The 16 at the left matches the 10 and the bar at the right, so the rows stay centred. */
 .page {
   --set-col: calc(880px + 2 * var(--ef-sp-16));
 }
 
 .inner {
-  padding: var(--ef-sp-16) var(--ef-sp-10) var(--ef-sp-32) var(--ef-sp-16);
+  padding: var(--ef-sp-16) var(--ef-sp-10) 0 var(--ef-sp-16);
 }
 
 /* 功能's list keeps its own wide frame. */
