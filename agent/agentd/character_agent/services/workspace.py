@@ -4,6 +4,7 @@ import json
 import logging
 import os
 from pathlib import Path, PurePath, PurePosixPath
+import re
 import secrets
 import threading
 import time
@@ -426,6 +427,17 @@ class WorkspaceService:
                                 [(secrets.token_hex(16), run_id, scope_id, path) for path in found])
             self.db.commit()
             return bool(found)
+
+    def named_in(self, text, scope_id, run_id, folder, began):
+        """The files that changed since began in folder or in the scope's folders, and that text names; not those the run already has."""
+        if not re.search(r'\w\.\w', text): return []
+        known, found = {_file_name(artifact['path']) for artifact in self.run_artifacts(run_id)}, []
+        for root in (str(folder), *(root['path'] for root in (self.get_scope(scope_id)['roots'] if scope_id else ()))):
+            for directory, folders, files in os.walk(root):
+                folders[:] = [name for name in folders if not name.startswith('.') and not os.path.isjunction(Path(directory, name))]
+                found += [str(Path(directory, name)) for name in files if '.' in name.strip('.') and name in text and _file_name(name) not in known
+                          and re.search(rf'(?<![A-Za-z0-9_.-]){re.escape(name)}(?![A-Za-z0-9_-])', text) and _changed(Path(directory, name), began)]
+        return found
 
     def missing(self, scope_id, run_id, names, began, earlier=()):
         """Those of the files the user asked for by name that neither this run nor the earlier runs of its task (oldest first) wrote,

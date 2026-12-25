@@ -1157,7 +1157,7 @@ class CharacterAgentController:
             self.workspace, tasks=self.jobs is not None, backend=config['backend'], model=self.engine._model(config),
             event_sink=self._event, run_store=self.store, tools=self.tools, egress=self.server.egress,
             fresh_turns=actor_id is not None and config['backend'] != 'pi',
-            served_window=lambda: self.engine._served_window(config), **native)
+            served_window=lambda: self.engine._served_window(config), own_folder=self.settings.workspace, **native)
         runtime.config = config
         return runtime
 

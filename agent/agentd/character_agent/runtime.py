@@ -223,7 +223,7 @@ class _Items:
 
     def __init__(self, run):
         self.run, self.seq = run, 0
-        self.rows, self.published, self.restarted, self.native_open = {}, {}, set(), set()
+        self.rows, self.published, self.restarted, self.native_open, self.native_ran = {}, {}, set(), set(), False
         self.own_tools = {d['name'] for d in run.offer.definitions}
 
     def next_seq(self):
@@ -301,6 +301,7 @@ class _Items:
             if status == 'started' and ident not in self.native_open:
                 run.answering = False
                 self.native_open.add(ident)
+                self.native_ran = True
                 run.emit('tool_started', tool=name, tool_call_id=ident)
             elif status == 'completed' and ident in self.native_open:
                 self.native_open.discard(ident)
@@ -556,6 +557,11 @@ class _Run:
         workspace, ledger = self.runtime.workspace, self.runtime.tools.ledger
         if self.scope_id and workspace.record_files(self.scope_id, self.run_id):
             self.begin_task()
+        # An engine tells of no file that a command of its own wrote.
+        if self.remember and self.items.native_ran and self.runtime.own_folder is not None:
+            changed = workspace.named_in(text, self.scope_id, self.run_id, self.runtime.own_folder(), self.store.began((self.run_id,)))
+            if changed and workspace.note_files(self.scope_id, self.run_id, changed):
+                self.begin_task()
         spawned = [job for source in self.offer.sources for job in source.spawned]
         if spawned and not workspace.written([self.run_id]) and not ledger.effects(self.run_id):
             self.emit('background_pending', task_id=self.task_id)
@@ -645,10 +651,11 @@ class _Run:
 class PersonalAgentRuntime:
     def __init__(self, state_dir, session_factory, workspace, *, run_store, tools, egress, tasks=True,
                  backend="", model="", event_sink=None, native_tools=(), native_handler=None,
-                 fresh_turns=False, served_window=lambda: None):
+                 fresh_turns=False, served_window=lambda: None, own_folder=None):
+        """own_folder: tells where the engine's own tools start; None: not in a folder of the user's."""
         self.state_dir = Path(state_dir)
         self.fresh_turns = fresh_turns
-        self.served_window = served_window
+        self.served_window, self.own_folder = served_window, own_folder
         self._kept = SessionKeeper(session_factory)
         self.workspace, self.tasks = workspace, tasks and workspace is not None
         self.backend, self.model, self.event_sink = backend, model, event_sink

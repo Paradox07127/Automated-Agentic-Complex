@@ -756,6 +756,26 @@ class TurnFilesTest(WorkListCase):
         self.assertEqual(files(), {first: None, stopped: of(stopped), scoped: None})
         self.assertEqual(self.controller.workspace.written([first]), {})
 
+    def test_a_reply_carries_the_files_it_names_that_a_command_of_the_engine_wrote(self):
+        folder = self.project
+        self.controller.settings.data['workspace_dir'] = str(folder)
+
+        def script(session, prompt, options):
+            call = {'item_id': 'shell', 'kind': 'tool_call', 'name': 'Bash'}
+            if '写' in self.controller.runtime.active.text:
+                yield {'type': 'item', **call, 'status': 'started'}
+                (folder / 'notes').mkdir(exist_ok=True)
+                for name in ('list.md', 't.md', 'build.log'): (folder / 'notes' / name).write_text('1', encoding='utf-8')
+                yield {'type': 'item', **call, 'status': 'completed', 'ok': True}
+            yield {'type': 'result', 'success': True, 'text': '写在list.md。', 'usage': {}}
+        self.script = script
+        said = []
+        for text in ('写三种水果', '在哪'):
+            said.append(self.server.say(Message(text))[1]['run_id'])
+            self.settled()
+        made = str(folder / 'notes' / 'list.md')
+        self.assertEqual({turn['turn_id']: [file['path'] for file in turn.get('files') or ()] for turn in self.turns()}, dict(zip(said, ([made], []))))
+
     def test_a_file_the_engine_of_a_job_left_in_its_folder_is_the_job_s_and_outlives_the_engine(self):
         engine, build = self.controller.engine, self.controller.engine._session_factory
 

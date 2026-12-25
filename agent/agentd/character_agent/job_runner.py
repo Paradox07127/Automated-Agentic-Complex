@@ -263,7 +263,7 @@ class JobRunner:
                                                                  folder=folder),
             self.controller.workspace, backend=config['backend'], model=self.engine._model(config),
             event_sink=lambda event: self.controller._event(event, work_kind='background', job_id=job['job_id']),
-            run_store=self.store, tools=self.tools, egress=s.egress)
+            run_store=self.store, tools=self.tools, egress=s.egress, own_folder=None if folder else self.settings.workspace)
         offer = runtime.offer('background', knowledge,
             QuestionTurn(self.interactions, config['interactive_tools'], job["run_id"], cid, p["user_request"], p["scope_id"],
                          job["job_id"]),
