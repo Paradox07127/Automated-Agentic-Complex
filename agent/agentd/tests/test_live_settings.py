@@ -146,6 +146,24 @@ class LiveSettingsTest(unittest.TestCase):
             self.put(plugins={"screen_live": True})
         self.assertEqual(sorted(seen[3:]), [("computer_use", True), ("screen_live", True)])
 
+    def test_a_switch_that_failed_is_handled_at_the_next_save_and_keeps_no_other_from_being_handled(self):
+        seen, broken = [], [OSError("disk full")]
+
+        def dance(on):
+            if broken:
+                raise broken.pop()
+            seen.append(("dance", on))
+        self.server.on_switch.update(dance=dance, screen_live=lambda on: seen.append(("screen_live", on)))
+        with patch.dict(plugins.switches), patch.dict(plugins.resolved):
+            plugins.resolve({"screen_live"}, {"light_ai"})
+            self.saved(json.dumps({"plugins": {"dance": False, "screen_live": False}}))
+            with patch.object(self.server, "apply_live_settings", side_effect=OSError("disk full")):
+                self.assertEqual(self.notice({"ui_language": "zh-Hans"}), (409, {"error": "settings_unreadable"}))
+            self.assertEqual(seen, [("screen_live", False)])
+            for _ in range(2):
+                self.assertEqual(self.notice({"ui_language": "zh-Hans"}), (200, {"ok": True}))
+        self.assertEqual(seen, [("screen_live", False), ("dance", False)])
+
     def test_of_two_notices_at_once_the_later_save_holds(self):
         reading, go = threading.Event(), threading.Event()
         read = switches.saved_table

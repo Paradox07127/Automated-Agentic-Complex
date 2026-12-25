@@ -5,6 +5,7 @@ REQUIRES = {entry["id"]: entry["requires"] for entry in PLUGINS}
 LIVE = [entry["id"] for entry in PLUGINS if entry["restart"] == "none"]
 switches = DEFAULTS.copy()
 resolved = DEFAULTS.copy()
+owed = {}  # {id: whether it runs now} of the plug-ins whose switch is still to be handled
 
 
 def resolve(enabled, disabled):
@@ -13,12 +14,11 @@ def resolve(enabled, disabled):
 
 
 def follow(saved):
-    """Takes over the saved switches that need no restart. {id: whether it runs now} of the plug-ins that began or ended."""
+    """Takes over the saved switches that need no restart; the plug-ins that began or ended are owed."""
     switches.update({key: on for key in LIVE if type(on := saved.get(key)) is bool})
     now = _runs()
-    changed = {key: on for key, on in now.items() if on != resolved[key]}
+    owed.update({key: on for key, on in now.items() if on != resolved[key]})
     resolved.update(now)
-    return changed
 
 
 def _runs():

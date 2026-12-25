@@ -1,10 +1,12 @@
 import datetime
+import logging
 import math
 import threading
 
 from character.binding import effective
 from character.interactions import preset
 from character_agent.services.settings import CHOICES
+from daemon.error_record import exception_detail
 from infra import plugins
 from infra.store import checkpoint
 from motion.settings import CHOICES as MOTION_CHOICES
@@ -12,6 +14,7 @@ from observation.privacy import read_consent, saved_settings, saved_table, scope
 from infra.localtime import wall
 from traces.trace_store import TURN_TRACE, new_trace_id
 
+LOG = logging.getLogger(__name__)
 SAVED_LIVE = ("mute", "voice_provider", "proactive_speech", "interaction_preset", "redact_sensitive", "share_screen_text",
               "share_typed_text", "share_agent_sessions", "share_screenshots", "share_background_screenshots", "voice_volume",
               "stay_mode", "framing", "sit_on_windows", "lean_on_edges", "allow_window_push", *CHOICES, *MOTION_CHOICES)
@@ -191,12 +194,23 @@ class SwitchesMixin:
     def apply_saved_settings(self, ui_language):
         with self._live_lock:
             saved = saved_settings(self.privacy_config, SAVED_LIVE)
-            changed = plugins.follow(saved_table(self.privacy_config, "plugins"))
-            self.apply_live_settings({**saved, "ui_language": ui_language})
-            self.follow_voice_settings(saved["voice_provider"])
-            for plugin, on in changed.items():
-                if (switched := self.on_switch.get(plugin)) is not None:
-                    switched(on)
+            plugins.follow(saved_table(self.privacy_config, "plugins"))
+            failed = None
+            try:
+                self.apply_live_settings({**saved, "ui_language": ui_language})
+                self.follow_voice_settings(saved["voice_provider"])
+            except Exception as error:
+                failed = error
+            for plugin, on in tuple(plugins.owed.items()):
+                try:
+                    if (switched := self.on_switch.get(plugin)) is not None:
+                        switched(on)
+                    del plugins.owed[plugin]
+                except Exception as error:
+                    LOG.error("plug-in %s switched %s: %s", plugin, "on" if on else "off", exception_detail(error))
+                    failed = failed or error
+            if failed is not None:
+                raise failed
 
     def apply_live_settings(self, settings):
         interaction = preset(settings["interaction_preset"])
