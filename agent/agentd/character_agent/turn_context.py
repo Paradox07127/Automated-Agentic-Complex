@@ -37,8 +37,13 @@ SIDE_INSTRUCTIONS = (
     "- Never name the machinery to the user (main session, side session, foreground, brief, snapshot, 前台, 主会话): it is the thing you are "
     "doing for them.\n"
     "- Reminders, the focus timer and things to remember can be done here, at once: call the tool before you write a word, and say one "
-    "is set only once it has answered. Files, desktop actions and longer work wait until the current work is done; what adjusts that work has been passed on to it.\n"
+    "is set only once it has answered. Files, desktop actions and longer work wait until the current work is done.\n"
     "</side_session>")
+
+# By what PersonalAgentRuntime.steer returned.
+PASSED_ON = {True: "The main work has been given this message too, and does what it changes there.",
+             False: "The main work has not read this message yet: it reads it once its current step is over. If the message changes that work, say that the change comes then.",
+             None: "The main work does not get this message. If the message changes that work, ask the user to say it again once the work is done."}
 
 STEER_NOTE = ("The user said this while you were working. A separate reply answers them aloud and sets any reminder, focus timer "
               "or thing to remember in it: leave both to that reply. If it changes what you are doing, adjust the work; if it asks you to stop or "
@@ -116,6 +121,22 @@ def render_observations(tasks, screen, offered):
     return "\n".join([note] + lines) if lines else ""
 
 
+def quoted_selection(quote):
+    return '\nQuoted selection (from ' + (quote['app'] or 'an unknown app') + '): "' + quote['text'] + '"'
+
+
+def selected_material(controller, scope_id, egress, side=False):
+    """What a run is told of the files and folders that came with a message."""
+    scope = controller.workspace.get_scope(scope_id)
+    names = [f['path'] for f in scope.get('files', [])] + [r['path'] + '/' for r in scope['roots']]
+    if not names:  # a chat goes on with the folder its files were written to: it holds nothing of the user's
+        return ''
+    return ('\nSelected material (only the main work can open it): ' if side else
+            '\nSelected material (read it with your own file tools, without asking which; copy each path exactly '
+            'as written here, do not retype it, and do not list its folder): ') \
+        + egress.observed(', '.join(names[:32])) + (f' ({len(names)} in all)' if len(names) > 32 else '')
+
+
 def _egressed(history, egress):
     for turn in history:
         for message in turn:
@@ -191,7 +212,7 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
     if source == 'voice':
         directives.append('Sent by voice: the text is speech recognition, so a word that makes no sense may be misheard; go by the likely meaning.')
     if trace.get('quote'):
-        quoted.append('\nQuoted selection (from ' + (trace['quote']['app'] or 'an unknown app') + '): "' + trace['quote']['text'] + '"')
+        quoted.append(quoted_selection(trace['quote']))
     if trace.get('reply_to', {}).get('kind') == 'turn':
         context += '\nEarlier conversation (quoted reply): ' + json.dumps(
             {key: trace['reply_to'][key] for key in ('speaker', 'text')}, ensure_ascii=False)
@@ -215,6 +236,7 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
             lore_parts.append(header + ":" + "".join(entries))
     if side:
         context += controller._foreground_brief()
+        directives.append(PASSED_ON[trace.get('passed_on')])
     dynamic_context = egress.observed(context).lstrip("\n")
     lore_block = egress.observed("\n".join(lore_parts)) if lore_parts else ""
     directives_text = egress.observed("\n".join(directives)) if directives else ""
@@ -297,10 +319,5 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
         controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
         source, side, resume_run_id, lore, egress, card, offered, knowledge)
     if scope_id:
-        scope = controller.workspace.get_scope(scope_id)
-        names = [f['path'] for f in scope.get('files', [])] + [r['path'] + '/' for r in scope['roots']]
-        if names:  # a chat goes on with the folder its files were written to: it holds nothing of the user's
-            context += '\nSelected material (read it with your own file tools, without asking which; copy each path exactly ' \
-                       'as written here, do not retype it, and do not list its folder): '
-            context += egress.observed(', '.join(names[:32])) + (f' ({len(names)} in all)' if len(names) > 32 else '')
+        context += selected_material(controller, scope_id, egress, side)
     return sheet(card, **said) + system, sheet(own_card) + system, manner_of(card, **said), before_input, history, unheard_text, context, quoted, directives

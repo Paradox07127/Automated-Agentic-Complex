@@ -14,7 +14,8 @@ from brain.egress import EgressPolicy
 from character_agent.services import workspace
 from character_agent.services.knowledge import KnowledgeService
 from character_agent.presentation import PreparedReply
-from character_agent.runtime import PersonalAgentRuntime
+from character_agent.harness.transport import HarnessError
+from character_agent.runtime import WORDS_LEFT, PersonalAgentRuntime
 from character_agent.services.store import RunStore
 from character_agent.services.workspace import WorkspaceService
 from personal.history import History
@@ -297,6 +298,43 @@ class RuntimeTests(unittest.TestCase):
         self.assertIn(warning, self.sessions[-1].calls[-1]['prompt'])
         self.assertIsNone(self.run_agent(run='run-4', scope_id=None, resume_run_id='run-3').error)
         self.assertNotIn(warning, self.sessions[-1].calls[-1]['prompt'])
+
+    def test_words_the_engine_did_not_take_go_in_with_its_next_tool_else_when_it_is_done_and_never_after_a_stop(self):
+        left = 'Hello\n\n' + WORDS_LEFT['en']
+        for way, prompts, text in (('tool', 1, 'Hello'), ('dropped', 2, 'HelloBlue.'), ('stopped', 1, ''), ('refused', 2, left), ('broke', 2, left)):
+            with self.subTest(way):
+                run, stop, told, in_tool = 'run-' + way, threading.Event(), [], []
+                def script(session, prompt, options):
+                    if 'Make it blue' in prompt:
+                        if way == 'broke':
+                            raise HarnessError('network')
+                        if way == 'refused':  # this session would meet it again
+                            yield {'type': 'result', 'success': False, 'error': 'prompt is too long'}
+                            return
+                        yield {'type': 'result', 'success': True, 'text': 'Blue.', 'usage': {'output_tokens': 2}, 'cost_usd': .5}
+                        return
+                    session.steer = lambda text, *, run_id: (session.steers.append(text), (True, None) if in_tool or way == 'dropped' else (False, 'not_steerable_now'))[1]
+                    self.runtime.steer('Make it blue', lambda *answer: told.append(answer), turn_id='side')
+                    if way == 'tool':
+                        in_tool.append(True)
+                        yield {'type': 'item', 'item_id': 'c', 'kind': 'tool_call', 'name': 'Bash', 'status': 'started'}
+                    if way == 'stopped':
+                        stop.set()
+                    yield {'type': 'result', 'success': True, 'text': 'Hello', 'usage': {'output_tokens': 1}, 'cost_usd': .25,
+                           'steers_dropped': session.steers if way == 'dropped' else []}
+                self.script, before = script, sum(len(session.calls) for session in self.sessions)
+                reply = self.run_agent(run, scope_id=None, cancelled=stop, language='en')
+                self.assertEqual(self.runtime.store.get(run)['state'], 'cancelled' if way == 'stopped' else 'completed')
+                self.assertEqual((sum(len(session.calls) for session in self.sessions) - before, reply.text), (prompts, text))
+                self.assertEqual(told, {'tool': [(False, 'not_steerable_now'), (True, None)], 'dropped': [(True, None), (False, 'steer_dropped')],
+                                        }.get(way, [(False, 'not_steerable_now')]))
+                if text == left:
+                    self.assertEqual((reply.usage, reply.cost_usd), ({'output_tokens': 1}, .25))
+                    self.script, sessions = chat, len(self.sessions)
+                    self.run_agent('run-after-' + way, scope_id=None)
+                    self.assertEqual(len(self.sessions), sessions + 1)
+                if way == 'dropped':
+                    self.assertEqual((reply.usage, reply.cost_usd), ({'output_tokens': 3}, .75))
 
     def test_deleting_a_fact_ends_a_session_that_read_it_two_turns_ago(self):
         fact = self.memory.add('The meeting room is on floor 3', 'asserted_by_user')

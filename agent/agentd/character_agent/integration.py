@@ -32,7 +32,7 @@ from character_agent.services import work_list
 from personal.history import is_conversation_id
 from personal.memory import TRUSTED
 from character_agent import turn_context
-from character_agent.turn_context import STEER_NOTE, _egressed
+from character_agent.turn_context import STEER_NOTE, _egressed, quoted_selection, selected_material
 from character_agent.harness.registry import HARNESSES, native_web
 from character_agent.harness.transport import HarnessError, remove_run_files
 from character_agent.services.workspace import (READ_SUFFIXES, WorkspaceError, WorkspaceService, _is_env_file)
@@ -383,21 +383,25 @@ class CharacterAgentController:
         if run is None or allow is None:
             return None
         locations = request.get("locations")
-        if source == "claude" and request.get("title") == "Read" and run["scope_id"] and \
+        if source == "claude" and request.get("title") == "Read" and \
                 isinstance(locations, list) and len(locations) == 1 and isinstance(locations[0], str) and \
                 os.path.isabs(locations[0]):
-            try:
-                scope = self.workspace.validate_scope(run["scope_id"])
-            except WorkspaceError:
-                scope = {}
-            if scope.get("kind") != "drop":
-                scope = {}
             real = os.path.realpath(locations[0])
-            dropped = [os.path.realpath(f["path"]) for f in scope.get("files", [])]
-            answer = None
             readable = not _is_env_file(Path(real)) and Path(real).suffix.lower() in READ_SUFFIXES
-            if real in dropped or readable and any(Path(real).is_relative_to(os.path.realpath(r["path"]))
-                                                   for r in scope.get("roots", [])):
+
+            def dropped_in(scope_id):
+                """(the dropped files, whether real is one of them or in a dropped folder)"""
+                try:
+                    scope = self.workspace.validate_scope(scope_id)
+                except WorkspaceError:
+                    scope = {}
+                if scope.get("kind") != "drop":
+                    scope = {}
+                files = [os.path.realpath(f["path"]) for f in scope.get("files", [])]
+                return files, real in files or readable and any(Path(real).is_relative_to(os.path.realpath(r["path"])) for r in scope.get("roots", []))
+            answer, active = None, self.runtime and self.runtime.active
+            dropped, may_read = dropped_in(run["scope_id"]) if run["scope_id"] else ([], False)
+            if may_read or active and active.run_id == run_id and any(dropped_in(scope_id)[1] for scope_id in active.given):
                 answer = {"decision": "allow", "by": "drop_scope"}
             elif os.path.dirname(real) in {os.path.dirname(p) for p in dropped}:
                 answer = {"decision": "deny", "by": "drop_scope"}
@@ -1122,12 +1126,16 @@ class CharacterAgentController:
                 self._close_side_spare()
         foreground = self.runtime
         if side and source in ('text', 'voice') and trace.get('remember', True) and foreground is not None:
-            steered, working = STEER_NOTE + text, getattr(foreground.active, 'run_id', None)
+            run, scope_id = foreground.active, options.get('scope_id')
+            # The work has it already, or it is the default folder, which did not come with these words.
+            if run and scope_id in (run.scope_id, *run.given, self.settings.snapshot().get('scope_id')): scope_id = None
 
-            def settled(accepted, code):  # again, with False, when the run drops words it had accepted
+            def settled(accepted, code):  # again when the run offers its engine the words once more, or drops them
                 self.server._step(trace, "steer.settled", new_span_id(), attrs={"accepted": accepted, "code": code})
-                self.tools.desktop.heard(working, None if accepted else steered)
-            threading.Thread(target=foreground.steer, args=(steered, settled), name='foreground-steer', daemon=True).start()
+                self.tools.desktop.heard(run and run.run_id)
+            trace['passed_on'] = foreground.steer(
+                STEER_NOTE + text + (self.server.egress.observed(quoted_selection(trace['quote'])) if trace.get('quote') else '')
+                + (selected_material(self, scope_id, self.server.egress) if scope_id else ''), settled, turn_id=line_id, scope_id=scope_id)
         self.engine._auto_select()
         config = self.engine.config()
         native = self._native_tools() if one_off else {}
@@ -1258,8 +1266,7 @@ class CharacterAgentController:
         config = runtime.config
         web = self._web_turn(snapshot['web_access'], native_web(config) if native else frozenset(), line_id,
                              trace.get("conversation_id") or server.history.conversations.active, current, egress, read_url=read_url,
-                             said=trace.get("shown", text) if source in ("text", "voice") else "") \
-            if trace.get("remember", True) and (main_session or read_url) else None
+                             said=trace.get("shown", text) if source in ("text", "voice") else "") if trace.get("remember", True) else None
         offer = runtime.offer(mode, knowledge, memory, orchestration, question, product_guide, web)
         system, fixed, manner, before_input, history, unheard, context, quoted, directives = turn_context.build_turn_prompts(
             self, server, trace, text, wait, refused, turn_started, cancel, line_id,

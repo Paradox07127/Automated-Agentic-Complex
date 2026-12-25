@@ -122,7 +122,6 @@ class _Run:
     seen: set = field(default_factory=set)  # the snapshot ids its model has read
     user_acted: int = 0  # acts in a row the user's own input came into
     known: set = field(default_factory=set)  # the acts found harmless, as live.desktop.settled keeps them
-    said: list = field(default_factory=list)  # the user's words its engine did not take, for its next answer
     spoken_to: bool = False  # the user spoke to it since its last answer
     acting: threading.Lock = field(default_factory=threading.Lock)  # held from the question about an act until its answer: an act uses up its snapshot
 
@@ -149,13 +148,12 @@ class DesktopLeases:
         """Stops the runs that have used a window, also between two acts and while a card waits."""
         self._stop_runs(lambda run: run.working, reason)
 
-    def heard(self, run_id, words=None):
-        """The user spoke while run_id works. words: those its engine did not take."""
+    def heard(self, run_id):
+        """The user spoke while run_id works."""
         with self._lock:
             run = self._runs.get(run_id)
             if run is not None:
                 run.spoken_to = True
-                run.said += [words] if words else []
 
     def _stop_runs(self, which, reason):
         with self._lock:
@@ -228,16 +226,9 @@ class DesktopLeases:
             return not run.halted and is_current()
         with run.acting if own and name == "desktop_act" else nullcontext():
             answer = self._do(run_id, run, client, name, args, own, deadline, guide, live, settle)
-        return self._with_words(run, answer) if own else answer
-
-    def _with_words(self, run, answer):
-        with self._lock:
-            said, run.said, run.spoken_to = "\n\n".join(run.said), [], False
-        if not said:
-            return answer
-        if "content" in answer:
-            return {**answer, "content": [*answer["content"], {"type": "text", "text": "user_said: " + said}]}
-        return {**answer, "user_said": said}
+        if own:
+            run.spoken_to = False
+        return answer
 
     def _do(self, run_id, run, client, name, args, own, deadline, guide, live, settle):
         pointing = ran = False

@@ -2,6 +2,7 @@ import json
 import threading
 import time
 import uuid
+from brain.markers import unmarked
 from character_agent.services.jobs import WORD
 from infra.store import open_private_db
 from tool_gateway.ledger import ACT
@@ -207,7 +208,7 @@ class RunStore:
     def answer(self, run_id):
         """What the run said last, its notes on the way aside."""
         return next((item['text'] for item in reversed(self.items(run_id))
-                     if item['kind'] == 'assistant_text' and item['phase'] != 'commentary'), '')
+                     if item['kind'] == 'assistant_text' and item['phase'] != 'commentary' and unmarked(item['text'])), '')
 
     def latest_step(self, run_id):
         """The last thing a run said or the last tool it called, None before either."""

@@ -49,6 +49,12 @@ def history_prompt(prompt, history):
             f"{serialized}\n</product_history>\n\nCurrent user message:\n{prompt}")
 
 
+def add_usage(total, usage):
+    """total with the counts of another turn of the same run."""
+    return {**total, **{key: add_usage(total.get(key, {}), value) if isinstance(value, dict) else total.get(key, 0) + value
+                        for key, value in usage.items()}}
+
+
 # Characters of a request's input that go to its approval card, which shows the first part of them.
 PREVIEW_CHARS = 30000
 PREVIEW_KEYS = ("path", "file_path", "command", "cwd", "grantRoot")

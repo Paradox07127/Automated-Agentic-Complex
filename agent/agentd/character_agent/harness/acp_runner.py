@@ -76,6 +76,7 @@ class AcpRunner(McpRunner):
         self.bridge = None
         self.prompt_prefix = None
         self.init_reply = None
+        self.prompts = 0
 
     async def start_client(self):
         self.client = AcpAgent(self.config["agent_command"], {**self.env, **self.config["agent_env"]}, self.work_dir(),
@@ -178,7 +179,7 @@ class AcpRunner(McpRunner):
         if kind == "agent_message_chunk" and update["content"].get("type") == "text":
             text = update["content"]["text"]
             run["text"].append(text)
-            fields = {"item_id": update.get("messageId") or run["id"] + ":text", "kind": "assistant_text",
+            fields = {"item_id": update.get("messageId") or f'{run["id"]}:text{self.prompts}', "kind": "assistant_text",
                       "phase": "final"}
             if fields["item_id"] not in run["text_items"]:
                 run["text_items"].append(fields["item_id"])
@@ -211,7 +212,7 @@ class AcpRunner(McpRunner):
                 {"text": entry["content"], "status": entry.get("status") or "pending"} for entry in update["entries"]]})
 
     async def run(self, message):
-        run = self.active
+        run, self.prompts = self.active, self.prompts + 1
         run.update(text=[], text_items=[], bridge_calls=set(), tool_names={}, diffs={})
         prompt = history_prompt(message["prompt"], message.get("history"))
         if self.prompt_prefix:

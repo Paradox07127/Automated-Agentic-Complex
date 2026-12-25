@@ -103,7 +103,7 @@ class PermissionCase(InteractionCase):
         self.approvals = WorkApprovals(self.broker, self.store, lambda: server.egress, lambda run_id: 'job-of-' + run_id,
                                        asked=self.asked.put)
         self.addCleanup(self.approvals.cancel)
-        self.controller = SimpleNamespace(
+        self.controller = SimpleNamespace(runtime=None,
             store=self.store, approvals=self.approvals, workspace=self.workspace, server=server, jobs=None,
             settings=SimpleNamespace(snapshot=lambda: {'approval_mode': self.mode}), semantic=SimpleNamespace(run=self.look),
             engine=SimpleNamespace(approval_in_force=lambda source, chosen: self.in_force or chosen),

@@ -4,6 +4,7 @@ import json
 import os
 import re
 from pathlib import Path
+import sys
 import threading
 import time
 import unittest
@@ -15,6 +16,8 @@ from support import give_stores, kill, link_dir, old_task, until, HANG, dev_char
 from brain.egress import EgressPolicy
 from brain.provider import Mouth
 from character_agent import turn_context
+from character_agent.harness.cli_transports import AcpConfig, ManagedAcpSession
+from character_agent.harness.transport import join_reapers
 from character_agent.integration import CharacterAgentController
 from character_agent.services.jobs import JobStore
 from character_agent.services.orchestration import OrchestrationTurn
@@ -35,6 +38,7 @@ from personal.history import PAGE_MAX, History
 from personal.timed import Timed
 from traces.trace_store import TraceStore
 import test_server
+from runner_fixture import FIXTURES
 from test_character_agent_runtime import FakeSession, chat
 from test_sessions import fake_argv
 from test_turn import relay_for
@@ -1507,14 +1511,86 @@ class IntegrationTests(IntegrationFixture):
         self.gates['TASK'].set()
         until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=HANG)
 
+    def test_words_an_acp_agent_does_not_take_are_done_before_its_run_is_over_and_others_add_no_answer(self):
+        log = self.root / 'agent.jsonl'
+        def agent(definitions):
+            made.append(ManagedAcpSession(AcpConfig(self.root / 'runner' / str(len(made)), '', workspace_dir=str(self.root), native_tools=True, agent_command=[
+                sys.executable, '-I', '-B', str(FIXTURES / 'fake_acp_agent.py')], agent_env={'FAKE_ACP_SCRIPT': 'draft', 'FAKE_ACP_LOG': str(log)}), definitions))
+            return made[-1]
+        made, self.controller.engine.session_factory_override = [], agent
+        self.addCleanup(join_reapers)
+        self.addCleanup(lambda: [session.close() for session in made])
+        prompts = lambda: [row['text'] for row in map(json.loads, log.read_text(encoding='utf-8').splitlines()) if row['event'] == 'prompt'] if log.exists() else []  # noqa: E731
+        go = Path(str(log) + '.go')
+        for said, reply in (('what time is it', 'Draft.'), ('make the title blue', 'Draft.\n\nThe title is blue.')):
+            with self.subTest(said):
+                go.unlink(missing_ok=True)
+                before = len(prompts())
+                task = self.request('POST', '/say', {'text': 'DRAFT'})[1]
+                until(self, lambda: any(text.endswith('DRAFT') for text in prompts()[before:]), timeout=HANG)
+                side = self.request('POST', '/say', {'text': said})[1]
+                until(self, lambda: self.said(side['line_id']) == 'echo', timeout=HANG)
+                go.touch()
+                until(self, lambda: not self.server._live_lines, timeout=HANG)
+                self.assertEqual((self.said(task['line_id']), self.state(task['run_id'])), (reply, 'completed'))
+                self.assertEqual([(said in text, 'empty answer' in text) for text in prompts()[before:]], [(False, False), (True, False), (True, True)])
+
+    def test_a_side_reply_is_told_whether_the_work_has_read_the_words(self):
+        for taken, told, untold in ((True, 'has been given this message', 'reads it once'), (False, 'reads it once', 'has been given this message')):
+            with self.subTest(taken=taken):
+                task = self.busy_foreground()
+                self.sessions[0].steer = lambda text, *, run_id=None: (taken, None if taken else 'not_steerable_now')
+                side = self.request('POST', '/say', {'text': '标题改成蓝色'})[1]
+                until(self, lambda: self.said(side['line_id']) == 'Hello', timeout=HANG)
+                call = self.sessions[-1].calls[-1]
+                self.assertIn(told, call['prompt'])
+                self.assertNotIn(untold, call['prompt'] + call['system_prompt'])
+                self.gates['TASK'].set()
+                until(self, lambda: not self.server._live_lines, timeout=HANG)
+                self.assertEqual(self.state(task['run_id']), 'completed')
+
+    def test_a_file_and_a_quote_sent_while_she_works_go_to_the_work_which_may_read_them(self):
+        file = FIXTURES / 'documents' / 'paragraphs-table.docx'
+        scope = self.controller.workspace.create_scope(files=[str(file)])['scope_id']
+        task = self.busy_foreground()
+        self.controller.configure({'scope_id': self.scope_id()})
+        side = self.request('POST', '/say', {'text': '现在几点'})[1]
+        until(self, lambda: self.said(side['line_id']) == 'Hello', timeout=HANG)
+        self.assertNotIn('Selected material', self.sessions[0].steers.pop()[0])  # the default folder did not come with these words
+        side = self.request('POST', '/say', {'text': '也看看这个', 'scope_id': scope, 'quote': {'text': '令牌 sk-abcdefghijklmnopqrstuvwx', 'app': '备忘录'}})[1]
+        until(self, lambda: self.said(side['line_id']) == 'Hello', timeout=HANG)
+        [(steered, _)] = self.sessions[0].steers
+        self.assertIn(str(file.resolve()), steered)
+        self.assertIn('令牌 [已遮蔽:密钥]', steered)
+        self.assertNotIn('with your own file tools', self.sessions[-1].calls[-1]['prompt'])
+        read = self.sessions[0].calls[0]['tool_handler']('document_read', {'path': str(file.resolve())})
+        self.assertNotIn('error', read)
+        self.assertIn('paragraphs-table.docx', json.dumps(read))
+        asked = {'run_id': task['run_id'], 'request_id': 'r', 'title': 'Read', 'locations': [str(file)], 'raw_input': {'file_path': str(file)},
+                 'options': [{'option_id': 'yes', 'kind': 'allow_once'}]}
+        with patch.object(self.controller.approvals, 'ask', return_value=('denied', None)):
+            self.assertEqual(self.controller._harness_permission(asked, 'claude', 'Claude Code'), 'yes')
+        self.assertEqual(self.request('POST', '/agent/scopes/' + scope + '/revoke', {})[0], 200)
+        until(self, lambda: not self.server._live_lines, timeout=HANG)
+        self.assertEqual(self.state(task['run_id']), 'cancelled')
+
+    def test_a_question_asked_while_she_works_can_be_looked_up_on_the_web(self):
+        self.controller.follow_choices({'web_access': 'search'})
+        self.controller.web_search.update({'provider': 'searxng', 'url': 'http://127.0.0.1:9'})
+        self.busy_foreground()
+        side = self.request('POST', '/say', {'text': '今天天气怎么样'})[1]
+        until(self, lambda: self.said(side['line_id']) == 'Hello', timeout=HANG)
+        self.assertIn('web_search', [tool['name'] for tool in self.definitions[-1]])
+
     def test_words_the_engine_does_not_take_come_with_the_next_desktop_result(self):
         from test_tool_gateway_desktop import Logged
         desktop = self.controller.tools.desktop
-        with patch('tool_gateway.desktop.ComputerControlClient', side_effect=Logged), patch.object(desktop, '_config', object):
+        with patch('tool_gateway.desktop.ComputerControlClient', side_effect=Logged), patch.object(self.server, 'computer_control', object()), \
+                patch.object(self.controller, '_asks_each_step'):
             for taken, waits in ((True, True), (False, True), (True, False)):  # waits: they speak while she waits, else just before
                 with self.subTest(taken=taken, waits=waits):
                     task = self.busy_foreground()
-                    call = lambda name, args: json.dumps(desktop.call(task['run_id'], name, args, guide=self.server.guide), ensure_ascii=False)  # noqa: E731
+                    call = lambda name, args: json.dumps(self.sessions[0].calls[-1]['tool_handler'](name, args), ensure_ascii=False)  # noqa: E731
                     look = lambda: call('desktop_observe', {'target': {'pid': 7}})  # noqa: E731
                     self.assertNotIn('今天几号', look())
                     self.sessions[0].steer = lambda text, *, run_id=None: (taken, None if taken else 'not_steerable_now')
@@ -1570,14 +1646,49 @@ class IntegrationTests(IntegrationFixture):
 
     def test_a_question_is_answered_while_a_reply_that_has_begun_works_on(self):
         body = self.streaming_answer()
+        def script(session, prompt, options):
+            if session is self.foreground:  # it reads the question once its reply is done, and has nothing to add
+                yield {'type': 'result', 'success': True, 'text': ''}
+            else:
+                yield from chat(session, prompt, options)
         with patch('daemon.rituals_glue.WORDS_OVER', .05):
-            self.script = chat
+            self.script = script
             _, side = self.request('POST', '/say', {'text': '今天几号'})
             until(self, lambda: self.said(side['line_id']) == 'Hello', timeout=HANG)
         self.assertEqual((side['side'], self.state(body['run_id'])), (True, 'running'))
         self.release.set()
         until(self, lambda: not self.server._live_lines, timeout=HANG)
         self.assertEqual(self.said(body['line_id']), '第一段。第二段。')
+
+    def test_her_reply_is_spoken_to_its_end_before_the_words_left_are_read(self):
+        tts, speech = relay_for(self, segments=2)
+        self.server.speech, self.server.speech_readers = speech, 1
+        worked, read = threading.Event(), threading.Event()
+        self.addCleanup(worked.set)
+        self.addCleanup(read.set)
+        def script(session, prompt, options):
+            if session is not self.sessions[0]:
+                yield from chat(session, prompt, options)
+                return
+            gate, text = (worked, '报告写好了。放在你的文件夹里') if len(session.calls) == 1 else (read, '[intent:none]')
+            gate.wait(HANG)
+            fields = {'item_id': 'text' + text, 'kind': 'assistant_text', 'phase': 'final'}
+            yield {'type': 'item', **fields, 'status': 'started'}
+            yield {'type': 'text_delta', **fields, 'status': 'delta', 'text': text}
+            yield {'type': 'item', **fields, 'status': 'completed'}
+            yield {'type': 'result', 'success': True, 'text': text}
+        self.script = script
+        task = self.request('POST', '/say', {'text': '写报告'})[1]
+        until(self, lambda: self.sessions and self.sessions[0].calls, timeout=HANG)
+        self.sessions[0].steer = lambda text, *, run_id=None: (False, 'unsupported')
+        side = self.request('POST', '/say', {'text': '今天几号'})[1]
+        until(self, lambda: self.said(side['line_id']) == 'Hello', timeout=HANG)
+        worked.set()
+        until(self, lambda: any('放在你的文件夹里' in str(body) for body in tts.bodies), timeout=HANG)
+        self.assertEqual((self.state(task['run_id']), len(self.sessions[0].calls)), ('running', 2))
+        read.set()
+        until(self, lambda: not self.server._live_lines, timeout=HANG)
+        self.assertEqual((self.said(task['line_id']).strip(), self.server.runs.answer(task['run_id'])), ('报告写好了。放在你的文件夹里',) * 2)
 
     def test_talking_keeps_the_foreground_and_a_side_at_work_and_a_spoken_stop_ends_the_side(self):
         task = self.busy_foreground()

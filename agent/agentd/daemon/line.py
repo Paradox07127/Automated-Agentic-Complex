@@ -435,6 +435,10 @@ class Line(threading.Event):
                     self._tell(seen, piece[1])
                     clauses = splitter.feed(piece[0], at_felt)
                     voice(clauses)  # first: show's cue reads the clauses it cut
+                    if not delta:
+                        voice(splitter.close(), last=True)
+                        if said:
+                            said[-1].end = sum(map(len, spoken)) + 1  # its marks were given
                     show(seen)
                     if time.monotonic() - progressed >= PROGRESS_GAP:
                         progressed = time.monotonic()

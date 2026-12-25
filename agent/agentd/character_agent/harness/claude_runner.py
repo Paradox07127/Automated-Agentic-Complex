@@ -7,7 +7,7 @@ from infra.mcp_stdio import initialized
 from .runner import PERMISSION_OPTIONS, McpRunner, unchecked_words
 from .stdio import RunnerFailure, StdioChild, refuse
 from .tool_bridge import error_result
-from .transport import classify_failure, history_prompt
+from .transport import add_usage, classify_failure, history_prompt
 
 SERVER, TOOL_PREFIX = McpRunner.SERVER, McpRunner.TOOL_PREFIX
 WEB_DISALLOWED = {"off": ("WebSearch", "WebFetch"), "search": ("WebFetch",), "search_and_fetch": ()}
@@ -60,12 +60,6 @@ def cli_argv(cli, config):
 def result_usage(usage):
     return {key: usage[key] for key in ("input_tokens", "output_tokens", "cache_read_input_tokens",
                                         "cache_creation_input_tokens", "cache_creation") if usage.get(key) is not None}
-
-
-def add_usage(total, usage):
-    """total with the counts of another turn of the same run."""
-    return {**total, **{key: add_usage(total.get(key, {}), value) if isinstance(value, dict) else total.get(key, 0) + value
-                        for key, value in usage.items()}}
 
 
 def call_card(tool, raw):

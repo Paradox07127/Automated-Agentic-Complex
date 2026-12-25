@@ -9,9 +9,10 @@ import time
 from character_agent.services.approvals import ERRORS
 from character_agent.services.interactions import ASK_TOOL
 from character_agent.services.jobs import WORD
+from character_agent.services.semantic import MARKER
 from character_agent.run_tools import NativeTools, TaskTools
 from brain.language import localized
-from tool_gateway.registry import Offer
+from tool_gateway.registry import BUILTIN, Offer
 from infra.canonical_json import digest
 
 
@@ -29,6 +30,9 @@ MISSING = {'zh-Hans': ('（你点名要的文件没有写出来：{}。这项任
 UNCONFIRMED = {'zh-Hans': '（电脑上有一步没能确认做成，这项任务不算做完。）',
                'en': '(One step on the computer could not be confirmed, so this task is not complete.)',
                'ja': '（パソコン上の操作のうち、完了を確認できなかったものがあるため、このタスクは完了していません。）'}
+WORDS_LEFT = {'zh-Hans': '（AI 引擎出了错，你中途说的话没能处理完。如果要改，请再说一次。）',
+              'en': '(The AI Engine failed before I was done with what you said while I was working. If it changes something, please say it again.)',
+              'ja': '（AIエンジンのエラーで、作業中に言われたことに最後まで対応できませんでした。変更がある場合は、もう一度言ってください。）'}
 
 
 def undone(result, language):
@@ -70,6 +74,9 @@ def prompt_truncated(window, tokens):
 
 
 ADDED_NOTE = "Added to your system prompt since this conversation began:\n"
+LATE_NOTE = ("(From the app: your reply was done before you could read this. If it changes the work, make the change now and tell the user only what is "
+             "new. If it changes nothing, or you have taken it into account already, end with an empty answer, without a word or a marker: "
+             "your reply stands.)")
 MANNER_NOTE = "From this reply on, these replace the parts of your character sheet that they name:\n"
 # Failures the same session would meet again: it holds what was refused, or its process the sign-in it began with.
 # One of no known kind ends it the second time in a row.
@@ -288,7 +295,7 @@ class _Items:
         if event.get('type') == 'item' and item['kind'] == 'tool_call' and item['name'] not in self.own_tools:
             name = item['name'] or 'unknown'
             if status == 'started' and ident not in self.native_open:
-                run.answering = False
+                run.offer_again()
                 self.native_open.add(ident)
                 self.native_ran |= name in COMMANDS
                 run.emit('tool_started', tool=name, tool_call_id=ident)
@@ -339,7 +346,10 @@ class _Run:
         self.unconfirmed = []  # tools of earlier runs whose effect was never confirmed
         self.begun = self.checkpointed = self.suspended = self.said = self.answering = False
         self.reason, self.interrupted = None, False  # why it was stopped, and whether it can go on
-        self.steers = []
+        self.words = []  # the user's, said while it works: {text, turn_id, settled, state, code, lock}
+        self.given = []  # the scopes of the files sent with them
+        self.over = False  # it reads no more words
+        self.late_failure = None  # the code of what broke the request that late() asked for
         self.plan_revision, self.plan_seq = 0, None
         self.enqueued_at = self.requested_at = time.monotonic()
         self.model, self.effort = runtime.model, None
@@ -391,8 +401,49 @@ class _Run:
                 self.save_checkpoint()
                 self.emit("task_started", task_id=self.task_id)
 
-    def tool(self, name, args, tool_call_id=None, **_context):
+    def offer_again(self):
+        """A tool of the engine runs: one that did not take the user's words before may take them now."""
         self.answering = False
+        with self.lock:
+            words = [word for word in self.words if word['state'] == 'kept' and word['code'] != 'unsupported']
+            for word in words:
+                word['state'] = 'pending'
+        for word in words:
+            self.runtime._give(self, word)
+
+    def unread(self):
+        """The words the engine did not take, which the model gets another way now."""
+        with self.lock:
+            words = [word for word in self.words if word['state'] == 'kept']
+            for word in words:
+                word['state'] = 'read'
+        return '\n\n'.join(word['text'] for word in words)
+
+    def late(self):
+        """The prompt that goes on with the words left once the engine is done; empty: the run is over."""
+        with self.runtime._answered:
+            self.runtime._answered.wait_for(lambda: not self() or not any(word['turn_id'] and word['state'] in ('pending', 'dropped') for word in self.words))
+            words = self.unread() if self() and self.ended.get('success') and self.late_failure is None else ''
+            self.over, self.answering = not words, False
+        if words and (answer := getattr(self.cancel, 'answer', None)) is not None:
+            answer.pause()
+        return words and words + '\n\n' + LATE_NOTE
+
+    def join(self, first, error, language):
+        """Puts what came of late()'s prompt after first, the result before it, which stands also when that request broke."""
+        from character_agent.harness.transport import add_usage, classify_failure
+        ended, text = self.ended, self.ended.get("text") or ""
+        if self() and not ended.get("success"):
+            code = getattr(error, "code", None) or str(error or ended.get("error") or "sdk_incomplete")
+            self.late_failure = (ended.get("failure") or getattr(error, "failure", None) or classify_failure(code))["code"]
+            self.emit("added_request_failed", error=self.late_failure)
+            ended, text = first, "\n\n" + localized(WORDS_LEFT, language)
+        costs = [end["cost_usd"] for end in (first, self.ended) if end.get("cost_usd") is not None]
+        self.ended = {**ended, "text": first["text"] + (text if MARKER.sub("", text).strip() else ""),
+                      "usage": add_usage(first.get("usage") or {}, self.ended.get("usage") or {}), "cost_usd": sum(costs) if costs else None}
+
+    def tool(self, name, args, tool_call_id=None, **_context):
+        self.offer_again()
         if not self():
             return {"error": {"code": "run_cancelled"}}
         if not self.knowledge.readable():
@@ -411,6 +462,10 @@ class _Run:
             self.save_checkpoint()
         if not self():
             return {"error": {"code": "run_cancelled", "effect_may_have_completed": True}}
+        if BUILTIN[name].family == 'desktop' and (said := self.unread()):
+            if 'content' in value:
+                return {**value, 'content': [*value['content'], {'type': 'text', 'text': 'user_said: ' + said}]}
+            return {**value, 'user_said': said}
         return value
 
     def _ask(self, source, args, tool_call_id):
@@ -588,7 +643,7 @@ class _Run:
         usage = ended.get("usage") or {}
         with self.lock:
             if not self(): raise ValueError(self.reason or "cancelled")
-            kept.ended(self.run_id, self.knowledge)
+            kept.ended(self.run_id, self.knowledge, self.late_failure)
             if kept.window is not None and self.window is not None and kept.window < self.window:
                 kept.key = None  # Pi sums a conversation up in time only when it knows the real window
             self.store.finish(self.run_id, "completed", task_id=self.task_id, sdk_session_id=ended.get("session_id"),
@@ -650,6 +705,7 @@ class PersonalAgentRuntime:
         self.store = run_store
         self.tools = tools
         self._lock, self._serial = threading.RLock(), threading.Lock()
+        self._answered = threading.Condition(self._lock)  # an engine told whether it takes a word
         self.active = None  # the run under way
         self._closed = False
         self.conversation_id = self.store.conversation_id
@@ -678,39 +734,54 @@ class PersonalAgentRuntime:
                 session.interrupt()
         return run.run_id if run else None
 
-    def steer(self, text, settled):
+    def steer(self, text, settled, *, turn_id=None, scope_id=None):
+        """Sends text into the run under way. settled(accepted, code) hears each answer of the engine. turn_id: the user's turn it comes
+        from; what the engine does not take then stays with the run, which ends only once the model has read it. None: the caller keeps
+        it. scope_id: the files that came with it, which the run may read. Returns whether the engine took it, None without a run."""
         with self._lock:
-            run, session = self.active, self._kept.session
-            refused = "no_active_run" if run is None or run.cancel.is_set() or session is None else \
-                "not_steerable_now" if run.answering else None
-            if refused is None:
-                steer = {"text": text, "settled": settled, "state": "pending", "lock": threading.Lock()}
-                run.steers.append(steer)
-        if refused is not None:
-            settled(False, refused)
-            return
-        accepted, code = session.steer(text, run_id=run.run_id)
+            run = self.active
+            working = run is not None and not run.over and not run.cancel.is_set()
+            if working:
+                word = {"text": text, "turn_id": turn_id, "settled": settled, "state": "pending", "code": None, "lock": threading.Lock()}
+                run.words.append(word)
+                self._kept.told.add(turn_id)
+                if scope_id:
+                    run.given.append(scope_id)
+                    self._kept.scopes.add(scope_id)
+        if working:
+            return self._give(run, word)
+        settled(False, "no_active_run")
+        return None
+
+    def _give(self, run, word):
+        """Offers one of the run's words to its engine."""
+        session = self._kept.session  # None until the run has its own
+        accepted, code = (False, "not_steerable_now") if run.answering or session is None else session.steer(word["text"], run_id=run.run_id)
         # Held while settled runs, so a drop the run reports meanwhile is told after this answer.
-        with steer["lock"]:
-            with self._lock:
-                if accepted and steer["state"] == "dropped":
+        with word["lock"]:
+            with self._answered:
+                if accepted and word["state"] == "dropped":
                     accepted, code = False, "steer_dropped"
-                steer["state"] = "accepted" if accepted else "refused"
-            settled(accepted, code)
+                word["state"], word["code"] = "accepted" if accepted else "kept" if word["turn_id"] else "refused", code
+                self._answered.notify_all()
+            word["settled"](accepted, code)
+        return accepted
 
     def _steers_dropped(self, run, texts):
         told = []
         with self._lock:
             for text in texts:
-                steer = next((s for s in run.steers if s["text"] == text and s["state"] in ("pending", "accepted")), None)
-                if steer is None:
+                word = next((w for w in run.words if w["text"] == text and w["state"] in ("pending", "accepted")), None)
+                if word is None:
                     continue
-                if steer["state"] == "accepted":
-                    told.append(steer)
-                steer["state"] = "dropped"
-        for steer in told:
-            with steer["lock"]:
-                steer["settled"](False, "steer_dropped")
+                if word["state"] == "accepted":
+                    told.append(word)
+                    word["state"] = "kept" if word["turn_id"] else "dropped"
+                else:
+                    word["state"] = "dropped"
+        for word in told:
+            with word["lock"]:
+                word["settled"](False, "steer_dropped")
 
     def prewarm(self, harness_tools=True):
         """Starts the engine the next run uses, unless a run holds the runtime. harness_tools: what that run passes to run()."""
@@ -825,6 +896,9 @@ class PersonalAgentRuntime:
             fixed = system_prompt if fixed is None else fixed
             reused, added, changed = kept.take(run_id, offer.definitions, harness_tools, character_id=character_id, system_prompt=system_prompt,
                                                fixed=fixed, manner=manner, history=history, turn_ids=turn_ids, scope_id=scope_id, resume_run_id=resume_run_id)
+            with self._lock:  # what the user said before the run had its session
+                kept.told.update(word["turn_id"] for word in run.words)
+                kept.scopes.update(run.given)
             context += run.previous_work()
             run.emit("running", backend=self.backend, model=self.model,
                      queue_ms=round((acquired_at-run.enqueued_at)*1000),
@@ -839,15 +913,25 @@ class PersonalAgentRuntime:
             if changed:
                 before_input = "\n".join(filter(None, (MANNER_NOTE + changed, before_input)))
             prompt = _turn_prompt(text, before_input, context, directives)
-            run.requested_at = time.monotonic()
             knowledge.record_prompt_uses(run_id)
-            with closing(_without_directives(kept.session.stream(prompt, system_prompt=kept.system_prompt, history=history,
-                                             cancelled=lambda: not run(), run_id=run_id, tool_handler=run.tool))) as events:
-                for event in events:
-                    if not run():  # stream() stops the engine; left before its result, it would end the engine and the session
-                        continue
-                    kept.fixed, kept.manner = fixed, manner
-                    run.follow(event)
+            while prompt:
+                first, run.ended, broke = run.ended, {}, None
+                run.requested_at = time.monotonic()
+                try:
+                    with closing(_without_directives(kept.session.stream(prompt, system_prompt=kept.system_prompt, history=history,
+                                                     cancelled=lambda: not run(), run_id=run_id, tool_handler=run.tool))) as events:
+                        for event in events:
+                            if not run():  # stream() stops the engine; left before its result, it would end the engine and the session
+                                continue
+                            kept.fixed, kept.manner = fixed, manner
+                            run.follow(event)
+                except Exception as error:
+                    if not first:
+                        raise
+                    broke = error
+                if first:
+                    run.join(first, broke, language)
+                prompt = run.late()
             if run.suspended: raise ValueError("interaction_pending")
             reply = run.complete(language)
         except Exception as error:

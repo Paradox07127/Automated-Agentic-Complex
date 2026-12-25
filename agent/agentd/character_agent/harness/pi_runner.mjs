@@ -22,6 +22,7 @@ const APPROVED = new Set(["bash", "powershell", "write", "edit", "read_mcp_resou
 const READ_TOOLS = new Set(["read", "grep", "find", "ls"]);
 // Real paths of what Pi itself points the model to: the loaded Skills' folders and the folder of its saved output.
 let ownReads = [];
+let turns = 0;  // of the session: a run may have several prompts, and each text its own item
 const HOME_SECRET_DIRS = [".ssh", ".gnupg", ".aws", ".kube", ".azure", ".docker", ".config/gcloud",
   "library/keychains", "library/launchagents", "library/launchdaemons",
   "appdata/roaming/gcloud", "appdata/roaming/gnupg"];
@@ -529,7 +530,7 @@ async function init(message) {
       const fresh = restart ? run.streamed : run.streamed.slice(Math.max(from, run.shown.length));
       if (fresh) {
         if (!run.textItem || restart) {
-          run.textItem ??= `${run.id}:m${run.turns}`;
+          run.textItem ??= `${run.id}:m${turns}`;
           emit("item", { run_id: run.id, item_id: run.textItem, ...item, status: "started" });
         }
         run.shown = run.streamed;
@@ -537,7 +538,7 @@ async function init(message) {
       }
     }
     if (event.type === "turn_start") {
-      run.turns++;
+      turns++;
     }
     if (event.type === "message_end" && event.message?.role === "assistant") {
       const msg = event.message;
@@ -583,7 +584,7 @@ function usage(run) {
     cache_read_input_tokens: run.usage.cacheRead, cache_creation_input_tokens: run.usage.cacheWrite };
 }
 async function query(message) {
-  const run = { id: message.run_id, cancelled: false, offline: false, failures: 0, turns: 0, cost: 0, text: [], textItem: null,
+  const run = { id: message.run_id, cancelled: false, offline: false, failures: 0, cost: 0, text: [], textItem: null,
     streamed: "", shown: "", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 }, steers: [],
     approvedGreps: new Set(), writes: new Map() };
   active = run;

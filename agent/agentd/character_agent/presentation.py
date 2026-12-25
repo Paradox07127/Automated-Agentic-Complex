@@ -58,6 +58,13 @@ class StreamedReply(PreparedReply):
             self._parts.append((text, item_id, final))
             self._cv.notify_all()
 
+    def pause(self):
+        """The run works on and may add nothing: stream() gives an empty piece, after which what it gave is spoken whole."""
+        with self._cv:
+            if self._parts:
+                self._parts.append((None, None, False))
+                self._cv.notify_all()
+
     def ended(self, reply, memory_changed):
         with self._cv:
             if reply is not None:
@@ -94,6 +101,8 @@ class StreamedReply(PreparedReply):
                 return
             taken += len(parts)
             for part, part_item, final in parts:
+                if part is None:
+                    yield ""
                 if not part:
                     continue
                 if final and final_said and part_item != item:
