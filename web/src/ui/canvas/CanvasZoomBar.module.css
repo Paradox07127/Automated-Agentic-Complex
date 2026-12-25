@@ -5,7 +5,7 @@
   height: 30px;
   padding: 0 var(--ef-sp-6);
   border-radius: var(--ef-r-15);
-  background: var(--ef-cv-hud);
+  background: var(--plate);
   box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-cv-hud-ring);
   color: var(--ef-cv-white);
 }

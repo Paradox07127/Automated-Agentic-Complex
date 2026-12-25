@@ -1,6 +1,8 @@
 /* Viewport: clips, never scrolls (a focused node off screen must not scroll it); the world is moved by one transform.
    Its height is the parent's. */
 .root {
+  /* The legend's and the zoom bar's ground, solid: nodes pass under them. */
+  --plate: linear-gradient(var(--ef-cv-hud), var(--ef-cv-hud)), var(--ef-canvas);
   position: relative;
   width: 100%;
   height: 100%;
@@ -117,7 +119,7 @@
   min-height: 30px;
   padding: var(--ef-sp-6) var(--ef-sp-12);
   border-radius: var(--ef-r-15);
-  background: var(--ef-cv-hud);
+  background: var(--plate);
   box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-cv-hud-ring);
   color: color-mix(in srgb, var(--ef-cv-white) 80%, transparent);
   font: var(--ef-fw-regular) var(--ef-fs-caption) / normal var(--ef-font-sans);

@@ -40,3 +40,17 @@ it('goes back to the view it opened with on 看全部 after a pan', () => {
   fireEvent.click(screen.getByRole('button', { name: '查看全部' }));
   expect(view()).toBe(first);
 });
+
+it('opens at full size where the nodes do not all fit, with the selected one in view, and 查看全部 shrinks them to fit', () => {
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(480);
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(540);
+  const node = (id: string, x: number) => ({ id, x, y: 0, w: 186, h: 62, label: id });
+  render(<Canvas label="画布" nodes={[node('a', 0), node('b', 900)]} selected="b" onSelect={() => {}} onMove={() => {}} onArrange={() => {}} legend={[]} ground="hatch" />);
+  const view = () => screen.getByRole('group', { name: '画布' }).querySelector<HTMLElement>('[data-world]')!.style.transform;
+  const [x, zoom] = [Number(/translate\((-?[\d.]+)px/.exec(view())![1]), /scale\(([\d.]+)\)/.exec(view())![1]];
+  expect(zoom).toBe('1');
+  expect(x + 900).toBeGreaterThanOrEqual(0);
+  expect(x + 900 + 186).toBeLessThanOrEqual(480);
+  fireEvent.click(screen.getByRole('button', { name: '查看全部' }));
+  expect(Number(/scale\(([\d.]+)\)/.exec(view())![1])).toBeLessThan(1);
+});

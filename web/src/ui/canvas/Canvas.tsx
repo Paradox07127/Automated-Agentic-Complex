@@ -22,6 +22,7 @@ import {
   type CanvasJoinEnds,
   type CanvasLayout,
   type CanvasPoint,
+  type CanvasRect,
   type CanvasTone,
   type CanvasView,
   type CanvasWireSpec,
@@ -63,7 +64,7 @@ export interface CanvasProps {
   wires?: CanvasWire[];
   joins?: CanvasJoinSpec[];
   groups?: CanvasGroupProps[];
-  /** Pan and zoom; when not given the canvas fits every node at each size until the user moves the view. */
+  /** Pan and zoom; when not given the canvas opens at 100 % (an editor fits every node), again at each size until the user moves the view. */
   view?: CanvasView;
   /** The view at the end of a pan, a wheel or pinch burst, a zoom step or 看全部. */
   onView?: (view: CanvasView) => void;
@@ -108,6 +109,12 @@ const LEGEND_GAP = 16;
 /** The tree's fit: the margin round the frames, and the height kept clear for the legend. */
 const FIT_PAD = 16;
 const LEGEND_ROW = 24;
+
+/** The view at 100 % with the rects' top left corner in the canvas's. */
+const corner = (rects: CanvasRect[]): CanvasView => {
+  const b = boundsOf(rects);
+  return { x: FIT_PAD + 4 - b.x, y: FIT_PAD - b.y, zoom: 1 };
+};
 
 function Legend({ items, box }: { items: CanvasLegendItem[]; box: Ref<HTMLDivElement> }) {
   return (
@@ -209,14 +216,14 @@ export function Canvas({
   const shown = live ?? HOME;
   const liveRef = useRef(shown);
   const report = useRef(onView);
-  // The user moved the view since the last fit.
-  const moved = useRef(false);
+  // What a new size does to the view: opens it again, fits it again, or leaves it where the user moved it.
+  const held = useRef<'open' | 'all' | 'moved'>('open');
   useLayoutEffect(() => {
     liveRef.current = shown;
     report.current = onView;
   });
   const setView = (v: CanvasView) => {
-    moved.current = true;
+    held.current = 'moved';
     liveRef.current = v;
     setLive(v);
   };
@@ -233,13 +240,18 @@ export function Canvas({
     const all = [...nodes, ...geo.frames.values()];
     if (look === 'editor') return fitView(all, { w: size.w, h: size.h - legendH - LEGEND_GAP });
     const whole = fitView(all, { w: size.w, h: size.h - LEGEND_ROW }, FIT_PAD);
-    // Room to spare: at 100 %, from the top left, as the game's tech tree opens.
-    const b = boundsOf(all);
-    return whole.zoom < 1 ? whole : { x: FIT_PAD + 4 - b.x, y: FIT_PAD - b.y, zoom: 1 };
+    return whole.zoom < 1 ? whole : corner(all);
   };
   const fit = () => {
     commitView(fitAll());
-    moved.current = false;
+    held.current = 'all';
+  };
+  // A tree opens at 100 %, from the top left, as the game's tech tree does; what does not fit is a pan away.
+  const open = () => {
+    const box = sel == null ? undefined : geo.boxes.get(sel);
+    const v = corner([...nodes, ...geo.frames.values()]);
+    commitView(box ? revealView(v, box, size) : v);
+    held.current = 'open';
   };
 
   useLayoutEffect(() => {
@@ -257,7 +269,7 @@ export function Canvas({
   }, []);
 
   useLayoutEffect(() => {
-    if (view === undefined && (live == null || !moved.current) && size.w > 0 && size.h > 0) fit();
+    if (view === undefined && (live == null || held.current !== 'moved') && size.w > 0 && size.h > 0) (look === 'editor' || held.current === 'all' ? fit : open)();
   }, [view, size]);
 
   useEffect(() => {
