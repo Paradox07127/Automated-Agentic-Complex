@@ -59,8 +59,10 @@ class CodexLog:
 
     def __init__(self):
         self.session_id = None
+        self.agent_id = None
         self.cwd = None
-        self.source = None
+        self.began = 0  # whole epoch seconds, as a turn's started_at
+        self.copied = False
         self.originator = None
         self.turn_id = None
         self.awaiting_prompt = False
@@ -79,13 +81,28 @@ class CodexLog:
         if not isinstance(payload, dict):
             return []
         if kind == "session_meta":
-            self.session_id = payload.get("id") or payload.get("session_id")
-            self.cwd, self.source, self.originator = payload.get("cwd"), payload.get("source"), payload.get("originator")
+            if self.session_id is not None:  # a fork's log goes on with a copy of its parent's, from the first line
+                self.copied = True
+                return []
+            source = payload.get("source")
+            if isinstance(source, dict) and "subagent" in source:
+                self.session_id, self.agent_id = payload.get("session_id"), payload.get("id")
+            else:
+                self.session_id = payload.get("id") or payload.get("session_id")
+            self.cwd, self.originator = payload.get("cwd"), payload.get("originator")
+            self.began = int(epoch(payload.get("timestamp")) or 0)
             return []
         if self.session_id is None:
             return []
         base = {"session_id": self.session_id, "cwd": self.cwd, "agentd_started_at": epoch(line.get("timestamp"))}
+        if self.agent_id is not None:
+            base["agent_id"] = self.agent_id
         item = payload.get("type")
+        if self.copied:
+            # The lines carry the time of the copy; only a turn's own start tells whose it is.
+            if kind != "event_msg" or item != "task_started" or (payload.get("started_at") or self.began) < self.began:
+                return []
+            self.copied = False
         if kind == "event_msg" and item == "task_started":
             self.turn_id = payload.get("turn_id")
             self.awaiting_prompt = True
@@ -116,10 +133,11 @@ class CodexLog:
             return [{**base, "hook_event_name": "PostToolUse", "turn_id": self.turn_id, "tool_name": call[0],
                      "tool_input": call[1], "tool_response": clip(_output(payload.get("output")))}]
         if kind == "event_msg" and item == "task_complete":
-            return self._start(base) + [{**base, "hook_event_name": "Stop", "turn_id": payload.get("turn_id"),
+            return self._start(base) + [{**base, "hook_event_name": "SubagentStop" if self.agent_id else "Stop",
+                                         "turn_id": payload.get("turn_id"),
                                          "last_assistant_message": payload.get("last_agent_message")}]
         if kind == "event_msg" and item == "turn_aborted":
-            return self._start(base) + [{**base, "hook_event_name": "Interrupt",
+            return self._start(base) + [{**base, "hook_event_name": "SubagentStop" if self.agent_id else "Interrupt",
                                          "turn_id": payload.get("turn_id") or self.turn_id}]
         if kind == "compacted":
             return [{**base, "hook_event_name": "PostCompact", "turn_id": self.turn_id}]

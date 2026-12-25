@@ -33,7 +33,7 @@ _CLAUDE_KINDS = {
 _CODEX_KINDS = {
     "UserPromptSubmit": "prompt_submit", "PreToolUse": "tool_start",
     "PostToolUse": "tool_end", "PermissionRequest": "permission_request",
-    "Stop": "stop", "PostCompact": "compact_end", "Interrupt": "interrupt",
+    "Stop": "stop", "SubagentStop": "subagent_stop", "PostCompact": "compact_end", "Interrupt": "interrupt",
 }
 
 _INPUT_NOTIFICATIONS = ("idle_prompt", "elicitation", "agent_needs_input")

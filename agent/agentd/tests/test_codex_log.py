@@ -7,6 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sessions.check_result import parse  # noqa: E402
 from sessions.codex_log import CodexLog, _code_call  # noqa: E402
+from sessions.registry import Registry  # noqa: E402
 
 # Research A6: the only body keys a payload derived from an agent's session log may carry.
 A6 = {"hook_event_name", "session_id", "tool_name", "prompt", "tool_input", "tool_response", "tool_output", "result",
@@ -91,6 +92,49 @@ class CodexLogTest(unittest.TestCase):
         code = 'await tools.exec_command({cmd: "' + r'\n' * 40
         self.assertEqual(_code_call(code), ("exec_command", {"cmd": code}))
 
+    def test_a_sub_agent_is_part_of_its_parent_session_and_the_history_it_copied_is_not_its_work(self):
+        def at(second, kind, **payload):
+            return {"type": kind, "timestamp": f"2026-12-03T01:00:{second:02d}.500Z", "payload": payload}
+
+        def start(second, turn_id):
+            return at(second, "event_msg", type="task_started", turn_id=turn_id, started_at=1796259600 + second)
+
+        def user(second, text):
+            return at(second, "response_item", type="message", role="user", content=[{"type": "input_text", "text": text}])
+
+        def call(second, command):
+            return [at(second, "response_item", type="function_call", name="exec_command", call_id=command,
+                       arguments=json.dumps({"cmd": command})),
+                    at(second, "response_item", type="function_call_output", call_id=command, output="ok")]
+
+        parent = [at(0, "session_meta", id="thr-1", session_id="thr-1", cwd="/work", source="cli", originator="codex_cli_rs",
+                     timestamp="2026-12-03T01:00:00.400Z"),
+                  start(1, "u1"), user(1, "fix the parser"), *call(2, "pytest")]
+        spawned = {"subagent": {"thread_spawn": {"parent_thread_id": "thr-1", "depth": 1}}}
+        # The copy is written as the sub-agent starts; a turn's own start time stays the parent's.
+        copied = [{**line, "timestamp": "2026-12-03T01:00:10.600Z"} for line in parent]
+        first = at(10, "session_meta", id="thr-2", session_id="thr-1", parent_thread_id="thr-1", cwd="/work", source=spawned,
+                   originator="codex_cli_rs", timestamp="2026-12-03T01:00:10.400Z")
+        work = [start(10, "u2"), at(11, "response_item", type="agent_message", content=[]), *call(12, "rg parse")]
+        end = [at(13, "event_msg", type="task_complete", turn_id="u2", last_agent_message="found it")]
+        order = [start(10, "u2"), user(11, "read the grammar"), *call(12, "rg parse")]
+        kinds = ["prompt_submit", "tool_start", "tool_end", "subagent_stop"]
+        for name, lines, expected in (("forked", [first, *copied, *work, *end], kinds), ("fresh", [first, *order, *end], kinds),
+                                      ("joined late", [first, *work[2:], *end], kinds[1:]),
+                                      ("aborted", [first, *work, at(13, "event_msg", type="turn_aborted", turn_id="u2")], kinds)):
+            with self.subTest(name):
+                reg = Registry()
+                for event, _ in run(parent)[1]:
+                    reg.ingest(event)
+                pairs = run(lines)[1]
+                self.assertEqual([(e.kind, e.session_id, e.agent_id) for e, _ in pairs], [(kind, "thr-1", "thr-2") for kind in expected])
+                self.assertEqual({p["tool_input"]["cmd"] for _, p in pairs if "tool_input" in p}, {"rg parse"})
+                for event, _ in pairs[:-1]:
+                    reg.ingest(event)
+                self.assertEqual([len(s.subagents) for s in reg.sessions.values()], [1])
+                reg.ingest(pairs[-1][0])
+                self.assertEqual([(s.state, s.subagents) for s in reg.sessions.values()], [("thinking", {})])
+
     def test_turn_in_both_history_modes(self):
         for mode in ("legacy", "paginated"):
             with self.subTest(mode=mode):
@@ -107,6 +151,6 @@ class CodexLogTest(unittest.TestCase):
                 self.assertEqual((bodies[3]["tool_name"], bodies[3]["tool_input"]), ("apply_patch", PATCH))
                 self.assertEqual(bodies[5]["last_assistant_message"], "done")
                 self.assertEqual(events[0].ts, 1796259605.0)
-                self.assertEqual((log.source, log.originator, log.own), ("cli", "codex_cli_rs", False))
+                self.assertEqual((log.originator, log.own), ("codex_cli_rs", False))
                 for body in bodies:
                     self.assertLessEqual(set(body), A6)

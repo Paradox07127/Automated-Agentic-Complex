@@ -7,7 +7,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 ## 概述
 
 - 依赖在 `agent/agentd/requirements.txt`（HTTP 客户端 `httpx`、OIDC 校验 `PyJWT`）。
-- agentd 读 Claude Code 和 Codex 的会话日志来看到用户自己的会话。唯一的 hook 是用户用 `tools/install_hooks.py` 自行安装的可选 Claude Code 审批 hook（见「hook 安装」）。除了功能页「Claude Code 桌面审批」的「卸载」，以及「智能体会话」关着时删掉这个 hook，agentd 不改 `~/.claude`、`~/.codex`。
+- agentd 读 Claude Code 和 Codex 的会话日志来看到用户自己的会话。唯一的 hook 是用户用 `tools/install_hooks.py` 自行安装的可选 Claude Code 审批 hook（见「hook 安装」）。除了功能页「Claude Code 桌面审批」的「卸载」，以及「智能体会话」关着时删掉这个 hook，agentd 不改 `~/.claude`、`~/.codex`。Claude Code 和 Codex 的子智能体各写一份日志，它们的步骤都算在父会话里，收到的指令不算用户的话。
 - 外壳直接启动它的 `server.py`，用 `--parent-pid` 给出自己的进程号；单独运行时在仓库根目录执行 `agent/.venv/bin/python3 agent/agentd/server.py --port 48820 --state-dir /tmp/agentd-state`（端口别用外壳占着的 48800）。
 
 ## 代码结构

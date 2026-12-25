@@ -7,7 +7,7 @@ agentd is the character-side background service. It is written in Python 3.12 an
 ## Overview
 
 - Dependencies are in `agent/agentd/requirements.txt` (the `httpx` HTTP client and `PyJWT` for OIDC checks).
-- agentd sees the user's own Claude Code and Codex sessions by reading their session logs. The only hook is the optional Claude Code approval hook the user installs with `tools/install_hooks.py` (see "Hook installation"). Apart from **Uninstall** under **Claude Code Desktop Approvals** on the Features page, and removing that hook while **Agent Sessions** is off, agentd does not change `~/.claude` or `~/.codex`.
+- agentd sees the user's own Claude Code and Codex sessions by reading their session logs. The only hook is the optional Claude Code approval hook the user installs with `tools/install_hooks.py` (see "Hook installation"). Apart from **Uninstall** under **Claude Code Desktop Approvals** on the Features page, and removing that hook while **Agent Sessions** is off, agentd does not change `~/.claude` or `~/.codex`. A sub-agent of Claude Code or Codex writes a log of its own; its steps count as its parent session's, and the orders it gets are not the user's words.
 - The shell starts its `server.py` directly and names its own process with `--parent-pid`; to run it standalone, run `agent/.venv/bin/python3 agent/agentd/server.py --port 48820 --state-dir /tmp/agentd-state` from the repository root (avoid port 48800, which the shell's agentd uses).
 
 ## Code layout
