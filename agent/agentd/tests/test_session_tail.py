@@ -84,6 +84,34 @@ class TailerTest(unittest.TestCase):
         self.discover()
         self.assertEqual(self.taken(), [(str(old), b'{"new":1}')])
 
+    def test_only_a_changed_folder_is_listed_again_and_nothing_new_is_missed(self):
+        project = self.root / "project"
+        self.tailer.poll_once()
+        # The clock of the folder's time did not move between the listing and the new file.
+        stood = os.stat(project)
+        quick = project / "quick.jsonl"
+        self.write(quick, b'{"quick":1}\n')
+        os.utime(project, ns=(stood.st_atime_ns, stood.st_mtime_ns))
+        self.discover()
+        self.tick()
+        self.assertEqual(self.taken(), [(str(quick), b'{"quick":1}')])
+        self.discover()
+
+        listed, scandir = [], os.scandir
+        with mock.patch.object(tail.os, "scandir", lambda path: listed.append(str(path)) or scandir(path)):
+            self.now += 2 * WINDOW
+            self.discover()
+            self.write(quick, b'{"resumed":1}\n')
+            self.discover()
+            self.assertEqual((self.taken(), listed), ([(str(quick), b'{"resumed":1}')], []))
+            deep = project / "session" / "subagents"
+            deep.mkdir(parents=True)
+            self.write(deep / "agent.jsonl", b'{"deep":1}\n')
+            self.discover()
+            self.tick()
+            self.assertEqual(self.taken(), [(str(deep / "agent.jsonl"), b'{"deep":1}')])
+            self.assertEqual(listed, [str(project), str(project / "session"), str(deep)])
+
     def test_no_symlink_is_followed_out_of_the_root(self):
         outside = self.base / "outside"
         outside.mkdir()

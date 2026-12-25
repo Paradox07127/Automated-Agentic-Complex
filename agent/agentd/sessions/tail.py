@@ -33,10 +33,11 @@ class Tailer:
         self._files = {}
         self._listed = set()
         self._known = set()
+        self._folders = {}  # folder: what tells a change of it, whether a listing found that same, its folders and its files
         self._discover_at = None
 
     def stop(self):
-        self._files = {}
+        self._files, self._folders = {}, {}
         self._listed, self._known = set(), set()
         self._discover_at = None
 
@@ -55,6 +56,7 @@ class Tailer:
         for root in self._roots:
             self._scan(os.path.realpath(os.path.expanduser(root)), False, found, listed, failed)
         kept = lambda path: any(path == d or path.startswith(d + os.sep) for d in failed)  # noqa: E731
+        self._folders = {d: folder for d, folder in self._folders.items() if d in listed}
         self._listed = listed | {d for d in self._listed if kept(d)}
         self._known = set(found) | listed | failed | {p for p in self._known if kept(p)}
         for path in set(self._files) - set(found):
@@ -79,7 +81,7 @@ class Tailer:
 
     def _scan(self, directory, fresh, found, listed, failed):
         try:
-            entries = list(os.scandir(directory))
+            folders, files = self._list(directory)
         except FileNotFoundError:
             listed.add(directory)
             return
@@ -87,14 +89,28 @@ class Tailer:
             failed.add(directory)
             return
         listed.add(directory)
-        for item in entries:
-            if item.is_symlink() or item.is_junction():  # a Windows junction is no symlink to DirEntry
-                continue
-            appeared = fresh or self._appeared(directory, item.path)
-            if item.is_dir(follow_symlinks=False):
-                self._scan(item.path, appeared, found, listed, failed)
-            elif item.is_file(follow_symlinks=False) and fnmatch.fnmatch(item.name, self._pattern):
-                found[item.path] = appeared
+        for path in folders:
+            self._scan(path, fresh or self._appeared(directory, path), found, listed, failed)
+        for path in files:
+            found[path] = fresh or self._appeared(directory, path)
+
+    def _list(self, directory):
+        """The paths of its folders and of its files, read again only when it changed."""
+        info = os.stat(directory)
+        stamp = (info.st_dev, info.st_ino, info.st_mtime_ns)
+        last, sure, folders, files = self._folders.get(directory, (None, False, [], []))
+        # Read once more after a change: what came in the clock tick of that listing left the folder's time as it was.
+        if stamp != last or not sure:
+            folders, files = [], []
+            for item in os.scandir(directory):
+                if item.is_symlink() or item.is_junction():  # a Windows junction is no symlink to DirEntry
+                    continue
+                if item.is_dir(follow_symlinks=False):
+                    folders.append(item.path)
+                elif item.is_file(follow_symlinks=False) and fnmatch.fnmatch(item.name, self._pattern):
+                    files.append(item.path)
+            self._folders[directory] = stamp, stamp == last, folders, files
+        return folders, files
 
     def _check(self, path, entry, now):
         try:
