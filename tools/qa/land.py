@@ -32,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'release'))
 import fifo_lock  # noqa: E402
 from release import GREEN  # noqa: E402
 from gate import is_worktree, load_suites, profile_suites, receipt_path, red_suites  # noqa: E402
-from gate_daemon import failed_tests, notify, read_jsonl, record_flaky, utc  # noqa: E402
+from gate_daemon import clone_private, failed_tests, notify, read_jsonl, record_flaky, utc  # noqa: E402
 
 # Requests one gate run stacks: each red one in a batch costs about log2(BATCH) more gate runs to find.
 BATCH = 8
@@ -158,6 +158,7 @@ class Batch:
         self.story = []
         self.branches = []
         self.state = main_checkout / '.local/gate-daemon'
+        self.pair = self.state / 'land-pair.json'
         # The private repository's main and its commit with the request's on it, while the stack has its own clone.
         self.private = None
 
@@ -220,19 +221,20 @@ class Batch:
         """Gives the stack a clone of the private repository with the request's commits on its main; False when they conflict."""
         live, own, theirs = self.main / 'private', self.stack / 'private', Path(request['worktree']) / 'private'
         self.unpaired()
-        # Its times are kept: gate.py --changed takes a file changed since main's commit for a change of the request.
-        subprocess.run(['cp', '-c', '-R', '-p', str(live), str(own)], check=True)
-        base, sha = rev(live, 'main'), request['private']
-        ready = git(own, 'reset', '-q', '--hard', base).returncode == 0 and rev(own, 'HEAD') == base
-        if not ready or git(own, 'fetch', '-q', str(theirs), 'HEAD').returncode or rev(own, 'FETCH_HEAD') != sha:
-            raise Refused(f'LAND REFUSED: {theirs} moved since its request for {sha[:12]}, or {own} did not reach {base[:12]}; '
-                          'nothing merged. Run land.py again')
+        sha = request['private']
+        try:
+            base = clone_private(live, own)
+        except subprocess.CalledProcessError as error:
+            raise Refused(f'LAND REFUSED: {live} could not be cloned into {self.stack}: {error}; nothing merged. Run land.py again')
+        if git(own, 'fetch', '-q', str(theirs), 'HEAD').returncode or rev(own, 'FETCH_HEAD') != sha:
+            raise Refused(f'LAND REFUSED: {theirs} moved since its request for {sha[:12]}; nothing merged. Run land.py again')
+        commits = git(own, 'rev-list', '--reverse', '--cherry-pick', '--right-only', f'{base}...{sha}').stdout.split()
         if git(own, 'merge-base', '--is-ancestor', base, sha).returncode == 0:
             picked = git(own, 'reset', '-q', '--hard', sha)
         else:
-            picked = git(own, 'cherry-pick', '--empty=drop', *git(own, 'rev-list', '--reverse', '--cherry-pick', '--right-only',
-                                                                  f'{base}...{sha}').stdout.split())
-        if picked.returncode:
+            # None are left when they reached that main while the request waited.
+            picked = git(own, 'cherry-pick', '--empty=drop', *commits) if commits else None
+        if picked and picked.returncode:
             files = conflicts(own)
             self.settle(request, 2, err=f'LAND CONFLICT: the private commits of {request["branch"]} do not apply on '
                         f'{live} main {base[:12]}:\n' + (''.join(f'conflict: {own.name}/{name}\n' for name in files) or picked.stderr) +
@@ -296,28 +298,69 @@ class Batch:
             return 'moved'
         if git(self.main, 'branch', '--show-current').stdout.strip() != 'main':
             return f'LAND REFUSED: {self.main} has no main checked out; nothing merged'
-        live = self.main / 'private'
         if self.private:
-            before, named = self.private
-            if rev(live, 'main') != before:
-                return 'moved'
-            if git(live, 'branch', '--show-current').stdout.strip() != 'main':
-                return f'LAND REFUSED: {live} has no main checked out; nothing merged'
-            git(live, 'fetch', '-q', str(self.stack / 'private'), 'HEAD')
-            merge = git(live, 'merge', '-q', '--ff-only', named)
-            if merge.returncode:
-                return (f'LAND REFUSED: `git -C {live} merge --ff-only {named[:12]}` failed, mostly because of uncommitted '
-                        f'changes there to the same files; nothing merged:\n{merge.stdout}{merge.stderr}')
+            refused = self.merged_private(tip, old)
+            if refused:
+                return refused
         merge = git(self.main, 'merge', '--ff-only', tip)
         if merge.returncode:
-            if self.private:
-                git(live, 'reset', '-q', '--keep', before)
+            if self.private and (left := self.undone(*self.private)):
+                return left
             if rev(self.main, 'main') != old:
                 return 'moved'
             return (f'LAND REFUSED: `git -C {self.main} merge --ff-only {tip}` failed with main unmoved:\n'
                     + merge.stdout + merge.stderr)
+        self.pair.unlink(missing_ok=True)
         git(self.main, 'update-ref', GREEN, tip)
         return None
+
+    def merged_private(self, tip, old):
+        """Fast-forwards the private repository's main right before main, once both can; returns 'moved', a refusal or None."""
+        live, (before, named) = self.main / 'private', self.private
+        if rev(live, 'main') != before:
+            return 'moved'
+        if git(live, 'branch', '--show-current').stdout.strip() != 'main':
+            return f'LAND REFUSED: {live} has no main checked out; nothing merged'
+        git(live, 'fetch', '-q', str(self.stack / 'private'), 'HEAD')
+        for where, sha in ((self.main, tip), (live, named)):
+            # A dry run. It also refuses over a file git ignores, which merge would replace.
+            free = git(where, 'read-tree', '-n', '-m', '-u', 'HEAD', sha)
+            if free.returncode:
+                return (f'LAND REFUSED: {where} has files in the way of {sha[:12]}, mostly uncommitted changes to the same '
+                        f'files; nothing merged:\n{free.stderr}')
+        # What settled() reads when this process is killed before main has moved too.
+        self.pair.with_suffix('.tmp').write_text(json.dumps(dict(before=before, named=named, old=old, tip=tip)), encoding='utf-8')
+        self.pair.with_suffix('.tmp').replace(self.pair)
+        merge = git(live, 'merge', '-q', '--ff-only', '--no-overwrite-ignore', named)
+        if merge.returncode:
+            self.pair.unlink()
+            if rev(live, 'main') != before:
+                return 'moved'
+            return f'LAND REFUSED: `git -C {live} merge --ff-only {named[:12]}` failed; nothing merged:\n{merge.stdout}{merge.stderr}'
+        return None
+
+    def undone(self, before, named):
+        """Takes the private repository's main back to before; a line that says what is left when it holds more than named by now."""
+        live = self.main / 'private'
+        if rev(live, 'main') == named and git(live, 'reset', '-q', '--keep', before).returncode == 0:
+            self.pair.unlink()
+            return None
+        return (f'LAND REFUSED: main did not move, but {live} main is at {rev(live, "main")[:12]} and holds {named[:12]}, which goes '
+                f'with it: somebody works there now. {self.pair} names both halves; the next land.py run tries main again')
+
+    def settled(self):
+        """Ends a pair of merges that was cut between the two: main follows, or the private repository's main goes back."""
+        if not self.pair.is_file():
+            return
+        cut = json.loads(self.pair.read_text(encoding='utf-8'))
+        holds = lambda where, sha: git(where, 'merge-base', '--is-ancestor', sha, 'main').returncode == 0
+        if holds(self.main, cut['tip']) or not holds(self.main / 'private', cut['named']):
+            self.pair.unlink()
+        elif rev(self.main, 'main') == cut['old'] and git(self.main, 'merge', '--ff-only', cut['tip']).returncode == 0:
+            self.pair.unlink()
+            self.say(f'LAND finished a landing that was cut off: main {cut["old"][:12]}..{cut["tip"][:12]}')
+        elif left := self.undone(cut['before'], cut['named']):
+            raise Refused(left)
 
     def landed(self, requests, old, tip):
         with open(self.state / 'landed.jsonl', 'a', encoding='utf-8') as f:
@@ -385,20 +428,18 @@ class Batch:
                 self.unpaired()
 
     def probe_main(self, old, suites):
-        """Raises MainRed when main alone fails one of suites. It reads no stored result: a test can turn red by the clock."""
+        """Raises MainRed when main alone fails one of suites twice. It reads no stored result: a test can turn red by the clock."""
         _, red, receipt = self.gated(old, 'base', only=suites, probe=True, fresh=True)
+        if red:
+            _, red, receipt = self.gated(old, 'base again', only=red, probe=True, fresh=True)
         if red and rev(self.main, 'main') == old:
             raise MainRed(red, receipt)
 
     def red_before(self, found):
-        """Records the failed tests of a batch; returns the suites with one that was red in the last day without these branches."""
-        path, day = self.state / 'land-red.jsonl', datetime.timedelta(days=1)
-        since = utc(datetime.datetime.now(datetime.timezone.utc) - day)
-        before = {(record['suite'], test) for record in read_jsonl(path) for test in record['tests']
+        """The suites of found with a test that stayed red in the last day without these branches."""
+        since = utc(datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=1))
+        before = {(record['suite'], test) for record in read_jsonl(self.state / 'land-red.jsonl') for test in record['tests']
                   if record['at'] >= since and not set(record['branches']) & set(self.branches)}
-        with open(path, 'a', encoding='utf-8') as f:
-            for suite, (tests, _) in found.items():
-                f.write(json.dumps(dict(at=utc(), suite=suite, tests=tests, branches=self.branches)) + '\n')
         return [suite for suite, (tests, _) in found.items() if any((suite, test) in before for test in tests)]
 
     def checked(self, sha, step):
@@ -421,6 +462,10 @@ class Batch:
             if retry[0]:
                 self.say(f'LAND flaky: {", ".join(again)} passed on rerun')
                 record_flaky(self.state, sha, found)
+            else:
+                with open(self.state / 'land-red.jsonl', 'a', encoding='utf-8') as f:
+                    for suite, (tests, _) in found.items():
+                        f.write(json.dumps(dict(at=utc(), suite=suite, tests=tests, branches=self.branches)) + '\n')
             return retry
         raise Refused(f'LAND REFUSED: inputs kept changing at {sha[:12]}; log {self.log}')
 
@@ -457,8 +502,9 @@ class Batch:
 
     def led(self, batch):
         moves = 0
-        self.prepare()
         self.state.mkdir(parents=True, exist_ok=True)
+        self.prepare()
+        self.settled()
         while batch:
             old = rev(self.main, 'main')
             self.unpaired()
@@ -488,7 +534,10 @@ class Batch:
                 batch = [r for r in placed if r not in stopped]
                 continue
             tip = placed[count - 1]['range'][1] if count else old
+            # A signal between the two merges would leave one half.
+            signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM, signal.SIGHUP})
             refused = self.merged(tip, old) if count else ('moved' if rev(self.main, 'main') != old else None)
+            signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGTERM, signal.SIGHUP})
             if refused:
                 if refused != 'moved':
                     for request in placed:

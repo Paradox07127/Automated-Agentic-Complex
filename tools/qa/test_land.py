@@ -11,6 +11,9 @@ import time
 import unittest
 
 QA = Path(__file__).resolve().parent
+sys.path.insert(0, str(QA))
+import gate  # noqa: E402
+from gate_daemon import clone_private  # noqa: E402
 LAND = QA / 'land.py'
 
 # A stub gate records each checkout and can move main or fail selected suites.
@@ -40,6 +43,11 @@ red = []
 if (ctl / 'red-once').exists():
     red = (ctl / 'red-once').read_text().split()
     (ctl / 'red-once').unlink()
+if (ctl / 'red-times').exists():
+    left, *names = (ctl / 'red-times').read_text().split()
+    if int(left):
+        red = names
+        (ctl / 'red-times').write_text(' '.join([str(int(left) - 1), *names]))
 if (ctl / 'red-file').exists() and (checkout / (ctl / 'red-file').read_text()).exists():
     red.append('web-unit')
 elif (checkout / 'early-failure.txt').exists():
@@ -358,11 +366,23 @@ class LandTest(unittest.TestCase):
         before = len(self.calls())
         result = self.land(checkout=other)
         self.assertEqual(result.returncode, 5, result.stdout + result.stderr)
-        batch, probe = self.calls()[before:]
-        self.assertEqual(probe['head'], self.base)
-        # A stored PASS of main would hide a test that the clock turned red.
-        self.assertIn('--no-cache', probe['argv'])
+        batch, probe, again = self.calls()[before:]
+        for run in (probe, again):
+            self.assertEqual(run['head'], self.base)
+            # A stored PASS of main would hide a test that the clock turned red.
+            self.assertIn('--no-cache', run['argv'])
         self.assertIn('web-unit', (self.ctl / 'notified').read_text(encoding='utf-8'))
+
+    def test_a_chance_red_of_main_alone_does_not_block_the_request(self):
+        (self.ctl / 'red-file').write_text('feature.txt', encoding='utf-8')
+        self.assertEqual(self.land().returncode, 1)
+        (self.ctl / 'red-file').unlink()
+        other, tip = self.worktree('other', {'other.txt': 'other\n'})
+        # Red by chance in the batch and once more on main alone.
+        (self.ctl / 'red-times').write_text('2 web-unit', encoding='utf-8')
+        result = self.land(checkout=other)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.git(self.main, 'rev-parse', 'main'), tip)
 
     def generator(self):
         """Gives main a generated file: the sorted lines of names.txt on one line, which any two changes conflict in."""
@@ -461,6 +481,99 @@ Path('agent/agentd/infra/plugins_generated.py').write_text(' '.join(names) + '\\
                 self.assertEqual(result.returncode, code, result.stdout + result.stderr)
                 self.assertEqual(self.git(live, 'rev-parse', 'main'), before)
                 self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
+
+    def between(self, live, script):
+        """Runs script in the moment after the private repository's main moved and before main does."""
+        hook = live / '.git/hooks/post-merge'
+        self.write(live, '.git/hooks/post-merge', f'#!/bin/sh\nrm "{hook}"\n{script}\n')
+        hook.chmod(0o755)
+
+    def test_a_file_in_mains_way_stops_the_landing_before_either_repository_moves(self):
+        live, _, base, _ = self.private()
+        self.between(live, f'touch {self.ctl}/moved')
+        self.write(self.main, 'feature.txt', 'of another session\n')
+        result = self.land()
+        self.assertEqual(result.returncode, 4, result.stdout + result.stderr)
+        self.assertFalse((self.ctl / 'moved').exists())
+        self.assertEqual(self.git(live, 'rev-parse', 'main'), base)
+
+    def test_what_another_session_commits_between_the_two_merges_stays(self):
+        live, _, _, mine = self.private()
+        self.between(live, f'echo x > hers.txt; git add hers.txt; git commit -q -m hers; echo x > {self.main}/feature.txt')
+        result = self.land()
+        self.assertEqual(result.returncode, 4, result.stdout + result.stderr)
+        self.assertIn(mine[:12], result.stderr)
+        self.assertEqual(self.git(live, 'log', '--format=%s', 'main').splitlines(), ['hers', 'private change', 'private base'])
+        # The next run, of any branch, brings main after it once it can move.
+        (self.main / 'feature.txt').unlink()
+        other, _ = self.worktree('other', {'other.txt': 'other\n'})
+        result = self.land(checkout=other)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.git(self.main, 'log', '--format=%s', 'main').splitlines(), ['other', 'feature', 'base'])
+
+    def test_a_landing_stopped_between_the_two_merges_leaves_both_or_is_finished_by_the_next(self):
+        live, own, _, mine = self.private()
+        land = '$(ps -o ppid= -p $PPID)'
+        self.between(live, f'kill -TERM {land}')
+        self.land()
+        self.assertEqual(self.git(live, 'rev-parse', 'main'), mine)
+        self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.work)
+        self.write(own, 'mine.txt', 'newer\n')
+        self.commit(own, 'second private change')
+        self.write(self.wt, 'feature.txt', 'more\n')
+        self.commit(self.wt, 'more')
+        self.between(live, f'kill -KILL {land}')
+        self.assertEqual(self.land().returncode, -signal.SIGKILL)
+        self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.work)
+        other, _ = self.worktree('other', {'other.txt': 'other\n'})
+        result = self.land(checkout=other)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.git(self.main, 'log', '--format=%s', 'main').splitlines(), ['other', 'more', 'feature', 'base'])
+
+    def test_a_file_git_ignores_in_the_private_repository_is_not_replaced(self):
+        live, own, base, _ = self.private()
+        self.write(live, '.git/info/exclude', 'dist/\n')
+        self.write(live, 'dist/report.txt', 'hours of work\n')
+        self.write(own, 'dist/report.txt', 'mine\n')
+        self.git(own, 'add', '-f', 'dist/report.txt')
+        self.git(own, 'commit', '-q', '-m', 'report')
+        result = self.land()
+        self.assertEqual(result.returncode, 4, result.stdout + result.stderr)
+        self.assertEqual((live / 'dist/report.txt').read_text(encoding='utf-8'), 'hours of work\n')
+        self.assertEqual(self.git(live, 'rev-parse', 'main'), base)
+        self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
+
+    def test_a_private_commit_that_landed_while_the_request_waited_is_no_conflict(self):
+        live, _, _, mine = self.private()
+        release = self.hold_land_lock()
+        land = self.queued(self.wt)
+        self.write(live, 'third.txt', 'landed\n')
+        self.commit(live, 'another')
+        self.git(live, 'fetch', '-q', str(self.wt / 'private'), 'HEAD')
+        self.git(live, 'cherry-pick', 'FETCH_HEAD')
+        release()
+        [(code, out)] = self.finish(land)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.work)
+
+    def test_a_clone_of_the_private_repository_holds_its_main_alone_and_tells_what_changed_since(self):
+        live, _, base, _ = self.private()
+        old = time.time() - 1000
+        for name in ('mine.txt', 'other.txt', 'gate-suites.json'):
+            os.utime(live / name, (old, old))
+        self.write(live, 'other.txt', 'being edited\n')
+        self.write(live, 'wip.txt', 'being written\n')
+        self.git(self.main, 'worktree', 'add', '-q', '--detach', str(self.tmp / 'fresh'), 'main')
+        own = self.tmp / 'fresh/private'
+        self.assertEqual(clone_private(live, own), base)
+        self.assertEqual(self.git(own, 'status', '--porcelain'), '')
+        self.assertEqual((own / 'other.txt').read_text(encoding='utf-8'), 'old\n')
+        self.assertEqual((live / 'other.txt').read_text(encoding='utf-8'), 'being edited\n')
+        self.assertLess((own / 'mine.txt').stat().st_mtime, time.time() - 900)
+        self.git(own, 'rm', '-q', 'mine.txt')
+        self.git(own, 'commit', '-q', '-m', 'removed')
+        doc = {'suites': {'a': {'paths': [f'{own.name}/gate-suites.json']}}}
+        self.assertEqual(gate.private_changes(self.tmp / 'fresh', doc, 'main'), {f'{own.name}/mine.txt'})
 
 
 if __name__ == '__main__':

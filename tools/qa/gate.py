@@ -58,6 +58,8 @@ NZ = 'FAIL: suite above exited non-zero'
 VERDICT = re.compile(r'FAIL|[1-9][0-9]* (failure|failed)')
 COPIED = ('paths', 'run', 'modules', 'exclude', 'env', 'parse')
 PRIVATE_BUILD = 'private-build'
+# In a checkout's own clone of the private repository: its main when the clone was made.
+PRIVATE_BASE = 'refs/endfield/base'
 PRIVATE_CWD = PRIVATE_SUITES_FILE.parent.name + '/'
 SYSTEM = 'windows' if os.name == 'nt' else 'macos'
 # Companion's own agentd port; no gate suite may use it.
@@ -318,7 +320,8 @@ def with_requires(suites, picked):
 
 
 def private_changes(repo, doc, base):
-    """The git-ignored files under the suite paths modified after base's commit time."""
+    """The git-ignored files under the suite paths modified after base's commit time, and what a checkout's own clone of the
+    private repository changed or deleted."""
     since = int(git(repo, 'show', '-s', '--format=%ct', base))
     paths = {path for suite in doc['suites'].values() for path in suite.get('paths', [])}
     # check-ignore refuses a path beyond a symbolic link, and a worktree's ignored top directory is one.
@@ -337,6 +340,9 @@ def private_changes(repo, doc, base):
                 path = Path(directory, name)
                 if name != '.DS_Store' and path.is_file() and path.stat().st_mtime > since:
                     found.add(path.relative_to(repo).as_posix())
+    own = Path(repo, 'private')
+    if (own / '.git').exists() and not own.is_symlink():
+        found.update(f'{own.name}/{path}' for path in git(own, 'diff', '--name-only', '--no-renames', PRIVATE_BASE).splitlines() if path)
     return found
 
 

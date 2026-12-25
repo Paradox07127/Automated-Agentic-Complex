@@ -15,7 +15,8 @@ serve   polls every POLL_S; a FAIL reruns once:
                 them, and they are tried again later.
         After a night whose main has another gate_daemon.py, serve goes on as that one.
 night   runs the three on main now, with stored results; mac and win only when their ref lacks the commit.
-link    gives a worktree the main checkout's ignored inputs and a cloned agent/.venv, synced to the hashed Python locks.
+link    gives a worktree the main checkout's ignored inputs and a cloned agent/.venv, synced to the hashed Python locks; with
+        --clone-private its own clone of the private repository too, without what others have not committed there.
 pack    builds main in .claude/worktrees/pk, for publishing only when night finds nothing red, and then the Windows package on
         its host at the same time, with the same build version. --local signs without notarizing, checks nothing and builds only
         the app for this Mac; --beta packs on the beta update channel; --profile builds only the Mac app, with that release profile.
@@ -174,6 +175,17 @@ def record_flaky(state, sha, found):
 def read_jsonl(path):
     """The complete lines of an append-only JSON-lines file; a line still being written is left out."""
     return [json.loads(line) for line in path.read_text(encoding='utf-8').split('\n')[:-1] if line] if path.is_file() else []
+
+
+def clone_private(live, own):
+    """Puts at own a clone of the private repository live, builds included, exactly at its main; returns that commit."""
+    # Its times are kept: gate.py --changed takes a private file changed since main's commit for a change.
+    subprocess.run(['cp', '-c', '-R', '-p', str(live), str(own)], check=True)
+    # Without the refresh the reset writes every file again, with a new time.
+    git(own, 'update-index', '-q', '--refresh')
+    for command in (['reset', '-q', '--hard', 'refs/heads/main'], ['clean', '-fdq'], ['update-ref', gate.PRIVATE_BASE, 'HEAD']):
+        subprocess.run(['git', '-C', str(own), *command], check=True, capture_output=True)
+    return rev(own, 'HEAD')
 
 
 def notify(title, text):
@@ -835,7 +847,9 @@ def main(argv=None):
     sub.add_parser('serve')
     sub.add_parser('night')
     sub.add_parser('win').add_argument('sha')
-    sub.add_parser('link').add_argument('checkout', type=Path)
+    linked = sub.add_parser('link')
+    linked.add_argument('checkout', type=Path)
+    linked.add_argument('--clone-private', action='store_true')
     sub.add_parser('status').add_argument('--json', action='store_true')
     packed = sub.add_parser('pack')
     packed.add_argument('--profile', type=Path)
@@ -851,6 +865,10 @@ def main(argv=None):
             return 1
         daemon.prepare(args.checkout.resolve())
         daemon.sync_venv(args.checkout.resolve())
+        own = args.checkout.resolve() / 'private'
+        if args.clone_private and (own.is_symlink() or not own.exists()):
+            own.unlink(missing_ok=True)
+            clone_private(daemon.root / 'private', own)
         daemon.link(args.checkout.resolve())
         print(f'gate-daemon: linked inputs and agent/.venv into {args.checkout}')
         return 0
