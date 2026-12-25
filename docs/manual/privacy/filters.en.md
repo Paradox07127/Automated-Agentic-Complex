@@ -65,6 +65,8 @@ What you write in a chat, a task or an answer goes to the model service you chos
 
 [Where Data Goes](app:settings/privacy/out) shows it as a diagram: on the left is what she reads, in the middle are redaction and the lists, on the right is the service it goes to. Gray items say **Off**. Clicking any item takes you to the setting that controls it.
 
+When you pick another AI engine as the [Model for Background Work](app:settings/kernel/background), the diagram gets a second path that shows what goes there. That engine sorts memories and reads the screen, so both engines receive your chat and what is on the screen. While an engine is not ready, its path says **Not sent**. A model that runs on this computer says **On this computer, not sent out**.
+
 ![Where Data Goes: the left column is what is read, the middle column is redaction and the lists, the right column is the model service, the speech synthesis service, and, once turned on, the motion generation and motion capture services](../../images/data-flow.webp)
 
 Two things are not in the app's diagram: window screenshots during Computer Control go to the model, and web search terms go to the search service, with only keys and labeled passwords covered. A link you give her and a page from the search results open at their exact address, so that site receives any number or token in it. Computer Control is off by default. Web search is allowed by default; you can turn it off in [Allow the Operator Online](app:settings/kernel/webAccess). The view in Live Desktop Collaboration goes to OpenAI, or to the chat model when there is no OpenAI key; that feature is off by default too.

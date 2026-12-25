@@ -300,13 +300,14 @@ class RuntimeRouteTests(unittest.TestCase):
         self.rows.append(self.found('claude', False))
         route = lambda: self.request('GET')[1]['routes']  # noqa: E731
         self.assertEqual((route()['chat']['using'], route()['background']['using']['auth_source']), (None, 'product_login'))
+        self.assertEqual({where: r['local'] for where, r in route().items()}, {'chat': False, 'background': False})
         self.server.models.llm_url = 'http://127.0.0.1:11434/v1'
         self.server.models.save({'provider': 'compatible', 'model': 'qwen'})
         self.put({'background': {'backend': 'pi', 'acp_agent': None, 'model': ''}})
         with patch.object(self.controller.engine, '_pi_available', return_value=True):
-            self.assertEqual(route()['background'], {'backend': 'pi', 'ready': True, 'error': None, 'using': None})
+            self.assertEqual(route()['background'], {'backend': 'pi', 'ready': True, 'error': None, 'local': True, 'using': None})
             self.server.models.llm_url = 'http://10.0.0.5:11434/v1'
-            self.assertEqual(route()['background']['error'], 'pi_connection_missing')
+            self.assertEqual((route()['background']['error'], route()['background']['local']), ('pi_connection_missing', False))
 
     def test_the_apps_own_sign_in_is_chosen_only_once_it_came_through(self):
         self.put({'backend': 'codex'})

@@ -38,7 +38,7 @@ export const WIRE_RUNTIME: WireRuntimePublic = {
   max_budget_usd: 1,
   scope_id: null,
   interactive_tools: true,
-  routes: { chat: { backend: 'codex', ready: true, error: null, using: null }, background: { backend: 'codex', ready: true, error: null, using: null } },
+  routes: { chat: { backend: 'codex', ready: true, error: null, local: false, using: null }, background: { backend: 'codex', ready: true, error: null, local: false, using: null } },
   background: null,
   acp_agent: null,
   workspace_dir: null,

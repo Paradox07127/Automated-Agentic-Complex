@@ -304,9 +304,9 @@ class Engine:
         return value
 
     def _route(self, saved, config, error):
-        """using: where it runs while the saved way is signed out, else None."""
+        """using: where it runs while the saved way is signed out, else None; local: as runs_here."""
         moved = any(config[key] != saved[key] for key in ("backend", "auth_source"))
-        return {"backend": config["backend"], "ready": error is None, "error": error, "using": {
+        return {"backend": config["backend"], "ready": error is None, "error": error, "local": self.settings.runs_here(config), "using": {
             "backend": config["backend"], "auth_source": config["auth_source"], "email": self._email(config)} if moved else None}
 
     def _chatgpt(self):

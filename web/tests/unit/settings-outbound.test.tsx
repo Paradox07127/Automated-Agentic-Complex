@@ -5,6 +5,9 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import i18n from '../../src/i18n';
 import { PLUGINS, type PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 import { demoNative } from '../../src/mock/settings';
+import type { WireRuntimePublic } from '../../src/domain/wire';
+import { WIRE_RUNTIME } from '../../src/mock/fixtures';
+import { runtimeView } from '../../src/pages/settings/ctx';
 import type { Vals } from '../../src/pages/settings/fields';
 import type { Native } from '../../src/pages/settings/native';
 import { OutboundPlate } from '../../src/pages/settings/Outbound';
@@ -77,9 +80,84 @@ it('says a service stays on this computer only when the one that runs does', () 
   expect(node(/^语音合成服务：/)).toContain('本机，不外发');
   sent(['voice'], { voiceProvider: 'openai_speech' });
   expect(node(/^语音合成服务：/)).not.toContain('本机，不外发');
-  const local = { kernel: 'pi', acct: 'local_no_auth' };
-  sent(['light_ai'], local);
+  const { chat } = WIRE_RUNTIME.routes;
+  const pi = (local: boolean) => ({ runtime: runtimeView({ ...WIRE_RUNTIME, backend: 'pi', routes: { chat: { ...chat, backend: 'pi', local }, background: { ...chat, backend: 'pi', local } } }) });
+  sent(['light_ai'], {}, pi(true));
   expect(node(/^模型服务：/)).toContain('本机，不外发');
-  sent(['light_ai']);
+  sent(['light_ai'], {}, pi(false));
   expect(node(/^模型服务：/)).not.toContain('本机，不外发');
+});
+
+type Routes = WireRuntimePublic['routes'];
+const ENGINE = { acp_agent: null, runtime_source: 'local', executable: null, auth_source: 'existing_login', provider: '', model: '', effort: null } as const;
+/** The background engine is the user's own pick, Claude Code, unless `wire` says otherwise. */
+const engines = (background: Partial<Routes['background']>, chat: Partial<Routes['chat']> = {}, wire: Partial<WireRuntimePublic> = {}) => ({
+  runtime: runtimeView({
+    ...WIRE_RUNTIME, background: { ...ENGINE, backend: 'claude' }, ...wire,
+    routes: { chat: { ...WIRE_RUNTIME.routes.chat, ...chat }, background: { ...WIRE_RUNTIME.routes.background, backend: 'claude', ...background } },
+  }),
+});
+const CHAT = i18n.t('settings:outbound.chat');
+const to = (list: string[], dest: string) => list.filter((l) => l.endsWith(`：送到${dest}`)).map((l) => l.replace(`：送到${dest}`, '')).sort();
+
+it('draws a second engine for the background work, with the chat and the screen going to both', () => {
+  const list = sent(['light_ai', 'screen_awareness'], { wintext: true, typing: true, bgshot: true }, engines({}));
+  expect(to(list, '后台用的模型')).toEqual([CHAT, '后台截图', '屏幕上的文字和窗口标题', '最近的操作时间、操作类型和快捷键', '活动类别、今日使用时长和常用应用名', '输入中的文字'].sort());
+  expect(to(list, '模型服务')).toEqual(to(list, '后台用的模型'));
+  expect(node(/^模型服务：/)).toBe('模型服务：Codex，前往设置');
+  expect(node(/^后台用的模型：/)).toBe('后台用的模型：Claude Code，前往设置');
+  // The mask and the lists hold for both.
+  expect(plate().getAllByRole('button', { name: /^发送前脱敏/ })).toHaveLength(1);
+});
+
+it('marks each engine on this computer by itself', () => {
+  const pi = { backend: 'pi' as const, local: true };
+  sent(['light_ai'], {}, engines({ backend: 'codex' }, pi, { backend: 'pi', background: { ...ENGINE, backend: 'codex' } }));
+  expect(node(/^模型服务：/)).toContain('本机，不外发');
+  expect(node(/^后台用的模型：/)).toBe('后台用的模型：Codex，前往设置');
+  sent(['light_ai'], {}, engines(pi, {}, { background: { ...ENGINE, backend: 'pi' } }));
+  expect(node(/^模型服务：/)).toBe('模型服务：Codex，前往设置');
+  expect(node(/^后台用的模型：/)).toContain('本机，不外发');
+});
+
+it('names the service in force: Pi’s own provider, the ACP agent, and the engine that stands in for the saved one', async () => {
+  sent(['light_ai'], {}, engines({ backend: 'pi' }, { backend: 'pi' }, { backend: 'pi', provider: 'deepseek', background: { ...ENGINE, backend: 'pi', provider: 'openai' } }));
+  expect(node(/^模型服务：/)).toContain('Pi │ DeepSeek');
+  expect(node(/^后台用的模型：/)).toContain('Pi │ OpenAI API');
+  sent(['light_ai'], {}, engines({ backend: 'pi' }, { backend: 'acp' }, { backend: 'acp', acp_agent: 'goose', background: null }));
+  expect(node(/^后台用的模型：/)).toMatch(/^后台用的模型：Pi │ /);
+  sent(['light_ai'], {}, engines({ backend: 'acp' }, { backend: 'acp' }, { backend: 'acp', acp_agent: 'goose', background: { ...ENGINE, backend: 'acp', acp_agent: 'opencode' } }));
+  await plate().findByRole('button', { name: /^模型服务：goose，/ });
+  expect(node(/^后台用的模型：/)).toBe('后台用的模型：OpenCode，前往设置');
+});
+
+it('leaves out of the background lane what only the chat engine sees', () => {
+  const shot = (ids: PluginId[]) => to(sent(ids, { shot: true }, engines({})), '后台用的模型');
+  expect(shot(['screen_reading'])).toEqual(['截图']);
+  expect(shot(['computer_use'])).toEqual(['屏幕上的文字和窗口标题']);
+});
+
+it('says nothing goes to an engine that is not ready', () => {
+  const out = { ready: false, error: 'native_login_required' };
+  let list = sent(['light_ai', 'screen_awareness'], {}, engines(out));
+  expect(to(list, '后台用的模型')).toEqual([]);
+  expect(to(list, '模型服务')).toContain(CHAT);
+  expect(node(/^后台用的模型：/)).toBe('后台用的模型：Claude Code │ 未就绪，前往设置');
+  list = sent(['light_ai', 'screen_awareness'], {}, engines({}, out));
+  expect(to(list, '模型服务')).toEqual([]);
+  expect(to(list, '后台用的模型')).toContain(CHAT);
+  // A sign-in still being read is no fault: the engine gets its work.
+  list = sent(['light_ai', 'screen_awareness'], {}, engines({ ready: false, error: 'product_login_checking' }));
+  expect(to(list, '后台用的模型')).toContain(CHAT);
+  expect(node(/^后台用的模型：/)).toBe('后台用的模型：Claude Code，前往设置');
+});
+
+it('keeps one lane while one engine does both', () => {
+  sent(['light_ai'], {}, engines({ backend: 'codex' }, {}, { background: { ...ENGINE, backend: 'codex', model: 'mini' } }));
+  expect(plate().queryByRole('button', { name: /^后台用的模型：/ })).toBeNull();
+  // Background work on the chat engine runs without a readiness check, so nothing here says it is not sent.
+  const out = { backend: 'codex' as const, ready: false, error: 'native_login_required' };
+  const list = sent(['light_ai'], {}, engines(out, out, { background: null }));
+  expect(to(list, '模型服务')).toEqual([CHAT]);
+  expect(node(/^模型服务：/)).toBe('模型服务：Codex，前往设置');
 });

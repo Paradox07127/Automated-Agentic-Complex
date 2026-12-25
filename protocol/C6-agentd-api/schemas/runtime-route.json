@@ -18,6 +18,13 @@
         "null"
       ]
     },
+    "local": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "description": "Whether the engine's model runs on this computer; null while that is not known."
+    },
     "using": {
       "type": [
         "object",
@@ -57,6 +64,7 @@
     "backend",
     "ready",
     "error",
+    "local",
     "using"
   ],
   "additionalProperties": false

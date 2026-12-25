@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
+import { runtimeKind } from '../../domain/runtimeError';
 import { VOICE_PROVIDERS, voiceSource } from '../../domain/voiceState';
+import type { WireRuntimePublic } from '../../domain/wire';
 import i18next from '../../i18n';
 import { usePlugins, type PluginState } from '../../shell/plugins';
-import { liveKey } from './api';
+import { liveKey, readAcpAgents } from './api';
 import { useSettings } from './ctx';
 import { KERNEL_LABEL, SVC } from './fields';
 import { optionsOf } from './native';
@@ -21,7 +23,11 @@ interface Source {
   row: string;
   detail?: string;
   on: boolean | null;
+  /** The same for the background engine, where it does not get all the chat engine gets. */
+  background?: boolean | null;
 }
+
+type Engine = ReturnType<typeof engineOf>;
 
 interface Stop {
   label: string;
@@ -30,9 +36,12 @@ interface Stop {
   dim?: boolean;
 }
 
-/** The outbound kinds that name a service, with the row that sets it up; the other kinds are readings the role kernel interprets. */
-const SERVICE: Partial<Record<Kind | 'external', { readonly label: string; row: string }>> = {
+type Lane = Kind | 'external' | 'background';
+
+/** The outbound kinds that name a service, with the row that sets it up; the other kinds are readings the engines interpret. */
+const SERVICE: Partial<Record<Lane, { readonly label: string; row: string }>> = {
   kernel: { get label() { return i18next.t('settings:outbound.modelService'); }, row: 'kcur' },
+  background: { get label() { return labelOf('background'); }, row: 'background' },
   tts: { get label() { return i18next.t('settings:outbound.ttsService'); }, row: 'voiceProvider' },
   motion: { get label() { return i18next.t('settings:outbound.motionService'); }, row: 'svc_motion' },
   mocap: { get label() { return i18next.t('settings:outbound.mocapService'); }, row: 'svc_mocap' },
@@ -45,13 +54,17 @@ const SERVICE: Partial<Record<Kind | 'external', { readonly label: string; row: 
 const LOCAL_VOICE: ReadonlySet<string> = new Set(['local-gsv', 'local-breeze']);
 const LOCAL_VOICE_PROVIDER: ReadonlySet<string> = new Set(['gsv_cpp', 'breeze_cpp']);
 
-const laneOf = ({ kind }: Source): Kind | 'external' => (kind === 'memory' || kind === 'timeline' ? 'external' : SERVICE[kind] ? kind : 'kernel');
+const laneOf = ({ kind }: Source): Lane => (kind === 'memory' || kind === 'timeline' ? 'external' : SERVICE[kind] ? kind : 'kernel');
 
-/** Whether the selected role kernel is a cloud model; null when the kernel was not read. Pi on a keyless local service is held to loopback by agentd. */
-function kernelCloud(kernel: unknown, acct: unknown): boolean | null {
-  if (typeof kernel !== 'string' || !(kernel in KERNEL_LABEL)) return null;
-  if (kernel !== 'pi') return true;
-  return typeof acct === 'string' ? acct !== 'local_no_auth' : null;
+/** The engine in force for the chat or the background work: `of` is the ACP agent, or the service Pi asks, `svc` unless it has its own. */
+function engineOf(w: WireRuntimePublic, where: keyof WireRuntimePublic['routes'], svc: string) {
+  const { backend, error, local } = w.routes[where];
+  // A check still running holds no work back.
+  const ready = error === null || runtimeKind(error) === 'wait';
+  const saved = (where === 'background' && w.background) || w;
+  // One that stands in for the saved engine takes nothing over from it.
+  const own = saved.backend === backend ? saved : null;
+  return { backend, ready, local, of: backend === 'acp' ? own?.acp_agent : backend === 'pi' ? own?.provider || svc : null };
 }
 
 function allowed(...states: Array<boolean | null>): boolean | null {
@@ -81,14 +94,17 @@ function useSources(): Source[] {
   const label = (k: 'chat' | 'wintext' | 'typing' | 'shot' | 'bgshot' | 'agentSessions' | 'tts' | 'motion' | 'mocap') => i18next.t(`settings:outbound.${k}`);
   const used = diag.screenshots;
   const readsWindow = plugins.computer_use || plugins.screen_reading;
+  const wintext = read('wintext', 'wintext');
+  const shots = read('shot', 'shot', shot);
   return [
     { kind: 'kernel', label: label('chat'), row: 'plugins.light_ai', on: plugins.light_ai },
     { kind: 'activity', label: i18next.t('settings:feature.outbound.activity'), row: 'plugins.screen_awareness', on: sending('activity', plugins) },
     { kind: 'actions', label: i18next.t('settings:feature.outbound.actions'), row: 'wintext', on: read('actions', 'wintext') },
     // Computer use and 屏幕识读 read the window they work in whatever the switch says; without Accessibility none is read.
-    { kind: 'wintext', label: label('wintext'), row: 'wintext', ...(noAccess && { detail: i18next.t('settings:outbound.noAccessibility') }), on: readsWindow || read('wintext', 'wintext') },
+    { kind: 'wintext', label: label('wintext'), row: 'wintext', ...(noAccess && { detail: i18next.t('settings:outbound.noAccessibility') }), on: readsWindow || wintext, background: plugins.computer_use || wintext },
     { kind: 'typing', label: label('typing'), row: 'typing', on: read('typing', 'typing') },
-    { kind: 'shot', label: label('shot'), row: 'shot', ...(used && { detail: i18next.t('settings:outbound.shotsToday', { used: used.used, limit: used.limit }) }), on: read('shot', 'shot', shot) },
+    // The background engine describes what 屏幕识读 takes; computer use shows its own to the chat engine alone.
+    { kind: 'shot', label: label('shot'), row: 'shot', ...(used && { detail: i18next.t('settings:outbound.shotsToday', { used: used.used, limit: used.limit }) }), on: shots, background: allowed(plugins.screen_reading, shots) },
     { kind: 'bgshot', label: label('bgshot'), row: 'bgshot', on: read('bgshot', 'bgshot', shot) },
     { kind: 'agent_sessions', label: label('agentSessions'), row: 'plugins.coding_sessions', on: read('agent_sessions', 'agent_sessions') },
     { kind: 'tts', label: label('tts'), row: 'plugins.voice', on: sending('tts', plugins) },
@@ -103,24 +119,39 @@ function useSources(): Source[] {
   ];
 }
 
-/** 外部数据流向: what she reads, redaction and the lists, then one lane per service; each node opens its row. */
+/** 外部数据流向: what she reads, redaction and the lists, then one lane per service, the background engine's own while it is another one; each node opens its row. */
 export function OutboundPlate() {
-  const { diag, model, native, blacklist, goRow } = useSettings();
-  const { t } = useTranslation(['settings', 'common']);
+  const { diag, model, native, blacklist, runtime, goRow } = useSettings();
+  const { t } = useTranslation(['settings', 'common', 'settingsGroups']);
   const key = useQuery({ queryKey: ['settings', 'live-key'], queryFn: liveKey, enabled: usePlugins().screen_live, retry: false }).data;
   const sources = useSources();
-  const lanes = [...new Set(sources.map(laneOf))];
 
-  const kernel = String(model.vals.kernel ?? '');
   const svc = String(model.vals.svc ?? '');
-  const cloud = kernelCloud(model.vals.kernel, model.vals.acct);
-  const kernelName = kernel === 'pi' ? `Pi │ ${SVC.find((o) => o.value === svc)?.label ?? t('outbound.modelService')}` : (KERNEL_LABEL[kernel] ?? t('rows.kernel'));
+  const chat = runtime && engineOf(runtime.wire, 'chat', svc);
+  const work = runtime && engineOf(runtime.wire, 'background', svc);
+  const split = chat !== null && work !== null && (chat.backend !== work.backend || chat.of !== work.of);
+  const agents = useQuery({ queryKey: ['settings', 'acp-agents'], queryFn: () => readAcpAgents(), enabled: split && (chat.backend === 'acp' || work.backend === 'acp'), retry: false }).data;
+  const nameOf = ({ backend, of }: Engine) =>
+    backend === 'pi' ? `Pi │ ${SVC.find((o) => o.value === of)?.label ?? t('outbound.modelService')}` : (agents?.find((a) => backend === 'acp' && a.id === of)?.name ?? KERNEL_LABEL[backend]!);
+  /** `ready`: whether anything reaches it. */
+  const engineValue = (e: Engine, ready: boolean) =>
+    [nameOf(e), e.local && t('outbound.local'), !ready && t('settingsGroups:kernel.status.notReady')].filter(Boolean).join(' │ ');
+  const kernelName = chat ? nameOf(chat) : t('rows.kernel');
+  // With one engine for both, Codex and Claude Code take the background work without a readiness check.
+  const chatReady = !split || chat.ready;
+
+  const laneTo = (lane: Lane, from: Source[], ready = true) => ({ lane, from, ready, live: ready && from.some((s) => s.on === true) });
+  const lanes = [...new Set(sources.map(laneOf))].map((lane) => laneTo(lane, sources.filter((s) => laneOf(s) === lane), lane !== 'kernel' || chatReady));
+  const toWork = split ? sources.filter((s) => laneOf(s) === 'kernel').map((s) => ({ ...s, on: s.background === undefined ? s.on : s.background })).filter((s) => s.on !== false) : [];
+  const second = toWork.length ? laneTo('background', toWork, work!.ready) : null;
+  if (second) lanes.splice(lanes.findIndex((l) => l.lane === 'kernel') + 1, 0, second);
   const voiceLocal = diag.voiceSource ? LOCAL_VOICE.has(diag.voiceSource.provider) : LOCAL_VOICE_PROVIDER.has(String(model.value('voiceProvider')));
   const live = model.value('liveModel');
   const voiceName = (diag.voiceSource && voiceSource(diag.voiceSource.provider)) ?? VOICE_PROVIDERS.find((p) => p.value === model.value('voiceProvider'))?.label ?? null;
   // The lanes of the motion services, outside programs and sessions show only while their features run.
   const value: Record<string, string | null> = {
-    kernel: cloud === false ? `${kernelName} │ ${t('outbound.local')}` : kernelName,
+    kernel: chat ? engineValue(chat, chatReady) : kernelName,
+    background: work && engineValue(work, work.ready),
     tts: voiceLocal ? t('outbound.local') : voiceName,
     motion: t('common:status.on'),
     mocap: t('common:status.on'),
@@ -141,20 +172,23 @@ export function OutboundPlate() {
         <span className={styles.head} data-col="1">{t('outbound.colRead')}</span>
         <span className={styles.head} data-col="3">{t('outbound.colFilter')}</span>
         <span className={styles.head} data-col="5">{t('outbound.colDest')}</span>
-        {lanes.map((lane) => {
-          const from = sources.filter((s) => laneOf(s) === lane);
-          const live = from.some((s) => s.on === true);
+        {lanes.map(({ lane, from, ready, live }) => {
           const dest = SERVICE[lane]!;
           return [
             <div key={`${lane}-src`} className={styles.cell} data-col="1" data-live={live}>
               {from.map((s) => (
-                <SourceNode key={s.kind} s={s} dest={dest.label} onGo={() => goRow(s.row)} />
+                <SourceNode key={s.kind} s={s} ready={ready} dest={dest.label} onGo={() => goRow(s.row)} />
               ))}
             </div>,
             <span key={`${lane}-g1`} className={styles.gut} data-col="2" data-live={live} aria-hidden="true" />,
-            <div key={`${lane}-mid`} className={styles.cell} data-col="3" data-live={live} data-empty={lane !== 'kernel' || undefined}>
-              {lane === 'kernel' && filters.map((f) => <StopNode key={f.row} stop={f} onGo={() => goRow(f.row)} />)}
-            </div>,
+            // The two engines' lanes run through one filter cell.
+            lane === 'kernel' ? (
+              <div key={`${lane}-mid`} className={styles.cell} data-col="3" data-live={live || second?.live === true} data-shared={second !== null || undefined}>
+                {filters.map((f) => <StopNode key={f.row} stop={f} onGo={() => goRow(f.row)} />)}
+              </div>
+            ) : (
+              lane !== 'background' && <div key={`${lane}-mid`} className={styles.cell} data-col="3" data-live={live} data-empty />
+            ),
             <span key={`${lane}-g2`} className={styles.gut} data-col="4" data-live={live} aria-hidden="true" />,
             <div key={`${lane}-dst`} className={styles.cell} data-col="5">
               <StopNode stop={{ label: dest.label, value: value[lane] ?? null, row: dest.row, dim: !live }} onGo={() => goRow(dest.row)} />
@@ -166,15 +200,16 @@ export function OutboundPlate() {
   );
 }
 
-function SourceNode({ s, dest, onGo }: { s: Source; dest: string; onGo: () => void }) {
+function SourceNode({ s, ready, dest, onGo }: { s: Source; ready: boolean; dest: string; onGo: () => void }) {
   const { t } = useTranslation('settings');
   const name = s.detail ? t('outbound.withDetail', { label: s.label, detail: s.detail }) : s.label;
-  const aria = s.on === true ? t('outbound.goOn', { label: name, dest }) : s.on === false ? t('outbound.goOff', { label: name }) : t('outbound.goUnread', { label: name });
+  const goes = s.on === true && ready;
+  const aria = goes ? t('outbound.goOn', { label: name, dest }) : s.on === true ? t('outbound.goHeld', { label: name }) : s.on === false ? t('outbound.goOff', { label: name }) : t('outbound.goUnread', { label: name });
   return (
-    <button type="button" className={styles.node} data-on={s.on === true} aria-label={aria} title={t('outbound.goRow')} onClick={onGo}>
+    <button type="button" className={styles.node} data-on={goes} aria-label={aria} title={t('outbound.goRow')} onClick={onGo}>
       <span className={styles.name}>{s.label}</span>
       {s.detail && <span className={styles.detail}>{s.detail}</span>}
-      {s.on === true ? <span className={styles.to}>{t('outbound.to', { dest })}</span> : <span className={styles.state}>{s.on === false ? t('outbound.notOn') : t('outbound.unread')}</span>}
+      {goes ? <span className={styles.to}>{t('outbound.to', { dest })}</span> : <span className={styles.state}>{t(s.on === true ? 'outbound.held' : s.on === false ? 'outbound.notOn' : 'outbound.unread')}</span>}
     </button>
   );
 }

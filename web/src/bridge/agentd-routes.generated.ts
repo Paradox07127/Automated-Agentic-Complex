@@ -1609,6 +1609,7 @@ export interface CharacterRuntimeResponse {
       backend: 'codex' | 'pi' | 'acp' | 'claude';
       ready: boolean;
       error: string | null;
+      local: boolean | null;
       using: {
         backend: 'codex' | 'pi' | 'acp' | 'claude';
         auth_source: 'existing_login' | 'product_login';
@@ -1619,6 +1620,7 @@ export interface CharacterRuntimeResponse {
       backend: 'codex' | 'pi' | 'acp' | 'claude';
       ready: boolean;
       error: string | null;
+      local: boolean | null;
       using: {
         backend: 'codex' | 'pi' | 'acp' | 'claude';
         auth_source: 'existing_login' | 'product_login';

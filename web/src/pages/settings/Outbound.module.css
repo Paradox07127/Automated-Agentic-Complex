@@ -63,6 +63,20 @@
   background: var(--ef-text-1);
 }
 
+/* Two engines' lanes: the filters stand between two buses, which both lanes run into and out of. */
+.cell[data-shared] {
+  grid-row: span 2;
+  align-self: stretch;
+  justify-content: center;
+  padding: 0 var(--ef-sp-12);
+  border: solid var(--ef-line-strong);
+  border-width: 0 2px;
+}
+
+.cell[data-shared][data-live='true'] {
+  border-color: var(--ef-text-1);
+}
+
 /* The arrow head into the service. */
 .gut[data-col='4'] {
   position: relative;
@@ -121,6 +135,27 @@
   left: 100%;
   width: var(--ef-sp-12);
   height: 2px;
+  background: var(--ef-text-1);
+}
+
+.cell[data-shared] .node::before,
+.cell[data-shared] .node::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 100%;
+  width: var(--ef-sp-12);
+  height: 2px;
+  background: var(--ef-line-strong);
+}
+
+.cell[data-shared] .node::after {
+  right: auto;
+  left: 100%;
+}
+
+.cell[data-shared][data-live='true'] .node::before,
+.cell[data-shared][data-live='true'] .node::after {
   background: var(--ef-text-1);
 }
 
@@ -185,7 +220,15 @@
     border-right: 0;
   }
 
-  .cell[data-col='1'] .node[data-on='true']::after {
+  .cell[data-shared] {
+    grid-row: auto;
+    padding: 0;
+    border: 0;
+  }
+
+  .cell[data-col='1'] .node[data-on='true']::after,
+  .cell[data-shared] .node::before,
+  .cell[data-shared] .node::after {
     display: none;
   }
 

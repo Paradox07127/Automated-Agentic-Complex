@@ -278,7 +278,7 @@ it('says on the row of 后台用的模型 which sign-in it uses now, or why it c
   const wire = (route: Partial<WireRuntimePublic['routes']['background']>): WireRuntimePublic => ({ ...WIRE_RUNTIME, background,
     available_backends: [...WIRE_RUNTIME.available_backends, { id: 'claude', title: 'Claude Code', available: true, reason: null }],
     installed_runtimes: [...WIRE_RUNTIME.installed_runtimes, claude],
-    routes: { ...WIRE_RUNTIME.routes, background: { backend: 'claude', ready: true, error: null, using: null, ...route } } });
+    routes: { ...WIRE_RUNTIME.routes, background: { backend: 'claude', ready: true, error: null, local: false, using: null, ...route } } });
   const row = () => document.querySelector('[data-row="background"]')!.textContent;
   draw(<KernelGroup />, wire({ using: { backend: 'claude', auth_source: 'product_login', email: null } }));
   expect(row()).toContain('Claude Code 自己的登录没有登录，现在自动改用在应用内登录的 Claude Code 账号');

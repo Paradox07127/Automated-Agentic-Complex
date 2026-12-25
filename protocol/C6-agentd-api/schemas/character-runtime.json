@@ -563,12 +563,14 @@
           "backend": "codex",
           "ready": true,
           "error": null,
+          "local": false,
           "using": null
         },
         "background": {
           "backend": "claude",
           "ready": false,
           "error": "native_login_required",
+          "local": false,
           "using": null
         }
       },
