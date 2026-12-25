@@ -51,7 +51,7 @@ Under **Camera** in [Settings › Graphics](app:settings/render/rnd.yaw), full b
 | [Camera Angle](app:settings/render/rnd.yaw) | Drag the dot: a full circle left and right, 20° up and down. Double-click to go back to the front | Front |
 | [Camera Zoom](app:settings/render/rnd.zoom) | 100% to 400%. The higher, the closer | 100% |
 | [Breathing Sway](app:settings/render/rnd.sway) | Once you zoom in so far that her feet are out of view, the picture floats slowly and gently | Off |
-| [Auto Close-Up](app:settings/render/rnd.closeup) | When it is on, the camera moves in to her upper body as soon as you pat her head, pinch her cheek, or she speaks up on her own. It goes back by itself about 1.5 seconds after that ends. It does not move in while you drag her, or while she sits on a window, holds a window edge, steps out of the way or dances | Off |
+| [Auto Close-Up](app:settings/render/rnd.closeup) | When it is on, the camera moves in to her upper body as soon as you pat her head, pinch her cheek, or she speaks up on her own. The spot you touch stays under the pointer. It goes back by itself about 1.5 seconds after that ends. It does not move in while you drag her, or while she sits on a window, holds a window edge, steps out of the way or dances | Off |
 
 ## Adjust upper body in Settings
 
