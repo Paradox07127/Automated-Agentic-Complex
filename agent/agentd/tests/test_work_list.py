@@ -629,6 +629,24 @@ class WorkWordsTest(WorkListCase):
         self.settled()
         self.assertEqual([(event['id'], event['state']) for event in self.events()], [(row['id'], 'running'), (row['id'], 'stopped')])
 
+    def test_a_stop_ends_the_question_of_a_chat_s_work_and_the_job_it_began(self):
+        go = threading.Event(); self.addCleanup(go.set)
+
+        def script(session, prompt, options):
+            if session is not self.sessions[0]:
+                while not go.wait(.01) and not options['cancelled'](): pass
+                yield {'type': 'result', 'success': not options['cancelled'](), 'text': '好了', 'usage': {}}
+                return
+            yield from session.use(options, 'artifact_write', {'path': 'report.md', 'content': '周报'})
+            yield from session.use(options, 'work_start', {'title': '配图', 'instruction': '画配图'})
+            yield from session.use(options, 'ask_user', {'questions': [{'id': 'use', 'question': '给谁看？'}]})
+        self.script = script
+        self.server.say(Message('写周报，再配图')); self.settled()
+        [asking] = [row['id'] for row in self.works() if row['state'] == 'waiting']
+        self.assertTrue(self.stop(asking))
+        until(self, lambda: {row['state'] for row in self.works()} == {'stopped'}, HANG)
+        self.assertEqual(self.controller.interactions.list(), [])
+
     def test_a_stop_as_the_model_hands_in_its_work_stays_the_end_of_it(self):
         go, begun = threading.Semaphore(0), threading.Semaphore(0)
 

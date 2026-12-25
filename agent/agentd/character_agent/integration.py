@@ -1061,21 +1061,18 @@ class CharacterAgentController:
         with self.server._turn_lock:
             children = [job['job_id'] for job in self.jobs.store.list(states=('queued', 'running', 'waiting_user'), limit=None, private=True)
                         if (run := self.store.get((job['payload'] or {}).get('source_run_id'))) and run['task_id'] == task_id]
-            if children:
-                if self.runtime and self.runtime.cancel('user_cancelled_task', task_id=task_id): self.drop_waiting()
-                for ident in children: self.jobs.cancel(ident)
-                return True
             with self._lock:
                 runtime = self.runtime
                 run_id = runtime.cancel("user_cancelled_task", task_id=task_id) if runtime else None
             if run_id:
                 self.drop_waiting()
                 self.tools.desktop.release(run_id, "user_cancelled_task")
-                return True
+            for ident in children: self.jobs.cancel(ident)
+            if run_id: return True
             with self.store.lock:
                 waiting = self.store.db.execute("SELECT run_id FROM character_runs WHERE task_id=? AND state='waiting_user'", (task_id,)).fetchall()
             runs = [self.store.get(row['run_id']) for row in waiting]
-            return 202 in [self._cancel_run(run['run_id'], run['generation'])[0] for run in runs if run]
+            return 202 in [self._cancel_run(run['run_id'], run['generation'])[0] for run in runs if run] or bool(children)
 
     def drop_default_scope(self, scope_id):
         with self._lock:
