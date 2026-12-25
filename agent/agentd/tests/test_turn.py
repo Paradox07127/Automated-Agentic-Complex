@@ -5,7 +5,7 @@ import sys
 import threading
 import time
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -294,51 +294,24 @@ class TurnTest(test_server.FeedServerCase):
         leases.enter(key)
         return leases, key, test_tool_gateway_desktop.Logged
 
-    def test_the_users_next_turn_ends_her_own_wait_for_their_step_and_the_act_she_is_about_to_send(self):
-        from character.guide import Guide
+    def test_a_question_while_she_works_on_the_desktop_leaves_that_work_going_and_a_stop_word_ends_it(self):
         leases, key, shell = self.tasking()
-        guide, done = Guide(lambda event, data: None), []
-        wait = {"snapshot_id": "s0", "element_id": "3", "timeout_s": 60}
-        waiting = threading.Thread(target=lambda: done.append(leases.call(key, "desktop_wait_user", wait, guide=guide)),
-                                   daemon=True)
-        waiting.start()
-        self.assertTrue(wait_for(lambda: guide._pressed))
-        self.assertEqual(self.say("算了，先不弄了")[0], 202)
-        waiting.join(1)
-        self.assertEqual(done, [{"outcome": "stopped"}])
-        leases.release("run-1", "run_end")
-        key = "run-2"
-        leases.enter(key)
-        going, stopped = threading.Event(), threading.Event()
-
-        class Going:
-            def before_act(self, snapshot_id, element_id=None, client=None, point=None):
-                going.set()
-                stopped.wait(3)
-
-            def after_act(self, ran=True):
-                pass
-        act = {"snapshot_id": "s0", "action": "press", "consequence": "none", "element_id": "3"}
-        acting = threading.Thread(target=lambda: done.append(leases.call(key, "desktop_act", act, guide=Going())),
-                                  daemon=True)
-        acting.start()
-        self.assertTrue(going.wait(2))
-        shell.log = []
-        self.assertEqual(self.say("等一下，我自己来")[0], 202)
-        stopped.set()
-        acting.join(1)
-        self.assertEqual(done[-1]["error"]["code"], "stopped")
-        self.assertNotIn("desktop_act", shell.log)
-
-    def test_the_users_next_turn_refuses_the_next_act_of_a_run_that_has_looked_at_a_window_and_leaves_one_that_has_not(self):
-        leases, key, shell = self.tasking()
-        leases.enter("run-2")
-        act = {"snapshot_id": "s0", "action": "press", "consequence": "none", "element_id": "3"}
-        self.assertNotIn("error", leases.call(key, "desktop_observe", {"target": {"pid": 7}}))
-        self.assertEqual(self.say("等一下，我自己来")[0], 202)
-        self.assertEqual(leases.call(key, "desktop_act", act)["error"]["code"], "stopped")
-        self.assertEqual(shell.log.count("desktop_act"), 0)
-        self.assertNotIn("error", leases.call("run-2", "desktop_act", act))
+        guide = MagicMock()
+        leases._consent = lambda run_id, run, client, args, settle, live: (args, None, None)
+        calls = (("desktop_observe", {"target": {"pid": 7}}), ("desktop_show", {"snapshot_id": "s0", "element_id": "3", "text": "x"}),
+                 ("desktop_act", {"snapshot_id": "s0", "action": "press", "consequence": "none", "element_id": "3"}))
+        works = lambda: [leases.call(key, name, dict(args), guide=guide).get("error", {}).get("code") for name, args in calls]  # noqa: E731
+        self.assertEqual(works(), [None] * 3)
+        self.assertEqual(self.say("今天几号？")[1]["side"], True)
+        self.assertEqual(works(), [None] * 3)
+        self.assertEqual(self.cancel()[0], 202)  # the talk key
+        self.assertEqual(works(), [None] * 3)
+        side = self.server.character_agent.prepare = MagicMock(side_effect=lambda *args, **options: args[2].wait(support.HANG))
+        self.assertEqual(self.say("还要多久？")[0], 202)
+        self.assertTrue(wait_for(lambda: side.called))
+        self.assertEqual(self.say("停下"), (200, {"command": "stop"}))
+        self.assertEqual(works(), ["stopped"] * 3)
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
 
     def test_be_quiet_with_nothing_said_reaches_no_model(self):
         self.assertEqual(self.say("别说了"), (200, {"command": "hush"}))

@@ -125,7 +125,8 @@ GUIDE_TOOLS = [
      "outcome is target (the user pressed inside that control, or its value, selection or expansion changed, or it disappeared while the window stayed), "
      "elsewhere (the user used the keyboard or mouse and something else in the window changed, or pressed another framed control, "
      "or the control disappeared while the user did not touch the keyboard or mouse), timeout, "
-     "stopped (the user pressed stop or the turn ended) or window_gone. What else the window changes by itself while the user does not touch "
+     "stopped (the user pressed stop or the turn ended), window_gone, or user_spoke (they said something, which comes in user_said or right after; "
+     "the frame is gone, so call desktop_show again if you go on). What else the window changes by itself while the user does not touch "
      "the keyboard or mouse does not end the wait. With it comes a new snapshot of the same window: snapshot_id, the tree as a diff against "
      "the snapshot waited on (when the window changed at several reads, their diffs in order, each against the one before, "
      "with a line `then` between them), and element_id, the control's line in it (null once it is gone). It never acts.",

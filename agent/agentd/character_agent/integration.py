@@ -1122,9 +1122,11 @@ class CharacterAgentController:
                 self._close_side_spare()
         foreground = self.runtime
         if side and source in ('text', 'voice') and trace.get('remember', True) and foreground is not None:
-            steered = STEER_NOTE + text
-            settled = lambda accepted, code: self.server._step(trace, "steer.settled", new_span_id(),  # noqa: E731
-                                                               attrs={"accepted": accepted, "code": code})
+            steered, working = STEER_NOTE + text, getattr(foreground.active, 'run_id', None)
+
+            def settled(accepted, code):  # again, with False, when the run drops words it had accepted
+                self.server._step(trace, "steer.settled", new_span_id(), attrs={"accepted": accepted, "code": code})
+                self.tools.desktop.heard(working, None if accepted else steered)
             threading.Thread(target=foreground.steer, args=(steered, settled), name='foreground-steer', daemon=True).start()
         self.engine._auto_select()
         config = self.engine.config()

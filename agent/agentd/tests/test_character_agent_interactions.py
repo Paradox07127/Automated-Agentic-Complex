@@ -1008,19 +1008,19 @@ class DesktopActTest(PermissionCase):
         self.new_run('next')
         self.assertEqual(self.code('press', 'send', element_id='1'), ('confirmed', 0))
 
-    def test_her_user_s_next_words_close_the_card_and_stop_her_once_she_has_looked(self):
+    def test_computer_control_switched_off_closes_the_card_and_stops_her_once_she_has_looked(self):
         self.leases.call('run', 'desktop_observe', {'target': {'pid': 7}})
         told = []
         acting = threading.Thread(target=lambda: told.append(self.do(
             'desktop_act', snapshot_id=f's{self.reads}', action='press', consequence='send', element_id='1')), daemon=True)
         acting.start()
         card = self.asked.get(timeout=3)
-        self.leases.stop_working('user_spoke')
+        self.leases.stop_working('plugin_off')
         acting.join(3)
         self.assertEqual((told[0]['error']['code'], card.status, self.sent), ('stopped', 'cancelled', []))
         self.new_run('looked')
         self.leases.call('looked', 'desktop_observe', {'target': {'pid': 7}})
-        self.leases.stop_working('user_spoke')
+        self.leases.stop_working('plugin_off')
         self.assertEqual(self.leases.call('looked', 'desktop_act', {'snapshot_id': f's{self.reads}', 'action': 'press', 'consequence': 'none',
                                                                     'element_id': '2'})['error']['code'], 'stopped')
         self.assertEqual(self.sent, [])

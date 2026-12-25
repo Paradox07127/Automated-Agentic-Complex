@@ -13,7 +13,7 @@ Let the Operator click, type and scroll in app windows for you. The switch is in
 > [!WARNING]
 > Turning on this switch counts as your consent. After that, when you ask her in chat to do something, she reads windows, clicks and types right away. She does not ask you for each window. A card asks first only for a step that cannot be undone and that you did not ask for. Add apps you do not want her to touch to the [Exclusion List](../privacy/filters.en.md) first.
 
-**How to stop her**: click “Stop” on the “Computer Control in Progress” banner, and this run is dropped. If you send her a message while she is at work in a window, she also stops there and answers you first. If you use the keyboard or mouse yourself, she also stops what she is doing.
+**How to stop her**: click “Stop” on the “Computer Control in Progress” banner, and this run is dropped. You can also type or say “stop”. If you say something else while she is at work in a window, she answers you separately and the work goes on; when you change your mind or want to do it yourself, she adjusts or stops once she has read it. If you use the keyboard or mouse yourself, she also stops what she is doing.
 
 ## Turn it on
 

@@ -71,7 +71,7 @@ The rules are one table in [danger.py](../../agent/agentd/sessions/danger.py): a
 
 | Method | Revocation reasons |
 |---|---|
-| `native_panel` | `run_end`, `turn_cancelled`, `user_cancelled_task`, `user_spoke`, `plugin_off`, `context_changed`, `scope_revoked`, `memory_changed`, `history_cleared`, `runtime_changed`, `shutdown`, `own_delete`, `own_interrupt`, `own_idle`, `own_stop`, `own_turn_end` |
+| `native_panel` | `run_end`, `turn_cancelled`, `user_cancelled_task`, `user_spoke`, `stop_keep`, `plugin_off`, `context_changed`, `scope_revoked`, `memory_changed`, `history_cleared`, `runtime_changed`, `shutdown`, `own_delete`, `own_interrupt`, `own_idle`, `own_stop`, `own_turn_end` |
 | `card` | `expired`, `work_ended`, `tool_event`, `agent_stopped`, `session_ended`, `shutdown` |
 
 ### Release and cancellation
@@ -86,8 +86,9 @@ A desktop session ends in one of two native calls: `desktop_release` ends the se
 | `own_idle` | `desktop_release` | App-owned session is reaped when idle. |
 | `turn_cancelled` | `desktop_cancel` | Character turn is cancelled. |
 | `user_cancelled_task` | `desktop_cancel` | User cancels the character task. |
-| `user_spoke` | `desktop_cancel` | The user starts a new turn (typed or spoken, run as a side line) while her run goes on: every run that has used a window (any desktop tool but `desktop_status`) is stopped (`DesktopLeases.stop_working`), also between two acts and while a card waits, which closes; as with `stop_keep`. |
-| `plugin_off` | `desktop_cancel` | Computer Control is switched off: app-owned sessions, and character runs that have used a window. |
+| `user_spoke` | `desktop_cancel` | The user's next words end the request a desktop collaboration is working on. |
+| `stop_keep` | `desktop_cancel` | The user says a stop word or presses stop while a side answer is live: the side answer and the desktop work of every run stop, the runs themselves go on. |
+| `plugin_off` | `desktop_cancel` | Computer Control is switched off: app-owned sessions, and character runs that have used a window (any desktop tool but `desktop_status`; `DesktopLeases.stop_working`), also between two acts and while a card waits, which closes. |
 | `context_changed`, `scope_revoked`, `memory_changed`, `history_cleared`, `runtime_changed` | `desktop_cancel` | Changes that invalidate a character run via `close_all` or individual `close`. |
 | `own_delete`, `own_interrupt`, `own_stop` | `desktop_cancel` | App-owned session is deleted, interrupted, or stopped. |
 

@@ -1517,15 +1517,39 @@ class IntegrationTests(IntegrationFixture):
         self.gates['TASK'].set()
         until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=HANG)
 
+    def test_words_the_engine_does_not_take_come_with_the_next_desktop_result(self):
+        from test_tool_gateway_desktop import Logged
+        desktop = self.controller.tools.desktop
+        with patch('tool_gateway.desktop.ComputerControlClient', side_effect=Logged), patch.object(desktop, '_config', object):
+            for taken, waits in ((True, True), (False, True), (True, False)):  # waits: they speak while she waits, else just before
+                with self.subTest(taken=taken, waits=waits):
+                    task = self.busy_foreground()
+                    call = lambda name, args: json.dumps(desktop.call(task['run_id'], name, args, guide=self.server.guide), ensure_ascii=False)  # noqa: E731
+                    look = lambda: call('desktop_observe', {'target': {'pid': 7}})  # noqa: E731
+                    self.assertNotIn('今天几号', look())
+                    self.sessions[0].steer = lambda text, *, run_id=None: (taken, None if taken else 'not_steerable_now')
+                    say = lambda: self.assertEqual(self.request('POST', '/say', {'text': '今天几号'})[0], 202)  # noqa: E731
+                    if not waits:
+                        with patch.object(desktop, 'heard', side_effect=desktop.heard) as heard:
+                            say()
+                            until(self, lambda: heard.called, timeout=HANG)
+                    waited = []
+                    waiting = threading.Thread(target=lambda: waited.append(call('desktop_wait_user', {'snapshot_id': 's0', 'element_id': '3', 'timeout_s': 60})), daemon=True)
+                    waiting.start()
+                    if waits:
+                        until(self, lambda: self.server.guide._pressed, timeout=HANG)
+                        say()
+                    waiting.join(HANG)
+                    self.assertIn('user_spoke', waited[:1] and waited[0])
+                    self.assertEqual('今天几号' in waited[0], not taken)
+                    self.assertNotIn('今天几号', look())
+                    self.gates['TASK'].set()
+                    until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=HANG)
+
     def test_be_quiet_while_she_works_only_silences_her_and_the_rest_is_shown_and_kept(self):
         tts, speech = relay_for(self, segments=2)
         self.server.speech, self.server.speech_readers = speech, 1
         body = self.streaming_answer(first='第一段。先看一眼。')
-        self.assertEqual(self.request('POST', '/say', {'text': '别说了'}), (200, {'command': 'hush'}))
-        self.assertEqual((speech.busy(), self.server._announce_slots), (False, {}))
-        self.assertEqual((self.state(body['run_id']), self.foreground.interrupted), ('running', 0))
-        said = len(tts.bodies)
-        self.release.set()
         until(self, lambda: tts.bodies, timeout=HANG)
         first = tts.bodies[0][1]['speech_id']
         receipt = lambda state, sample, **why: self.assertEqual(self.request('POST', '/speech/playback', {'speech_id': first, 'clause_id': None, 'state': state, 'sample': sample, 'rate': 48000, **why})[0], 200)  # noqa: E731
@@ -1533,7 +1557,13 @@ class IntegrationTests(IntegrationFixture):
         self.server.announce({'ts': 1.0, 'level': 'P1', 'kind': 'session_failed', 'headline': '另一个会话出错了',
                               'project': '/repo', 'session_id': None, 'detail': None})
         self.assertTrue(self.server._announce_slots)
+        self.assertEqual(self.request('POST', '/say', {'text': '别说了'}), (200, {'command': 'hush'}))
+        self.assertEqual((speech.busy(), self.server._announce_slots), (False, {}))
+        self.assertEqual((self.state(body['run_id']), self.foreground.interrupted), ('running', 0))
+        said = len(tts.bodies)
+        self.release.set()
         until(self, lambda: not self.server._live_lines, timeout=HANG)
+        receipt('interrupted', 4800, reason='client_cancel')  # the player's word on the cut comes last
         whole = '第一段。先看一眼。第二段。'
         self.assertEqual((self.said(body['line_id']), len(tts.bodies)), (whole, said))
         self.script = chat
@@ -1543,7 +1573,6 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual((row['state'], row['reply']), ('completed', whole))
 
     def test_be_quiet_ends_a_reply_that_is_only_spoken(self):
-        receipt('interrupted', 4800, reason='client_cancel')  # the player's word on the cut comes last
         with patch.object(support.FakeRelay, 'busy', lambda relay: True):
             speech = self.server.speech = support.FakeRelay()
             self.assertEqual(self.request('POST', '/say', {'text': 'Be quiet'}), (200, {'command': 'hush'}))
