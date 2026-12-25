@@ -62,6 +62,6 @@
 .len {
   flex: none;
   color: color-mix(in srgb, var(--ef-kit-pill-ink) 48%, transparent);
-  font: var(--ef-fw-bold) var(--ef-fs-eyebrow) / 1 var(--ef-font-num);
+  font: var(--ef-fw-bold) var(--ef-fs-caption) / 1 var(--ef-font-num);
   white-space: nowrap;
 }

@@ -140,7 +140,7 @@
   padding: 0 var(--ef-sp-8);
   background: var(--ef-tag-bg);
   color: var(--ef-tag-fg);
-  font: var(--ef-fw-semibold) var(--ef-fs-eyebrow) / 1 var(--ef-font-ui);
+  font: var(--ef-fw-semibold) var(--ef-fs-caption) / 1 var(--ef-font-ui);
   font-stretch: var(--ef-wide);
   font-variant-numeric: tabular-nums;
 }

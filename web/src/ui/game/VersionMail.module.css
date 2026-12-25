@@ -156,7 +156,7 @@
   padding: 0 var(--ef-sp-6);
   background: var(--ef-kit-new);
   color: var(--ef-kit-new-ink);
-  font: var(--ef-fw-semibold) var(--ef-fs-eyebrow) / 16px var(--ef-font-sans);
+  font: var(--ef-fw-semibold) var(--ef-fs-caption) / 16px var(--ef-font-sans);
 }
 
 /* The item slot: how many changes the version has. */
@@ -185,7 +185,7 @@
   left: 0;
   background: rgba(228, 228, 228, 0.8);
   color: #4a4a4a;
-  font: var(--ef-fw-medium) var(--ef-fs-eyebrow) / 14px var(--ef-font-sans);
+  font: var(--ef-fw-medium) var(--ef-fs-caption) / 14px var(--ef-font-sans);
   text-align: center;
   white-space: nowrap;
 }

@@ -128,7 +128,7 @@
   margin-left: 8px;
   padding: 0 5px;
   color: var(--ef-text-2);
-  font: 11px var(--ef-font-num);
+  font: var(--ef-fs-caption) var(--ef-font-num);
   box-shadow: inset 0 0 0 1px var(--ef-text-3);
 }
 

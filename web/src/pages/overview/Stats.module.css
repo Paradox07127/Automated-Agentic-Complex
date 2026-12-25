@@ -158,7 +158,7 @@
 /* 你在电脑前 8h11m: the units small. */
 .units small {
   margin: 0 var(--ef-sp-1);
-  font-size: 0.833em;
+  font-size: max(var(--ef-fs-caption), 0.833em);
 }
 
 .note {
@@ -286,7 +286,7 @@
   flex: none;
   height: var(--ef-lh-num);
   color: var(--ef-k-w50);
-  font: var(--ef-fw-medium) var(--ef-fs-eyebrow) / var(--ef-lh-num) var(--ef-font-num);
+  font: var(--ef-fw-medium) var(--ef-fs-caption) / var(--ef-lh-num) var(--ef-font-num);
 }
 
 .axis span {

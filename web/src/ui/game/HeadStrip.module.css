@@ -98,7 +98,7 @@
   height: 14px;
   isolation: isolate;
   color: var(--ef-g-btn-hover);
-  font: var(--ef-fw-wide) var(--ef-fs-eyebrow) / 14px var(--ef-font-sans);
+  font: var(--ef-fw-wide) var(--ef-fs-caption) / 14px var(--ef-font-sans);
   text-align: center;
 }
 

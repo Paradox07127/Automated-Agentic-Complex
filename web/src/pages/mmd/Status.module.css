@@ -69,7 +69,7 @@
   display: block;
   margin-top: 4px;
   color: var(--ef-text-2);
-  font: 400 11px / 1.4 var(--ef-font-mono);
+  font: 400 var(--ef-fs-caption) / 1.4 var(--ef-font-mono);
   overflow-wrap: anywhere;
 }
 

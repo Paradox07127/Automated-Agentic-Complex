@@ -64,9 +64,9 @@
 }
 
 .use {
-  display: grid;
-  grid-template-columns: minmax(96px, auto) minmax(0, 1fr) auto;
-  gap: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
   align-items: center;
   padding: 4px 8px;
   font-size: 12px;
@@ -75,7 +75,14 @@
 }
 
 .use > :first-child {
+  min-width: 96px;
   color: var(--ef-text-2);
+}
+
+/* Beside a long source and time a title goes onto its own line rather than into a sliver. */
+.use > :nth-child(2) {
+  flex: 1 1 120px;
+  min-width: 0;
 }
 
 /* Decorative record number in front of a project's title. */

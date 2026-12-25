@@ -51,7 +51,7 @@
   padding: 0 var(--ef-sp-5);
   background: var(--ef-danger-vivid);
   color: var(--ef-hud-ink);
-  font: var(--ef-fw-bold) var(--ef-fs-micro) / 1 var(--ef-font-num);
+  font: var(--ef-fw-bold) var(--ef-fs-caption) / 1 var(--ef-font-num);
 }
 
 .cap {

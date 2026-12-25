@@ -8,7 +8,7 @@
   padding: var(--ef-sp-2) var(--ef-sp-6) 0;
   background: var(--ef-danger-vivid);
   color: var(--ef-danger-kit-cap-ink);
-  font: var(--ef-fw-bold) var(--ef-fs-micro) / 1 var(--ef-font-num);
+  font: var(--ef-fw-bold) var(--ef-fs-caption) / 1 var(--ef-font-num);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }

@@ -149,7 +149,7 @@ button.who:not([aria-disabled='true']):hover .nm b {
   display: block;
   overflow: hidden;
   color: var(--ef-k-w50);
-  font: var(--ef-fw-bold) var(--ef-fs-eyebrow) / 21px var(--ef-font-num);
+  font: var(--ef-fw-bold) var(--ef-fs-caption) / 21px var(--ef-font-num);
   letter-spacing: 0.12em;
   text-overflow: ellipsis;
   white-space: nowrap;

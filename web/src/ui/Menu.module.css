@@ -175,7 +175,7 @@
 .hint {
   margin-left: auto;
   color: var(--ef-text-3);
-  font: var(--ef-fw-semibold) var(--ef-fs-eyebrow) / 1 var(--ef-font-ui);
+  font: var(--ef-fw-semibold) var(--ef-fs-caption) / 1 var(--ef-font-ui);
   font-stretch: var(--ef-wide);
   font-variant-numeric: tabular-nums;
 }

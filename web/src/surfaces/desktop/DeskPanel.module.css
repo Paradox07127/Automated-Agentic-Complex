@@ -91,7 +91,7 @@
 
 .box small {
   margin-left: 1px;
-  font: 600 10px / 1 var(--ef-font-num);
+  font: 600 var(--ef-fs-caption) / 1 var(--ef-font-num);
   color: var(--ef-text-2);
 }
 

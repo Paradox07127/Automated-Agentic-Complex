@@ -236,7 +236,7 @@
   left: 0;
   background: rgba(228, 228, 228, 0.85);
   color: #4a4a4a;
-  font: var(--ef-fw-medium) var(--ef-fs-eyebrow) / 17px var(--ef-font-sans);
+  font: var(--ef-fw-medium) var(--ef-fs-caption) / 17px var(--ef-font-sans);
   text-align: center;
   white-space: nowrap;
 }

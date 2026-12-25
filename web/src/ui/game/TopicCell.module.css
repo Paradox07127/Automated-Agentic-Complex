@@ -67,7 +67,7 @@
   padding-left: var(--ef-sp-5);
   border-left: var(--ef-lw-focus) solid var(--ef-k-w40);
   color: var(--ef-k-w60);
-  font: var(--ef-fw-medium) var(--ef-fs-eyebrow) / 1 var(--ef-font-num);
+  font: var(--ef-fw-medium) var(--ef-fs-caption) / 1 var(--ef-font-num);
   white-space: nowrap;
 }
 
@@ -182,7 +182,7 @@
 
 .group em {
   color: var(--ef-k-w50);
-  font: var(--ef-fw-semibold) var(--ef-fs-eyebrow) / 1 var(--ef-font-num);
+  font: var(--ef-fw-semibold) var(--ef-fs-caption) / 1 var(--ef-font-num);
   font-style: normal;
 }
 

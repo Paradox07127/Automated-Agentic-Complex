@@ -68,7 +68,7 @@ const FIT_PAD = 28;
 /** A layer `px` toward the viewer: the game's node depth ×−0.5 (keys −80, top icons −114, card −86.4, bar and map −24). */
 const z = (px: number): CSSProperties => ({ transform: `translateZ(${px}px)` });
 
-/** The fit's lower bound: at this scale the keys' 12px names, the stage's smallest text, render about 11px on the tipped face. */
+/** The fit's lower bound. The stage's 12 px text is drawn larger by as much (Home.module.css .stage), so it stays 12 on screen. */
 const K_MIN = 0.925;
 
 /** The least room the fit's lower bound leaves at the stage's sides: what a 900 px wide window has at K_MIN. Above and below it

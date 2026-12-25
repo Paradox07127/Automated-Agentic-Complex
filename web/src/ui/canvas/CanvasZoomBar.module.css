@@ -67,7 +67,7 @@
 .chip {
   justify-content: center;
   min-width: 46px;
-  font: var(--ef-fw-bold) var(--ef-fs-11h) / 1 var(--ef-font-num);
+  font: var(--ef-fw-bold) var(--ef-fs-caption) / 1 var(--ef-font-num);
 }
 
 .chips > button {

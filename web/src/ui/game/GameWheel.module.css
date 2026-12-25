@@ -189,7 +189,7 @@
   top: 0;
   right: 12px;
   color: var(--ef-kit-wr-num);
-  font: var(--ef-fw-bold) var(--ef-fs-micro) / 1 var(--ef-font-num);
+  font: var(--ef-fw-bold) var(--ef-fs-caption) / 1 var(--ef-font-num);
 }
 
 /* The count sits on the icon's left shoulder, opposite the slot number. */
@@ -203,7 +203,7 @@
   border-radius: var(--ef-r-card);
   background: var(--ef-g-reddot);
   color: var(--ef-on-accent);
-  font: var(--ef-fw-bold) var(--ef-fs-eyebrow) / 16px var(--ef-font-num);
+  font: var(--ef-fw-bold) var(--ef-fs-caption) / 16px var(--ef-font-num);
 }
 
 /* The pointed slot grows, a yellow line grows under its name from the middle and its number turns yellow. */
@@ -297,7 +297,7 @@
   padding: 0 var(--ef-sp-4);
   background: rgb(255 255 255 / 12%);
   color: #eee;
-  font: var(--ef-fw-semibold) 11px / 16px var(--ef-font-num);
+  font: var(--ef-fw-semibold) var(--ef-fs-caption) / 16px var(--ef-font-num);
 }
 
 [data-reduce-motion] .slots[data-turn='out'] {

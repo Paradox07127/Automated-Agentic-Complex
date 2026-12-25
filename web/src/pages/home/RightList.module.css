@@ -75,12 +75,7 @@
   rotate: 45deg;
 }
 
-/* English and Japanese names one size smaller. */
-.list:not(:lang(zh)) [data-g='label'] {
-  font-size: var(--ef-fs-eyebrow);
-}
-
-/* Their names may take two lines: every key's icon (and the padlock's box) is smaller, so a name keeps 8 px from the key's
+/* English and Japanese names may take two lines: every key's icon (and the padlock's box) is smaller, so a name keeps 8 px from the key's
    bottom. */
 .list:not(:lang(zh)) [data-stub='WatchKey'] [data-g='icon'] {
   height: 22px;

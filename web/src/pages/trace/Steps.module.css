@@ -16,7 +16,7 @@
   column-gap: 10px;
   padding: 0 10px;
   color: var(--ef-text-2);
-  font: 500 11px var(--ef-font-num);
+  font: 500 var(--ef-fs-caption) var(--ef-font-num);
 }
 
 .ax {
@@ -229,7 +229,7 @@
   }
 
   .t {
-    font-size: 11px;
+    font-size: var(--ef-fs-caption);
   }
 
   .ib {

@@ -162,7 +162,7 @@
   border-radius: 8px;
   background: #ff7600;
   color: #fff;
-  font: var(--ef-fw-semibold) var(--ef-fs-eyebrow) / 16px var(--ef-font-num);
+  font: var(--ef-fw-semibold) var(--ef-fs-caption) / 16px var(--ef-font-num);
 }
 
 .dot {

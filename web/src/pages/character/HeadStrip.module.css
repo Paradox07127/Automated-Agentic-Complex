@@ -79,7 +79,7 @@
 }
 
 .her small {
-  font: var(--ef-fw-wide) var(--ef-fs-eyebrow) / 1 var(--ef-font-wide);
+  font: var(--ef-fw-wide) var(--ef-fs-caption) / 1 var(--ef-font-wide);
   letter-spacing: 0.16em;
   opacity: 0.8;
 }

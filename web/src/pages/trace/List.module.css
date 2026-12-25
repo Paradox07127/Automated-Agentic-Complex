@@ -33,7 +33,7 @@
 
 /* The result filter's options share one width; English and Japanese labels take one size smaller to stay in the column. */
 .fil:not(:lang(zh)) button {
-  font-size: var(--ef-fs-eyebrow);
+  font-size: var(--ef-fs-caption);
 }
 
 .scroll {

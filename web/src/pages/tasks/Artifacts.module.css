@@ -126,7 +126,7 @@
   position: absolute;
   right: 8px;
   bottom: 8px;
-  font: var(--ef-fw-bold) var(--ef-fs-micro) / 1 var(--ef-font-num);
+  font: var(--ef-fw-bold) var(--ef-fs-caption) / 1 var(--ef-font-num);
   text-shadow: 0 0 2px var(--ef-k-gd);
 }
 

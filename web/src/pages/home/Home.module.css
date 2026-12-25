@@ -70,6 +70,8 @@
   left: 50%;
   perspective: 1000px;
   transform: translate(-50%, -50%) scale(var(--k));
+  /* 12 px on screen where the fit shrinks the stage. */
+  --ef-fs-caption: max(12px, calc(12px / var(--k)));
 }
 
 .hud {

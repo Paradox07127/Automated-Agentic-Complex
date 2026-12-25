@@ -33,7 +33,7 @@
   align-items: center;
   gap: var(--ef-sp-4);
   color: var(--ef-text-1);
-  font: var(--ef-fw-semibold) var(--ef-fs-eyebrow) / 18px var(--ef-font-num);
+  font: var(--ef-fw-semibold) var(--ef-fs-caption) / 18px var(--ef-font-num);
   font-variant-numeric: tabular-nums;
 }
 

@@ -161,7 +161,7 @@
 .libGroupHead .count {
   margin-left: 0;
   color: color-mix(in srgb, var(--ink) 42%, transparent);
-  font-size: var(--ef-fs-eyebrow);
+  font-size: var(--ef-fs-caption);
 }
 
 .libGroupHead::after {
@@ -187,7 +187,7 @@
   align-items: center;
   gap: var(--ef-sp-1);
   color: color-mix(in srgb, var(--ink) 45%, transparent);
-  font: var(--ef-fw-regular) var(--ef-fs-eyebrow) / 1 var(--ef-font-sans);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1 var(--ef-font-sans);
   white-space: nowrap;
 }
 
@@ -248,7 +248,7 @@
 
 .trigText small {
   color: color-mix(in srgb, var(--ink) 55%, transparent);
-  font: var(--ef-fw-regular) var(--ef-fs-eyebrow) / 1.3 var(--ef-font-sans);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.3 var(--ef-font-sans);
 }
 
 /* A clip node: a 28 px head with the source strip, then the role and the length; every word 8 px in from the node's edges. */
@@ -322,7 +322,7 @@
   padding: var(--ef-sp-5) var(--ef-sp-7) 0 var(--ef-sp-8);
   overflow: hidden;
   color: color-mix(in srgb, var(--ink) 62%, transparent);
-  font: var(--ef-fw-regular) var(--ef-fs-11h) / 1 var(--ef-font-sans);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1 var(--ef-font-sans);
   line-height: 17px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -330,7 +330,7 @@
 
 .body small {
   color: color-mix(in srgb, var(--ink) 48%, transparent);
-  font: var(--ef-fw-regular) var(--ef-fs-eyebrow) / 1 var(--ef-font-sans);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1 var(--ef-font-sans);
   line-height: 17px;
 }
 
@@ -346,7 +346,7 @@
   padding: 0 var(--ef-sp-5);
   background: var(--ef-slab);
   color: var(--ink);
-  font: var(--ef-fw-bold) var(--ef-fs-eyebrow) / 1 var(--ef-font-sans);
+  font: var(--ef-fw-bold) var(--ef-fs-caption) / 1 var(--ef-font-sans);
   line-height: 16px;
   vertical-align: 1px;
 }
@@ -372,7 +372,7 @@
   width: 100%;
   padding-top: var(--ef-sp-4);
   color: color-mix(in srgb, var(--ink) 70%, transparent);
-  font: var(--ef-fw-regular) var(--ef-fs-eyebrow) / 1 var(--ef-font-sans);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1 var(--ef-font-sans);
   line-height: 15px;
   white-space: nowrap;
 }
@@ -434,7 +434,7 @@
   margin: var(--ef-sp-8) 0 0;
   overflow-wrap: anywhere;
   color: var(--ink);
-  font: var(--ef-fw-medium) calc(var(--ef-fs-micro) * 2) / 1.3 var(--ef-font-sans);
+  font: var(--ef-fw-medium) var(--ef-fs-20) / 1.3 var(--ef-font-sans);
 }
 
 .isub {
@@ -496,7 +496,7 @@
   padding: 0 var(--ef-sp-6);
   background: var(--ef-track-text);
   color: var(--ef-on-accent);
-  font: var(--ef-fw-bold) var(--ef-fs-eyebrow) / 1 var(--ef-font-sans);
+  font: var(--ef-fw-bold) var(--ef-fs-caption) / 1 var(--ef-font-sans);
   white-space: nowrap;
 }
 
@@ -588,7 +588,7 @@
   justify-content: space-between;
   width: 150px;
   color: color-mix(in srgb, var(--ink) 50%, transparent);
-  font: var(--ef-fw-regular) var(--ef-fs-eyebrow) / 1.4 var(--ef-font-sans);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.4 var(--ef-font-sans);
 }
 
 .share {
@@ -734,7 +734,7 @@
   border-radius: calc(var(--ef-r-10) + var(--ef-sp-1));
   box-shadow: inset 0 0 0 var(--ef-lw-hair) color-mix(in srgb, var(--ef-list) 32%, transparent);
   color: var(--ef-g-tick);
-  font: var(--ef-fw-regular) var(--ef-fs-11h) / 1 var(--ef-font-num);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1 var(--ef-font-num);
 }
 
 .tlNum {
@@ -744,7 +744,7 @@
 
 .tlNum small {
   color: color-mix(in srgb, var(--ink) 50%, transparent);
-  font: var(--ef-fw-bold) var(--ef-fs-eyebrow) / 1 var(--ef-font-num);
+  font: var(--ef-fw-bold) var(--ef-fs-caption) / 1 var(--ef-font-num);
 }
 
 .rul {
@@ -774,7 +774,7 @@
   left: var(--ef-sp-3);
   bottom: var(--ef-sp-3);
   color: color-mix(in srgb, var(--ink) 55%, transparent);
-  font: var(--ef-fw-bold) var(--ef-fs-micro) / 1 var(--ef-font-num);
+  font: var(--ef-fw-bold) var(--ef-fs-caption) / 1 var(--ef-font-num);
   white-space: nowrap;
 }
 
@@ -829,7 +829,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   color: color-mix(in srgb, var(--ink) 58%, transparent);
-  font: var(--ef-fw-regular) var(--ef-fs-10h) / 1 var(--ef-font-sans);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1 var(--ef-font-sans);
   line-height: 16px;
 }
 
@@ -864,7 +864,7 @@
   left: var(--ef-sp-3);
   bottom: var(--ef-sp-2);
   color: color-mix(in srgb, var(--ink) 55%, transparent);
-  font: var(--ef-fw-bold) var(--ef-fs-9h) / 1 var(--ef-font-num);
+  font: var(--ef-fw-bold) var(--ef-fs-caption) / 1 var(--ef-font-num);
 }
 
 .bl {
@@ -893,7 +893,7 @@
   overflow-clip-margin: 2px;
   transform: translateX(-5px);
   color: color-mix(in srgb, var(--ink) 72%, transparent);
-  font: var(--ef-fw-bold) var(--ef-fs-10h) / 1 var(--ef-font-num);
+  font: var(--ef-fw-bold) var(--ef-fs-caption) / 1 var(--ef-font-num);
   line-height: 16px;
   white-space: nowrap;
 }
@@ -920,7 +920,7 @@
   padding-left: var(--ef-sp-6);
   overflow: hidden;
   color: color-mix(in srgb, var(--ink) 70%, transparent);
-  font: var(--ef-fw-regular) var(--ef-fs-10h) / 1 var(--ef-font-sans);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1 var(--ef-font-sans);
   white-space: nowrap;
 }
 
@@ -967,7 +967,7 @@
   margin: 0;
   overflow: hidden;
   color: color-mix(in srgb, var(--ink) 50%, transparent);
-  font: var(--ef-fw-regular) var(--ef-fs-11h) / 1.3 var(--ef-font-sans);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.3 var(--ef-font-sans);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -977,7 +977,7 @@
   height: 12px;
   margin: 0 var(--ef-sp-10) var(--ef-sp-2);
   color: color-mix(in srgb, var(--ink) 40%, transparent);
-  font: var(--ef-fw-bold) var(--ef-fs-9h) / 1 var(--ef-font-num);
+  font: var(--ef-fw-bold) var(--ef-fs-caption) / 1 var(--ef-font-num);
 }
 
 .ticks span {

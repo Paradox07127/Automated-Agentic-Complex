@@ -109,7 +109,7 @@
   border-radius: var(--ef-r-keycap);
   background: var(--ef-k-pp-text);
   color: var(--ef-k-ink-gs);
-  font: var(--ef-fw-bold) var(--ef-fs-micro) / 1 var(--ef-font-num);
+  font: var(--ef-fw-bold) var(--ef-fs-caption) / 1 var(--ef-font-num);
 }
 
 .send[aria-disabled] {
