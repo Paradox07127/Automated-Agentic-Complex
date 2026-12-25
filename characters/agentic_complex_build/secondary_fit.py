@@ -302,6 +302,12 @@ def apply(model, rig_doc, q, t):
                     share[rows] += m
                 w /= share[:, None]
             position[block], turn[block] = _blend(w, samples_t, samples_r)
+        # Near half a turn of a limb the kernel's heaviest sample changes from one frame to the next: a mean with the neighbours spreads that jump.
+        mid = turn[1:-1]
+        near = lambda r: np.where((r*mid).sum(-1, keepdims=True) < 0, -r, r)
+        turn[1:-1] = near(turn[:-2])+2*mid+near(turn[2:])
+        turn /= np.linalg.norm(turn, axis=-1, keepdims=True)
+        position[1:-1] = (position[:-2]+2*position[1:-1]+position[2:])/4
         for b, name in enumerate(group['bones']):
             j = index[name]
             t[:, j] = position[:, b]
