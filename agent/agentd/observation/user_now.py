@@ -1,12 +1,15 @@
 from collections import deque
 from copy import deepcopy
+import logging
 import threading
 import time
 from types import MappingProxyType
 
+from infra.loop_failures import LoopFailures
 from traces.motion_lane import MotionLane
 from traces.trace_store import new_trace_id
 
+FAILURES = LoopFailures(logging.getLogger(__name__))
 ABSENT = ("asleep", "locked", "away")
 AT_ONCE = ("away", "sharing", "meeting")  # these begin and end without the hold
 HOLD = 3.0  # seconds another judgement must last before it takes effect
@@ -209,7 +212,8 @@ class UserNow:
         subscribers = tuple(self._subscribers)
         for event in events:
             for fn in subscribers:
-                fn(deepcopy(event))
+                with FAILURES(fn):
+                    fn(deepcopy(event))
 
     def _forget(self, state):
         """No beat for GAP seconds: only a lock or sleep edge before the gap still holds."""
