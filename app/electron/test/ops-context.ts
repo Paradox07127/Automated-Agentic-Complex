@@ -36,7 +36,7 @@ export function opsContext(dir: string, extra: Partial<OpsContext> = {}): OpsCon
     switcher: { taken: false, current: null, imports: new ImportTracker(), reload: async () => {}, switchOutcome: async () => ({ kind: 'noAvatar' }),
       hold: (body) => body(async () => ({ kind: 'noAvatar' })) },
     placement: {} as OpsContext['placement'], helper: { request: async () => ({ ok: false, error: { code: 'helper_exited', message: 'no helper' } }) },
-    dropped: new Map(), adjustCamera: () => false, openQuickInput: () => {},
+    dropped: new Map(), openQuickInput: () => {},
     shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} },
     clipboard: { writeText: () => {} },
     dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => false },

@@ -815,6 +815,7 @@ const placer: AvatarPlacer = new AvatarPlacer({
   },
   keepClearSources: () => [...collaborationAreas(), ...watchers?.keepClear((r) => space.rectFromC3(r)) ?? []],
   unitAt,
+  groundChanged: (ground) => runtime.set({ ground }),
   log: hostlinkLog,
 });
 axWatch = readsUser ? new AxWatchMux(helper) : null;
@@ -1322,7 +1323,6 @@ function opsContext(surface: Surface): OpsContext {
     settingsChanges, settingsChanged: settingsKeysChanged,
     openOnboarding: () => guide.begin(),
     quit: () => app.quit(),
-    adjustCamera: () => camera.camera.begin(),
     ...(updatesOn && { updater }),
     endOnboarding: (completed) => guide.end(completed),
     openQuickInput: () => { desktop?.openQuickInput(); },

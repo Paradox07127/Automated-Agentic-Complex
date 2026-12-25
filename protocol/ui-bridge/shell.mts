@@ -40,7 +40,7 @@ export interface GrantGuideState {
 }
 
 /** `app.action`'s names. */
-export const APP_ACTIONS = ['reveal_logs', 'copy_diagnostics', 'open_onboarding', 'adjust_camera', 'open_data_folder',
+export const APP_ACTIONS = ['reveal_logs', 'copy_diagnostics', 'open_onboarding', 'open_data_folder',
   'open_config', 'quit', 'check_updates', 'download_update', 'install_update'] as const;
 export type AppActionName = typeof APP_ACTIONS[number];
 

@@ -36,7 +36,7 @@ it('取消 leaves without saving, also before any edit, and a failure shows', as
 
 it('Esc in a box with a typed angle puts the angle back; the next one leaves', () => {
   const calls = mount(FULL);
-  const box = screen.getByRole<HTMLInputElement>('spinbutton', { name: '水平角' });
+  const box = screen.getByRole<HTMLInputElement>('spinbutton', { name: '水平' });
   fireEvent.change(box, { target: { value: '90' } });
   fireEvent.keyDown(box, { key: 'Escape' });
   expect(box.value).toBe('12.0');
@@ -63,10 +63,11 @@ it('a drag over her turns the camera until the button is up, a wheel zooms, a pi
 });
 
 it.each([
-  [FULL, '水平角', '200', { yaw: 180 }],
-  [FULL, '远近', '50', { zoom: 1 }],
+  [FULL, '水平', '200', { yaw: 180 }],
+  [FULL, '镜头缩放', '50', { zoom: 1 }],
+  [BUST, '镜头距离', '400', { distance: 3 }],
   [BUST, '视场角', '90', { fov: 60 }],
-  [BUST, '抬高', '25', { rise: 0.25 }],
+  [BUST, '离底边高度', '25', { rise: 0.25 }],
 ])('a typed value moves the camera, kept in its range: %#', (state, name, text, sent) => {
   const calls = mount(state);
   const box = screen.getByRole('spinbutton', { name });

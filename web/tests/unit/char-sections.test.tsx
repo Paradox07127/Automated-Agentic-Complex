@@ -13,7 +13,7 @@ afterEach(() => {
 });
 
 const draw = (n: Native, tab: CharTab, over: Partial<Parameters<typeof SettingRows>[0]> = {}) =>
-  render(<SettingRows n={n} tab={tab} set={vi.fn()} setMany={vi.fn(async () => true)} pending={new Set()} offline={false} toast={vi.fn()} {...over} />, { wrapper: ({ children }) => <SettingsCtx.Provider value={{ model: { ok: null, value: () => undefined } } as unknown as SettingsCtxValue}>{children}</SettingsCtx.Provider> });
+  render(<SettingRows n={n} tab={tab} set={vi.fn()} setMany={vi.fn(async () => true)} pending={new Set()} {...over} />, { wrapper: ({ children }) => <SettingsCtx.Provider value={{ model: { ok: null, value: () => undefined } } as unknown as SettingsCtxValue}>{children}</SettingsCtx.Provider> });
 
 describe('SettingRows', () => {
   it('takes a typed angle for each axis of the direction ball, kept in range, with the other axis as it is', async () => {

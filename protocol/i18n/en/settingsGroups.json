@@ -217,6 +217,7 @@
     "scaleUnsupported": "Couldn’t change the Operator’s size: this version doesn’t support it yet",
     "scaleNoReply": "Couldn’t change the Operator’s size: the Operator isn’t responding. In the tray menu, click “Restart Background Service and Operator”, then try again",
     "size": "Operator Size",
+    "ground": "Ground Height",
     "none": "No settings available right now",
     "restarting": "Restarting the Operator view…",
     "restartFailed": "Couldn’t restart the Operator view: the Operator isn’t responding. Try again later; if it keeps failing, copy diagnostic info in Settings › About",

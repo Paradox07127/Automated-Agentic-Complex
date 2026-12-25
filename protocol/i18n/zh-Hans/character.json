@@ -56,7 +56,6 @@
       "yaw": "水平",
       "pitch": "俯仰"
     },
-    "adjustView": "调整镜头",
     "offWhy": "请先开启「{{name}}」"
   },
   "sections": {
@@ -726,18 +725,6 @@
     "inMemory": "到记忆里改「{{label}}」"
   },
   "renderLoad": {
-    "title": "实时负载",
-    "fps": "帧率",
-    "fpsValue": "{{fps}} / {{cap}} fps",
-    "gpu": "显卡每帧",
-    "gpuValue": "{{ms}} / {{budget}} ms",
-    "gpuMeter": "显卡每帧用时占帧预算的比例",
-    "gpuNone": "暂时读不到显卡用时",
-    "ok": "显卡负载正常",
-    "hidden": "{{ta}}已隐藏，无法获取负载数据",
-    "down": "角色未运行，无法获取负载数据",
-    "reloading": "正在重新加载角色，加载完成后显示",
-    "waiting": "尚未收到渲染数据",
     "impact": {
       "gpu": "显卡",
       "gpuSmall": "显卡（小）",

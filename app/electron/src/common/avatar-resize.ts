@@ -13,6 +13,15 @@ const DEFAULT_GROUND = 0;
 /** How far under the bottom her line goes at most, points at scale 1: half of her still shows (the renderer's PC_FLOOR_SINK_PT). */
 const GROUND_SINK = 320;
 
+/** Her standing line and how far it goes, in points above the bottom of the visible frame. */
+export interface GroundLine { at: number; min: number; max: number }
+
+/** A third of the visible frame's height either way; under its bottom at most half of her at `scale`. */
+export function groundLimits(visibleHeight: number, scale: number): { min: number; max: number } {
+  const max = visibleHeight / 3;
+  return { min: -Math.min(max, GROUND_SINK * scale), max };
+}
+
 const clampScale = (s: number) => Math.min(Math.max(s, SCALE_MIN), SCALE_MAX);
 
 interface ResizeCallbacks {
@@ -28,8 +37,7 @@ interface ResizeCallbacks {
 
 export class ResizeMode {
   private readonly entry: { scale: number; frame: Rect; ground: number };
-  /** The highest standing line, a third of the visible frame's height above its bottom, as the page's 地面高度 row ends. */
-  private readonly groundMax: number;
+  private readonly visibleHeight: number;
   /** Her size at scale 1. */
   private readonly base: { w: number; h: number };
   scale: number;
@@ -43,16 +51,16 @@ export class ResizeMode {
     const s = clampScale(scale);
     this.scale = s;
     this.frame = frame;
-    this.groundMax = visibleHeight / 3;
+    this.visibleHeight = visibleHeight;
     this.ground = this.clampGround(ground);
     this.entry = { scale: s, frame, ground: this.ground };
     this.base = { w: frame.w / s, h: frame.h / s };
     this.c = callbacks;
   }
 
-  /** The lowest standing line at her size: a third of the visible frame's height under its bottom, or half of her. */
+  /** The lowest standing line at her size. */
   get groundMin(): number {
-    return -Math.min(this.groundMax, GROUND_SINK * this.scale);
+    return groundLimits(this.visibleHeight, this.scale).min;
   }
 
   /** The 大小 row: `scale` kept in 0.5–2, anchored at the foot's midpoint. */
@@ -68,7 +76,7 @@ export class ResizeMode {
     this.setGround(this.ground);
   }
 
-  /** The 地面高度 row: `ground` kept between groundMin and groundMax. */
+  /** The 地面高度 row: `ground` kept within its limits. */
   setGround(ground: number): void {
     if (this.phase !== 'editing') return;
     const g = this.clampGround(ground);
@@ -103,7 +111,8 @@ export class ResizeMode {
   }
 
   private clampGround(g: number): number {
-    return Math.min(Math.max(g, this.groundMin), this.groundMax);
+    const { min, max } = groundLimits(this.visibleHeight, this.scale);
+    return Math.min(Math.max(g, min), max);
   }
 }
 

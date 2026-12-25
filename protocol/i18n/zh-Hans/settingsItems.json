@@ -48,7 +48,7 @@
     "bust_camera_pitch": "俯仰角度",
     "bust_camera_distance": "镜头距离",
     "bust_camera_fov": "视场角",
-    "bust_head": "头部高低",
+    "bust_head": "头部高度",
     "bust_size": "缩放",
     "bust_rise": "离底边高度",
     "bust_cover_taskbar": "盖住程序坞",

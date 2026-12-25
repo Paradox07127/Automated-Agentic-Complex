@@ -101,9 +101,6 @@ export function appOps(ctx: OpsContext): PageOps {
           if (!ctx.updater) break;
           await ctx.updater.install();
           return null;
-        case 'adjust_camera':
-          if (!ctx.adjustCamera()) throw new BridgeFailure('failed', i18n.t('appMain:app.cameraUnavailable'));
-          return null;
         case 'open_onboarding':
           // Every page tour shows again.
           configStore.update(ctx.config.path, (doc) => ('guide_seen' in doc ? { ...doc, guide_seen: [] } : null));

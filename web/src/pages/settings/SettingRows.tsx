@@ -1,18 +1,15 @@
-import { Fragment, useContext, type ReactNode } from 'react';
-import { shellReason } from '../../domain/errorText';
+import { useContext, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SettingValue } from '../../bridge';
-import { getBridge } from '../../bridge';
 import { capHideText } from '../../bridge/platformText';
 import i18next from '../../i18n';
-import type { Toast } from '../../shell/feedback';
-import { Btn, DevMark, Fold, OrbitPad, Pill, SRow, type OrbitAxis } from '../../ui';
+import { DevMark, Fold, OrbitPad, Pill, SRow, type OrbitAxis } from '../../ui';
 import type { Native, SchemaRow } from './native';
 import { SettingsCtx } from './ctx';
 import { DEV_ROWS, rowOf, useRowShown } from './registry';
 import { SavedMark } from './SetRow';
 import { SetSection } from './SetSection';
-import { CHAR_SECTIONS, CUSTOM_ROWS, LOOK_SECTIONS, MORE_ROWS, PADS, type Pad, OFF_WHEN, rowDesc, rowTip, SHOWN_WHEN, type CharTab } from './sections';
+import { CHAR_SECTIONS, CUSTOM_ROWS, MORE_ROWS, PADS, type Pad, OFF_WHEN, rowDesc, rowTip, SHOWN_WHEN, type CharTab } from './sections';
 import { RowControl, valueText } from './controls';
 import rowStyles from './rows.module.css';
 import styles from './SettingRows.module.css';
@@ -25,10 +22,7 @@ interface SettingRowsProps {
   /** Several values of the row `id`. */
   setMany: (id: string, changes: Record<string, SettingValue>, label: string) => Promise<boolean>;
   pending: ReadonlySet<string>;
-  offline: boolean;
-  toast: Toast;
   lead?: ReactNode;
-  load?: ReactNode;
 }
 
 const visible = (n: Native, id: string) =>
@@ -54,7 +48,7 @@ export const isChanged = (n: Native, id: string) => n.saved[id] !== n.rows[id]?.
 const axisOf = (r: SchemaRow, v: SettingValue | undefined, label: string): OrbitAxis =>
   ({ label, value: Number(v ?? r.default), min: r.min!, max: r.max!, step: r.step!, defaultValue: Number(r.default), format: (x) => valueText(r, x) });
 
-export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lead, load }: SettingRowsProps) {
+export function SettingRows({ n, tab, set, setMany, pending, lead }: SettingRowsProps) {
   const { t } = useTranslation('character');
   const hl = useContext(SettingsCtx)?.hl;
   const shown = useRowShown();
@@ -109,17 +103,16 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
     );
   };
 
-  const pad = (p: Pad, ids: string[]) => {
+  const pad = (p: Pad) => {
     const yaw = n.rows[p.yaw]!;
     const pitch = n.rows[p.pitch]!;
-    const sub = p.sub && ids.includes(p.sub) ? n.rows[p.sub]! : null;
     const title = t(`rows.${p.text}.title`);
     return (
       <SRow
         key={p.yaw}
         id={p.yaw}
         title={title}
-        className={hl && (rowOf(hl) === p.yaw || hl === p.sub) ? rowStyles.hl : undefined}
+        className={hl && rowOf(hl) === p.yaw ? rowStyles.hl : undefined}
         data-pad=""
         marks={<SavedMark id={p.yaw} />}
         data-row={p.yaw}
@@ -133,46 +126,23 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
             onChange={(x, y) => setMany(p.yaw, { [p.yaw]: x, [p.pitch]: y }, title)}
           />
         }
-      >
-        {sub && (
-          <div id={`set-${sub.id}`} className={styles.sub} data-row={sub.id}>
-            <span className={styles.subLabel}>{sub.label}</span>
-            <SavedMark id={sub.id} />
-            <RowControl row={sub} value={n.saved[sub.id]} onChange={(v) => set(sub.id, v)} />
-          </div>
-        )}
-      </SRow>
+      />
     );
   };
 
-  const adjustCamera = () =>
-    getBridge().app.action('adjust_camera').catch((e: unknown) => toast(t('scene.failed', { what: t('rows.adjustView'), reason: shellReason(e) }), { severity: 'danger' }));
-
   const section = (key: string, title: string, all: string[], first?: ReactNode) => {
     const ids = all.filter(shown);
-    const camera = key === 'render/camera';
-    if (ids.length === 0 && !first && !camera) return null;
+    if (ids.length === 0 && !first) return null;
     const pads = PADS.filter((p) => ids.includes(p.yaw) && ids.includes(p.pitch));
-    const inPad = new Set(pads.flatMap((p) => [p.pitch, p.sub ?? '']));
+    const inPad = new Set(pads.map((p) => p.pitch));
     const draw = (list: string[]) =>
       list.map((id) =>
-        pads.some((p) => p.yaw === id) ? pad(pads.find((p) => p.yaw === id)!, ids) : inPad.has(id) ? null
-          : id === CUSTOM_ROWS.tier && load ? [row(id), <Fragment key="load">{load}</Fragment>] : row(id),
+        pads.some((p) => p.yaw === id) ? pad(pads.find((p) => p.yaw === id)!) : inPad.has(id) ? null : row(id),
       );
     const customRows = key === CUSTOM_ROWS.section ? ids.filter((id) => id in CUSTOM_ROWS.rows) : [];
     const more = ids.filter((id) => MORE_ROWS.has(id));
     return (
-      <SetSection
-        key={key}
-        title={title}
-        right={
-          camera && (
-            <Btn size="sm" disabled={offline} onClick={adjustCamera}>
-              {t('rows.adjustView')}
-            </Btn>
-          )
-        }
-      >
+      <SetSection key={key} title={title}>
         {first}
         {draw(ids.filter((id) => !customRows.includes(id) && !more.includes(id)))}
         {more.length > 0 && (
@@ -180,24 +150,11 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
             {draw(more)}
           </Fold>
         )}
-        {customRows.length > 0 && <h4 className={styles.lookHead}>{i18next.t('settingsItems:options.render_quality.custom')}</h4>}
+        {customRows.length > 0 && <h4 className={styles.customHead}>{i18next.t('settingsItems:options.render_quality.custom')}</h4>}
         {draw(customRows)}
       </SetSection>
     );
   };
 
-  const sections = CHAR_SECTIONS.filter((s) => s.tab === tab).map((s, i) => ({ s, el: section(s.id, s.title(), s.rows.filter((id) => visible(n, id)), i === 0 ? lead : undefined) }));
-  const look = sections.filter(({ s, el }) => LOOK_SECTIONS.has(s.id) && el);
-  const lookTitle = i18next.t('settings:sections.appearance');
-  return (
-    <>
-      {sections.filter(({ s }) => !LOOK_SECTIONS.has(s.id)).map(({ el }) => el)}
-      {look.length > 0 && (
-        <div role="group" aria-label={lookTitle} className={styles.look}>
-          <h3 className={styles.lookHead}>{lookTitle}</h3>
-          {look.map(({ el }) => el)}
-        </div>
-      )}
-    </>
-  );
+  return <>{CHAR_SECTIONS.filter((s) => s.tab === tab).map((s, i) => section(s.id, s.title(), s.rows.filter((id) => visible(n, id)), i === 0 ? lead : undefined))}</>;
 }

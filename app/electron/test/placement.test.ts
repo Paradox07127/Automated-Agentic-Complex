@@ -13,6 +13,7 @@ import { defaultAnchor, type ScreenInfo } from '../src/common/placement.ts';
 import { PageSession } from '../src/common/page.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { opsContext } from './ops-context.ts';
+import type { GroundLine } from '../src/common/avatar-resize.ts';
 import { AvatarPlacer, type PlacementLink } from '../src/main/placement/controller.ts';
 import { readPlaces, readState, saveLastCharacter } from '../src/main/placement/store.ts';
 import type { FakeAnswer } from './fake-helper.ts';
@@ -74,11 +75,11 @@ class FakeLink implements PlacementLink {
 }
 
 function placer(space: PlacementSpace) {
-  const t = tempDir(), link = new FakeLink();
+  const t = tempDir(), link = new FakeLink(), lines: (GroundLine | null)[] = [];
   const p = new AvatarPlacer({ link, supportDir: t.dir, space, stayInPlace: () => false, keyIdle: () => 60, unitAt: () => 1,
-    mainWindow: () => null, keepClearSources: () => [], log: () => {} });
+    mainWindow: () => null, keepClearSources: () => [], groundChanged: (g) => { lines.push(g); }, log: () => {} });
   p.start();
-  return { p, link, dir: t.dir, done: () => { p.stop(); t.done(); } };
+  return { p, link, lines, dir: t.dir, done: () => { p.stop(); t.done(); } };
 }
 
 test('地面高度: saved per character on 完成, told to every new renderer and at every switch, again after a busy one', async () => {
@@ -102,6 +103,27 @@ test('地面高度: saved per character on 完成, told to every new renderer an
       s.link.message({ type: 'character_changed', id: character });
       assert.deepEqual(grounds(), [ground]);
     }
+  } finally {
+    s.done();
+  }
+});
+
+test('地面高度 from 设置: refused without her figure, else kept within her screen, sent, saved, and told to the pages', async () => {
+  const s = placer({ fromDip: () => ({ x: 0, y: 0, w: 0, h: 0 }), rectFromC3: (r) => r, rectToC3: (r) => r, pointFromC3: (p) => p,
+    pointToC3: (p) => p, displayFromC3: (id) => id, displayKey: String, rectToHelper: (r) => r, screens: () => [main] });
+  const set = registry(opsContext(s.dir, { avatar: {} as OpsContext['avatar'], placement: s.p })).get('avatar.setGround')!;
+  const page = {} as PageSession;
+  const max = main.visibleFrame.h / 3;
+  try {
+    s.link.hello();
+    await assert.rejects(async () => set([60], page), { code: 'failed' });
+    s.link.message({ type: 'placement', x: 700, y: 70, scale: 0.5, display_id: 1 });
+    assert.deepEqual(s.lines.at(-1), { at: 0, min: -160, max });
+    s.link.take();
+    await set([60], page);
+    assert.deepEqual([s.link.take().map((m) => m.ground), readState(s.dir).ground, s.lines.at(-1)?.at], [[60], { aster: 60 }, 60]);
+    await set([-900], page);
+    assert.deepEqual([readState(s.dir).ground, s.lines.at(-1)?.at], [{ aster: -160 }, -160]);
   } finally {
     s.done();
   }
@@ -239,7 +261,7 @@ async function boot(dir: string, ids: [number, number], platform: 'mac' | 'windo
     platform, keys);
   const link = new FakeLink();
   const p = new AvatarPlacer({ link, supportDir: dir, space, stayInPlace: () => false, keyIdle: () => 60, mainWindow: () => null,
-    keepClearSources: () => [], log: () => {}, unitAt: () => 1 });
+    keepClearSources: () => [], groundChanged: () => {}, log: () => {}, unitAt: () => 1 });
   p.start();
   /** On the second display: her anchor at (2500, 1400). */
   const play = () => {

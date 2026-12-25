@@ -113,7 +113,7 @@
     "fov": "Field of View",
     "head": "Head Height",
     "size": "Scale",
-    "rise": "Raise",
+    "rise": "Bottom Gap",
     "cover": "Cover the Dock",
     "coverWindows": "Cover the Taskbar",
     "reset": "Reset Camera",
@@ -121,9 +121,10 @@
     "actionFailed": "Couldn't adjust the camera: {{reason}}",
     "title": "Adjust Camera",
     "presets": "Presets",
-    "yaw": "Yaw",
-    "pitch": "Pitch",
-    "zoom": "Zoom"
+    "yaw": "Horizontal",
+    "pitch": "Vertical",
+    "zoom": "Camera Zoom",
+    "distance": "Camera Distance"
   },
   "annotate": {
     "close": "Close Annotation",
@@ -154,9 +155,9 @@
     "dragFailed": "Couldn't start dragging. Click + under the list to add it manually."
   },
   "resize": {
-    "size": "Size",
+    "size": "Operator Size",
     "title": "Resize",
-    "ground": "Ground",
+    "ground": "Ground Height",
     "groundHint": "How high above the bottom of the screen the Operator stands",
     "restored": "Restored to default",
     "actionFailed": "Adjustment failed: {{reason}}"
@@ -207,7 +208,7 @@
     "goChatDesc": "Opens Chat in the main window",
     "play": "Play",
     "resize": "Resize",
-    "resizeDesc": "Drag or type a scale to set the size and ground height",
+    "resizeDesc": "Drag or type a value to set Operator size and ground height",
     "quietEnd": "End DND",
     "quietEndDesc": "Ends Do Not Disturb and resumes Proactive Interaction",
     "quiet": "DND",
@@ -234,7 +235,7 @@
     "framing": "Upper Body",
     "adjustCamera": "Adjust Camera",
     "adjustBust": "Adjust Upper Body",
-    "adjustBustDesc": "Adjust camera, head height, size, and height above the bottom edge",
+    "adjustBustDesc": "Adjust camera, head height, scale, and bottom gap",
     "roam": "Free Roam",
     "roamOn": "On: the Operator moves freely around the screen",
     "roamOff": "Let the Operator move freely around the screen",

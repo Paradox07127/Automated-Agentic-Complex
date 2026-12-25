@@ -357,7 +357,7 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 #### `camera`
 
-- Does: Adjust Camera. Drag, scroll or pinch over her; the panel has a view cube, presets, the “Yaw”, “Pitch” and “Zoom” sliders, and “Cancel” and “Finish”.
+- Does: Adjust Camera. Drag, scroll or pinch over her; the panel has a view cube, presets, the “Horizontal”, “Vertical” and “Camera Zoom” sliders (upper body has its own rows), and “Cancel” and “Finish”.
 - Entry: `stack.html#/camera`, `CameraRoot.tsx`.
 - Data: bridge `camera.*`, `camera.onState`. It does not call agentd.
 - Tests: unit `camera-overlay`.
@@ -420,7 +420,7 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 #### `resize`
 
-- Does: Resize. Brackets around her, and a card with the “Size” and “Ground” sliders and “Reset to Default”, “Cancel” and “Finish”.
+- Does: Resize. Brackets around her, and a card with the “Operator Size” and “Ground Height” sliders and “Reset to Default”, “Cancel” and “Finish”.
 - Entry: `stack.html#/resize`, `ResizeRoot.tsx`.
 - Data: bridge `resize.*`, `resize.onState`; the layout is in `resizeLayout.ts`.
 - Tests: unit `resize-overlay`.

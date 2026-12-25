@@ -94,7 +94,7 @@ export interface OpsContext {
   /** The songs every character shares; null without a library. */
   dances?: Pick<Dances, keyof Dances> | null;
   /** Where she stands on the desktop. */
-  placement: Pick<AvatarPlacer, 'setScale' | 'keepClearOfMain'>;
+  placement: Pick<AvatarPlacer, 'setScale' | 'setGround' | 'keepClearOfMain'>;
   /** The character page's live preview. */
   preview?: Pick<PreviewController, keyof PreviewController> | null;
   /** Real-time screen/window capture sources and C3 `live_pose` streaming for live mocap imitation. */
@@ -166,8 +166,6 @@ export interface OpsContext {
   /** Opens the first-run guide's window or brings it front. */
   openOnboarding(): void;
   quit(): void;
-  /** Opens the 调整镜头 overlay on the desktop character, false when she is not shown or has no free camera. */
-  adjustCamera(): boolean;
   /** Absent where this run checks for no updates. */
   updater?: Pick<Updater, 'check' | 'download' | 'install'>;
   /** Closes the guide's window; one that was `completed` opens 主页 and has her greet. */

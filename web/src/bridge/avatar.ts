@@ -9,8 +9,6 @@ export interface AvatarStats {
   fps: number;
   frameMsP95?: number;
   gpuMs?: number;
-  /** High GPU load: `background` from other programs, `settings` from her own picture settings. */
-  gpuLoad: 'background' | 'settings' | null;
 }
 
 export type ActionSpeed = 0.5 | 1 | 2;
@@ -55,6 +53,8 @@ export type AvatarOps = MotionAvatarOps & {
   details(): Promise<AvatarDetails>;
   setVisible(visible: boolean): Promise<void>;
   setScale(scale: number): Promise<void>;
+  /** 地面高度 in points, kept within `ground`'s limits in the runtime snapshot, and saved. */
+  setGround(ground: number): Promise<void>;
   /** While on, she walks clear of the main window in fullscreen. Main surface only. */
   keepClearOfMain(on: boolean): Promise<void>;
   stopSpeech(): Promise<void>;

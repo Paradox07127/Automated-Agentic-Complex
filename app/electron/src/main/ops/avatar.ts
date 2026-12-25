@@ -28,7 +28,7 @@ export type AvatarHost = Pick<HostLink, 'hello' | 'hidden' | 'currentCharacter' 
 
 /** protocol.ts `AvatarStats`. */
 const avatarStats = (s: Stats): Record<string, unknown> => ({ fps: s.fps,
-  ...(s.frame_ms_p95 !== null && { frameMsP95: s.frame_ms_p95 }), ...(s.gpu_ms !== null && { gpuMs: s.gpu_ms }), gpuLoad: s.gpu_load });
+  ...(s.frame_ms_p95 !== null && { frameMsP95: s.frame_ms_p95 }), ...(s.gpu_ms !== null && { gpuMs: s.gpu_ms }) });
 
 const TRANSPORT_OPS: readonly unknown[] = ['pause', 'resume', 'seek'];
 
@@ -224,6 +224,11 @@ export function avatarOps(ctx: OpsContext): PageOps {
         throw new BridgeFailure('invalid_args', 'scale 0.5...2.0');
       }
       if (!await placement.setScale(scale)) throw new BridgeFailure('failed', i18n.t('appMain:avatar.notConnectedNow'));
+      return null;
+    },
+    'avatar.setGround': ([ground]) => {
+      if (typeof ground !== 'number' || !Number.isFinite(ground)) throw new BridgeFailure('invalid_args', 'ground: finite points, kept within her line\'s limits');
+      if (!placement.setGround(ground)) throw new BridgeFailure('failed', i18n.t('appMain:avatar.notConnectedNow'));
       return null;
     },
     'avatar.keepClearOfMain': ([on]) => {

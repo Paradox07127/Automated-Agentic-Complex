@@ -56,7 +56,6 @@
       "yaw": "水平",
       "pitch": "上下"
     },
-    "adjustView": "カメラ調整",
     "offWhy": "先に「{{name}}」をONにしてください"
   },
   "sections": {
@@ -726,18 +725,6 @@
     "inMemory": "記憶で「{{label}}」を変更"
   },
   "renderLoad": {
-    "title": "リアルタイム負荷",
-    "fps": "フレームレート",
-    "fpsValue": "{{fps}} / {{cap}} fps",
-    "gpu": "1 フレームの GPU 時間",
-    "gpuValue": "{{ms}} / {{budget}} ms",
-    "gpuMeter": "1 フレームの GPU 時間がフレーム予算に占める割合",
-    "gpuNone": "GPU 時間をまだ取得できません",
-    "ok": "GPU 負荷は正常です",
-    "hidden": "オペレーター非表示のため、データなし",
-    "down": "オペレーターが停止中のため、データなし",
-    "reloading": "オペレーターを再読み込み中。読み込み後に表示します",
-    "waiting": "まだ描画データを受け取っていません",
     "impact": {
       "gpu": "GPU",
       "gpuSmall": "GPU（小）",

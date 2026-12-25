@@ -108,7 +108,7 @@
     "fov": "视场角",
     "head": "头部高度",
     "size": "缩放",
-    "rise": "抬高",
+    "rise": "离底边高度",
     "cover": "盖住程序坞",
     "coverWindows": "盖住任务栏",
     "reset": "复位",
@@ -116,9 +116,10 @@
     "actionFailed": "镜头调整失败：{{reason}}",
     "title": "调整镜头",
     "presets": "预设",
-    "yaw": "水平角",
+    "yaw": "水平",
     "pitch": "俯仰",
-    "zoom": "远近"
+    "zoom": "镜头缩放",
+    "distance": "镜头距离"
   },
   "annotate": {
     "close": "关闭标注",
@@ -149,7 +150,7 @@
     "dragFailed": "未能发起拖动，请点击列表下方的 + 手动添加"
   },
   "resize": {
-    "size": "大小",
+    "size": "角色大小",
     "title": "调整大小",
     "ground": "地面高度",
     "groundHint": "{{ta}}站立水平线距屏幕底边的高度",
@@ -201,7 +202,7 @@
     "goChatDesc": "在主窗口打开对话页",
     "play": "玩法",
     "resize": "调整大小",
-    "resizeDesc": "拖动或输入比例，调整大小与地面高度",
+    "resizeDesc": "拖动或输入数值，调整角色大小与地面高度",
     "quietEnd": "结束免打扰",
     "quietEndDesc": "恢复主动交互",
     "quiet": "免打扰",
@@ -228,7 +229,7 @@
     "framing": "半身",
     "adjustCamera": "调整镜头",
     "adjustBust": "调整半身",
-    "adjustBustDesc": "调整镜头、头部高度、大小与距底边高度",
+    "adjustBustDesc": "调整镜头、头部高度、缩放与离底边高度",
     "roam": "自由活动",
     "roamOn": "已开启：{{ta}}将在屏幕内自由移动",
     "roamOff": "允许{{ta}}在屏幕内自由移动",

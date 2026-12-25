@@ -173,7 +173,7 @@ const RAW: (string | Raw)[] = [
   ['agentd', 'about', 'troubleshooting'],
   ['devparams', 'about', 'troubleshooting'],
   ['look-scale', 'render', 'quality', 'settingsGroups:character.size'],
-  ['render-load', 'render', 'quality', 'character:renderLoad.title'],
+  ['look-ground', 'render', 'quality', 'settingsGroups:character.ground'],
   'beh.stay', 'beh.framing', 'avatar_click', 'rnd.fps', 'beh.sit', 'beh.push', 'beh.lean', 'beh.inertia', 'beh.watch', 'beh.mouse', 'beh.touch',
   'beh.pinch', 'beh.greet', 'beh.face', 'beh.rail', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint', 'rnd.yaw', 'rnd.pitch',
   'rnd.lightYaw', 'rnd.lightPitch', 'rnd.lightStrength', 'rnd.outline', 'rnd.ground', 'rnd.weather', 'rnd.batt', 'rnd.scale', 'rnd.detail',

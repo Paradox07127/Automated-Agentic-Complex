@@ -50,7 +50,7 @@
     "bust_camera_fov": "Field of View",
     "bust_head": "Head Height",
     "bust_size": "Scale",
-    "bust_rise": "Height Above Bottom Edge",
+    "bust_rise": "Bottom Gap",
     "bust_cover_taskbar": "Cover the Dock",
     "bust_cover_taskbarWindows": "Cover the Taskbar",
     "bust_edge": "Lower Edge",

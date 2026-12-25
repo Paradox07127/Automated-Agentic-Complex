@@ -67,6 +67,8 @@ export interface RuntimeSnapshot {
     speaking: boolean;
     /** High GPU load: `background` from other programs, `settings` from her own picture settings. */
     gpu_load: 'background' | 'settings' | null;
+    /** Her standing line and how far it goes, whole points above the bottom of her screen; null while she stands on none. */
+    ground: { at: number; min: number; max: number } | null;
   };
   tts: {
     state: 'unknown' | 'probing' | 'ready' | 'cold' | 'unreachable' | 'off';

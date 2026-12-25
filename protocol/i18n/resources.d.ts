@@ -440,8 +440,7 @@ export interface Resources {
     "app": {
       "lookUnavailable": "这次启动时桌面端没有准备好屏幕识读，请退出并重新打开应用",
       "hookPreview": "预览将修改的项",
-      "hookInstall": "确认并执行安装",
-      "cameraUnavailable": "{{ta}}未显示或当前角色不支持调整镜头"
+      "hookInstall": "确认并执行安装"
     },
     "avatar": {
       "linkLost": "与{{ta}}的连接已断开",
@@ -702,7 +701,6 @@ export interface Resources {
         "yaw": "水平",
         "pitch": "俯仰"
       },
-      "adjustView": "调整镜头",
       "offWhy": "请先开启「{{name}}」"
     },
     "sections": {
@@ -1369,18 +1367,6 @@ export interface Resources {
       "inMemory": "到记忆里改「{{label}}」"
     },
     "renderLoad": {
-      "title": "实时负载",
-      "fps": "帧率",
-      "fpsValue": "{{fps}} / {{cap}} fps",
-      "gpu": "显卡每帧",
-      "gpuValue": "{{ms}} / {{budget}} ms",
-      "gpuMeter": "显卡每帧用时占帧预算的比例",
-      "gpuNone": "暂时读不到显卡用时",
-      "ok": "显卡负载正常",
-      "hidden": "{{ta}}已隐藏，无法获取负载数据",
-      "down": "角色未运行，无法获取负载数据",
-      "reloading": "正在重新加载角色，加载完成后显示",
-      "waiting": "尚未收到渲染数据",
       "impact": {
         "gpu": "显卡",
         "gpuSmall": "显卡（小）",
@@ -6306,7 +6292,7 @@ export interface Resources {
       },
       "avatar_click": "角色互动 摸头 问候 打开快速输入 打字",
       "look-scale": "角色 大小 缩放 放大 缩小 桌面",
-      "render-load": "负载 帧率 fps 显卡 GPU 性能",
+      "look-ground": "地面 高度 站立 底边 抬高 桌面 位置",
       "rnd": {
         "fps": "fps 画面 渲染 显示 画质 分辨率 性能",
         "yaw": "镜头 绕转 水平 旋转 朝向 yaw",
@@ -6463,6 +6449,7 @@ export interface Resources {
       "webSearchKey": "所选搜索服务的 API Key；填好后按回车或点别处即保存",
       "voiceMode": "选择该语音合成服务的运行方式",
       "lookScale": "调节{{ta}}在屏幕上的显示大小",
+      "lookGround": "{{ta}}站立水平线距屏幕底边的高度",
       "quietRange": "这段时间自动免打扰"
     },
     "feature": {
@@ -6928,6 +6915,7 @@ export interface Resources {
       "scaleUnsupported": "调整角色大小未能完成：当前版本暂不支持此功能",
       "scaleNoReply": "调整角色大小未能完成：{{ta}}没有响应，请在托盘菜单点「重启后台服务与角色」后再试",
       "size": "角色大小",
+      "ground": "地面高度",
       "none": "当前无可用设置项",
       "restarting": "正在重启角色画面…",
       "restartFailed": "未能重启角色画面：{{ta}}没有响应。请稍后再试；仍不行请在「设置 › 关于」复制诊断信息",
@@ -7744,7 +7732,7 @@ export interface Resources {
       "bust_camera_pitch": "俯仰角度",
       "bust_camera_distance": "镜头距离",
       "bust_camera_fov": "视场角",
-      "bust_head": "头部高低",
+      "bust_head": "头部高度",
       "bust_size": "缩放",
       "bust_rise": "离底边高度",
       "bust_cover_taskbar": "盖住程序坞",
@@ -8288,16 +8276,17 @@ export interface Resources {
       "fov": "视场角",
       "head": "头部高度",
       "size": "缩放",
-      "rise": "抬高",
+      "rise": "离底边高度",
       "cover": "盖住程序坞",
       "reset": "复位",
       "resetDone": "镜头已复位",
       "actionFailed": "镜头调整失败：{{reason}}",
       "title": "调整镜头",
       "presets": "预设",
-      "yaw": "水平角",
+      "yaw": "水平",
       "pitch": "俯仰",
-      "zoom": "远近"
+      "zoom": "镜头缩放",
+      "distance": "镜头距离"
     },
     "annotate": {
       "close": "关闭标注",
@@ -8327,7 +8316,7 @@ export interface Resources {
       "dragFailed": "未能发起拖动，请点击列表下方的 + 手动添加"
     },
     "resize": {
-      "size": "大小",
+      "size": "角色大小",
       "title": "调整大小",
       "ground": "地面高度",
       "groundHint": "{{ta}}站立水平线距屏幕底边的高度",
@@ -8379,7 +8368,7 @@ export interface Resources {
       "goChatDesc": "在主窗口打开对话页",
       "play": "玩法",
       "resize": "调整大小",
-      "resizeDesc": "拖动或输入比例，调整大小与地面高度",
+      "resizeDesc": "拖动或输入数值，调整角色大小与地面高度",
       "quietEnd": "结束免打扰",
       "quietEndDesc": "恢复主动交互",
       "quiet": "免打扰",
@@ -8406,7 +8395,7 @@ export interface Resources {
       "framing": "半身",
       "adjustCamera": "调整镜头",
       "adjustBust": "调整半身",
-      "adjustBustDesc": "调整镜头、头部高度、大小与距底边高度",
+      "adjustBustDesc": "调整镜头、头部高度、缩放与离底边高度",
       "roam": "自由活动",
       "roamOn": "已开启：{{ta}}将在屏幕内自由移动",
       "roamOff": "允许{{ta}}在屏幕内自由移动",

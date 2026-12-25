@@ -120,7 +120,7 @@ const none: Unsubscribe = () => {};
 /** The host's render stats over the fixture minute; it sends none for the suspended seconds. */
 const FAKE_STATS: AvatarStats[] = RENDER_STATS.flatMap((s) => {
   if (s.fps == null) return [];
-  const stats: AvatarStats = { at: s.at, fps: s.fps, gpuLoad: null };
+  const stats: AvatarStats = { at: s.at, fps: s.fps };
   if (s.p95_ms != null) stats.frameMsP95 = s.p95_ms;
   if (s.gpu_ms != null) stats.gpuMs = s.gpu_ms;
   return [stats];
@@ -233,7 +233,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     { method: 'POST', path: '/plugins/:id/actions/:action', handler: ({ params }) => ({ status: 202, body: { line_id: `plugin-${params.action}`, generation: 1, trace_id: 'demo-plugin' } }) },
   ];
   let hidden = false;
-  const avatar: RuntimeSnapshot['avatar'] = { character: 'voice_a', appearance: 'default', scale: 1, speaking: false, gpu_load: null };
+  const avatar: RuntimeSnapshot['avatar'] = { character: 'voice_a', appearance: 'default', scale: 1, speaking: false, gpu_load: null, ground: { at: 0, min: -290, max: 290 } };
   const gpu = hashQuery().get('gpu');
   if (gpu === 'background' || gpu === 'settings') avatar.gpu_load = gpu;
   // `demo=computer-use`: a session acting with two scopes.
@@ -397,6 +397,10 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         publish();
       },
       setScale: async (s) => void (avatar.scale = s),
+      setGround: async (at) => {
+        avatar.ground = { ...avatar.ground!, at };
+        publish();
+      },
       keepClearOfMain: async () => {},
       stopSpeech: async () => void (avatar.speaking = false),
       actions: async () => [...MOTIONS, ...imports.actions()].map((a) => ({ ...a, enabled: motionSwitches[character]?.[a.id] ?? a.enabled })),
@@ -433,10 +437,8 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       onStats: (cb) => {
         // `stats=none`: the renderer has sent nothing yet.
         if (hashQuery().get('stats') === 'none') return none;
-        // `gpu=background|settings`: the renderer reports high GPU load; `gpums=<ms>`: its GPU time per frame.
-        const gpuMs = Number(hashQuery().get('gpums'));
         let live = true;
-        queueMicrotask(() => FAKE_STATS.forEach((s) => live && cb({ ...s, gpuLoad: avatar.gpu_load, ...(gpuMs > 0 ? { gpuMs } : {}) })));
+        queueMicrotask(() => FAKE_STATS.forEach((s) => live && cb(s)));
         return () => void (live = false);
       },
     },

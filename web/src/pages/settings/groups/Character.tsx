@@ -1,13 +1,14 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type SettingValue } from '../../../bridge';
-import { bridgeFailure } from '../../../domain/errorText';
+import { useRuntimeSnapshot } from '../../../data/runtimeSnapshot';
+import { bridgeFailure, shellReason } from '../../../domain/errorText';
 import { RUNTIME_DOWN, useHostCharacter } from '../../../features/character/useHostCharacter';
 import i18next from '../../../i18n';
 import { toast } from '../../../shell/toast';
 import { Skel, SRow } from '../../../ui';
 import { PowerState } from '../../../ui/game';
-import type { CharTab } from '../sections';
+import { type CharTab, SHOWN_WHEN } from '../sections';
 import { isChanged, SettingRows, tabRows } from '../SettingRows';
 import { useNative } from '../../../data/settings';
 import { useLook } from '../../../features/character/useLook';
@@ -15,7 +16,6 @@ import { useSettings } from '../ctx';
 import { rowOf } from '../registry';
 import { SettleSlider } from '../SettleSlider';
 import styles from './Character.module.css';
-import { RenderLoad } from './RenderLoad';
 
 /** 角色大小: sent once the slider rests; only the newest request rolls back. Held while she is not running: the size goes to the renderer only. */
 function SizeRow({ offline }: { offline: boolean }) {
@@ -44,6 +44,33 @@ function SizeRow({ offline }: { offline: boolean }) {
       desc={i18next.t('settings:rowDesc.lookScale')}
       data-size-row=""
       control={<SettleSlider label={t('character.size')} min={50} max={200} step={5} value={look.scale} defaultValue={100} unit="%" disabled={offline} onSettle={setSize} />}
+    />
+  );
+}
+
+/** No figure of hers on a screen: the slider is held on 0. */
+const NO_LINE = { at: 0, min: -1, max: 1 };
+
+/** 地面高度: her standing line, sent once the slider rests. Its ends come from the screen she is on. */
+function GroundRow() {
+  const { t } = useTranslation('settingsGroups');
+  const line = useRuntimeSnapshot()?.avatar.ground;
+  const title = t('character.ground');
+  const { at, min, max } = line ?? NO_LINE;
+  const setGround = (v: number) =>
+    getBridge().avatar.setGround(v).then(
+      () => true,
+      (e: unknown) => {
+        toast(i18next.t('character:scene.failed', { what: title, reason: shellReason(e) }), { severity: 'danger' });
+        return false;
+      },
+    );
+  return (
+    <SRow
+      id="look-ground"
+      title={title}
+      desc={i18next.t('settings:rowDesc.lookGround')}
+      control={<SettleSlider label={title} min={min} max={max} step={1} value={at} defaultValue={0} unit="px" disabled={!line} onSettle={setGround} />}
     />
   );
 }
@@ -122,15 +149,19 @@ export function CharGroup({ tab }: { tab: CharTab }) {
         </PowerState>
       )}
       <SettingRows
-        lead={tab === 'render' ? <SizeRow offline={offline} /> : undefined}
-        load={tab === 'render' ? <RenderLoad cap={Number(n.saved['rnd.fps'])} reloading={pending.size > 0} /> : undefined}
+        lead={
+          tab === 'render' ? (
+            <>
+              <SizeRow offline={offline} />
+              {SHOWN_WHEN['look-ground']!(n.saved) && <GroundRow />}
+            </>
+          ) : undefined
+        }
         n={n}
         tab={tab}
         set={model.set}
         setMany={setMany}
         pending={pending}
-        offline={offline}
-        toast={toast}
       />
     </>
   );

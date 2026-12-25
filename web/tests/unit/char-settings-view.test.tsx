@@ -77,6 +77,24 @@ describe('CharGroup', () => {
     expect(keep.mock.lastCall).toEqual([false]);
   });
 
+  it('sets her standing line in full body once the slider rests, puts it back when she did not take it, and has no such row in half body', async () => {
+    const set = vi.spyOn(getBridge().avatar, 'setGround');
+    view('render');
+    const line = await screen.findByRole<HTMLInputElement>('slider', { name: '地面高度' });
+    await waitFor(() => expect(line.disabled).toBe(false));
+    fireEvent.change(line, { target: { value: '40' } });
+    await waitFor(() => expect(set.mock.calls).toEqual([[40]]));
+    set.mockRejectedValueOnce({ code: 'failed', detail: '角色未连接' });
+    fireEvent.change(line, { target: { value: '90' } });
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('地面高度未完成：角色未连接', { severity: 'danger' }));
+    expect(line.value).toBe('40');
+    cleanup();
+    await getBridge().settings.save({ 'beh.framing': 'bust' });
+    view('render');
+    await screen.findByRole('slider', { name: '角色大小' });
+    expect(screen.queryByRole('slider', { name: '地面高度' })).toBeNull();
+  });
+
   it.each([
     [{ error: 'write_failed' }, /^未能保存「泛光」：没能写入设置文件，这次修改没有保存.*关掉正在使用 config\.json 的程序/],
     [{ error: 'refused', message: '「⌘M」已用于「静音」' }, /^未能保存「泛光」：「⌘M」已用于「静音」$/],

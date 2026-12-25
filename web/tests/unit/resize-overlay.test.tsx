@@ -22,20 +22,20 @@ function mount() {
 
 it('a typed size is kept in 50–200, says when it took the limit, and does not finish the overlay', () => {
   const calls = mount();
-  const box = screen.getByRole('spinbutton', { name: '大小' });
+  const box = screen.getByRole('spinbutton', { name: '角色大小' });
   for (const text of ['10', '137', 'abc', '250']) {
     act(() => box.focus());
     fireEvent.change(box, { target: { value: text } });
     fireEvent.keyDown(box, { key: 'Enter' });
   }
   expect(calls.set.mock.calls).toEqual([[0.5], [1.37], [2]]);
-  expect(screen.getByRole('status').textContent).toBe('大小最大为 200%，已按上限取值');
+  expect(screen.getByRole('status').textContent).toBe('角色大小最大为 200%，已按上限取值');
   expect(calls.act).not.toHaveBeenCalled();
 });
 
 it('Esc in a box with a typed size puts the size back; the next one leaves', () => {
   const calls = mount();
-  const box = screen.getByRole<HTMLInputElement>('spinbutton', { name: '大小' });
+  const box = screen.getByRole<HTMLInputElement>('spinbutton', { name: '角色大小' });
   fireEvent.change(box, { target: { value: '137' } });
   fireEvent.keyDown(box, { key: 'Escape' });
   expect(box.value).toBe('100');

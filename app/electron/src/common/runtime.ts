@@ -1,5 +1,6 @@
 // The companion's runtime state in one value; `runtimeJson` is the `app.runtime` wire (web/src/bridge/runtimeSnapshot.ts).
 import type { ChildState } from './agentd.ts';
+import type { GroundLine } from './avatar-resize.ts';
 import type { Stats } from './c3.ts';
 import type { CharacterGender } from './character.ts';
 import { isObject, parseJson } from './json.ts';
@@ -75,6 +76,8 @@ interface Runtime {
   gender: CharacterGender | null;
   visibility: { hidden: boolean };
   avatar: AvatarView;
+  /** Her standing line; null while no figure of hers is on a screen. */
+  ground: GroundLine | null;
   tts: TtsView;
   services: Record<ServiceId, ServiceView>;
   installs: StartInstalls;
@@ -90,7 +93,7 @@ function initialRuntime(): Runtime {
   return {
     configError: null, configBroke: null, connection: 'offline', processes: { agentd: stopped(), avatar: stopped() }, helper: null,
     character: { current: null, shown: null, agentd: null, pending: null, switching: false, failure: null }, gender: null,
-    visibility: { hidden: false }, avatar: { character: null, appearance: null, scale: 1, speaking: false, gpuLoad: null }, tts: NO_TTS,
+    visibility: { hidden: false }, avatar: { character: null, appearance: null, scale: 1, speaking: false, gpuLoad: null }, ground: null, tts: NO_TTS,
     services: Object.fromEntries(SERVICE_IDS.map((id) => [id, { mode: 'off', state: null, pid: null, detail: null, reachable: null }])) as Record<ServiceId, ServiceView>,
     installs: {},
     restarting: [],
@@ -155,7 +158,8 @@ function runtimeJson(s: Runtime) {
     visibility: s.visibility,
     // In whole percent, as the pages show it: a resize drag moves it at every step.
     avatar: { character: s.avatar.character, appearance: s.avatar.appearance, scale: Math.round(s.avatar.scale * 100) / 100,
-      speaking: s.avatar.speaking, gpu_load: s.avatar.gpuLoad },
+      speaking: s.avatar.speaking, gpu_load: s.avatar.gpuLoad,
+      ground: s.ground && { at: Math.round(s.ground.at), min: Math.ceil(s.ground.min), max: Math.floor(s.ground.max) } },
     tts: { state: t.phase, reason: t.reason },
     services: Object.fromEntries(SERVICE_IDS.map((id) => [id, { ...s.services[id], state: s.services[id].state && wireState(s.services[id].state) }])) as
       Record<ServiceId, Omit<ServiceView, 'state'> & { state: ReturnType<typeof wireState> | null }>,

@@ -58,7 +58,6 @@
       "yaw": "Horizontal",
       "pitch": "Vertical"
     },
-    "adjustView": "Adjust Camera",
     "offWhy": "Turn on “{{name}}” first"
   },
   "sections": {
@@ -745,18 +744,6 @@
     "inMemory": "Change “{{label}}” in Memory"
   },
   "renderLoad": {
-    "title": "Live Load",
-    "fps": "Frame rate",
-    "fpsValue": "{{fps}} / {{cap}} fps",
-    "gpu": "GPU per frame",
-    "gpuValue": "{{ms}} / {{budget}} ms",
-    "gpuMeter": "GPU time per frame as a share of the frame budget",
-    "gpuNone": "GPU time isn’t available right now",
-    "ok": "GPU load is normal",
-    "hidden": "Operator hidden; no load data available",
-    "down": "Operator not running; no load data available",
-    "reloading": "Reloading the Operator; load data will appear once ready",
-    "waiting": "No render data received yet",
     "impact": {
       "gpu": "GPU",
       "gpuSmall": "GPU (small)",

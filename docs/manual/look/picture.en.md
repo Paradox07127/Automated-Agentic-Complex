@@ -17,15 +17,14 @@ Try these in order, and stop when it is better:
 2. Set [FPS Limit](app:settings/render/rnd.fps) to 45 or 30 fps.
 3. When you are not looking at her, press {key:hk_hide} to hide her. Nothing is drawn while she is hidden.
 
-**Live Load** tells you whether it helped:
+**GPU Load** at the top of the page tells you whether it helped: **Normal** means no need to change more, **High** means keep lowering. It and **Memory Use** beside it count the whole computer, not just her, so another app may be the cause.
 
-| It says | Meaning |
+When the GPU struggles, the status icon next to her also says why:
+
+| It says | What to do |
 | --- | --- |
-| GPU load is normal | No need to change more. If it still feels slow, the cause is most likely something else |
-| Picture quality exceeds GPU capacity; lower it in Settings › Graphics | The quality is too high. Keep lowering it |
+| Picture quality exceeds GPU capacity; lower it in Settings › Graphics | Keep lowering it |
 | Other apps are using the GPU heavily; motion may stutter | Close the apps that use the GPU first |
-
-This row also shows the current frame rate and how long the GPU takes to draw one frame. The fuller the bar, the harder the GPU works. **GPU Load** and **Memory Use** at the top of the page count the whole computer, not just her.
 
 > [!NOTE]
 > The frame rate drops to 30 by itself when: you are on battery and **Lower Frame Rate on Battery** is on; Low Power Mode is on in your system (on Windows, Battery saver); or the Mac is very hot. When the Mac overheats, it drops to 15.
@@ -49,6 +48,7 @@ After you change the level, the Operator reloads. It is normal for her to disapp
 | Setting | Effect | Default |
 | --- | --- | --- |
 | Operator Size | How big she is on the desktop, 50% to 200% | 100% |
+| Ground Height | How high above the bottom of the screen she stands, kept for each Operator. Only with full body | 0 px |
 | [Graphics Quality](app:settings/render/rnd.quality) | Sets all rows of the next section at once, except **Texture Filtering** | High |
 | [FPS Limit](app:settings/render/rnd.fps) | The most frames drawn per second: 120, 60, 45 or 30. Never higher than your screen's refresh rate | 60 fps |
 | [Lower Frame Rate on Battery](app:settings/render/rnd.batt) | At most 30 fps on battery, and supersampling pauses too | On |
@@ -83,17 +83,15 @@ Choose these rows as you like. Changing the quality level does not change them.
 | Setting | Effect | Default |
 | --- | --- | --- |
 | [Main Light Direction](app:settings/render/rnd.lightYaw) | Drag the dot to set which side the light comes from. Double-click to go back to the front | Front |
-| [Main Light Intensity](app:settings/render/rnd.lightStrength) | Below Main Light Direction, 25% to 200% | 100% |
-| [Operator Outline](app:settings/render/rnd.outline) | **Soft Outline** and **Strong Outline** add a line around her, which makes her easier to see on a busy desktop | Original |
+| [Main Light Intensity](app:settings/render/rnd.lightStrength) | How bright the light is, 25% to 200% | 100% |
+| [Operator Outline](app:settings/render/rnd.outline) | **Soft Outline** and **Strong Outline** add a line around her, which makes her easier to see on a busy desktop | Default |
 | [Weather](app:settings/render/rnd.weather) | **Rain** makes her wet, **Snow** puts snow on her. It has nothing to do with the real weather | Clear |
 
 For the camera angle, distance and upper body, see [Full body, upper body and photos](camera.en.md).
 
 ## Common questions
 
-**I changed too much**: Click **Restore This Page’s Defaults** at the bottom of the page. **Graphics Quality** goes back to **High**, and the camera in use (full body or upper body) is reset too. On a weaker computer, lower the level again after restoring.
-
-**Live Load shows no numbers**: She is hidden, not running or reloading. The row says which one.
+**I changed too much**: Click **Reset to Default** at the bottom right of the page. **Graphics Quality** goes back to **High**, and the camera in use (full body or upper body) is reset too. On a weaker computer, lower the level again after restoring.
 
 **I chose 120 fps but it is still 60**: Check whether your screen's refresh rate is only 60, or whether you are on battery.
 

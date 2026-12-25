@@ -21,10 +21,10 @@ function schema(key: string) {
   if (s?.kind !== 'slider') throw new Error(`${key} is not a slider setting`);
   return { min: s.min, max: s.max, initial: s.default };
 }
-type Field = 'yaw' | 'pitch' | 'zoom' | 'fov' | 'head' | 'size' | 'rise';
+type Field = 'yaw' | 'pitch' | 'zoom' | 'distance' | 'fov' | 'head' | 'size' | 'rise';
 const RANGE: Record<CameraOverlayState['framing'], Partial<Record<Field, ReturnType<typeof schema>>>> = {
   full: { yaw: schema('render_camera_yaw'), pitch: schema('render_camera_pitch'), zoom: schema('render_camera_zoom') },
-  bust: { yaw: schema('bust_camera_yaw'), pitch: schema('bust_camera_pitch'), fov: schema('bust_camera_fov'), head: schema('bust_head'),
+  bust: { yaw: schema('bust_camera_yaw'), pitch: schema('bust_camera_pitch'), distance: schema('bust_camera_distance'), fov: schema('bust_camera_fov'), head: schema('bust_head'),
     size: schema('bust_size'), rise: schema('bust_rise') },
 };
 
@@ -133,6 +133,7 @@ export function CameraRoot() {
         {row('pitch', 0.5, '°', 1)}
         {framing === 'full' ? row('zoom', 5, '%') : (
           <>
+            {row('distance', 5, '%')}
             {row('fov', 1, '°')}
             {row('head', 1, '%')}
             <div className={styles.group} role="group" aria-label={t('ring.place')}>

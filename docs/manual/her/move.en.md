@@ -38,8 +38,10 @@ When she walks and turns, her shoes, clothes and accessories make sounds. In [Se
 ## Make her bigger or smaller
 
 1. Right-click her, choose **Spot & Size**, then **Resize**.
-2. Drag the slider, from 50% to 200%. Here you can also set **Ground**: raise it and she stands a bit further above the bottom edge of the screen; lower it and her legs go below the edge. Even at the lowest setting her upper body stays visible.
+2. Drag **Operator Size**, from 50% to 200%. Here you can also set **Ground Height**: raise it and she stands a bit further above the bottom edge of the screen; lower it and her legs go below the edge. Even at the lowest setting her upper body stays visible.
 3. Click **Finish**, or press Return.
+
+You can also change both in [Settings › Graphics](app:settings/render/look-scale).
 
 ## Show only her upper body
 

@@ -37,14 +37,11 @@ export const CHAR_SECTIONS: readonly CharSection[] = [
     'rnd.bustDepth', 'rnd.bustHand', 'rnd.bustFov', 'rnd.bustHead', 'rnd.bustSize', 'rnd.bustRise', 'rnd.bustCover', 'rnd.bustEdge']),
 ];
 
-export const LOOK_SECTIONS: ReadonlySet<SectionId> = new Set(['render/light', 'render/weather', 'render/camera']);
-
 export type Impact = 'gpu' | 'gpuSmall' | 'gpuParticles' | 'memory' | 'look';
 
-/** The rows under a section's 自定义 heading, which its `tier` row's presets write; a row with an impact is tagged with it. */
-export const CUSTOM_ROWS: { section: SectionId; tier: string; rows: Readonly<Record<string, Impact | null>> } = {
+/** The rows under a section's 自定义 heading, which 画质总档's presets write; a row with an impact is tagged with it. */
+export const CUSTOM_ROWS: { section: SectionId; rows: Readonly<Record<string, Impact | null>> } = {
   section: 'render/quality',
-  tier: 'rnd.quality',
   rows: {
     'rnd.scale': 'gpu', 'rnd.aa': 'gpu', 'rnd.detail': 'gpuSmall', 'rnd.texLimit': 'memory', 'rnd.bloom': 'gpuSmall', 'rnd.particles': 'gpuParticles', 'rnd.ground': 'memory',
     'rnd.lights': 'look', 'rnd.selfShadow': 'look', 'rnd.shadow': 'look', 'rnd.texture': null, 'rnd.sharpen': null,
@@ -54,16 +51,15 @@ export const CUSTOM_ROWS: { section: SectionId; tier: string; rows: Readonly<Rec
 /** Shut in their section's 更多 until opened, or until search or a link lands on one. */
 export const MORE_ROWS: ReadonlySet<string> = new Set(['rnd.bustDepth', 'rnd.bustHand', 'rnd.bustFov', 'rnd.bustHead', 'rnd.bustSize', 'rnd.bustRise', 'rnd.bustCover', 'rnd.bustEdge']);
 
-/** Rows drawn as one direction ball (`yaw` across, `pitch` up), with the `sub` row's slider under it in the same row;
- *  `text` names its title and line under `character:rows`. 主光方向, and 镜头角度 for each framing. */
-export interface Pad { yaw: string; pitch: string; sub?: string; text: 'light' | 'camera' }
-const LIGHT_PAD = { yaw: 'rnd.lightYaw', pitch: 'rnd.lightPitch', sub: 'rnd.lightStrength', text: 'light' } as const satisfies Pad;
-export const PADS: readonly Pad[] = [LIGHT_PAD, { yaw: 'rnd.yaw', pitch: 'rnd.pitch', text: 'camera' }, { yaw: 'rnd.bustYaw', pitch: 'rnd.bustPitch', text: 'camera' }];
+/** Rows drawn as one direction ball (`yaw` across, `pitch` up); `text` names its title and line under `character:rows`. 主光方向, and 镜头角度 for each framing. */
+export interface Pad { yaw: string; pitch: string; text: 'light' | 'camera' }
+export const PADS: readonly Pad[] = [{ yaw: 'rnd.lightYaw', pitch: 'rnd.lightPitch', text: 'light' }, { yaw: 'rnd.yaw', pitch: 'rnd.pitch', text: 'camera' }, { yaw: 'rnd.bustYaw', pitch: 'rnd.bustPitch', text: 'camera' }];
 
 const bust = (saved: Readonly<Record<string, unknown>>) => saved['beh.framing'] === 'bust';
 const full = (saved: Readonly<Record<string, unknown>>) => !bust(saved);
 
 export const SHOWN_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, unknown>>) => boolean>> = {
+  'look-ground': full,
   'rnd.yaw': full,
   'rnd.pitch': full,
   'rnd.zoom': full,

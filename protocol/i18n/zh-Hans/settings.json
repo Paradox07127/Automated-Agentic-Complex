@@ -664,7 +664,7 @@
     },
     "avatar_click": "角色互动 摸头 问候 打开快速输入 打字",
     "look-scale": "角色 大小 缩放 放大 缩小 桌面",
-    "render-load": "负载 帧率 fps 显卡 GPU 性能",
+    "look-ground": "地面 高度 站立 底边 抬高 桌面 位置",
     "rnd": {
       "fps": "fps 画面 渲染 显示 画质 分辨率 性能",
       "yaw": "镜头 绕转 水平 旋转 朝向 yaw",
@@ -826,6 +826,7 @@
     "webSearchKey": "所选搜索服务的 API Key；填好后按回车或点别处即保存",
     "voiceMode": "选择该语音合成服务的运行方式",
     "lookScale": "调节{{ta}}在屏幕上的显示大小",
+    "lookGround": "{{ta}}站立水平线距屏幕底边的高度",
     "quietRange": "这段时间自动免打扰"
   },
   "feature": {

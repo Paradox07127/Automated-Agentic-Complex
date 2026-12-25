@@ -42,6 +42,7 @@
     "avatar.details": {"on": ["main"]},
     "avatar.setVisible": {"on": ["main"]},
     "avatar.setScale": {"on": ["main"]},
+    "avatar.setGround": {"on": ["main"]},
     "avatar.keepClearOfMain": {"on": ["main"]},
     "avatar.stopSpeech": {"on": ["main", "stack"]},
     "avatar.actions": {"on": ["main", "stack"]},

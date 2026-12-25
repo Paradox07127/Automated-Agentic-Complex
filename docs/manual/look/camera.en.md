@@ -28,17 +28,17 @@ The most direct way, where you see the result as you go:
 2. Drag on her to turn, and scroll to zoom in and out. You can also drag the small square and the sliders in the panel, or type numbers.
 3. Click **Finish**, or press Return. Press Esc or click **Cancel** to go back to how things were before you opened the panel.
 
-![The Adjust Camera panel: a square you can drag at the top left, Full Body, Close-Up and Reset Camera on the right, Yaw, Pitch and Zoom below, and Cancel and Finish at the bottom](../../images/camera-panel.webp)
+![The Adjust Camera panel: a square you can drag at the top left, Full Body, Close-Up and Reset Camera on the right, Horizontal, Vertical and Camera Zoom below, and Cancel and Finish at the bottom](../../images/camera-panel.webp)
 
 | In the panel | What it does |
 | --- | --- |
 | Full Body | Goes back to a distance where you see her whole body |
 | Close-Up | Zooms in to her upper body |
 | Reset Camera | Angle and distance go back to the defaults. With upper body, every item in the panel goes back to its default |
-| Yaw, Pitch | Turn left and right, look up and down |
-| Zoom | 100% to 400%. Only with full body |
-| Field of View, Head Height | Only with upper body. See below |
-| Scale, Raise, Cover the Dock | Only with upper body. On Windows it is **Cover the Taskbar** |
+| Horizontal, Vertical | Turn left and right, look up and down |
+| Camera Zoom | 100% to 400%. Only with full body |
+| Camera Distance, Field of View, Head Height | Only with upper body. See below |
+| Scale, Bottom Gap, Cover the Dock | Only with upper body. On Windows it is **Cover the Taskbar** |
 
 If you do not want to open the panel, hold ⌘ (Alt on Windows) and drag or scroll on her. The camera is saved when you let go.
 
@@ -53,8 +53,6 @@ Under **Camera** in [Settings › Graphics](app:settings/render/rnd.yaw), full b
 | [Breathing Sway](app:settings/render/rnd.sway) | Once you zoom in so far that her feet are out of view, the picture floats slowly and gently | Off |
 | [Auto Close-Up](app:settings/render/rnd.closeup) | When it is on, the camera moves in to her upper body as soon as you pat her head, pinch her cheek, or she speaks up on her own. It goes back by itself about 1.5 seconds after that ends. It does not move in while you drag her, or while she sits on a window, holds a window edge, steps out of the way or dances | Off |
 
-The **Adjust Camera** button to the right of the **Camera** heading opens the panel from the section above.
-
 ## Adjust upper body in Settings
 
 With upper body, **Camera** shows these rows instead:
@@ -66,7 +64,7 @@ With upper body, **Camera** shows these rows instead:
 | [Field of View](app:settings/render/rnd.bustFov) | 20° to 60°. The higher, the wider the view and the smaller she is | 35° |
 | [Head Height](app:settings/render/rnd.bustHead) | How high her head is in the picture, 40% to 75% | 62% |
 | [Scale](app:settings/render/rnd.bustSize) | How big the whole upper body is, 50% to 200% | 100% |
-| [Height Above Bottom Edge](app:settings/render/rnd.bustRise) | Lifts her off the bottom edge of the screen, up to 70% of the screen height | 0% |
+| [Bottom Gap](app:settings/render/rnd.bustRise) | Lifts her off the bottom edge of the screen, up to 70% of the screen height | 0% |
 | [Cover the Dock](app:settings/render/rnd.bustCover) | On Windows it is **Cover the Taskbar**. When on, she can reach the very bottom edge of the screen | Off |
 | [Lower Edge](app:settings/render/rnd.bustEdge) | How the lower end of her body ends: **Fade** turns slowly transparent, **Cut** is a clean straight line, **Auto** cuts when she touches the bottom edge and fades when she is raised. It has no effect with **3D Window** on | Auto |
 | [3D Window](app:settings/render/rnd.bustWindow) | She stands in a framed window. It turns with the pointer and when you drag it, and its background has depth | Off |
@@ -100,10 +98,10 @@ The photo is a PNG with a transparent background: only her, no desktop. It is sa
 
 ## Common questions
 
-**I cannot click Close-Up**: Zoom in with **Zoom**. The effect is the same.
+**I cannot click Close-Up**: Zoom in with **Camera Zoom**. The effect is the same.
 
 **Adjust Camera does not open**: Show her first. While she is hidden, there is no camera to adjust.
 
 **The camera is all turned around**: Open **Adjust Camera**, click **Reset Camera**, then click **Finish**.
 
-**I want her to stand higher above the bottom edge, but still in full body**: That is **Ground**. See [Move her and change her size](../her/move.en.md).
+**I want her to stand higher above the bottom edge, but still in full body**: That is [Ground Height](app:settings/render/look-ground). See [Move her and change her size](../her/move.en.md).

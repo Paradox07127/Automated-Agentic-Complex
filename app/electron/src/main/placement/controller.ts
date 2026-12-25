@@ -1,4 +1,4 @@
-import { type ResizeStart, resizeStart } from '../../common/avatar-resize.ts';
+import { type GroundLine, groundLimits, type ResizeStart, resizeStart } from '../../common/avatar-resize.ts';
 import { type Capsule, capsuleHit, capsulesBox, capsulesOf, MAX_COORDINATE } from '../../common/c3.ts';
 import type { A2cMessage } from '../../common/c3.generated.ts';
 import type { AnchorSample } from '../../common/desktop-anchor.ts';
@@ -22,6 +22,8 @@ interface PlacerOptions {
   mainWindow(): Rect | null;
   keepClearSources(): KeepClearRect[];
   unitAt(p: Point): number;
+  /** Her standing line or its limits may have changed. */
+  groundChanged(line: GroundLine | null): void;
   log(line: string): void;
 }
 
@@ -131,6 +133,32 @@ export class AvatarPlacer {
   resizeGround(ground: number): void {
     this.ground = ground;
     this.sendGround();
+    this.tellGround();
+  }
+
+  /** Her standing line, kept within the screen under her foot and saved; false without her figure. */
+  setGround(ground: number): boolean {
+    const line = this.groundLine();
+    if (!line) return false;
+    this.resizeGround(Math.min(Math.max(ground, line.min), line.max));
+    this.saveGround();
+    return true;
+  }
+
+  private groundLine(): GroundLine | null {
+    const start = this.resizeStart();
+    if (!start) return null;
+    const { min, max } = groundLimits(start.visible.h / this.o.unitAt(middle(start.visible)), start.scale);
+    return { at: Math.min(Math.max(start.ground, min), max), min, max };
+  }
+
+  private tellGround(): void {
+    this.o.groundChanged(this.groundLine());
+  }
+
+  private saveGround(): void {
+    const character = this.o.link.currentCharacter;
+    if (character !== null) saveGround(this.o.supportDir, character, this.ground ?? 0);
   }
 
   resizePreview(scale: number): void {
@@ -145,8 +173,7 @@ export class AvatarPlacer {
     this.resizePreview(scale);
     if (ground !== (this.ground ?? 0)) this.resizeGround(ground);
     else this.ground = ground;
-    const character = this.o.link.currentCharacter;
-    if (character !== null) saveGround(this.o.supportDir, character, ground);
+    this.saveGround();
   }
 
   private sendGround(retry = false): void {
@@ -194,6 +221,7 @@ export class AvatarPlacer {
     this.sources = [];
     this.sourcesAt = -Infinity;
     this.groundRetryAt = null;
+    this.tellGround();
   }
 
   private event(e: LinkEvent): void {
@@ -241,6 +269,7 @@ export class AvatarPlacer {
             at: { ...old?.at, ...(name !== null && { [name]: { x: anchor.x, y: anchor.y } }) } });
         }
         this.resizeFoot?.(anchor);
+        this.tellGround();
         break;
       }
       case 'body_action':
@@ -251,8 +280,7 @@ export class AvatarPlacer {
         const character = this.o.link.currentCharacter;
         const saved = character === null ? null : readGround(this.o.supportDir, character);
         if (saved !== null || this.ground !== null) {
-          this.ground = saved ?? 0;
-          this.sendGround();
+          this.resizeGround(saved ?? 0);
         }
         break;
       }
