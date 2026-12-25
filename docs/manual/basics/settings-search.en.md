@@ -32,12 +32,13 @@ There are two ways, and they cover different things.
 
 **Reset to Default at the bottom right of a page**: on [Operator](app:settings/behavior), [Desktop](app:settings/desktop) and [Graphics](app:settings/render) only. It changes just the page in front of you: it first lists what will change and runs only after you click **Reset to Default** again.
 
-**Restore Default Settings**: in [Settings › About](app:settings/about/reset). It first lists what will change and runs only after you confirm. All ordinary settings are restored; those on the right stay:
+**Restore All Default Settings**: in [Settings › About](app:settings/about/reset). It first lists what will change and runs only after you confirm. All ordinary settings are restored, the Operator, Desktop and Graphics pages included; those on the right stay:
 
 | Restored | Not touched |
 | --- | --- |
-| On/off switches of all features, all 8 global shortcuts | Operators, chats and memories |
-| Voice service choice, volume, Proactive Interaction, Do Not Disturb Hours | Operator, Desktop, Graphics |
+| On/off switches of all features, all 8 global shortcuts | The chosen Operator, chats and memories |
+| Settings on the Operator, Desktop and Graphics pages | Operator Size and Ground Height |
+| Voice service choice, volume, Proactive Interaction, Do Not Disturb Hours | Display language, start at login |
 | Privacy options such as screenshots and masking, except the Exclusion List | AI Engine, accounts, API Keys and usage limits |
 | Notifications, reports, updates, motion generation parameters | Service addresses, folders with access, Exclusion List |
 | Appearance, Interface Scale, her reply language | Interface language, Open at Login, desktop shortcut |

@@ -135,7 +135,7 @@ export function DataSections() {
 /** What `GET /settings/reset` names: a page row, or `less`, the feedback that made her say less of a kind. */
 const plainLabel = (row: string) => (row === 'less' ? i18next.t('surfaces:bubble.vote.less') : labelOf(row));
 
-/** 恢复默认设置: every setting but the ones the note names, agentd's plain ones too while it runs, confirmed on the white card. */
+/** 恢复全部默认设置: every setting but the ones the note names, agentd's plain ones too while it runs, confirmed on the white card. */
 export function ResetRow() {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, ro: groupRo, native, agentdOff, reload } = useSettings();

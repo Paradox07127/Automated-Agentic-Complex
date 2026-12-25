@@ -14,7 +14,7 @@ export type Setting = {
   live?: 'appearance' | 'agentd' | 'renderer';
   /** agentd's `POST /context/privacy/preview` revoke kind: turned off, agentd deletes what was stored under it. */
   revoke?: string;
-  /** 恢复默认设置 leaves it as it is. */
+  /** 恢复全部默认设置 leaves it as it is. */
   keep?: true;
 } & (
   | { kind: 'toggle'; default: boolean }
@@ -168,8 +168,7 @@ const TABLE = [
     ],
     "default": "always",
     "windowsDefault": "never",
-    "restart": "none",
-    "keep": true
+    "restart": "none"
   },
   {
     "key": "switch_title",
@@ -177,8 +176,7 @@ const TABLE = [
     "page": "desktop/overlays",
     "kind": "toggle",
     "default": true,
-    "restart": "none",
-    "keep": true
+    "restart": "none"
   },
   {
     "key": "voice_hotkey",
@@ -619,7 +617,6 @@ const TABLE = [
     ],
     "default": "roam",
     "restart": "none",
-    "keep": true,
     "live": "agentd"
   },
   {
@@ -633,7 +630,6 @@ const TABLE = [
     ],
     "default": "full",
     "restart": "none",
-    "keep": true,
     "live": "agentd"
   },
   {
@@ -648,8 +644,7 @@ const TABLE = [
       "30"
     ],
     "default": "60",
-    "restart": "none",
-    "keep": true
+    "restart": "none"
   },
   {
     "key": "render_camera_track",
@@ -662,7 +657,6 @@ const TABLE = [
     ],
     "default": "stage",
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -672,7 +666,6 @@ const TABLE = [
     "kind": "toggle",
     "default": true,
     "restart": "none",
-    "keep": true,
     "live": "agentd"
   },
   {
@@ -682,7 +675,6 @@ const TABLE = [
     "kind": "toggle",
     "default": true,
     "restart": "none",
-    "keep": true,
     "live": "agentd"
   },
   {
@@ -692,7 +684,6 @@ const TABLE = [
     "kind": "toggle",
     "default": false,
     "restart": "none",
-    "keep": true,
     "live": "agentd"
   },
   {
@@ -701,8 +692,7 @@ const TABLE = [
     "page": "behavior/touch",
     "kind": "toggle",
     "default": true,
-    "restart": "none",
-    "keep": true
+    "restart": "none"
   },
   {
     "key": "touch_regions",
@@ -710,8 +700,7 @@ const TABLE = [
     "page": "behavior/touch",
     "kind": "toggle",
     "default": true,
-    "restart": "none",
-    "keep": true
+    "restart": "none"
   },
   {
     "key": "cheek_pinch",
@@ -719,8 +708,7 @@ const TABLE = [
     "page": "behavior/touch",
     "kind": "toggle",
     "default": false,
-    "restart": "none",
-    "keep": true
+    "restart": "none"
   },
   {
     "key": "greet_on_resume",
@@ -728,8 +716,7 @@ const TABLE = [
     "page": "behavior/touch",
     "kind": "toggle",
     "default": true,
-    "restart": "none",
-    "keep": true
+    "restart": "none"
   },
   {
     "key": "drag_inertia",
@@ -737,8 +724,7 @@ const TABLE = [
     "page": "behavior/expression",
     "kind": "toggle",
     "default": true,
-    "restart": "none",
-    "keep": true
+    "restart": "none"
   },
   {
     "key": "speech_expressions",
@@ -746,8 +732,7 @@ const TABLE = [
     "page": "behavior/expression",
     "kind": "toggle",
     "default": true,
-    "restart": "avatar",
-    "keep": true
+    "restart": "avatar"
   },
   {
     "key": "render_facing_mode",
@@ -762,7 +747,6 @@ const TABLE = [
     ],
     "default": "auto",
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -771,8 +755,7 @@ const TABLE = [
     "page": "desktop/overlays",
     "kind": "toggle",
     "default": true,
-    "restart": "none",
-    "keep": true
+    "restart": "none"
   },
   {
     "key": "desktop_bubble",
@@ -780,8 +763,7 @@ const TABLE = [
     "page": "desktop/overlays",
     "kind": "toggle",
     "default": true,
-    "restart": "none",
-    "keep": true
+    "restart": "none"
   },
   {
     "key": "desktop_bubble_opacity",
@@ -793,8 +775,7 @@ const TABLE = [
     "step": 0.05,
     "format": "percent",
     "default": 0.9,
-    "restart": "none",
-    "keep": true
+    "restart": "none"
   },
   {
     "key": "desktop_hover_hints",
@@ -802,8 +783,7 @@ const TABLE = [
     "page": "desktop/overlays",
     "kind": "toggle",
     "default": true,
-    "restart": "none",
-    "keep": true
+    "restart": "none"
   },
   {
     "key": "dance_cache_gb",
@@ -829,7 +809,6 @@ const TABLE = [
     "format": "degrees",
     "default": 0,
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -843,7 +822,6 @@ const TABLE = [
     "format": "degrees",
     "default": 0,
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -857,8 +835,7 @@ const TABLE = [
       "off"
     ],
     "default": "taa",
-    "restart": "avatar",
-    "keep": true
+    "restart": "avatar"
   },
   {
     "key": "render_shadow",
@@ -871,8 +848,7 @@ const TABLE = [
       "512"
     ],
     "default": "1024",
-    "restart": "avatar",
-    "keep": true
+    "restart": "avatar"
   },
   {
     "key": "render_ground_shadow",
@@ -886,7 +862,6 @@ const TABLE = [
     ],
     "default": "cast",
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -899,8 +874,7 @@ const TABLE = [
     "step": 0.05,
     "format": "percent",
     "default": 0,
-    "restart": "avatar",
-    "keep": true
+    "restart": "avatar"
   },
   {
     "key": "render_scale",
@@ -912,8 +886,7 @@ const TABLE = [
     "step": 0.01,
     "format": "percent",
     "default": 1,
-    "restart": "avatar",
-    "keep": true
+    "restart": "avatar"
   },
   {
     "key": "render_model_detail",
@@ -926,8 +899,7 @@ const TABLE = [
       "50"
     ],
     "default": "100",
-    "restart": "avatar",
-    "keep": true
+    "restart": "avatar"
   },
   {
     "key": "render_texture_limit",
@@ -940,8 +912,7 @@ const TABLE = [
       "512"
     ],
     "default": "0",
-    "restart": "avatar",
-    "keep": true
+    "restart": "avatar"
   },
   {
     "key": "render_self_shadow",
@@ -949,8 +920,7 @@ const TABLE = [
     "page": "render/quality",
     "kind": "toggle",
     "default": true,
-    "restart": "avatar",
-    "keep": true
+    "restart": "avatar"
   },
   {
     "key": "render_extra_lights",
@@ -958,8 +928,7 @@ const TABLE = [
     "page": "render/quality",
     "kind": "toggle",
     "default": true,
-    "restart": "avatar",
-    "keep": true
+    "restart": "avatar"
   },
   {
     "key": "render_bloom",
@@ -967,8 +936,7 @@ const TABLE = [
     "page": "render/quality",
     "kind": "toggle",
     "default": true,
-    "restart": "avatar",
-    "keep": true
+    "restart": "avatar"
   },
   {
     "key": "render_particles",
@@ -976,8 +944,7 @@ const TABLE = [
     "page": "render/quality",
     "kind": "toggle",
     "default": true,
-    "restart": "avatar",
-    "keep": true
+    "restart": "avatar"
   },
   {
     "key": "render_texture_filter",
@@ -992,8 +959,7 @@ const TABLE = [
       "16"
     ],
     "default": "4",
-    "restart": "avatar",
-    "keep": true
+    "restart": "avatar"
   },
   {
     "key": "battery_low_fps",
@@ -1001,8 +967,7 @@ const TABLE = [
     "page": "render/quality",
     "kind": "toggle",
     "default": true,
-    "restart": "none",
-    "keep": true
+    "restart": "none"
   },
   {
     "key": "render_outline",
@@ -1016,7 +981,6 @@ const TABLE = [
     ],
     "default": "original",
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -1031,7 +995,6 @@ const TABLE = [
     "format": "degrees",
     "default": 0,
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -1045,7 +1008,6 @@ const TABLE = [
     "format": "degrees",
     "default": 0,
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -1059,7 +1021,6 @@ const TABLE = [
     "format": "percent",
     "default": 1,
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -1072,8 +1033,7 @@ const TABLE = [
       "quick_input"
     ],
     "default": "interact",
-    "restart": "none",
-    "keep": true
+    "restart": "none"
   },
   {
     "key": "render_secondary_motion",
@@ -1081,8 +1041,7 @@ const TABLE = [
     "page": "behavior/expression",
     "kind": "toggle",
     "default": true,
-    "restart": "avatar",
-    "keep": true
+    "restart": "avatar"
   },
   {
     "key": "render_imported_physics",
@@ -1091,7 +1050,6 @@ const TABLE = [
     "kind": "toggle",
     "default": true,
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -1101,7 +1059,6 @@ const TABLE = [
     "kind": "toggle",
     "default": true,
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -1115,7 +1072,6 @@ const TABLE = [
     "format": "percent",
     "default": 1,
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -1129,7 +1085,6 @@ const TABLE = [
     ],
     "default": "wood",
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -1143,7 +1098,6 @@ const TABLE = [
     "format": "percent",
     "default": 0,
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -1158,7 +1112,6 @@ const TABLE = [
     ],
     "default": "clear",
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -1172,7 +1125,6 @@ const TABLE = [
     "format": "percent",
     "default": 1,
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -1182,7 +1134,6 @@ const TABLE = [
     "kind": "toggle",
     "default": false,
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -1195,8 +1146,7 @@ const TABLE = [
       "events"
     ],
     "default": "off",
-    "restart": "none",
-    "keep": true
+    "restart": "none"
   },
   {
     "key": "bust_camera_yaw",
@@ -1209,7 +1159,6 @@ const TABLE = [
     "format": "degrees",
     "default": 0,
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -1223,7 +1172,6 @@ const TABLE = [
     "format": "degrees",
     "default": 0,
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -1237,7 +1185,6 @@ const TABLE = [
     "format": "percent",
     "default": 1,
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -1251,7 +1198,6 @@ const TABLE = [
     "format": "degrees",
     "default": 35,
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -1265,7 +1211,6 @@ const TABLE = [
     "format": "percent",
     "default": 0.62,
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -1279,7 +1224,6 @@ const TABLE = [
     "format": "percent",
     "default": 1,
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -1293,7 +1237,6 @@ const TABLE = [
     "format": "percent",
     "default": 0,
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -1303,7 +1246,6 @@ const TABLE = [
     "kind": "toggle",
     "default": false,
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -1318,7 +1260,6 @@ const TABLE = [
     ],
     "default": "auto",
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -1328,7 +1269,6 @@ const TABLE = [
     "kind": "toggle",
     "default": false,
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -1342,7 +1282,6 @@ const TABLE = [
     ],
     "default": "page",
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -1356,7 +1295,6 @@ const TABLE = [
     "format": "percent",
     "default": 1,
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -1370,7 +1308,6 @@ const TABLE = [
     "format": "percent",
     "default": 1,
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -1380,7 +1317,6 @@ const TABLE = [
     "kind": "toggle",
     "default": true,
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -1390,7 +1326,6 @@ const TABLE = [
     "kind": "toggle",
     "default": true,
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -1404,7 +1339,6 @@ const TABLE = [
     "format": "percent",
     "default": 1.2,
     "restart": "none",
-    "keep": true,
     "live": "renderer"
   },
   {
@@ -1421,8 +1355,7 @@ const TABLE = [
       "custom"
     ],
     "default": "high",
-    "restart": "none",
-    "keep": true
+    "restart": "none"
   }
 ] as const satisfies readonly Setting[];
 

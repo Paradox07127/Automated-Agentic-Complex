@@ -57,7 +57,7 @@ related: first-steps, wheel, quick-input, voice
 > [!NOTE]
 > 在 Mac 上，用单独的右 Option 说话要给「输入监控」权限。换成普通组合键就不需要。
 
-想全部改回来，用[恢复默认设置](app:settings/about/reset)；它会把其他普通设置也一起恢复，见[搜索和恢复默认](../basics/settings-search.md)。
+想全部改回来，用[恢复全部默认设置](app:settings/about/reset)；它会把其他普通设置也一起恢复，见[搜索和恢复默认](../basics/settings-search.md)。
 
 ## 常见问题
 

@@ -19,7 +19,7 @@ def _backends_read(agent, saved):
         "deepseek" if h.provider == "acp" else h.provider for h in (HARNESSES[engine["backend"]] for engine in engines)}
 
 
-# The runtime settings 恢复默认设置 puts back, by their row on the settings page
+# The runtime settings 恢复全部默认设置 puts back, by their row on the settings page
 PLAIN = {"k_ask": "interactive_tools", "approvalMode": "approval_mode"}
 
 
@@ -195,7 +195,7 @@ class SettingsMixin:
         self._proactive_settings_get()
 
     def _plain_settings(self):
-        """The character agent's settings 恢复默认设置 puts back that differ from their default."""
+        """The character agent's settings 恢复全部默认设置 puts back that differ from their default."""
         from character_agent.services.settings import DEFAULTS
         saved = self.server.character_agent.settings.snapshot()
         return {row: (key, DEFAULTS[key]) for row, key in PLAIN.items() if saved[key] != DEFAULTS[key]}

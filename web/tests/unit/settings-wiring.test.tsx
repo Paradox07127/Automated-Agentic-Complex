@@ -106,8 +106,8 @@ it('恢复默认 puts every setting back but the ones marked to stay, agentd\'s 
   expect(request.mock.calls.some(([method]) => method === 'POST')).toBe(false);
   await click(within(ask).getByRole('button', { name: '恢复默认' }));
   expect(request.mock.calls.filter(([method, p]) => method === 'POST' && p === '/settings/reset')).toHaveLength(1);
-  expect(save.mock.calls).toEqual([[{ wintext: false, shot: false, bgshot: false, n_done: 'card', voiceProvider: 'breeze_cpp', update: true }]]);
-  expect(screen.getByText('已恢复默认设置')).toBeTruthy();
+  expect(save.mock.calls).toEqual([[{ wintext: false, shot: false, bgshot: false, 'rnd.bloom': true, 'beh.stay': 'roam', n_done: 'card', voiceProvider: 'breeze_cpp', update: true }]]);
+  expect(screen.getByText('已恢复全部默认设置')).toBeTruthy();
 });
 
 it('恢复默认 without the background service says which settings it leaves, and resets the rest', async () => {
@@ -307,9 +307,9 @@ describe('hot keys', () => {
     expect(save).toHaveBeenCalledWith({ hk_hide: 'control+option+j' });
   });
 
-  it.each([['mac', 'command+f', '⌘F 已被「搜索设置」占用'], ['windows', 'control+2', 'Ctrl+2 已被「搜索设置」占用']] as const)('saves nothing when the shell says the combo is taken on %s', async (platform, combo, said) => {
+  it.each([['mac', 'command+f', '⌘F 已被「搜索当前页」占用'], ['windows', 'control+2', 'Ctrl+2 已被「搜索当前页」占用']] as const)('saves nothing when the shell says the combo is taken on %s', async (platform, combo, said) => {
     window.agenticComplex = { ...window.agenticComplex!, platform };
-    vi.spyOn(window.agenticComplex.settings, 'validateHotkey').mockResolvedValue({ ok: false, conflictWith: '搜索设置' });
+    vi.spyOn(window.agenticComplex.settings, 'validateHotkey').mockResolvedValue({ ok: false, conflictWith: '搜索当前页' });
     const { save } = await record(combo);
     expect(screen.getByText(said, { exact: false })).toBeTruthy();
     expect(save).not.toHaveBeenCalled();

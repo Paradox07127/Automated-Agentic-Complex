@@ -492,7 +492,7 @@
     "datadir": "数据文件夹",
     "delrecent": "清除最近观察记录",
     "delact": "清空活动记录",
-    "reset": "恢复默认设置",
+    "reset": "恢复全部默认设置",
     "delall": "删除所有本地数据",
     "ver": "版本",
     "desktopShortcut": "桌面快捷方式",

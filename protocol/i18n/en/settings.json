@@ -499,7 +499,7 @@
     "datadir": "Data Folder",
     "delrecent": "Clear Recent Observations",
     "delact": "Clear Activity Records",
-    "reset": "Restore Default Settings",
+    "reset": "Restore All Default Settings",
     "delall": "Delete All Local Data",
     "ver": "Version",
     "desktopShortcut": "Desktop Shortcut",

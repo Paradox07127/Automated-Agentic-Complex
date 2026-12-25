@@ -47,7 +47,7 @@ export type Setting = {
   live?: 'appearance' | 'agentd' | 'renderer';
   /** agentd's `POST /context/privacy/preview` revoke kind: turned off, agentd deletes what was stored under it. */
   revoke?: string;
-  /** 恢复默认设置 leaves it as it is. */
+  /** 恢复全部默认设置 leaves it as it is. */
   keep?: true;
 } & (
   | { kind: 'toggle'; default: boolean }

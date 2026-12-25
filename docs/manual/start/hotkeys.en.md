@@ -57,7 +57,7 @@ A combination needs ⌃, ⌥ or ⌘ (on Windows, Ctrl or Alt; the Windows key ca
 > [!NOTE]
 > On a Mac, talking with the right Option key on its own needs the Input Monitoring permission. A regular combination does not.
 
-To change them all back, use [Restore Default Settings](app:settings/about/reset); it restores the other ordinary settings too, see [Search and restore defaults](../basics/settings-search.en.md).
+To change them all back, use [Restore All Default Settings](app:settings/about/reset); it restores the other ordinary settings too, see [Search and restore defaults](../basics/settings-search.en.md).
 
 ## Common problems
 
