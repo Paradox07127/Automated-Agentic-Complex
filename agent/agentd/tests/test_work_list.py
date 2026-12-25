@@ -656,6 +656,8 @@ class WorkWordsTest(WorkListCase):
             self.controller.close()
         server.consent = ConsentPolicy(old.path, old.capabilities)
         self.controller = server.character_agent = CharacterAgentController(server, self.root, session_factory=self.factory)
+        self.addCleanup(self.controller.workspace.close)
+        self.addCleanup(self.controller.store.close)
         self.addCleanup(self.controller.close)
         self.controller.job_runner.start()
         until(self, lambda: self.work(ident)['state'] != 'queued', HANG)
