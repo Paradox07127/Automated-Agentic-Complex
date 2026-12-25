@@ -463,7 +463,7 @@ class Line(threading.Event):
                 error = "context_cleared"
             user_cut = state == "cancelled" and not error and self.user_cut
             # once another voice took over, the rest was only written
-            cut = user_cut and utterance is not None and relay is daemon.speech and daemon.speech_readers
+            cut = user_cut and not self.held and utterance is not None and relay is daemon.speech and daemon.speech_readers
             kept = daemon._heard.get(line_id) if cut else words if user_cut else None
             if cut and kept is None \
                     and not any(clause["played"] in PLAYING for clause in relay.utterance(utterance)):

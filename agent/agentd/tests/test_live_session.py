@@ -1047,7 +1047,8 @@ class ReconnectTest(unittest.TestCase):
 
     def test_a_stop_while_a_sleeping_session_reconnects_drops_the_waiting_request_and_ends_it_only_without_one(self):
         for asked, stop, on in ((True, dict(phase="text", text="停"), True), (True, dict(phase="interrupt", token="t"), True),
-                                (False, dict(phase="text", text="停"), False)):
+                                (False, dict(phase="text", text="停"), False), (True, dict(phase="text", text="别说了"), True),
+                                (False, dict(phase="text", text="别说了"), False)):
             with self.subTest(asked=asked, stop=stop["phase"]):
                 s, gate = self.stream(), threading.Event()
                 s.router.always = ASK

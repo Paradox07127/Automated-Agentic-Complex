@@ -47,6 +47,7 @@
         "command": {
           "enum": [
             "stop",
+            "hush",
             "mute",
             "unmute",
             "deny"

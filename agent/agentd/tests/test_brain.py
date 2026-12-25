@@ -44,7 +44,8 @@ class MarkerStreamTest(unittest.TestCase):
 
 class ParseCommandTest(unittest.TestCase):
     def test_commands(self):
-        cases = {"stop": ("停下", "别说了。", "Stop.", "Be quiet!", "やめて。", "静かにしてください"),
+        cases = {"stop": ("停下", "停", "Stop.", "やめて。"),
+                 "hush": ("别说了。", "闭嘴", "Be quiet!", "shut up", "hush", "Stop talking.", "黙って", "静かにしてください"),
                  "deny": ("拒绝", "示例甲，不批准", "reject it", "却下して"),
                  "mute": ("静音", "Mute, please", "ミュートして"), "unmute": ("取消静音！", "unmute", "ミュート解除")}
         for action, texts in cases.items():

@@ -37,6 +37,7 @@ from traces.trace_store import TraceStore
 import test_server
 from test_character_agent_runtime import FakeSession, chat
 from test_sessions import fake_argv
+from test_turn import relay_for
 
 
 def history_rows(history):
@@ -1516,6 +1517,38 @@ class IntegrationTests(IntegrationFixture):
         self.gates['TASK'].set()
         until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=HANG)
 
+    def test_be_quiet_while_she_works_only_silences_her_and_the_rest_is_shown_and_kept(self):
+        tts, speech = relay_for(self, segments=2)
+        self.server.speech, self.server.speech_readers = speech, 1
+        body = self.streaming_answer(first='第一段。先看一眼。')
+        self.assertEqual(self.request('POST', '/say', {'text': '别说了'}), (200, {'command': 'hush'}))
+        self.assertEqual((speech.busy(), self.server._announce_slots), (False, {}))
+        self.assertEqual((self.state(body['run_id']), self.foreground.interrupted), ('running', 0))
+        said = len(tts.bodies)
+        self.release.set()
+        until(self, lambda: tts.bodies, timeout=HANG)
+        first = tts.bodies[0][1]['speech_id']
+        receipt = lambda state, sample, **why: self.assertEqual(self.request('POST', '/speech/playback', {'speech_id': first, 'clause_id': None, 'state': state, 'sample': sample, 'rate': 48000, **why})[0], 200)  # noqa: E731
+        receipt('started', 0)
+        self.server.announce({'ts': 1.0, 'level': 'P1', 'kind': 'session_failed', 'headline': '另一个会话出错了',
+                              'project': '/repo', 'session_id': None, 'detail': None})
+        self.assertTrue(self.server._announce_slots)
+        until(self, lambda: not self.server._live_lines, timeout=HANG)
+        whole = '第一段。先看一眼。第二段。'
+        self.assertEqual((self.said(body['line_id']), len(tts.bodies)), (whole, said))
+        self.script = chat
+        self.line('你好')
+        until(self, lambda: len(tts.bodies) > said and not self.server._live_lines, timeout=HANG)
+        row = next(r for r in history_rows(self.server.history) if r['turn_id'] == body['line_id'])
+        self.assertEqual((row['state'], row['reply']), ('completed', whole))
+
+    def test_be_quiet_ends_a_reply_that_is_only_spoken(self):
+        receipt('interrupted', 4800, reason='client_cancel')  # the player's word on the cut comes last
+        with patch.object(support.FakeRelay, 'busy', lambda relay: True):
+            speech = self.server.speech = support.FakeRelay()
+            self.assertEqual(self.request('POST', '/say', {'text': 'Be quiet'}), (200, {'command': 'hush'}))
+            self.assertIn(('cancel', 'client_cancel', True), speech.calls)
+
     def test_talking_keeps_the_foreground_and_a_side_at_work_and_a_spoken_stop_ends_the_side(self):
         task = self.busy_foreground()
         generation = self.server.turn_generation
@@ -1535,8 +1568,8 @@ class IntegrationTests(IntegrationFixture):
         self.gates['TASK'].set()
         until(self, lambda: self.state(task['run_id']) == 'completed', timeout=3)
 
-    def streaming_answer(self, obey=True):
-        """A foreground answer that has shown 第一段。 and holds until released, or (obey) until it is cancelled; then it
+    def streaming_answer(self, obey=True, first='第一段。'):
+        """A foreground answer that has shown first and holds until released, or (obey) until it is cancelled; then it
         writes 第二段。, as a CLI still flushing its turn would."""
         self.release = threading.Event()
         self.addCleanup(self.release.set)
@@ -1544,15 +1577,15 @@ class IntegrationTests(IntegrationFixture):
             self.foreground = session
             fields = {'item_id': 'answer', 'kind': 'assistant_text', 'phase': 'final'}
             yield {'type': 'item', **fields, 'status': 'started'}
-            yield {'type': 'text_delta', **fields, 'status': 'delta', 'text': '第一段。'}
+            yield {'type': 'text_delta', **fields, 'status': 'delta', 'text': first}
             while not self.release.wait(.01) and not (obey and options['cancelled']()): pass
             yield {'type': 'text_delta', **fields, 'status': 'delta', 'text': '第二段。'}
             yield {'type': 'item', **fields, 'status': 'completed'}
-            yield {'type': 'result', 'success': True, 'text': '第一段。第二段。'}
+            yield {'type': 'result', 'success': True, 'text': first + '第二段。'}
         self.script = script
         status, body = self.request('POST', '/say', {'text': '写一篇长文'})
         self.assertEqual(status, 202, body)
-        until(self, lambda: self.said(body['line_id']) == '第一段。' and self.controller.busy(), timeout=3)
+        until(self, lambda: self.said(body['line_id']) == first and self.controller.busy(), timeout=3)
         return body
 
     def said(self, line_id):

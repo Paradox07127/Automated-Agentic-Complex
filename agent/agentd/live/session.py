@@ -7,7 +7,6 @@ import time
 
 from brain.egress import EgressPolicy
 from brain.language import SUPPORTED
-from brain.parser import parse_command
 from infra import plugins
 from infra.platform import SHORTCUT_MODIFIER
 from live.commands import Command
@@ -15,7 +14,7 @@ from live.desktop import Desktop, Refused, edit_anchor
 from live.form import Form, parse as form_of
 from live.guidance import localized, takeover_reply
 from live.geometry import changes, overlaps
-from live.intent import Destination, destination, no_view, stops, takes_over, targeted
+from live.intent import Destination, destination, no_view, stop_word, stops, takes_over, targeted
 from live.journal import Journal
 from brain.request_bounds import forbids_live, outside
 from live.metrics import Timings
@@ -789,7 +788,7 @@ class LiveSessions:
                     self._notice(live, "interrupted")
                     self._report_jobs(live)
                     return accepted()
-                if parse_command(text, names=()) != {"action": "stop"}:
+                if not stop_word(text):
                     return accepted()
             elif phase != "end":
                 if live.drafting:

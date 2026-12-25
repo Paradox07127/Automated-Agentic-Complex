@@ -1930,7 +1930,7 @@ export type SayResponse = {
   run_id: string;
   runtime: string | null;
   side: boolean;
-} | { command: 'stop' | 'mute' | 'unmute' | 'deny'; request_id?: string };
+} | { command: 'stop' | 'hush' | 'mute' | 'unmute' | 'deny'; request_id?: string };
 
 /** protocol/C6-agentd-api/schemas/voice-reset.json */
 export interface VoiceResetResponse {
@@ -2090,7 +2090,7 @@ export type ConversationMessageResponse = {
   run_id: string;
   runtime: string | null;
   side: boolean;
-} | { command: 'stop' | 'mute' | 'unmute' | 'deny'; request_id?: string } | { state: 'sent' | 'answered'; run_id?: string; job_id?: string };
+} | { command: 'stop' | 'hush' | 'mute' | 'unmute' | 'deny'; request_id?: string } | { state: 'sent' | 'answered'; run_id?: string; job_id?: string };
 
 /** protocol/C6-agentd-api/schemas/agent-scope.json */
 export interface AgentScopeResponse {

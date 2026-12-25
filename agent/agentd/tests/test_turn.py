@@ -340,6 +340,10 @@ class TurnTest(test_server.FeedServerCase):
         self.assertEqual(shell.log.count("desktop_act"), 0)
         self.assertNotIn("error", leases.call("run-2", "desktop_act", act))
 
+    def test_be_quiet_with_nothing_said_reaches_no_model(self):
+        self.assertEqual(self.say("别说了"), (200, {"command": "hush"}))
+        self.assertEqual((self.server.mouth.calls, self.server._live_lines), ([], set()))
+
     def test_a_line_whose_cleanup_fails_still_frees_the_mouth(self):
         self.server.speech = None
 

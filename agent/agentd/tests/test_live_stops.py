@@ -9,7 +9,7 @@ from live import intent
 
 class StopsTest(unittest.TestCase):
     def test_explicit_stop_interrupts_the_session(self):
-        for text in ("先停", "小王，别动！", "等等，等等", "等等", "Hold on!", "CANCEL THAT", "待って", "もういい"):
+        for text in ("先停", "小王，别动！", "等等，等等", "等等", "Hold on!", "CANCEL THAT", "待って", "もういい", "停下", "别说了", "Be quiet."):
             self.assertTrue(intent.stops(text), text)
 
     def test_a_stop_phrase_inside_a_longer_instruction_is_not_a_stop(self):

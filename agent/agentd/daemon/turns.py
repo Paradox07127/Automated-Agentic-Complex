@@ -60,7 +60,8 @@ class TurnsMixin:
         if self._other_topic(said.conversation_id):
             return 409, {"error": "conversation_not_active"}
         self._user_took_over()
-        self.guide.clear("user_spoke")
+        if command != {"action": "hush"}:
+            self.guide.clear("user_spoke")
         self._nudged.clear()
         if plugins.on("light_ai"):
             self.proactive_log.said(said.text, said.reply_to, self.clock())
@@ -211,6 +212,11 @@ class TurnsMixin:
         if action == "stop":
             if self.stop_turn("stop")[0] == "not_stopped":
                 return 409, {"error": "not_stopped"}
+        elif action == "hush":
+            if self.character_agent.busy():
+                self.hush()
+            elif self.busy() or self._live_lines:
+                self.stop_turn("stop")
         elif action in ("mute", "unmute"):
             self.set_mute(action == "mute")
         elif action == "deny":

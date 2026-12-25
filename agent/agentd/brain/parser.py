@@ -2,11 +2,11 @@ import functools
 import re
 
 # English keys are matched lower-cased.
-_EXACT = {"停下": "stop", "停": "stop", "停一下": "stop", "别说了": "stop", "闭嘴": "stop",
+_EXACT = {"停下": "stop", "停": "stop", "停一下": "stop", "别说了": "hush", "闭嘴": "hush",
           "拒绝": "deny", "不批准": "deny", "驳回": "deny",
           "静音": "mute", "取消静音": "unmute", "解除静音": "unmute",
-          **dict.fromkeys(("stop", "stop talking", "be quiet", "quiet", "shut up", "hush",
-                           "止まって", "やめて", "黙って", "ストップ", "静かに", "静かにして"), "stop"),
+          **dict.fromkeys(("stop", "止まって", "やめて", "ストップ"), "stop"),
+          **dict.fromkeys(("stop talking", "be quiet", "quiet", "shut up", "hush", "黙って", "静かに", "静かにして"), "hush"),
           **dict.fromkeys(("deny", "deny it", "reject", "reject it", "decline", "don't approve",
                            "拒否", "拒否して", "却下", "却下して", "承認しない"), "deny"),
           **dict.fromkeys(("mute", "ミュート", "ミュートして"), "mute"),

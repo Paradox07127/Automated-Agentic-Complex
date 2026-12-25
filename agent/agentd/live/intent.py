@@ -131,10 +131,13 @@ _STOP = re.compile(
     + "(?:(?:" + "|".join(map(re.escape, sorted(_STOP_PHRASES, key=len, reverse=True))) + ")" + _STOP_FILLER + ")+")
 
 
+def stop_word(text):
+    """Whether it is one of the chat's commands to stop or be quiet, which mean the same here."""
+    return parse_command(text, names=()) in ({"action": "stop"}, {"action": "hush"})
+
+
 def stops(text):
-    if parse_command(text, names=()) == {"action": "stop"}:
-        return True
-    return bool(_STOP.fullmatch(text.strip().lower().replace("’", "'")))
+    return stop_word(text) or bool(_STOP.fullmatch(text.strip().lower().replace("’", "'")))
 
 
 _TAKEOVER = re.compile(
