@@ -61,7 +61,7 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
     daemon_threads = True
     # A page opens several independent reads at once. Buffer that burst until accept() catches up.
     request_queue_size = max(32, LocalServer.request_queue_size)
-    max_connections = 32
+    max_connections = 256  # each approval that waits for the user holds one, beside those of the pages
     request_idle_timeout = 15  # seconds waiting for socket I/O, including a blocked stream write
 
     def process_request(self, request, client_address):

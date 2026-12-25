@@ -186,6 +186,18 @@ class ServerTest(unittest.TestCase):
         hook.start()
         return hook, result, self.wait_for_approval()
 
+    def test_many_agents_that_wait_for_an_answer_leave_the_pages_their_connections(self):
+        self.server.broker.window = 60.0
+        for i in range(48):
+            waiting = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+            self.addCleanup(waiting.close)
+            waiting.request("POST", "/hook/claude", json.dumps({"hook_event_name": "PermissionRequest", "session_id": f"s{i}", "cwd": "/w",
+                                                                "tool_name": "Bash", "tool_input": {"command": f"echo {i}"}}),
+                            {"Authorization": f"Bearer {HOOK}", "Content-Type": "application/json"})
+        support.until(self, lambda: len(self.server.broker.pending()) == 48, support.HANG, "not every agent waits")
+        cards = self.request("GET", "/approvals")[1]["approvals"]
+        self.assertEqual((len(cards), self.decide(cards[-1], "allow")), (48, (200, {"ok": True})))
+
     def decide(self, card, decision):
         return self.request("POST", f"/approvals/{card['request_id']}/decision",
                             {"decision": decision, "generation": card["generation"]})
