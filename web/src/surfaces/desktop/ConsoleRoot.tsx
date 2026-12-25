@@ -1,6 +1,8 @@
+import { QueryClientProvider } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CONSOLE_LIFT } from '../../../../protocol/ui-bridge/desktop.mts';
 import { getBridge } from '../../bridge';
+import { createQueryClient } from '../../data/queryClient';
 import { ConsoleSlot } from './cmd/console/ConsoleSlot';
 import { useAnchor } from './hooks/useAnchor';
 import { useCommand } from './hooks/useCommand';
@@ -23,6 +25,7 @@ export function ConsoleRoot() {
   const state = useDesktopState(unvoiced);
   const presence = usePresence();
   const [open, setOpen] = useState(false);
+  const [queryClient] = useState(createQueryClient);
   const hide = useCallback(() => setOpen(false), []);
   const command = useCommand(hide);
   useEffect(() => {
@@ -50,7 +53,11 @@ export function ConsoleRoot() {
 
   return (
     <div ref={rootRef} className={styles.root} data-surface-root="console">
-      {open && <ConsoleSlot state={state} presence={presence} close={close} maxHeight={room > CLEAR ? room - CLEAR : undefined} />}
+      {open && (
+        <QueryClientProvider client={queryClient}>
+          <ConsoleSlot state={state} presence={presence} close={close} maxHeight={room > CLEAR ? room - CLEAR : undefined} />
+        </QueryClientProvider>
+      )}
     </div>
   );
 }

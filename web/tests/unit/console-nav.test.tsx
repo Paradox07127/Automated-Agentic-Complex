@@ -1,10 +1,8 @@
-import { QueryClientProvider } from '@tanstack/react-query';
 import { act as flush, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { DesktopCommand, DesktopState } from '../../src/bridge/protocol';
 import type { RuntimeProcess } from '../../src/bridge/runtimeSnapshot';
-import { createQueryClient } from '../../src/data/queryClient';
 import { ConsoleRoot } from '../../src/surfaces/desktop/ConsoleRoot';
 import { pendingOf, state } from './desktopHarness';
 import { stubMatchMedia } from './mediaStub';
@@ -29,7 +27,7 @@ function mount(patch: { hidden?: boolean; agentd?: Partial<RuntimeProcess> } = {
   vi.spyOn(bridge.desktop, 'onPresence').mockReturnValue(() => {});
   let push: (s: DesktopState) => void = () => {};
   vi.spyOn(bridge.desktop, 'onState').mockImplementation((cb) => ((push = cb), () => {}));
-  render(<QueryClientProvider client={createQueryClient()}><ConsoleRoot /></QueryClientProvider>);
+  render(<ConsoleRoot />);
   flush(() => send({ kind: 'openConsole' }));
   return { bridge, visible, push: (s: DesktopState) => flush(() => push(s)) };
 }
