@@ -22,7 +22,8 @@ checkout, ctl = Path(opt('--checkout')), Path(os.environ['LAND_STUB_CTL'])
 git = lambda where, *args: subprocess.run(['git', '-C', str(where), *args], capture_output=True, text=True).stdout.strip()
 head = git(checkout, 'rev-parse', 'HEAD')
 with open(ctl / 'calls.jsonl', 'a') as f:
-    f.write(json.dumps(dict(argv=a, head=head)) + '\\n')
+    mine = checkout / 'private' / 'mine.txt'
+    f.write(json.dumps(dict(argv=a, head=head, private=mine.read_text() if mine.exists() else None)) + '\\n')
 if (ctl / 'hold').exists():
     (ctl / 'held').write_text(str(os.getpid()))
     while (ctl / 'hold').exists():
@@ -84,6 +85,9 @@ class LandTest(unittest.TestCase):
         self.write(self.wt, 'feature.txt', 'feature\n')
         self.work = self.commit(self.wt, 'feature')
         self.lb = self.main / '.claude/worktrees/land-batch'
+        # A red main notifies: a stand-in keeps that off this Mac's screen.
+        self.write(self.tmp, 'bin/osascript', f'#!/bin/sh\necho "$@" >> {self.ctl}/notified\n')
+        (self.tmp / 'bin/osascript').chmod(0o755)
 
     def git(self, where, *args):
         return subprocess.run(['git', '-C', str(where), *args], check=True, capture_output=True, text=True).stdout.strip()
@@ -101,6 +105,7 @@ class LandTest(unittest.TestCase):
     def env(self):
         # A land.py round that gates these tests ahead of the queue passes its AAC_LOCK_FIRST down to them.
         return dict({k: v for k, v in os.environ.items() if k != 'AAC_LOCK_FIRST'}, LAND_STUB_CTL=str(self.ctl),
+                    PATH=f'{self.tmp}/bin:{os.environ["PATH"]}',
                     CLAUDE_CODE_SESSION_ID='session-1')
 
     def land(self, *args, checkout=None):
@@ -344,6 +349,118 @@ class LandTest(unittest.TestCase):
         self.assertNotIn('LANDED', out)
         self.assertIn('LAND RED', out)
         self.assertEqual(self.git(self.main, 'rev-parse', 'main', '--glob=refs/endfield/*'), self.base)
+
+    def test_a_test_red_under_two_branches_runs_on_main_before_anything_else(self):
+        # main itself is red: shared.txt is in it.
+        (self.ctl / 'red-file').write_text('shared.txt', encoding='utf-8')
+        self.assertEqual(self.land().returncode, 5)
+        other, _ = self.worktree('other', {'other.txt': 'other\n'})
+        before = len(self.calls())
+        result = self.land(checkout=other)
+        self.assertEqual(result.returncode, 5, result.stdout + result.stderr)
+        batch, probe = self.calls()[before:]
+        self.assertEqual(probe['head'], self.base)
+        # A stored PASS of main would hide a test that the clock turned red.
+        self.assertIn('--no-cache', probe['argv'])
+        self.assertIn('web-unit', (self.ctl / 'notified').read_text(encoding='utf-8'))
+
+    def generator(self):
+        """Gives main a generated file: the sorted lines of names.txt on one line, which any two changes conflict in."""
+        self.write(self.main, 'names.txt', ''.join(f'{c}\n' for c in 'bdfhjlnp'))
+        self.write(self.main, 'protocol/tools/gen_plugins.py', """from pathlib import Path
+names = Path('names.txt').read_text().split()
+Path('agent/agentd/infra/plugins_generated.py').write_text(' '.join(names) + '\\n')
+""")
+        self.write(self.main, 'agent/agentd/infra/plugins_generated.py', 'b d f h j l n p\n')
+        self.write(self.main, '.gitignore', '.local/\n.venv/\n')
+        (self.main / 'agent/.venv/bin').mkdir(parents=True)
+        (self.main / 'agent/.venv/bin/python3').symlink_to(sys.executable)
+        self.commit(self.main, 'generator')
+
+    def test_a_conflict_in_a_generated_file_alone_is_generated_again(self):
+        self.generator()
+        first, _ = self.worktree('first', {'names.txt': 'a\nb\nd\nf\nh\nj\nl\nn\np\n',
+                                           'agent/agentd/infra/plugins_generated.py': 'a b d f h j l n p\n'})
+        second, _ = self.worktree('second', {'names.txt': 'b\nd\nf\nh\nj\nl\nn\np\nz\n',
+                                             'agent/agentd/infra/plugins_generated.py': 'b d f h j l n p z\n'})
+        third, _ = self.worktree('third', {'names.txt': 'b\nd\nf\nh\ni\nj\nl\nn\np\n',
+                                           'agent/agentd/infra/plugins_generated.py': 'b d f h i j l n p\n'})
+        # Stacked in one batch: a cherry-pick. The third comes after both: a rebase.
+        release = self.hold_land_lock()
+        lands = self.queued(first), self.queued(second)
+        release()
+        for code, out in self.finish(*lands):
+            self.assertEqual(code, 0, out)
+        result = self.land(checkout=third)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((self.main / 'agent/agentd/infra/plugins_generated.py').read_text(encoding='utf-8'),
+                         'a b d f h i j l n p z\n')
+
+    def private(self):
+        """Gives main a private repository and wt a clone of it with a commit; returns the clone and both commits."""
+        live, own = self.main / 'private', self.wt / 'private'
+        self.write(self.main, '.git/info/exclude', '/private\n')
+        live.mkdir()
+        self.git(live, 'init', '-q', '-b', 'main')
+        for key, value in (('user.name', 'Test'), ('user.email', 'test@example.invalid'), ('commit.gpgsign', 'false')):
+            self.git(live, 'config', key, value)
+        self.write(live, 'mine.txt', 'old\n')
+        self.write(live, 'other.txt', 'old\n')
+        self.write(live, 'gate-suites.json', '{"suites": {}}')
+        base = self.commit(live, 'private base')
+        shutil.copytree(live, own)
+        self.write(own, 'mine.txt', 'new\n')
+        return live, own, base, self.commit(own, 'private change')
+
+    def test_commits_of_the_worktrees_private_land_with_it_and_were_gated(self):
+        live, own, _, mine = self.private()
+        # Another session moved the private repository and has an uncommitted change there.
+        self.write(live, 'third.txt', 'landed\n')
+        self.commit(live, 'another')
+        self.write(live, 'other.txt', 'being edited\n')
+        result = self.land()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual([call['private'] for call in self.calls()], ['new\n'])
+        self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.work)
+        self.assertEqual(self.git(live, 'log', '--format=%s', 'main').splitlines(), ['private change', 'another', 'private base'])
+        self.assertEqual((live / 'mine.txt').read_text(encoding='utf-8'), 'new\n')
+        self.assertEqual((live / 'other.txt').read_text(encoding='utf-8'), 'being edited\n')
+        self.assertFalse((self.lb / 'private').exists())
+        # Landed already: nothing private is left to go with the next request.
+        self.write(self.wt, 'feature.txt', 'more\n')
+        self.commit(self.wt, 'more')
+        result = self.land()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn('private landed', result.stdout)
+
+    def test_neither_repository_moves_when_one_cannot(self):
+        live, own, base, _ = self.private()
+
+        def red():
+            (self.ctl / 'red-file').write_text('feature.txt', encoding='utf-8')
+            return 1
+
+        def edited():
+            (self.ctl / 'red-file').unlink()
+            self.write(live, 'mine.txt', 'being edited\n')
+            return 4
+
+        def conflict():
+            self.commit(live, 'another')
+            return 2
+
+        def uncommitted():
+            self.write(own, 'forgotten.txt', 'x\n')
+            return 4
+
+        for case in (red, edited, conflict, uncommitted):
+            with self.subTest(case=case.__name__):
+                code = case()
+                before = self.git(live, 'rev-parse', 'main')
+                result = self.land()
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                self.assertEqual(self.git(live, 'rev-parse', 'main'), before)
+                self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
 
 
 if __name__ == '__main__':

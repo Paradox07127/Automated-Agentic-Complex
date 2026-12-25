@@ -19,7 +19,8 @@ link    gives a worktree the main checkout's ignored inputs and a cloned agent/.
 pack    builds main in .claude/worktrees/pk, for publishing only when night finds nothing red, and then the Windows package on
         its host at the same time, with the same build version. --local signs without notarizing, checks nothing and builds only
         the app for this Mac; --beta packs on the beta update channel; --profile builds only the Mac app, with that release profile.
-State lives in <main checkout>/.local/gate-daemon/: status.json, events.jsonl, landed.jsonl, flaky.jsonl, daemon.log, logs/.
+State lives in <main checkout>/.local/gate-daemon/: status.json, events.jsonl, landed.jsonl, land-red.jsonl, flaky.jsonl, daemon.log,
+logs/.
 """
 import argparse
 import contextlib
@@ -147,6 +148,27 @@ def failed_test(line):
     if not match or '# TODO' in line:
         return None
     return next(group for group in match.groups() if group)
+
+
+def failed_tests(red, receipt, logs):
+    """{suite of red: (its failed tests, its log)}, from the logs of receipt in the directory logs; else the suite and None."""
+    suites = json.loads(Path(receipt).read_text(encoding='utf-8'))['suites'] if receipt and logs and Path(receipt).is_file() else []
+    paths = {s['id']: Path(logs) / s['log'] for s in suites if s.get('log')}
+    found = {}
+    for suite in red:
+        log = paths.get(suite)
+        files = sorted(p for p in log.rglob('*') if p.is_file()) if log and log.is_dir() else [log] if log and log.is_file() else []
+        tests = list(dict.fromkeys(test for p in files for line in p.read_text(encoding='utf-8', errors='replace').splitlines()
+                                   if (test := failed_test(line))))
+        found[suite] = tests or [suite], log and str(log)
+    return found
+
+
+def record_flaky(state, sha, found):
+    """Adds failed_tests' suites, which were red and passed on the rerun, to flaky.jsonl."""
+    with open(state / 'flaky.jsonl', 'a', encoding='utf-8') as f:
+        for suite, (tests, log) in found.items():
+            f.write(json.dumps(dict(at=utc(), sha=sha, suite=suite, tests=tests, log=log)) + '\n')
 
 
 def read_jsonl(path):
@@ -390,20 +412,8 @@ class Daemon:
         self.event('rerun', sha=sha, suites=red, profile=profile)
         passed, red2, receipt = attempt('-rerun', *(arg for arg in extra if arg != '--no-cache'))
         if passed:
-            self.record_flaky(sha, red, first)
+            record_flaky(self.state, sha, failed_tests(red, first, first and Path(first).parent))
         return passed, red2, receipt
-
-    def record_flaky(self, sha, red, receipt=None):
-        """The failed tests of the suites that were red and passed on the rerun, from the logs beside receipt; else the suites."""
-        suites = json.loads(Path(receipt).read_text(encoding='utf-8'))['suites'] if receipt and Path(receipt).is_file() else []
-        logs = {s['id']: Path(receipt).parent / s['log'] for s in suites if s.get('log')}
-        with open(self.state / 'flaky.jsonl', 'a', encoding='utf-8') as f:
-            for suite in red:
-                log = logs.get(suite)
-                files = sorted(p for p in log.rglob('*') if p.is_file()) if log and log.is_dir() else [log] if log and log.is_file() else []
-                tests = list(dict.fromkeys(test for p in files for line in p.read_text(encoding='utf-8', errors='replace').splitlines()
-                                           if (test := failed_test(line))))
-                f.write(json.dumps(dict(at=utc(), sha=sha, suite=suite, tests=tests or [suite], log=log and str(log))) + '\n')
 
     def daily_run(self, sha, *extra):
         """Whether the whole dev profile passed on sha."""
@@ -586,7 +596,7 @@ class Daemon:
                     if not (done := self.win_judge(sha, logs / 'test-rerun.log')):
                         return False
                     if done[0]:
-                        self.record_flaky(sha, red)
+                        record_flaky(self.state, sha, failed_tests(red, None, None))
                     passed, red, receipt = done
                 if passed and self.win_desktop(sha, logs) == 'FAIL':
                     passed, red = False, [WIN_DESKTOP]

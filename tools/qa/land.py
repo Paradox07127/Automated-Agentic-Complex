@@ -7,14 +7,20 @@ The run that gets it stacks up to BATCH requests in .claude/worktrees/land-batch
 in .local/gate-logs/land-<branch>-<time>.log, and on GATE PASS fast-forwards main and refs/endfield/green. That PASS is
 the verdict on the commits; gate_daemon.py, started here when it does not run, checks the whole of main once a night.
 A red stack retries its failed suites, then bisects prefixes with them; a prefix lands only after a --changed run of its
-own, and a request is blamed only when its base passes the suites it fails.
+own, and a request is blamed only when its base passes the suites it fails. A test that was red under other branches in the
+last day runs on main alone before anything else.
+A conflict in generated files alone is solved by running their generators again.
+Commits in the worktree's own clone of the private repository land with it, in a batch of one: they are stacked on that
+repository's main in a clone, gated there with the request, and its main moves right before main.
 Exit codes: 0 landed, 1 the request turns the gate red, 2 conflict with main, 3 main moved in each of N rounds, 4 refused
-(stderr says why), 5 main is red on those suites without any request.
+(stderr says why), 5 main is red on those suites without any request (a notification says so too).
 """
 import argparse
+import datetime
 import json
 import os
 from pathlib import Path
+import shutil
 import signal
 import subprocess
 import sys
@@ -26,11 +32,26 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'release'))
 import fifo_lock  # noqa: E402
 from release import GREEN  # noqa: E402
 from gate import is_worktree, load_suites, profile_suites, receipt_path, red_suites  # noqa: E402
+from gate_daemon import failed_tests, notify, read_jsonl, record_flaky, utc  # noqa: E402
 
 # Requests one gate run stacks: each red one in a batch costs about log2(BATCH) more gate runs to find.
 BATCH = 8
 # The leader's current gate run on the stack, in the queue directory; gate_daemon.py status reads it.
 LEADER = 'leader.json'
+VENV = 'agent/.venv/bin/python3'
+# {generated file: the commands that write it}. Not gen_messages.py's: it writes into the private directory, by a link the live one.
+GENERATED = {name: [[VENV, '-I', f'protocol/tools/{script}.py', '--write']] for script, names in {
+    'gen_plugins': ['agent/agentd/infra/plugins_generated.py', 'protocol/plugins/plugins.generated.mts'],
+    'gen_settings': ['agent/agentd/infra/settings_generated.py', 'protocol/settings/settings.generated.mts'],
+    'gen_routes': ['protocol/ui-bridge/routes.json', 'web/src/bridge/agentd-routes.generated.ts',
+                   'agent/agentd/infra/request_schemas_generated.py'],
+    'gen_c12': ['agent/agentd/infra/control_generated.py', 'app/helpers/mac/Sources/HelperCore/OpTable.generated.swift',
+                'app/helpers/windows/src/ops_table.generated.h', 'app/electron/src/common/ops.generated.ts'],
+    'gen_errors': ['protocol/errors/errors.generated.ts', 'agent/agentd/infra/errors_generated.py'],
+    'gen_reasons': ['agent/agentd/voice/reasons_generated.py', 'web/src/domain/voiceReasons.generated.ts'],
+}.items() for name in names}
+GENERATED['protocol/i18n/resources.d.ts'] = [[sys.executable, '-I', 'tools/platform/npm_ci.py', 'web'],
+                                             ['node', 'web/scripts/i18n.mjs', '--write']]
 
 
 def git(where, *args):
@@ -42,12 +63,40 @@ def rev(where, name):
     return git(where, 'rev-parse', '--verify', '-q', f'{name}^{{commit}}').stdout.strip()
 
 
+def conflicts(where):
+    return git(where, 'diff', '--name-only', '--diff-filter=U').stdout.split()
+
+
+def through(where, main_checkout, verb, *args):
+    """`git <verb> <args>` in where, a rebase or cherry-pick; a stop on GENERATED files alone goes on with them written again."""
+    run = git(where, verb, *args)
+    while run.returncode and (files := conflicts(where)) and GENERATED.keys() >= set(files):
+        # The generators import some of these files: conflict marks would stop them.
+        if git(where, 'checkout', '--ours', '--', *files).returncode:
+            break
+        commands = {tuple(command): None for name in files for command in GENERATED[name]}
+        done = [subprocess.run([str(main_checkout / VENV) if command[0] == VENV else command[0], *command[1:]], cwd=where,
+                               capture_output=True).returncode for command in commands]
+        if any(done):
+            git(where, 'checkout', '-m', '--', *files)
+            break
+        print(f'LAND wrote again after a conflict: {", ".join(files)}', flush=True)
+        git(where, 'add', '-u')
+        run = git(where, '-c', 'core.editor=true', verb, '--continue')
+    return run
+
+
+class MainRed(Exception):
+    """main alone fails suites the batch fails: (suites, receipt)."""
+
+
 class Refused(Exception):
     """No request of the batch can land: the gate gave no verdict twice, or the stack is not as land.py put it."""
 
 
-def gate(worktree, log, only=None):
-    """(passed, red suites, receipt) of the worktree's dev gate; no verdict twice raises Refused."""
+def gate(worktree, log, only=None, fresh=False):
+    """((passed, red suites, receipt), directory of a red run's logs) of the worktree's dev gate; no verdict twice raises
+    Refused. fresh: reads no stored result."""
     env = dict(os.environ, **{fifo_lock.FIRST_ENV: 'gate'})
     head = rev(worktree, 'HEAD')
     for _ in range(2):
@@ -55,7 +104,8 @@ def gate(worktree, log, only=None):
         with open(log, 'a', encoding='utf-8') as f:
             run = subprocess.Popen([sys.executable, '-I', str(worktree / 'tools/qa/gate.py'), '--profile', 'dev',
                                     '--checkout', str(worktree),
-                                    *(['--only', ','.join(only)] if only else ['--changed', 'main'])],
+                                    *(['--only', ','.join(only)] if only else ['--changed', 'main']),
+                                    *(['--no-cache'] if fresh else [])],
                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                    encoding='utf-8', errors='replace', env=env)
             try:
@@ -85,7 +135,7 @@ def gate(worktree, log, only=None):
         if passed and Path(receipt).resolve().parent != (worktree / '.local/gate-receipts/dev').resolve():
             raise Refused(f'LAND REFUSED: GATE PASS without a stored dev receipt for {head[:12]}; log {log}')
         if passed or red:
-            return passed, red, receipt
+            return (passed, red, receipt), next((line[len('logs: '):] for line in lines if line.startswith('logs: ')), None)
     raise Refused(f'LAND REFUSED: no stable dev gate verdict after two runs in {worktree}; '
                     f'nothing merged; log {log}')
 
@@ -107,6 +157,9 @@ class Batch:
         self.runs = 0
         self.story = []
         self.branches = []
+        self.state = main_checkout / '.local/gate-daemon'
+        # The private repository's main and its commit with the request's on it, while the stack has its own clone.
+        self.private = None
 
     def say(self, line):
         print(line, flush=True)
@@ -122,7 +175,9 @@ class Batch:
                 requests.append(request)
             else:
                 path.unlink(missing_ok=True)
-        return requests[:BATCH]
+        # One with commits of the private repository goes alone.
+        paired = next((n for n, request in enumerate(requests) if request.get('private')), BATCH)
+        return requests[:min(BATCH, max(paired, 1))]
 
     def settle(self, request, code, out='', err=''):
         path = request['path'].with_suffix('.result')
@@ -153,6 +208,40 @@ class Batch:
             raise Refused(f'LAND REFUSED: `git -C {self.stack} reset --hard {sha[:12]}` failed; nothing merged:\n'
                              + reset.stderr)
 
+    def unpaired(self):
+        """Takes the stack's private directory away; gate_daemon.py link puts the link to the live one there."""
+        own, self.private = self.stack / 'private', None
+        if own.is_symlink():
+            own.unlink()
+        elif own.exists():
+            shutil.rmtree(own)
+
+    def paired(self, request):
+        """Gives the stack a clone of the private repository with the request's commits on its main; False when they conflict."""
+        live, own, theirs = self.main / 'private', self.stack / 'private', Path(request['worktree']) / 'private'
+        self.unpaired()
+        # Its times are kept: gate.py --changed takes a file changed since main's commit for a change of the request.
+        subprocess.run(['cp', '-c', '-R', '-p', str(live), str(own)], check=True)
+        base, sha = rev(live, 'main'), request['private']
+        ready = git(own, 'reset', '-q', '--hard', base).returncode == 0 and rev(own, 'HEAD') == base
+        if not ready or git(own, 'fetch', '-q', str(theirs), 'HEAD').returncode or rev(own, 'FETCH_HEAD') != sha:
+            raise Refused(f'LAND REFUSED: {theirs} moved since its request for {sha[:12]}, or {own} did not reach {base[:12]}; '
+                          'nothing merged. Run land.py again')
+        if git(own, 'merge-base', '--is-ancestor', base, sha).returncode == 0:
+            picked = git(own, 'reset', '-q', '--hard', sha)
+        else:
+            picked = git(own, 'cherry-pick', '--empty=drop', *git(own, 'rev-list', '--reverse', '--cherry-pick', '--right-only',
+                                                                  f'{base}...{sha}').stdout.split())
+        if picked.returncode:
+            files = conflicts(own)
+            self.settle(request, 2, err=f'LAND CONFLICT: the private commits of {request["branch"]} do not apply on '
+                        f'{live} main {base[:12]}:\n' + (''.join(f'conflict: {own.name}/{name}\n' for name in files) or picked.stderr) +
+                        f'run `git -C {theirs} fetch {live} main` and `git -C {theirs} rebase FETCH_HEAD`, resolve, then run '
+                        'land.py again\n')
+            return False
+        self.private = base, rev(own, 'HEAD')
+        return True
+
     def stacked(self, batch, main_sha):
         """Stacks batch on main_sha; returns the requests on the stack, each with its range on it (base, tip)."""
         self.moved_to(main_sha)
@@ -178,7 +267,7 @@ class Batch:
                                                 f'failed; nothing merged:\n{listed.stderr}')
                     continue
                 commits = listed.stdout.split()
-                picked = git(self.stack, 'cherry-pick', '--empty=drop', *commits) if commits else None
+                picked = through(self.stack, self.main, 'cherry-pick', '--empty=drop', *commits) if commits else None
                 if picked and not picked.returncode and git(self.stack, 'merge-base', '--is-ancestor', head,
                                                             'HEAD').returncode:
                     self.settle(request, 4, err=f'LAND REFUSED: the cherry-pick of {sha[:12]} left {self.stack} off '
@@ -186,7 +275,7 @@ class Batch:
                     self.moved_to(head)
                     continue
                 if picked and picked.returncode:
-                    files = git(self.stack, 'diff', '--name-only', '--diff-filter=U').stdout.split()
+                    files = conflicts(self.stack)
                     git(self.stack, 'cherry-pick', '--abort')
                     self.moved_to(head)
                     if placed:
@@ -207,8 +296,22 @@ class Batch:
             return 'moved'
         if git(self.main, 'branch', '--show-current').stdout.strip() != 'main':
             return f'LAND REFUSED: {self.main} has no main checked out; nothing merged'
+        live = self.main / 'private'
+        if self.private:
+            before, named = self.private
+            if rev(live, 'main') != before:
+                return 'moved'
+            if git(live, 'branch', '--show-current').stdout.strip() != 'main':
+                return f'LAND REFUSED: {live} has no main checked out; nothing merged'
+            git(live, 'fetch', '-q', str(self.stack / 'private'), 'HEAD')
+            merge = git(live, 'merge', '-q', '--ff-only', named)
+            if merge.returncode:
+                return (f'LAND REFUSED: `git -C {live} merge --ff-only {named[:12]}` failed, mostly because of uncommitted '
+                        f'changes there to the same files; nothing merged:\n{merge.stdout}{merge.stderr}')
         merge = git(self.main, 'merge', '--ff-only', tip)
         if merge.returncode:
+            if self.private:
+                git(live, 'reset', '-q', '--keep', before)
             if rev(self.main, 'main') != old:
                 return 'moved'
             return (f'LAND REFUSED: `git -C {self.main} merge --ff-only {tip}` failed with main unmoved:\n'
@@ -217,20 +320,20 @@ class Batch:
         return None
 
     def landed(self, requests, old, tip):
-        state = self.main / '.local/gate-daemon'
-        state.mkdir(parents=True, exist_ok=True)
-        with open(state / 'landed.jsonl', 'a', encoding='utf-8') as f:
+        with open(self.state / 'landed.jsonl', 'a', encoding='utf-8') as f:
             for request in requests:
                 base, mine = request['range']
-                f.write(json.dumps(dict(at=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), session=request.get('session'),
-                                        base=base, tip=mine,
+                f.write(json.dumps(dict(at=utc(), session=request.get('session'), branch=request['branch'],
+                                        base=base, tip=mine, **(dict(private=self.private[1]) if self.private else {}),
                                         commits=git(self.main, 'rev-list', f'{base}..{mine}').stdout.split())) + '\n')
         for request in requests:
             base, mine = request['range']
             empty = '' if base != mine else f'{request["branch"]} had no commits over main\n'
+            if self.private:
+                empty += f'private landed {self.private[0][:12]}..{self.private[1][:12]}\n'
             self.settle(request, 0, out=f'LANDED {old[:12]}..{tip[:12]}\nlanded as {mine}\n{empty}')
 
-    def gated(self, sha, step, only=None, *, probe=False):
+    def gated(self, sha, step, only=None, *, probe=False, fresh=False):
         self.moved_to(sha)
         leader = self.queue / LEADER
         leader.with_suffix('.tmp').write_text(json.dumps(dict(
@@ -254,7 +357,7 @@ class Batch:
         if probe and not only:
             result = True, [], None
         else:
-            result = gate(self.stack, self.log, only)
+            result, self.logs = gate(self.stack, self.log, only, fresh)
             self.runs += 1
         after = rev(self.stack, 'HEAD')
         if after != sha:
@@ -278,6 +381,25 @@ class Batch:
                     self.settle(request, 4, err=f'{error}\n')
         finally:
             (self.queue / LEADER).unlink(missing_ok=True)
+            if self.private:
+                self.unpaired()
+
+    def probe_main(self, old, suites):
+        """Raises MainRed when main alone fails one of suites. It reads no stored result: a test can turn red by the clock."""
+        _, red, receipt = self.gated(old, 'base', only=suites, probe=True, fresh=True)
+        if red and rev(self.main, 'main') == old:
+            raise MainRed(red, receipt)
+
+    def red_before(self, found):
+        """Records the failed tests of a batch; returns the suites with one that was red in the last day without these branches."""
+        path, day = self.state / 'land-red.jsonl', datetime.timedelta(days=1)
+        since = utc(datetime.datetime.now(datetime.timezone.utc) - day)
+        before = {(record['suite'], test) for record in read_jsonl(path) for test in record['tests']
+                  if record['at'] >= since and not set(record['branches']) & set(self.branches)}
+        with open(path, 'a', encoding='utf-8') as f:
+            for suite, (tests, _) in found.items():
+                f.write(json.dumps(dict(at=utc(), suite=suite, tests=tests, branches=self.branches)) + '\n')
+        return [suite for suite, (tests, _) in found.items() if any((suite, test) in before for test in tests)]
 
     def checked(self, sha, step):
         for _ in range(2):
@@ -286,6 +408,11 @@ class Batch:
                 return result
             first = json.loads(Path(result[2]).read_text(encoding='utf-8'))
             again = unpassed(result[2])
+            found = failed_tests(result[1], result[2], self.logs)
+            # With private commits on the stack led() probes main, with the live private directory, only when the request stays red.
+            if (known := self.red_before(found)) and not self.private:
+                self.say(f'LAND red under other branches too in the last day: {", ".join(known)}; running main alone')
+                self.probe_main(rev(self.main, 'main'), known)
             retry = self.gated(sha, 'again', only=again)
             second = json.loads(Path(retry[2]).read_text(encoding='utf-8'))
             if any(first.get(k) != second.get(k) for k in ('head', 'main', 'source', 'suites_sha256', 'runner_sha256')):
@@ -293,6 +420,7 @@ class Batch:
                 continue
             if retry[0]:
                 self.say(f'LAND flaky: {", ".join(again)} passed on rerun')
+                record_flaky(self.state, sha, found)
             return retry
         raise Refused(f'LAND REFUSED: inputs kept changing at {sha[:12]}; log {self.log}')
 
@@ -330,24 +458,30 @@ class Batch:
     def led(self, batch):
         moves = 0
         self.prepare()
+        self.state.mkdir(parents=True, exist_ok=True)
         while batch:
             old = rev(self.main, 'main')
+            self.unpaired()
             placed = self.stacked(batch, old)
-            if not placed:
+            if not placed or placed[0].get('private') and not self.paired(placed[0]):
                 return
             self.branches = [r['branch'] for r in placed]
             self.say(f'LAND batch of {len(placed)} on main {old[:12]}: {", ".join(self.branches)}; log {self.log}')
-            count, fault = self.candidate(placed)
-            if not count:
-                # Main, unlike any other lower bound, has not yet been probed.
-                _, red, receipt = self.gated(old, 'base', only=fault[0], probe=True)
-                if red and rev(self.main, 'main') == old:
-                    self.say(f'LAND main is red on {", ".join(red)} without any request')
-                    for request in placed:
-                        self.settle(request, 5, err=f'LAND BLOCKED: main {old[:12]} is red on {", ".join(red)} '
-                                    f'without any request; nothing merged; log {self.log}; receipt {receipt}. Run '
-                                    'land.py again once main or the private directory is fixed\n')
-                    return
+            try:
+                count, fault = self.candidate(placed)
+                if not count:
+                    # Main, unlike any other lower bound, has not yet been probed.
+                    self.unpaired()
+                    self.probe_main(old, fault[0])
+            except MainRed as error:
+                red, receipt = error.args
+                self.say(f'LAND main is red on {", ".join(red)} without any request')
+                notify('Agentic Complex main 红，合入停住', f'{old[:8]} 红: {", ".join(red)}')
+                for request in placed:
+                    self.settle(request, 5, err=f'LAND BLOCKED: main {old[:12]} is red on {", ".join(red)} '
+                                f'without any request; nothing merged; log {self.log}; receipt {receipt}. Run '
+                                'land.py again once main or the private directory is fixed\n')
+                return
             stopped = [r for r in placed[:count] if not r['path'].exists() or not fifo_lock.alive(r['pid'])]
             if stopped:
                 self.say(f'LAND stopped while it waited: {", ".join(r["branch"] for r in stopped)}; stacking again')
@@ -411,11 +545,21 @@ def main(argv=None):
               f'commit them with `git add -f` or delete them:\n' + ''.join(f'{name}\n' for name in missed),
               end='', file=sys.stderr)
         return 4
+    own, live, private = worktree / 'private', main_checkout / 'private', None
+    if own.is_dir() and not own.is_symlink() and (live / '.git').exists():
+        if not (own / '.git').exists():
+            print(f'LAND note: {own} is a copy without its .git; what changed in it does not land', file=sys.stderr)
+        elif dirty := git(own, 'status', '--porcelain').stdout:
+            print(f'LAND REFUSED: uncommitted changes in {own}; commit or delete them first:\n{dirty}', end='', file=sys.stderr)
+            return 4
+        elif git(own, 'fetch', '-q', str(live), 'main').returncode == 0 and git(
+                own, 'rev-list', '--cherry-pick', '--right-only', '--no-merges', 'FETCH_HEAD...HEAD').stdout:
+            private = rev(own, 'HEAD')
     # A rebase would replay the solved conflicts of a branch that merged main; its merges are refused below instead.
     holds = git(worktree, 'merge-base', '--is-ancestor', 'main', 'HEAD').returncode == 0
-    rebase = None if holds else git(worktree, 'rebase', 'main')
+    rebase = None if holds else through(worktree, main_checkout, 'rebase', 'main')
     if rebase and rebase.returncode:
-        files = git(worktree, 'diff', '--name-only', '--diff-filter=U').stdout.split()
+        files = conflicts(worktree)
         print(f'LAND CONFLICT: `git rebase main` stopped in {worktree}', file=sys.stderr)
         print(rebase.stdout + rebase.stderr, end='', file=sys.stderr)
         for name in files:
@@ -442,7 +586,7 @@ def main(argv=None):
     batch.queue.mkdir(parents=True, exist_ok=True)
     request = batch.queue / f'{time.time_ns():020d}-{os.getpid()}.json'
     # Written aside and renamed: a leader reads every *.json in the queue.
-    request.with_suffix('.req').write_text(json.dumps(dict(worktree=str(worktree), branch=branch, sha=sha, pid=os.getpid(),
+    request.with_suffix('.req').write_text(json.dumps(dict(worktree=str(worktree), branch=branch, sha=sha, pid=os.getpid(), private=private,
                                                          session=os.environ.get('CLAUDE_CODE_SESSION_ID'))), encoding='utf-8')
     request.with_suffix('.req').replace(request)
     print(f'LAND queued {sha[:12]} of {branch}', flush=True)
