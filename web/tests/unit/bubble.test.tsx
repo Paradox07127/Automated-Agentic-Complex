@@ -806,6 +806,16 @@ describe('what she says', () => {
     expect(h.posted(UNREAD)).toEqual([{ kind: 'line', id: 'd1', text: '要不要我整理一下？' }]);
   });
 
+  it('asks for no vote on a report of work, which none would hold back', async () => {
+    const h = mount();
+    await h.push.state(state());
+    const vote = () => screen.queryByRole('button', { name: '有帮助' });
+    await h.push.line('w1', '周报写好了。', { final: true, reason: { code: 'work_report', kind: 'succeeded' } });
+    expect([said('周报写好了。') !== null, vote()]).toEqual([true, null]);
+    await h.push.line('d1', '要不要我整理一下？', { final: true, reason: OWN });
+    expect(vote()).not.toBeNull();
+  });
+
   it('is not shown with 对话气泡 off: her own goes unread, an approval and a reminder still show', async () => {
     const h = mount();
     await h.push.state(state({ showBubble: false }));

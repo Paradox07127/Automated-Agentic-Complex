@@ -362,7 +362,7 @@ class AnnounceMixin:
         session_id = announcement.get("session_id")
         if session_id and self.sessions is not None:
             session_id = self.sessions.own_id(session_id)
-        key = session_id or announcement.get("project") or kind
+        key = session_id or announcement.get("project") or announcement.get("origin") or kind
         with self._announce_lock:
             now = self.clock()
             ended = self._ended.get(key)

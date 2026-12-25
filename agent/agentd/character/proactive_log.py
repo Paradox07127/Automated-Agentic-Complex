@@ -22,10 +22,12 @@ class ProactiveLog:
     def said(self, text, reply_to=None, now=None):
         """The user said text, in reply to one of her lines, or to none: then it answers what she said just before."""
         now = time.time() if now is None else now
-        which, args = ("channel = ? AND id = ?", (reply_to["kind"], reply_to["id"])) if reply_to else ("shown_at >= ?", (now - ANSWERED_IN,))
+        # a line is "ignored" as soon as a newer one shows, and may be answered by name after that
+        which, args = ("(outcome IS NULL OR outcome = 'ignored') AND channel = ? AND id = ?", (reply_to["kind"], reply_to["id"])) \
+            if reply_to else ("outcome IS NULL AND shown_at >= ?", (now - ANSWERED_IN,))
         with self._lock, self.db:
             self.db.execute("UPDATE proactive_log SET outcome = CASE WHEN channel = 'thought' AND reply = ?"
-                            f" THEN 'accepted' ELSE 'replied' END, outcome_at = ? WHERE outcome IS NULL AND {which}",
+                            f" THEN 'accepted' ELSE 'replied' END, outcome_at = ? WHERE {which}",
                             (text, now, *args))
 
     def text(self, kind, id):

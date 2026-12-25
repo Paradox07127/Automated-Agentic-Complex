@@ -640,6 +640,15 @@ class AnnounceSlotTest(unittest.TestCase):
             self.server._announce_due()
         self.assertEqual(self.spoken(), [(f"announce-{a['seq']}", "A 门禁失败")])
 
+    def test_each_of_several_late_reminders_is_spoken(self):
+        for name in ("one", "two", "three"):
+            self.server.announce({"ts": 1.0, "level": "P1", "kind": "reminder_missed", "headline": name, "project": None,
+                                  "session_id": None, "detail": None, "origin": f"timed-{name}"})
+        self.server.speech.playing = False
+        for _ in range(3):
+            self.server._announce_due()
+        self.assertEqual([text for _, text in self.spoken()], ["one", "two", "three"])
+
 
 class AvatarVisibilityTest(FeedServerCase):
     """While the character is hidden only lines the user started are voiced; the rest are text only."""

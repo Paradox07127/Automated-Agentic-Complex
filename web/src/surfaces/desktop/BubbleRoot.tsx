@@ -451,7 +451,8 @@ export function BubbleRoot() {
       return {
         text: bar.text,
         replyTo: item,
-        vote: asksFeedback(bar.reason) ? voteOn(bar.id) : null,
+        // A report answers work the user asked for: no vote holds one back.
+        vote: asksFeedback(bar.reason) && bar.reason?.code !== 'work_report' ? voteOn(bar.id) : null,
         onClose: () => closeLine(bar),
         ms: spoken ? lingerMs(bar.text) : undefined,
         own: spoken && asksFeedback(bar.reason) ? { ...item, text: bar.text } : undefined,

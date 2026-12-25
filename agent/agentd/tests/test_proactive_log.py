@@ -56,6 +56,15 @@ class ProactiveLoggingTest(unittest.TestCase):
         log.said("在吗", now=2000.0)
         self.assertEqual(log.recent(5), [("三", None), ("二", "accepted"), ("一", "ignored")])
 
+    def test_an_offer_the_user_takes_after_a_newer_line_came_counts_as_taken(self):
+        log = self.server.proactive_log
+        for at, ident in enumerate(("t1", "t2", "t3")):
+            log.shown(ident, "thought", "comment", None, ident, "看看？", "好", 1000.0 + at)
+        log.feedback("t2", "dismissed", 1003.0)
+        for ident in ("t1", "t2"):
+            log.said("好", {"kind": "thought", "id": ident}, now=1004.0)
+        self.assertEqual(log.recent(5), [("t3", None), ("t2", "dismissed"), ("t1", "accepted")])
+
     def test_a_revocation_with_light_ai_off_takes_the_thoughts_words_from_the_store(self):
         log = self.server.proactive_log
         log.shown("t1", "thought", "turn_done", "claude:A", "SESSION SUMMARY", "OFFER", "REPLY", 1.0)
