@@ -295,7 +295,7 @@ class TurnsMixin:
         return {"pid": window["pid"], "window_id": window["window_id"]}
 
     def start_line(self, line_id, text, recheck=None, reason=None, source="proactive", material=None, gift=None,
-                   conversation_id=None, resume_run_id=None, scripted=None, on_voiced=None, plain=None):
+                   conversation_id=None, resume_run_id=None, scripted=None, on_voiced=None, plain=None, written=None):
         """Callers check busy() first. scripted: (its event, its words), which no model writes. The others: see Line. A line
         that tells a result (plain) is only written into its conversation when the moment is not for it, and leaves work under
         way alone."""
@@ -307,7 +307,7 @@ class TurnsMixin:
                     self._proactive_lines.append(line_id)
             beside = plain is not None and self._occupied()
             line = Line(self, line_id, self.turn_generation if beside else self._new_turn(), source, text, side=beside,
-                        scripted=scripted and scripted[1], plain=plain, material=material, recheck=recheck, why=reason,
+                        scripted=scripted and scripted[1], plain=plain, written=written, material=material, recheck=recheck, why=reason,
                         on_voiced=on_voiced)
             if not beside:
                 self._line = line
@@ -363,7 +363,7 @@ class TurnsMixin:
         line.glance_over = over
 
     def claim_line(self, line_id, text, recheck=None, reason=None, material=None, conversation_id=None,
-                   resume_run_id=None, on_voiced=None, scripted=None, plain=None):
+                   resume_run_id=None, on_voiced=None, scripted=None, plain=None, written=None):
         lane = self._line_lane()
         with self._switch_lock:
             if self._occupied() if plain is None else self._talking():
@@ -371,7 +371,7 @@ class TurnsMixin:
             if scripted is None and not lane and plain is None:
                 return False
             return self.start_line(line_id, text, recheck, reason, material=material, conversation_id=conversation_id,
-                                   resume_run_id=resume_run_id, scripted=scripted, on_voiced=on_voiced, plain=plain) is not False
+                                   resume_run_id=resume_run_id, scripted=scripted, on_voiced=on_voiced, plain=plain, written=written) is not False
 
     def running_turns(self, conversation_id):
         """The user's lines there without their final, oldest first."""

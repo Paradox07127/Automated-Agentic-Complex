@@ -106,6 +106,7 @@ class StdioChild:
         task = asyncio.create_task(coroutine)
         self.handlers.add(task)
         task.add_done_callback(self.handlers.discard)
+        return task
 
     async def read(self):
         failure = self.EXITED

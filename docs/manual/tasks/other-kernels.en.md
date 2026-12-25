@@ -141,6 +141,8 @@ A common split: a smart model for chat, and a cheap one for the background.
 
 In a task you gave files or folders, Claude Code first reads the `CLAUDE.md` of the workspace and of those folders and follows it; in chat it does not read them. When a service you connected needs you to open a web page, a card asks you first. When it needs you to fill in a form, the app cannot do that: it declines for you and has her tell you.
 
+In chat, she answers you without waiting for what Claude Code still runs in the background. When that is done, she tells you in the same chat. Choosing another model or thinking effort meanwhile does not end it. When you stop her, the helpers it sent stop too, and a program it left running does not.
+
 Background work such as organizing memories and writing reports goes only to an AI engine whose own tools can be turned off. If you pick an ACP agent that cannot do that, your chats still use it; background work uses the built-in Pi with a model you connected, or stops and tells you why when there is none.
 
 The built-in Pi has the same tools, but only after you turn on [Tasks & Schedules](app:features/plugins.personal_agent). It works like the Pi you run in a terminal: in your home folder and environment, with your Pi settings, Skills and `mcp.json`, and by the `AGENTS.md` (or, without one, the `CLAUDE.md`) of the workspace and the folders above it, and the Skills in the workspace. MCP servers you signed in to in Pi work right away.

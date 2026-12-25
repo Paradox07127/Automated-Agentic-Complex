@@ -417,7 +417,8 @@ class CharacterAgentController:
         if once and not request.get("outside") and self._handed_over(run, call, request):
             self._decided(request, source, tool, decision="allow", by="drop_scope")
             return allow
-        valid = lambda: (self.store.get(run_id) or {}).get("state") == "running"  # noqa: E731
+        waits = request.get("asked", lambda: True)
+        valid = lambda: waits() and (request.get("beside") or (self.store.get(run_id) or {}).get("state") == "running")  # noqa: E731
         if once and (source in ("pi", "acp_agent") or request.get("app_reader")) and mode == "auto":
             if not request.get("outside") and not call.unsure():
                 return allow
@@ -496,6 +497,10 @@ class CharacterAgentController:
         self._main_heard.delivered(line_id)
         self._embodied_heard.delivered(line_id)
 
+    def said_alone(self, line_id):
+        """The main session's engine wrote this line, so it knows it."""
+        self._main_heard.turn_ids.add(line_id)
+
     def configure(self, data):
         with self._configure_lock:
             self._configure(data)
@@ -555,7 +560,7 @@ class CharacterAgentController:
     def renew(self):
         """The next sentence uses the saved settings; a reply under way ends with those it began with."""
         with self._lock:
-            if self.runtime and not self._preparing and not self.runtime.busy():
+            if self.runtime and not self._preparing and not self.runtime.busy() and not self.runtime.unfinished():
                 self.runtime.close()
                 self.runtime = None
             self._runtime_config = None
@@ -813,9 +818,9 @@ class CharacterAgentController:
             runtime, native = self.runtime, self._native_tools()
             built = kernel_part(config)
             if runtime is None or built != self._runtime_config or native['native_tools'] != runtime.native_tools:
-                if runtime:
-                    runtime.close()
-                runtime = self._line_runtime(config, None, native)
+                old, runtime = runtime, self._line_runtime(config, None, native)
+                if old:
+                    runtime.succeed(old)
                 runtime.conversation_id = self.server.history.conversations.active
                 self.runtime, self._runtime_config = runtime, built
             return runtime
@@ -877,6 +882,11 @@ class CharacterAgentController:
                     active.cancel.user_cut = True
                 if runtime is self.runtime: self.drop_waiting()
 
+    def stop_beside(self):
+        """The user stops her: what an engine still does after its reply ends too."""
+        for runtime in self._line_runtimes():
+            runtime.stop_beside()
+
     def cancel_conversation(self, conversation_id, run_id, generation):
         with self.server._turn_lock:
             asked = {'run_id': run_id, 'generation': generation, 'conversation_id': conversation_id}
@@ -903,6 +913,7 @@ class CharacterAgentController:
                 if runtime:
                     self._user_stop(runtime, **asked)
                     cancelled = runtime.cancel('client_cancel', **asked)
+                    if cancelled is None: runtime.stop_beside()
                 run = self.store.get(run_id)
                 if run and run['state'] == 'waiting_user' and not (self.jobs and self.jobs.store.by_run(run_id)):
                     self._stop_waiting_run(run)
@@ -1182,6 +1193,7 @@ class CharacterAgentController:
             self.workspace, tasks=self.jobs is not None, backend=config['backend'], model=self.engine._model(config),
             event_sink=self._event, run_store=self.store, tools=self.tools, egress=self.server.egress,
             fresh_turns=actor_id is not None and config['backend'] != 'pi',
+            meter=lambda turn: self.engine.meter("character_agent", config, turn["model"], "completed", turn["usage"], turn["cost_usd"], 0),
             served_window=lambda: self.engine._served_window(config), own_folder=self.settings.workspace, **native)
         runtime.config = config
         return runtime

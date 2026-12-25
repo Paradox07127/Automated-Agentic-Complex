@@ -12,7 +12,7 @@ from infra.platform import lock_file
 from .codex_client import DECLINED, POLICIES, AppServer, app_server_argv, granted, handshake, refused, turn_policy
 from .runner import ASKED_NOW, PERMISSION_OPTIONS, Runner, form_declined
 from .stdio import RpcError, RunnerFailure, refuse
-from .transport import classify_failure
+from .transport import STARTUP_TIMEOUT, classify_failure
 
 DISABLED_FEATURES = ("shell_tool", "view_image", "apps", "plugins", "memories", "multi_agent",
                      "multi_agent_v2", "browser_use", "browser_use_external", "computer_use",
@@ -222,7 +222,7 @@ class CodexRunner(Runner):
         self.client = AppServer(app_server_argv(cli, self.settings), env, str(root / "workspace"), self.server_request,
                                 self.exited)
         await self.client.start()
-        await handshake(self.client)
+        await handshake(self.client, timeout=STARTUP_TIMEOUT)
         self.effective = (await self.client.request("config/read", {"includeLayers": False})).get("config", {})
         servers = self.effective.get("mcp_servers") or {}
         if facts and any(server.get("enabled", True) for server in servers.values()):
@@ -266,7 +266,7 @@ class CodexRunner(Runner):
                          baseInstructions=message["system_prompt"],
                          developerInstructions="", sandbox="read-only", approvalPolicy="on-request",
                          approvalsReviewer="user", environments=[], runtimeWorkspaceRoots=[])
-        thread = await self.client.request("thread/start", start)
+        thread = await self.client.request("thread/start", start, timeout=STARTUP_TIMEOUT)
         self.thread_id = thread["thread"]["id"]
         model = thread.get("model") or self.model
         effort = thread.get("reasoningEffort", self.effective.get("model_reasoning_effort"))

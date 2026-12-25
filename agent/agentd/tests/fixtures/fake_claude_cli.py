@@ -3,7 +3,9 @@
 
 It answers control requests; mcp_set_servers lists the tools of the app's own server and sends system/init (model
 claude-fake-1, those tools, the built-in agents and plugin the real CLI lists) before its reply. Each turn starts with
-system/init again, as the real CLI's does. FAKE_CLAUDE_SCRIPT picks the turn:
+system/init again, as the real CLI's does, and its first message and its result name the user's message it answers. FAKE_CLAUDE_SCRIPT
+picks the turn:
+told  says what the lines of <FAKE_CLAUDE_LOG>.say hold, where "$1" stands for the uuid of the user's first message, and waits for it;
 normal  streams "Hello ", calls the first MCP tool as toolu_1, streams "world", then a result with usage and cost;
 own_tools  runs its own Bash, then a Read that fails, and answers;
 writes  writes a file, fails to edit another, edits a notebook, and has a subagent write one;
@@ -17,22 +19,27 @@ refused  its own check refuses `touch a` three times in one turn; a turn whose w
 unchecked  its own check does not run: auto mode refuses the same Bash call until the app sets another mode, which asks about it;
 structured  says a word, then hands the answer for its --json-schema to its own StructuredOutput tool;
 works  never ends its turn;
-shell  runs its own Bash, one more command beside its turns, and never ends its first turn: a message sent meanwhile waits for a
-turn of its own, unless an interrupt drops it; each later turn says its message again;
+shell  runs its own Bash, one more command and an agent beside its turns, and never ends its first turn: a message sent meanwhile
+waits for a turn of its own, unless an interrupt drops it; each later turn says its message again. An interrupt ends the agent; one that
+was stopped before it gets a turn of the CLI's own;
 shell-old  the same in an older CLI, which knows no such interrupt;
 offline  ten retries of a request that got no answer, then answers; busy  ten of a 529, then answers.
-FAKE_CLAUDE_LOG names a JSON-lines file that records the permission tool's replies.
+FAKE_CLAUDE_LOG names a JSON-lines file that records the app's replies.
 """
 import json
 import os
+import re
 import sys
 import threading
+import time
 
 SCRIPT = os.environ.get("FAKE_CLAUDE_SCRIPT", "normal")
 LOG = os.environ.get("FAKE_CLAUDE_LOG")
 SESSION = "11111111-2222-3333-4444-555555555555"
 write_lock = threading.Lock()
-state = {"queued": None, "stopped": False, "tools": [], "costs": 0.0, "mode": sys.argv[sys.argv.index("--permission-mode") + 1]}
+given = []  # the uuids of the user's messages
+unnamed = []  # that of the turn's own, until a message of the turn has named it
+state = {"queued": None, "stopped": False, "agent_stopped": False, "tools": [], "costs": 0.0, "mode": sys.argv[sys.argv.index("--permission-mode") + 1]}
 asked = {}
 
 
@@ -42,7 +49,13 @@ def log(event, **fields):
             f.write(json.dumps({"event": event, **fields}) + "\n")
 
 
+def names(ident):
+    return {"user_message_uuid": ident, "user_message_uuids": [ident]}
+
+
 def send(message):
+    if unnamed and message["type"] in ("stream_event", "assistant"):
+        message = {**message, **names(unnamed.pop())}
     with write_lock:
         sys.stdout.write(json.dumps({**message, "session_id": SESSION}) + "\n")
         sys.stdout.flush()
@@ -96,7 +109,7 @@ def answer(request_id, response):
 
 def result(**fields):
     state["costs"] += 0.002
-    send({"type": "result", "subtype": "success", "is_error": False, "duration_ms": 10, "num_turns": 2,
+    send({"type": "result", **(names(state["said"]) if state.get("said") else {}), "subtype": "success", "is_error": False, "duration_ms": 10, "num_turns": 2,
           "stop_reason": "end_turn", "total_cost_usd": state["costs"],
           "usage": {"input_tokens": 12, "output_tokens": 8, "cache_read_input_tokens": 7,
                     "cache_creation_input_tokens": 3, "service_tier": "standard"},
@@ -107,12 +120,33 @@ def init():
     send({"type": "system", "subtype": "init", "cwd": os.getcwd(), "model": "claude-fake-1", "permissionMode": state["mode"],
           "tools": ["mcp__agentic_complex__" + t["name"] for t in state["tools"]] + ["StructuredOutput"] * ("--json-schema" in sys.argv),
           "mcp_servers": [{"name": "agentic_complex", "status": "connected"}], "apiKeySource": "none",
-          "capabilities": [] if SCRIPT == "shell-old" else ["interrupt_cancel_queued_v1"], "slash_commands": [], "skills": [], "agents": ["general-purpose", "Explore"],
+          "capabilities": [] if SCRIPT == "shell-old" else ["interrupt_cancel_queued_v1", "msg_lifecycle_v1"], "slash_commands": [], "skills": [], "agents": ["general-purpose", "Explore"],
           "plugins": [{"name": "cc-plugin-agents-md", "path": "builtin", "source": "cc-plugin-agents-md@builtin"}]})
 
 
-def turn(said):
+def tell():
+    """The turns of the script "told"."""
+    at = 0
+    while True:
+        time.sleep(0.01)
+        try:
+            with open(LOG + ".say", encoding="utf-8") as lines:
+                lines = lines.read().splitlines()
+        except FileNotFoundError:
+            continue
+        for line in lines[at:]:
+            while len(given) < max(map(int, re.findall(r'"\$(\d)"', line)), default=0):
+                time.sleep(0.01)
+            send(json.loads(re.sub(r"\$(\d)", lambda place: given[int(place[1]) - 1], line)))
+        at = len(lines)
+
+
+def turn(said, ident=None):
     init()
+    if SCRIPT != "shell-old":  # which names no message
+        state["said"] = ident
+        unnamed[:] = [ident]
+        stream({"type": "message_start", "message": {"id": "msg_0", "model": "claude-fake-1", "content": []}})
     if SCRIPT == "normal":
         text_message("msg_1", "Hello ", stop=False)
         name = state["tools"][0]["name"]
@@ -175,6 +209,7 @@ def turn(said):
             {"mode": "form", "requested_schema": {"type": "object", "properties": {"name": {"type": "string"}} if SCRIPT == "form" else {}}})})
         for told in state["queued"]:
             log("told", said=told)
+            send({"type": "command_lifecycle", "command_uuid": given[-1], "state": "completed"})
         text_message("msg_2", json.dumps(reply.get("response")))
         result(result=json.dumps(reply.get("response")))
     elif SCRIPT == "agent-form":
@@ -200,7 +235,8 @@ def turn(said):
     elif SCRIPT.startswith("shell"):
         if state["queued"] is None:
             state["queued"] = []
-            send({"type": "system", "subtype": "background_tasks_changed", "tasks": [{"task_id": "task-1", "task_type": "local_bash"}]})
+            send({"type": "system", "subtype": "background_tasks_changed", "tasks": [
+                {"task_id": "task-1", "task_type": "local_bash"}, {"task_id": "agent-1", "task_type": "local_agent"}]})
             assistant("msg_1", [{"type": "tool_use", "id": "toolu_1", "name": "Bash", "input": {"command": "sleep 300"}}])
         else:
             text_message("msg_" + os.urandom(4).hex(), said)
@@ -214,30 +250,48 @@ def turn(said):
 
 
 def main():
+    if SCRIPT == "told":
+        threading.Thread(target=tell, daemon=True).start()
     for line in sys.stdin:
         message = json.loads(line)
+        if message.get("type") == "user":
+            given.append(message["uuid"])
         if message.get("type") == "control_request":
             if message["request"]["subtype"] == "mcp_set_servers":
                 threading.Thread(target=set_server, args=(message["request_id"],), daemon=True).start()
             elif message["request"]["subtype"] == "interrupt" and SCRIPT.startswith("shell"):
                 if SCRIPT == "shell" and message["request"].get("cancel_queued"):
                     state["queued"].clear()
+                    for ident in given:
+                        send({"type": "command_lifecycle", "command_uuid": ident, "state": "cancelled"})
                 state["stopped"] = True
+                send({"type": "system", "subtype": "background_tasks_changed", "tasks": [{"task_id": "task-1", "task_type": "local_bash"}]})
                 answer(message["request_id"], {})
                 result(subtype="error_during_execution", is_error=True)
+                if state["agent_stopped"]:
+                    state["said"] = None
+                    init()
+                    text_message("msg_own", "The agent was stopped")
+                    result(result="The agent was stopped", origin={"kind": "task-notification"})
             else:
                 log("control", request=message["request"])
                 state["mode"] = message["request"].get("mode", state["mode"])
+                state["agent_stopped"] |= message["request"].get("task_id") == "agent-1" and not state["stopped"]
                 answer(message["request_id"], {"claude_code_version": "2.1.327-fake"})
         elif message.get("type") == "control_response":
+            if message["response"]["request_id"] not in asked:
+                log("answered", response=message["response"])
+                continue
             slot = asked[message["response"]["request_id"]]
             slot[1] = message["response"]
             slot[0].set()
+        elif message.get("type") == "user" and SCRIPT == "told":
+            log("said", text=message["message"]["content"])
         elif message.get("type") == "user" and state["queued"] is not None and not state["stopped"]:
             state["queued"].append(message["message"]["content"])
         elif message.get("type") == "user":
             for said in (*(state["queued"] or ()), message["message"]["content"]):
-                threading.Thread(target=turn, args=(said,), daemon=True).start()
+                threading.Thread(target=turn, args=(said, message["uuid"]), daemon=True).start()
 
 
 if __name__ == "__main__":

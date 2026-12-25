@@ -33,6 +33,8 @@ class ClaudeConfig(LocalConfig):
     cli_path: str
     # JSON Schema of the final answer; None: text.
     output_schema: dict | None = None
+    # A run lasts until none of its sub-agents works, and answers with what the CLI says last.
+    awaits_agents: bool = False
 
 
 class EngineSession(ManagedRunnerSession):
@@ -68,7 +70,6 @@ class AcpConfig(LocalConfig):
     _: KW_ONLY
     agent_command: list
     agent_env: dict = field(default_factory=dict, repr=False)
-    startup_timeout: float = 120.0
 
     def wire(self):
         # agentd's PATH plus the usual install directories; `#!/usr/bin/env node` agents need them.

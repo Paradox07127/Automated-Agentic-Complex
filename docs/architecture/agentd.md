@@ -182,9 +182,10 @@ agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会全部�
 `POST /sessions` 和派活都能创建 Claude、Codex 自有会话。派活由 `character_agent/job_runner.py` 直接调用 `SessionManager.create`。
 
 - Claude：常驻 `claude -p --input-format stream-json --output-format stream-json --verbose --replay-user-messages --permission-mode <模式> --settings <state-dir>/own-claude-settings.json`。settings 由 agentd 写（0600），所有 hook 指向本 agentd，PermissionRequest 的 timeout 是 30 天，权限请求出普通审批卡，卡的 `display_session` 是 `own:<hex>`。只读模式用 `default`，要不要问由 Claude 自己决定，第一句话末尾写明只看不改（`LOOK_ONLY`，Codex 也有）；工作区写入模式照设置 `approval_mode`（见[工具网关](tool-gateway.md#动手前要不要问)）。打断写带 `cancel_queued` 的 `control_request` `interrupt`，CLI 还没读到的补充也一起收回；之后到的 `result` 算停下，不算出错。
+- Claude 的一轮在没有子智能体干活、而且之后的结果到了时才结束（`claude_runner.py` 的 `Turns`）；它留着运行的命令（比如服务）不等。结果是失败，或用户停止时，立刻结束。子智能体说的话不算会话的话。
 - Codex：`codex app-server`，`thread/start` 按模式带策略：只读模式只带 `read-only` 沙箱，其余照用户 `config.toml`；工作区写入模式的沙箱、审批策略和审查方照 `approval_mode`。`item/commandExecution/requestApproval` 和 `item/fileChange/requestApproval` 开审批卡，允许回 `accept`，本会话允许回 `acceptForSession`（无害的命令，和不删不移的文件改动），拒绝或取消回 `decline`；`item/permissions/requestApproval` 和 `mcpServer/elicitation/request` 也开审批卡，卡上放不下或要填表单的直接拒绝；其他服务端请求回错误。子智能体的线程也走这条连接：它的审批照样出卡，它说的话和它那一轮的结束不算会话的。打断给会话的线程和这一轮里开始、还在干活的每个子智能体各发 `turn/interrupt`。Codex 打断一轮后，那一轮的命令还会接着跑，所以 agentd 再列出各线程的命令（`thread/backgroundTerminals/list`），结束这一轮里开始的，子智能体的也算（`thread/backgroundTerminals/terminate`）；更早的轮留下的，比如一个服务，不动。没有这两个调用的 Codex，命令都留着。它给用户的提问（`item/tool/requestUserInput`）变成她那件活的提问卡，这一轮停下，回答作为下一轮的话送去；Claude Code 启动时关掉 `AskUserQuestion`，问题写在它的汇报里。用户点停止后 `STOP_WAIT` 秒内没有结束这一轮的程序连同子进程一起结束，下一轮按原会话 id 续上。
 - 子进程环境去掉 `AGENTD_`、`AAC_` 开头的变量，其余沿用 agentd 的（包括 `ANTHROPIC_API_KEY`）；用哪种登录由用户自己的 CLI 决定。
-- 空闲 10 分钟回收进程；下一条消息用 `--resume <session_id>` 或 `thread/resume` 接上。
+- 没有子智能体在干活的进程，空闲 10 分钟回收；下一条消息用 `--resume <session_id>` 或 `thread/resume` 接上。
 
 ## hook 安装
 
@@ -340,7 +341,10 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 自动发现只查已知 CLI 入口，或用户明确选的可执行文件。版本号只作诊断；启动时核对 SDK 接口、隔离选项、有效配置和实际工具，缺少本轮必需的能力时返回具体错误，不放宽工具边界。
 - 发现结果存在文件里，读取时立即返回；超过 10 分钟，或可执行文件的真实路径、inode、大小、修改时间变了，就在后台重新检测。登录状态 30 秒内不重复查询。
 - 引擎自有工具关着的 Codex 会话禁用内置执行工具、全局 MCP、扩展和 Skills，审批只交给用户，并复核有效配置与工具目录；`project_doc_max_bytes` 设为 0，不读项目文件夹里的 `AGENTS.md`，但这个设置不管 Codex 全局的 `AGENTS.md`。引擎自有工具开着时沿用用户的 Codex 配置，沙箱、审批策略和审查方除外，它们照 `approval_mode`。
-- 引擎自有工具开着的 Claude Code 会话只读用户级设置（`--setting-sources user`），不读项目设置：其中的 hook 会不出卡片就运行。用户选了文件或文件夹的任务，提示词里点名工作区和那些文件夹里的 `CLAUDE.md`，由模型自己先读；不用 `--add-dir`，否则那里的 `.env` 不出卡片就会被读走。`web_access` 只有 `off` 会关掉它的联网工具。它提交计划（`ExitPlanMode`）时，`ask` 档出一张批准卡，其他档直接通过。
+- 引擎自有工具开着的 Claude Code 会话只读用户级设置（`--setting-sources user`），不读项目设置：其中的 hook 会不出卡片就运行。用户选了文件或文件夹的任务，提示词里点名工作区和那些文件夹里的 `CLAUDE.md`，由模型自己先读；不用 `--add-dir`，否则那里的 `.env` 不出卡片就会被读走。`web_access` 只有 `off` 会关掉它的联网工具。它提交计划（`ExitPlanMode`）时，`ask` 档出一张批准卡，其他档直接通过。它的步骤清单（`TodoWrite`、`TaskCreate`、`TaskUpdate`）就是这一轮的计划。
+- 发给 Claude Code 的每条消息都带 uuid，CLI 的输出写明在说哪几条；后台命令或子智能体结束后 CLI 自己开的一轮不带（`claude_runner.py` 的 `Turns`）。对话里，一轮在写着它那条消息的结果到时结束，不等后台的事。CLI 自己那一轮说的话以 `own_turn` 事件送来，由 `daemon/announce.py` 的 `_tell_own_turns` 写成她的一句话，在同一个对话里只说一次，时机和报告结果一样。CLI 在这样的一轮中间读到用户的话时，之前的字归这句话，之后的字是回答。这样的一轮、或还在干活的子智能体请求批准时，卡片记在它接着的那一轮名下。还没说的话只在内存里，会话不能再用时一起丢掉。有子智能体在干活的引擎，空闲时不结束。回复之后用户再停止（`stop_beside`）时打断 CLI：子智能体随之结束，留着运行的服务不停。改了设置就开新会话，子智能体还在做的旧会话留到做完（`SessionKeeper.left`）；用户收回它知道的内容、文件夹或联网时，它立刻结束。
+- 引擎收回批准请求时（Claude Code 的 `control_cancel_request`），卡片随之关掉。
+- Codex、Claude Code 和 ACP 智能体启动最多等 120 秒（`harness/transport.py` 的 `STARTUP_TIMEOUT`）。
 - 引擎继承用户的环境变量。`AGENTD_ADDED_ENV` 列出外壳只为 agentd 加的变量，引擎拿不到；用户没设 `LANG` 时才补 `en_US.UTF-8`；用用户自己的登录时不改遥测变量。应用内登录和 API Key 用应用自己的 `CODEX_HOME` / `CLAUDE_CONFIG_DIR`，那里没有用户自己的 MCP 服务器和设置，设置页会写明。
 
 ### 工具、MCP、Skills 与问题

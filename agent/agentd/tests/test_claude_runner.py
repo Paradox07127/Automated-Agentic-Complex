@@ -9,6 +9,7 @@ import unittest
 from unittest import mock
 
 from runner_fixture import TOOLS, Link
+import support
 from character_agent.harness import claude_runner
 from character_agent.harness.claude_runner import TOOL_PREFIX, ClaudeCli, ClaudeRunner, cli_argv
 from character_agent.harness.stdio import RunnerFailure
@@ -189,7 +190,8 @@ class ClaudeRunnerTest(unittest.TestCase):
                     continue
                 self.assertEqual(runner.next("result")[0]["subtype"], "cancelled")
                 runner.query("run-2")
-                self.assertEqual(runner.next("result")[0]["text"], "Read my notes")
+                result, seen = runner.next("result")
+                self.assertEqual((result["text"], [e["text"] for e in seen if e["type"] == "own_turn"]), ("Read my notes", []))
                 self.assertIn({"subtype": "stop_task", "task_id": "task-1"}, [entry["request"] for entry in runner.logged("control")])
 
     def test_a_tool_the_session_starts_with_is_never_left_to_claude_codes_tool_search(self):
@@ -254,6 +256,171 @@ class ClaudeRunnerTest(unittest.TestCase):
                 frame, before = runner.next("result")
                 self.assertEqual((frame["success"], frame["text"]), (True, "Hello"))
                 self.assertEqual([f["ok"] for f in before if f["type"] == "network"], network)
+
+
+def begun(**fields):
+    return {"type": "system", "subtype": "init", "session_id": "s", "model": "claude-fake-1", "permissionMode": "default",
+            "capabilities": ["interrupt_cancel_queued_v1", "msg_lifecycle_v1"], **fields}
+
+
+def named(ident):
+    return {"user_message_uuid": ident, "user_message_uuids": [ident]} if ident else {}
+
+
+def says(text, message="$1", at="m"):
+    """A message of the model's; message: the user's that it is the first to answer, None in the middle of a turn or in one of the CLI's own."""
+    return [{"type": "stream_event", "event": event, "parent_tool_use_id": None, **(named(message) if event["type"] == "message_start" else {})}
+            for event in ({"type": "message_start", "message": {"id": at}}, {"type": "content_block_delta", "delta": {"type": "text_delta", "text": text}})] + [
+            {"type": "assistant", "parent_tool_use_id": None, "message": {"id": at, "content": [{"type": "text", "text": text}]}},
+            {"type": "stream_event", "event": {"type": "message_stop"}, "parent_tool_use_id": None}]
+
+
+def ends(text, message="$1", own=False, **fields):
+    return {"type": "result", "subtype": "success", "is_error": False, "result": text, "num_turns": 1, "usage": {"output_tokens": 5}, **named(message),
+            **({"origin": {"kind": "task-notification"}} if own else {}), **fields}
+
+
+def beside(*tasks):
+    return {"type": "system", "subtype": "background_tasks_changed", "tasks": [{"task_id": ident, "task_type": kind} for ident, kind in tasks]}
+
+
+def state(name):
+    return {"type": "system", "subtype": "session_state_changed", "state": name}
+
+
+AGENT, SERVER = ("agent-1", "local_agent"), ("bash-1", "local_bash")
+ASKS = {"type": "control_request", "request_id": "ask-1", "request": {
+    "subtype": "can_use_tool", "tool_name": "Bash", "input": {"command": "ls"}, "tool_use_id": "t", "agent_id": "agent-1"}}
+
+
+class OwnTurnsTest(unittest.TestCase):
+    def link(self, **config):
+        runner = Link(self, "claude", "told", native_tools=True, workspace_dir=os.getcwd(), **config)
+        runner.next("ready")
+        return runner
+
+    def test_a_turn_the_cli_begins_by_itself_is_no_runs(self):
+        runner = self.link()
+        runner.query()
+        runner.tell(begun(), beside(SERVER), *says("One"), ends("One", total_cost_usd=1.0))
+        self.assertEqual(runner.next("result")[0]["text"], "One")
+        runner.query("run-2")
+        runner.tell(begun(), *says("The build is done", None), ends("The build is done", None, own=True, total_cost_usd=1.5),
+                    begun(), *says("Two", "$2"), ends("Two", "$2", total_cost_usd=1.75))
+        result, seen = runner.next("result")
+        own = [(e["run_id"], e["text"], e["usage"], e["cost_usd"]) for e in seen if e["type"] == "own_turn"]
+        self.assertEqual(own, [("run-1", "The build is done", {"output_tokens": 5}, 0.5)])
+        self.assertEqual((result["run_id"], result["text"], result["cost_usd"]), ("run-2", "Two", 0.25))
+        self.assertEqual([e["text"] for e in seen if e["type"] == "text_delta"], ["Two"])
+
+    def test_a_message_read_inside_such_a_turn_parts_its_words(self):
+        runner = self.link()
+        runner.query()
+        runner.tell(begun(), *says("The build is done.", None), *says("Your answer", "$1", "m2"), ends("Your answer", own=True))
+        result, seen = runner.next("result")
+        self.assertEqual([e["text"] for e in seen if e["type"] == "own_turn"], ["The build is done."])
+        self.assertEqual(result["text"], "Your answer")
+
+    def test_ends_that_are_answered_together_are_told_once(self):
+        runner = self.link()
+        runner.query()
+        runner.tell(begun(), *says("One"), ends("One"), begun(), ends("", None, own=True, num_turns=0), begun(), *says("Both are done", None),
+                    ends("Both are done", None, own=True))
+        self.assertEqual([runner.next("own_turn")[0]["text"], runner.events.empty()], ["Both are done", True])
+
+    def test_a_message_that_a_hook_blocks_inside_such_a_turn_ends_its_run(self):
+        runner = self.link()
+        runner.query()
+        runner.tell(begun(), {"type": "command_lifecycle", "command_uuid": "$1", "state": "started"},
+                    {"type": "command_lifecycle", "command_uuid": "$1", "state": "completed"},
+                    {"type": "system", "subtype": "informational", "content": "blocked by hook: no"},
+                    *says("The build is done", None), ends("The build is done", None, own=True))
+        result, seen = runner.next("result", timeout=5)
+        self.assertEqual((result["run_id"], result["success"], result["text"]), ("run-1", True, "blocked by hook: no"))
+        self.assertEqual([e["text"] for e in seen if e["type"] == "own_turn"], ["The build is done"])
+
+    def test_a_sub_agent_that_works_on_asks_after_the_run_until_the_cli_takes_the_question_back(self):
+        runner = self.link(approval_mode="ask")
+        runner.query()
+        runner.tell(begun(), beside(AGENT), *says("One"), ends("One"))
+        runner.next("result")
+        runner.tell(ASKS)
+        request = runner.next("permission_request", timeout=5)[0]
+        self.assertEqual((request["run_id"], request["title"], request["beside"]), ("run-1", "Bash: ls", True))
+        runner.permit(request, "allow_once")
+        runner.tell({**ASKS, "request_id": "ask-2"})
+        again = runner.next("permission_request")[0]
+        [answer] = runner.logged("answered")
+        self.assertEqual((answer["response"]["request_id"], answer["response"]["response"]["behavior"]), ("ask-1", "allow"))
+        runner.tell({"type": "control_cancel_request", "request_id": "ask-2"})
+        self.assertEqual(runner.next("permission_withdrawn")[0]["request_id"], again["request_id"])
+
+    def test_a_stop_takes_back_what_a_sub_agent_asks(self):
+        runner = self.link(approval_mode="ask")
+        runner.query()
+        runner.tell(begun(), beside(AGENT), ASKS)
+        request = runner.next("permission_request")[0]
+        runner.runner.send({"type": "interrupt", "run_id": "run-1"})
+        self.assertEqual((request["beside"], runner.next("permission_withdrawn", timeout=5)[0]["request_id"]), (True, request["request_id"]))
+
+    def test_a_stop_after_the_run_ends_the_sub_agents_alone_and_takes_back_what_they_ask(self):
+        runner = self.link(approval_mode="ask")
+        runner.query()
+        runner.tell(begun(), beside(AGENT, SERVER), *says("One"), ends("One"))
+        runner.next("result")
+        runner.tell(ASKS)
+        request = runner.next("permission_request", timeout=5)[0]
+        before = len(runner.logged("control"))
+        runner.runner.stop_run(None)
+        self.assertEqual(runner.next("permission_withdrawn", timeout=5)[0]["request_id"], request["request_id"])
+        support.wait_for(lambda: len(runner.logged("control")) > before)
+        self.assertEqual([line["request"]["subtype"] for line in runner.logged("control")[before:]], ["interrupt"])
+
+    def test_a_job_ends_with_the_turn_after_its_last_sub_agent_and_waits_for_no_command(self):
+        runner = self.link(awaits_agents=True)
+        runner.query()
+        runner.tell(state("running"), begun(), beside(AGENT, SERVER), *says("Two agents work"), ends("Two agents work"),
+                    {"type": "assistant", "parent_tool_use_id": "t", "message": {"id": "s", "content": [{"type": "text", "text": "sub"}]}},
+                    beside(SERVER), begun(), *says("The whole report", None, "m2"), ends("The whole report", None, own=True), state("idle"))
+        result, seen = runner.next("result")
+        self.assertEqual((result["success"], result["text"], result["usage"]), (True, "The whole report", {"output_tokens": 10}))
+        self.assertEqual([e["text"] for e in seen if e["type"] in ("text_delta", "own_turn")], ["Two agents work", "The whole report"])
+
+    def test_a_job_whose_sub_agents_end_without_a_word_or_whose_turn_fails_ends_with_what_it_has(self):
+        for name, last, outcome in (("no turn follows", [beside(), state("idle")], ("success", "Working")),
+                                    ("failed", [begun(), ends("overloaded", None, own=True, is_error=True)], ("failed", "Working"))):
+            with self.subTest(name):
+                runner = self.link(awaits_agents=True)
+                runner.query()
+                runner.tell(state("running"), begun(), beside(AGENT), *says("Working"), ends("Working"), *last)
+                result = runner.next("result")[0]
+                self.assertEqual((result["subtype"], result["text"]), outcome)
+
+    def test_a_stop_while_only_a_sub_agent_works_ends_the_session(self):
+        runner = self.link(awaits_agents=True)
+        runner.query()
+        runner.tell(state("running"), begun(), beside(AGENT), *says("Working"), ends("Working"), {**ASKS, "request_id": "seen"})
+        runner.next("permission_request")
+        runner.runner.stop_run("run-1")
+        event = runner.next("error", timeout=5)[0]
+        self.assertEqual((event["run_id"], event["code"]), ("run-1", "cancelled"))
+
+    def test_its_list_of_steps_becomes_the_plan(self):
+        def call(ident, name, args, **result):
+            return ({"type": "assistant", "parent_tool_use_id": None, "message": {"id": "m", "content": [
+                        {"type": "tool_use", "id": ident, "name": name, "input": args}]}, **named("$1")},
+                    {"type": "user", "parent_tool_use_id": None, "tool_use_result": result, "message": {"content": [
+                        {"type": "tool_result", "tool_use_id": ident, "content": "ok"}]}})
+        runner = self.link()
+        runner.query()
+        runner.tell(begun(), *call("t1", "TaskCreate", {"subject": "Read"}, task={"id": "1"}), *call("t2", "TaskCreate", {"subject": "Write"}, task={"id": "2"}),
+                    *call("t3", "TaskUpdate", {"taskId": "1", "status": "completed"}), *call("t4", "TaskUpdate", {"taskId": "2", "status": "deleted"}),
+                    *call("t5", "TodoWrite", {"todos": [{"content": "Check", "status": "in_progress", "activeForm": "Checking"}]}), ends("Done"))
+        _, seen = runner.next("result")
+        self.assertEqual([[(step["text"], step["status"]) for step in e["steps"]] for e in seen if e["type"] == "plan"], [
+            [("Read", "pending")], [("Read", "pending"), ("Write", "pending")], [("Read", "completed"), ("Write", "pending")],
+            [("Read", "completed")], [("Check", "in_progress")]])
+        self.assertEqual([e for e in seen if e["type"] == "item"], [])
 
 
 class UnansweredInterruptTest(unittest.IsolatedAsyncioTestCase):

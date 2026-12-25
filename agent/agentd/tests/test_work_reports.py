@@ -298,3 +298,119 @@ class CodingReportTests(WorkReportCase):
         for reason, told in (('process_restarted', 1), ('plugin_off', 1)):
             self.coding('interrupted', '', reason); self.tick()
             self.assertEqual(len(self.told(self.conversation)), told)
+
+
+class OwnTurnTests(WorkReportCase):
+    """What the engine says in a turn that no word of the user's began."""
+
+    def ended(self, text, run_id, session=0):
+        self.sessions[session].on_own_turn({'type': 'own_turn', 'run_id': run_id, 'text': text, 'model': 'm', 'usage': {'output_tokens': 5}, 'cost_usd': 0.5})
+
+    def beat(self, times=3):
+        for _ in range(times):
+            if turns := self.controller.runtime.own_turns: self.server._tell_own_turns(turns)
+            until(self, lambda: not self.server._live_lines, HANG)
+
+    def own(self, conversation):
+        return [turn['reply'] for turn in self.server.history.conversations.turns(conversation, limit=50)['turns'] if turn['turn_id'].startswith('own-')]
+
+    def test_it_is_a_line_of_hers_told_once_in_its_conversation_and_the_session_goes_on(self):
+        said, _ = self.line('把服务跑起来')
+        conversation = self.server.history.conversations.active
+        until(self, lambda: not self.server._live_lines, HANG)
+        self.server.gate.user = lambda: user(presence='away', stage='offstage')
+        self.ended('[emotion:happy]构建好了，没有报错。', said['line_id'])
+        self.beat()
+        self.assertEqual(self.own(conversation), [])
+        self.server.gate.user = user
+        self.beat()
+        self.assertEqual((self.own(conversation), self.said().count('构建好了')), (['构建好了，没有报错。'], 1))
+        self.line('接着做')
+        self.assertEqual([len(session.calls) for session in self.sessions if session.calls], [2])
+        self.assertNotIn('构建好了', self.sessions[0].calls[-1]['prompt'])
+        self.assertEqual(self.server.usage.today()['cost_usd'], 0.5)
+
+    def test_work_beside_the_chat_outlives_a_change_of_the_settings_and_its_result_is_told(self):
+        said, _ = self.line('在后台查一下')
+        conversation = self.server.history.conversations.active
+        until(self, lambda: not self.server._live_lines, HANG)
+        [session] = [session for session in self.sessions if session.calls]
+        session.at_work = True
+        self.controller.configure({'effort': 'high'})
+        self.line('先说别的')
+        until(self, lambda: not self.server._live_lines, HANG)
+        self.controller.configure({'approval_mode': 'all'})
+        self.assertEqual((session.closed, session.left, session.approval_modes[-1:], len([s for s in self.sessions if s.calls])), (0, 1, ['all'], 2))
+        self.server.gate.user = lambda: user(presence='away', stage='offstage')
+        self.ended('查完了，一共三处。', said['line_id'], self.sessions.index(session))
+        session.at_work = False
+        self.controller.configure({'effort': 'low'})
+        self.server.gate.user = user
+        self.beat()
+        self.assertEqual(self.own(conversation), ['查完了，一共三处。'])
+
+    def test_a_reply_under_way_is_interrupted_when_its_runtime_is_replaced(self):
+        self.line('你好')
+        until(self, lambda: not self.server._live_lines, HANG)
+        old = self.controller.runtime
+        session, old.active = old._kept.session, SimpleNamespace(run_id='run-x', cancel=threading.Event(), reason=None, interrupted=False)
+        session.at_work = True
+        self.controller._runtime_config = None
+        self.controller._ensure_runtime()
+        old.active = None
+        self.assertEqual((session.interrupted > 0, session.left), (True, 1))
+
+    def test_work_beside_the_chat_ends_when_the_user_stops_her_or_takes_back_what_it_knows(self):
+        for name, end in (('stop', lambda said: self.server.stop_turn('client_cancel')), ('barge in', lambda said: self.server.cancel_turn('barge_in')),
+                          ('taken back', lambda said: self.controller.runtime.renew({said['line_id']})),
+                          ('folder taken back', lambda said: self.controller.runtime.leave_scope('its-folder', 'scope_revoked')),
+                          ('web search off', lambda said: self.controller.follow_choices({'web_access': 'off'}))):
+            for replaced in (False, True):
+                with self.subTest(name, replaced=replaced):
+                    self.controller.follow_choices({'web_access': 'search_and_fetch'}); self.controller.configure({'effort': 'low'})
+                    before = len(self.sessions)
+                    said, _ = self.line('PRIVATE 在后台查一下')
+                    until(self, lambda: not self.server._live_lines, HANG)
+                    session = next(s for s in reversed(self.sessions) if s.calls)
+                    session.at_work, session.stopped_beside = True, 0
+                    self.controller.runtime.reads('its-folder')
+                    if replaced:
+                        self.controller.configure({'effort': 'high'})
+                        self.line('先说别的')
+                        until(self, lambda: not self.server._live_lines, HANG)
+                    end(said)
+                    self.assertEqual(bool(session.stopped_beside or session.closed), name != 'barge in')
+                    if name not in ('stop', 'barge in'):
+                        self.ended('PRIVATE answer', said['line_id'], self.sessions.index(session))
+                        self.assertFalse(self.controller.runtime and self.controller.runtime.own_turns)
+                    session.at_work = False
+
+    def test_its_card_stays_after_the_run_and_goes_when_the_engine_asks_no_more(self):
+        said, _ = self.line('把服务跑起来')
+        until(self, lambda: self.controller.store.get(said['run_id'])['state'] == 'completed', HANG)
+        waits, answers = [True, True], []
+        def ask(place):
+            answers.append(self.controller._harness_permission({'run_id': said['run_id'], 'request_id': str(place), 'title': 'Bash: ls', 'kind': None,
+                'raw_input': {'command': 'ls'}, 'options': [{'option_id': 'yes', 'kind': 'allow_once'}], 'beside': True,
+                'asked': lambda: waits[place]}, 'claude', 'Claude Code'))
+        for place, decide in enumerate((lambda card: self.server.broker.decide(card['request_id'], card['generation'], 'allow'),
+                                        lambda card: waits.__setitem__(1, False))):
+            asking = threading.Thread(target=ask, args=(place,)); asking.start()
+            until(self, self.server.broker.pending, HANG)
+            [card] = self.server.broker.pending()
+            self.assertEqual(card['work']['run_id'], said['run_id'])
+            decide(card)
+            asking.join(HANG)
+        self.assertEqual((answers, self.server.broker.pending()), (['yes', None], []))
+
+    def test_one_from_words_the_user_took_back_is_not_told(self):
+        said, _ = self.line('PRIVATE WORDS')
+        conversation = self.server.history.conversations.active
+        until(self, lambda: not self.server._live_lines, HANG)
+        self.server.gate.user = lambda: user(presence='away', stage='offstage')
+        self.ended('PRIVATE answer', said['line_id'])
+        self.controller.runtime.renew({said['line_id']})
+        self.ended('PRIVATE again', said['line_id'])
+        self.server.gate.user = user
+        self.beat()
+        self.assertEqual((self.own(conversation), self.said().count('PRIVATE')), ([], 0))

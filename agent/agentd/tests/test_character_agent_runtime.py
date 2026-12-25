@@ -40,6 +40,14 @@ class FakeSession:
         self.steers = []
         self.prewarmed = 0
         self.approval_modes = []
+        self.at_work = False
+        self.stopped_beside = self.left = 0
+
+    def stop_beside(self):
+        self.stopped_beside += 1
+
+    def close_after_work(self):
+        self.left += 1
 
     def set_approval_mode(self, mode):
         self.approval_modes.append(mode)

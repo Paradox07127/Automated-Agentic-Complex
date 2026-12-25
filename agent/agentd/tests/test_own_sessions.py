@@ -16,6 +16,7 @@ from character_agent.harness import stdio  # noqa: E402
 from sessions.approvals import ApprovalBroker  # noqa: E402
 from sessions.events import fingerprint  # noqa: E402
 from sessions.own import LOOK_ONLY, ClaudeBackend, CodexBackend, OwnSession, SessionManager, SessionRun, real_argv  # noqa: E402
+from character_agent.harness.stdio import on_loop  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from support import exists, kill, program  # noqa: E402
 from tool_gateway.computer_use import ComputerControlConfig, SERVER_NAME  # noqa: E402
@@ -149,6 +150,42 @@ class TurnTest(OwnSessionTestCase):
                 self.assertEqual([line["text"] for line in manager.lines(session.session_id, 0)[0] if line["role"] == "user"], ["x"])
                 manager.close(0)
                 manager.store.close()
+
+
+class SubAgentTest(OwnSessionTestCase):
+    def begin(self, *argv):
+        manager = self.manager(lambda *_, **__: [sys.executable, "-c", CLAUDE_WITH_A_SUB_AGENT, *argv])
+        session = manager.create("claude", self.folder, "x", mode="workspace_write")
+        # The sub-agent's call, after the first turn's end.
+        self.wait(lambda: "tool" in [line["role"] for line in manager.lines(session.session_id, 0)[0]])
+        return manager, session
+
+    def test_the_work_ends_with_the_turn_after_its_last_sub_agent_whose_own_words_are_no_line(self):
+        manager, session = self.begin()
+        self.assertTrue(session.busy)
+        self.assertEqual(manager.message(session.session_id, "and the tests"), "joined")
+        self.wait(lambda: not session.busy)
+        self.assertEqual((session.state, session.last_line), ("done", "the whole report"))
+        self.assertEqual([line["text"] for line in manager.lines(session.session_id, 0)[0] if line["role"] == "agent"],
+                         ["two agents work", "the whole report"])
+
+    def test_a_stop_while_only_a_sub_agent_works_ends_the_work(self):
+        manager, session = self.begin()
+        self.assertTrue(session.busy)
+        manager.interrupt(session.session_id)
+        self.wait(lambda: not session.busy)
+        self.assertEqual((session.state, self.announced), ("idle", []))
+
+    def test_an_idle_session_whose_sub_agent_works_on_is_kept(self):
+        manager, session = self.begin("fails")
+        self.wait(lambda: not session.busy)
+        self.assertEqual(session.state, "error")
+        manager.reap(float("inf"))
+        self.assertTrue(session.backend.alive())
+        on_loop(session.backend.client.write({"type": "end"}))
+        self.wait(lambda: not session.backend.at_work)
+        manager.reap(float("inf"))
+        self.assertIsNone(session.backend)
 
 
 class ReaderTest(OwnSessionTestCase):
@@ -664,6 +701,30 @@ uses("t1")
 emit({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "ok"}]}})
 uses("t2", parent_tool_use_id="gone")
 emit({"type": "assistant", "message": {"content": [{"type": "text", "text": "thinking"}]}})
+sys.stdin.read()
+'''
+# Its first turn leaves a sub-agent at work, or fails beside it; the next message, whatever it is, comes after the sub-agent's end.
+CLAUDE_WITH_A_SUB_AGENT = r'''
+import json, sys
+def emit(message): print(json.dumps({**message, "session_id": "native-1"}), flush=True)
+def says(text, **more): emit({"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}, **more})
+def state(name): emit({"type": "system", "subtype": "session_state_changed", "state": name})
+def works(*agents): emit({"type": "system", "subtype": "background_tasks_changed", "tasks": [{"task_id": a, "task_type": "local_agent"} for a in agents]})
+def init(): emit({"type": "system", "subtype": "init", "capabilities": ["interrupt_cancel_queued_v1", "msg_lifecycle_v1"]})
+def read(): return json.loads(sys.stdin.readline())
+said = {"user_message_uuid": read().get("uuid")}
+state("running"); init(); works("a")
+says("two agents work", **said)
+says("a sub-agent's words", parent_tool_use_id="t1")
+emit({"type": "result", "result": "two agents work", "num_turns": 1, "is_error": "fails" in sys.argv, **said})
+emit({"type": "assistant", "parent_tool_use_id": "t1", "message": {"content": [{"type": "tool_use", "id": "t2", "name": "Bash", "input": {"command": "ls"}}]}})
+message = read()
+works()
+if message["type"] == "user":
+    said = {"user_message_uuid": message.get("uuid")}
+    init(); says("the whole report", **said)
+    emit({"type": "result", "result": "the whole report", "num_turns": 1, "origin": {"kind": "task-notification"}, **said})
+state("idle")
 sys.stdin.read()
 '''
 ECHOES = r'''

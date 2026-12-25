@@ -633,6 +633,9 @@ class KernelLines:
     def drop_waiting(self):
         pass  # it asks no question
 
+    def stop_beside(self):
+        pass  # nothing goes on after its reply
+
     def cancel_sides(self, events, reason):
         pass  # its lines end by themselves
 

@@ -52,6 +52,11 @@ class Link:
     def query(self, run_id="run-1", folders=()):
         self.runner.send({"type": "query", "run_id": run_id, "prompt": "Read my notes", "history": None, "material": [], "folders": list(folders)})
 
+    def tell(self, *messages):
+        """What a CLI of the script "told" says next."""
+        with open(self.log + ".say", "a", encoding="utf-8") as f:
+            f.writelines(json.dumps(message) + "\n" for message in messages)
+
     def permit(self, request, option_id, run_id="run-1"):
         self.runner.send({"type": "permission_result", "run_id": run_id, "request_id": request["request_id"],
                           "option_id": option_id})

@@ -32,7 +32,7 @@ _frame_log_failures = LoopFailures(logging.getLogger(__name__))
 _reapers = {}
 _reaping_lock = threading.Lock()
 # Seconds; every harness Config's defaults.
-STARTUP_TIMEOUT = 30.0
+STARTUP_TIMEOUT = 120.0
 # What Pi and ACP agents call them, lowest first.
 EFFORT_LEVELS = ("off", "minimal", "low", "medium", "high", "xhigh", "max")
 STOP_WAIT = 3  # seconds an engine has to end its turn after a stop before its program is ended
@@ -283,14 +283,17 @@ def cancelled_now(value):
 
 class ManagedRunnerSession:
     """A session's engine. _open(env) gives the link to it: start(receive), which receive hears each message of and
-    None at the end, send(message), stop_run(run_id), running, and close(), which returns once its processes are gone."""
+    None at the end, send(message), stop_run(run_id), running, at_work, and close(), which returns once its processes are gone."""
     STEER_WAIT = 5
     IDLE_SECONDS = 900  # without a run, then its process ends; the next run starts one and sends the history
+    LEFT_SECONDS = 5  # between two looks at whether an engine that no run comes to any more is done
     UNAVAILABLE = "sdk_unavailable"
     # (ready event) -> None, each time an engine starts.
     on_ready = None
     # (one of settings.APPROVAL_MODES) -> None: the mode the engine says it runs in.
     on_approval_mode = None
+    # (own_turn event) -> None: what the engine said in a turn that no run began, and what the turn used.
+    on_own_turn = None
 
     def __init__(self, config, tool_definitions=(), permission_handler=None):
         self.config = config
@@ -309,7 +312,7 @@ class ManagedRunnerSession:
         self._first_query = True
         self._ready = None
         self._idle_timer = None
-        self._seen = set()
+        self._seen, self._withdrawn = set(), set()
         self._steers = {}
         self.session_id = None
 
@@ -355,6 +358,11 @@ class ManagedRunnerSession:
         elif kind == "approval_mode":
             if self.on_approval_mode:
                 self.on_approval_mode(message["mode"])
+        elif kind == "permission_withdrawn":
+            self._withdrawn.add(message["request_id"])
+        elif kind == "own_turn":
+            if self.on_own_turn:
+                self.on_own_turn(message)
         elif kind == "steer_result":
             with self._state_lock:
                 waiter = self._steers.get(message.get("steer_id"))
@@ -421,28 +429,35 @@ class ManagedRunnerSession:
         self._serve(active, work)
 
     def _dispatch_permission(self, link, events, message):
+        """beside: the engine asks for what it does without a run, or beside the one under way; its card outlives the run it names."""
         request = {key: message.get(key) for key in
                    ("run_id", "request_id", "title", "kind", "locations", "raw_input", "options")}
         # refused: the engine's own check did; outside: it leaves the Workspace or reads a private file; for_user: an MCP server asks them
-        request.update({key: True for key in ("refused", "outside", "for_user") if message.get(key)})
+        request.update({key: True for key in ("refused", "outside", "for_user", "beside") if message.get(key)})
         reply = {"type": "permission_result", "run_id": request["run_id"], "request_id": request["request_id"]}
-        active = self._admit(link, message, request["request_id"])
+        beside = request.get("beside")
+        active = {"context": contextvars.Context(), "cancel_signal": None} if beside else self._admit(link, message, request["request_id"])
         if active is None:
             self._reply(link, {**reply, "option_id": None})
             return
         request["raw_input"] = preview_input(request["raw_input"])
-        self._queue({"type": "permission_requested", **request}, events)
+        if not beside:
+            self._queue({"type": "permission_requested", **request}, events)
+
+        def asked():
+            """Whether the engine still waits for the answer."""
+            return request["request_id"] not in self._withdrawn and (self._link is link if beside else self._current(active, link))
 
         def work():
             option_id = message = None
             if self.permission_handler is not None and not cancelled_now(active["cancel_signal"]):
                 try:
-                    option_id = self.permission_handler(request)
+                    option_id = self.permission_handler({**request, "asked": asked})
                 except Exception as error:
                     logging.getLogger(__name__).warning("approval card failed: %s", type(error).__name__)
             if isinstance(option_id, tuple):
                 option_id, message = option_id
-            if not self._current(active, link) or cancelled_now(active["cancel_signal"]) \
+            if not asked() or cancelled_now(active["cancel_signal"]) \
                     or not isinstance(option_id, str):
                 option_id = None
             self._reply(link, {**reply, "option_id": option_id, **({"message": message} if message else {})})
@@ -463,7 +478,7 @@ class ManagedRunnerSession:
         with self._state_lock:
             # A link keeps its own queue: a closed engine's last events cannot reach the next one's.
             events = self._events = queue.Queue()
-            self._seen = set()
+            self._seen, self._withdrawn = set(), set()
             try:
                 link = self._open(self._environment())
             except OSError as error:
@@ -624,10 +639,25 @@ class ManagedRunnerSession:
             self._idle_timer = timer
             timer.start()
 
+    @property
+    def at_work(self):
+        """Whether the engine works, for a run or without one."""
+        link = self._link
+        return link is not None and link.at_work
+
+    def close_after_work(self):
+        """No run comes any more; what it still does is heard to its end."""
+        with self._state_lock:
+            self.IDLE_SECONDS = self.LEFT_SECONDS
+            self._schedule_idle()
+
     def _retire_idle(self, timer):
         with self._state_lock:
             if self._idle_timer is timer:
-                self.close()
+                if self._link.at_work:
+                    self._schedule_idle()
+                else:
+                    self.close()
 
     def steer(self, text, *, run_id, material=()):
         """Sends `text` to the model inside run run_id. material: as stream's, with the files that come with it. Returns (accepted, code), code
@@ -657,6 +687,13 @@ class ManagedRunnerSession:
                 return
             active["cancelled"] = True
         link.stop_run(active["id"])
+
+    def stop_beside(self):
+        """Ends what the engine does without a run; a run's own stop ends that too."""
+        with self._state_lock:
+            link = None if self._active else self._link
+        if link is not None and link.at_work:
+            link.stop_run(None)
 
     def _reap(self, link):
         try:

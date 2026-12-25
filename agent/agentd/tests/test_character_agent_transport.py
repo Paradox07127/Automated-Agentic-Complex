@@ -199,6 +199,43 @@ class ManagedTransportTests(unittest.TestCase):
         self.assertIn({"type": "permission_requested", **self.PERMISSION}, events)
         self.assertIsNone(json.loads(next(e["text"] for e in events if e["type"] == "text_delta"))["option_id"])
 
+    def test_an_engine_that_works_on_without_a_run_is_heard_and_kept(self):
+        class Link:
+            running, at_work = True, True
+            def start(self, receive):
+                self.receive, self.sent = receive, []
+            def send(self, message):
+                self.sent.append(message)
+                if message["type"] == "init": self.receive({"type": "ready", "session_id": None})
+                if message["type"] == "query": self.receive({"type": "result", "run_id": message["run_id"], "success": True})
+            def stop_run(self, run_id):
+                self.sent.append({"type": "interrupt", "run_id": run_id})
+            def close(self):
+                self.running = False
+        asked, link, told = [], Link(), []
+        session = self.session(lambda request: asked.append(request) or "allow-once")
+        session._open = lambda env: link
+        session.on_own_turn = told.append
+        list(session.stream("hello", system_prompt="persona", run_id="run-p"))
+        link.receive({"type": "own_turn", "run_id": "run-p", "text": "Done"})
+        self.assertEqual([turn["text"] for turn in told], ["Done"])
+        link.receive({"type": "permission_request", **self.PERMISSION, "beside": True})
+        until(self, lambda: link.sent[-1]["type"] == "permission_result", timeout=HANG)
+        self.assertEqual((link.sent[-1]["option_id"], asked[0]["asked"]()), ("allow-once", True))
+        link.receive({"type": "permission_withdrawn", "run_id": "run-p", "request_id": "perm-1"})
+        self.assertFalse(asked[0]["asked"]())
+        session._retire_idle(session._idle_timer)
+        self.assertTrue(session.running)
+        self.assertTrue(session.at_work)
+        session.stop_beside()
+        self.assertEqual(link.sent[-1], {"type": "interrupt", "run_id": None})
+        with patch.object(session, "LEFT_SECONDS", 0.01):
+            session.close_after_work()
+            time.sleep(0.05)
+            self.assertTrue(session.running)
+            link.at_work = False
+            until(self, lambda: not session.running, timeout=HANG)
+
     def test_a_cancel_during_startup_ends_the_wait_for_ready(self):
         cancel = threading.Event()
         session = self.session()

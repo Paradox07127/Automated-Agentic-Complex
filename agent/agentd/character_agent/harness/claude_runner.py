@@ -1,16 +1,19 @@
 import asyncio
 import json
 from pathlib import Path
+import uuid
 
 from infra.mcp_stdio import initialized
 
 from .runner import PERMISSION_OPTIONS, McpRunner, form_declined, unchecked_words
 from .stdio import RunnerFailure, StdioChild, open_page, refuse
 from .tool_bridge import error_result
-from .transport import add_usage, classify_failure, history_prompt
+from .transport import STARTUP_TIMEOUT, add_usage, classify_failure, history_prompt
 
 SERVER, TOOL_PREFIX = McpRunner.SERVER, McpRunner.TOOL_PREFIX
-CLI_ENV = {"CLAUDE_CODE_SKIP_PROMPT_HISTORY": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
+# Has the CLI say when no turn and no sub-agent of its own is left; an older one says so only when told by the second.
+TURN_ENV = {"CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS": "1", "CLAUDE_CODE_BG_TASKS_REPORT_RUNNING": "1"}
+CLI_ENV = {**TURN_ENV, "CLAUDE_CODE_SKIP_PROMPT_HISTORY": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
            # A request without a network is retried 300 times instead of 10. The two waits (ms) keep a busy service or a
            # used-up plan ending the turn as it does without the watchdog.
            "CLAUDE_CODE_RETRY_WATCHDOG": "1", "CLAUDE_CODE_RETRY_WATCHDOG_MAX_WAIT_MS": "160000",
@@ -27,6 +30,8 @@ ACTING_TOOLS = {"Bash", "PowerShell", "Monitor", "REPL", "Read", "Glob", "Grep",
                 "Task", "Agent", "Workflow", "RemoteTrigger", "WebFetch", "WebSearch", "Artifact", "SendUserFile"}
 # The CLI's own tools that write a file -> the argument that names it.
 WRITES = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
+# The CLI's own tools that keep its list of steps, which the app shows as the run's plan.
+PLAN_TOOLS = {"TodoWrite", "TaskCreate", "TaskUpdate"}
 # The CLI's own tool that takes the answer --json-schema asks for.
 OUTPUT_TOOL = "StructuredOutput"
 # settings.APPROVAL_MODES -> --permission-mode. Where auto cannot run, the CLI starts in default.
@@ -84,6 +89,50 @@ def user_message(text, session_id=None):
             "session_id": session_id or "default"}
 
 
+class Turns:
+    """What a CLI still does: the messages it has to answer, its sub-agents, and the turns it begins by itself."""
+
+    def __init__(self):
+        self.owed = {}  # uuid of a message without an answer -> whose it is
+        self.taken = set()  # those of them it has read, or dropped, which the end of the turn answers
+        self.beside = []  # ids of the commands and agents it runs beside its turns
+        self.agents = []  # the sub-agents among them
+        self.idle = True  # an older CLI does not tell
+        self.tells = True  # whether it says which message it reads, answers or drops
+
+    def give(self, message, owner=None):
+        ident = str(uuid.uuid4())
+        self.owed[ident] = owner
+        return {**message, "uuid": ident}
+
+    @property
+    def busy(self):
+        """Whether it goes on without another word. A command left running, such as a server, does not count."""
+        return bool(self.owed or self.agents or not self.idle)
+
+    def hear(self, message):
+        """Whose messages this one of the CLI is about: at a turn's end those it answers. Empty in a turn that it began by itself."""
+        kind, subtype, owed = message["type"], message.get("subtype"), list(self.owed)
+        named = message.get("user_message_uuids") or [message.get("user_message_uuid")]
+        if subtype == "background_tasks_changed":
+            self.beside = [task["task_id"] for task in message["tasks"]]
+            self.agents = [task["task_id"] for task in message["tasks"] if task["task_type"] == "local_agent" and not task.get("ambient")]
+        elif subtype == "session_state_changed":
+            self.idle = message["state"] == "idle"
+        elif kind == "command_lifecycle" and message["state"] not in ("queued", "started"):
+            self.taken.add(message["command_uuid"])
+        elif subtype == "init":
+            self.tells = "msg_lifecycle_v1" in message.get("capabilities", ())
+        if subtype == "init" and not self.tells or kind == "result" and not message.get("origin") and (not self.tells or named == [None]):
+            # It answers in order, and what else that run gave it with it.
+            owner = next((self.owed[ident] for ident in (*named, *owed) if ident in self.owed), None)
+            named = [ident for ident in owed if self.owed[ident] == owner]
+        if kind != "result" and not (subtype == "session_state_changed" and self.idle):
+            return {self.owed[ident] for ident in owed if ident in named}
+        ended, self.taken = self.taken, set()
+        return {self.owed.pop(ident) for ident in owed if ident in named or ident in ended}
+
+
 class ClaudeCli(StdioChild):
     UNAVAILABLE, EXITED, INVALID = "claude_cli_unavailable", "claude_cli_exited", "claude_invalid_protocol"
     TOO_LARGE, TIMEOUT = "claude_frame_too_large", "claude_control_timeout"
@@ -92,6 +141,7 @@ class ClaudeCli(StdioChild):
         """on_request(request) answers what the CLI asks: a tool call of the app's own server, or a permission."""
         super().__init__(argv, env, cwd, *args, **options)
         self.on_message, self.on_request = on_message, on_request
+        self.asked = {}  # request id -> the task that answers it
 
     async def control(self, request, timeout=30):
         self.next_id += 1
@@ -120,8 +170,11 @@ class ClaudeCli(StdioChild):
             else:
                 future.set_exception(RunnerFailure("claude_control_rejected"))
         elif kind == "control_request":
-            self.serve(self.answer(message["request_id"], message["request"]))
-        elif kind != "control_cancel_request":
+            self.asked[message["request_id"]] = self.serve(self.answer(message["request_id"], message["request"]))
+        elif kind == "control_cancel_request":
+            if task := self.asked.get(message["request_id"]):
+                task.cancel()
+        else:
             self.on_message(message)
 
     async def answer(self, request_id, request):
@@ -129,6 +182,8 @@ class ClaudeCli(StdioChild):
             answer = {"subtype": "success", "response": await self.on_request(request)}
         except Exception:
             answer = {"subtype": "error", "error": "Agentic Complex does not answer this request"}
+        finally:
+            self.asked.pop(request_id, None)
         try:
             await self.write({"type": "control_response", "response": {**answer, "request_id": request_id}})
         except RunnerFailure:
@@ -147,11 +202,19 @@ class ClaudeRunner(McpRunner):
         self.permission_mode = None  # what the CLI says it runs in
         self.bypasses = self.config.get("approval_mode") == "all"  # only a CLI started so can run in that mode
         self.seen_tool_ids = set()
-        self.abandoned = 0
+        self.turns = Turns()
+        self.turn = None  # the run whose message the CLI's turn answers; None for one that it began by itself, until it reads a message
+        self.alone = []  # what it said in such a turn
+        self.asker = None  # the id of the last run whose message the CLI read, which its own turns go on from
+        self.notice = None  # what the CLI last told the user aside: why a hook of theirs blocked a message, among others
+        self.steps = {}  # of its plan: id -> {text, status}
         self.capabilities = ()  # as the CLI's init lists them
         self.untold = []  # what her model is told with the next message
-        self.background = []  # ids of the commands and agents the CLI runs beside its turns
         self.total_cost_usd = 0.0
+
+    @property
+    def at_work(self):
+        return bool(self.turns.agents) or not self.turns.idle
 
     async def start_client(self):
         env = {**self.env, **CLI_ENV, **({} if self.native else ISOLATED_ENV)}
@@ -167,9 +230,9 @@ class ClaudeRunner(McpRunner):
         request = {"subtype": "initialize"}
         if message["system_prompt"]:
             request["systemPrompt"] = message["system_prompt"]
-        info = await self.client.control(request, timeout=120)
+        info = await self.client.control(request, timeout=STARTUP_TIMEOUT)
         servers = await self.client.control({"subtype": "mcp_set_servers", "servers": {
-            SERVER: {"type": "sdk", "name": SERVER}}}, timeout=120)
+            SERVER: {"type": "sdk", "name": SERVER}}}, timeout=STARTUP_TIMEOUT)
         if SERVER not in (servers.get("added") or []) or (servers.get("errors") or {}).get(SERVER):
             raise RunnerFailure("claude_mcp_unavailable")
         extra = {"effort_applied": True} if config.get("effort") else {}
@@ -179,7 +242,7 @@ class ClaudeRunner(McpRunner):
 
     async def cli_request(self, request):
         if request["subtype"] == "can_use_tool":
-            allowed, reason = (False, None) if self.abandoned else await self.permission(request)
+            allowed, reason = await self.permission(request)
             if not allowed and self.active and "declined" in self.active:
                 self.active["declined"].add(request["tool_use_id"])
             return {"behavior": "allow", "updatedInput": request["input"]} if allowed else \
@@ -199,7 +262,7 @@ class ClaudeRunner(McpRunner):
 
     async def mcp_call(self, name, args, call_id=None):
         run = self.active
-        if self.abandoned or run and "done" not in run:
+        if self.astray() or run and "done" not in run:
             return error_result("run_cancelled")
         if run and not run["cancelled"] and not run["inventory"]:
             self.abort_turn(TOOL_INVENTORY_UNREPORTED)
@@ -209,12 +272,12 @@ class ClaudeRunner(McpRunner):
     async def elicitation(self, request):
         """The answer to what one of the user's MCP servers asks them during a call."""
         run, server, message, url = self.active, request["mcp_server_name"], request["message"], request.get("url")
-        if not self.native or self.abandoned or not run or run["cancelled"] or "done" not in run:
+        if not self.native or self.astray() or not run or run["cancelled"] or "done" not in run:
             raise RunnerFailure("not_answered")
         if (request.get("requested_schema") or {}).get("properties"):
             if self.steerable(run):
                 run["steered"] = True
-                await self.client.write(user_message(form_declined(server, message), self.session_id))
+                await self.client.write(self.turns.give(user_message(form_declined(server, message), self.session_id), run["id"]))
             else:  # an agent that runs beside the turn called the server
                 self.untold.append(form_declined(server, message))
             return {"action": "decline"}
@@ -228,14 +291,24 @@ class ClaudeRunner(McpRunner):
 
     async def permission(self, request):
         run, tool, raw = self.active, request["tool_name"], request["input"]
-        if not self.native or not run or run["cancelled"] or "done" not in run:
+        # In a chat, a sub-agent that works on beside its turns and a turn it began by itself outlive the run they come from.
+        beside = not (run and run.get("awaits_agents")) and (self.turn is None or request.get("agent_id") in self.turns.agents)
+        if not self.native or not beside and (self.astray() or not run or "done" not in run) or run and run["cancelled"]:
             return False, None
         if tool == "ExitPlanMode" and self.config["approval_mode"] != "ask":
             return True, None
         if tool.startswith(TOOL_PREFIX) and tool.removeprefix(TOOL_PREFIX) in self.allowed_names:
             return True, None
-        option_id, reason = await self.permission_answer(run, {**call_card(tool, raw), "options": PERMISSION_OPTIONS})
+        card = {**call_card(tool, raw), "options": PERMISSION_OPTIONS}
+        if beside:
+            option_id, reason = await self.permission_answer({"id": self.asker}, {**card, "beside": True})
+            return option_id == "allow_once", reason
+        option_id, reason = await self.permission_answer(run, card)
         return option_id == "allow_once" and not run["cancelled"] and self.active is run, reason
+
+    def astray(self):
+        """Whether the CLI still works on the message of a run that is over."""
+        return self.turn is not None and self.turn != (self.active or {}).get("id")
 
     def runs_in(self, permission_mode):
         if permission_mode != self.permission_mode:
@@ -260,64 +333,127 @@ class ClaudeRunner(McpRunner):
         self.emit({"type": "approval_mode", "mode": mode})
 
     def cli_message(self, message):
-        kind, run = message.get("type"), self.active
-        if kind == "system" and message.get("subtype") == "init":
-            self.session_id = message.get("session_id") or self.session_id
-            self.model = message.get("model") or self.model
-            self.capabilities = message.get("capabilities") or ()
-            if self.native:
-                self.runs_in(message["permissionMode"])
-                return
-            tools = message.get("tools")
-            if not isinstance(tools, list):
-                self.abort_turn(TOOL_INVENTORY_UNREPORTED)
-                return
-            if ACTING_TOOLS.intersection(tools):
-                self.abort_turn("tool_inventory_mismatch")
-                return
-            expected = {TOOL_PREFIX + name for name in self.allowed_names}
-            if self.config.get("output_schema"):
-                expected.add(OUTPUT_TOOL)
-            self.inventory_verified = set(tools) == expected
-            extra = sorted({*tools, *(message.get("slash_commands") or ()), *(message.get("skills") or ())} - expected)
-            if extra != self.extra_tools:
-                self.extra_tools = extra
-                self.emit({"type": "extra_tools", "names": extra})
-            # The CLI takes turns in order: while a cancelled turn's result is due, an init is that turn's.
-            if run and "done" in run and not self.abandoned:
-                run["inventory"] = True
+        kind, run, about = message.get("type"), self.active, self.turns.hear(message)
+        subtype, run = kind == "system" and message.get("subtype"), run if run and "done" in run else None
+        if subtype == "init":
+            self.turn, self.alone = None, []
+            self.start_turn(message, run)
+        if about and (subtype == "init" or kind in ("stream_event", "assistant")) and self.turn not in about:
+            self.tell_alone()  # it read the message inside a turn of its own, whose words end here
+            self.turn = run["id"] if run and run["id"] in about else next(iter(about))
+        if run and run["id"] in about:
+            self.asker = run["id"]
+        if kind == "result":
+            self.turn_over(message, run, about)
+        elif subtype == "informational":
+            self.notice = message.get("content")
+        elif subtype == "api_retry":
+            if run and message["error_status"] is None:  # no HTTP response came
+                self.network(run, False)
+        elif run and (run["awaits_agents"] or self.turn == run["id"]):
+            self.follow(run, message)
+        elif self.turn is None and kind == "assistant" and message.get("parent_tool_use_id") is None and not message.get("error"):
+            self.alone += [block["text"] for block in message["message"]["content"] if block["type"] == "text"]
+        if run:
+            self.settle(run)
+
+    def start_turn(self, message, run):
+        """The init that each turn of the CLI starts with."""
+        self.session_id = message.get("session_id") or self.session_id
+        self.model = message.get("model") or self.model
+        self.capabilities = message.get("capabilities") or ()
+        if self.native:
+            self.runs_in(message["permissionMode"])
             return
-        if kind == "system" and message.get("subtype") == "background_tasks_changed":
-            self.background = [task["task_id"] for task in message["tasks"]]
+        tools = message.get("tools")
+        if not isinstance(tools, list):
+            self.abort_turn(TOOL_INVENTORY_UNREPORTED)
             return
-        retry = kind == "system" and message.get("subtype") == "api_retry"
-        if not retry and kind not in ("stream_event", "assistant", "user", "result"):
+        if ACTING_TOOLS.intersection(tools):
+            self.abort_turn("tool_inventory_mismatch")
             return
-        if self.abandoned:
-            if kind == "result":
-                self.abandoned -= 1
-            return
-        if not run or "done" not in run:
+        expected = {TOOL_PREFIX + name for name in self.allowed_names}
+        if self.config.get("output_schema"):
+            expected.add(OUTPUT_TOOL)
+        self.inventory_verified = set(tools) == expected
+        extra = sorted({*tools, *(message.get("slash_commands") or ()), *(message.get("skills") or ())} - expected)
+        if extra != self.extra_tools:
+            self.extra_tools = extra
+            self.emit({"type": "extra_tools", "names": extra})
+        # The CLI takes messages in order: while it owes one of an earlier run, an init is that run's.
+        if run and {*self.turns.owed.values()} <= {run["id"]}:
+            run["inventory"] = True
+
+    def follow(self, run, message):
+        """What the CLI says and does in a turn of the run."""
+        kind = message["type"]
+        if kind not in ("stream_event", "assistant", "user"):
             return
         if kind in ("assistant", "user"):
             self.files(run, message["message"]["content"])
         if message.get("parent_tool_use_id") is not None:
             return
-        if retry:
-            if message["error_status"] is None:  # no HTTP response came
-                self.network(run, False)
-        elif kind == "user":
-            self.tool_results(run, message["message"]["content"])
+        if kind == "user":
+            self.tool_results(run, message)
         # Each turn of the CLI starts with its init, so a restricted turn's output before that init's check is refused.
         elif not run["inventory"]:
             self.abort_turn(TOOL_INVENTORY_UNREPORTED)
         elif kind == "stream_event":
             self.network(run, True)
             self.stream_event(run, message["event"])
-        elif kind == "assistant":
+        else:
             self.assistant(run, message["message"], message.get("error"))
-        elif not run["done"].done():
-            run["done"].set_result(message)
+
+    def turn_over(self, message, run, about):
+        mine = run is not None and (run["awaits_agents"] or run["id"] in about)
+        if mine and not run["inventory"]:
+            self.abort_turn(TOOL_INVENTORY_UNREPORTED)
+            return
+        if self.turn is None and not (run and run["awaits_agents"]):
+            blocked = mine and message.get("origin")  # a hook of the user's kept the message from the model, in a turn that was not its own
+            if blocked or not mine:
+                self.tell_alone(message)
+                message = {"subtype": "success", "is_error": False, "result": self.notice}
+        self.turn = None
+        if mine:
+            self.hold(run, message)
+
+    def tell_alone(self, result=None):
+        """What the CLI said in a turn that it began by itself; result: the turn's own, None where it goes on for a run."""
+        text, self.alone, spent = "\n\n".join(self.alone), [], {}
+        if result:
+            spent = {"usage": result_usage(result.get("usage") or {}), "cost_usd": self.cost(result)}
+            text = "" if result.get("is_error") else text
+        if text or result and result.get("num_turns"):
+            self.emit({"type": "own_turn", "run_id": self.asker, "text": text, "model": self.model, "usage": {}, "cost_usd": None, **spent})
+
+    def cost(self, result):
+        """What this result adds to what the session has cost."""
+        total = result.get("total_cost_usd")
+        if total is None:
+            return None
+        cost, self.total_cost_usd = total - self.total_cost_usd, total
+        return cost
+
+    def hold(self, run, message):
+        """Keeps a result until the run ends: the last turn's, with what all of them used and were refused."""
+        held = run["result"] or {}
+        if held and not message.get("num_turns") and not message.get("result"):  # its turn answers several ends together, and is still to come
+            message = {**held, "usage": message.get("usage"), "permission_denials": message.get("permission_denials")}
+        run["result"] = {**message, "usage": add_usage(result_usage(held.get("usage") or {}), result_usage(message.get("usage") or {})),
+                         "permission_denials": [*(held.get("permission_denials") or ()), *(message.get("permission_denials") or ())]}
+        run["turn_over"] = run["awaits_agents"]
+
+    def settle(self, run):
+        """Ends the run once it has its result and nothing of it goes on: at once when it was stopped, or failed with no word left to read."""
+        if run["cancelled"] and self.turns.idle and run["id"] not in self.turns.owed.values():
+            run["result"] = run["result"] or {"subtype": "cancelled"}
+        result = run["result"]
+        if result is None or run["done"].done():
+            return
+        unread = run["id"] in self.turns.owed.values()
+        if run["cancelled"] or not unread and (result.get("is_error") is not False or not run["awaits_agents"] or not self.turns.busy):
+            run["done"].set_result(result)
 
     def abort_turn(self, failure):
         self.client.abort(failure)
@@ -351,6 +487,9 @@ class ClaudeRunner(McpRunner):
                 continue
             name = block["name"].removeprefix(TOOL_PREFIX)
             self.seen_tool_ids.add(block["id"])
+            if name in PLAN_TOOLS:
+                run["planned"][block["id"]] = block["input"]
+                continue
             if (name == block["name"] or name not in self.allowed_names) and not run["cancelled"]:
                 run["tools"][block["id"]] = block["name"]
                 summary = next((block["input"][key] for key in ("command", "file_path", "pattern")
@@ -370,17 +509,38 @@ class ClaudeRunner(McpRunner):
                 if file and not block.get("is_error"):
                     self.wrote(run, [file])
 
-    def tool_results(self, run, content):
+    def tool_results(self, run, message):
+        content = message["message"]["content"]
         for block in content if isinstance(content, list) else ():
+            planned = run["planned"].pop(block.get("tool_use_id"), None)
+            if planned is not None and not block.get("is_error"):
+                self.plan(run, planned, message["tool_use_result"])
             name = run["tools"].pop(block.get("tool_use_id"), None)
             if name and not run["cancelled"]:
                 ok = not block.get("is_error")
                 self.emit({"type": "item", "run_id": run["id"], "item_id": block["tool_use_id"], "kind": "tool_call",
                            "name": name, "status": "completed", "ok": ok})
 
+    def plan(self, run, call, result):
+        """Takes over a call of PLAN_TOOLS that went through."""
+        if "todos" in call:
+            self.steps = {place: {"text": todo["content"], "status": todo["status"]} for place, todo in enumerate(call["todos"])}
+        elif "taskId" not in call:
+            self.steps[result["task"]["id"]] = {"text": call["subject"], "status": "pending"}
+        elif call.get("status") == "deleted":
+            self.steps.pop(call["taskId"], None)
+        else:
+            step = self.steps.setdefault(call["taskId"], {"text": "", "status": "pending"})
+            step.update({key: call[name] for key, name in (("text", "subject"), ("status", "status")) if call.get(name)})
+        if not run["cancelled"]:
+            self.emit({"type": "plan", "run_id": run["id"], "title": None, "steps": [*map(dict, self.steps.values())], "source": "claude"})
+
     def text(self, run, item_id, text):
         if run["cancelled"]:
             return
+        if run["turn_over"]:
+            run["text"].clear()
+            run["turn_over"] = False
         fields = {"item_id": item_id, "kind": "assistant_text", "phase": "final"}
         if item_id not in run["text_items"]:
             run["text_items"].append(item_id)
@@ -403,12 +563,15 @@ class ClaudeRunner(McpRunner):
     async def run(self, message):
         run = self.active
         run.update(text=[], text_items=[], completed=set(), errors=[], message=None, tools={}, writes={}, inventory=self.native,
-                   declined=set(), steered=False, done=asyncio.get_running_loop().create_future())
+                   declined=set(), steered=False, planned={}, awaits_agents=bool(self.config.get("awaits_agents")), result=None, turn_over=False,
+                   done=asyncio.get_running_loop().create_future())
         self.seen_tool_ids.clear()
+        if self.asker != run["id"]:
+            self.steps = {ident: step for ident, step in self.steps.items() if step["status"] != "completed"}
         try:
             words = "\n\n".join([*self.untold, history_prompt(message["prompt"], message.get("history"))])
             self.untold.clear()
-            await self.client.write(user_message(words, self.session_id))
+            await self.client.write(self.turns.give(user_message(words, self.session_id), run["id"]))
             result = await run["done"]
             usage = result_usage(result.get("usage") or {})
             while True:
@@ -423,8 +586,8 @@ class ClaudeRunner(McpRunner):
                     words = await self.allowed_after_all(run, calls)
                 if not words:
                     break
-                run["done"] = asyncio.get_running_loop().create_future()
-                await self.client.write(user_message(words, self.session_id))
+                run["done"], run["result"] = asyncio.get_running_loop().create_future(), None
+                await self.client.write(self.turns.give(user_message(words, self.session_id), run["id"]))
                 result = await run["done"]
                 usage = add_usage(usage, result_usage(result.get("usage") or {}))
             for item_id in run["text_items"]:
@@ -434,9 +597,7 @@ class ClaudeRunner(McpRunner):
             status, said = result.get("api_error_status"), result.get("result") or ""
             success = result.get("is_error") is False and subtype == "success" and not run["cancelled"] and \
                 stop != "refusal" and terminal in (None, "completed") and status is None
-            total, cost = result.get("total_cost_usd"), None
-            if total is not None:
-                cost, self.total_cost_usd = total - self.total_cost_usd, total
+            cost = self.cost(result)
             # Every message streams as the final answer, so the reply is all of them; result.result is only the last.
             text = (said if self.config.get("output_schema") else "".join(run["text"]) or said) if success else "".join(run["text"])
             errors = [*run["errors"], *(result.get("errors") or []), *([said] if result.get("is_error") else [])]
@@ -452,8 +613,6 @@ class ClaudeRunner(McpRunner):
                            " ".join(filter(None, (terminal, stop, subtype))), errors, status),
                        "error": None if success else outcome})
         except asyncio.CancelledError:
-            if run["done"].cancelled():
-                self.abandoned += 1
             self.emit({"type": "result", "run_id": run["id"], "success": False, "subtype": "cancelled"})
         except Exception as error:
             code = str(error) if isinstance(error, RunnerFailure) else type(error).__name__
@@ -464,9 +623,8 @@ class ClaudeRunner(McpRunner):
                 self.active = None
 
     def steerable(self, run):
-        """Whether a tool call of this turn runs: without one the CLI would start a turn of its own, whose output would reach the
-        next run."""
-        return not run["done"].done() and bool(run["tools"] or any(
+        """Whether the CLI reads a word soon: at the end of a tool call that runs, or at once while only a sub-agent works."""
+        return not run["done"].done() and bool(run["tools"] or run["result"] or any(
             owner == run["id"] and not future.done() for owner, future in [*self.pending.values(), *self.permissions.values()]))
 
     async def steer(self, message):
@@ -477,22 +635,30 @@ class ClaudeRunner(McpRunner):
             return self.steer_result(message, "not_steerable_now")
         run["steered"] = True
         try:
-            await self.client.write(user_message(message.get("text"), self.session_id))
+            await self.client.write(self.turns.give(user_message(message.get("text"), self.session_id), run["id"]))
         except RunnerFailure:
             return self.steer_result(message, "steer_failed")
         self.steer_result(message)
 
     async def interrupt(self, run_id):
+        """run_id None: the user stops what goes on after a run. It ends the sub-agents, not a server left running."""
+        if run_id is None and not self.active:
+            self.withdraw_permissions()
+            await self.client.control({"subtype": "interrupt", "cancel_queued": True}, timeout=2)
+            return
         if not self.cancel_active(run_id):
             return
-        # What it still has queued, the end of a task too, would get a turn of its own, whose answer the next run would take for its own.
-        # An older CLI cannot drop it: its session ends.
-        if self.active["steered"] and "interrupt_cancel_queued_v1" not in self.capabilities:
+        # What it still has queued, the end of a task too, would get a turn of its own, and an older CLI cannot drop it; and while only a
+        # sub-agent works there is no turn to interrupt. The session ends then.
+        if self.active["steered"] and "interrupt_cancel_queued_v1" not in self.capabilities \
+                or self.active["awaits_agents"] and self.active["result"]:
             return self.abort_turn("cancelled")
         # By the time the request fails, run_task may be the next run's.
         task = self.run_task
-        *_, answer = await asyncio.gather(*(self.client.control(request, timeout=2) for request in (
-            *({"subtype": "stop_task", "task_id": ident} for ident in self.background),
-            {"subtype": "interrupt", "cancel_queued": True})), return_exceptions=True)
-        if isinstance(answer, RunnerFailure):
+        try:
+            await self.client.control({"subtype": "interrupt", "cancel_queued": True}, timeout=2)
+        except RunnerFailure:
             task.cancel()
+        # The interrupt ends the sub-agents. The CLI would begin a turn of its own about one that was stopped before it.
+        await asyncio.gather(*(self.client.control({"subtype": "stop_task", "task_id": ident}, timeout=2) for ident in self.turns.beside),
+                             return_exceptions=True)

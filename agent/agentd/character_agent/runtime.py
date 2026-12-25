@@ -1,5 +1,7 @@
+from collections import deque
 from contextlib import closing
 from dataclasses import dataclass, field
+from functools import partial
 import json
 from pathlib import Path
 import re
@@ -172,6 +174,7 @@ class SessionKeeper:
         self.factory = factory
         self.session = None
         self.warm = None  # the harness_tools of a session no run has used
+        self.left = []  # (session, the runs, turns and folders it was given) of those replaced while their engine still worked
         self._begin(None, "", "", {})
 
     def _begin(self, key, system_prompt, fixed, manner):
@@ -186,16 +189,16 @@ class SessionKeeper:
 
     def take(self, run_id, definitions, harness_tools, *, character_id, conversation_id, masks, system_prompt, fixed, manner, turn_ids, scope_id, resume_run_id):
         """(whether the session of earlier runs goes on, the lines of fixed and the parts of manner it was not given)"""
+        if self.knowledge is not None and not self.knowledge.valid(self.dependencies):
+            self.key = None
         key, added = digest([character_id, conversation_id, masks, definitions, harness_tools]), _added_lines(self.fixed, fixed)
         reused = self.session is not None and self.key == key and self.session.running and added is not None \
-            and resume_run_id in (None, *self.runs) \
-            and (self.knowledge is None or self.knowledge.valid(self.dependencies))
+            and resume_run_id in (None, *self.runs)
         if not reused:
             if self.session is not None and self.warm == harness_tools:
                 self.session.tool_definitions = list(definitions)
             else:
-                if self.session is not None:
-                    self.session.close()
+                self.leave()
                 self.session = self.factory(definitions, harness_tools)
             self.warm, added = None, ""
             self._begin(key, system_prompt, fixed, manner)
@@ -212,6 +215,26 @@ class SessionKeeper:
             self.failure = failure
             self.knowledge = knowledge
             self.dependencies += [d for d in knowledge.dependencies() if d not in self.dependencies]
+
+    def leave(self):
+        """Parts with the session. One that still works ends once it is done, unless the user took back what it holds."""
+        session, key = self.session, self.key
+        if session is None:
+            return
+        self.session = None
+        self.left = [(other, had) for other, had in self.left if other.running]
+        if key is not None and session.at_work:
+            self.left.append((session, self.runs | self.told | self.scopes))
+            session.close_after_work()
+        else:
+            session.close()
+
+    def end_left(self, given=None):
+        """Closes those that were given any of these; None: all."""
+        ended = [session for session, had in self.left if given is None or had & given]
+        self.left = [(session, had) for session, had in self.left if session not in ended]
+        for session in ended:
+            session.close()
 
     def drop(self):
         """The session, for the caller to close once it holds no lock."""
@@ -716,12 +739,20 @@ class _Run:
 class PersonalAgentRuntime:
     def __init__(self, state_dir, session_factory, workspace, *, run_store, tools, egress, tasks=True,
                  backend="", model="", event_sink=None, native_tools=(), native_handler=None,
-                 fresh_turns=False, served_window=lambda: None, own_folder=None):
-        """own_folder: tells where the engine's own tools start; None: not in a folder of the user's."""
+                 fresh_turns=False, served_window=lambda: None, own_folder=None, meter=lambda turn: None):
+        """own_folder: tells where the engine's own tools start; None: not in a folder of the user's. meter(turn) hears what a turn that
+        no run began used, on the engines' loop."""
         self.state_dir = Path(state_dir)
         self.fresh_turns = fresh_turns
         self.served_window, self.own_folder = served_window, own_folder
-        self._kept = SessionKeeper(session_factory)
+        self.meter = meter
+        self.own_turns = deque()  # {run_id, text} of those the user has not been told yet
+
+        def session(*args):
+            made = session_factory(*args)
+            made.on_own_turn = partial(self._own_turn, made)
+            return made
+        self._kept = SessionKeeper(session)
         self.workspace, self.tasks = workspace, tasks and workspace is not None
         self.backend, self.model, self.event_sink = backend, model, event_sink
         self.egress = egress
@@ -736,6 +767,42 @@ class PersonalAgentRuntime:
 
     def busy(self):
         return self.active is not None
+
+    def succeed(self, old):
+        """Goes on with what the engine of old, which this one replaces, still does and has not told."""
+        old.cancel("shutdown")  # while it still has the session of a run under way
+        old._kept.leave()
+        self.own_turns, self._kept.left, old._kept.left = old.own_turns, old._kept.left, []
+        for session, _ in self._kept.left:
+            session.on_own_turn = partial(self._own_turn, session)
+        old.close()
+
+    def unfinished(self):
+        """Whether its engine still works without a run, or said something that was not told yet."""
+        kept = self._kept
+        return bool(self.own_turns) or any(session.at_work for session, _ in kept.left) \
+            or kept.key is not None and kept.session is not None and kept.session.at_work
+
+    def stop_beside(self):
+        """The user stops what the engine does without a run."""
+        for session in (self._kept.session, *(session for session, _ in self._kept.left)):
+            if session is not None:
+                session.stop_beside()
+
+    def _own_turn(self, session, turn):
+        if turn["usage"]:
+            self.meter(turn)
+        text = _Directives().feed(turn["text"], end=True).strip()
+        with self._lock:
+            if text and (session is self._kept.session and self._kept.key is not None or any(session is left for left, _ in self._kept.left)):
+                self.own_turns.append({"run_id": turn["run_id"], "text": text})
+
+    def _take_back(self):
+        """Under self._lock: the user took back what the session holds, so it goes on no more and what it said goes too."""
+        self._kept.key = None
+        self.own_turns.clear()
+        if self._kept.session is not None:
+            self._kept.session.stop_beside()
 
     def wait(self, run_id):
         """Until run_id is not under way."""
@@ -760,8 +827,8 @@ class PersonalAgentRuntime:
 
     def set_approval_mode(self, mode):
         """The user chose another for the engine's own tools: a run under way goes on by it."""
-        with self._lock: session = self._kept.session
-        if session is not None:
+        with self._lock: sessions = [self._kept.session, *(session for session, _ in self._kept.left)]
+        for session in filter(None, sessions):
             session.set_approval_mode(mode)
 
     def steer(self, text, settled, *, turn_id=None, scope_id=None):
@@ -847,7 +914,8 @@ class PersonalAgentRuntime:
                 if run_id not in kept.runs: return self.renew({run_id})
                 if self.active is not None and self.active.run_id in kept.runs:
                     self.cancel(reason, run_id=self.active.run_id, interrupted=interrupted)
-            kept.key = None
+            self._take_back()
+            kept.end_left()
             # A warm session holds no run's words, but its credentials and settings may be the ones this ends.
             warm = kept.drop() if kept.warm is not None else None
         if warm is not None:
@@ -866,21 +934,24 @@ class PersonalAgentRuntime:
         """The user took this folder or these files back: a session that read them goes on no more, and a run under way in it ends.
         Returns that run's id."""
         with self._lock:
+            self._kept.end_left({scope_id})
             if scope_id not in self._kept.scopes and getattr(self.active, "scope_id", None) != scope_id:
                 return None
-            self._kept.key = None
+            self._take_back()
             return self.cancel(reason)
 
     def renew(self, run_ids):
         """The next run starts a new session when this one holds any of run_ids; a run under way goes on."""
         with self._lock:
+            self._kept.end_left(run_ids)
             if (self._kept.runs | self._kept.told) & run_ids:
-                self._kept.key = None
+                self._take_back()
 
     def close(self):
         with self._lock:
             self._closed = True
         self.cancel("shutdown")
+        self._kept.end_left()
         session = self._kept.session
         if session is not None:
             session.close()

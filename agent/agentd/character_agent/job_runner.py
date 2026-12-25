@@ -10,7 +10,7 @@ from character.binding import bound, effective, motion_service_available
 from character_agent import turn_context
 from character_agent.engine import DEFAULT_MODEL, account, finished_attrs
 from character_agent.harness.registry import native_web
-from character_agent.runtime import PersonalAgentRuntime
+from character_agent.runtime import PersonalAgentRuntime, undone
 from character_agent.services.interactions import QuestionTurn, asked_text, native_questions, said_before
 from character_agent.services.jobs import JobStore, named_files
 from character_agent.services.work_list import changed
@@ -282,7 +282,7 @@ class JobRunner:
             context['what_you_handed_in_last'] = s.egress.observed(last)
         knowledge = self.controller.knowledge(character_id=cid)
         runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir),
-            lambda definitions, own_tools: self.engine._session_factory(definitions, config, job['run_id'],
+            lambda definitions, own_tools: self.engine._session_factory(definitions, {**config, '_awaits_agents': True}, job['run_id'],
                                                                  folder=folder),
             self.controller.workspace, backend=config['backend'], model=self.engine._model(config),
             event_sink=lambda event: self.controller._event(event, work_kind='background', job_id=job['job_id']),
@@ -315,8 +315,11 @@ class JobRunner:
                 'background_job', config, answer.model, status, answer.usage, answer.cost_usd, round((time.monotonic() - started) * 1000)))
             run = self.store.get(job['run_id']) or {}
             failure = (run.get('result') or {}).get('failure') or {} if answer.error else {}
+            reply = answer.text
+            if run.get('state') == 'completed' and (last := self.store.answer(job['run_id'])):
+                reply = '\n\n'.join([*undone(answer.result or {}, s.word_language()), last])
             return {'job_state': 'cancelled' if not current() else 'waiting_user' if run.get('state') == 'waiting_user' else 'failed' if answer.error else 'succeeded',
-                    'run_id': job['run_id'], 'reply': answer.text,
+                    'run_id': job['run_id'], 'reply': reply,
                     'error': answer.error, 'reason': failure.get('code') if failure.get('code') in JOB_FAILURE_REASONS else None,
                     'validation': answer.result}
         finally:

@@ -29,7 +29,7 @@ Files go where you ask for them. When you name no place, they go into the app’
 
 Name a folder, or give its path, and she works there. Say “let Codex fix it” or “give it to Claude Code”, and they do the work. The first time a folder is used, she shows a card to ask you. For work by Claude Code or Codex you also choose whether it may only read or also change files. After you allow it, later work in that folder starts at once. If you chose read only, she asks again when the work has to change files. You approve this card on the [Tasks](app:tasks) page: on Home or beside her, click “Details” to get there. The card waits for you, and the work starts once you approve it. To be asked again, revoke the folder in [Folders with Access](app:features/scope). If you also allowed a folder around it, your choice for that one applies from then on: to be asked again, revoke that one too. Your whole home folder works too, but she asks every time, and your yes covers only that task.
 
-Once assigned, the task appears under “In Progress”. At most four run at the same time, and the rest wait in line. A task that waits for your approval does not count, nor does one handed to Claude Code or Codex.
+Once assigned, the task appears under “In Progress”. At most four run at the same time, and the rest wait in line. A task that waits for your approval does not count, nor does one handed to Claude Code or Codex. When Claude Code has helpers at work, the task is done only once they are, however long that takes; a program it leaves running, such as a server, does not hold it up.
 
 ## Follow progress
 

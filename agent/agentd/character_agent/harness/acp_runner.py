@@ -4,7 +4,7 @@ from .codex_client import CLIENT_INFO
 from .runner import McpRunner
 from .stdio import JsonRpcChild, RpcError, RunnerFailure
 from .tool_bridge import BridgeServer
-from .transport import EFFORT_LEVELS, classify_failure, history_prompt
+from .transport import EFFORT_LEVELS, STARTUP_TIMEOUT, classify_failure, history_prompt
 
 INITIALIZE = {"protocolVersion": 1, "clientInfo": CLIENT_INFO, "clientCapabilities": {
     "fs": {"readTextFile": False, "writeTextFile": False}, "terminal": False, "auth": {"terminal": True}}}
@@ -84,7 +84,7 @@ class AcpRunner(McpRunner):
         self.client = AcpAgent(self.config["agent_command"], {**self.env, **self.config["agent_env"]}, self.work_dir(),
                                self.agent_request, self.agent_notification, self.exited)
         await self.client.start()
-        self.init_reply = await self.client.request("initialize", INITIALIZE)
+        self.init_reply = await self.client.request("initialize", INITIALIZE, timeout=STARTUP_TIMEOUT)
         if self.init_reply.get("protocolVersion") != 1:
             raise RunnerFailure("acp_protocol_version_unsupported")
 
@@ -102,7 +102,7 @@ class AcpRunner(McpRunner):
             override = "override" in (capability.get("mode") or {})
             params["systemPrompt"] = {"mode": "override" if override else "append",
                                       "content": [{"type": "text", "text": message["system_prompt"]}]}
-        session = await self.client.request("session/new", params, timeout=60)
+        session = await self.client.request("session/new", params, timeout=STARTUP_TIMEOUT)
         self.session_id = session["sessionId"]
         if session_capabilities.get("close") is not None:
             self.client.close_session = self.session_id

@@ -20,7 +20,7 @@ from tool_gateway import desktop
 from tool_gateway.policy import POLICY, UNTIL_ANSWERED
 from brain.egress import EgressPolicy
 from brain.language import localized
-from character_agent.harness.claude_runner import ASK_INSTEAD, PERMISSION_MODES, ClaudeCli, call_words, unchecked, user_message
+from character_agent.harness.claude_runner import ASK_INSTEAD, PERMISSION_MODES, TURN_ENV, ClaudeCli, Turns, call_words, unchecked, user_message
 from character_agent.harness.codex_client import DECLINED, POLICIES, AppServer, granted, handshake, refused, turn_policy
 from character_agent.harness.runner import ASKED_NOW, allowed_words, unchecked_words
 from character_agent.harness.stdio import RpcError, RunnerFailure, on_loop
@@ -129,6 +129,7 @@ class OwnSession:
 class Backend:
     """A session's CLI. What it says is handled in order on a thread of its own, as a line's store may wait and the engines'
     loop may not."""
+    at_work = False  # whether a sub-agent of its works on after the turn
 
     def __init__(self, manager, session):
         self.manager, self.session, run = manager, session, session.run
@@ -202,22 +203,32 @@ class ClaudeBackend(Backend):
     def __init__(self, manager, session):
         self.tools = set()  # the calls of the main agent under way
         self.takes_back = False  # whether a stop can take back a word the CLI has queued
+        self.turns = Turns()
+        self.result = None  # the last turn's, until the work is done
         super().__init__(manager, session)
         self.bypasses = self.approval == "all"  # only a CLI started so can run in that mode
 
     def connect(self, argv, env, cwd, **options):
-        return ClaudeCli(argv, env, cwd, self.messages.put, **options)
+        return ClaudeCli(argv, {**env, **TURN_ENV}, cwd, self.messages.put, **options)
+
+    @property
+    def at_work(self):
+        return bool(self.turns.agents)
 
     def send(self, text):
-        on_loop(self.client.write(user_message(text)))
+        self.result = None
+        on_loop(self.client.write(self.turns.give(user_message(text))))
 
     def steer(self, text):
-        # With no tool call running the CLI would start a turn of its own, whose end would be taken for the next one's.
-        return on_loop(self.client.write(user_message(text))) if self.tools and self.takes_back else None
+        # Between two tool calls the CLI would read it only in a turn after this one.
+        return on_loop(self.client.write(self.turns.give(user_message(text)))) if (self.tools or self.result) and self.takes_back else None
 
     def interrupt(self):
         # A word the CLI still has queued would begin a turn of its own.
         on_loop(self.client.control({"subtype": "interrupt", "cancel_queued": True}))
+        if self.result:  # only a sub-agent works: no turn is left whose result would tell the end
+            self.result = None
+            self.manager.turn_ended(self.session, "interrupted", None, backend=self)
 
     def set_approval_mode(self, mode):
         self.approval, self.asks = mode, False
@@ -234,12 +245,13 @@ class ClaudeBackend(Backend):
 
     def handle(self, event):
         kind = event.get("type")
+        self.turns.hear(event)
         if kind == "system" and event.get("subtype") == "init":
             self.manager.set_native_id(self.session, event.get("session_id"))
             self.takes_back = "interrupt_cancel_queued_v1" in event.get("capabilities", ())
         elif kind == "assistant":
             for block in event.get("message", {}).get("content", []):
-                if block.get("type") == "text" and block.get("text"):
+                if block.get("type") == "text" and block.get("text") and event.get("parent_tool_use_id") is None:
                     self.manager.add_line(self.session, "agent", block["text"])
                     self.manager.progress(self.session, "thinking", block["text"])
                 elif block.get("type") == "tool_use":
@@ -255,6 +267,14 @@ class ClaudeBackend(Backend):
             self.tools -= {block.get("tool_use_id") for block in content if isinstance(block, dict)}
         elif kind == "result":
             self.tools.clear()
+            held = self.result or {}
+            if held and not event.get("num_turns") and not event.get("result"):  # its turn answers several ends together, and is still to come
+                event = {**held, "permission_denials": event.get("permission_denials")}
+            self.result = {**event, "permission_denials": [*(held.get("permission_denials") or ()), *(event.get("permission_denials") or ())]}
+        elif self.session.run.cancelled.is_set() and self.turns.idle and not self.turns.owed:
+            self.result = self.result or {"subtype": "cancelled"}  # stopped before the CLI began a turn, which gives no result
+        if self.result and (self.session.run.cancelled.is_set() or self.result.get("is_error") and not self.turns.owed or not self.turns.busy):
+            event, self.result = self.result, None
             status = "interrupted" if self.session.run.cancelled.is_set() else "failed" if event.get("is_error") else "completed"
             denied = event.get("permission_denials") or () if self.approval == "auto" and not self.asks else ()
             with self.manager.lock:
@@ -998,7 +1018,7 @@ class SessionManager:
         idle = []
         with self.lock:  # a backend taken here is one no message() reuses
             for session in self.sessions.values():
-                if not session.busy and session.backend is not None and now - session.idle_since > IDLE_AFTER:
+                if not session.busy and session.backend is not None and not session.backend.at_work and now - session.idle_since > IDLE_AFTER:
                     idle.append((session, session.backend))
                     session.backend = None
         for session, backend in idle:

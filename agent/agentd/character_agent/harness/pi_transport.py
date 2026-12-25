@@ -71,6 +71,7 @@ def list_models(node, runtime_dir, state_dir, provider, models_path=None):
 class PiProcess:
     """The Node runner, as the link of a session."""
     CLOSE_WAIT = 1
+    at_work = False
 
     def __init__(self, argv, env, cwd):
         self.proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=cwd,

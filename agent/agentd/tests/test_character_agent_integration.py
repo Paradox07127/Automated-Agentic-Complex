@@ -881,6 +881,19 @@ class IntegrationTests(IntegrationFixture):
                 until(self, lambda: self.controller.jobs.store.get(job['job_id'])['state'] == 'succeeded', 3)
                 self.assertEqual([place for place in (own, folder) if str(place / 'CLAUDE.md') in systems[-1]], told)
 
+    def test_a_jobs_reply_is_the_last_the_run_said(self):
+        def script(session, prompt, options):
+            for ident, text in (('m1', '两个助手在查。'), ('m2', '报告写好了。')):
+                fields = {'item_id': ident, 'kind': 'assistant_text'}
+                yield {'type': 'item', **fields, 'status': 'started'}
+                yield {'type': 'text_delta', **fields, 'status': 'delta', 'text': text}
+                yield {'type': 'item', **fields, 'status': 'completed'}
+            yield {'type': 'result', 'success': True, 'text': '两个助手在查。报告写好了。'}
+        self.script = script
+        job = self.controller.submit_job('核对', '核对资料', '核对', None)
+        until(self, lambda: self.controller.jobs.store.get(job['job_id'])['state'] not in ('queued', 'running'), 3)
+        self.assertEqual(self.controller.jobs.store.get(job['job_id'], private=True)['result']['reply'], '报告写好了。')
+
     def test_a_background_job_counts_as_model_use_done_failed_or_resumed_and_can_reach_the_daily_warning(self):
         self.server._stopped.set(); self.server._ticker.join(2)  # she would tell each end in a chat run of her own
         ends = iter((True, False, True))

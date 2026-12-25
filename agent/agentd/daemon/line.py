@@ -83,14 +83,15 @@ class Part:
 class Line(threading.Event):
     """One line she says, from what asks for it to its end. Set: it was cut."""
 
-    def __init__(self, daemon, line_id=None, generation=0, source="text", text="", *, side=False, scripted=None, plain=None,
+    def __init__(self, daemon, line_id=None, generation=0, source="text", text="", *, side=False, scripted=None, plain=None, written=None,
                  material=None, recheck=None, why=None, on_voiced=None):
         """scripted: its whole words, which no model writes. plain: the line tells a result, and says this where no model can.
+        written: what her model has written for a plain line already, markers and all.
         material: observed text for its live context only; history never keeps it. recheck() -> whether it may still be said.
         why: what a line of her own comes from, for the log and the pages."""
         super().__init__()
         self.daemon, self.line_id, self.generation, self.source, self.text = daemon, line_id, generation, source, text
-        self.side, self.scripted, self.plain, self.material = side, scripted, plain, material
+        self.side, self.scripted, self.plain, self.written, self.material = side, scripted, plain, written, material
         self.recheck, self.why, self.on_voiced = recheck, why, on_voiced
         self.trace = {}
         self.conversation_id = None
@@ -151,8 +152,9 @@ class Line(threading.Event):
 
     def _answer(self, *, wait=None, refused=None, controls=None, image_later=None, **asked):
         """wait: the request_id of the look it waits for; refused: why there is none."""
+        from character_agent.presentation import PreparedReply
         daemon, trace = self.daemon, self.trace
-        trace["run_id"] = None if self.side else self.line_id
+        trace["run_id"] = None if self.side or self.written is not None else self.line_id
         if self.source in ("text", "voice"):
             self._record("", "failed", time.time(), begin=True)
         _, self.consent = daemon.sync_privacy()
@@ -164,7 +166,7 @@ class Line(threading.Event):
         if self.stale():
             self.deliver()
             return
-        prepared, worker = self.generate(lambda: daemon.character_agent.prepare(
+        prepared, worker = self.generate(lambda: PreparedReply(self.written, "") if self.written is not None else daemon.character_agent.prepare(
             self.line_id, trace.get("words", self.text), self, self.generation, self.source, trace, wait=wait, refused=refused,
             side=self.side and self.plain is None, look_wait_ms=ms_since(looked), **asked))
         try:

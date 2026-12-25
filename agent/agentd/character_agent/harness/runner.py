@@ -43,6 +43,7 @@ ASKED_NOW = ("The user has just changed what you may do without asking, so your 
 
 class Runner:
     NAME = None
+    at_work = False  # whether the engine goes on without a run: closing it would lose that
 
     def __init__(self, config, env):
         """config: HarnessConfig.wire(); env: the program's own."""
@@ -174,13 +175,16 @@ class Runner:
             self.emit({"type": "files", "run_id": run["id"], "files": [os.path.join(self.config["workspace_dir"], file) for file in files]})
 
     async def permission_answer(self, run, card):
-        """(None, None) after cancel_active."""
+        """(None, None) after cancel_active. Cancelled when the engine takes its request back. Both close the card."""
         request_id = secrets.token_hex(12)
         future = asyncio.get_running_loop().create_future()
         self.permissions[request_id] = (run["id"], future)
         try:
             self.emit({"type": "permission_request", "run_id": run["id"], "request_id": request_id, **card})
             return await future
+        except asyncio.CancelledError:
+            self.emit({"type": "permission_withdrawn", "run_id": run["id"], "request_id": request_id})
+            raise
         finally:
             self.permissions.pop(request_id, None)
 
@@ -203,10 +207,14 @@ class Runner:
         self.active["cancelled"] = True
         for _, future in self.pending.values():
             future.cancel()
-        for _, future in self.permissions.values():
+        self.withdraw_permissions()
+        return True
+
+    def withdraw_permissions(self):
+        for request_id, (asker, future) in self.permissions.items():
             if not future.done():
                 future.set_result((None, None))
-        return True
+                self.emit({"type": "permission_withdrawn", "run_id": asker, "request_id": request_id})
 
     def steer_result(self, message, code=None):
         self.emit({"type": "steer_result", "run_id": message["run_id"], "steer_id": message["steer_id"],

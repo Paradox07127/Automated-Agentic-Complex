@@ -9,6 +9,8 @@ from infra.loop_failures import LoopFailures
 from infra.paths import before_update
 from infra.store import truncate_owed
 from brain.language import SUPPORTED, localized
+from brain.markers import unmarked
+from brain.persona import cue
 from character import work_report
 from character.moment import OWN, RESULT, TIMED
 from character_agent.services import work_list
@@ -73,6 +75,7 @@ ROWS = (
     ("diag_check", 1.0, lambda s: s._diag_clients and s._diag_check()),
     ("timed_due", 1.0, lambda s: s._timed_waiting() and s._timed_due()),
     ("tell_results", 1.0, lambda s: (marker := s._results_waiting()) and s._tell_results(marker)),
+    ("tell_own_turns", 1.0, lambda s: (a := s.character_agent) and (r := a.runtime) and r.own_turns and s._tell_own_turns(r.own_turns)),
     ("greet_day", 1.0, lambda s: s.greet_day()),
     ("thoughts.tick", 1.0, lambda s: s.thoughts and s.thoughts.tick()),
     ("expire", EXPIRE_EVERY, lambda s: s._expire()),
@@ -90,6 +93,10 @@ ROWS = (
     ("announce", 0.0, lambda s: (s._announce_slots or s._ended) and s._announce_due()),
     ("trace.flush", 0.0, lambda s: s.trace and s.trace.flush()),
 )
+
+
+# What the history says a line that her engine began by itself came from.
+OWN_TURN = cue("background", "Something you had left running beside this conversation ended or sent word.", "").strip()
 
 
 def told_id(key):
@@ -266,6 +273,33 @@ class AnnounceMixin:
                 with self._announce_lock:
                     self._reported_tasks.discard(key)
         return claimed
+
+    def _tell_own_turns(self, turns):
+        """What her engine said in a turn that no word of the user's began is a line of hers, told once in the conversation it goes on from."""
+        agent, conversations, turn, now = self.character_agent, self.history.conversations, turns[0], time.monotonic()
+        run, plain = self.runs.get(turn["run_id"]), unmarked(turn["text"])
+        if run is None or not plain or self.runs.continues_taken_back(run["run_id"]) or not conversations.exists(run["conversation_id"]):
+            turns.popleft()
+            return
+        line_id = "own-" + secrets.token_hex(6)
+        if run["character_id"] != self.character:
+            turns.popleft()
+            self._write_report(line_id, plain, run)
+            return
+        if now < turn.get("again", 0.0) or self._must_wait():
+            return
+
+        def recheck():
+            return turn in turns and run["character_id"] == self.character and self.character_agent is agent \
+                and not self.closing and conversations.exists(run["conversation_id"]) and not self.gate.moment(RESULT).waits
+
+        def told():
+            if turn in turns:
+                turns.remove(turn)
+        agent.said_alone(line_id)
+        if self.claim_line(line_id, OWN_TURN, recheck, conversation_id=run["conversation_id"], reason={"code": "work_report"},
+                           on_voiced=told, plain=plain, written=turn["text"]):
+            turn["again"] = now + REPORT_RETRY  # when it is told again, should the line end unvoiced
 
     def _write_report(self, key, plain, work):
         """The line of a character who is not here: recorded, not said by the one who is."""
