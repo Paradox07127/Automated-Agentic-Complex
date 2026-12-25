@@ -3,6 +3,7 @@ import datetime
 import logging
 import secrets
 import sqlite3
+import time
 
 from brain.language import localized
 from brain import persona
@@ -14,6 +15,7 @@ from infra import plugins
 from voice.speech import TEXT_LANGUAGES
 
 LOG = logging.getLogger(__name__)
+WORDS_OVER = 5.0  # seconds without a word of hers after which a turn under way is work
 
 TAP_REGION_TEXT = {
     "head_top": "the top of your head",
@@ -159,7 +161,7 @@ class RitualsGlueMixin:
         with self._announce_lock:
             utterance = None
             if self.speech is not None and not self._text_only("proactive") and not self.closing \
-                    and self.gate.moment().voice and not self.spatial.dancing() and not self._occupied():
+                    and self.gate.moment().voice and not self.spatial.dancing() and not self._talking() and self._streaming_lines == 0:
                 utterance = self._voice_announcement(data["id"], data["text"], event)
             return self.feed.publish("line", {"line_id": data["id"], "text_delta": data["text"], "intents": [], "final": True,
                                               "speak": utterance is not None, "utterance_id": utterance, "cancelled": False,
@@ -219,6 +221,15 @@ class RitualsGlueMixin:
             self._unspoken_told = True
             self.feed.publish("voice_unspoken", {})
 
+    def _at_work(self, line):
+        """Whether only the engine of line, the main one, works: her reply has not begun, or has paused."""
+        return line is self._line and self.character_agent.busy() and time.monotonic() - line.word_at >= WORDS_OVER
+
+    def talks(self):
+        """Whether a line of hers is heard, being written or about to be."""
+        return self.speech is not None and self.speech.busy() or any(not self._at_work(line) for line in tuple(self._live_lines))
+
     def busy(self):
+        """Whether she talks or her engine works."""
         return self._mouth_lock.locked() or self._streaming_lines > 0 or (self.speech is not None and self.speech.busy()) or \
             (self.character_agent is not None and self.character_agent.busy())

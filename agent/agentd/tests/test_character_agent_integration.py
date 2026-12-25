@@ -1549,6 +1549,17 @@ class IntegrationTests(IntegrationFixture):
             self.assertEqual(self.request('POST', '/say', {'text': 'Be quiet'}), (200, {'command': 'hush'}))
             self.assertIn(('cancel', 'client_cancel', True), speech.calls)
 
+    def test_a_question_is_answered_while_a_reply_that_has_begun_works_on(self):
+        body = self.streaming_answer()
+        with patch('daemon.rituals_glue.WORDS_OVER', .05):
+            self.script = chat
+            _, side = self.request('POST', '/say', {'text': '今天几号'})
+            until(self, lambda: self.said(side['line_id']) == 'Hello', timeout=HANG)
+        self.assertEqual((side['side'], self.state(body['run_id'])), (True, 'running'))
+        self.release.set()
+        until(self, lambda: not self.server._live_lines, timeout=HANG)
+        self.assertEqual(self.said(body['line_id']), '第一段。第二段。')
+
     def test_talking_keeps_the_foreground_and_a_side_at_work_and_a_spoken_stop_ends_the_side(self):
         task = self.busy_foreground()
         generation = self.server.turn_generation

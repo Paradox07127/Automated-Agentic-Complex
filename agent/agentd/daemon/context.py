@@ -71,7 +71,7 @@ class ContextMixin:
         focus = self.registry.front()
         trace, user = self._turn_trace, self.user_now.snapshot()
         situation = {"fullscreen": user["flags"]["fullscreen"], "user_speaking": user["flags"]["user_speaking"],
-                "speaking": self.busy() or bool(self._live_lines),
+                "speaking": self.talks(),
                 "voicing": self.speech is not None and self.speech.busy(), "line_id": trace and trace["turn_id"],
                 "voice_started": trace is not None and self._played_turn == trace["turn_id"],
                 "typing": user["typing"], "music": user["flags"]["music"], "absence": user["absence"] and dict(user["absence"]),

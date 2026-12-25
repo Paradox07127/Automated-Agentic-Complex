@@ -42,7 +42,7 @@ def start_thoughts(server):
                                sessions=lambda: named_sessions(server),
                                consent=lambda: server.attention is not None and server.screen_text_allowed(),
                                egress=server.egress, work=work, log=server.proactive_log, user=server.user_title,
-                               busy=lambda: server._occupied() or server.spatial.dancing(),
+                               busy=lambda: server._talking() or server.spatial.dancing(),
                                stay=lambda: server.attention.dwell() if server.attention is not None else None,
                                glance=lambda: server.glance_over if server.glance(None, None) is None else None,
                                greeting=greeting, clock=server.clock,

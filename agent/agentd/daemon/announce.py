@@ -268,8 +268,11 @@ class AnnounceMixin:
         self.feed.publish("conversation", {"action": "settled", "conversation_id": work["conversation_id"]})
 
     def _must_wait(self):
-        """Whether a result waits: she or the user is talking, the user is away or watches a film, she dances, or another character comes."""
-        return self._occupied() or self._switching or self.spatial.dancing() or self.gate.moment(RESULT).waits
+        """Whether a result waits: she (not only her engine at work) or the user is talking, the user is away or watches a film, she dances, or another character comes."""
+        return self._talking() or self._switching or self.spatial.dancing() or self.gate.moment(RESULT).waits
+
+    def _talking(self):
+        return self.live.active() or self.talks()
 
     def _occupied(self):
         return self.live.active() or self.busy() or bool(self._live_lines)

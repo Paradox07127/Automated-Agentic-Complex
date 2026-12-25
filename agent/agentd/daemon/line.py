@@ -92,6 +92,7 @@ class Line(threading.Event):
         self.consent = None  # the consent epoch it may use, once it is read
         self.kinds = set()  # of the live context its model was given
         self.context_cut = self.user_cut = False  # who cut it
+        self.word_at = time.monotonic()  # when it began, or its last words came
         self.held = self.quiet = self.voiced = False  # shown without her voice; only written; said or shown
         self.utterance_id = None
         self.end = None  # (final_item_id, guide_actions) of its answer
@@ -150,7 +151,7 @@ class Line(threading.Event):
             return
         prepared, worker = self.generate(lambda: daemon.character_agent.prepare(
             self.line_id, trace.get("words", self.text), self, self.generation, self.source, trace, wait=wait, refused=refused,
-            side=self.side, look_wait_ms=ms_since(looked), **asked))
+            side=self.side and self.plain is None, look_wait_ms=ms_since(looked), **asked))
         try:
             if prepared is not None:
                 self.end = prepared.final_item_id, list(prepared.guide_actions)
@@ -164,7 +165,7 @@ class Line(threading.Event):
         finally:
             if worker is not None:
                 worker.join()
-        if not self.side and not self.stale():
+        if (not self.side or self.plain is not None) and not self.stale():
             daemon.character_agent.delivered(self.line_id)
 
     def gather(self, wait, refused, controls, image_later, looked):
@@ -266,7 +267,8 @@ class Line(threading.Event):
 
     def deliver(self, prepared=None, scripted=None):
         """Shows, speaks and records its reply; without one, that it ended."""
-        with self.daemon._mouth_turn():
+        with self.daemon._mouth_turn(self) as mine:
+            self.held = self.held or not mine
             self._deliver(prepared, scripted)
 
     def _deliver(self, prepared, scripted):
@@ -410,6 +412,7 @@ class Line(threading.Event):
                 for delta in stream:
                     if self.stale():
                         break
+                    self.word_at = time.monotonic()
                     raw.append(delta)
                     piece, at, at_felt = _marked(markers, delta) if scripted is None else ((delta, [], []), [], [])
                     if self.quiet:

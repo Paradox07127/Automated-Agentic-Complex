@@ -212,7 +212,7 @@ class SpeechControlMixin:
         if line_id is not None:
             spare = line_id != self._line.line_id
         else:
-            spare = any(not side.is_set() for side in self._sides())
+            spare = any(not side.is_set() and side.plain is None for side in self._sides())  # not a result told beside her work
         return KEEPS[kind] if kind == "barge_in" or spare else kind
 
     def stop_turn(self, kind, generation=None, line_id=None):

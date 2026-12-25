@@ -324,6 +324,7 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self._mouth_lock = threading.Lock()
         self._mouth_cv = threading.Condition()
         self._streaming_lines = 0
+        self._delivering = None  # the line that has the mouth, or had it last
         self._mouth_left = 0  # times a switch stopped waiting for a line, which then no longer counts as streaming
         self._receipts = OrderedDict()
         self._receipts_lock = threading.Lock()

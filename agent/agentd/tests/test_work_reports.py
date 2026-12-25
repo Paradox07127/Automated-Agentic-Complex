@@ -2,6 +2,7 @@
 import datetime
 from pathlib import Path
 import sys
+import threading
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -104,6 +105,62 @@ class WorkReportTests(WorkReportCase):
                 self.assertEqual(self.told(conversation)[len(old):], ['整理好了，看 notes.md。'])
                 self.assertEqual(bool(self.said()), said)
                 self.assertEqual({line.get('quiet', False) for line in self.lines()[before:]}, {quiet})
+
+    def test_a_result_is_told_beside_work_that_goes_on_and_leaves_that_work_alone(self):
+        conversation, words = self.server.history.conversations.active, self.script
+        for begun in (False, True):  # whether the reply under way has said a word
+            with self.subTest(begun=begun), patch('daemon.rituals_glue.WORDS_OVER', .2):
+                go, before = threading.Event(), len(self.told(conversation))
+                self.addCleanup(go.set)
+                self.job()
+                def script(session, prompt, options):
+                    if not prompt.endswith('整理照片'):
+                        yield from words(session, prompt, options)
+                        return
+                    fields = {'item_id': 'answer', 'kind': 'assistant_text', 'phase': 'final'}
+                    yield {'type': 'item', **fields, 'status': 'started'}
+                    if begun: yield {'type': 'text_delta', **fields, 'status': 'delta', 'text': '我看看。'}
+                    go.wait(HANG)
+                    yield {'type': 'text_delta', **fields, 'status': 'delta', 'text': '照片好了。'}
+                    yield {'type': 'item', **fields, 'status': 'completed'}
+                    yield {'type': 'result', 'success': True, 'text': '我看看。照片好了。' if begun else '照片好了。', 'usage': {}}
+                self.script = script
+                _, body = self.request('POST', '/say', {'text': '整理照片'})
+                [main] = self.server._live_lines
+                until(self, lambda: self.controller.busy() and (not begun or main.running['reply']), HANG)
+                self.speech.calls.clear()
+                generation = self.server.turn_generation
+                def told():
+                    if (marker := self.server._results_waiting()) is not None: self.server._tell_results(marker)
+                    return len(self.told(conversation)) > before and self.server._live_lines == {main}
+                until(self, told, HANG)
+                self.assertEqual((self.server.turn_generation, main.stale(), self.controller.busy()), (generation, False, True))
+                self.assertEqual('整理好了' in self.said(), not begun, 'a reply that has begun keeps her voice')
+                go.set()
+                until(self, lambda: not self.server._live_lines, HANG)
+                self.assertIn('照片好了。', self.said())
+                turn = self.server.history.conversations.turn(conversation, body['line_id'])
+                self.assertEqual(turn['reply'], '我看看。照片好了。' if begun else '照片好了。')
+                self.script = words
+
+    def test_a_stop_word_while_a_result_is_worded_beside_her_work_ends_the_work_too(self):
+        held, worded = threading.Event(), threading.Event()
+        self.addCleanup(held.set)
+        self.job()
+        def script(session, prompt, options):
+            if not prompt.endswith('整理照片'): worded.set()
+            while not held.wait(.01) and not options['cancelled'](): pass
+            yield {'type': 'result', 'success': True, 'text': '好了。', 'usage': {}}
+        self.script = script
+        with patch('daemon.rituals_glue.WORDS_OVER', .05):
+            _, body = self.request('POST', '/say', {'text': '整理照片'})
+            def told():
+                if (marker := self.server._results_waiting()) is not None: self.server._tell_results(marker)
+                return worded.is_set()
+            until(self, told, HANG)
+            self.assertEqual(self.request('POST', '/say', {'text': '停'}), (200, {'command': 'stop'}))
+        until(self, lambda: not self.server._live_lines, HANG)
+        self.assertEqual(self.controller.store.get(body['run_id'])['state'], 'cancelled')
 
     def test_a_result_of_a_character_who_left_is_written_in_her_conversation_and_said_by_nobody(self):
         conversation = self.server.history.conversations.active

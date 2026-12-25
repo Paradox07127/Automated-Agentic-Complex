@@ -344,6 +344,23 @@ class TurnTest(test_server.FeedServerCase):
         self.assertEqual(self.say("别说了"), (200, {"command": "hush"}))
         self.assertEqual((self.server.mouth.calls, self.server._live_lines), ([], set()))
 
+    def test_only_a_reply_that_is_being_written_or_heard_counts_as_her_speaking(self):
+        server = self.server
+        controller = server.character_agent = ForegroundLines(server)
+        speaking = lambda: server.spatial_situation()["speaking"]  # noqa: E731
+        with patch("daemon.rituals_glue.WORDS_OVER", 0.3):
+            _, run = self.line(FOREGROUND)
+            self.assertTrue(speaking(), "a reply may begin at any moment")
+            self.assertTrue(wait_for(lambda: controller.busy() and not speaking()))
+            relay = server.speech = support.FakeRelay()
+            with patch.object(support.FakeRelay, "busy", lambda relay: True):
+                self.assertTrue(speaking())
+            self.assertFalse(speaking())
+            self.assertIn(run, server._live_lines)
+            self.assertIs(server.speech, relay)
+        controller.release.set()
+        self.assertTrue(wait_for(lambda: not server._live_lines))
+
     def test_a_line_whose_cleanup_fails_still_frees_the_mouth(self):
         self.server.speech = None
 

@@ -15,6 +15,7 @@ from observation.facing_decisions import glance_yaw
 from traces.trace_store import new_span_id
 
 LOG = logging.getLogger(__name__)
+MOUTH_POLL = 0.2  # seconds
 
 
 class TurnsMixin:
@@ -280,15 +281,20 @@ class TurnsMixin:
     def start_line(self, line_id, text, recheck=None, reason=None, source="proactive", material=None, gift=None,
                    conversation_id=None, resume_run_id=None, scripted=None, on_voiced=None, own=False, plain=None):
         """Callers check busy() first. scripted: (its event, its words), which no model writes. The others: see Line. A line
-        that tells a result (plain) is only written into its conversation when the moment is not for it."""
+        that tells a result (plain) is only written into its conversation when the moment is not for it, and leaves work under
+        way alone."""
         with self._switch_lock:
             if self.closing or self._switching or self.spatial.dancing():
                 return False
             with self._feedback_lock:
                 if source == "proactive":
                     self._proactive_lines.append(line_id)
-            line = self._line = Line(self, line_id, self._new_turn(), source, text, scripted=scripted and scripted[1], plain=plain,
-                                     own=own, material=material, recheck=recheck, why=reason, on_voiced=on_voiced)
+            beside = plain is not None and self._occupied()
+            line = Line(self, line_id, self.turn_generation if beside else self._new_turn(), source, text, side=beside,
+                        scripted=scripted and scripted[1], plain=plain, own=own, material=material, recheck=recheck, why=reason,
+                        on_voiced=on_voiced)
+            if not beside:
+                self._line = line
             with self._decision_lock:
                 decided = self._decision_traces.pop(line_id, None)
             trace = line.trace = self._open_trace(line_id, line.generation, source, text,
@@ -344,7 +350,7 @@ class TurnsMixin:
                    resume_run_id=None, on_voiced=None, scripted=None, own=False, plain=None):
         lane = self._line_lane()
         with self._switch_lock:
-            if self._occupied():
+            if self._occupied() if plain is None else self._talking():
                 return False
             if scripted is None and not lane and plain is None:
                 return False
@@ -358,17 +364,22 @@ class TurnsMixin:
                            and line.conversation_id == conversation_id), key=lambda turn: turn["started_at"])
 
     @contextmanager
-    def _mouth_turn(self):
-        """One line delivers at a time: its fact record, utterance and text_line are its own."""
+    def _mouth_turn(self, line):
+        """One line speaks at a time: its utterance is its own. Yields whether line may; a side line does not wait for a reply
+        that paused while its engine works, and is only shown."""
         with self._mouth_cv:
-            self._mouth_cv.wait_for(lambda: self._streaming_lines == 0)
-            self._streaming_lines += 1
+            while not (mine := self._mouth_cv.wait_for(lambda: self._streaming_lines == 0, MOUTH_POLL)) \
+                    and not (line.side and self._at_work(self._delivering)):
+                pass
+            if mine:
+                self._streaming_lines += 1
+                self._delivering = line
             left = self._mouth_left
         try:
-            yield
+            yield mine
         finally:
             with self._mouth_cv:
-                if self._mouth_left == left:
+                if mine and self._mouth_left == left:
                     self._streaming_lines -= 1
                     self._mouth_cv.notify_all()
 
