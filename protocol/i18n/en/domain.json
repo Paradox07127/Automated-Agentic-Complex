@@ -91,7 +91,6 @@
       "hook_settings_unreadable_or_changed": "The config can’t be parsed, or another program is changing it. Check the file and try again",
       "hook_settings_write_failed": "The config file can’t be read or written. Check its permissions and try again",
       "invalid_scope": "The folder isn’t available",
-      "scope_expired": "Access to this folder has expired",
       "no_attention": "Screen Awareness is off. Turn it on in Features › Screen Awareness, then try again",
       "runtime_unavailable": "The AI engine is unavailable",
       "auth_required": "The AI engine isn’t signed in",

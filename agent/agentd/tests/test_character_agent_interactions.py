@@ -373,8 +373,22 @@ class ApprovalModeTest(PermissionCase):
             self.assertEqual(self.card('claude', **self.bash('git status'))['session_scope'] is not None, offered)
 
 
+class AppReaderPermissionTest(PermissionCase):
+    """A file her own reader opens outside what she was given is asked about by the approval mode, whichever engine runs."""
+
+    def test_the_approval_mode_answers_for_every_engine(self):
+        self.begin('run')
+        read = dict(title='read: /a/offer.docx', kind='read', locations=['/a/offer.docx'], raw_input={'path': '/a/offer.docx'},
+                    outside=True, app_reader=True)
+        for source in ('claude', 'codex', 'pi', 'acp_agent'):
+            for self.mode, self.stated, opens in (('all', False, False), ('auto', True, False), ('auto', False, True), ('ask', True, True)):
+                with self.subTest(source=source, mode=self.mode, stated=self.stated):
+                    told, card = self.answered('allow', 'run', source=source, **read)
+                    self.assertEqual((told, card is not None), ('allow-once', opens))
+
+
 class HarnessPermissionDropScopeTest(PermissionCase):
-    """A Claude Read of a file the user dropped on her needs no card; another file beside it is refused by name."""
+    """A Claude Read of a file the user dropped on her needs no card; one of another file is asked about as any."""
 
     def setUp(self):
         super().setUp()
@@ -392,17 +406,13 @@ class HarnessPermissionDropScopeTest(PermissionCase):
     def read(self, path):
         return self.ask('run', title='Read', locations=[str(path)], raw_input={'file_path': str(path)})
 
-    def test_a_dropped_file_allows_itself_until_its_scope_is_revoked_and_no_file_beside_it(self):
+    def test_a_dropped_file_allows_itself_until_its_scope_is_revoked_and_a_file_beside_it_opens_a_card(self):
         scope = self.drop(self.dropped)
         self.assertEqual(self.read(self.dropped), 'allow-once')
-        option_id, message = self.read(self.downloads / 'other.txt')
-        self.assertIsNone(option_id)
-        self.assertIn(str(self.dropped.resolve()), message)
         self.assertEqual(self.broker.recent(9), [])
-        command = 'ls -la ' + str(self.downloads)
-        self.unasked()
-        self.assertIsNone(self.ask('run', title='Bash: ' + command, raw_input={'command': command}))
-        self.assertEqual(len(self.broker.recent(9)), 1)
+        other = self.downloads / 'other.txt'
+        told, card = self.answered('allow', 'run', title='Read', locations=[str(other)], raw_input={'file_path': str(other)})
+        self.assertEqual((told, card is not None), ('allow-once', True))
         self.workspace.revoke_scope(scope)
         self.unasked()
         self.assertIsNone(self.read(self.dropped))

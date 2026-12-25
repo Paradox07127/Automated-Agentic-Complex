@@ -27,10 +27,10 @@ Reading, analyzing and **Read Page** need [Tasks & Schedules](app:features/plugi
 | Type | Size |
 | --- | --- |
 | Text, code, text tables (`.md`, `.txt`, `.csv`, `.json` and so on) | Up to 1 MB |
-| PDF, Word, Excel, PowerPoint | Up to 50 MB; at most 32,000 characters per read. PDF, Excel and PowerPoint can be read in parts by page, sheet or slide; of a Word file, only the first 32,000 characters are read |
+| PDF, Word, Excel, PowerPoint | Up to 50 MB. A long one is read in parts of at most 32,000 characters, to its end |
 | Images (`.png`, `.jpg`, `.gif`, `.webp`) | The model must support images |
 
-At most 16 at a time. To have her read files in a zip, unzip it first, then drop them: a `.zip` counts as an Operator Pack, see the next section.
+At most 16 at a time. Files and folders you drop on her have no time limit: she can read them until you [revoke the access](app:features/scope) or delete that chat. To have her read files in a zip, unzip it first, then drop them: a `.zip` counts as an Operator Pack, see the next section.
 
 ## Operator, motion and dance files
 

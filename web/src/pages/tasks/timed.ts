@@ -12,12 +12,11 @@ import { weekdayLabel, type Timed, type TimedEvent } from '../../domain/timed';
 import i18next from '../../i18n';
 import { toast } from '../../shell/toast';
 import { SCOPES_QUERY } from '../settings/api';
-import { scopeLive, type WireScope } from '../settings/wire';
+import type { WireScope } from '../settings/wire';
 
 /** Why work was not done or could not be saved, for the codes that name a fix. */
 export function timedError(code: string | null): string | null {
   switch (code) {
-    case 'scope_expired':
     case 'scope_revoked':
     case 'unknown_scope':
     case 'scope_changed':
@@ -55,13 +54,13 @@ export interface Choice {
   label: string;
 }
 
-/** The scopes in force at `now` (the page clock): what a schedule may read. */
-export function useScopeChoices(enabled: boolean, now: number) {
+/** The scopes in force: what a schedule may read. */
+export function useScopeChoices(enabled: boolean) {
   const inForce = useCallback(
-    (list: WireScope[]) => list.filter((s) => scopeLive(s, now)).map((s): Choice & { expires: number | null } => ({
-      id: s.scope_id, label: [...s.roots, ...(s.files ?? [])].map((e) => e.path).join(i18next.t('features:shared.listSep')) || s.output.path, expires: s.expires_at === null ? null : s.expires_at * 1000,
+    (list: WireScope[]) => list.filter((s) => !s.revoked).map((s): Choice => ({
+      id: s.scope_id, label: [...s.roots, ...(s.files ?? [])].map((e) => e.path).join(i18next.t('features:shared.listSep')) || s.output.path,
     })),
-    [now],
+    [],
   );
   return useKeptError(useQuery({ ...SCOPES_QUERY, enabled, staleTime: 30_000, select: inForce }));
 }

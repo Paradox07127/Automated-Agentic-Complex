@@ -134,7 +134,7 @@ A chat (`actions`) and a background job (`background`) start with the usual tool
 | `desktop` | `desktop_status`, `desktop_observe`, `desktop_act` | `none`, `native_panel`, `card` | `character`, `own_session` | `actions` |
 | `desktop` | `desktop_show`, `desktop_wait_user` | `none`, `native_panel` | `character` | `actions`, `read_only`, `side` |
 | `embodied` | `avatar_face`, `avatar_move`, `avatar_outfits_list`, `avatar_outfit` | `none` | `character` | `actions`, `embodied_only`; `avatar_outfit` only `actions` |
-| `workspace` | `artifact_write`, `artifact_read`, `document_read` | `scope` | `character`, `character_background` | `actions`, `background` |
+| `workspace` | `artifact_write`, `artifact_read`, `document_read` | `scope`, `card` | `character`, `character_background` | `actions`, `background` |
 | `task` | `artifact_read_previous` | `run_actions`, `scope` | `character`, `character_background` | `actions`, `background` |
 | `memory` | `memory_propose` | `run_actions` | `character` | `actions`, `side` |
 | `orchestration` | `desktop_live`, `work_start`, `work_manage`, `timed`, `focus_start`, `focus_stop` | `none`, `card`, `run_actions` | `character` | `actions`; `timed` and the focus tools also `side` |

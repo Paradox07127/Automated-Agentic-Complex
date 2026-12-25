@@ -387,6 +387,7 @@ class CodexRunner(Runner):
                     if "kind" not in fields:
                         fields["kind"] = {"agentMessage": "assistant_text", "reasoning": "reasoning_summary",
                             "commandExecution": "tool_call", "mcpToolCall": "tool_call", "dynamicToolCall": "tool_call",
+                            "imageGeneration": "tool_call",
                             "toolResult": "tool_result", "plan": "plan", "requestUserInput": "question"}.get(native_kind, "other")
                     phase = item.get("phase") or params.get("phase")
                     if phase:
@@ -399,7 +400,8 @@ class CodexRunner(Runner):
                         if item.get("command"):
                             fields["summary"] = item["command"][:200]
                         if method == "item/completed":
-                            fields["ok"] = item.get("status") in (None, "completed") and not item.get("error")
+                            fields["ok"] = not item.get("failure") if native_kind == "imageGeneration" else \
+                                item.get("status") in (None, "completed") and not item.get("error")
                     elif fields["kind"] == "tool_result":
                         fields["ok"] = not item.get("error")
                     elif fields["kind"] in ("plan", "question") and item.get("text"):
@@ -410,6 +412,9 @@ class CodexRunner(Runner):
                             if native_kind == "fileChange" and item["status"] == "completed":
                                 self.wrote(run, [change["kind"].get("move_path") or change["path"] for change in item["changes"]
                                                  if change["kind"]["type"] != "delete"])
+                            # copy: Codex keeps its pictures in a folder of its own.
+                            if native_kind == "imageGeneration" and item.get("savedPath") and not item.get("failure"):
+                                self.emit({"type": "files", "run_id": run["id"], "files": [item["savedPath"]], "copy": True})
                             text = item.get("text", "") if fields["kind"] == "assistant_text" else \
                                 "".join(item.get("summary", [])) if fields["kind"] == "reasoning_summary" else ""
                             if text and item_id not in streamed_items:

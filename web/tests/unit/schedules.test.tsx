@@ -129,9 +129,9 @@ describe('schedules', () => {
     expect(writes().at(-1)).toMatchObject({ method: 'DELETE', path: '/timed/schedule-1' });
   });
 
-  it('one whose folder grant has run out or could not be read cannot run', async () => {
+  it('one whose folder was taken back or could not be read cannot run', async () => {
     const scoped = { id: 'schedule-9', does: 'work', text: '周报汇总', instruction: '汇总', at: null, clock: null, days: null, event: { kind: 'session_done', every: true }, state: 'off', conversation_id: null, scope_id: SCOPE, last_run_at: null, last_job_id: null, last_error: null };
-    const scope = { scope_id: SCOPE, revision: 1, kind: 'directory', roots: [{ path: '~/a' }], files: [], output: { path: '~/out' }, created_at: 1, revoked: false };
+    const scope = { scope_id: SCOPE, revision: 1, kind: 'directory', roots: [{ path: '~/a' }], files: [], output: { path: '~/out' }, created_at: 1 };
     const run = async (scopes: AgentdResponse<unknown>) => {
       cleanup();
       installBridge((m, p) => (m !== 'GET' ? null : p === '/timed' ? { status: 200, body: { timed: [scoped] } } : p === '/agent/scopes' ? scopes : null));
@@ -139,14 +139,14 @@ describe('schedules', () => {
       await screen.findAllByText(/^(~\/a|原授权当前不可用|未能读取)/);
       return (await button('立即运行')).getAttribute('aria-disabled');
     };
-    const read = (expires_at: number) => ({ status: 200, body: { scopes: [{ ...scope, expires_at }] } });
-    expect(await run(read(NOW / 1000 + 60))).toBeNull();
-    expect(await run(read(NOW / 1000 - 60))).toBe('true');
+    const read = (revoked: boolean) => ({ status: 200, body: { scopes: [{ ...scope, revoked }] } });
+    expect(await run(read(false))).toBeNull();
+    expect(await run(read(true))).toBe('true');
     expect(await run({ status: 500, body: null, error: { code: 'internal' } })).toBe('true');
   });
   it('folders and conversations that could not be read while agentd was away are read when it is back, and the task can run', async () => {
     const scoped = { id: 'schedule-9', does: 'work', text: '周报汇总', instruction: '汇总', at: null, clock: null, days: null, event: { kind: 'session_done', every: true }, state: 'off', conversation_id: null, scope_id: SCOPE, last_run_at: null, last_job_id: null, last_error: null };
-    const scope = { scope_id: SCOPE, revision: 1, kind: 'directory', roots: [{ path: '~/a' }], files: [], output: { path: '~/out' }, created_at: 1, expires_at: null, revoked: false };
+    const scope = { scope_id: SCOPE, revision: 1, kind: 'directory', roots: [{ path: '~/a' }], files: [], output: { path: '~/out' }, created_at: 1, revoked: false };
     let up = false;
     const { bridge } = installBridge((m, p) => (m !== 'GET' ? null : p === '/timed' ? { status: 200, body: { timed: [scoped] } }
       : p !== '/agent/scopes' ? null : up ? { status: 200, body: { scopes: [scope] } } : { status: 0, body: null, error: { code: 'offline' } }));

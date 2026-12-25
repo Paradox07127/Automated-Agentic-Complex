@@ -83,7 +83,6 @@
   },
   "schedules": {
     "error": {
-      "scope_expired": "资料授权已过期，请编辑任务重新选择资料范围",
       "scope_revoked": "资料授权已撤销，请编辑任务重新选择资料范围",
       "unknown_scope": "原资料范围已不可用，请编辑任务重新选择资料范围",
       "scope_changed": "原资料已移动或替换，请编辑任务重新选择资料范围",
@@ -225,7 +224,7 @@
     "projectPlaceholder": "项目名，留空匹配所有项目",
     "scope": "授权资料",
     "scopeNote": {
-      "repeat": "仅限读取所选范围；过期后自动暂停"
+      "repeat": "仅限读取所选范围；授权失效后自动暂停"
     },
     "noScope": "未关联资料范围",
     "conv": "关联对话",
@@ -248,7 +247,6 @@
     "left": "剩余 <b>{{left}}</b>",
     "config": "关联配置",
     "scopeGone": "原授权当前不可用",
-    "expires": "{{month}}.{{day}} 到期",
     "conv": "「{{title}}」"
   },
   "papers": {

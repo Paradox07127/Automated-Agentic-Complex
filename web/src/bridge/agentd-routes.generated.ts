@@ -1736,7 +1736,6 @@ export interface AgentScopesResponse {
     files: Array<{ path: string; directory: string }>;
     output: { path: string };
     created_at: number;
-    expires_at: number | null;
     revoked: boolean;
     mode?: 'read_only' | 'workspace_write';
   }>;
@@ -2103,7 +2102,6 @@ export interface AgentScopeResponse {
   files: Array<{ path: string; directory: string }>;
   output: { path: string };
   created_at: number;
-  expires_at: number | null;
   unsupported: Array<{ path: string; reason: 'unsupported_type' }>;
   mode?: 'read_only' | 'workspace_write';
 }

@@ -27,10 +27,10 @@ related: quick-input, dispatch-tasks, import-pack, filters
 | 类型 | 大小 |
 | --- | --- |
 | 文本、代码、表格文本（`.md`、`.txt`、`.csv`、`.json` 等） | 1 MB 以内 |
-| PDF、Word、Excel、PowerPoint | 50 MB 以内，一次最多读 3.2 万字。PDF、Excel、PowerPoint 可以按页、表、幻灯片分次读，Word 只读开头的 3.2 万字 |
+| PDF、Word、Excel、PowerPoint | 50 MB 以内。长的分次读，一次最多 3.2 万字，能一直读到结尾 |
 | 图片（`.png`、`.jpg`、`.gif`、`.webp`） | 要模型支持看图 |
 
-一次最多 16 个。压缩包里的文件，先解压再拖：`.zip` 会被当成角色包，见下一节。
+一次最多 16 个。拖给她的文件和文件夹没有期限：在你[撤销授权](app:features/scope)或删掉那段对话之前，她一直能读。压缩包里的文件，先解压再拖：`.zip` 会被当成角色包，见下一节。
 
 ## 角色、动作和舞蹈文件
 

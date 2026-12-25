@@ -192,9 +192,11 @@ class WorkspaceService:
             self.db.commit()
             self.db.truncate_wal()
 
-    def forget_runs(self, run_ids, *, own=True):
-        """The names of the files these runs wrote go. own=False: not of those in a run's folder, by which a job knows what it did."""
+    def forget_runs(self, run_ids, *, own=True, scope_ids=()):
+        """The names of the files these runs wrote go. own=False: not of those in a run's folder, by which a job knows what it did.
+        scope_ids: what was given to these runs and nothing else; of it the files and folders the user dropped are no longer hers to read."""
         with self.lock:
+            self.db.execute("DELETE FROM scopes WHERE json_extract(data,'$.kind')='drop' AND id IN (SELECT value FROM json_each(?))", (json.dumps(list(scope_ids)),))
             rows = self.db.execute('SELECT id,path FROM artifacts WHERE run_id IN (SELECT value FROM json_each(?))', (json.dumps(list(run_ids)),)).fetchall()
             self.db.executemany('DELETE FROM artifacts WHERE id=?', [(ident,) for ident, path in rows if own or Path(path).is_absolute()])
             self.db.commit()
@@ -244,14 +246,12 @@ class WorkspaceService:
         if not p.is_absolute():
             raise WorkspaceError('invalid_output_root')
         p.mkdir(parents=True, exist_ok=True, mode=0o700)
-        data = self._add_scope(scope_id, 'drop' if files else 'directory', selected, dropped, p.resolve(),
-                               86400 if files else None)
+        data = self._add_scope(scope_id, 'drop' if files else 'directory', selected, dropped, p.resolve())
         return {**data, 'unsupported': unsupported}
 
-    def _add_scope(self, scope_id, kind, roots, files, output, ttl):
-        now = self.clock()
+    def _add_scope(self, scope_id, kind, roots, files, output):
         data = {'scope_id': scope_id, 'revision': 1, 'kind': kind, 'roots': roots, 'files': files,
-                'output': {'path': str(output)}, 'created_at': now, 'expires_at': None if ttl is None else now + ttl}
+                'output': {'path': str(output)}, 'created_at': self.clock()}
         with self.lock:
             self.db.execute('INSERT INTO scopes(id,data) VALUES (?,?)', (scope_id, dump(data)))
             self.db.commit()
@@ -283,7 +283,7 @@ class WorkspaceService:
     def create_output_scope(self):
         scope_id = secrets.token_hex(16)
         # Joined, not resolved: validate_scope refuses it once any part under the state directory is a link.
-        return self._add_scope(scope_id, 'output', [], [], self.directory.resolve() / 'job-outputs' / scope_id, None)
+        return self._add_scope(scope_id, 'output', [], [], self.directory.resolve() / 'job-outputs' / scope_id)
 
     def discard_output_scope(self, scope_id):
         with self.lock:
@@ -299,12 +299,8 @@ class WorkspaceService:
     def list_scopes(self):
         with self.lock:
             scopes = [self.get_scope(r[0]) for r in self.db.execute('SELECT id FROM scopes ORDER BY rowid DESC')]
-        now, live, ended = self.clock(), [], []
-        for scope in scopes:
-            if scope['kind'] == 'output': continue
-            gone = scope['revoked'] or scope['expires_at'] is not None and now >= scope['expires_at']
-            (ended if gone else live).append(scope)
-        return live + ended[:50]
+        scopes = [scope for scope in scopes if scope['kind'] != 'output']
+        return [scope for scope in scopes if not scope['revoked']] + [scope for scope in scopes if scope['revoked']][:50]
 
     def revoke_scope(self, scope_id):
         with self.lock:
@@ -314,7 +310,6 @@ class WorkspaceService:
     def validate_scope(self, scope_id):
         scope = self.get_scope(scope_id)
         if scope['revoked']: raise WorkspaceError('scope_revoked')
-        if scope.get('expires_at') is not None and self.clock() >= scope['expires_at']: raise WorkspaceError('scope_expired')
         output = scope['output']['path']
         directories = [*(root['path'] for root in scope['roots']), *(f['directory'] for f in scope.get('files', []))]
         if scope.get('kind') == 'output':
@@ -387,6 +382,11 @@ class WorkspaceService:
             self.db.commit()
             return self._public(self._artifact(run_id, path))
 
+    def keep_copy(self, scope_id, run_id, file):
+        """The path of a copy, in the run's folder, of a file its engine keeps in a place of its own; file itself when it cannot be copied."""
+        try: return self._write(scope_id, run_id, _relative(Path(file).name), Path(file).read_bytes())['absolute_path']
+        except (OSError, WorkspaceError): return file
+
     def record_files(self, scope_id, run_id):
         with self.lock:
             output = self.get_scope(scope_id)['output']['path']
@@ -446,10 +446,10 @@ class WorkspaceService:
     def missing(self, scope_id, run_id, names, began, earlier=()):
         """Those of the files the user asked for by name that neither this run nor the earlier runs of its task (oldest first) wrote,
         and that did not change in the folders the user gave it since the task began."""
-        written = {_file_name(artifact['path']): artifact for run in (*earlier, run_id) for artifact in self.run_artifacts(run)}
+        written = self.written([*earlier, run_id])
         # The user may have moved an earlier run's file away.
-        left = {_file_name(name) for name in names} - {name for name, file in written.items()
-                                                       if file['run_id'] != run_id or Path(file['absolute_path']).is_file()}
+        left = {_file_name(name) for name in names} - {_file_name(file['path']) for run, files in written.items() for file in files
+                                                       if run != run_id or Path(file['absolute_path']).is_file()}
         for root in self.get_scope(scope_id)['roots']:
             for directory, folders, files in os.walk(root['path']):
                 if not left: return []
@@ -492,19 +492,18 @@ class WorkspaceService:
             raise WorkspaceError('path_not_allowed', 'The path is not in the selected material')
         return next((candidate for candidate in candidates if candidate.exists()), candidates[0])
 
-    def read_document(self, scope_id, path, first=None, last=None):
-        """first and last: 1-based pages, sheets or slides."""
+    def read_document(self, scope_id, path, first=None, last=None, offset=0):
+        """scope_id None: the caller has settled that this file may be read. first and last: 1-based pages, sheets or slides."""
         from character_agent.services import documents
-        target = self._selected_file(self.validate_scope(scope_id), path)
+        target = Path(path) if scope_id is None else self._selected_file(self.validate_scope(scope_id), path)
         pages = None if first is None and last is None else (first or 1, first if last is None else last)
+        clean = self.egress.observed
         try:
-            value = documents.extract(target, pages=pages, max_chars=MAX_TEXT)
+            value = documents.extract(target, pages=pages, offset=offset, max_chars=MAX_TEXT, clean=clean)
         except documents.DocumentError as error:
             raise WorkspaceError(error.code) from error
-        clean = self.egress.observed
         return {**value, 'path': str(target), 'title': value['title'] and clean(value['title']),
-                'sections': [{**section, 'name': section['name'] and clean(section['name']), 'text': clean(section['text'])}
-                             for section in value['sections']]}
+                'sections': [{**section, 'name': section['name'] and clean(section['name'])} for section in value['sections']]}
 
     def run_artifacts(self, run_id):
         """The files in the run's folder."""
@@ -531,13 +530,16 @@ class WorkspaceService:
                                      'content': {'type': 'string', 'maxLength': MAX_BYTES, 'description': 'The complete file content.'}}, ['path', 'content'])},
             {'name': 'artifact_read', 'description': 'Read back an artifact written in this run before you check or revise it. It reads only this run\'s outputs, not the user\'s originals.',
              'input_schema': _schema({'path': text}, ['path'])},
-            {'name': 'document_read', 'description': 'Read the text of a PDF, Word (.docx), Excel (.xlsx) or PowerPoint (.pptx) file the user selected for this conversation. '
-                'path is the file\'s absolute path as listed in the selected material, or a path relative to a selected folder. '
+            {'name': 'document_read', 'description': 'Read the text of a PDF, Word (.docx), Excel (.xlsx) or PowerPoint (.pptx) file on this computer. '
+                'path is the file\'s absolute path, or a path relative to a folder the user gave this chat. What they gave it is read at once; '
+                'for another file they may first be asked, as when your own tools read it. '
                 'first and last pick a 1-based range of pages, sheets or slides (last defaults to first); omit both for the whole file. '
-                'Returns the title, the page, sheet or slide count and the text of each; truncated true means the text was cut off, so read a later range. '
+                'Returns the title, the page, sheet or slide count and the text of each. next_offset null means you have it to the end; else the text '
+                'was cut there: call again with the same path, first and last and with that offset to read on. '
                 'It only reads; other formats are refused.',
              'input_schema': _schema({'path': {'type': 'string', 'maxLength': 4096},
-                                     'first': {'type': 'integer', 'minimum': 1}, 'last': {'type': 'integer', 'minimum': 1}}, ['path'])},
+                                     'first': {'type': 'integer', 'minimum': 1}, 'last': {'type': 'integer', 'minimum': 1},
+                                     'offset': {'type': 'integer', 'minimum': 0, 'description': 'Characters to skip: the next_offset of the call before.'}}, ['path'])},
         ]
 
     def call(self, name, args, *, scope_id, run_id, is_current=lambda: True, previous_run_id=None):

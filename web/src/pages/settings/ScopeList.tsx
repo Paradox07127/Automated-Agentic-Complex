@@ -1,14 +1,12 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { baseName } from '../../../../protocol/ui-bridge/values.mts';
-import { formatDuration, secToMs } from '../../domain';
-import { appNow } from '../../bridge/clock';
 import { addFolder, failure, revokeScope } from './api';
 import { useSettings } from './ctx';
 import { Btn, Pill } from '../../ui';
 import { labelOf } from './registry';
 import { Slab } from './Slab';
-import { scopeLive, type WireScope } from './wire';
+import type { WireScope } from './wire';
 import styles from './groups.module.css';
 
 const granted = (s: WireScope) => [...s.roots.map((r) => r.path), ...(s.files ?? []).map((f) => f.path)];
@@ -19,8 +17,7 @@ export function ScopeList() {
   const { model, ro: groupRo, agentdOff, scopes, reload } = useSettings();
   const ro = groupRo || agentdOff;
   const [adding, setAdding] = useState(false);
-  const now = appNow();
-  const live = (scopes ?? []).filter((s) => scopeLive(s, now));
+  const live = (scopes ?? []).filter((s) => !s.revoked);
   const current = model.vals.scope;
   const fail = (what: string) => (e: unknown) => model.notify({ message: t('lists.failed', { what, reason: failure(e).text }), severity: 'danger' });
 
@@ -68,7 +65,7 @@ export function ScopeList() {
             <code className={styles.grow} title={`${granted(s).join(t('listSep'))} → ${s.output.path}\n${t('scope.outputTo', { path: s.output.path })}`}>
               {granted(s).join(t('listSep'))} → {s.output.path}
             </code>
-            <span className={styles.t2}>{s.expires_at === null ? t('scope.untilRevoked') : t('scope.left', { duration: formatDuration(Math.max(0, secToMs(s.expires_at) - now)) })}</span>
+            <span className={styles.t2}>{t('scope.untilRevoked')}</span>
             {current === s.scope_id ? (
               <b className={styles.t2}>{t('scope.default')}</b>
             ) : (

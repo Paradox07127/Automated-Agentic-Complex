@@ -67,12 +67,6 @@
           "created_at": {
             "type": "number"
           },
-          "expires_at": {
-            "type": [
-              "number",
-              "null"
-            ]
-          },
           "revoked": {
             "type": "boolean"
           },
@@ -91,7 +85,6 @@
           "files",
           "output",
           "created_at",
-          "expires_at",
           "revoked"
         ],
         "additionalProperties": false
@@ -107,7 +100,6 @@
       "scopes": [
         {
           "created_at": 1797803963.321541,
-          "expires_at": null,
           "files": [],
           "kind": "directory",
           "output": {

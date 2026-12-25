@@ -321,6 +321,11 @@ class RunStore:
             self.db.commit()
             return True
 
+    def given_scopes(self):
+        """The scopes any run was given."""
+        with self.lock:
+            return {row[0] for row in self.db.execute('SELECT DISTINCT scope_id FROM character_runs')}
+
     def chat_scopes(self, conversation_id):
         """The scopes the chat runs of a conversation were given, the last one first."""
         with self.lock:
@@ -386,7 +391,10 @@ class RunStore:
                         run_ids = set(run_ids) | {r[0] for r in self.db.execute(
                             'SELECT run_id FROM character_runs WHERE conversation_id=?', (conversation_id,))}
                         self.db.execute('DELETE FROM character_interactions WHERE conversation_id=?', (conversation_id,))
-                    self.forget_files(run_ids)
+                    scopes = [row[0] for row in self.db.execute(
+                        'SELECT scope_id FROM character_runs WHERE scope_id IS NOT NULL GROUP BY scope_id '
+                        'HAVING SUM(run_id NOT IN (SELECT value FROM json_each(?)))=0', (json.dumps(list(run_ids)),))]
+                    self.forget_files(run_ids, scope_ids=scopes)
                     for ident in run_ids:
                         for table in RUN_TABLES:
                             self.db.execute(f'DELETE FROM {table} WHERE run_id=?', (ident,))

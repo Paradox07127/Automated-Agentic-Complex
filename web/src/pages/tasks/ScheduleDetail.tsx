@@ -11,7 +11,7 @@ interface ScheduleDetailProps {
   s: Timed;
   now: number;
   /** Undefined while still reading; null when the read failed. */
-  scopes: ReadonlyArray<Choice & { expires: number | null }> | null | undefined;
+  scopes: ReadonlyArray<Choice> | null | undefined;
   /** Reads the scopes again. */
   convTitle: (id: string) => string | null;
   /** Resolves with null when the write failed. */
@@ -23,7 +23,7 @@ interface ScheduleDetailProps {
   lastStatus: string | undefined;
 }
 
-const SCOPE_ERR = new Set(['scope_expired', 'scope_revoked', 'unknown_scope', 'scope_changed']);
+const SCOPE_ERR = new Set(['scope_revoked', 'unknown_scope', 'scope_changed']);
 
 export function ScheduleDetail({ s, now, scopes, convTitle, onToggle, onEdit, onOpenJob, onGoChat, lastStatus }: ScheduleDetailProps) {
   const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
@@ -32,7 +32,6 @@ export function ScheduleDetail({ s, now, scopes, convTitle, onToggle, onEdit, on
   const event = s.event?.kind === 'session_done' ? s.event : null;
   const next = s.at !== null ? s.at * 1000 : null;
   const trigger = timeText(s) ?? (next !== null ? dayText(next, now) : '');
-  const expires = scope?.expires != null ? new Date(scope.expires) : null;
   return (
     <>
       <div className={styles.head}>
@@ -105,12 +104,7 @@ export function ScheduleDetail({ s, now, scopes, convTitle, onToggle, onEdit, on
               items={[
                 {
                   key: t('editor.scope'),
-                  value: (
-                    <>
-                      {unread ? t('editor.unread') : s.scope_id ? (scope?.label ?? (scopes ? t('schedule.scopeGone') : '—')) : t('editor.noScope')}
-                      {!unread && expires && <span className="num"> │ {t('schedule.expires', { month: expires.getMonth() + 1, day: expires.getDate() })}</span>}
-                    </>
-                  ),
+                  value: unread ? t('editor.unread') : s.scope_id ? (scope?.label ?? (scopes ? t('schedule.scopeGone') : '—')) : t('editor.noScope'),
                 },
                 {
                   key: t('editor.conv'),

@@ -72,7 +72,6 @@ def _add(payload, said, meant, run_id, shown, files):
     if shown is not None: word['shown'] = shown
     if files is not None: word['files'] = files
     payload['added'] = [*payload.get('added', ()), word]
-    if len(payload['user_request']) + sum(len(_said(word)) for word in payload['added']) > 16000: raise ValueError('job_revision_too_large')
     return word['id']
 
 

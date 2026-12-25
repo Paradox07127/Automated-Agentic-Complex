@@ -402,16 +402,15 @@
     "revoked": "Access revoked",
     "revokeFailed": "Couldn’t revoke access",
     "add": "Add Folder",
-    "desc": "A folder you add stays allowed until you revoke it; files you drop on the Operator expire after 24 hours",
+    "desc": "Folders you add and files you drop on the Operator stay allowed until you revoke them; deleting a chat also ends access to files used only there",
     "folder": "Folder",
     "file": "File",
     "outputTo": "Output goes to {{path}}",
-    "left": "{{duration}} left",
     "untilRevoked": "Until revoked",
     "default": "Default",
     "defaultScope": "Default folder",
     "setDefault": "Make Default",
-    "empty": "No folder granted yet; the Operator can only read files you give them in chat"
+    "empty": "No folder granted yet"
   },
   "sections": {
     "chat": "Chat & Voice",

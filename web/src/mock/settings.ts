@@ -123,7 +123,6 @@ const SCOPES: AgentScopesResponse['scopes'] = [
     files: [],
     output: { path: '/Users/lin/Documents/demo-app 产物' },
     created_at: atS(9, 10),
-    expires_at: null,
     revoked: false,
   },
 ];
@@ -223,6 +222,6 @@ export const routes: MockRoute[] = [
   { method: 'POST', path: '/integrations/hooks/disconnect', handler: () => ok({ target: 'claude', installed: false }) },
   { method: 'GET', path: '/agent/scopes', handler: () => ok({ scopes: SCOPES }) },
   { method: 'GET', path: '/agent/web-search', handler: () => ok({ provider: null, url: null, key_set: false }) },
-  { method: 'POST', path: '/agent/scopes', handler: () => ok({ ...SCOPES[0], unsupported: [], scope_id: 'a1b2c3d4e5f60718293a4b5c6d7e8f90', created_at: NOW / 1000, expires_at: NOW / 1000 + 86_400 }, 201) },
+  { method: 'POST', path: '/agent/scopes', handler: () => ok({ ...SCOPES[0], unsupported: [], scope_id: 'a1b2c3d4e5f60718293a4b5c6d7e8f90', created_at: NOW / 1000 }, 201) },
   { method: 'POST', path: '/agent/scopes/:id/revoke', handler: () => ok({ revoked: true }) },
 ];

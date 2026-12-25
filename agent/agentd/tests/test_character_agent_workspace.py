@@ -92,6 +92,10 @@ class WorkspaceTests(WorkspaceCase):
         self.assertEqual(self.service.missing(scope, 'run', names, time.time()), ['table.csv'])
         # What lay there untouched since before the work began was not written.
         self.assertEqual(self.service.missing(scope, 'run', names, time.time() + 60), names[2:])
+        # On the Desktop, say: outside every folder the work was given.
+        (self.root / 'table.csv').write_text('a,b', encoding='utf-8')
+        self.service.note_files(scope, 'run', [str(self.root / 'table.csv')])
+        self.assertEqual(self.service.missing(scope, 'run', names, time.time()), [])
 
     def test_scope_mismatch_and_output_path_escapes_are_rejected(self):
         self.assertCode('invalid_path', lambda: self.write(path='../outside.md'))
@@ -131,6 +135,20 @@ class DropScopeTests(WorkspaceCase):
         self.assertEqual([f['path'] for f in scope['files']], [str((self.folder / n).resolve()) for n in ('tool.py', 'run.log')])
         self.assertEqual(scope['roots'], [])
         self.assertTrue(Path(scope['output']['path']).is_relative_to((self.root / 'state').resolve()))
+
+    def test_a_dropped_file_can_be_read_and_worked_on_a_day_later_until_it_is_taken_back(self):
+        now = time.time()
+        self.service.clock = lambda: now
+        scope = self.drop('note.md')['scope_id']
+        old = self.drop('sibling.md')['scope_id']  # as an earlier version kept it, with an end
+        self.service.db.execute("UPDATE scopes SET data=json_set(data,'$.expires_at',?) WHERE id=?", (now + 1, old))
+        for text in ('one', 'two'): self.service.write_artifact(scope, 'run', 'out.md', text)
+        now += 90_000
+        self.assertEqual([self.service.validate_scope(ident)['revoked'] for ident in (scope, old)], [False, False])
+        self.service.revert_artifact('run', 'out.md')
+        self.assertEqual(self.service.read_artifact('run', 'out.md')['text'], 'one')
+        self.service.revoke_scope(scope)
+        self.assertCode('scope_revoked', lambda: self.service.validate_scope(scope))
 
     def test_a_link_to_an_env_file_is_not_dropped(self):
         (self.folder / '.env').write_text('TOKEN=x\n', encoding='utf-8')

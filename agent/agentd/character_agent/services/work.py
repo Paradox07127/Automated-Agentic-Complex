@@ -74,7 +74,7 @@ class WorkTurn:
                   'engine': {'type': 'string', 'enum': ['claude', 'codex'], 'description': 'Runs it in the user\'s own Claude Code (claude) or '
                              'Codex (codex): when the user names one, or their own project must change. Omit it to do the work yourself.'},
                   'files': {'type': 'array', 'items': {'type': 'string', 'minLength': 1}, 'description': 'Without engine: only files the user '
-                            'asked for by name, such as "report.md". Work that leaves one out is told as failed.'}},
+                            'asked for by name, such as "report.md". The result says when one was not found.'}},
                  ('title', 'instruction')),
             tool('work_manage', 'Read, change or stop work you handed over. read: its state, latest step, result and files; without work_id, all of it, '
                  'older work too. send: pass on what the user just said about it, whether it is running, waits for their answer or has ended: '

@@ -91,7 +91,6 @@
       "hook_settings_unreadable_or_changed": "設定ファイルを解析できないか、別のプログラムが変更中です。ファイルを確認してからもう一度お試しください",
       "hook_settings_write_failed": "設定ファイルを読み書きできません。ファイルの権限を確認してからもう一度お試しください",
       "invalid_scope": "フォルダを使用できません",
-      "scope_expired": "このフォルダへのアクセス許可は期限切れです",
       "no_attention": "画面認識がOFFです。「機能 › 画面認識」でONにしてから、もう一度お試しください",
       "runtime_unavailable": "AIエンジンを使用できません",
       "auth_required": "AIエンジンにログインしていません",

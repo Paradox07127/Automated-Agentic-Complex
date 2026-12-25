@@ -99,7 +99,7 @@ class TurnsMixin:
                     if said.scope_id is not None or said.resume_run_id is not None:
                         return 409, {"error": code}
                     body["scope_warning"] = code
-                    if code in ("scope_expired", "scope_revoked", "unknown_scope"):
+                    if code in ("scope_revoked", "unknown_scope"):
                         self.character_agent.drop_default_scope(scope_id)
                     scope_id = None
             words, shown = said.text, said.shown

@@ -810,6 +810,7 @@ class IntegrationTests(IntegrationFixture):
         seen = []
         def script(session, prompt, options):
             seen.append(prompt + options['system_prompt'])
+            yield from session.use(options, 'artifact_write', {'path': 'checked.md', 'content': 'x'})
             yield {'type': 'result', 'success': True, 'text': '已核对'}
         self.script = script
         self.controller.configure({'backend': 'codex', 'runtime_source': 'local'})
@@ -817,7 +818,11 @@ class IntegrationTests(IntegrationFixture):
         scope = self.controller.workspace.create_scope([str(folder)], str(self.root / 'outputs'))['scope_id']
         job = self.controller.submit_job('核对', '核对资料', '计划：用 sk-abcdefghijklmnopqrstuvwx 登录', scope)
         until(self, lambda: seen and self.controller.jobs.store.get(job['job_id'])['state'] not in ('running', 'queued'), 3)
-        self.assertIn('计划：用 sk-abcdefghijklmnopqrstuvwx 登录', seen[0])
+        material, task = seen[0].split('</observed_context>')
+        self.assertNotIn('计划', material)
+        self.assertLess(task.index('计划：用 sk-abcdefghijklmnopqrstuvwx 登录'), task.index('follow the user'))
+        self.assertLess(task.index('follow the user'), task.index('核对资料'))
+        self.assertEqual(self.controller.store.load_checkpoint(run_id=job['run_id'])['goal'], '核对资料')
         self.assertNotIn('folder-secret-1234', seen[0])
 
     def test_a_background_job_counts_as_model_use_done_failed_or_resumed_and_can_reach_the_daily_warning(self):
@@ -1806,23 +1811,53 @@ class IntegrationTests(IntegrationFixture):
                 self.controller.configure({'auth_source': 'local_no_auth'})
             self.assertEqual(state(), ('codex', False, False))
 
-    def expired_default_scope(self):
+    def ended_default_scope(self):
         scope = self.controller.workspace.create_scope(output_root=str(self.root / 'out'), files=[str(self.inputs)])
         self.controller.settings.save({**self.controller.settings.kept(), 'scope_id': scope['scope_id']})
-        self.controller.workspace.clock = lambda: scope['expires_at'] + 1
+        self.controller.workspace.revoke_scope(scope['scope_id'])
         return scope
 
-    def test_expired_default_scope_does_not_block_conversation_or_extend_permission(self):
-        scope = self.expired_default_scope()
+    def test_a_default_scope_that_ended_does_not_block_the_conversation(self):
+        self.ended_default_scope()
         body, _ = self.line('你好，今天想聊一会儿')
-        self.assertEqual(body['scope_warning'], 'scope_expired')
+        self.assertEqual(body['scope_warning'], 'scope_revoked')
         self.assertIsNone(self.controller.store.get(body['run_id'])['scope_id'])
-        self.assertEqual(self.controller.workspace.get_scope(scope['scope_id'])['expires_at'], scope['expires_at'])
-        with self.assertRaisesRegex(ValueError, 'scope_expired'):
-            self.controller.workspace.validate_scope(scope['scope_id'])
+        self.assertIsNone(self.controller.settings.kept()['scope_id'])
 
-    def test_explicit_expired_scope_is_refused_before_model_request(self):
-        scope = self.expired_default_scope()
+    def test_a_dropped_file_is_listed_once_a_chat_was_given_it_and_goes_with_that_chat(self):
+        conversations, workspace = self.server.history.conversations, self.controller.workspace
+        files = [self.root / name for name in ('used.txt', 'unsent.txt', 'shared.txt')]
+        for file in files: file.write_text('x', encoding='utf-8')
+        used, _, shared = (workspace.create_scope(files=[str(file)])['scope_id'] for file in files)
+        folder = self.scope_id()
+        first = conversations.active
+        for scope in (used, shared, folder): self.line('看看这个', scope_id=scope)
+        listed = lambda: {scope['scope_id'] for scope in self.request('GET', '/agent/scopes')[1]['scopes']}  # noqa: E731
+        self.assertEqual(listed(), {used, shared, folder})
+        self.request('POST', '/conversations', {})
+        self.line('这个也看看', scope_id=shared)
+        self.assertEqual(self.request('DELETE', '/conversations/' + first, {'expected_version': conversations.get(first)['revision']})[0], 200)
+        self.assertEqual(listed(), {shared, folder})
+        with self.assertRaisesRegex(ValueError, 'unknown_scope'): workspace.validate_scope(used)
+
+    def test_a_dropped_file_that_scheduled_or_queued_work_waits_for_stays_when_its_chat_goes(self):
+        self.server.timed = Timed(self.db)
+        conversations, workspace, jobs = self.server.history.conversations, self.controller.workspace, self.controller.jobs
+        scheduled, queued = (workspace.create_scope(files=[str(self.inputs / 'info.md')])['scope_id'] for _ in range(2))
+        self.line('看看这个', scope_id=scheduled)
+        self.server.add_timed(None, scheduled, does='work', text='日报', instruction='总结资料', clock='08:00')
+        first = conversations.active
+        self.request('POST', '/conversations', {})
+        self.assertEqual(self.request('DELETE', '/conversations/' + first, {'expected_version': conversations.get(first)['revision']})[0], 200)
+        self.line('这个也看看', scope_id=queued)
+        with patch.object(jobs.store, 'claim', return_value=None):
+            self.controller.submit_job('整理', '整理资料', '整理', queued)
+            self.server.clear_history()
+            self.assertEqual({scope['scope_id'] for scope in self.request('GET', '/agent/scopes')[1]['scopes']}, {scheduled, queued})
+        for scope in (scheduled, queued): workspace.validate_scope(scope)
+
+    def test_explicit_ended_scope_is_refused_before_model_request(self):
+        scope = self.ended_default_scope()
         self.assertEqual(self.request('POST', '/say', {'text': '请整理这些资料', 'scope_id': scope['scope_id']})[0], 409)
         self.assertEqual(self.sessions, [])
         self.assertEqual(self.controller.store.list(), [])
@@ -2696,7 +2731,7 @@ class ScopedCancelTests(unittest.TestCase):
             {'expected_version': card['revision'], 'answers': {'q': ['use sk-abcdefghijklmnopqrstuvwx']}})[0], 202)
         self.wait(lambda: self.c.jobs.store.get(first['job_id'])['state'] == 'succeeded')
         resumed = self.c.jobs.store.get(first['job_id'])
-        self.assertIn(r'use sk-abcdefghijklmnopqrstuvwx\nTheir answer to your question: which key?', self.sessions[resumed['run_id']].calls[0]['prompt'])
+        self.assertIn('use sk-abcdefghijklmnopqrstuvwx\nTheir answer to your question: which key?', self.sessions[resumed['run_id']].calls[0]['prompt'])
 
     def test_a_stop_in_a_conversation_with_two_jobs_goes_to_the_newest_alone(self):
         with patch.object(self.c.jobs.store, 'claim', return_value=None):

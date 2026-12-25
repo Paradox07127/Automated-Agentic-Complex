@@ -225,7 +225,7 @@ class WorkToolTests(unittest.TestCase):
         result = self.ended(ident)['result']
         self.assertLess(result.index('标题改成蓝色'), result.index('再短一点'))
 
-    def test_work_fails_only_when_a_file_the_user_asked_for_by_name_was_not_written(self):
+    def test_work_is_done_and_says_which_file_the_user_asked_for_by_name_was_not_found(self):
         written = []
         def script(session, prompt, options):
             for name in written: yield from session.use(options, 'artifact_write', {'path': name, 'content': 'x'})
@@ -236,28 +236,29 @@ class WorkToolTests(unittest.TestCase):
         self.assertEqual(self.ended(whole)['result'], '写好了')
         written.append('周报.md')
         lacks = self.start(**named)['work_id']
-        ended = self.ended(lacks, 'failed')
+        ended = self.ended(lacks)
         self.assertIn('数据.csv', ended['result']); self.assertNotIn('周报.md', ended['result'])
-        self.assertEqual([work['state'] for work in self.server._ended_work() if work['job_id'] == lacks], ['failed'])
+        self.assertEqual([work['state'] for work in self.server._ended_work() if work['job_id'] == lacks], ['succeeded'])
         written.append('数据.csv')
         self.assertEqual(self.ended(self.start(**named)['work_id'])['result'], '写好了')
         written.clear()
-        for more, state in (({}, 'failed'), ({'files': ['周报.md']}, 'done')):
+        for more, told in (({}, True), ({'files': ['周报.md']}, False)):
             generation = self.controller.jobs.store.get(lacks)['generation']
             self.manage('send', said='接着做', work_id=lacks, **more)
             until(self, lambda: self.controller.jobs.store.get(lacks)['generation'] > generation, HANG)
-            self.assertEqual('数据.csv' in self.ended(lacks, state)['result'], state == 'failed')
+            self.assertEqual('数据.csv' in self.ended(lacks)['result'], told)
 
-    def test_a_word_into_running_work_changes_the_files_it_must_write_until_it_is_taken_back(self):
+    def test_a_word_into_running_work_changes_the_files_it_is_asked_for_until_it_is_taken_back(self):
         jobs, store = self.controller.jobs.store, self.controller.store
-        for taken_back, state in ((False, 'done'), (True, 'failed')):
+        for taken_back in (False, True):
             with self.subTest(taken_back=taken_back):
                 ident, gate, begun = self.working(files=['数据.csv'])
                 store.begin(f'adds-{taken_back}', 'other', self.server.character, 0)
                 self.manage('send', said='不要表格了', work_id=ident, files=[], run=f'adds-{taken_back}')
                 if taken_back: jobs.take_back({f'adds-{taken_back}'}, store)
                 gate.release()
-                self.ended(ident, state)
+                self.ended(ident)
+                self.assertEqual((jobs.get(ident)['result']['validation'] or {}).get('missing'), ['数据.csv'] if taken_back else None)
 
     def test_a_word_running_work_cannot_take_makes_it_go_on_once_it_is_done(self):
         for dropped in (False, True):

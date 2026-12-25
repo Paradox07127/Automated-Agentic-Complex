@@ -24,9 +24,9 @@ def _tool_failed(value):
     return bool(error or value.get('isError')) and code != ERRORS['denied']
 
 
-MISSING = {'zh-Hans': ('（你点名要的文件没有写出来：{}。这项任务没做完。）', '、'),  # the text and its separator
-           'en': ('(You asked for this file and it was not written: {}. This task is not complete.)', ', '),
-           'ja': ('（ご指定のファイルが書けていません：{}。このタスクは完了していません。）', '、')}
+MISSING = {'zh-Hans': ('（没有找到你点名要的文件：{}。也可能写在了别的地方。）', '、'),  # the text and its separator
+           'en': ('(Not found, though you asked for it by name: {}. It may have been written somewhere else.)', ', '),
+           'ja': ('（ご指定のファイルが見つかりませんでした：{}。別の場所に書かれた可能性もあります。）', '、')}
 UNCONFIRMED = {'zh-Hans': '（电脑上有一步没能确认做成，这项任务不算做完。）',
                'en': '(One step on the computer could not be confirmed, so this task is not complete.)',
                'ja': '（パソコン上の操作のうち、完了を確認できなかったものがあるため、このタスクは完了していません。）'}
@@ -35,10 +35,15 @@ WORDS_LEFT = {'zh-Hans': '（AI 引擎出了错，你中途说的话没能处理
               'ja': '（AIエンジンのエラーで、作業中に言われたことに最後まで対応できませんでした。変更がある場合は、もう一度言ってください。）'}
 
 
+def unconfirmed(result):
+    """Whether nobody saw that a step on the computer took place."""
+    return any(e['state'] != 'committed' and (e['tool'] != 'desktop_act' or (e['receipt'] or {}).get('effect') != 'unverifiable')
+               for e in result.get('effects', ()))
+
+
 def undone(result, language):
-    """What a run did not get done though its model ended well, in words before its reply."""
-    if any(e['state'] != 'committed' and (e['tool'] != 'desktop_act' or (e['receipt'] or {}).get('effect') != 'unverifiable')
-           for e in result.get('effects', ())):
+    """What agentd could not see done though the model ended well, in words before its reply."""
+    if unconfirmed(result):
         yield localized(UNCONFIRMED, language)
     if result.get('missing'):
         words, separator = localized(MISSING, language)
@@ -401,6 +406,11 @@ class _Run:
                 self.save_checkpoint()
                 self.emit("task_started", task_id=self.task_id)
 
+    def take_output_scope(self):
+        """Where its files go: a folder of the app's when it was given none."""
+        if not self.scope_id:
+            self.scope_id = self.runtime.workspace.create_output_scope()["scope_id"]
+
     def offer_again(self):
         """A tool of the engine runs: one that did not take the user's words before may take them now."""
         self.answering = False
@@ -585,7 +595,11 @@ class _Run:
             self.emit(kind, tool=event.get("name", "unknown"), tool_call_id=event.get("tool_call_id"),
                       **({"ok": not _tool_failed(event.get("result"))} if kind == "tool_finished" else {}))
         elif kind == "files" and self.remember and self.runtime.workspace is not None:
-            if self.runtime.workspace.note_files(self.scope_id, self.run_id, event["files"]):
+            files = event["files"]
+            if event.get("copy"):
+                self.take_output_scope()
+                files = [self.runtime.workspace.keep_copy(self.scope_id, self.run_id, file) for file in files]
+            if self.runtime.workspace.note_files(self.scope_id, self.run_id, files):
                 self.begin_task()
         elif kind == "result":
             self.ended = event
@@ -617,9 +631,8 @@ class _Run:
                   "artifacts": workspace.run_artifacts(self.run_id) if workspace is not None else [],
                   "missing": workspace.missing(self.scope_id, self.run_id, named, self.store.began((*self.earlier, self.run_id)), self.earlier) if named else [],
                   "effects": ledger.effects(self.run_id)}
-        said = list(undone(result, language))
-        result["ok"] = not said
-        return "\n\n".join(filter(None, (*said, text))), result, "failed" if said else "succeeded"
+        result["ok"] = not unconfirmed(result)
+        return "\n\n".join(filter(None, (*undone(result, language), text))), result, "succeeded" if result["ok"] else "failed"
 
     def complete(self, language):
         """The reply of a run whose engine is done."""
@@ -827,6 +840,10 @@ class PersonalAgentRuntime:
         with self._lock:
             self._kept.scopes.add(scope_id)
 
+    def ask_engine_approval(self, request):
+        """What the handler of the engine's own permission requests answers to this one."""
+        return self._kept.session.permission_handler(request)
+
     def leave_scope(self, scope_id, reason):
         """The user took this folder or these files back: a session that read them goes on no more, and a run under way in it ends.
         Returns that run's id."""
@@ -866,7 +883,7 @@ class PersonalAgentRuntime:
             setup_ms=None, on_first_token=None, on_tool=None, language=None, harness_tools=True):
         """fixed: system_prompt without what follows the reply language and her voice, which manner holds by part: a session is told
         of a change of these and goes on; None: all of it. turn_ids: the turns of history. offer: from offer(), with this knowledge; quoted: text of the user's window, a web page or a quote,
-        sent whole each turn; memory: the offer's MemoryTurn, None when it has none; named_files(): those it must have written once it ends."""
+        sent whole each turn; memory: the offer's MemoryTurn, None when it has none; named_files(): those the user asked for by name."""
         cancel, reply, kept = cancelled or threading.Event(), None, self._kept
         if conversation_id is None:
             conversation_id = self.conversation_id

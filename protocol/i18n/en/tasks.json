@@ -84,7 +84,6 @@
   },
   "schedules": {
     "error": {
-      "scope_expired": "Folder access expired; edit the task and choose the folder access again",
       "scope_revoked": "Folder access was revoked; edit the task and choose the folder access again",
       "unknown_scope": "The folder access is no longer available; edit the task and choose it again",
       "scope_changed": "The files were moved or replaced; edit the task and choose the folder access again",
@@ -228,7 +227,7 @@
     "projectPlaceholder": "Project name; leave empty for any project",
     "scope": "Folder Access",
     "scopeNote": {
-      "repeat": "Reads only the chosen folders; pauses when access expires"
+      "repeat": "Reads only the chosen folders; pauses when access ends"
     },
     "noScope": "No folder access",
     "conv": "Linked Chat",
@@ -251,7 +250,6 @@
     "left": "In <b>{{left}}</b>",
     "config": "Linked Settings",
     "scopeGone": "The original access is unavailable",
-    "expires": "Expires {{month}}/{{day}}",
     "conv": "“{{title}}”"
   },
   "papers": {

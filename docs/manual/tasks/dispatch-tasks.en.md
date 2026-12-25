@@ -14,9 +14,9 @@ Hand the Operator work that takes time. She does it in the background and tells 
 
 1. **Connect a model**: no note under the engine cards in [Settings › AI Engine](app:settings/kernel) asks you to fix something. If you have not connected one yet, see [AI Chat](../talk/ai-chat.en.md).
 2. **Turn on the feature**: in [Features › Tasks & Schedules](app:features/plugins.personal_agent), click “Turn On”. Wait a few seconds. Then you can assign tasks in [Chat](app:chat).
-3. **Give her material** (optional): drag files or folders onto her, or click “＋” on the Chat page. This access expires after 24 hours.
+3. **Give her material** (optional): drag files or folders onto her, or click “＋” on the Chat page. She can read it until you revoke the access or delete that chat.
 
-Without material, files written in chat or by a task go into the app’s own folder, and no card appears. She tells you the file name and the folder. A task that does not deliver files gives you back some text. She can still read the files in the [Workspace](app:settings/kernel/workspace) folder. Whether she asks before she changes your other files, runs commands, or reads files elsewhere depends on [Whether the Operator Asks Before Acting](app:settings/kernel/approvalMode). It is “Automatic” at first: she asks about things like deleting or sending only when you did not ask for them.
+Files go where you ask for them. When you name no place, they go into the app’s own folder, and no card appears. She tells you the file name and the folder. A task that does not deliver files gives you back some text. She can still read the files in the [Workspace](app:settings/kernel/workspace) folder. Whether she asks before she changes your other files, runs commands, or reads files elsewhere depends on [Whether the Operator Asks Before Acting](app:settings/kernel/approvalMode). It is “Automatic” at first: she asks about things like deleting or sending only when you did not ask for them.
 
 ## Give her a task
 
@@ -50,7 +50,7 @@ A yellow mark on a tab means something is waiting for you. Click a task, and the
 
 ### Add notes, stop and continue
 
-- **Done, but not right**: a finished task goes straight to “History” and needs no confirmation from you. Only when it did not write a file you asked for by name (such as “write it to report.md”) does it show “Failed” and say which one. If you no longer want that file, tell her in the chat. Open it, click “Add Notes and Continue” and write what needs changing. She goes on with the next version. For work handed to Claude Code or Codex, the note goes to its own session, and she tells you again when it is done.
+- **Done, but not right**: a finished task goes straight to “History” and needs no confirmation from you. When a file you asked for by name (such as “write it to report.md”) was not found, the result says so at its start. Open the task, click “Add Notes and Continue” and write what needs changing. She goes on with the next version. For work handed to Claude Code or Codex, the note goes to its own session, and she tells you again when it is done.
 - **Change it halfway**: just say it in chat, such as “make the title of the weekly report blue”. She passes your words to the work under way. If the engine cannot take them at that moment, it finishes its current round first and then makes the change. When several tasks are open and she cannot tell which one you mean, she asks.
 - **Add Notes**: while she is working, or when a task stops to wait for your answer, click “Add Notes” (or press F) to add a line. She goes on with that line in mind. You can also just say it in chat. For work handed to Claude Code or Codex, write it under “Message the agent session” in the details.
 - **Stop Task**: say “stop that one” in chat, or click “Stop Task” in the details. Files already written are kept. To go on after a stop, click “Add Notes and Continue” in the details, or say “carry on” in chat. A note that Claude Code or Codex had not read before the stop goes along. Work you stopped before approving it cannot go on: ask for it again.
@@ -90,7 +90,7 @@ After you change the time, press Enter or click somewhere else, and “Next” s
 > [!WARNING]
 > Deleting a scheduled task cannot be undone. Tasks it already assigned are not deleted. They stay in “In Progress” and “History”. If you only want it off for now, turn off the switch.
 
-A scheduled task with “Folder Access” pauses by itself when the access expires. Material you dragged in lasts only 24 hours. Folders added in [Folders with Access](app:features/scope) do not expire and work until you revoke them. For long-running repeated tasks, use an added folder, or make the task not depend on material.
+A scheduled task with “Folder Access” pauses by itself when the access ends. Material you dragged in and folders added in [Folders with Access](app:features/scope) have no time limit and work until you revoke them. Material you dragged in and used in one chat only also ends when you delete that chat.
 
 ## When she is not around
 
@@ -119,7 +119,7 @@ A scheduled task with “Folder Access” pauses by itself when the access expir
 
 **What happens when I revoke a folder**: click “Revoke” in [Folders with Access](app:features/scope). Tasks and chats that use that folder stop at once. Others are not affected: work in an inner folder that you allowed separately, and work that you allowed just once, goes on. Work by Claude Code or Codex shows “Stopped” and does not go on by itself: ask for it again in chat, and she asks you first. The titles of those tasks stay, and what they delivered is hidden. Quotes from it in memory records are removed too.
 
-**A scheduled task stopped by itself**: most likely its “Folder Access” expired, or its linked chat is gone. Click “Edit”, choose again, and turn the switch back on.
+**A scheduled task stopped by itself**: most likely its “Folder Access” was revoked, or its linked chat is gone. Click “Edit”, choose again, and turn the switch back on.
 
 **Can she click buttons on my computer for me**: not in tasks she runs by herself in the background. Ask her in chat instead. Tasks handed to Claude Code or Codex can, with Computer Control on. See [Computer Control](computer-use.en.md).
 

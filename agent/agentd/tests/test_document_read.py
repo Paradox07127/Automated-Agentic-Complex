@@ -1,4 +1,4 @@
-"""document_read: the PDF, Word, Excel and PowerPoint files the user selected for a conversation, read through the
+"""document_read within what the user gave a conversation: the PDF, Word, Excel and PowerPoint files there, read through the
 scope's own path checks."""
 from pathlib import Path
 import shutil

@@ -3,13 +3,14 @@
 No CLI, model endpoint, production state or Dispatcher is used by this suite.
 """
 import json
+import os
 from pathlib import Path
 import tempfile
 import threading
 import unittest
 from unittest.mock import patch
 
-from support import link_dir, linked_file
+from support import link_dir, link_file, linked_file
 from brain.egress import EgressPolicy
 from character_agent.services import workspace
 from character_agent.services.knowledge import KnowledgeService
@@ -417,9 +418,10 @@ class RuntimeTests(unittest.TestCase):
         read, table = [], self.inputs.resolve() / 'table.xlsx'
         table.write_bytes(b'x')
         def script(session, prompt, options):
+            session.permission_handler = lambda request: asked.append(request['locations']) and None
             read.append((yield from session.use(options, 'document_read', {'path': str(table)})))
             yield from chat(session, prompt, options)
-        self.script = script
+        self.script, asked, self.runtime.own_folder = script, [], lambda: self.root / 'own'
         follow_up = lambda run, **options: self.assertIsNone(self.run_agent(run, scope_id=None, **options).error)  # noqa: E731
         with patch('character_agent.services.documents.extract', lambda *_, **__: {'title': None, 'sections': []}):
             follow_up('before')
@@ -430,7 +432,7 @@ class RuntimeTests(unittest.TestCase):
             follow_up('elsewhere', conversation_id='another')
             follow_up('job', mode='background')  # work of its own is not handed the chat's files
             self.assertEqual([value.get('error', {}).get('code') for value in read],
-                             ['scope_required', None, None, None, 'scope_required', 'scope_required'])
+                             ['user_declined', None, None, None, 'user_declined', 'user_declined'])
             self.assertIsNone(self.runtime.store.get('after')['scope_id'])
             self.runtime.invalidate('new session')
             follow_up('fresh')  # its session was given the file by no turn, and has read it
@@ -438,10 +440,66 @@ class RuntimeTests(unittest.TestCase):
             self.workspace.revoke_scope(self.scope)
             self.runtime.leave_scope(self.scope, 'scope_revoked')
             follow_up('taken-back')
-        self.assertEqual(read[-1]['error']['code'], 'path_not_allowed')
+        self.assertEqual(read[-1]['error']['code'], 'user_declined')
+        self.assertEqual(asked, [[str(table)]] * 4)
         self.assertEqual(len(self.sessions), sessions + 1)
 
-    def test_files_of_any_kind_and_size_are_listed_and_a_file_the_request_names_must_exist(self):
+    def test_a_document_the_user_did_not_hand_over_is_read_as_far_as_the_engine_may_read_there(self):
+        home, own = self.root.resolve() / 'home', self.root.resolve() / 'own'
+        paths = {name: home / name for name in ('offer.docx', 'no.docx', 'secrets.docx', '.ssh/notes.docx', 'letter.txt')}
+        paths['mine'] = own / 'mine.docx'
+        for path in paths.values():
+            path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(b'x')
+        link_file(self, own / 'link.docx', paths['no.docx'])
+        paths['link'], paths['tilde'], paths['relative'] = own / 'link.docx', '~/offer.docx', 'offer.docx'
+        asked, read = [], {}
+
+        def answer(request):
+            asked.append(Path(request['locations'][0]).name)
+            self.assertEqual((request['kind'], request['outside'], request['app_reader']), ('read', True, True))
+            return 'allow_once' if asked[-1] == 'offer.docx' else (None, 'The user refused this: 私人的')
+
+        def script(session, prompt, options):
+            session.permission_handler = answer
+            for name, path in paths.items():
+                read[name] = yield from session.use(options, 'document_read', {'path': str(path)})
+            yield from chat(session, prompt, options)
+        self.script, self.runtime.own_folder = script, lambda: own
+        with patch('character_agent.services.documents.extract', lambda path, **_: {'title': None, 'sections': []}), \
+                patch.dict(os.environ, HOME=str(home), USERPROFILE=str(home)):
+            self.assertIsNone(self.run_agent(scope_id=None).error)
+        code = lambda value: (value['error']['code'] if isinstance(value['error'], dict) else value['error']) if 'error' in value else None  # noqa: E731
+        self.assertEqual({name: code(value) for name, value in read.items()}, {
+            'offer.docx': None, 'no.docx': 'user_declined', 'secrets.docx': 'user_declined', '.ssh/notes.docx': 'path_not_allowed',
+            'letter.txt': 'document_unsupported', 'mine': None, 'link': 'user_declined', 'tilde': None, 'relative': 'path_not_allowed'})
+        self.assertEqual(asked, ['offer.docx', 'no.docx', 'secrets.docx', 'no.docx', 'offer.docx'])
+        self.assertIn('私人的', read['no.docx']['error']['message'])
+
+    def test_a_picture_an_engine_keeps_in_its_own_folder_is_copied_to_the_runs_files(self):
+        picture = self.root / 'codex' / 'cat.png'
+        picture.parent.mkdir(); picture.write_bytes(b'\x89PNG\x00')
+        def script(session, prompt, options):
+            yield {'type': 'files', 'files': [str(picture)], 'copy': True}
+            picture.unlink()
+            yield {'type': 'result', 'success': True, 'text': 'Here it is'}
+        self.script = script
+        reply = self.run_agent(scope_id=None)
+        self.assertIsNone(reply.error)
+        [artifact] = self.task(reply.task_id)['result']['artifacts']
+        self.assertEqual((artifact['path'], Path(artifact['absolute_path']).read_bytes()), ('cat.png', b'\x89PNG\x00'))
+        self.assertEqual([file['path'] for file in self.workspace.written(['run-1'])['run-1']], ['cat.png'])
+
+    def test_a_picture_that_cannot_be_copied_keeps_its_place_and_the_reply(self):
+        gone = str(self.root / 'codex' / 'gone.png')
+        def script(session, prompt, options):
+            yield {'type': 'files', 'files': [gone], 'copy': True}
+            yield {'type': 'result', 'success': True, 'text': 'Here it is'}
+        self.script = script
+        reply = self.run_agent(scope_id=None)
+        self.assertEqual((reply.error, reply.text), (None, 'Here it is'))
+        self.assertEqual([file['path'] for file in self.workspace.written(['run-1'])['run-1']], [gone])
+
+    def test_files_of_any_kind_and_size_are_listed_and_a_named_file_not_found_is_told(self):
         files = {'report.pdf': b'%PDF-1.7\xff\x00', 'data.csv': b'a,b\n' * 500_000, 'chart.png': b'\x89PNG\x00'}
         written = {**files, **{f'part-{i:02d}.bin': b'\x00' * 10 for i in range(17)}}
 
@@ -458,37 +516,45 @@ class RuntimeTests(unittest.TestCase):
         written = {'report.pdf': files['report.pdf']}
         self.assertEqual(self.task(self.run_agent('run-2').task_id)['state'], 'succeeded')
         reply = self.run_agent('run-3', named_files=lambda: ['data.csv'])
-        self.assertEqual(self.task(reply.task_id)['state'], 'failed')
-        self.assertIn('data.csv', reply.text)
+        self.assertEqual(self.task(reply.task_id)['state'], 'succeeded')
+        self.assertEqual(reply.text, '（没有找到你点名要的文件：data.csv。也可能写在了别的地方。）\n\nDone')
 
-    def test_a_named_file_must_be_written_by_the_task_or_an_earlier_run_of_it(self):
+    def test_a_named_file_the_engine_wrote_on_the_desktop_is_found(self):
+        report = self.root / 'Desktop' / 'report.md'
+        def script(session, prompt, options):
+            report.parent.mkdir(); report.write_text('done', encoding='utf-8')
+            yield {'type': 'files', 'files': [str(report)]}
+            yield {'type': 'result', 'success': True, 'text': 'Done'}
+        self.script = script
+        reply = self.run_agent(scope_id=self.workspace.create_output_scope()['scope_id'], named_files=lambda: ['report.md'])
+        self.assertEqual((reply.text, reply.result['missing'], self.task(reply.task_id)['state']), ('Done', [], 'succeeded'))
+
+    def test_a_named_file_counts_when_the_task_or_an_earlier_run_of_it_wrote_it(self):
         def writes(*paths):
             def script(session, prompt, options):
                 for path in paths:
                     yield from session.use(options, 'artifact_write', {'path': path, 'content': options['run_id']})
                 yield {'type': 'result', 'success': True, 'text': 'Done'}
             return script
-        for run, previous, paths, state in (('run-1', None, ['a.md'], 'failed'), ('run-2', 'run-1', ['sub/B.md'], 'succeeded'),
-                                            ('run-3', 'run-2', ['sub/B.md'], 'succeeded')):
+        for run, previous, paths, missing in (('run-1', None, ['a.md'], ['sub/B.md']), ('run-2', 'run-1', ['sub/B.md'], []),
+                                              ('run-3', 'run-2', ['sub/B.md'], [])):
             with self.subTest(run):
                 self.script = writes(*paths)
                 reply = self.run_agent(run, resume_run_id=previous, named_files=lambda: ['a.md', 'sub/B.md'])
                 self.assertIsNone(reply.error)
-                self.assertEqual(self.task(reply.task_id)['state'], state)
-                self.assertEqual(reply.result['missing'], ['sub/B.md'] if state == 'failed' else [])
+                self.assertEqual(self.task(reply.task_id)['state'], 'succeeded')
+                self.assertEqual(reply.result['missing'], missing)
 
-    def test_a_chat_without_a_folder_writes_a_file_and_reads_none_of_the_users(self):
+    def test_a_chat_without_a_folder_writes_a_file(self):
         def script(session, prompt, options):
             written.update((yield from session.use(options, 'artifact_write', {'path': 'note.md', 'content': '买牛奶'})))
-            read.update((yield from session.use(options, 'document_read', {'path': str(self.inputs / 'source.md')})))
             yield {'type': 'result', 'success': True, 'text': 'Done'}
-        self.script, written, read = script, {}, {}
+        self.script, written = script, {}
         reply = self.run_agent(scope_id=None)
         self.assertIsNone(reply.error)
         [artifact] = self.task(reply.task_id)['result']['artifacts']
         self.assertEqual(artifact['absolute_path'], written['absolute_path'])
         self.assertEqual(Path(written['absolute_path']).read_text(encoding='utf-8'), '买牛奶')
-        self.assertIn('＋', read['error']['message'])
 
         def goes_on(session, prompt, options):
             yield from session.use(options, 'artifact_write', {'path': 'note.md', 'content': '买牛奶、鸡蛋'})
@@ -636,12 +702,12 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual((reply.text, spoken), (clean, clean))
         self.assertNotIn('browser-complete', json.dumps(self.events))
 
-    def test_required_outputs_are_checked_even_without_any_tool_call(self):
+    def test_named_files_are_looked_for_even_without_any_tool_call(self):
         reply = self.run_agent(named_files=lambda: ['report.md'])
         self.assertIsNone(reply.error)
         self.assertIsNotNone(reply.task_id)
-        self.assertFalse(reply.result['ok'])
-        self.assertEqual(self.task(reply.task_id)['state'], 'failed')
+        self.assertEqual(reply.result['missing'], ['report.md'])
+        self.assertEqual(self.task(reply.task_id)['state'], 'succeeded')
 
     def test_an_unrelated_observation_cannot_resolve_an_unknown_native_effect(self):
         self.runtime.native_tools = [dict(name=name, description='fixture', input_schema={'type': 'object'})

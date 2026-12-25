@@ -34,12 +34,6 @@
     "created_at": {
       "type": "number"
     },
-    "expires_at": {
-      "type": [
-        "number",
-        "null"
-      ]
-    },
     "unsupported": {
       "type": "array",
       "items": {
@@ -74,7 +68,6 @@
     "files",
     "output",
     "created_at",
-    "expires_at",
     "unsupported"
   ],
   "additionalProperties": false

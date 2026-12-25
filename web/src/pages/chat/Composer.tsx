@@ -367,7 +367,7 @@ export function Composer(p: ComposerProps) {
           onRemove: () => {
             const id = d.scope!.id;
             update(key, (cur) => ({ text: cur.text, files: cur.files, look: cur.look }));
-            // An unrevoked scope still expires on its own.
+            // One that stays unrevoked was given to no message, so nobody reads it.
             void post(`/agent/scopes/${seg(id)}/revoke`, {}).catch(() => {});
           },
         }]

@@ -384,7 +384,7 @@ describe('a new schedule', () => {
   it('a folder added in the editor is granted and is the one the schedule reads', async () => {
     const root = { handle: 'h-root', displayName: '周报' };
     const out = { handle: 'h-out', displayName: '产物' };
-    const scope = { scope_id: 'scope-new', roots: [{ path: '/w/周报' }], files: [], output: { path: '/w/产物' }, revoked: false, expires_at: null };
+    const scope = { scope_id: 'scope-new', roots: [{ path: '/w/周报' }], files: [], output: { path: '/w/产物' }, revoked: false };
     let added = false;
     const { bridge, writes } = installBridge((m, p) => {
       if (p !== '/agent/scopes') return null;

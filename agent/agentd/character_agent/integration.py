@@ -240,7 +240,7 @@ class CharacterAgentController:
                    conversation_id=_INFER_CONVERSATION, words_only=False, own_words=False, shown=None, valid=lambda: True,
                    stored=lambda job_id: None):
         """words_only: the job reads nothing of its conversation, which it only reports to. own_words: the user typed or said
-        user_request, though no chat turn asked for the job. named_files: those the user asked for by name, without which it fails. shown: what of it they could read, where a button of hers sent some of it. stored: see JobStore.submit."""
+        user_request, though no chat turn asked for the job. named_files: those the user asked for by name; its result says which of them was not found. shown: what of it they could read, where a button of hers sent some of it. stored: see JobStore.submit."""
         jobs = self.jobs
         if not self.takes_work: raise ValueError('plugin_off')
         if not isinstance(user_request, str) or not 1 <= len(user_request) <= 8000 or not isinstance(instruction, str) or not 1 <= len(instruction) <= 8000:
@@ -375,7 +375,8 @@ class CharacterAgentController:
 
     def _harness_permission(self, request, source, agent_name):
         """The option id of an allowed request, None for a refused one, (None, reason) where the engine is told why. Claude Code and
-        Codex ask only what their own check leaves to the user; Pi and ACP agents ask about every call, and approval_mode answers here."""
+        Codex ask only what their own check leaves to the user; Pi and ACP agents ask about every call, and approval_mode answers here. So
+        it does for app_reader: a file her own reader opens, which no engine's check sees."""
         run_id = request["run_id"]
         run = self.store.get(run_id)
         allow = next((o["option_id"] for o in request.get("options") or []
@@ -389,32 +390,26 @@ class CharacterAgentController:
             real = os.path.realpath(locations[0])
             readable = not _is_env_file(Path(real)) and Path(real).suffix.lower() in READ_SUFFIXES
 
-            def dropped_in(scope_id):
-                """(the dropped files, whether real is one of them or in a dropped folder)"""
+            def dropped(scope_id):
+                """Whether real is one of the dropped files of scope_id, or readable in a dropped folder."""
                 try:
                     scope = self.workspace.validate_scope(scope_id)
                 except WorkspaceError:
-                    scope = {}
-                if scope.get("kind") != "drop":
-                    scope = {}
-                files = [os.path.realpath(f["path"]) for f in scope.get("files", [])]
-                return files, real in files or readable and any(Path(real).is_relative_to(os.path.realpath(r["path"])) for r in scope.get("roots", []))
-            answer, active = None, self.runtime and self.runtime.active
-            dropped, may_read = dropped_in(run["scope_id"]) if run["scope_id"] else ([], False)
-            if may_read or active and active.run_id == run_id and any(dropped_in(scope_id)[1] for scope_id in active.given):
-                answer = {"decision": "allow", "by": "drop_scope"}
-            elif os.path.dirname(real) in {os.path.dirname(p) for p in dropped}:
-                answer = {"decision": "deny", "by": "drop_scope"}
-            if answer:
-                self._decided(request, source, "Read", **answer)
-                return allow if answer["decision"] == "allow" else \
-                    (None, self.server.egress.observed("Not a dropped file. The dropped files are: " + ", ".join(dropped)))
+                    return False
+                return scope.get("kind") == "drop" and (
+                    real in [os.path.realpath(f["path"]) for f in scope.get("files", [])]
+                    or readable and any(Path(real).is_relative_to(os.path.realpath(r["path"])) for r in scope.get("roots", [])))
+            active = self.runtime and self.runtime.active
+            given = active.given if active and active.run_id == run_id else []
+            if any(dropped(scope_id) for scope_id in (run["scope_id"], *given) if scope_id):
+                self._decided(request, source, "Read", decision="allow", by="drop_scope")
+                return allow
         # Masked while each value is still whole: in the lines of the card a password ends at its first space.
         asked = {key: request.get(key) for key in ("title", "kind", "raw_input", "locations")}
         tool, title, summary = harness_call(json.loads(self.server.egress.without_keys(json.dumps(asked, ensure_ascii=False))))
         call, mode = Call.of(request), self.engine.approval_in_force(source, self.settings.snapshot()["approval_mode"])
         valid = lambda: (self.store.get(run_id) or {}).get("state") == "running"  # noqa: E731
-        if source in ("pi", "acp_agent") and mode != "ask":
+        if (source in ("pi", "acp_agent") or request.get("app_reader")) and mode != "ask":
             if mode == "all" or not request.get("outside") and not call.unsure():
                 return allow
             words = [text for text, _ in self._user_words(run)]
@@ -530,7 +525,7 @@ class CharacterAgentController:
                 try:
                     self.workspace.validate_scope(config["scope_id"])
                 except WorkspaceError as error:
-                    if "scope_id" in data or error.code not in ("scope_expired", "scope_revoked", "unknown_scope"):
+                    if "scope_id" in data or error.code not in ("scope_revoked", "unknown_scope"):
                         raise
                     config = {**config, "scope_id": None}
             self.settings.save(config)

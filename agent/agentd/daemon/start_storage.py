@@ -141,8 +141,9 @@ def open_stores(server, store_db, memory, lists):
     server.history = History(store_db, character_id=server.character if plugins.on("light_ai") else None)
     server.runs = memory.runs = RunStore(paths.runs_db(state_dir), retention=server.history_retention,
                                          accepts_run=server.history.conversations.accepts_run,
-                                         forget_files=lambda run_ids, **kept: forget_workspace(
-                                             state_dir, lambda service: service.forget_runs(run_ids, **kept)))
+                                         forget_files=lambda run_ids, scope_ids=(), **kept: forget_workspace(
+                                             state_dir, lambda service: service.forget_runs(
+                                                 run_ids, scope_ids=set(scope_ids) - server.history.awaited_scopes(), **kept)))
     server.summaries = Summaries(store_db, lists, server.kept_allowed)
     server.summaries.retention = server.history_retention
     server.proactive_log = ProactiveLog(store_db)

@@ -98,7 +98,7 @@ export function TasksPage() {
   });
   const timed = useTimed(remindersOn);
   const writes = useTimedWrites();
-  const scopes = useScopeChoices(agentOn, desk.now);
+  const scopes = useScopeChoices(agentOn);
   const convs = useKeptError(useDeskConversations({ enabled: agentOn, staleTime: 30_000, select: convChoices }));
   const convTitle = (id: string) => convs.data?.find((c) => c.id === id)?.label ?? null;
   const view = desk.view;

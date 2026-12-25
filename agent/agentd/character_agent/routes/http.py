@@ -237,7 +237,9 @@ def change_web_search(h, controller):
 
 @_action
 def scopes(h, controller):
-    return 200, {"scopes": controller.workspace.list_scopes()}
+    # Nobody reads a dropped file whose message was never sent, or whose runs are gone.
+    given = controller.store.given_scopes() | h.server.history.awaited_scopes()
+    return 200, {"scopes": [scope for scope in controller.workspace.list_scopes() if scope["kind"] != "drop" or scope["scope_id"] in given]}
 
 
 @_action

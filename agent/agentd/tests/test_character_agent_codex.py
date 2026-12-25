@@ -275,6 +275,13 @@ for raw in sys.stdin:
                          change("/work/old.md", "update", move_path="/work/moved.md"), change("/work/kept.md", "update", move_path=None)) + \
                 item("f2", "declined", change("/work/no.md", "add")) + \
                 line({"method": "turn/completed", "params": {"threadId": "thread-1", "turn": {"id": "turn-1", "status": "completed"}}})
+        if sys.argv[1] == "picture":
+            scope = {"threadId": "thread-1", "turnId": "turn-1"}
+            item = lambda ident, **more: line({"method": "item/completed", "params": {**scope, "item": {
+                "id": ident, "type": "imageGeneration", "status": "completed", "result": "", **more}}})
+            ended = item("made", savedPath="/codex/generated_images/cat.png") + \
+                item("failed", savedPath="/codex/generated_images/no.png", failure={"code": "blocked"}) + \
+                line({"method": "turn/completed", "params": {"threadId": "thread-1", "turn": {"id": "turn-1", "status": "completed"}}})
         if sys.argv[1] == "command":
             item = {"id": "cmd", "type": "commandExecution", "command": "make test"}
             scope = {"threadId": "thread-1", "turnId": "turn-1"}
@@ -349,6 +356,12 @@ class CodexTurnTests(unittest.IsolatedAsyncioTestCase):
         subject, frames = await self.start("files")
         self.assertTrue((await asyncio.wait({subject.run_task}, timeout=30))[0])
         self.assertEqual([[Path(file).name for file in f["files"]] for f in frames if f["type"] == "files"], [["new.md", "moved.md", "kept.md"]])
+
+    async def test_a_picture_it_made_is_a_step_and_a_file_to_copy_from_its_own_folder(self):
+        subject, frames = await self.start("picture")
+        self.assertTrue((await asyncio.wait({subject.run_task}, timeout=30))[0])
+        self.assertEqual([(f["files"], f["copy"]) for f in frames if f["type"] == "files"], [(["/codex/generated_images/cat.png"], True)])
+        self.assertEqual([(f["name"], f["ok"]) for f in frames if f["type"] == "item"], [("imageGeneration", True), ("imageGeneration", False)])
 
 
 # Codex features that run a user's hooks or give the model tools of their own.

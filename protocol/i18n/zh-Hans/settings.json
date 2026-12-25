@@ -395,16 +395,15 @@
     "revoked": "已撤销授权",
     "revokeFailed": "未能撤销授权",
     "add": "添加文件夹",
-    "desc": "添加的文件夹在撤销前一直有效；拖给{{ta}}的文件 24 小时后到期",
+    "desc": "添加的文件夹和拖给{{ta}}的文件，在撤销前一直有效；删除对话时，只在其中用过的文件一并失效",
     "folder": "文件夹",
     "file": "文件",
     "outputTo": "产物输出至 {{path}}",
-    "left": "剩余 {{duration}}",
     "untilRevoked": "撤销前有效",
     "default": "默认",
     "defaultScope": "默认文件夹",
     "setDefault": "设为默认",
-    "empty": "尚未授权任何文件夹；{{ta}}仅能读取你在对话中主动提供的文件"
+    "empty": "尚未授权任何文件夹"
   },
   "sections": {
     "chat": "对话与语音",

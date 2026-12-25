@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from functools import partial
 import io
 from pathlib import Path
 import threading
@@ -7,8 +8,9 @@ import zipfile
 
 MAX_BYTES = 50 * 1024 * 1024
 MAX_UNZIPPED_BYTES = 200 * 1024 * 1024
-MAX_CHARS = 100_000
 FORMATS = {'.pdf': 'pdf', '.docx': 'docx', '.xlsx': 'xlsx', '.pptx': 'pptx'}
+# Characters masked past a part's end: more than the text of a key or an address that begins before it.
+AHEAD = 8192
 # PDFium is not thread-safe.
 _PDFIUM = threading.Lock()
 _NS = {'p': 'http://schemas.openxmlformats.org/presentationml/2006/main',
@@ -25,8 +27,9 @@ class DocumentError(ValueError):
         super().__init__(self.message)
 
 
-def extract(path, *, pages=None, max_chars=MAX_CHARS, max_bytes=MAX_BYTES):
-    """pages: the 1-based inclusive (first, last) pages, sheets or slides."""
+def extract(path, *, max_chars, pages=None, offset=0, clean=str, max_bytes=MAX_BYTES):
+    """pages: the 1-based inclusive (first, last) pages, sheets or slides. offset: characters of their text to skip. clean(text)
+    masks a section before it is cut, since a mask must see the whole of what it hides; offset counts in the masked text."""
     path = Path(path)
     kind = FORMATS.get(path.suffix.lower())
     if kind is None: raise DocumentError('document_unsupported')
@@ -38,10 +41,11 @@ def extract(path, *, pages=None, max_chars=MAX_CHARS, max_bytes=MAX_BYTES):
         raise DocumentError('document_unreadable') from error
     if len(data) > max_bytes: raise DocumentError('document_too_large')
     if kind != 'pdf': data = _checked_zip(data)
+    result = partial(_result, offset, offset + max_chars, clean)
     try:
         if kind == 'pdf':
-            with _PDFIUM: return _pdf(data, pages, max_chars)
-        return {'docx': _docx, 'xlsx': _xlsx, 'pptx': _pptx}[kind](data, pages, max_chars)
+            with _PDFIUM: return _pdf(data, pages, result)
+        return {'docx': _docx, 'xlsx': _xlsx, 'pptx': _pptx}[kind](data, pages, result)
     except DocumentError: raise
     except Exception as error:
         # The parsers raise many types on damaged input.
@@ -68,22 +72,28 @@ def _range(pages, count):
     return range(first - 1, min(last, count))
 
 
-def _result(kind, title, unit, count, sections, max_chars):
-    out, left = [], max_chars
+def _result(begin, end, clean, kind, title, unit, count, sections):
+    """What lies from begin to end in the text of the sections, and next_offset, None when that is all of it."""
+    out, at, cut = [], 0, None  # at: where the section begins
     for index, name, chunks in sections:
-        parts = []
-        for chunk in chunks:
-            cost = len(chunk) + (1 if parts else 0)
-            if cost > left:
-                if left > (1 if parts else 0): parts.append(chunk[:left - (1 if parts else 0)])
-                out.append({'index': index, 'name': name, 'text': '\n'.join(parts)})
-                return {'format': kind, 'title': title or None, 'unit': unit, 'count': count, 'sections': out, 'truncated': True}
-            parts.append(chunk); left -= cost
-        out.append({'index': index, 'name': name, 'text': '\n'.join(parts)})
-    return {'format': kind, 'title': title or None, 'unit': unit, 'count': count, 'sections': out, 'truncated': False}
+        read, size, text, chunks = [], 0, '', iter(chunks)
+        while len(text) < end - at + AHEAD:  # a mask can make what was read much shorter
+            known, enough = len(read), size + max(size, end - at + AHEAD)
+            for chunk in chunks:
+                read.append(chunk); size += len(chunk) + 1
+                if size > enough: break
+            if len(read) == known: break
+            text = clean('\n'.join(read))
+        part = text[max(begin - at, 0):max(end - at, 0)]
+        if part or not text and at >= begin: out.append({'index': index, 'name': name, 'text': part})
+        at += len(text)
+        if at > end:
+            cut = end
+            break
+    return {'format': kind, 'title': title or None, 'unit': unit, 'count': count, 'sections': out, 'next_offset': cut}
 
 
-def _pdf(data, pages, max_chars):
+def _pdf(data, pages, result):
     # Not at module level, nor the other parsers below: they slow agentd's start.
     import pypdfium2
     import pypdfium2.raw as pdfium_c
@@ -102,12 +112,12 @@ def _pdf(data, pages, max_chars):
             yield value.replace('\r\n', '\n').replace('\r', '\n')
 
         sections = ((index + 1, None, text(index)) for index in _range(pages, count))
-        return _result('pdf', pdf.get_metadata_dict().get('Title'), 'page', count, sections, max_chars)
+        return result('pdf', pdf.get_metadata_dict().get('Title'), 'page', count, sections)
     finally:
         pdf.close()
 
 
-def _docx(stream, pages, max_chars):
+def _docx(stream, pages, result):
     import docx
     from docx.table import Table
     document = docx.Document(stream)
@@ -120,10 +130,10 @@ def _docx(stream, pages, max_chars):
                 yield block.text
 
     sections = ((1, None, blocks()) for _ in _range(pages, 1))
-    return _result('docx', document.core_properties.title, 'document', 1, sections, max_chars)
+    return result('docx', document.core_properties.title, 'document', 1, sections)
 
 
-def _xlsx(stream, pages, max_chars):
+def _xlsx(stream, pages, result):
     import defusedxml  # noqa: F401  openpyxl refuses XML entities only where this is installed
     import openpyxl
     workbook = openpyxl.load_workbook(stream, read_only=True, data_only=True)
@@ -137,12 +147,12 @@ def _xlsx(stream, pages, max_chars):
                 if cells: yield '\t'.join(cells)
 
         sections = ((index + 1, sheets[index].title, rows(sheets[index])) for index in _range(pages, len(sheets)))
-        return _result('xlsx', workbook.properties.title, 'sheet', len(sheets), sections, max_chars)
+        return result('xlsx', workbook.properties.title, 'sheet', len(sheets), sections)
     finally:
         workbook.close()
 
 
-def _pptx(stream, pages, max_chars):
+def _pptx(stream, pages, result):
     from lxml import etree
     parser = etree.XMLParser(resolve_entities=False, no_network=True)
     with zipfile.ZipFile(stream) as archive:
@@ -158,4 +168,4 @@ def _pptx(stream, pages, max_chars):
                 yield ''.join(run.text or '' for run in paragraph.iterfind('.//a:t', _NS))
 
         sections = ((index + 1, None, paragraphs(slides[index])) for index in _range(pages, len(slides)))
-        return _result('pptx', title, 'slide', len(slides), sections, max_chars)
+        return result('pptx', title, 'slide', len(slides), sections)

@@ -209,6 +209,12 @@ class History:
                     (heard, turn_id, cut)).fetchall():
                 self._index(row_id, user_text, "interrupted", "", heard)
 
+    def awaited_scopes(self):
+        """What the user gave to scheduled work, or to a job that has not ended."""
+        with self.lock:
+            return {row[0] for row in self.db.execute("SELECT scope_id FROM timed UNION SELECT json_extract(payload,'$.scope_id') FROM personal_jobs "
+                                                      "WHERE state IN ('queued','running')")} - {None}
+
     def clear(self, runs=None):
         """Returns the run ids it forgot and what take_back() found, for stop_readers(). runs, the run store, forgets them first: a failure after that leaves the history to be cleared again."""
         with (runs.lock if runs is not None else nullcontext()), self.lock:

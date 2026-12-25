@@ -91,7 +91,6 @@
       "hook_settings_unreadable_or_changed": "配置文件无法解析，或正被其他程序修改。请检查该文件后重试",
       "hook_settings_write_failed": "无法读取或写入配置文件，请检查文件权限后重试",
       "invalid_scope": "所选文件夹不可用",
-      "scope_expired": "该目录授权已过期",
       "no_attention": "屏幕感知未开启，请在「功能 › 屏幕感知」中开启后重试",
       "runtime_unavailable": "AI 引擎暂不可用",
       "auth_required": "AI 引擎尚未登录",

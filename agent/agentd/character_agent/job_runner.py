@@ -53,10 +53,7 @@ class JobRunner:
     def _job_event(self, event):
         job = self.controller.jobs.store.get(event['job_id'], private=True)
         payload = (job or {}).get('payload') or {}
-        # One whose engine ended well can lack only a file, and what the user has said since may ask for others.
-        ended_well = job and (job['state'] == 'succeeded' or ((job['result'] or {}).get('validation') or {}).get('ok') is False)
-        if ended_well and event['state'] == job['state'] and \
-                any(word['unread'] for word in payload.get('added', ())):
+        if job and event['state'] == job['state'] == 'succeeded' and any(word['unread'] for word in payload.get('added', ())):
             if self.controller.jobs.stopped.is_set(): raise RuntimeError('scheduler_closed')  # the event comes again at the next start
             try: return self.resume_job(job['job_id'])
             except ValueError as refused:  # it cannot go on: what it did is told as its end
@@ -78,8 +75,7 @@ class JobRunner:
         store = store or self.controller.jobs.store
         run = self.store.get(job['run_id'])
         if run and run['state'] == 'completed' and run['task_id']:
-            result = run['result'] or {}
-            store.settle(job['job_id'], 'failed' if result.get('ok') is False else 'succeeded', {'recovered': True, 'validation': result},
+            store.settle(job['job_id'], 'succeeded', {'recovered': True, 'validation': run['result'] or {}},
                          expected_run_id=job['run_id'])
         else:
             store.settle(job['job_id'], 'interrupted', {'reason': reason}, expected_run_id=job['run_id'])
@@ -234,22 +230,25 @@ class JobRunner:
         card = called(localized(card, self.controller.reply_language.current(setting)), s.memory.title())
         system = render_brief_persona(card) + '\n' + turn_context.RULES
         system += ('\nBackground job: the user handed you this work and reads your result directly, so write one that stands on its own, '
-                   'without speech, intent or motion markers. The assignment in the material is the main session\'s plan; where it '
-                   'conflicts with the user\'s latest request, follow the user.')
+                   'without speech, intent or motion markers.')
         scope = self.controller.workspace.get_scope(p['scope_id'])
         # Without a folder of the user's its harness's own tools work in the one its files are handed over from.
-        folder = self.controller.workspace.output_folder(p['scope_id'], job['run_id']) if scope['kind'] == 'output' else None
+        own = self.controller.workspace.output_folder(p['scope_id'], job['run_id'])
+        folder = own if scope['kind'] == 'output' else None
         if folder:
             system += ('\nThis job has no folder of the user\'s; its own tools start in an empty one of the app\'s. '
                        'Each file left in it is handed to the user, so remove drafts.')
         else:
             system += ('\nAuthorized material, to read with your own file tools as needed: '
                        + s.egress.observed(', '.join([f['path'] for f in scope.get('files', [])] + [r['path'] + '/' for r in scope['roots']])) + '.')
-        system += ('\nFiles it must produce go to the app\'s own folder through artifact_write, which needs no approval; when you write any, '
-                   'the first sentence names that folder and the files. Without files to write, deliver text in the result.')
+        system += (f'\nWrite files where the user asked. With no place named, they go to the app\'s own folder, {own} (create it if it is missing); '
+                   'for a text file there, artifact_write keeps the version before, so that the user can go back to it. When you write files, '
+                   'the first sentence names them and their folder. Without files to write, deliver text in the result.')
         if setting != 'harness':
             system += '\n' + turn_context.SYSTEM_RULE
-        context = {'local_time': local_time(datetime.now().astimezone()), 'background_assignment': p['instruction']}
+        context = {'local_time': local_time(datetime.now().astimezone())}
+        task = ('<background_assignment>\n' + p['instruction'] + '\n</background_assignment>\nThe block above is your task, as the main session wrote '
+                'it down. The user\'s own words follow; where the two differ, follow the user.\n')
         try:
             turns = None if p.get('words_only') else \
                 s.history.conversations.turns(job['conversation_id'], limit=6, model=True)['turns']
@@ -283,7 +282,7 @@ class JobRunner:
                 resume_id = p.get('resume_run_id')
             answer = runtime.run(run_id=job['run_id'], text=p['user_request'], system_prompt=system,
                 history=[], context=json.dumps(context,ensure_ascii=False),
-                before_input=self.controller.reply_language.tag(setting), language=s.word_language(),
+                before_input='\n'.join(filter(None, (self.controller.reply_language.tag(setting), task))), language=s.word_language(),
                 character_id=cid, generation=job['generation'], conversation_id=job['conversation_id'], scope_id=p['scope_id'], cancelled=cancel, is_current=current,
                 resume_run_id=None if p.get('start_fresh') else resume_id,
                 named_files=lambda: named_files((self.controller.jobs.store.get(job['job_id'], private=True) or job)['payload']),
@@ -297,7 +296,7 @@ class JobRunner:
                 'background_job', config, answer.model, status, answer.usage, answer.cost_usd, round((time.monotonic() - started) * 1000)))
             run = self.store.get(job['run_id']) or {}
             failure = (run.get('result') or {}).get('failure') or {} if answer.error else {}
-            return {'job_state': 'cancelled' if not current() else 'waiting_user' if run.get('state') == 'waiting_user' else 'failed' if answer.error or (answer.result or {}).get('ok') is False else 'succeeded',
+            return {'job_state': 'cancelled' if not current() else 'waiting_user' if run.get('state') == 'waiting_user' else 'failed' if answer.error else 'succeeded',
                     'run_id': job['run_id'], 'reply': answer.text,
                     'error': answer.error, 'reason': failure.get('code') if failure.get('code') in JOB_FAILURE_REASONS else None,
                     'validation': answer.result}
