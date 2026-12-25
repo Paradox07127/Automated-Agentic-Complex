@@ -1,22 +1,13 @@
 // `GET /character/runtime` in agentd's shape; the page's `demo=` picks a variant.
-import type { CharacterRuntimeResponse } from '../bridge/agentd-routes.generated';
 import type { WireRuntimePublic } from '../domain/wire';
 import { WIRE_RUNTIME } from './fixtures';
 import { ACP_GONE } from './fixtures/acpAgents';
 
-const profile = (id: string, title: string, base_url: string, docs: string) => ({
-  id, title, base_url, docs, harness: 'pi', auth_source: 'api_key',
-});
-
-/** integration.py public() for the selected Codex; provider_profiles is providers.py catalog(). */
+/** integration.py public() for the selected Codex. */
 const PUBLIC = {
   ...WIRE_RUNTIME,
   // Codex searches with its own web_search; agentd's web_fetch reads pages.
   web: { search_via: 'kernel' as const, fetch_via: null, backend_required: false },
-  provider_profiles: [
-    profile('xai', 'Grok / xAI', 'https://api.x.ai/v1', 'https://docs.x.ai/developers/tools/function-calling'),
-    profile('deepseek', 'DeepSeek', 'https://api.deepseek.com', 'https://api-docs.deepseek.com/'),
-  ],
 };
 
 /** The routes while one engine does the chat and the background work. */
@@ -26,8 +17,8 @@ const both = (backend: WireRuntimePublic['backend'], error: string | null = null
 };
 
 /** `GET /character/runtime`; `demo=kernel` and `kernel-off` sign the selected Codex out, `demo=pi` runs Pi on the saved Anthropic key, `demo=nomodel` the same without the key, `demo=chatgpt` on the ChatGPT subscription, `demo=using` Codex on the app's sign-in while the CLI is signed out, and `demo=background-using` and `background-out` give the background work to a Claude Code signed out in the terminal, with and without the app's own sign-in, `demo=acp` runs an ACP agent, `acp-gone` one no longer on this computer, and `acp-none` finds no ACP agent. */
-export function runtime(demo: string | null): WireRuntimePublic & Pick<CharacterRuntimeResponse, 'provider_profiles'> {
-  if (demo === 'pi') return { ...PUBLIC, backend: 'pi', runtime_source: 'bundled', provider: 'anthropic', auth_source: 'api_key', routes: both('pi') };
+export function runtime(demo: string | null): WireRuntimePublic {
+  if (demo === 'pi') return { ...PUBLIC, backend: 'pi', runtime_source: 'bundled', auth_source: 'api_key', routes: both('pi') };
   if (demo === 'nomodel') return { ...runtime('pi'), ready: false, error: 'pi_connection_missing', routes: both('pi', 'pi_connection_missing') };
   if (demo === 'chatgpt') return { ...PUBLIC, backend: 'pi', runtime_source: 'bundled', routes: both('pi') };
   if (demo === 'using') return { ...runtime('kernel'), ready: true, error: null, routes: { ...PUBLIC.routes, chat: { ...PUBLIC.routes.chat, using: { backend: 'codex', auth_source: 'product_login', email: 'me@example.com' } } } };

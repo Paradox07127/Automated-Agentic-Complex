@@ -1186,33 +1186,13 @@ export interface StackResponse {
 export interface ModelSettingsResponse {
   provider: 'anthropic' | 'deepseek' | 'xai' | 'openai' | 'compatible' | 'pi_catalog' | 'chatgpt';
   backends: {
-    anthropic: {
-      model: string;
-      base_url: string;
-      reasoning_effort: '' | 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-      has_key: boolean;
-    };
-    deepseek: {
-      model: string;
-      base_url: string;
-      reasoning_effort: '' | 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-      has_key: boolean;
-    };
-    xai: {
-      model: string;
-      base_url: string;
-      reasoning_effort: '' | 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-      has_key: boolean;
-    };
-    openai: {
-      model: string;
-      base_url: string;
-      reasoning_effort: '' | 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-      has_key: boolean;
-    };
+    anthropic: { model: string; base_url: string; reasoning_effort: string; has_key: boolean };
+    deepseek: { model: string; base_url: string; reasoning_effort: string; has_key: boolean };
+    xai: { model: string; base_url: string; reasoning_effort: string; has_key: boolean };
+    openai: { model: string; base_url: string; reasoning_effort: string; has_key: boolean };
     compatible: {
       model: string;
-      reasoning_effort: '' | 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+      reasoning_effort: string;
       supports_images: boolean;
       context_window: number;
       reasoning: boolean;
@@ -1222,16 +1202,11 @@ export interface ModelSettingsResponse {
       model: string;
       base_url: string;
       pi_provider: string;
-      reasoning_effort: '' | 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+      reasoning_effort: string;
       has_key: boolean;
       user_key: boolean;
     };
-    chatgpt: {
-      model: string;
-      base_url: string;
-      reasoning_effort: '' | 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-      has_key: boolean;
-    };
+    chatgpt: { model: string; base_url: string; reasoning_effort: string; has_key: boolean };
   };
   chatgpt: {
     active: string | null;
@@ -1738,7 +1713,7 @@ export interface CharacterRuntimeResponse {
   auth_source: 'existing_login' | 'api_key' | 'product_login' | 'local_no_auth';
   provider: string;
   model: string;
-  effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+  effort: string | null;
   max_budget_usd: number;
   scope_id: string | null;
   interactive_tools: boolean;
@@ -1774,7 +1749,7 @@ export interface CharacterRuntimeResponse {
     auth_source: 'existing_login' | 'api_key' | 'product_login' | 'local_no_auth';
     provider: string;
     model: string;
-    effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+    effort: string | null;
   } | null;
   models_by_backend: { codex?: string; pi?: string; acp?: string; claude?: string };
   acp_agent: string | null;
@@ -1831,7 +1806,6 @@ export interface CharacterRuntimeResponse {
     accounts: Record<string, { signed_in: boolean; email: string | null; plan: string | null }>;
   };
   web: { search_via: 'kernel' | 'agentd' | null; fetch_via: 'kernel' | 'agentd' | null; backend_required: boolean };
-  provider_profiles: Array<{ id: string; title: string; base_url: string; docs: string; harness: string; auth_source: string }>;
 }
 
 /** protocol/C6-agentd-api/schemas/character-models.json */
@@ -2967,7 +2941,7 @@ export interface ModelSettingsRequestRequest {
   model?: string;
   base_url?: string;
   api_key?: string;
-  reasoning_effort?: '' | 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+  reasoning_effort?: string;
 }
 
 /** protocol/C6-agentd-api/schemas/model-catalog-request.json */
@@ -3030,7 +3004,7 @@ export interface AgentInteractionRequestRequest { expected_version: number; answ
 export interface WorkCreateRequestRequest { title: string; text: string }
 
 /** protocol/C6-agentd-api/schemas/work-send-request.json */
-export interface WorkSendRequestRequest { text: string; use_current_backend?: boolean }
+export interface WorkSendRequestRequest { text: string }
 
 /** protocol/C6-agentd-api/schemas/work-opened-request.json */
 export interface WorkOpenedRequestRequest { path: string }
@@ -3129,7 +3103,7 @@ export interface CharacterRuntimeRequestRequest {
   auth_source?: 'existing_login' | 'api_key' | 'product_login' | 'local_no_auth';
   provider?: string;
   model?: string;
-  effort?: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+  effort?: string | null;
   max_budget_usd?: number;
   scope_id?: string | null;
   interactive_tools?: boolean;

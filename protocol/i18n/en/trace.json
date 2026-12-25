@@ -56,7 +56,8 @@
       "edit": "Edit",
       "move": "Move",
       "search": "Web Search",
-      "fetch": "Fetch Page"
+      "fetch": "Fetch Page",
+      "helper": "Use Helper"
     },
     "name": {
       "in": "Input",

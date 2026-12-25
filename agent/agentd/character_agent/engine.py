@@ -1,3 +1,4 @@
+import logging
 import os
 from pathlib import Path
 import time
@@ -8,7 +9,7 @@ from character_agent.harness.discovery import DiscoveryService
 from character_agent.harness.pi_config import user_models_path
 from character_agent.harness.registry import HARNESSES, acp_agent, native_web
 from character_agent.services.kernel_login import KernelLogin
-from character_agent.services.providers import PROFILES, catalog, connection
+from character_agent.services.providers import KEYED, connection
 from character_agent.services.settings import RuntimeSettings, engine_defaults
 from infra import paths, plugins
 from infra.platform import shell_quote
@@ -63,6 +64,9 @@ def usage_attrs(purpose, backend, model, status, usage, cost_usd, duration_ms):
     return attrs
 
 
+LOG = logging.getLogger(__name__)
+
+
 class KernelNotReady(ValueError):
     def __init__(self, code, runtime):
         super().__init__(code)
@@ -85,7 +89,7 @@ class Engine:
         self.discovery = (DiscoveryService(path=self.state_dir / "runtime-discovery.json", on_change=self._runtime_changed,
                                            picked=self._picked)
                           if plugins.on("light_ai") else None)
-        self._chat_status = None
+        self._statuses = {}  # chat and background, as last checked
         self._broken = False
         self.mended_at = None  # epoch s: from then on a request that failed for the engine's own reason may work
         self._pi_facts = None
@@ -95,6 +99,40 @@ class Engine:
         self._kernel_models = {}
         self._acp_logins = {}
         self.logins = KernelLogin(self.state_dir, on_acp_login=self._acp_signed_in, on_change=self._runtime_changed, on_login=self._logged_in)
+
+    def one_connection(self):
+        """A Pi provider that an older version kept with the engine moves into the model connection, the one place that names it. A
+        background Pi beside a main one on another account keeps its own."""
+        saved, models = self.settings.kept(), self.server.models
+        behind = saved["background"]
+        try:
+            if saved["backend"] == "pi" and saved["provider"] and behind and behind["backend"] == "pi" and not behind["provider"]:
+                now = models.snapshot()
+                account = now["backends"][now["provider"]]
+                if now["provider"] in ("chatgpt", "pi_catalog"):  # an engine cannot name these: moved, its work would go to her account
+                    return
+                keyless = now["provider"] == "compatible" and (behind["auth_source"] == "local_no_auth" or not account.get("api_key"))
+                saved["background"] = {**behind, "provider": now["provider"], "model": behind["model"] or account["model"],
+                                       "auth_source": "local_no_auth" if keyless else "api_key"}
+                self.settings.save(saved)
+            moved = {**saved}
+            for engine in (saved, saved["background"]):
+                if not engine or engine["backend"] != "pi" or not engine["provider"]:
+                    continue
+                name, now = engine["provider"], models.snapshot()
+                if engine is saved or saved["backend"] != "pi":
+                    slot = {"provider": name} if name in now["backends"] else {"provider": "pi_catalog", "pi_provider": name}
+                    models.save({**slot, **({"model": engine["model"]} if engine["model"] else {})})
+                    cleared = {"provider": "", "model": ""}
+                elif name in (now["provider"], now["backends"]["pi_catalog"]["pi_provider"] if now["provider"] == "pi_catalog" else None):
+                    cleared = {"provider": ""}
+                else:
+                    continue
+                moved.update(cleared if engine is saved else {"background": {**engine, **cleared}})
+            if moved != saved:
+                self.settings.save(moved)
+        except (ModelError, OSError, ValueError) as error:  # it goes on as it is, and moves at a later start
+            LOG.warning("pi_provider_not_moved: %s", error)
 
     def _credential(self, config, *, refresh=True):
         """refresh False: the saved ChatGPT token as it is, without a word to the network."""
@@ -169,7 +207,7 @@ class Engine:
             own = {**value, **engine_defaults("pi"), "backend": "pi"}
             if self.route_error(own) is None:
                 return own
-        raise ValueError("acp_agent_unlockable")
+        raise KernelNotReady("acp_agent_unlockable", value["backend"])
 
     def effective(self, config, *, wait=False):
         """The saved config on the engine that runs it: while its way to an account is signed out, on the first that is signed in."""
@@ -269,7 +307,9 @@ class Engine:
         else:
             available = self.available_backends(engine=config)
             error = self._readiness(config, available, False, True, None if own else self.settings.error)[0]
-        if not background:
+        if background:
+            self._note("background", error)
+        else:
             self._note_chat(error)
         return {"backend": config["backend"], "ready": error is None, "error": error}
 
@@ -278,7 +318,10 @@ class Engine:
             self.mended_at = time.time()
         if error is None or not error.endswith(("_pending", "_checking")):
             self._broken = error is not None
-        self._chat_status = {"state": "configured" if error is None else "unavailable", "reason": error}
+        self._note("chat", error)
+
+    def _note(self, route, error):
+        self._statuses[route] = {"state": "configured" if error is None else "unavailable", "reason": error}
 
     def _backend_row(self, key, found):
         enabled = plugins.on("light_ai")
@@ -308,6 +351,7 @@ class Engine:
             own = saved["background"] or config
             routes["background"] = self._route(own, own, str(refused))
         self._note_chat(error)
+        self._note("background", routes["background"]["error"])
         value = {**saved, "routes": routes, "mended_at": self.mended_at, "ready": error is None, "error": error, "auto_selected": auto_selected,
                 "available_backends": available,
                 "installed_runtimes": self.installed_runtimes() if discover else [],
@@ -321,7 +365,6 @@ class Engine:
         value["web"] = {"search_via": search_via,
                         "fetch_via": None if mode == "off" else "kernel" if "fetch" in native else "agentd" if mode == "search_and_fetch" else None,
                         "backend_required": search_via == "agentd" and self.web_search.backend() is None}
-        value['provider_profiles'] = catalog()
         return value
 
     def _route(self, saved, config, error):
@@ -510,8 +553,11 @@ class Engine:
             self._kernel_models[key] = (time.monotonic(), value)
         return value
 
-    def capability(self):
-        return self._chat_status.copy() if self._chat_status else {"state": "unknown", "reason": "runtime_not_scanned"}
+    def capability(self, route="chat"):
+        """route: chat, or background for what runs on the background engine."""
+        if route == "background" and self.settings.kept()["background"] is None and route not in self._statuses:
+            route = "chat"
+        return dict(self._statuses.get(route) or {"state": "unknown", "reason": "runtime_not_scanned"})
 
     def _model(self, config):
         h = HARNESSES[config["backend"]]
@@ -565,7 +611,7 @@ class Engine:
             if not (config["model"] or model):
                 raise ValueError("select_model")
             return value
-        if provider in PROFILES:
+        if provider in KEYED:
             return connection(provider, self.server.models.snapshot(), config['auth_source'])
         if provider != "compatible":
             if config["auth_source"] == "local_no_auth":

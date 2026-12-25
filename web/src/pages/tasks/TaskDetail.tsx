@@ -7,7 +7,7 @@ import { AGENT_NAME, formatDuration, isEnded, type Task } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import i18next, { tKey } from '../../i18n';
 import { canContinue, NoteBox } from '../../features/task';
-import { Btn, Field, Pill, Region, SecHead, type PillProps } from '../../ui';
+import { Btn, Field, Fold, Pill, Region, SecHead, type PillProps } from '../../ui';
 import { KitGlyph } from '../../ui/game';
 import { keepsPage } from '../../shell/pageInUse';
 import { MessageText } from '../../features/message';
@@ -24,6 +24,10 @@ import { useSessionLines, useTaskExtras } from './useTasksData';
 import page from './Page.module.css';
 import paper from './Paper.module.css';
 import styles from './Detail.module.css';
+
+/** How many of a coding session's last lines show; the rest are under a fold. */
+const SHOWN_LINES = 6;
+const logText = (lines: string[]) => lines.map((l) => `› ${l}`).join('\n');
 
 /** Words not sent yet, by task id, for the life of the app window. */
 const drafts = new Map<string, string>();
@@ -65,9 +69,9 @@ export function TaskDetail({ task, desk, who, convTitle, note, onWrite, onNote, 
     else drafts.delete(task.id);
     setWords(text);
   };
-  const send = async (text: string, useCurrentKernel?: boolean) => {
+  const send = async (text: string) => {
     setSending(true);
-    if ((await actions.send(task, text, useCurrentKernel)) && drafts.get(task.id)?.trim() === text) write('');
+    if ((await actions.send(task, text)) && drafts.get(task.id)?.trim() === text) write('');
     setSending(false);
   };
   const field = !!liveSession && !liveSession.archived;
@@ -208,7 +212,16 @@ export function TaskDetail({ task, desk, who, convTitle, note, onWrite, onNote, 
           <>
             <SecHead title={t('detail.session')} right={t('detail.lastLines')} />
             <Region q={lines} what={t('reads.lines')} reserve={{ rows: 3 }} isEmpty={() => false}>
-              {(got) => <pre className={styles.logs}>{got.length ? got.map((l) => `› ${l}`).join('\n') : t('detail.noOutput')}</pre>}
+              {(got) => (
+                <>
+                  {got.length > SHOWN_LINES && (
+                    <Fold id="session-lines" label={t('detail.earlierLines')} count={got.length - SHOWN_LINES} rule={false}>
+                      <pre className={styles.logs}>{logText(got.slice(0, -SHOWN_LINES))}</pre>
+                    </Fold>
+                  )}
+                  <pre className={styles.logs}>{got.length ? logText(got.slice(-SHOWN_LINES)) : t('detail.noOutput')}</pre>
+                </>
+              )}
             </Region>
             {field && (
               <div className={styles.send}>
@@ -236,11 +249,8 @@ export function TaskDetail({ task, desk, who, convTitle, note, onWrite, onNote, 
             <NoteBox
               value={words}
               onChange={write}
-              // Only a job's next run picks its engine: a chat's task (`character-…`) and words into a run under way do not.
-              kernelSwitch={!code && !task.id.startsWith('character-') && (ended || task.state === 'waiting')}
-              kernelName={desk.kernel.data ?? undefined}
               busy={sending}
-              onSubmit={(text, useCurrentKernel) => void send(text, useCurrentKernel)}
+              onSubmit={(text) => void send(text)}
             />
           </div>
         )}

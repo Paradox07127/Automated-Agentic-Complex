@@ -165,6 +165,7 @@ class CharacterAgentController:
         self.engine = Engine(server, self.state_dir, self.settings, self.web_search, self._lock,
                              harness_sites=harness_sites, session_factory=session_factory,
                              permission=self._harness_permission, busy=self.busy, configure=self.configure)
+        self.engine.one_connection()
         self._runtime_config = None
         self._preparing = set()  # lines that use self.runtime, from before its run begins to after it ends
         self._configure_lock = threading.Lock()
@@ -586,14 +587,14 @@ class CharacterAgentController:
                 if data['character_id'] != self.server.character: raise ValueError('interaction_character_changed')
                 words = answer_text(row['answer']['answers'])
                 if data['job_id']:
-                    value = self.job_runner.resume_job(data['job_id'], text=words, meant=asked_text(row), use_current_backend=True)
+                    value = self.job_runner.resume_job(data['job_id'], text=words, meant=asked_text(row))
                     self.interactions.settle(ident)
                     return {'state': 'sent', 'run_id': value['run_id'], 'job_id': data['job_id']}
                 if row['conversation_id'] != self.server.history.conversations.active: raise ValueError('conversation_not_active')
                 if not waited and (self.busy() or self._preparing or self.server._live_lines or self.interactions.held()):
                     self.interactions.hold(ident)
                     return {'state': 'answered'}
-                going_on = self._going_on(row)
+                going_on = self._going_on(row, chat)
                 code, value = self.server.say(Message(words, conversation_id=row['conversation_id'], ready_chat=chat, question=ident, **going_on))
                 if code != 202: raise ValueError(value['error'])
                 if 'resume_run_id' not in going_on: self.end_lost_task(row['run_id'])
@@ -603,11 +604,11 @@ class CharacterAgentController:
             self.interactions.give_back(ident, state, code if re.fullmatch(r'\w+', code) else 'internal_error')
             raise
 
-    def _going_on(self, row):
+    def _going_on(self, row, chat):
         """What a Message has besides the words that answer a question of a chat turn."""
         run_id, checkpoint = row['run_id'], self.resumable(row['run_id'])
         reply_to = {'kind': 'turn', 'id': run_id, 'speaker': row['data']['character_id'], 'text': question_text(row)}
-        if checkpoint is None: return {'reply_to': reply_to, 'scope_id': self._scope_of(run_id)}
+        if checkpoint is None: return {'reply_to': reply_to, 'scope_id': self._scope_of(run_id) if self.server._opens_files(chat) else None}
         return {'reply_to': reply_to, 'resume_run_id': run_id, 'scope_id': self.store.get(run_id)['scope_id'] or checkpoint['scope_id']}
 
     def resumable(self, run_id):
@@ -615,6 +616,14 @@ class CharacterAgentController:
         deleted or changed."""
         checkpoint = self.store.load_checkpoint(run_id=run_id)
         return checkpoint if checkpoint and checkpoint['task_id'] and self.knowledge().valid(checkpoint['dependencies']) else None
+
+    def needs_tasks(self, question):
+        """Whether her answer goes on in a task, which her tasks being off holds up."""
+        return question['data']['job_id'] is not None or self.resumable(question['run_id']) is not None
+
+    def open_questions(self):
+        """Her questions the user can answer now."""
+        return [row for row in self.interactions.list() if self.jobs is not None or not self.needs_tasks(row)]
 
     def end_lost_task(self, run_id):
         """The answer goes on in the chat: a task of the run that asked, which has nothing to go on from, ends undone."""
@@ -662,7 +671,6 @@ class CharacterAgentController:
         threads = row.get('threads', [])
         if self.server.observation_paused() and any(t.get('requires') for t in threads): return False
         scopes = {v for t in threads for v in t.get('scope_ids', [])}
-        if scopes and self.jobs is None: return False
         try:
             for scope in scopes: self.workspace.validate_scope(scope)
         except ValueError: return False
@@ -1257,7 +1265,7 @@ class CharacterAgentController:
         orchestration = OrchestrationTurn(self, text, snapshot, server.character, scope_id, line_id,
             live_offer=live_offer, shown=trace.get('shown')) if trace.get('remember', True) else None
         question = QuestionTurn(self.interactions, snapshot['interactive_tools'], line_id, server.character,
-            text, scope_id) if main_session and trace.get("remember", True) and plugins.on("personal_agent") else None
+            text, scope_id) if main_session and trace.get("remember", True) else None
         product_guide = trace["product_guide"] = ProductGuideTurn(self, line_id) if not trace.get("plugin") else None
         mode = turn_mode(trace, source, main_session, native)
         knowledge = self.knowledge(temporary=not trace.get("remember", True))

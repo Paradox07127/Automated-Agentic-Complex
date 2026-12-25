@@ -117,7 +117,7 @@ describe('a word to a task', () => {
     expect(within(await bar()).queryByRole('button', { name: /接受|驳回|验收/ })).toBeNull();
     expect(writes()).toEqual([]);
     await send('按作者拆一列');
-    await waitFor(() => expect(writes()).toEqual([{ method: 'POST', path: `/work/${T4}/send`, body: { text: '按作者拆一列', use_current_backend: true } }]));
+    await waitFor(() => expect(writes()).toEqual([{ method: 'POST', path: `/work/${T4}/send`, body: { text: '按作者拆一列' } }]));
   });
 
   it('to one under way goes with F, and answers no approval', async () => {
@@ -457,8 +457,7 @@ describe('the list follows agentd', () => {
     calls.length = 0;
     act(() => lose());
     await act(() => vi.advanceTimersByTimeAsync(1500));
-    expect(calls.some((c) => c.path === '/approvals')).toBe(true);
-    expect(calls.some((c) => c.path === '/agent/interactions')).toBe(false);
+    for (const path of ['/approvals', '/agent/interactions']) expect(calls.some((c) => c.path === path)).toBe(true);
   });
 
   it('a reminder leaves 定时 when it goes off', async () => {

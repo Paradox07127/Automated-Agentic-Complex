@@ -61,6 +61,17 @@ describe('notes and messages', () => {
   });
 });
 
+it('shows the last six lines of a running session, and the ones before under a fold', async () => {
+  const text = Array.from({ length: 8 }, (_, i) => `第 ${i + 1} 行`);
+  installBridge((_, p) => (p.startsWith(`/sessions/${S_C07A}/lines`) ? { status: 200, body: p.includes('after=') ? { lines: [], next: 8 } : { lines: text.map((t, i) => ({ seq: i + 1, text: t })), next: 8 } } : null));
+  mountTaskDetail(pick(TASKS, T2), { sessions: [OWN] });
+  await screen.findByText(/第 8 行/);
+  expect(screen.queryByText(/第 2 行/)).toBeNull();
+  expect(screen.getByText(/第 3 行/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /更早的输出/ }));
+  expect((await screen.findByText(/第 2 行/)).textContent).toBe('› 第 1 行\n› 第 2 行');
+});
+
 it('恢复至 v1 asks first, then writes that file back once', async () => {
   let land!: () => void;
   const { writes } = installBridge((_, p) => (p === '/agent/artifacts/revert' ? new Promise((r) => (land = () => r({ status: 200, body: { version: 3 } }))) : null));

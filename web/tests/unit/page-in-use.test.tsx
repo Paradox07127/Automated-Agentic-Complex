@@ -33,7 +33,7 @@ it('is in use while a field holds typed text, a dialog is open or an import runs
 });
 
 it('is in use while a line typed in 对话 is unsent, also with another page open', async () => {
-  const props = { history: false, busy: false, kernel: null, failed: null, sending: false, onSend: async () => 'sent', onResend() {}, onDiscardFailed() {}, onRecheck() {}, onStop: null, topicId: 'c1' } as ComposerProps;
+  const props = { history: false, canAttach: true, busy: false, kernel: null, failed: null, sending: false, onSend: async () => 'sent', onResend() {}, onDiscardFailed() {}, onRecheck() {}, onStop: null, topicId: 'c1' } as ComposerProps;
   const { unmount } = render(<Composer {...props} />);
   fireEvent.input(screen.getByRole('textbox'), { target: { value: 'not sent yet' } });
   unmount();

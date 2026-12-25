@@ -8,8 +8,6 @@ export type ModelProvider = ModelSettingsResponse['provider'];
 type Backends = ModelSettingsResponse['backends'];
 /** Any provider's saved connection: `base_url` is absent for `compatible`, whose address is the shell's `services.llm`; the image, window and reasoning fields are only `compatible`'s, `pi_provider` and `user_key` only `pi_catalog`'s. */
 export type WireBackendConfig = Pick<Backends['pi_catalog'], 'model' | 'reasoning_effort' | 'has_key'> & Partial<Backends['pi_catalog'] & Backends['compatible']>;
-/** The Pi SDK's thinking levels. */
-export type ThinkingLevel = Exclude<WireBackendConfig['reasoning_effort'], ''>;
 export type WireChatgpt = ChatgptAuthResponse;
 
 /** POST /model/test: `provider`, `tokens` and `cost_usd` are null off Pi, and `cost_usd` also on an unpriced connection. */
@@ -25,7 +23,7 @@ export interface WireCatalogModel {
   max_tokens: number | null;
   input: Array<'text' | 'image'> | null;
   reasoning: boolean | null;
-  thinking_levels: ThinkingLevel[] | null;
+  thinking_levels: string[] | null;
   priced: boolean | null;
 }
 

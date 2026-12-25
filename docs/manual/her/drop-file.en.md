@@ -20,7 +20,7 @@ To have the Operator look at a file, a piece of text or a web page, drag it onto
 > [!WARNING]
 > Only **Ask the Operator…** opens the input box so you can write a line before sending. The others send as soon as you click them. If you do not want to send, click ✕ at the top right.
 
-Reading, analyzing and **Read Page** need [Tasks & Schedules](app:features/plugins.personal_agent) turned on first. It is off by default. **Read Page** also needs [Allow the Operator Online](app:settings/kernel/webAccess). Without Tasks & Schedules, files and links have only **Ask the Operator…**; text still has **Translate** and **Explain**. When you drop several kinds of things together, the input box opens directly.
+**Read Page** needs [Allow the Operator Online](app:settings/kernel/webAccess). When the AI engine is Pi, reading, analyzing and **Read Page** also need [Tasks & Schedules](app:features/plugins.personal_agent), which is off by default. Without it, files and links have only **Ask the Operator…**; text still has **Translate** and **Explain**. When you drop several kinds of things together, the input box opens directly.
 
 ## Which files she can read
 

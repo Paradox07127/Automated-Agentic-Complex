@@ -40,7 +40,7 @@ afterEach(() => {
   delete window.agenticComplex;
 });
 
-const PI = { ...WIRE_RUNTIME, backend: 'pi', provider: 'anthropic', auth_source: 'api_key' } as WireRuntimePublic;
+const PI = { ...WIRE_RUNTIME, backend: 'pi', auth_source: 'api_key' } as WireRuntimePublic;
 const draw = (children: ReactNode, wire = PI) =>
   render(<SettingsHost native={native} runtime={runtimeView(wire)} models={models}>{children}</SettingsHost>);
 const click = (el: Element) => act(async () => void fireEvent.click(el));
@@ -117,12 +117,12 @@ it("says when the user's own set-up of the engine has no effect, and whose model
 });
 
 describe('another engine', () => {
-  const OWN = { provider: 'anthropic', model: 'claude-opus-5', effort: 'high', auth_source: 'api_key', runtime_source: 'bundled' };
+  const OWN = { model: 'claude-opus-5', effort: 'high', auth_source: 'api_key', runtime_source: 'bundled' };
   const pick = async (name: string) => {
     await click(await screen.findByRole('radio', { name: new RegExp(`${name}`) }));
   };
 
-  it('is saved in one request without the provider, model and effort of the one before, which 撤销 puts back', async () => {
+  it('is saved in one request without the model and effort of the one before, which 撤销 puts back', async () => {
     draw(<KernelGroup />, { ...PI, ...OWN } as WireRuntimePublic);
     await pick('Codex');
     expect(writes).toEqual([['PUT', '/character/runtime', { backend: 'codex' }]]);
@@ -222,7 +222,7 @@ it('keeps both of two changes to 后台用的模型 made before agentd answers t
 it('takes the address of a model on the local network without a key, one elsewhere with a key again, and leaves the choice to the user at both', async () => {
   models = { ...models, provider: 'compatible' };
   const save = vi.spyOn(window.agenticComplex!.services, 'save');
-  draw(<PiSections />, { ...PI, provider: '' });
+  draw(<PiSections />);
   await waitFor(() => expect(inRow('svc_llm').getByRole('textbox')).toHaveProperty('disabled', false));
   const go = async (url: string) => {
     fireEvent.change(inRow('svc_llm').getByRole('textbox'), { target: { value: url } });
@@ -278,7 +278,7 @@ it('turns the model of the user off with an emptied address, one a command of th
 it('puts the way without a key back when the address it was changed for is not saved', async () => {
   models = { ...models, provider: 'compatible' };
   vi.spyOn(window.agenticComplex!.services, 'save').mockRejectedValue({ code: 'failed', detail: '磁盘只读' });
-  draw(<PiSections />, { ...PI, provider: '' });
+  draw(<PiSections />);
   await waitFor(() => expect(inRow('svc_llm').getByRole('textbox')).toHaveProperty('disabled', false));
   fireEvent.change(inRow('svc_llm').getByRole('textbox'), { target: { value: 'http://127.0.0.1:1234/v1' } });
   await click(inRow('svc_llm').getByRole('button', { name: '保存' }));

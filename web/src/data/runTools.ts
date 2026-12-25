@@ -1,4 +1,5 @@
 // The tool each run is calling now, from the feed's agent_item events (agentd's run rows do not carry it).
+import i18next from '../i18n';
 
 /** The tool calls still open per run: run id → [item id, tool name] pairs, in the order they started. */
 export type RunTools = Readonly<Record<string, ReadonlyArray<readonly [string, string]>>>;
@@ -26,3 +27,10 @@ export function toolsAfter(tools: RunTools, data: string): RunTools {
 }
 
 export const toolOf = (tools: RunTools, runId: string): string | undefined => tools[runId]?.at(-1)?.[1];
+
+type ToolWord = 'exec' | 'read' | 'list' | 'write' | 'edit' | 'move' | 'search' | 'fetch' | 'helper';
+const WORD: Readonly<Record<string, ToolWord>> = { exec_command: 'exec', shell: 'exec', bash: 'exec', Bash: 'exec', commandExecution: 'exec', read_file: 'read', Read: 'read', imageView: 'read',
+  list_dir: 'list', write_file: 'write', Write: 'write', Edit: 'edit', apply_patch: 'edit', fileChange: 'edit', move_files: 'move', web_search: 'search', WebSearch: 'search', webSearch: 'search',
+  fetch: 'fetch', WebFetch: 'fetch', Agent: 'helper', Task: 'helper', spawnAgent: 'helper', sendInput: 'helper', resumeAgent: 'helper', wait: 'helper', closeAgent: 'helper', subAgentActivity: 'helper' };
+/** A tool in plain words, else by its own name. */
+export const toolName = (name: string): string => (WORD[name] ? i18next.t(`trace:steps.toolName.${WORD[name]}`) : name);

@@ -112,8 +112,6 @@
     "todayAt": "Today {{time}}",
     "thinking": "{{name}} is writing a reply",
     "thinkingLong": "{{name}} is still writing a reply. A slow or on-device model can take a minute or more; the reply appears here when it’s ready.",
-    "asks_one": "See it on Tasks │ {{count}} waits for your answer",
-    "asks_other": "See them on Tasks │ {{count}} wait for your answer",
     "textOnly": "Text only: no voice model yet │ Download one in Features › Voice",
     "turnGone": "That message is no longer there; it may have been deleted"
   },
@@ -170,9 +168,8 @@
   "side": {
     "label": "Side reply",
     "tag": "Side",
-    "readOnly": "Read-only",
     "front": "↑ Task in progress: {{title}}",
-    "note": "Side replies are read-only and don’t change files"
+    "note": "Side replies don’t change files"
   },
   "taskCard": {
     "view": "View Task"

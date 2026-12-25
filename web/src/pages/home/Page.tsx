@@ -126,7 +126,7 @@ export function HomePage() {
   const tilt = useRef<HTMLDivElement>(null);
   const dev = useDevMode();
   // Each widget reads only from the plug-in(s) that own its data.
-  const pendingOn = plugins.personal_agent || plugins.coding_sessions || plugins.external_access;
+  const pendingOn = plugins.light_ai || plugins.personal_agent || plugins.coding_sessions || plugins.external_access;
   const remindersOn = plugins.light_ai;
   const deliveriesOn = plugins.personal_agent;
   const snapshotOn = pendingOn || remindersOn;

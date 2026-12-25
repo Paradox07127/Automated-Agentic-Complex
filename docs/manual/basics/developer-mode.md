@@ -74,7 +74,6 @@ related: copy-diagnostics, model-offline, usage-cap, memory, local-data
 
 | 设置 | 作用 |
 | --- | --- |
-| 服务提供方 | 选择调用模型用哪家服务 |
 | API 地址 | 这家服务的接口地址，接自己的服务时才改 |
 | 运行来源 | 用应用自带的 Pi，还是电脑上装好的 Pi |
 | Pi 内置工具 | 只能看：Pi 的每个工具能不能用 |

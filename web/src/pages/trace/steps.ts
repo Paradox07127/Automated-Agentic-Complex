@@ -2,6 +2,7 @@
 // under it) → 回复 → 语音 → 动作. Times are ms after the turn's start.
 import { formatMs, isoToMs } from '../../domain';
 import type { WireRunItem, WireTraceTurn } from '../../domain/wire';
+import { toolName } from '../../data/runTools';
 import i18next, { intlLocale } from '../../i18n';
 import type { TiMem } from '../chat/useTurnData';
 import { KERNEL_LABEL } from '../settings/fields';
@@ -55,10 +56,6 @@ const m = (t: string): Part => ({ t, k: 'm' });
 const rich = (s: string): Part[] => s.split(/<b>(.*?)<\/b>/).flatMap((t, i): Part[] => (t === '' ? [] : [i % 2 ? { t, k: 'b' } : { t }]));
 
 const inputName = (source: string) => (SRC_WORD[source] ? i18next.t(`trace:steps.input.${SRC_WORD[source]}`) : source);
-type ToolWord = 'exec' | 'read' | 'list' | 'write' | 'edit' | 'move' | 'search' | 'fetch';
-const TOOL: Readonly<Record<string, ToolWord>> = { exec_command: 'exec', shell: 'exec', bash: 'exec', Bash: 'exec', read_file: 'read', Read: 'read',
-  list_dir: 'list', write_file: 'write', Write: 'write', Edit: 'edit', apply_patch: 'edit', move_files: 'move', web_search: 'search', fetch: 'fetch' };
-const toolName = (t: string) => (TOOL[t] ? i18next.t(`trace:steps.toolName.${TOOL[t]}`) : t);
 const lines = (s: string) => s.replace(/\n$/, '').split('\n');
 
 interface At {

@@ -296,7 +296,8 @@
     "sessionHere": "このタスクがそのセッションです",
     "startedUsed": "{{time}} 開始、経過 {{used}}",
     "endedUsed": "{{when}} {{state}}、所要 {{used}}",
-    "endedAt": "{{when}} {{state}}"
+    "endedAt": "{{when}} {{state}}",
+    "earlierLines": "それ以前の出力"
   },
   "artifacts": {
     "reveal": "{{where}}で表示",

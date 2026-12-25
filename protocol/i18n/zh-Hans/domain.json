@@ -98,7 +98,7 @@
       "account_mismatch": "当前登录的账号与所选登录配置不匹配",
       "auth_unavailable": "暂时无法连接登录服务",
       "invalid_api_key": "API Key 格式无效或超出长度限制",
-      "invalid_context_window": "上下文长度须在 1,024 至 10,000,000 之间",
+      "invalid_context_window": "上下文长度须在 16,384 至 10,000,000 之间",
       "invalid_identity": "登录服务的回答无法识别，请稍后重新登录",
       "invalid_model": "模型 ID 格式无效或超出长度限制",
       "invalid_pi_provider": "Pi 目录提供方名称仅支持字母、数字、- 与 _",

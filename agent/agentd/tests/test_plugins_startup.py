@@ -104,7 +104,7 @@ def probe():
             observed.set()  # the fixture job below ends only once its model was looked for
             config = Path(sys.argv[sys.argv.index("--privacy-config") + 1])
             ways = {"card_game": "/play/blackjack", "screen_live": "/live/state", "motion_capture": "/mocap/settings",
-                    "motion_generation": "/motion/settings", "personal_agent": "/agent/scopes", "coding_sessions": "/sessions",
+                    "motion_generation": "/motion/settings", "personal_agent": "/agent/runs", "coding_sessions": "/sessions",
                     "daily_brief": "/observation/briefs"}
 
             def now():

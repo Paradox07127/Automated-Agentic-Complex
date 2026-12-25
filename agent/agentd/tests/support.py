@@ -614,12 +614,15 @@ class KernelLines:
         self.engine = SimpleNamespace(
             route=lambda: ready,
             public=lambda discover=False, *, wait=True: {**ready, "routes": {"chat": ready, "background": ready}},
-            capability=lambda: {"state": "unavailable", "reason": None}, mended=lambda: None)
+            capability=lambda route="chat": {"state": "unavailable", "reason": None}, mended=lambda: None)
         self.reply_language = ReplyLanguage()
         self.semantic = SimpleNamespace(reply=lambda: self.reply_language.current(self.settings.snapshot()["reply_language"]))
         self.interactions = SimpleNamespace(list=lambda: [], held=lambda: [])
         from tool_gateway.desktop import DesktopLeases
         self.tools = SimpleNamespace(desktop=DesktopLeases(lambda: None, lambda: None, lambda *args: None))
+
+    def open_questions(self):
+        return self.interactions.list()
 
     def knowledge(self):
         return SimpleNamespace(known=lambda: "")

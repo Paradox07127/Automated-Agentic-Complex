@@ -4,9 +4,8 @@ import { runtimeSettings } from '../../domain/bodies';
 import { isLocalNetwork } from '../../../../protocol/ui-bridge/services.mts';
 import { formatTokens } from '../../domain';
 import i18next from '../../i18n';
-import type { Resources } from '../../../../protocol/i18n/resources';
-import type { WireEffortLevel, WireKernelModel, WireRuntimePublic, WireRuntimeSettings } from '../../domain/wire';
-import type { ThinkingLevel, WireBackendConfig, WireCatalogModel, WireModelSettings, WireModelTest } from './wire';
+import type { WireKernelModel, WireRuntimePublic, WireRuntimeSettings } from '../../domain/wire';
+import type { WireBackendConfig, WireCatalogModel, WireModelSettings, WireModelTest } from './wire';
 
 export type Vals = Record<string, SettingValue>;
 export type Opt = { value: string; label: string; disabled?: boolean };
@@ -18,7 +17,6 @@ const RUNTIME_FIELD: Readonly<Record<string, keyof WireRuntimeSettings>> = {
   runsrc: 'runtime_source',
   exe: 'executable',
   acct: 'auth_source',
-  provider: 'provider',
   mainModel: 'model',
   mainEffort: 'effort',
   background: 'background',
@@ -58,30 +56,18 @@ export const RUNSRC: Opt[] = [
   { value: 'local', get label() { return i18next.t('settings:fields.runsrc.local'); } },
 ];
 
-/** providers.py catalog() row of `/character/runtime` `provider_profiles`. */
-export interface ProviderProfile {
-  id: string;
-  title: string;
-  auth_source: string;
-}
-
-/** Pi's providers: its connection page's, a built-in one or a catalog profile. */
-export function providerOptions(profiles: readonly ProviderProfile[]): Opt[] {
-  const svc = (v: string) => ({ value: v, label: SVC.find((o) => o.value === v)?.label ?? v });
-  return [{ value: '', label: i18next.t('settings:fields.defaultAccount') }, svc('anthropic'), svc('openai'), ...profiles.map((p) => ({ value: p.id, label: p.title })), svc('compatible')];
-}
-
-const level = (l: keyof Resources['settings']['fields']['level']) => i18next.t(`settings:fields.level.${l}`);
-
-const RUNTIME_EFFORT: Opt[] = [
-  { value: '', get label() { return i18next.t('settings:fields.appDefault'); } },
-  ...(['low', 'medium', 'high', 'xhigh', 'max'] as const).map((value) => ({
-    value,
-    get label() {
-      return level(value);
-    },
-  })),
+const LEVEL = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
+/** A level by its translation, else by the name its engine gives it. */
+const levelOptions = (levels: readonly string[]): Opt[] => [
+  { value: '', label: i18next.t('settings:fields.appDefault') },
+  ...levels.map((l) => {
+    const known = LEVEL.find((k) => k === l);
+    return { value: l, label: known ? i18next.t(`settings:fields.level.${known}`) : l };
+  }),
 ];
+
+/** Offered while an engine has not said what efforts it takes. */
+const COMMON_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 /** A kernel's model select: '' named after its default model, then each listed model; a saved id the list lacks stays as itself. */
 export function modelOptions(models: readonly WireKernelModel[], saved: string): Opt[] {
@@ -93,11 +79,10 @@ export function modelOptions(models: readonly WireKernelModel[], saved: string):
   ];
 }
 
-/** 强度 for `model` ('' is the kernel's default one): 应用默认 and the efforts it takes, plus a saved one; every effort while its efforts are unknown. */
+/** 强度 for `model` ('' is the kernel's default one): 应用默认 and the efforts it lists, plus a saved one; the common ones while its efforts are unknown. */
 export function effortOptions(models: readonly WireKernelModel[] | null, model: string, saved: string): Opt[] {
-  const m = models?.find((x) => (model ? x.id === model : x.default));
-  if (!m) return RUNTIME_EFFORT;
-  return RUNTIME_EFFORT.filter((o) => o.value === '' || o.value === saved || m.efforts.includes(o.value as WireEffortLevel));
+  const levels = models?.find((x) => (model ? x.id === model : x.default))?.efforts ?? COMMON_EFFORTS;
+  return levelOptions(saved && !levels.includes(saved) ? [...levels, saved] : levels);
 }
 
 export const SVC: Opt[] = [
@@ -154,10 +139,10 @@ export function modelTestText(r: WireModelTest): string {
 }
 
 /** 思考强度: the model's own levels, after 应用默认 (off). */
-export const thinkOptions = (levels: readonly ThinkingLevel[]): Opt[] => [{ value: '', label: i18next.t('settings:fields.appDefault') }, ...levels.map((l) => ({ value: l, label: level(l) }))];
+export const thinkOptions = levelOptions;
 
 /** pi-ai getSupportedThinkingLevels of a thinking model without a level map, which a compatible API's model is. */
-export const COMPATIBLE_THINKING: readonly ThinkingLevel[] = ['off', 'minimal', 'low', 'medium', 'high'];
+export const COMPATIBLE_THINKING: readonly string[] = ['off', 'minimal', 'low', 'medium', 'high'];
 
 export function runtimeVals(w: WireRuntimePublic): Vals {
   const b = w.background;

@@ -246,7 +246,7 @@ class _Items:
         frame.update(conversation_id=run.conversation_id, generation=run.generation,
                      item_seq=item['seq'], status=status, at=time.time())
         if status == 'delta':
-            if item['kind'] in ('assistant_text', 'reasoning_summary'):
+            if item['kind'] == 'assistant_text':
                 if len(text) == offset:
                     return
                 frame['text_delta'] = text[offset:]
@@ -279,7 +279,7 @@ class _Items:
         if summary is not None:
             item['summary'] = self.run.runtime.egress.without_keys(summary)[:200]
         self._report_tools(event, item)
-        if status == 'delta' and item['kind'] in ('assistant_text', 'reasoning_summary') and len(item['text']) < 65536:
+        if status == 'delta' and item['kind'] == 'assistant_text' and len(item['text']) < 65536:
             item['text'].extend((event.get('text') or '').encode('utf-8')[:65536 - len(item['text'])])
         if status in ('started', 'completed'):
             with self.run.lock:

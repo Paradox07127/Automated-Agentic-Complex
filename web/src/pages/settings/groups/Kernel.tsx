@@ -5,12 +5,12 @@ import i18next from '../../../i18n';
 import { kernelBreak } from '../../../features/kernel';
 import { usePlugins } from '../../../shell/plugins';
 import { openHelp } from '../../../features/help/open';
-import { Btn, Fold, RadioDot, Select, Skel } from '../../../ui';
+import { Btn, Fold, RadioDot, Skel } from '../../../ui';
 import { LoadBar } from '../../../ui/game';
 import { useControls } from '../controls';
 import { SettingsCtx, useSettings } from '../ctx';
 import { unreadText } from '../diag';
-import { effortOptions, modelOptions, providerOptions, type ProviderProfile } from '../fields';
+import { effortOptions, modelOptions } from '../fields';
 import { selectedKernel } from '../flip';
 import { engineAccount, labelOf, localExecutable } from '../registry';
 import { SetRow } from '../SetRow';
@@ -49,7 +49,7 @@ export function KernelGroup() {
       {!on && <div className={band.fold}>{t('kernel.offHint')}</div>}
       <OffReadOnly off={!on}>
         <EnginePick acp={acp} />
-        {pi ? <PiSections provider={<ProviderRow />} background={background} /> : <OtherSections acp={acp} background={background} mainKey={mainKey} models={models} />}
+        {pi ? <PiSections background={background} /> : <OtherSections acp={acp} background={background} mainKey={mainKey} models={models} />}
         <CapsSection />
         <RunSection />
       </OffReadOnly>
@@ -89,8 +89,8 @@ function EnginePick({ acp }: { acp: AcpState }) {
   const { model, ro, runtime, agentdOff, runtimeChecking, models } = useSettings();
   const k = useKernelActions();
   const rt = runtime!;
-  // Pi's account, picked or not; agentd judges a runtime provider of Pi's own.
-  const piStop = models && !rt.wire.provider ? piAccount(models, model.vals) : null;
+  // Pi's account, picked or not.
+  const piStop = models && piAccount(models, model.vals);
   const [held, setHeld] = useState<string | null>(null);
   /** A program not installed, whose install command shows. */
   const [wanted, setWanted] = useState<string | null>(null);
@@ -331,24 +331,6 @@ function OtherSections({ acp, background, mainKey, models: kernelModels }: { acp
         {background}
       </SetSection>
     </>
-  );
-}
-
-function ProviderRow() {
-  const { model, ro, agentdOff, runtime } = useSettings();
-  const profiles = (runtime!.wire as { provider_profiles?: ProviderProfile[] }).provider_profiles ?? [];
-  const pick = (x: string) => {
-    const need = profiles.find((p) => p.id === x)?.auth_source;
-    // The default account hides the runtime model row; a model left there would still override the connection's.
-    model.set('provider', x, { ...(need && { acct: need }), ...(x === '' && { mainModel: '' }) });
-  };
-  return (
-    <SetRow
-      id="provider"
-      title={labelOf('provider')}
-      desc={i18next.t('settings:rowDesc.provider')}
-      control={<Select label={labelOf('provider')} value={String(model.value('provider') ?? '')} options={providerOptions(profiles)} disabled={ro || agentdOff} onChange={pick} />}
-    />
   );
 }
 

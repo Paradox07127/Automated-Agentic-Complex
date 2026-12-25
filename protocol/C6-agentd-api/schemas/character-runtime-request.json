@@ -36,14 +36,11 @@
       "type": "string"
     },
     "effort": {
-      "enum": [
-        null,
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max"
-      ]
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[^\\s-]\\S{0,31}$"
     },
     "max_budget_usd": {
       "type": "number"

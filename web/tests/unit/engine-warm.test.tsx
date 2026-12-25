@@ -13,7 +13,7 @@ afterEach(() => {
 
 const none = () => {};
 const chat = (history: boolean) => (
-  <Composer topicId="t" history={history} busy={false} kernel={null} failed={null} sending={false} onSend={async () => 'sent'} onResend={none} onDiscardFailed={none} onRecheck={none} onStop={null} />
+  <Composer topicId="t" canAttach history={history} busy={false} kernel={null} failed={null} sending={false} onSend={async () => 'sent'} onResend={none} onDiscardFailed={none} onRecheck={none} onStop={null} />
 );
 
 function watchWarmups(surface: 'main' | 'stack') {
@@ -35,7 +35,7 @@ it.each([true, false])('opening a topic warms the engine only for a writable cha
 it('快速输入 waits for the desktop to report AI 对话 on before it warms the engine', async () => {
   const asked = watchWarmups('stack');
   const input = (on: boolean | null) => (
-    <BubbleInput open={{ n: 1 }} inWindow={false} attachment={null} onDrop={none} onClose={none} onEnd={none} onSent={none} onNote={none}
+    <BubbleInput open={{ n: 1 }} inWindow={false} engine="claude_code" attachment={null} onDrop={none} onClose={none} onEnd={none} onSent={none} onNote={none}
       state={on === null ? null : { character: null, pips: { voice: 'off' }, plugins: on ? ['light_ai'] : [] }} />
   );
   const { rerender } = render(input(null));

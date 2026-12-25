@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { describe, expect, it, vi } from 'vitest';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import type { MockRoute } from '../../src/mock';
-import { WIRE_CONVERSATIONS, WIRE_RUNS } from '../../src/mock/fixtures';
+import { WIRE_CONVERSATIONS, WIRE_INTERACTIONS, WIRE_RUNS, WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { C1, T1 } from '../../src/mock/fixtures/ids';
 import { WIRE_WORK } from '../../src/mock/fixtures/wire/work';
 import { WIRE_WORK_APPROVAL } from './workApproval';
@@ -54,6 +54,53 @@ it('an approval of this topic is decided in the chat only by the user, also with
   fireEvent.click(within(card).getByRole('button', { name: /^批准/ }));
   await waitFor(() => expect(b.of('POST', path)).toEqual([{ generation: ask.generation, decision: 'allow' }]));
   await waitFor(() => expect(within(thread).queryByRole('article', { name: /忘记记忆/ })).toBeNull());
+});
+
+it('a question of this topic is answered in the chat, also with 派发任务 off', async () => {
+  pluginsReset();
+  let pending = [WIRE_INTERACTIONS[0]!, { ...WIRE_INTERACTIONS[0]!, request_id: 'elsewhere', conversation_id: 'c-other' }];
+  const b = chatBridge([
+    { method: 'GET', path: '/agent/interactions', handler: () => ({ status: 200, body: { requests: pending } }) },
+    { method: 'POST', path: '/agent/interactions/:id/answer', handler: () => ((pending = []), { status: 200, body: { ok: true } }) },
+  ]);
+  const thread = await mountChat();
+  const card = await within(thread).findByRole('form', { name: '周报里要不要包含外部会话的提交？' });
+  fireEvent.click(within(card).getByRole('option', { name: '不包含' }));
+  await waitFor(() => expect(b.of('POST', `/agent/interactions/${WIRE_INTERACTIONS[0]!.request_id}/answer`)).toEqual([{ expected_version: 1, answers: { scope: ['不包含'] } }]));
+  await waitFor(() => expect(within(thread).queryByRole('form', { name: /周报/ })).toBeNull());
+});
+
+it.each([['codex', false], ['pi', true]] as const)('with 派发任务 off, files are attached for an engine that opens them itself: %s', async (backend, refused) => {
+  pluginsReset();
+  chatBridge([{ method: 'GET', path: '/character/runtime', handler: () => ({ status: 200, body: { ...WIRE_RUNTIME, backend, routes: { ...WIRE_RUNTIME.routes, chat: { ...WIRE_RUNTIME.routes.chat, backend } } } }) }]);
+  const thread = await mountChat();
+  fireEvent.click(within(thread).getByRole('button', { name: '附加' }));
+  const add = await screen.findByRole('menuitem', { name: /添加文件或图片/ });
+  await waitFor(() => expect(add.getAttribute('aria-disabled') === 'true').toBe(refused));
+  expect(add.textContent!.includes('无法附带文件')).toBe(refused);
+});
+
+it('says which tool she uses while her reply waits for it', async () => {
+  const b = chatBridge([takesLines()]);
+  const row = await sendLive(await mountChat(), '查一下天气', 'line-1');
+  const item = { run_id: 'run-1', item_id: 'i1', kind: 'tool_call', name: 'webSearch' };
+  expect(row.textContent).toContain('正在写回复');
+  b.emit('agent_item', { ...item, status: 'started' });
+  expect(row.textContent).toContain('工具执行中 │ 网页搜索');
+  expect(row.textContent).not.toContain('正在写回复');
+  b.emit('agent_item', { ...item, status: 'completed' });
+  expect(row.textContent).toContain('正在写回复');
+  b.emit('agent_item', { ...item, status: 'started' });
+  b.emit('gap', {});  // its end may be among the lost events
+  expect(row.textContent).toContain('正在写回复');
+});
+
+it.each([[true, 1], [false, 0]])('a side reply offers 派发任务 only while it is on: %s', async (on, times) => {
+  if (!on) pluginsReset();
+  chatBridge([takesLines(true)]);
+  const row = await sendLive(await mountChat(), '进度如何？', 'line-1');
+  expect(within(row).queryAllByRole('button', { name: '派发任务' })).toHaveLength(times);
+  expect(row.textContent).not.toContain('只读');
 });
 
 describe('停止 beside the input', () => {

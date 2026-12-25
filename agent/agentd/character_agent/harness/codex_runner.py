@@ -391,11 +391,14 @@ class CodexRunner(Runner):
                     item = params.get("item", {})
                     item_id = item.get("id") or params.get("itemId")
                     native_kind = item.get("type") or method.split("/")[1]
+                    if native_kind == "reasoning":
+                        continue
                     fields = {**items.get(item_id, {}), "item_id": item_id}
                     if "kind" not in fields:
-                        fields["kind"] = {"agentMessage": "assistant_text", "reasoning": "reasoning_summary",
+                        fields["kind"] = {"agentMessage": "assistant_text",
                             "commandExecution": "tool_call", "mcpToolCall": "tool_call", "dynamicToolCall": "tool_call",
-                            "imageGeneration": "tool_call",
+                            "imageGeneration": "tool_call", "fileChange": "tool_call", "webSearch": "tool_call",
+                            "imageView": "tool_call", "collabAgentToolCall": "tool_call", "subAgentActivity": "tool_call",
                             "toolResult": "tool_result", "plan": "plan", "requestUserInput": "question"}.get(native_kind, "other")
                     phase = item.get("phase") or params.get("phase")
                     if phase:
@@ -405,8 +408,10 @@ class CodexRunner(Runner):
                         fields["parent_item_id"] = parent
                     if fields["kind"] == "tool_call":
                         fields["name"] = item.get("tool") or item.get("name") or fields.get("name") or native_kind
-                        if item.get("command"):
-                            fields["summary"] = item["command"][:200]
+                        about = item.get("command") or item.get("query") or item.get("path") or item.get("agentPath") or \
+                            (item["changes"][0]["path"] if item.get("changes") else item.get("prompt"))
+                        if about:
+                            fields["summary"] = about[:200]
                         if method == "item/completed":
                             fields["ok"] = not item.get("failure") if native_kind == "imageGeneration" else \
                                 item.get("status") in (None, "completed") and not item.get("error")
@@ -426,11 +431,9 @@ class CodexRunner(Runner):
                             # copy: Codex keeps its pictures in a folder of its own.
                             if native_kind == "imageGeneration" and item.get("savedPath") and not item.get("failure"):
                                 self.emit({"type": "files", "run_id": run["id"], "files": [item["savedPath"]], "copy": True})
-                            text = item.get("text", "") if fields["kind"] == "assistant_text" else \
-                                "".join(item.get("summary", [])) if fields["kind"] == "reasoning_summary" else ""
+                            text = item.get("text", "") if fields["kind"] == "assistant_text" else ""
                             if text and item_id not in streamed_items:
-                                self.emit({"type": "text_delta" if fields["kind"] == "assistant_text" else "item",
-                                    "run_id": run["id"], **fields, "status": "delta", "text": text})
+                                self.emit({"type": "text_delta", "run_id": run["id"], **fields, "status": "delta", "text": text})
                             if fields["kind"] == "assistant_text" and fields.get("phase") != "commentary":
                                 final_text = item.get("text", "")
                         self.emit({"type": "item", "run_id": run["id"], **fields,
@@ -438,7 +441,7 @@ class CodexRunner(Runner):
                     else:
                         frame = {"type": "text_delta" if fields["kind"] == "assistant_text" else "item",
                                  "run_id": run["id"], **fields, "status": "delta"}
-                        if fields["kind"] in ("assistant_text", "plan", "question") or method == "item/reasoning/summaryTextDelta":
+                        if fields["kind"] in ("assistant_text", "plan", "question"):
                             frame["text"] = params.get("delta", "")
                             streamed_items.add(item_id)
                         self.emit(frame)

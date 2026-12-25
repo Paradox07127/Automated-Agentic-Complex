@@ -377,6 +377,18 @@ class ModelsTest(unittest.TestCase):
         self.assertEqual(abilities(reloaded), [False, False, 32768])
         self.assertFalse(reloaded.read_abilities())
 
+    def test_a_compatible_model_is_given_at_least_16384_tokens(self):
+        atomic_write_json(self.settings.path, {"provider": "compatible", "backends": {"compatible": {
+            "model": "m", "reasoning_effort": "", "supports_images": False, "context_window": 4096, "reasoning": False}}})
+        self.assertEqual(self.reload().snapshot()["backends"]["compatible"]["context_window"], 16384)
+        with self.assertRaisesRegex(ModelError, "invalid_context_window"):
+            self.settings.save({"provider": "compatible", "context_window": 16383})
+        url, _ = service(self, {"/api/show": {"capabilities": [], "model_info": {"llama.context_length": 8192}}})
+        self.settings.llm_url = url + "/v1"
+        self.settings.save({"provider": "compatible", "model": "small"})
+        self.assertTrue(self.settings.read_abilities())
+        self.assertEqual(self.settings.snapshot()["backends"]["compatible"]["context_window"], 16384)
+
     def test_a_value_saved_before_the_app_read_abilities_counts_as_the_users(self):
         url, _ = service(self, {"/api/show": {"capabilities": ["vision"], "model_info": {"llama.context_length": 262144}}})
         atomic_write_json(self.settings.path, {"provider": "compatible", "backends": {"compatible": {

@@ -142,7 +142,7 @@ async function taskOf(conv: string, runs: readonly WireRun[]): Promise<Pick<Chat
 
 /**
  * The conversation's requests, and the task it runs now (`/agent/runs` gives the live run). The runs and the task are
- * 派发任务与定时任务's: with it off only the approvals are read. Nothing is read while disabled, `refetch` included
+ * 派发任务与定时任务's: with it off only the approvals and questions are read. Nothing is read while disabled, `refetch` included
  * (a query's own refetch reads even while disabled).
  */
 export function useChatTasks(conv: string | null) {
@@ -154,7 +154,7 @@ export function useChatTasks(conv: string | null) {
     queryFn: async (): Promise<ChatTasks> => {
       const [{ approvals }, interactions, { runs }] = await Promise.all([
         get<{ approvals: WireApproval[] }>('/approvals'),
-        agent ? get<{ requests: WireInteraction[] }>('/agent/interactions') : { requests: [] },
+        get<{ requests: WireInteraction[] }>('/agent/interactions'),
         agent ? get<{ runs: WireRun[] }>('/agent/runs') : { runs: [] },
       ]);
       const now = appNow();

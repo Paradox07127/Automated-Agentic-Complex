@@ -181,10 +181,15 @@ export function BubbleRoot() {
   }
   // After useSpeech: the shell replays the events that woke the bubble to the first `/feed` subscriber alone.
   const cards = useBubbleCards(plugins.personal_agent);
+  const [engine, setEngine] = useState<string>();
   // When her engine was last mended, epoch s: a line that failed before it can be sent again.
   const [mendedAt, setMendedAt] = useState<number | null>(null);
   useEffect(() => {
-    const read = () => void get<CharacterRuntimeResponse>('/character/runtime').then((r) => setMendedAt(r.mended_at), logError);
+    const read = () => void get<CharacterRuntimeResponse>('/character/runtime').then((r) => {
+      setMendedAt(r.mended_at);
+      setEngine(r.routes.chat.backend);
+    }, logError);
+    read();
     return getBridge().feed.subscribe((e) => {
       if (e.event === 'runtime') read();
     }, read);
@@ -642,7 +647,7 @@ export function BubbleRoot() {
         onStop={saysNow ? stop : null}
         onClose={windowed || typing || (said && say.onClose) ? closeTalk : null}
         input={input.open && (
-          <BubbleInput open={input.open} inWindow={windowed} state={state} attachment={input.attachment} onDrop={input.drop} onClose={closeInput} onNote={(text) => setDecideNote({ text, danger: false })} onEnd={() => {
+          <BubbleInput open={input.open} inWindow={windowed} state={state} engine={engine} attachment={input.attachment} onDrop={input.drop} onClose={closeInput} onNote={(text) => setDecideNote({ text, danger: false })} onEnd={() => {
             stop?.();
             input.close();
             putRows(herRows);

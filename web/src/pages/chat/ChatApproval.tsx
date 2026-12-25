@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Approval } from '../../domain';
-import { ApprovalCard } from '../../features/approval';
-import { decide } from '../../features/approval/decide';
+import type { Approval, Question } from '../../domain';
+import { ApprovalCard, QuestionBox } from '../../features/approval';
+import { answer, decide } from '../../features/approval/decide';
 import { toast } from '../../shell/toast';
 import { reasonOf } from './reasons';
 import styles from './Messages.module.css';
@@ -25,6 +25,20 @@ export function ChatApproval({ item, onDone }: { item: Approval; onDone: () => v
               onDone();
             });
         }}
+      />
+    </div>
+  );
+}
+
+/** A question of hers in this topic; `onDone` reads the topic's requests again. */
+export function ChatQuestion({ item, now, onDone }: { item: Question; now: number; onDone: () => void }) {
+  const { t } = useTranslation('chat');
+  return (
+    <div className={styles.msg} data-kind="asks">
+      <QuestionBox
+        question={item}
+        now={now}
+        onAnswer={(answers) => answer(item, answers).catch((e: unknown) => toast(t('actions.decideFailed', { reason: reasonOf(e) }), { severity: 'danger' })).finally(onDone)}
       />
     </div>
   );

@@ -90,6 +90,17 @@ describe('states and navigation', () => {
     }
   });
 
+  it('a link to the model of Pi lands on the model of the engine in use', async () => {
+    const landed: string[] = [];
+    Element.prototype.scrollIntoView = function () { landed.push(this.id); };
+    try {
+      await mount('&group=kernel&item=chatModel');
+      await waitFor(() => expect(landed).toContain('set-mainModel'));
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
+
   it('opens the fold of the row a link names each time, at full height before it scrolls to that row', async () => {
     const router = await mount('&group=keys', '');
     const fold = await screen.findByRole('button', { name: /^主窗口内/ });

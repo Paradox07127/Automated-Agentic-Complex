@@ -46,7 +46,7 @@ class TurnsMixin:
                 command = None
         if not plugins.on("screen_reading") and (said.look or said.look_window):
             return 409, {"error": "plugin_off", "plugin": "screen_reading"}
-        if not plugins.on("personal_agent") and (said.scope_id or said.resume_run_id):
+        if said.resume_run_id and not plugins.on("personal_agent"):
             return 409, {"error": "plugin_off", "plugin": "personal_agent"}
         chat = None
         if command is None:
@@ -59,6 +59,8 @@ class TurnsMixin:
                 chat = engine.route()
             if not chat["ready"]:
                 return 503, {"error": chat["error"], "runtime": chat["backend"]}
+            if said.scope_id and not self._opens_files(chat):
+                return 409, {"error": "plugin_off", "plugin": "personal_agent"}
         if self._other_topic(said.conversation_id):
             return 409, {"error": "conversation_not_active"}
         self._user_took_over()
@@ -74,13 +76,20 @@ class TurnsMixin:
                 return 409, {"error": "conversation_not_active"}
         return self._run_command(command)
 
+    @staticmethod
+    def _opens_files(chat):
+        """Whether her engine has file tools of its own: Pi gets them with her tasks."""
+        return chat["backend"] != "pi" or plugins.on("personal_agent")
+
     def _other_topic(self, conversation_id):
         return bool(conversation_id) and conversation_id != self.history.conversations.active
 
     def _answer_user(self, said, chat):
         body, scope_id = {}, None
-        if said.remember and plugins.on("personal_agent"):
-            scope_id = said.scope_id or self.character_agent.asked_scope() or self.character_agent.settings.snapshot().get("scope_id")
+        if said.remember and self._opens_files(chat):
+            scope_id = said.scope_id or self.character_agent.asked_scope()
+            if not scope_id and plugins.on("personal_agent"):
+                scope_id = self.character_agent.settings.snapshot().get("scope_id")
         with self._switch_lock:
             if self._switching:
                 stops = self._stops

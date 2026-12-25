@@ -54,6 +54,10 @@ describe('what a row says of its state', () => {
     expect(endedTasks(one({ state }))).toEqual([]);
   });
 
+  it('names the tool in use in plain words', () => {
+    expect(runGroups(one({ state: 'running', run_id: null, tool: 'fileChange' }), NOW)[0]!.rows[0]!.state).toBe('工具执行中 │ 编辑文件');
+  });
+
   it.each([
     ['done', null, '已完成', 'ok'],
     ['failed', 'start_failed', '执行失败', 'forbid'],

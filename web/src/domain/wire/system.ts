@@ -5,9 +5,6 @@ import type {
   VoiceBaseResponse, VoiceModelsResponse, VoiceReferencesResponse, VoiceResetResponse, VoiceTestResultResponse,
 } from '../../bridge/agentd-routes.generated';
 
-/** A reasoning effort a kernel's model takes. */
-export type WireEffortLevel = NonNullable<CharacterRuntimeRequestRequest['effort']>;
-
 /** `default` marks the one the kernel runs when the saved model is ''. */
 export type WireKernelModel = CharacterModelsResponse['models'][number];
 

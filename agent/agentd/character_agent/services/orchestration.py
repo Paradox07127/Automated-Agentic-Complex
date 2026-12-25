@@ -18,14 +18,17 @@ class OrchestrationTurn(ToolSource):
         work = WorkTurn(controller, text, config, character_id, scope_id, source_run_id, shown)
         self.spawned = work.spawned
         self.parts = (TimedTurn(controller, scope_id, controller.jobs is not None), FocusTurn(controller), work)
+        # With her tasks off she hands no work over, and passes on only the answer to a question of the chat.
+        self.work_tools = [] if controller.jobs is None and not any(
+            row['data']['character_id'] == character_id for row in controller.open_questions()) else [
+            definition for definition in work.tool_definitions() if controller.jobs is not None or definition['name'] == 'work_manage']
 
     def open(self, current):
         self.current = current
         for part in self.parts: part.open(current)
 
     def tool_definitions(self):
-        tools = [definition for part in (self.parts if self.controller.jobs is not None else self.parts[:-1])
-                 for definition in part.tool_definitions()]
+        tools = [definition for part in self.parts[:-1] for definition in part.tool_definitions()] + self.work_tools
         if self.live_offer:
             tools.append(tool("desktop_live", "Propose the current user message for a live walkthrough, annotation "
                               "or changing shared view. Only the user's own message goes to the protected panel "

@@ -18,6 +18,7 @@ import { KeysGroup } from '../../src/pages/settings/groups/Keys';
 import { MocapTokenRow, MotionTokenRow } from '../../src/pages/settings/groups/ServiceSecrets';
 import { TtsSecretRows } from '../../src/pages/settings/groups/SpeakService';
 import { AgentActSection } from '../../src/pages/settings/groups/WebAccess';
+import { ScopeList } from '../../src/pages/settings/ScopeList';
 import type { Native } from '../../src/pages/settings/native';
 import type { WireModelSettings, WireScope } from '../../src/pages/settings/wire';
 import { pluginsOn, pluginsReset } from './plugins';
@@ -320,7 +321,7 @@ it('creates a scope from two picked folders and revokes by scope_id', async () =
   const root = { handle: 'h-root', displayName: '周报' };
   const out = { handle: 'h-out', displayName: '产物' };
   vi.spyOn(window.agenticComplex!.files, 'pickFolder').mockResolvedValueOnce(root).mockResolvedValueOnce(out);
-  render(<Harness d={d}><FeatureRows /></Harness>);
+  render(<Harness d={d}><ScopeList /></Harness>);
   await click(screen.getByRole('button', { name: '添加文件夹' }));
   expect(sent('POST', '/agent/scopes')).toEqual({ roots: [root], output_root: out });
   // An added folder has no expiry (agentd answers null).

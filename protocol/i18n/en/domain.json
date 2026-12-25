@@ -98,7 +98,7 @@
       "account_mismatch": "The signed-in account is not the one this sign-in profile belongs to",
       "auth_unavailable": "The sign-in service can’t be reached right now",
       "invalid_api_key": "The API Key is malformed or too long",
-      "invalid_context_window": "Context Length must be between 1,024 and 10,000,000",
+      "invalid_context_window": "Context Length must be between 16,384 and 10,000,000",
       "invalid_identity": "The sign-in service sent an answer the app can’t read; sign in again later",
       "invalid_model": "The model ID is malformed or too long",
       "invalid_pi_provider": "A Pi Catalog Provider name may use only letters, digits, - and _",

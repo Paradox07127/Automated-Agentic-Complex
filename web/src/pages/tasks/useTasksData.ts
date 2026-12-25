@@ -4,11 +4,10 @@ import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 import { getBridge } from '../../bridge';
 import { get, seg } from '../../bridge/agentd';
 import type { SessionLinesResponse, WorkStepsResponse } from '../../bridge/agentd-routes.generated';
-import { useRuntimePublic } from '../../data/runtime';
 import { type RunTools, toolsAfter } from '../../data/runTools';
 import { readRestOfWork, tasksPage, type TasksList } from '../../data/tasksBase';
 import { usePlugins } from '../../shell/plugins';
-import { fromRuntimePublic, runFailure, type PlanStep, type Task, type WireRuntimePublic } from '../../domain';
+import { runFailure, type PlanStep, type Task } from '../../domain';
 import type { FeedPlan } from './model';
 
 /** The first page of work, then every other page in the background; `data` is the first page with the later pages last read after it, `key` the first's query key. */
@@ -68,20 +67,6 @@ export function useTaskExtras(task: Pick<Task, 'id' | 'engine'>) {
   });
 }
 
-/** Display name of the selected role kernel (`/character/runtime`). */
-export function useKernelName() {
-  return useRuntimePublic({
-    select: (w: WireRuntimePublic) => {
-      const rt = fromRuntimePublic(w);
-      return rt.runtimes.find((r) => r.id === rt.selected)?.name ?? null;
-    },
-    enabled: usePlugins().light_ai,
-  });
-}
-
-/** How many of a coding session's last lines the detail shows, and all the page keeps of them. */
-const SHOWN_LINES = 6;
-
 interface SessionLines {
   lines: string[];
   /** own.py's cursor: the last seq read, for `?after=`. */
@@ -115,7 +100,7 @@ export function useSessionLines(sessionId: string | null) {
       let read: SessionLinesResponse;
       do {
         read = await get<SessionLinesResponse>(`/sessions/${seg(sessionId!)}/lines${next > 0 ? `?after=${next}` : ''}`);
-        lines = [...lines, ...read.lines.map((l) => l.text)].slice(-SHOWN_LINES);
+        lines = [...lines, ...read.lines.map((l) => l.text)];
         next = read.next;
       } while (read.lines.length > 0 && next < announced.current);
       return { lines, next };

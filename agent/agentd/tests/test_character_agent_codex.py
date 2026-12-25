@@ -301,6 +301,21 @@ for raw in sys.stdin:
             ended = item("made", savedPath="/codex/generated_images/cat.png") + \
                 item("failed", savedPath="/codex/generated_images/no.png", failure={"code": "blocked"}) + \
                 line({"method": "turn/completed", "params": {"threadId": "thread-1", "turn": {"id": "turn-1", "status": "completed"}}})
+        if sys.argv[1] == "steps":
+            scope = {"threadId": "thread-1", "turnId": "turn-1"}
+            ended = "".join(line({"method": "item/" + phase, "params": {**scope, "item": {"id": str(n), **item, **({"status": status} if status else {})}}})
+                for n, (item, end) in enumerate((
+                    ({"type": "fileChange", "changes": [{"path": "/work/a.md", "diff": "", "kind": {"type": "add"}}]}, "completed"),
+                    ({"type": "fileChange", "changes": [{"path": "/work/b.md", "diff": "", "kind": {"type": "add"}}]}, "declined"),
+                    ({"type": "webSearch", "query": "weather"}, None),
+                    ({"type": "imageView", "path": "/work/c.png"}, None),
+                    ({"type": "collabAgentToolCall", "tool": "spawnAgent", "prompt": "look at the tests"}, "completed"),
+                    ({"type": "collabAgentToolCall", "tool": "wait", "prompt": None}, "failed"),
+                    ({"type": "subAgentActivity", "kind": "started", "agentPath": "/root/tests"}, None),
+                    ({"type": "reasoning", "summary": ["thinking of it"]}, None)))
+                for phase, status in (("started", end and "inProgress"), ("completed", end))) + \
+                line({"method": "item/reasoning/summaryTextDelta", "params": {**scope, "itemId": "7", "delta": "thinking"}}) + \
+                line({"method": "turn/completed", "params": {"threadId": "thread-1", "turn": {"id": "turn-1", "status": "completed"}}})
         if sys.argv[1] == "command":
             item = {"id": "cmd", "type": "commandExecution", "command": "make test"}
             scope = {"threadId": "thread-1", "turnId": "turn-1"}
@@ -375,6 +390,17 @@ class CodexTurnTests(unittest.IsolatedAsyncioTestCase):
         subject, frames = await self.start("files")
         self.assertTrue((await asyncio.wait({subject.run_task}, timeout=30))[0])
         self.assertEqual([[Path(file).name for file in f["files"]] for f in frames if f["type"] == "files"], [["new.md", "moved.md", "kept.md"]])
+
+    async def test_its_edits_searches_pictures_and_helpers_are_steps_and_its_thinking_is_not_told(self):
+        subject, frames = await self.start("steps")
+        self.assertTrue((await asyncio.wait({subject.run_task}, timeout=30))[0])
+        steps = [f for f in frames if f["type"] == "item"]
+        self.assertEqual([(f["kind"], f["name"], f.get("summary"), f["ok"]) for f in steps if f["status"] == "completed"], [
+            ("tool_call", "fileChange", "/work/a.md", True), ("tool_call", "fileChange", "/work/b.md", False), ("tool_call", "webSearch", "weather", True),
+            ("tool_call", "imageView", "/work/c.png", True), ("tool_call", "spawnAgent", "look at the tests", True), ("tool_call", "wait", None, False),
+            ("tool_call", "subAgentActivity", "/root/tests", True)])
+        self.assertEqual(len(steps), 14)
+        self.assertNotIn("thinking", str(frames))
 
     async def test_a_picture_it_made_is_a_step_and_a_file_to_copy_from_its_own_folder(self):
         subject, frames = await self.start("picture")

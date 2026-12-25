@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import type { Conversation, Question, Task } from '../../domain';
+import { type Conversation, type Task, versionOf } from '../../domain';
 import { canContinue, StopConfirm } from '../../features/task';
 import { appNow } from '../../bridge/clock';
 import { CONVERSATIONS_KEY } from '../../data/conversations';
+import { opensFiles } from '../../data/runtime';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { codeText } from '../../domain/errorText';
 import { canRetry, failedOf } from '../../domain/replyFailure';
@@ -22,7 +23,7 @@ import { TimeMark } from '../../ui/game';
 import { navigate } from '../../shell/nav';
 import { createChatActions, type StopTarget } from './actions';
 import { CharTabs } from './CharTabs';
-import { ChatApproval } from './ChatApproval';
+import { ChatApproval, ChatQuestion } from './ChatApproval';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { Composer } from './Composer';
 import { DeleteCard, SwapCard, type SwapAsk } from './ConvDialogs';
@@ -31,7 +32,7 @@ import { LiveTail } from './LiveTail';
 import { Examples, MessageList, timeLine, useOneTabStop, walkLines } from './MessageList';
 import { ChatEmpty, useChatMotion } from './motion';
 import { RosterEnd } from './RosterEnd';
-import { chatStream, runEndLabel } from './stream';
+import { runEndLabel } from './stream';
 import { kernelState, useCharacters, useChatTasks, useConversations, useConvOwner, usePiKeyMissing, usePresent, useRuntime, useTurns, type ChatCharacter } from './useChatData';
 import { useChatFeed } from './useChatFeed';
 import { useSettledTurns } from './useTurnData';
@@ -132,17 +133,15 @@ export function ChatPage() {
   const defaultTask = tasksQ.data?.task ?? null;
   const headerRun = tasksQ.data?.run ?? null;
   const activeTurn = tasksQ.data?.activeTurn;
-  // Requests of this topic still waiting: the stream shows one line that leads to them on the tasks page.
-  const requests: Question[] = useMemo(() => (tasksQ.data?.questions ?? []).filter((r) => r.conversation_id === conv), [tasksQ.data, conv]);
-  // An approval is decided at the stream's end, under the reply that waits for it.
+  // Both are answered at the stream's end, under the reply that waits for it.
+  const requests = (tasksQ.data?.questions ?? []).filter((r) => r.conversation_id === conv);
   const asks = (tasksQ.data?.approvals ?? []).filter((a) => a.work && !a.work.job_id && a.work.conversation_id === conv);
   // What agentd kept of a turn it could not store whole is less than the live reply, which stays in its place.
   const unsaved = feed.replies.flatMap((r) => (r.unsaved ? [r.line_id] : [])).join('\n');
-  const kept = useMemo(() => turns.messages.filter((m) => {
+  const messages = useMemo(() => turns.messages.filter((m) => {
     const id = ('turn_id' in m && m.turn_id) || '';
     return !(id && unsaved.split('\n').includes(id)) && (!wordless.includes(m) || settled.data?.has(id));
   }), [turns.messages, settled.data, unsaved]);
-  const messages = useMemo(() => chatStream(kept, requests), [kept, requests]);
   // A line shows under her no-topic key only until the list names the topic it opened: once that topic is deleted it stays gone.
   const named = useRef(new Set<string>());
   for (const c of [...list, ...archived]) named.current.add(c.id);
@@ -342,8 +341,9 @@ export function ChatPage() {
   const onOpenTrace = dev ? openTrace : undefined;
   const tail = (
     <>
-      <LiveTail replies={replies} roleName={roleName} headUrl={who?.head} frontTitle={headerRun ? (defaultTask?.title ?? null) : null} runEnd={runEnd} onFront={openTask} onQueue={(t) => void actions.queueSide(t)} queueOff={queueOff} onRetry={(r) => actions.resend(r.said, r.options)} sending={sending} mendedAt={runtime.data?.wire.mended_at} textOnly={textOnly} onQuote={history ? undefined : quoteLive} onOpenTrace={onOpenTrace} />
+      <LiveTail replies={replies} tools={feed.tools} roleName={roleName} headUrl={who?.head} frontTitle={headerRun ? (defaultTask?.title ?? null) : null} runEnd={runEnd} onFront={openTask} onQueue={plugins.personal_agent ? (t) => void actions.queueSide(t) : undefined} queueOff={queueOff} onRetry={(r) => actions.resend(r.said, r.options)} sending={sending} mendedAt={runtime.data?.wire.mended_at} textOnly={textOnly} onQuote={history ? undefined : quoteLive} onOpenTrace={onOpenTrace} />
       {asks.map((a) => <ChatApproval key={a.id} item={a} onDone={refetchTasks} />)}
+      {requests.map((r) => <ChatQuestion key={versionOf(r)} item={r} now={now} onDone={refetchTasks} />)}
     </>
   );
   let body;
@@ -368,7 +368,6 @@ export function ChatPage() {
           messages={messages}
           conv={conv!}
           roleName={roleName}
-          requests={requests}
           roleId={character}
           names={chars.data?.names ?? {}}
           headUrl={who?.head}
@@ -442,6 +441,7 @@ export function ChatPage() {
               kernelError={runtime.data?.info.error}
               failed={failed} sending={sending} notice={notice}
               lookOff={lookOff}
+              canAttach={opensFiles(plugins.personal_agent, runtime.data?.wire.routes.chat.backend)}
               topicId={slot}
               quote={quote} onClearQuote={() => setQuote(null)}
               onSend={(text, o) => {

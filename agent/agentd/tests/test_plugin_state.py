@@ -17,7 +17,7 @@ from test_capabilities import no_network, voice
 
 
 def server(**overrides):
-    fields = dict(character_agent=NS(engine=NS(capability=lambda: {"state": "configured", "reason": None})),
+    fields = dict(character_agent=NS(engine=NS(capability=lambda route="chat": {"state": "configured", "reason": None})),
                   voice=voice(None), voice_kind="gsv_api", speech=object(), muted=False, _speech_failed=None,
                   _tts_last=None, motion=NS(service_url="http://127.0.0.1:1"), mocap=None)
     fields.update(overrides)
@@ -59,6 +59,15 @@ class PluginStateTest(unittest.TestCase):
             ready = collect(server(live_key=NS(read=lambda: "live-only"), character_agent=None))["screen_live"]
             self.assertEqual(ready["state"], "usable")
             self.assertNotIn("live-only", str(ready))
-            engine = NS(capability=lambda: {"state": "configured", "reason": None}, config=lambda: {"backend": "claude"})
+            engine = NS(capability=lambda route="chat": {"state": "configured", "reason": None}, config=lambda: {"backend": "claude"})
             chat = collect(server(live_key=NS(read=lambda: ""), character_agent=NS(engine=engine)))["screen_live"]
             self.assertEqual(chat["state"], "usable")
+
+    def test_the_brief_needs_the_account_of_the_background_engine(self):
+        ready, out = {"state": "configured", "reason": None}, {"state": "unavailable", "reason": "native_login_required"}
+        for chat, background, brief, talk in ((ready, out, "missing_account", "usable"), (out, ready, "usable", "missing_account")):
+            engine = NS(capability=lambda route="chat", at={"chat": chat, "background": background}: at[route])
+            with self.subTest(brief=brief), running("daily_brief", "light_ai"):
+                states = collect(server(character_agent=NS(engine=engine)))
+                self.assertEqual((states["daily_brief"]["state"], states["light_ai"]["state"]), (brief, talk))
+                self.assertEqual(states["daily_brief"]["account"]["error"], background["reason"])

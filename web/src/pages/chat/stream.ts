@@ -1,4 +1,3 @@
-import type { Message, Question } from '../../domain';
 import i18next from '../../i18n';
 
 const among = <T extends string>(ids: readonly T[], id: string): id is T => (ids as readonly string[]).includes(id);
@@ -15,19 +14,4 @@ export const turnSource = (source: string): string | undefined => (among(TURN_SO
 export function runEndLabel(phase: string, outcome: string | null): string {
   if (phase !== 'completed') return turnState(phase) ?? phase;
   return i18next.t(outcome === 'failed' ? 'common:status.failed' : 'common:status.completed');
-}
-
-/** The conversation stream: its turns as agentd stored them, with the topic's waiting requests placed at their times. */
-export function chatStream(turns: readonly Message[], requests: readonly Question[]): Message[] {
-  const extra = requests
-    .map((q) => ({ at: q.since, m: { kind: 'question', question_id: q.id, at: q.since } as Message }))
-    .sort((a, b) => a.at - b.at);
-  const out: Message[] = [];
-  let i = 0;
-  for (const m of turns) {
-    const at = 'at' in m ? (m.at ?? null) : null;
-    for (let x = extra[i]; at != null && x && x.at < at; x = extra[++i]) out.push(x.m);
-    out.push(m);
-  }
-  return [...out, ...extra.slice(i).map((x) => x.m)];
 }

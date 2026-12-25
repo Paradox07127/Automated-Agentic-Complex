@@ -51,7 +51,6 @@
       "deepseekLogin": "DeepSeek Account",
       "chatgpt": "ChatGPT Account"
     },
-    "defaultAccount": "Default Account",
     "appDefault": "App Default",
     "level": {
       "off": "Off",
@@ -476,7 +475,6 @@
     "apikey": "API Key",
     "acct": "Account Source",
     "kernelLogin": "Sign In",
-    "provider": "Service Provider",
     "chatModel": "Model",
     "think": "Thinking Level",
     "mtest": "Test Connection",
@@ -586,7 +584,6 @@
     "apikey": "pi key credentials",
     "acct": "sign in credentials",
     "kernelLogin": "sign in sign out account browser ChatGPT Claude subscription",
-    "provider": "openai anthropic deepseek xai grok compatible",
     "chatModel": "pi default model",
     "think": "pi reasoning",
     "mtest": "test connectivity",
@@ -733,7 +730,6 @@
     "apiBase": "Change API URL",
     "acct": "Switch Account Source",
     "login": "Go to Sign In",
-    "provider": "Enter Service Provider and Model",
     "exe": "Choose Executable",
     "runsrc": "Switch Runtime Source",
     "connection": "Choose Model Provider",
@@ -811,7 +807,6 @@
     "onb": "Runs the first-run setup again: Operator, model connection and voice",
     "agentd": "Shows whether the background service is running",
     "mainEffort": "How much the model thinks before it answers",
-    "provider": "Which service the models are called through",
     "capUsd": "Once today’s model spending reaches this, background work such as tidying memory, speaking up unprompted and writing reports pauses; chat and the tasks you assign go on",
     "capTokens": "Once today’s token use reaches this, background work such as tidying memory, speaking up unprompted and writing reports pauses; chat and the tasks you assign go on",
     "mainModel": "The model this AI engine uses by default",
@@ -959,6 +954,7 @@
         "page": "Full chat page and topic list",
         "profile": "The $t(common:nav.profile) tab",
         "reminders": "Your reminders in the $t(tasks:page.tabs.sched) tab",
+        "attach": "Input + to add files, or drop files on the Operator",
         "keys": "The $t(common:nav.chat) and $t(home:right.sched) buttons",
         "ring": "$t(surfaces:ring.goChat)",
         "palette": "$t(common:nav.chat)",
@@ -998,7 +994,6 @@
       },
       "personal_agent": {
         "tasks": "$t(tasks:page.newSchedule)",
-        "attach": "Input + to add files, or drop files on the Operator",
         "palette": "$t(common:actions.assignTask) {{key}}"
       },
       "computer_use": {

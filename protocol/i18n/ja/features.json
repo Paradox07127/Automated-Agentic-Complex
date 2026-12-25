@@ -120,8 +120,6 @@
     "note": {
       "label": "追加の要望（このカードのみ）",
       "placeholder": "例：金額は小数点以下2桁にする",
-      "useKernel": "選択中のAIエンジンを使う",
-      "useKernelNamed": "選択中のAIエンジンを使う（{{name}}）",
       "empty": "先に追加の要望を書いてください"
     }
   },

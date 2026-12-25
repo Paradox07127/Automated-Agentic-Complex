@@ -20,7 +20,7 @@ related: quick-input, dispatch-tasks, import-pack, filters
 > [!WARNING]
 > 只有「问她…」会打开输入框，让你先写一句再发。其他几个点了就发出去。不想发，点右上角的 ✕。
 
-读取、分析和「读取网页」要先打开[派发任务与定时任务](app:features/plugins.personal_agent)，它默认关着；「读取网页」还要[允许她联网](app:settings/kernel/webAccess)。没打开派发任务与定时任务时，文件和链接只有「问她…」，文字仍有「翻译」和「解释」。几种东西一起拖，会直接打开输入框。
+「读取网页」要先[允许她联网](app:settings/kernel/webAccess)。AI 引擎选的是 Pi 时，读取、分析和「读取网页」还要先打开[派发任务与定时任务](app:features/plugins.personal_agent)，它默认关着；没打开时，文件和链接只有「问她…」，文字仍有「翻译」和「解释」。几种东西一起拖，会直接打开输入框。
 
 ## 能读哪些文件
 

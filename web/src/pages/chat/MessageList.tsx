@@ -1,11 +1,10 @@
 import { Fragment, memo, useEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Message, Question } from '../../domain';
+import type { Message } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import i18next, { intlLocale } from '../../i18n';
 import { Btn } from '../../ui';
 import { TimeMark } from '../../ui/game';
-import { navigate } from '../../shell/nav';
 import { TextMessage, type TextMessageProps } from './TextMessage';
 import styles from './Chat.module.css';
 import msg from './Messages.module.css';
@@ -72,11 +71,11 @@ export function useOneTabStop(area: RefObject<HTMLElement | null>, shown: boolea
   }, [shown]);
 }
 
-/** Keys by turn or request id; the user's lines have none, so time and text, told apart by their order. */
+/** Keys by turn id; the user's lines have none, so time and text, told apart by their order. */
 function keysOf(messages: Message[]): string[] {
   const seen = new Map<string, number>();
   return messages.map((m) => {
-    const base = m.kind === 'ai' && m.turn_id ? `ai:${m.turn_id}` : m.kind === 'question' ? `q:${m.question_id}` : `${m.kind}:${'at' in m ? m.at : ''}:${'text' in m ? m.text : ''}`;
+    const base = m.kind === 'ai' && m.turn_id ? `ai:${m.turn_id}` : `${m.kind}:${'at' in m ? m.at : ''}:${'text' in m ? m.text : ''}`;
     const n = seen.get(base) ?? 0;
     seen.set(base, n + 1);
     return n === 0 ? base : `${base}#${n}`;
@@ -87,8 +86,6 @@ export interface MessageListProps extends Pick<TextMessageProps, 'roleName' | 'h
   messages: Message[];
   /** The topic they are of. */
   conv: string;
-  /** This topic's waiting requests: one line at the first leads to them on the tasks page. */
-  requests: Question[];
   /** Active character id and the names of all; a reply by another character is signed with its name. */
   roleId: string | null;
   names: Record<string, string>;
@@ -128,12 +125,11 @@ function Day({ rows, children }: { rows: number; children: ReactNode }) {
 /** The conversation stream, with a time line after a long quiet. */
 export function MessageList(p: MessageListProps) {
   const { t, i18n } = useTranslation(['chat', 'common']);
-  const { messages, roleName, requests, roleId, headUrl, onQuote, onOpenTrace } = p;
+  const { messages, roleName, roleId, headUrl, onQuote, onOpenTrace } = p;
   if (messages.length === 0 && p.onExample) return <Examples onPick={p.onExample} />;
 
   const nowDay = new Date(p.now).toDateString();
   const lastReply = messages.findLastIndex((m) => m.kind === 'ai');
-  const firstAsk = messages.find((m) => m.kind === 'question')?.question_id;
   const gap: Array<number | null> = [];
   const first: boolean[] = [];
   let prevAt: number | null = null;
@@ -149,7 +145,7 @@ export function MessageList(p: MessageListProps) {
     const quiet = at != null && prevAt != null && at - prevAt >= GAP_MS;
     prevAt = at ?? prevAt;
     gap.push(quiet ? at : null);
-    // A head on the first line of each speaker's run only. Tool rows and the requests line do not break a run; another
+    // A head on the first line of each speaker's run only. Tool rows do not break a run; another
     // speaker, another character's reply and a time line do.
     if (quiet) lastSpeaker = null;
     const speaker = m.kind === 'me' ? 'me' : m.kind === 'ai' ? `ai:${m.character_id ?? roleId ?? ''}` : null;
@@ -184,20 +180,6 @@ export function MessageList(p: MessageListProps) {
             onOpenTrace={onOpenTrace}
             onQuote={onQuote}
           />
-        );
-      }
-      case 'question': {
-        // The first waiting request carries the line for all of them.
-        const r = m.question_id === firstAsk && requests.find((x) => x.id === firstAsk);
-        if (!r) return null;
-        return (
-          <div className={msg.msg} data-kind="asks">
-            <span className={msg.foot}>
-              <Btn variant="ghost" size="sm" tail="chev" onClick={() => navigate({ page: 'tasks', sel: r.job_id ?? r.id })}>
-                {t('stream.asks', { count: requests.length })}
-              </Btn>
-            </span>
-          </div>
         );
       }
     }

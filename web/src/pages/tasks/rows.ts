@@ -2,6 +2,7 @@
 import { AGENT_NAME, formatDuration, isEnded, type Approval, type Question, type Task } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import type { Timed } from '../../domain/timed';
+import { toolName } from '../../data/runTools';
 import i18next from '../../i18n';
 import { pendingOf, type TasksView } from './model';
 import { dayName, dayText, timeText } from './timed';
@@ -72,7 +73,7 @@ export function runGroups(view: TasksView, now: number): RowGroup[] {
         state: queued ? i18next.t('tasks:rows.queued')
           : waiting ? i18next.t(wait ? `tasks:board.wait.${wait}` : 'common:status.pending')
           : thinking ? i18next.t('common:status.thinking')
-          : t.tool ? i18next.t('tasks:board.toolRunning', { tool: t.tool })
+          : t.tool ? i18next.t('tasks:board.toolRunning', { tool: toolName(t.tool) })
           : i18next.t('common:status.inProgress'),
         sub: queued ? [i18next.t('tasks:rows.queuedSub')]
           : t.engine ? [AGENT_NAME[t.engine]!]

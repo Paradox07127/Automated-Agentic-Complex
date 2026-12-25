@@ -78,7 +78,7 @@ export function ModelTestRow() {
   );
 }
 
-export function PiSections({ provider, background }: { provider?: ReactNode; background?: ReactNode }) {
+export function PiSections({ background }: { background?: ReactNode }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, ro, agentdOff, models } = useSettings();
   const c = useControls();
@@ -207,7 +207,6 @@ export function PiSections({ provider, background }: { provider?: ReactNode; bac
             </div>
           )}
         </SetRow>
-        {provider}
       </SetSection>
 
       <SetSection title={t('engine.model')}>
@@ -241,10 +240,6 @@ export function PiSections({ provider, background }: { provider?: ReactNode; bac
             <SetRow id="images" title={labelOf('images')} desc={i18next.t('settings:rowDesc.images')} control={c.toggle('images', labelOf('images'))} />
             <SetRow id="reasoning" title={labelOf('reasoning')} desc={i18next.t('settings:rowDesc.reasoning')} control={c.toggle('reasoning', labelOf('reasoning'))} />
           </>
-        )}
-        {/* A runtime provider of Pi's own runs the runtime's model, not the connection's above. */}
-        {String(model.value('provider') ?? '') !== '' && (
-          <SetRow id="mainModel" title={labelOf('mainModel')} desc={i18next.t('settings:rowDesc.mainModel')} control={c.text('mainModel', labelOf('mainModel'), t('shared.modelId'))} />
         )}
         {background}
       </SetSection>

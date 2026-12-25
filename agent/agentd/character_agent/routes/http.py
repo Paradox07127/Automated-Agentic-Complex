@@ -30,7 +30,7 @@ def _her_tasks(controller):
     return on
 
 
-SNAPSHOT = {'interactions': lambda controller: {'requests': controller.interactions.list()},
+SNAPSHOT = {'interactions': lambda controller: {'requests': controller.open_questions()},
             'work': lambda controller: work_list.page(controller.server)}
 
 
@@ -109,8 +109,7 @@ def send_to_work(h, controller, ident, body):
         piece = _piece(controller, ident)  # here, as a request sent again asks for work that may have gone on under another id
         conversation = piece['conversation_id']
         try:
-            sent, now = work_list.send(controller, piece, body['text'], use_current_backend=body.get('use_current_backend', False),
-                                       character_id=piece['character_id'],
+            sent, now = work_list.send(controller, piece, body['text'], character_id=piece['character_id'],
                                        **({'conversation_id': conversation} if is_conversation_id(conversation) else {}))
         except KernelNotReady as error:
             return 503, {'error': error.code, 'runtime': error.runtime}

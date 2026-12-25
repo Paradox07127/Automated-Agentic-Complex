@@ -120,8 +120,6 @@
     "note": {
       "label": "补充要求（只作用于这张卡）",
       "placeholder": "例如：金额保留两位小数",
-      "useKernel": "使用当前选中的 AI 引擎",
-      "useKernelNamed": "使用当前选中的 AI 引擎（{{name}}）",
       "empty": "请先填写补充要求"
     }
   },

@@ -1,4 +1,5 @@
 import os
+import re
 from pathlib import Path
 import threading
 
@@ -27,7 +28,7 @@ WEB_ACCESS = SPECS["web_access"]["options"]  # each allows what the one before i
 # Whether her engines ask before they act, from the most asking to the least: every time; what the engine's own check, or on Pi and
 # ACP the app's, finds grave and the user did not ask for; never
 APPROVAL_MODES = ("ask", "auto", "all")
-EFFORTS = (None, "low", "medium", "high", "xhigh", "max")
+EFFORT = re.compile(r"[^\s-]\S{0,31}")  # a level as an engine names it: which ones there are is the engine's to say
 
 
 def engine_defaults(backend):
@@ -243,7 +244,7 @@ class RuntimeSettings:
             if path is not None and (not isinstance(path, str) or not os.path.isabs(path) or len(path) > 4096):
                 raise ValueError(code)
         # Semantic work has its own. None: low for her own lines, else the harness's own.
-        if result["effort"] not in EFFORTS:
+        if result["effort"] is not None and (not isinstance(result["effort"], str) or not EFFORT.fullmatch(result["effort"])):
             raise ValueError("invalid_runtime_effort")
         kept = result["models_by_backend"]
         if not isinstance(kept, dict) or set(kept) - set(BACKENDS):

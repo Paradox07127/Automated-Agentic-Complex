@@ -47,7 +47,7 @@ export function useSettingsData() {
     refetchInterval: (q) => (q.state.data?.chatgpt.pending ? PENDING_POLL_MS : false) });
   const diag = useDiagState({ ...once, select: slice });
   const blacklist = useBlacklist();
-  const scopes = useQuery({ ...SCOPES_QUERY, enabled: plugins.personal_agent, ...once });
+  const scopes = useQuery({ ...SCOPES_QUERY, enabled: plugins.light_ai, ...once });
   useEffect(
     () =>
       bridge.diag.subscribe(

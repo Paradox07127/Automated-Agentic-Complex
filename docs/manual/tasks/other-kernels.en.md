@@ -108,7 +108,7 @@ For DeepSeek Harness, install its desktop app on a Mac; on Windows, the terminal
 | [Account or API key](app:settings/kernel/acct) | A choice for Codex and DeepSeek Harness only; this describes Codex. “ChatGPT Account” uses whichever sign-in works, see below. “OpenAI API” is pay as you go, and supports only official OpenAI keys |
 | [Sign In](app:settings/kernel/kernelLogin) | Sign in to Codex or Claude Code, or out of it, in the browser here. The sign-in in the terminal is not affected. If you do not finish signing in within 5 minutes, start again. With a sign-in made here, the MCP servers and other settings you set up for it yourself have no effect; to use them, sign in in the terminal |
 | [Model for Chat](app:settings/kernel/mainModel) | If you choose none, the AI engine’s own default model is used (“Engine Default”); for Codex, that is the one you chose in its configuration file. For newly released models, click “Refresh List” |
-| [Thinking Level for Chat](app:settings/kernel/mainEffort) | Higher means she thinks longer, and uses more quota. **App Default**: your chats use the engine's own setting, and lines she starts herself use Low, which is faster and cheaper |
+| [Thinking Level for Chat](app:settings/kernel/mainEffort) | The engine and the model decide which levels there are. Higher means she thinks longer, and uses more quota; ultra uses the most of your plan. **App Default**: your chats use the engine's own setting, and lines she starts herself use Low, which is faster and cheaper |
 
 If your Codex configuration file names another model service, Codex works without a ChatGPT sign-in, and the account row says so. The app never moves to it by itself: you pick Codex.
 

@@ -72,6 +72,8 @@ export interface ComposerProps {
   /** Text of a message that failed to send; kept for 「重新发送」. */
   failed: { text: string; reason: string; code?: string; options?: SendOptions } | null;
   sending: boolean;
+  /** Whether her engine opens files (opensFiles). */
+  canAttach: boolean;
   /** Why 看一眼屏幕 is off (screenshot sharing is off), else null. */
   lookOff?: string | null;
   /** One line from the last send's receipt (scope warning). */
@@ -208,7 +210,7 @@ export function Composer(p: ComposerProps) {
   const d = useSyncExternalStore(watchInput, () => kept(key));
   const { text } = d.input;
   const [note, setNote] = useState<string | null>(null);
-  const canAttach = usePlugins().personal_agent;
+  const { canAttach } = p;
   const noModel = NO_MODEL.has(p.modelError ?? p.kernel?.reason ?? '');
   const now = useRef(key);
   now.current = key;
@@ -282,8 +284,8 @@ export function Composer(p: ComposerProps) {
     if (mic.live.current) return mic.end();
     if (said === '' || p.sending || p.busy || [...pending].some((job) => job.sending && at(job.topic) === at(key))) return;
     if ([...said].length > MAX_MESSAGE) return setNote(t('composer.tooLong', { max: MAX_MESSAGE }));
-    // A kept scope goes in place of files; files picked since wait in the tray for the next line. With personal_agent off agentd
-    // takes neither, so the line goes without them and they wait too.
+    // A kept scope goes in place of files; files picked since wait in the tray for the next line. Where her engine opens no files
+    // agentd takes neither, so the line goes without them and they wait too.
     const withheld = !canAttach && (d.files.length > 0 || d.scope != null);
     const from: Draft = !canAttach ? { input: d.input, files: [], look: d.look } : d.scope ? { ...d, files: [] } : d;
     const waiting = canAttach && d.scope ? d.files.length : 0;

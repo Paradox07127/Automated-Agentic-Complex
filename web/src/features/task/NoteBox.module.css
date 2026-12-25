@@ -33,11 +33,6 @@
   gap: var(--ef-sp-8);
 }
 
-.kernel {
-  font-size: var(--ef-fs-caption);
-  color: var(--ef-text-2);
-}
-
 .sp {
   flex: 1;
 }

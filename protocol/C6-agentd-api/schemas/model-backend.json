@@ -8,7 +8,7 @@
       "type": "string"
     },
     "reasoning_effort": {
-      "$ref": "model-settings-request.json#/properties/reasoning_effort"
+      "type": "string"
     },
     "has_key": {
       "type": "boolean"

@@ -51,7 +51,6 @@
       "deepseekLogin": "DeepSeek 账号",
       "chatgpt": "ChatGPT 账号"
     },
-    "defaultAccount": "默认账号",
     "appDefault": "应用默认",
     "level": {
       "off": "关闭 Off",
@@ -469,7 +468,6 @@
     "apikey": "API Key",
     "acct": "账号来源",
     "kernelLogin": "登录",
-    "provider": "服务提供方",
     "chatModel": "模型",
     "think": "思考强度",
     "mtest": "测试连接",
@@ -579,7 +577,6 @@
     "apikey": "pi 密钥 凭据",
     "acct": "登录 凭据",
     "kernelLogin": "登录 登出 账号 浏览器 ChatGPT Claude 订阅",
-    "provider": "openai anthropic deepseek xai grok 兼容",
     "chatModel": "pi 默认模型",
     "think": "pi 推理",
     "mtest": "测试 连通",
@@ -726,7 +723,6 @@
     "apiBase": "修改 API 地址",
     "acct": "切换账号来源",
     "login": "前往登录",
-    "provider": "填写服务提供方与模型",
     "exe": "选择可执行文件",
     "runsrc": "切换运行来源",
     "connection": "选择模型提供方",
@@ -804,7 +800,6 @@
     "onb": "重新执行首次设置向导：选择角色、配置模型与语音",
     "agentd": "查看后台服务运行状态",
     "mainEffort": "控制模型生成回复前的推理深度",
-    "provider": "选择调用模型所使用的服务提供方",
     "capUsd": "当日模型费用达到上限后，整理记忆、主动搭话、写简报等后台工作暂停；对话和派发的任务不受影响",
     "capTokens": "当日 Token 用量达到上限后，整理记忆、主动搭话、写简报等后台工作暂停；对话和派发的任务不受影响",
     "mainModel": "该 AI 引擎默认使用的模型",
@@ -952,6 +947,7 @@
         "page": "整页对话与话题记录",
         "profile": "「$t(common:nav.profile)」页签",
         "reminders": "「$t(tasks:page.tabs.sched)」页签里的提醒",
+        "attach": "输入框「＋」添加文件，或直接拖文件给{{ta}}",
         "keys": "「$t(common:nav.chat)」和「$t(home:right.sched)」键",
         "ring": "「$t(surfaces:ring.goChat)」",
         "palette": "「$t(common:nav.chat)」",
@@ -991,7 +987,6 @@
       },
       "personal_agent": {
         "tasks": "「$t(tasks:page.newSchedule)」",
-        "attach": "输入框「＋」添加文件，或直接拖文件给{{ta}}",
         "palette": "「$t(common:actions.assignTask)」{{key}}"
       },
       "computer_use": {

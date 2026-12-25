@@ -4,6 +4,7 @@ import type { StackPayload } from '../../../bridge/protocol';
 import { watchStack } from '../../../bridge/stackWatch';
 import { AgentdCallError, call, get } from '../../../bridge/agentd';
 import type { AgentScopeResponse, CharacterRuntimeResponse } from '../../../bridge/agentd-routes.generated';
+import { opensFiles } from '../../../data/runtime';
 import i18next from '../../../i18n';
 import { isAskCard } from '../../../features/approval';
 import { reasonOrOff } from '../reason';
@@ -20,7 +21,7 @@ const newest = <T extends StackCard>(cards: T[]): T | null => cards.reduce<T | n
 /** The one card of `variant` the bubble shows, unless an approval, a question or a dropped file takes its place. */
 export const newestNotice = <V extends Variant>(cards: StackCard[], variant: V) => newest(cards.filter((c): c is Notice<V> => c.kind === 'notice' && c.variant === variant && !c.collapsed));
 
-/** agentd's read scope over the drop's files; null without files, with the personal agent off, or with none it can read. */
+/** agentd's read scope over the drop's files; null without files, for an engine that opens none, or with none it can read. */
 async function scopeOf(card: DropCard, agent: boolean): Promise<DropScope | null> {
   const files = card.items.filter((i): i is Extract<DropItem, { kind: 'file' }> => i.kind === 'file');
   if (!agent || !files.length) return null;
@@ -29,6 +30,9 @@ async function scopeOf(card: DropCard, agent: boolean): Promise<DropScope | null
     throw e;
   });
 }
+
+/** Whether her engine opens files and pages; one that cannot be read counts as one that opens none. */
+const opens = async (tasks: boolean) => tasks || get<CharacterRuntimeResponse>('/character/runtime').then((r) => opensFiles(false, r.routes.chat.backend), () => false);
 
 /** Whether her web access is on at all: 读网页 needs it. */
 const webOn = () => get<CharacterRuntimeResponse>('/character/runtime').then((r) => r.web.search_via !== null, () => false);
@@ -66,8 +70,8 @@ function waitingOffer(card: DropCard, agent: boolean): DropOffer | null {
   return likely && { card, scope: null, ...likely, busy: null, note: null, waiting: true };
 }
 
-/** What the bubble takes from the stack: the approvals, then her questions (oldest first; `folded`: put away by ✕) and the newest of each notice. `agent`: the personal agent runs. */
-export function useBubbleCards(agent: boolean) {
+/** What the bubble takes from the stack: the approvals, then her questions (oldest first; `folded`: put away by ✕) and the newest of each notice. `tasks`: 派发任务与定时任务 runs. */
+export function useBubbleCards(tasks: boolean) {
   const [cards, setCards] = useState<StackCard[]>([]);
   const [offer, setOffer] = useState<DropOffer | null>(null);
   const asked = useRef(new Set<string>());
@@ -80,19 +84,19 @@ export function useBubbleCards(agent: boolean) {
     const same = latestDrop.current === drop?.id;
     latestDrop.current = drop?.id;
     if (!drop || asked.current.has(drop.id)) return setOffer(null);
-    // Turning the agent back on must not submit a file dropped while it was off.
+    // Turning the tasks on again must not submit a file dropped while they were off.
     if (same) {
-      if (!agent) {
-        const plain = dropChoices(drop.items, null, false, false) ?? { kind: 'files' as const, acts: [] };
-        setOffer((o) => ({ card: drop, scope: null, ...plain, busy: o?.busy ?? null, note: o?.note ?? null }));
-      }
+      const plain = dropChoices(drop.items, null, false, false) ?? { kind: 'files' as const, acts: [] };
+      setOffer((o) => (tasks && o ? o : { card: drop, scope: null, ...plain, busy: o?.busy ?? null, note: o?.note ?? null }));
       return;
     }
     let live = true;
     const gone = () => !live || asked.current.has(drop.id);
-    setOffer(waitingOffer(drop, agent));
-    void scopeOf(drop, agent)
-      .then(async (scope) => {
+    setOffer(waitingOffer(drop, tasks));
+    void opens(tasks)
+      .then(async (agent) => {
+        if (gone()) return;
+        const scope = await scopeOf(drop, agent);
         if (gone()) return;
         const web = agent && drop.items.length === 1 && drop.items[0]!.kind === 'url' && await webOn();
         if (gone()) return;
@@ -108,7 +112,7 @@ export function useBubbleCards(agent: boolean) {
         setOffer({ card: drop, scope: null, kind, acts: [], busy: null, note: i18next.t('surfaces:bubble.dropFailed', { reason: reasonOrOff(e) }) });
       });
     return () => { live = false; };
-  }, [drop?.id, agent]);
+  }, [drop?.id, tasks]);
 
   /** The card goes from here and from native's stack. */
   const putDrop = (id: string) => {

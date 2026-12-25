@@ -5,7 +5,7 @@ export const KERNEL_MODELS: Partial<Record<string, WireKernelModels>> = {
   codex: {
     kernel: 'codex',
     models: [
-      { id: 'gpt-6.2-sol', name: 'GPT-6.2-Sol', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], default_effort: 'low', default: true },
+      { id: 'gpt-6.2-sol', name: 'GPT-6.2-Sol', efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'], default_effort: 'low', default: true },
       { id: 'gpt-6.2-sol-mini', name: 'GPT-6.2-Sol-Mini', efforts: ['low', 'medium', 'high'], default_effort: 'medium', default: false },
     ],
     listed_at: 1796000000,

@@ -73,8 +73,7 @@ export function engineStop(vals: Vals, runtime: RuntimeView, models: WireModelSe
     const bi = kernelBreak(cur);
     if (bi >= 0) return { reason: breakLabel(bi) ?? i18next.t('settingsGroups:kernel.status.notReady') };
   }
-  // A runtime provider of Pi's own does not use the model connection's account; agentd judges its credentials.
-  if (pi && models && !runtime.wire.provider) {
+  if (pi && models) {
     const stop = piAccount(models, vals);
     // agentd takes a model on this computer without a key by itself.
     if (stop && !(runtime.ready && models.provider === 'compatible')) return stop;

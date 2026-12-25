@@ -350,14 +350,14 @@ def stop(controller, work):
     return c.server.sessions.interrupt(work['session_id']) == 'interrupted'
 
 
-def send(controller, work, said, meant='', *, said_in=None, shown=None, files=None, use_current_backend=False, **submit):
+def send(controller, work, said, meant='', *, said_in=None, shown=None, files=None, **submit):
     """The user's words into work, whatever it does now: (a key of services.work.SENT, the id of the work that has them). They answer
     her question, never an approval card. said_in: the chat turn that heard them, which goes on itself with an answer no task can take
     ('here'); None: they were typed at the work. shown: as in Message. files: those it must write from now on; None: as before.
     submit: how a job begins that goes on with the task of a chat."""
     c, server = controller, controller.server
     if work['kind'] == 'job':
-        return c.job_runner.send(work['id'], said, meant, said_in=said_in, shown=shown, files=files, use_current_backend=use_current_backend), work['id']
+        return c.job_runner.send(work['id'], said, meant, said_in=said_in, shown=shown, files=files), work['id']
     if work['kind'] == 'session':
         if not work['once']: c.job_runner.may_work_in(work['cwd'], server.sessions.sessions[work['session_id']].mode)
         with server._announce_lock:  # before the turn starts, so its own end is not forgotten

@@ -56,6 +56,9 @@ export function useRuntimePublic<T = WireRuntimePublic>({ select, enabled = true
   return useQuery({ ...RUNTIME_QUERY, select, enabled });
 }
 
+/** Whether her engine opens files of itself: Pi gets its file tools with `tasks` 派发任务与定时任务. */
+export const opensFiles = (tasks: boolean, engine: string | undefined): boolean => tasks || (engine !== undefined && engine !== 'pi');
+
 /** One part of it, read only while a kernel plug-in that owns it runs. */
 export function useKernelRead<T>(select: (r: WireRuntimePublic) => T) {
   const plugins = usePlugins();

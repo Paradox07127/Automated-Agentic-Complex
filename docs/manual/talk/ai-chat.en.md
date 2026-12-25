@@ -113,7 +113,7 @@ A message can be at most 8000 characters.
 - To stop a reply that is still being written, click “Stop” to the right of the input box. You can also type or say “stop”. When you go on after that, she still knows what she had read and how far she was.
 - If you say “be quiet” or “stop talking” while she is busy with a task, she only goes silent: the task goes on, and the rest of her reply is shown as text.
 - When “Not saved: the disk may be full.” shows under a reply, that exchange is gone after a restart. Free some disk space, then say again what you want to keep.
-- “＋” adds files and images. To ask more about the same file, you need not add it again. Turn on [Features › Tasks & Schedules](app:features) first; it is off by default. Each image can be at most 5 MiB.
+- “＋” adds files and images. To ask more about the same file, you need not add it again. When the AI engine is Pi, turn on [Features › Tasks & Schedules](app:features) first; it is off by default. Each image can be at most 5 MiB.
 - “Include Read My Screen” under “＋” also sends her the window behind the main window. [Read My Screen](app:features/plugins.screen_reading) must be on. When the window has no text to read, [Attach Screenshots](app:features/shot) must be on as well. When the window cannot be read, the message is not sent, and the reason appears next to the input box.
 
 **When you do not know how to do something, just ask her**, for example “Turn on Read My Screen for me” or “Why was there no sound just now?”. She checks the manual and the current state, then gives you buttons you can click. When you ask her to turn a feature on or off, or to change whether she speaks up on her own, Do Not Disturb, its hours, or the reply language, she changes it at once and tells you, with an **Undo** button under her reply. She can neither see nor change keys and passwords: enter those in Settings yourself.
@@ -142,7 +142,7 @@ To answer something she said on her own, just go on talking; you need not click 
 | [Daily Spending Limit](app:settings/kernel/capUsd) | Once reached, the background calls she starts by herself stop. **Your own chats with her are not blocked** | No limit |
 | [Daily Token Limit](app:settings/kernel/capTokens) | The same, counted in tokens | No limit |
 | [Allow the Operator Online](app:settings/kernel/webAccess) | Whether she can search the web and read pages | Search Only |
-| [Allow the Operator to Ask You via Question Cards](app:settings/kernel/k_ask) | When key information is missing, she first asks you with a card. After you turn it off, you can still answer the questions already asked | On |
+| [Allow the Operator to Ask You via Question Cards](app:settings/kernel/k_ask) | When key information is missing, she first asks you with a card, in the chat and on the desktop. After you turn it off, you can still answer the questions already asked | On |
 | [Reply Language](app:settings/general/replyLang) | See [Reply Language](reply-language.en.md) | Follow the Chat |
 | [Do Not Disturb Hours](app:features/quiet_hours) | Do Not Disturb turns on by itself during these hours | Off |
 

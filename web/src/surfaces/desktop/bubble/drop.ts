@@ -19,7 +19,7 @@ export interface DropScope {
 /**
  * The card a drop gets, its choices in the row's order after 问角色… (the primary last); null for a drop with no card (several
  * kinds, files with folders, more than one link or text, a file she cannot read), which opens 快速输入 as before.
- * `scope` is agentd's over the dropped files, null without one; `agent`: the personal agent runs, which the file, folder and
+ * `scope` is agentd's over the dropped files, null without one; `agent`: her engine opens files and pages, which the file, folder and
  * page choices need; `web`: web access is not off, which 读网页 needs.
  */
 export function dropChoices(items: DropItem[], scope: DropScope | null, agent: boolean, web: boolean): { kind: DropKind; acts: DropAct[] } | null {

@@ -51,7 +51,6 @@
       "deepseekLogin": "DeepSeek アカウント",
       "chatgpt": "ChatGPT アカウント"
     },
-    "defaultAccount": "デフォルトのアカウント",
     "appDefault": "アプリのデフォルト",
     "level": {
       "off": "オフ Off",
@@ -469,7 +468,6 @@
     "apikey": "API Key",
     "acct": "アカウントの種類",
     "kernelLogin": "ログイン",
-    "provider": "サービスプロバイダー",
     "chatModel": "モデル",
     "think": "思考の強さ",
     "mtest": "接続テスト",
@@ -579,7 +577,6 @@
     "apikey": "pi キー 認証情報",
     "acct": "ログイン 認証情報",
     "kernelLogin": "ログイン ログアウト アカウント ブラウザ ChatGPT Claude サブスクリプション",
-    "provider": "openai anthropic deepseek xai grok 互換",
     "chatModel": "pi デフォルトのモデル",
     "think": "pi 推論",
     "mtest": "テスト 接続確認",
@@ -726,7 +723,6 @@
     "apiBase": "API URL を変更",
     "acct": "アカウントの種類を切り替え",
     "login": "ログインへ",
-    "provider": "サービスプロバイダーとモデルを入力",
     "exe": "実行ファイルを選択",
     "runsrc": "実行元を切り替え",
     "connection": "モデルプロバイダーを選択",
@@ -804,7 +800,6 @@
     "onb": "初回設定をもう一度行います：オペレーター、モデルの接続、音声",
     "agentd": "バックグラウンドサービスが動いているかを表示します",
     "mainEffort": "モデルが答える前にどれだけ考えるか",
-    "provider": "モデルをどのサービス経由で呼び出すか",
     "capUsd": "当日のモデル費用が上限に達すると、記憶の整理、自発的な声かけ、レポート作成などのバックグラウンド処理を止めます。会話と依頼したタスクは続きます",
     "capTokens": "当日のトークン使用量が上限に達すると、記憶の整理、自発的な声かけ、レポート作成などのバックグラウンド処理を止めます。会話と依頼したタスクは続きます",
     "mainModel": "このAIエンジンが標準で使うモデル",
@@ -952,6 +947,7 @@
         "page": "会話ページ全体とトピック一覧",
         "profile": "「$t(common:nav.profile)」タブ",
         "reminders": "「$t(tasks:page.tabs.sched)」タブのリマインダー",
+        "attach": "入力欄の「＋」でファイル追加、またはドロップ",
         "keys": "「$t(common:nav.chat)」と「$t(home:right.sched)」ボタン",
         "ring": "「$t(surfaces:ring.goChat)」",
         "palette": "「$t(common:nav.chat)」",
@@ -991,7 +987,6 @@
       },
       "personal_agent": {
         "tasks": "「$t(tasks:page.newSchedule)」",
-        "attach": "入力欄の「＋」でファイル追加、またはドロップ",
         "palette": "「$t(common:actions.assignTask)」{{key}}"
       },
       "computer_use": {

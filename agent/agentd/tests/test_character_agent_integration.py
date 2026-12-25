@@ -22,7 +22,7 @@ from character_agent.integration import CharacterAgentController
 from character_agent.services.interactions import question_text
 from character_agent.services.jobs import JobStore
 from character_agent.services.orchestration import OrchestrationTurn
-from character_agent.services.settings import RuntimeSettings
+from character_agent.services.settings import RuntimeSettings, engine_defaults
 from character_agent.services import work_list
 from character_agent.services.work import SENT
 from components.index import Index
@@ -714,6 +714,24 @@ class IntegrationTests(IntegrationFixture):
         finally:
             release.set(); self.controller.jobs.close()
 
+    def test_a_word_from_the_chat_goes_on_with_the_engine_set_now_and_one_under_way_keeps_its_own(self):
+        settings, jobs, sent = self.controller.settings, self.controller.jobs, []
+        settings.save({**settings.kept(), 'backend': 'codex', 'runtime_source': 'local'})
+        with patch.object(jobs, 'start'):
+            job = self.controller.submit_job('整理', '整理资料', '整理资料', config=settings.snapshot())['job_id']
+        engine = lambda: jobs.store.get(job, private=True)['payload']['config']['backend']  # noqa: E731
+        settings.save({**settings.kept(), **engine_defaults('pi'), 'backend': 'pi'})
+        def passes(session, prompt, options):
+            sent.append(options['tool_handler']('work_manage', {'action': 'send', 'work_id': job}))
+            yield from chat(session, prompt, options)
+        self.script = passes
+        with patch.object(jobs, 'start'), patch.object(jobs.store, 'claim', return_value=None):
+            self.line('标题改一下')
+            self.assertEqual((sent[-1]['message'], engine()), (SENT['joined'], 'codex'))
+            jobs.store.settle(job, 'failed', {'reason': 'usage_limit'}, from_states=('queued',))
+            self.line('继续')
+        self.assertEqual((sent[-1]['message'], engine()), (SENT['resumed'], 'pi'))
+
     def test_a_job_no_engine_may_run_says_why_when_it_is_asked_for_and_when_the_engine_changed_while_it_waited(self):
         def script(session, prompt, options):
             answers.append(options['tool_handler']('work_start', {'title': '整理', 'instruction': '整理资料'}))
@@ -1117,10 +1135,40 @@ class IntegrationTests(IntegrationFixture):
         for told in ('Read this message with the question', 'can answer on its card'): self.assertNotIn(told, prompts[-1])
         with patch.dict(plugins.resolved, personal_agent=False):
             self.controller.take_jobs(False)
+            self.assertEqual(self.request('GET', '/agent/interactions')[1]['requests'], [])  # its task cannot go on
             self.line('差旅报销')
         self.assertIn('报告用途？', prompts[-1])
         self.assertIn('turn on 「功能」里的「派发任务与定时任务」', prompts[-1])
         self.assertNotIn('can answer on its card', prompts[-1])
+
+    def test_with_tasks_off_she_asks_by_card_and_goes_on_with_the_answer_in_the_chat(self):
+        self.enterContext(patch.dict(plugins.resolved, personal_agent=False))
+        self.controller.take_jobs(False)
+        for name, answer in (('typed', lambda card: self.line('差旅报销')), ('on its card', self.answer)):
+            with self.subTest(name):
+                card, prompts = self.ask_first()
+                self.assertEqual([row['request_id'] for row in self.request('GET', '/agent/interactions')[1]['requests']], [card['request_id']])
+                self.server.stack_view.refresh()
+                self.assertIn('question', [shown['kind'] for shown in self.server.stack_view.view()['cards']])
+                if name == 'typed': self.passes_on('差旅报销')
+                answer(card)
+                until(self, lambda: prompts and not self.server._live_lines, timeout=3)
+                self.assertEqual(self.controller.interactions.list(), [])
+                self.assertIn('报告用途？', prompts[0])
+                self.assertNotIn('turn on 「功能」', prompts[0])
+                if name == 'typed': self.assertEqual(self.sent, [{'work_id': card['run_id'], 'title': '报告用途？', 'message': SENT['here']}])
+        self.line('在吗')
+        self.assertNotIn('work_manage', [tool['name'] for tool in self.definitions[-1]])
+
+    def test_a_question_asked_with_files_is_answered_on_its_card_on_an_engine_that_opens_none(self):
+        scope = self.scope_id()
+        card, prompts = self.ask_first(scope_id=scope)
+        self.enterContext(patch.dict(plugins.resolved, personal_agent=False))
+        self.controller.take_jobs(False)
+        self.assertEqual([row['request_id'] for row in self.request('GET', '/agent/interactions')[1]['requests']], [card['request_id']])
+        self.assertEqual(self.answer(card)[0], 202)
+        until(self, lambda: prompts and not self.server._live_lines, timeout=3)
+        self.assertNotIn(str(self.inputs), prompts[0])
 
     def test_with_tasks_off_her_question_is_out_of_the_task_pages_reach(self):
         card, _ = self.ask_first()
@@ -1949,6 +1997,22 @@ class IntegrationTests(IntegrationFixture):
             self.server.clear_history()
             self.assertEqual({scope['scope_id'] for scope in self.request('GET', '/agent/scopes')[1]['scopes']}, {scheduled, queued})
         for scope in (scheduled, queued): workspace.validate_scope(scope)
+
+    def test_files_come_along_without_the_tasks_plugin_on_every_engine_but_pi(self):
+        scope, settings = self.scope_id(), self.controller.settings
+        self.enterContext(patch.dict(plugins.resolved, personal_agent=False))
+        self.controller.take_jobs(False)
+        settings.save({**settings.kept(), 'scope_id': scope})
+        self.assertEqual(self.request('GET', '/agent/scopes')[0], 200)
+        said = {'text': '看看这份资料', 'scope_id': scope}
+        self.assertEqual(self.request('POST', '/say', said), (409, {'error': 'plugin_off', 'plugin': 'personal_agent'}))
+        codex = {'backend': 'codex', 'ready': True, 'error': None}
+        with patch.object(self.controller.engine, 'route', lambda **_: codex):
+            self.line(**said)
+            self.assertIn(str(self.inputs), self.sessions[-1].calls[-1]['prompt'])
+            self.line('那先这样')  # the folder of her tasks stays with her tasks
+            self.assertNotIn(str(self.inputs), self.sessions[-1].calls[-1]['prompt'])
+            self.assertEqual(self.server.say(Message('继续', resume_run_id='r'))[0], 409)
 
     def test_explicit_ended_scope_is_refused_before_model_request(self):
         scope = self.ended_default_scope()

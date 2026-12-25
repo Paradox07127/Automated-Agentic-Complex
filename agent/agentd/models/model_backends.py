@@ -29,6 +29,7 @@ DEFAULTS = {
 }
 # What a compatible API's server can say of its model; "chosen" in the saved settings names the ones the user set.
 ABILITIES = ("supports_images", "context_window", "reasoning")
+MIN_WINDOW = 16384  # tokens: her persona and the descriptions of her tools fit
 LIMITS = {"subscription_sharing_usage_limit_exceeded", "subscription_sharing_usage_unavailable"}
 
 
@@ -144,6 +145,8 @@ class ModelSettings:
                     if provider == "compatible":
                         config["chosen"] = [field for field in ABILITIES if saved.get(field, config[field]) != config[field]]
                     config.update({field: saved[field] for field in fields if field in saved})
+                    if provider == "compatible":
+                        config["context_window"] = max(config["context_window"], MIN_WINDOW)
                     if "key_refs" in config:
                         config["key_refs"] = {slot: ref for slot, ref in config["key_refs"].items()
                                               if isinstance(ref, str) and ref.startswith("provider-")}
@@ -296,7 +299,7 @@ class ModelSettings:
                     raise ModelError("invalid_supports_images")
                 config["supports_images"] = body["supports_images"]
             if provider == "compatible" and "context_window" in body:
-                if type(body["context_window"]) is not int or not 1024 <= body["context_window"] <= 10_000_000:
+                if type(body["context_window"]) is not int or not MIN_WINDOW <= body["context_window"] <= 10_000_000:
                     raise ModelError("invalid_context_window")
                 config["context_window"] = body["context_window"]
             if provider == "compatible" and "reasoning" in body:
@@ -353,6 +356,7 @@ class ModelSettings:
             if config["model"] != model:
                 return False
             config.update({field: value for field, value in told.items() if field not in config.get("chosen", ())})
+            config["context_window"] = max(config["context_window"], MIN_WINDOW)
             if updated == self.data:
                 return False
             atomic_write_json(self.path, self._with_broken(updated, self.broken), ensure_ascii=False)

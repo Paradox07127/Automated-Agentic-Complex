@@ -5,6 +5,7 @@ import type { PermRow } from './perms';
 import type { RuntimeService } from '../../bridge/runtimeSnapshot';
 import { voiceInterface, VOICES } from '../../../../protocol/ui-bridge/services.mts';
 import { getBridge } from '../../bridge';
+import type { WireRuntimePublic } from '../../domain/wire';
 import { SETTING_GROUPS, type GroupId } from '../../domain/pageTabs';
 import i18next, { tKey } from '../../i18n';
 import type { Resources } from '../../../../protocol/i18n/resources';
@@ -38,10 +39,19 @@ export const GROUP_ICON: Record<GroupId, IconName | KitGlyphName> = {
 export const groupLabel = (id: string): string => SETTING_GROUPS.find((g) => g.id === id)!.label;
 
 /** Rows that exist only while the kernel is Pi; search leaves them out for other kernels. */
-const PI_ONLY_ROWS: ReadonlySet<string> = new Set(['runsrc', 'provider', 'piTools', 'maxCost', 'svc', 'apiBase', 'chatModel', 'think', 'ctxWindow', 'images', 'reasoning', 'svc_llm']);
+const PI_ONLY_ROWS: ReadonlySet<string> = new Set(['runsrc', 'piTools', 'maxCost', 'svc', 'apiBase', 'chatModel', 'think', 'ctxWindow', 'images', 'reasoning', 'svc_llm']);
 
 /** Rows of the other kernels' account and model; search leaves them out for Pi. */
 const NOT_PI_ROWS: ReadonlySet<string> = new Set(['acct', 'kernelLogin', 'mainModel', 'mainEffort']);
+
+/** The row that stands for one only Pi has, while another engine is picked: `background` for the account of a Pi that does the background work alone. */
+export function rowInUse(id: string, vals: Vals, runtime: WireRuntimePublic | null): string {
+  if (!vals.kernel || vals.kernel === 'pi') return id;
+  if (id === 'chatModel') return 'mainModel';
+  if (id === 'think') return 'mainEffort';
+  if (id === 'svc') return vals.background === 'pi' && runtime?.routes.chat.ready ? 'background' : 'kcur';
+  return id === 'apikey' && vals.acct !== 'api_key' ? 'kcur' : id;
+}
 
 /** Groups whose values come from agentd but for a block of config.json rows (`RowSource`); they turn read-only when the backend is down. */
 export const NEEDS_AGENTD: RowGroup[] = ['kernel'];
@@ -133,7 +143,6 @@ const RAW: (string | Raw)[] = [
   ['apikey', 'kernel', 'account'],
   ['acct', 'kernel', 'account'],
   ['kernelLogin', 'kernel', 'account'],
-  ['provider', 'kernel', 'account'],
   ['chatModel', 'kernel', 'model'],
   ['think', 'kernel', 'model'],
   ['mtest', 'kernel', 'model'],
@@ -198,12 +207,12 @@ const DELETES = new Set([...SETTINGS.filter((s) => s.revoke).map((s) => s.id), '
 
 /** Rows a plug-in owns: the `<group>.<row>` entries of its `web.settings` in protocol/plugins/plugins.json (a dotless entry names a group), and the engine's own rows. */
 const ROW_PLUGIN: Readonly<Record<string, PluginId>> = {
-  ...Object.fromEntries(['acpAgent', 'acct', 'kernelLogin', 'provider', 'mainModel', 'mainEffort', 'background', 'backgroundModel'].map((id) => [id, 'light_ai' as const])),
+  ...Object.fromEntries(['acpAgent', 'acct', 'kernelLogin', 'mainModel', 'mainEffort', 'background', 'backgroundModel'].map((id) => [id, 'light_ai' as const])),
   ...Object.fromEntries(PLUGINS.flatMap((p) => (p.web.settings as readonly string[]).flatMap((s) => (s.includes('.') ? [[s.slice(s.indexOf('.') + 1), p.id]] : [])))),
 };
 
 /** Troubleshooting tools and how the AI engine is wired up. A row whose effect the user sees, hears or pays for is not one of them. */
-export const DEV_ROWS: ReadonlySet<string> = new Set(['piTools', 'agentd', 'devparams', 'runsrc', 'exe', 'provider', 'apiBase', 'logdir']);
+export const DEV_ROWS: ReadonlySet<string> = new Set(['piTools', 'agentd', 'devparams', 'runsrc', 'exe', 'apiBase', 'logdir']);
 
 export const REGISTRY: RegEntry[] = [...new Set([...RAW, ...TABLE.keys()])].map((r) => (typeof r === 'string' ? TABLE.get(r)! : r)).map(([id, group, section, label = `settings:rows.${id}`]) => ({
   id,
@@ -270,7 +279,7 @@ export const rowOf = (id: string): string => WRITTEN_BY[id] ?? id;
 
 /** The rows each plug-in's card on 功能 holds under 细项 (its switch is the card itself). */
 const CARD_ROWS: Readonly<Partial<Record<PluginId, readonly string[]>>> = {
-  light_ai: ['speakWhen', 'quiet_hours'],
+  light_ai: ['speakWhen', 'quiet_hours', 'scope'],
   voice: ['mute', 'voice_volume', 'soundOutput', 'micDevice', 'tts', 'svc_tts', 'voiceProvider', 'voiceModelSource', 'voiceUnload', 'voiceInlineSounds', 'svc_tts_api', 'svc_tts_openai', 'svc_tts_breeze'],
   screen_awareness: ['wintext', 'typing', 'bgshot'],
   screen_reading: ['shot'],
@@ -369,7 +378,7 @@ export const entryTarget = ({ id, group }: RegEntry): NavTarget =>
       : group === 'features' ? { page: 'features', item: id } : { page: 'settings', group, item: id };
 
 /** Rows another plug-in reads too: its card holds them as well, and either plug-in on is enough. */
-const ROW_ALSO: Readonly<Partial<Record<string, PluginId>>> = { shot: 'computer_use' };
+const ROW_ALSO: Readonly<Partial<Record<string, PluginId>>> = { shot: 'computer_use', scope: 'light_ai' };
 
 /** Rows that work while their plug-in is off: agentd clears Screen Awareness's records without starting it, and the exclusions hold for every feature that reads the screen. */
 export const OFF_ROWS: ReadonlySet<string> = new Set(['exclude', 'delrecent', 'delact']);

@@ -15,14 +15,15 @@ interface SideMessageProps extends MessageMenuProps {
   /** Title of the foreground task when this answer started. */
   frontTitle: string | null;
   onFront: () => void;
-  onQueue: () => void;
+  /** Without 派发任务与定时任务 there is none. */
+  onQueue?: (() => void) | undefined;
   /** Why 派发任务 is off (her character is not on the desktop), else null. */
   queueOff?: string | null;
   /** Her head picture; without it a grey square. */
   headUrl?: string;
 }
 
-/** Side answer while the foreground runs: the 「旁路」 tag, 只读 and a link up to the task over her bubble, 「派发任务」 under it. */
+/** Side answer while the foreground runs: the 「旁路」 tag and a link up to the task over her bubble, 「派发任务」 under it. */
 export function SideMessage({ at, text, streaming, roleName, frontTitle, onFront, onQueue, queueOff, headUrl, ...menuProps }: SideMessageProps) {
   const { t } = useTranslation(['chat', 'common']);
   const { onContextMenu, onKeyDown, menu } = useMessageMenu(text, undefined, menuProps);
@@ -32,7 +33,6 @@ export function SideMessage({ at, text, streaming, roleName, frontTitle, onFront
       <Who name={roleName} at={at} />
       <span className={`${styles.foot} ${styles.sideHead}`}>
         <span className={styles.tag}>{t('side.tag')}</span>
-        <span>{t('side.readOnly')}</span>
         {frontTitle && (
           <Btn variant="text" size="sm" onClick={onFront}>
             {t('side.front', { title: frontTitle })}
@@ -43,9 +43,11 @@ export function SideMessage({ at, text, streaming, roleName, frontTitle, onFront
         <MessageText text={text} streaming={streaming} />
       </Bubble>
       <div className={`${styles.foot} ${styles.actions}`}>
-        <Btn size="sm" variant="ghost" icon="plus" disabled={queueOff != null} disabledReason={queueOff ?? undefined} onClick={onQueue}>
-          {t('common:actions.assignTask')}
-        </Btn>
+        {onQueue && (
+          <Btn size="sm" variant="ghost" icon="plus" disabled={queueOff != null} disabledReason={queueOff ?? undefined} onClick={onQueue}>
+            {t('common:actions.assignTask')}
+          </Btn>
+        )}
         <span className={styles.cap}>{t('side.note')}</span>
       </div>
       {menu}

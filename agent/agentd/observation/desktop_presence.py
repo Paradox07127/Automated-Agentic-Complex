@@ -97,7 +97,7 @@ def snapshot(server, now=None):
     questions, approvals = [], []
     interactions = getattr(controller, 'interactions', None)
     if interactions:
-        for row in interactions.list():
+        for row in controller.open_questions():
             questions.append({'title': row['data']['questions'][0]['question'], 'since': row['created_at']})
     asking = set()
     with server.broker.cv:

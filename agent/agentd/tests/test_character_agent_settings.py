@@ -7,7 +7,9 @@ import unittest
 from unittest.mock import patch
 
 from support import assert_private
-from character_agent.services.settings import RuntimeSettings
+from character_agent.harness.acp_runner import nearest_effort
+from character_agent.harness.model_list import row
+from character_agent.services.settings import ENGINE, RuntimeSettings
 from daemon.lifecycle import reset_local_data
 from fsutil import atomic_write_text
 from infra.secrets import ModelError
@@ -196,6 +198,49 @@ class OldFileTests(PiConnectionCase):
         self.load()
         now = self.engine.settings.snapshot()
         self.assertEqual((now['backend'], now['model'], now['effort'], now['background']), ('claude', 'opus', None, None))
+
+    def test_a_pi_provider_kept_with_the_engine_moves_into_the_model_connection(self):
+        pi = {**OLD_DEFAULTS, 'provider': 'deepseek', 'model': 'deepseek-pro', 'auth_source': 'api_key', 'background': None}
+        engine = lambda value: {key: value[key] for key in ENGINE}  # noqa: E731
+        codex = {**CODEX, 'background': None}
+        for name, connection, file, main, background, moved in (
+                ('hers', 'compatible', pi, '', None, ('deepseek', 'deepseek-pro')),
+                ('hers, and the same one behind it', 'compatible', {**pi, 'background': engine({**pi, 'model': 'deepseek-flash'})}, '', '', ('deepseek', 'deepseek-pro')),
+                ('the background one', 'compatible', {**codex, 'background': engine(pi)}, '', '', ('deepseek', 'deepseek-pro')),
+                ('one from the Pi catalog', 'compatible', {**pi, 'provider': 'groq'}, '', None, ('pi_catalog', 'deepseek-pro')),
+                # Another account than hers does the background work: it stays with it.
+                ('a background one of its own', 'deepseek', {**pi, 'provider': '', 'background': engine({**pi, 'provider': 'compatible', 'model': 'local-model'})},
+                 '', 'compatible', ('deepseek', 'cloud-model')),
+                # One on the connection stays with the account the connection had.
+                ('hers, with the connection behind it', 'compatible', {**pi, 'background': engine({**OLD_DEFAULTS, 'model': ''})}, '', 'compatible', ('deepseek', 'deepseek-pro')),
+                ('hers, with another model of the same account behind it', 'deepseek', {**pi, 'background': engine({**OLD_DEFAULTS, 'model': ''})}, '', '', ('deepseek', 'deepseek-pro')),
+                ('hers, with the ChatGPT sign-in behind it', 'chatgpt', {**pi, 'background': engine({**OLD_DEFAULTS, 'model': 'gpt'})}, 'deepseek', '', ('chatgpt', ''))):
+            with self.subTest(name):
+                self.models.save({'provider': 'deepseek', 'model': 'cloud-model'})
+                self.models.save({'provider': connection})
+                atomic_write_text(self.settings.path, json.dumps(file))
+                self.engine.settings = RuntimeSettings(self.settings.directory, self.models.on_this_computer)
+                behind = self.engine.settings.snapshot()['background']
+                goes = lambda config: config and (self.engine._pi_connection(config), self.engine._model(config))  # noqa: E731
+                before = goes(behind)
+                self.engine.one_connection()
+                self.assertEqual(goes(self.engine.settings.snapshot()['background']), before)
+                for settings in (self.engine.settings, RuntimeSettings(self.settings.directory, self.models.on_this_computer)):
+                    now = settings.snapshot()
+                    self.assertEqual((now['provider'], now['background'] and now['background']['provider']), (main, background))
+                saved = self.models.snapshot()
+                self.assertEqual((saved['provider'], saved['backends'][saved['provider']]['model']), moved)
+        self.assertEqual(self.models.snapshot()['backends']['pi_catalog']['pi_provider'], 'groq')
+
+    def test_every_effort_level_an_engine_lists_can_be_chosen(self):
+        listed = row('gpt', None, ['low', 'max', 'ultra', 'persistent'], 'ultra', True)
+        self.assertEqual((listed['efforts'], listed['default_effort']), (['low', 'max', 'ultra', 'persistent'], 'ultra'))
+        for effort in (None, *listed['efforts']): self.assertEqual(RuntimeSettings.validate({'effort': effort})['effort'], effort)
+        for effort in ('', 'two words', '--model', 3): self.assertRaisesRegex(ValueError, 'invalid_runtime_effort', RuntimeSettings.validate, {'effort': effort})
+        option = lambda *levels: [{'id': 'think', 'category': 'thought_level', 'type': 'select', 'options': [{'value': level} for level in levels]}]  # noqa: E731
+        for levels, asked, taken in ((('low', 'high', 'ultra'), 'ultra', 'ultra'), (('low', 'high', 'ultra'), 'max', 'high'),
+                                     (('quick', 'deep'), 'deep', 'deep'), (('low', 'high'), 'ultra', 'ultra')):
+            with self.subTest(levels, asked=asked): self.assertEqual(nearest_effort(option(*levels), asked), taken)
 
     def test_a_route_past_reading_follows_the_main_engine(self):
         for routes in ('bad', {'understand': on('gone')}, {'understand': 'bad'}, {'understand': on('acp')}):

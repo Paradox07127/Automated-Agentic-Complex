@@ -1,7 +1,7 @@
 import json
 import subprocess
 
-from character_agent.services.settings import EFFORTS, engine_on
+from character_agent.services.settings import engine_on
 from infra import paths
 from infra.secrets import ModelError
 
@@ -23,8 +23,7 @@ FAILED = {AppServer.UNAVAILABLE: "runtime_unavailable", ClaudeCli.UNAVAILABLE: "
 
 def row(ident, name, efforts, default_effort, default):
     return {"id": ident, "name": name or ident,
-            "efforts": [effort for effort in efforts or [] if effort and effort in EFFORTS],
-            "default_effort": default_effort if default_effort in EFFORTS else None, "default": default}
+            "efforts": list(efforts or []), "default_effort": default_effort, "default": default}
 
 
 def codex(cli, env, cwd, settings):
@@ -65,8 +64,10 @@ def codex(cli, env, cwd, settings):
                 model.get("defaultReasoningEffort"), slug == own if own else model.get("isDefault") is True)
             for model in data for slug in [model.get("model", model.get("id"))]
             if slug == own or slug in bundled and not model.get("hidden")]
+    if not own or any(model["default"] for model in rows):
+        return rows
     # The model of the user's own configuration, which Codex may not list: what efforts it takes is not known.
-    return rows if not own or any(model["default"] for model in rows) else [row(own, None, EFFORTS, None, True), *rows]
+    return [row(own, None, dict.fromkeys(effort for model in rows for effort in model["efforts"]), None, True), *rows]
 
 
 def claude(cli, env, cwd):

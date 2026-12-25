@@ -299,7 +299,8 @@
     "sessionHere": "This task is that session",
     "startedUsed": "Started {{time}}, {{used}} so far",
     "endedUsed": "{{when}} {{state}}, took {{used}}",
-    "endedAt": "{{when}} {{state}}"
+    "endedAt": "{{when}} {{state}}",
+    "earlierLines": "Earlier output"
   },
   "artifacts": {
     "reveal": "Show {{where}}",

@@ -120,8 +120,6 @@
     "note": {
       "label": "Additional instructions (this card only)",
       "placeholder": "e.g. keep two decimal places for amounts",
-      "useKernel": "Use the selected AI engine",
-      "useKernelNamed": "Use the selected AI engine ({{name}})",
       "empty": "Write your additional instructions first"
     }
   },

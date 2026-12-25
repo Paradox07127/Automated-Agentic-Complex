@@ -166,7 +166,8 @@ TASKS_SWITCH = {'zh-Hans': '「功能」里的「派发任务与定时任务」'
 
 
 def her_work(controller, server, now):
-    """(a line for each piece of her work, whether one waits for an answer, the approvals pending for work not among them)."""
+    """(a line for each piece of her work, whether one waits for an answer: 'held' when each of these needs her tasks, which are off,
+    the approvals pending for work not among them)."""
     listed = [work for work in works(controller)
               if work['question'] or now - work['at'] < (WORK_OPEN_FOR if work['state'] in OPEN else ENDED_FOR)]
     active = server.history.conversations.active
@@ -176,7 +177,8 @@ def her_work(controller, server, now):
     for work in [work for place, work in enumerate(listed) if work['question'] or place < WORK_LINES]:
         card, question, step = work['card'], work['question'], latest_step(controller, work)
         if question:
-            step, asked = f'to answer "{question_text(question)}"', True
+            step = f'to answer "{question_text(question)}"'
+            asked = True if asked is True or controller.jobs is not None or not controller.needs_tasks(question) else 'held'
             if question['answer']: step += f". {said_before(question)}; that did not go on: {question['answer']['error']}"
         lines.append(f"- [{work['id']}] {work['title'][:60]}" + (f" → {work['engine']}" if work['engine'] else '')
                      + f" ({work['state']}" + (f' to approve "{card["title"]}", {card["waited_s"] // 60} min' if card else '')
@@ -203,10 +205,10 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
         if work:
             context += "\nYour work now" + (" (work_manage reads one, passes the user's words into it or stops it)"
                                             if "work_manage" in offered else "") + ":\n" + "\n".join(work)
-        if "work_manage" in offered:
-            answered = 'pass it on with work_manage; else reply to it and leave that work and its question.'
-        elif source in ("text", "voice") and not plugins.on("personal_agent"):
+        if asked == 'held' and source in ("text", "voice"):
             answered = f'say that it goes on only once they turn on {localized(TASKS_SWITCH, server.word_language())}, and to answer again then.'
+        elif "work_manage" in offered:
+            answered = 'pass it on with work_manage; else reply to it and leave that work and its question.'
         else:  # a line she starts herself is no answer
             answered = side and ('say that the question stays open while you work on something else: they can answer on its card now, '
                                  'or say it again then.')

@@ -420,11 +420,12 @@ describe('a drop on her', () => {
     expect(say).not.toHaveBeenCalled();
   });
 
-  it('hands agentd no file while the personal agent is off', async () => {
-    const h = mount();
+  it.each([['pi', 0], ['codex', 1]] as const)('with 派发任务 off, its file goes to an engine that opens files itself: %s', async (backend, times) => {
+    const h = mount({ 'POST /agent/scopes': scope([]), 'GET /character/runtime': { status: 200, body: { mended_at: 0, routes: { chat: { backend } } } } });
+    await act(async () => {});
     await h.push.cards(drop(PDF));
     expect(card()).not.toBeNull();
-    expect(h.posted('/agent/scopes')).toEqual([]);
+    expect(h.posted('/agent/scopes')).toHaveLength(times);
   });
 
   it('that did not go out keeps its card and says why', async () => {

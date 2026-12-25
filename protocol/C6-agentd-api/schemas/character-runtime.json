@@ -36,13 +36,9 @@
       "type": "string"
     },
     "effort": {
-      "enum": [
-        null,
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max"
+      "type": [
+        "string",
+        "null"
       ]
     },
     "max_budget_usd": {
@@ -120,13 +116,9 @@
           "type": "string"
         },
         "effort": {
-          "enum": [
-            null,
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "max"
+          "type": [
+            "string",
+            "null"
           ]
         }
       },
@@ -474,41 +466,6 @@
         "backend_required"
       ],
       "additionalProperties": false
-    },
-    "provider_profiles": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "base_url": {
-            "type": "string"
-          },
-          "docs": {
-            "type": "string"
-          },
-          "harness": {
-            "type": "string"
-          },
-          "auth_source": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "title",
-          "base_url",
-          "docs",
-          "harness",
-          "auth_source"
-        ],
-        "additionalProperties": false
-      }
     }
   },
   "required": [
@@ -542,7 +499,6 @@
     "pi_session",
     "product_login",
     "web",
-    "provider_profiles",
     "models_by_backend"
   ],
   "additionalProperties": false,
@@ -684,17 +640,7 @@
         "fetch_via": null,
         "backend_required": false
       },
-      "models_by_backend": {},
-      "provider_profiles": [
-        {
-          "id": "deepseek",
-          "title": "DeepSeek",
-          "base_url": "https://api.deepseek.com",
-          "docs": "https://api-docs.deepseek.com/",
-          "harness": "pi",
-          "auth_source": "api_key"
-        }
-      ]
+      "models_by_backend": {}
     }
   ]
 }

@@ -42,9 +42,11 @@ def select_option(options, category, value):
 
 
 def nearest_effort(options, effort):
-    offered = {v["value"] for _, _, values in selects(options, "thought_level") for v in values} & set(EFFORT_LEVELS)
+    offered = {v["value"] for _, _, values in selects(options, "thought_level") for v in values}
+    if effort in offered or effort not in EFFORT_LEVELS:
+        return effort
     rank = EFFORT_LEVELS.index
-    return min(offered, key=lambda level: (abs(rank(level) - rank(effort)), -rank(level)), default=effort)
+    return min(offered & set(EFFORT_LEVELS), key=lambda level: (abs(rank(level) - rank(effort)), -rank(level)), default=effort)
 
 
 class AcpAgent(JsonRpcChild):

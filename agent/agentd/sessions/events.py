@@ -13,8 +13,8 @@ from infra.platform import CODEX_SHELL_POSIX
 
 
 TOOL_CATEGORIES = {
-    "read": {"read", "notebookread", "read_file", "view_image", "ls"},
-    "write": {"write", "edit", "multiedit", "notebookedit", "apply_patch", "write_file", "delete", "move"},
+    "read": {"read", "notebookread", "read_file", "view_image", "imageview", "ls"},
+    "write": {"write", "edit", "multiedit", "notebookedit", "apply_patch", "write_file", "filechange", "delete", "move"},
     "command": {"bash", "bashoutput", "killshell", "killbash", "shell", "local_shell",
                 "exec_command", "write_stdin", "unified_exec", "execute"},
     "search": {"grep", "glob", "websearch", "webfetch", "toolsearch", "web_search",

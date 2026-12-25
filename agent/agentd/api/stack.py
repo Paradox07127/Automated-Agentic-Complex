@@ -52,7 +52,7 @@ class ServerSources:
         return self.server.broker.pending()
 
     def questions(self):
-        if not plugins.on("personal_agent"):
+        if not plugins.on("light_ai"):
             return None
         if self.server.character_agent is None:  # agentd still starts
             raise Unavailable("character_runtime_unavailable")

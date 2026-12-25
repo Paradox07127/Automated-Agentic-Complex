@@ -6,7 +6,7 @@ import { createTasksActions } from './actions';
 import { useNow } from '../../shell/clock';
 import { deriveView, emptyLocal, withFeed, type TasksLocal } from './model';
 import { runGroups } from './rows';
-import { useKernelName, useTasksFeed, useTasksList, type TaskExtras } from './useTasksData';
+import { useTasksFeed, useTasksList, type TaskExtras } from './useTasksData';
 
 const EMPTY_LIST: Pick<TasksList, 'tasks' | 'sessions'> = { tasks: [], sessions: [] };
 const NO_PENDING: PendingBase = { approvals: [], questions: [] };
@@ -18,7 +18,6 @@ export function useTaskDesk(selected: () => string | null, select: (id: string |
   const pend = usePending();
   const queryClient = useQueryClient();
   const now = useNow(30_000);
-  const kernel = useKernelName();
   // The rest of the pages are read after the first, from the first's cursor.
   const { key } = list;
   const restTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -91,7 +90,6 @@ export function useTaskDesk(selected: () => string | null, select: (id: string |
     now,
     list,
     pend,
-    kernel,
     view,
     listReady: listData != null,
     reload,

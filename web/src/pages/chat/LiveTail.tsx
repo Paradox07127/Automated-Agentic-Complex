@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { appNow } from '../../bridge/clock';
+import { type RunTools, toolName, toolOf } from '../../data/runTools';
 import { canRetry, failedOf } from '../../domain/replyFailure';
 import { Bubble } from '../../ui/game';
 import type { SendResult } from './Composer';
@@ -17,6 +18,8 @@ interface LiveTailProps extends Pick<MessageMenuProps, 'onOpenTrace'> {
   onQuote?: (r: LiveReply, part: 'user' | 'reply', text: string) => void;
   /** Lines whose turn is not in `/turns` yet. */
   replies: LiveReply[];
+  /** The tools their runs are calling. */
+  tools: RunTools;
   roleName: string;
   /** Her head picture beside her live replies; without it a grey square. */
   headUrl?: string;
@@ -24,7 +27,8 @@ interface LiveTailProps extends Pick<MessageMenuProps, 'onOpenTrace'> {
   /** 「已完成 · 通过」 for this conversation's latest run end, if one came by. */
   runEnd: string | null;
   onFront: () => void;
-  onQueue: (text: string) => void;
+  /** Hands the text over as a task; without 派发任务与定时任务 there is none. */
+  onQueue?: ((text: string) => void) | undefined;
   /** Why 派发任务 is off, else null. */
   queueOff?: string | null;
   /** Sends a failed line's text again as a new line. */
@@ -40,9 +44,9 @@ interface LiveTailProps extends Pick<MessageMenuProps, 'onOpenTrace'> {
 /** How long she may think before the band says a slow model can take longer, in ms. */
 const LONG_THINK_MS = 10_000;
 
-/** Typing bubble before her first character: three dots in her thinking bubble, and a band under it that says so (and, from `since` + LONG_THINK_MS, that a slow model takes longer), or that the network is lost. */
-function Thinking({ headUrl, roleName, since, offline }: { headUrl: string | undefined; roleName: string; since: number; offline: boolean }) {
-  const { t } = useTranslation(['chat', 'domain']);
+/** Typing bubble before her first character: three dots in her thinking bubble, and a band under it that says so (and, from `since` + LONG_THINK_MS, that a slow model takes longer), the tool she uses, or that the network is lost. */
+function Thinking({ headUrl, roleName, since, doing }: { headUrl: string | undefined; roleName: string; since: number; doing: string | null }) {
+  const { t } = useTranslation('chat');
   const row = useRowIn<HTMLDivElement>(true);
   const [long, setLong] = useState(() => appNow() - since >= LONG_THINK_MS);
   useEffect(() => {
@@ -62,15 +66,15 @@ function Thinking({ headUrl, roleName, since, offline }: { headUrl: string | und
         </Bubble>
       </div>
       <p className={styles.note} role="status">
-        {offline ? t('domain:reply.reconnecting') : t(long ? 'stream.thinkingLong' : 'stream.thinking', { name: roleName })}
+        {doing ?? t(long ? 'stream.thinkingLong' : 'stream.thinking', { name: roleName })}
       </p>
     </>
   );
 }
 
 /** The end of the stream: each such line with its live reply, then the run end (end line). */
-export function LiveTail({ replies, roleName, headUrl, frontTitle, runEnd, onFront, onQueue, queueOff, onRetry, sending, mendedAt, onQuote, textOnly, onOpenTrace }: LiveTailProps) {
-  const { t } = useTranslation(['chat', 'common', 'domain']);
+export function LiveTail({ replies, tools, roleName, headUrl, frontTitle, runEnd, onFront, onQueue, queueOff, onRetry, sending, mendedAt, onQuote, textOnly, onOpenTrace }: LiveTailProps) {
+  const { t } = useTranslation(['chat', 'common', 'domain', 'tasks']);
   // Lines whose 重试 is going ('going') or went ('sent'): each is sent again once; a retry the user called off ('kept') may be asked again.
   const [retried, setRetried] = useState<Record<string, 'going' | 'sent'>>({});
   const retry = (r: LiveReply) => {
@@ -84,6 +88,8 @@ export function LiveTail({ replies, roleName, headUrl, frontTitle, runEnd, onFro
         const text = r.text;
         const failed = !r.cancelled && r.error ? failedOf(r) : null;
         const thinking = r.note == null && !r.final && !text && !r.failure;
+        const tool = r.run_id == null ? undefined : toolOf(tools, r.run_id);
+        const doing = r.offline ? t('domain:reply.reconnecting') : tool ? t('tasks:board.toolRunning', { tool: toolName(tool) }) : null;
         // agentd takes a quote only of a turn in its history: one answered by a server line_id, kept when its line ends.
         const quote = (part: 'user' | 'reply') => (onQuote && r.final && !r.line_id.startsWith('local-') ? { onQuote: (q: string) => onQuote(r, part, q) } : {});
         return (
@@ -92,12 +98,12 @@ export function LiveTail({ replies, roleName, headUrl, frontTitle, runEnd, onFro
             {r.note != null ? (
               <p className={styles.note}>{r.note}</p>
             ) : r.side ? (
-              <SideMessage at={r.at} text={text} streaming={!r.final} roleName={roleName} headUrl={headUrl} frontTitle={frontTitle} onFront={onFront} onQueue={() => onQueue(r.said)} queueOff={queueOff} onOpenTrace={onOpenTrace} {...quote('reply')} />
+              <SideMessage at={r.at} text={text} streaming={!r.final} roleName={roleName} headUrl={headUrl} frontTitle={frontTitle} onFront={onFront} onQueue={onQueue && (() => onQueue(r.said))} queueOff={queueOff} onOpenTrace={onOpenTrace} {...quote('reply')} />
             ) : (
               !thinking && (text || !r.final || !!r.guide_actions?.length) && <TextMessage mine={false} fresh at={r.at} text={text} roleName={roleName} headUrl={headUrl} streaming={!r.final} turnId={r.line_id} textOnly={!!textOnly && i === replies.length - 1 && r.final && !r.error && !r.cancelled && text.trim() !== ''} guideActions={r.guide_actions} onOpenTrace={onOpenTrace} {...quote('reply')} />
             )}
-            {thinking && <Thinking headUrl={headUrl} roleName={roleName} since={r.at} offline={!!r.offline} />}
-            {!thinking && !r.final && r.offline && <p className={styles.note} role="status">{t('domain:reply.reconnecting')}</p>}
+            {thinking && <Thinking headUrl={headUrl} roleName={roleName} since={r.at} doing={doing} />}
+            {!thinking && !r.final && doing && <p className={styles.note} role="status">{doing}</p>}
             {r.cancelled && <p className={styles.note}>■ {t('common:status.canceled')}</p>}
             {r.final && !r.cancelled && !r.error && !r.asking && r.note == null && !r.side && !text.trim() && !r.guide_actions?.length && <p className={styles.note}>■ {t('domain:reply.empty')}</p>}
             {failed && (

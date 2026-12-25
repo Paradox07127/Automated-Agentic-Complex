@@ -296,7 +296,8 @@
     "sessionHere": "该会话即为当前任务",
     "startedUsed": "{{time}} 开始，已用 {{used}}",
     "endedUsed": "{{when}} {{state}}，共用 {{used}}",
-    "endedAt": "{{when}} {{state}}"
+    "endedAt": "{{when}} {{state}}",
+    "earlierLines": "更早的输出"
   },
   "artifacts": {
     "reveal": "{{where}}显示",

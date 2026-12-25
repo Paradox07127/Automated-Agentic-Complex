@@ -137,10 +137,10 @@ export function createTasksActions(d: ActionDeps) {
       leave(q.id);
     },
     /** The user's words into the task, whatever it does now. Resolves true once agentd took them, so their composer can clear; the note closes with the selection. */
-    send: async (task: Task, text: string, useCurrentKernel = false) => {
+    send: async (task: Task, text: string) => {
       let now: string;
       try {
-        now = (await post<WorkSendResponse>(`/work/${seg(task.id)}/send`, { text, ...(useCurrentKernel && { use_current_backend: true }) })).id;
+        now = (await post<WorkSendResponse>(`/work/${seg(task.id)}/send`, { text })).id;
       } catch (e) {
         fail(e, NOT_SENT);
         void d.reload();

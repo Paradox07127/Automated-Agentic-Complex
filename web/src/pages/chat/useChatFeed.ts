@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getBridge, type StreamEvent } from '../../bridge';
+import { type RunTools, toolsAfter } from '../../data/runTools';
 import { secToMs } from '../../domain';
 import type { WireGuideAction } from '../../domain/wire/context';
 import type { RunningTurn } from './useChatData';
@@ -67,8 +68,8 @@ interface FeedHandlers {
 const joined = (parts: LineUpdate[]): LineUpdate => ({ ...(Object.assign({}, ...parts) as LineUpdate), text: parts.map((p) => p.text).join('') });
 
 const TERMINAL = new Set(['completed', 'failed', 'cancelled', 'interrupted']);
-/** The feed events this page reads: replies, run ends, questions, approvals, work, memories and topics. */
-const EVENTS = new Set(['line', 'agent_run', 'agent_interaction', 'approval', 'work', 'turn_accepted', 'memory', 'conversation']);
+/** The feed events this page reads: replies, tools, run ends, questions, approvals, work, memories and topics. */
+const EVENTS = new Set(['line', 'agent_run', 'agent_item', 'agent_interaction', 'approval', 'work', 'turn_accepted', 'memory', 'conversation']);
 
 type Data = Record<string, unknown>;
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -87,6 +88,7 @@ const endWith = (code: string) => (r: LiveReply): LiveReply => (r.final ? r : { 
 export function useChatFeed(conv: string | null, running: readonly RunningTurn[], handlers: FeedHandlers, down = false) {
   const [replies, setReplies] = useState<LiveReply[]>([]);
   const [runEnd, setRunEnd] = useState<RunEnd | null>(null);
+  const [tools, setTools] = useState<RunTools>({});
   const convRef = useRef(conv);
   const on = useRef(handlers);
   /** The events of each open line by feed number: a 202 or `running` that names the line may come after them. */
@@ -129,6 +131,7 @@ export function useChatFeed(conv: string | null, running: readonly RunningTurn[]
       }
       if (e.event === 'reset' || e.event === 'gap') return lost();
       if (!EVENTS.has(e.event)) return;
+      if (e.event === 'agent_item') return setTools((was) => toolsAfter(was, e.data));
       let d: Data;
       try { d = JSON.parse(e.data) as Data; } catch { return lost(); }
       if (d == null || typeof d !== 'object') return lost();
@@ -186,7 +189,10 @@ export function useChatFeed(conv: string | null, running: readonly RunningTurn[]
           return;
       }
     };
-    const lost = () => on.current.reload();
+    const lost = () => {
+      setTools({});
+      on.current.reload();
+    };
     return getBridge().feed.subscribe(onEvent, lost);
   }, []);
 
@@ -211,5 +217,5 @@ export function useChatFeed(conv: string | null, running: readonly RunningTurn[]
 
   const drop = useCallback((ids: ReadonlySet<string>) => setReplies((rs) => rs.filter((r) => !ids.has(r.line_id))), []);
 
-  return { replies, runEnd, add, settle, drop };
+  return { replies, runEnd, tools, add, settle, drop };
 }

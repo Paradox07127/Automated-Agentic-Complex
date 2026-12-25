@@ -4,7 +4,7 @@ import type { PickedHandle } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { MockRoute } from '../../src/mock';
 import { Composer, dropDraft, type ComposerProps, type SendOptions, type SendResult } from '../../src/pages/chat/Composer';
-import { pluginsOn, pluginsReset, setPlugins } from './plugins';
+import { pluginsOn, pluginsReset } from './plugins';
 
 beforeEach(() => pluginsOn());
 afterEach(() => {
@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 const composer = (over: Partial<ComposerProps> = {}) => (
-  <Composer topicId="voice" history={false} busy={false} kernel={null} failed={null} sending={false} onSend={async () => 'sent'} onResend={() => {}} onDiscardFailed={() => {}} onRecheck={() => {}} onStop={null} {...over} />
+  <Composer topicId="voice" canAttach history={false} busy={false} kernel={null} failed={null} sending={false} onSend={async () => 'sent'} onResend={() => {}} onDiscardFailed={() => {}} onRecheck={() => {}} onStop={null} {...over} />
 );
 const box = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: '消息' });
 const type = (text: string) => fireEvent.change(box(), { target: { value: text } });
@@ -169,13 +169,13 @@ describe('what may leave with a line', () => {
     expect(onSend.mock.lastCall![1]).toEqual({ look: false });
   });
 
-  it('no file goes with the tasks plug-in off, and no screen reading with sharing off', async () => {
+  it('no file goes to an engine that opens none, and no screen reading with sharing off', async () => {
     pickFrom([Promise.resolve(FILE)]);
     const onSend = vi.fn(async (_text: string, _options: SendOptions) => 'sent' as const);
-    render(composer({ onSend, topicId: 'off', lookOff: '没开截图' }));
+    const { rerender } = render(composer({ onSend, topicId: 'off', lookOff: '没开截图' }));
     attach();
     await screen.findByText(FILE.displayName);
-    act(() => setPlugins({ 'plugins.personal_agent': false }));
+    rerender(composer({ onSend, topicId: 'off', lookOff: '没开截图', canAttach: false }));
     fireEvent.click(look());
     type('看看这个');
     send();

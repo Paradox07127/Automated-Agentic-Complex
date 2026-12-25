@@ -6,9 +6,10 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { SAVED_QUERY, useNative } from '../../src/data/settings';
 import { WIRE_RUNTIME } from '../../src/mock/fixtures';
-import { runtimeBody } from '../../src/pages/settings/fields';
+import type { WireKernelModel, WireRuntimePublic } from '../../src/domain/wire';
+import { effortOptions, runtimeBody, type Vals } from '../../src/pages/settings/fields';
 import { useSettingsModel } from '../../src/pages/settings/model';
-import { labelOf } from '../../src/pages/settings/registry';
+import { labelOf, rowInUse } from '../../src/pages/settings/registry';
 import { SettingsOverlays } from '../../src/pages/settings/SettingsOverlays';
 import { ToastHost } from '../../src/shell/toast';
 
@@ -38,6 +39,24 @@ describe('the runtime write a kernel switch makes, as agentd accepts it', () => 
     const handle = { handle: 'fresh-picker-handle', displayName: 'codex' };
     expect(runtimeBody(current, { exe: 'codex' }, { exe: handle })).toEqual({ executable: handle });
   });
+});
+
+it('offers every effort the engine lists, one without a translation by its own name', () => {
+  const listed = [{ id: 'gpt', name: 'gpt', default: true, default_effort: null, supports_images: null, efforts: ['low', 'max', 'ultra', 'persistent'] }] as unknown as WireKernelModel[];
+  expect(effortOptions(listed, '', '').map((o) => [o.value, o.label])).toEqual([['', '应用默认'], ['low', '低 Low'], ['max', '最高 Max'], ['ultra', 'ultra'], ['persistent', 'persistent']]);
+  expect(effortOptions(listed, 'gpt', 'xhigh').at(-1)).toEqual({ value: 'xhigh', label: '很高 xHigh' });
+  expect(effortOptions(null, '', 'ultra').map((o) => o.value)).toEqual(['', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']);
+});
+
+it('leads a link to a row of Pi alone to the row that stands for it with another engine', () => {
+  const on = (vals: Vals, ready = true) => (id: string) => rowInUse(id, vals, { routes: { chat: { ready } } } as WireRuntimePublic);
+  const rows = ['chatModel', 'think', 'svc', 'apikey', 'mtest'];
+  expect(rows.map(on({ kernel: 'pi' }))).toEqual(rows);
+  expect(rows.map(on({ kernel: 'claude', acct: 'existing_login' }))).toEqual(['mainModel', 'mainEffort', 'kcur', 'kcur', 'mtest']);
+  expect(on({ kernel: 'codex', acct: 'api_key' })('apikey')).toBe('apikey');
+  // Only the Pi behind her misses its account.
+  expect(on({ kernel: 'codex', background: 'pi' })('svc')).toBe('background');
+  expect(on({ kernel: 'codex', background: 'pi' }, false)('svc')).toBe('kcur');
 });
 
 it('saves a move back to the saved value made while the move before it is still saving', async () => {

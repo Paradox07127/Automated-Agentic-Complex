@@ -6,13 +6,14 @@ from models import capabilities
 from voice.voice_provider import SERVICES
 
 ACCOUNT_COSTS = ("model", "model_high", "own_account")
+BACKGROUND = ("daily_brief", "personal_agent")  # their work runs on the background engine
 UNAVAILABLE = ("off", "unavailable")
 
 
-def account(server):
+def account(server, route="chat"):
     if server.character_agent is None:
         return {"ready": False, "error": "character_runtime_unavailable"}
-    found = server.character_agent.engine.capability()
+    found = server.character_agent.engine.capability(route)
     return {"ready": found["state"] == "configured", "error": found["reason"]}
 
 
@@ -72,7 +73,7 @@ def plugin(server, entry):
         else:
             kernel = {**kernel, "source": "kernel"}
     else:
-        kernel = account(server) if entry["cost"] in ACCOUNT_COSTS else None
+        kernel = account(server, "background" if entry["id"] in BACKGROUND else "chat") if entry["cost"] in ACCOUNT_COSTS else None
     services = {name: service(server, name) for name in entry["required_services"]}
     if not on:
         state = "off"

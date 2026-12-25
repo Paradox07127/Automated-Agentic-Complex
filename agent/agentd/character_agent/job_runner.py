@@ -333,7 +333,7 @@ class JobRunner:
         if taken != [True]: raise ValueError('character_busy')
         return 'joined'
 
-    def send(self, ident, said, meant='', *, said_in=None, shown=None, files=None, use_current_backend=False):
+    def send(self, ident, said, meant='', *, said_in=None, shown=None, files=None):
         """The user's word into a job, whatever it does now; what became of it is a key of services.work.SENT."""
         jobs, words = self.controller.jobs, '\n'.join(filter(None, (said, meant)))
         if jobs is None: raise ValueError('plugin_off')
@@ -342,8 +342,7 @@ class JobRunner:
         state, word_id = jobs.store.add(ident, run_id, said, meant, said_in, shown, files)
         if state is None:
             if question: meant = '\n'.join(filter(None, (meant, said_before(question), asked_text(question))))
-            self.resume_job(ident, text=said, meant=meant, said_in=said_in, shown=shown, files=files,
-                            use_current_backend=use_current_backend or question is not None)
+            self.resume_job(ident, text=said, meant=meant, said_in=said_in, shown=shown, files=files)
             return 'answered' if question else 'resumed'
         if state == 'queued': return 'joined'
         taken = []
@@ -359,7 +358,8 @@ class JobRunner:
             settled(True, None)
         return 'joined' if taken == [True] else 'later'
 
-    def resume_job(self, ident, *, text='', meant='', said_in=None, shown=None, files=None, use_current_backend=False):
+    def resume_job(self, ident, *, text='', meant='', said_in=None, shown=None, files=None):
+        """The job goes on, on the engine set now."""
         jobs = self.controller.jobs
         if not self.controller.takes_work: raise ValueError('plugin_off')
         job = jobs.store.get(ident, private=True)
@@ -374,9 +374,9 @@ class JobRunner:
             raise ValueError('checkpoint_missing')
         start_fresh = missing_checkpoint and not job['payload'].get('resume_run_id')
         if job['payload']['scope_id']: self.controller.workspace.validate_scope(job['payload']['scope_id'])
-        if use_current_backend: self.engine._auto_select()
-        config = self.settings.snapshot() if use_current_backend else None
-        self.engine.background(self.settings.of_job(config or job['payload']['config']))  # raises when nothing may run it
+        self.engine._auto_select()
+        config = self.settings.snapshot()
+        self.engine.background(self.settings.of_job(config))  # raises when nothing may run it
         epoch = self.server.consent.snapshot()[1]  # sync_privacy would wait for the turn lock, whose holder can wait for publish()
         value = jobs.store.resume(ident, text=text, meant=meant, said_in=said_in, shown=shown, files=files,
                                   config=config, consent_epoch=epoch, start_fresh=start_fresh)

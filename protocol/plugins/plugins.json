@@ -7,6 +7,7 @@
     "section": "chat",
     "entries": [
       "chat.page",
+      "chat.attach",
       "memory.profile",
       "tasks.reminders",
       "home.keys",
@@ -93,7 +94,6 @@
     "section": "tasks",
     "entries": [
       "tasks.tasks",
-      "chat.attach",
       "palette.palette"
     ],
     "permissions": [],

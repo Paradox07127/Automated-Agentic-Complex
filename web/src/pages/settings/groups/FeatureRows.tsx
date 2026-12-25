@@ -107,11 +107,13 @@ export function FeatureSettings({ plugin, services, components }: FeatureSetting
   const { diag, goRow } = useSettings();
   const used = diag.screenshots ? t('see.shotsUsed', { used: diag.screenshots.used, limit: diag.screenshots.limit }) : (unreadText(diag, 'screenshots') ?? '');
   const shot = <SetRow id="shot" title={labelOf('shot')} desc={t('see.shotDesc')} info={t('see.shotInfo') + used} indent control={c.toggle('shot')} />;
+  const scopes = <RowSource of="agentd"><ScopeList /></RowSource>;
   switch (plugin) {
     case 'light_ai':
       return (
         <>
           <ProactiveRows />
+          {scopes}
           <SetRow id="feature-kernel" title={t('settings:featureBoard.kernelRows')} control={<Btn go onClick={() => goRow('kernel')}>{t('settings:featureBoard.kernelGo')}</Btn>} />
         </>
       );
@@ -145,11 +147,7 @@ export function FeatureSettings({ plugin, services, components }: FeatureSetting
     case 'daily_brief':
       return <BriefRows />;
     case 'personal_agent':
-      return (
-        <RowSource of="agentd">
-          <ScopeList />
-        </RowSource>
-      );
+      return scopes;
     case 'screen_live':
       return <LiveScreen />;
     case 'motion_generation':

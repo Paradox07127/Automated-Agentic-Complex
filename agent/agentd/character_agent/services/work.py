@@ -99,11 +99,12 @@ class WorkTurn:
         try:
             if not self.current():
                 raise ValueError('run_cancelled')
-            if not self.controller.takes_work:
+            if not self.controller.takes_work and (name == 'work_start' or self.controller.jobs is not None):
                 raise ValueError('plugin_off')
             return self._start(args) if name == 'work_start' else self._manage(args)
         except ValueError as exc:
-            return {'error': {'code': getattr(exc, 'code', str(exc))}}
+            # Which engine it is that is not ready, so that she can name it.
+            return {'error': {'code': getattr(exc, 'code', str(exc)), **({'engine': exc.runtime} if hasattr(exc, 'runtime') else {})}}
 
     def _start(self, args):
         c, server, engine = self.controller, self.controller.server, args.get('engine')
