@@ -776,6 +776,31 @@ class TurnFilesTest(WorkListCase):
         made = str(folder / 'notes' / 'list.md')
         self.assertEqual({turn['turn_id']: [file['path'] for file in turn.get('files') or ()] for turn in self.turns()}, dict(zip(said, ([made], []))))
 
+    def named_after(self, tool, *made):
+        """The files under a reply that names package.json, once the engine's own tool ran while made appeared in the folder."""
+        self.controller.settings.data['workspace_dir'] = str(self.project)
+
+        def script(session, prompt, options):
+            call = {'item_id': 'own', 'kind': 'tool_call', 'name': tool}
+            yield {'type': 'item', **call, 'status': 'started'}
+            for name in made:
+                (self.project / name).parent.mkdir(parents=True, exist_ok=True)
+                (self.project / name).write_text('{}', encoding='utf-8')
+            yield {'type': 'item', **call, 'status': 'completed', 'ok': True}
+            yield {'type': 'result', 'success': True, 'text': '看package.json。', 'usage': {}}
+        self.script = script
+        _, value = self.server.say(Message('搭一个项目'))
+        self.settled()
+        turn = next(turn for turn in self.turns() if turn['turn_id'] == value['run_id'])
+        return [Path(file['path']).relative_to(self.project).as_posix() for file in turn.get('files') or ()]
+
+    def test_of_the_files_of_one_name_that_a_command_made_the_reply_carries_the_one_nearest_the_folder(self):
+        self.assertEqual(self.named_after('Bash', 'node_modules/y/package.json'), [])
+        self.assertEqual(self.named_after('Bash', 'a/node_modules/x/package.json', 'app/package.json', 'app/packages/b/package.json'), ['app/package.json'])
+
+    def test_a_reply_after_reading_only_carries_no_file_that_the_user_saved_meanwhile(self):
+        self.assertEqual((self.named_after('Read', 'package.json'), self.works()), ([], []))
+
     def test_a_file_the_engine_of_a_job_left_in_its_folder_is_the_job_s_and_outlives_the_engine(self):
         engine, build = self.controller.engine, self.controller.engine._session_factory
 

@@ -59,6 +59,8 @@ class AgentReply:
 
 
 _UNREAD = object()
+# What the engines call the tool of theirs that runs a command, and a helper that has one: Claude Code, Codex, Pi, ACP.
+COMMANDS = {'Bash', 'PowerShell', 'Agent', 'Task', 'commandExecution', 'bash', 'execute'}
 
 
 def prompt_truncated(window, tokens):
@@ -301,7 +303,7 @@ class _Items:
             if status == 'started' and ident not in self.native_open:
                 run.answering = False
                 self.native_open.add(ident)
-                self.native_ran = True
+                self.native_ran |= name in COMMANDS
                 run.emit('tool_started', tool=name, tool_call_id=ident)
             elif status == 'completed' and ident in self.native_open:
                 self.native_open.discard(ident)

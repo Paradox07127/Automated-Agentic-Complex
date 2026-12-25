@@ -429,15 +429,19 @@ class WorkspaceService:
             return bool(found)
 
     def named_in(self, text, scope_id, run_id, folder, began):
-        """The files that changed since began in folder or in the scope's folders, and that text names; not those the run already has."""
+        """The files that changed since began in folder or in the scope's folders, and that text names; not those the run already has.
+        Of several with one name it is the one nearest that folder."""
         if not re.search(r'\w\.\w', text): return []
-        known, found = {_file_name(artifact['path']) for artifact in self.run_artifacts(run_id)}, []
+        known, found = {_file_name(artifact['path']) for artifact in self.run_artifacts(run_id)}, {}
         for root in (str(folder), *(root['path'] for root in (self.get_scope(scope_id)['roots'] if scope_id else ()))):
             for directory, folders, files in os.walk(root):
-                folders[:] = [name for name in folders if not name.startswith('.') and not os.path.isjunction(Path(directory, name))]
-                found += [str(Path(directory, name)) for name in files if '.' in name.strip('.') and name in text and _file_name(name) not in known
-                          and re.search(rf'(?<![A-Za-z0-9_.-]){re.escape(name)}(?![A-Za-z0-9_-])', text) and _changed(Path(directory, name), began)]
-        return found
+                folders[:] = [name for name in folders if not name.startswith('.') and name not in ('node_modules', 'site-packages')
+                              and not os.path.isjunction(Path(directory, name))]
+                for name in files:
+                    if ('.' in name.strip('.') and name in text and _file_name(name) not in known
+                            and re.search(rf'(?<![A-Za-z0-9_.-]){re.escape(name)}(?![A-Za-z0-9_-])', text) and _changed(Path(directory, name), began)):
+                        found.setdefault(_file_name(name), []).append((len(Path(directory).relative_to(root).parts), str(Path(directory, name))))
+        return [min(files)[1] for files in found.values()]
 
     def missing(self, scope_id, run_id, names, began, earlier=()):
         """Those of the files the user asked for by name that neither this run nor the earlier runs of its task (oldest first) wrote,
