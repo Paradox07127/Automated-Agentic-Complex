@@ -128,6 +128,7 @@ class ProactiveServerTest(test_server.ObservedCase):
         self.server.mouth = Asks(["删好了。"])
         self.assertEqual(self.request("POST", "/say", {"text": "整理一下", "source": "text"})[0], 202)
         self.assertTrue(test_turn.wait_for(self.server._occupied))
+        self.server.signals.pending = lambda: [{"request_id": "r1"}]
         self.server.signals.own_approval("r1", "删除 a.txt")
         self.log("UserPromptSubmit", session="C", prompt="tidy")
         self.log("StopFailure", session="C", error="rate_limit")

@@ -232,8 +232,8 @@ class Signals:
     def own_approval(self, request_id, title):
         lines = self._lines()
         text = lines['own_approval'].format(title=title if isinstance(title, str) and title else lines['task'])
-        self.thoughts.tell(Trigger('own_approval', ('approval', request_id), words=_words(text), ready=True,
-                                   expires=self.clock() + HOLD))
+        self.thoughts.tell(Trigger('own_approval', ('approval', request_id), words=_words(text), ready=True, expires=self.clock() + HOLD,
+                                   still=lambda: any(card['request_id'] == request_id for card in self.pending())))
 
     def _state(self, row):
         """The state of the session of row now."""
