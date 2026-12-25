@@ -40,6 +40,7 @@ class GateGuardTest(unittest.TestCase):
         for command, code in ((f'{gate} --profile dev --checkout "$PWD" --changed main 2>&1 | tail -3', 2),
                               (f'{gate} --checkout /x \\\n  --profile=dev', 2),
                               (f'{gate} --profile dev; echo --only', 2),
+                              (f'{gate} --profile dev --checkout /x/a--only', 2),
                               (f'{gate} --profile dev --checkout "$PWD" --only web-unit,layer-guard', 0),
                               (f'{gate} --checkout /x \\\n  --only web-unit --profile dev', 0),
                               (f'{gate} --profile dev --no-cache', 0),
@@ -53,7 +54,10 @@ class GateGuardTest(unittest.TestCase):
         run = 'python3 -I -X warn_default_encoding -m unittest discover -s .'
         for command, cwd, code in ((f"cd agent/agentd/tests && {run} -p 'test_*.py' > full.log 2>&1", '/x', 2),
                                    (run, '/x/agent/agentd/tests', 2),
+                                   (f'cd agent/agentd/tests && {run} --pattern "test*.py"', '/x', 2),
                                    (f'cd agent/agentd/tests && {run} -p test_server.py', '/x', 0),
+                                   (f'cd agent/agentd/tests && {run} -p "test_*approval*.py"', '/x', 0),
+                                   (f'cd agent/agentd/tests && {run} -k approval', '/x', 0),
                                    (f'cd agent/agentd/tests && for f in a b; do {run} -p "$f"; done', '/x', 0),
                                    (f'cd protocol/tests && {run}', '/x', 0)):
             with self.subTest(command=command, cwd=cwd):

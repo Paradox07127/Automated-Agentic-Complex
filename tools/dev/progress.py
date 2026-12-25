@@ -68,7 +68,7 @@ def take_landed(doc, repo):
     landed = {row['branch']: row for row in rows if row.get('branch')}
     for step in doc['steps']:
         row = landed.get(step.get('branch', '').replace('/', '-'))
-        if row and step['status'] != 'done' and row['at'] >= step.get('started', ''):
+        if row and step['status'] != 'done' and step.get('started') and row['at'] >= step['started']:
             change(step, 'done', row['at'])
             step['commit'] = row['tip'][:10]
 

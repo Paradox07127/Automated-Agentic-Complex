@@ -22,12 +22,12 @@ SHELL = re.compile(r'(?:^|[\s;&|(/])(?:bash|sh|zsh)(?=\s|$)')
 REST = r'(?:\\\n|[^;&|\n])*'
 DAEMON = 'python3 -I tools/qa/gate_daemon.py'
 FAST = '想先自己验，后台跑 `python3 -I tools/qa/gate.py --profile fast --checkout "$PWD" --changed main`，结果 land.py 会接着用'
-# unittest runs the 242 modules of agentd in one process, one after the other.
-SERIAL = re.compile(r'\bunittest\s+discover\b(?!' + REST + r'-p\s*["\']?(?!test_\*)[\w{$])')
+# unittest runs the 242 modules of agentd in one process, one after the other. A pattern or -k that names less is fine.
+SERIAL = re.compile(r'\bunittest\s+discover\b(?!' + REST + r'\s(?:-k|(?:-p|--pattern)[=\s]*["\']?(?!test_?\*\.py)[\w{$*]))')
 RULES = [
     (re.compile(RUNS.format(script=r'gate\.py')), re.compile(r'--profile(?:=|\s+)["\']?commit\b'),
      f'commit 门禁只由执行器每晚跑一次：land.py 合入时的检查就是结论，每晚的结果用 `{DAEMON} status` 看'),
-    (re.compile(RUNS.format(script=r'gate\.py') + r'(?=' + REST + r'--profile(?:=|\s+)["\']?dev\b)(?!' + REST + r'--(?:only|no-cache)\b)'), None,
+    (re.compile(RUNS.format(script=r'gate\.py') + r'(?=' + REST + r'--profile(?:=|\s+)["\']?dev\b)(?!' + REST + r'\s--(?:only|no-cache)\b)'), None,
      f'合入前不自己跑整套 dev 档：land.py 会对叠好的提交跑，它的 PASS 就是结论。{FAST}，或加 `--only 套件名`；长任务开工查不稳定的测试才用 '
      '`--no-cache` 跑整套'),
     (re.compile(RUNS.format(script=r'(?:build_app\.sh|release/release\.py)')), None,
@@ -45,7 +45,7 @@ QUEUED = [
 GIT_MOVE = re.compile(r'(?:^|[;&|(\n]|\b(?:then|do|else)\s|' + SHELL_ARGUMENT + r'["\'])\s*(?:\w+=\S*\s+)*(?:\S*/)?git'
                       r'((?:\s+-[Cc]\s+\S+|\s+-\S+)*)\s+(merge|pull|cherry-pick|rebase|update-ref|push)(?=[\s;&|)]|$)([^;&|)\n]*)')
 CD = re.compile(r'(?:^|[;&|(\n])\s*(?:(?:cd|pushd)\s+([^\s;&|)]+)|popd\b)')
-MOVE_MESSAGE = 'main 只由 land.py 移动：在工作树里提交后，后台跑 `python3 -I tools/qa/land.py --checkout <工作树>`'
+MOVE_MESSAGE = 'main 只由 land.py 移动：在工作树里提交后，后台跑 `python3 -I /Users/taijial/Endfield/tools/qa/land.py --checkout <工作树>`'
 
 
 def unquoted(command):
