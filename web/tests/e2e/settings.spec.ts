@@ -12,3 +12,13 @@ test('another engine is saved at once and can be undone', async ({ page }) => {
   await expect(table.getByRole('radio', { name: /^Codex/ })).toBeChecked();
   expect(errors).toEqual([]);
 });
+
+test('every page tab lights up under the pointer', async ({ page }) => {
+  await page.goto('main.html#/settings?plugins=all&group=general&still=1');
+  const others = page.locator('nav').getByRole('tab', { selected: false });
+  await expect(others).toHaveCount(7);
+  for (const tab of await others.all()) {
+    await tab.hover();
+    await expect(tab).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  }
+});

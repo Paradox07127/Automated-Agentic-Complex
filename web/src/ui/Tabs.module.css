@@ -1,5 +1,6 @@
 .tabs {
-  --strip-fade: linear-gradient(90deg, transparent, currentColor 64px, currentColor calc(100% - 64px), transparent);
+  --strip-fade: linear-gradient(90deg, transparent, rgb(0 0 0 / 0.5) 38px, #000 77px, #000 calc(100% - 77px), rgb(0 0 0 / 0.5) calc(100% - 38px), transparent);
+  --strip-drop: linear-gradient(transparent, #000 14px, #000 calc(100% - 16px), transparent);
   position: relative;
   isolation: isolate;
   display: inline-flex;
@@ -34,7 +35,11 @@
 }
 
 .tab:not([data-gap], [aria-selected='true']) + .tab:not([data-gap], [aria-selected='true']) {
-  background: linear-gradient(var(--ef-line-strong), var(--ef-line-strong)) left center / 1px 16px no-repeat;
+  /* No shorthand: it would take the hover's colour off every cell with a line. */
+  background-image: linear-gradient(var(--ef-line-strong), var(--ef-line-strong));
+  background-position: left center;
+  background-size: 1px 16px;
+  background-repeat: no-repeat;
 }
 
 .tab[data-gap] {
@@ -52,12 +57,11 @@
 }
 
 .tab:hover:not([aria-selected='true']) {
-  background: var(--ef-kit-tab-hover);
-  color: var(--ef-text-1);
+  background-color: var(--ef-kit-tab-hover);
 }
 
 .tab:active:not(:hover, [aria-selected='true']) {
-  background: var(--ef-surface-3);
+  background-color: var(--ef-surface-3);
 }
 
 .tab[aria-selected='true'] {
@@ -93,27 +97,23 @@
   background: url('/game-ui/kit/tab_slc_pc_03.png') center top / 100% 100% no-repeat;
 }
 
-/* The icon strip: a faint plate under the game's hatch, 1 px past the last cell; both fade out over the end
-   cells, as the game's strip does, so the strip has no hard ends on the page ground. */
-.tabs::after {
+/* The icon strip: the game's hatch straight on the page's ground, 13 px past the end cells (the room the command bar's
+   plate keeps there). It fades out towards all four sides, so it has no hard edge. */
+.tabs::before {
   content: '';
   position: absolute;
-  inset: 0;
-  z-index: -2;
+  inset: 0 -13px;
+  z-index: -1;
   background: var(--ef-kit-tab-strip);
-  mask: var(--strip-fade);
+  mask: var(--strip-drop), var(--strip-fade);
+  mask-composite: intersect;
   pointer-events: none;
 }
 
 :global(html[data-kit]) .tabs::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
   background: var(--ef-kit-tab-hatch);
-  mask: url('/game-ui/kit/tab_bg_1.png') 0 0 / 64px 64px, var(--strip-fade);
+  mask: url('/game-ui/kit/tab_bg_1.png') 0 0 / 64px 64px, var(--strip-drop), var(--strip-fade);
   mask-composite: intersect;
-  pointer-events: none;
 }
 
 .ic {
