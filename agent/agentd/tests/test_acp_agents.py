@@ -22,6 +22,7 @@ class AcpAgentsTest(unittest.TestCase):
         _, env = acp_agents.launch({"id": "opencode", "command": ["/bin/opencode", "acp"], "env": {}}, False)
         self.assertEqual(json.loads(env["OPENCODE_CONFIG_CONTENT"]),
                          {"permission": {"*": "deny", "agentic_complex_*": "allow"}})
+        self.assertEqual(env["OPENCODE_DB"], ":memory:", "a picture of the screen stays in no file of its own")
 
     def test_only_the_agents_on_this_computer_are_found_each_with_what_starts_it(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(acp_agents, "SEARCH_DIRS", ()), \

@@ -65,7 +65,8 @@ LOCAL_COMMANDS = {
 # The environment that keeps a background semantic task from the agent's own tools and the user's own configuration.
 LOCKS = {
     # OpenCode names MCP tools `<server>_<tool>`; acp_runner names Agentic Complex's server `agentic_complex`.
-    "opencode": {"OPENCODE_CONFIG_CONTENT": json.dumps({"permission": {"*": "deny", "agentic_complex_*": "allow"}})},
+    # It keeps every session, with the pictures in it, in its database.
+    "opencode": {"OPENCODE_CONFIG_CONTENT": json.dumps({"permission": {"*": "deny", "agentic_complex_*": "allow"}}), "OPENCODE_DB": ":memory:"},
 }
 
 
