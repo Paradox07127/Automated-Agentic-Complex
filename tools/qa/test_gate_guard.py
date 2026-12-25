@@ -35,6 +35,33 @@ class GateGuardTest(unittest.TestCase):
                     self.assertEqual(result.returncode, code)
 
 
+    def test_a_session_runs_the_dev_profile_only_with_named_suites(self):
+        gate = 'python3 -I tools/qa/gate.py'
+        for command, code in ((f'{gate} --profile dev --checkout "$PWD" --changed main 2>&1 | tail -3', 2),
+                              (f'{gate} --checkout /x \\\n  --profile=dev', 2),
+                              (f'{gate} --profile dev; echo --only', 2),
+                              (f'{gate} --profile dev --checkout "$PWD" --only web-unit,layer-guard', 0),
+                              (f'{gate} --checkout /x \\\n  --only web-unit --profile dev', 0),
+                              (f'{gate} --profile dev --no-cache', 0),
+                              (f'{gate} --profile mac --changed main', 0)):
+            with self.subTest(command=command):
+                result = subprocess.run([sys.executable, '-I', str(GUARD)], capture_output=True, text=True,
+                                        input=json.dumps(dict(tool_input=dict(command=command, run_in_background=True))))
+                self.assertEqual(result.returncode, code, result.stderr)
+
+    def test_the_whole_agentd_suite_does_not_run_in_one_process(self):
+        run = 'python3 -I -X warn_default_encoding -m unittest discover -s .'
+        for command, cwd, code in ((f"cd agent/agentd/tests && {run} -p 'test_*.py' > full.log 2>&1", '/x', 2),
+                                   (run, '/x/agent/agentd/tests', 2),
+                                   (f'cd agent/agentd/tests && {run} -p test_server.py', '/x', 0),
+                                   (f'cd agent/agentd/tests && for f in a b; do {run} -p "$f"; done', '/x', 0),
+                                   (f'cd protocol/tests && {run}', '/x', 0)):
+            with self.subTest(command=command, cwd=cwd):
+                result = subprocess.run([sys.executable, '-I', str(GUARD)], capture_output=True, text=True,
+                                        input=json.dumps(dict(cwd=cwd, tool_input=dict(command=command, run_in_background=True))))
+                self.assertEqual(result.returncode, code, result.stderr)
+
+
 class MainMovesOnlyByLandTest(unittest.TestCase):
     def setUp(self):
         self.repo = Path(tempfile.mkdtemp(prefix='gate-guard-move.')).resolve()

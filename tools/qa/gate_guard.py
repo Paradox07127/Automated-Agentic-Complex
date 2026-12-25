@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Claude Code Bash hook: blocks commit gate runs and packaging in sessions (tools/qa/gate_daemon.py runs those),
-queueing commands in the foreground and moves of main by hand. Exits 2 with one line on stderr, else 0 silently.
+"""Claude Code Bash hook: blocks commit gate runs, dev gate runs without named suites and packaging in sessions
+(land.py and gate_daemon.py run those), queueing commands in the foreground and moves of main by hand. Exits 2 with one line
+on stderr, else 0 silently.
 """
 import json
 from pathlib import Path
@@ -17,10 +18,18 @@ OPENS_SHELL_ARGUMENT = re.compile(SHELL_ARGUMENT + '$')
 # A heredoc body is data (a file, a commit message, a Python script) unless the command it feeds is a shell.
 HEREDOC = re.compile(r'^([^\n]*?)<<-?\s*([\'"]?)(\w+)\2([^\n]*\n).*?^\s*\3[ \t]*$', re.M | re.S)
 SHELL = re.compile(r'(?:^|[\s;&|(/])(?:bash|sh|zsh)(?=\s|$)')
+# The rest of one command, over its continued lines.
+REST = r'(?:\\\n|[^;&|\n])*'
 DAEMON = 'python3 -I tools/qa/gate_daemon.py'
+FAST = '想先自己验，后台跑 `python3 -I tools/qa/gate.py --profile fast --checkout "$PWD" --changed main`，结果 land.py 会接着用'
+# unittest runs the 242 modules of agentd in one process, one after the other.
+SERIAL = re.compile(r'\bunittest\s+discover\b(?!' + REST + r'-p\s*["\']?(?!test_\*)[\w{$])')
 RULES = [
     (re.compile(RUNS.format(script=r'gate\.py')), re.compile(r'--profile(?:=|\s+)["\']?commit\b'),
      f'commit 门禁只由执行器每晚跑一次：land.py 合入时的检查就是结论，每晚的结果用 `{DAEMON} status` 看'),
+    (re.compile(RUNS.format(script=r'gate\.py') + r'(?=' + REST + r'--profile(?:=|\s+)["\']?dev\b)(?!' + REST + r'--(?:only|no-cache)\b)'), None,
+     f'合入前不自己跑整套 dev 档：land.py 会对叠好的提交跑，它的 PASS 就是结论。{FAST}，或加 `--only 套件名`；长任务开工查不稳定的测试才用 '
+     '`--no-cache` 跑整套'),
     (re.compile(RUNS.format(script=r'(?:build_app\.sh|release/release\.py)')), None,
      f'打包 main 的最新提交用 `{DAEMON} pack`，这个提交要先通过全部检查；只在这台 Mac 上用的加 `--local`，不检查'),
     (re.compile(r'(?:^|[;&|(\n])\s*(?:\S*/)?ln\s+-\w*s[^;&|\n]*node_modules'), None,
@@ -111,6 +120,9 @@ def main():
         return 2
     if tool_input.get('run_in_background') is not True and any(runs.search(commands) for runs in QUEUED):
         print(QUEUE_MESSAGE, file=sys.stderr)
+        return 2
+    if SERIAL.search(commands) and ('agentd/tests' in commands or str(hook.get('cwd')).endswith('agentd/tests')):
+        print(f'整套 agentd 测试不要一个进程串行跑（要十几分钟，并行只要半分钟）。{FAST}；只跑几个文件就用 -p 写文件名', file=sys.stderr)
         return 2
     if moves_main(commands, hook.get('cwd') or '.'):
         print(MOVE_MESSAGE, file=sys.stderr)

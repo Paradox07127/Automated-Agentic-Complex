@@ -2,7 +2,8 @@
 """Claude Code PreToolUse hook for Edit, Write and NotebookEdit: sessions edit tracked files only in their own worktree.
 
 Blocks (exit 2, one line on stderr) a file in the main checkout that git does not ignore; a linked worktree, an ignored
-path (notes/, .local/) and a path outside the repository pass. Reads the hook JSON on stdin.
+path (notes/, .local/), a repository of its own inside a linked worktree (its clone of the private one) and a path outside the
+repository pass. Reads the hook JSON on stdin.
 """
 import json
 from pathlib import Path
@@ -26,6 +27,9 @@ def main():
     top = git(folder, 'rev-parse', '--show-toplevel').stdout.strip()
     common = git(folder, 'rev-parse', '--path-format=absolute', '--git-common-dir').stdout.strip()
     if not top or not common or Path(top).resolve() != Path(common).parent.resolve():
+        return 0
+    around = git(Path(top).parent, 'rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir').stdout.split('\n')
+    if len(around) > 1 and around[0] != around[1]:
         return 0
     if git(top, 'check-ignore', '-q', '--no-index', str(target)).returncode == 0:
         return 0

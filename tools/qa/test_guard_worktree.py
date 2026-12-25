@@ -45,6 +45,14 @@ class WorktreeGuard(unittest.TestCase):
             with self.subTest(str(path)):
                 self.assertEqual(self.guard(path), (0, ''))
 
+    def test_a_clone_of_another_repository_passes_in_a_worktree_and_not_in_the_main_checkout(self):
+        for checkout, code in ((self.wt, 0), (self.main, 2)):
+            inner = checkout / 'inner'
+            inner.mkdir()
+            git(inner, 'init', '-q', '-b', 'main')
+            with self.subTest(str(checkout)):
+                self.assertEqual(self.guard(inner / 'a.txt')[0], code)
+
 
 if __name__ == '__main__':
     unittest.main()
