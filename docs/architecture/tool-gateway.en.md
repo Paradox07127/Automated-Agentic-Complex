@@ -46,7 +46,7 @@ The rules are one table in [danger.py](../../agent/agentd/sessions/danger.py): a
 - The app's own tools (`mcp__agentic_complex`) are allowed to Claude Code by rule: the gateway decides about them, not the check of `auto`.
 - A card in `ask` can offer “Allow similar actions for this session”: in the same conversation (for a background job without one: that job alone) and engine, the same kind of action (a harmless command by program, subcommand and the same options, any other command, and every command in PowerShell, word for word, a file change by folder, an outside tool by server and tool) shows no more cards and leaves an `approval.decided` with `by: conversation`. Never offered for what is dangerous, deletes or reaches others, nor for pipes, redirects or several commands. It ends with a change of the settings or when the app quits.
 - When the engine does not run in the chosen mode, as when a company turned its automatic mode off, `approval_applied` of `GET /character/runtime` names the one in force.
-- Read-only dispatched sessions, the first use of a folder, a page of a new host, and sending, paying, deleting or granting on the screen that the user did not ask for do not follow this setting.
+- Read-only dispatched sessions, the first use of a folder, a page of a new host, and, in chat and live desktop collaboration, sending, paying, deleting or granting on the screen that the user did not ask for do not follow this setting.
 - Codex reviews only what its sandbox does not allow: in `auto` it changes and deletes files in the working folder without asking.
 
 ## Methods
@@ -148,7 +148,7 @@ The character's `desktop_act` is recorded in the ledger.
 
 ## Computer control
 
-Own Claude and Codex sessions and the character's own runs use one set of desktop tools, `desktop_status`, `desktop_observe`, and `desktop_act`, which Companion executes natively with AX and targeted events: own sessions call them through a temporary MCP config, and character runs reach them directly through agentd's `DesktopLeases` (see "Character desktop leases" above). There is no second planning model, and the user's global MCP config is never changed.
+Own Claude and Codex sessions and the character's own runs use one set of desktop tools, `desktop_status`, `desktop_observe`, and `desktop_act`, which Companion executes natively with AX and targeted events: own sessions call them through a temporary MCP config, and character runs reach them directly through agentd's `DesktopLeases` (see "Character desktop leases" above). The `desktop_act` of own sessions has no `consequence` and no card: its description tells the agent to judge an act itself, and to stop before a send, payment, deletion or grant the user did not ask for and say so in its result (`JUDGE` in `tools/computer_use_mcp.py`). There is no second planning model, and the user's global MCP config is never changed.
 
 ### Enabling
 

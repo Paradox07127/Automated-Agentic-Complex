@@ -359,8 +359,8 @@ def send(controller, work, said, meant='', *, said_in=None, shown=None, files=No
         with server._announce_lock:  # before the turn starts, so its own end is not forgotten
             server._ended.pop(work['session_id'], None)
         sent = server.sessions.message(work['session_id'], server.egress.without_keys('\n'.join(filter(None, (said, meant)))))
-        if sent != 'started': raise ValueError(sent if sent == 'archived' else 'session_' + sent)
-        return 'resumed', work['id']
+        if sent not in ('started', 'joined'): raise ValueError(sent if sent == 'archived' else 'session_' + sent)
+        return 'resumed' if sent == 'started' else sent, work['id']
     asked = work['question']
     if not asked and work['stored'] == 'running':
         return c.job_runner.join_chat(work['runs'], '\n'.join(filter(None, (said, meant)))), work['id']

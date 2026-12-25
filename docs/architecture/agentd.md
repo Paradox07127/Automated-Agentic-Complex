@@ -179,8 +179,8 @@ agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会全部�
 
 agentd 自己开的 Claude、Codex 会话（`POST /sessions` 和派活）：
 
-- Claude：常驻 `claude -p --input-format stream-json --output-format stream-json --verbose --permission-mode <模式> --settings <state-dir>/own-claude-settings-<read_only|workspace_write>.json`。settings 由 agentd 写（0600），每种模式一份，所有 hook 指向本 agentd，PermissionRequest 的 timeout 是 30 天，权限请求出普通审批卡，卡的 `display_session` 是 `own:<hex>`。只读模式（`default`）下跑命令和改文件每次都问；工作区写入模式照设置 `approval_mode`（见[工具网关](tool-gateway.md#动手前要不要问)）。打断写 `control_request` `interrupt`；被打断的轮靠 `result.terminal_reason == "aborted_streaming"` 识别。
-- Codex：`codex app-server`，`thread/start` 按模式带策略：只读模式只带 `read-only` 沙箱，其余照用户 `config.toml`；工作区写入模式的沙箱、审批策略和审查方照 `approval_mode`。`item/commandExecution/requestApproval` 和 `item/fileChange/requestApproval` 开审批卡，允许回 `accept`，本会话允许回 `acceptForSession`，拒绝或取消回 `decline`；`item/permissions/requestApproval` 和 `mcpServer/elicitation/request` 也开审批卡，卡上放不下或要填表单的直接拒绝；其他服务端请求回错误。打断用 `turn/interrupt`。
+- Claude：常驻 `claude -p --input-format stream-json --output-format stream-json --verbose --replay-user-messages --permission-mode <模式> --settings <state-dir>/own-claude-settings.json`。settings 由 agentd 写（0600），所有 hook 指向本 agentd，PermissionRequest 的 timeout 是 30 天，权限请求出普通审批卡，卡的 `display_session` 是 `own:<hex>`。只读模式用 `default`，要不要问由 Claude 自己决定，第一句话末尾写明只看不改（`LOOK_ONLY`，Codex 也有）；工作区写入模式照设置 `approval_mode`（见[工具网关](tool-gateway.md#动手前要不要问)）。打断写带 `cancel_queued` 的 `control_request` `interrupt`，CLI 还没读到的补充也一起收回；之后到的 `result` 算停下，不算出错。
+- Codex：`codex app-server`，`thread/start` 按模式带策略：只读模式只带 `read-only` 沙箱，其余照用户 `config.toml`；工作区写入模式的沙箱、审批策略和审查方照 `approval_mode`。`item/commandExecution/requestApproval` 和 `item/fileChange/requestApproval` 开审批卡，允许回 `accept`，本会话允许回 `acceptForSession`（无害的命令，和不删不移的文件改动），拒绝或取消回 `decline`；`item/permissions/requestApproval` 和 `mcpServer/elicitation/request` 也开审批卡，卡上放不下或要填表单的直接拒绝；其他服务端请求回错误。子智能体的线程也走这条连接：它的审批照样出卡，它说的话和它那一轮的结束不算会话的。打断给会话的线程和这一轮里开始、还在干活的每个子智能体各发 `turn/interrupt`。Codex 打断一轮后，那一轮的命令还会接着跑，所以 agentd 再列出各线程的命令（`thread/backgroundTerminals/list`），结束这一轮里开始的，子智能体的也算（`thread/backgroundTerminals/terminate`）；更早的轮留下的，比如一个服务，不动。没有这两个调用的 Codex，命令都留着。
 - 子进程环境去掉 `AGENTD_`、`AAC_` 开头的变量，其余沿用 agentd 的（包括 `ANTHROPIC_API_KEY`）；用哪种登录由用户自己的 CLI 决定。
 - 空闲 10 分钟回收进程；下一条消息用 `--resume <session_id>` 或 `thread/resume` 接上。
 
@@ -364,7 +364,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 收回原话后，列表不再给标题、结果和文件（`withdrawn`）；撤销文件夹后不再给结果和文件，标题留着。用户隐藏的会话不给文件夹和它说的话。
 - `work` 事件（`id`、`state`、`run_id`、`conversation_id`）在状态变化或删除时发，删除后 `state` 为 null；一次可能动到很多件时（收回原话、删对话、清空历史、撤销文件夹）只发一个，四项都是 null，听的人重读列表；结束那一次在结果存好之后才发。桌面的完成卡（`daemon/stack_view.py`）也听它，从同一个列表取刚结束的活。
 - `GET /conversations/:id/turns` 的一轮写过文件时带 `files`；汇报后台任务的那一轮带那件任务写的文件。Claude Code 和 Codex 的任务没有文件清单。
-- 送话：正在做的由 `steer` 并进当前这一轮；引擎不收，或这一轮没读到就结束，做完后带着这句再跑一轮，跑完才算完成。Claude Code、Codex 会话总是在当前这一轮之后接着做。没送出的话都存在它的任务里，和说它的那一轮一起删；已经做完、只为这句话再跑的任务就仍是做完，结果照旧。等用户回答的，这句就是答案；完成、失败、停下的，带着这句接着做。批准卡只能由用户点。
+- 送话：正在做的由 `steer` 并进当前这一轮；引擎不收，或这一轮没读到就结束，做完后带着这句再跑一轮，跑完才算完成。Claude Code、Codex 会话也一样，用户自己开的也在内（`SessionManager.steer`）：Codex 用 `turn/steer`，Claude Code 只在有工具在跑、而且它的版本能在停下时收回排队的话时收；没收的，任务在这一轮之后接着做，用户自己开的会话回 `session_busy`。这一轮被停下时，两个引擎都会丢掉并进去、还没读到的话：任务接着做时再带上；用户自己开的会话一直留着，到引擎说读到了为止（`SessionManager.read`），发用户下一句话时放在前面，agentd 重启后就没有了。没送出的话都存在它的任务里，和说它的那一轮一起删；已经做完、只为这句话再跑的任务就仍是做完，结果照旧。等用户回答的，这句就是答案；完成、失败、停下的，带着这句接着做。批准卡只能由用户点。
 - 文件夹第一次用时出一张卡，允许后记在工作区授权里（`WorkspaceService.allow_folder`），连同「只看」还是「可以改」；之后同一文件夹和它里面的文件夹直接开始，直到用户在功能页撤销。撤销时中断在里面做、靠的就是这份授权的 Claude Code、Codex 会话，里层文件夹另有授权的接着做；会话每一轮开始前都再查一次授权，没有就不送（`scope_revoked`）。只批准那一件活的，那件活可以做完。
 - Claude Code、Codex 的任务由 `JobRunner.hand_over` 建立：文件夹还没允许时停在 `waiting_user`，出一张派活卡，用户允许才排队；卡片没点时，应用重启或功能再打开后重新出。它由单独的一个执行线程开工，只负责把话送进会话，不占她自己的执行槽；会话这一轮结束时 `coding_turn_ended` 写下结果。
 - 关掉 `personal_agent` 时先停任务的协调器，再停会话和后台任务、撤派活卡；开始一件活的每个入口都读 `takes_work`，关着就回 `plugin_off`。再打开时，因此暂停的接着做。

@@ -1,4 +1,5 @@
 """Native socket/MCP loop and own-session wiring; no model API or real desktop input in these tests."""
+import io
 import json
 import os
 from pathlib import Path
@@ -20,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from support import until  # noqa: E402
 from infra.store import open_store
 from sessions.approvals import ApprovalBroker
+from tools.computer_use_mcp import serve
 from tool_gateway.computer_use import ComputerControlConfig, ComputerControlClient, ComputerUseError, SERVER_NAME
 from sessions.own import OwnSession, SessionManager, SessionRun, real_argv
 
@@ -241,7 +243,7 @@ class OwnComputerWiringTest(unittest.TestCase):
     def test_optional_scoped_mcp_config_preserves_modes_and_contains_no_approval_bypass(self):
         for target in ("codex", "claude"):
             session = OwnSession(target, self.tmp.name, "task", "workspace_write")
-            original = real_argv(target, str(self.manager.settings_paths[session.mode]), approval=self.manager.approval(session))
+            original = real_argv(target, str(self.manager.settings_path), approval=self.manager.approval(session))
             args = self.manager.process_argv(session, original)
             if target == "codex":
                 config = tomllib.loads(args[args.index("-c") + 1])["mcp_servers"][SERVER_NAME]
@@ -258,6 +260,13 @@ class OwnComputerWiringTest(unittest.TestCase):
             self.assertFalse(any("bypass" in arg or "allowedTools" in arg for arg in args))
         self.manager.computer_control = None
         self.assertEqual(self.manager.process_argv(session, original), original)
+
+    def test_a_dispatched_agent_is_told_to_judge_an_act_itself_and_states_no_consequence(self):
+        output = io.StringIO()
+        serve(None, io.BytesIO(b'{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}\n'), output)
+        [act] = [tool for tool in json.loads(output.getvalue())["result"]["tools"] if tool["name"] == "desktop_act"]
+        self.assertNotIn("consequence", json.dumps(act))
+        self.assertIn("stop before it", act["description"])
 
     def test_every_turn_end_releases_the_sessions_grant(self):
         calls = []
@@ -308,7 +317,7 @@ for line in sys.stdin:
         assert approval["id"] == 100 and approval["result"]["action"] == "accept", approval
         calls = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}}]
         for name, arguments in [("desktop_status", {}), ("desktop_observe", {"target": {"pid": 1234, "window_id": 7}}),
-                                ("desktop_act", {"snapshot_id": "snap-1", "action": "set_value", "consequence": "none", "element_id": "2", "text": "done"}),
+                                ("desktop_act", {"snapshot_id": "snap-1", "action": "set_value", "element_id": "2", "text": "done"}),
                                 ("desktop_observe", {"target": {"pid": 1234, "window_id": 7}})]:
             calls.append({"jsonrpc": "2.0", "id": len(calls) + 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}})
         tool = subprocess.run([config["command"], *config["args"]], input="".join(json.dumps(c) + "\n" for c in calls),
@@ -316,7 +325,7 @@ for line in sys.stdin:
         assert tool.returncode == 0, tool.stderr
         replies = [json.loads(l) for l in tool.stdout.splitlines()]
         assert all(not r.get("result", {}).get("isError") for r in replies), replies
-        emit({"method": "item/completed", "params": {"item": {"type": "agentMessage", "text": "desktop result verified"}}})
+        emit({"method": "item/completed", "params": {"threadId": "desktop-thread", "item": {"type": "agentMessage", "text": "desktop result verified"}}})
         emit({"method": "turn/completed", "params": {"threadId": "desktop-thread", "turn": {"id": "desktop-turn", "status": "completed"}}})
 '''
 

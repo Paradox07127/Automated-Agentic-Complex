@@ -351,13 +351,11 @@ class SessionsTest(unittest.TestCase):
 
     def test_settings_file_is_private_and_child_env_is_scrubbed(self):
         self.idle(self.create("claude", "第一问"))
-        files = sorted(Path(self.tmp.name).glob("own-claude-settings-*.json"))
-        self.assertEqual(len(files), 2)
-        for settings in files:
-            if sys.platform != "win32":  # on Windows the state directory's DACL protects it
-                self.assertEqual(stat.S_IMODE(settings.stat().st_mode), 0o600)
-            hooks = json.loads(settings.read_text(encoding="utf-8"))["hooks"]
-            self.assertEqual(hooks["PermissionRequest"][0]["hooks"][0]["timeout"], 30 * 86400)
+        settings = Path(self.tmp.name) / "own-claude-settings.json"
+        if sys.platform != "win32":  # on Windows the state directory's DACL protects it
+            self.assertEqual(stat.S_IMODE(settings.stat().st_mode), 0o600)
+        hooks = json.loads(settings.read_text(encoding="utf-8"))["hooks"]
+        self.assertEqual(hooks["PermissionRequest"][0]["hooks"][0]["timeout"], 30 * 86400)
         env = {"PATH": "/bin", "ANTHROPIC_API_KEY": "k", "AGENTD_HOOK_TOKEN": "t", "AGENTD_PORT": "1",
                "AAC_CODEX_API_KEY": "c", "AAC_TTS_TOKEN": "s"}
         with unittest.mock.patch.dict(os.environ, env, clear=True):

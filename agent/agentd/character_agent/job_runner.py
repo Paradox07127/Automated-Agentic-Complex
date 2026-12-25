@@ -334,7 +334,11 @@ class JobRunner:
             jobs.store.mark_read(run_id, word_id, accepted)
             taken.append(accepted)
         runtime = self.controller._background_runtimes.get(run_id, (None, None))[1]
+        session = self.server.sessions and self.server.sessions.of_job(ident)
         if runtime: runtime.steer(ADDED_NOTE + words, settled)
+        elif session and self.server.sessions.steer(session, self.server.egress.without_keys(words)):
+            jobs.store.sends(ident, run_id, {word_id}, joined=True)
+            settled(True, None)
         return 'joined' if taken == [True] else 'later'
 
     def resume_job(self, ident, *, text='', meant='', said_in=None, shown=None, files=None, use_current_backend=False):

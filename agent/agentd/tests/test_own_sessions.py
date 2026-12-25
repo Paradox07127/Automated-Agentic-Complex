@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sessions.approvals import ApprovalBroker  # noqa: E402
 from sessions.events import fingerprint  # noqa: E402
-from sessions.own import ClaudeBackend, CodexBackend, OwnSession, SessionManager, SessionRun, real_argv  # noqa: E402
+from sessions.own import LOOK_ONLY, ClaudeBackend, CodexBackend, OwnSession, SessionManager, SessionRun, real_argv  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from support import exists, kill, program  # noqa: E402
 from tool_gateway.computer_use import ComputerControlConfig, SERVER_NAME  # noqa: E402
@@ -51,14 +51,103 @@ class OwnSessionTestCase(unittest.TestCase):
         self.fail("timed out")
 
 
-class PermissionSettingsTest(OwnSessionTestCase):
-    def test_each_mode_asks_for_what_it_does_not_grant(self):
-        manager = self.manager()
-        expected = {"read_only": ["Bash", "Edit", "Write", "MultiEdit", "NotebookEdit"], "workspace_write": []}
-        for mode, ask in expected.items():
-            with self.subTest(mode=mode):
-                settings = json.loads(manager.settings_paths[mode].read_text(encoding="utf-8"))
-                self.assertEqual(settings["permissions"], {"ask": ask})
+class ReadOnlyTest(OwnSessionTestCase):
+    def test_a_session_that_only_looks_is_told_so_once_and_claude_judges_what_to_ask(self):
+        manager = self.manager(script_argv(ECHOES))
+        self.assertNotIn("permissions", json.loads(manager.settings_path.read_text(encoding="utf-8")))
+        for mode, told in (("read_only", "look at it" + LOOK_ONLY), ("workspace_write", "look at it")):
+            with self.subTest(mode):
+                session = manager.create("claude", self.folder, "look at it", mode=mode)
+                self.wait(lambda: not session.busy)
+                self.assertEqual(session.last_line, told[-200:])
+                self.assertEqual([line["text"] for line in manager.lines(session.session_id, 0)[0]], ["look at it"])
+                manager.message(session.session_id, "and this")
+                self.wait(lambda: not session.busy)
+                self.assertEqual(session.last_line, "and this")
+
+
+class TurnTest(OwnSessionTestCase):
+    def test_a_codex_turn_ends_with_its_own_thread_and_a_sub_agents_change_is_still_shown(self):
+        manager = self.manager(script_argv(CODEX_WITH_A_SUB_AGENT))
+        session = manager.create("codex", self.folder, "x", mode="workspace_write")
+        self.wait(self.broker.pending)
+        [card] = self.broker.pending()
+        self.assertEqual((card["tool_summary"], session.busy, session.backend.turn_id), ("update /p/a.py\n+1", True, "main"))
+        self.broker.decide(card["request_id"], card["generation"], "allow")
+        self.wait(lambda: not session.busy)
+        self.assertEqual((session.state, session.last_line), ("done", "the whole report"))
+        self.assertEqual([line["text"] for line in manager.lines(session.session_id, 0)[0]], ["x", "fileChange", "the whole report"])
+
+    def test_a_stop_while_claude_runs_a_tool_is_no_error(self):
+        manager = self.manager(script_argv(CLAUDE_AT_A_TOOL))
+        session = manager.create("claude", self.folder, "x", mode="workspace_write")
+        self.wait(lambda: session.state == "running_tool")
+        manager.interrupt(session.session_id)
+        self.wait(lambda: not session.busy)
+        self.assertEqual((session.state, self.announced), ("idle", []))
+
+    def test_a_stop_leaves_the_words_the_engine_has_not_read_to_the_next_message(self):
+        for target, script in (("claude", CLAUDE_WITH_A_QUEUE), ("codex", CODEX_WITH_A_QUEUE)):
+            with self.subTest(target):
+                manager = self.manager(script_argv(script))
+                session = manager.create(target, self.folder, "x", mode="workspace_write")
+                texts = lambda role: [line["text"] for line in manager.lines(session.session_id, 0)[0] if line["role"] == role]  # noqa: E731
+                self.wait(lambda: session.state == "running_tool")
+                self.assertEqual(manager.message(session.session_id, "make it blue"), "joined")
+                self.wait(lambda: len(texts("tool")) == 2)  # it read that when its first command ended
+                self.assertEqual(manager.message(session.session_id, "and round"), "joined")
+                manager.interrupt(session.session_id)
+                self.wait(lambda: not session.busy)
+                for said, told in (("go on", "and round\n\ngo on"), ("one more", "one more")):
+                    self.assertEqual(manager.message(session.session_id, said), "started")
+                    self.wait(lambda: not session.busy)
+                    self.assertEqual((session.state, session.last_line), ("done", "did " + told))
+                self.assertEqual(texts("user"), ["x", "make it blue", "and round", "go on", "one more"])
+                manager.close(0)
+                manager.store.close()
+
+    def test_a_stop_ends_what_the_turn_and_its_sub_agents_run_and_nothing_an_earlier_turn_left(self):
+        interrupts = ["interrupted a1", "interrupted t2"]
+        for lists, ended in ((True, ["ended make", "ended part", "ended watch"]), (False, [])):  # an older Codex cannot list them
+            with self.subTest(lists=lists):
+                log = Path(self.folder) / "log"
+                log.write_text("", encoding="utf-8")
+                manager = self.manager(script_argv(CODEX_WITH_SERVERS.replace("LISTS = True", f"LISTS = {lists}")))
+                session = manager.create("codex", self.folder, "x", mode="workspace_write")
+                self.wait(lambda: not session.busy)
+                manager.message(session.session_id, "more")
+                self.wait(lambda: manager.lines(session.session_id, 0)[0][-1]["text"] == "watch")
+                manager.interrupt(session.session_id)
+                done = lambda: log.read_text(encoding="utf-8").splitlines()  # noqa: E731
+                self.wait(lambda: {*ended, *interrupts} <= {*done()} and not session.busy)
+                self.assertEqual((sorted(done()), session.state), (ended + interrupts, "idle"))
+                manager.close(0)
+                manager.store.close()
+
+    def test_words_join_the_turn_under_way_when_its_engine_takes_them(self):
+        for target, script in (("claude", CLAUDE_AT_A_TOOL), ("codex", STEERED_CODEX)):
+            with self.subTest(target):
+                manager = self.manager(script_argv(script))
+                session = manager.create(target, self.folder, "x", mode="workspace_write")
+                self.wait(lambda: session.state == "running_tool")
+                self.assertEqual(manager.message(session.session_id, "make it blue"), "joined")
+                self.wait(lambda: not session.busy)
+                self.assertEqual((session.state, session.last_line), ("done", "make it blue"))
+                self.assertEqual([line["text"] for line in manager.lines(session.session_id, 0)[0] if line["role"] == "user"], ["x", "make it blue"])
+                manager.close(0)
+                manager.store.close()
+
+    def test_words_the_engine_does_not_take_now_are_refused(self):
+        cannot_take_back = CLAUDE_BETWEEN_TOOLS.replace("interrupt_cancel_queued_v1", "").replace('"tool_use_id": "t1"', '"tool_use_id": "t0"')
+        for target, script in (("claude", CLAUDE_BETWEEN_TOOLS), ("claude", cannot_take_back), ("codex", STEERED_CODEX.replace("STEERABLE = True", "STEERABLE = False"))):
+            with self.subTest(target):
+                manager = self.manager(script_argv(script))
+                session = manager.create(target, self.folder, "x", mode="workspace_write")
+                self.wait(lambda: manager.last_text(session.session_id) == "thinking")
+                self.assertEqual(manager.message(session.session_id, "make it blue"), "busy")
+                self.assertEqual([line["text"] for line in manager.lines(session.session_id, 0)[0] if line["role"] == "user"], ["x"])
+                manager.close(0)
+                manager.store.close()
 
 
 class ReaderTest(OwnSessionTestCase):
@@ -242,8 +331,210 @@ for line in sys.stdin:
     if not named:
         emit({"method": "item/autoApprovalReview/completed", "params": {"threadId": "thr", "turnId": turn,
               "review": {"status": "denied"}, "action": {"type": "command", "command": "git push -f", "cwd": "/", "source": "shell"}}})
-    emit({"method": "item/completed", "params": {"item": {"type": "agentMessage", "text": "done" if named else "refused"}}})
+    emit({"method": "item/completed", "params": {"threadId": "thr", "item": {"type": "agentMessage", "text": "done" if named else "refused"}}})
     emit({"method": "turn/completed", "params": {"threadId": "thr", "turn": {"id": turn, "status": "completed"}}})
+'''
+# A sub-agent's thread asks about a file and ends its turn while the main thread works on.
+CODEX_WITH_A_SUB_AGENT = r'''
+import json, sys, time
+def emit(message): print(json.dumps(message), flush=True)
+def on(thread, method, **params): emit({"method": method, "params": {"threadId": thread, **params}})
+for line in sys.stdin:
+    message = json.loads(line)
+    if message.get("method") == "turn/start":
+        emit({"id": message["id"], "result": {"turn": {"id": "main"}}})
+        on("thr", "turn/started", turn={"id": "main"})
+        time.sleep(.1)  # it takes the main agent a while to begin another
+        on("sub", "turn/started", turn={"id": "sub-turn"})
+        on("sub", "item/started", item={"id": "f", "type": "fileChange", "changes": [{"path": "/p/a.py", "diff": "+1", "kind": {"type": "update"}}]})
+        on("sub", "item/agentMessage/delta", delta="the part")
+        on("sub", "item/completed", item={"type": "agentMessage", "text": "the part"})
+        emit({"id": 100, "method": "item/fileChange/requestApproval", "params": {"threadId": "sub", "turnId": "sub-turn", "itemId": "f"}})
+        assert json.loads(next(sys.stdin))["result"] == {"decision": "accept"}
+        on("sub", "turn/completed", turn={"id": "sub-turn", "status": "completed"})
+        on("thr", "item/completed", item={"type": "agentMessage", "text": "the whole report"})
+        on("thr", "turn/completed", turn={"id": "main", "status": "completed"})
+    elif "id" in message:
+        emit({"id": message["id"], "result": {"thread": {"id": "thr"}}})
+'''
+# Its first turn and that turn's sub-agent each leave a server, and another sub-agent of it works on, with a next command in the second
+# turn. In the second a sub-agent works on and another is over, its command not.
+CODEX_WITH_SERVERS = r'''
+import json, sys
+LISTS = True
+def emit(message): print(json.dumps(message), flush=True)
+def on(thread, method, **params): emit({"method": method, "params": {"threadId": thread, **params}})
+def log(line):
+    with open("log", "a", encoding="utf-8") as file: file.write(line + "\n")
+def begins(thread, turn, command):
+    working[turn] = thread
+    terminals[command] = thread
+    on(thread, "turn/started", turn={"id": turn})
+    on(thread, "item/started", turnId=turn, item={"id": "item-" + command, "type": "commandExecution", "command": command})
+def ends(turn, status):
+    on(working.pop(turn), "turn/completed", turn={"id": turn, "status": status})
+working, terminals, turns = {}, {}, 0
+for line in sys.stdin:
+    message = json.loads(line)
+    method, params, result = message.get("method"), message.get("params") or {}, {"thread": {"id": "thr"}}
+    if method == "turn/start":
+        turns += 1
+        emit({"id": message["id"], "result": {"turn": {"id": f"t{turns}"}}})
+        begins("thr", f"t{turns}", "make" if turns == 2 else "serve")
+        if turns == 1:
+            begins("old", "o1", "old serve")
+            ends("o1", "completed")
+            begins("early", "e1", "first step")
+            ends("t1", "completed")
+        else:
+            terminals["next step"] = "early"
+            on("early", "item/started", turnId="e1", item={"id": "item-next step", "type": "commandExecution", "command": "next step"})
+            begins("a", "a1", "part")
+            begins("b", "b1", "watch")
+            ends("b1", "completed")
+        continue
+    if method == "turn/interrupt":
+        if params["turnId"] not in working:
+            emit({"id": message["id"], "error": {"code": -32600, "message": "no active turn to interrupt"}})
+            continue
+        log("interrupted " + params["turnId"])
+        ends(params["turnId"], "interrupted")
+    elif method == "thread/backgroundTerminals/list" and LISTS:
+        assert params["threadId"] not in working.values()  # else its turn could begin one more
+        result = {"data": [{"itemId": "item-" + command, "processId": command} for command, thread in terminals.items()
+                           if thread == params["threadId"]], "nextCursor": None}
+    elif method == "thread/backgroundTerminals/terminate" and LISTS:
+        assert terminals.pop(params["processId"]) == params["threadId"]
+        log("ended " + params["processId"])
+        result = {"terminated": True}
+    elif method == "thread/backgroundTerminals/clean":
+        for command in [command for command, thread in terminals.items() if thread == params["threadId"]]:
+            del terminals[command]
+            log("ended " + command)
+    elif method.startswith("thread/backgroundTerminals/"):
+        emit({"id": message["id"], "error": {"code": -32600, "message": "unknown variant"}})
+        continue
+    if "id" in message:
+        emit({"id": message["id"], "result": result})
+'''
+# It reads the first added words when its command ends, and has not read the next ones at the stop, which drops them.
+CODEX_WITH_A_QUEUE = r'''
+import json, sys
+def emit(message): print(json.dumps(message), flush=True)
+def on(method, **params): emit({"method": method, "params": {"threadId": "thr", **params}})
+def reads(words): on("item/completed", item={"type": "userMessage", "id": "u", "content": [{"type": "text", "text": words}]})
+def runs(command): on("item/started", item={"id": command, "type": "commandExecution", "command": command})
+turns = steers = 0
+for line in sys.stdin:
+    message = json.loads(line)
+    method, params = message.get("method"), message.get("params") or {}
+    words = params["input"][0]["text"] if "input" in params else None
+    if method == "turn/start":
+        turns += 1
+        turn = f"t{turns}"
+        emit({"id": message["id"], "result": {"turn": {"id": turn}}})
+        on("turn/started", turn={"id": turn})
+        reads(words)
+        if turns == 1:
+            runs("first")
+        else:
+            on("item/completed", item={"type": "agentMessage", "text": "did " + words})
+            on("turn/completed", turn={"id": turn, "status": "completed"})
+    elif method == "turn/steer":
+        steers += 1
+        emit({"id": message["id"], "result": {"turnId": turn}})
+        if steers == 1:
+            reads(words)
+            runs("second")
+    elif method == "turn/interrupt":
+        emit({"id": message["id"], "result": {}})
+        on("turn/completed", turn={"id": turn, "status": "interrupted"})
+    elif "id" in message:
+        emit({"id": message["id"], "result": {"thread": {"id": "thr"}}})
+'''
+STEERED_CODEX = r'''
+import json, sys
+STEERABLE = True
+def emit(message): print(json.dumps(message), flush=True)
+def on(method, **params): emit({"method": method, "params": {"threadId": "thr", **params}})
+for line in sys.stdin:
+    message = json.loads(line)
+    method = message.get("method")
+    if method == "turn/start":
+        emit({"id": message["id"], "result": {"turn": {"id": "t1"}}})
+        on("turn/started", turn={"id": "t1"})
+        on("item/completed", item={"type": "agentMessage", "text": "thinking"})
+        on("item/started", item={"id": "c", "type": "commandExecution", "command": "sleep 5"})
+    elif method == "turn/steer" and STEERABLE:
+        assert message["params"]["expectedTurnId"] == "t1"
+        emit({"id": message["id"], "result": {"turnId": "t1"}})
+        on("item/completed", item={"type": "agentMessage", "text": message["params"]["input"][0]["text"]})
+        on("turn/completed", turn={"id": "t1", "status": "completed"})
+    elif method == "turn/steer":
+        emit({"id": message["id"], "error": {"code": -32600, "message": "cannot steer a review turn"}})
+    elif "id" in message:
+        emit({"id": message["id"], "result": {"thread": {"id": "thr"}}})
+'''
+# Its one command runs until the user adds a word, which ends the turn, or stops it.
+CLAUDE_AT_A_TOOL = r'''
+import json, sys
+def emit(message): print(json.dumps({**message, "session_id": "native-1"}), flush=True)
+sys.stdin.readline()
+emit({"type": "system", "subtype": "init", "capabilities": ["interrupt_cancel_queued_v1"]})
+emit({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "sleep 5"}}]}})
+message = json.loads(sys.stdin.readline())
+if message["type"] == "control_request":
+    emit({"type": "result", "subtype": "error_during_execution", "is_error": True, "terminal_reason": "aborted_tools"})
+else:
+    emit({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "ok"}]}})
+    emit({"type": "result", "result": message["message"]["content"]})
+sys.stdin.read()
+'''
+# As above; words a stop does not take back get a turn of their own after it.
+CLAUDE_WITH_A_QUEUE = r'''
+import json, sys
+def emit(message): print(json.dumps({**message, "session_id": "native-1"}), flush=True)
+def reads(words): emit({"type": "user", "message": {"role": "user", "content": words}, "isReplay": True})
+def runs(ident): emit({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": ident, "name": "Bash", "input": {"command": "sleep 5"}}]}})
+reads(json.loads(sys.stdin.readline())["message"]["content"])
+emit({"type": "system", "subtype": "init", "capabilities": ["interrupt_cancel_queued_v1"]})
+runs("t1")
+words = json.loads(sys.stdin.readline())["message"]["content"]
+emit({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "ok"}]}})
+reads(words)
+runs("t2")
+queued, stopped = [], False
+for line in sys.stdin:
+    message = json.loads(line)
+    if message["type"] == "user":
+        queued.append(message["message"]["content"])
+    else:
+        stopped = True
+        emit({"type": "result", "subtype": "error_during_execution", "is_error": True, "terminal_reason": "aborted_tools"})
+        if message["request"].get("cancel_queued"):
+            queued.clear()
+    while stopped and queued:
+        reads(queued[0])
+        emit({"type": "result", "result": "did " + queued.pop(0)})
+'''
+# Its command is over, and a sub-agent's runs.
+CLAUDE_BETWEEN_TOOLS = r'''
+import json, sys
+def emit(message): print(json.dumps({**message, "session_id": "native-1"}), flush=True)
+def uses(ident, **more): emit({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": ident, "name": "Bash", "input": {"command": "ls"}}]}, **more})
+sys.stdin.readline()
+emit({"type": "system", "subtype": "init", "capabilities": ["interrupt_cancel_queued_v1"]})
+uses("t1")
+emit({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "ok"}]}})
+uses("t2", parent_tool_use_id="gone")
+emit({"type": "assistant", "message": {"content": [{"type": "text", "text": "thinking"}]}})
+sys.stdin.read()
+'''
+ECHOES = r'''
+import json, sys
+for line in sys.stdin:
+    print(json.dumps({"type": "system", "subtype": "init", "session_id": "native-1"}), flush=True)
+    print(json.dumps({"type": "result", "result": json.loads(line)["message"]["content"]}), flush=True)
 '''
 ANSWERS = r'''
 import json, sys
@@ -453,6 +744,20 @@ class CodexApprovalTest(OwnSessionTestCase):
                 self.assertEqual(self.broker.pending(), [])
         reply = self.answer("mcpServer/elicitation/request", form, "deny")
         self.assertEqual(reply["action"], "decline")
+
+    def test_a_harmless_commands_card_offers_the_yes_for_the_session(self):
+        ask = "item/commandExecution/requestApproval"
+        for params, scope in (({"command": "/bin/zsh -lc 'npm test'"}, "/bin/zsh -lc 'npm test'"),
+                              ({"command": "npm ci", "networkApprovalContext": {"host": "registry.npmjs.org", "protocol": "https"}}, "registry.npmjs.org"),
+                              ({"command": "/bin/zsh -lc 'git push'"}, None), ({"command": "y", "kind": "writeStdin"}, None)):
+            with self.subTest(params):
+                reply = Future()
+                threading.Thread(target=self.backend._answer, args=(ask, params, reply, self.session.run)).start()
+                self.wait(self.broker.pending)
+                [card] = self.broker.pending()
+                self.assertEqual(card["session_scope"], scope and {"kind": "rule", "detail": scope})
+                self.broker.decide(card["request_id"], card["generation"], "allow_session" if scope else "allow")
+                self.assertEqual(reply.result(5), {"decision": "acceptForSession" if scope else "accept"})
 
     def test_a_request_handled_after_its_turn_ended_is_declined(self):
         self.manager_.turn_ended(self.session, "completed", None)

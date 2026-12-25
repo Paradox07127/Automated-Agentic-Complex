@@ -66,6 +66,8 @@ TEXT = {"type": "string", "maxLength": MAX_TEXT}
 ID = {"type": "string", "minLength": 1, "maxLength": MAX_ID}
 COORDINATE = {"type": "number", "minimum": -100000, "maximum": 100000}
 
+CONSEQUENCE = ("consequence names what the act does in that app that cannot be taken back, whatever does it: a button, a key, a shortcut, "
+               "a menu item, a row or an icon. ")
 TOOLS = [
     {"name": "desktop_status", "description": "Read desktop bridge readiness: whether reading (reading) and acting (enabled) are on, the system permissions, and whether the user stopped this task (stopped); nothing is shown to the user. "
      "For an explicitly named app (bundle_id or pid) it can also list title-free window IDs; it never enumerates all apps, so it cannot tell you what is open. "
@@ -87,8 +89,7 @@ TOOLS = [
      "(drag goes from there to to_x,to_y); "
      "set_value replaces the COMPLETE field value, never appends; select selects text in a text control (text, or start and length in characters); "
      "insert_text inserts text at the caret of the focused control (or element_id), replacing its selection, without the clipboard; "
-     "key presses key with modifiers in the focused control (or element_id). "
-     "consequence names what the act does in that app that cannot be taken back, whatever does it: a button, a key, a shortcut, a menu item, a row or an icon. "
+     "key presses key with modifiers in the focused control (or element_id). " + CONSEQUENCE +
      "When you cannot tell what a control or a key does there, look first (desktop_observe with include_image). "
      "It waits for the window to settle and returns it like desktop_observe: effect, a new snapshot_id and the tree as a diff against the snapshot acted on "
      "(the whole tree when the window is truncated), so no separate observe is needed. A line the diff leaves out moves one line down for each + line above it and one up for each - line above it. "
@@ -149,7 +150,7 @@ class ComputerUseError(Exception):
 
 def validate(method, params, *, internal=False):
     """internal: agentd built params itself, so desktop_observe may carry OWN_OBSERVE_FLAGS, as a model's never may, and an
-    act carries no consequence: live collaboration judges it before."""
+    act carries no consequence: live collaboration judges it before, and an agent the user's work was handed to judges its own."""
     if method == "desktop_status" and isinstance(params, dict) and set(params) == {"switches_only"} and params["switches_only"] is True:
         return
     if method in ("desktop_release", "desktop_cancel") and params == {} or \

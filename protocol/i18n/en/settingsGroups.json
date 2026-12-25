@@ -158,7 +158,7 @@
         "all": "Goes ahead without asking, deleting files included"
       },
       "held": "This AI engine can’t use Automatic right now, so it asks every time",
-      "info": "Takes effect from your next message, and for tasks as well. With Automatic, Codex does not ask about anything it does inside the working folder, deleting files included. Whatever you choose, sending, paying and deleting on the screen still ask once when you did not say so, and so does the first use of a folder.",
+      "info": "Takes effect from your next message, and for tasks as well. With Automatic, Codex does not ask about anything it does inside the working folder, deleting files included. Whatever you choose, in chat and Live Desktop Collaboration sending, paying and deleting on the screen still ask once when you did not say so. Work handed to Claude Code or Codex does not ask then: that agent judges it itself. The first use of a folder asks too.",
       "allTitle": "Stop asking from now on?",
       "allAlarm": "Commands, file changes and file deletions will just happen, and a mistake may not be recoverable.",
       "allConfirm": "Never Ask"

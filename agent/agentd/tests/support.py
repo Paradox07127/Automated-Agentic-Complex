@@ -1,6 +1,7 @@
 """Shared test support: puts agentd on sys.path, builds the package files of the development library
 ($AGENTD_DEV_CATALOG) from their sources and sends JSON requests to a test case's live server."""
 from contextlib import closing, contextmanager
+from concurrent.futures import Future
 import filecmp
 import hashlib
 import http.client
@@ -786,7 +787,7 @@ class FakeProcess:
     """An own-session backend that only records; its turn ends when the test calls turn_ended."""
 
     def __init__(self, manager, session):
-        self.sent, self.interrupted = [], 0
+        self.session, self.sent, self.interrupted, self.steerable = session, [], 0, False
         self.approval = manager.approval(session)
 
     def alive(self):
@@ -794,6 +795,14 @@ class FakeProcess:
 
     def send(self, text):
         self.sent.append(text)
+        self.session.native_id = self.session.native_id or f"native-{self.session.session_id}"
+
+    def steer(self, text):
+        if self.steerable:
+            self.sent.append(text)
+            taken = Future()
+            taken.set_result(None)
+            return taken
 
     def interrupt(self):
         self.interrupted += 1

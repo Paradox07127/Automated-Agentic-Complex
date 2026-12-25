@@ -84,7 +84,7 @@ Some actions give no sign of whether they worked, such as clicking save on a slo
 | Let her look at a window without acting | [Read My Screen](../sense/screen-reading.en.md) |
 | Let her click for you in chat | Computer Control |
 | Talk while she watches the screen, and do a series of steps | [Live Desktop Collaboration](../sense/screen-live.en.md), with OpenAI’s real-time model or the chat model, billed by usage. For her to act there, this switch must also be on |
-| Sort files or write a report in the background | [Tasks & Schedules](dispatch-tasks.en.md). Tasks she runs by herself in the background cannot control your desktop. Tasks handed to Claude Code or Codex can, with Computer Control on |
+| Sort files or write a report in the background | [Tasks & Schedules](dispatch-tasks.en.md). Tasks she runs by herself in the background cannot control your desktop. Tasks handed to Claude Code or Codex can, with Computer Control on; no card asks before a step you did not ask for, such as send or pay: that agent judges it itself |
 
 ## Data and cost
 

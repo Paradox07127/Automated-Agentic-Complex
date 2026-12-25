@@ -10,7 +10,6 @@ from character_agent.services.work_list import session_changed
 from infra import plugins
 from sessions.danger import secret
 from sessions.events import approval_targets, command_text
-from sessions.own import CLAUDE_ASK
 from tool_gateway.policy import UNTIL_ANSWERED
 
 DENY_MESSAGE = "Denied on the desktop character approval card."
@@ -88,9 +87,8 @@ class HooksMixin:
             # The user's own approval hook fired beside the session's http hook, which brings the same request.
             return self.json(200, {})
         raw = body.get("tool_input")
-        # The read-only mode of an own session asks for each of these.
-        grant = None if own and event.tool_name in CLAUDE_ASK[own.mode] or not isinstance(raw, dict) \
-            else session_grant(event.tool_name, raw, [*broker.edit_folders(event.source, event.session_id), *filter(None, [event.cwd])])
+        grant = session_grant(event.tool_name, raw, [*broker.edit_folders(event.source, event.session_id), *filter(None, [event.cwd])]) \
+            if isinstance(raw, dict) else None
         if self.server.closing:
             return self.json(503, {"error": "shutting_down"})
         if grant and (event.source, event.session_id, grant[0]) in broker.granted:

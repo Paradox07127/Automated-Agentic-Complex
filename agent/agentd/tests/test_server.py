@@ -223,7 +223,7 @@ class ServerTest(unittest.TestCase):
                 self.assertEqual(self.decide(card, "deny")[0], 200)
                 hook.join(5)
 
-    def test_switching_coding_sessions_off_denies_what_the_users_own_session_still_asks(self):
+    def test_switching_coding_sessions_off_gives_what_the_users_own_session_still_asks_back_to_the_terminal(self):
         self.server.sessions = SimpleNamespace(sessions={}, native_ids=dict, close=lambda _: None)
         hook, result, _ = self.ask_in_background("npm test", [])
         self.server.broker.granted.add(("claude", "A", ("command", "npm test")))
@@ -231,7 +231,7 @@ class ServerTest(unittest.TestCase):
             start_sessions.stop_following(self.server)
         self.assertEqual(self.server.broker.granted, set())
         hook.join(5)
-        self.assertEqual(result["body"]["hookSpecificOutput"]["decision"]["behavior"], "deny")
+        self.assertEqual(result["body"], {})
         self.assertEqual((self.server.broker.pending(), self.server.registry.snapshot()["sessions"]), ([], []))
 
     def test_danger_past_the_clipped_summary_is_still_judged(self):

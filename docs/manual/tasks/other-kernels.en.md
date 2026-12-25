@@ -126,7 +126,7 @@ It takes effect from your next message, and for tasks as well. When you make it 
 > With “Never Ask”, she deletes and changes files without asking, and a file deleted by mistake may not be recoverable.
 > With “Automatic” and Codex, it does not ask about anything it does inside the working folder, deleting files included.
 
-Whatever you choose, sending, paying and deleting on the screen still ask once when you did not say so, and so does the first use of a folder. Sometimes an AI engine cannot use Automatic, for example because a company turned it off. The row then says that it asks every time.
+Whatever you choose, in chat and Live Desktop Collaboration sending, paying and deleting on the screen still ask once when you did not say so. Work handed to Claude Code or Codex does not ask then: that agent judges it itself, and is told to stop before such a step and tell you in its result. The first use of a folder asks too. Sometimes an AI engine cannot use Automatic, for example because a company turned it off. The row then says that it asks every time.
 
 The [Daily Spending Limit](app:settings/kernel/capUsd) applies to all AI engines. See [Costs and the Daily Limit](../basics/usage-cap.en.md). For external AI engines, the amounts are estimates. For the real usage, check that engine’s own account.
 

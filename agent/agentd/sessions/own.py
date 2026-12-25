@@ -11,7 +11,7 @@ import sys
 import threading
 import time
 
-from sessions.danger import private
+from sessions.danger import grave_command, private
 from sessions.events import approval_targets, command_text, fingerprint, tool_summary
 from sessions.registry import APPS
 from infra.tokens import write_secret
@@ -37,8 +37,9 @@ HOOK_EVENTS = ("UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFail
 COLUMNS = ("session_id", "origin", "target", "cwd", "title", "native_id", "state", "last_line", "started_at",
            "updated_at", "mode", "seq")
 MODES = ("read_only", "workspace_write")
-# An ask rule outranks the allow rules of the user's and the checkout's settings.
-CLAUDE_ASK = {"read_only": ["Bash", "Edit", "Write", "MultiEdit", "NotebookEdit"], "workspace_write": []}
+# Ends the first words to the engine of a read-only session.
+LOOK_ONLY = ("\n\nThe user lets you only look here: read, and run what only reads, but change nothing, in files or anywhere else. "
+             "Say in your answer what you found and what you would change.")
 LIVE_STATES = ("thinking", "running_tool", "awaiting_approval")
 TEXT = {
     "zh-Hans": {"turn_failed": "Codex 没能开始处理（{error}）", "start_failed": "{target} 启动失败（{error}）",
@@ -59,7 +60,7 @@ def real_argv(target, settings=None, resume=None, approval=None):
     """approval: see SessionManager.approval."""
     if target == "codex":
         return ["codex", "app-server"]
-    return ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+    return ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--replay-user-messages",
             "--permission-mode", PERMISSION_MODES[approval or "ask"], "--settings", settings] + (
         ["--resume", resume] if resume else [])
 
@@ -84,6 +85,7 @@ class SessionRun:
         self.phase = "starting"
         self.cancelled = cancelled or threading.Event()
         self.asked = set()  # the calls its engine's own check refused and the user was asked about
+        self.commands = {}  # item id -> thread of each command it began in Codex, its sub-agents' among them
         self.started = threading.Event()
         self.backend = None
 
@@ -109,6 +111,7 @@ class OwnSession:
         self.origin = None  # the id of her job it does; None for one the user began
         self.run = None
         self.following = None  # (words, its run) of the turn that begins once the one being stopped is over
+        self.unread = []  # words that joined a turn and its engine has not read
         self.pinned, self.archived, self.revision = False, False, 1
 
     def to_dict(self):
@@ -128,8 +131,7 @@ class Backend:
         self.messages = queue.SimpleQueue()
         self.exit_reported = False  # set under the manager lock once exited() reports this process's end
         self.approval = manager.approval(session)
-        argv = manager.process_argv(session, manager.argv(session.target, str(manager.settings_paths[session.mode]),
-                                                          session.native_id, approval=self.approval))
+        argv = manager.process_argv(session, manager.argv(session.target, str(manager.settings_path), session.native_id, approval=self.approval))
         self.client = self.connect(argv, without_own_env(), session.cwd, on_exit=lambda failure: self.messages.put(None),
                                    stderr_tail=STDERR_TAIL, line_limit=sys.maxsize)
         on_loop(self.client.start()).result()
@@ -193,34 +195,49 @@ class Backend:
 class ClaudeBackend(Backend):
     asks = False  # its auto mode has no check, so it runs in the mode that asks by its hook
 
+    def __init__(self, manager, session):
+        self.tools = set()  # the calls of the main agent under way
+        self.takes_back = False  # whether a stop can take back a word the CLI has queued
+        super().__init__(manager, session)
+
     def connect(self, argv, env, cwd, **options):
         return ClaudeCli(argv, env, cwd, self.messages.put, **options)
 
     def send(self, text):
         on_loop(self.client.write(user_message(text)))
 
+    def steer(self, text):
+        # With no tool call running the CLI would start a turn of its own, whose end would be taken for the next one's.
+        return on_loop(self.client.write(user_message(text))) if self.tools and self.takes_back else None
+
     def interrupt(self):
-        on_loop(self.client.control({"subtype": "interrupt"}))
+        # A word the CLI still has queued would begin a turn of its own.
+        on_loop(self.client.control({"subtype": "interrupt", "cancel_queued": True}))
 
     def handle(self, event):
         kind = event.get("type")
         if kind == "system" and event.get("subtype") == "init":
             self.manager.set_native_id(self.session, event.get("session_id"))
+            self.takes_back = "interrupt_cancel_queued_v1" in event.get("capabilities", ())
         elif kind == "assistant":
             for block in event.get("message", {}).get("content", []):
                 if block.get("type") == "text" and block.get("text"):
                     self.manager.add_line(self.session, "agent", block["text"])
                     self.manager.progress(self.session, "thinking", block["text"])
                 elif block.get("type") == "tool_use":
+                    if event.get("parent_tool_use_id") is None:
+                        self.tools.add(block["id"])
                     self.manager.add_line(self.session, "tool",
                                           f"{block.get('name')}: {tool_summary(block.get('input'))}")
                     self.manager.progress(self.session, "running_tool", None)
+        elif kind == "user" and event.get("isReplay"):
+            self.manager.read(self.session, event["message"]["content"])
+        elif kind == "user":
+            content = event["message"]["content"]
+            self.tools -= {block.get("tool_use_id") for block in content if isinstance(block, dict)}
         elif kind == "result":
-            # An interrupted turn still reports subtype success; only terminal_reason tells them apart.
-            if event.get("terminal_reason") == "aborted_streaming":
-                status = "interrupted"
-            else:
-                status = "failed" if event.get("is_error") else "completed"
+            self.tools.clear()
+            status = "interrupted" if self.session.run.cancelled.is_set() else "failed" if event.get("is_error") else "completed"
             denied = event.get("permission_denials") or () if self.approval == "auto" and not self.asks else ()
             with self.manager.lock:
                 if unchecked(denied) and self.manager.run_current(self.session, self.session.run):
@@ -239,10 +256,11 @@ class CodexBackend(Backend):
         self.turn_id = None  # under the manager lock, as ended
         self.ended = set()  # turns whose run was stopped before Codex named them
         self.changes, self.refused = {}, {}
+        self.helpers = {}  # the thread of a sub-agent at work -> (the run it began in, its turn)
         super().__init__(manager, session)
         try:
             # The name its rollouts are told from the user's own by (sessions/codex_log.py).
-            on_loop(handshake(self.client, {"name": "agentd", "version": "1"}, experimental=False)).result()
+            on_loop(handshake(self.client, {"name": "agentd", "version": "1"})).result()
             # A read-only session's approval policy and reviewer stay as the user's config.toml sets them.
             policy = POLICIES[self.approval] if self.approval else {"sandbox": "read-only"}
             if session.native_id:
@@ -255,7 +273,21 @@ class CodexBackend(Backend):
             raise
 
     def connect(self, argv, env, cwd, **options):
-        return AppServer(argv, env, cwd, self._asked, on_notification=lambda *event: self.messages.put((*event, None)), **options)
+        return AppServer(argv, env, cwd, self._asked, on_notification=self._told, **options)
+
+    def _told(self, method, params):
+        # Here, so that a stop misses no command and no sub-agent.
+        thread, run = params.get("threadId"), self.session.run
+        if method == "item/started" and params["item"]["type"] == "commandExecution":
+            run, _ = self.helpers.get(thread, (run, None))
+            run.commands[params["item"]["id"]] = thread
+        elif method == "turn/started" and thread != self.session.native_id:
+            self.helpers[thread] = run, params["turn"]["id"]
+            if run.cancelled.is_set():
+                on_loop(self._end(thread, params["turn"]["id"], run.commands))
+        elif method == "turn/completed":
+            self.helpers.pop(thread, None)
+        self.messages.put((method, params, None))
 
     async def _asked(self, method, params):
         """Its reply waits for a card; the queue keeps it behind the item it is about."""
@@ -271,6 +303,10 @@ class CodexBackend(Backend):
         started = on_loop(self.client.request("turn/start", {"threadId": self.session.native_id,
                                                              "input": [{"type": "text", "text": text}]}))
         threading.Thread(target=self._started, args=(started, self.session.run), daemon=True).start()
+
+    def steer(self, text):
+        return on_loop(self.client.request("turn/steer", {"threadId": self.session.native_id, "expectedTurnId": self.turn_id,
+                                                          "input": [{"type": "text", "text": text}]})) if self.turn_id else None
 
     def _started(self, started, run):
         try:
@@ -295,10 +331,23 @@ class CodexBackend(Backend):
                 on_loop(self.client.interrupt(self.session.native_id, turn_id))
 
     def interrupt(self):
-        if self.turn_id:
-            on_loop(self.client.interrupt(self.session.native_id, self.turn_id))
-        else:  # Codex has not named the turn, and may not for long
+        commands = self.session.run.commands
+        helpers = {thread: turn_id for thread, (run, turn_id) in self.helpers.copy().items() if run is self.session.run}
+        for thread, turn_id in {**dict.fromkeys(commands.copy().values()), **helpers, self.session.native_id: self.turn_id}.items():
+            on_loop(self._end(thread, turn_id, commands))
+        if not self.turn_id:  # Codex has not named the turn, and may not for long
             self.manager.turn_ended(self.session, "interrupted", None, backend=self)
+
+    async def _end(self, thread, turn_id, commands):
+        """turn_id: None for a thread whose turn is over. An interrupt leaves the commands running; a Codex that cannot list them keeps them."""
+        try:
+            if turn_id:
+                await self.client.interrupt(thread, turn_id)
+        finally:
+            running = await self.client.request("thread/backgroundTerminals/list", {"threadId": thread})
+            for terminal in running["data"]:
+                if terminal["itemId"] in commands:
+                    await self.client.request("thread/backgroundTerminals/terminate", {"threadId": thread, "processId": terminal["processId"]})
 
     def handle(self, message):
         method, params, reply = message
@@ -308,13 +357,6 @@ class CodexBackend(Backend):
         elif action := refused(method, params):
             kind, text, files = action
             self.refused[text] = ({"execute": "command", "edit": "fileChange"}.get(kind, "permissions"), text, files or None)
-        elif method == "turn/started":
-            with self.manager.lock:
-                if params["turn"]["id"] not in self.ended:
-                    self.turn_id = params["turn"]["id"]
-        elif method == "item/agentMessage/delta":
-            self.session.text += params.get("delta", "")
-            self.manager.progress(self.session, "thinking", self.session.text)
         elif method == "item/started" and params.get("item", {}).get("type") in ("commandExecution", "fileChange", "mcpToolCall"):
             item = params["item"]
             if item["type"] == "fileChange":
@@ -322,10 +364,21 @@ class CodexBackend(Backend):
             self.manager.add_line(self.session, "tool", item.get("command") or
                                   (f"{item.get('server')}/{item.get('tool')}" if item["type"] == "mcpToolCall" else item["type"]))
             self.manager.progress(self.session, "running_tool", None)
+        elif params.get("threadId") != self.session.native_id:  # a sub-agent's words and turns are not the session's
+            pass
+        elif method == "turn/started":
+            with self.manager.lock:
+                if params["turn"]["id"] not in self.ended:
+                    self.turn_id = params["turn"]["id"]
+        elif method == "item/agentMessage/delta":
+            self.session.text += params.get("delta", "")
+            self.manager.progress(self.session, "thinking", self.session.text)
         elif method == "item/completed" and params.get("item", {}).get("type") == "agentMessage":
             self.session.text = params["item"].get("text") or self.session.text
             if params["item"].get("text"):
                 self.manager.add_line(self.session, "agent", params["item"]["text"])
+        elif method == "item/completed" and params.get("item", {}).get("type") == "userMessage":
+            self.manager.read(self.session, "".join(part.get("text", "") for part in params["item"]["content"]))
         elif method == "turn/completed":
             if params["turn"].get("id") != self.turn_id:
                 return
@@ -369,6 +422,9 @@ class CodexBackend(Backend):
             tool, command = "command", command_text(params)
             summary = command or params.get("command") or params.get("reason") or tool
             targets = None if command is None else [command]
+            # Codex keeps this yes for the same command with the same permissions, or for the host it asks to reach.
+            if command and not grave_command(command) and params.get("kind", "command") == "command":
+                scope = {"kind": "rule", "detail": (params.get("networkApprovalContext") or {}).get("host") or command}
         else:
             tool = "fileChange"
             # The request carries no change set; the item/started before it does.
@@ -399,7 +455,7 @@ class CodexBackend(Backend):
         tool_params, status = meta.get("tool_params"), {}
         if self.session.mode == "workspace_write" and isinstance(tool_params, dict):
             try:
-                validate_desktop("desktop_act", tool_params)
+                validate_desktop("desktop_act", tool_params, internal=True)
                 status = desktop.status(control, self.session.session_id)
             except (ComputerUseError, ValueError, TypeError):
                 pass
@@ -445,13 +501,12 @@ class SessionManager:
         self.closed = False
         # Absolute: claude runs with the project as cwd, where a relative --settings would not resolve.
         self.state_dir = state_dir.resolve()
-        self.settings_paths = {mode: self.state_dir / f"own-claude-settings-{mode}.json" for mode in MODES}
+        self.settings_path = self.state_dir / "own-claude-settings.json"
         hook = {"type": "http", "url": hook_url.rstrip("/") + "/hook/claude", "timeout": 3,
                 "headers": {"Authorization": f"Bearer {hook_token}"}}
         hooks = {name: [{"hooks": [{**hook, "timeout": PERMISSION_TIMEOUT} if name == "PermissionRequest" else hook]}]
                  for name in HOOK_EVENTS}
-        for mode, path in self.settings_paths.items():
-            write_secret(path, json.dumps({"permissions": {"ask": CLAUDE_ASK[mode]}, "hooks": hooks}, indent=2))
+        write_secret(self.settings_path, json.dumps({"hooks": hooks}, indent=2))
         with store.lock:
             managed = {row[0]: row[1:] for row in store.execute(
                 "SELECT session_id, pinned, archived, revision FROM session_management")}
@@ -470,7 +525,8 @@ class SessionManager:
         self._drop_computer_configs()
 
     def approval(self, session):
-        """What decides about its calls, one of settings.APPROVAL_MODES; None: a read-only session, which asks whatever the setting."""
+        """What decides about its calls, one of settings.APPROVAL_MODES; None: a read-only session, whose engine's own default
+        decides whatever the setting."""
         return None if session.mode == "read_only" else self.approval_mode()
 
     def _computer_config(self, session_id):
@@ -562,19 +618,43 @@ class SessionManager:
         return session
 
     def message(self, session_id, text, run=None):
-        """Begins the session's next turn. run: as SessionRun, of her work: "later" when a turn is still being stopped."""
+        """Begins the session's next turn, or adds the user's words to the one under way ("joined"; "busy" when its engine takes none
+        now). run: as SessionRun, of her work: "later" when a turn is still being stopped."""
         with self.lock:
             if self.closed:
                 return "closed"
             session = self.sessions.get(session_id)
             if session is None: return "unknown"
             if session.archived: return "archived"
-            if session.busy:
-                if run is None: return "busy"
+            if session.busy and run is not None:
                 session.following = text, run
                 return "later"
-            self._begin(session, run or SessionRun())
+            if begins := not session.busy:
+                self._begin(session, run or SessionRun())
+        if not begins:
+            return "joined" if self.steer(session, text) else "busy"
         return self._turn(session, text)
+
+    def steer(self, session, text):
+        """Whether the engine took the user's words into the turn under way. It drops those it has not read when that is stopped."""
+        with self.lock:
+            if not self.run_current(session, session.run) or session.run.phase != "running": return False
+            taken = session.backend.steer(text)
+            if taken is None: return False
+            if session.run.job is None: session.unread.append(text)  # a job keeps its own (JobStore.resume)
+        try:
+            taken.result()
+        except RunnerFailure:
+            with self.lock:
+                if text in session.unread: session.unread.remove(text)
+            return False
+        self.add_line(session, "user", text)
+        return True
+
+    def read(self, session, text):
+        """The engine has given its model this message of the user's: words that joined, or a turn's first with the unread before them."""
+        with self.lock:
+            session.unread = [words for words in session.unread if words not in text]
 
     def _begin(self, session, run):
         """Under lock: the session is the run's from here on."""
@@ -598,6 +678,7 @@ class SessionManager:
 
     def _turn(self, session, text):
         run, backend, created = session.run, session.backend, False
+        told = text + LOOK_ONLY if session.mode == "read_only" and session.native_id is None else text
         try:
             if backend is not None and backend.approval != self.approval(session):
                 with self.lock:
@@ -618,7 +699,7 @@ class SessionManager:
                 run.phase = "running"
                 self.add_line(session, "user", text)
                 self.progress(session, "thinking", None)
-                backend.send(text)
+                backend.send("\n\n".join([*session.unread, told]))
             return "started"
         except SessionCancelled:
             if created:

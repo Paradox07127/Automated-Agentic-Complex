@@ -26,7 +26,7 @@ from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
 from observation.privacy import ConsentPolicy
 from personal.brief_day import brief_day
-from sessions.own import OwnSession
+from sessions.own import LOOK_ONLY, OwnSession
 from support import HANG, fetch, old_delivery, old_task, until
 from test_character_agent_runtime import FakeSession, chat
 import test_work_tools
@@ -235,7 +235,7 @@ class OldRowsTest(WorkListCase):
         self.assertEqual([work['job_id'] for work in self.server._ended_work()], ['untold'])
         self.manage('send', said='再测一次', work_id='told')
         session = self.server.sessions.of_job('told')
-        until(self, lambda: session.backend and session.backend.sent == ['标题改成蓝色\n再测一次'], HANG)
+        until(self, lambda: session.backend and session.backend.sent == ['标题改成蓝色\n再测一次' + LOOK_ONLY], HANG)
 
     def test_what_an_earlier_version_told_reads_as_before_and_is_not_told_again(self):
         job, run_id = self.report(), self.written()
@@ -272,7 +272,7 @@ class OldRowsTest(WorkListCase):
             path = f'/work/{session.session_id}'
             self.assertEqual(self.call('POST', path + '/send', {'text': '再测一次'}), {'id': session.session_id, 'sent': 'resumed'})
             self.assertEqual(self.call('POST', path + '/stop', {}), {'id': session.session_id, 'stopped': True})
-            self.assertEqual((session.backend.sent, session.backend.interrupted), (['再测一次'], 1))
+            self.assertEqual((session.backend.sent, session.backend.interrupted), (['再测一次' + LOOK_ONLY], 1))
             self.call('POST', '/work/job-queued/stop', {}, status=404)
             self.assertEqual(self.call('POST', '/work', {'title': '周报', 'text': '写周报'}, status=409), {'error': 'plugin_off'})
         with patch.dict(plugins.resolved, personal_agent=False, coding_sessions=False):
@@ -602,6 +602,30 @@ class WorkWordsTest(WorkListCase):
         session.archived = False
         self.call('POST', f"/agent/scopes/{self.controller.workspace.folder_scope(str(self.project))['scope_id']}/revoke", status=200)
         self.assertEqual(self.send(ident, 'x', status=409, reply=None), {'error': 'scope_revoked'})
+
+    def test_words_join_the_turn_of_a_coding_session_that_takes_them(self):
+        ident, session = self.coding()
+        began = self.server.sessions.create('codex', str(self.project), '修断线')  # one the user began
+        for work, own in ((ident, session), (began.session_id, began)):
+            with self.subTest(work):
+                own.backend.steerable = True
+                self.assertEqual(self.send(work, '标题改成蓝色'), {'id': work, 'sent': 'joined'})
+                self.assertEqual(own.backend.sent[1:], ['标题改成蓝色'])
+        self.ends(session)
+        until(self, lambda: self.work(ident)['state'] == 'done', HANG)  # it has the word, so no turn of its own follows
+        self.assertEqual((len(session.backend.sent), self.server.sessions.last_text(session.session_id)), (2, '改好了，测试通过。'))
+
+    def test_a_word_that_joined_a_stopped_turn_goes_on_with_the_job(self):
+        ident, session = self.coding()
+        session.backend.steerable = True
+        self.assertEqual(self.send(ident, '标题改成蓝色')['sent'], 'joined')
+        self.assertTrue(self.stop(ident))
+        self.server.sessions.turn_ended(session, 'interrupted', None, run=session.run)
+        self.assertEqual(self.send(ident, '接着做')['sent'], 'resumed')
+        until(self, lambda: session.backend.sent[2:] == ['标题改成蓝色\n接着做'], HANG)
+        self.ends(session)
+        self.assertEqual(self.send(ident, '再跑一次测试')['sent'], 'resumed')
+        until(self, lambda: session.backend.sent[3:] == ['再跑一次测试'], HANG)
 
     def test_a_coding_session_whose_own_hook_asks_waits_for_the_user(self):
         ident, session = self.coding()

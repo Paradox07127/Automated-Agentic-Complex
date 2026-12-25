@@ -49,11 +49,11 @@ while True:
         break
     if message.get("type") != "user":
         continue
-    text = message["message"]["content"]
+    text = message["message"]["content"].split("\n\n")[0]  # without what a session that only looks is told
     emit({"type": "system", "subtype": "init", "session_id": session})
     if "写文件" in text:
         emit({"type": "assistant", "message": {"content": [
-            {"type": "tool_use", "name": "Write", "input": {"file_path": "x.txt", "content": "hi"}}]}})
+            {"type": "tool_use", "id": "toolu_1", "name": "Write", "input": {"file_path": "x.txt", "content": "hi"}}]}})
         behavior = ask_permission()
         result("已写入 x.txt" if behavior == "allow" else "没有写：被拒绝了")
     else:

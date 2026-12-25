@@ -18,6 +18,9 @@ def emit(obj):
 def read():
     for line in sys.stdin:
         msg = json.loads(line)
+        if msg.get("method") == "turn/steer":  # no turn of its takes a word
+            emit({"id": msg["id"], "error": {"code": -32600, "message": "cannot steer"}})
+            continue
         (replies if "method" not in msg else inbox).put(msg)
     inbox.put(None)
 
@@ -62,4 +65,4 @@ while True:
         state["turn"] += 1
         turn = f"turn-{state['turn']}"
         emit({"id": msg["id"], "result": {"turn": {"id": turn, "status": "inProgress"}}})
-        run_turn(params["threadId"], turn, params["input"][0]["text"])
+        run_turn(params["threadId"], turn, params["input"][0]["text"].split("\n\n")[0])  # without what a session that only looks is told

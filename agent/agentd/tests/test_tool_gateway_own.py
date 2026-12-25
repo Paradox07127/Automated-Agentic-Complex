@@ -59,6 +59,11 @@ class OwnApprovalPolicyTest(unittest.TestCase):
         card, reply = self.answer("mcpServer/elicitation/request", self.FORM, "allow")
         self.assertEqual((card["tool_name"], reply), ("desktop_control", {"action": "accept", "content": {}}))
 
+    def test_a_well_formed_act_opens_no_second_card_while_computer_use_is_on(self):
+        reply = Future()
+        threading.Thread(target=self.backend._answer, args=("mcpServer/elicitation/request", self.FORM, reply, self.session.run), daemon=True).start()
+        self.assertEqual((reply.result(5), self.broker.pending()), ({"action": "accept", "content": {}}, []))
+
     def test_other_server_elicitation_opens_card(self):
         other = {**self.FORM, "serverName": "other", "message": "Allow other/write?"}
         page = {"mode": "url", "url": "https://example.com"}

@@ -46,7 +46,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 - 应用自己的工具（`mcp__agentic_complex`）用规则直接放行给 Claude Code：由网关判断，不经过 `auto` 的审查。
 - `ask` 里的卡片可以选「本会话都允许同类操作」：同一个对话（没有对话的后台任务：只那一件）、同一个引擎里，同一种动作（无害的命令按程序加子命令和同样的选项，其他命令和 PowerShell 里的命令要一字不差，改文件按文件夹，外部工具按服务和工具名）不再发卡，记一条 `approval.decided`（`by: conversation`）。危险的、删除和对外发送的、带管道、重定向或多条命令的不给选。换设置或退出应用后失效。
 - 引擎没有照所选的来（例如公司规定关掉了自动），`GET /character/runtime` 的 `approval_applied` 写它实际用的那一档。
-- 只读的派发会话、第一次用某个文件夹、抓取新主机的网页、屏幕上没明说的发送、付款、删除和授权，都不受这个设置影响。
+- 只读的派发会话、第一次用某个文件夹、抓取新主机的网页，对话和实时桌面协作里屏幕上没明说的发送、付款、删除和授权，都不受这个设置影响。
 - Codex 的审查只管沙箱不许的动作：在 `auto` 里，工作文件夹里的删改不问。
 
 ## 方法
@@ -148,7 +148,7 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 
 ## 电脑操作
 
-自有 Claude、Codex 会话和角色自己的 run 用同一组桌面工具 `desktop_status`、`desktop_observe`、`desktop_act`，由 Companion 原生执行 AX 和定向事件：自有会话经临时 MCP 配置调用，角色 run 由 agentd 经 `DesktopLeases` 直接调用（见上文「角色的桌面租约」）。没有第二个规划模型，也不改用户全局的 MCP 配置。
+自有 Claude、Codex 会话和角色自己的 run 用同一组桌面工具 `desktop_status`、`desktop_observe`、`desktop_act`，由 Companion 原生执行 AX 和定向事件：自有会话经临时 MCP 配置调用，角色 run 由 agentd 经 `DesktopLeases` 直接调用（见上文「角色的桌面租约」）。自有会话的 `desktop_act` 没有 `consequence`，也没有确认卡：说明里要它自己判断，用户没说过的发送、付款、删除和授权，先停下，在结果里说明（`tools/computer_use_mcp.py` 的 `JUDGE`）。没有第二个规划模型，也不改用户全局的 MCP 配置。
 
 ### 启用
 
