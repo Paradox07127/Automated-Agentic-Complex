@@ -50,8 +50,6 @@ GENERATED = {name: [[VENV, '-I', f'protocol/tools/{script}.py', '--write']] for 
     'gen_errors': ['protocol/errors/errors.generated.ts', 'agent/agentd/infra/errors_generated.py'],
     'gen_reasons': ['agent/agentd/voice/reasons_generated.py', 'web/src/domain/voiceReasons.generated.ts'],
 }.items() for name in names}
-GENERATED['protocol/i18n/resources.d.ts'] = [[sys.executable, '-I', 'tools/platform/npm_ci.py', 'web'],
-                                             ['node', 'web/scripts/i18n.mjs', '--write']]
 
 
 def git(where, *args):

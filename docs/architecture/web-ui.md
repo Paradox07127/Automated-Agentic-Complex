@@ -71,7 +71,7 @@ src/
   domain/   状态联合类型、实体类型和时间格式等
   mock/fixtures/  共享的 mock 数据
 tests/      unit/（vitest）  e2e/（Playwright）
-scripts/    i18n.mjs  route-contract.ts
+scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 ```
 
 ## 模块速查
@@ -80,7 +80,7 @@ scripts/    i18n.mjs  route-contract.ts
 
 ### `scripts/`
 
-- 作用：网页的检查脚本。`i18n.mjs` 核对三语资源，加 `--write` 时生成 `resources.d.ts`。`route-contract.ts` 查网页发给 agentd 的路由。
+- 作用：网页的检查脚本。`i18n.mjs` 核对三语资源。`i18n-types.mjs` 生成 `resources.d.ts`，网页和外壳每次类型检查前都会运行它，这个文件不进 git。`route-contract.ts` 查网页发给 agentd 的路由。
 - 入口：`web/package.json` 的 `check`、`check:unused`、`check:dup`、`check:routes`、`i18n:types`。
 - 数据：读 `src/**`、`protocol/i18n/`、`protocol/errors/errors.json`（`i18n.mjs` 用它核对 `errors` 命名空间）和 `protocol/ui-bridge/routes.json`。
 - 测试：无。

@@ -43,5 +43,17 @@ class SourceFingerprintTests(unittest.TestCase):
                 self.assertNotEqual(source_fingerprint.compute(root)[1], first[1])
 
 
+    def test_the_types_a_type_check_writes_leave_the_fingerprint_as_it_was(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for relative in (*source_fingerprint.EXTRA_FILES, 'protocol/i18n/en/chat.json'):
+                (root / relative).parent.mkdir(parents=True, exist_ok=True)
+                (root / relative).touch()
+            before = source_fingerprint.compute(root)
+            self.assertIn('protocol/i18n/en/chat.json', before[0])
+            (root / 'protocol/i18n/resources.d.ts').write_text('made', encoding='utf-8')
+            self.assertEqual(source_fingerprint.compute(root), before)
+
+
 if __name__ == '__main__':
     unittest.main()

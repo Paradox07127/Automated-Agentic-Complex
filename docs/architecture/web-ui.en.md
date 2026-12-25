@@ -71,7 +71,7 @@ src/
   domain/   state unions, entity types, time formats and the like
   mock/fixtures/  shared mock data
 tests/      unit/ (vitest)  e2e/ (Playwright)
-scripts/    i18n.mjs  route-contract.ts
+scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 ```
 
 ## Block reference
@@ -80,7 +80,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `scripts/`
 
-- Does: the web checks. `i18n.mjs` checks the resources of the three languages; with `--write` it writes `resources.d.ts`. `route-contract.ts` checks the routes that the web sends to agentd.
+- Does: the web checks. `i18n.mjs` checks the resources of the three languages. `i18n-types.mjs` writes `resources.d.ts`, which is not in git; each type check of the web and the shell runs it first. `route-contract.ts` checks the routes that the web sends to agentd.
 - Entry: `check`, `check:unused`, `check:dup`, `check:routes` and `i18n:types` in `web/package.json`.
 - Data: reads `src/**`, `protocol/i18n/`, `protocol/errors/errors.json` (`i18n.mjs` checks the `errors` namespace against it) and `protocol/ui-bridge/routes.json`.
 - Tests: none.

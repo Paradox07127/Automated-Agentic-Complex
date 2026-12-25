@@ -100,6 +100,8 @@ def shipping_path(path):
     if path in EXTRA_FILES: return True
     # Git ignores .DS_Store, so a copy made from git has none.
     if parts[-1] == '.DS_Store': return False
+    # Not in git: a type check writes it.
+    if path.startswith('protocol/i18n/resources.d.ts'): return False
     if path.startswith(WEB_PUBLIC): return True
     if path.startswith(DOCS_PREFIXES): return PurePosixPath(path).suffix in ('.md', '.json')
     if any(part in UNSHIPPED_PARTS for part in parts) or parts[:3] == ELECTRON_TESTS: return False

@@ -8,8 +8,8 @@
     "node": ">=24.22.1"
   },
   "scripts": {
-    "check": "tsc --noEmit",
-    "build": "tsc --noEmit && node build.mjs",
+    "check": "node ../../web/scripts/i18n-types.mjs && tsc --noEmit",
+    "build": "npm run -s check && node build.mjs",
     "test": "node --test 'test/**/*.test.ts'",
     "start": "electron ."
   },

@@ -284,13 +284,12 @@ class Select(unittest.TestCase):
 
             def picked(*changed):
                 return gate.select(self.DOC, changed, None, gate.reworded(root, 'main', changed))[0]
-            types = 'protocol/i18n/resources.d.ts'
             self.assertEqual(picked('docs/manual/a.md', 'web/README.md'), {'text', 'any'})
             write(root / table, '{"send": {"now": "Send it"}}')
-            self.assertEqual(picked(table, types), {'text', 'any'})
+            self.assertEqual(picked(table), {'text', 'any'})
             self.assertEqual(picked(table, 'agent/x.py'), {'text', 'a', 'any'})
             write(root / table, '{"send": {"now": "Send", "later": "Send later"}}')
-            self.assertEqual(picked(table, types), {'ci', 'any'})
+            self.assertEqual(picked(table), {'ci', 'any'})
 
 
 class Schedule(unittest.TestCase):

@@ -272,7 +272,7 @@ IMAGES = ('.png', '.jpg', '.jpeg', '.gif', '.webp')
 
 
 def reworded(repo, base, changed):
-    """The changed i18n tables that have the keys they had at base, and their generated types when all of them do."""
+    """The changed i18n tables that have the keys they had at base."""
     def keys(node):
         return {key: keys(value) for key, value in node.items()} if isinstance(node, dict) else None
 
@@ -283,9 +283,8 @@ def reworded(repo, base, changed):
             return None
     tables = [path for path in changed if re.fullmatch(r'protocol/i18n/[^/]+/[^/]+\.json', path)]
     base = git(repo, 'merge-base', base, 'HEAD')
-    same = {path for path in tables if (old := table(git(repo, 'show', f'{base}:{path}'))) is not None
+    return {path for path in tables if (old := table(git(repo, 'show', f'{base}:{path}'))) is not None
             and Path(repo, path).is_file() and table(Path(repo, path).read_text(encoding='utf-8')) == old}
-    return same | ({'protocol/i18n/resources.d.ts'} if tables and len(same) == len(tables) else set())
 
 
 def select(doc, changed, profile=None, reworded=()):

@@ -17,7 +17,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "check": "node scripts/i18n.mjs && tsc --noEmit && npm run -s check:unused && npm run -s check:dup",
+    "check": "node scripts/i18n.mjs && node scripts/i18n-types.mjs && tsc --noEmit && npm run -s check:unused && npm run -s check:dup",
     "build": "vite build",
     "test": "vitest run",
     "e2e": "playwright test",
@@ -26,7 +26,7 @@
     "check:routes": "node scripts/route-contract.ts",
     "check:unused": "knip --config scripts/knip.jsonc --no-progress --include files,exports,nsExports,types,nsTypes",
     "check:dup": "jscpd src --config scripts/jscpd.json --format typescript,tsx --ignore-identifiers=consistent && jscpd src --config scripts/jscpd.json --format css",
-    "i18n:types": "node scripts/i18n.mjs --write"
+    "i18n:types": "node scripts/i18n-types.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "5.105.0",

@@ -43,6 +43,9 @@ pnpm-debug.log*
 .vite/
 coverage/
 
+# Generated before each type check (web/scripts/i18n-types.mjs)
+/protocol/i18n/resources.d.ts*
+
 # Build caches and outputs
 .cache/
 module-cache/

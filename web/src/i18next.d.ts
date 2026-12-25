@@ -1,4 +1,4 @@
-// i18next's key and placeholder types: protocol/i18n/resources.d.ts (web/scripts/i18n.mjs --write).
+// i18next's key and placeholder types: protocol/i18n/resources.d.ts (web/scripts/i18n-types.mjs).
 import type { Resources } from '../../protocol/i18n/resources';
 
 declare module 'i18next' {
