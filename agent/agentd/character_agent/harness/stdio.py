@@ -2,6 +2,8 @@
 import asyncio
 import json
 import threading
+from urllib.parse import urlsplit
+import webbrowser
 
 from infra.platform import cli_command, new_group_options, release_group, signal_group, track_group
 
@@ -20,6 +22,11 @@ def on_loop(coroutine):
             _loop = asyncio.new_event_loop()
             threading.Thread(target=_loop.run_forever, name="engines", daemon=True).start()
     return asyncio.run_coroutine_threadsafe(coroutine, _loop)
+
+
+async def open_page(url):
+    """Opens the page an MCP server asks the user to visit; whether a browser took it."""
+    return urlsplit(url).scheme in ("http", "https") and await asyncio.to_thread(webbrowser.open, url)
 
 
 class RunnerFailure(Exception):

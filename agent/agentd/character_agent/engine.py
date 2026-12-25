@@ -298,7 +298,7 @@ class Engine:
         mode, native = config["web_access"], native_web(config)
         search_via = None if mode == "off" else "kernel" if "search" in native else "agentd"
         value["web"] = {"search_via": search_via,
-                        "fetch_via": None if mode != "search_and_fetch" else "kernel" if "fetch" in native else "agentd",
+                        "fetch_via": None if mode == "off" else "kernel" if "fetch" in native else "agentd" if mode == "search_and_fetch" else None,
                         "backend_required": search_via == "agentd" and self.web_search.backend() is None}
         value['provider_profiles'] = catalog()
         return value

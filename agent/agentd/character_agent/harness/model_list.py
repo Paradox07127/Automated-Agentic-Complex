@@ -53,18 +53,20 @@ def codex(cli, env, cwd, settings):
                 cursor = page.get("nextCursor")
                 if not cursor:
                     break
-            return data
+            return data, (await server.request("config/read", {"includeLayers": False})).get("config", {}).get("model")
         finally:
             await server.disconnect()
     try:
-        data = on_loop(listed()).result()
+        data, own = on_loop(listed()).result()
     except RunnerFailure as error:
         raise ValueError(FAILED.get(str(error), "models_unavailable")) from None
-    return [row(slug, model.get("displayName"),
+    rows = [row(slug, model.get("displayName"),
                 [e["reasoningEffort"] for e in model.get("supportedReasoningEfforts") or []],
-                model.get("defaultReasoningEffort"), model.get("isDefault") is True)
+                model.get("defaultReasoningEffort"), slug == own if own else model.get("isDefault") is True)
             for model in data for slug in [model.get("model", model.get("id"))]
-            if slug in bundled and not model.get("hidden")]
+            if slug == own or slug in bundled and not model.get("hidden")]
+    # The model of the user's own configuration, which Codex may not list: what efforts it takes is not known.
+    return rows if not own or any(model["default"] for model in rows) else [row(own, None, EFFORTS, None, True), *rows]
 
 
 def claude(cli, env, cwd):

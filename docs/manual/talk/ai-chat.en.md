@@ -136,7 +136,7 @@ To answer something she said on her own, just go on talking; you need not click 
 | [Reply Language](app:settings/general/replyLang) | See [Reply Language](reply-language.en.md) | Follow the Chat |
 | [Do Not Disturb Hours](app:features/quiet_hours) | Do Not Disturb turns on by itself during these hours | Off |
 
-With the app’s built-in Pi engine, web search also needs a search service (Brave, Tavily, Exa or SearXNG) set up under “Allow the Operator Online”. Claude Code and Codex have their own search.
+With the app’s built-in Pi engine, web search also needs a search service (Brave, Tavily, Exa or SearXNG) set up under “Allow the Operator Online”. Claude Code and Codex have their own search, and open web pages with “Search Only” too.
 
 ## Data and cost
 

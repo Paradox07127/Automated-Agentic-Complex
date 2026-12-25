@@ -8,6 +8,11 @@ normal  streams "Hello ", calls the first MCP tool as toolu_1, streams "world", 
 own_tools  runs its own Bash, then a Read that fails, and answers;
 writes  writes a file, fails to edit another, edits a notebook, and has a subagent write one;
 permission  asks about a Bash call and answers with the behavior it was given;
+plan, plan-unwritten  leaves plan mode, with a plan or without one, and answers with the behavior it was given;
+page, question, form  an MCP server asks the user to open a page, for a yes, or to fill in a field during a call; it answers with
+the reply, and logs what it was told meanwhile;
+agent-form  an agent beside the first turn has a server ask for a field while no call of the turn itself runs; each later turn says
+its message again;
 refused  its own check refuses `touch a` three times in one turn; a turn whose words name the call runs it;
 unchecked  its own check does not run: auto mode refuses the same Bash call until the app sets another mode, which asks about it;
 structured  says a word, then hands the answer for its --json-schema to its own StructuredOutput tool;
@@ -156,6 +161,29 @@ def turn(said):
         text_message("msg_1", "refused ")
         result(is_error=True, result="refused", permission_denials=[
             {"tool_name": "Bash", "tool_use_id": "toolu_1", "tool_input": {"command": "ls"}, "auto_mode_unchecked": "no_check_in_session"}])
+    elif SCRIPT.startswith("plan"):
+        assert "ExitPlanMode" not in sys.argv[sys.argv.index("--disallowedTools") + 1].split(",")
+        reply = ask({"subtype": "can_use_tool", "tool_name": "ExitPlanMode", "tool_use_id": "toolu_p",
+                     "input": {"plan": "1. Write it", "planFilePath": "/plan.md"} if SCRIPT == "plan" else {}})
+        text_message("msg_p", reply["response"]["behavior"])
+        result(result=reply["response"]["behavior"])
+    elif SCRIPT in ("page", "question", "form"):
+        state["queued"] = []
+        assistant("msg_1", [{"type": "tool_use", "id": "toolu_1", "name": "mcp__notes__pick", "input": {}}])
+        reply = ask({"subtype": "elicitation", "mcp_server_name": "notes", "message": "Which one?", **(
+            {"mode": "url", "url": "https://example.com/x", "elicitation_id": "e"} if SCRIPT == "page" else
+            {"mode": "form", "requested_schema": {"type": "object", "properties": {"name": {"type": "string"}} if SCRIPT == "form" else {}}})})
+        for told in state["queued"]:
+            log("told", said=told)
+        text_message("msg_2", json.dumps(reply.get("response")))
+        result(result=json.dumps(reply.get("response")))
+    elif SCRIPT == "agent-form":
+        first, state["formed"] = "formed" not in state, True
+        if first:
+            ask({"subtype": "elicitation", "mcp_server_name": "notes", "message": "Which one?", "mode": "form",
+                 "requested_schema": {"type": "object", "properties": {"name": {"type": "string"}}}})
+        text_message("msg_" + os.urandom(4).hex(), "Started" if first else said)
+        result(result="Started" if first else said)
     elif SCRIPT == "structured":
         schema = json.loads(sys.argv[sys.argv.index("--json-schema") + 1])
         text_message("msg_1", "Here it is.")

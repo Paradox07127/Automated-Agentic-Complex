@@ -47,6 +47,58 @@ class ClaudeRunnerTest(unittest.TestCase):
                 self.assertEqual((reply["behavior"], reply.get("updatedInput")),
                                  (behavior, {"command": "ls"} if behavior == "allow" else None))
 
+    def test_a_plan_ends_on_the_users_card_in_ask_and_on_its_own_in_the_other_modes(self):
+        plan = "1. Write it"
+        for script, shown, mode, option_id, behavior in (
+                ("plan", plan, "ask", "allow_once", "allow"), ("plan", plan, "ask", "reject_once", "deny"), ("plan", plan, "auto", None, "allow"),
+                ("plan", plan, "all", None, "allow"), ("plan-unwritten", None, "ask", "allow_once", "allow")):
+            with self.subTest(script=script, mode=mode, option_id=option_id):
+                workspace = tempfile.TemporaryDirectory()
+                self.addCleanup(workspace.cleanup)
+                runner = Link(self, "claude", script, native_tools=True, workspace_dir=workspace.name, approval_mode=mode)
+                runner.next("ready")
+                runner.query()
+                if option_id:
+                    request, _ = runner.next("permission_request")
+                    self.assertEqual((request["kind"], request["raw_input"]), ("switch_mode", shown))
+                    runner.permit(request, option_id)
+                result, before = runner.next("result")
+                self.assertEqual((result["text"], [e for e in before if e["type"] == "permission_request"]), (behavior, []))
+
+    def test_a_servers_page_opens_on_the_users_yes_and_a_form_with_fields_is_declined_and_told(self):
+        page = {"action": "accept"}
+        for script, option_id, opens, opened, reply in (("page", "allow_once", True, 1, page), ("page", "allow_once", False, 1, {"action": "decline"}),
+                                                        ("page", "reject_once", True, 0, {"action": "decline"}),
+                                                        ("question", "allow_once", True, 0, {"action": "accept", "content": {}}),
+                                                        ("form", None, True, 0, {"action": "decline"})):
+            with self.subTest((script, option_id, opens)), mock.patch("webbrowser.open", return_value=opens) as browser:
+                workspace = tempfile.TemporaryDirectory()
+                self.addCleanup(workspace.cleanup)
+                runner = Link(self, "claude", script, native_tools=True, workspace_dir=workspace.name)
+                runner.next("ready")
+                runner.query()
+                if option_id:
+                    request, _ = runner.next("permission_request")
+                    self.assertEqual(request["title"], "notes: Which one?" + (": https://example.com/x" if script == "page" else ""))
+                    runner.permit(request, option_id)
+                result, before = runner.next("result")
+                self.assertEqual((json.loads(result["text"]), [e for e in before if e["type"] == "permission_request"]), (reply, []))
+                self.assertEqual([call.args for call in browser.call_args_list], [("https://example.com/x",)] * opened)
+                told = [entry["said"] for entry in runner.logged("told")] if script == "form" else []
+                self.assertEqual(["notes" in said and "Which one?" in said for said in told], [True] * (script == "form"))
+
+    def test_a_form_declined_while_no_call_of_the_turn_runs_is_told_with_the_next_message(self):
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        runner = Link(self, "claude", "agent-form", native_tools=True, workspace_dir=workspace.name)
+        runner.next("ready")
+        runner.query()
+        self.assertEqual(runner.next("result")[0]["text"], "Started")
+        for run_id, told in (("run-2", True), ("run-3", False)):
+            runner.query(run_id)
+            text = runner.next("result")[0]["text"]
+            self.assertEqual((text.endswith("Read my notes"), "Which one?" in text), (True, told))
+
     def test_the_approval_setting_picks_the_mode_and_a_cli_that_runs_in_another_says_so(self):
         for mode, flag in (("auto", "auto"), ("ask", "default"), ("all", "bypassPermissions")):
             with self.subTest(mode=mode):
@@ -296,7 +348,7 @@ class RestrictedToolInventoryTest(unittest.IsolatedAsyncioTestCase):
 
 
 class ClaudeIsolationAndProcessGroupTest(unittest.IsolatedAsyncioTestCase):
-    async def test_native_and_restricted_sessions_keep_no_memory_and_let_a_tool_run_on(self):
+    async def test_native_and_restricted_sessions_keep_no_memory(self):
         with tempfile.TemporaryDirectory() as directory:
             state = Path(directory) / "state"
             workspace = Path(directory) / "work"
@@ -319,7 +371,6 @@ class ClaudeIsolationAndProcessGroupTest(unittest.IsolatedAsyncioTestCase):
                     _, env, _ = captured[0]
                     self.assertEqual(env.get("CLAUDE_CODE_SKIP_PROMPT_HISTORY"), "1")
                     self.assertEqual(env.get("CLAUDE_CODE_DISABLE_AUTO_MEMORY"), "1")
-                    self.assertEqual(env.get("CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT"), "0", "a long computer task is not cut off")
                     if native:
                         self.assertNotIn("ENABLE_TOOL_SEARCH", env)
                     else:

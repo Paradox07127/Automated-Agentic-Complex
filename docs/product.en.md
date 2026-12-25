@@ -80,7 +80,7 @@ Configure online access under **Settings › AI Engine › Allow the Operator On
 
 - **Off**: no web search or page fetching.
 - **Search Only (default)**: enables web search. Uses the active AI Engine's native search when available; otherwise connects to **Brave**, **Tavily**, **Exa**, or self-hosted **SearXNG**.
-- **Search and Read**: also allows fetching web pages (each new host needs your approval).
+- **Search and Read**: also allows fetching web pages (each new host needs your approval). With Claude Code or Codex it does the same as Search Only: their own tools open pages anyway.
 
 ### Token & Cost Controls
 

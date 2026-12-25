@@ -8,6 +8,17 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.harness.discovery import native_status, runtime_version
+from support import program
+
+# A Codex that is not signed in; NEEDS: whether its configuration takes an OpenAI sign-in.
+SIGNED_OUT = r'''
+import json, os, sys
+if "login" in sys.argv: sys.exit(1)
+for line in sys.stdin:
+    m = json.loads(line)
+    if "id" in m:
+        print(json.dumps({"id": m["id"], "result": {"account": None, "requiresOpenaiAuth": os.environ["NEEDS"] == "yes"}}), flush=True)
+'''
 
 
 class DiscoveryTests(unittest.TestCase):
@@ -21,6 +32,14 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(result["auth_method"], "chatgpt")
         self.assertNotIn("private", json.dumps(result))
         self.assertNotIn("not-for-output", json.dumps(result))
+
+    def test_a_codex_with_the_users_own_provider_needs_no_sign_in(self):
+        for needs, method in (("yes", "none"), ("no", "own_provider")):
+            with self.subTest(needs=needs), tempfile.TemporaryDirectory() as tmp:
+                script = Path(tmp) / "fake.py"
+                script.write_text(SIGNED_OUT, encoding="utf-8")
+                status = native_status(program(tmp, "codex", script, NEEDS=needs), "codex")
+                self.assertEqual((status["authenticated"], status["auth_method"]), (needs == "no", method))
 
     @unittest.skipUnless(sys.platform == "win32", "an npm .cmd shim")
     def test_version_probe_runs_an_npm_cmd_shim(self):

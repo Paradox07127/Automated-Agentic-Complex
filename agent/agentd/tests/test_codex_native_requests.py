@@ -159,7 +159,16 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
         _, reply = await self.approval(44, 'mcpServer/elicitation/request', self.elicitation(_meta=None), 'allow_once')
         self.assertEqual(reply, {'id': 44, 'result': {'action': 'accept', 'content': {}}})
         form = {'type': 'object', 'properties': {'name': {'type': 'string'}}, 'required': ['name']}
+        steered = []
+
+        async def request(method, params, timeout=30):
+            steered.append((method, params))
+            return {}
+        self.client.request = request
         await self.declined('mcpServer/elicitation/request', self.elicitation(requestedSchema=form), {'action': 'decline', 'content': None})
+        # Her model hears that the app declined it, not the user.
+        [(method, params)] = steered
+        self.assertEqual((method, params['expectedTurnId'], 'notes' in params['input'][0]['text']), ('turn/steer', 'turn', True))
 
     async def test_an_elicitation_out_of_the_running_turn_declines_without_a_card(self):
         for case in ('thread', 'turn', 'inactive', 'cancelled', 'restricted'):

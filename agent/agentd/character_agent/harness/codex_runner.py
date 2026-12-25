@@ -10,7 +10,7 @@ from fsutil import atomic_write_json, read_json
 from infra.platform import lock_file
 
 from .codex_client import DECLINED, POLICIES, AppServer, app_server_argv, granted, handshake, refused
-from .runner import PERMISSION_OPTIONS, Runner
+from .runner import PERMISSION_OPTIONS, Runner, form_declined
 from .stdio import RpcError, RunnerFailure, refuse
 from .transport import classify_failure
 
@@ -33,11 +33,6 @@ def restricted_catalog(catalog):
         for key in ("tool_mode", "multi_agent_version", "multi_agent_reasoning_effort"):
             model.pop(key, None)
     return catalog
-
-
-def check_listed(catalog, model):
-    if not any(m.get("slug") == model for m in catalog["models"]):
-        raise RunnerFailure("model_catalog_not_verified")
 
 
 def policy_settings(root, shared, catalog, config, mcp_names=()):
@@ -213,8 +208,6 @@ class CodexRunner(Runner):
         shared, catalog = Path(config.get("shared_dir") or root), root / "codex-model-catalog.json"
         if facts:
             self.cli_version = facts["version"]
-            if config["model"] != "default":
-                check_listed(facts["catalog"], config["model"])
             catalog.write_text(json.dumps(facts["catalog"]), encoding="utf-8")
             catalog.chmod(0o600)
         self.settings = policy_settings(root, shared, catalog, config, facts["mcp_names"] if facts else ())
@@ -232,15 +225,18 @@ class CodexRunner(Runner):
         servers = self.effective.get("mcp_servers") or {}
         if facts and any(server.get("enabled", True) for server in servers.values()):
             raise RunnerFailure("codex_mcp_servers_not_disabled")
-        self.model = config["model"]
-        if self.model == "default":
+        known = {row.get("slug") for row in facts["catalog"]["models"]} if facts else None
+        if "model_provider" not in self.settings and self.effective.get("model_provider") not in (None, "openai"):
+            known = None  # a provider of the user's own has models no catalog lists
+        self.model = config["model"] if config["model"] != "default" else self.effective.get("model")
+        if not self.model or config["model"] == "default" and known is not None and self.model not in known:
             available = (await self.client.request("model/list", {"includeHidden": False})).get("data", [])
             selected = next((model for model in available if model.get("isDefault")), None)
             if not selected:
                 raise RunnerFailure("codex_default_model_unavailable")
             self.model = selected.get("model", selected.get("id"))
-            if facts:
-                check_listed(facts["catalog"], self.model)
+        if known is not None and self.model not in known:
+            raise RunnerFailure("model_catalog_not_verified")
 
     async def dynamic_tools(self, definitions):
         """Codex loads a deferred tool of a namespace through its tool search, which only the models it lists have."""
@@ -298,6 +294,12 @@ class CodexRunner(Runner):
         run = self.turn_of({**params, "turnId": self.turn_id} if "elicitation" in method and not params.get("turnId") else params)
         accepted = granted(method, params) if run and self.config.get("native_tools") else None
         if accepted is None:
+            if run and self.config.get("native_tools") and "elicitation" in method:
+                try:
+                    await self.client.request("turn/steer", {"threadId": self.thread_id, "expectedTurnId": self.turn_id, "input": [
+                        {"type": "text", "text": form_declined(params.get("serverName"), params.get("message"))}]})
+                except RunnerFailure:  # the turn is ending: the tool's own result says that the form was declined
+                    pass
             return DECLINED[method]
         kind, title, location, raw_input = "other", params.get("reason"), params.get("cwd"), params
         if method == "item/commandExecution/requestApproval":

@@ -27,6 +27,13 @@ def unchecked_words(calls):
             "the user is asked about each. Go on in the language we speak:\n" + "\n".join(calls))
 
 
+def form_declined(server, message):
+    """What tells her model that the app, not the user, declined an MCP server's form."""
+    return (f"<system-reminder>\nThe MCP server {server} asked the user to fill in a form during a tool call: {message}\n"
+            "This app cannot show a form, so it declined for the user, who has not seen it. If the call needs those values, ask the user for "
+            "them in your reply, or say what did not work.\n</system-reminder>")
+
+
 class Runner:
     NAME = None
 

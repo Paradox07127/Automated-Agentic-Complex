@@ -323,7 +323,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 ### 数据与执行边界
 
 - `integration.py` 把当前角色卡、设定、记忆、历史、时段、提醒、行为观察、文件范围和桌面权限接入运行时。`engine.py` 选择 AI 引擎、给出它是否可用和登录状态，并打开它的会话；`job_runner.py` 运行、继续和恢复后台任务。
-- `runtime.py` 管理角色执行的生命周期、任务与检查点；Codex、Claude Code 和 ACP 智能体的命令行程序由 agentd 直接起，经标准输入输出说各自的协议，都在一个 asyncio 线程上（`harness/stdio.py`；一个引擎出错只结束它自己的会话）：`codex_client.py` 是 Codex 唯一的客户端，对话、编程会话、登录和模型列表共用，`granted` 一处决定 Codex 的哪些请求出批准卡，用户允许 MCP 服务的网页请求后由它在浏览器里打开网页，打不开就回拒绝；`claude_runner.py` 的 `ClaudeCli` 同样由对话和编程会话共用，她的工具由 agentd 在同一条管道里提供。ACP 智能体经 `tool_bridge.py` 进程调用她的工具；Pi 跑在自己的 Node 进程 `pi_runner.mjs` 里，经 C8 帧（`pi_transport.py`）通信。agentd 无论怎么退出，这些程序连同它们起的进程都会结束：macOS 上由一个 `/bin/sh` 守护进程、Windows 上由作业对象负责。设了环境变量 `AGENTD_FRAME_LOG` 时，`harness/transport.py` 把 agentd 和引擎之间收发的每条消息追加到这个 JSONL 文件（`api_key`、`token` 等键的值和 Codex 回的整份用户配置换成 `[redacted]`，超过 262144 个字符的字符串截断；文件超过 64 MiB 时改名为 `.1` 再记新文件），写失败只丢这一条记录；只有开发控制台设它，安装版不设。
+- `runtime.py` 管理角色执行的生命周期、任务与检查点；Codex、Claude Code 和 ACP 智能体的命令行程序由 agentd 直接起，经标准输入输出说各自的协议，都在一个 asyncio 线程上（`harness/stdio.py`；一个引擎出错只结束它自己的会话）：`codex_client.py` 是 Codex 唯一的客户端，对话、编程会话、登录和模型列表共用，`granted` 一处决定 Codex 的哪些请求出批准卡；`claude_runner.py` 的 `ClaudeCli` 同样由对话和编程会话共用，她的工具由 agentd 在同一条管道里提供。对话和任务里，用户自己的 MCP 服务在 Codex 或 Claude Code 的一次调用中请求打开网页或只问一个是否时，出批准卡，允许后在浏览器里打开网页，打不开就回拒绝；要填表的由应用回拒绝，并告诉模型这是应用拒绝的、用户没看到。ACP 智能体经 `tool_bridge.py` 进程调用她的工具；Pi 跑在自己的 Node 进程 `pi_runner.mjs` 里，经 C8 帧（`pi_transport.py`）通信。agentd 无论怎么退出，这些程序连同它们起的进程都会结束：macOS 上由一个 `/bin/sh` 守护进程、Windows 上由作业对象负责。设了环境变量 `AGENTD_FRAME_LOG` 时，`harness/transport.py` 把 agentd 和引擎之间收发的每条消息追加到这个 JSONL 文件（`api_key`、`token` 等键的值和 Codex 回的整份用户配置换成 `[redacted]`，超过 262144 个字符的字符串截断；文件超过 64 MiB 时改名为 `.1` 再记新文件），写失败只丢这一条记录；只有开发控制台设它，安装版不设。
 - `services/knowledge.py` 按来源与权限检索个人档案和历史知识。依赖带版本，读过的内容被删除、撤权或隐藏后，旧上下文失效。
 - `services/workspace.py` 只访问用户在设置里选的输入目录和输出目录；输入目录里只收 `READ_SUFFIXES` 列出的文件（UTF-8 文本、PDF、docx、xlsx、pptx 和图片），由内核用自己的工具读；`artifact_write` 只写 `TEXT_SUFFIXES` 里的 UTF-8 文本格式，拒绝目录逃逸、符号链接和覆盖原文件。run 成功后，内核用自己的工具写进这次 run 目录的文件（格式和大小不限，空文件、隐藏文件和符号链接除外）也记为产物，一次 run 的产物最多 100 个。内核报告用自己的工具写在别处的文件（它的子智能体在这一轮结束前写的也算）当时就按绝对路径记下（`harness/` 的 `files` 事件）：和其他文件一起列出，中途停下也在；没有上一版，不交给续接的 run，命令行生成的文件不在内。任务插件关着时也记。产物归属某次 run，记录校验结果；删掉话题或清空历史时记录一起删，文件留着。
 - `services/store.py` 保存独立的 Run、Event、Effect、Checkpoint。角色、产品历史、长期记忆和任务 ID 不属于任何厂商 transcript；厂商原生会话不跨内核迁移。
@@ -334,10 +334,12 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 在「设置 › AI 引擎」选内核、登录来源、模型和资料范围。没保存过设置时用 Pi；只有 Pi 不可用时才自动改用已登录的本机 Codex。保存过的选择在它的账号未登录时，改用同一账号下另一个已登录的方式（Codex 与 Pi 的 ChatGPT 连接之间，或应用内登录与 CLI 自身登录之间），不会改用按量计费的 API Key。
 - Pi 随应用内置，打包版从 `--harness-site harness.pi=DIR` 找 `node/bin/node` 和 `pi-runtime/`；Codex 和 Claude Code 只用本机安装。
 - ACP 内核驱动一个本机 ACP v1 agent（stdio）：`harness/acp_agents.py` 的 `LOCAL_COMMANDS` 列出认得的 agent 和各自的命令，只提供本机找得到命令的，不下载；选中的那个后来找不到时仍留在设置里，报 `acp_agent_missing`；agent 自己管登录和模型连接，Agentic Complex 的工具经 stdio MCP 提供给它。
-- Codex 用 App Server stdio 适配器和产品 dynamic tools；本机登录由 Codex 自己管理，Agentic Complex 不复制 token。
+- Codex 用 App Server stdio 适配器和产品 dynamic tools；本机登录由 Codex 自己管理，Agentic Complex 不复制 token。用户的 Codex 配置用了不需要 OpenAI 登录的模型服务时，不登录也算可用（`auth_method` 为 `own_provider`），但不会自动改用它。模型选「引擎默认」时用用户 Codex 配置里的型号，没配才用 Codex 列出的默认型号；引擎自有工具关着的会话里，型号不在随 Codex 附带的目录中也用列出的默认型号，用户自己的模型服务除外。
 - 自动发现只查已知 CLI 入口，或用户明确选的可执行文件。版本号只作诊断；启动时核对 SDK 接口、隔离选项、有效配置和实际工具，缺少本轮必需的能力时返回具体错误，不放宽工具边界。
 - 发现结果存在文件里，读取时立即返回；超过 10 分钟，或可执行文件的真实路径、inode、大小、修改时间变了，就在后台重新检测。登录状态 30 秒内不重复查询。
 - 引擎自有工具关着的 Codex 会话禁用内置执行工具、全局 MCP、扩展和 Skills，审批只交给用户，并复核有效配置与工具目录；`project_doc_max_bytes` 设为 0，不读项目文件夹里的 `AGENTS.md`，但这个设置不管 Codex 全局的 `AGENTS.md`。引擎自有工具开着时沿用用户的 Codex 配置，沙箱、审批策略和审查方除外，它们照 `approval_mode`。
+- 引擎自有工具开着的 Claude Code 会话只读用户级设置（`--setting-sources user`），不读项目设置：其中的 hook 会不出卡片就运行。用户选了文件或文件夹的任务，提示词里点名工作区和那些文件夹里的 `CLAUDE.md`，由模型自己先读；不用 `--add-dir`，否则那里的 `.env` 不出卡片就会被读走。`web_access` 只有 `off` 会关掉它的联网工具。它提交计划（`ExitPlanMode`）时，`ask` 档出一张批准卡，其他档直接通过。
+- 引擎继承用户的环境变量。`AGENTD_ADDED_ENV` 列出外壳只为 agentd 加的变量，引擎拿不到；用户没设 `LANG` 时才补 `en_US.UTF-8`；用用户自己的登录时不改遥测变量。应用内登录和 API Key 用应用自己的 `CODEX_HOME` / `CLAUDE_CONFIG_DIR`，那里没有用户自己的 MCP 服务器和设置，设置页会写明。
 
 ### 工具、MCP、Skills 与问题
 

@@ -3,10 +3,8 @@ import asyncio
 from collections import defaultdict
 import json
 import shlex
-from urllib.parse import urlsplit
-import webbrowser
 
-from .stdio import JsonRpcChild, RunnerFailure
+from .stdio import JsonRpcChild, RunnerFailure, open_page
 
 CLIENT_INFO = {"name": "agentic_complex_personal_agent", "version": "1"}
 DECLINED = {"item/commandExecution/requestApproval": {"decision": "decline"},
@@ -67,7 +65,7 @@ class AppServer(JsonRpcChild):
         reply = await self.ask_user(method, params)
         # Codex leaves it to its client to open the page an MCP server asks for.
         if method == "mcpServer/elicitation/request" and params.get("mode") == "url" and reply["action"] == "accept" and not (
-                urlsplit(params["url"]).scheme in ("http", "https") and await asyncio.to_thread(webbrowser.open, params["url"])):
+                await open_page(params["url"])):
             return DECLINED[method]
         return reply
 

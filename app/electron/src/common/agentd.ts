@@ -261,19 +261,19 @@ export function systemProxyUrl(resolved: string): string {
 }
 
 /** agentd's environment: `base`, or with `proxy` (systemProxyUrl's) that as HTTP_PROXY and HTTPS_PROXY in place of the inherited
- *  proxy variables of any case. NO_PROXY keeps its hosts and adds loopback and the hosts of the services that are on, which
- *  agentd reaches directly. Caps OpenBLAS/OMP thread pools unless already set so high-core hosts do not reserve excess commit. */
+ *  proxy variables of any case; a SOCKS one, which Claude Code cannot use there, as ALL_PROXY alone. NO_PROXY keeps its hosts and
+ *  adds loopback and the hosts of the services that are on, which agentd reaches directly. Caps OpenBLAS/OMP thread pools unless
+ *  already set so high-core hosts do not reserve excess commit; AGENTD_ADDED_ENV names the caps, which agentd keeps from the engines. */
 export function agentdEnv(config: Config, base: Record<string, string | undefined>, proxy: string): Record<string, string | undefined> {
-  const caps = {
-    OPENBLAS_NUM_THREADS: base.OPENBLAS_NUM_THREADS ?? '1',
-    OMP_NUM_THREADS: base.OMP_NUM_THREADS ?? '2',
-  };
+  const added = Object.entries({ OPENBLAS_NUM_THREADS: '1', OMP_NUM_THREADS: '2' }).filter(([k]) => base[k] === undefined);
+  const caps = { ...Object.fromEntries(added), AGENTD_ADDED_ENV: added.map(([k]) => k).join(',') };
   if (proxy === '') return { ...base, ...caps };
   const kept = Object.entries(base).filter(([k]) => k.toUpperCase() === 'NO_PROXY').flatMap(([, v]) => (v ?? '').split(','));
   const services = SERVICE_IDS.map((id) => config.services[id]).filter((s) => s.mode !== 'off').map((s) => URL.parse(s.url)?.hostname.replace(/^\[|\]$/g, '') ?? '');
   const direct = [...kept.map((h) => h.trim()), 'localhost', '127.0.0.1', '::1', ...services].filter((h) => h !== '');
-  const env = Object.fromEntries(Object.entries(base).filter(([k]) => !PROXY_VARS.includes(k.toUpperCase())));
-  return { ...env, ...caps, HTTP_PROXY: proxy, HTTPS_PROXY: proxy, NO_PROXY: [...new Set(direct)].join(',') };
+  const set = proxy.startsWith('socks5:') ? { ALL_PROXY: proxy } : { HTTP_PROXY: proxy, HTTPS_PROXY: proxy, ALL_PROXY: undefined };
+  const env = Object.fromEntries(Object.entries(base).filter(([k]) => k.toUpperCase() !== 'NO_PROXY' && !(k.toUpperCase() in set)));
+  return { ...env, ...caps, ...set, NO_PROXY: [...new Set(direct)].join(',') };
 }
 
 /** The proxy variables of `env`, as `PUT /network/proxies` takes them. */

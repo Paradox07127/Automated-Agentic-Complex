@@ -26,4 +26,11 @@ test('agentd uses the system proxy in place of the inherited one, and reaches lo
   assert.deepEqual([env.PATH, env.HTTP_PROXY, env.HTTPS_PROXY, env.http_proxy, env.ALL_PROXY], ['/bin', 'http://proxy:8080', 'http://proxy:8080', undefined, undefined]);
   assert.deepEqual(env.NO_PROXY!.split(',').sort(), ['.corp', '127.0.0.1', '::1', 'gpu-box', 'localhost']);
   assert.equal(agentdEnv(config(), inherited, '').http_proxy, 'http://old:1');
+  const socks = agentdEnv(config(), { ...inherited, all_proxy: 'socks5://old:3' }, 'socks5://proxy:1080');
+  assert.deepEqual([socks.ALL_PROXY, socks.all_proxy, socks.HTTP_PROXY, socks.HTTPS_PROXY, socks.http_proxy], ['socks5://proxy:1080', undefined, undefined, undefined, 'http://old:1']);
+});
+
+test('the thread caps are for agentd alone, and a cap of the user\'s stays theirs', () => {
+  const env = agentdEnv(config(), { OMP_NUM_THREADS: '6' }, '');
+  assert.deepEqual([env.OMP_NUM_THREADS, env.OPENBLAS_NUM_THREADS, env.AGENTD_ADDED_ENV], ['6', '1', 'OPENBLAS_NUM_THREADS']);
 });

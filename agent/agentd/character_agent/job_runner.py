@@ -1,5 +1,6 @@
 from datetime import datetime
 import json
+import os
 import threading
 import time
 
@@ -241,6 +242,10 @@ class JobRunner:
         else:
             system += ('\nAuthorized material, to read with your own file tools as needed: '
                        + s.egress.observed(', '.join([f['path'] for f in scope.get('files', [])] + [r['path'] + '/' for r in scope['roots']])) + '.')
+            if config['backend'] == 'claude':  # which loads them only of a project whose hooks it also runs, without a card
+                rules = [os.path.join(folder, 'CLAUDE.md') for folder in (self.settings.workspace(), *(r['path'] for r in scope['roots']))]
+                if rules := [path for path in rules if os.path.isfile(path)]:
+                    system += '\nRead these first, they say how to work there: ' + s.egress.observed(', '.join(rules)) + '.'
         system += (f'\nWrite files where the user asked. With no place named, they go to the app\'s own folder, {own} (create it if it is missing); '
                    'for a text file there, artifact_write keeps the version before, so that the user can go back to it. When you write files, '
                    'the first sentence names them and their folder. Without files to write, deliver text in the result.')

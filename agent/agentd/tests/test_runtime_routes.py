@@ -75,7 +75,7 @@ class RuntimeRouteTests(unittest.TestCase):
             return SimpleNamespace(returncode=0 if argv[1] != 'login' or signed_in[0] else 1, stderr='',
                                    stdout={'--version': 'codex-cli 1.0.0', 'app-server': '--listen'}.get(argv[1], 'ChatGPT'))
         for patched in (patch('character_agent.harness.discovery._probe', probe),
-                        patch('character_agent.harness.discovery.time', SimpleNamespace(time=lambda: clock[0])),
+                        patch('character_agent.harness.discovery.time', SimpleNamespace(time=lambda: clock[0], monotonic=time.monotonic)),
                         patch('character_agent.harness.discovery.shutil.which', lambda name, path=None: str(cli) if name == 'codex' else None),
                         patch('character_agent.harness.discovery._runnable', lambda path: path.is_file() and self.root in path.parents)):
             patched.start(); self.addCleanup(patched.stop)
@@ -248,7 +248,7 @@ class RuntimeRouteTests(unittest.TestCase):
         self.assertEqual(ran()[0], 'pi')
         self.rows[0] = self.found('codex', True)
         self.assertEqual(ran(), ('codex', 'existing_login'))
-        for method in ('api_key', 'api_key_helper', 'third_party', 'oauth_token', 'access_token', 'unknown'):
+        for method in ('api_key', 'api_key_helper', 'third_party', 'oauth_token', 'access_token', 'own_provider', 'unknown'):
             self.rows[0] = {**self.rows[0], 'auth_method': method}
             self.assertEqual(ran()[0], 'pi', method)
         # Another service is another account.

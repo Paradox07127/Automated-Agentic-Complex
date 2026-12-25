@@ -7,9 +7,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
 class KernelWebTests(unittest.TestCase):
-    def test_claude_native_turn_disallows_the_web_tools_the_level_forbids(self):
+    def test_claude_native_turn_has_no_web_tools_only_while_web_access_is_off(self):
         from character_agent.harness.claude_runner import cli_argv
-        for mode, blocked in (('off', {'WebSearch', 'WebFetch'}), ('search', {'WebFetch'}), ('search_and_fetch', set())):
+        for mode, blocked in (('off', {'WebSearch', 'WebFetch'}), ('search', set()), ('search_and_fetch', set())):
             with self.subTest(mode=mode):
                 argv = cli_argv('/fixture/claude', {'native_tools': True, 'web_access': mode, 'approval_mode': 'auto'})
                 tools = set(argv[argv.index('--disallowedTools') + 1].split(','))

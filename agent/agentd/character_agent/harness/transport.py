@@ -101,7 +101,9 @@ NATIVE_HOME_VAR = {"codex": "CODEX_HOME", "claude": "CLAUDE_CONFIG_DIR"}
 
 
 def without_own_env():
-    return {key: value for key, value in os.environ.items() if not key.startswith(("AGENTD_", "AAC_"))}
+    """The user's environment: AGENTD_ADDED_ENV names what the shell added for agentd alone."""
+    added = os.environ.get("AGENTD_ADDED_ENV", "").split(",")
+    return {key: value for key, value in os.environ.items() if not key.startswith(("AGENTD_", "AAC_")) and key not in added}
 
 
 def runner_environment(state_dir, *, auth_mode="api_key"):
@@ -111,10 +113,11 @@ def runner_environment(state_dir, *, auth_mode="api_key"):
     platform = child_environment(root / "tmp")
     env = without_own_env()
     env.setdefault("PATH", platform["PATH"])
+    env.setdefault("LANG", "en_US.UTF-8")
     env.update({key: value for key, value in platform.items() if key != "PATH"},
-               HOME=str(Path.home()), LANG="en_US.UTF-8", PYTHONUNBUFFERED="1", PYTHONDONTWRITEBYTECODE="1",
-               DISABLE_TELEMETRY="1", DISABLE_ERROR_REPORTING="1", DISABLE_AUTOUPDATER="1")
+               HOME=str(Path.home()), PYTHONUNBUFFERED="1", PYTHONDONTWRITEBYTECODE="1", DISABLE_AUTOUPDATER="1")
     if auth_mode != "existing_login":
+        env.update(DISABLE_TELEMETRY="1", DISABLE_ERROR_REPORTING="1")
         # An Agentic Complex key runs in the profile its runner sets up, not in the user's native one.
         for key in NATIVE_HOME_VAR.values():
             env.pop(key, None)

@@ -246,8 +246,19 @@ class ManagedTransportTests(unittest.TestCase):
         self.assertLessEqual(user.items(), env.items())
         for key in ("AGENTD_HOOK_TOKEN", "AAC_CODEX_API_KEY", "AAC_TTS_TOKEN_FILE", "CODEX_HOME"):
             self.assertNotIn(key, env)
+        self.assertEqual((env["DISABLE_TELEMETRY"], env["DISABLE_ERROR_REPORTING"]), ("1", "1"))
         for key in ("TEMP", "TMP") if sys.platform == "win32" else ("TMPDIR",):
             self.assertEqual(Path(env[key]), (self.root / "isolated/tmp").resolve())
         if sys.platform != "win32":  # Windows has no file modes; make_private_dir restricts the ACL there
             for child in ("tmp", "workspace"):
                 self.assertEqual((self.root / "isolated" / child).stat().st_mode & 0o777, 0o700)
+
+    def test_the_users_own_login_keeps_their_language_telemetry_and_thread_settings(self):
+        own = {"LANG": "ja_JP.UTF-8", "DISABLE_TELEMETRY": "0", "OMP_NUM_THREADS": "6"}
+        with patch.dict(os.environ, {**own, "OPENBLAS_NUM_THREADS": "1", "AGENTD_ADDED_ENV": "OPENBLAS_NUM_THREADS"}):
+            os.environ.pop("DISABLE_ERROR_REPORTING", None)
+            env = runner_environment(self.root / "isolated", auth_mode="existing_login")
+            self.assertLessEqual(own.items(), env.items())
+            self.assertFalse({"DISABLE_ERROR_REPORTING", "OPENBLAS_NUM_THREADS"} & env.keys())
+            del os.environ["LANG"]  # as an app started from the Dock
+            self.assertEqual(runner_environment(self.root / "isolated", auth_mode="existing_login")["LANG"], "en_US.UTF-8")

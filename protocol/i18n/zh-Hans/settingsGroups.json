@@ -508,6 +508,7 @@
       "dshKey": "使用下方保存的 DeepSeek API Key",
       "dshLogin": "使用 DeepSeek 客户端中的已登录账号",
       "api_key": "使用下方保存的 API Key（按用量计费）",
+      "ownSetupOff": "当前使用应用内的登录或 API Key，你在 {{name}} 中自行配置的 MCP 服务器和其他设置在这里不生效",
       "own": "自动使用已登录的那一处，并在上方写明",
       "info": "ChatGPT 账号可以在终端的 Codex、应用内的 Codex 或 Pi 里登录，任一处登录了就能用；你选的那一处没有登录时才改用别处，且不会改用按量计费的 API Key。「OpenAI API」使用下方保存的 API Key（按用量计费）。"
     },
@@ -560,6 +561,7 @@
     "moreProviders": "更多（{{n}}）",
     "pay": {
       "plan": "用订阅额度",
+      "ownProvider": "用 {{name}} 中设定的模型服务",
       "use": "按用量付费"
     }
   },
@@ -965,7 +967,7 @@
     "noSearch": "当前 AI 引擎未内置联网搜索，请配置下方搜索服务后使用",
     "searchVia": "搜索：{{via}}",
     "fetchVia": "读网页：{{via}}",
-    "codexSame": "使用 Codex 时，「仅搜索」和「搜索并读网页」效果相同：Codex 自带的搜索本来就会打开网页",
+    "engineSame": "使用 {{name}} 时，「仅搜索」和「搜索并读网页」效果相同：它自带的工具既能搜索，也能打开网页",
     "url": "服务地址",
     "key": "API Key"
   },

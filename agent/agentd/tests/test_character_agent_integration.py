@@ -825,6 +825,25 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(self.controller.store.load_checkpoint(run_id=job['run_id'])['goal'], '核对资料')
         self.assertNotIn('folder-secret-1234', seen[0])
 
+    def test_a_job_on_claude_code_is_told_of_the_instructions_in_the_workspace_and_the_folders_the_user_chose(self):
+        systems = []
+        def script(session, prompt, options):
+            systems.append(options['system_prompt'])
+            yield {'type': 'result', 'success': True, 'text': '已核对'}
+        self.script = script
+        own, folder, bare = self.root / 'own', self.inputs.resolve(), self.root / 'bare'; own.mkdir(); bare.mkdir()
+        self.controller.configure({'workspace_dir': str(own)})
+        for place in (own, folder): (place / 'CLAUDE.md').write_text('规则', encoding='utf-8')
+        workspace = self.controller.workspace
+        for backend, scope, told in (('claude', None, []), ('claude', workspace.create_scope([str(folder)])['scope_id'], [own, folder]),
+                                     ('claude', workspace.allow_folder(str(bare), 'read_only')['scope_id'], [own]),
+                                     ('codex', workspace.create_scope([str(folder)])['scope_id'], [])):
+            with self.subTest(backend=backend, told=told):
+                self.controller.configure({'backend': backend, 'runtime_source': 'local'})
+                job = self.controller.submit_job('核对', '核对资料', '核对', scope)
+                until(self, lambda: self.controller.jobs.store.get(job['job_id'])['state'] == 'succeeded', 3)
+                self.assertEqual([place for place in (own, folder) if str(place / 'CLAUDE.md') in systems[-1]], told)
+
     def test_a_background_job_counts_as_model_use_done_failed_or_resumed_and_can_reach_the_daily_warning(self):
         self.server._stopped.set(); self.server._ticker.join(2)  # she would tell each end in a chat run of her own
         ends = iter((True, False, True))

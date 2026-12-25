@@ -1,3 +1,4 @@
+import asyncio
 import copy
 import json
 import logging
@@ -13,6 +14,8 @@ import time
 from fsutil import atomic_write_json, read_json
 from infra.platform import agent_cli_dirs, run_tree, store_app_folders
 
+from .codex_client import AppServer, app_server_argv, handshake
+from .stdio import RunnerFailure, on_loop, refuse
 from .transport import runner_environment
 
 LOG = logging.getLogger(__name__)
@@ -28,8 +31,30 @@ def _probe(argv, backend, timeout, env=()):
         return run_tree(argv, timeout, text=True, env=protected_env, cwd=root/'workspace', encoding="utf-8")
 
 
+def _own_provider(path, seconds):
+    """Whether the user's Codex configuration names a provider that takes no OpenAI sign-in."""
+    async def asked():
+        with tempfile.TemporaryDirectory(prefix='.agentic-complex-native-probe-', ignore_cleanup_errors=True) as directory:
+            root = Path(directory)
+            env = runner_environment(root, auth_mode='existing_login')
+            # Codex's own state database: with an empty one app-server reads all of the user's sessions first.
+            server = AppServer(app_server_argv(str(path), {'log_dir': str(root/'logs'), 'check_for_update_on_startup': False,
+                                                           'analytics.enabled': False}), env, str(root/'workspace'), refuse)
+            try:
+                async with asyncio.timeout(seconds):
+                    await server.start()
+                    await handshake(server)
+                    return (await server.request('account/read', {})).get('requiresOpenaiAuth') is False
+            except (RunnerFailure, TimeoutError):
+                return False
+            finally:
+                await server.disconnect()
+    return on_loop(asked()).result()
+
+
 def native_status(path, backend):
     """Return only auth category/boolean. Account identities never leave here."""
+    deadline = time.monotonic() + 8
     argv = [str(path), "auth", "status", "--json"] if backend == "claude" else [str(path), "login", "status"]
     try:
         process = _probe(argv, backend, 8)
@@ -43,6 +68,8 @@ def native_status(path, backend):
             mode = "chatgpt" if "chatgpt" in output else "api_key" if "api key" in output \
                 else "access_token" if "access token" in output else "unknown"
             authenticated = process.returncode == 0
+            if not authenticated and _own_provider(path, deadline - time.monotonic()):
+                authenticated, mode = True, "own_provider"
         return {"authenticated": authenticated, "auth_mode": "existing_login" if authenticated else "none",
                 "auth_method": mode if authenticated else "none"}
     except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired):

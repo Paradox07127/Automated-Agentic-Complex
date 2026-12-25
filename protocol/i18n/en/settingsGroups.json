@@ -511,6 +511,7 @@
       "dshKey": "Uses the DeepSeek API Key saved below",
       "dshLogin": "Uses the account signed in to the DeepSeek app",
       "api_key": "Uses the API Key saved below (billed by usage)",
+      "ownSetupOff": "In use is the sign-in made in this app or an API Key, so the MCP servers and other settings you set up in {{name}} have no effect here",
       "own": "Uses whichever sign-in works, and says so above",
       "info": "A ChatGPT account can be signed in to Codex in the terminal, to Codex in this app, or to Pi; any one of them is enough. Another one is used only while the one you picked is signed out, and never a pay-per-use API key. “OpenAI API” uses the key saved below (billed by usage)."
     },
@@ -563,6 +564,7 @@
     "moreProviders": "More ({{n}})",
     "pay": {
       "plan": "Uses your subscription",
+      "ownProvider": "Uses the model service set in {{name}}",
       "use": "Pay per use"
     }
   },
@@ -969,7 +971,7 @@
     "noSearch": "The current AI engine has no search of its own; set up a search service to use it",
     "searchVia": "Search: {{via}}",
     "fetchVia": "Read pages: {{via}}",
-    "codexSame": "With Codex, Search Only and Search and Read do the same: Codex’s own search already opens pages",
+    "engineSame": "With {{name}}, Search Only and Search and Read do the same: its own tools both search and open pages",
     "url": "Service Address",
     "key": "API Key"
   },

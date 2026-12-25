@@ -23,6 +23,8 @@ RULES = (
     "Never ask for a password, API key or token in chat; point to the settings page.\n"
     "</rules>")
 
+REMINDER_RULE = "A <system-reminder> comes from the application, not from the user."
+
 TEACHING = ("When the user wants to be taught or led through a task in a window, stay with them until it is done, in this same turn: "
             "desktop_show the control of the next step, desktop_wait_user on it, read what came, and go on to the next step. "
             "Never end the reply with steps they still have to do alone.")
@@ -291,7 +293,7 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     sounds = voice is not None and voice.breeze and saved_switch(server.privacy_config, "voice_inline_sounds")
     said = dict(sounds=controller.reply_language.current(setting) if sounds else None,
                 spoken_zh=voice is not None and not server.muted and not voice.reads_english)
-    system = ("" if mode == "embodied_only" else "\n\n" + RULES) + ("\n" + TEACHING if "desktop_show" in offered and not side else "") + \
+    system = ("" if mode == "embodied_only" else "\n\n" + RULES + "\n" + REMINDER_RULE) + ("\n" + TEACHING if "desktop_show" in offered and not side else "") + \
         ("\n" + SIDE_INSTRUCTIONS if side else "")
     if not trace.get("remember", True):
         system += ("\nNothing in this turn enters long-term memory, so propose no memory changes, write no files, take no desktop "

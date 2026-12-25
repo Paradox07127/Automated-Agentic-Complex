@@ -271,9 +271,13 @@ function OtherSections({ acp, background, mainKey, models: kernelModels }: { acp
   // Whichever sign-in works is the one used.
   const { using } = runtime!.wire.routes.chat;
   const signedIn = using ? true : app ? app.signed_in : isAcp ? null : cur?.authenticated;
+  const ownProvider = !using && !app && runtime!.wire.selected_runtime?.auth_method === 'own_provider';
   const plan = using || app?.signed_in || ['chatgpt', 'claude.ai'].includes(runtime!.wire.selected_runtime?.auth_method ?? '');
-  const status = [signedIn != null && (signedIn ? t('shared.signedIn') : breakLabel(2)), using ? using.email : app?.email, signedIn && plan && t('engine.pay.plan')].filter(Boolean).join(' │ ');
+  const status = ownProvider ? t('engine.pay.ownProvider', { name }) : [signedIn != null && (signedIn ? t('shared.signedIn') : breakLabel(2)), using ? using.email : app?.email, signedIn && plan && t('engine.pay.plan')].filter(Boolean).join(' │ ');
   const dot = (value: string, title: string) => <RadioDot checked={(value === 'api_key') === keyed} label={title} disabled={ro} onSelect={() => void model.set('acct', value)} />;
+  // A sign-in made in the app and Codex with an API key run in a profile of the app's.
+  const way = using ?? runtime!.wire;
+  const ownSetupOff = runtime!.selected === selected && (way.auth_source === 'product_login' || (way.backend === 'codex' && way.auth_source === 'api_key'));
   const account = i18next.t(dsh ? 'settings:fields.acct.deepseekLogin' : 'settings:fields.acct.chatgpt');
   const api = dsh ? 'DeepSeek API' : 'OpenAI API';
   const login = loginShown && (
@@ -312,6 +316,7 @@ function OtherSections({ acp, background, mainKey, models: kernelModels }: { acp
         ) : (
           login || <p className={styles.note}>{t('kernel.acpOwnLogin')}</p>
         )}
+        {ownSetupOff && <p className={styles.note}>{t('kernel.acct.ownSetupOff', { name })}</p>}
       </SetSection>
       <SetSection title={t('engine.model')}>
         <SetRow

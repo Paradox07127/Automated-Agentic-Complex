@@ -69,9 +69,11 @@ DeepSeek Harness 在 Mac 上装好它的桌面应用就行，在 Windows 上要�
 | 设置 | 怎么选 |
 | --- | --- |
 | [用账号还是 API Key](app:settings/kernel/acct) | Codex 和 DeepSeek Harness 可以选；下面说的是 Codex。「ChatGPT 账号」用已登录的那一处，见下面；「OpenAI API」按用量付费，只支持 OpenAI 官方的 Key |
-| [登录](app:settings/kernel/kernelLogin) | Codex 和 Claude Code 可以在这里打开浏览器登录或退出登录，和终端里的登录互不影响。5 分钟内没登完要重来 |
-| [对话用的模型](app:settings/kernel/mainModel) | 不选就用 AI 引擎自己的默认模型（「引擎默认」）。新出的模型点「刷新列表」 |
+| [登录](app:settings/kernel/kernelLogin) | Codex 和 Claude Code 可以在这里打开浏览器登录或退出登录，和终端里的登录互不影响。5 分钟内没登完要重来。用这里的登录时，你自己给它配的 MCP 服务器和其他设置不生效；想用它们，就在终端里登录 |
+| [对话用的模型](app:settings/kernel/mainModel) | 不选就用 AI 引擎自己的默认模型（「引擎默认」）；Codex 用你在它的配置文件里选的那个。新出的模型点「刷新列表」 |
 | [对话思考强度](app:settings/kernel/mainEffort) | 越高想得越久，也越费额度。「应用默认」：平时对话按 AI 引擎自己的设置，她主动开口时用低强度，更快、更省 |
+
+如果你在 Codex 的配置文件里设了别的模型服务，不用登录 ChatGPT 也能用它，账号那一行会写明。应用不会自动改用它，要你自己选 Codex。
 
 同一个 ChatGPT 账号有三处可以登录：终端里的 Codex、应用内的 Codex、自带的 Pi。只要有一处登录了，她就能回答：
 
@@ -99,6 +101,8 @@ ACP 智能体用它自己的登录，不能改用 API Key。DeepSeek Harness 例
 
 > [!WARNING]
 > 外部 AI 引擎在对话里会带着它自己的文件和命令工具，也用你给它配的插件和说明。要不要先问你，看下面的[她动手前要不要问你](app:settings/kernel/approvalMode)。
+
+你给任务选了文件或文件夹时，Claude Code 还会先读工作区和那些文件夹里的 `CLAUDE.md`，照着做；聊天时不读这些。你接的服务要你打开网页时，会先出卡片问你；要你填表时，应用填不了，会替你拒绝，并让她告诉你。
 
 整理记忆、写简报这类后台工作只交给能关掉自己工具的 AI 引擎。选了做不到这一点的 ACP 智能体时，对话照常用它；后台工作改用自带的 Pi 和你已连接的模型，没有连接时会停下并说明原因。
 

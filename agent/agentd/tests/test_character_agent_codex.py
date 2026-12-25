@@ -15,10 +15,10 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 from support import HANG, exists, program, serve_in_thread, until
-from character_agent.harness import codex_runner
+from character_agent.harness import codex_runner, model_list
 from character_agent.harness.stdio import RunnerFailure, on_loop
 from character_agent.harness.cli_transports import CodexConfig, ManagedCodexSession
-from character_agent.harness.discovery import runtime_version
+from character_agent.harness.discovery import native_status, runtime_version
 
 # Every bridged harness config names the directory its own tools work in.
 WORK = {"workspace_dir": tempfile.gettempdir(), "native_tools": False}
@@ -166,7 +166,7 @@ def backfilled(state_dir):
 
 
 # A Codex that logs each start. Its app-server ends the backfill of its sqlite_home before it answers initialize, and
-# keeps the user's MCP server "late" on unless its settings turn it off.
+# keeps the user's MCP server "late" on unless its settings turn it off. FAKE_CODEX_CONFIG: the user's own model settings.
 FAKE_CODEX = r'''
 import json, os, sqlite3, sys, uuid
 argv = sys.argv[1:]
@@ -178,7 +178,7 @@ elif "debug" in argv: print(json.dumps({"models": [{"slug": "gpt-6.1-sol"}]}))
 elif "mcp" in argv: print(json.dumps([{"name": name} for name in servers]))
 else:
     settings = dict(value.split("=", 1) for value in argv if "=" in value)
-    home = json.loads(settings["sqlite_home"]); os.makedirs(home, exist_ok=True)
+    home = json.loads(settings.get("sqlite_home", '"."')); os.makedirs(home, exist_ok=True)
     db = sqlite3.connect(os.path.join(home, "state_5.sqlite"), timeout=10)
     with db:
         db.execute("CREATE TABLE IF NOT EXISTS backfill_state (id INTEGER PRIMARY KEY, status TEXT NOT NULL)")
@@ -187,8 +187,9 @@ else:
     for line in sys.stdin:
         m = json.loads(line)
         if "id" not in m: continue
-        result = {"config": {"mcp_servers": {name: {"enabled": json.dumps(name) not in off} for name in servers}}} \
-            if m["method"] == "config/read" else {}
+        result = {"config/read": {"config": {**json.loads(os.environ["FAKE_CODEX_CONFIG"]), "mcp_servers": {
+                      name: {"enabled": json.dumps(name) not in off} for name in servers}}},
+                  "model/list": {"data": [{"model": "gpt-6.1-sol", "isDefault": True}]}}.get(m["method"], {})
         print(json.dumps({"id": m["id"], "result": result}), flush=True)
 '''
 
@@ -203,13 +204,14 @@ class RestrictedStartTests(unittest.IsolatedAsyncioTestCase):
         script.write_text(FAKE_CODEX, encoding='utf-8')
         self.servers.write_text('["user.tools"]', encoding='utf-8')
         (self.root / 'bin').mkdir()
+        self.enterContext(patch.dict(os.environ, {'FAKE_CODEX_CONFIG': '{}'}))
         self.cli = program(self.root / 'bin', 'codex', script, FAKE_CODEX_LOG=str(self.log), FAKE_CODEX_SERVERS=str(self.servers))
 
-    async def start(self, job):
+    async def start(self, job, **config):
         state = self.root / 'codex' / 'jobs' / job
         (state / 'workspace').mkdir(parents=True)
         subject = codex_runner.CodexRunner({'state_dir': str(state), 'shared_dir': str(self.root / 'codex'), 'model': 'gpt-6.1-sol',
-                                            'cli_path': self.cli, 'auth_mode': 'existing_login', 'native_tools': False}, dict(os.environ))
+                                            'cli_path': self.cli, 'auth_mode': 'existing_login', 'native_tools': False, **config}, dict(os.environ))
         await subject.start_client()
         self.addAsyncCleanup(subject.client.disconnect)
         return subject
@@ -235,6 +237,21 @@ class RestrictedStartTests(unittest.IsolatedAsyncioTestCase):
         self.servers.write_text('["user.tools", "late"]', encoding='utf-8')
         servers = (await self.start('two')).effective['mcp_servers']
         self.assertEqual({name: row['enabled'] for name, row in servers.items()}, {'user.tools': False, 'late': False})
+
+    async def test_the_engines_default_is_the_model_of_the_users_own_configuration(self):
+        own, listed = {'model': 'their-model'}, 'gpt-6.1-sol'
+        for case, native, config, ran in (('own tools', True, own, 'their-model'), ('none configured', True, {}, listed),
+                                          ('restricted, not in the catalog', False, own, listed),
+                                          ('restricted, in the catalog', False, {'model': listed}, listed),
+                                          ('restricted, own provider', False, {**own, 'model_provider': 'mine'}, 'their-model')):
+            with self.subTest(case), patch.dict(os.environ, {'FAKE_CODEX_CONFIG': json.dumps(config)}):
+                self.assertEqual((await self.start(case, model='default', native_tools=native, web_access='off')).model, ran)
+
+    def test_the_settings_name_the_model_of_the_users_own_configuration_as_the_default(self):
+        for config, rows in (({}, [('gpt-6.1-sol', True)]), ({'model': 'gpt-6.1-sol'}, [('gpt-6.1-sol', True)]),
+                             ({'model': 'their-model'}, [('their-model', True), ('gpt-6.1-sol', False)])):
+            with self.subTest(config), patch.dict(os.environ, {'FAKE_CODEX_CONFIG': json.dumps(config)}):
+                self.assertEqual([(row['id'], row['default']) for row in model_list.codex(self.cli, dict(os.environ), str(self.root), {})], rows)
 
 
 # An app server that answers turn/start late ("slow-start"), with the turn's failure on a lost response stream
@@ -438,6 +455,27 @@ class CodexLocalProtocolTests(unittest.TestCase):
                 self.assertTrue(ready['model'])
                 self.assertFalse(marker.exists())
                 self.assertIn('POISON_NATIVE_INSTRUCTIONS', (root / 'native-profile/config.toml').read_text(encoding="utf-8"))
+
+    def test_a_codex_with_the_users_own_provider_needs_no_sign_in_and_runs_its_own_model(self):
+        for binary in binaries():
+            for native in (True, False):
+                with self.subTest(binary=binary, native=native), tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, \
+                        ResponsesFixture() as fixture:
+                    home = Path(tmp) / 'home'
+                    home.mkdir()
+                    (home / 'config.toml').write_text('model="their-model"\nmodel_provider="mine"\n[model_providers.mine]\nname="mine"\n'
+                        f'base_url="{fixture.url}"\nwire_api="responses"\nsupports_websockets=false\n', encoding='utf-8')
+                    with patch.dict(os.environ, {'CODEX_HOME': str(home)}):
+                        self.assertEqual(native_status(binary, 'codex'), {'authenticated': True, 'auth_mode': 'existing_login',
+                                                                         'auth_method': 'own_provider'})
+                        config = CodexConfig(Path(tmp) / 'state', 'default', cli_path=binary, auth_mode='existing_login',
+                                             **{**WORK, 'workspace_dir': tmp, 'native_tools': native})
+                        with closing(ManagedCodexSession(config, [])) as session:
+                            events = list(session.stream('Hello.', system_prompt='Synthetic.'))
+                    self.assertTrue(events[-1]['success'], events)
+                    self.assertEqual([request['model'] for request in fixture.requests], ['their-model'])
+                    if not native:
+                        self.assertEqual(tool_names(fixture.requests[0]), ['request_user_input'])
 
     def test_a_tool_result_reaches_the_model(self):
         for binary in binaries():

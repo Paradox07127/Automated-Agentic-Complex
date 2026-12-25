@@ -69,9 +69,11 @@ For DeepSeek Harness, install its desktop app on a Mac; on Windows, the terminal
 | Setting | How to choose |
 | --- | --- |
 | [Account or API key](app:settings/kernel/acct) | A choice for Codex and DeepSeek Harness only; this describes Codex. “ChatGPT Account” uses whichever sign-in works, see below. “OpenAI API” is pay as you go, and supports only official OpenAI keys |
-| [Sign In](app:settings/kernel/kernelLogin) | Sign in to Codex or Claude Code, or out of it, in the browser here. The sign-in in the terminal is not affected. If you do not finish signing in within 5 minutes, start again |
-| [Model for Chat](app:settings/kernel/mainModel) | If you choose none, the AI engine’s own default model is used (“Engine Default”). For newly released models, click “Refresh List” |
+| [Sign In](app:settings/kernel/kernelLogin) | Sign in to Codex or Claude Code, or out of it, in the browser here. The sign-in in the terminal is not affected. If you do not finish signing in within 5 minutes, start again. With a sign-in made here, the MCP servers and other settings you set up for it yourself have no effect; to use them, sign in in the terminal |
+| [Model for Chat](app:settings/kernel/mainModel) | If you choose none, the AI engine’s own default model is used (“Engine Default”); for Codex, that is the one you chose in its configuration file. For newly released models, click “Refresh List” |
 | [Thinking Level for Chat](app:settings/kernel/mainEffort) | Higher means she thinks longer, and uses more quota. **App Default**: your chats use the engine's own setting, and lines she starts herself use Low, which is faster and cheaper |
+
+If your Codex configuration file names another model service, Codex works without a ChatGPT sign-in, and the account row says so. The app never moves to it by itself: you pick Codex.
 
 One ChatGPT account can be signed in at three places: Codex in the terminal, Codex in the app, and the built-in Pi. One of them is enough for her to answer:
 
@@ -99,6 +101,8 @@ A common split: a smart model for chat, and a cheap one for the background.
 
 > [!WARNING]
 > An external AI engine brings its own file and command tools into chat, and also uses the plug-ins and instructions you set up for it. Whether it asks you first depends on [Whether the Operator Asks Before Acting](app:settings/kernel/approvalMode) below.
+
+In a task you gave files or folders, Claude Code first reads the `CLAUDE.md` of the workspace and of those folders and follows it; in chat it does not read them. When a service you connected needs you to open a web page, a card asks you first. When it needs you to fill in a form, the app cannot do that: it declines for you and has her tell you.
 
 Background work such as organizing memories and writing reports goes only to an AI engine whose own tools can be turned off. If you pick an ACP agent that cannot do that, your chats still use it; background work uses the built-in Pi with a model you connected, or stops and tells you why when there is none.
 

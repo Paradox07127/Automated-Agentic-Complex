@@ -106,6 +106,16 @@ it('says when the engine asks every time in place of the chosen mode', () => {
   expect(document.querySelector('[data-row="approvalMode"]')!.textContent).toContain('现在不能用「自动」');
 });
 
+it("says when the user's own set-up of the engine has no effect, and whose model service their Codex uses", () => {
+  const line = '你在 Codex 中自行配置的 MCP 服务器和其他设置在这里不生效';
+  const { unmount } = draw(<KernelGroup />, { ...WIRE_RUNTIME, selected_runtime: { ...WIRE_RUNTIME.selected_runtime!, auth_method: 'own_provider' } });
+  expect(inRow('kernelLogin').getByText('用 Codex 中设定的模型服务')).toBeTruthy();
+  expect(document.body.textContent).not.toContain(line);
+  unmount();
+  draw(<KernelGroup />, { ...WIRE_RUNTIME, auth_source: 'product_login' });
+  expect(document.body.textContent).toContain(line);
+});
+
 describe('another engine', () => {
   const OWN = { provider: 'anthropic', model: 'claude-opus-5', effort: 'high', auth_source: 'api_key', runtime_source: 'bundled' };
   const pick = async (name: string) => {

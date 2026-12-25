@@ -136,7 +136,7 @@ related: voice, reply-language, other-kernels, model-offline
 | [她回复用的语言](app:settings/general/replyLang) | 见[回复语言](reply-language.md) | 跟随对话 |
 | [免打扰时段](app:features/quiet_hours) | 时段内自动打开免打扰 | 关 |
 
-用应用自带的 Pi 引擎时，联网搜索还要在「允许她联网」下面配一个搜索服务（Brave、Tavily、Exa 或 SearXNG）；Claude Code 和 Codex 自带搜索。
+用应用自带的 Pi 引擎时，联网搜索还要在「允许她联网」下面配一个搜索服务（Brave、Tavily、Exa 或 SearXNG）；Claude Code 和 Codex 自带搜索，选「仅搜索」时也能打开网页。
 
 ## 数据和花费
 
