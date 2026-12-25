@@ -22,19 +22,6 @@
   backdrop-filter: blur(6px);
 }
 
-/* The frame's small square, 14 px in at the left, in the text colour. */
-:global(html[data-kit]) .toast::before {
-  content: '';
-  position: absolute;
-  top: calc(50% - 6px);
-  left: 14px;
-  width: 12px;
-  height: 12px;
-  background: var(--ef-toast-text);
-  mask: url('/game-ui/kit/deco_toast_frame.png') center / 100% 100% no-repeat;
-  pointer-events: none;
-}
-
 .toast[data-leaving] {
   pointer-events: none;
 }
