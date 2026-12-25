@@ -104,7 +104,7 @@ export function PiSections({ provider, background }: { provider?: ReactNode; bac
   const fetchCatalog = () => {
     const asked = listFor.current;
     setFetching(true);
-    void readCatalog().then((r) => {
+    void readCatalog(true).then((r) => {
       if (asked !== listFor.current) return;
       took(r);
       model.notify({ message: t('shared.modelsFetched', { count: r.models.length }) });

@@ -110,7 +110,7 @@ export const SVC: Opt[] = [
   { value: 'chatgpt', get label() { return i18next.t('settings:fields.svc.chatgpt'); } },
 ];
 
-/** model_backends.py LISTS_OWN_MODELS: the services whose list is their own /models; Pi's offline catalog lists the others. */
+/** As catalog() in model_backends.py: the services whose list is their own /models; Pi's offline catalog lists the others. */
 export const listsOwnModels = (svc: string) => svc === 'compatible' || svc === 'chatgpt';
 
 /** The API key row of a compatible API on this machine: a key, or Pi's runtime auth_source local_no_auth. */
@@ -133,7 +133,7 @@ export function modelCaps(m: WireCatalogModel): string {
     m.max_tokens != null && i18next.t('settings:fields.caps.maxOut', { n: formatTokens(m.max_tokens) }),
     m.input?.includes('image') && i18next.t('settings:fields.caps.images'),
     m.reasoning && i18next.t('settings:fields.caps.thinking'),
-    m.priced ? i18next.t('settings:fields.caps.priced') : i18next.t('settings:fields.caps.unpriced'),
+    m.priced != null && i18next.t(m.priced ? 'settings:fields.caps.priced' : 'settings:fields.caps.unpriced'),
   ]
     .filter(Boolean)
     .join(' │ ');

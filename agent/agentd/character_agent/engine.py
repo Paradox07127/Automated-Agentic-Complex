@@ -23,6 +23,8 @@ WAYS = ((("codex", "existing_login"), ("codex", "product_login"), ("pi", "existi
         (("claude", "existing_login"), ("claude", "product_login")))
 # DiscoveryService auth_method values of an account's own plan; the others may be billed by use.
 PLANS = ("claude.ai", "chatgpt")
+# auth_source of the connection _pi_route gives for the ChatGPT sign-in: its use costs the plan's quota and no money.
+CHATGPT_PLAN = "chatgpt_plan"
 
 
 def finished_attrs(answer, provider, channel):
@@ -94,10 +96,17 @@ class Engine:
         self._acp_logins = {}
         self.logins = KernelLogin(self.state_dir, on_acp_login=self._acp_signed_in, on_change=self._runtime_changed, on_login=self._logged_in)
 
-    def _credential(self, config):
+    def _credential(self, config, *, refresh=True):
+        """refresh False: the saved ChatGPT token as it is, without a word to the network."""
         provider = HARNESSES[config["backend"]].provider or config["provider"]
         if not provider:
-            return self._pi_route(config)[1]
+            connection, key, _ = self._pi_route(config)
+            if refresh and connection["auth_source"] == CHATGPT_PLAN:
+                try:
+                    return self.server.models.auth.access_token()
+                except ModelError as error:
+                    raise ValueError(str(error)) from None
+            return key
         if provider == "anthropic":
             return self.settings.credential(self.server.models)
         backend = self.server.models.snapshot()["backends"].get(provider, {})
@@ -370,7 +379,7 @@ class Engine:
             if (config["auth_source"] == "api_key" and config["backend"] != "acp" or
                     h.provider is None and config["auth_source"] == "existing_login") and error is None:
                 try:
-                    self._credential(config)
+                    self._credential(config, refresh=False)
                 except ValueError as failure:
                     error = str(failure)
         if error is None and (self.server.no_character or plugins.on("light_ai") and self.server.mouth is None):
@@ -477,7 +486,7 @@ class Engine:
             cached = self._kernel_models.get(key)
         if cached and not refresh and time.monotonic() - cached[0] < model_list.CACHE_SECONDS:
             return cached[1]
-        value = {"kernel": kernel, "models": model_list.listing(self, config), "listed_at": time.time()}
+        value = {"kernel": kernel, "models": model_list.listing(self, config, refresh), "listed_at": time.time()}
         with self._lock:
             self._kernel_models[key] = (time.monotonic(), value)
         return value
@@ -520,7 +529,9 @@ class Engine:
                 raise ValueError("invalid_api_url")
             value = {"provider": provider, "auth_source": "api_key", "base_url": base_url}
         elif provider == "chatgpt":
-            value = {"provider": "chatgpt", "auth_source": "api_key", "base_url": backend["base_url"].rstrip("/"),
+            # Pi knows a ChatGPT sign-in, and what its models can do, only under its own name for OpenAI. The api is for a
+            # model its catalog lacks.
+            value = {"provider": "openai", "auth_source": CHATGPT_PLAN, "base_url": backend["base_url"].rstrip("/"),
                      "api": "openai-responses"}
         elif provider == "pi_catalog" and backend["pi_provider"]:
             value = {"provider": backend["pi_provider"], "base_url": "",
@@ -579,7 +590,7 @@ class Engine:
             raise ValueError("plugin_off")
         if self.session_factory_override:
             return self.session_factory_override(definitions)
-        key = self._credential(config) if config["auth_source"] == "api_key" and config["backend"] != "acp" else ""
+        key = self._credential(config, refresh=False) if config["auth_source"] == "api_key" and config["backend"] != "acp" else ""
         runner_root = paths.runner(self.state_dir) / config["backend"]
         if actor_id: runner_root = runner_root / 'jobs' / actor_id
         if folder: Path(folder).mkdir(mode=0o700, parents=True, exist_ok=True)

@@ -84,7 +84,8 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 
 - `model-settings.json` 保存各后端连接和凭据引用。`chatgpt-auth.json` 保存安装标识、账号注册、授权范围和过期时间。API Key、OAuth 令牌、动作和 TTS 服务令牌在 macOS 上保存在登录钥匙串中，在 Windows 上由当前用户的 DPAPI 加密。两份 JSON 文件都在 `--state-dir` 下，以 0600 原子写入。HTTP 读端点和 UI 不返回凭据。动作生成、动捕服务的令牌和各模型的 API Key 旁边记着保存时的地址，只发给同一个来源（协议、主机、端口）；换了地址就不发，换回来照旧能用。
 - 没保存过设置时 provider 为 `chatgpt`。保存后只影响后续请求。
-- ChatGPT 订阅：在系统浏览器登录，回调校验 state、PKCE（S256）、ID token 和 nonce；只有授权里有 `chatgpt.tokens.use.direct` 才允许推理。刷新按连接串行，并加文件锁。订阅令牌只发往 `https://api.openai.com/v1`，不读取或复用 Codex 应用的登录文件。退出时尝试撤销远端刷新令牌。
+- 模型列表：兼容 API 和 ChatGPT 用服务自己的列表，其他服务用 Pi 随附的目录；`POST /model/catalog` 带 `refresh` 时再问一次有 Key 的服务，补上目录里没有的模型。兼容 API 的模型在保存或测试时，向服务的 `/api/show`（Ollama）读能否看图、能否思考和上下文长度，用户自己设过的值不改。
+- ChatGPT 订阅：在系统浏览器登录，回调校验 state、PKCE（S256）、ID token 和 nonce；只有授权里有 `chatgpt.tokens.use.direct` 才允许推理。刷新按连接串行，并加文件锁；刷新时别的请求照常读登录状态。检查能否运行时不联网：有刷新令牌就算已连接。一次运行开始时才刷新令牌，没有网络就告诉用户并一直重试，只有登录被拒绝或用户停止时结束。Pi 用自己的名字 `openai` 走这个连接（`auth_source` 为 `chatgpt_plan`），模型能做什么取自 Pi 的 `openai` 目录。订阅令牌只发往 `https://api.openai.com/v1`，不读取或复用 Codex 应用的登录文件。退出时尝试撤销远端刷新令牌。
 - OpenAI 与兼容 API：Base URL 只收 https，或本机（localhost、127.0.0.1、::1）的 http。输出上限默认 4096 token，可设 128–32768。DeepSeek 固定官方地址 `https://api.deepseek.com`，必须有 Key。
 - 自有 Claude、Codex 工作会话仍由各自 CLI 管理登录，模型设置不改变它们。
 

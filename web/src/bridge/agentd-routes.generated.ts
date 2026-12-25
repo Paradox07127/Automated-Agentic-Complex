@@ -2814,7 +2814,7 @@ export interface ModelSettingsRequestRequest {
 }
 
 /** protocol/C6-agentd-api/schemas/model-catalog-request.json */
-export interface ModelCatalogRequestRequest { providers?: boolean }
+export interface ModelCatalogRequestRequest { providers?: boolean; refresh?: boolean }
 
 /** protocol/C6-agentd-api/schemas/model-request.json */
 export type ModelRequestRequest = Record<string, unknown>;

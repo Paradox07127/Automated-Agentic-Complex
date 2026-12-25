@@ -38,7 +38,7 @@ Everything is done in [Settings › AI Engine](app:settings/kernel). Choose thre
 ### Use a ChatGPT account
 
 1. Select the engine Pi. Under “Model provider for Pi”, choose “ChatGPT Subscription” and click “Connect ChatGPT”. A sign-in page opens in your browser. Sign in and come back to the app. The account in use is shown here.
-2. Under “Model”, choose a model. ChatGPT has no default model, so you cannot skip this step.
+2. Under “Model”, choose a model. ChatGPT has no default model, so you cannot skip this step. For a model that can think, you can choose “Thinking Level” below it.
 3. Click “Test” next to [Test Connection](app:settings/kernel/mtest).
 
 ### Use an API key
@@ -191,7 +191,7 @@ OLLAMA_CONTEXT_LENGTH=64000 ollama serve
 
 Ollama decides from your graphics memory how much it can read by default: 4k with less than 24 GB of graphics memory, 32k from 24 to 48 GB, and 256k from 48 GB up. Her persona and tool descriptions need at least 16384 to fit, so on a computer with 8 GB of graphics memory you must change it yourself. When they do not fit, Ollama shows no error and simply drops the beginning, and she talks as if she had no character at all. The command above sets it to 64000. If you use the Ollama app, raise Context length in that app’s own settings. If that much does not fit, lower it (but not below 16384), or use a smaller model.
 
-Then, in [Settings › AI Engine](app:settings/kernel), under “Model › More”, set “Context Length” to the same number. This only tells the app how much the service can read. It does not change Ollama for you.
+With Ollama, click “Test” once after the change, and the app knows how much it can read now. With another service, in [Settings › AI Engine](app:settings/kernel), under “Model › More”, set “Context Length” to the same number. This only tells the app how much the service can read. It does not change the service for you.
 
 First check that the service is running and the model is there:
 
@@ -207,4 +207,6 @@ When the service runs on another computer and you do not want to open a port, ru
 
 ### Can the model see pictures?
 
-Compatible API sends only text by default. If the model can see pictures, turn on “Image Input” under “Model › More”.
+With Ollama you need not do anything: when you choose a model or click “Test”, the app asks Ollama whether the model can see pictures, whether it can think, and how much it can read at once, and sets this for you. It does not change a switch or a number that you set yourself.
+
+Other services, such as LM Studio, do not say, so the app sends only text by default. If the model can see pictures, turn on “Image Input” under “Model › More”.

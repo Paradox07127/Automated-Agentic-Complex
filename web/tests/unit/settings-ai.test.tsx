@@ -354,3 +354,21 @@ it('shows the version beside the name of an engine whose version is known', asyn
   expect(screen.getByRole('radio', { name: /Codex/ }).textContent).toContain('0.51.0');
   expect((await screen.findByRole('radio', { name: /OpenCode/ })).textContent).toContain('1.4.2');
 });
+
+it('offers the thinking strength of a ChatGPT model, and 刷新列表 asks the service', async () => {
+  models = { ...models, provider: 'chatgpt', backends: { ...models.backends, chatgpt: { ...models.backends.chatgpt, model: 'gpt-known' } },
+    chatgpt: { active: 'a', pending: false, error: null, profiles: [{ id: 'a', email: 'a@example.com', connected: true, sharing: true }] } } as typeof models;
+  const answer = window.agenticComplex!.agentd.request.bind(window.agenticComplex!.agentd);
+  const asked: unknown[] = [];
+  const row = { id: 'gpt-known', name: 'GPT Known', context_window: 272000, max_tokens: 128000, input: ['text', 'image'], reasoning: true, thinking_levels: ['low', 'high'], priced: null };
+  vi.spyOn(window.agenticComplex!.agentd, 'request').mockImplementation(((method: string, path: string, body: unknown, ...rest: []) => {
+    if (path !== '/model/catalog') return answer(method as 'GET', path, body as never, ...rest);
+    asked.push(body);
+    return Promise.resolve({ ok: true, status: 200, body: { providers: [], models: [row] } });
+  }) as never);
+  draw(<PiSections />);
+  await waitFor(() => expect(document.querySelector('[data-row="think"]')).toBeTruthy());
+  expect(document.querySelector('[data-row="chatModel"]')!.textContent).toContain('图像输入 │ 思考');
+  await click(inRow('chatModel').getByRole('button', { name: '刷新列表' }));
+  expect(asked).toEqual([{}, { refresh: true }]);
+});

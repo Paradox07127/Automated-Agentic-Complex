@@ -4,8 +4,10 @@ import logging
 from pathlib import Path
 import queue
 import re
+import secrets
 import subprocess
 import threading
+import time
 
 from infra.platform import new_group_options, release_group, signal_group, track_group
 from infra.secrets import ModelError
@@ -13,8 +15,8 @@ from infra.urls import is_loopback
 from models.usage import FREE_USD_PER_MTOK
 
 from .pi_config import pi_runner_environment
-from .transport import (FAILURE_TEXT, MAX_FRAME, HarnessError, ManagedRunnerSession, classify_failure, failure_detail,
-                        record_frame)
+from .transport import (FAILURE_TEXT, MAX_FRAME, HarnessError, ManagedRunnerSession, cancelled_now, classify_failure,
+                        failure_detail, record_frame)
 
 PROTOCOL_VERSION = 1  # of C8, the frames pi_runner.mjs speaks
 RUNNER = Path(__file__).with_name("pi_runner.mjs")
@@ -24,7 +26,8 @@ NO_RETRY_LOCAL = ("econnrefused", "connection refused")
 
 
 def list_models(node, runtime_dir, state_dir, provider, models_path=None):
-    """models_path: the user's models.json that provider's models come from; None for Pi's own catalog."""
+    """models_path: the user's models.json that provider's models come from; None for Pi's own catalog.
+    usual in the answer: the {api, base_url} most of the models are called with."""
     env = pi_runner_environment(state_dir)
     try:
         proc = subprocess.Popen([node, str(RUNNER)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -62,7 +65,7 @@ def list_models(node, runtime_dir, state_dir, provider, models_path=None):
     frame = json.loads(raw) if raw else {"type": "error", "code": "pi_runtime_unavailable"}
     if frame["type"] != "models":
         raise ValueError(frame["code"])
-    return {"providers": frame["providers"], "models": frame["models"]}
+    return {key: frame[key] for key in ("providers", "models", "usual") if key in frame}
 
 
 class PiProcess:
@@ -220,6 +223,35 @@ class ManagedPiSession(ManagedRunnerSession):
                 failure["detail"] = failure_detail(f"{self.config.provider}/{self.config.model} via {where}: {text}", keys)
                 event.update(error=event.get("subtype"), failure=failure)
         super()._queue(event, events)
+
+    REFRESH_WAIT = 5  # seconds between two tries to renew a sign-in without a network
+
+    def stream(self, prompt, *, cancelled=None, run_id=None, timeout=None, **options):
+        run_id = run_id or secrets.token_hex(12)
+        ends = None if timeout is None else time.monotonic() + timeout
+        offline = False
+        # Like Pi's own calls, a sign-in that cannot be renewed for want of a network is tried until it is or the user stops.
+        while self.credential is not None:
+            try:
+                self.credential()
+                break
+            except ValueError as error:
+                if str(error) != "auth_unavailable" or not self.config.retry:
+                    raise HarnessError(str(error)) from None
+            if not offline:
+                yield {"type": "network", "run_id": run_id, "ok": False}
+            offline, again = True, time.monotonic() + self.REFRESH_WAIT
+            while not cancelled_now(cancelled) and time.monotonic() < again:
+                time.sleep(0.05)
+            if cancelled_now(cancelled):
+                yield {"type": "result", "success": False, "subtype": "cancelled", "run_id": run_id}
+                return
+            if ends is not None and time.monotonic() > ends:
+                raise HarnessError("run_timeout")
+        if offline:
+            yield {"type": "network", "run_id": run_id, "ok": True}
+        yield from super().stream(prompt, cancelled=cancelled, run_id=run_id,
+                                  timeout=None if ends is None else ends - time.monotonic(), **options)
 
     def _address(self):
         """Where the model answers: the user's models.json names it for a provider of their own Pi."""

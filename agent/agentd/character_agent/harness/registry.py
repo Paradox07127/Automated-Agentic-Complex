@@ -54,7 +54,7 @@ def _pi_session(integration, config, common, definitions):
     elif connection["auth_source"] != "none":
         # Read again for every query: a ChatGPT token expires while the pi session lives on.
         credential = lambda: integration._credential(config)
-        common["api_key"] = credential()
+        common["api_key"] = integration._credential(config, refresh=False)
     if common["native_tools"]:
         common["user_agent_dir"] = str(pi_config.user_agent_dir())
     # A model on this computer costs nothing.

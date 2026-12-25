@@ -17,7 +17,7 @@ export type WireModelTest = Omit<ModelTestResponse, 'tokens'> & {
   tokens: { input_tokens: number; output_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number } | null;
 };
 
-/** One `/model/catalog` model; the capabilities are null in a compatible API's or ChatGPT's own list. */
+/** One `/model/catalog` model; the capabilities are null for a model that Pi's catalog lacks, `priced` for each one of ChatGPT's. */
 export interface WireCatalogModel {
   id: string;
   name: string;
@@ -29,7 +29,7 @@ export interface WireCatalogModel {
   priced: boolean | null;
 }
 
-/** POST /model/catalog: Pi's offline catalog for its services (`providers`: the ones a key reaches), else the service's own list and no providers. */
+/** POST /model/catalog: Pi's offline catalog for its services (`providers`: the ones a key reaches), with `refresh` the service's models which that catalog lacks too, else the service's own list and no providers. */
 export interface WireCatalog {
   /** `user_key`: runs with the key in the user's own Pi config. */
   providers: Array<{ id: string; name: string; user_key?: boolean }>;

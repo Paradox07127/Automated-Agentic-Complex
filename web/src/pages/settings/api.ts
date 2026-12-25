@@ -60,7 +60,8 @@ export type MocapSource = MocapSettingsResponse;
 export const readMocap = () => get<MocapSource>('/mocap/settings');
 export const saveMocap = (body: Partial<Omit<MocapSource, 'token_set' | 'token_elsewhere'>> & { token?: string }) => put<MocapSource>('/mocap/settings', body);
 export const testMocap = () => get<MocapHealthResponse>('/mocap/health');
-export const readCatalog = () => post<WireCatalog>('/model/catalog', {});
+/** `refresh` asks the service as well, for the models Pi's catalog lacks. */
+export const readCatalog = (refresh = false) => post<WireCatalog>('/model/catalog', refresh ? { refresh } : {});
 /** The providers of Pi's catalog, whichever service is saved. */
 export const readProviders = () => post<WireCatalog>('/model/catalog', { providers: true });
 /** config.json's `services`, read through the shell. */

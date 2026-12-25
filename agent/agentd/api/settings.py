@@ -47,6 +47,8 @@ class SettingsMixin:
         before, live = models.snapshot(), self.server.live_key
         key = live and live.read()
         result = models.save(body)
+        if body["provider"] == "compatible" and "model" in body and models.read_abilities():
+            result = models.public()
         if live and live.read() != key:
             self.server.live.stop("key_changed")
         agent = self.server.character_agent
@@ -63,7 +65,7 @@ class SettingsMixin:
         from character_agent.harness.registry import pi_catalog
         engine = self.server.character_agent.engine
         return pi_catalog(engine, None) if body.get("providers") is True else \
-            models.catalog(lambda provider: pi_catalog(engine, provider))
+            models.catalog(lambda provider: pi_catalog(engine, provider), refresh=body.get("refresh") is True)
 
     @_model_route
     def _chatgpt_start(self, models, body):
@@ -85,9 +87,9 @@ class SettingsMixin:
 
     @_model_route
     def _model_test(self, models, body):
+        from character_agent.engine import CHATGPT_PLAN
         from character_agent.harness.transport import HarnessError, failure_detail
         from character_agent.services.semantic import failure_code
-        from models.model_backends import served_window
         agent = self.server.character_agent
         prompt = '<ping>\nThis is a connection test. Reply with only {"ok":true}.\n</ping>'
         started = time.monotonic()
@@ -97,7 +99,9 @@ class SettingsMixin:
             raise ValueError(error)
         kernel = config["backend"]
         connection = agent.engine._pi_connection(config) if kernel == "pi" else {}
-        provider = connection.get("provider")
+        provider = "chatgpt" if connection.get("auth_source") == CHATGPT_PLAN else connection.get("provider")
+        if provider == "compatible" and models.read_abilities():
+            agent.renew()
         # A chat offers tools, so the test offers one too: a model or API without tool calls fails here, not in chat.
         tool = {"name": "connection_check", "description": "Returns {\"ok\": true}. Reads, writes and fetches nothing. No arguments.",
                 "input_schema": {"type": "object", "properties": {}, "additionalProperties": False}}
@@ -125,7 +129,7 @@ class SettingsMixin:
         if not result.get("success"):
             raise ModelError(failure_code(result, result.get("error") or "semantic_incomplete"),
                              (result.get("failure") or {}).get("detail"))
-        window = served_window(connection["base_url"], model) if provider == "compatible" else None
+        window = agent.engine._served_window(config) if provider == "compatible" else None
         agent.engine.mended()
         return {"ok": True, "kernel": kernel, "provider": provider, "model": model, "elapsed_ms": elapsed_ms,
                 "tokens": result.get("usage"), "cost_usd": result.get("cost_usd"), "served_context_window": window}

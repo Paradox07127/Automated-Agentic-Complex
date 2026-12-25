@@ -44,6 +44,8 @@ class ChatGPTAuth:
         self.secrets = secrets
         self.path = Path(directory) / "chatgpt-auth.json"
         self.lock = threading.RLock()
+        # Held over a refresh's request, which self.lock is not: a settings page or a readiness check never waits for it.
+        self.refreshing = threading.Lock()
         self.pending = None
         self.error = None
         self.listener = None
@@ -58,19 +60,24 @@ class ChatGPTAuth:
             self.error = str(error) if isinstance(error, ModelError) else "settings_unreadable"
 
     @contextlib.contextmanager
-    def _storage(self):
-        # Serialize rotating refresh tokens across agentd processes sharing this directory.
+    def _alone(self, suffix):
+        """One at a time among the agentd processes sharing this directory."""
         try:
-            fd = secret_fd(str(self.path) + ".lock", os.O_RDWR | os.O_CREAT)
+            fd = secret_fd(str(self.path) + suffix, os.O_RDWR | os.O_CREAT)
         except (OSError, SystemExit) as error:
             raise ModelError("credential_permissions") from error
         try:
             lock_file(fd)
-            self.data = read_json(self.path, self.data)
             yield
         finally:
             unlock_file(fd)
             os.close(fd)
+
+    @contextlib.contextmanager
+    def _storage(self):
+        with self._alone(".lock"):
+            self.data = read_json(self.path, self.data)
+            yield
 
     def _save(self):
         ensure_state_dir(self.path.parent)
@@ -80,7 +87,7 @@ class ChatGPTAuth:
         with self.lock:
             profiles = []
             for key, profile in self.data["profiles"].items():
-                connected = "expires_at" in profile and bool(self._credentials(key).get("access_token"))
+                connected = self._connected(profile, self._credentials(key))
                 profiles.append({"id": key, "email": profile.get("email", ""),
                                  "connected": connected,
                                  "sharing": connected and "chatgpt.tokens.use.direct" in profile.get("scopes", [])})
@@ -255,26 +262,61 @@ class ChatGPTAuth:
         self.secrets.put("chatgpt-" + profile_id, json.dumps(credentials).encode())
         return credentials
 
+    @staticmethod
+    def _fresh(profile, credentials):
+        return bool(credentials.get("access_token")) and profile["expires_at"] > time.time() + 60
+
+    def _connected(self, profile, credentials):
+        return "expires_at" in profile and (bool(credentials.get("refresh_token")) or self._fresh(profile, credentials))
+
+    def _active(self):
+        """(id, profile, credentials) of the account in use; raises when a run cannot use it."""
+        ident = self.data["active"]
+        profile = self.data["profiles"].get(ident, {})
+        credentials = self._credentials(ident) if profile else {}
+        if not self._connected(profile, credentials):
+            raise ModelError("sign_in_required")
+        if "chatgpt.tokens.use.direct" not in profile.get("scopes", []):
+            raise ModelError("plan_usage_not_enabled")
+        return ident, profile, credentials
+
+    def saved_token(self):
+        """The token as it is saved, perhaps expired; asks nobody. Raises when access_token() could give none."""
+        with self.lock:
+            return self._active()[2]["access_token"]
+
     def access_token(self):
-        with self.lock, self._storage():
-            profile = self.data["profiles"].get(self.data["active"], {})
-            credentials = self._credentials(self.data["active"]) if profile else {}
-            if not credentials.get("access_token"):
-                raise ModelError("sign_in_required")
-            if "chatgpt.tokens.use.direct" not in profile.get("scopes", []):
-                raise ModelError("plan_usage_not_enabled")
-            if profile["expires_at"] <= time.time() + 60:
-                if not credentials.get("refresh_token"):
-                    raise ModelError("sign_in_required")
+        """A token that works now, refreshed over the network when it is about to expire."""
+        with self.refreshing, self._alone(".refresh.lock"):
+            with self.lock, self._storage():
+                ident, profile, credentials = self._active()
+                if self._fresh(profile, credentials):
+                    return credentials["access_token"]
+            used = credentials["refresh_token"]
+            tokens = refused = None
+            try:
                 tokens = self._token({"grant_type": "refresh_token", "client_id": profile["client_id"],
-                                      "refresh_token": credentials["refresh_token"], "resource": RESOURCE})
-                updated = dict(profile)
-                credentials = self._store_tokens(self.data["active"], updated, tokens, credentials)
-                profile.update(updated)
-                self._save()
+                                      "refresh_token": used, "resource": RESOURCE})
+            except ModelError as error:
+                if str(error) != "sign_in_required":
+                    raise
+                refused = error
+            with self.lock, self._storage():
+                profile, credentials = self.data["profiles"][ident], self._credentials(ident)
+                # Signed out or in again during the request: that stands.
+                if credentials.get("refresh_token") == used:
+                    if refused:
+                        del profile["expires_at"]
+                    else:
+                        updated = dict(profile)
+                        credentials = self._store_tokens(ident, updated, tokens, credentials)
+                        profile.update(updated)
+                    self._save()
+                if not self._connected(profile, credentials):
+                    raise ModelError("sign_in_required")
                 if "chatgpt.tokens.use.direct" not in profile["scopes"]:
                     raise ModelError("plan_usage_not_enabled")
-            return credentials["access_token"]
+                return credentials["access_token"]
 
     def logout(self, profile_id):
         with self.lock, self._storage():

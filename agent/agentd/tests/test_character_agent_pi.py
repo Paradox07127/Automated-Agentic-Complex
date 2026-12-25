@@ -179,6 +179,13 @@ sdk.SettingsManager.inMemory = function (settings = {}, ...rest) {
 await import(RUNNER_URL);
 """
 
+# pi_runner.mjs whose calls to a service, https://<host>/<path>, reach a server on this machine as /<host>/<path>.
+SERVICES_HERE_RUNNER = """
+const real = globalThis.fetch;
+globalThis.fetch = (url, options) => real(String(url.url ?? url).replace("https:/", HERE), options);
+await import(RUNNER_URL);
+"""
+
 # What pi_runner.mjs gives the model in place of a grep result it cannot trace line by line.
 GREP_WITHHELD = 'The search results were withheld: a line could not be traced to a file in the Workspace that is not private.'
 
@@ -302,6 +309,63 @@ class PiSDKTests(unittest.TestCase):
         for key in ('app-openai-key', 'relay-key-one', 'relay-key-two'):
             self.assertNotIn(key, frames)
         self.assertEqual([path.name for path in folder.iterdir()], ['models.json'])
+
+    def services_here(self, service):
+        runner = self.root / 'services_here_runner.mjs'
+        runner.write_text(SERVICES_HERE_RUNNER.replace('HERE', json.dumps(service.url.removesuffix('/v1')))
+                          .replace('RUNNER_URL', json.dumps(RUNNER.as_uri())), encoding='utf-8')
+        return runner
+
+    def test_a_chatgpt_plan_thinks_sees_pictures_and_keeps_the_models_window(self):
+        service = self.model(status=400)
+        engine, _ = self.user_pi()
+        engine.server.models.auth = SimpleNamespace(access_token=lambda: 'plan-token', saved_token=lambda: 'saved-token',
+                                                   state=lambda: {'active': None, 'profiles': []})
+        runner = self.services_here(service)
+        for model, known in (('gpt-5.5', True), ('gpt-newer-than-the-catalog', False)):
+            with self.subTest(model=model):
+                engine.server.models.save({'provider': 'chatgpt', 'model': model, 'reasoning_effort': 'high'})
+                session = engine._session_factory(tool('screenshot'), engine.settings.snapshot(), native_tools=False)
+                session.RUNNER = runner
+                self.resources.append(session)
+                ready = self.run_session(session)[0]
+                self.assertEqual((ready['context_window'] > 128000, 'image' in ready['modalities'], ready['tool_names']),
+                                 (known, known, ['screenshot'] if known else []))
+                sent = service.requests[-1]
+                self.assertEqual((service.paths[-1], service.authorization[-1]), ('/api.openai.com/v1/responses', 'Bearer plan-token'))
+                self.assertEqual((sent.get('reasoning') or {}).get('effort'), 'high' if known else None)
+                self.assertNotIn('max_output_tokens', sent)
+
+    def test_a_model_that_pis_catalog_lacks_is_called_like_the_services_others(self):
+        service = self.model(status=400)
+        engine, _ = self.user_pi()
+        models, runner = engine.server.models, self.services_here(service)
+        claude = '~anthropic/claude-fable-latest'  # one that OpenRouter's catalog calls at another address than most
+        for provider, chosen, background, called in (
+                ('anthropic', 'claude-newer', '', 'api.anthropic.com/v1/messages'),
+                ('openai', 'gpt-newer', '', 'api.openai.com/v1/responses'),
+                ('xai', 'grok-newer', '', 'api.x.ai/v1/responses'),
+                ('groq', 'newer', '', 'api.groq.com/openai/v1/chat/completions'),
+                ('mistral', 'newer', '', 'api.mistral.ai/v1/chat/completions'),
+                ('groq', 'openai/gpt-oss-20b', 'newer', 'api.groq.com/openai/v1/chat/completions'),
+                ('openrouter', 'newer', '', 'openrouter.ai/api/v1/chat/completions'),
+                ('openrouter', 'newer', claude, 'openrouter.ai/api/v1/messages')):
+            with self.subTest(provider=provider, chosen=chosen, background=background):
+                slot = {'provider': provider} if provider in models.data['backends'] else {'provider': 'pi_catalog', 'pi_provider': provider}
+                models.save({**slot, 'api_key': 'a-key'})
+                models.save({**slot, 'model': chosen})
+                session = engine._session_factory([], {**engine.settings.snapshot(), 'model': background}, native_tools=False)
+                session.RUNNER = runner
+                self.resources.append(session)
+                self.run_session(session)
+                sent = service.requests[-1]
+                self.assertEqual((service.paths[-1].split('?')[0], sent['model']), ('/' + called, background or chosen))
+                # Anthropic's API refuses a request without a limit, and Pi sends Mistral any number it has.
+                self.assertEqual(sent.get('max_tokens', 0) > 0, called.endswith('/messages') or provider == 'mistral')
+                self.assertNotEqual(sent.get('max_tokens'), 0)
+        with patch.object(models, '_listed', return_value=[{'id': 'newer', 'name': 'Newer'}]) as listed:
+            rows = models.catalog(lambda provider: registry.pi_catalog(engine, provider), refresh=True)['models']
+        self.assertEqual((listed.call_args.args[0], rows[-1]['id']), ('https://openrouter.ai/api/v1/models', 'newer'))
 
     def test_the_users_pi_config_changes_no_service_of_the_app_and_breaks_without_a_quote(self):
         engine, folder = self.user_pi(anthropic=self.relay('https://relay.example', 'relay-key'))

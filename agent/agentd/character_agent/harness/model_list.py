@@ -108,18 +108,18 @@ def kernel_config(snapshot, kernel, acp_agent=None):
     return {**snapshot, **engine_on([config for config in (snapshot, snapshot["background"]) if config], kernel, acp_agent)}
 
 
-def listing(integration, config):
+def listing(integration, config, refresh=False):
     try:
-        return _listing(integration, config)
+        return _listing(integration, config, refresh)
     except (KeyError, TypeError, AttributeError):
         raise ValueError("models_unavailable") from None
 
 
-def _listing(integration, config):
+def _listing(integration, config, refresh):
     kernel = config["backend"]
     if kernel == "pi":
         try:
-            catalog = integration.server.models.catalog(lambda provider: pi_catalog(integration, provider))
+            catalog = integration.server.models.catalog(lambda provider: pi_catalog(integration, provider), refresh=refresh)
         except ModelError:
             raise ValueError("models_unavailable") from None
         except ValueError as error:

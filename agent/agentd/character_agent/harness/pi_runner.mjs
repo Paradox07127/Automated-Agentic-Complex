@@ -338,18 +338,22 @@ const preload = process.argv[2] ? { dir: process.argv[2], sdk: loadSdk(process.a
 preload?.sdk.catch(() => {});
 // Their SDKs are pruned from the bundle (pi_install_runtime.PRUNED_SCOPES).
 const PRUNED_APIS = new Set(["bedrock-converse-stream", "google-generative-ai", "google-vertex"]);
+// A model of the service's catalog that is called as most of them are.
+const usual = models => Object.values(Object.groupBy(models, model => `${model.api} ${model.baseUrl}`))
+  .sort((a, b) => b.length - a.length)[0]?.[0];
 async function listModels(message) {
   const { sdk, runtime } = await loadSdk(message.runtime_dir);
   const source = message.models_path ? (await loadSdk(message.runtime_dir, message.models_path)).runtime : runtime;
   const runnable = (id, from = runtime) => from.getModels(id).filter(model => !PRUNED_APIS.has(model.api));
   const providers = runtime.getProviders().filter(provider => provider.auth?.apiKey && runnable(provider.id).length)
     .map(provider => ({ id: provider.id, name: provider.name || provider.id }));
-  const models = message.provider ? runnable(message.provider, source).map(model => ({ id: model.id, name: model.name || model.id,
+  const catalog = message.provider ? runnable(message.provider, source) : [], other = usual(catalog);
+  const models = catalog.map(model => ({ id: model.id, name: model.name || model.id,
     context_window: model.contextWindow, max_tokens: model.maxTokens, input: model.input, reasoning: !!model.reasoning,
     thinking_levels: sdk.getSupportedThinkingLevels(model),
-    priced: Object.values(model.cost ?? {}).some(value => typeof value === "number" && value > 0) })) : [];
+    priced: Object.values(model.cost ?? {}).some(value => typeof value === "number" && value > 0) }));
   if (message.models_path && !models.length && source.getError()) throw new Error("pi_models_unreadable");
-  emit("models", { providers, models });
+  emit("models", { providers, models, usual: other && { api: other.api, base_url: other.baseUrl } });
 }
 async function init(message) {
   config = message.config;
@@ -361,18 +365,19 @@ async function init(message) {
   const key = config.auth_source === "none" ? "agentic-complex-loopback" : config.api_key;
   const trim = url => String(url || "").replace(/\/+$/, "");
   // A model in Pi's catalog keeps its metadata; another address only reroutes it.
-  const sibling = modelRuntime.getModels(config.provider)[0];
-  const listed = sibling && modelRuntime.getModel(config.provider, config.model);
+  const catalog = modelRuntime.getModels(config.provider), other = usual(catalog);
+  const listed = catalog.length && modelRuntime.getModel(config.provider, config.model);
+  if (!listed && !config.models_path) config.base_url ||= other?.baseUrl;
   if (listed && config.base_url && trim(config.base_url) !== trim(listed.baseUrl)) {
     modelRuntime.registerProvider(config.provider, { baseUrl: config.base_url });
   } else if (!listed && config.base_url) {
-    // A model newer than the catalog speaks what the provider's others do.
-    const api = config.api || sibling?.api || "openai-completions";
+    // A model newer than the catalog speaks what most of the provider's others do.
+    const api = config.api || other?.api || "openai-completions";
     modelRuntime.registerProvider(config.provider, { baseUrl: config.base_url, api,
       models: [{ id: config.model, name: config.model, api, reasoning: config.reasoning === true, input: config.supports_images ? ["text", "image"] : ["text"],
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: config.context_window,
-        // 0: no limit is sent, so the model's own holds; Anthropic's API refuses a request without one.
-        maxTokens: api === "anthropic-messages" ? sibling?.maxTokens : 0 }] });
+        // 0: no limit is sent, so the model's own holds. Anthropic's API refuses a request without one, and to Mistral Pi would send the 0.
+        maxTokens: ["anthropic-messages", "mistral-conversations"].includes(api) ? Math.max(0, ...catalog.map(model => model.maxTokens)) : 0 }] });
   }
   if (key) await modelRuntime.setRuntimeApiKey(config.provider, key);
   const model = modelRuntime.getModel(config.provider, config.model);

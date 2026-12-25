@@ -3,12 +3,18 @@
   "properties": {
     "providers": {
       "type": "boolean"
+    },
+    "refresh": {
+      "type": "boolean"
     }
   },
   "examples": [
     {},
     {
       "providers": true
+    },
+    {
+      "refresh": true
     }
   ]
 }

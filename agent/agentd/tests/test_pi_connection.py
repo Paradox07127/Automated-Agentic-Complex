@@ -10,7 +10,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from infra.secrets import MemorySecrets, ModelError
 from infra.store import open_store
-from character_agent.harness.transport import join_reapers
+from character_agent.harness.transport import HarnessError, join_reapers
 from character_agent.engine import Engine
 from character_agent.services.settings import DEFAULTS, RuntimeSettings
 from models.model_backends import ModelSettings
@@ -43,15 +43,23 @@ for line in sys.stdin:
 
 
 class FakeAuth:
-    """ChatGPT sign-in whose token changes on every read, like a refresh."""
+    """ChatGPT sign-in whose token changes on every read, like a refresh; offline: how many reads find no network."""
     def __init__(self, connected=True):
-        self.connected, self.issued = connected, []
+        self.connected, self.issued, self.offline = connected, [], 0
 
     def access_token(self):
+        if self.offline:
+            self.offline -= 1
+            raise ModelError("auth_unavailable")
         if not self.connected:
             raise ModelError("sign_in_required")
         self.issued.append(f"chatgpt-token-{len(self.issued) + 1}")
         return self.issued[-1]
+
+    def saved_token(self):
+        if not self.connected:
+            raise ModelError("sign_in_required")
+        return "saved-token"
 
     def state(self):
         return {"profiles": [{"connected": self.connected}]}
@@ -160,12 +168,46 @@ class SessionTests(PiConnectionCase):
         self.engine.meter("character_agent", self.config(), "m", "completed", tokens, None, 10)
         self.assertEqual((meter.today()["estimated_usd"], meter.refusal("memory_extract")), (6, "usage_cap"))
 
-    def test_every_query_carries_the_current_token_and_nothing_reads_pi_login(self):
+    def chatgpt_session(self):
         self.use("chatgpt", model="gpt-5.5")
         runner = self.root / "fake_runner.py"; runner.write_text(FAKE_RUNNER, encoding="utf-8")
-        config = self.config(runtime_source="local", executable=sys.executable)
-        session = self.engine._session_factory([], config)
+        session = self.engine._session_factory([], self.config(runtime_source="local", executable=sys.executable))
         session.RUNNER = runner
+        self.addCleanup(session.close)
+        return session
+
+    def test_a_readiness_check_refreshes_no_token(self):
+        self.use("chatgpt", model="gpt-5.5")
+        self.engine.server.no_character, self.engine.server.mouth = False, object()
+        self.auth.offline = 9
+        with patch("character_agent.engine.plugins.on", return_value=True):
+            self.assertIsNone(self.engine.route_error(self.config()))
+        self.assertEqual((self.auth.offline, self.auth.issued), (9, []))
+        self.auth.connected = False
+        with patch("character_agent.engine.plugins.on", return_value=True):
+            self.assertEqual(self.engine.route_error(self.config()), "sign_in_required")
+
+    def test_a_run_without_a_network_says_so_and_goes_on_when_the_token_is_renewed(self):
+        self.auth.offline = 3
+        with patch("character_agent.harness.pi_transport.ManagedPiSession.REFRESH_WAIT", 0):
+            events = list(self.chatgpt_session().stream("hi", system_prompt="You are Mira.", run_id="run-1"))
+        self.assertEqual([event["type"] for event in events], ["network", "network", "ready", "result"])
+        self.assertEqual(([event["ok"] for event in events[:2]], events[-1]["success"]), ([False, True], True))
+
+    def test_a_run_waiting_for_the_network_ends_at_a_stop_and_at_a_lost_sign_in(self):
+        session = self.chatgpt_session()
+        self.auth.offline = 10 ** 9
+        run = session.stream("hi", system_prompt="You are Mira.", run_id="run-1", cancelled=lambda: self.stopped)
+        self.stopped = False
+        self.assertEqual(next(run)["type"], "network")
+        self.stopped = True
+        self.assertEqual([event["subtype"] for event in run], ["cancelled"])
+        self.auth.offline, self.auth.connected = 0, False
+        with self.assertRaisesRegex(HarnessError, "sign_in_required"):
+            next(session.stream("hi", system_prompt="You are Mira.", run_id="run-2"))
+
+    def test_every_query_carries_the_current_token_and_nothing_reads_pi_login(self):
+        session = self.chatgpt_session()
         try:
             for run in ("run-1", "run-2"):
                 events = list(session.stream("hi", system_prompt="You are Mira.", run_id=run))
@@ -178,9 +220,11 @@ class SessionTests(PiConnectionCase):
         init = next(f for f in frames if f["type"] == "init")
         queries = [f for f in frames if f["type"] == "query"]
         self.assertEqual((init["config"]["provider"], init["config"]["api"], init["config"]["base_url"]),
-                         ("chatgpt", "openai-responses", "https://api.openai.com/v1"))
+                         ("openai", "openai-responses", "https://api.openai.com/v1"))
+        self.assertEqual(init["config"]["auth_source"], "chatgpt_plan")
         self.assertNotIn("auth_file", init["config"])
-        self.assertEqual([q["api_key"] for q in queries], self.auth.issued[-2:])
+        self.assertEqual(init["config"]["api_key"], "saved-token")
+        self.assertEqual([q["api_key"] in self.auth.issued for q in queries], [True, True])
         self.assertNotEqual(queries[0]["api_key"], queries[1]["api_key"])
         pi_home = str(Path.home() / ".pi")
         for record in records:

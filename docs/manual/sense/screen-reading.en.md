@@ -87,7 +87,7 @@ This switch covers every time you ask her to look: the hotkeys, asking her in ch
 
 A screenshot holds one window, not the whole screen. The limit is 1500 screenshots in 24 hours. With Screen Awareness on, its background screenshots count too. When text can be read, no screenshot is taken and nothing is counted. Screenshots for looking at a window in chat and for controlling the computer do not count.
 
-The model that looks at screenshots must be able to see pictures. By default it is the model you chose; if you set a separate “Model for Background Work”, that one must see pictures too. With a compatible API, also turn on “Image Input” under “Model › More” in [Settings › AI Engine](app:settings/kernel).
+The model that looks at screenshots must be able to see pictures. By default it is the model you chose; if you set a separate “Model for Background Work”, that one must see pictures too. With a compatible API, “Image Input” under “Model › More” in [Settings › AI Engine](app:settings/kernel) must be on; with Ollama the app turns it on by itself.
 
 ## What she cannot read
 

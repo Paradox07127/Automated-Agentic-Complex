@@ -27,7 +27,8 @@ DEFAULTS = {
     "pi_catalog": {"model": "", "base_url": "", "pi_provider": "", "reasoning_effort": ""},
     "chatgpt": {"model": "", "base_url": RESOURCE, "reasoning_effort": ""},
 }
-LISTS_OWN_MODELS = ("compatible", "chatgpt")
+# What a compatible API's server can say of its model; "chosen" in the saved settings names the ones the user set.
+ABILITIES = ("supports_images", "context_window", "reasoning")
 LIMITS = {"subscription_sharing_usage_limit_exceeded", "subscription_sharing_usage_unavailable"}
 
 
@@ -50,16 +51,31 @@ def check_response(response, key, signed_in):
         found, "model_list_unavailable"), detail)
 
 
-def served_window(base_url, model):
-    """The context window an Ollama-style server holds model loaded with (GET /api/ps); None when it cannot be read."""
+def _ollama(method, base_url, route, **options):
+    """An Ollama-style server's answer to its own API, an object; {} when it cannot be read."""
     root = base_url.rstrip("/")
-    url = (root[:-3] if root.endswith("/v1") else root) + "/api/ps"
+    url = (root[:-3] if root.endswith("/v1") else root) + route
     try:
         # A request to this machine never goes through the environment's proxy.
-        response = httpx.get(url, timeout=2, trust_env=not is_loopback(url))
-        rows = response.json().get("models") if response.is_success else None
-    except (httpx.HTTPError, ValueError, AttributeError):
-        return None
+        response = httpx.request(method, url, timeout=2, trust_env=not is_loopback(url), **options)
+        body = response.json() if response.is_success else {}
+    except (httpx.HTTPError, ValueError):
+        return {}
+    return body if isinstance(body, dict) else {}
+
+
+def model_abilities(base_url, model):
+    """ABILITIES of model as an Ollama-style server tells them (POST /api/show); {} when it does not."""
+    shown = _ollama("POST", base_url, "/api/show", json={"model": model})
+    told, info = shown.get("capabilities"), shown.get("model_info")
+    found = {"supports_images": "vision" in told, "reasoning": "thinking" in told} if isinstance(told, list) else {}
+    window = next((value for key, value in info.items() if key.endswith(".context_length")), None) if isinstance(info, dict) else None
+    return {**found, "context_window": window} if type(window) is int and window > 0 else found
+
+
+def served_window(base_url, model):
+    """The context window an Ollama-style server holds model loaded with (GET /api/ps); None when it cannot be read."""
+    rows = _ollama("GET", base_url, "/api/ps").get("models")
     tagged = lambda name: name if ":" in name.rsplit("/", 1)[-1] else name + ":latest"  # noqa: E731
     for row in rows if isinstance(rows, list) else []:
         names = [row.get(key) for key in ("name", "model")] if isinstance(row, dict) else []
@@ -118,13 +134,15 @@ class ModelSettings:
             backends = stored.get("backends")
             if isinstance(backends, dict):
                 for provider, config in data["backends"].items():
-                    fields = (*config, "key_refs", "key_url")
+                    fields = (*config, "key_refs", "key_url", "chosen")
                     saved = backends.get(provider, {})
                     if not isinstance(saved, dict) or not isinstance(saved.get("key_refs", {}), dict) or any(
                             field in saved and type(saved[field]) is not type(config[field]) for field in config) or not isinstance(
                             saved.get("key_url"), (str, type(None))):
                         broken[provider] = saved
                         continue
+                    if provider == "compatible":
+                        config["chosen"] = [field for field in ABILITIES if saved.get(field, config[field]) != config[field]]
                     config.update({field: saved[field] for field in fields if field in saved})
                     if "key_refs" in config:
                         config["key_refs"] = {slot: ref for slot, ref in config["key_refs"].items()
@@ -204,8 +222,8 @@ class ModelSettings:
             data = copy.deepcopy(self.data)
             for provider, config in data["backends"].items():
                 key = self._key(provider, config)
-                config.pop("key_refs", None)
-                config.pop("key_url", None)
+                for private in ("key_refs", "key_url", "chosen"):
+                    config.pop(private, None)
                 if key:
                     config["api_key"] = key
             return data
@@ -253,6 +271,10 @@ class ModelSettings:
                 if name != config["pi_provider"] and not key_only:
                     config.update(pi_provider=name, model="")
             key_value = None
+            if provider == "compatible":
+                chosen = config["chosen"] = [field for field in ABILITIES if field in config.get("chosen", ()) or field in body]
+                if body.get("model", config["model"]).strip() != config["model"]:  # another model's are not known yet
+                    config.update({field: DEFAULTS[provider][field] for field in ABILITIES if field not in chosen})
             if provider == "compatible" and "base_url" in body:
                 raise ModelError("invalid_base_url")
             for key in ("model", "base_url", "api_key"):
@@ -314,7 +336,27 @@ class ModelSettings:
             self.error, self.broken = None, broken
         return self.public()
 
+    def read_abilities(self):
+        """Fills what the compatible API's server says its model can do, except what the user set. Returns whether that changed anything."""
+        with self.lock:
+            model, url = self.data["backends"]["compatible"]["model"], self.llm_url
+            if self._unreadable() or not model or not url:
+                return False
+        told = model_abilities(url, model)
+        with self.lock:
+            updated = copy.deepcopy(self.data)
+            config = updated["backends"]["compatible"]
+            if config["model"] != model:
+                return False
+            config.update({field: value for field, value in told.items() if field not in config.get("chosen", ())})
+            if updated == self.data:
+                return False
+            atomic_write_json(self.path, self._with_broken(updated, self.broken), ensure_ascii=False)
+            self.data = updated
+        return True
+
     def connection(self):
+        """(provider, its settings, its key); for ChatGPT the saved token, which may be expired."""
         self._recover()
         with self.lock:
             if self._unreadable():
@@ -325,28 +367,16 @@ class ModelSettings:
             config.pop("key_refs", None)
             config.pop("key_url", None)
         if provider == "chatgpt":
-            key = self.auth.access_token()
+            key = self.auth.saved_token()
         if provider == "pi_catalog" and self.user_key(config["pi_provider"]):
             config["user_key"] = True
         elif not key and provider != "compatible":
             raise ModelError("missing_api_key")
         return provider, config, key
 
-    def catalog(self, pi_models):
-        """pi_models(Pi provider id or None): the SDK's offline catalog."""
-        self._recover()
-        with self.lock:
-            if self._unreadable():
-                raise ModelError(self._unreadable())
-            data = self.data
-        if data["provider"] not in LISTS_OWN_MODELS:
-            pi = data["backends"]["pi_catalog"]["pi_provider"] or None if data["provider"] == "pi_catalog" else data["provider"]
-            return pi_models(pi)
-        provider, config, key = self.connection()
-        if provider == "compatible" and self.llm_url is None:
-            raise ModelError("llm_service_off")
-        url = (self.llm_url if provider == "compatible" else config["base_url"]) + "/models"
-        headers = {"Authorization": "Bearer " + key} if key else {}
+    @staticmethod
+    def _listed(url, key, headers, field):
+        """The rows of the model list at url, which are its answer's `field` or the whole answer."""
         max_bytes = 4 * 1024 * 1024
         try:
             # A request to this machine never goes through the environment's proxy.
@@ -362,17 +392,53 @@ class ModelSettings:
                                           request=raw.request)
         except httpx.HTTPError as error:
             raise ModelError("provider_unreachable", failure_detail(f"GET {url}: {type(error).__name__}: {error}", (key,))) from None
-        check_response(response, key, provider == "chatgpt")
+        check_response(response, key, field == "models")
         try:
             body = response.json()
         except ValueError:
             body = None
-        rows = body.get("models" if provider == "chatgpt" else "data") if isinstance(body, dict) else body
+        rows = body.get(field) if isinstance(body, dict) else body
         if not isinstance(rows, list):
             raise ModelError("model_list_unavailable", failure_detail(
                 f"GET {url} -> HTTP {response.status_code} without a model list: {response.text}", (key,)))
-        ident = "slug" if provider == "chatgpt" else "id"
-        unknown = dict.fromkeys(("context_window", "max_tokens", "input", "reasoning", "thinking_levels", "priced"))
-        return {"providers": [], "models": [{"id": m[ident], "name": m.get("display_name") or m[ident], **unknown}
-                                            for m in rows if isinstance(m, dict) and isinstance(m.get(ident), str) and m[ident]
-                                            and (provider != "chatgpt" or m.get("visibility") == "list")]}
+        ident = "slug" if field == "models" else "id"
+        return [{**row, "id": row[ident], "name": row.get("display_name") or row.get("name") or row[ident]}
+                for row in rows if isinstance(row, dict) and isinstance(row.get(ident), str) and row[ident]]
+
+    def catalog(self, pi_models, refresh=False):
+        """pi_models(Pi provider id or None): the SDK's offline catalog. refresh: a service with a key is asked as well, for
+        the models which that catalog lacks."""
+        self._recover()
+        with self.lock:
+            if self._unreadable():
+                raise ModelError(self._unreadable())
+            provider = self.data["provider"]
+            config = self.data["backends"][provider]
+            key = self._key(provider, config)
+        bearer = lambda key: {"Authorization": "Bearer " + key} if key else {}  # noqa: E731
+        fact = lambda row, known: {"id": row["id"], "name": row["name"], **dict.fromkeys(  # noqa: E731
+            ("context_window", "max_tokens", "input", "reasoning", "thinking_levels", "priced")), **known}
+        if provider == "compatible":
+            if self.llm_url is None:
+                raise ModelError("llm_service_off")
+            return {"providers": [], "models": [fact(row, {}) for row in self._listed(self.llm_url + "/models", key, bearer(key), "data")]}
+        if provider == "chatgpt":
+            key = self.auth.access_token()
+            rows = self._listed(config["base_url"] + "/models", key, bearer(key), "models")
+            known = {row["id"]: {name: row[name] for name in ("context_window", "max_tokens", "input", "reasoning", "thinking_levels")}
+                     for row in pi_models("openai")["models"]}
+            return {"providers": [], "models": [fact(row, known.get(row["id"], {})) for row in rows if row.get("visibility") == "list"]}
+        listed = pi_models(config.get("pi_provider", provider) or None)
+        usual = listed.pop("usual", None)
+        if not (refresh and key and usual):
+            return listed
+        api, address = usual["api"], (config["base_url"] or usual["base_url"]).rstrip("/")
+        if not address or "{" in address:  # one that Pi fills in from the environment
+            return listed
+        rows = self._listed(address + "/v1/models?limit=1000", key, {"x-api-key": key, "anthropic-version": "2023-06-01"}, "data") \
+            if api == "anthropic-messages" else \
+            self._listed(address + ("/v1" if api == "mistral-conversations" else "") + "/models", key, bearer(key), "data")
+        here = {row["id"] for row in listed["models"]}
+        more = sorted((row for row in rows if row["id"] not in here), reverse=True,
+                      key=lambda row: row["created"] if type(row.get("created")) is int else 0)
+        return {**listed, "models": [*listed["models"], *(fact(row, {}) for row in more)]}

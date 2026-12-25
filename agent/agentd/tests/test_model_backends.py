@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+import threading
 import time
 from types import SimpleNamespace as NS
 import unittest
@@ -24,6 +25,32 @@ from models.model_backends import ModelSettings
 from daemon.agentd_server import AgentdServer
 import support
 from support import give_stores, assert_private, link_file, serve_in_thread
+
+
+def service(test, answers):
+    """A model service on this machine: answers holds the JSON of each path. Returns its address and what it was asked."""
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    asked = []
+
+    class Answer(BaseHTTPRequestHandler):
+        def answer(self):
+            sent = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            asked.append((self.path, self.headers.get("Authorization") or self.headers.get("x-api-key"), json.loads(sent) if sent else None))
+            found = answers.get(self.path)
+            body = json.dumps({} if found is None else found).encode()
+            self.send_response(404 if found is None else 200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        do_GET = do_POST = answer
+
+        def log_message(self, *args):
+            pass
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Answer)
+    serve_in_thread(server)
+    test.addCleanup(server.server_close)
+    test.addCleanup(server.shutdown)
+    return f"http://127.0.0.1:{server.server_port}", asked
 
 
 class CredentialFileTests(unittest.TestCase):
@@ -300,7 +327,75 @@ class ModelsTest(unittest.TestCase):
         self.assertEqual(([m["id"] for m in models], seen), (["local-model"], [("model", "/v1/models", "Bearer local-key")]))
 
     def no_pi(self, provider):
-        self.fail("a compatible API or ChatGPT lists its own models")
+        self.fail("a compatible API lists its own models")
+
+    PI_ROW = {"id": "gpt-known", "name": "GPT Known", "context_window": 272000, "max_tokens": 128000, "input": ["text", "image"],
+              "reasoning": True, "thinking_levels": ["low", "high"], "priced": True}
+
+    def test_the_chatgpt_list_takes_what_a_model_can_do_from_pis_openai_catalog(self):
+        url, asked = service(self, {"/v1/models": {"models": [{"slug": "gpt-known", "display_name": "Known", "visibility": "list"},
+                                                            {"slug": "gpt-new", "visibility": "list"}, {"slug": "gpt-hidden", "visibility": "hide"}]}})
+        self.settings.save({"provider": "chatgpt"})
+        self.settings.data["backends"]["chatgpt"]["base_url"] = url + "/v1"
+        self.settings.auth = NS(access_token=lambda: "plan-token", saved_token=lambda: "saved-token", cancel=lambda: None)
+        rows = self.settings.catalog(lambda provider: {"providers": [], "models": [self.PI_ROW]} if provider == "openai" else self.fail(provider))["models"]
+        self.assertEqual(asked, [("/v1/models", "Bearer plan-token", None)])
+        self.assertEqual([(row["id"], row["name"], row["context_window"], row["input"], row["thinking_levels"], row["priced"]) for row in rows],
+                         [("gpt-known", "Known", 272000, ["text", "image"], ["low", "high"], None), ("gpt-new", "gpt-new", None, None, None, None)])
+
+    def test_a_refreshed_list_adds_the_models_the_service_has_and_pi_does_not_know(self):
+        url, asked = service(self, {"/v1/models": {"data": [{"id": "old", "created": 1}, {"id": "gpt-known", "created": 2}, {"id": "new", "created": 3}]},
+                                   "/v1/models?limit=1000": {"data": [{"id": "claude-new", "display_name": "Claude New"}]}})
+        usual = {"api": "openai-responses", "base_url": "https://api.openai.com/v1"}
+        pi = lambda provider: {"providers": [{"id": "groq"}], "models": [self.PI_ROW], "usual": usual}  # noqa: E731
+        self.config("openai", base_url=url + "/v1")
+        self.assertEqual([m["id"] for m in self.settings.catalog(pi)["models"]], ["gpt-known"])
+        self.assertEqual(asked, [])
+        listed = self.settings.catalog(pi, refresh=True)
+        self.assertEqual([m["id"] for m in listed["models"]], ["gpt-known", "new", "old"])
+        self.assertEqual((listed["models"][0], listed["providers"]), (self.PI_ROW, [{"id": "groq"}]))
+        usual["api"] = "anthropic-messages"
+        self.config("anthropic", base_url=url)
+        self.assertEqual([m["name"] for m in self.settings.catalog(pi, refresh=True)["models"]], ["GPT Known", "Claude New"])
+        # A service of Pi's catalog is asked at the address the catalog calls it at.
+        usual.update(api="openai-completions", base_url=url + "/v1")
+        self.settings.save({"provider": "pi_catalog", "pi_provider": "groq"})
+        self.settings.save({"provider": "pi_catalog", "pi_provider": "groq", "api_key": "groq-key"})
+        self.assertEqual(len(self.settings.catalog(pi, refresh=True)["models"]), 3)
+        self.assertEqual([key for _, key, _ in asked], ["Bearer secret-key", "secret-key", "Bearer groq-key"])
+
+    def test_a_local_models_abilities_come_from_its_server_and_give_way_to_what_the_user_set(self):
+        shown = {"capabilities": ["completion", "vision", "thinking"],
+                 "model_info": {"general.architecture": "gemma3", "gemma3.context_length": 262144}}
+        url, asked = service(self, {"/api/show": shown})
+        self.settings.llm_url = url + "/v1"
+        abilities = lambda settings: [settings.public()["backends"]["compatible"][key] for key in ("supports_images", "reasoning", "context_window")]  # noqa: E731
+        self.settings.save({"provider": "compatible", "model": "sees"})
+        self.assertEqual(asked, [])
+        self.assertTrue(self.settings.read_abilities())
+        self.assertEqual(asked, [("/api/show", None, {"model": "sees"})])
+        self.assertEqual(abilities(self.settings), [True, True, 262144])
+        self.assertFalse(self.settings.read_abilities())
+        # A value of the user's own stays, the one that equals the default too.
+        self.settings.save({"provider": "compatible", "supports_images": False, "context_window": 32768})
+        reloaded = self.reload(llm_url=url + "/v1")
+        self.assertFalse(reloaded.read_abilities())
+        self.assertEqual(abilities(reloaded), [False, True, 32768])
+        # Another model has none of the last one's.
+        shown.update(capabilities=["completion"])
+        reloaded.save({"provider": "compatible", "model": "text only"})
+        self.assertEqual(abilities(reloaded), [False, False, 32768])
+        self.assertFalse(reloaded.read_abilities())
+
+    def test_a_value_saved_before_the_app_read_abilities_counts_as_the_users(self):
+        url, _ = service(self, {"/api/show": {"capabilities": ["vision"], "model_info": {"llama.context_length": 262144}}})
+        atomic_write_json(self.settings.path, {"provider": "compatible", "backends": {"compatible": {
+            "model": "m", "reasoning_effort": "", "supports_images": False, "context_window": 16384, "reasoning": True}}})
+        loaded = self.reload(llm_url=url + "/v1")
+        self.assertTrue(loaded.read_abilities())
+        config = loaded.public()["backends"]["compatible"]
+        self.assertEqual((config["supports_images"], config["reasoning"], config["context_window"]), (True, True, 16384))
+        self.assertNotIn("chosen", config)
 
 
 class AuthTest(unittest.TestCase):
@@ -368,6 +463,57 @@ class AuthTest(unittest.TestCase):
         with self.assertRaisesRegex(ModelError, "sign_in_required"):
             self.auth.access_token()
 
+    def expire(self):
+        self.assertTrue(self.finish())
+        active = self.auth.data["active"]
+        self.auth.data["profiles"][active]["expires_at"] = time.time() - 10
+        self.auth._save()
+        return active
+
+    def test_an_expired_token_that_can_be_refreshed_counts_as_connected_and_nobody_waits_for_the_refresh(self):
+        self.expire()
+        asked, answer = threading.Event(), threading.Event()
+
+        def token(_form):
+            asked.set()
+            self.assertTrue(answer.wait(10))
+            return self.tokens(access_token="renewed")
+        with patch.object(self.auth, "_token", side_effect=token):
+            self.assertEqual(self.auth.saved_token(), "access")
+            self.assertFalse(asked.is_set())
+            got = []
+            refresh = threading.Thread(target=lambda: got.append(self.auth.access_token()))
+            refresh.start()
+            self.assertTrue(asked.wait(10))
+            seen = []
+            check = threading.Thread(target=lambda: seen.append((self.auth.state()["profiles"][0]["connected"], self.auth.saved_token())))
+            check.start()
+            check.join(2)
+            answer.set()
+            refresh.join(10)
+        self.assertEqual((seen, got), ([(True, "access")], ["renewed"]))
+
+    def test_an_account_whose_refresh_is_refused_is_signed_out_and_one_without_a_network_is_not(self):
+        self.expire()
+        for code, connected in (("auth_unavailable", True), ("sign_in_required", False)):
+            with self.subTest(code=code), patch.object(self.auth, "_token", side_effect=ModelError(code)):
+                with self.assertRaisesRegex(ModelError, code):
+                    self.auth.access_token()
+                self.assertEqual(self.auth.state()["profiles"][0]["connected"], connected)
+        with self.assertRaisesRegex(ModelError, "sign_in_required"):
+            self.auth.saved_token()
+
+    def test_an_account_signed_out_during_its_refresh_stays_signed_out(self):
+        active = self.expire()
+
+        def token(_form):
+            with patch("httpx.get", side_effect=httpx.ConnectError("offline")):
+                self.auth.logout(active)
+            return self.tokens(access_token="renewed")
+        with patch.object(self.auth, "_token", side_effect=token), self.assertRaisesRegex(ModelError, "sign_in_required"):
+            self.auth.access_token()
+        self.assertEqual((self.auth._credentials(active), self.auth.state()["profiles"][0]["connected"]), ({}, False))
+
     def test_jwt_signature_issuer_audience_expiry_nonce(self):
         key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         claims = {"iss": ISSUER, "sub": "account", "aud": "issued", "nonce": "nonce", "exp": time.time() + 60}
@@ -400,6 +546,18 @@ class ModelEndpointsTest(unittest.TestCase):
                                          {"provider": "openai", "api_key": "private", "model": "test"})
             self.assertEqual(status, 200)
             self.assertNotIn("private", json.dumps(data))
+
+    def test_saving_a_local_model_answers_with_what_its_server_says_it_can_do(self):
+        url, _ = service(self, {"/api/show": {"capabilities": ["vision"], "model_info": {"llama.context_length": 262144}}})
+        with tempfile.TemporaryDirectory() as directory:
+            server = AgentdServer(("127.0.0.1", 0), "hook", "ui", events_token="events")
+            give_stores(self, server)
+            server.models = ModelSettings(directory, MemorySecrets(), llm_url=url + "/v1")
+            server.character_agent = support.KernelLines(server)
+            self.addCleanup(server.server_close)
+            _, data = support.fetch(server, "POST", "/model/settings", {"provider": "compatible", "model": "sees"})
+        saved = data["backends"]["compatible"]
+        self.assertEqual((saved["supports_images"], saved["reasoning"], saved["context_window"]), (True, False, 262144))
 
     def test_connection_tests_count_toward_the_daily_budget_and_no_background_cap(self):
         from api.settings import SettingsMixin
