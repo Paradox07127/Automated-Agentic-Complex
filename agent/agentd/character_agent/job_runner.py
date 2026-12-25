@@ -14,6 +14,7 @@ from character_agent.runtime import PersonalAgentRuntime
 from character_agent.services.interactions import QuestionTurn, asked_text, said_before
 from character_agent.services.jobs import JobStore, named_files
 from character_agent.services.work_list import changed
+from character_agent.services.workspace import home_folder
 from infra import paths, plugins
 from infra.localtime import local_time
 from sessions.own import MODES, SessionRun
@@ -134,6 +135,7 @@ class JobRunner:
                            window=UNTIL_ANSWERED, dispatch={
                                'target': p['engine'], 'cwd': p['folder'], 'prompt': p['instruction'], 'source': 'agent', 'title': job['title'],
                                'utterance': self.server.egress.without_keys(p['user_request'])[:500], 'cwd_from': p['cwd_from'], 'modes': list(MODES),
+                               'once': (home := p['folder'] == home_folder()),
                                'mode': 'workspace_write' if p['changes_files'] else 'read_only',
                                'requested_by': {'run_id': p['source_run_id'], 'conversation_id': job['conversation_id']}})
         self.drop_cards()  # the job may have ended before its card was there
@@ -144,12 +146,12 @@ class JobRunner:
                 jobs.cancel(ident, 'denied', run_id=job['run_id'])
             elif decision == 'allow':
                 try:
-                    if card.mode: self.controller.workspace.allow_folder(p['folder'], card.mode)
+                    if card.mode and not home: self.controller.workspace.allow_folder(p['folder'], card.mode)
                 except (OSError, ValueError) as gone:
                     line = self.server.sessions.text('start_failed', target=p['engine'], error=type(gone).__name__)
                     jobs.store.settle(ident, 'failed', {'reason': 'not_started', 'reply': line}, from_states=('waiting_user',))
                     return jobs.publish()
-                if jobs.store.allow(ident, mode=card.mode or 'read_only', once=card.mode is None): jobs.start()
+                if jobs.store.allow(ident, mode=card.mode or 'read_only', once=home or card.mode is None): jobs.start()
         threading.Thread(target=answered, daemon=True).start()
 
     def drop_cards(self):

@@ -101,21 +101,36 @@ class WorkToolTests(unittest.TestCase):
                     WorkTurn._directory(str(path))
             self.assertEqual(WorkTurn._directory(str(project)), str(project))
 
-    def test_a_folder_that_holds_secrets_the_whole_home_or_nothing_is_refused(self):
+    def test_a_folder_that_holds_secrets_the_whole_disk_or_nothing_is_refused(self):
         gcloud = self.root / '.config' / 'gcloud'
         for folder in (self.root / '.ssh', gcloud / 'configurations'):
             folder.mkdir(parents=True)
         for link, target in (('safe-link', '.ssh'), ('cloud-link', '.config/gcloud')):
             link_dir(self.root / link, self.root / target)
         (self.root / 'plain.txt').write_text('x', encoding='utf-8')
-        names = ('', '.ssh', 'safe-link', 'plain.txt', 'missing', '.config/gcloud', '.config/gcloud/configurations',
+        names = ('.ssh', 'safe-link', 'plain.txt', 'missing', '.config/gcloud', '.config/gcloud/configurations',
                  '.CONFIG/GCloud', 'cloud-link')
         with patch.dict(os.environ, {'HOME': str(self.root), 'USERPROFILE': str(self.root)}):
-            for folder in (self.root.anchor, str(self.root.parent), str(self.root).swapcase(), *(str(self.root / name) for name in names)):
+            for folder in (self.root.anchor, str(self.root.parent), *(str(self.root / name) for name in names)):
                 for engine in ({}, {'engine': 'codex'}):
                     with self.subTest(folder, **engine):
                         self.assertEqual(self.start(folder=folder, **engine), {'error': {'code': 'invalid_folder'}})
         self.assertEqual(self.server.broker.pending(), [])
+
+    def test_work_in_the_home_folder_asks_each_time_and_its_yes_is_for_that_work_alone(self):
+        with patch.dict(os.environ, {'HOME': str(self.root), 'USERPROFILE': str(self.root)}):
+            for spelled in (str(self.root), str(self.root).swapcase()):
+                if not Path(spelled).is_dir(): continue  # a disk that tells the case of names apart
+                self.assertEqual(self.start(engine='codex', folder=spelled, changes_files=True)['state'], WAITING)
+                self.assertEqual(self.allow(mode='workspace_write'), ('workspace_write', 'workspace_write'))
+            with patch.object(self.controller.jobs, 'start'), patch.object(self.controller.approvals, 'ask', return_value=('allowed', None)) as card:
+                jobs = [self.controller.jobs.store.get(self.start(folder=str(self.root))['work_id'], private=True) for _ in range(2)]
+            self.assertEqual(card.call_count, 2)
+            for job in jobs:
+                self.assertEqual(self.controller.workspace.get_scope(job['payload']['scope_id'])['roots'], [{'path': str(self.root)}])
+            # The yes to one piece of work opens neither the home folder nor a folder in it to the next.
+            self.assertEqual(self.controller.workspace.folders(), [])
+            self.assertEqual(self.start(engine='codex', folder=str(self.project))['state'], WAITING)
 
     def test_a_folder_asks_once_and_again_after_the_user_took_it_back(self):
         first = self.start(engine='codex', folder=str(self.project))

@@ -54,6 +54,11 @@ class WorkspaceError(ValueError):
         super().__init__(message or code)
 
 
+def home_folder():
+    """The user's whole home folder, as a path that names it is kept: a yes to it is for one piece of work and never lasts."""
+    return str(Path.home().resolve())
+
+
 def _is_env_file(path):
     """Also true for an NTFS stream or attribute, which may be the file itself: .env::$DATA."""
     alias = name_alias(str(path))

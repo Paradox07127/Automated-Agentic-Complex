@@ -135,7 +135,7 @@ describe('an approval', () => {
     const h = mount();
     const openMain = vi.spyOn(h.bridge.window, 'openMain');
     await h.push.cards();
-    const dispatch = { target: 'codex', cwd: '/w/p', prompt: 'x', source: 'agent', utterance: null, modes: ['read_only', 'workspace_write'], mode: 'read_only', cwd_from: null, title: '修断线' };
+    const dispatch = { target: 'codex', cwd: '/w/p', prompt: 'x', source: 'agent', utterance: null, modes: ['read_only', 'workspace_write'], mode: 'read_only', once: false, cwd_from: null, title: '修断线' };
     await h.push.event('stack', { cards: [{ id: 'a1', kind: 'approval', at: 1, fetched_at: Date.now(), approval: { ...WIRE_APPROVALS[0], request_id: 'a1', kind: 'dispatch', dangerous: false, danger_rule: null, dispatch } }] });
     expect(within(asking()!).queryByRole('button', { name: '批准' })).toBeNull();
     await click('详情', asking()!);

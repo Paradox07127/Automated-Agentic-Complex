@@ -62,7 +62,7 @@ it('a deny carries the reason typed under 详情; Esc and keys of the input meth
 
 const dispatch = (over: Partial<NonNullable<Approval['dispatch']>> = {}): Approval => ({
   ...pick(APPROVALS, A2), approval_kind: 'dispatch', display_session: null, cwd: null, scope_ok: false, session_scope: null,
-  dispatch: { target: 'codex', cwd: '/w/p', source: 'text', utterance: null, modes: ['read_only', 'workspace_write'], mode: 'read_only', cwd_from: { source: 'explicit' }, ...over },
+  dispatch: { target: 'codex', cwd: '/w/p', source: 'text', utterance: null, modes: ['read_only', 'workspace_write'], mode: 'read_only', once: false, cwd_from: { source: 'explicit' }, ...over },
 });
 const said = (approval: Approval) => {
   const { container, unmount } = render(<ApprovalCard approval={approval} onOpenSession={() => {}} />);
@@ -87,4 +87,6 @@ it('a dispatch card shows its directory, where the directory came from and what 
   const voice = said(dispatch({ source: 'voice', utterance: '让 Codex 修一下构建' }));
   expect(voice).toContain('让 Codex 修一下构建');
   expect(voice).toContain('指定的目录');
+  expect(voice).toContain('以后在这个目录里派发任务不再询问');
+  expect(said(dispatch({ once: true }))).toContain('只对这一次的任务有效');
 });

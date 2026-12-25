@@ -140,6 +140,9 @@
                   "mode": {
                     "type": "string"
                   },
+                  "once": {
+                    "type": "boolean"
+                  },
                   "cwd_from": {
                     "anyOf": [
                       {
@@ -238,6 +241,7 @@
                   "utterance",
                   "modes",
                   "mode",
+                  "once",
                   "cwd_from"
                 ],
                 "additionalProperties": false

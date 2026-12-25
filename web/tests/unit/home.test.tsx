@@ -91,7 +91,7 @@ describe('home disc', () => {
   });
 
   it('work for Claude Code or Codex is approved on its full card, where the user says what it may do in the folder', () => {
-    const dispatch = { target: 'codex' as const, cwd: '/w/p', source: 'agent' as const, utterance: null, modes: ['read_only', 'workspace_write'], mode: 'read_only', cwd_from: null };
+    const dispatch = { target: 'codex' as const, cwd: '/w/p', source: 'agent' as const, utterance: null, modes: ['read_only', 'workspace_write'], mode: 'read_only', once: false, cwd_from: null };
     const a = { ...pick(APPROVALS, A2), approval_kind: 'dispatch' as const, dispatch };
     const go = vi.fn();
     render(<Disc title="圆盘" her={null} urgent={[a]} act={{ onApprove: vi.fn(async () => {}), onReply: vi.fn(async () => {}) }} go={go} onRetry={vi.fn()} />);

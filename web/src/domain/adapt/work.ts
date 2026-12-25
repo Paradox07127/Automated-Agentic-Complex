@@ -65,6 +65,7 @@ export function fromApproval(w: WireApproval, fetchedAtMs: number): Approval {
           utterance: w.dispatch.utterance,
           modes: w.dispatch.modes,
           mode: w.dispatch.mode,
+          once: w.dispatch.once,
           cwd_from: w.dispatch.cwd_from,
           ...(w.dispatch.title != null ? { title: w.dispatch.title } : {}),
         }

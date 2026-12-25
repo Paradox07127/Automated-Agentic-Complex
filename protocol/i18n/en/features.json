@@ -24,6 +24,7 @@
       "other": "Won't ask again: {{detail}}"
     },
     "folderKept": "Won’t ask again for later tasks in this folder (with Read only, tasks that change files still ask). Revoke it in Folders with Access",
+    "folderOnce": "This is your whole home folder: your yes is for this task only, and the next one asks again",
     "cwdFrom": {
       "explicit": "Folder given",
       "focusSession": "From focused session {{session}} ({{state}})",

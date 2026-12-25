@@ -495,6 +495,7 @@ export interface ApprovalsResponse {
       utterance: string | null;
       modes: string[];
       mode: string;
+      once: boolean;
       cwd_from: null | { source: 'explicit' } | { source: 'focus'; display_session: string; state: string } | { source: 'agent'; project: string | null; matched: 'cwd' | 'project' | 'focus' | 'workspace' };
       title?: string;
       requested_by?: { run_id: string; conversation_id: string | null };
@@ -596,6 +597,7 @@ export interface AgentSnapshotResponse {
         utterance: string | null;
         modes: string[];
         mode: string;
+        once: boolean;
         cwd_from: null | { source: 'explicit' } | { source: 'focus'; display_session: string; state: string } | { source: 'agent'; project: string | null; matched: 'cwd' | 'project' | 'focus' | 'workspace' };
         title?: string;
         requested_by?: { run_id: string; conversation_id: string | null };
@@ -991,6 +993,7 @@ export interface StackResponse {
         utterance: string | null;
         modes: string[];
         mode: string;
+        once: boolean;
         cwd_from: null | { source: 'explicit' } | { source: 'focus'; display_session: string; state: string } | { source: 'agent'; project: string | null; matched: 'cwd' | 'project' | 'focus' | 'workspace' };
         title?: string;
         requested_by?: { run_id: string; conversation_id: string | null };

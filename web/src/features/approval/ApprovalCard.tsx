@@ -205,7 +205,7 @@ export function ApprovalCard({ approval, position, sessionReason, onDecide, onOp
           </div>
         )}
         {scope}
-        {dispatch && <p className={styles.meta}>{t('approval.folderKept')}</p>}
+        {dispatch && <p className={styles.meta}>{t(dispatch.once ? 'approval.folderOnce' : 'approval.folderKept')}</p>}
         <div data-stub="DecisionBar" className={bar.bar} data-dangerous={danger || undefined}>
           <div className={bar.what}>
             <StatusTag state="awaiting_approval" />

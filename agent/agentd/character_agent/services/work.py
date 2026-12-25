@@ -5,6 +5,7 @@ from brain.language import localized
 from character_agent.services.approvals import refusal
 from character_agent.services.interactions import question_text
 from character_agent.services import work_list
+from character_agent.services.workspace import home_folder
 from sessions.danger import secret_path
 from tool_gateway.registry import tool
 
@@ -13,6 +14,8 @@ ENDED_FOR = 86400  # seconds after its end a piece of work is still at hand
 STEP_CHARS = 120
 FOLDER_CARD = {'zh-Hans': '读取这个文件夹，以后不再问：{}', 'en': 'Read this folder and don’t ask again: {}',
                'ja': 'このフォルダーの読み取りを許可し、今後は確認しない：{}'}
+HOME_CARD = {'zh-Hans': '读取你的整个个人文件夹，只用于这一次的工作：{}', 'en': 'Read your whole home folder, for this work only: {}',
+             'ja': 'ホームフォルダー全体の読み取りを、この作業に限って許可する：{}'}
 SENT = {'here': 'This closes your question. Go on yourself, now, with what they answered.',
         'answered': 'It took this as the answer to its question and goes on.',
         'joined': 'It has this now and works it in.',
@@ -68,7 +71,7 @@ class WorkTurn:
                   'instruction': {'type': 'string', 'minLength': 1, 'maxLength': 8000, 'description': 'The whole assignment: goal, material, '
                                   'constraints and what to hand in, readable without this conversation.'},
                   'folder': {'type': 'string', 'minLength': 1, 'maxLength': 1024, 'description': 'The user\'s folder it is about: a project folder\'s '
-                             'name, or the absolute path when the user gave one. The first time in a folder a card asks the user.'},
+                             'name, or the absolute path when the user gave one. The first time in a folder a card asks the user, and each time for their whole home folder.'},
                   'changes_files': {'type': 'boolean', 'description': 'With engine: true when the work must change files in the folder, such as '
                                     'fixing a bug. Where the user lets the engine only read, a card then asks them again.'},
                   'engine': {'type': 'string', 'enum': ['claude', 'codex'], 'description': 'Runs it in the user\'s own Claude Code (claude) or '
@@ -123,14 +126,14 @@ class WorkTurn:
         # What the user attached to this chat is given already.
         given = c.workspace.get_scope(scope_id)['roots'] if scope_id else ()
         if found and not any(Path(found['cwd']).is_relative_to(root['path']) for root in given):
-            granted = c.workspace.folder_scope(found['cwd'])
+            granted, home = c.workspace.folder_scope(found['cwd']), found['cwd'] == home_folder()
             if granted is None:
                 outcome, reason = c.approvals.ask(
-                    self.run_id, 'work_start', found['cwd'], title=localized(FOLDER_CARD, server.word_language()).format(found['cwd']),
+                    self.run_id, 'work_start', found['cwd'], title=localized(HOME_CARD if home else FOLDER_CARD, server.word_language()).format(found['cwd']),
                     valid=lambda: self.current() and c.takes_work)
                 if outcome != 'allowed':
                     return refusal(outcome, reason) if c.takes_work else {'error': {'code': 'plugin_off'}}
-                granted = c.workspace.allow_folder(found['cwd'])
+                granted = c.workspace.create_scope(files=[found['cwd']]) if home else c.workspace.allow_folder(found['cwd'])
             scope_id = granted['scope_id']
         job = c.submit_job(args['title'], self.text, args['instruction'], scope_id, config=self.config,
                            character_id=self.character_id, source_run_id=self.run_id, named_files=args.get('files', ()), shown=self.shown, valid=self.current)
@@ -144,10 +147,12 @@ class WorkTurn:
             raise ValueError('invalid_folder')
         try:
             resolved = path.resolve(strict=True)
-            home = Path.home().resolve()
+            home = Path(home_folder())
             # samefile: one folder has names that differ, in case or by a macOS firmlink.
+            if resolved.samefile(home):
+                return str(home)
             if not resolved.is_dir() or resolved == Path(resolved.anchor) \
-                    or any(resolved.samefile(holder) for holder in (home, *home.parents)) or secret_path(resolved.as_posix()):
+                    or any(map(resolved.samefile, home.parents)) or secret_path(resolved.as_posix()):
                 raise ValueError('invalid_folder')
         except (OSError, RuntimeError):
             raise ValueError('invalid_folder') from None
@@ -171,9 +176,10 @@ class WorkTurn:
 
         def usable(path):
             try:
-                return self._directory(path)
+                found = self._directory(path)
             except ValueError:
                 return None
+            return found if found != home_folder() else None  # only the user names all of it
         if value:
             known = {path for path in map(usable, paths) if path}
             matches = sorted(path for path in known if Path(path).name.casefold() == value.casefold())

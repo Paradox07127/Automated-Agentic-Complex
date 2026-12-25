@@ -90,6 +90,8 @@ export interface ApprovalDispatch {
   utterance: string | null;
   modes: string[];
   mode: string;
+  /** A yes is for this work only. */
+  once: boolean;
   cwd_from: CwdFrom | null;
   /** Only on a dispatch she proposed. */
   title?: string;
