@@ -49,7 +49,7 @@
     },
     "acct": {
       "deepseekLogin": "DeepSeek 账号",
-      "chatgpt": "ChatGPT 账号（自动选择）"
+      "chatgpt": "ChatGPT 账号"
     },
     "defaultAccount": "默认账号",
     "appDefault": "应用默认",

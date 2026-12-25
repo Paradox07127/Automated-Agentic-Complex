@@ -5,7 +5,7 @@ import i18next from '../../../i18n';
 import { kernelBreak } from '../../../features/kernel';
 import { usePlugins } from '../../../shell/plugins';
 import { openHelp } from '../../../features/help/open';
-import { Btn, RadioDot, Select, Skel } from '../../../ui';
+import { Btn, Fold, RadioDot, Select, Skel } from '../../../ui';
 import { LoadBar } from '../../../ui/game';
 import { useControls } from '../controls';
 import { SettingsCtx, useSettings } from '../ctx';
@@ -24,8 +24,8 @@ import { EngineLogo } from './EngineLogo';
 import { KernelLoginRow } from './KernelLogin';
 import { KernelPi, PathRow, WorkspaceRow } from './KernelPi';
 import { BackgroundRow, useKernelModels, type KernelModels } from './KernelModels';
-import { breakLabel, capOf, engineStop, piAccount, usable, usingText, useChainFix } from './EngineState';
-import { PiSections } from './Model';
+import { breakLabel, capOf, CommandKeys, engineStop, MORE_ENGINES, piAccount, usable, usingText, useChainFix } from './EngineState';
+import { ModelTestRow, PiSections } from './Model';
 import { AgentActSection } from './WebAccess';
 import band from '../band.module.css';
 import engine from './Engine.module.css';
@@ -76,6 +76,7 @@ interface Engine {
   id: string;
   agent?: string;
   name: string;
+  version: string | null;
   line: string;
   /** Why it is not ready, null when it is. */
   word: string | null;
@@ -106,10 +107,10 @@ function EnginePick({ acp }: { acp: AcpState }) {
   const agents = acp.list ?? [];
   const savedAgent = rt.wire.backend === 'acp' && rt.wire.acp_agent;
   const engines: Engine[] = [
-    ...rt.runtimes.filter((r) => r.id !== 'acp').sort((a, b) => Number(b.id === 'pi') - Number(a.id === 'pi')).map((r) => ({ key: r.id, id: r.id, name: r.name, line: t(`engine.line.${r.id as 'pi' | 'codex' | 'claude'}`), word: word(r), off: !usable(r) })),
-    ...agents.map((a) => ({ key: `acp:${a.id}`, id: 'acp', agent: a.id, name: a.name, line: t('engine.line.acp'), word: !a.found ? t('kernelAcp.gone') : a.probe && !a.probe.ok ? breakLabel(2)! : null, off: !a.found })),
+    ...rt.runtimes.filter((r) => r.id !== 'acp').sort((a, b) => Number(b.id === 'pi') - Number(a.id === 'pi')).map((r) => ({ key: r.id, id: r.id, name: r.name, version: r.version, line: t(`engine.line.${r.id as 'pi' | 'codex' | 'claude'}`), word: word(r), off: !usable(r) })),
+    ...agents.map((a) => ({ key: `acp:${a.id}`, id: 'acp', agent: a.id, name: a.name, version: a.version, line: t('engine.line.acp'), word: !a.found ? t('kernelAcp.gone') : a.probe && !a.probe.ok ? breakLabel(2)! : null, off: !a.found })),
     // The saved agent shows before the list is read.
-    ...(savedAgent && !agents.some((a) => a.id === savedAgent) ? [{ key: `acp:${savedAgent}`, id: 'acp', agent: savedAgent, name: savedAgent, line: t('engine.line.acp'), word: null, off: false }] : []),
+    ...(savedAgent && !agents.some((a) => a.id === savedAgent) ? [{ key: `acp:${savedAgent}`, id: 'acp', agent: savedAgent, name: savedAgent, version: null, line: t('engine.line.acp'), word: null, off: false }] : []),
   ];
   const pick = async (e: Engine) => {
     // One agentd picked by itself is saved only by this click.
@@ -165,7 +166,10 @@ function EnginePick({ acp }: { acp: AcpState }) {
               <EngineLogo id={e.agent ?? e.id} name={e.name} />
               <span className={engine.word}>{e.key === selected ? rt.wire.auto_selected && t('kernelCard.autoSelected') : e.word}</span>
               <i className={engine.ring} aria-hidden="true" />
-              <b>{e.name}</b>
+              <b>
+                {e.name}
+                {e.version && <span className={engine.ver}>{e.version}</span>}
+              </b>
               <small>{e.line}</small>
             </button>
           ))}
@@ -173,8 +177,38 @@ function EnginePick({ acp }: { acp: AcpState }) {
         {acp.error && <p className={engine.note}>{t('kernelAcp.readFailed', { error: acp.error })}</p>}
         <EngineNote wanted={wanted} />
       </div>
+      {acp.list && (
+        <div className={engine.more}>
+          <MoreEngines found={acp.list.filter((a) => a.found).map((a) => a.id)} />
+        </div>
+      )}
       {rt.busy && <p className={engine.note}>{t('kernelCard.busy')}</p>}
     </SetSection>
+  );
+}
+
+/** The common agents this computer does not have, each with the command that installs it. */
+function MoreEngines({ found }: { found: string[] }) {
+  const { t } = useTranslation('settingsGroups');
+  const rest = MORE_ENGINES.filter((e) => !found.includes(e.id));
+  if (rest.length === 0) return null;
+  return (
+    <Fold id="kernel.more" label={t('kernelAcp.more')} count={rest.length} info={t('kernelAcp.moreInfo')}>
+      {rest.map(({ id, name, cmd }) => (
+        <SetRow
+          key={id}
+          id={`more-${id}`}
+          title={name}
+          lead={<EngineLogo id={id} name={name} />}
+          control={
+            <>
+              <code className={engine.cmd}>{cmd}</code>
+              <CommandKeys cmd={cmd} />
+            </>
+          }
+        />
+      ))}
+    </Fold>
   );
 }
 
@@ -294,6 +328,7 @@ function OtherSections({ acp, background, mainKey, models: kernelModels }: { acp
           }
         />
         <SetRow id="mainEffort" title={labelOf('mainEffort')} desc={i18next.t('settings:rowDesc.mainEffort')} info={t('kernel.effortInfo')} control={c.select('mainEffort', effortOptions(list, mainModel, String(model.value('mainEffort') ?? '')))} />
+        <ModelTestRow />
         {background}
       </SetSection>
     </>

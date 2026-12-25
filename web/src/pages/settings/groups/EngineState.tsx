@@ -24,6 +24,16 @@ export const usable = (r: RuntimeInfo) => r.available !== false;
 /** The vendors' npm packages; both need Node.js. */
 const INSTALL: Partial<Record<string, string>> = { codex: 'npm install -g @openai/codex', claude: 'npm install -g @anthropic-ai/claude-code' };
 
+/** Common ACP agents and their vendors' npm packages, by the id agentd knows each by. */
+export const MORE_ENGINES = [
+  { id: 'opencode', name: 'OpenCode', cmd: 'npm install -g opencode-ai' },
+  { id: 'kimi', name: 'Kimi Code', cmd: 'npm install -g @moonshot-ai/kimi-code' },
+  { id: 'qwen-code', name: 'Qwen Code', cmd: 'npm install -g @qwen-code/qwen-code' },
+  { id: 'github-copilot-cli', name: 'GitHub Copilot', cmd: 'npm install -g @github/copilot' },
+  { id: 'cline', name: 'Cline', cmd: 'npm install -g cline' },
+  { id: 'kilo', name: 'Kilo', cmd: 'npm install -g @kilocode/cli' },
+] as const;
+
 /** Why she cannot answer. */
 export interface EngineStop {
   reason: string;
@@ -82,6 +92,22 @@ export function usingText(runtime: RuntimeView, saved: { backend: string; auth_s
   return i18next.t('settingsGroups:engine.using', { saved: way(saved), now: way(now) });
 }
 
+/** 复制 and 在终端运行 of a command. */
+export function CommandKeys({ cmd }: { cmd: string }) {
+  const { t } = useTranslation(['features', 'common']);
+  const k = useKernelActions();
+  return (
+    <>
+      <Btn size="sm" variant="ghost" icon="copy" onClick={() => k.onCopy(cmd)}>
+        {t('common:actions.copy')}
+      </Btn>
+      <Btn size="sm" variant="ghost" icon="ext" onClick={() => k.onRunInTerminal(cmd)}>
+        {t('kernel.runInTerminal')}
+      </Btn>
+    </>
+  );
+}
+
 export function useChainFix(cur: RuntimeInfo | undefined): { why: ReactNode; acts: ReactNode } | null {
   const { t: tr } = useTranslation(['features', 'settingsGroups', 'common']);
   const { agentdOff, runtimeChecking } = useSettings();
@@ -100,16 +126,7 @@ export function useChainFix(cur: RuntimeInfo | undefined): { why: ReactNode; act
     ),
     acts: (
       <>
-        {cmd && (
-          <>
-            <Btn size="sm" variant="ghost" icon="copy" onClick={() => k.onCopy(cmd)}>
-              {tr('common:actions.copy')}
-            </Btn>
-            <Btn size="sm" variant="ghost" icon="ext" onClick={() => k.onRunInTerminal(cmd)}>
-              {tr('kernel.runInTerminal')}
-            </Btn>
-          </>
-        )}
+        {cmd && <CommandKeys cmd={cmd} />}
         <Btn size="sm" loading={runtimeChecking} disabled={agentdOff} disabledReason={tr('settingsGroups:shared.agentdOff')} onClick={() => void k.recheck(cur.name, cur.id)}>
           {tr('settingsGroups:shared.recheck')}
         </Btn>

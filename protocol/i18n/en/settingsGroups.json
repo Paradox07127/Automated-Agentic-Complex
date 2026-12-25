@@ -569,7 +569,9 @@
   "kernelAcp": {
     "readFailed": "Couldn’t read the ACP agent list: {{error}}",
     "gone": "Not on this computer",
-    "howTo": "How to Install"
+    "howTo": "How to Install",
+    "more": "More Engines",
+    "moreInfo": "Install Node.js first, then run the install command. Run the program once in the terminal to sign in, come back and click “Check Again”; it then appears above."
   },
   "kernelCard": {
     "break": {

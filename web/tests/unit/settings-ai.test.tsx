@@ -322,3 +322,35 @@ it('pays for Codex with an API key once that is picked, and shows its field', as
   expect(writes).toEqual([['PUT', '/character/runtime', { auth_source: 'api_key' }]]);
   expect(inRow('apikey').getByLabelText('API Key', { selector: 'input' })).toBeTruthy();
 });
+
+it('tests the engine that is picked, not only Pi, and drops the answer once another way to pay is picked', async () => {
+  const { agentd } = window.agenticComplex!;
+  const real = agentd.request.bind(agentd);
+  vi.spyOn(agentd, 'request').mockImplementation(async (method, path, body) => (path === '/model/test' ? { status: 400, error: { code: 'native_login_required' } } as never : real(method, path, body)));
+  draw(<KernelGroup />, WIRE_RUNTIME);
+  // The page has read its lists: an answer is kept only for the settings it was asked with.
+  await screen.findByRole('button', { name: /更多引擎/ });
+  await click(inRow('mtest').getByRole('button', { name: '测试' }));
+  const row = () => document.querySelector('[data-row="mtest"]')!.textContent;
+  await waitFor(() => expect(row()).toContain('当前 AI 引擎尚未登录'));
+  await click(screen.getByRole('radio', { name: 'OpenAI API' }));
+  expect(row()).not.toContain('尚未登录');
+});
+
+it('lists the common agents this computer does not have, each with the command that installs it', async () => {
+  const run = vi.spyOn(window.agenticComplex!.open, 'runInTerminal').mockResolvedValue(undefined as never);
+  draw(<KernelGroup />);
+  await click(await screen.findByRole('button', { name: /更多引擎/ }));
+  const row = document.querySelector<HTMLElement>('[data-row="more-qwen-code"]')!;
+  expect(row.textContent).toContain('npm install -g @qwen-code/qwen-code');
+  // OpenCode is installed: it has a card above.
+  expect(document.querySelector('[data-row="more-opencode"]')).toBeNull();
+  await click(within(row).getByRole('button', { name: '在终端运行' }));
+  expect(run).toHaveBeenCalledWith('npm install -g @qwen-code/qwen-code');
+});
+
+it('shows the version beside the name of an engine whose version is known', async () => {
+  draw(<KernelGroup />, WIRE_RUNTIME);
+  expect(screen.getByRole('radio', { name: /Codex/ }).textContent).toContain('0.51.0');
+  expect((await screen.findByRole('radio', { name: /OpenCode/ })).textContent).toContain('1.4.2');
+});

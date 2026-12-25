@@ -49,7 +49,7 @@
     },
     "acct": {
       "deepseekLogin": "DeepSeek Account",
-      "chatgpt": "ChatGPT Account (Automatic)"
+      "chatgpt": "ChatGPT Account"
     },
     "defaultAccount": "Default Account",
     "appDefault": "App Default",

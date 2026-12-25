@@ -5679,7 +5679,7 @@ export interface Resources {
       },
       "acct": {
         "deepseekLogin": "DeepSeek 账号",
-        "chatgpt": "ChatGPT 账号（自动选择）"
+        "chatgpt": "ChatGPT 账号"
       },
       "defaultAccount": "默认账号",
       "appDefault": "应用默认",
@@ -7259,7 +7259,9 @@ export interface Resources {
     "kernelAcp": {
       "readFailed": "无法读取 ACP 智能体列表：{{error}}",
       "gone": "这台电脑上找不到",
-      "howTo": "安装说明"
+      "howTo": "安装说明",
+      "more": "更多引擎",
+      "moreInfo": "先装好 Node.js，再运行安装命令。装好后在终端里运行它一次并登录，回来点「重新检测」，它就会出现在上面。"
     },
     "kernelCard": {
       "break": {

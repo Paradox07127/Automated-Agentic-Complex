@@ -81,14 +81,14 @@ function models(demo: string | null): WireModelSettings {
 let modelsPut: Partial<Pick<WireModelSettings, 'provider' | 'backends'>> = {};
 export const forgetModels = () => void (modelsPut = {});
 
-/** `POST /model/test` (api/settings.py _model_test): Pi calls its main connection and reports usage; another kernel runs a review task without it. */
+/** `POST /model/test` (api/settings.py _model_test): Pi calls its main connection and reports usage; another kernel runs the same without it. */
 function modelTest(kernel: string): WireModelTest {
   const pi = kernel === 'pi';
   return {
     ok: true,
     kernel,
     provider: pi ? MODELS.provider : null,
-    model: MODELS.backends[MODELS.provider].model,
+    model: pi ? MODELS.backends[MODELS.provider].model : 'gpt-6.2-sol',
     elapsed_ms: 812,
     tokens: pi ? { input_tokens: 1180, output_tokens: 12, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } : null,
     cost_usd: pi ? 0.0012 : null,

@@ -26,6 +26,12 @@
   font: var(--ef-fw-semibold) var(--ef-fs-title-2) / 1.4 var(--ef-font-sans);
 }
 
+.ver {
+  margin-left: var(--ef-sp-8);
+  opacity: 0.72;
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.4 var(--ef-font-num);
+}
+
 .engine > small {
   grid-column: 1 / -1;
   margin-top: calc(-1 * var(--ef-sp-6));
@@ -103,6 +109,10 @@
 
 .note > :first-child {
   flex: 1 1 260px;
+}
+
+.more {
+  margin-top: var(--ef-sp-4);
 }
 
 /* A provider or a way to sign in, with the mark before its name. */

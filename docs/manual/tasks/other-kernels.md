@@ -43,7 +43,7 @@ ACP 是智能体之间通用的接法，Cursor、GitHub Copilot、Kimi Code、Qw
 
 ### 装一个 ACP 智能体
 
-应用只列出这台电脑上装好的，不替你下载。要用的不在里面，就自己装：
+引擎卡片只列出这台电脑上装好的。卡片下面的「更多引擎」列着几种常见的，点「在终端运行」就用下表的命令安装。别的要自己装：
 
 1. 照那个智能体官网的说明装好。
 2. 在终端里运行一次它的命令，按提示登录。
@@ -53,11 +53,14 @@ ACP 是智能体之间通用的接法，Cursor、GitHub Copilot、Kimi Code、Qw
 
 | 智能体 | 安装命令 | 装好后的命令 |
 | --- | --- | --- |
+| OpenCode | `npm install -g opencode-ai` | `opencode` |
+| Kimi Code | `npm install -g @moonshot-ai/kimi-code` | `kimi` |
 | Qwen Code | `npm install -g @qwen-code/qwen-code` | `qwen` |
 | GitHub Copilot | `npm install -g @github/copilot` | `copilot` |
 | Cline | `npm install -g cline` | `cline` |
+| Kilo | `npm install -g @kilocode/cli` | `kilo` |
 
-DeepSeek Harness 在 Mac 上装好它的桌面应用就行，在 Windows 上要能在终端里运行 `dsh`。应用还认得这些：Amp、Google Antigravity、Auggie CLI、Autohand Code、Bob、Codebuddy Code、Cortex Code、Corust Agent、crow-cli、Cursor、DeepAgents、Devin、DimCode、Dirac、Factory Droid、fast-agent、GLM Agent、goose、Grok Build、Harn、Junie、Kilo、Kimchi、Kimi Code、Kiro CLI、MiniMax Code、Minion Code、Mistral Vibe、Muse Code、Nova、OpenCode、pi ACP、Qoder CLI、siGit Code、Stakpak、VT Code。
+DeepSeek Harness 在 Mac 上装好它的桌面应用就行，在 Windows 上要能在终端里运行 `dsh`。应用还认得这些：Amp、Google Antigravity、Auggie CLI、Autohand Code、Bob、Codebuddy Code、Cortex Code、Corust Agent、crow-cli、Cursor、DeepAgents、Devin、DimCode、Dirac、Factory Droid、fast-agent、GLM Agent、goose、Grok Build、Harn、Junie、Kimchi、Kiro CLI、MiniMax Code、Minion Code、Mistral Vibe、Muse Code、Nova、pi ACP、Qoder CLI、siGit Code、Stakpak、VT Code。
 
 写着「这台电脑上找不到」的，是你选过、但电脑上没有的。以前用「下载并运行」选的也会这样，它没有装到电脑上。照上面装好它，或另选一个。
 
@@ -65,7 +68,7 @@ DeepSeek Harness 在 Mac 上装好它的桌面应用就行，在 Windows 上要�
 
 | 设置 | 怎么选 |
 | --- | --- |
-| [用账号还是 API Key](app:settings/kernel/acct) | Codex 和 DeepSeek Harness 可以选；下面说的是 Codex。「ChatGPT 账号（自动选择）」用已登录的那一处，见下面；「OpenAI API」按用量付费，只支持 OpenAI 官方的 Key |
+| [用账号还是 API Key](app:settings/kernel/acct) | Codex 和 DeepSeek Harness 可以选；下面说的是 Codex。「ChatGPT 账号」用已登录的那一处，见下面；「OpenAI API」按用量付费，只支持 OpenAI 官方的 Key |
 | [登录](app:settings/kernel/kernelLogin) | Codex 和 Claude Code 可以在这里打开浏览器登录或退出登录，和终端里的登录互不影响。5 分钟内没登完要重来 |
 | [对话用的模型](app:settings/kernel/mainModel) | 不选就用 AI 引擎自己的默认模型（「引擎默认」）。新出的模型点「刷新列表」 |
 | [对话思考强度](app:settings/kernel/mainEffort) | 越高想得越久，也越费额度。「应用默认」：平时对话按 AI 引擎自己的设置，她主动开口时用低强度，更快、更省 |
@@ -148,9 +151,9 @@ ACP 智能体用它自己的登录，不能改用 API Key。DeepSeek Harness 例
 
 ## 常见问题
 
-**没有「测试连接」**：只有 Pi 有。外部 AI 引擎直接跟她说句话就知道通不通。
+**不知道通不通**：点[测试连接](app:settings/kernel/mtest)后面的「测试」。它用现在选的引擎、账号和模型发一次很短的请求，会用掉一点额度。
 
-**终端里登录了，这里还写未登录**：点「重新检测」，并选「ChatGPT 账号（自动选择）」，不要选「OpenAI API」。
+**终端里登录了，这里还写未登录**：点「重新检测」，并选「ChatGPT 账号」，不要选「OpenAI API」。
 
 **想让 Codex 用别家的兼容接口**：「OpenAI API」只能用 OpenAI 官方的 Key。别家的接口，用 Pi 的「兼容 API」。
 

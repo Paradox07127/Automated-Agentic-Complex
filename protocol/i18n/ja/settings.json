@@ -49,7 +49,7 @@
     },
     "acct": {
       "deepseekLogin": "DeepSeek アカウント",
-      "chatgpt": "ChatGPT アカウント（自動）"
+      "chatgpt": "ChatGPT アカウント"
     },
     "defaultAccount": "デフォルトのアカウント",
     "appDefault": "アプリのデフォルト",

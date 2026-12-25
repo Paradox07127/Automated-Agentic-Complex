@@ -29,14 +29,16 @@ export function useConnectionTest(rev: string, call: () => Promise<TestResult>, 
 const useKeySaves = create(() => ({ n: 0 }));
 export const keySaved = () => useKeySaves.setState((s) => ({ n: s.n + 1 }));
 
-/** 测试 of the model connection in use (Pi's own). */
+/** 测试 of the engine in use, over the way to its account that runs now. */
 export function useModelTest() {
-  const { model: { vals }, models } = useSettings();
+  const { model: { vals }, models, runtime } = useSettings();
   const cfg = models?.backends[models.provider];
   // The compatible service's address is the shell's.
   const llm = useServiceRecords().data?.llm;
   const saves = useKeySaves((s) => s.n);
-  const rev = [models?.provider, cfg?.pi_provider, cfg?.has_key, cfg?.model, cfg?.base_url, llm?.mode, llm?.url, saves, vals.provider, vals.acct, vals.mainModel].join('\n');
+  const using = runtime?.wire.routes.chat.using;
+  const signedIn = runtime?.runtimes.find((r) => r.id === runtime.selected)?.authenticated;
+  const rev = [models?.provider, cfg?.pi_provider, cfg?.has_key, cfg?.model, cfg?.base_url, llm?.mode, llm?.url, saves, vals.provider, vals.acct, vals.mainModel, vals.kernel, vals.acpAgent, vals.exe, signedIn, using?.backend, using?.auth_source].join('\n');
   return useConnectionTest(rev, async () => {
     const r = await testModels();
     return { ok: true, text: i18next.t('settingsGroups:shared.connectedDetail', { detail: modelTestText(r) }), served: r.served_context_window };

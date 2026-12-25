@@ -64,6 +64,20 @@ function ApiAccount({ svc, disabled }: { svc: ModelProvider; disabled: boolean }
   );
 }
 
+/** 测试连接 of the engine in use. */
+export function ModelTestRow() {
+  const { t } = useTranslation('settingsGroups');
+  const { ro, agentdOff } = useSettings();
+  const { test, testing, runTest } = useModelTest();
+  return (
+    <TestRow id="mtest" title={labelOf('mtest')} desc={i18next.t('settings:rowDesc.mtest')} testing={testing} test={test}>
+      <Btn size="sm" loading={testing} disabled={ro} disabledReason={agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onClick={() => void runTest()}>
+        {t('shared.test')}
+      </Btn>
+    </TestRow>
+  );
+}
+
 export function PiSections({ provider, background }: { provider?: ReactNode; background?: ReactNode }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, ro, agentdOff, models } = useSettings();
@@ -74,7 +88,6 @@ export function PiSections({ provider, background }: { provider?: ReactNode; bac
   const [catalogFailed, setCatalogFailed] = useState<string | null>(null);
   const [fetching, setFetching] = useState(false);
   const [all, setAll] = useState(false);
-  const { test, testing, runTest } = useModelTest();
   const svc = String(model.value('svc') ?? models?.provider ?? 'chatgpt') as ModelProvider;
   const cfg = models?.backends[svc];
   const picked = catalog?.models.find((m) => m.id === String(model.value('chatModel') ?? ''));
@@ -214,11 +227,7 @@ export function PiSections({ provider, background }: { provider?: ReactNode; bac
         {levels && (
           <SetRow id="think" title={labelOf('think')} desc={i18next.t('settings:rowDesc.think')} info={t('model.thinkInfo')} control={c.select('think', thinkOptions(levels))} />
         )}
-        <TestRow id="mtest" title={labelOf('mtest')} desc={i18next.t('settings:rowDesc.mtest')} testing={testing} test={test}>
-          <Btn size="sm" loading={testing} disabled={ro} disabledReason={agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onClick={() => void runTest()}>
-            {t('shared.test')}
-          </Btn>
-        </TestRow>
+        <ModelTestRow />
         {svc === 'compatible' && (
           <>
             <SetRow

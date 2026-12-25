@@ -43,7 +43,7 @@ Each engine card shows its state. When the selected engine cannot be used, a not
 
 ### Install an ACP agent
 
-The app lists only the agents installed on this computer, and downloads none for you. If the one you want is not listed, install it yourself:
+The engine cards list only the agents installed on this computer. **More Engines**, below the cards, lists a few common ones; **Run in Terminal** installs one with the command in the table below. Install any other yourself:
 
 1. Install the agent as its own website says.
 2. Run its command once in the terminal, and sign in as it asks.
@@ -53,11 +53,14 @@ You can install these in the terminal with npm, which needs Node.js:
 
 | Agent | Command to install it | Its command afterwards |
 | --- | --- | --- |
+| OpenCode | `npm install -g opencode-ai` | `opencode` |
+| Kimi Code | `npm install -g @moonshot-ai/kimi-code` | `kimi` |
 | Qwen Code | `npm install -g @qwen-code/qwen-code` | `qwen` |
 | GitHub Copilot | `npm install -g @github/copilot` | `copilot` |
 | Cline | `npm install -g cline` | `cline` |
+| Kilo | `npm install -g @kilocode/cli` | `kilo` |
 
-For DeepSeek Harness, install its desktop app on a Mac; on Windows, the terminal must be able to run `dsh`. The app also knows these: Amp, Google Antigravity, Auggie CLI, Autohand Code, Bob, Codebuddy Code, Cortex Code, Corust Agent, crow-cli, Cursor, DeepAgents, Devin, DimCode, Dirac, Factory Droid, fast-agent, GLM Agent, goose, Grok Build, Harn, Junie, Kilo, Kimchi, Kimi Code, Kiro CLI, MiniMax Code, Minion Code, Mistral Vibe, Muse Code, Nova, OpenCode, pi ACP, Qoder CLI, siGit Code, Stakpak, VT Code.
+For DeepSeek Harness, install its desktop app on a Mac; on Windows, the terminal must be able to run `dsh`. The app also knows these: Amp, Google Antigravity, Auggie CLI, Autohand Code, Bob, Codebuddy Code, Cortex Code, Corust Agent, crow-cli, Cursor, DeepAgents, Devin, DimCode, Dirac, Factory Droid, fast-agent, GLM Agent, goose, Grok Build, Harn, Junie, Kimchi, Kiro CLI, MiniMax Code, Minion Code, Mistral Vibe, Muse Code, Nova, pi ACP, Qoder CLI, siGit Code, Stakpak, VT Code.
 
 “Not on this computer” marks an agent you picked that is not installed here. One you used through “Download and Run” before shows this too, as it was never installed. Install it as above, or pick another one.
 
@@ -65,7 +68,7 @@ For DeepSeek Harness, install its desktop app on a Mac; on Windows, the terminal
 
 | Setting | How to choose |
 | --- | --- |
-| [Account or API key](app:settings/kernel/acct) | A choice for Codex and DeepSeek Harness only; this describes Codex. “ChatGPT Account (Automatic)” uses whichever sign-in works, see below. “OpenAI API” is pay as you go, and supports only official OpenAI keys |
+| [Account or API key](app:settings/kernel/acct) | A choice for Codex and DeepSeek Harness only; this describes Codex. “ChatGPT Account” uses whichever sign-in works, see below. “OpenAI API” is pay as you go, and supports only official OpenAI keys |
 | [Sign In](app:settings/kernel/kernelLogin) | Sign in to Codex or Claude Code, or out of it, in the browser here. The sign-in in the terminal is not affected. If you do not finish signing in within 5 minutes, start again |
 | [Model for Chat](app:settings/kernel/mainModel) | If you choose none, the AI engine’s own default model is used (“Engine Default”). For newly released models, click “Refresh List” |
 | [Thinking Level for Chat](app:settings/kernel/mainEffort) | Higher means she thinks longer, and uses more quota. **App Default**: your chats use the engine's own setting, and lines she starts herself use Low, which is faster and cheaper |
@@ -148,9 +151,9 @@ To switch back: click the Pi card.
 
 ## Common questions
 
-**There is no “Test Connection”**: only Pi has it. For an external AI engine, just say something to her to see if it works.
+**You are not sure it works**: click “Test” next to [Test Connection](app:settings/kernel/mtest). It sends one very short request with the engine, account and model you picked, which uses a little of your allowance.
 
-**I signed in in the terminal, but it still says not signed in here**: click “Check Again”, and pick “ChatGPT Account (Automatic)”, not “OpenAI API”.
+**I signed in in the terminal, but it still says not signed in here**: click “Check Again”, and pick “ChatGPT Account”, not “OpenAI API”.
 
 **You want Codex to use another provider’s compatible API**: “OpenAI API” works only with an official OpenAI key. For other providers, use Pi’s “Compatible API”.
 

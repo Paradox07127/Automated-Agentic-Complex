@@ -15,6 +15,8 @@
   padding: 0 var(--ef-sp-14) 0 0;
   background: var(--ef-k-fold);
   color: var(--ef-k-w85);
+  --ef-kit-info-mark: currentColor;
+  --ef-kit-info-mark-rim: var(--ef-k-w62);
   font: var(--ef-fw-regular) var(--ef-fs-text) / 1.45 var(--ef-font-sans);
 }
 
@@ -38,13 +40,28 @@
   color: var(--ef-hud-ink);
 }
 
-/* With an ⓘ the toggle ends at its text so the ⓘ sits beside it; the right slot keeps the far end. */
+/* With an ⓘ the toggle ends at its text so the ⓘ sits beside it; the whole band still toggles, its ▼ at the right end. */
+.fold[data-info] .line {
+  position: relative;
+}
+
 .fold[data-info] .head {
   flex: 0 1 auto;
 }
 
-.fold[data-info] .right {
-  margin-left: auto;
+.fold[data-info] .head::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+.fold[data-info] .line > [data-stub='InfoTip'] {
+  z-index: 1;
+}
+
+.fold[data-info] .caret {
+  position: absolute;
+  right: var(--ef-sp-14);
 }
 
 .fold[data-compact] .line {
