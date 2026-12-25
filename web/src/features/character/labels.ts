@@ -11,8 +11,9 @@ const DOING: Record<string, string> = labelTable(
 
 const doingWord = (key: string | null): string | null => (key == null ? null : (DOING[key] ?? null));
 
-/** What her body does now, in words; null where there is no word for it. */
+/** What her body does now, in words; null where there is no word for it, as for a dance or motion the user plays. */
 export function bodyDoing({ behavior, body }: WireDiagState): string | null {
+  if (behavior.body_state?.holder === 'user') return null;
   const run = behavior.running[0];
   const onWindow = run?.type === 'sit' && (run.target as { kind: string } | null)?.kind === 'window';
   return doingWord(onWindow ? 'window_top' : run?.type ?? body.activity);

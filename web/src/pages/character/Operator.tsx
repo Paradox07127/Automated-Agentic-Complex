@@ -136,7 +136,7 @@ export function Operator(p: OperatorProps) {
   useRosterFollowsLook(look.id);
   const importState = useImportState();
   const plugins = usePlugins();
-  const { data: doing } = useDiagState({ select: bodyDoing });
+  const { data: doing } = useDiagState({ refetchInterval: 5_000, select: bodyDoing });
   const pane = p.pane ?? 'motion';
   const [lookTab, setLookTab] = useState<LookTab>('look');
   const [facial, setFacial] = useState<{ character: string; id: string | null }>({ character: p.current, id: null });

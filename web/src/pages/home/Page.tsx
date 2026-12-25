@@ -131,7 +131,7 @@ export function HomePage() {
   const snapshotOn = pendingOn || remindersOn;
   const { q, data: snap } = useOverview(snapshotOn);
   // The shell reads it again when quiet, 开会 or the pause changes.
-  const nowQ = useDiagState({ refetchInterval: 60_000, select: doingOf });
+  const nowQ = useDiagState({ refetchInterval: 5_000, select: doingOf });
   const now = useNow();
   const act = useOverviewActions(() => void q.refetch());
   const [quitting, setQuitting] = useState(false);
