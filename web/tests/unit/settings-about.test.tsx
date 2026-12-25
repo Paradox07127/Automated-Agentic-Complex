@@ -38,3 +38,11 @@ it('keeps 更新渠道 while updates are not checked by themselves, since 检查
   render(<SettingsHost native={{ ...native, saved: { ...native.saved, update: false } }}><AboutGroup /></SettingsHost>);
   expect(screen.getByRole('group', { name: '更新渠道' })).toBeTruthy();
 });
+
+it('opens the repository in the browser from the version card', () => {
+  window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+  const url = vi.spyOn(window.agenticComplex.open, 'url');
+  render(<SettingsHost><AboutGroup /></SettingsHost>);
+  fireEvent.click(screen.getByRole('button', { name: 'GitHub' }));
+  expect(url).toHaveBeenCalledWith('https://github.com/Paradox07127/Automated-Agentic-Complex');
+});

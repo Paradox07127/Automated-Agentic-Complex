@@ -1,7 +1,9 @@
+import ids from '../../../../../protocol/ids.json' with { type: 'json' };
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type AppInfo } from '../../../bridge';
 import { useBackendRecovering, useRuntimeSnapshot } from '../../../data/runtimeSnapshot';
+import { openWeb } from '../../../features/help/open';
 import i18next from '../../../i18n';
 import { setDevMode, useDevMode } from '../../../shell/devMode';
 import { appAction } from '../api';
@@ -49,6 +51,9 @@ export function AboutGroup() {
           <span className={styles.meta}>
             <span>{info?.os ?? '—'}</span>
           </span>
+          <Btn size="sm" icon="github" onClick={() => openWeb(ids.urls.update_repo)}>
+            GitHub
+          </Btn>
         </div>
       </Slab>
       <SetRow
