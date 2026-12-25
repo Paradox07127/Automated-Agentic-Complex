@@ -113,8 +113,10 @@
   border-bottom: 1px solid var(--ef-line-strong);
 }
 
+/* As wide as the reading, its border taken from the padding: opening the box moves neither the track nor the number. */
 .edit {
-  width: 64px;
+  width: 60px;
+  padding: 0 9px;
   border: 1px solid var(--ef-rule);
   border-bottom: 2px solid var(--ef-trace);
   background: var(--ef-raised);

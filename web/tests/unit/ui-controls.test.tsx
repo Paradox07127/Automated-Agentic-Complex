@@ -120,3 +120,14 @@ it('a number box takes back what it shows, and a count written with K or M', () 
   enter('200000');
   expect(change.mock.calls).toEqual([[128_000], [1_500_000], [200_000]]);
 });
+
+it("a slider's reading opens with its number selected, and a digit typed on the slider stays in front of the next", () => {
+  render(<Slider label="音量" value={100} min={0} max={200} unit="%" />);
+  const box = () => screen.getByRole<HTMLInputElement>('spinbutton');
+  const selected = () => box().value.slice(box().selectionStart!, box().selectionEnd!);
+  fireEvent.click(screen.getByRole('button'));
+  expect(selected()).toBe('100');
+  fireEvent.keyDown(box(), { key: 'Escape' });
+  fireEvent.keyDown(screen.getByRole('slider'), { key: '1' });
+  expect([box().value, selected()]).toEqual(['1', '']);
+});

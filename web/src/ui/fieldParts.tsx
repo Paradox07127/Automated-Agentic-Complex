@@ -74,6 +74,8 @@ export function TypeIn({
   const [note, tell] = useValueNote({ label, min, max });
   // The box's text as typed, read by commit: Enter commits and the blur that follows finds nothing left to commit.
   const typed = useRef<string | null>(null);
+  // Opened by a click: typing replaces the number. Opened by a digit typed on the slider: the next one goes after it.
+  const clicked = useRef(false);
   const setDraft = (s: string | null) => {
     typed.current = s;
     setDraftState(s);
@@ -91,7 +93,7 @@ export function TypeIn({
   if (draft === null)
     return (
       <>
-        <button type="button" className={className} disabled={disabled} aria-label={t('clickToType', { label, value: text })} onClick={() => setDraft(String(value))}>
+        <button type="button" className={className} disabled={disabled} aria-label={t('clickToType', { label, value: text })} onClick={() => ((clicked.current = true), setDraft(String(value)))}>
           {children}
         </button>
         {note}
@@ -109,6 +111,10 @@ export function TypeIn({
       aria-valuemax={max}
       value={draft}
       autoFocus
+      onFocus={(e) => {
+        if (clicked.current) e.currentTarget.select();
+        clicked.current = false;
+      }}
       onChange={(e) => setDraft(e.currentTarget.value)}
       onBlur={commit}
       onKeyDown={(e) => {
