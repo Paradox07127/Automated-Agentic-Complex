@@ -1150,17 +1150,8 @@ class CharacterAgentController:
             with self._lock:
                 self._side_runtimes.pop(line_id, None)
                 retired = runtime is not self._embodied
-                warm = not retired and runtime.fresh_turns and not self._closing
             if retired:
                 runtime.close()
-            if warm:
-                def warm_next():
-                    try:
-                        runtime.prewarm(harness_tools=False)
-                    except ValueError as error:
-                        if str(error) != 'runtime_changed':
-                            raise
-                threading.Thread(target=warm_next, name='embodied-warm', daemon=True).start()
 
     def _line_runtime(self, config, actor_id, native):
         runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir),
