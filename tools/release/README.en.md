@@ -127,7 +127,7 @@ The release entry point is `bash app/build_app.sh`, which calls `tools/release/r
 | Key | Default | Meaning |
 |---|---|---|
 | `product_name` | `"Agentic Complex"` | `productName` of `Resources/app/package.json`, plus `CFBundleName` and `CFBundleDisplayName`. The app directory stays `Agentic Complex.app` |
-| `app_version` | `"0.2.0"` | `version` of `Resources/app/package.json` and `CFBundleShortVersionString` |
+| `app_version` | `"0.3.0"` | `version` of `Resources/app/package.json` and `CFBundleShortVersionString` |
 
 The other keys are in [release profile](#release-profile).
 

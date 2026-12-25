@@ -30,7 +30,7 @@ MESHOPTIMIZER_LICENSE = RENDERER_SOURCES / 'common/third_party/meshoptimizer/LIC
 # The release's distribution id, agentd port and app version when the packager is given none.
 DEFAULT_ID = 'local.agenticcomplex.companion'
 DEFAULT_PORT = 48800
-DEFAULT_APP_VERSION = '0.2.0'
+DEFAULT_APP_VERSION = '0.3.0'
 # Parts of the standalone CPython prefix agentd never loads: bin/python3.12 links no libpython, and nothing imports Tk.
 PYTHON_SKIPPED = ('include', 'share', 'lib/pkgconfig', 'lib/libpython3.12.dylib', 'bin/python3-config', 'bin/python3.12-config',
                   *('lib/python3.12/' + name for name in ('site-packages', 'test', 'tkinter', 'idlelib', 'turtledemo', 'ensurepip',

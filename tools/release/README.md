@@ -129,7 +129,7 @@ bash app/build_app.sh --check            # 只检查前提，不构建
 | 键 | 默认 | 含义 |
 |---|---|---|
 | `product_name` | `"Agentic Complex"` | `Resources/app/package.json` 的 `productName`，以及 `CFBundleName`、`CFBundleDisplayName`。app 目录名仍是 `Agentic Complex.app` |
-| `app_version` | `"0.2.0"` | `Resources/app/package.json` 的 `version` 和 `CFBundleShortVersionString` |
+| `app_version` | `"0.3.0"` | `Resources/app/package.json` 的 `version` 和 `CFBundleShortVersionString` |
 
 其余键见[发行配置](#发行配置)。
 
