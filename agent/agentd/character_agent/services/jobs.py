@@ -244,14 +244,14 @@ class JobStore:
         """Forget the words these turns added and what the job's runs in the run store `runs` keep of them;
         of a task that goes on from one of these turns, also what it was to do. A finished job that was to go on with these words alone,
         and whose engine has none of them, is finished again. Of each job that held some: (the job, the tasks of an
-        earlier version renamed for that, whether the run under way has read one)."""
+        earlier version renamed for that, whether the run under way has read one). The caller, who holds both locks, commits."""
         found = []
         with (runs.lock if runs is not None else nullcontext()), self.lock:
             went_on = runs.continuations(run_ids) if runs is not None else set()
             if went_on: self._rename('task', runs.unsay(went_on, goal=True), '')
             went_on |= set(run_ids)
             for ident, title, state, run_id, raw, result in self.db.execute(
-                    "SELECT job_id,title,state,run_id,payload,result FROM personal_jobs WHERE payload IS NOT NULL").fetchall():
+                    "SELECT job_id,title,state,run_id,payload,result FROM personal_jobs WHERE json_valid(payload)").fetchall():
                 payload = json.loads(raw)
                 took_over = payload.get('resume_run_id') in went_on
                 gone = [word for word in payload.get('added', ()) if word['run_id'] in run_ids]
@@ -273,7 +273,6 @@ class JobStore:
                 # A run names its task by the whole request, the taken-back words with it.
                 self._rename('task', tasks, job['title'])
                 found.append((job, tasks, read and state in ('running', 'waiting_user')))
-            self.db.commit()
         return found
 
     def _unresume(self, ident, run_id, payload):
@@ -298,7 +297,7 @@ class JobStore:
         found = []
         with runs.lock, self.lock:
             for ident, state, run_id, raw in self.db.execute(
-                    "SELECT job_id,state,run_id,payload FROM personal_jobs WHERE payload IS NOT NULL").fetchall():
+                    "SELECT job_id,state,run_id,payload FROM personal_jobs WHERE json_valid(payload)").fetchall():
                 payload = json.loads(raw)
                 own = {row[0] for row in self.db.execute('SELECT run_id FROM personal_job_runs WHERE job_id=?', (ident,))}
                 if readers.isdisjoint(own | {payload.get('resume_run_id')}): continue

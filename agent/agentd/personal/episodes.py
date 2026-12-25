@@ -91,7 +91,8 @@ class Episodes:
                 return
             self.db.execute("DELETE FROM episodes_fts")
             for row_id, title, description, *lists in self.db.execute(
-                    "SELECT id, title, description, threads, user_actions, agent_actions FROM episodes").fetchall():
+                    "SELECT id, title, description, threads, user_actions, agent_actions FROM episodes"
+                    " WHERE json_valid(threads) AND json_valid(user_actions) AND json_valid(agent_actions)").fetchall():
                 threads, asked, done = map(json.loads, lists)
                 self.db.execute("INSERT INTO episodes_fts (rowid, body) VALUES (?, ?)",
                                 (row_id, _body(title, description, threads, [*asked, *done])))
@@ -159,7 +160,7 @@ class Episodes:
     def delete_permissions(self, revoked, dry=False):
         with self.lock:
             ids=[]
-            for ident,threads in self.db.execute('SELECT id,threads FROM episodes'):
+            for ident,threads in self.db.execute('SELECT id,threads FROM episodes WHERE json_valid(threads)'):
                 if {r for t in json.loads(threads) for r in t['requires']}.intersection(revoked): ids.append(ident)
             return ids if dry else self._delete(ids)
 

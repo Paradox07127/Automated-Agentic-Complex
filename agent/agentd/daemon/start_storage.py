@@ -51,9 +51,9 @@ def follow_work_records(memory):
         memory.db.execute("DELETE FROM task_cards WHERE id LIKE 'task-role-%'")
         for table, where in (("session_summaries", "1"), ("task_cards", "1"),
                              ("day_summaries", "period = 'day' AND sources NOT LIKE '%\"tl-%'"),
-                             ("day_summaries", "period = 'week' AND NOT EXISTS (SELECT 1 FROM day_summaries d, json_each("
+                             ("day_summaries", "period = 'week' AND json_valid(sources) AND NOT EXISTS (SELECT 1 FROM day_summaries d, json_each("
                               f"day_summaries.sources) s WHERE d.id = s.value AND d.{typed})")):
-            memory.db.execute(f"UPDATE {table} SET {without} WHERE {typed} AND {where}")
+            memory.db.execute(f"UPDATE {table} SET {without} WHERE {typed} AND json_valid(requires) AND {where}")
         memory.db.commit()
 
 
@@ -67,12 +67,12 @@ def make_coding_tasks_jobs(db):
         told = {row[0] for row in db.execute("SELECT delivery_id FROM personal_delivery_events WHERE state='told'")}
         for ident, engine, folder, title, mode, state, created, updated, result, asked in db.execute(
                 "SELECT task_id,target,cwd,title,mode,state,created_at,updated_at,result_json,requested_by FROM tasks"
-                " WHERE target!='character'").fetchall():
+                " WHERE target!='character' AND json_valid(COALESCE(result_json,'null')) AND json_valid(COALESCE(requested_by,'null'))").fetchall():
             result, asked = json.loads(result or "null") or {}, json.loads(asked or "null") or {}
             lines = "SELECT text FROM own_session_lines JOIN own_sessions USING(session_id) WHERE origin=? AND role IN "
             first = db.execute(lines + "('user') ORDER BY own_session_lines.seq LIMIT 1", (ident,)).fetchone()
             last = db.execute(lines + "('agent','error') ORDER BY own_session_lines.seq DESC LIMIT 1", (ident,)).fetchone()
-            allowed = db.execute("SELECT json_extract(attrs_json,'$.once') FROM task_events WHERE task_id=? AND kind='approved'", (ident,)).fetchone()
+            allowed = db.execute("SELECT json_extract(IIF(json_valid(attrs_json),attrs_json,NULL),'$.once') FROM task_events WHERE task_id=? AND kind='approved'", (ident,)).fetchone()
             conversation = db.execute("SELECT id FROM conversations WHERE id=?", (asked.get("conversation_id"),)).fetchone()
             if state in never:
                 state, result = "cancelled", {"reason": never[state]}
@@ -120,12 +120,12 @@ def merge_text_consents(memory, activity, path):
             db.execute("UPDATE screen_summaries SET screen = screen | ?", (FROM_SCREEN,))
             for table, column, at, mark, where in (
                     ("day_summaries", "requires", "$[#]", "window_text", """sources LIKE '%"tl-%'"""),
-                    ("day_summaries", "requires", "$[#]", "window_text", "EXISTS (SELECT 1 FROM day_summaries d, json_each(day_summaries.sources) s"
+                    ("day_summaries", "requires", "$[#]", "window_text", "json_valid(sources) AND EXISTS (SELECT 1 FROM day_summaries d, json_each(day_summaries.sources) s"
                      """ WHERE d.id = s.value AND d.requires LIKE '%"window_text"%')"""),
                     ("episodes", "threads", "$[0].requires[#]", "window_text", """(apps != '[]' OR threads LIKE '%"tl-%')"""),
                     ("facts", "evidence", "$[#]", "requires:window_text",
                      """(source = 'observed_context' OR source = 'inferred_hypothesis' AND evidence LIKE '%"windows:%')""")):
-                db.execute(f"UPDATE {table} SET {column} = json_insert({column}, ?1, ?2) WHERE {where} AND NOT instr({column}, ?3)",
+                db.execute(f"UPDATE {table} SET {column} = json_insert({column}, ?1, ?2) WHERE json_valid({column}) AND {where} AND NOT instr({column}, ?3)",
                            (at, mark, f'"{mark}"'))
     memory.set_setting("text_consents_merged", "1")
 

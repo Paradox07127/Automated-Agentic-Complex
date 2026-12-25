@@ -7,6 +7,8 @@ from unittest import mock
 
 import support
 from character_agent.services.jobs import JobStore, JobCoordinator
+from character_agent.services.store import RunStore
+from personal.history import History
 from personal.memory import Memory
 from infra.store import open_store
 
@@ -58,6 +60,39 @@ class JobTests(unittest.TestCase):
         with mock.patch('character_agent.services.jobs.job_record', side_effect=lambda row, private: row) as decoded:
             self.store.by_run(jobs[5]['run_id'])
         self.assertEqual(decoded.call_count, 1)
+
+    def topic_with_a_turn(self, runs):
+        """clear() and delete() of a history whose one topic holds the turn 'said'."""
+        history = History(self.db, character_id='aster')
+        topic = history.conversations.create('话题')
+        history.record(turn_id='said', source='text', character_id='aster', persona_revision=None, user_text='再加上张三的工资',
+                       reply='好', state='completed', started_at=1)
+        return lambda: history.clear(runs), lambda: history.conversations.delete(topic['id'], {'expected_version': topic['revision']}, runs=runs)
+
+    def test_a_clear_or_a_delete_that_failed_finds_the_job_that_read_the_words_again(self):
+        fail = mock.Mock()
+        runs = RunStore(Path(self.tmp.name) / 'runs.sqlite', forget_files=fail); self.addCleanup(runs.close)
+        for n in range(2):
+            with self.subTest(('clear', 'delete')[n]):
+                forget = self.topic_with_a_turn(runs)[n]
+                job = self.job(); self.store.claim()
+                _, word = self.store.add(job['job_id'], job['run_id'], '再加上张三的工资', '', 'said')
+                self.store.mark_read(job['run_id'], word, True)
+                fail.side_effect = [sqlite3.OperationalError('database or disk is full'), None]
+                with self.assertRaises(sqlite3.OperationalError): forget()
+                self.assertIn('张三', self.store.get(job['job_id'], private=True)['payload']['user_request'])
+                self.assertEqual([(found['job_id'], read) for found, _, read in forget()[1]], [(job['job_id'], True)])
+                self.assertNotIn('张三', self.store.get(job['job_id'], private=True)['payload']['user_request'])
+                self.store.settle(job['job_id'], 'cancelled')
+
+    def test_a_job_whose_payload_cannot_be_read_stops_no_deletion(self):
+        runs = RunStore(Path(self.tmp.name) / 'runs.sqlite'); self.addCleanup(runs.close)
+        job = self.job()
+        self.db.execute("UPDATE personal_jobs SET state='succeeded',payload='{bad'"); self.db.commit()
+        for n in range(2):
+            self.topic_with_a_turn(runs)[n]()
+            self.assertEqual(self.db.execute('SELECT COUNT(*) FROM history_turns').fetchone()[0], 0)
+        self.assertEqual(self.store.forget_facts({'f'}, {job['run_id']}, runs), [])
 
     def test_worker_rolls_back_sqlite_error_and_runs_next_job(self):
         job = self.job(); failed = threading.Event(); ran = threading.Event()

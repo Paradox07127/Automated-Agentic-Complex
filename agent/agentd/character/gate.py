@@ -43,7 +43,8 @@ class Gate:
                 # an earlier version muted drinks of water apart from breaks
                 self.muted = frozenset("break" if kind == "water" else kind
                                        for (kind,) in db.execute("SELECT kind FROM gate_mute"))
-                stored = dict(db.execute("SELECT key, value FROM proactive_settings").fetchall())
+                stored = dict(db.execute("SELECT key, value FROM proactive_settings WHERE key != 'quiet_minute_ranges'"
+                                         " OR json_valid(value)").fetchall())
             self._rests = {key.removeprefix("rest."): day for key, day in stored.items() if key.startswith("rest.")}
             if "quiet_minute_ranges" in stored:
                 self.quiet_settings = stored["quiet_enabled"] == "true", json.loads(stored["quiet_minute_ranges"])

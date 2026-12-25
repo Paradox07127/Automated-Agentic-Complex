@@ -30,7 +30,7 @@ from sessions.own import OwnSession, SessionManager  # noqa: E402
 from character_agent.services.settings import RuntimeSettings  # noqa: E402
 from character_agent.services.workspace import WorkspaceService  # noqa: E402
 from infra import paths  # noqa: E402
-from infra.store import open_store  # noqa: E402
+from infra.store import open_activity, open_store  # noqa: E402
 from test_sessions import fake_argv  # noqa: E402
 from motion.installed import RUN_DIR  # noqa: E402
 from motion.performer import TRIED_DIR  # noqa: E402
@@ -144,9 +144,9 @@ class ResetTest(unittest.TestCase):
                                                           "runs.sqlite", "character-workspace.sqlite"})
         self.assertFalse(any(line["rows"].values()), line["rows"])
         self.assertTrue(all(n > 0 for n in line["deleted"].values()), line["deleted"])
-        self.assertEqual({table for path, tables in stores.items() for table in tables
-                          if self.count(path.relative_to(self.state), table)}, KEPT | {"now", "character_metadata"})
-        self.assertNotIn(b"typed-words", paths.timeline_db(self.state).read_bytes())
+        self.assertEqual({path.name for path in stores if not path.exists()}, {"activity.sqlite", "attention.sqlite", "timeline.sqlite"})
+        self.assertEqual({table for path, tables in stores.items() if path.exists() for table in tables
+                          if self.count(path.relative_to(self.state), table)}, KEPT | {"character_metadata"})
         self.assertIsNone(RuntimeSettings(self.state, lambda provider: None).snapshot()["scope_id"])
         self.assertEqual([d for d in gone if d.exists()], [])
         self.assertTrue(outside.exists())
@@ -201,11 +201,14 @@ class ResetLocalDataTest(unittest.TestCase):
         self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["characters"],
                          {"aster": {"motion": {"driver": "game"}}, "birch": {"persona": {"overrides": {"identity": "测试员"}}}})
 
-    def test_a_corrupt_store_is_removed_and_the_others_are_still_cleared(self):
+    def test_a_corrupt_store_is_removed_and_so_are_the_files_agentd_rebuilds_whatever_tables_they_hold(self):
         attention = AttentionStore(self.state / "attention.sqlite", Blacklist(self.state / "blacklist.json"))
         attention.ingest({"ts": time.time(), "idle_s": 0, "front": {"app": "Xcode", "window_id": 7}}, absent=False)
         attention.close()
-        self.assertGreater(self.count("attention.sqlite", "events"), 0)
+        with closing(open_activity(self.state / "activity.sqlite")) as db:
+            db.execute("CREATE TABLE observation_content (text TEXT)")  # an earlier version's
+        Timeline(paths.timeline_db(self.state), Blacklist(self.state / "blacklist.json")).close()
+        (self.state / "timeline.sqlite-wal").write_bytes(b"junk")
         (self.state / "agentd.sqlite").write_bytes(b"not a database " * 512)
         (self.state / "agentd.sqlite-wal").write_bytes(b"junk")
         (self.state / "capture.jsonl").write_text('{"ts": 1}\n', encoding="utf-8")
@@ -219,11 +222,8 @@ class ResetLocalDataTest(unittest.TestCase):
         code, line = reset_local_data(self.state)
         self.assertEqual(code, 0, line)
         self.assertEqual((line["removed_corrupt"], line["rows"]),
-                         (["agentd.sqlite"], {"events": 0}))
-        self.assertGreater(line["deleted"]["events"], 0)
-        self.assertFalse((self.state / "agentd.sqlite").exists())
-        self.assertFalse((self.state / "agentd.sqlite-wal").exists())
-        self.assertEqual(self.count("attention.sqlite", "events"), 0)
+                         (["agentd.sqlite"], {}))
+        self.assertEqual(list(self.state.glob("*.sqlite*")), [])
         for gone in (self.state / "inbox.json", self.state / "capture.jsonl", self.state / "proactive-judge.jsonl", self.state / "trace-archive", paths.focus(self.state)):
             self.assertFalse(gone.exists(), gone)
         open_store(self.state / "agentd.sqlite").close()  # agentd starts over on an empty store
@@ -249,10 +249,13 @@ class ResetLocalDataTest(unittest.TestCase):
                 self.assertNotIn(word.encode(), path.read_bytes(), path.name)
         open_store(self.state / "agentd.sqlite", move_out, merge).close()
 
-    def test_the_inbox_and_focus_files_set_aside_as_unreadable_go_too_and_one_that_stays_is_said(self):
+    def test_the_files_set_aside_as_unreadable_go_too_and_one_that_stays_is_said(self):
         settings = self.state / "voice-tuning.json.unreadable"  # a setting's, which stays
         aside = [self.state / name for name in ("inbox.json.unreadable", "inbox.json.unreadable-2", "focus.json.unreadable",
-                                             "agentd.before-update.sqlite")]
+                                             "agentd.before-update.sqlite", "character-agent/runs.sqlite.unreadable",
+                                             "character-agent/runs.sqlite-wal.unreadable",
+                                             "character-agent/files/character-workspace.sqlite.unreadable-2")]
+        paths.character_files(self.state).mkdir(parents=True)
         others = [self.state / name for name in ("inbox.json.unreadable-notes", "inbox.json.unreadable.bak", "focus.json.unreadable.bak")]
         for path in (settings, *aside, *others):
             path.write_text("私密想法", encoding="utf-8")

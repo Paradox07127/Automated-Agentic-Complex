@@ -456,12 +456,12 @@ class Conversations:
                 for task_id in task_ids:
                     self.db.execute("DELETE FROM task_events WHERE task_id IN (SELECT task_id FROM tasks WHERE task_id=? AND target='character')", (task_id,))
                     self.db.execute("DELETE FROM tasks WHERE task_id=? AND target='character'", (task_id,))
-            found = JobStore(self).take_back(run_ids, runs)
-            if traces is not None:
-                traces.forget(run_ids)
-            if runs is not None:
-                runs.forget_runs(run_ids, conversation_id=ident)
             with self.db:
+                found = JobStore(self).take_back(run_ids, runs)
+                if traces is not None:
+                    traces.forget(run_ids)
+                if runs is not None:
+                    runs.forget_runs(run_ids, conversation_id=ident)
                 forget_quotes(self.db, run_ids)
                 self._delete_jobs('conversation_id=?', (ident,))
                 self.db.execute('DELETE FROM history_fts WHERE rowid IN (SELECT h.id FROM history_turns h JOIN conversation_turns t ON h.event_id=t.event_id WHERE t.conversation_id=?)', (ident,))

@@ -71,7 +71,8 @@ def blank_runs(server, run_ids, reason, *, jobs=None, interrupted=False, screen=
                                  "WHERE job_id=?", (job['job_id'],))
                 dispatched |= runs
         store.db.commit()
-    found = store.take_back(run_ids, server.runs)
+    with server.runs.lock, store.lock, store.db:
+        found = store.take_back(run_ids, server.runs)
     renamed = {task_id for _, own, _ in found for task_id in own}
     stopped = stop_readers(server, found, reason, jobs, interrupted=interrupted)
     server.runs.redact_items(stopped, checkpoints=False)  # the job goes on from there, without the words

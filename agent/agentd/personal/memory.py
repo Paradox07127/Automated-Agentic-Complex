@@ -412,7 +412,9 @@ class Memory:
 
     def character_came(self, character_id):
         """Keeps from when on each character is the one on the desktop; the time character_id came, 0 for the first."""
-        came, now = json.loads(self.setting("character_came") or "[]"), self.clock()
+        with self.lock:
+            row = self.db.execute("SELECT value FROM memory_settings WHERE key = 'character_came' AND json_valid(value)").fetchone()
+        came, now = json.loads(row[0]) if row else [], self.clock()
         if not came or came[-1][1] != character_id:
             came = [entry for entry, later in zip(came, came[1:] + [[now]]) if later[0] > now - CAME_KEEP_S] \
                 + [[now if came else 0, character_id]]

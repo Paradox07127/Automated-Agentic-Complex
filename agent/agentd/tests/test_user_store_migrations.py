@@ -14,13 +14,20 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from character.gate import NO_QUIET, Gate  # noqa: E402
+from daemon import start_storage  # noqa: E402
 from daemon.split_store import move_out  # noqa: E402
 from character_agent.services.store import ADDED, RunStore  # noqa: E402
 from infra import paths, store  # noqa: E402
 from infra.errors_generated import ERRORS  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
+from observation.now import EMPTY  # noqa: E402
 from observation.summary import Summaries  # noqa: E402
+from observation.timeline import Timeline  # noqa: E402
+from personal.episodes import Episodes  # noqa: E402
+from personal.memory import Memory  # noqa: E402
+from personal.worklog import WorkLog  # noqa: E402
 from personal.timed import Timed, merge  # noqa: E402
 from personal.worklog import WorkLog  # noqa: E402
 from sessions.coding_log import CodingLog  # noqa: E402
@@ -449,6 +456,66 @@ class UserStoreMigrationsTest(unittest.TestCase):
         with closing(open_store(self.path)) as db:
             self.assertEqual(db.execute("SELECT id, sources_sha256 FROM session_summaries").fetchall(), [(ident, *written[0])])
 
+    def test_a_stored_value_that_is_not_json_does_not_stop_a_start(self):
+        """A row an older version left stays as it is; a setting reads as absent."""
+        def consents(db):
+            with closing(store.open_activity(Path(self.tmp.name) / "activity.sqlite")) as activity, \
+                    mock.patch.object(start_storage, "read_consent", return_value=(None, True)):
+                start_storage.merge_text_consents(Memory(db), activity, None)
+
+        def sources(db):
+            db.execute("ALTER TABLE session_summaries RENAME COLUMN sources_sha256 TO sources")
+            store._digest_sources(db)
+
+        def came(db):
+            self.assertEqual(Memory(db).character_came("aster"), 0)
+
+        def quiet(db):
+            with db:
+                db.execute("INSERT INTO proactive_settings VALUES ('quiet_enabled', 'true')")
+            self.assertEqual(Gate(db=db).quiet_settings, NO_QUIET)
+
+        def follow(db):
+            start_storage.follow_work_records(Memory(db))
+
+        def worklog(db):
+            WorkLog(db, "aster").delete_permissions({"typed_text"})
+        typed, week = '["typed_text"]', {"period": "week", "sources": "{bad"}
+        tasks = {"target": "claude", "state": "succeeded"}
+        for n, (act, table, values) in enumerate((
+                (follow, "session_summaries", {"requires": '["typed_text"'}),
+                (follow, "task_cards", {"status": "active", "requires": '["typed_text"'}),
+                (follow, "day_summaries", {**week, "requires": typed}),
+                (start_storage.make_coding_tasks_jobs, "tasks", {**tasks, "result_json": "{bad"}),
+                (start_storage.make_coding_tasks_jobs, "tasks", {**tasks, "requested_by": "{bad"}),
+                (consents, "day_summaries", {"period": "day", "sources": '["tl-1"]', "requires": "{bad"}),
+                (consents, "day_summaries", {**week, "requires": "[]"}),
+                (consents, "episodes", {"apps": '["Notes"]', "threads": "{bad"}),
+                (consents, "facts", {"source": "observed_context", "evidence": "{bad"}),
+                (lambda db: Episodes(db).reindex(), "episodes", {"threads": "{bad", "user_actions": "[]", "agent_actions": "[]"}),
+                (lambda db: Episodes(db).delete_permissions({"typed_text"}), "episodes", {"threads": "{bad"}),
+                (worklog, "session_summaries", {"requires": "{bad"}),
+                (worklog, "day_summaries", {**week, "requires": "[]"}),
+                (sources, "session_summaries", {"sources_sha256": "{bad"}),
+                (came, "memory_settings", {"key": "character_came", "value": "{bad"}),
+                (quiet, "proactive_settings", {"key": "quiet_minute_ranges", "value": "{bad"}))):
+            with self.subTest(act.__name__, table=table, values=values), closing(open_store(Path(self.tmp.name) / f"{n}.sqlite")) as db:
+                needed = {name: 1 if kind in ("INTEGER", "REAL") else "x" for _, name, kind, notnull, default, key
+                          in db.execute(f"PRAGMA table_info({table})") if (notnull or key) and default is None} | values
+                with db:
+                    db.execute(f"INSERT INTO {table} ({', '.join(needed)}) VALUES ({', '.join('?' * len(needed))})", [*needed.values()])
+                before = db.execute(f"SELECT * FROM {table}").fetchall()
+                act(db)
+                if act not in (came, quiet):  # they write
+                    self.assertEqual(db.execute(f"SELECT * FROM {table}").fetchall(), before)
+        with self.subTest("now.state"):
+            path, lists = Path(self.tmp.name) / "timeline.sqlite", Blacklist(Path(self.tmp.name) / "blacklist.json")
+            Timeline(path, lists).close()
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute("INSERT INTO now VALUES (1, '{bad')")
+            with closing(Timeline(path, lists)) as timeline:
+                self.assertEqual(timeline.state, EMPTY)
+
     def test_a_store_from_a_newer_version_is_refused_untouched(self):
         open_store(self.path).close()
         with closing(sqlite3.connect(self.path)) as db:
@@ -567,6 +634,26 @@ class UserStoreMigrationsTest(unittest.TestCase):
                 for connection in (db, other):
                     if connection is not None:
                         connection.close()
+
+    def test_a_damaged_private_file_is_moved_aside_and_starts_empty_and_a_locked_one_raises(self):
+        path = Path(self.tmp.name) / "runs.sqlite"
+        schema = "CREATE TABLE IF NOT EXISTS kept (x TEXT)"
+        for suffix in ("", "-wal", "-shm"):
+            Path(f"{path}{suffix}").write_bytes(b"not a database " * 512)
+        with self.assertLogs("infra.store", "WARNING") as logged, closing(store.open_private_db(path, schema)) as db, db:
+            db.execute("INSERT INTO kept VALUES ('new')")
+        self.assertEqual(len(logged.output), 1)
+        self.assertIn("runs.sqlite is damaged", logged.output[0])
+        self.assertEqual(Path(f"{path}.unreadable").read_bytes(), b"not a database " * 512)
+        connect = sqlite3.connect
+        with closing(connect(path)) as locker:
+            locker.execute("PRAGMA locking_mode=EXCLUSIVE")
+            locker.execute("BEGIN EXCLUSIVE")
+            with mock.patch.object(store.sqlite3, "connect", lambda *a, **k: connect(*a, **{**k, "timeout": 0.05})), \
+                    self.assertRaises(sqlite3.OperationalError):
+                store.open_private_db(path, schema)
+        with closing(store.open_private_db(path, schema)) as db:
+            self.assertEqual([tuple(row) for row in db.execute("SELECT x FROM kept")], [("new",)])
 
     def test_open_derived_leaves_a_locked_or_unreadable_file_as_it_is(self):
         path = Path(self.tmp.name) / "derived.sqlite"

@@ -8,9 +8,11 @@ import threading
 
 from infra import paths
 from infra.canonical_json import digest
+from infra.set_aside import move_aside
 
 
 LOG = logging.getLogger(__name__)
+SUFFIXES = ("", "-wal", "-shm")  # of the files of one database
 
 
 SCHEMA = (
@@ -257,7 +259,7 @@ def _digest_sources(db):
     if not db.execute("SELECT 1 FROM pragma_table_info('session_summaries') WHERE name = 'sources'").fetchone():
         return
     db.execute("ALTER TABLE session_summaries RENAME COLUMN sources TO sources_sha256")
-    for ident, sources in db.execute("SELECT id, sources_sha256 FROM session_summaries").fetchall():
+    for ident, sources in db.execute("SELECT id, sources_sha256 FROM session_summaries WHERE json_valid(sources_sha256)").fetchall():
         db.execute("UPDATE session_summaries SET sources_sha256 = ? WHERE id = ?", (digest(json.loads(sources)), ident))
 
 
@@ -376,7 +378,7 @@ def open_derived(path, version, setup=lambda db: None):
     except sqlite3.DatabaseError as error:
         if not _damaged(error):
             raise
-        for suffix in ("", "-wal", "-shm"):
+        for suffix in SUFFIXES:
             with suppress(FileNotFoundError):
                 os.unlink(f"{path}{suffix}")
         return _open()
@@ -424,30 +426,43 @@ def compact(path):
 
 
 def open_private_db(path, schema):
+    """A damaged file is moved aside and starts over empty; a lock or disk error raises."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    path.touch(mode=0o600, exist_ok=True)
-    left = _wal_left(path)
-    db = sqlite3.connect(path, check_same_thread=False, factory=StoreConnection)
-    db.row_factory = sqlite3.Row
-    for pragma in PRIVATE_PRAGMAS:
-        db.execute(f"PRAGMA {pragma}")
-    db.execute("PRAGMA synchronous=NORMAL")
-    db.executescript(schema)
-    db.commit()
-    if left:
-        db.truncate_wal()
-    return db
+
+    def _open():
+        path.touch(mode=0o600, exist_ok=True)
+        left = _wal_left(path)
+        db = sqlite3.connect(path, check_same_thread=False, factory=StoreConnection)
+        try:
+            db.row_factory = sqlite3.Row
+            for pragma in PRIVATE_PRAGMAS:
+                db.execute(f"PRAGMA {pragma}")
+            db.execute("PRAGMA synchronous=NORMAL")
+            db.executescript(schema)
+            db.commit()
+            if left:
+                db.truncate_wal()
+            return db
+        except BaseException:
+            db.close()
+            raise
+
+    try:
+        return _open()
+    except sqlite3.DatabaseError as error:
+        if not _damaged(error):
+            raise
+        for suffix in SUFFIXES:
+            with suppress(FileNotFoundError):
+                move_aside(Path(f"{path}{suffix}"))
+        LOG.warning("%s is damaged; it was moved aside and starts over empty", path.name)
+        return _open()
 
 
 def checkpoint(owner):
     with owner.lock:
         return owner.db.truncate_wal()
-
-
-def count_rows(path, table):
-    with closing(sqlite3.connect(path)) as db:
-        return db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
 
 
 # DataLifecycle refuses a table that is in none of these three sets.
@@ -458,7 +473,7 @@ USER_DATA = frozenset(("history_turns", "own_sessions", "trace_events", "facts",
                        "personal_goals", "personal_jobs", "personal_job_events", "personal_job_leases",
                        "agent_memory_processed", "memory_tombstones", "conversations", "conversation_turns",
                        "conversation_settings", "session_management", "personal_job_runs", "personal_deliveries",
-                       "personal_delivery_events", "coding_entries", "observation_frames", "observation_analyses",
+                       "personal_delivery_events", "observation_frames", "observation_analyses",
                        "session_summaries", "task_cards", "day_summaries", "proactive_log",
                        "commitments", "schedules", "schedule_runs"))  # the last three: before version 4
 FTS = frozenset(("history_fts", "episodes_fts", "facts_fts", "screen_summaries_fts"))

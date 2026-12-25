@@ -53,7 +53,7 @@ class Timeline:
                    " tree_mode TEXT, tree_text TEXT)")
         db.execute("CREATE INDEX IF NOT EXISTS timeline_ts ON timeline (ts)")
         db.execute("CREATE TABLE IF NOT EXISTS now (id INTEGER PRIMARY KEY CHECK (id = 1), state TEXT NOT NULL)")
-        row = db.execute("SELECT state FROM now").fetchone()
+        row = db.execute("SELECT state FROM now WHERE json_valid(state)").fetchone()
         self.state = json.loads(row[0]) if row else now_rules.EMPTY
 
     @property

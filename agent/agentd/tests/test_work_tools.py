@@ -270,7 +270,8 @@ class WorkToolTests(unittest.TestCase):
                 ident, gate, begun = self.working(files=['数据.csv'])
                 store.begin(f'adds-{taken_back}', 'other', self.server.character, 0)
                 self.manage('send', said='不要表格了', work_id=ident, files=[], run=f'adds-{taken_back}')
-                if taken_back: jobs.take_back({f'adds-{taken_back}'}, store)
+                if taken_back:
+                    with store.lock, jobs.lock, jobs.db: jobs.take_back({f'adds-{taken_back}'}, store)
                 gate.release()
                 self.ended(ident)
                 self.assertEqual((jobs.get(ident)['result']['validation'] or {}).get('missing'), ['数据.csv'] if taken_back else None)

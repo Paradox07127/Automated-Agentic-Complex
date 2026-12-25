@@ -1,4 +1,4 @@
-from contextlib import closing, ExitStack
+from contextlib import closing
 import logging
 from pathlib import Path
 import shutil
@@ -8,12 +8,10 @@ import time
 
 from daemon.inbox import forget_set_aside
 from infra import paths
-from infra.store import USER_VERSION, DataLifecycle, checkpoint, compact, count_rows
+from infra.store import SUFFIXES, USER_VERSION, DataLifecycle, checkpoint, compact
 from motion.installed import RUN_DIR
 from motion.performer import TRIED_DIR
-from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
-from observation.timeline import Timeline
 
 LOG = logging.getLogger(__name__)
 # what the replay keeps of a cleared line's end, for a stream still showing it: none of what it said
@@ -47,45 +45,38 @@ def reset_local_data(state_dir):
     from character_agent.services.store import RunStore
     from daemon.split_store import drop_moved
     state_dir = Path(state_dir)
-    user_store, activity, runs = paths.agentd_db(state_dir), paths.activity_db(state_dir), paths.runs_db(state_dir)
-    stores = (user_store, activity, runs, paths.character_files(state_dir) / paths.WORKSPACE_DB,
-              paths.attention_db(state_dir), paths.timeline_db(state_dir))
-    corrupt = [path for path in stores if path.is_file() and not usable(path)]
+    user_store, runs, workspace = paths.agentd_db(state_dir), paths.runs_db(state_dir), paths.character_files(state_dir) / paths.WORKSPACE_DB
+    rebuilt = (paths.activity_db(state_dir), paths.attention_db(state_dir), paths.timeline_db(state_dir))
+    corrupt = [path for path in (user_store, runs, workspace) if path.is_file() and not usable(path)]
+    lifecycle = DataLifecycle([])
     if user_store.is_file() and user_store not in corrupt:
         with closing(sqlite3.connect(user_store)) as db:
             if db.execute("PRAGMA user_version").fetchone()[0] > USER_VERSION:
                 corrupt.append(user_store)
             else:
                 drop_moved(db)  # still there when no start has finished moving them out
-    with ExitStack() as opened:
-        try:
-            lifecycle = DataLifecycle([opened.enter_context(closing(sqlite3.connect(path)))
-                                       for path in (user_store, activity) if path.is_file() and path not in corrupt])
-        except ValueError:
-            return 500, {"error": "reset_schema_unclassified"}
-    for path in corrupt:
-        for suffix in ("", "-wal", "-shm"):
+                try:
+                    lifecycle = DataLifecycle([db])
+                except ValueError:
+                    return 500, {"error": "reset_schema_unclassified"}
+    for path in (*corrupt, *rebuilt):
+        for suffix in SUFFIXES:
             Path(f"{path}{suffix}").unlink(missing_ok=True)
-    deleted, files = {}, {}
     # empty the run ledger before the shared transaction discards pending conversation deletions
     if runs.is_file():
         with closing(RunStore(runs)) as store:
             store.forget()
     forget_workspace(state_dir)
-    deleted.update(lifecycle.counts())
+    deleted = lifecycle.counts()
     lifecycle.clear()
-    lists = Blacklist(paths.blacklist(state_dir))
-    for table, path, opener in (("events", paths.attention_db(state_dir), AttentionStore),
-                                ("timeline", paths.timeline_db(state_dir), Timeline)):
-        if path.is_file():
-            with closing(opener(path, lists)) as store:
-                deleted[table], files[table] = store.clear(), path
-    kept = [path for path in set(files.values()) | lifecycle.paths if not compact(path)]
+    kept = [path for path in lifecycle.paths if not compact(path)]
     for name in ("inbox.json", *paths.OLD_LOGS):
         (state_dir / name).unlink(missing_ok=True)
     for path in (paths.focus(state_dir), paths.before_update(state_dir)):
         path.unlink(missing_ok=True)
-    kept += forget_set_aside(state_dir / "inbox.json") + forget_set_aside(paths.focus(state_dir))
+    for path in (state_dir / "inbox.json", paths.focus(state_dir),
+                 *(Path(f"{store}{suffix}") for store in (runs, workspace) for suffix in SUFFIXES)):
+        kept += forget_set_aside(path)
     for directory in (state_dir / TRIED_DIR, state_dir / RUN_DIR, paths.rig_cache(state_dir), state_dir / "trace-archive",
                       paths.runner(state_dir)):
         if directory.exists():
@@ -95,8 +86,7 @@ def reset_local_data(state_dir):
     kept += forget_set_aside(state_dir / BINDINGS)
     if stored(state_dir).get("scope_id"):  # its folder went with the workspace
         change_stored(state_dir, {"scope_id": None})
-    rows = {table: count_rows(path, table) for table, path in files.items()}
-    rows.update(lifecycle.counts())
+    rows = lifecycle.counts()
     removed = [path.relative_to(state_dir).as_posix() for path in corrupt]
     if any(rows.values()) or kept:
         return 500, {"error": "reset_incomplete", "rows": rows, "removed_corrupt": removed}

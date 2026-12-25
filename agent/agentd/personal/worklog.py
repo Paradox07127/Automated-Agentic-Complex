@@ -292,7 +292,7 @@ class WorkLog:
 
     def delete_permissions(self, revoked):
         with self.lock:
-            gone = self._delete(*([ident for ident, requires in self.db.execute(f"SELECT id, requires FROM {table}")
+            gone = self._delete(*([ident for ident, requires in self.db.execute(f"SELECT id, requires FROM {table} WHERE json_valid(requires)")
                                    if set(json.loads(requires)) & set(revoked)]
                                   for table in TABLES))
         return self._told(gone)
@@ -305,7 +305,7 @@ class WorkLog:
 
     def _delete(self, sessions, tasks, days):
         days += [ident for ident, sources in self.db.execute(
-            "SELECT id, sources FROM day_summaries WHERE period = 'week'").fetchall()
+            "SELECT id, sources FROM day_summaries WHERE period = 'week' AND json_valid(sources)").fetchall()
             if ident not in days and not set(days).isdisjoint(json.loads(sources))]
         with self.db:
             self.db.executemany("DELETE FROM session_summaries WHERE id = ?", [(i,) for i in sessions])
