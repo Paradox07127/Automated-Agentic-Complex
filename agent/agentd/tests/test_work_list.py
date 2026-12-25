@@ -24,6 +24,7 @@ from infra import plugins
 from infra.schema import load, problems
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
+from observation.privacy import ConsentPolicy
 from personal.brief_day import brief_day
 from sessions.own import OwnSession
 from support import HANG, fetch, old_delivery, old_task, until
@@ -646,6 +647,20 @@ class WorkWordsTest(WorkListCase):
         self.assertTrue(self.stop(asking))
         until(self, lambda: {row['state'] for row in self.works()} == {'stopped'}, HANG)
         self.assertEqual(self.controller.interactions.list(), [])
+
+    def test_work_in_line_goes_on_at_the_next_start_although_the_user_took_a_permission_back_before(self):
+        server, old = self.server, self.server.consent
+        server.consent.revoke({'window_text'}); server.sync_privacy()
+        with patch.object(self.controller.jobs.store, 'claim', return_value=None):
+            ident = self.controller.submit_job('周报', '写周报', '写周报')['job_id']
+            self.controller.close()
+        server.consent = ConsentPolicy(old.path, old.capabilities)
+        self.controller = server.character_agent = CharacterAgentController(server, self.root, session_factory=self.factory)
+        self.addCleanup(self.controller.close)
+        self.controller.job_runner.start()
+        until(self, lambda: self.work(ident)['state'] != 'queued', HANG)
+        until(self, lambda: self.work(ident)['state'] != 'running', HANG)
+        self.assertEqual(self.work(ident)['state'], 'done')
 
     def test_a_stop_as_the_model_hands_in_its_work_stays_the_end_of_it(self):
         go, begun = threading.Semaphore(0), threading.Semaphore(0)

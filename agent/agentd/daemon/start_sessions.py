@@ -77,8 +77,7 @@ def start(server, args, store_db, hook_token):
             stop_following(server)
         run_sessions()
     run_sessions()
-    if server.character_agent.jobs:
-        server.character_agent.job_runner.go_on()
+    server.character_agent.job_runner.start()
     server.on_switch.update(computer_use=switch_control, screen_reading=give_desktop, personal_agent=switch_jobs,
                             coding_sessions=switch_coding)
 

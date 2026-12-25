@@ -335,6 +335,11 @@ class JobStore:
             self._event(ident, 'queued'); self.db.commit()
         return self.get(ident)
 
+    def consent_from(self, epoch):
+        """agentd starts: what the user takes back counts from epoch again, for the jobs in line too."""
+        with self.lock, self.db:
+            self.db.execute("UPDATE personal_jobs SET payload=json_set(payload,'$.consent_epoch',?) WHERE state='queued' AND instr(payload,'\"consent_epoch\"')", (epoch,))
+
     def retag_last_shutdown(self, reason, *, since):
         with self.lock:
             last = self.db.execute("SELECT COALESCE(MAX(at),0) FROM personal_job_events WHERE state!='interrupted'").fetchone()[0]

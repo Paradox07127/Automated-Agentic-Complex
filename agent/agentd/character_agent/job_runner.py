@@ -89,6 +89,11 @@ class JobRunner:
             self._recover_job(job)
         self.controller.jobs.publish()
 
+    def start(self):
+        """agentd is up: what waited when it ended goes on."""
+        JobStore(self.server.memory).consent_from(self.server.consent.snapshot()[1])
+        if self.controller.jobs: self.go_on()
+
     def go_on(self):
         """What waited when agentd ended or her tasks were off: the jobs in line, and the cards of those the user has yet to allow."""
         jobs = self.controller.jobs
