@@ -37,7 +37,7 @@ export function CharCard({ box, name, en, head, cover, doing, meta, compact, onC
         <span className={styles.charIn} data-cover={cover ? '' : undefined}>
           {cover && <img className={styles.charCover} src={cover} alt="" draggable={false} />}
           <span className={styles.charHead} aria-hidden="true">
-            <CharacterArt src={head ?? undefined} name={name} kind="head" w={size} h={size} />
+            <CharacterArt src={head ?? undefined} name={name} kind="head" shape="bare" w={size} h={size} />
           </span>
           <span className={styles.charText}>
             <b className={styles.charName} title={name}>{name}</b>

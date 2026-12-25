@@ -23,6 +23,9 @@ function Flat({ children }: { children: ReactNode }) {
 /** The two 36° yellow arcs (filled radial360 0.1 from the right), turned to where the game's flipped images put them. */
 const ARCS = [-20.1, 165.8] as const;
 
+/** The game's bent mesh seen on the tipped watch, the ring at the right: four lines 2.3 px apart, flat, up 7 px over the middle, flat. */
+const BUNDLE = [8, 10.3, 12.6, 14.9].map((y) => `M100 ${y}H74L44 ${y - 7}H0`).join('');
+
 /** The decoration under the map's content: out ring, side frames, yellow ring, mesh ring, triangles, main ring, arcs, tech lines, blue ring, ticks. */
 export const Rings = memo(function Rings() {
   return (
@@ -71,10 +74,17 @@ export const Rings = memo(function Rings() {
         </Flat>
       </Node>
       <Node g="techlines" z={16}>
-        {TECHLINES.map(([x, y, a, yellow], i) => (
-          <span key={`${x}-${y}`} className={styles.tech} style={{ ...at(around(x, y, 44, 3)), transform: `rotate(${a}deg)` }} data-yellow={yellow || undefined}>
+        {TECHLINES.map(({ x, y, angle, length, right, yellow }, i) => (
+          <span
+            key={`${x}-${y}`}
+            className={styles.tech}
+            style={{ left: x - length, top: y - 11.5, width: length, height: 16, transform: `rotate(${angle}deg)${right ? ' scaleX(-1)' : ''}` }}
+            data-yellow={yellow}
+          >
             <span className={styles.sweep} data-g={i < 4 ? `techline${i + 1}` : i === 4 ? 'techlineYellowL' : 'techlineYellowR'}>
-              <i />
+              <svg viewBox="0 0 100 16" preserveAspectRatio="none">
+                <path d={BUNDLE} />
+              </svg>
             </span>
           </span>
         ))}

@@ -18,6 +18,8 @@ const DRAG_START = 5;
 const FLING_MS = 80;
 /** The game's value: a key taking focus out of view scrolls in over this long, easing out (OutSine). */
 const REVEAL_MS = 100;
+/** Wheel events closer than this, in ms, are one push: a trackpad coasts on for a second after the fingers leave it. */
+const PUSH_MS = 150;
 
 /** How far past an end a pull of `over` px shows: ScrollRect's RubberDelta. */
 const rubber = (over: number, view: number) => (1 - 1 / ((Math.abs(over) * 0.55) / view + 1)) * view * Math.sign(over);
@@ -47,6 +49,8 @@ interface Sim {
   last: number | null;
   /** The last press dragged: the click it ends in is not a press. */
   dragged: boolean;
+  /** When the wheel last pushed against an end; null once it turns back. */
+  pushed: number | null;
 }
 
 /**
@@ -57,7 +61,7 @@ interface Sim {
  */
 export function useListScroll(max: number, view: number, scale: number) {
   const [pos, setPos] = useState(0);
-  const sim = useRef<Sim>({ pos: 0, speed: 0, press: null, tween: null, frame: 0, last: null, dragged: false });
+  const sim = useRef<Sim>({ pos: 0, speed: 0, press: null, tween: null, frame: 0, last: null, dragged: false, pushed: null });
   const clamp = useCallback((p: number) => Math.min(Math.max(p, 0), max), [max]);
   const put = useCallback((p: number) => {
     sim.current.pos = p;
@@ -112,7 +116,15 @@ export function useListScroll(max: number, view: number, scale: number) {
     s.tween = null;
     const raw = s.pos + d;
     const end = clamp(raw);
-    put(fxCalm() ? end : end + rubber(raw - end, view));
+    if ((raw - end) * d <= 0) {
+      s.pushed = null;
+      put(fxCalm() ? end : raw);
+    } else {
+      // One push goes past the end once: each later event would fight the spring back and shake the list.
+      const again = s.pushed !== null && e.timeStamp - s.pushed < PUSH_MS;
+      s.pushed = e.timeStamp;
+      if (!again) put(fxCalm() ? end : end + rubber(raw - end, view));
+    }
     if (!fxCalm()) run();
   };
 

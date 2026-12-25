@@ -42,10 +42,10 @@ function hitStyle(w: number): CSSProperties {
 }
 const HIT_STYLE = { [KEY.w]: hitStyle(KEY.w), [KEY.wide]: hitStyle(KEY.wide) };
 
-/** A deco line fixed over or under the list (the bottom one turned over), with the red dot of the keys out of view that way. */
-const Line = memo(function Line({ box, dot, which }: { box: Box; dot: boolean; which: 'up' | 'down' }) {
+/** A deco line fixed over or under the list (the bottom one turned over): its arrow shows while there is more to scroll to that way, with the red dot of the keys out of view there. */
+const Line = memo(function Line({ box, dot, more, which }: { box: Box; dot: boolean; more: boolean; which: 'up' | 'down' }) {
   return (
-    <WatchDeco part={which === 'up' ? 'arrowLineUp' : 'arrowLineDown'} className={styles.line} style={at(box)} data-line={which} aria-hidden="true">
+    <WatchDeco part={which === 'up' ? 'arrowLineUp' : 'arrowLineDown'} className={styles.line} style={at(box)} data-line={which} data-more={more || undefined} aria-hidden="true">
       {dot && <i className={styles.dot} />}
     </WatchDeco>
   );
@@ -140,8 +140,8 @@ export function RightList({ keys, scale, style }: { keys: ListKey[]; scale: numb
           ))}
         </div>
       ))}
-      <Line box={LIST_LINES[0]} dot={above.some((p) => p.key.dot)} which="up" />
-      <Line box={LIST_LINES[1]} dot={below.some((p) => p.key.dot)} which="down" />
+      <Line box={LIST_LINES[0]} dot={above.some((p) => p.key.dot)} more={scroll.pos > 0} which="up" />
+      <Line box={LIST_LINES[1]} dot={below.some((p) => p.key.dot)} more={scroll.pos < max} which="down" />
       {below.length > 0 && (
         <button type="button" className={styles.more} style={MORE} onClick={more}>
           {t('right.more', { count: below.length })}

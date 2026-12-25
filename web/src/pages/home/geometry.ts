@@ -176,12 +176,14 @@ export const CROSSES: ReadonlyArray<[number, number, number]> = [-151.5, -115.5,
   [236.5, y - 2.5, i % 2 === 0 ? 1 : 0.5],
 ]);
 
-/** The tech lines: [x, y, angle of the mesh's x axis on screen, yellow]. The mesh lines are drawn as short strokes. */
-export const TECHLINES: ReadonlyArray<[number, number, number, boolean]> = [
-  [-203, -98.5, 112.6, false],
-  [-226.5, -25.5, 92.1, false],
-  [-230.3, 45.4, 85.2, false],
-  [-204, 124.5, 85.2, false],
-  [-106.6, 203.8, 89.2, true],
-  [201.5, -88.5, -122.2, true],
+/** The line bundles from the ring out to a key, the player card and the banner: the ring end, the angle on screen, the length
+ *  and whether the far end lies to the right. The game's angles; the ends of the left keys', the banner's and all lengths
+ *  follow our keys, which stand 40 px higher than the game's. */
+export const TECHLINES: ReadonlyArray<{ x: number; y: number; angle: number; length: number; right?: true; yellow?: true }> = [
+  { x: -181, y: -138, angle: 22.6, length: 90 },
+  { x: -224, y: -54, angle: 2.1, length: 76 },
+  { x: -230.3, y: 9, angle: -4.8, length: 72 },
+  { x: -212, y: 82, angle: -4.8, length: 72 },
+  { x: -106.6, y: 203.8, angle: -0.8, length: 100, yellow: true },
+  { x: 201.5, y: -128.5, angle: -32.9, length: 76, right: true, yellow: true },
 ];

@@ -63,6 +63,15 @@
   pointer-events: none;
 }
 
+/* Nothing more that way: only the line is left of the sprite, its rows 27–32 of 32. */
+.line::before {
+  transition: clip-path var(--ef-dur-base) var(--ef-ease-standard);
+}
+
+.line:not([data-more])::before {
+  clip-path: inset(84% 0 0);
+}
+
 .dot {
   position: absolute;
   top: 50%;
