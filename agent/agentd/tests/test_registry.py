@@ -5,7 +5,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sessions.events import normalize_claude, normalize_codex  # noqa: E402
-from sessions.registry import Registry  # noqa: E402
+from sessions.registry import SESSION_TTL, Registry  # noqa: E402
 from sessions.titles import clean  # noqa: E402
 
 A = ("claude", "A")
@@ -115,6 +115,57 @@ class MultiSessionTest(unittest.TestCase):
                             ("a" + "\u0301" * 70 + "b" * 5000, "a" + "\u0301" * 59)):
             with self.subTest(text):
                 self.assertEqual(clean(text), title)
+
+    def ask(self, reg, ts, request_id, **extra):
+        event = claude("PermissionRequest", ts, tool_name="Bash", **extra)
+        event.request_id = request_id
+        reg.ingest(event)
+
+    def test_a_session_waits_for_approval_as_long_as_its_card_or_the_dialog_in_its_terminal_stands(self):
+        reg = Registry()
+        self.ask(reg, 0.0, "r1")
+        reg.ingest(claude("Notification", 6.0, notification_type="permission_prompt"))
+        reg.tick(7200.0)
+        self.assertEqual((reg.sessions[A].state, list(reg.sessions[A].approvals)), ("awaiting_approval", ["r1"]))
+        reg.approval_resolved(A, "r1", "allow", now=7201.0)
+        self.assertEqual(reg.sessions[A].state, "running_tool")
+
+        # The card in the app ended unanswered; the dialog in the terminal is still there.
+        self.ask(reg, 7300.0, "r2")
+        reg.approval_resolved(A, "r2", None, now=7355.0)
+        reg.tick(9000.0)
+        self.assertEqual(reg.sessions[A].state, "awaiting_approval")
+        reg.ingest(claude("PostToolUse", 9001.0, tool_name="Bash"))
+        self.assertEqual(reg.sessions[A].state, "thinking")
+
+        # A terminal closed with the question in it says nothing more.
+        self.ask(reg, 9100.0, "r3")
+        reg.approval_resolved(A, "r3", None, now=9155.0)
+        reg.tick(9100.0 + SESSION_TTL)
+        self.assertNotIn(A, reg.sessions)
+
+    def test_an_answer_in_the_terminal_to_a_sub_agent_ends_the_wait(self):
+        reg = Registry()
+        reg.ingest(claude("PreToolUse", 0.0, tool_name="Task"))
+        self.ask(reg, 1.0, "r1", agent_id="helper")
+        reg.approval_resolved(A, "r1", None, now=56.0)
+        reg.ingest(claude("PostToolUse", 57.0, tool_name="Read", agent_id="other"))
+        self.assertEqual(reg.sessions[A].state, "awaiting_approval")
+        reg.ingest(claude("PostToolUse", 58.0, tool_name="Bash", agent_id="helper"))
+        self.assertEqual(reg.sessions[A].state, "thinking")
+
+    def test_the_wait_goes_on_while_the_question_of_another_sub_agent_stands(self):
+        reg = Registry()
+        for ts, helper in enumerate(("a", "b", "c")):
+            self.ask(reg, ts, helper, agent_id=helper)
+        reg.approval_resolved(A, "a", None, now=56.0)
+        reg.approval_resolved(A, "b", None, now=57.0)
+        reg.ingest(claude("PostToolUse", 58.0, tool_name="Bash", agent_id="b"))
+        reg.approval_resolved(A, "c", "allow", now=59.0)
+        reg.ingest(claude("PostToolUse", 60.0, tool_name="Read"))
+        self.assertEqual(reg.sessions[A].state, "awaiting_approval")
+        reg.ingest(claude("PostToolUse", 61.0, tool_name="Bash", agent_id="a"))
+        self.assertEqual(reg.sessions[A].state, "thinking")
 
     def test_failed_commands_in_a_running_turn_are_no_stop(self):
         reg = Registry()

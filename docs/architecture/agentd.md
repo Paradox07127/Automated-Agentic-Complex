@@ -69,7 +69,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 
 同一用户的任意进程都能读这些文件，这不是沙箱。
 
-终端里的 Claude Code 的审批卡在 55 s 后到期（`sessions/approvals.py` 的 `HOOK_TIMEOUT` 60 s 减 5 s），必须短于 Claude 配置里 PermissionRequest hook 的 timeout；到期后请求回到终端，消息页留一行。她自己的工作、派活和自有会话的审批卡没有截止时间，等到用户回答，或这件事结束。
+终端里的 Claude Code 的审批卡在 55 s 后到期（`sessions/approvals.py` 的 `HOOK_TIMEOUT` 60 s 减 5 s），必须短于 Claude 配置里 PermissionRequest hook 的 timeout；到期后请求回到终端，消息页留一行，会话登记里仍是「等批准」，直到这个会话有新的事件，或 30 分钟没有事件。她自己的工作、派活和自有会话的审批卡没有截止时间，等到用户回答，或这件事结束。
 
 ## 退出
 

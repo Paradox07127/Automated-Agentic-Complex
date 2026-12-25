@@ -69,7 +69,7 @@ The root has 12 `.py` files; something outside the package finds each one by pat
 
 Any process of the same user can read these files; this is not a sandbox.
 
-The card of a Claude Code session in a terminal expires after 55 s (`HOOK_TIMEOUT` in `sessions/approvals.py`, 60 s, minus 5 s), which must be shorter than the PermissionRequest hook timeout in the Claude config; the request then goes back to the terminal and Messages keeps one line. Cards of her own work, of a dispatch and of an own session have no deadline: they wait until the user answers or the work is over.
+The card of a Claude Code session in a terminal expires after 55 s (`HOOK_TIMEOUT` in `sessions/approvals.py`, 60 s, minus 5 s), which must be shorter than the PermissionRequest hook timeout in the Claude config; the request then goes back to the terminal, Messages keeps one line, and the session registry keeps the session waiting for approval until its next event or 30 minutes without one. Cards of her own work, of a dispatch and of an own session have no deadline: they wait until the user answers or the work is over.
 
 ## Shutdown
 
