@@ -16,8 +16,9 @@ serve   polls every POLL_S; a FAIL reruns once:
         After a night whose main has another gate_daemon.py, serve goes on as that one.
 night   runs the three on main now, with stored results; mac and win only when their ref lacks the commit.
 link    gives a worktree the main checkout's ignored inputs and a cloned agent/.venv, synced to the hashed Python locks.
-pack    builds main in .claude/worktrees/pk, for publishing only when night finds nothing red. --local signs without
-        notarizing and checks nothing; --beta packs on the beta update channel; --profile builds with that release profile.
+pack    builds main in .claude/worktrees/pk, for publishing only when night finds nothing red, and then the Windows package on
+        its host at the same time, with the same build version. --local signs without notarizing, checks nothing and builds only
+        the app for this Mac; --beta packs on the beta update channel; --profile builds only the Mac app, with that release profile.
 State lives in <main checkout>/.local/gate-daemon/: status.json, events.jsonl, landed.jsonl, flaky.jsonl, daemon.log, logs/.
 """
 import argparse
@@ -38,7 +39,7 @@ import time
 import traceback
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/release'))
-from release import GREEN, GREEN_MAC, GREEN_WIN, PROFILE_ENV, default_profile  # noqa: E402
+from release import GREEN, GREEN_MAC, GREEN_WIN, PROFILE_ENV, default_build_version, default_profile  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/platform'))
 import fifo_lock  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -791,7 +792,15 @@ def pack(daemon, profile=None, local=False, beta=False):
         os.environ[PROFILE_ENV] = str(Path(profile).resolve())
     with fifo_lock.held('pack', f'gate-daemon pack {sha[:12]}', daemon.locks):
         daemon.checkout(daemon.pk, sha)
-        built = subprocess.run(['bash', 'app/build_app.sh', *(['--skip-notarization'] if local else []), *(['--channel', 'beta'] if beta else [])], cwd=daemon.pk, stdout=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
+        daemon.state.mkdir(parents=True, exist_ok=True)
+        version, windows, windows_log = default_build_version(now()), None, daemon.state / 'pack-win.log'
+        if not local and not profile:  # the host packs with the default profile
+            with open(windows_log, 'w', encoding='utf-8') as out:
+                windows = subprocess.Popen([sys.executable, '-I', str(daemon.pk / WINHOST), 'pack', '--checkout', str(daemon.pk), '--publish',
+                                            '--build-version', version, *(['--beta'] if beta else [])],
+                                           cwd=daemon.pk, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
+        built = subprocess.run(['bash', 'app/build_app.sh', '--build-version', version, *(['--skip-notarization'] if local else []), *(['--channel', 'beta'] if beta else [])], cwd=daemon.pk, stdout=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
+        windows_code = windows.wait() if windows else 0
         # One-line receipts only: a failed smoke prints its JSON across lines, opening with a lone "{".
         receipts = [line for line in built.stdout.splitlines() if line.startswith('{') and line.endswith('}')]
         if built.returncode == 0 and receipts:
@@ -799,13 +808,14 @@ def pack(daemon, profile=None, local=False, beta=False):
             for old in kept.parent.glob('*'):
                 if old.is_dir() and old != kept:
                     shutil.rmtree(old)
-    daemon.state.mkdir(parents=True, exist_ok=True)
     (daemon.state / 'pack.log').write_text(built.stdout, encoding='utf-8')
     if receipts:
         print(receipts[-1])
         print(f'app: {json.loads(receipts[-1]).get("app")}')
-    print(f'pack {sha[:12]}: exit {built.returncode}, output {daemon.state / "pack.log"}')
-    return built.returncode
+    print(f'pack {sha[:12]} build {version}: exit {built.returncode}, output {daemon.state / "pack.log"}')
+    if windows:
+        print(f'pack {sha[:12]} build {version} on Windows: exit {windows_code}, output {windows_log}')
+    return built.returncode or windows_code
 
 
 def main(argv=None):

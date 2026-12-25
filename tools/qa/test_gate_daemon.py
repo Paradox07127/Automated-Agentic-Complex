@@ -406,7 +406,7 @@ class GateDaemonTest(unittest.TestCase):
         self.assertEqual(shown(), noted())
 
     def electron_pack(self):
-        """A main whose sources the fingerprint reads, with npm and build_app stubs."""
+        """A main whose sources the fingerprint reads, with npm, build_app and winhost stubs."""
         for relative in source_fingerprint.EXTRA_FILES:
             if not (self.repo / relative).exists():
                 self.write(relative, 'stub\n')
@@ -416,6 +416,7 @@ class GateDaemonTest(unittest.TestCase):
         (bin_dir / 'npm').write_text('#!/bin/bash\n', encoding='utf-8')
         (bin_dir / 'npm').chmod(0o755)
         self.write('app/' + 'build_app.sh', f'touch {self.ctl}/built\n')
+        self.write(gate_daemon.WINHOST, '')
         self.commit('Add build stub')
         path = mock.patch.dict(os.environ, PATH=f'{bin_dir}:{os.environ["PATH"]}')
         path.start()
@@ -458,6 +459,27 @@ class GateDaemonTest(unittest.TestCase):
         self.git('update-ref', gate_daemon.GREEN_MAC, 'main')
         self.assertEqual(gate_daemon.pack(self.daemon), 1)
         self.assertFalse((self.ctl / 'built').exists())
+
+    def test_a_pack_for_publishing_builds_both_platforms_at_once_with_one_version(self):
+        self.electron_pack()
+        # Each side ends only once the other has begun.
+        side = 'echo "$*" > {ctl}/{own}; for i in $(seq 100); do [ -s {ctl}/{other} ] && exit $(cat {ctl}/{own}-exit 2>/dev/null || echo 0); sleep .1; done; exit 9\n'
+        self.write('app/' + 'build_app.sh', side.format(ctl=self.ctl, own='mac', other='windows'))
+        self.write(gate_daemon.WINHOST, 'import subprocess, sys\nsys.exit(subprocess.run(["bash", "-c", %r, *sys.argv]).returncode)\n'
+                   % side.format(ctl=self.ctl, own='windows', other='mac'))
+        tip = self.commit('Build both')
+        for ref in gate_daemon.PASSED.values():
+            self.git('update-ref', ref, tip)
+        self.assertEqual(gate_daemon.pack(self.daemon, beta=True), 0)
+        mac, windows = ((self.ctl / name).read_text(encoding='utf-8').split() for name in ('mac', 'windows'))
+        version = mac[mac.index('--build-version') + 1]
+        self.assertEqual(windows, ['pack', '--checkout', str(self.daemon.pk), '--publish', '--build-version', version, '--beta'])
+        for name in ('mac', 'windows'):
+            for other in ('mac', 'windows'):
+                (self.ctl / other).unlink()
+            (self.ctl / f'{name}-exit').write_text('3', encoding='utf-8')
+            self.assertEqual(gate_daemon.pack(self.daemon), 3)
+            (self.ctl / f'{name}-exit').unlink()
 
     def test_pack_prunes_only_beside_the_release_it_kept(self):
         self.electron_pack()
