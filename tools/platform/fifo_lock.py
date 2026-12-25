@@ -4,8 +4,8 @@
 Usage: fifo_lock.py run [--yield] <name> <label> <command...>
        fifo_lock.py status
 A lock is <lock dir>/<name>.queue/ with one ticket file per participant, named by arrival time and pid. The first
-SLOTS[name] (default 1) live tickets hold it. A lock in BY_LOAD (`gate`) admits its first waiter when nothing holds, or
-when the 1-min load is under LOAD_MAX and the newest admission ADMIT_S old; <ticket>.held marks a holder.
+live ticket holds it. A lock in BY_LOAD (`gate`) admits its first waiter when nothing holds, or when the
+1-min load is under LOAD_MAX and the newest admission ADMIT_S old; <ticket>.held marks a holder.
 A ticket's process holds a flock on the ticket file: a ticket nobody locks is dead, whatever its pid.
 run sets LOCK_HELD_<name>=1 for <command>, and with it already 1 runs <command> directly. --yield stops the command while
 a ticket without --yield waits, and starts it again after.
@@ -23,7 +23,6 @@ import subprocess
 import sys
 import time
 
-SLOTS = {'win-gate': 2}
 BY_LOAD = {'gate'}
 LOAD_MAX = os.cpu_count()
 ADMIT_S = 30
@@ -110,7 +109,7 @@ def queue(name, directory=None):
             continue
         holding = ticket.get('acquired', False)
         if not holding:
-            holding = held < SLOTS.get(name, 1)
+            holding = not held
             held += holding
         ticket.update(position=position, holding=holding)
     return found

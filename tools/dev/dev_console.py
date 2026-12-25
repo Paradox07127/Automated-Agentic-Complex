@@ -62,7 +62,7 @@ GATE_FLAKY = MAIN / '.local/gate-daemon/flaky.jsonl'
 GATE_DAEMON_LOGS = MAIN / '.local/gate-daemon/logs'
 LAND_LOGS = MAIN / '.local/gate-logs'
 RECEIPTS = MAIN / '.local/gate-receipts'
-GATE_LOCKS = ('gate', 'win-gate', 'land', 'private-build', 'gpu', 'runner', 'runner-win', 'pack')
+GATE_LOCKS = ('gate', 'land', 'private-build', 'gpu', 'runner', 'runner-win', 'pack')
 FAILURE_LINES, FAILURE_BLOCKS = 40, 20
 # Test runs leave push-to-talk and the observation samplers off, so the helper registers no key and samples nothing.
 # The rest is for ui_review.mjs: its way into the main window, which must go on drawing under the browser that shows it.

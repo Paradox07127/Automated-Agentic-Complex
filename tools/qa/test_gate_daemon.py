@@ -236,6 +236,17 @@ class GateDaemonTest(unittest.TestCase):
         self.assertTrue(self.daemon.poll())
         self.assertEqual(gate_daemon.rev(self.daemon.gr, 'HEAD'), self.ref('main'))
 
+    def test_a_night_that_cannot_start_says_so_once_and_takes_a_repaired_runner(self):
+        self.enterContext(mock.patch.object(self.daemon, 'sync_venv', side_effect=OSError('no such wheel')))
+        with mock.patch.object(gate_daemon, 'notify') as told, contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual([self.daemon.poll(), self.daemon.poll()], [False, False])
+            told.assert_called_once()
+        self.assertFalse(self.daemon.renewed)
+        self.commit_file('tools/qa/gate_daemon.py', DAEMON.read_text(encoding='utf-8') + '# repaired\n', 'Repair the runner')
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.daemon.poll()
+        self.assertTrue(self.daemon.renewed)
+
     def test_a_check_somebody_starts_leaves_the_night_its_run_without_stored_results(self):
         self.enterContext(mock.patch.object(self.daemon, 'win_start', lambda sha: mock.Mock()))
         self.at(1.1)
@@ -317,6 +328,12 @@ class GateDaemonTest(unittest.TestCase):
             else:
                 self.judged = self.daemon.win_run(self.c0)
         return gate_daemon.rev(self.repo, 'refs/endfield/green-win')
+
+    def test_winhost_is_told_that_the_runner_holds_the_lock_it_would_queue_for(self):
+        self.write('.claude/worktrees/gw/' + gate_daemon.WINHOST, 'import os, sys\nsys.exit(os.environ.get("LOCK_HELD_runner_win") != "1")\n')
+        with mock.patch.dict(os.environ):
+            os.environ.pop('LOCK_HELD_runner_win', None)
+            self.assertEqual(self.daemon.winhost(self.repo / 'log', 60, 'sync'), 0)
 
     def test_only_a_passing_windows_run_moves_green_win(self):
         for name, how in (('sync failed', dict(sync=69)), ('host unreachable', dict(tests=[69])), ('no receipt', dict(tests=[1])),
@@ -429,6 +446,18 @@ class GateDaemonTest(unittest.TestCase):
         (self.ctl / 'windows').touch()
         self.assertEqual(gate_daemon.pack(self.daemon), 0)
         self.assertEqual((judged[-1], self.profiles().count('mac')), (tip, 1))
+
+    def test_a_red_daily_run_stops_a_pack_though_a_landing_moves_green_on_meanwhile(self):
+        self.write('broken', 'web')
+        self.electron_pack()
+
+        def windows(sha):
+            self.git('update-ref', gate_daemon.GREEN_WIN, sha)
+            return mock.Mock(**{'wait.side_effect': lambda: self.git('update-ref', gate_daemon.GREEN, self.commit_file('note', 'x', 'Land another'))})
+        self.enterContext(mock.patch.object(self.daemon, 'win_start', windows))
+        self.git('update-ref', gate_daemon.GREEN_MAC, 'main')
+        self.assertEqual(gate_daemon.pack(self.daemon), 1)
+        self.assertFalse((self.ctl / 'built').exists())
 
     def test_pack_prunes_only_beside_the_release_it_kept(self):
         self.electron_pack()

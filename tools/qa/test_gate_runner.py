@@ -211,12 +211,16 @@ class StubTree(unittest.TestCase):
 
 
 class CheckoutLock(unittest.TestCase):
-    """Runs that would write the same files take turns: two in one checkout, and two worktrees' private suites."""
+    """Runs that would write the same files take turns: two in one checkout, two worktrees' private suites, and all on the
+    Windows host."""
     MARK = ['bash', '-c', 'echo start >> "$1/marks"; sleep 1; echo end >> "$1/marks"', '_', '{repo}/../../..']
     SUITES = {'full_on': [], 'no_suite': [],
               'suites': {'mark': dict(tiers=['mark'], run=MARK, parse='exit', line={'pass': 'MARK ok', 'fail': 'MARK fail'}),
                          'build': dict(tiers=['build'], run=MARK, cwd=gate.PRIVATE_CWD + 'b', parse='exit',
-                                       line={'pass': 'BUILD ok', 'fail': 'BUILD fail'})}}
+                                       line={'pass': 'BUILD ok', 'fail': 'BUILD fail'}),
+                         # What winhost.py asks before it queues for the lock its caller holds.
+                         'host': dict(tiers=['win-mark'], run=[*MARK[:2], '[ "$LOCK_HELD_runner_win" = 1 ] && ' + MARK[2], *MARK[3:]],
+                                      parse='exit', line={'pass': 'HOST ok', 'fail': 'HOST fail'})}}
 
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()), 'main').resolve()
@@ -241,7 +245,7 @@ class CheckoutLock(unittest.TestCase):
         return run
 
     def test_runs_that_share_files_do_not_overlap(self):
-        for profile, trees in (('mark', 'xx'), ('build', 'xy')):
+        for profile, trees in (('mark', 'xx'), ('build', 'xy'), ('win-mark', 'xy')):
             with self.subTest(profile):
                 (self.root / 'marks').unlink(missing_ok=True)
                 for run in [self.start(profile, tree) for tree in trees]:

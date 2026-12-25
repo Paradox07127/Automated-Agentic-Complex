@@ -184,6 +184,7 @@ class Daemon:
         self.child = self.win = None
         # Whether the last daily run's commit has another version of this file.
         self.renewed = False
+        self.told = None  # the error of the daily step that the last notification named
         self.win_online = True
         # time.monotonic() before which no win process starts: the last one judged nothing.
         self.win_retry_at = 0.0
@@ -404,6 +405,7 @@ class Daemon:
                 f.write(json.dumps(dict(at=utc(), sha=sha, suite=suite, tests=tests or [suite], log=log and str(log))) + '\n')
 
     def daily_run(self, sha, *extra):
+        """Whether the whole dev profile passed on sha."""
         self.update(current=dict(sha=sha, kind='daily', started_at=utc(), pid=os.getpid()))
         try:
             passed, red, receipt = self.judge(sha, 'daily', *extra)
@@ -414,6 +416,7 @@ class Daemon:
             elif passed and not (green and ancestor(self.root, sha, green)):
                 git(self.root, 'update-ref', GREEN, sha)
             self.finish('daily', sha, passed, red, receipt)
+            return passed
         finally:
             self.update(current=None)
 
@@ -442,7 +445,13 @@ class Daemon:
                     return True
             except Exception:
                 traceback.print_exc()
-                self.event('error', step=step.__name__, error=traceback.format_exc().splitlines()[-1])
+                error = traceback.format_exc().splitlines()[-1]
+                self.event('error', step=step.__name__, error=error)
+                if step == self.daily_tick:
+                    if error != self.told:
+                        notify('Agentic Complex 每日检查没能开始', error)
+                    self.told = error
+                    self.renewed = self.changed(MAIN)
         return False
 
     def renew(self):
@@ -472,7 +481,11 @@ class Daemon:
         started, sha = utc(), rev(self.root, MAIN)
         self.daily_run(sha, '--no-cache')
         self.update(daily_full=started)
-        self.renewed = git(self.root, 'rev-parse', f'{sha}:tools/qa/gate_daemon.py') != self.source
+        self.told, self.renewed = None, self.changed(sha)
+
+    def changed(self, commit):
+        """Whether commit has another gate_daemon.py than the one that runs."""
+        return git(self.root, 'rev-parse', f'{commit}:tools/qa/gate_daemon.py') != self.source
 
     def mac_tick(self):
         start, status, green = night_start(), self.load(), rev(self.root, GREEN)
@@ -492,23 +505,25 @@ class Daemon:
     def night(self, sha):
         """Runs what serve does in a night on sha, a commit of main; returns the tiers that did not pass."""
         self.win = None if self.holds(GREEN_WIN, sha) else self.win_start(sha)
-        self.daily_run(sha)
-        if self.holds(GREEN, sha) and not self.holds(GREEN_MAC, sha):
+        passed = self.daily_run(sha)
+        if passed and not self.holds(GREEN_MAC, sha):
             self.mac_run(sha)
         if self.win:
             self.win.wait()
-        failed = [tier for tier, ref in (('daily', GREEN), *PASSED.items()) if not self.holds(ref, sha)]
+        # Not GREEN for the daily run: a landing during the Windows run moves it on.
+        failed = [*(() if passed else ('daily',)), *(tier for tier, ref in PASSED.items() if not self.holds(ref, sha))]
         if 'win' in failed and (self.load().get('win') or {}).get('sha') != sha:
             print(f'win: no verdict; the Windows host must be on with its GPU free. The errors are in {self.state / "events.jsonl"}')
         return failed
 
     def winhost(self, log, timeout, *args):
-        """Runs gw's winhost.py; its exit code, 124 when killed after timeout s."""
+        """Runs gw's winhost.py, for a caller that holds runner-win; its exit code, 124 when killed after timeout s."""
         command = [sys.executable, '-I', str(self.gw / WINHOST), *args]
         print(' '.join(command), flush=True)
         with open(log, 'a', encoding='utf-8') as out:
             self.child = child = subprocess.Popen(command, cwd=self.gw, stdin=subprocess.DEVNULL, stdout=out,
-                                                  stderr=subprocess.STDOUT, start_new_session=True)
+                                                  stderr=subprocess.STDOUT, start_new_session=True,
+                                                  env=dict(os.environ, **{fifo_lock.variable('runner-win'): '1'}))
             try:
                 return child.wait(timeout)
             except subprocess.TimeoutExpired:
@@ -533,15 +548,14 @@ class Daemon:
         return code == 0, red, receipt, code
 
     def win_judge(self, sha, log, *extra):
-        """win_test in a win-gate slot while the host's GPU is free; None when it judged nothing: sha is retried later."""
-        with fifo_lock.held('win-gate', f'gate-daemon win {sha[:12]}', self.locks):
-            busy = win_gpu_busy(self.root)
-            if busy is not None and busy < WIN_BUSY_GPU:
-                passed, red, receipt, code = self.win_test(log, *extra)
-                # 69: the host is unreachable; 124: ssh or the test timed out; no receipt: a failed scp.
-                if code not in (69, 124) and receipt:
-                    return passed, red, receipt
-                self.event('error', tier='win', sha=sha, error=f'winhost.py test exited {code}', log=str(log))
+        """win_test while the host's GPU is free; None when it judged nothing: sha is retried later."""
+        busy = win_gpu_busy(self.root)
+        if busy is not None and busy < WIN_BUSY_GPU:
+            passed, red, receipt, code = self.win_test(log, *extra)
+            # 69: the host is unreachable; 124: ssh or the test timed out; no receipt: a failed scp.
+            if code not in (69, 124) and receipt:
+                return passed, red, receipt
+            self.event('error', tier='win', sha=sha, error=f'winhost.py test exited {code}', log=str(log))
         return None
 
     def win_run(self, sha):
@@ -596,12 +610,11 @@ class Daemon:
         if known == 'PASS':
             return known
         for _ in range(2):  # a FAIL reruns once
-            with fifo_lock.held('win-gate', f'gate-daemon win {sha[:12]}', self.locks):
-                busy = win_gpu_busy(self.root)
-                if busy is None or busy >= WIN_BUSY_GPU:
-                    return known
-                code = self.winhost(logs / 'desktop.log', WIN_DESKTOP_S, 'test', '--checkout', str(self.gw), '--task', WIN_TASK,
-                                    '--interactive', '--when-idle', 'helper-win')
+            busy = win_gpu_busy(self.root)
+            if busy is None or busy >= WIN_BUSY_GPU:
+                return known
+            code = self.winhost(logs / 'desktop.log', WIN_DESKTOP_S, 'test', '--checkout', str(self.gw), '--task', WIN_TASK,
+                                '--interactive', '--when-idle', 'helper-win')
             if code not in (0, 1):
                 self.event('win-desktop-not-run', sha=sha, exit=code, log=str(logs / 'desktop.log'))
                 return known
@@ -771,11 +784,11 @@ def status(daemon, as_json):
 
 def pack(daemon, profile=None, local=False, beta=False):
     sha = rev(daemon.root, MAIN)
-    if profile:
-        os.environ[PROFILE_ENV] = str(Path(profile).resolve())
     if not local and (failed := daemon.night(sha)):
         print(f'pack {sha[:12]}: {", ".join(failed)} did not pass; see gate_daemon.py status. --local builds for this Mac without the checks')
         return 1
+    if profile:  # after the checks, whose keys on this Mac and on the Windows host hold the default profile
+        os.environ[PROFILE_ENV] = str(Path(profile).resolve())
     with fifo_lock.held('pack', f'gate-daemon pack {sha[:12]}', daemon.locks):
         daemon.checkout(daemon.pk, sha)
         built = subprocess.run(['bash', 'app/build_app.sh', *(['--skip-notarization'] if local else []), *(['--channel', 'beta'] if beta else [])], cwd=daemon.pk, stdout=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')

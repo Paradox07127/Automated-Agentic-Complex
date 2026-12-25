@@ -744,7 +744,7 @@ def module_seconds(repo, sid):
 
 @contextlib.contextmanager
 def checkout_lock(repo, profile):
-    """Holds repo's own lock, then a gate (or win-gate) slot; yields the seconds it queued."""
+    """Holds repo's own lock, then a gate slot, or for a win- profile the Windows host; yields the seconds it queued."""
     if os.name == 'nt':
         # fifo_lock.alive's os.kill(pid, 0) would terminate the holder there.
         yield 0.0
@@ -763,9 +763,12 @@ def checkout_lock(repo, profile):
                 print(f'GATE QUEUE: waiting for {", ".join(h["label"] for h in fifo_lock.holders(name, directory))}',
                       flush=True)
         return told_once
-    slots = 'win-gate' if profile.startswith('win-') else 'gate'
+    slots = 'runner-win' if profile.startswith('win-') else 'gate'
     with fifo_lock.held(own, label, directory, tell(own)) as mine, \
             fifo_lock.held(slots, label, directory, tell(slots)) as queued:
+        if slots == 'runner-win':
+            # HOST_RUNNER, run by the suites, takes that lock unless its caller holds it.
+            os.environ[fifo_lock.variable(slots)] = '1'
         yield mine + queued
 
 
