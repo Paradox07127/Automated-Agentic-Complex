@@ -3,7 +3,7 @@ import { CompactCtx, useCompact } from './compact';
 import { InfoTip } from './InfoTip';
 import styles from './SRow.module.css';
 
-export { useCompact } from './compact';
+export { BtnSizeCtx, useCompact } from './compact';
 
 export interface SRowProps {
   id: string;

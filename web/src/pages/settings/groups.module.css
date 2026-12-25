@@ -145,7 +145,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 14px;
-  color: var(--ef-text-2);
+  color: var(--sr-ink-2, var(--ef-text-2));
   font-size: 12px;
 }
 

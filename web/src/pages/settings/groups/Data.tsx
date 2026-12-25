@@ -59,7 +59,7 @@ export function ForgetRows() {
         title={labelOf('delact')}
         desc={i18next.t('settings:outbound.erase.act')}
         control={
-          <Btn variant="danger" disabled={ro} disabledReason={agentdOff ? t('shared.agentdOff') : undefined} onClick={() => ask(
+          <Btn variant="danger" tail="del" disabled={ro} disabledReason={agentdOff ? t('shared.agentdOff') : undefined} onClick={() => ask(
               { title: t('data.all.title'), note: t('data.all.note'), confirmLabel: t('data.all.confirm') },
               () => clearAttention().then((r) => t('data.cleared', { activity: r.deleted, trace: r.trace_deleted })),
               (error) => t('data.clearFailed', { error }),

@@ -17,7 +17,7 @@ import { PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate as navTo } from '../../shell/nav';
 import { pluginKey, usePlugins } from '../../shell/plugins';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
-import { Banner, ReadIssue, Region, SRowFootScope, useKeepFocus } from '../../ui';
+import { Banner, BtnSizeCtx, ReadIssue, Region, SRowFootScope, useKeepFocus } from '../../ui';
 import { Ground, PageMark } from '../../ui/game';
 import { startClip } from '../../ui/fx/ToggleClip';
 import { SCOPES_QUERY } from './api';
@@ -363,7 +363,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
               <div className={styles.inner} data-g="content">
                 {group === 'render' && !results && !away && <LoadStrip />}
                 <div key={view} data-group={view} data-g="list">
-                  {body}
+                  <BtnSizeCtx.Provider value="sm">{body}</BtnSizeCtx.Provider>
                 </div>
               </div>
             </div>

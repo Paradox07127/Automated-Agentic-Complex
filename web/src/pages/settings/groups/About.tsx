@@ -108,7 +108,7 @@ export function AboutGroup() {
             </Btn>
           }
         />
-        <SetRow id="fonts" title={labelOf('fonts')} desc={t('about.fonts.desc')} info={t('about.fonts.note')} control={null} />
+        <SetRow id="fonts" title={labelOf('fonts')} desc={t('about.fonts.desc')} info={t('about.fonts.note')} control={<span className={styles.meta}><span>HarmonyOS Sans SC</span><span>Material Symbols</span></span>} />
         <SetRow
           id="dev"
           title={labelOf('dev')}

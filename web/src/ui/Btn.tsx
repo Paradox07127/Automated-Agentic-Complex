@@ -1,5 +1,5 @@
-import { useImperativeHandle, useRef, type AriaAttributes, type ReactNode, type Ref } from 'react';
-import { useCompact } from './compact';
+import { useContext, useImperativeHandle, useRef, type AriaAttributes, type ReactNode, type Ref } from 'react';
+import { BtnSizeCtx, useCompact } from './compact';
 import { Icon, type IconName } from './Icon';
 import { Kbd } from './Kbd';
 import { useTip } from './InfoTip';
@@ -47,8 +47,8 @@ export function Btn({ variant: v = 'ghost', size: asked, minWidth, dense, icon, 
   const btn = useRef<HTMLButtonElement>(null);
   useImperativeHandle(ref, () => btn.current as HTMLButtonElement);
   const reason = useTip(btn, (disabled && disabledReason) || undefined);
-  const compact = useCompact();
-  const size = v === 'link' ? 'xs' : (asked ?? (compact ? 'xs' : 'md'));
+  const compact = useCompact(), here = useContext(BtnSizeCtx);
+  const size = v === 'link' ? 'xs' : (asked ?? (compact ? 'xs' : here));
   const long = LONG.has(size);
   const inactive = !!disabled || !!loading;
   const slot = TAIL[v] === undefined || tail === false ? undefined : (tail ?? (long ? (go ? 'chev' : (TAIL[v] ?? undefined)) : undefined));

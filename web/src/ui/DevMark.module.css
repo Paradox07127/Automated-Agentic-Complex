@@ -1,14 +1,12 @@
-/* Developer mark: the blue letters in a blue frame; on paper the letters take the ink, the blue falls under 4.5:1 there. */
+/* Developer mark: a capsule as high as Pill, the accent's letters on the tag ink in both themes. */
 .dev {
   flex: none;
-  padding: 0 5px;
-  color: var(--ef-mission-accent);
-  font: var(--ef-fw-regular) var(--ef-fs-caption) / 16px var(--ef-font-num);
-  letter-spacing: 0.06em;
+  height: 17px;
+  padding: 0 var(--ef-sp-8);
+  border-radius: var(--ef-r-tag);
+  background: var(--ef-kit-tag-ink);
+  color: var(--ef-accent);
+  font: var(--ef-fw-bold) var(--ef-fs-caption) / 17px var(--ef-font-num);
+  letter-spacing: 0.08em;
   white-space: nowrap;
-  box-shadow: inset 0 0 0 1px var(--ef-mission-accent);
-}
-
-:global([data-theme='light']) .dev {
-  color: var(--ef-text-1);
 }
