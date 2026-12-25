@@ -251,11 +251,13 @@
   gap: calc(var(--u) * 5);
   color: var(--ink-2);
   font-size: max(var(--ef-fs-caption), calc(var(--u) * 12));
+  word-break: keep-all;
 }
 
-/* Ready: the game's yellow tick; still choosing: its hourglass. */
+/* Ready: the game's yellow tick; still choosing: its hourglass; both have clear sides. */
 .state img {
   height: calc(var(--u) * 24);
+  margin: 0 calc(var(--u) * -4);
 }
 
 .state[data-state='ready'] {
