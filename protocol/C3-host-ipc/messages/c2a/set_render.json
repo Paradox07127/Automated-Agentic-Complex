@@ -83,6 +83,36 @@
         },
         "cover": {
           "type": "boolean"
+        },
+        "window": {
+          "type": "boolean"
+        },
+        "scene": {
+          "enum": [
+            "page",
+            "corridor"
+          ]
+        },
+        "depth": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "turn": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "body": {
+          "type": "boolean"
+        },
+        "reach": {
+          "type": "boolean"
+        },
+        "hand": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 1.4
         }
       },
       "additionalProperties": false

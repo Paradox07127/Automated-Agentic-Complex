@@ -54,6 +54,13 @@
     "bust_cover_taskbar": "盖住程序坞",
     "bust_cover_taskbarWindows": "盖住任务栏",
     "bust_edge": "下沿",
+    "bust_window": "立体窗口",
+    "bust_window_scene": "窗内背景",
+    "bust_window_depth": "背景纵深",
+    "bust_window_turn": "转动幅度",
+    "bust_window_body": "身体偏转",
+    "bust_window_reach": "手伸出窗外",
+    "bust_window_hand": "伸手放大",
     "render_camera_sway": "呼吸微动",
     "render_camera_auto_closeup": "自动近景切换",
     "render_camera_track": "舞蹈播放",
@@ -179,6 +186,10 @@
       "auto": "自动",
       "fade": "渐隐",
       "cut": "直切"
+    },
+    "bust_window_scene": {
+      "page": "角色资料页",
+      "corridor": "简洁走廊"
     },
     "render_outline": {
       "original": "原作",

@@ -39,7 +39,7 @@ test('shellCamera over HostLink: gesture saved and sent, pose lock sent again on
       assert.deepEqual(renders[0]!.camera, { yaw: 4, pitch: 0, zoom: 1.5, live: true });
       assert.equal(typeof renders[1]!.req, 'number');
       assert.deepEqual(renders[1]!.camera, { yaw: 4, pitch: 0, zoom: 1.5, sway: false, track: 'stage', framing: 'full',
-        head: 0.62, size: 1, rise: 0, cover: false, edge: 'auto' });
+        head: 0.62, size: 1, rise: 0, cover: false, edge: 'auto', window: false, scene: 'page', depth: 1, turn: 1, body: true, reach: true, hand: 1.2 });
       const saved = JSON.parse(readFileSync(configPath, 'utf8'));
       assert.deepEqual([saved.render_camera_yaw, saved.render_camera_pitch, saved.render_camera_zoom], [4, 0, 1.5]);
 

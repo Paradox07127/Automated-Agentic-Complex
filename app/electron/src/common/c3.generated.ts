@@ -465,6 +465,13 @@ export interface C2a {
       rise?: number;
       edge?: 'auto' | 'fade' | 'cut';
       cover?: boolean;
+      window?: boolean;
+      scene?: 'page' | 'corridor';
+      depth?: number;
+      turn?: number;
+      body?: boolean;
+      reach?: boolean;
+      hand?: number;
     };
     light?: { yaw?: number; pitch?: number; strength?: number };
     outline?: 'original' | 'subtle' | 'contrast';

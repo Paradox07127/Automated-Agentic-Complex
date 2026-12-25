@@ -33,7 +33,8 @@ export const CHAR_SECTIONS: readonly CharSection[] = [
     'rnd.lights', 'rnd.selfShadow', 'rnd.shadow', 'rnd.texture', 'rnd.sharpen']),
   section('render', 'render/light', ['rnd.lightYaw', 'rnd.lightPitch', 'rnd.lightStrength', 'rnd.outline']),
   section('render', 'render/weather', ['rnd.weather']),
-  section('render', 'render/camera', ['rnd.yaw', 'rnd.pitch', 'rnd.zoom', 'rnd.sway', 'rnd.closeup', 'rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustFov', 'rnd.bustHead', 'rnd.bustSize', 'rnd.bustRise', 'rnd.bustCover', 'rnd.bustEdge']),
+  section('render', 'render/camera', ['rnd.yaw', 'rnd.pitch', 'rnd.zoom', 'rnd.sway', 'rnd.closeup', 'rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustWindow', 'rnd.bustScene', 'rnd.bustTurn', 'rnd.bustBody', 'rnd.bustReach',
+    'rnd.bustDepth', 'rnd.bustHand', 'rnd.bustFov', 'rnd.bustHead', 'rnd.bustSize', 'rnd.bustRise', 'rnd.bustCover', 'rnd.bustEdge']),
 ];
 
 export const LOOK_SECTIONS: ReadonlySet<SectionId> = new Set(['render/light', 'render/weather', 'render/camera']);
@@ -51,7 +52,7 @@ export const CUSTOM_ROWS: { section: SectionId; tier: string; rows: Readonly<Rec
 };
 
 /** Shut in their section's 更多 until opened, or until search or a link lands on one. */
-export const MORE_ROWS: ReadonlySet<string> = new Set(['rnd.bustFov', 'rnd.bustHead', 'rnd.bustSize', 'rnd.bustRise', 'rnd.bustCover', 'rnd.bustEdge']);
+export const MORE_ROWS: ReadonlySet<string> = new Set(['rnd.bustDepth', 'rnd.bustHand', 'rnd.bustFov', 'rnd.bustHead', 'rnd.bustSize', 'rnd.bustRise', 'rnd.bustCover', 'rnd.bustEdge']);
 
 /** Rows drawn as one direction ball (`yaw` across, `pitch` up), with the `sub` row's slider under it in the same row;
  *  `text` names its title and line under `character:rows`. 主光方向, and 镜头角度 for each framing. */
@@ -77,6 +78,13 @@ export const SHOWN_WHEN: Readonly<Record<string, (saved: Readonly<Record<string,
   'rnd.bustRise': bust,
   'rnd.bustCover': bust,
   'rnd.bustEdge': bust,
+  'rnd.bustWindow': bust,
+  'rnd.bustScene': bust,
+  'rnd.bustDepth': bust,
+  'rnd.bustTurn': bust,
+  'rnd.bustBody': bust,
+  'rnd.bustReach': bust,
+  'rnd.bustHand': bust,
 };
 
 const firstOff = (...ids: string[]) => (saved: Readonly<Record<string, unknown>>) => ids.find((id) => saved[id] === false) ?? false;
@@ -87,6 +95,14 @@ export const OFF_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, u
   'beh.stay': bust,
   'beh.importedPhysics': firstOff('beh.physics'),
   'beh.clothLightness': firstOff('beh.physics', 'beh.importedPhysics'),
+  'rnd.bustScene': firstOff('rnd.bustWindow'),
+  'rnd.bustDepth': firstOff('rnd.bustWindow'),
+  'rnd.bustTurn': firstOff('rnd.bustWindow'),
+  'rnd.bustBody': firstOff('rnd.bustWindow'),
+  'rnd.bustReach': firstOff('rnd.bustWindow'),
+  'rnd.bustHand': firstOff('rnd.bustWindow', 'rnd.bustReach'),
+  // A window has its own frame below.
+  'rnd.bustEdge': (saved) => bust(saved) && saved['rnd.bustWindow'] === true,
   'beh.stepsVolume': firstOff('beh.steps'),
   'beh.stepsGround': firstOff('beh.steps'),
 };

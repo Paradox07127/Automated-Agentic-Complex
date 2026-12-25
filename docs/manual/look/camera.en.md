@@ -68,7 +68,14 @@ With upper body, **Camera** shows these rows instead:
 | [Scale](app:settings/render/rnd.bustSize) | How big the whole upper body is, 50% to 200% | 100% |
 | [Height Above Bottom Edge](app:settings/render/rnd.bustRise) | Lifts her off the bottom edge of the screen, up to 70% of the screen height | 0% |
 | [Cover the Dock](app:settings/render/rnd.bustCover) | On Windows it is **Cover the Taskbar**. When on, she can reach the very bottom edge of the screen | Off |
-| [Lower Edge](app:settings/render/rnd.bustEdge) | How the lower end of her body ends: **Fade** turns slowly transparent, **Cut** is a clean straight line, **Auto** cuts when she touches the bottom edge and fades when she is raised | Auto |
+| [Lower Edge](app:settings/render/rnd.bustEdge) | How the lower end of her body ends: **Fade** turns slowly transparent, **Cut** is a clean straight line, **Auto** cuts when she touches the bottom edge and fades when she is raised. It has no effect with **3D Window** on | Auto |
+| [3D Window](app:settings/render/rnd.bustWindow) | She stands in a framed window. It turns with the pointer and when you drag it, and its background has depth | Off |
+| [Window Background](app:settings/render/rnd.bustScene) | The corridor behind her. **Operator Profile** ends in her own silhouette and changes with her. **Plain Corridor** has gridded walls with a few yellow bands | Operator Profile |
+| [Turning](app:settings/render/rnd.bustTurn) | How far the window and she follow the pointer, 0% to 200%. At 0% the window does not turn, and dragging does not swing it | 100% |
+| [Body Sway](app:settings/render/rnd.bustBody) | When the window turns or is dragged, she turns and shifts a moment later, and her hair and clothes swing along. Off, she keeps facing ahead while the window still turns | On |
+| [Reach Out of the Window](app:settings/render/rnd.bustReach) | When she reaches out, that arm passes the frame. The rest of her stays behind it. It stays in while she holds something | On |
+| [Background Depth](app:settings/render/rnd.bustDepth) | How deep the corridor is, 0% to 200%. At 0% it is at its shallowest | 100% |
+| [Hand Enlargement](app:settings/render/rnd.bustHand) | How big a hand outside the window grows as it comes nearer, 100% to 140% | 120% |
 
 **Camera Distance** has a slider only in Settings. In the panel, the scroll wheel sets it.
 

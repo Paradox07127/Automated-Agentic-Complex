@@ -180,7 +180,7 @@ const RAW: (string | Raw)[] = [
   'rnd.texLimit', 'rnd.selfShadow', 'rnd.lights', 'rnd.bloom', 'rnd.particles', 'rnd.aa', 'rnd.shadow', 'rnd.texture', 'rnd.quality', 'rnd.sharpen',
   'beh.physics', 'beh.importedPhysics', 'beh.clothLightness', 'beh.steps', 'beh.stepsVolume', 'beh.stepsGround', 'rnd.zoom', 'rnd.sway',
   'rnd.closeup', 'rnd.track', 'rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustFov', 'rnd.bustHead', 'rnd.bustSize', 'rnd.bustRise',
-  'rnd.bustCover', 'rnd.bustEdge',
+  'rnd.bustCover', 'rnd.bustEdge', 'rnd.bustWindow', 'rnd.bustScene', 'rnd.bustDepth', 'rnd.bustTurn', 'rnd.bustBody', 'rnd.bustReach', 'rnd.bustHand',
   ['about-you', '@memory', 'memoryProfile'],
 ];
 

@@ -196,7 +196,8 @@ export function launchLook(s: Record<string, unknown>, platform: ShellPlatform):
   return {
     ...previewLook(s, platform),
     camera: { ...cameraOf(v, framing), sway: v.render_camera_sway, track: v.render_camera_track, framing,
-      head: v.bust_head, size: v.bust_size, rise: v.bust_rise, cover: v.bust_cover_taskbar, edge: v.bust_edge },
+      head: v.bust_head, size: v.bust_size, rise: v.bust_rise, cover: v.bust_cover_taskbar, edge: v.bust_edge,
+      window: v.bust_window, scene: v.bust_window_scene, depth: v.bust_window_depth, turn: v.bust_window_turn, body: v.bust_window_body, reach: v.bust_window_reach, hand: v.bust_window_hand },
     facing: v.render_facing_mode,
     steps: { gain: v.step_sounds ? v.step_sounds_volume : 0, ground: v.step_sounds_ground },
     weather: v.render_weather,

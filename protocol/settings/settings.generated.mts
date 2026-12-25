@@ -1322,6 +1322,92 @@ const TABLE = [
     "live": "renderer"
   },
   {
+    "key": "bust_window",
+    "id": "rnd.bustWindow",
+    "page": "render/camera",
+    "kind": "toggle",
+    "default": false,
+    "restart": "none",
+    "keep": true,
+    "live": "renderer"
+  },
+  {
+    "key": "bust_window_scene",
+    "id": "rnd.bustScene",
+    "page": "render/camera",
+    "kind": "choice",
+    "options": [
+      "page",
+      "corridor"
+    ],
+    "default": "page",
+    "restart": "none",
+    "keep": true,
+    "live": "renderer"
+  },
+  {
+    "key": "bust_window_depth",
+    "id": "rnd.bustDepth",
+    "page": "render/camera",
+    "kind": "slider",
+    "min": 0,
+    "max": 2,
+    "step": 0.05,
+    "format": "percent",
+    "default": 1,
+    "restart": "none",
+    "keep": true,
+    "live": "renderer"
+  },
+  {
+    "key": "bust_window_turn",
+    "id": "rnd.bustTurn",
+    "page": "render/camera",
+    "kind": "slider",
+    "min": 0,
+    "max": 2,
+    "step": 0.05,
+    "format": "percent",
+    "default": 1,
+    "restart": "none",
+    "keep": true,
+    "live": "renderer"
+  },
+  {
+    "key": "bust_window_body",
+    "id": "rnd.bustBody",
+    "page": "render/camera",
+    "kind": "toggle",
+    "default": true,
+    "restart": "none",
+    "keep": true,
+    "live": "renderer"
+  },
+  {
+    "key": "bust_window_reach",
+    "id": "rnd.bustReach",
+    "page": "render/camera",
+    "kind": "toggle",
+    "default": true,
+    "restart": "none",
+    "keep": true,
+    "live": "renderer"
+  },
+  {
+    "key": "bust_window_hand",
+    "id": "rnd.bustHand",
+    "page": "render/camera",
+    "kind": "slider",
+    "min": 1,
+    "max": 1.4,
+    "step": 0.02,
+    "format": "percent",
+    "default": 1.2,
+    "restart": "none",
+    "keep": true,
+    "live": "renderer"
+  },
+  {
     "key": "render_quality",
     "id": "rnd.quality",
     "page": "render/quality",

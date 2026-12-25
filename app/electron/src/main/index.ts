@@ -6,7 +6,7 @@ import {
   type NativeImage, type Rectangle, type WebContents,
 } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, release } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import routes from '../../../../protocol/ui-bridge/routes.json' with { type: 'json' };
@@ -184,6 +184,11 @@ const PACKED = packedRelease(dirname(process.execPath));
 /** 更新渠道 while none is saved; null for a launch from the repository. */
 const PACKED_UPDATE_CHANNEL: UpdateChannel | null = CONTENTS === null ? null : PACKED?.channel.endsWith('-beta') ? 'beta' : 'stable';
 const propsFile = () => (composition === null ? propsPackage(resolve(import.meta.dirname, '../../..'), process.env.AAC_PROPS) : composition.cardTable);
+/** The grounds behind her bust's window, among the game UI art; null without them. */
+const bustScenes = () => {
+  const art = packaged === null ? GAME_UI : join(packaged.webRoot, 'game-ui'), folder = art && join(art, 'bust-window');
+  return folder && existsSync(folder) ? folder : null;
+};
 const after = (ms: number, fn: () => void) => afterSeconds(ms / 1000, fn);
 /** Off with `--no-attention` (test and host runs): no window, input or screen of the user's is read, no hot key taken. */
 const readsUser = !process.argv.includes('--no-attention');
@@ -455,7 +460,7 @@ const renderer = new RendererSupervisor({
   config, reload: () => ({ ...readConfig(), characters: config.characters }), settings: readObject, state: () => configStore.read(join(supportDir, 'state.json')) ?? {},
   character: () => childCharacter(config),
   placement: (character) => placer.launchPlacement(character), link: hostLink,
-  captureDir: CAPTURE_DIR, platform: shellPlatform(), previewRendezvous: () => macAddon?.rendezvous(), props: propsFile,
+  captureDir: CAPTURE_DIR, platform: shellPlatform(), previewRendezvous: () => macAddon?.rendezvous(), props: propsFile, bustScenes,
   onStatus: (state) => {
     rendererState = state;
     helper.ownPidsChanged();

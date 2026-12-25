@@ -54,6 +54,13 @@
     "bust_cover_taskbar": "Dock に重ねる",
     "bust_cover_taskbarWindows": "タスクバーに重ねる",
     "bust_edge": "下端",
+    "bust_window": "立体ウィンドウ",
+    "bust_window_scene": "ウィンドウの背景",
+    "bust_window_depth": "背景の奥行き",
+    "bust_window_turn": "回転の大きさ",
+    "bust_window_body": "体の揺れ",
+    "bust_window_reach": "手を外に伸ばす",
+    "bust_window_hand": "伸ばした手の拡大",
     "render_camera_sway": "呼吸の揺れ",
     "render_camera_auto_closeup": "自動クローズアップ",
     "render_camera_track": "ダンス再生",
@@ -179,6 +186,10 @@
       "auto": "自動",
       "fade": "フェード",
       "cut": "カット"
+    },
+    "bust_window_scene": {
+      "page": "オペレーター情報",
+      "corridor": "シンプルな通路"
     },
     "render_outline": {
       "original": "元のまま",

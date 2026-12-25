@@ -36,6 +36,8 @@ interface LaunchInput {
   previewRendezvous?: string;
   /** The card table's props package file (index.ts propsFile); null or absent without one. */
   props?: string | null;
+  /** The folder of the grounds behind her bust's window (index.ts bustScenes); null or absent without one. */
+  bustScenes?: string | null;
 }
 
 /** The renderer's launch arguments. */
@@ -63,6 +65,7 @@ export function rendererArguments(o: LaunchInput): string[] {
   if (traits(platform).rendererExcludesCapture) args.push('--agentic-complex-hide-on-screen-capture', captureMode(settings, platform) === 'always' ? '1' : '0');
   args.push(...(config.characters.find((c) => c.id === character)?.avatarArgs ?? []));
   if (o.props) args.push('--agentic-complex-props', o.props);
+  if (o.bustScenes) args.push('--agentic-complex-bust-scenes', o.bustScenes);
   if (o.previewRendezvous !== undefined) args.push('--agentic-complex-preview-rendezvous', o.previewRendezvous);
   return args;
 }
@@ -102,6 +105,8 @@ interface RendererOptions {
   previewRendezvous?(): string | undefined;
   /** `LaunchInput.props`, read at each launch. */
   props?(): string | null;
+  /** `LaunchInput.bustScenes`, read at each launch. */
+  bustScenes?(): string | null;
   /** Arguments before the renderer's own: the tests run a Node script with `process.execPath` as the executable. */
   prefix?: string[];
   /** Why she did not start, each time a start fails. */
@@ -189,7 +194,7 @@ export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
     const args = rendererArguments({ config: this.config, settings: this.options.settings(), state: this.options.state(), character,
       parentPid: process.pid, socketPath: link.path, captureDir: this.options.captureDir,
       placement: this.options.placement?.(character), platform: this.options.platform,
-      previewRendezvous: this.options.previewRendezvous?.(), props: this.options.props?.() });
+      previewRendezvous: this.options.previewRendezvous?.(), props: this.options.props?.(), bustScenes: this.options.bustScenes?.() });
     const child = this.launch(executable, [...this.options.prefix ?? [], ...args]);
     if (child === null) return;
     this.starting = true;

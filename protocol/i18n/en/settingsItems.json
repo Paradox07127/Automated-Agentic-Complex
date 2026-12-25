@@ -54,6 +54,13 @@
     "bust_cover_taskbar": "Cover the Dock",
     "bust_cover_taskbarWindows": "Cover the Taskbar",
     "bust_edge": "Lower Edge",
+    "bust_window": "3D Window",
+    "bust_window_scene": "Window Background",
+    "bust_window_depth": "Background Depth",
+    "bust_window_turn": "Turning",
+    "bust_window_body": "Body Sway",
+    "bust_window_reach": "Reach Out of the Window",
+    "bust_window_hand": "Hand Enlargement",
     "render_camera_sway": "Breathing Sway",
     "render_camera_auto_closeup": "Auto Close-Up",
     "render_camera_track": "Dance Playback",
@@ -179,6 +186,10 @@
       "auto": "Auto",
       "fade": "Fade",
       "cut": "Cut"
+    },
+    "bust_window_scene": {
+      "page": "Operator Profile",
+      "corridor": "Plain Corridor"
     },
     "render_outline": {
       "original": "Original",

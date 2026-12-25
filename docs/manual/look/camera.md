@@ -68,7 +68,14 @@ related: move, wheel, picture, window-play
 | [缩放](app:settings/render/rnd.bustSize) | 整个半身多大，50% 到 200% | 100% |
 | [离底边高度](app:settings/render/rnd.bustRise) | 把她抬离屏幕底边，最多屏幕高度的 70% | 0% |
 | [盖住程序坞](app:settings/render/rnd.bustCover) | Windows 是「盖住任务栏」。打开后，她能贴到屏幕最底边 | 关 |
-| [下沿](app:settings/render/rnd.bustEdge) | 身体下端怎么收：「渐隐」慢慢变透明，「直切」是整齐的一条线，「自动」贴着底边时直切，抬起来时渐隐 | 自动 |
+| [下沿](app:settings/render/rnd.bustEdge) | 身体下端怎么收：「渐隐」慢慢变透明，「直切」是整齐的一条线，「自动」贴着底边时直切，抬起来时渐隐。开了「立体窗口」时不起作用 | 自动 |
+| [立体窗口](app:settings/render/rnd.bustWindow) | 她站在一扇有边框的窗里。窗跟着指针和拖动转，窗里的背景有远近 | 关 |
+| [窗内背景](app:settings/render/rnd.bustScene) | 她身后的走廊。「角色资料页」的尽头是她的剪影，换人时跟着换；「简洁走廊」是方格墙和几道黄条 | 角色资料页 |
+| [转动幅度](app:settings/render/rnd.bustTurn) | 窗和她跟着指针转多少，0% 到 200%。0% 时窗不转，拖动也不晃 | 100% |
+| [身体偏转](app:settings/render/rnd.bustBody) | 窗转动或被拖动时，她慢一拍跟着转身和侧移，头发和衣服也跟着摆。关掉后她一直正对前方，窗照样转 | 开 |
+| [手伸出窗外](app:settings/render/rnd.bustReach) | 她伸手时，伸出来的手臂越过边框，其余部分仍被窗挡住。手里拿着东西时不伸出 | 开 |
+| [背景纵深](app:settings/render/rnd.bustDepth) | 走廊有多深，0% 到 200%。0% 时最浅 | 100% |
+| [伸手放大](app:settings/render/rnd.bustHand) | 伸出窗外的手靠近时放大到多少，100% 到 140% | 120% |
 
 「镜头距离」只在设置里有滑块；在面板里，滚轮调的就是它。
 
