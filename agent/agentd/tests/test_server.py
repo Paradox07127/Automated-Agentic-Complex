@@ -1028,10 +1028,10 @@ class UserStateForgetTest(ObservedCase):
     """Deleting observations or revoking consent also drops the user state held in memory."""
 
     def before_away(self, state, absence=None):
-        return self.server.before_away.update({"stuck": False, "thread": None, "on_mind": None, "blocker": None, **state}, self.now, absence)
+        return self.server.before_away.update({"thread": None, "on_mind": None, **state}, self.now, absence)
 
     def held(self):
-        self.before_away({"activity": "coding", "stuck": True, "thread": "repo"})
+        self.before_away({"activity": "coding", "thread": "repo"})
         return self.before_away({"activity": "away"}, {"id": "1-1", "since": self.now})
 
     def test_each_way_of_forgetting_drops_the_held_state(self):
@@ -1100,7 +1100,7 @@ class HeldSceneTest(ObservedCase):
         self.server.privacy_config = config = self.state / "config.json"
         config.write_text(json.dumps({"share_typed_text": True, "share_screen_text": True, "share_agent_sessions": True}), encoding="utf-8")
         where = {"bundle_id": "com.microsoft.VSCode", "doc": str(repo / "a.py")}
-        focus = {**support.typed(self.now, None, **where), "kind": "focus", "target": None, "value_len": None, "shrink": None, "edits": None}
+        focus = {**support.typed(self.now, None, **where), "kind": "focus", "target": None, "value_len": None}
         said = support.typed(self.now, "先浇水。再剪枝", **where, target={"role": "AXTextField", "title": "Message"})
         self.assertEqual(self.request("POST", "/context/timeline", {"records": [focus, said]}, UI), (200, {"stored": 2, "dropped": 0}))
         scene = self.server.activity()
@@ -1135,6 +1135,42 @@ class HeldSceneTest(ObservedCase):
         front(**her)
         self.assertEqual(self.request("PUT", "/context/activity", {"activity": None})[0], 200)
         self.assertEqual(front(**her), ("other", "coding", False))
+
+    def test_a_message_from_her_own_page_is_told_what_was_done_in_the_window_before_it_while_that_may_still_hold(self):
+        repo = self.state / "garden"
+        (repo / ".git").mkdir(parents=True)
+        self.server.attention.blacklist.add("app_names", "Bank")
+        editor = {"app": "Code", "bundle_id": "com.microsoft.VSCode", "title": "a.py"}
+        her, bank = {"app": "Agentic Complex", "bundle_id": COMPANION_BUNDLE, "own": True}, {"app": "Bank", "bundle_id": "x.bank"}
+        login = {"app": "Notes", "bundle_id": "com.apple.Notes", "window_id": 9}
+
+        def front(window, seconds=5, secure=False):
+            for _ in range(seconds):
+                self.now += 1
+                self.assertEqual(self.request("POST", "/user/coarse", {"ts": self.now, "idle_s": 0, "locked": False, "asleep": False, "window": {
+                    "front": {"pid": 1, "window_id": 3, "title": "t", **window}, "mouse": None, "secure_input": secure}})[0], 200)
+
+        def coding():
+            where = {"bundle_id": "com.microsoft.VSCode", "doc": str(repo / "a.py")}
+            front(editor)
+            self.assertEqual(self.request("POST", "/context/timeline", {"records": [support.typed(self.now, None, **where)]}, UI)[0], 200)
+        told = lambda: [words in self.server.context() for words in ("Scene: coding", "working on: garden")]  # noqa: E731
+        for case, between, expected in (("nothing", lambda: None, [True, True]), ("an excluded window", lambda: front(bank), [False, False]),
+                                        ("a password", lambda: front(login, secure=True), [False, False])):
+            with self.subTest(case):
+                coding()
+                between()
+                front(her)
+                self.assertEqual(told(), expected)
+                scene = self.server.activity()
+                self.assertEqual((scene["activity"], scene["thread"]), ("other", None), "what her own thoughts and the return go by")
+        coding()
+        front(her, 620)
+        self.assertEqual(told(), [False, False])
+        coding()
+        front(her)
+        self.server.attention.blacklist.add("titles", "a.py")
+        self.assertEqual(told(), [False, False])
 
 
 class AwarenessOffDeleteTest(FeedServerCase):

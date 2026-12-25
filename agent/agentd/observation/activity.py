@@ -47,9 +47,12 @@ def front(attention):
     return {"window": window_of(focus), "kind": kind, "since": focus["since"]}
 
 
-def read(attention):
-    """What a scene reads from the attention store."""
-    return {"focus": _focus(attention)}
+def read(attention, since):
+    """What a scene reads from the attention store. before_own: while the app's own page is in front, the window before it, as focus
+    gives one; None when it was last in front before since."""
+    focus = _focus(attention)
+    before = attention.before_own(since) if focus is not None and focus.get("own") is True else None
+    return {"focus": focus, "before_own": before and {**before, "secure_input": False}}
 
 
 def snapshot(stored, now, registry, capture, own):

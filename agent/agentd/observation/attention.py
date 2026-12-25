@@ -396,6 +396,15 @@ class AttentionStore:
         start = last[1] if since is None or since > last[1] else since
         return start, last[1] + last[2] - start, last[3]
 
+    def before_own(self, since):
+        """The window that was in front before the app's own page, with `since` its start; None when it may not be told of or was
+        last in front before since."""
+        with self.lock:
+            rows = self.db.execute("SELECT start, data FROM events WHERE bucket = 'window' AND start + duration >= ?"
+                                   " ORDER BY start DESC, id DESC", (since,)).fetchall()
+        start, data = next(((start, data) for start, raw in rows if (data := json.loads(raw)).get("own") is not True), (None, HIDDEN))
+        return None if data.get("app") == HIDDEN["app"] or self.blacklist.hides(data) else {**data, "since": start}
+
     def clear(self, since=None):
         """The number of events that went. The statistics lose whole hours, and the clips whole days."""
         with self.lock:

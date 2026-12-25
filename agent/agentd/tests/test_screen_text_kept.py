@@ -55,11 +55,11 @@ class KeptTextTests(unittest.TestCase):
 
     def test_the_title_in_front_is_kept_masked(self):
         self.assertEqual(self.beat(SEEN)[0], 200)
-        self.assert_masked(read(self.server.attention)["focus"]["title"])
+        self.assert_masked(read(self.server.attention, 0)["focus"]["title"])
 
     def test_a_secret_that_a_length_cut_would_halve_is_hidden_whole(self):
         self.beat("x" * 250 + " " + RAW[1])
-        title = read(self.server.attention)["focus"]["title"]
+        title = read(self.server.attention, 0)["focus"]["title"]
         self.assertTrue(title.startswith("x" * 250 + " [已"), title)
 
     def test_a_recorded_action_is_kept_masked(self):
@@ -106,7 +106,7 @@ class KeptTextTests(unittest.TestCase):
         lists.path.write_text(json.dumps(DEFAULTS), encoding="utf-8")
         lists.add("titles", RAW[1])
         self.beat("写给 " + RAW[1])
-        self.assertEqual(read(self.server.attention)["focus"]["app"], "<hidden>")
+        self.assertEqual(read(self.server.attention, 0)["focus"]["app"], "<hidden>")
         self.assertEqual(self.post(test_timeline.TimelineServerTest.record(self, window_title="写给 " + RAW[1]))[1]["stored"], 0)
 
     def test_a_title_the_exclusion_list_hides_by_its_end_is_not_cut_and_judged_again(self):
@@ -123,7 +123,7 @@ class KeptTextTests(unittest.TestCase):
     def test_with_the_setting_off_the_text_is_kept_as_it_is(self):
         self.server.egress.set_redact(False)
         self.beat(SEEN)
-        self.assertEqual(read(self.server.attention)["focus"]["title"], SEEN)
+        self.assertEqual(read(self.server.attention, 0)["focus"]["title"], SEEN)
 
 
 class RedactTreeTests(unittest.TestCase):

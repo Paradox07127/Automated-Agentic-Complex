@@ -142,7 +142,7 @@ def typed(ts, text="写一半", **fields):
     """One POST /context/timeline record of what the user typed in an editor."""
     return {"ts": ts, "kind": "text_input", "app": "Code", "bundle_id": "x.Code", "pid": 1, "window_id": 3,
             "window_title": "server.py", "url_host": None, "doc": "/w/server.py", "keys": None, "tree": None, "text": text,
-            "target": {"role": "AXTextArea", "title": "编辑器"}, "value_len": 3, "shrink": 0, "edits": 1, **fields}
+            "target": {"role": "AXTextArea", "title": "编辑器"}, "value_len": 3, **fields}
 
 
 def pack(root, output=None):

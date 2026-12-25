@@ -24,7 +24,6 @@ IMAGE_FIELDS = ("png_base64", "jpeg_base64")
 TIMELINE_KINDS = ("window", "click", "context_menu", "shortcut", "submit", "focus", "text_input", "selection")
 WHOLE = 2_000_000  # characters of a typed or a read text; the search has all of it
 TIMELINE_TEXT = {"app": 128, "bundle_id": 256, "window_title": 500, "doc": 512, "keys": 64, "text": WHOLE}
-COUNTS = ("value_len", "shrink", "edits")
 TARGET_TEXT = {"role": 200, "subrole": 200, "title": 200, "description": 200, "identifier": 200, "value": TEXT_MAX}
 TITLE_MAX = 512
 MASKED = ("window_title", "doc", "text", "title", "description", "value")  # of a record and its target
@@ -67,13 +66,13 @@ def _timeline_record(record, now, masks):
     if not _in_window(ts, now):
         return None
     target, tree = record.get("target"), record.get("tree")
-    if not (all(optional_int(record.get(k)) for k in ("pid", "window_id", *COUNTS))
+    if not (all(optional_int(record.get(k)) for k in ("pid", "window_id", "value_len"))
             and all(optional_str(record.get(k)) for k in (*TIMELINE_TEXT, "url_host"))
             and (target is None or isinstance(target, dict) and all(optional_str(target.get(k)) for k in TARGET_TEXT))
             and (tree is None or isinstance(tree, dict) and tree.get("mode") in ("full", "diff")
                  and isinstance(tree.get("text"), str))):
         return None
-    row = {"ts": float(ts), **{k: record.get(k) for k in ("kind", "pid", "window_id", *COUNTS)}}
+    row = {"ts": float(ts), **{k: record.get(k) for k in ("kind", "pid", "window_id", "value_len")}}
     row["url_host"] = _host_only(record.get("url_host"))
     mask = masks(record.get("app"), record.get("bundle_id"), row["url_host"], record.get("window_title"))
     if mask is None:

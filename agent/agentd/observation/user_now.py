@@ -167,12 +167,13 @@ class UserNow:
         self._notify(events)
 
     def shown(self):
-        """(doing, why) as her page shows it: of the window correct() is about while the one in front may not be read."""
+        """(doing, why, window) as her page shows it: of the window correct() is about while the one in front may not be read;
+        window None: as the snapshot says."""
         with self._lock:
             if self._state["why"] != "withheld" or self._read is None:
-                return self._state["doing"], self._state["why"]
+                return self._state["doing"], self._state["why"], None
             window, judged = self._read
-            return _corrected(self.correction, window, self.clock()) or judged
+            return *(_corrected(self.correction, window, self.clock()) or judged), window
 
     def tick(self, now):
         with self._lock:

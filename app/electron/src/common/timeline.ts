@@ -33,15 +33,12 @@ export interface TimelineRecord {
   text: string | null;
   tree: TimelineTree | null;
   value_len: number | null;
-  /** Characters lost by the changes merged into a `text_input`, a stand-in for backspacing. */
-  shrink: number | null;
-  edits: number | null;
 }
 
 /** A record of `w` that says nothing more yet. */
 export function timelineRecord(kind: TimelineKind, ts: number, w: AttentionWindow): TimelineRecord {
   return { ts, kind, app: w.app, bundle_id: w.bundleId, pid: w.pid, window_id: w.windowId, window_title: w.title, url_host: w.urlHost,
-    doc: null, target: null, keys: null, text: null, tree: null, value_len: null, shrink: null, edits: null };
+    doc: null, target: null, keys: null, text: null, tree: null, value_len: null };
 }
 
 /** The records that say what the user did, kept only with share_screen_text. The others only say where and what the input was. */
@@ -72,7 +69,7 @@ export function filterRecord(record: TimelineRecord, window: CaptureWindow, rule
   if (reason === 'secure_input' || (target !== null && isSecureNode(target.role ?? '', target.subrole, target.title, target.description))) {
     out.text = null;
     out.tree = null;
-    out.value_len = out.shrink = out.edits = null;
+    out.value_len = null;
     if (out.kind === 'shortcut') out.keys = null;
     if (target) target.value = null;
     if (target?.role === 'AXStaticText') target.title = null;  // the helper names clicked text by the text itself
@@ -81,6 +78,6 @@ export function filterRecord(record: TimelineRecord, window: CaptureWindow, rule
     out.text = null;
     if (target) target.value = null;
   }
-  if (!policy.senseCounts) out.value_len = out.shrink = out.edits = null;
+  if (!policy.senseCounts) out.value_len = null;
   return out;
 }

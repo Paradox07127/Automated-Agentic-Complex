@@ -6,7 +6,6 @@ import logging
 import math
 import os
 from pathlib import PureWindowsPath
-import re
 import secrets
 import threading
 import time
@@ -33,7 +32,6 @@ AWAY = 600  # seconds away from which she welcomes the user back
 WELCOME_EVERY = 7200  # seconds between two welcomes that have no news of a coding session
 BEFORE_FRESH = 600  # seconds before leaving that before_away may have been last in effect
 STAY = 180  # seconds in one window after which she says a word about it, once
-STUCK_FOR = 120  # seconds the scene must stay stuck before she offers help
 MAX_CHARS = 120  # a thought over twice this is rejected; an English reply gets room(MAX_CHARS)
 OFFER_CHARS = 60
 RECENT = 5
@@ -182,7 +180,6 @@ class Thoughts:
         self._done = collections.OrderedDict()  # subjects told, and (kind, subject) of what she kept to herself
         self._generation = 0
         self._doing = None
-        self._stuck_on = None, 0.0  # (thread, blocker) of the scene stuck now, and since when by monotonic()
         self._returns = 0
 
     def tell(self, trigger):
@@ -257,7 +254,6 @@ class Thoughts:
         with self._lock:
             self._generation += 1
             self._held.clear()
-            self._stuck_on = None, 0.0
             self.publish("conversation", {"action": "deleted", "conversation_id": THOUGHTS})
 
     def unword(self):
@@ -275,7 +271,6 @@ class Thoughts:
         """What the user does at the computer gives her a reason."""
         scene = self.scene()
         self._moved_on(scene["activity"])
-        self._stuck(scene)
         self._stays(scene["activity"])
 
     def followed(self, known, made):
@@ -339,7 +334,6 @@ class Thoughts:
         if before and before["activity"] in DOING_NAMES:
             facts.append(f"Before leaving, {user} was {DOING_NAMES[before['activity']]}.")
         material = [f"Doing before leaving: {before['thread']}"] if before and before["thread"] else []
-        material += [f"stuck on \"{before['blocker']}\""] if before and before["blocker"] else []
         if not before and not news and (work := self.work([s["cwd"] for s in snapshot["sessions"] if s["cwd"]])):
             material.append(f"Work memory:\n{work}")
         return " ".join(facts), "; ".join(material)
@@ -352,15 +346,6 @@ class Thoughts:
         if was != activity and "away" not in (was, activity):
             self.tell(Trigger("activity", ("activity", self.clock()), "{user_title} moved on to something else.",
                               expires=self.clock() + HOLD))
-
-    def _stuck(self, scene):
-        now = self.monotonic()
-        on = (scene["thread"], re.sub(r"\d", "", scene["blocker"] or "")) if scene["stuck"] else None
-        if on != self._stuck_on[0]:
-            self._stuck_on = on, now
-        if on is not None and now - self._stuck_on[1] >= STUCK_FOR:
-            self.tell(Trigger("stuck", on, "{user_title} seems to have been stuck on a problem for a while.",
-                              still=lambda: self._stuck_on[0] == on))
 
     def _stays(self, activity):
         run = self.stay()

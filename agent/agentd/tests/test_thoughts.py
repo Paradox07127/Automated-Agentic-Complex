@@ -78,7 +78,7 @@ def session(name, state, cwd=None, since=T0):
 
 
 def scene(activity="coding", **changes):
-    return {"activity": activity, "withheld": None, "stuck": False, "thread": None, "blocker": None, "before_away": None, **changes}
+    return {"activity": activity, "withheld": None, "thread": None, "before_away": None, **changes}
 
 
 class ThoughtsTest(unittest.TestCase):

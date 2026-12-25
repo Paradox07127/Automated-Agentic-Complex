@@ -108,7 +108,7 @@ class ContextMixin:
                  state != "idle" and f"Focus: {focus}{state}",
                  self._approvals_context(snapshot, titles, shows) if shared else waiting and f"Pending approvals: {waiting}",
                  interrupted,
-                 self._attention_context(look, refused, used, directives=directives, quoted=quoted))
+                 self._attention_context(look, refused, used, quoted, turn=True))
         return "\n".join(line for line in lines if line)
 
     def _approvals_context(self, snapshot, titles, shown):
@@ -137,15 +137,23 @@ class ContextMixin:
             text += f"\nRecent approvals: {'; '.join(lines)}"
         return text.lstrip("\n")
 
-    def activity(self):
+    def activity(self, turn=False):
+        """turn: for a turn of the user's, who may write it on the app's own page: it is then told what they did in the window before."""
         if self.attention is None:
             return None
         user, now, stored = self.user_now.snapshot(), self.attention.clock(), self._stored()
         inputs = activity.snapshot(stored, now, self.registry, self.capture, self.sessions)
         scene = activity.assemble(inputs, user)
         with self._state_lock:  # a forget_user_state() meanwhile would be undone by update()
-            state = {"activity": user["doing"], **user_state.derive(stored["inputs"], stored["prompts"], inputs, scene, now)}
+            state = {"activity": user["doing"],
+                     **user_state.derive(stored["inputs"], stored["prompts"], inputs["focus"], scene["subject"], now)}
             before = self.before_away.update(state, now, user["absence"])
+        left = stored["before_own"] if turn else None
+        if left is not None:
+            doing, _, window = self.user_now.shown()
+            if window in (None, activity.window_of(left)):  # else a password field was in front since the last window it may read
+                subject = activity.assemble({**inputs, "focus": left}, user)["subject"]
+                state = {"activity": doing, **user_state.derive(stored["inputs"], stored["prompts"], left, subject, now)}
         return {**scene, **self._consented_state(state),
                 "before_away": before and {**self._consented_state(before), "ts": before["ts"]}, "now": self._now(stored["desktop"])}
 
@@ -158,8 +166,8 @@ class ContextMixin:
                    timeline and (timeline.revision, timeline.serial))
         held = self._held
         if held is None or held[0] != made_of or not 0 <= now - held[1] < HELD_S:
-            since = now - user_state.ERROR_WINDOW
-            stored = {**activity.read(attention), "desktop": timeline and timeline.now(),
+            since = now - user_state.READ_WINDOW
+            stored = {**activity.read(attention, since), "desktop": timeline and timeline.now(),
                       "inputs": timeline.inputs(since) if timeline else [], "prompts": coding.prompts(since) if coding else []}
             held = self._held = made_of, now, stored
         return held[2]
@@ -202,16 +210,16 @@ class ContextMixin:
     def _consented_state(self, current):
         screen, typed = self.screen_text_allowed(), self.consent.snapshot()[0]["typed_text"]
         on_mind = current["on_mind"]
-        return {"activity": current["activity"], "stuck": current["stuck"], "thread": current["thread"] if screen else None,
-                "on_mind": on_mind if typed or on_mind and on_mind["source"] == "prompt" else None,
-                "blocker": current["blocker"] if typed else None}
+        return {"activity": current["activity"], "thread": current["thread"] if screen else None,
+                "on_mind": on_mind if typed or on_mind and on_mind["source"] == "prompt" else None}
 
-    def _attention_context(self, look=None, refused=None, used=None, directives=None, quoted=None):
+    def _attention_context(self, look=None, refused=None, used=None, quoted=None, turn=False):
+        """turn: as in activity()."""
         self.sync_privacy()
         read = [] if quoted is None else quoted
         note = used.append if used is not None else lambda _: None
         front = self.capture.window_text()
-        text = self._screen_context(note, front, directives=directives) if self.attention is not None else ""
+        text = self._screen_context(note, front, turn) if self.attention is not None else ""
         if refused is not None:
             text += f"\nCould not see the user's window this time (reason: {refused})"
         elif look is not None:
@@ -234,12 +242,11 @@ class ContextMixin:
             note(("window_text", None))
         return text if quoted is not None else text + "".join(read)
 
-    def _screen_context(self, note, front, directives=None):
+    def _screen_context(self, note, front, turn):
         """front: the front window, whose title and text the caller adds, or None."""
-        scene = self.activity()
+        scene = self.activity(turn)
         current = scene["now"] if scene["now"] is not None and scene["now"]["basis"] else None
         text = f"Scene: {scene['activity']}"
-        text += ", stuck" if scene["stuck"] else ""
         text += f", working on: {scene['thread']}" if scene["thread"] else ""
         if self.screen_text_allowed():  # facts carry window titles
             named = front or current and current["app"]
@@ -250,13 +257,6 @@ class ContextMixin:
             mind = scene["on_mind"]
             text += (f"; recently typed: \"{mind['text']}\" ({SOURCES[mind['source']]}, "
                      + (f"{minutes} min ago" if (minutes := round((self.attention.clock() - mind['ts']) / 60)) else "just now") + ")")
-        text += f"; stuck on: \"{scene['blocker']}\"" if scene["blocker"] else ""
-        if scene["activity"] in ("watching", "gaming"):
-            relax_note = "The user is relaxing: keep to light topics and don't bring up work, code or to-dos; answer as usual if they ask about work."
-            if directives is not None:
-                directives.append(relax_note)
-            else:
-                text += "\n" + relax_note
         if current is not None:
             window = "the front window below" if front and front["app"] == current["app"] else \
                 current["app"] + (f' "{current["artifact"]}"' if current["artifact"] else "") if current["app"] else None

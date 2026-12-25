@@ -45,7 +45,7 @@ export function decodeElement(raw: unknown, pid: number, app: string | null, bun
   };
 }
 
-interface TypedRun { element: FocusedField; first: number; last: number; shrink: number; edits: number }
+interface TypedRun { element: FocusedField; first: number; last: number }
 
 /** Turns AX notifications into few records: where the input is, what was typed there and what was selected. Every record
  *  leaves through `tick`, stamped with the time it was closed, so a batch stays in time order. Times in Unix seconds. */
@@ -87,12 +87,10 @@ export class TypingCoalescer {
     else if (open && (open.element.key !== e.key || ts - open.first >= TypingCoalescer.VALUE_MAX_SPAN)) this.close(ts);
     if (this.focusedKey !== e.key) this.knownLength = null;
     this.focusedKey = e.key;
-    const next = this.run ?? { element: e, first: ts, last: ts, shrink: 0, edits: 0 };
-    if (this.knownLength !== null && e.valueLength !== null && e.valueLength < this.knownLength) next.shrink += this.knownLength - e.valueLength;
+    const next = this.run ?? { element: e, first: ts, last: ts };
     if (e.valueLength !== null) this.knownLength = e.valueLength;
     next.element = e;
     next.last = ts;
-    next.edits += 1;
     this.run = next;
   }
 
@@ -122,9 +120,9 @@ export class TypingCoalescer {
   /** Into the outbox in time order: a run closed at its last edit can be older than records queued since. */
   private close(ts: number): void {
     if (!this.run) return;
-    const { element, shrink, edits } = this.run, after = this.outbox.findIndex((e) => e.ts > ts);
+    const { element } = this.run, after = this.outbox.findIndex((e) => e.ts > ts);
     this.outbox.splice(after === -1 ? this.outbox.length : after, 0,
-      { ...inField('text_input', element, ts), text: element.value, value_len: element.valueLength, shrink, edits });
+      { ...inField('text_input', element, ts), text: element.value, value_len: element.valueLength });
     this.run = null;
   }
 }

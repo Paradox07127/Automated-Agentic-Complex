@@ -681,7 +681,7 @@ class CharacterAgentController:
         server = self.server
         if not self._permitted("behavior") or server.attention is None:
             return {"available": False}
-        scene = server.activity()
+        scene = server.activity(turn=True)
         snapshot = server.attention.focus_snapshot()
         at = (snapshot or {}).get("observed_at")
         if not scene or not isinstance(at, (int, float)):

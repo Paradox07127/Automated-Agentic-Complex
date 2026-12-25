@@ -17,9 +17,7 @@
         "mode": "full",
         "text": "AXWindow \"server.py — agentd\"\n  AXTextArea \"编辑器\""
       },
-      "value_len": null,
-      "shrink": null,
-      "edits": null
+      "value_len": null
     },
     {
       "ts": 1795000001.0,
@@ -35,9 +33,7 @@
       "keys": null,
       "text": null,
       "tree": null,
-      "value_len": null,
-      "shrink": null,
-      "edits": null
+      "value_len": null
     },
     {
       "ts": 1795000001.5,
@@ -60,9 +56,7 @@
       "keys": null,
       "text": "def main():",
       "tree": null,
-      "value_len": 11,
-      "shrink": 0,
-      "edits": 4
+      "value_len": 11
     },
     {
       "ts": 1795000002.0,
@@ -81,9 +75,7 @@
         "mode": "diff",
         "text": "~ AXWindow \"server.py — agentd\""
       },
-      "value_len": null,
-      "shrink": null,
-      "edits": null
+      "value_len": null
     },
     {
       "ts": 1795000004.0,
@@ -106,9 +98,7 @@
       "keys": null,
       "text": null,
       "tree": null,
-      "value_len": null,
-      "shrink": null,
-      "edits": null
+      "value_len": null
     }
   ]
 }

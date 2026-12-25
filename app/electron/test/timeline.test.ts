@@ -17,7 +17,7 @@ const open = (over: Partial<CaptureWindow> = {}): CaptureWindow => ({ window: fr
 const record = (over: Partial<TimelineRecord> = {}): TimelineRecord => ({
   ts: 100, kind: 'click', app: 'TextEdit', bundle_id: 'com.apple.TextEdit', pid: 702, window_id: 640, window_title: 'notes.txt',
   url_host: null, doc: '/Users/u/notes.txt', target: { role: 'AXButton', subrole: null, title: 'Save', description: null, identifier: null, value: 'draft' },
-  keys: null, text: 'hello', tree: { mode: 'diff', text: '+ button "Saved"' }, value_len: 5, shrink: 1, edits: 3, ...over,
+  keys: null, text: 'hello', tree: { mode: 'diff', text: '+ button "Saved"' }, value_len: 5, ...over,
 });
 
 test('filter: a window on the exclusion list is dropped, another one stays', () => {
@@ -67,12 +67,12 @@ test('filter: without share_screen_text only where the input was, what was typed
 });
 
 test('filter: secure input, a password field and sense_input_counts off keep how much was typed out', () => {
-  const counts = (r: TimelineRecord | null) => [r!.value_len, r!.shrink, r!.edits];
-  const none = [null, null, null], password = { ...record().target!, role: 'AXSecureTextField' };
-  assert.deepEqual(counts(filterRecord(record(), open(), NO_RULES, [], { ...ALL, allowTypedText: false })), [5, 1, 3]);
-  assert.deepEqual(counts(filterRecord(record(), open(), NO_RULES, [], { ...ALL, senseCounts: false })), none);
-  assert.deepEqual(counts(filterRecord(record(), open({ secureInput: true }), NO_RULES, [], ALL)), none);
-  assert.deepEqual(counts(filterRecord(record({ target: password }), open(), NO_RULES, [], ALL)), none);
+  const count = (r: TimelineRecord | null) => r!.value_len;
+  const password = { ...record().target!, role: 'AXSecureTextField' };
+  assert.equal(count(filterRecord(record(), open(), NO_RULES, [], { ...ALL, allowTypedText: false })), 5);
+  assert.equal(count(filterRecord(record(), open(), NO_RULES, [], { ...ALL, senseCounts: false })), null);
+  assert.equal(count(filterRecord(record(), open({ secureInput: true }), NO_RULES, [], ALL)), null);
+  assert.equal(count(filterRecord(record({ target: password }), open(), NO_RULES, [], ALL)), null);
 });
 
 test('captureWindow trusts the front sample only for the same pid and title; another browser or packaged window is of unknown private state', () => {

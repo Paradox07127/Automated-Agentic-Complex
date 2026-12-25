@@ -227,7 +227,7 @@ class DiagnosticsMixin:
             shown.append({**item, "expires_at": expires and wall(expires), "expired": bool(expires) and now > expires})
         text = lambda value: _shown(value, with_text)  # noqa: E731
         window = attention.focus() if attention is not None else None
-        doing, why = self.user_now.shown()
+        doing, why, _ = self.user_now.shown()
         corrected, correction = why == "user", self.user_now.correction
         connected = lambda ok: "connected" if ok else "not_connected"  # noqa: E731
         return {"items": shown,

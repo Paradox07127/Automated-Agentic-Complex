@@ -6,7 +6,7 @@ from infra.store import open_derived
 from observation import now as now_rules
 from observation.blacklist import HIDDEN, judges
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 SEGMENT_S = 600
 KEEP_S = 24 * 3600
 READ = "screen_text"  # the kind whose tree is a window's text as lines
@@ -25,7 +25,7 @@ UNPLACED = f"({TYPED}) AND COALESCE(window_title, url_host, doc, tree_text, " \
     + ", ".join(f"json_extract(target, '$.{key}')" for key in ("title", "description", "identifier")) + ") IS NULL"
 ACTION = f"kind NOT IN {TYPES} OR NOT ({TYPED})"  # a click, a key or a window is what the user did on the screen
 COLUMNS = ("ts", "kind", "app", "bundle_id", "pid", "window_id", "window_title", "url_host", "doc", "target", "keys",
-           "text", "value_len", "shrink", "edits", "tree_mode", "tree_text")
+           "text", "value_len", "tree_mode", "tree_text")
 CUT = ", ".join({"text": f"substr(text, 1, {TEXT_MAX})", "tree_text": f"substr(tree_text, 1, {TREE_MAX})"}.get(c, c)
                 for c in COLUMNS)
 SEGMENT = f"CAST(ts / {SEGMENT_S} AS INTEGER) * {SEGMENT_S}"
@@ -49,7 +49,7 @@ class Timeline:
         # AUTOINCREMENT: a model is given ids, and the id of a deleted record must not come to name another one
         db.execute("CREATE TABLE IF NOT EXISTS timeline (id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, kind TEXT,"
                    " app TEXT, bundle_id TEXT, pid INTEGER, window_id INTEGER, window_title TEXT, url_host TEXT,"
-                   " doc TEXT, target TEXT, keys TEXT, text TEXT, value_len INTEGER, shrink INTEGER, edits INTEGER,"
+                   " doc TEXT, target TEXT, keys TEXT, text TEXT, value_len INTEGER,"
                    " tree_mode TEXT, tree_text TEXT)")
         db.execute("CREATE INDEX IF NOT EXISTS timeline_ts ON timeline (ts)")
         db.execute("CREATE TABLE IF NOT EXISTS now (id INTEGER PRIMARY KEY CHECK (id = 1), state TEXT NOT NULL)")

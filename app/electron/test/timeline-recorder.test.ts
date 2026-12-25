@@ -122,9 +122,9 @@ test('without share_screen_text only where the input is, what was typed and what
     doc: '/Users/u/notes.txt', keys: null, tree: null };
   const target = { role: 'AXTextArea', subrole: null, title: 'Body', description: null, identifier: null, value: null };
   assert.deepEqual(t.records().map(({ ts, ...r }) => r), [
-    { ...app, kind: 'focus', target: null, text: null, value_len: null, shrink: null, edits: null },
-    { ...app, kind: 'selection', target, text: 'milk', value_len: 4, shrink: null, edits: null },
-    { ...app, kind: 'text_input', target, text: 'milk', value_len: 4, shrink: 0, edits: 1 }]);
+    { ...app, kind: 'focus', target: null, text: null, value_len: null },
+    { ...app, kind: 'selection', target, text: 'milk', value_len: 4 },
+    { ...app, kind: 'text_input', target, text: 'milk', value_len: 4 }]);
 });
 
 test('nothing typed is recorded while the sample is locked or asleep; a password field keeps neither its text nor its length', async () => {
@@ -148,7 +148,7 @@ test('nothing typed is recorded while the sample is locked or asleep; a password
   t.notify('focus', area({ label: '支付密码' }));
   t.notify('value', area({ label: '支付密码', value_length: 7, value: 'hunter2' }));
   await t.run(6000);
-  assert.deepEqual(t.records().map((r) => [r.kind, r.text, r.value_len, r.edits]), [['text_input', null, null, null]]);
+  assert.deepEqual(t.records().map((r) => [r.kind, r.text, r.value_len]), [['text_input', null, null]]);
 });
 
 test('the typed and the selected text are read and sent only with share_typed_text on; a change of the switch watches again', async () => {
