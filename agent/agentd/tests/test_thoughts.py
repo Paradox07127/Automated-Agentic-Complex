@@ -199,20 +199,20 @@ class ThoughtsTest(unittest.TestCase):
         self.t.spawn = jobs.append
         self.tell("started", ("claude:B", T0))
         for _ in range(2):
-            self.tell("own_approval", ("approval", "r"), words={"text": "等你批准", **ready}, ready=True)
+            self.tell("turn_done", ("codex:E", T0), words={"text": "等你批准", **ready}, ready=True)
         self.tell("session_error", ("claude:C", T0), words={"text": "已中止", **ready}, ready=True)
         self.tell("error", ("claude:D", T0))
         self.followed("waiting", "result")
         while len(jobs) > 1:
             jobs.pop()()
         self.ticks(1)
-        self.assertEqual((self.kinds(), len(jobs)), (["session_error", "own_approval"], 1), "one model call at a time")
+        self.assertEqual((self.kinds(), len(jobs)), (["session_error", "turn_done"], 1), "one model call at a time")
         for _ in range(8):
             while jobs:
                 jobs.pop()()
             self.ticks(1)
         self.assertEqual(collections.Counter(self.kinds()),
-                         collections.Counter(["started", "own_approval", "session_error", "error", "result"]))
+                         collections.Counter(["started", "turn_done", "session_error", "error", "result"]))
 
     def test_silence_is_an_answer_and_is_not_asked_for_again(self):
         self.client.replies = [SILENT]

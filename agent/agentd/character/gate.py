@@ -14,7 +14,7 @@ WAITS_FOR = {"dnd": "dnd_ends", "meeting": "meeting_ends", "offstage": "stage_no
              "engine_away": "engine_back"}
 # the kinds of what she says on her own -> what the user knows them as: mutes, asks for less of, and a day counts; others are their own
 GROUPS = {"activity": "thought", "started": "thought", "result": "thought",
-          **dict.fromkeys(("needs_input", "error", "approval_wait", "own_approval", "check_failed", "session_error", "run_quiet", "turn_done"), "session")}
+          **dict.fromkeys(("needs_input", "error", "approval_wait", "check_failed", "session_error", "run_quiet", "turn_done"), "session")}
 # break: she does not bring up a rest or a drink of water
 MUTABLE = ("comment", "back", "break", "stuck", "thought", "session", "repeat")
 # (on, [[start, end], ...]): local minutes of the day 0-1439; a range may cross midnight

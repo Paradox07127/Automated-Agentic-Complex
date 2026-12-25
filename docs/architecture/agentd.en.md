@@ -271,7 +271,7 @@ Apart from the good morning and the birthday wish, all she wants to say on her o
 | `result` | A ten-minute summary finds the result of something the user waited for | The model |
 | `comment` | 3 minutes in one window, once a stay | The model |
 | `activity`, `started`, `needs_input`, `error` | Another kind of activity; a coding session starts, waits for the user or fails | The model |
-| `check_failed`, `session_error`, `turn_done`, `approval_wait`, `run_quiet`, `own_approval`, `repeat` | Ends and waits of coding sessions, work the user repeats | Ready-made text |
+| `check_failed`, `session_error`, `turn_done`, `approval_wait`, `run_quiet`, `repeat` | Ends and waits of coding sessions, work the user repeats | Ready-made text |
 
 - `gate.check` alone says whether she may. When she may not, no model is called: **Only When Asked** is chosen, its group is muted or got a thumbs down today, the day's maximum is reached, or `moment` says the time is wrong.
 - What comes at a wrong time waits for 2 minutes (a welcome 10 minutes; a session that ended while the user was away, until the return). `tick` says it one by one as soon as the time is right: every session and every result, else the newest of each group; of the sessions that ended while the user was away, the newest.

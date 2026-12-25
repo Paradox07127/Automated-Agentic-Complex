@@ -116,7 +116,7 @@ class ProactiveServerTest(test_server.ObservedCase):
         self.log("StopFailure", error="rate_limit")
         self.assertEqual((self.model.calls, len(self.lines())), ([], 1))
 
-    def test_an_approval_her_own_reply_waits_for_and_a_session_that_stops_meanwhile_show_at_once(self):
+    def test_a_session_that_stops_while_she_answers_shows_at_once(self):
         self.server.speech, answered = support.FakeRelay(), threading.Event()
         self.addCleanup(answered.set)
 
@@ -128,14 +128,11 @@ class ProactiveServerTest(test_server.ObservedCase):
         self.server.mouth = Asks(["删好了。"])
         self.assertEqual(self.request("POST", "/say", {"text": "整理一下", "source": "text"})[0], 202)
         self.assertTrue(test_turn.wait_for(self.server._occupied))
-        self.server.signals.pending = lambda: [{"request_id": "r1"}]
-        self.server.signals.own_approval("r1", "删除 a.txt")
         self.log("UserPromptSubmit", session="C", prompt="tidy")
         self.log("StopFailure", session="C", error="rate_limit")
         told = [line for line in self.lines() if line["reason"] == {"code": "thought"}]
-        self.assertEqual([line["speak"] for line in told], [False, False])
-        self.assertIn("删除 a.txt", told[0]["text_delta"])
-        self.assertIn("请求被限流", told[1]["text_delta"])
+        self.assertEqual([line["speak"] for line in told], [False])
+        self.assertIn("请求被限流", told[0]["text_delta"])
         answered.set()
         self.assertTrue(test_turn.wait_for(lambda: not self.server._live_lines))
 

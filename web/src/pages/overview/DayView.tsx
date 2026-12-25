@@ -176,7 +176,6 @@ const WHY_GROUP: Record<string, string> = {
   needs_input: 'result',
   error: 'result',
   approval_wait: 'result',
-  own_approval: 'result',
   check_failed: 'result',
   session_error: 'result',
   run_quiet: 'result',

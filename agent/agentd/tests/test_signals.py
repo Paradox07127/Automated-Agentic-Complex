@@ -80,19 +80,6 @@ class SignalsTest(unittest.TestCase):
         self.ticks(1)
         self.assertEqual(self.reasons(), ['approval_wait'])
 
-    def test_an_approval_answered_before_its_moment_came_is_not_asked_for(self):
-        for answered in (True, False):
-            with self.subTest(answered=answered):
-                self.setUp()
-                cards = [{'request_id': 'r1'}]
-                self.signals.pending = lambda: cards
-                self.gate.user = lambda: user(stage='quiet')
-                self.signals.own_approval('r1', '删除 a.txt')
-                if answered: cards.clear()
-                self.gate.user = user
-                self.ticks(20)
-                self.assertEqual(self.reasons(), [] if answered else ['own_approval'])
-
     def away(self, away):
         self.presence = 'away' if away else 'present'
         self.gate.user = lambda: user(presence=self.presence, stage='offstage' if away else 'normal')

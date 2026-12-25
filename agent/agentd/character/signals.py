@@ -47,7 +47,6 @@ LINES = {'zh-Hans': {'check': '{agent} 的 {label} 测试没通过', 'check_offe
                      'error': '{agent} 在 {project} 中止：{detail}', 'error_offer': '查看错误详情',
                      'error_reply': '检查 {project} 中止会话的错误原因', 'done': '{agent} 在 {project} 已完成：{sentence}',
                      'task': '任务', 'approval': '{agent} 等待批准 {target}（已等待 {minutes} 分钟）',
-                     'own_approval': '等你批准：{title}',
                      'quiet': '{agent} 的 {target} 已无活动 {minutes} 分钟', 'quiet_offer': '检查会话状态',
                      'quiet_reply': '检查 {project} 会话是否已阻塞'},
          'en': {'check': "{agent}'s tests ({label}) did not pass", 'check_offer': 'Open a session to look?',
@@ -57,7 +56,6 @@ LINES = {'zh-Hans': {'check': '{agent} 的 {label} 测试没通过', 'check_offe
                 'error_reply': 'Look at why that session in {project} stopped',
                 'done': '{agent} finished in {project}: {sentence}', 'task': 'the task',
                 'approval': '{agent} has been waiting {minutes} min for you to approve {target}',
-                'own_approval': 'Waiting for your approval: {title}',
                 'quiet': "{agent}'s {target} has been quiet for {minutes} min",
                 'quiet_offer': 'Want me to check whether it is stuck?',
                 'quiet_reply': 'Check whether that session in {project} is stuck'},
@@ -68,7 +66,6 @@ LINES = {'zh-Hans': {'check': '{agent} 的 {label} 测试没通过', 'check_offe
                 'error_reply': '{project} のあのセッションがなぜ止まったか見て',
                 'done': '{agent} が {project} で終わった：{sentence}', 'task': 'タスク',
                 'approval': '{agent} が {target} の承認を {minutes} 分待っている',
-                'own_approval': '承認待ち：{title}',
                 'quiet': '{agent} の {target} が {minutes} 分動いていない', 'quiet_offer': '止まっていないか見てみようか？',
                 'quiet_reply': '{project} のあのセッションが止まっていないか見て'}}
 REPEAT = {'zh-Hans': '最近 7 天里，你有 {days} 天在{what}', 'en': 'On {days} of the past 7 days, you were {what}',
@@ -228,12 +225,6 @@ class Signals:
                                subject=('quiet', row['display_session'], turn['start']),
                                still=lambda row=row: self._state(row) == 'stale')
             self._repeat(now)
-
-    def own_approval(self, request_id, title):
-        lines = self._lines()
-        text = lines['own_approval'].format(title=title if isinstance(title, str) and title else lines['task'])
-        self.thoughts.tell(Trigger('own_approval', ('approval', request_id), words=_words(text), ready=True, expires=self.clock() + HOLD,
-                                   still=lambda: any(card['request_id'] == request_id for card in self.pending())))
 
     def _state(self, row):
         """The state of the session of row now."""

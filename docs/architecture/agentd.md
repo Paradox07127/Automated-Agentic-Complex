@@ -271,7 +271,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 | `result` | 十分钟小结发现等的事有了结果 | 模型 |
 | `comment` | 在同一个窗口停留 3 分钟，每次停留一次 | 模型 |
 | `activity`、`started`、`needs_input`、`error` | 换了一类活动；编程会话开始、等人、出错 | 模型 |
-| `check_failed`、`session_error`、`turn_done`、`approval_wait`、`run_quiet`、`own_approval`、`repeat` | 编程会话的结果与等待、重复做的事 | 现成的句子 |
+| `check_failed`、`session_error`、`turn_done`、`approval_wait`、`run_quiet`、`repeat` | 编程会话的结果与等待、重复做的事 | 现成的句子 |
 
 - 能不能说只问 `gate.check`。答案是不能时不调用模型：选了「仅响应对话」、这一类被静音、这一类今天点过踩、到了当天上限，或 `moment` 说现在不合适。
 - 现在不合适的先放着，过 2 分钟作废（回来的问候 10 分钟；用户不在时结束的会话等到他回来）。时机一到 `tick` 一件一件地说：各个会话和各件有结果的事都说，其余每类只说最新一件，用户不在时结束的会话也只说最新一个。
