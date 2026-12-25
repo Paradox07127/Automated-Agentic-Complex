@@ -76,7 +76,7 @@ const sending = (k: Kind, plugins: PluginState) => PLUGINS.some((p) => plugins[p
 
 /** Each reading and whether it is collected and sent under the switches now; the motion services' only while their feature runs. */
 function useSources(): Source[] {
-  const { model, perms, diag } = useSettings();
+  const { model, perms, diag, runtime } = useSettings();
   const plugins = usePlugins();
   const on = (id: string) => {
     const value = model.value(id);
@@ -95,6 +95,7 @@ function useSources(): Source[] {
   const readsWindow = plugins.computer_use || plugins.screen_reading;
   const wintext = read('wintext', 'wintext');
   const shots = read('shot', 'shot', shot);
+  const chat = runtime?.wire.routes.chat.backend;
   // In the page's order; null: no row while its feature is off.
   const table: Record<Kind, Omit<Source, 'kind'> | null> = {
     kernel: { lane: 'kernel', label: label('chat'), row: 'plugins.light_ai', on: plugins.light_ai },
@@ -103,8 +104,8 @@ function useSources(): Source[] {
     // Computer use and 屏幕识读 read the window they work in whatever the switch says; without Accessibility none is read.
     wintext: { lane: 'kernel', label: label('wintext'), row: 'wintext', ...(noAccess && { detail: i18next.t('settings:outbound.noAccessibility') }), on: readsWindow || wintext, background: plugins.computer_use || wintext },
     typing: { lane: 'kernel', label: label('typing'), row: 'typing', on: read('typing', 'typing') },
-    // The background engine describes what 屏幕识读 takes; computer use shows its own to the chat engine alone.
-    shot: { lane: 'kernel', label: label('shot'), row: 'shot', ...(used && { detail: i18next.t('settings:outbound.shotsToday', { used: used.used, limit: used.limit }) }), on: shots, background: allowed(plugins.screen_reading, shots) },
+    // The background engine describes what 屏幕识读 takes for a chat model without picture input, which Claude Code never is.
+    shot: { lane: 'kernel', label: label('shot'), row: 'shot', ...(used && { detail: i18next.t('settings:outbound.shotsToday', { used: used.used, limit: used.limit }) }), on: shots, background: allowed(plugins.screen_reading, shots, chat !== 'claude') },
     bgshot: { lane: 'kernel', label: label('bgshot'), row: 'bgshot', on: read('bgshot', 'bgshot', shot) },
     agent_sessions: { lane: 'kernel', label: label('agentSessions'), row: 'plugins.coding_sessions', on: read('agent_sessions', 'agent_sessions') },
     tts: { lane: 'tts', label: label('tts'), row: 'plugins.voice', on: sending('tts', plugins) },

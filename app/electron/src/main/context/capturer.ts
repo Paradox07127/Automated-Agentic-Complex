@@ -668,8 +668,7 @@ export class ContextCapturer {
   private async handle(request: FeedRequest): Promise<void> {
     this.refreshPolicy();
     if (this.blocked(request)) return;
-    // The image path never required the front window, so only a look_window text request takes its own branch.
-    if (request.reason === 'look_window' && request.mode === 'text') return this.readWindowText(request);
+    if (request.mode === 'text') return this.readWindowText(request);
     const image = request.mode === 'image';
     if (!allowsRequest(this.policy, request.mode, request.reason)) return this.refuse(request, 'request_blocked', 'local_policy', image ? 'blocked' : null);
     const generation = this.generation;
@@ -681,26 +680,7 @@ export class ContextCapturer {
     // An image is not window text: it has its own consent.
     const reason = image ? captureBlockReason(window, this.ports.blacklist(), this.ports.ownPids()) : this.readGate(window, request);
     if (reason !== null) return this.refuse(request, 'request_blocked', reason, image ? 'blocked' : null);
-    if (image) return this.answerWithImage(request, window);
-    // AX reads the app's focused window, which is the requested one only when it is the front window.
-    const trusted = request.mode === 'text' && this.sample?.front?.windowId === request.windowId && await this.axTrusted();
-    this.refreshPolicy();
-    if (this.dropped(request, generation)) return;
-    return trusted ? this.answerWithText(request, window, found.bounds) : this.answerWithOCR(request, window);
-  }
-
-  private async answerWithText(request: FeedRequest, window: CaptureWindow, bounds: Rect): Promise<void> {
-    const generation = this.generation;
-    const read = await this.axText(window, bounds, request);
-    if (this.dropped(request, generation)) return;
-    // A failed AX read never silently broadens the requested content scope.
-    if (!read) return this.refuse(request, 'request_blocked', 'ax_empty', null);
-    this.serially(async () => {
-      if (this.dropped(request, generation)) return;
-      const target = await this.frontAfterRead(window, request.requestId);
-      if (this.dropped(request, generation) || !target) return;
-      this.logRequest(request, await this.sendText(target, 'ax', request, read.text, generation, read.area));
-    }, generation, () => this.dropped(request, generation));
+    return image ? this.answerWithImage(request, window) : this.answerWithOCR(request, window);
   }
 
   private async answerWithImage(request: FeedRequest, window: CaptureWindow): Promise<void> {

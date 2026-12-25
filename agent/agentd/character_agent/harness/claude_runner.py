@@ -84,9 +84,10 @@ def unchecked(denied):
     return any(call.get("auto_mode_unchecked") for call in denied)
 
 
-def user_message(text, session_id=None):
-    return {"type": "user", "message": {"role": "user", "content": text}, "parent_tool_use_id": None,
-            "session_id": session_id or "default"}
+def user_message(text, session_id=None, images=()):
+    pictures = [{"type": "image", "source": {"type": "base64", "media_type": image["mimeType"], "data": image["data"]}} for image in images]
+    return {"type": "user", "message": {"role": "user", "content": [*pictures, {"type": "text", "text": text}] if pictures else text},
+            "parent_tool_use_id": None, "session_id": session_id or "default"}
 
 
 class Turns:
@@ -571,7 +572,7 @@ class ClaudeRunner(McpRunner):
         try:
             words = "\n\n".join([*self.untold, history_prompt(message["prompt"], message.get("history"))])
             self.untold.clear()
-            await self.client.write(self.turns.give(user_message(words, self.session_id), run["id"]))
+            await self.client.write(self.turns.give(user_message(words, self.session_id, message.get("images", ())), run["id"]))
             result = await run["done"]
             usage = result_usage(result.get("usage") or {})
             while True:

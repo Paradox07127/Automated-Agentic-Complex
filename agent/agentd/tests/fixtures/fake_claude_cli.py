@@ -23,6 +23,7 @@ shell  runs its own Bash, one more command and an agent beside its turns, and ne
 waits for a turn of its own, unless an interrupt drops it; each later turn says its message again. An interrupt ends the agent; one that
 was stopped before it gets a turn of the CLI's own;
 shell-old  the same in an older CLI, which knows no such interrupt;
+pictures  logs the message it was given, and answers;
 offline  ten retries of a request that got no answer, then answers; busy  ten of a 529, then answers.
 FAKE_CLAUDE_LOG names a JSON-lines file that records the app's replies.
 """
@@ -185,6 +186,10 @@ def turn(said, ident=None):
                 {"type": "tool_result", "tool_use_id": ident, "content": "output", "is_error": failed}]}, "parent_tool_use_id": parent})
         text_message("msg_2", "Done")
         result(result="Done")
+    elif SCRIPT == "pictures":
+        log("turn", said=said)
+        text_message("msg_1", "Seen")
+        result(result="Seen")
     elif SCRIPT == "refused":
         log("turn", said=said)
         named = "touch a" in said

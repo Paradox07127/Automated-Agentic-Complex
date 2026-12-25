@@ -966,13 +966,14 @@ class PersonalAgentRuntime:
         return Offer(mode, [knowledge, NativeTools(self.native_tools, self.native_handler, self.tools.ledger),
                             TaskTools(self.workspace if self.tasks else None), *filter(None, sources)])
 
-    def run(self, *, run_id, text, system_prompt, history, character_id, generation, knowledge, offer, fixed=None, manner={}, turn_ids=(),
+    def run(self, *, run_id, text, system_prompt, history, character_id, generation, knowledge, offer, look=None, fixed=None, manner={}, turn_ids=(),
             scope_id=None, context="", quoted="", directives="", unheard=None, before_input="", cancelled=None, is_current=lambda: True,
             named_files=lambda: (), resume_run_id=None, allow_actions=True, memory=None, conversation_id=None, remember=True,
             setup_ms=None, on_first_token=None, on_tool=None, language=None, harness_tools=True):
         """fixed: system_prompt without what follows the reply language and her voice, which manner holds by part: a session is told
         of a change of these and goes on; None: all of it. turn_ids: the turns of history. offer: from offer(), with this knowledge; quoted: text of the user's window, a web page or a quote,
-        sent whole each turn; memory: the offer's MemoryTurn, None when it has none; named_files(): those the user asked for by name."""
+        sent whole each turn; look(takes_pictures) -> (the pictures of the message, more quoted), asked once the engine can say
+        whether it takes them; memory: the offer's MemoryTurn, None when it has none; named_files(): those the user asked for by name."""
         cancel, reply, kept = cancelled or threading.Event(), None, self._kept
         if conversation_id is None:
             conversation_id = self.conversation_id
@@ -1011,7 +1012,8 @@ class PersonalAgentRuntime:
                      context_setup_ms=round((time.monotonic()-acquired_at)*1000),
                      work_kind='background' if offer.mode == 'background' else 'foreground',
                      memory_open_ms=memory_open_ms, session_reused=reused, **(setup_ms or {}))
-            context += quoted
+            images, seen = look(lambda: kept.session.takes_pictures(kept.system_prompt, lambda: not run())) if look else ((), "")
+            context += seen + quoted
             if unheard and reused:
                 context += unheard
             if added:
@@ -1027,7 +1029,7 @@ class PersonalAgentRuntime:
                 try:
                     with closing(_without_directives(kept.session.stream(prompt, system_prompt=kept.system_prompt, history=history,
                                                      cancelled=lambda: not run(), run_id=run_id, tool_handler=run.tool,
-                                                     material=material, folders=folders))) as events:
+                                                     material=material, folders=folders, images=images))) as events:
                         for event in events:
                             if not run():  # stream() stops the engine; left before its result, it would end the engine and the session
                                 continue
@@ -1039,7 +1041,7 @@ class PersonalAgentRuntime:
                     broke = error
                 if first:
                     run.join(first, broke, language)
-                prompt = run.late()
+                images, prompt = (), run.late()
             if run.suspended: raise ValueError("interaction_pending")
             reply = run.complete(language)
         except Exception as error:

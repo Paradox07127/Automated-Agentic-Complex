@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 from dataclasses import KW_ONLY, dataclass, field
 from pathlib import Path
 
@@ -82,14 +83,23 @@ class ManagedAcpSession(EngineSession):
     def on_auth(self, ok):
         pass
 
-    def stream(self, *args, **kwargs):
+    @contextmanager
+    def _sign_in_seen(self):
         try:
-            for event in super().stream(*args, **kwargs):
-                if event["type"] == "ready":
-                    self.on_auth(True)
-                yield event
+            yield
         except HarnessError as error:
             if error.code == "acp_auth_required":
                 self.on_auth(False)
                 self.close()
             raise
+
+    def takes_pictures(self, *args, **kwargs):
+        with self._sign_in_seen():
+            return super().takes_pictures(*args, **kwargs)
+
+    def stream(self, *args, **kwargs):
+        with self._sign_in_seen():
+            for event in super().stream(*args, **kwargs):
+                if event["type"] == "ready":
+                    self.on_auth(True)
+                yield event

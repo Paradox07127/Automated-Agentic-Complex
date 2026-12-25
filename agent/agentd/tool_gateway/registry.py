@@ -43,8 +43,7 @@ def _family(family, modes, names):
 BUILTIN = {
     # Her own lines (embodied_only) carry no knowledge tool: the turn's material is all they draw on.
     **_family("knowledge", ("actions", "read_only", "side", "background"), (
-        "knowledge_search", "knowledge_read", "observation_changes", "observation_image", "observation_refresh",
-        "lore_read")),
+        "knowledge_search", "knowledge_read", "observation_changes", "observation_image", "lore_read")),
     **_family("desktop", ("actions",), (
         "desktop_status", "desktop_observe", "desktop_act")),
     **_family("desktop", ("actions", "read_only", "side"), ("desktop_show", "desktop_wait_user")),

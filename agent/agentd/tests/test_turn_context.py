@@ -13,7 +13,10 @@ from character_agent.runtime import PersonalAgentRuntime  # noqa: E402
 from character_agent.services.knowledge import NOTED_NOTE  # noqa: E402
 from character_agent.turn_context import rules  # noqa: E402
 from daemon.line import Line  # noqa: E402
+from character_agent.harness.transport import picture  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
+from observation.capture import CaptureManager  # noqa: E402
+from voice.speech import SpeechRelay  # noqa: E402
 from test_character_agent_runtime import FakeSession, chat  # noqa: E402
 
 
@@ -43,11 +46,11 @@ class TurnContextTests(unittest.TestCase):
         self.c.engine.session_factory_override = factory
         self.index = 0
 
-    def prepare(self, text, **trace):
+    def prepare(self, text, look=None, **trace):
         self.index += 1
         self.asked = Line(self.server)
         answer = self.c.prepare('turn-' + str(self.index), text, self.asked,
-                                self.server.turn_generation, 'text', {'remember': True, 'history': -1, **trace})
+                                self.server.turn_generation, 'text', {'remember': True, 'history': -1, **trace}, wait=look)
         self.assertIsNone(answer.error)
         return answer
 
@@ -100,15 +103,120 @@ class TurnContextTests(unittest.TestCase):
             self.prepare('帮我看看')
         self.assertIn('- 回复 [已遮蔽:邮箱] [waiting] 起草', self.sessions[-1].calls[-1]['prompt'])
 
-    def test_the_front_windows_text_is_whole_and_once(self):
-        body = '预算第一段。' + '数' * 3500
-        front = {'app': 'Mail', 'title': '收件箱', 'text': body}
-        capture = MagicMock(window_text=lambda: front, view=lambda: None, observations_snapshot=lambda: [])
-        with patch.object(self.server, 'capture', capture):
+    WINDOW = {'window_id': 2, 'app': 'Canvas', 'bundle_id': 'x.Canvas', 'title': 'Board'}
+    PNG = b'\x89PNG\r\n\x1a\n\0\0\0\rIHDR' + (64).to_bytes(4, 'big') * 2
+
+    def capture(self, described=None):
+        """The server's capture with every sharing switch on and WINDOW in front. described: what the second model says of a
+        picture; None: it must not be asked."""
+        s = self.server
+        s.share_screen_text = s.share_screenshots = True
+        vision = MagicMock(describe=MagicMock(return_value=described, side_effect=None if described else AssertionError('asked')))
+        s.capture = CaptureManager(s.feed, Blacklist(Path(self.fixture.tmp.name) / 'blacklist.json'), lambda: self.WINDOW,
+                                   support.budget_store(self), share_text=True, vision=vision)
+        s.capture.on_image = self.c.observations.ingest_image
+        return vision.describe
+
+    def look(self, text='这是什么', keep=True, **trace):
+        """The call of a turn that waited for a picture of WINDOW."""
+        _, asked = self.server.capture.look()
+        self.server.capture.image(asked['request_id'], 2, self.PNG, keep=keep)
+        self.prepare(text, look=asked['request_id'], **trace)
+        return self.sessions[-1].calls[-1]
+
+    def test_the_engine_that_answers_sees_the_window_she_is_asked_to_look_at_and_opens_it_again_later(self):
+        self.capture()
+        call = self.look()
+        self.assertEqual(call['images'], [picture(self.PNG)])
+        [ident] = {row[0] for row in self.server.frames.db.execute('SELECT id FROM observation_frames')}
+        self.assertIn(f'just looked at: the picture of this message (observation {ident})', call['prompt'])
+        self.assertIn('view', self.asked.kinds)
+        def opens(session, prompt, options):
+            result = yield from session.use(options, 'observation_image', {'observation_id': ident})
+            self.assertEqual(result['content'], [{'type': 'image', **picture(self.PNG)}])
+            yield from chat(session, prompt, options)
+        self.sessions[-1].script = opens
+        self.prepare('左上角呢')
+        later = self.sessions[-1].calls[-1]
+        self.assertFalse(later.get('images'))
+        self.assertIn(f'a picture, observation {ident}', later['prompt'])
+        with patch.object(self.server, 'observation_paused', lambda: True):
+            self.sessions[-1].script = chat
+            self.prepare('再看看')
+            self.assertNotIn(ident, self.sessions[-1].calls[-1]['prompt'])
+
+    def test_a_model_without_picture_input_gets_the_description_by_the_other_model(self):
+        describe, make = self.capture('画布上有三个方块'), self.c.engine.session_factory_override
+        def text_only(definitions):
+            session = make(definitions)
+            session.pictures = False
+            return session
+        self.c.engine.session_factory_override = text_only
+        call = self.look()
+        self.assertFalse(call['images'])
+        self.assertIn('just looked at: 画布上有三个方块', call['prompt'])
+        self.prepare('左上角呢')
+        self.assertIn('just looked at: 画布上有三个方块', self.sessions[-1].calls[-1]['prompt'])
+        self.assertEqual(describe.call_count, 1)
+        describe.side_effect = ValueError('model_unavailable')
+        self.assertIn("Could not see the user's window this time (reason: vision_error)", self.look()['prompt'])
+
+    def test_a_picture_looked_at_in_a_pause_is_of_that_turn_alone(self):
+        self.capture()
+        call = self.look(keep=False)
+        self.assertEqual(call['images'], [picture(self.PNG)])
+        self.assertIn('just looked at: the picture of this message.', call['prompt'])
+        self.assertEqual(self.server.frames.db.execute('SELECT count(*) FROM observation_frames').fetchone(), (0,))
+        self.prepare('左上角呢')
+        later = self.sessions[-1].calls[-1]
+        self.assertEqual((later.get('images') or [], 'just looked at' in later['prompt']), ([], False))
+
+    def test_a_picture_taken_back_before_the_engine_got_it_never_reaches_it(self):
+        self.capture()
+        s = self.server
+        changes = {'password field': lambda: (s.capture.secure_input(True), s.capture.secure_input(False)),
+                   'excluded': lambda: s.capture.blacklist.add('app_names', 'Canvas'),
+                   'deleted': lambda: s.capture.forget_since(0)}
+        for name, change in changes.items():
+            with self.subTest(name), patch.object(FakeSession, 'takes_pictures', lambda *_: change() or True):
+                call = self.look()
+                self.assertFalse(call['images'])
+                self.assertIn("Could not see the user's window this time", call['prompt'])
+
+    def test_a_session_that_saw_a_picture_ends_with_its_deletion_and_not_with_a_pause_or_its_age(self):
+        self.capture()
+        self.look()
+        with patch.object(self.server, 'observation_paused', lambda: True):
+            self.prepare('你好')
+        self.assertEqual(len(self.sessions), 1)
+        self.server.frames.delete_hidden(lambda meta: meta['app'] == 'Canvas', ())
+        self.prepare('你好')
+        self.assertEqual(len(self.sessions), 2)
+
+    def test_the_front_windows_text_is_told_once_and_a_cut_one_names_the_record_that_has_the_rest(self):
+        self.capture()
+        timeline, long, short = self.timeline(), '预算第一段。' + '数' * 3500, '预算第一段。'
+        def front(text, sent=True):
+            self.server.capture.text({**self.WINDOW, 'text': text, 'source': 'ax', 'secure_input': False, 'request_id': None})
+            if sent:
+                record = {'ts': timeline.clock(), 'kind': 'preview', 'app': 'Canvas', 'bundle_id': 'x.Canvas', 'pid': 1, 'window_id': 2, 'window_title': 'Board',
+                          'url_host': None, 'target': None, 'keys': None, 'text': None, 'tree': {'mode': 'window_text', 'text': text}}
+                timeline.ingest([record], live=False)
+                self.server.capture.recorded(2, text, timeline.recorded(record))
             self.prepare('帮我看看')
-        prompt = self.sessions[-1].calls[-1]['prompt']
-        self.assertIn(body[:3000], prompt)
-        self.assertEqual((prompt.count('预算第一段'), prompt.count('收件箱')), (1, 1))
+            return self.sessions[-1].calls[-1]['prompt']
+        whole = front(short)
+        self.assertEqual((whole.count(short), 'knowledge_read' in whole.split('front window')[1].split(short)[0]), (1, False))
+        for _ in range(2):  # the second time the same text is not stored again
+            cut = front(long)
+            self.assertIn(long[:3000], cut)
+            self.assertNotIn(long[:3001], cut)
+            self.assertIn('the first 3000 of 3506 characters, knowledge_read of observation rec-2 has all of it', cut)
+        self.assertEqual(self.c.observations.get('rec-2')['text'], long)
+        other = front(long + '又一段', sent=False)
+        self.assertIn('the first 3000 of 3509 characters): ', other)
+        with patch.object(self.server, 'observation_paused', lambda: True):
+            self.assertNotIn('rec-2', front(long))
 
     def test_a_voice_that_reads_english_is_not_asked_to_avoid_it(self):
         for provider, avoided in (("openai_speech", False), ("breeze_cpp", False), ("gsv_cpp", True)):

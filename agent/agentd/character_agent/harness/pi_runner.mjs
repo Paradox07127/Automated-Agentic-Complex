@@ -566,7 +566,7 @@ async function init(message) {
     workspace_dir: config.native_tools ? cwd : null,
     provider: config.provider, model: config.model,
     ...(Number.isInteger(model.contextWindow) && model.contextWindow > 0 ? { context_window: model.contextWindow } : {}),
-    modalities: acceptsImages ? ["text", "image"] : ["text"],
+    modalities: acceptsImages ? ["text", "image"] : ["text"], prompt_images: acceptsImages,
     auth_source: config.auth_source, authenticated: !!key || (await credentials.list()).some(x => x.providerId === config.provider) });
 }
 function assistantMessage(content, stopReason, timestamp) {
@@ -607,7 +607,8 @@ async function query(message) {
       for (const entry of history) session.sessionManager.appendMessage(entry);
       session.agent.state.messages = [...session.agent.state.messages, ...history];
     }
-    await session.prompt(message.prompt, { expandPromptTemplates: false, source: "rpc" });
+    const images = (message.images ?? []).map(image => ({ type: "image", ...image }));
+    await session.prompt(message.prompt, { expandPromptTemplates: false, source: "rpc", images });
     endText(run);
     const stop = run.last?.stopReason;
     const success = !run.cancelled && !run.limit && !!run.last && !["error", "aborted", "length"].includes(stop);

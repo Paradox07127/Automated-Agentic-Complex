@@ -124,6 +124,7 @@ class AcpRunner(McpRunner):
                                for v in values if v["value"] == current), "")
         self.emit({"type": "ready", "session_id": self.session_id, "model": self.model,
                    "tool_names": sorted(self.allowed_names), "tool_inventory_verified": False,
+                   "prompt_images": bool(((init.get("agentCapabilities") or {}).get("promptCapabilities") or {}).get("image")),
                    "agent_info": init.get("agentInfo"), "auth_methods": init.get("authMethods", []), **extra})
 
     async def clean_up(self):
@@ -222,7 +223,7 @@ class AcpRunner(McpRunner):
         try:
             try:
                 response = await self.client.request("session/prompt", {"sessionId": self.session_id,
-                    "prompt": [{"type": "text", "text": prompt}]}, timeout=None)
+                    "prompt": [*({"type": "image", **image} for image in message.get("images", ())), {"type": "text", "text": prompt}]}, timeout=None)
             except RpcError:
                 if not run["cancelled"]:
                     raise

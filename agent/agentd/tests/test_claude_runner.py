@@ -10,6 +10,7 @@ from unittest import mock
 
 from runner_fixture import TOOLS, Link
 import support
+from support import PICTURE
 from character_agent.harness import claude_runner
 from character_agent.harness.claude_runner import TOOL_PREFIX, ClaudeCli, ClaudeRunner, cli_argv
 from character_agent.harness.stdio import RunnerFailure
@@ -27,6 +28,17 @@ class ClaudeRunnerTest(unittest.TestCase):
         for flag in ("--strict-mcp-config", "--safe-mode", "--disable-slash-commands"):
             self.assertIn(flag, argv)
         self.assertNotIn("--permission-prompt-tool", argv)
+
+    def test_the_pictures_of_a_message_go_before_its_words(self):
+        runner = Link(self, "claude", "pictures")
+        runner.next("ready")
+        runner.query(images=[PICTURE])
+        runner.next("result")
+        runner.query("run-2")
+        runner.next("result")
+        self.assertEqual([turn["said"] for turn in runner.logged("turn")], [
+            [{"type": "image", "source": {"type": "base64", "media_type": PICTURE["mimeType"], "data": PICTURE["data"]}},
+             {"type": "text", "text": "Read my notes"}], "Read my notes"])
 
     def test_a_native_permission_prompt_goes_to_the_approval_card(self):
         for option_id, behavior in (("allow_once", "allow"), ("reject_once", "deny")):

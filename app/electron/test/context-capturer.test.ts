@@ -132,25 +132,22 @@ const imagePosts = (posts: [string, Record<string, unknown>][]) => posts.filter(
 
 // ---- text requests
 
-test('text request: a blacklisted window is not read; the front window changed, excluded, locked or asleep at the next beat drops the text', async () => {
-  const listed = await running({ blacklist: parseBlacklist({ bundle_ids: ['com.apple.TextEdit'] }) });
-  await listed.request('text');
-  assert.ok(!listed.ops().includes('ax.window_text'));
-  for (const [over, sent] of [[{}, 1], [{ front: win({ windowId: 641, title: 'other.txt' }) }, 0], [{ front: win({ title: 'Private notes' }) }, 0],
+test('automatic: the front window changed, excluded, locked or asleep at the beat after the read drops the text', async () => {
+  const other = win({ windowId: 641, title: 'other.txt' });
+  for (const [over, sent] of [[{}, 1], [{ front: win() }, 0], [{ front: { ...other, title: 'Private notes' } }, 0],
     [{ locked: true }, 0], [{ asleep: true }, 0]] as const) {
     const s = await running({ blacklist: parseBlacklist({ titles: ['Private'] }) });
-    await s.request('text');
+    await s.beat(attentionSample({ front: other }));
     assert.equal(textPosts(s.posts).length, 0, 'waits for the beat after the read');
-    await s.beat(attentionSample(over));
-    await s.beat();
-    assert.equal(textPosts(s.posts).length, sent, JSON.stringify(over));
+    await s.beat(attentionSample({ front: other, ...over }));
+    assert.equal(textPosts(s.posts).filter((b) => b.window_id === 641).length, sent, JSON.stringify(over));
   }
 });
 
 test('secure input or a focused password field lets no picture, text, look or selection out; only a focus known to be neither does', async () => {
   const entries: [string, (s: Awaited<ReturnType<typeof running>>) => Promise<boolean>][] = [
     ['image', async (s) => { await s.request('image'); return imagePosts(s.posts).some((b) => 'jpeg_base64' in b); }],
-    ['text', async (s) => { await s.request('text'); await s.beat(); await s.beat(); return textPosts(s.posts).some((b) => 'text' in b); }],
+    ['text', async (s) => { await s.request('text', 640, 'look_window'); return textPosts(s.posts).some((b) => 'text' in b); }],
     ['look', async (s) => 'window' in await s.c.lookTarget()],
     ['selection', async (s) => (await s.c.readSelection()).decision.kind === 'read'],
   ];
@@ -176,27 +173,18 @@ test('secure input or a focused password field lets no picture, text, look or se
   }
 });
 
-test('text request: a window behind is read by OCR, as its controls are not the front app\'s', async () => {
-  const s = await running();
-  await s.request('text', 77);
-  assert.ok(!s.ops().includes('ax.window_text'));
-  assert.ok(s.ops().includes('ocr.recognize'));
-});
-
 test('text request: consent revoked during the read drops the text; the settings save owns the revocation', async () => {
   const s = await running();
   s.helper['ax.window_text'] = async () => {
     s.state.policy = contextPolicy({});
     return axText('hello');
   };
-  await s.request('text');
+  await s.request('text', 640, 'look_window');
   s.c.update(attentionSample());
   await settle(30);
-  await s.beat();
-  await s.beat();
   assert.equal(textPosts(s.posts).length, 0);
-  await s.request('text', 640, 'judge', 'r2');
-  assert.ok(s.logs.includes('CAPTURE request_blocked id=r2 reason=local_policy'));
+  await s.request('text', 640, 'look_window', 'r2');
+  assert.ok(s.logs.includes('CAPTURE request_blocked id=r2 reason=blocked'));
   assert.ok(!s.posts.some(([p]) => p === '/settings/changed'));
 });
 
@@ -323,8 +311,7 @@ test('ocr request: runs with text consent and screenshots off, never without tex
 });
 
 test('image request: one she was asked for needs 附带截图, one of the background 后台截图', async () => {
-  for (const [reason, allowed] of [['look', 'allowImages'], ['look_window', 'allowImages'], ['judge', 'allowBackgroundImages'],
-    ['observation_refresh', 'allowBackgroundImages']] as const) {
+  for (const [reason, allowed] of [['look', 'allowImages'], ['look_window', 'allowImages'], ['judge', 'allowBackgroundImages']] as const) {
     const on = await running({ policy: { ...ALL_ON, allowImages: false, allowBackgroundImages: false, [allowed]: true } });
     await on.request('image', 640, reason);
     assert.ok(on.ops().includes('capture.window'), reason);
@@ -354,16 +341,14 @@ test('look_window text: with screen text off the window list is not read, so no 
   }
 });
 
-test('look_window and text requests: while the last beat is locked or asleep nothing is read; look_window reports blocked', async () => {
+test('look_window text: while the last beat is locked or asleep nothing is read and it reports blocked', async () => {
   for (const over of [{ locked: true }, { asleep: true }]) {
     const s = await running({ policy: TEXT_ON });
     await s.beat(attentionSample(over));
     s.requests.length = s.posts.length = s.logs.length = 0;
     await s.request('text', 77, 'look_window');
-    await s.request('text', 640, 'judge', 'r2');
     assert.ok(!s.ops().includes('ax.window_text'), JSON.stringify(over));
     assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 77, url_host: null, error: 'blocked' }]);
-    assert.ok(s.logs.includes('CAPTURE request_blocked id=r2 reason=screen_off'), JSON.stringify(s.logs));
   }
 });
 
@@ -397,7 +382,7 @@ test('automatic: while agentd\'s answer says paused the watch stops and nothing 
 
 test('requests: a pause during the window lookup or a read drops the request before its next read; it is reported blocked', async () => {
   const PAUSED = { ...NO_ANSWER, paused: true };
-  for (const [mode, reason, read] of [['image', 'judge', 'capture.window'], ['ocr', 'judge', 'ocr.recognize'], ['text', 'judge', 'ax.window_text']]) {
+  for (const [mode, reason, read] of [['image', 'judge', 'capture.window'], ['ocr', 'judge', 'ocr.recognize']]) {
     const s = await running({ policy: ALL_ON });
     s.helper['windows.list'] = () => { s.state.user = PAUSED; return list(TEXTEDIT, NOTES); };
     await s.request(mode!, 640, reason, 'r1');
@@ -405,7 +390,7 @@ test('requests: a pause during the window lookup or a read drops the request bef
     assert.deepEqual(s.posts.map(([path, b]) => [path, b.request_id, b.error]), [['/context/image', 'r1', 'blocked']], `${mode} ${reason}`);
     assert.ok(s.logs.includes('CAPTURE request_dropped id=r1 reason=paused'), `${mode} ${reason}: ${s.logs}`);
   }
-  for (const [mode, reason, read] of [['image', 'judge', 'capture.window'], ['ocr', 'judge', 'ocr.recognize'], ['text', 'judge', 'ax.window_text']]) {
+  for (const [mode, reason, read] of [['image', 'judge', 'capture.window'], ['ocr', 'judge', 'ocr.recognize']]) {
     const s = await running({ policy: ALL_ON });
     const answer = s.helper[read!] as FakeAnswer;
     s.helper[read!] = () => { s.state.user = PAUSED; return answer; };
@@ -538,20 +523,6 @@ test('a late acceptance cannot suppress the first identical text after an agentd
   await s.beat();
   await s.beat();
   assert.deepEqual(textPosts(s.posts).map(b => b.request_id), ['old', null]);
-});
-
-test('text request: a text read for the background before a pause that is over again is not posted; one the user asked for is', async () => {
-  for (const [reason, pause, sent] of [['judge', false, 1], ['judge', true, 0], ['look', true, 1]] as const) {
-    const s = await running();
-    await s.request('text', 640, reason);
-    if (pause) {
-      s.c.intake(false);
-      s.c.intake(true);
-    }
-    s.c.update(attentionSample());
-    await settle(30);
-    assert.equal(textPosts(s.posts).filter((b) => b.request_id === 'r1').length, sent, `${reason} ${pause}`);
-  }
 });
 
 test('automatic: a text read before a pause that is over again is not posted; the window is read afresh after it', async () => {

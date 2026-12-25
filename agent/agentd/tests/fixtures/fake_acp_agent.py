@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Scripted ACP v1 agent for the ACP runner and backend tests; stdout is ACP JSON-RPC only.
 
-FAKE_ACP_SCRIPT picks the prompt turn (normal, exit, permissions, web, edit, writes, own_tool, busy, draft, echo).
+FAKE_ACP_SCRIPT picks the prompt turn (normal, exit, permissions, web, edit, writes, own_tool, busy, draft, pictures, echo).
+pictures: the agent takes pictures, and each prompt is logged as it came; text_only logs it too and takes none.
 draft: a prompt that ends in DRAFT works until <FAKE_ACP_LOG>.go is there; a later one of that session is answered only when it says "blue".
 FAKE_ACP_LOG names a JSON-lines file that records each session/new, each permission answer and the prompts of draft.
 FAKE_ACP_GRANDCHILD=1 starts, with session/new, a process that holds a file open in the session cwd and
@@ -168,7 +169,8 @@ def handle(message):
     method, params, request_id = message.get("method"), message.get("params") or {}, message.get("id")
     if method == "initialize":
         send({"id": request_id, "result": {"protocolVersion": 1,
-            "agentCapabilities": {"loadSession": False, "sessionCapabilities": {"systemPrompt": {}}},
+            "agentCapabilities": {"loadSession": False, "sessionCapabilities": {"systemPrompt": {}},
+                                  **({"promptCapabilities": {"image": True}} if SCRIPT == "pictures" else {})},
             "agentInfo": {"name": "fake-acp", "title": "Fake ACP", "version": "0.1.0"},
             "authMethods": [{"id": "fake-login", "name": "Fake login"}]}})
     elif method == "session/new":
@@ -189,7 +191,9 @@ def handle(message):
                 option["currentValue"] = params.get("value")
         send({"id": request_id, "result": {"configOptions": state["options"]}})
     elif method == "session/prompt":
-        threading.Thread(target=turn, args=(request_id, params["prompt"][0]["text"]), daemon=True).start()
+        if SCRIPT in ("pictures", "text_only"):
+            log("prompt", content=params["prompt"])
+        threading.Thread(target=turn, args=(request_id, params["prompt"][-1]["text"]), daemon=True).start()
     elif request_id is not None and method is None and request_id in waiting:
         waiting[request_id][1] = message
         waiting[request_id][0].set()

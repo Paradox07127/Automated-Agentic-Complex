@@ -143,7 +143,7 @@ The table lists the modes each tool permits. A session only gets a tool if one o
 
 | Family | Tools | Methods | Modes |
 |---|---|---|---|
-| `knowledge` | `knowledge_search`, `knowledge_read`, `lore_read`, `observation_changes`, `observation_image`, `observation_refresh` | `none` | `actions`, `read_only`, `side`, `background` |
+| `knowledge` | `knowledge_search`, `knowledge_read`, `lore_read`, `observation_changes`, `observation_image` | `none` | `actions`, `read_only`, `side`, `background` |
 | `desktop` | `desktop_status`, `desktop_observe`, `desktop_act` | `none`, `native_panel`, `card` | `actions` |
 | `desktop` | `desktop_show`, `desktop_wait_user` | `none`, `native_panel` | `actions`, `read_only`, `side` |
 | `embodied` | `avatar_face`, `avatar_move`, `avatar_outfits_list` | `none` | `actions`, `embodied_only` |

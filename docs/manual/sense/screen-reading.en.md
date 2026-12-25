@@ -13,7 +13,7 @@ Point at something on your screen and ask the Operator about it: what a button d
 The quickest way: bring the window to the front and press {key:hk_look} once. She reads it and tells you what is in the window. To ask something specific, hold {key:hk_ptt} and ask.
 
 > [!WARNING]
-> The text she reads is sent to the model you chose in [AI Chat](../talk/ai-chat.en.md). Screenshots from Read My Screen are looked at by the [Model for Background Work](app:settings/kernel/background), which by default is the same one. When you ask her in chat to look at a window or control the computer, screenshots go to the model you chose. Add apps you do not want her to see to the [Exclusion List](../privacy/filters.en.md) first.
+> The text she reads and the screenshots she takes are sent to the model you chose in [AI Chat](../talk/ai-chat.en.md). When that model cannot see pictures, the [Model for Background Work](app:settings/kernel/background) looks at the screenshots from Read My Screen and tells her in words what they show. Add apps you do not want her to see to the [Exclusion List](../privacy/filters.en.md) first.
 
 ## Before you start
 
@@ -76,7 +76,7 @@ Some windows give no text or buttons to read, such as some games and videos. For
 1. Turn on [Attach Screenshots](app:features/shot).
 2. On a Mac, grant the “Screen Recording” permission.
 
-Then press {key:hk_look} as usual. When there is no text to read, she looks at a screenshot instead. Looking at a picture sends one more request.
+Then press {key:hk_look} as usual. When there is no text to read, she looks at a screenshot instead. When the model you chose cannot see pictures, the model for background work looks at the screenshot first, which sends one more request.
 
 To ask while she looks, press {key:hk_quick}, turn on “Attach Current Window” and ask. She reads the same window as with {key:hk_look}. When the window cannot be read, the message is not sent, the reason appears below the input box, and what you typed stays.
 
@@ -87,7 +87,7 @@ This switch covers every time you ask her to look: the hotkeys, asking her in ch
 
 A screenshot holds one window, not the whole screen. The limit is 1500 screenshots in 24 hours. With Screen Awareness on, its background screenshots count too. When text can be read, no screenshot is taken and nothing is counted. Screenshots for looking at a window in chat and for controlling the computer do not count.
 
-The model that looks at screenshots must be able to see pictures. By default it is the model you chose; if you set a separate “Model for Background Work”, that one must see pictures too. With a compatible API, “Image Input” under “Model › More” in [Settings › AI Engine](app:settings/kernel) must be on; with Ollama the app turns it on by itself.
+Looking at screenshots needs a model that can see pictures. The model you chose looks at them itself when it can; otherwise the “Model for Background Work” does, and that one must see pictures. With a compatible API, “Image Input” under “Model › More” in [Settings › AI Engine](app:settings/kernel) must be on; with Ollama the app turns it on by itself.
 
 ## What she cannot read
 
@@ -148,9 +148,9 @@ How it differs from the other features:
 
 ## Use a model you host yourself
 
-Read My Screen needs no separate service. Reading text, drawing boxes and guiding step by step use the same model as chat. Screenshots are described by the [Model for Background Work](app:settings/kernel/background), which by default is the same as the AI engine.
+Read My Screen needs no separate service. Reading text, looking at screenshots, drawing boxes and guiding step by step use the same model as chat. When it cannot see pictures, the [Model for Background Work](app:settings/kernel/background) looks at the screenshots.
 
 - Reading text, drawing boxes and guiding step by step: a text model that supports tool calls is enough.
-- Looking at screenshots: the model for background work must be able to see pictures, and “Image Input” must be on.
+- Looking at screenshots: the chat model or the model for background work must be able to see pictures, and “Image Input” must be on.
 
 For how to connect a local model, see [AI Chat › Host your own model service](../talk/ai-chat.en.md). To keep content on your computer, connect the AI engine to Ollama or LM Studio on this machine, and make sure “Model for Background Work” is “Same as AI Engine” or also points to this machine: window text and screenshots are then processed only here.

@@ -49,8 +49,9 @@ class Link:
             if event["type"] == kind:
                 return event, seen
 
-    def query(self, run_id="run-1", folders=()):
-        self.runner.send({"type": "query", "run_id": run_id, "prompt": "Read my notes", "history": None, "material": [], "folders": list(folders)})
+    def query(self, run_id="run-1", folders=(), images=()):
+        self.runner.send({"type": "query", "run_id": run_id, "prompt": "Read my notes", "history": None, "material": [], "folders": list(folders),
+                          "images": list(images)})
 
     def tell(self, *messages):
         """What a CLI of the script "told" says next."""

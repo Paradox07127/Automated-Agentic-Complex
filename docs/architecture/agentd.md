@@ -252,7 +252,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 任务存在 `observation_analyses`，按角色分开，每条记着写出它的十分钟小结；其中任何一份小结没了，任务就不再读出。任务最后一次有进展后 8 小时不再给出。用户改过的标题以后的小结不改（任务停下 24 小时后不再记着），否认过的任务 24 小时内不再出现。小结晚于那段时间结束 5 分钟才写成时，只更新列表，不通知主动开口。
 - 用户在做什么只有一份判断：`observation/user_now.py` 的 `judge()`，取值 `away`、`sharing`、`meeting`、`gaming`、`watching`、`coding`、`typing`、`reading`、`other`，并记下依据（`why`）。它由外壳每拍的 `/user/coarse`、最前面的窗口、浏览器当前页和用户的更正算出，不读自己上一次的结论；新结论持续 3 秒才生效，离开、共享屏幕、开会和用户的更正立即生效。被排除的窗口和密码框不给出种类，更正也不改变它们。更正针对最近一个可以读的窗口（用户在应用自己的页面上更正，那时最前面的是应用自己），只对那个窗口有效，不盖过离开、共享屏幕和开会。最前面的窗口不可读时，`GET /diag/state` 给出的是那个最近可读窗口的判断。用户在应用自己的页面上发来的一句，材料里也用那个窗口的判断、项目和刚输入的话，前提是它紧接在这一页之前、10 分钟内还在最前面；中间隔着被排除的窗口或密码框就不给。她自己的想法和离开前的记录仍按最前面的窗口算。
 - 会话在等批准、命令失败是附在判断旁边的事实，不是一种活动。`GET /diag/state` 的 `context.activity` 给出当前判断和依据。
-- `share_screen_text`：现场情况里带上焦点窗口最近 300 s 内收到的文字。图片请求按原因看两个开关：用户要看的（`look`、`look_window`）看 `share_screenshots`，后台的（`judge`、`observation_refresh`）看 `share_background_screenshots`，后者只在「屏幕感知」开着时有效。图交给角色内核的模型描述；`share_screenshots` 关着时要看的窗口记为 `vision_off`，改要窗口文字。存下的每帧截图记着它靠哪个开关，关掉那个开关后不再可读，由它得出的摘要一并删除。撤回任一共享权限会清空截图、推断的任务和原始屏幕时间线。十分钟小结、衍生记忆、日报和周报按各自用到的权限删除。只有撤回 `agent_sessions` 才会清除编程会话的步骤。仅关闭「屏幕感知」会保留已有记录，关闭期间撤回权限仍会清理。
+- `share_screen_text`：现场情况里带上焦点窗口最近 300 s 内收到的文字。图片请求按原因看两个开关：用户要看的（`look`、`look_window`）看 `share_screenshots`，后台的（`judge`）看 `share_background_screenshots`，后者只在「屏幕感知」开着时有效。用户要看的那张图随这一轮的提示直接交给作答的内核；作答的模型不收图时，由后台用的模型先描述成文字。之后 300 s 内的轮次得到这张图的观察编号，用 `observation_image` 再打开；没存下的图（暂停时、「屏幕感知」关着时）只给那一轮。`share_screenshots` 关着时要看的窗口记为 `vision_off`，改要窗口文字。存下的每帧截图记着它靠哪个开关，关掉那个开关后不再可读，由它得出的摘要一并删除。撤回任一共享权限会清空截图、推断的任务和原始屏幕时间线。十分钟小结、衍生记忆、日报和周报按各自用到的权限删除。只有撤回 `agent_sessions` 才会清除编程会话的步骤。仅关闭「屏幕感知」会保留已有记录，关闭期间撤回权限仍会清理。
 
 ## 交互档位
 
@@ -399,7 +399,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 ### 连续观察
 
-`services/observation.py` 是常驻理解服务：原生 AX 遍历分时进行并续接，完整正文和树节点分片存进内容寻址存储；截图保留像素，OCR 保存文字和坐标。十分钟小结从中读图，并更新任务（见[窗口内容与上传预算](#窗口内容与上传预算)）。主会话在开关允许读屏时有 `observation_changes`、`observation_image`、`observation_refresh`，正文用 `knowledge_read` 读；`refresh` 只申请采集，不点击、输入、滚动或激活窗口。
+`services/observation.py` 是常驻理解服务：原生 AX 遍历分时进行并续接，完整正文和树节点分片存进内容寻址存储；截图保留像素，OCR 保存文字和坐标。十分钟小结从中读图，并更新任务（见[窗口内容与上传预算](#窗口内容与上传预算)）。主会话在开关允许读屏时有 `observation_changes`、`observation_image`，正文用 `knowledge_read` 读；前台窗口的文字给前 3000 字，截断时写明存着全文的 `rec-<id>`。
 
 ### 新内核适配器
 
@@ -410,7 +410,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 ### 限制
 
 - 文件交付只支持 `services/workspace.py` 的 `TEXT_SUFFIXES` 里的 UTF-8 文本格式（文档、数据、配置、日志、源代码和脚本）；不写 Office 文件和图片。
-- 内部图片理解经本轮授权的 `observation_image` 交给所选内核；日志只留读取事件和 hash。
+- 图片随一次运行的提示交给收图的内核（`query` 的 `images`；ACP 看 `promptCapabilities.image`，Pi 看模型的输入类型，Codex 看 `model/list` 里的 `inputModalities`，没列出的模型算收图）。内部图片理解遇到不收图的内核时，经本轮授权的 `observation_image` 交出；运行记录不留图片内容。
 - 产品桌面工具是自有的文字与 AX 桥，不是 Claude 或 Codex 的 Computer Use，见[工具网关](tool-gateway.md)。
 - Codex 不支持美元硬预算。
 - 设置页显示 `capabilities.features`；实现标记不代替版本、账号和真实任务的核验。

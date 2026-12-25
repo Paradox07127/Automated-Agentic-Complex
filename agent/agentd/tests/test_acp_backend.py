@@ -95,6 +95,20 @@ class AcpSessionTest(AcpHarnessCase):
         self.assertTrue(session.running)
         self.assertEqual(len(self.agent_log("session_new")), 1)
 
+    def test_the_pictures_of_a_message_go_only_to_an_agent_that_takes_them(self):
+        for script, takes in (("pictures", True), ("text_only", False)):
+            with self.subTest(script):
+                self.log.unlink(missing_ok=True)
+                self.agent(script)
+                session = self.session()
+                self.assertEqual(session.takes_pictures("Synthetic assistant."), takes)
+                events = list(session.stream("What is this?", system_prompt="Synthetic assistant.", run_id="run-1", images=[support.PICTURE]))
+                self.assertTrue(events[-1]["success"], events[-1])
+                [sent] = self.agent_log("prompt")
+                self.assertEqual([part for part in sent["content"] if part["type"] == "image"], [{"type": "image", **support.PICTURE}] * takes)
+                self.assertIn("What is this?", sent["content"][-1]["text"])
+                session.close()
+
     def test_edit_goes_on_an_approval_card(self):
         self.agent("edit")
         for decision, agent_answer in (("allow", "allow-once"), ("deny", "reject-once")):

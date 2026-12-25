@@ -94,7 +94,7 @@ def _definitions():
 
 
 DEFINITIONS = _definitions()
-CHAT_TOOLS = ("knowledge_search", "knowledge_read", "lore_read", "observation_changes", "observation_image", "observation_refresh")
+CHAT_TOOLS = ("knowledge_search", "knowledge_read", "lore_read", "observation_changes", "observation_image")
 
 
 class KnowledgeService(ToolSource):
@@ -113,6 +113,7 @@ class KnowledgeService(ToolSource):
         self.lore = None
         self.observation_images = set()
         self._dependencies, self._overflow, self.saw = {}, False, False
+        self._pictured = []
         self._known = set()  # the ids of the facts in the instructions
         self._unmasked = set()  # keys of _dependencies read while the redaction was off
         self._lock = threading.RLock()
@@ -317,7 +318,12 @@ class KnowledgeService(ToolSource):
         with self._lock:
             deps = [dict(d) for d in self._dependencies.values()]
             deps += [{"source": GIVEN, "id": "seen", "version": None}] if self.saw else []
+            deps += self._pictured
             return deps + ([{"source": "overflow", "id": "context", "version": None}] if self._overflow else [])
+
+    def pictured(self, ident):
+        """The prompt holds this stored picture."""
+        self._pictured.append({"source": GIVEN, "id": ident, "version": None, "at": self.clock()})
 
     def record_prompt_uses(self, run_id):
         if self.memory is not None:
@@ -345,6 +351,8 @@ class KnowledgeService(ToolSource):
         for dep in dependencies:
             source = dep["source"]
             if source in (*CURRENT, GIVEN):
+                if "at" in dep and self.observations is not None and self.observations.erased(dep):
+                    return False
                 continue
             row = self._visible_fact(facts.get(dep["id"])) if source == "memory" else self._raw_read(source, dep["id"])
             if row is None and not (source == "observations" and self.observations is not None and self.observations.aged_out(dep)):
@@ -413,8 +421,6 @@ class KnowledgeService(ToolSource):
                 result=self.observations.image(source_id)
                 if 'content' in result: self.observation_images.add(source_id)
                 return result
-            if name=='observation_refresh': return self.observations.refresh(**args)
-            if name=='observation_read': return self.sanitize(self.observations.read(**args),part='observations')
             result=self.observations.changes(**args)
             if result.get('previous_available') and not self._use_observation(result['previous_id']): return tool_error('source_changed')
             return self.sanitize(result,part='observations')

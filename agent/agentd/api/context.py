@@ -192,10 +192,10 @@ class ContextInputMixin:
             server.keep_scope()
             # Recorded actions bring the text the window's controls give; other text only comes here.
             ocr = body["source"] == "ocr"
-            timeline.ingest([_read_record(READ if ocr else "preview", "ocr" if ocr else "window_text",
-                                          now, body["text"],
-                                          **{k: body.get(k) for k in ("app", "bundle_id", "pid", "window_id", "title", "url_host")})],
-                            lambda: self._gone(counts), live=False)
+            record = _read_record(READ if ocr else "preview", "ocr" if ocr else "window_text", now, body["text"],
+                                  **{k: body.get(k) for k in ("app", "bundle_id", "pid", "window_id", "title", "url_host")})
+            timeline.ingest([record], lambda: self._gone(counts), live=False)
+            server.capture.recorded(body["window_id"], body["text"], timeline.recorded(record))
         self.json(202,result)
 
     def _gone(self, counts):

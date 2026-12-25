@@ -17,7 +17,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from support import serve_in_thread, until
+from support import PICTURE, serve_in_thread, until
 from brain.egress import EgressPolicy
 from character_agent.engine import Engine
 from character_agent.harness import pi_transport, registry, transport
@@ -321,6 +321,19 @@ class PiSDKTests(unittest.TestCase):
         for key in ('app-openai-key', 'relay-key-one', 'relay-key-two'):
             self.assertNotIn(key, frames)
         self.assertEqual([path.name for path in folder.iterdir()], ['models.json'])
+
+    def test_the_pictures_of_a_message_reach_a_model_that_takes_them_and_no_other(self):
+        for takes in (True, False):
+            with self.subTest(takes=takes):
+                model = self.model()
+                session = self.session(model, supports_images=takes, state_dir=self.root / f'private-{takes}')
+                self.assertEqual(session.takes_pictures('You are Mira, a concise personal companion.'), takes)
+                self.assertTrue(self.run_session(session, 'What is this?', images=[PICTURE])[-1]['success'])
+                said = model.requests[0]['messages'][-1]['content']
+                self.assertIn('What is this?', json.dumps(said))
+                self.assertEqual([part['image_url']['url'] for part in said if part['type'] == 'image_url'] if takes else [],
+                                 ['data:image/png;base64,' + PICTURE['data']] * takes)
+                self.assertEqual(PICTURE['data'] in json.dumps(model.requests), takes)
 
     def services_here(self, service):
         runner = self.root / 'services_here_runner.mjs'

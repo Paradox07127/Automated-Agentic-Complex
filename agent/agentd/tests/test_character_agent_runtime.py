@@ -40,6 +40,7 @@ class FakeSession:
         self.steers = []
         self.prewarmed = 0
         self.approval_modes = []
+        self.pictures = True  # whether its engine takes them
         self.at_work = False
         self.stopped_beside = self.left = 0
 
@@ -51,6 +52,9 @@ class FakeSession:
 
     def set_approval_mode(self, mode):
         self.approval_modes.append(mode)
+
+    def takes_pictures(self, system_prompt, cancelled=None):
+        return self.pictures
 
     def prewarm(self):
         self.prewarmed += 1

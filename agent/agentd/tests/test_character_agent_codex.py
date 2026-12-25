@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import shutil
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import threading
@@ -14,7 +15,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from support import HANG, exists, program, serve_in_thread, until
+from support import HANG, PICTURE, exists, program, serve_in_thread, until
 from character_agent.harness import codex_runner, model_list
 from character_agent.harness.stdio import RunnerFailure, on_loop
 from character_agent.harness.cli_transports import CodexConfig, ManagedCodexSession
@@ -123,7 +124,7 @@ class CodexNativeConfigTests(unittest.IsolatedAsyncioTestCase):
     async def start(self, directory, mcp_list, effective=None):
         ready = []
         async def request(method, params, timeout=15):
-            return {"initialize": {}, "config/read": {"config": effective or {}},
+            return {"initialize": {}, "config/read": {"config": effective or {}}, "model/list": {},
                     "thread/start": {"thread": {"id": "thread-1"}}}[method]
         client = SimpleNamespace(start=AsyncMock(), write=AsyncMock(), disconnect=AsyncMock(),
                                  proc=SimpleNamespace(pid=4343), request=AsyncMock(side_effect=request))
@@ -505,6 +506,32 @@ class CodexLocalProtocolTests(unittest.TestCase):
                     self.assertEqual([request['model'] for request in fixture.requests], ['their-model'])
                     if not native:
                         self.assertEqual(tool_names(fixture.requests[0]), ['request_user_input'])
+
+    def test_the_pictures_of_a_message_reach_the_model_with_its_words(self):
+        for binary in binaries():
+            with self.subTest(binary=binary), tempfile.TemporaryDirectory() as tmp, ResponsesFixture() as fixture:
+                self.assertTrue(self.run_fixture(binary, fixture, Path(tmp), images=[PICTURE])[-1]["success"])
+                said = [part for item in fixture.requests[0]["input"] if item.get("role") == "user" for part in item["content"]]
+                pictures = [part["image_url"] for part in said if part["type"] == "input_image"]
+                self.assertEqual([url.partition(",")[0] for url in pictures], ["data:image/png;base64"])
+                self.assertIn("Use the fixture tool, then report its result.", [part.get("text") for part in said])
+
+    def test_only_a_model_listed_without_picture_input_takes_no_pictures(self):
+        for binary in binaries():
+            with self.subTest(binary=binary), tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+                home = Path(tmp) / "state/codex"
+                home.mkdir(parents=True)
+                bundled = json.loads(subprocess.run([binary, "debug", "models", "--bundled"], env={**os.environ, "CODEX_HOME": str(home)},
+                                                    capture_output=True, check=True).stdout)["models"][0]
+                catalog = Path(tmp) / "catalog.json"
+                catalog.write_text(json.dumps({"models": [{**bundled, "slug": "sees"}, {**bundled, "slug": "reads", "input_modalities": ["text"]}]}),
+                                   encoding="utf-8")
+                (home / "config.toml").write_text(f"model_catalog_json={json.dumps(str(catalog))}\n", encoding="utf-8")
+                for model, takes in (("sees", True), ("reads", False), ("listed-nowhere", True)):
+                    config = CodexConfig(Path(tmp) / "state", model, "synthetic-fixture-key", cli_path=binary,
+                                         base_url="http://127.0.0.1:9/v1", workspace_dir=tmp, native_tools=True)
+                    with self.subTest(model=model), closing(ManagedCodexSession(config, [])) as session:
+                        self.assertEqual(session.takes_pictures("Synthetic."), takes)
 
     def test_a_tool_result_reaches_the_model(self):
         for binary in binaries():

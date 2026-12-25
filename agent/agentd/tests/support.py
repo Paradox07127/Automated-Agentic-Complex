@@ -39,6 +39,9 @@ from traces.trace_store import EVENT, _event  # noqa: E402
 HOOK, UI, EVENTS = "hook-token", "ui-token", "events-token"
 # A ProactiveLog that keeps nothing, for the thoughts and signals a test builds without a store.
 NO_LOG = SimpleNamespace(recent=lambda count: [], last=lambda kind: 0)
+# A picture of a message, as an engine's session gets it: 8 x 8 pixels of one colour.
+PICTURE = {"mimeType": "image/png",
+           "data": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGNQSFiAFTEMLQkAAmxIAbLcbYIAAAAASUVORK5CYII="}
 NO_SEMANTIC = SimpleNamespace(reply=lambda: None)  # a SemanticService whose reply language is the harness's
 # The development library: sources/<id>/ is each package's tree, packages/ the files built from them.
 DEV_LIBRARY = Path(__file__).resolve().parent / "fixtures" / "characters"
@@ -668,6 +671,8 @@ class KernelLines:
         context used are recorded as the controller records them."""
         used = []
         context = self.server.context(wait, refused, used)
+        if wait is not None:  # as an engine that takes no pictures
+            context += self.server.looked(wait, lambda: False, lambda: not cancel.is_set())[1]
         self.server.mouth.window = [turn for _, turn in self.server.window()]
         cancel.kinds = {kind for kind, _ in used}
         return MouthReply(self.server.mouth, cancel.material or context)

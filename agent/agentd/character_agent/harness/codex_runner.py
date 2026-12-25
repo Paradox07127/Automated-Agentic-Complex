@@ -240,14 +240,13 @@ class CodexRunner(Runner):
         if known is not None and self.model not in known:
             raise RunnerFailure("model_catalog_not_verified")
 
-    async def dynamic_tools(self, definitions):
+    def dynamic_tools(self, definitions, listed):
         """Codex loads a deferred tool of a namespace through its tool search, which only the models it lists have."""
         tools = [{"type": "function", **tool} for tool in self.parse_tools(definitions)]
         later = [definition["name"] for definition in definitions if definition.get("deferred")]
         if not later or not self.config.get("native_tools"):
             return tools
-        listed = (await self.client.request("model/list", {"includeHidden": True})).get("data", [])
-        if self.model not in {model.get("model", model.get("id")) for model in listed}:
+        if self.model not in listed:
             return tools
         return [*(tool for tool in tools if tool["name"] not in later),
                 {"type": "namespace", "name": "agentic_complex", "description": "More tools of this app: " + ", ".join(later),
@@ -255,8 +254,10 @@ class CodexRunner(Runner):
 
     async def initialize(self, message):
         config, native = self.config, bool(self.config.get("native_tools"))
+        listed = {model.get("model", model.get("id")): model
+                  for model in (await self.client.request("model/list", {"includeHidden": True})).get("data", [])}
         start = {"model": self.model, "modelProvider": self.settings.get("model_provider"), "ephemeral": True,
-                 "dynamicTools": await self.dynamic_tools(message["tools"])}
+                 "dynamicTools": self.dynamic_tools(message["tools"], listed)}
         if native:
             workspace, self.approval_mode = config["workspace_dir"], config["approval_mode"]
             start.update(POLICIES[config["approval_mode"]], cwd=workspace, developerInstructions=message["system_prompt"],
@@ -275,6 +276,7 @@ class CodexRunner(Runner):
         self.emit({"type": "ready", "session_id": self.thread_id, "sdk_version": None,
                    "cli_version": self.cli_version, "model": model, "effort": effort, **applied,
                    "tool_names": sorted(self.allowed_names),
+                   "prompt_images": "image" in listed.get(model, {}).get("inputModalities", ["image"]),
                    "tool_inventory_verified": not native})
         if native:
             self.emit({"type": "approval_mode", "mode": next(
@@ -364,7 +366,7 @@ class CodexRunner(Runner):
             if run["cancelled"]:
                 raise asyncio.CancelledError
             run.update(folders=message["folders"], unread=[])  # unread: words that joined the turn and Codex has not given its model
-            await self.start_turn(run, message["prompt"])
+            await self.start_turn(run, message["prompt"], message.get("images", ()))
             while True:
                 method, params = await self.client.next_event()
                 if method in ("turn/started", "turn/completed") and params.get("threadId") not in (None, self.thread_id):
@@ -500,7 +502,7 @@ class CodexRunner(Runner):
             if self.active is run:
                 self.active = None
 
-    async def start_turn(self, run, text):
+    async def start_turn(self, run, text, images=()):
         native = {}
         if self.config.get("native_tools"):
             asked = self.config["approval_mode"]
@@ -508,7 +510,8 @@ class CodexRunner(Runner):
             if asked != self.approval_mode:
                 native.update(turn_policy(asked, self.effective.get("sandbox_workspace_write") or {}))
                 self.approval_mode = asked
-        self.turn_id = await self.client.begin_turn({"threadId": self.thread_id, "input": [{"type": "text", "text": text}], **native,
+        pictures = [{"type": "image", "url": f"data:{image['mimeType']};base64,{image['data']}"} for image in images]
+        self.turn_id = await self.client.begin_turn({"threadId": self.thread_id, "input": [*pictures, {"type": "text", "text": text}], **native,
             **({"outputSchema": self.config["output_schema"]} if self.config.get("output_schema") else {})})
         if run["cancelled"]:
             # The cancel came while the turn started, when interrupt() had no turn id to send.

@@ -215,6 +215,8 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
                 started = {}
 
                 async def request(method, params, timeout=30):
+                    if method == 'model/list':
+                        return {}
                     started.update(params)
                     return {'thread': {'id': 'thread'}, 'approvalPolicy': params['approvalPolicy'], 'approvalsReviewer': answered}
                 self.client.request = request

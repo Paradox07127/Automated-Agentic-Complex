@@ -4,7 +4,6 @@ from pathlib import Path
 import random
 import sys
 import tempfile
-import threading
 import time
 from types import SimpleNamespace
 import unittest
@@ -35,34 +34,13 @@ def text(window, body, source="ax", **extra):
 
 
 class FakeVision:
-    def __init__(self):
-        self.images = []
+    def __init__(self, meanwhile=lambda: None):
+        self.images, self.meanwhile = [], meanwhile
 
     def describe(self, png, valid):
         self.images.append(png)
+        self.meanwhile()
         return "用户在看代码"
-
-
-class GatedVision:
-    """Its description waits until the test opens the gate."""
-
-    def __init__(self, fail=False):
-        self.fail = fail
-        self.started = threading.Event()
-        self.gate = threading.Event()
-
-    def describe(self, png, valid):
-        self.started.set()
-        self.gate.wait(5)
-        if self.fail:
-            raise RuntimeError("no answer")
-        return "用户在看代码"
-
-
-def settle(predicate, seconds=1.0):
-    deadline = time.monotonic() + seconds
-    while not predicate() and time.monotonic() < deadline:
-        time.sleep(0.01)
 
 
 class BudgetStoreTest(unittest.TestCase):
@@ -222,49 +200,28 @@ class CaptureTest(unittest.TestCase):
                 m.text(text(CODE, ""))
                 self.assertEqual(len(self.requests()), judged)
                 self.now += 60
-                self.assertEqual(m.refresh("image")["state"], "pending" if judged else "resource_limited")
-                self.now += 60
                 self.assertEqual(m.look()[0], looked)
 
     NOTES = {"window_id": 77, "app": "Notes", "bundle_id": "com.apple.Notes", "title": "清单"}
 
-    def test_a_late_description_cannot_enter_another_turn_after_a_stop_or_a_pause(self):
-        for name, change, named in (("secure", lambda: (m.secure_input(True), m.secure_input(False)), False),
-                                    ("deleted", lambda: m.forget_since(T0 + 1), False),
-                                    ("stopped", lambda: m.cancel(ident, "turn_cancelled"), True),
-                                    ("hidden", lambda: m.withdraw("paused"), False),
-                                    ("asked while hiding", lambda: m.withdraw("paused"), True)):
-            with self.subTest(name):
-                self.now, vision = T0, GatedVision()
-                m = self.manager(vision)
-                _, body = m.look(window_id=2 if named else None, mode="image")
-                ident = body["request_id"]
-                self.now += 2
-                m.image(ident, 2, b"png")
-                self.assertTrue(vision.started.wait(2))
-                change()
-                vision.gate.set()
-                settle(lambda: m.result(ident) != "pending")
-                if name == "asked while hiding":
-                    self.assertEqual(m.observation(ident)["text"], "用户在看代码")
-                else:
-                    self.assertEqual(m.result(ident), "cancelled")
-                self.assertIsNone(m.view())
-                self.assertEqual(m.budget.today()["used"], 1)
-
-    def test_an_older_look_failing_does_not_clear_the_answer_to_the_next(self):
-        vision = GatedVision(fail=True)
-        m = self.manager(vision)
-        first = m.look()[1]["request_id"]
-        m.image(first, 2, b"old")
-        self.assertTrue(vision.started.wait(2))
-        m.vision = FakeVision()
-        latest = m.look()[1]["request_id"]
-        m.image(latest, 2, b"new")
-        until(self, lambda: m.result(latest) == "ready")
-        vision.gate.set()
-        until(self, lambda: m.result(first) == "failed")
-        self.assertEqual(m.view()["request_id"], latest)
+    def test_a_look_and_its_description_are_gone_after_a_password_field_or_a_deletion(self):
+        for name, change in (("secure", lambda m: (m.secure_input(True), m.secure_input(False))),
+                             ("deleted", lambda m: m.forget_since(T0 + 1)), ("view", lambda m: m.forget_view()),
+                             ("hidden", lambda m: m.withdraw("paused"))):
+            for described in (False, True):
+                with self.subTest(name, described=described):
+                    self.now, vision = T0, FakeVision()
+                    m = self.manager(vision)
+                    _, body = m.look()
+                    self.now += 2
+                    m.image(body["request_id"], 2, b"png")
+                    if described:
+                        vision.meanwhile = lambda: change(m)
+                    else:
+                        change(m)
+                    self.assertEqual((m.describe(body["request_id"], lambda: True), m.picture(body["request_id"]), m.view()), (None,) * 3)
+                    self.assertEqual(vision.images, [b"png"] * described)
+                    self.assertIsNone((m.observation(body["request_id"]) or {"text": None})["text"])
 
     def test_nothing_begun_before_a_cancel_delete_password_field_or_hidden_document_is_kept_after_it(self):
         """Any interleaving of texts, cancels, deletions, password fields, hidden or switched documents and uploads: no
@@ -337,17 +294,28 @@ class CaptureTest(unittest.TestCase):
                 shown = m.window_text()
                 self.assertTrue(shown is None or whole.get(shown["text"]) == shown["title"], f"seed {seed}: {steps}")
 
-    def test_a_look_answers_with_what_the_picture_shows_whether_or_not_its_frame_is_stored(self):
+    def test_a_look_is_over_once_its_picture_came_which_is_taken_once_whether_or_not_its_frame_is_stored(self):
         for frame in ("frame", None):
             with self.subTest(frame=frame):
-                m, stored = self.manager(FakeVision()), []
+                vision, stored = FakeVision(), []
+                m = self.manager(vision)
                 m.on_image = lambda *args, **kwargs: stored.append(args[2]) or frame
                 _, body = m.look()
                 self.assertEqual(m.image(body["request_id"], 2, b"png")[0], 202)
-                settle(lambda: m.result(body["request_id"]) != "pending")
-                seen = m.observation(body["request_id"])
-                self.assertEqual((seen["status"], seen["text"], stored), ("ready", "用户在看代码", [b"png"]))
+                self.assertEqual((m.result(body["request_id"]), stored, vision.images), ("ready", [b"png"], []))
+                self.assertEqual((m.view()["observation_id"], m.view()["text"]), (frame, None))
+                self.assertEqual([m.picture(body["request_id"]) for _ in range(2)], [(b"png", frame), None])
                 self.assertEqual((m.budget.today()["used"], m.budget.today()["reserved"]), (1, 0))
+
+    def test_no_picture_is_held_for_a_line_that_no_longer_waits(self):
+        for came_first in (True, False):
+            with self.subTest(came_first=came_first):
+                m = self.manager(FakeVision())
+                _, body = m.look()
+                steps = [lambda: m.image(body["request_id"], 2, b"png", keep=False), lambda: m.leave(body["request_id"])]
+                for step in steps if came_first else reversed(steps):
+                    step()
+                self.assertEqual((m.result(body["request_id"]), m.picture(body["request_id"]), m.view()), ("ready", None, None))
 
     def test_readable_refuses_what_capture_refuses_for_privacy_whatever_the_screenshot_and_text_settings(self):
         m = self.manager()  # no screenshots, no window text
@@ -370,7 +338,6 @@ class CaptureTest(unittest.TestCase):
         m.text(text(self.NOTES, LONG, request_id=window["request_id"]))
         m.text(text(CODE, LONG))
         m.image(image["request_id"], 2, b"png")
-        settle(lambda: m.view() is not None)
         self.assertIsNotNone(m.view())
         _, late = m.look()
         self.assertEqual(m.forget_since(T0 + 1), 3)
@@ -382,7 +349,6 @@ class CaptureTest(unittest.TestCase):
         m = self.manager(FakeVision())
         _, body = m.look()
         m.image(body["request_id"], 2, b"png")
-        settle(lambda: m.view() is not None)
         self.assertEqual(m.view()["window_id"], 2)
         m.secure_input(True)
         self.assertIsNone(m.view())
@@ -390,14 +356,12 @@ class CaptureTest(unittest.TestCase):
         self.assertIsNone(m.view())  # dropped, not hidden: it does not come back
         _, body = m.look()
         m.image(body["request_id"], 2, b"png")
-        settle(lambda: m.view() is not None)
         self.assertIsNotNone(m.view())  # control: a new look is shown
         self.focus = {"app": "<hidden>"}
         self.assertIsNone(m.view())
         self.focus = dict(CODE)
         _, body = m.look()
         m.image(body["request_id"], 2, b"png")
-        settle(lambda: m.view() is not None)
         self.focus = dict(KEYCHAIN)
         self.assertIsNone(m.view())
         self.focus = dict(CODE)
@@ -460,6 +424,17 @@ class CaptureServerTest(unittest.TestCase):
         self.assertEqual(self.vision.images, [png()])
         self.assertIn("The user's window, just looked at", json.dumps(self.script.calls[0][1], ensure_ascii=False))
 
+    def test_a_picture_that_comes_after_the_line_went_on_without_it_is_held_for_nobody(self):
+        with patch("daemon.line.LOOK_WAIT", 0.05):
+            self.post("/say", {"text": "你看看这个", "source": "voice", "look": True})
+            until(self, lambda: any(i["event"] == "line" and i["data"]["final"] for i in self.server.feed.since(0)), timeout=10)
+        self.assertIn("(reason: timeout)", json.dumps(self.script.calls[0][1]))
+        until(self, lambda: not self.server._live_lines, timeout=10)
+        [asked] = self.requests()
+        self.assertEqual(self.post("/context/image", {"request_id": asked["request_id"], "window_id": 2,
+                                                      "png_base64": base64.b64encode(png()).decode()})[0], 202)
+        self.assertEqual((self.server.capture.result(asked["request_id"]), self.server.capture.picture(asked["request_id"])), ("ready", None))
+
     def test_voice_look_stopped_before_the_view_calls_no_model(self):
         self.assertEqual(self.post("/say", {"text": "看一下", "source": "voice", "look": True})[0], 202)
         until(self, self.requests, timeout=10)
@@ -480,17 +455,14 @@ class CaptureServerTest(unittest.TestCase):
         self.assertEqual(self.post("/context/text", text(CODE, "x" * 10)), (202, {"accepted": True}))
         [ocr] = [r for r in self.requests() if r["mode"] == "ocr"]
         _, looked = self.server.look()
-        refresh = manager.refresh("text")
         self.assertEqual(manager.budget.today()["reserved"], 1)
         self.server.set_avatar(False, "user")
-        self.assertEqual([manager.result(r["request_id"]) for r in (ocr, looked, refresh)], ["cancelled"] * 3)
+        self.assertEqual([manager.result(r["request_id"]) for r in (ocr, looked)], ["cancelled"] * 2)
         self.assertEqual(self.post("/context/image", {"request_id": looked["request_id"], "window_id": 2,
                                                       "png_base64": base64.b64encode(png()).decode()}),
                          (200, {"paused": True}))
         self.assertEqual((manager.budget.today()["reserved"], manager.budget.today()["used"]), (0, 0))
         self.assertEqual((self.vision.images, manager.view()), ([], None))
-        self.server.set_avatar(True, "user")
-        self.assertFalse(self.post("/context/text", text(CODE, LONG, request_id=refresh["request_id"]))[1]["accepted"])
 
     def test_a_pause_still_reads_the_window_the_user_names_and_keeps_nothing_of_it(self):
         kept = []
@@ -509,8 +481,7 @@ class CaptureServerTest(unittest.TestCase):
         self.assertEqual(status, 202, asked)
         picture = {"window_id": 9, "png_base64": base64.b64encode(png()).decode()}
         self.assertEqual(self.post("/context/image", {**picture, "request_id": asked["request_id"]})[0], 202)
-        until(self, lambda: self.server.capture.result(asked["request_id"]) == "ready", timeout=10)
-        self.assertEqual(self.server.capture.observation(asked["request_id"])["text"], "用户在看代码")
+        self.assertEqual(self.server.capture.picture(asked["request_id"]), (png(), None))
         self.assertEqual((kept, stored(), self.server.capture.view(), self.server.capture.window_text()), ([], [], None, None))
         self.assertEqual(self.post("/context/image", {**picture, "request_id": "other"}), (200, {"paused": True}))
         self.assertEqual(self.server.look()[0], 409)
@@ -519,13 +490,13 @@ class CaptureServerTest(unittest.TestCase):
         self.server.set_quiet_until(None)
         self.assertEqual(self.post("/context/image", {**picture, "window_id": 2, "request_id": picture_once["request_id"]})[0], 202)
         self.assertEqual(self.post("/context/text", {**text, **CODE, "request_id": text_once["request_id"]}), (202, {"accepted": True}))
-        until(self, lambda: self.server.capture.result(picture_once["request_id"]) == "ready")
-        for once, answer in ((picture_once, "用户在看代码"), (text_once, "窗口里的字")):
-            self.assertIn(answer, self.server._attention_context(look=once["request_id"]))
-            self.assertNotIn(answer, self.server._attention_context())
+        self.assertEqual(self.server.capture.picture(picture_once["request_id"]), (png(), None))
+        self.assertIn("窗口里的字", self.server._attention_context(look=text_once["request_id"]))
+        self.assertNotIn("窗口里的字", self.server._attention_context())
         self.assertEqual((kept, stored()), ([], []))
         self.assertEqual(self.post("/context/text", text), (202, {"accepted": True}))
         self.assertEqual(stored(), [("窗口里的字",)])
+        self.assertEqual(self.server.capture.windows[9]["record"], 1)
 
     def test_a_single_read_stays_single_when_text_is_empty_and_a_picture_answers_instead(self):
         self.server.set_avatar(False, "user")
@@ -549,5 +520,4 @@ class CaptureServerTest(unittest.TestCase):
                                (413, {"jpeg_base64": jpeg(9000, 8000, marker=0xC2)}), (202, {"jpeg_base64": good})):
             body = {key: base64.b64encode(data).decode() for key, data in images.items()}
             self.assertEqual(self.post("/context/image", {"request_id": asked["request_id"], "window_id": 2, **body})[0], status)
-        until(self, lambda: self.server.capture.result(asked["request_id"]) == "ready", timeout=10)
-        self.assertEqual(self.vision.images, [good])
+        self.assertEqual(self.server.capture.picture(asked["request_id"]), (good, None))

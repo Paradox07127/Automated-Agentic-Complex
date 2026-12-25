@@ -1,4 +1,5 @@
 """One caller owns a stream; a separate reader serves its requests."""
+import base64
 import contextvars
 from dataclasses import asdict, replace
 import functools
@@ -277,6 +278,11 @@ def record_frame(direction, speaker, proc, message):
             f.write(line.encode("utf-8", "backslashreplace") + b"\n")
 
 
+def picture(image):
+    """PNG or JPEG bytes, a JPEG starting with its SOI marker, as the images of ManagedRunnerSession.stream()."""
+    return {"mimeType": "image/jpeg" if image[:2] == b"\xff\xd8" else "image/png", "data": base64.b64encode(image).decode()}
+
+
 def cancelled_now(value):
     return bool(value and (value.is_set() if hasattr(value, "is_set") else value()))
 
@@ -544,10 +550,20 @@ class ManagedRunnerSession:
         finally:
             self._stream_lock.release()
 
+    def takes_pictures(self, system_prompt, cancelled=None):
+        """Whether the engine takes the pictures of a message; starts it when it does not run."""
+        with self._stream_lock:
+            self._cancel_idle()
+            try:
+                return self._ensure(system_prompt, cancelled=cancelled).get("prompt_images", True)
+            finally:
+                self._schedule_idle()
+
     def stream(self, prompt, *, system_prompt, history=None, cancelled=None, run_id=None, tool_handler=None, timeout=None,
-               material=(), folders=()):
+               material=(), folders=(), images=()):
         """timeout: the caller's own limit in seconds; without one a run lasts until its result or a cancel. The engine's own tools read
-        material, files and folders the user handed over, and work in folders, those they let be changed, as in the Workspace."""
+        material, files and folders the user handed over, and work in folders, those they let be changed, as in the Workspace.
+        images: {mimeType, data (base64)} each, which the prompt is about; left out for an engine that takes none."""
         if not self._stream_lock.acquire(blocking=False):
             raise HarnessError("run_busy")
         self._cancel_idle()
@@ -572,7 +588,8 @@ class ManagedRunnerSession:
                 link = self._link
             if link is None:
                 raise HarnessError("runner_not_running")
-            self._send({"type": "query", "run_id": run_id, "prompt": prompt,
+            pictures = {"images": list(images)} if images and ready.get("prompt_images", True) else {}
+            self._send({"type": "query", "run_id": run_id, "prompt": prompt, **pictures,
                         "history": history if self._first_query else None, "material": list(material), "folders": list(folders)}, link)
             self._first_query = False
             started = True

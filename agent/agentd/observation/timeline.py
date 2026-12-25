@@ -106,13 +106,19 @@ class Timeline:
             self.serial += bool(kept)
         return len(kept)
 
+    def recorded(self, r):
+        """The id of the row that has the text of r, read there in the same ten minutes, or None."""
+        with self.lock:
+            return self._read_before(r)
+
     def _read_before(self, r):
-        """Under the lock: the same text was read there in the same ten minutes."""
+        """Under the lock: recorded()."""
         start = r["ts"] // SEGMENT_S * SEGMENT_S
-        return self.db.execute(
-            "SELECT 1 FROM timeline WHERE ts >= ? AND ts < ? AND kind = ? AND app IS ? AND window_title IS ? AND url_host IS ?"
+        row = self.db.execute(
+            "SELECT id FROM timeline WHERE ts >= ? AND ts < ? AND kind = ? AND app IS ? AND window_title IS ? AND url_host IS ?"
             " AND tree_text = ?", (start, start + SEGMENT_S, r["kind"], r["app"], r["window_title"], r["url_host"],
-                                   r["tree"]["text"])).fetchone() is not None
+                                   r["tree"]["text"])).fetchone()
+        return row and row[0]
 
     def now(self):
         columns = ("id", "kind", *WINDOW, "target", "text")

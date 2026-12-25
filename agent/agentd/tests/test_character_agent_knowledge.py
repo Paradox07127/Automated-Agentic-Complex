@@ -149,9 +149,6 @@ class KnowledgeTests(unittest.TestCase):
             def search(self, query):
                 return {"items": [{"id": r["id"], "excerpt": r["text"]} for r in frames.values() if query in r["text"]]}
 
-            def read(self, observation_id, **_):
-                return {"observation_id": observation_id, "text": frames[observation_id]["text"]}
-
             def changes(self, observation_id, **_):
                 return {"observation_id": observation_id, "previous_id": frames[observation_id]["previous_id"],
                         "previous_available": True, "text": "+" + frames[observation_id]["text"]}
@@ -161,7 +158,7 @@ class KnowledgeTests(unittest.TestCase):
         service = self.make_service(egress=egress, observations=Observations())
         search = {"query": "联系", "sources": ["observations"]}
         calls = [("knowledge_search", search), ("knowledge_read", {"source": "observations", "id": current}),
-                 ("observation_read", {"observation_id": current}), ("observation_changes", {"observation_id": current})]
+                 ("observation_changes", {"observation_id": current})]
         self.assertIn("private@example.com", json.dumps(service.call(*calls[0]), ensure_ascii=False))
         egress.masks = True
         for name, args in calls:

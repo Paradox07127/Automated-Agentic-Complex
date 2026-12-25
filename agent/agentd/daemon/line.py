@@ -12,7 +12,7 @@ from brain.persona import recorded
 from character.binding import effective, motion_service_available
 from character.moment import RESULT
 from character_agent.harness.transport import failure_detail
-from daemon.constants import LINE_ENTRIES
+from daemon.constants import LINE_ENTRIES, LOOK_WAIT
 from daemon.error_record import failure
 from daemon.lifecycle import line_end
 from infra import plugins
@@ -27,7 +27,6 @@ from voice.clauses import MIN_CLAUSE, ClauseSplitter
 from voice.voice_provider import ENGINE_INFO
 
 LOG = logging.getLogger(__name__)
-LOOK_WAIT = 20.0  # seconds a 「看一下」 line waits for the image description before answering anyway
 LOOK_POLL_MIN = 0.005  # seconds
 LOOK_POLL_MAX = 0.05  # seconds
 SIDE_SPEECH_WAIT = 5.0  # seconds a side line's reply waits for the speech before it to end
@@ -115,6 +114,7 @@ class Line(threading.Event):
         self.state = self.error = self.message = self.detail = self.outcome = None
         self.waiting_user, self.model_route, self.history_event = False, {}, None
         self.unsaved = False  # its turn could not be stored
+        self.look = None  # the request_id of the look it waits for, or answers from
         self.glance_over = None
 
     def stale(self):
@@ -146,6 +146,8 @@ class Line(threading.Event):
             self._tell("", [], final=True, error=self.error)
         finally:
             try:
+                if self.look is not None:
+                    self.daemon.capture.leave(self.look)
                 self.settle(started)
             finally:
                 TURN_TRACE.reset(traced)
@@ -236,6 +238,7 @@ class Line(threading.Event):
     def _await_look(self, wait):
         daemon, deadline = self.daemon, time.monotonic() + LOOK_WAIT
         while True:
+            self.look = wait
             self._wait_while(lambda: daemon.capture.result(wait) == "pending", deadline)
             if time.monotonic() >= deadline or daemon.capture.result(wait) != "unavailable":
                 return wait

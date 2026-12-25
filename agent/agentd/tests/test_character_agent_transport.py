@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from support import HANG, assert_private, link_dir, until
+from support import HANG, PICTURE, assert_private, link_dir, until
 from character_agent.harness.cli_transports import CodexConfig
 from character_agent.harness.pi_transport import PiProcess
 from character_agent.harness.transport import HarnessError, join_reapers, ManagedRunnerSession, record_frame, runner_environment
@@ -36,7 +36,7 @@ for raw in sys.stdin:
  m=json.loads(raw)
  if m['type']=='init':
   if m['system_prompt']=='held-ready': time.sleep(5)
-  send(dict(type='ready',session_id=None,tool_names=[x['name'] for x in m['tools']]))
+  send(dict(type='ready',session_id=None,tool_names=[x['name'] for x in m['tools']],prompt_images=m['system_prompt']!='text-only'))
  elif m['type']=='query':
   queries+=1
   rid=m['run_id']
@@ -50,6 +50,9 @@ for raw in sys.stdin:
    ask(rid)
   elif m['prompt']=='history':
    send(dict(type='text_delta',run_id=rid,text=json.dumps(m['history'])))
+   send(dict(type='result',run_id=rid,success=True,subtype='success',session_id='session'))
+  elif m['prompt']=='pictures':
+   send(dict(type='text_delta',run_id=rid,text=json.dumps(m.get('images',[]))))
    send(dict(type='result',run_id=rid,success=True,subtype='success',session_id='session'))
   elif m['prompt']=='burst':
    for i in range(600): send(dict(type='text_delta',run_id=rid,text=str(i)))
@@ -119,6 +122,16 @@ class ManagedTransportTests(unittest.TestCase):
         self.assertEqual([e["result"] for e in first if e["type"] == "tool_finished"], [{"scope": "one"}])
         self.assertEqual([e["result"] for e in second if e["type"] == "tool_finished"], [{"scope": "two"}])
         self.assertTrue(second[-1]["success"])
+
+    def test_pictures_go_to_an_engine_that_takes_them_and_asking_first_starts_it_once(self):
+        for prompt, takes in (("persona", True), ("text-only", False)):
+            with self.subTest(prompt):
+                session = self.session()
+                self.assertEqual(session.takes_pictures(prompt), takes)
+                proc = session._link.proc
+                events = list(session.stream("pictures", system_prompt=prompt, images=[PICTURE]))
+                self.assertEqual(json.loads(next(e["text"] for e in events if e["type"] == "text_delta")), [PICTURE] * takes)
+                self.assertIs(session._link.proc, proc)
 
     def test_an_engine_left_alone_ends_and_the_next_turn_starts_it_with_the_history(self):
         timers = []

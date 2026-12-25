@@ -1,3 +1,4 @@
+import re
 import time
 from unittest.mock import Mock, patch
 
@@ -80,11 +81,13 @@ class RegistryOfferTests(integration.IntegrationFixture):
         def offered():
             self.line('你好')
             return {d['name'] for d in self.definitions[-1] if d['name'].startswith(('observation_', 'knowledge_', 'lore_'))}
-        plain, screen = {'knowledge_search', 'knowledge_read', 'lore_read'}, {'observation_changes', 'observation_image', 'observation_refresh'}
+        plain, screen = {'knowledge_search', 'knowledge_read', 'lore_read'}, {'observation_changes', 'observation_image'}
         permissions = dict.fromkeys(self.server.consent.snapshot()[0], False)
         with patch.object(self.server.consent, 'snapshot', lambda: (permissions, 1)):
             self.assertEqual(offered(), plain)
             permissions['window_text'] = True
             self.assertEqual(offered(), plain | screen)
+            texts = ' '.join(d['description'] for d in self.definitions[-1])
+            self.assertLessEqual(set(re.findall(r'\b(?:observation|knowledge)_(?!id\b)\w+', texts)), plain | screen)
             self.server.quiet_until = time.time() + 3600
             self.assertEqual(offered(), plain | screen)

@@ -1,4 +1,5 @@
-VIEW_FRESH = 300.0  # seconds a vision description stays in the mouth's context
+VIEW_FRESH = 300.0  # seconds a look stays in the context of later turns
+LOOK_WAIT = 20.0  # seconds a line waits for a picture, and for its description by another model, before it goes on without
 RECEIPTS_KEPT = 256
 SPEECH_TRACES = 64
 LINE_ENTRIES = 32

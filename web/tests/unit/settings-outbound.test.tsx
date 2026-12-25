@@ -132,9 +132,11 @@ it('names the service in force: Pi’s own provider, the ACP agent, and the engi
 });
 
 it('leaves out of the background lane what only the chat engine sees', () => {
-  const shot = (ids: PluginId[]) => to(sent(ids, { shot: true }, engines({})), '后台用的模型');
-  expect(shot(['screen_reading'])).toEqual(['截图']);
-  expect(shot(['computer_use'])).toEqual(['屏幕上的文字和窗口标题']);
+  const shot = (ids: PluginId[], backend: Routes['chat']['backend']) => to(sent(ids, { shot: true }, engines({ backend: 'pi' }, { backend }, { backend, background: { ...ENGINE, backend: 'pi' } })), '后台用的模型');
+  // A model of Codex may take no pictures: the other engine then describes them. Claude Code sees them itself.
+  expect(shot(['screen_reading'], 'codex')).toEqual(['截图']);
+  expect(shot(['screen_reading'], 'claude')).toEqual([]);
+  expect(shot(['computer_use'], 'codex')).toEqual(['屏幕上的文字和窗口标题']);
 });
 
 it('says nothing goes to an engine that is not ready', () => {

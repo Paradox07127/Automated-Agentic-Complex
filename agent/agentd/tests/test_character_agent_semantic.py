@@ -252,32 +252,51 @@ class SemanticTests(unittest.TestCase):
         self.source(ident='after-resume',ago=0)
         self.assertEqual(len(self.pipeline.sources()),1)
 
-    def test_a_look_at_a_picture_keeps_no_pixels_in_the_run_record(self):
-        def factory(definitions):
-            def script(session,prompt,options):
-                result=yield from session.use(options,'observation_image',{})
-                self.assertEqual(result['content'][0]['type'],'image')
-                yield {'type':'result','success':True,'text':'{}'}
-            return FakeSession(script)
-        self.c.engine.session_factory_override=factory
-        run=self.c.semantic.run('user_vision','读取图片',{},image=b'synthetic-pixel-private')
-        kept=str([self.c.store.detail(run['run_id']),self.c.store.items(run['run_id'])])
-        self.assertNotIn('c3ludGhldGljLXBpeGVsLXByaXZhdGU=',kept)
+    def test_a_picture_goes_with_each_prompt_or_by_the_tool_to_an_engine_that_takes_none(self):
+        picture={'mimeType':'image/png','data':'c3ludGhldGljLXBpeGVsLXByaXZhdGU='}
+        for takes in (True,False):
+            with self.subTest(takes=takes):
+                seen=[];made=[]
+                def factory(definitions):
+                    def script(session,prompt,options):
+                        if definitions:
+                            self.assertEqual([d['name'] for d in definitions],['observation_image'])
+                            result=yield from session.use(options,'observation_image',{})
+                            image={key:result['content'][0][key] for key in ('mimeType','data')}
+                        else: [image]=options['images']
+                        seen.append((image,bool(definitions),'observation_image' in prompt))
+                        # The first answer is no JSON, so the run asks once more.
+                        yield {'type':'result','success':True,'text':'{}' if len(seen)>1 else 'no object'}
+                    session=FakeSession(script);session.pictures=takes;made.append(session);return session
+                self.c.engine.session_factory_override=factory
+                run=self.c.semantic.run('user_vision','读取图片',{},image=b'synthetic-pixel-private')
+                self.assertEqual(seen,[(picture,not takes,not takes)]*2)
+                self.assertTrue(all(session.closed for session in made))
+                kept=str([self.c.store.detail(run['run_id']),self.c.store.items(run['run_id'])])
+                self.assertNotIn(picture['data'],kept)
+        with self.assertRaisesRegex(ValueError,'semantic_cancelled'):
+            SemanticVision(self.c.semantic).describe(b'synthetic-pixel-private',lambda:False)
 
     def test_stopping_a_look_before_the_model_asks_for_the_picture_withholds_its_pixels(self):
         capture, answers = self.server.capture, []
         capture.focus = lambda: {'window_id': 2, 'app': 'Code'}
         capture.vision = SemanticVision(self.c.semantic)
         ident = self.server.look()[1]['request_id']
+        going = [True]
 
         def script(session, prompt, options):
-            capture.cancel(ident, 'turn_cancelled')
+            going.clear()
             answers.append(options['tool_handler']('observation_image', {}))
             yield {'type': 'result', 'success': True, 'text': '{"description":"code"}'}
 
-        self.c.engine.session_factory_override = lambda definitions: FakeSession(script)
+        def factory(definitions):
+            session = FakeSession(script)
+            session.pictures = False
+            return session
+
+        self.c.engine.session_factory_override = factory
         capture.image(ident, 2, b'synthetic-pixel-private')
-        self.assertTrue(wait_for(lambda: any(row['state'] in ('completed', 'cancelled') for row in self.c.store.list())))
+        self.assertIsNone(capture.describe(ident, lambda: bool(going)))
         self.assertNotIn('content', answers[0])
         self.assertEqual(capture.budget.today()['used'], 1)
 
@@ -303,6 +322,6 @@ class SemanticTests(unittest.TestCase):
                         self.assertIsNone(options['timeout'])
                         for _ in range(calls): yield from session.use(options,'observation_image',{})
                         yield {'type':'result','success':True,'text':json.dumps({'text':answer},ensure_ascii=False)}
-                    return FakeSession(script)
+                    session=FakeSession(script);session.pictures=False;return session
                 self.c.engine.session_factory_override=factory
                 self.assertEqual(self.c.semantic.run('user_vision','读取图片',{},image=b'synthetic-pixel-private')['value'],{'text':answer})
