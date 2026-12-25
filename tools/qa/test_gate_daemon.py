@@ -174,6 +174,8 @@ class GateDaemonTest(unittest.TestCase):
         self.daemon.poll()
         self.assertEqual((len(self.calls()), self.ref(gate_daemon.GREEN)), (2, self.c0))
         self.assertEqual(self.win_run(tests=[['helper-win'], []]), self.c0)
+        self.assertEqual([Path(record['log']).read_text(encoding='utf-8') for record in gate_daemon.read_jsonl(self.daemon.state / 'flaky.jsonl')
+                          if record['suite'] == 'helper-win'], ['red helper-win'])
         # Whole once a night: a rerun and a later run of the night reuse what passed.
         self.assertEqual(self.uncached, [True, False])
         self.at(4)
@@ -187,6 +189,18 @@ class GateDaemonTest(unittest.TestCase):
         shown = self.status()
         for line in (f'daily: {self.c0[:12]} PASS ', f'win: {self.c0[:12]} PASS ', 'flaky: web-unit ×1 ', 'flaky: helper-win ×1 '):
             self.assertIn(line, shown)
+
+    def test_the_log_of_a_flaky_suite_outlives_the_runs_logs(self):
+        self.daemon.state.mkdir(parents=True)
+        log = self.tmp / 'suite.log'
+        for n in range(gate_daemon.KEEP_LOGS + 1):
+            log.write_text(f'red {n}', encoding='utf-8')
+            gate_daemon.record_flaky(self.daemon.state, f'{n:012}', {'web-unit': (['web-unit'], str(log))})
+        log.unlink()
+        kept = [Path(record['log']) for record in gate_daemon.read_jsonl(self.daemon.state / 'flaky.jsonl')]
+        self.assertFalse(kept[0].exists())
+        self.assertEqual([path.read_text(encoding='utf-8') for path in kept[1:]],
+                         [f'red {n}' for n in range(1, gate_daemon.KEEP_LOGS + 1)])
 
     def test_a_landing_shows_what_is_red_on_windows_and_the_commits_since_it_passed(self):
         # The state of a runner that has recorded no Windows verdict yet.
@@ -297,12 +311,15 @@ class GateDaemonTest(unittest.TestCase):
         """win_run on c0 with a stub Windows host whose GPU is gpu percent busy: sync exits sync; each test leaves a receipt
         whose red suites are the next of tests, or exits the next of tests without a receipt when that is a code. ends runs while a test
         does. The desktop scenarios exit the next of desktop, 75 (the host is in use) after the last. tick: when win_tick starts it."""
-        tests, self.uncached, desktop, self.desktops = list(tests), [], list(desktop), 0
+        tests, self.uncached, desktop, self.desktops, red = list(tests), [], list(desktop), 0, []
         store = self.daemon.gw / '.local/gate-receipts/win'
 
         def winhost(log, timeout, *args):
             if args[0] == 'sync':
                 return sync
+            if args[0] == 'fetch':
+                for suite in red:
+                    self.write(Path(args[args.index('--out') + 1]) / 'out/gate' / f'{suite}.log', f'red {suite}')
             if args[0] != 'test':
                 return 0
             if '--when-idle' in args:
@@ -310,9 +327,10 @@ class GateDaemonTest(unittest.TestCase):
                 return desktop.pop(0) if desktop else 75
             self.uncached.append('--no-cache' in args)
             ends()
-            red = tests.pop(0)
-            if isinstance(red, int):
-                return red
+            result = tests.pop(0)
+            if isinstance(result, int):
+                return result
+            red[:] = result
             store.mkdir(parents=True, exist_ok=True)
             (store / f'20261218T0000{len(list(store.iterdir())):02d}Z-runner-win-win-ci.json').write_text(json.dumps(dict(
                 result='FAIL' if red else 'PASS',

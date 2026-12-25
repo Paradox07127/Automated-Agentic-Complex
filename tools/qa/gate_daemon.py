@@ -166,10 +166,18 @@ def failed_tests(red, receipt, logs):
 
 
 def record_flaky(state, sha, found):
-    """Adds failed_tests' suites, which were red and passed on the rerun, to flaky.jsonl."""
+    """Adds failed_tests' suites, which were red and passed on the rerun, to flaky.jsonl, and keeps their logs in flaky/."""
     with open(state / 'flaky.jsonl', 'a', encoding='utf-8') as f:
         for suite, (tests, log) in found.items():
+            if log and Path(log).exists():
+                kept = state / 'flaky' / f'{utc()}-{sha[:12]}-{suite}'
+                kept.mkdir(parents=True, exist_ok=True)
+                log = shutil.copytree(log, kept, dirs_exist_ok=True) if Path(log).is_dir() else shutil.copy(log, kept)
+                log = str(log)
             f.write(json.dumps(dict(at=utc(), sha=sha, suite=suite, tests=tests, log=log)) + '\n')
+    # By name, which starts with the time: a landing and the runner may both be here.
+    for old in sorted((state / 'flaky').glob('*'))[:-KEEP_LOGS]:
+        shutil.rmtree(old, ignore_errors=True)
 
 
 def read_jsonl(path):
@@ -603,12 +611,17 @@ class Daemon:
                 if whole:
                     self.update(win_full=started)
                 passed, red, receipt = done
+
+                def fetch():
+                    self.winhost(logs / 'fetch.log', SYNC_S, 'fetch', '--task', WIN_TASK, '--out', str(logs / 'host'),
+                                 '--checkout', str(self.gw))
                 if not passed:
                     self.event('rerun', sha=sha, suites=red, profile='win-ci')
+                    fetch()  # the rerun writes over the host's logs
                     if not (done := self.win_judge(sha, logs / 'test-rerun.log')):
                         return False
                     if done[0]:
-                        record_flaky(self.state, sha, failed_tests(red, None, None))
+                        record_flaky(self.state, sha, failed_tests(red, receipt, logs / 'host/out/gate'))
                     passed, red, receipt = done
                 if passed and self.win_desktop(sha, logs) == 'FAIL':
                     passed, red = False, [WIN_DESKTOP]
@@ -616,8 +629,7 @@ class Daemon:
                 if passed:
                     git(self.root, 'update-ref', GREEN_WIN, sha)
                 elif red != [WIN_DESKTOP]:
-                    self.winhost(logs / 'fetch.log', SYNC_S, 'fetch', '--task', WIN_TASK, '--out', str(logs / 'host'),
-                                 '--checkout', str(self.gw))
+                    fetch()
                 self.finish('win', sha, passed, red, receipt, logs / 'host/out/gate')
                 return True
         finally:
