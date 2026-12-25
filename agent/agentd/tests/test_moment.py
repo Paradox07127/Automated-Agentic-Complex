@@ -7,14 +7,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character.gate import Gate  # noqa: E402
 from observation.user_now import UserNow  # noqa: E402
 
-SAID, TEXT, WAITS, CARD, NO = "said", "text", "waits", "card", "no"
+SAID, WAITS, CARD, NO = "said", "waits", "card", "no"
 TYPES = {"input": {"keys_10s": 20, "key_idle_s": 0}}
 # what the user does: (beat, dnd, focus timer, hidden) -> a reminder at its minute, a result, her own line, whether a card
 # rings, whether she looks at the screen
 TABLE = {
     "nothing special": (({}, False, False, False), SAID, SAID, SAID, True, True),
     "ten minutes in one app": (({"input": {"switches_60s": 0}}, False, False, False), SAID, SAID, SAID, True, True),
-    "types": ((TYPES, False, False, False), SAID, SAID, TEXT, True, True),
+    "types": ((TYPES, False, False, False), SAID, SAID, SAID, True, True),
     "speaks": (({"user_speaking": True}, False, False, False), WAITS, WAITS, NO, True, True),
     "in a call": (({"mic_active": True}, False, False, False), CARD, CARD, NO, True, False),
     "shares the screen": (({"screen_captured": True}, False, False, False), CARD, CARD, NO, True, False),
@@ -36,7 +36,7 @@ class MomentTest(unittest.TestCase):
         why = gate.check(kind, level)
         if gate.moment(level).waits if level == "P1" else why == "user_speaking" and level == "P0":
             return WAITS
-        return (NO if level == "P2" else CARD) if why else SAID if gate.moment(level).voice else TEXT
+        return (NO if level == "P2" else CARD) if why else SAID
 
     def test_what_she_says_shows_and_looks_at_in_each_moment(self):
         for name, ((beat, dnd, focus, hidden), *expected) in TABLE.items():

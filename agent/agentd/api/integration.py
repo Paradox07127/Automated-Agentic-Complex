@@ -34,8 +34,6 @@ def _speakable(server, kind):
         speak, reason = False, "hidden"
     if speak and server.muted:
         speak, reason = False, "muted"
-    if speak and not server.gate.moment().voice:
-        speak, reason = False, "typing"
     if speak and (server.speech is None or not server.character_voice_enabled or not server.voice.voiced()):
         speak, reason = False, "no_voice"
     return speak, reason

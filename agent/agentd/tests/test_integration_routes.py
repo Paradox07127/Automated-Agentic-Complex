@@ -10,7 +10,7 @@ from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from api.integration import SESSION  # noqa: E402
+from api.integration import KIND, SESSION, _speakable  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
@@ -70,6 +70,13 @@ class IntegrationRoutesTest(unittest.TestCase):
                                        lambda: package, self.dir / "cache",
                                        offer=lambda spec: (offered.append(spec), (True, None))[1])
         return offered
+
+    def test_what_a_program_has_her_say_is_spoken_while_the_user_types(self):
+        self.server.gate.user = lambda: support.user(typing=True)
+        self.server.avatar["visible"] = True
+        self.server.speech, self.server.character_voice_enabled = support.FakeRelay(), True
+        self.server.voice = SimpleNamespace(voiced=lambda: True, stop=lambda: None, close=lambda: None)
+        self.assertEqual(_speakable(self.server, KIND), (True, None))
 
     # reminders
 

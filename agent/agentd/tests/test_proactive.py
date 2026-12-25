@@ -308,21 +308,20 @@ class ProactiveServerTest(test_server.ObservedCase):
         self.server.thoughts.tick()
         self.assertEqual(len(self.lines()), 1)
 
-    def test_while_the_user_types_her_own_words_show_unsaid_and_a_result_is_said(self):
+    def test_her_own_words_are_said_while_the_user_types_too(self):
         self.server.speech = support.FakeRelay()
         for typing in (True, False):
             self.server.gate.user = lambda typing=typing: user(typing=typing)
             thought = {"id": f"t-{typing}", "text": "快好了。", "reason": "started", "session_id": None, "offer": None, "reply": None,
                        "at": datetime.datetime.now().astimezone().isoformat()}
             self.server._proactive_publish("thought", thought)
-            for line_id, own in ((f"own-{typing}", True), (f"report-{typing}", False)):
-                self.assertTrue(self.server.claim_line(line_id, "（主动搭话）", own=own))
-                self.assertTrue(test_turn.wait_for(lambda: not self.server._live_lines))
+            self.assertTrue(self.server.claim_line(f"own-{typing}", "（主动搭话）"))
+            self.assertTrue(test_turn.wait_for(lambda: not self.server._live_lines))
         lines = [i["data"] for i in self.server.feed.since(0) if i["event"] == "line"]
         self.assertEqual({line["line_id"]: ("".join(part["text_delta"] for part in lines if part["line_id"] == line["line_id"]), line["speak"])
                           for line in lines},
-                         {"t-True": ("快好了。", False), "own-True": ("好久没动了。", False), "report-True": ("好久没动了。", True),
-                          "t-False": ("快好了。", True), "own-False": ("好久没动了。", True), "report-False": ("好久没动了。", True)})
+                         {"t-True": ("快好了。", True), "own-True": ("好久没动了。", True),
+                          "t-False": ("快好了。", True), "own-False": ("好久没动了。", True)})
 
     def test_two_claims_at_once_start_one_line(self):
         self.server.mouth = support.FakeMouth(["好久", "没动了。"], delay=0.05)

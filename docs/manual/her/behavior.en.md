@@ -32,7 +32,7 @@ When you are away for a long time, she falls asleep. See [When she sleeps](sleep
 
 | What you are doing | What she does |
 | --- | --- |
-| Typing | She does not walk across the window you type in, and does not get up on a window; if she already sits on one, she stays. When you ask her to walk, she walks. What she wants to say shows as text only, without her voice |
+| Typing | She does not walk across the window you type in, and does not get up on a window; if she already sits on one, she stays. When you ask her to walk, she walks. What she wants to say she still says aloud |
 | Camera or microphone on, for example in a meeting | She walks to the edge of the screen and stays there, and does not start a conversation. If she is sitting, or you chose **Stay in Place**, she stays where she is |
 | Watching a video, playing a full-screen game | Same as above |
 | A [focus session](../talk/focus.en.md) is running | She does not start small talk |

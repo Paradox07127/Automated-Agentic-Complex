@@ -91,8 +91,7 @@ With the default settings:
 
 | Situation | Completed, Error | She says Completed, Error and Reminder | Awaiting Approval | She starts a chat with you |
 | --- | --- | --- | --- | --- |
-| Normal | Card; sound on Error | Yes | Card, with sound | Yes |
-| You are typing | Card; sound on Error | Yes | Card, with sound | As text only, without her voice |
+| Normal, also while you type | Card; sound on Error | Yes | Card, with sound | Yes |
 | In a meeting, sharing the screen | Card, all with sound | No | Card, with sound | No |
 | A full-screen video or game | System notification, all with sound | No | Card at the top of the screen | No |
 | Another full-screen app is in front | System notification | Yes | Card at the top of the screen | No |

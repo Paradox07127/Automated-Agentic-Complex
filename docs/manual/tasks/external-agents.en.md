@@ -27,7 +27,7 @@ For example, when Claude Code finishes a long task, it can have her come over an
 
 They cannot read your chats with her, control your computer, or change settings.
 
-When she is in DND, muted, hidden by you or keeping you company in a focus session, while you type, are in a meeting or use an app in full screen, and when Proactive Interaction is set to “Only When Asked” or no voice is available, messages passed on are not spoken. They become a card instead.
+When she is in DND, muted, hidden by you or keeping you company in a focus session, while you are in a meeting or use an app in full screen, and when Proactive Interaction is set to “Only When Asked” or no voice is available, messages passed on are not spoken. They become a card instead.
 
 > [!WARNING]
 > Once it is on, connected programs can look up two things **directly**, without asking you again:

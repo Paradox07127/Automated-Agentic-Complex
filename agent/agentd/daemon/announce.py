@@ -277,9 +277,8 @@ class AnnounceMixin:
     def _occupied(self):
         return self.live.active() or self.busy() or bool(self._live_lines)
 
-    def _announces_aloud(self, level=RESULT):
-        return self.speech is not None and not self._text_only("announce") and not self.closing \
-            and self.gate.moment(level).voice
+    def _announces_aloud(self):
+        return self.speech is not None and not self._text_only("announce") and not self.closing
 
     def between_lines(self):
         """Nothing of hers runs or is still heard, no collaboration or dance is on, and the user does not speak."""
@@ -314,7 +313,7 @@ class AnnounceMixin:
             if refused == "user_speaking":
                 return
             del self._announce_slots[key]
-            if refused is None and self._announces_aloud(level):
+            if refused is None:
                 self._voice_announcement(seq, headline, kind)
 
     def approval_missed(self, request, line):
@@ -354,7 +353,7 @@ class AnnounceMixin:
                                             source="announce", scripted=("focus_done", announcement["headline"])) is not False:
                     return True
         waits = reason == "user_speaking" and level == RESULT
-        if not (speak or waits) or not self._announces_aloud(level):
+        if not (speak or waits) or not self._announces_aloud():
             if speak and not self.closing:
                 self._text_announcement(item["seq"], announcement["headline"], kind)
             if later is not None:

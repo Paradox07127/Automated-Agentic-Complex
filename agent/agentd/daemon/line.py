@@ -75,14 +75,13 @@ class Line(threading.Event):
     """One line she says, from what asks for it to its end. Set: it was cut."""
 
     def __init__(self, daemon, line_id=None, generation=0, source="text", text="", *, side=False, scripted=None, plain=None,
-                 own=False, material=None, recheck=None, why=None, on_voiced=None):
+                 material=None, recheck=None, why=None, on_voiced=None):
         """scripted: its whole words, which no model writes. plain: the line tells a result, and says this where no model can.
-        own: a line of her own, shown without her voice where Moment.voice says so. material: observed text for its live
-        context only; history never keeps it. recheck() -> whether it may still be said.
+        material: observed text for its live context only; history never keeps it. recheck() -> whether it may still be said.
         why: what a line of her own comes from, for the log and the pages."""
         super().__init__()
         self.daemon, self.line_id, self.generation, self.source, self.text = daemon, line_id, generation, source, text
-        self.side, self.scripted, self.plain, self.own, self.material = side, scripted, plain, own, material
+        self.side, self.scripted, self.plain, self.material = side, scripted, plain, material
         self.recheck, self.why, self.on_voiced = recheck, why, on_voiced
         self.trace = {}
         self.conversation_id = None
@@ -393,7 +392,7 @@ class Line(threading.Event):
                 daemon._last_delivered = self
             self.quiet = self.only_written()
             self.held = self.held or daemon.speech is not None and not daemon._text_only(source) \
-                and (not daemon.voice.voiced() or self.quiet or self.own and not daemon.gate.moment().voice)
+                and (not daemon.voice.voiced() or self.quiet)
             if scripted is None:
                 from character_agent.presentation import StreamedReply
                 if isinstance(prepared, StreamedReply):

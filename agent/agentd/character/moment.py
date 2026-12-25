@@ -7,7 +7,6 @@ TIMED, RESULT, OWN = "P0", "P1", "P2"  # a reminder at its minute; an end the us
 class Moment(NamedTuple):
     why: tuple  # why the line is not said, the quietest reason first; empty: it is
     waits: bool  # a result that is not said is told once the user is back or done; False: it is only written now
-    voice: bool  # False: a line that is said shows as text alone
     touched: bool  # her answer to a touch is said aloud
     ring: bool  # a card may sound
     chime: bool  # a reminder or a result is not said, so its card sounds instead
@@ -32,6 +31,6 @@ def moment(level, user, dnd=False, focus=False):
         ("user_speaking", flags["user_speaking"]),
         ("fullscreen", shown or full and own)) if holds]
     return Moment(tuple(why), waits=bool(why) and not (dnd or call or user["overrides"]["hidden"]),
-                  voice=not (own and user["typing"]), touched=not (dnd or call), ring=not dnd,
-                  chime=not dnd and (call or shown), look=not (dnd or call or full) and stage == "normal",
+                  touched=not (dnd or call), ring=not dnd, chime=not dnd and (call or shown),
+                  look=not (dnd or call or full) and stage == "normal",
                   still=next((name for name in why if name != "dnd"), None))

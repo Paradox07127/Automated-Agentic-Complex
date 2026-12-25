@@ -117,7 +117,7 @@ class RitualsGlueMixin:
         self.gate.report("back", OWN, None, line_id)
         self._greeting_owed, self._greeting_line = False, line_id  # one that fails is not tried again before the next return
         if not self.claim_line(line_id, cue(kinds[0], facts, aim), recheck, {"code": "ritual", "kind": kinds[0]},
-                               scripted=scripted, on_voiced=lambda: self.rituals.said(kinds, line_id), own=True):
+                               scripted=scripted, on_voiced=lambda: self.rituals.said(kinds, line_id)):
             self._greeting_owed = True
 
     def gift(self, body):
@@ -161,7 +161,7 @@ class RitualsGlueMixin:
         with self._announce_lock:
             utterance = None
             if self.speech is not None and not self._text_only("proactive") and not self.closing \
-                    and self.gate.moment().voice and not self.spatial.dancing() and not self._talking() and self._streaming_lines == 0:
+                    and not self.spatial.dancing() and not self._talking() and self._streaming_lines == 0:
                 utterance = self._voice_announcement(data["id"], data["text"], event)
             return self.feed.publish("line", {"line_id": data["id"], "text_delta": data["text"], "intents": [], "final": True,
                                               "speak": utterance is not None, "utterance_id": utterance, "cancelled": False,
