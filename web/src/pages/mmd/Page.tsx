@@ -91,6 +91,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const [imported, setImported] = useState<string[]>([]);
   const mmdImport = useMmdImport((added) => {
     refresh();
+    setRequest((r) => r + 1);
     setImported(added.map((a) => a.id));
     if (added[0]) setSel(added[0].id);
   });

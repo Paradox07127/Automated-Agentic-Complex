@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_character_library import tool_command
 import test_motion_tool
 from test_motion_tool import needs_numpy
+import dance_tool
 
 GB = 1024 ** 3
 
@@ -138,6 +139,22 @@ class DanceToolTests(unittest.TestCase):
         doc["entries"][0]["removed_at"] = "2026-01-01T00:00:00+00:00"; index.write_text(json.dumps(doc), encoding="utf-8")
         self.assertEqual(self.refused("restore", "--action", action), "unknown_action")
         self.add((self.vmd("two", 2), None)); self.assertEqual(len(self.sources()), 1, "a week is over")
+
+    def test_music_changed_while_a_song_is_being_made_is_in_the_song(self):
+        library = self.installed()
+        for name, before, after in (("none before", None, "new.wav"), ("other music before", "old.wav", "new.wav"), ("none after", "old.wav", None)):
+            with self.subTest(name):
+                [song] = self.add((self.vmd(name.replace(" ", ""), 1, len(name) / 100), before and self.wav(before))); changes = [after]
+                with (self.root / "new.wav").open("wb") as file: file.write(self.wav("full.wav").read_bytes()[:-400])
+
+                def change(stage, fraction):
+                    if changes: self.tool("media", "--action", song["id"], *(["--bgm", self.root / changes[0]] if changes[0] else ["--no-bgm"])); changes.clear()
+                folder = dance_tool.baked(library, library.package("fixture"), song["id"], GB, progress=change)
+                music, now = folder.parent / "music.wav", self.bake(song["id"])
+                self.assertEqual((json.loads((now / "dance.json").read_text(encoding="utf-8"))["music"], music.exists()), (after is not None,) * 2)
+                if after:
+                    made = music.read_bytes(); self.tool("trim", "--limit", 0); self.bake(song["id"])
+                    self.assertEqual(made, music.read_bytes())
 
     def test_a_song_whose_entry_is_broken_hides_no_other_and_is_kept(self):
         self.installed()

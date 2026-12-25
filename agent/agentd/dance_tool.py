@@ -217,12 +217,13 @@ def trim(cache, limit, keeping):
 
 
 def unpacked(library, entry, key, scratch):
-    """The file key of entry as it came."""
+    """The file key of entry as it came, in scratch: other music for the song deletes what it had."""
     if entry[key] is None: return None
     path = folder_of(library) / "sources" / entry[key]["file"]
     if not path.is_file(): fail("no_source", "the library has lost %s" % entry[key]["name"])
-    if path.suffix != ".gz": return path
-    plain = scratch / (key + ".vmd"); plain.write_bytes(gzip.decompress(path.read_bytes()))
+    plain = scratch / (key + (".vmd" if path.suffix == ".gz" else path.suffix))
+    if path.suffix == ".gz": plain.write_bytes(gzip.decompress(path.read_bytes()))
+    else: clone_or_copy(path, plain)
     return plain
 
 
@@ -254,11 +255,15 @@ def baked(library, package, action, limit, keeping=(), progress=lambda stage, fr
         write_json(made / "dance.json", dict(dance, music=files["bgm"] is not None))
         size = sum(path.stat().st_size for path in (*made.iterdir(), Path(temporary) / "music.wav") if path.is_file())
         trim(cache, limit - size, {action, *keeping})
-        song.mkdir(exist_ok=True)
-        # Her package before this one, or why the last bake failed.
-        for old in song.glob(package.id + "@*"): drop(old)
-        if (Path(temporary) / "music.wav").is_file(): os.replace(Path(temporary) / "music.wav", music)
-        os.rename(made, folder); os.utime(song)
+        with locked(library):
+            fresh = live(load(library), action)["bgm"] == entry["bgm"]
+            if fresh:
+                song.mkdir(exist_ok=True)
+                # Her package before this one, or why the last bake failed.
+                for old in song.glob(package.id + "@*"): drop(old)
+                if (Path(temporary) / "music.wav").is_file(): os.replace(Path(temporary) / "music.wav", music)
+                os.rename(made, folder); os.utime(song)
+    if not fresh: return baked(library, package, action, limit, keeping, progress)
     progress("music", 1)
     return folder
 

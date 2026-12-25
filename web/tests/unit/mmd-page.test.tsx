@@ -54,6 +54,19 @@ describe('舞蹈 page', () => {
     expect(screen.getByRole('button', { name: '停止桌面播放' })).toBeTruthy();
   });
 
+  it('plays a dance again with the music it was just given', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(400, 80, 360, 640));
+    const show = vi.spyOn(bridge.avatar.preview, 'show').mockResolvedValue(true);
+    const given = vi.spyOn(bridge.mmd, 'setMedia').mockResolvedValue({ ok: true, action: { id: 'mmd_a', title: '舞蹈甲', format: 'vmd', durationS: 12.5, hasBgm: true, warnings: [] } });
+    await mount();
+    await waitFor(() => expect(show).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'mmd_a' })));
+    const before = show.mock.calls.length;
+    await click(await screen.findByRole('button', { name: '更换音频' }));
+    await click(screen.getByRole('button', { name: '选择音频' }));
+    await waitFor(() => expect(given).toHaveBeenCalled());
+    await waitFor(() => expect(show.mock.calls.length).toBeGreaterThan(before));
+  });
+
   it('plays one dance on the desktop at the speed picked, and a loop of it can be stopped', async () => {
     const play = vi.spyOn(bridge.avatar, 'playAction');
     const stop = vi.spyOn(bridge.avatar, 'stopAction');
