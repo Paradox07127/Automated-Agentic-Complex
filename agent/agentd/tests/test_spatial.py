@@ -356,6 +356,17 @@ class ReceiptTest(SpatialCase):
                 self.assertEqual(len(self.sent), 2)
                 self.assertEqual([i for i, _, _ in self.cancels()], [])
 
+    def test_a_motion_ends_with_its_receipt_however_late_and_without_one_when_it_expires(self):
+        self.step()
+        self.assertEqual(self.spatial.offer(perform(self.generation)), (True, None))
+        self.flush()
+        [act] = self.ids()
+        self.step(10)  # its 2 seconds are long over
+        self.assertEqual((self.cancels(), act in self.spatial.active), ([], True))
+        self.now += 60
+        self.spatial.poll()
+        self.assertNotIn(act, self.spatial.active)
+
 
 def perform(generation):
     """A Performer's game action as it hands it to Spatial.offer."""
@@ -741,6 +752,42 @@ class HandoverTest(SpatialCase):
         self.run_clock(2)
         self.assertEqual([c for _, c in self.figure.shown][-4:], ["think1_loop", "think1_end", "base_loop", "cheer"])
         self.assertValid()
+
+    def test_a_renderer_that_missed_the_end_of_a_loop_hears_it_after_its_snapshot(self):
+        start = self.think()["behavior_id"]
+        self.run_clock(3)
+        with mock.patch.object(self.figure, "release"):  # the line goes out while its stream is down
+            self.registry.set_role_focus(role("done"), generation=self.generation)
+            self.run_clock(0)
+        snapshot = self.spatial.snapshot(self.registry)
+        self.assertEqual([b["behavior_id"] for b in snapshot["behaviors"]], [start])
+        self.assertEqual([(m["event"], m["behavior_id"], m["condition"]) for m in self.registry.intents_since(snapshot["seq"])],
+                         [("behavior_cancel", start, "request_end")])
+        self.run_clock(2)
+        self.assertIn("think1_end", [clip for _, clip in self.figure.shown])
+        self.assertValid()
+
+    def test_what_happens_while_she_sits_down_plays_once_she_sits(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        pack = acting_pack(root)
+        edit(pack, "animation/intent-motion-map.json", lambda m: m["events"].update({"session.done@sit": {"pool": [{"clip": "sit_sp"}], "interrupt": "mid"}}))
+        self.wear(MotionChooser(pack))
+        self.connect("demo", {"sit": True, "perform": True})
+        answer, held = self.receipt, []
+        self.receipt = lambda i, phase, *why, **more: held.append(i) if phase == "running" and self.unity[i]["type"] == "sit" \
+            else answer(i, phase, *why, **more)
+        self.do("quiet_sit")
+        [sit] = held
+        self.spatial.body_report({**BODY, "rev": 2, "holder": "seat"})
+        self.run_clock(0.1)
+        self.spatial.motion({"kind": "intent", "intent": "idle", "state": "done", "display_session": "s1"})
+        self.run_clock(5)
+        within = lambda: [m["clip"]["id"] for m in self.sent if m.get("within") == sit]  # noqa: E731
+        self.assertEqual(within(), [], "she is not seated yet")
+        answer(sit, "running")
+        self.run_clock(1)
+        self.assertEqual(within(), ["sit_sp"])
 
     def test_a_gesture_plays_to_its_end_also_when_her_speech_ends_before_it(self):
         root = tempfile.mkdtemp()

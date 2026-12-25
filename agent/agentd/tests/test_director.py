@@ -478,6 +478,7 @@ class AfterCoverTest(DirectedCase):
         for _ in range(6):
             self.do("walk")
         self.assertNotIn("short_walk", [m["type"] for m in self.sent[sent:]])
+        self.receipt(next(m["behavior_id"] for m in self.sent[sent:] if m["type"] == "perform"), "completed")
         self.step(5.0)
         self.do("walk")
         self.assertIn("short_walk", [m["type"] for m in self.sent[sent:]])

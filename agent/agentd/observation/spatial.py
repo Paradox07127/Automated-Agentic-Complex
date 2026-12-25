@@ -254,16 +254,11 @@ class Spatial:
             if self.chooser is not None and s["voicing"] != self._voice:
                 self.motion({"kind": "voice", "on": s["voicing"]})
             for record in list(self.active.values()):
-                expired = record["behavior"]["expires_at_ms"] <= now * 1000
-                played = record["length"] is not None \
-                    and now >= record.get("running_at", math.inf) + record["length"] + POLL
-                if (expired or played) and not record.get("exiting"):
+                if record["behavior"]["expires_at_ms"] <= now * 1000 and not record.get("exiting"):
                     if record["behavior"]["type"] == "sit" and record["behavior"]["target"] is None \
                             and record["phase"] is not None:
                         record["exiting"], record["exiting_at"] = True, now
                     else:
-                        if not expired:
-                            self._cancel(record, "expired", "poll")
                         self._end(record, "expired")
                 elif record.get("exiting") and now - record["exiting_at"] >= EXIT_WAIT:
                     self._end(record, "expired")
@@ -845,7 +840,11 @@ class Spatial:
         with self._lock, registry.cv:
             snapshot = self._snapshot(self._reactions)
             registry.tick()
-            return {**registry.current_intent, "seq": registry.intent_seq, **snapshot}
+            message = {**registry.current_intent, "seq": registry.intent_seq, **snapshot}
+            for record in self.active.values():  # a subscriber that was away may have missed the end asked of a loop
+                if (play := record.get("play")) is not None and play.released and not play.seated:
+                    self._cancel(record, "exit", "snapshot", condition="request_end")
+            return message
 
     def _framing(self):
         return "bust" if self._blocked("framing_fixed") else "full"
@@ -1104,8 +1103,8 @@ class Spatial:
                    and set(r["behavior"]["channels"]) & set(c1.LAYER_CHANNELS["base"]) for r in self.active.values())
 
     def _open_sit(self):
-        """The id of the sit she does not leave, within which clips play."""
-        return next((i for i, r in self.active.items() if r["behavior"]["type"] == "sit"
+        """The id of the sit that runs and she does not leave, within which clips play."""
+        return next((i for i, r in self.active.items() if r["behavior"]["type"] == "sit" and "running_at" in r
                      and not (r.get("exiting") or r.get("leaving_seat"))), None)
 
     def _attending(self, s):
@@ -1235,19 +1234,6 @@ class Spatial:
             waits = 0.0 if start == "now" else pack.lengths[before or clip]
             spec["lifetime"] = waits + sum(max(pack.lengths[c], pack.goes_on_at(c) or 0.0) for c in [clip, *after]) + ONE_SHOT_WAIT
         return spec
-
-    def _length(self, spec):
-        """Seconds a one-shot perform plays from its start; None for a loop, a held chain, clips without a chooser or another type."""
-        if spec["type"] != "perform" or spec.get("loop"):
-            return None
-        payload = spec.get("motion") or spec.get("action")
-        if payload is not None:
-            return payload["length_s"]
-        clip = spec["clip"]
-        if "hold" in clip or self.chooser is None:
-            return None
-        timed = clip.get("hold_s", {})
-        return sum(self.chooser.pack.lengths[c] + timed.get(c, 0.0) for c in [clip["id"]] + clip.get("chain", []))
 
     def _steps(self, record):
         """The clips a chain perform plays, its first one first; None for any other record or none."""
@@ -1493,7 +1479,7 @@ class Spatial:
         record = {"behavior": {"seq": seq, **behavior}, "spec": spec, "since": now, "phase": None, "outcome": None,
                   "ended": None, "heard": _speech(s), "quiet": not _speech(s),
                   "character": self.capability_character, "trace_epoch": trace_epoch,
-                  "window_id": s["window_id"], "length": self._length(spec),
+                  "window_id": s["window_id"],
                   "session": (spec["display_session"], (spec["trigger"]["event"] or "").removeprefix("session_state:"))}
         if renewal and "running_at" in named:
             record["running_at"] = named["running_at"]
