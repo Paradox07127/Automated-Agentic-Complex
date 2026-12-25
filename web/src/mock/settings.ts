@@ -33,7 +33,7 @@ const DEMO_SCHEMA: SchemaRow[] = [
   kind: s.kind === 'choice' || s.kind === 'dropdown' ? 'select' : s.kind,
   ...(s.kind === 'choice' || s.kind === 'dropdown'
     ? {
-        options: s.options.map((value) => ({
+        options: s.options.filter((value) => value !== s.windowsOption).map((value) => ({
           value,
           get label() {
             return optionLabel(s.key, value);

@@ -4,9 +4,11 @@ import { test, type TestContext } from 'node:test';
 import { CaptureExclusion } from '../src/main/renderer/captures.ts';
 import type { CommandResult, LinkEvent } from '../src/main/renderer/link.ts';
 
-function setup(t: TestContext, always: boolean) {
+type Mode = 'always' | 'together' | 'never';
+
+function setup(t: TestContext, mode: Mode) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const s = { always, restarts: 0, sent: [] as unknown[], answer: (_: CommandResult) => {}, emit: (_: LinkEvent) => {} };
+  const s = { mode, restarts: 0, sent: [] as unknown[], answer: (_: CommandResult) => {}, emit: (_: LinkEvent) => {} };
   const captures = new CaptureExclusion({
     sendSetRender: (payload, onResult) => {
       s.sent.push(payload.hide_on_capture);
@@ -14,14 +16,14 @@ function setup(t: TestContext, always: boolean) {
       return true;
     },
     on: (listener) => { s.emit = listener; return () => {}; },
-  }, () => s.always, () => { s.restarts += 1; });
+  }, () => s.mode, () => { s.restarts += 1; });
   const ok = () => { s.answer({ ok: true }); t.mock.timers.tick(1000); };
   s.emit({ kind: 'hello' } as LinkEvent);
   return { s, captures, ok };
 }
 
-test('with the setting off a share leaves her out once she confirmed it, again after her restart, and captures show her after it', (t) => {
-  const { s, captures, ok } = setup(t, false);
+test('at `together` a share leaves her out once she confirmed it, again after her restart, and captures show her after it', (t) => {
+  const { s, captures, ok } = setup(t, 'together');
   assert.deepEqual([s.sent, captures.excluded], [[], false]);
   captures.share(true);
   assert.deepEqual([s.sent, captures.excluded], [[true], false]);
@@ -38,7 +40,7 @@ test('with the setting off a share leaves her out once she confirmed it, again a
 });
 
 test('a share that ends before her answer leaves nothing excluded; one she refuses keeps the mask and does not restart her', (t) => {
-  const { s, captures, ok } = setup(t, false);
+  const { s, captures, ok } = setup(t, 'together');
   captures.share(true);
   const late = s.answer;
   captures.share(false);
@@ -52,19 +54,32 @@ test('a share that ends before her answer leaves nothing excluded; one she refus
 });
 
 test('a saved change goes to her at once, waits for the end of a share, and restarts her when she refuses it', (t) => {
-  const { s, captures, ok } = setup(t, true);
+  const { s, captures, ok } = setup(t, 'always');
   assert.equal(captures.excluded, true);
   captures.share(true);
-  s.always = false;
+  s.mode = 'together';
   captures.saved();
   assert.deepEqual([s.sent, captures.excluded], [[], true]);
   captures.share(false);
   ok();
   assert.deepEqual([s.sent, captures.excluded], [[false], false]);
-  s.always = true;
+  s.mode = 'always';
   captures.saved();
   s.answer({ ok: false, reason: 'timeout' });
   assert.equal(s.restarts, 0);
   s.answer({ ok: false, reason: 'invalid' });
   assert.equal(s.restarts, 1);
+});
+
+test('at `never` a share leaves her in every capture, and chosen during one it puts her back at once', (t) => {
+  const { s, captures, ok } = setup(t, 'never');
+  captures.share(true);
+  assert.deepEqual([s.sent, captures.excluded], [[], false]);
+  s.mode = 'together';
+  captures.saved();
+  ok();
+  assert.equal(captures.excluded, true);
+  s.mode = 'never';
+  captures.saved();
+  assert.deepEqual([s.sent, captures.excluded], [[true, false], false]);
 });

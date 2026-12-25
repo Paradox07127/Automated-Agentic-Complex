@@ -61,9 +61,14 @@ export const ROWS: readonly Setting[] = [
 ];
 
 const defaultOf = (row: Setting, platform: ShellPlatform): SettingValue => (platform === 'windows' ? row.windowsDefault : undefined) ?? row.default;
-/** 录屏或共享屏幕时把她藏起来; config.json may still hold what it was before: a switch (`false`: off), or `together`. */
-export const captureMode = (saved: Record<string, unknown>, platform: ShellPlatform): 'always' | 'never' =>
-  ([false, 'together', 'never'].includes((saved.hide_on_screen_capture ?? defaultOf(rowByKey('hide_on_screen_capture')!, platform)) as string | boolean) ? 'never' : 'always');
+export type CaptureMode = 'always' | 'together' | 'never';
+/** 录屏或共享屏幕时把她藏起来; config.json may still hold the switch it was before (`false`: off). `together`, only while the screen
+ *  is shared with her, is Windows's alone. */
+export function captureMode(saved: Record<string, unknown>, platform: ShellPlatform): CaptureMode {
+  const value = saved.hide_on_screen_capture ?? defaultOf(rowByKey('hide_on_screen_capture')!, platform);
+  if (value === false || value === 'together') return platform === 'windows' ? 'together' : 'never';
+  return value === 'never' ? 'never' : 'always';
+}
 
 /** A switch while the user has not said whether it may read what an earlier version did not: it is off, the pages read null, and
  *  agentd keeps what that version gathered until the answer. */
@@ -148,7 +153,8 @@ export function schema(platform: ShellPlatform, glass = true): OpAnswer<'setting
     const def = !glass && row.id === 'winBg' ? 'opaque' : defaultOf(row, platform);
     const entry = { id: row.id, label: itemLabel(row.key), default: def, restart: row.restart, ...(row.revoke && { destructive: true }) };
     if (row.kind === 'choice' || row.kind === 'dropdown') {
-      return { ...entry, kind: 'select', options: row.options.map((value) => ({ value, label: optionLabel(row.key, value) })) };
+      return { ...entry, kind: 'select', options: row.options.filter((value) => platform === 'windows' || value !== row.windowsOption)
+        .map((value) => ({ value, label: optionLabel(row.key, value) })) };
     }
     return row.kind === 'slider' ? { ...entry, kind: row.kind, min: row.min, max: row.max, step: row.step, format: row.format } : { ...entry, kind: row.kind };
   });

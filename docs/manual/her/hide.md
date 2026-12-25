@@ -23,7 +23,7 @@ related: menu-icon, click-through, avatar-missing
 
 ## 录屏和共享屏幕时
 
-[录屏或共享屏幕时把她藏起来](app:settings/desktop/capHide)在 Mac 上默认是「一直」，在 Windows 上默认是「不隐藏」。选「一直」时，两个系统的效果不一样：
+[录屏或共享屏幕时把她藏起来](app:settings/desktop/capHide)在 Mac 上默认是「一直」，在 Windows 上默认是「仅桌面协作时」。选「一直」时，两个系统的效果不一样：
 
 | Mac | Windows |
 | --- | --- |
@@ -41,7 +41,7 @@ related: menu-icon, click-through, avatar-missing
 - 要认出正在录屏，得在[系统权限](app:settings/privacy/perms)里允许「辅助功能」。认出开会不用。
 - 正在[实时桌面协作](../sense/screen-live.md)时她不会藏，协作结束后才藏。
 
-在 Windows 上，[实时桌面协作](../sense/screen-live.md)共享屏幕期间，选「不隐藏」也录不到她：这样她能看全自己身后的内容。协作结束后恢复。
+在 Windows 上还可以选「仅桌面协作时」：只在[实时桌面协作](../sense/screen-live.md)共享屏幕期间，画面里没有她，这样她能看全自己身后的内容。这段时间你自己录屏也录不到她，协作结束后恢复。在会议软件里共享屏幕不算，要藏起她就选「一直」。选「不隐藏」时，协作期间她看不到被自己挡住的内容。
 
 前面有全屏的应用时，她不会藏起来，只是安静下来，见[和窗口互动](../look/window-play.md)。不想看到她，就按 {key:hk_hide}。Windows 上独占全屏的游戏可能会盖住她。
 

@@ -475,7 +475,7 @@ hostLink.on((e) => {
 let cardTable: CardTable | null = null;
 const tableGuests = new TableGuests({
   host: hostSettings, window: () => hostLink.avatarWindowNumber,
-  ...(traits().rendererExcludesCapture && { captureAlways: () => leftOutAlways() }),
+  ...(traits().rendererExcludesCapture && { captureMode: () => leftOut() }),
   launch: () => ({
     config, settings: readObject, state: () => configStore.read(join(supportDir, 'state.json')) ?? {},
     placement: () => placer.launchPlacement(shownCharacter() ?? childCharacter(config)), captureDir: CAPTURE_DIR, platform: shellPlatform(), props: propsFile,
@@ -1045,9 +1045,10 @@ const helperDisplays = traits().helperSharesDisplays ? new HelperDisplays({
   screens: () => screen.getAllDisplays().map(d => ({ id: d.id, bounds: captureBounds(screen, d.bounds) })),
   log: companionLog,
 }) : null;
-const leftOutAlways = () => traits().rendererExcludesCapture && captureMode(readObject(), shellPlatform()) === 'always';
+const leftOut = () => (traits().rendererExcludesCapture ? captureMode(readObject(), shellPlatform()) : 'never');
+const leftOutAlways = () => leftOut() === 'always';
 protectOverlays(leftOutAlways);
-const captures = traits().rendererExcludesCapture ? new CaptureExclusion(hostLink, leftOutAlways, () => { void renderer.restart(); }) : null;
+const captures = traits().rendererExcludesCapture ? new CaptureExclusion(hostLink, leftOut, () => { void renderer.restart(); }) : null;
 const avatarExcluded = () => captures?.excluded ?? false;
 const frames: FrameHub | null = sharedBlacklist && new FrameHub({
   reader: helperDisplays ?? media, displays: helperDisplays ? () => helperDisplays.displays() : displays, screens: displays, cursorScreen, helper,

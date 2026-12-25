@@ -135,7 +135,7 @@
       "texLimit": "Limits the longest side of compressed textures with multiple levels. Small patterns may look softer up close. Original files stay intact."
     },
     "capHide": "Hides once automatically when screen recording or sharing is detected or a meeting app uses the microphone, and comes back afterwards. Recording with another app while you talk can’t be detected; detecting a recording needs the Accessibility permission",
-    "capHideWindows": "With Always, the Operator is in no screenshot, screen recording or screen share (still visible on this computer). This covers the picture only: the Operator’s voice is still recorded, so turn on Do Not Disturb before you record. With Never, the Operator is still left out during Live Desktop Collaboration, to see what is behind them",
+    "capHideWindows": "With Always, the Operator is in no screenshot, screen recording or screen share (still visible on this computer). This covers the picture only: the Operator’s voice is still recorded, so turn on Do Not Disturb before you record. With Only in Collaboration, the Operator is left out only while Live Desktop Collaboration shares the screen, to see what is behind them; a screen share in another app still shows them. With Never, the Operator can’t see what they cover during a collaboration",
     "capHideKey": "Hides once automatically when screen recording or sharing is detected or a meeting app uses the microphone, and comes back afterwards; press {{key}} to show sooner. Recording with another app while you talk can’t be detected; detecting a recording needs the Accessibility permission",
     "switchTitle": "Briefly shows the Operator’s name in the middle of the screen when you switch Operators"
   },

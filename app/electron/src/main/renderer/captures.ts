@@ -1,13 +1,14 @@
+import type { CaptureMode } from '../../common/settings.ts';
 import type { HostLink } from './link.ts';
 
 /** After her answer a 10 fps track may still give a picture taken before it. */
 const SETTLE_MS = 300;
 
-/** Windows: has the system leave her out of every capture while `always` (the setting) says so, and while the screen is shared
- *  with her, so that she sees what is behind herself. */
+/** Windows: has the system leave her out of every capture while the setting is `always`, and while the screen is shared with
+ *  her, so that she sees what is behind herself, unless it is `never`. */
 export class CaptureExclusion {
   private readonly link: Pick<HostLink, 'sendSetRender' | 'on'>;
-  private readonly always: () => boolean;
+  private readonly mode: () => CaptureMode;
   private readonly restart: () => void;
   private sharing = false;
   /** What the running renderer was last told, first by its launch argument. */
@@ -15,14 +16,14 @@ export class CaptureExclusion {
   private held = false;
   private turn = 0;
 
-  constructor(link: Pick<HostLink, 'sendSetRender' | 'on'>, always: () => boolean, restart: () => void) {
+  constructor(link: Pick<HostLink, 'sendSetRender' | 'on'>, mode: () => CaptureMode, restart: () => void) {
     this.link = link;
-    this.always = always;
+    this.mode = mode;
     this.restart = restart;
     link.on((e) => {
       if (e.kind !== 'hello' && e.kind !== 'lost') return;
       this.turn += 1;
-      this.told = this.held = always();
+      this.told = this.held = mode() === 'always';
       if (e.kind === 'hello') this.saved();
     });
   }
@@ -37,7 +38,7 @@ export class CaptureExclusion {
 
   /** The setting may have changed. */
   saved(): void {
-    const on = this.sharing || this.always();
+    const mode = this.mode(), on = mode === 'always' || (this.sharing && mode === 'together');
     if (on === this.told) return;
     this.told = on;
     this.held = false;

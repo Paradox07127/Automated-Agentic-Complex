@@ -236,7 +236,7 @@ SIGTERM 和 SIGINT 每次收到都调 `app.quit()`，和托盘的「退出 Agent
 - 用角色库（`character_catalog`）时，外壳启动只读 `current.json` 条目里的 `name`、`gender`、`render`、`vulkan_frame`，包由渲染器自己打开；其余角色资料由 agentd 的 `GET /characters` 给，agentd 重启时外壳沿用上一次的回答。`vulkan_frame` 为假的角色在 Windows 上不渲染，和纯文字角色一样。
 - 切角色：外壳给渲染器传 `--character-catalog <库>/current.json`，渲染器每次 `set_character` 时重读它，在进程内换角色，不重启；切到或切出纯文字角色时重启。当前角色的包变了（导入、删除动作或外观，换新版），外壳发带 `reload` 的 `set_character`：旧的一份画到新的一份就绪，再淡出淡入（各 0.2 秒）；载入失败才重启渲染器。
 - 用自己的模型做的外观是角色库里单独的一个包，`current.json` 的条目用 `worn_by` 写明归哪个角色，不列进角色。穿上它时渲染器载入这个包，外壳在与渲染器的消息里互换两个 id（`src/main/renderer/link.ts`），其余各处仍用角色的 id；agentd 从 `body_id` 得知现在是哪个身体，动作从那个包里取。载入失败时她换回自己的样子。
-- 「录屏或共享屏幕时把她藏起来」（`hide_on_screen_capture`）有两档：`always`（macOS 默认）、`never`（Windows 默认）。Windows 上改它经 `set_render` 的 `hide_on_capture` 马上生效；实时桌面协作共享屏幕期间总是排除她（`src/main/renderer/captures.ts`），渲染器确认之前照旧遮住她。
+- 「录屏或共享屏幕时把她藏起来」（`hide_on_screen_capture`）有三档：`always`（macOS 默认）、`together`（只有 Windows 有，也是它的默认）、`never`。Windows 上改它经 `set_render` 的 `hide_on_capture` 马上生效；`together` 只在实时桌面协作共享屏幕期间排除她（`src/main/renderer/captures.ts`），渲染器确认之前遮住她；`never` 时整个协作期间都遮住她。
 - 不带 `--config` 时的默认目录：支持目录 `%APPDATA%\local.agenticcomplex.companion`，agentd 状态目录 `%LOCALAPPDATA%\Agentic Complex\agentd`，页面日志 `%LOCALAPPDATA%\Agentic Complex\Logs`。
 - Windows helper 用 Win32/UI Automation 实现全部 op 类别，包括按住说话（`ops_voice.cpp`）、电脑控制（`ops_control.cpp`）、辅助功能读取（`ops_uia.cpp`）和 OCR（`ops_ocr.cpp`）。
 - 角色页预览走 C3 的 `preview` 消息，帧是共享纹理，句柄由 `native/win/preview.cpp` 复制过来；安装器和更新由 Velopack（`vpk pack`）生成，不签名。

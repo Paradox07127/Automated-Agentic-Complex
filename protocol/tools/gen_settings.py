@@ -19,7 +19,7 @@ FIELDS = {"toggle": {"default": {"type": "boolean"}}, "choice": {"options": TEXT
           "slider": {"min": NUMBER, "max": NUMBER, "step": {"type": "number", "exclusiveMinimum": 0},
                      "format": {"enum": ["percent", "points", "degrees", "gigabytes"]}, "default": NUMBER}}
 ROW = {"id": TEXT}
-ROW_OPTIONAL = {"page": TEXT, "title": TEXT, "windowsDefault": TEXT,
+ROW_OPTIONAL = {"page": TEXT, "title": TEXT, "windowsDefault": TEXT, "windowsOption": TEXT,
                 "live": {"enum": ["appearance", "agentd", "renderer"]}, "revoke": TEXT, "keep": {"const": True}}
 
 
@@ -42,6 +42,8 @@ export type Setting = {
   /** i18n key of the pages' name for it, where that is not settingsItems `items.<key>`. */
   title?: string;
   windowsDefault?: string;
+  /** The one of `options` only Windows has. */
+  windowsOption?: string;
   restart: 'none' | 'backend' | 'avatar';
   /** What takes a change at once: the main window, the running agentd, or the running renderer in a `set_render`. */
   live?: 'appearance' | 'agentd' | 'renderer';

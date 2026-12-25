@@ -23,7 +23,7 @@ If you do not remember the key:
 
 ## While recording or sharing the screen
 
-[Hide While Screen Recording or Sharing](app:settings/desktop/capHide) is set to Always by default on a Mac and to Never on Windows. With Always, it works differently on the two systems:
+[Hide While Screen Recording or Sharing](app:settings/desktop/capHide) is set to Always by default on a Mac and to Only in Collaboration on Windows. With Always, it works differently on the two systems:
 
 | Mac | Windows |
 | --- | --- |
@@ -41,7 +41,7 @@ On a Mac:
 - To recognize a recording, the app needs **Accessibility** in [System Permissions](app:settings/privacy/perms). Recognizing a meeting does not need it.
 - During a [Live Desktop Collaboration](../sense/screen-live.en.md) she does not hide; she hides once it is over.
 
-On Windows, while a [Live Desktop Collaboration](../sense/screen-live.en.md) shares the screen, she is not in recordings even with “Never”: this way she can see everything behind herself. It goes back when the collaboration ends.
+On Windows there is also “Only in Collaboration”: she is out of the picture only while a [Live Desktop Collaboration](../sense/screen-live.en.md) shares the screen, so that she can see everything behind herself. Your own recordings leave her out too during that time, and show her again once it ends. Sharing the screen in a meeting app does not count: choose “Always” to hide her there. With “Never”, she cannot see what she covers during a collaboration.
 
 When a full-screen app is in front, she does not hide; she only goes quiet. See [Playing with windows](../look/window-play.en.md). If you do not want to see her, press {key:hk_hide}. On Windows, a game in exclusive full screen may cover her.
 

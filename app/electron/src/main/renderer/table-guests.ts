@@ -1,4 +1,5 @@
 import { runEndpoint } from '../../common/agentd.ts';
+import type { CaptureMode } from '../../common/settings.ts';
 import { CaptureExclusion } from './captures.ts';
 import { HostLink, type LinkOptions } from './link.ts';
 import { RendererSupervisor, type RendererOptions } from './supervisor.ts';
@@ -7,7 +8,7 @@ interface Options {
   host: Pick<LinkOptions, 'transport' | 'pid' | 'build' | 'fps' | 'log'>;
   launch(): Pick<RendererOptions, 'config' | 'settings' | 'state' | 'platform' | 'placement' | 'captureDir' | 'props'>;
   window(): number | null;
-  captureAlways?: () => boolean;
+  captureMode?: () => CaptureMode;
   changed(): void;
   failed(): void;
 }
@@ -101,7 +102,7 @@ export class TableGuests {
     const renderer = new RendererSupervisor({ ...launch, link, character: () => id,
       tableSeat: { side: index === 0 ? 'left' : 'right', window: o.window() ?? 0 },
       onStatus: o.changed, onFailed: fail });
-    const captures = o.captureAlways ? new CaptureExclusion(link, o.captureAlways, () => fail('capture exclusion')) : null;
+    const captures = o.captureMode ? new CaptureExclusion(link, o.captureMode, () => fail('capture exclusion')) : null;
     captures?.share(this.sharing);
     const g: Guest = { id, link, renderer, captures, started: link.start(), ready: false, stopped: false, action: null };
     link.on(e => {

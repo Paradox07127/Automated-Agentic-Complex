@@ -46,7 +46,7 @@ SETTINGS = [{'key': 'mute', 'kind': 'toggle', 'default': False, 'restart': 'none
  {'key': 'system_notifications', 'kind': 'toggle', 'default': True, 'restart': 'none'},
  {'key': 'hide_on_screen_capture',
   'kind': 'choice',
-  'options': ['always', 'never'],
+  'options': ['always', 'together', 'never'],
   'default': 'always',
   'restart': 'none'},
  {'key': 'switch_title', 'kind': 'toggle', 'default': True, 'restart': 'none'},

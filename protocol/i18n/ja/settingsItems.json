@@ -128,6 +128,7 @@
   "options": {
     "hide_on_screen_capture": {
       "always": "常に",
+      "together": "共同作業中のみ",
       "never": "隠さない"
     },
     "live_appearance": {

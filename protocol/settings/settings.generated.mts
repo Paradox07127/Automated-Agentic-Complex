@@ -9,6 +9,8 @@ export type Setting = {
   /** i18n key of the pages' name for it, where that is not settingsItems `items.<key>`. */
   title?: string;
   windowsDefault?: string;
+  /** The one of `options` only Windows has. */
+  windowsOption?: string;
   restart: 'none' | 'backend' | 'avatar';
   /** What takes a change at once: the main window, the running agentd, or the running renderer in a `set_render`. */
   live?: 'appearance' | 'agentd' | 'renderer';
@@ -164,10 +166,12 @@ const TABLE = [
     "kind": "choice",
     "options": [
       "always",
+      "together",
       "never"
     ],
     "default": "always",
-    "windowsDefault": "never",
+    "windowsDefault": "together",
+    "windowsOption": "together",
     "restart": "none"
   },
   {
