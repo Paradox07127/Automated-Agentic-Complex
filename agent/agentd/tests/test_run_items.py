@@ -25,15 +25,20 @@ class RunItemTests(unittest.TestCase):
         self.addCleanup(self.store.close)
         self.store.begin('run', 'conversation', 'character', 1)
 
-    def test_redaction_removes_question_checkpoints_and_fences_late_saves(self):
+    def test_redaction_removes_question_checkpoints_and_web_addresses_and_fences_late_saves(self):
         data = {'task_id': None, 'goal': 'work', 'pending_tool': {'args': {'question': 'forgotten-material'}}}
         self.store.checkpoint('run', None, data)
         self.store.begin('other', 'conversation', 'character', 1)
         self.store.checkpoint('other', None, data)
+        self.store.keep_web_address('run', 'masked', 'https://lake.example/13812345678')
+        self.assertEqual(self.store.web_address('other', 'masked'), 'https://lake.example/13812345678')
         self.store.redact_items(['run'])
+        self.assertIsNone(self.store.web_address('other', 'masked'))
         self.assertIsNone(self.store.load_checkpoint(run_id='run'))
         self.assertIsNotNone(self.store.load_checkpoint(run_id='other'))
         self.assertFalse(self.store.checkpoint('run', None, data))
+        self.store.keep_web_address('run', 'masked', 'https://lake.example/13812345678')
+        self.assertIsNone(self.store.web_address('other', 'masked'))
 
     def test_store_forget_by_run_conversation_and_all(self):
         self.store.begin('other', 'other-conversation', 'character', 1)

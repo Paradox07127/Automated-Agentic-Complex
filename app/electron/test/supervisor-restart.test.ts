@@ -193,16 +193,16 @@ test('<support>/bin holds the hook script only with coding sessions on, and the 
   });
 });
 
-test('an agentd started again after a crash reaches the services config.json names now without the system proxy', async () => {
+test('an agentd started again after a crash reaches the services config.json names now without the system proxy, and knows the app version', async () => {
   await withAgentd(async ({ supervisor, launches, save, running }) => {
     supervisor.start();
     await running(1);
     save({ services: { llm: { mode: 'url', url: 'http://10.0.0.6:8000/v1' } } });
     supervisor.kill('test');
     await running(2);
-    assert.deepEqual(launches().map((direct) => direct.split(',').includes('10.0.0.6')), [false, true]);
-  }, { options: { resolveProxy: async () => 'PROXY 127.0.0.1:1' }, body: String.raw`
-require('node:fs').appendFileSync(require('node:path').join(__dirname, 'launches'), process.env.NO_PROXY + '\n');
+    assert.deepEqual(launches().map((line) => [line.split(' ')[0], line.split(/[ ,]/).includes('10.0.0.6')]), [['1.2.3', false], ['1.2.3', true]]);
+  }, { options: { appVersion: '1.2.3', resolveProxy: async () => 'PROXY 127.0.0.1:1' }, body: String.raw`
+require('node:fs').appendFileSync(require('node:path').join(__dirname, 'launches'), process.env.AAC_APP_VERSION + ' ' + process.env.NO_PROXY + '\n');
 const port = Number(process.argv[process.argv.indexOf('--port') + 1]);
 require('node:http').createServer((req, res) => res.end('{"status":"ok"}')).listen(port, '127.0.0.1');
 if (process.platform === 'win32') process.stdin.on('end', () => process.exit(0)).resume();` });

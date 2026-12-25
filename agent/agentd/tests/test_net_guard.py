@@ -45,12 +45,17 @@ class _Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         srv = self.server
         srv.hits.append(self.path)
+        srv.agents.append(self.headers["User-Agent"])
         if self.path == "/page":
             self._send(200, b"<html>hello</html>", [("Content-Type", "text/html; charset=utf-8")])
         elif self.path == "/secret":
             self._send(200, b"<html>secret</html>", [("Content-Type", "text/html")])
+        elif self.path == "/paper.pdf":
+            self._send(200, b"%PDF-" + b"x" * 100, [("Content-Type", "application/pdf")])
         elif self.path == "/to-other":
             self._send(302, headers=[("Location", f"http://{OTHER_HOST}:{srv.server_address[1]}/page")])
+        elif self.path.startswith("/to-other-page/"):
+            self._send(302, headers=[("Location", f"http://{OTHER_HOST}:{srv.server_address[1]}/p/" + self.path.rpartition("/")[2])])
         elif self.path == "/to-loopback":
             self._send(302, headers=[("Location", f"http://127.0.0.1:{srv.secret_port}/secret")])
         else:
@@ -59,7 +64,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 
 def _serve(server_cls, address):
     server = server_cls(address, _Handler)
-    server.hits, server.secret_port = [], 0
+    server.hits, server.agents, server.secret_port = [], [], 0
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
 
@@ -104,6 +109,17 @@ class NetGuardFetchTests(_LocalServers):
         self.assertEqual(self._code(self.base + "/to-loopback"), "redirected")
         self.assertEqual(self.public.hits, ["/to-loopback"])
         self.assertEqual(self.secret.hits, [])
+
+    def test_a_site_is_told_which_app_asks(self):
+        with patch.dict("os.environ", {"AAC_APP_VERSION": "1.2.3"}):
+            net_guard.fetch(self.base + "/page", max_bytes=1000)
+        self.assertEqual(self.public.agents, ["AgenticComplex/1.2.3 (+https://paradox07127.github.io/Automated-Agentic-Complex)"])
+
+    def test_a_pdf_has_a_size_limit_of_its_own(self):
+        self.assertEqual(len(net_guard.fetch(self.base + "/paper.pdf", max_bytes=20, max_pdf_bytes=1000).body), 105)
+        with self.assertRaises(NetGuardError) as ctx:
+            net_guard.fetch(self.base + "/page", max_bytes=10, max_pdf_bytes=1000)
+        self.assertEqual(ctx.exception.code, "response_too_large")
 
     def test_host_resolving_to_private_address_is_refused(self):
         with patch("socket.getaddrinfo", return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.5", 80))]):

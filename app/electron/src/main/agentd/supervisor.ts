@@ -244,6 +244,8 @@ export interface SupervisorOptions extends ChildOptions<Config> {
   privacyConfigPath?: string;
   /** LaunchContext `uiLanguage`, asked at each launch. */
   uiLanguage?: () => UiLanguage;
+  /** The version with which agentd names the app to web sites. */
+  appVersion?: string;
   /** LaunchContext `componentIndex`: a packaged build's release index. */
   componentIndex?: string;
   /** Seconds between checks of an agentd port held by another process; TIMING.portRecheck when absent. */
@@ -317,10 +319,10 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
     return runToEnd(this.config.python, [...this.arguments(), '--reset-local-data'], await this.env());
   }
 
-  /** agentdEnv with the system's proxy for the model services agentd and its kernels reach. */
+  /** agentdEnv with the app's version, and the system's proxy for the model services agentd and its kernels reach. */
   private async env(): Promise<Record<string, string | undefined>> {
     const resolved = await this.options.resolveProxy?.('https://api.anthropic.com') ?? '';
-    return agentdEnv(this.config, process.env, systemProxyUrl(resolved));
+    return agentdEnv(this.config, { ...process.env, AAC_APP_VERSION: this.options.appVersion }, systemProxyUrl(resolved));
   }
 
   /** Gives the running agentd the system's proxy when it is not the one it has. */

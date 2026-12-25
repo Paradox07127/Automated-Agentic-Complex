@@ -272,7 +272,7 @@ class JobRunner:
         offer = runtime.offer('background', knowledge,
             QuestionTurn(self.interactions, config['interactive_tools'], job["run_id"], cid, p["user_request"], p["scope_id"],
                          job["job_id"]),
-            self.controller._web_turn(config['web_access'], native_web(config), job['run_id'], current, s.egress,
+            self.controller._web_turn(config['web_access'], native_web(config), job['run_id'], job['conversation_id'], current, s.egress,
                                       said='\n'.join(p['users_words'])))
         with self._lock: self.controller._background_runtimes[job['run_id']] = (job['job_id'], runtime)
         span, started = new_span_id(), time.monotonic()

@@ -502,7 +502,7 @@ const supervisor = new AgentdSupervisor({
   // One list for every version of the app; agentd offers what this one can run.
   ...(typeof AAC_UPDATE_REPO === 'string' && PACKED !== null
     && { componentIndex: `${AAC_UPDATE_REPO}/releases/download/downloads/components-index.json` }),
-  character: childCharacter,
+  character: childCharacter, appVersion: app.getVersion(),
   privacyConfigPath: configPath, uiLanguage: uiLanguageNow, resolveProxy: (url) => session.defaultSession.resolveProxy(url),
   putProxies: (proxies) => agentdClient.request('PUT', '/network/proxies', proxies).then((r) => r.status === 204, () => false), onStatus: (state) => {
     agentdState = state;

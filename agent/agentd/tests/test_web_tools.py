@@ -31,7 +31,7 @@ class FakeFetch:
     def __init__(self, body=PAGE):
         self.body, self.urls = body, []
 
-    def __call__(self, url, *, max_bytes, timeout=15.0):
+    def __call__(self, url, **limits):
         self.urls.append(url)
         return FetchResult(url, 200, 'text/html', self.body)
 
@@ -47,7 +47,7 @@ class Approvals:
 
 def turn(web_access='search_and_fetch', backend=web.SearchBackend('brave', None, 'brave-key'), **kwargs):
     kwargs.setdefault('approve', Approvals())
-    kwargs.setdefault('observed', EgressPolicy().observed)
+    kwargs.setdefault('egress', EgressPolicy())
     kwargs.setdefault('fetch', FakeFetch())
     return web.WebTurn(web_access, backend, **kwargs)
 
@@ -57,15 +57,15 @@ def names(session):
 
 
 class SearchServer:
-    """A MockTransport answering Brave's API with one result, recording each request."""
-    def __init__(self):
-        self.requests = []
+    """A MockTransport answering Brave's API with a result for each of urls, recording each request."""
+    def __init__(self, *urls):
+        self.requests, self.urls = [], urls or ('https://one.example/a',)
         self.transport = httpx.MockTransport(self.handle)
 
     def handle(self, request):
         self.requests.append(request)
         return httpx.Response(200, json={'web': {'results': [
-            {'title': 'First result', 'url': 'https://one.example/a', 'description': 'Alpha snippet'}]}})
+            {'title': 'First result', 'url': url, 'description': 'Alpha snippet'} for url in self.urls]}})
 
 
 class OfferTests(unittest.TestCase):
@@ -102,7 +102,7 @@ class FetchTests(unittest.TestCase):
     def test_a_page_the_search_returned_or_the_user_linked_opens_without_a_card(self):
         approvals, fetch, server = Approvals(), FakeFetch(), SearchServer()
         egress = EgressPolicy()
-        session = turn(approve=approvals, fetch=fetch, transport=server.transport, observed=egress.observed,
+        session = turn(approve=approvals, fetch=fetch, transport=server.transport, egress=egress,
                        said='写给 me@lake.example，看看这个（https://Lake.example/a?id=1）。还有 https://hill.example.帮我读https://moor.example/b这个页面，'
                             '和 https://wiki.example/Foo_(bar)、(https://wiki.example/Baz_(qux))、https://wiki.example/雪山 https://key.example/a?' + KEY)
         self.assertEqual(sum(egress.redactions.values()), 0)  # the user's own words are not masked
@@ -146,7 +146,7 @@ class FetchTests(unittest.TestCase):
         result = turn(fetch=FakeFetch(body=body)).call('web_fetch', {'url': 'https://lake.example/a'})
         self.assertEqual(result['content'].count('</external_content>'), 1)
 
-    def test_the_url_passes_redact_before_it_leaves(self):
+    def test_an_address_of_unknown_origin_passes_redact_before_it_leaves(self):
         fetch = FakeFetch()
         turn(fetch=fetch).call('web_fetch', {'url': 'https://lake.example/a?' + KEY})
         self.assertNotIn('sk-aaaa', fetch.urls[0])
@@ -154,6 +154,42 @@ class FetchTests(unittest.TestCase):
 
 
 class SearchTests(unittest.TestCase):
+    def test_a_result_is_read_masked_and_opened_at_its_real_address(self):
+        for urls in (['https://one.example/p/13812345678', 'https://one.example/p/13912345678', 'https://one.example/p/13812345678'],
+                     ['https://one.example/s?token=abc123def', 'https://one.example/s?token=xyz789uvw'],
+                     ['https://one.example/u/me@lake.example', 'https://two.example/u/you@lake.example'],
+                     ['http://[2606:4700::1111]/13812345678', 'http://[2606:4700::1111]/13912345678']):
+            with self.subTest(urls[0]):
+                approvals, fetch = Approvals(), FakeFetch()
+                session = turn(approve=approvals, fetch=fetch, transport=SearchServer(*urls).transport)
+                shown = [result['url'] for result in session.call('web_search', {'query': 'lake'})['results']]
+                self.assertEqual(len(set(shown)), len(set(urls)))
+                pages = [session.call('web_fetch', {'url': url}) for url in shown]
+                self.assertEqual((fetch.urls, approvals.cards), (urls, []))
+                self.assertEqual([page['url'] for page in pages], shown)
+                for secret in ('13812345678', '13912345678', 'abc123def', 'xyz789uvw', 'me@lake', 'you@lake'):
+                    self.assertNotIn(secret, json.dumps([shown, pages]))
+
+    def test_a_masked_address_in_the_text_of_a_page_opens_no_other_page(self):
+        found, fetch = 'https://one.example/p/13812345678', FakeFetch()
+        session = turn(fetch=fetch, transport=SearchServer(found).transport)
+        shown = session.call('web_search', {'query': 'lake'})['results'][0]['url']
+        fetch.body = PAGE.replace(b'the tent', b'https://one.example/p/13912345678')
+        page = session.call('web_fetch', {'url': shown})
+        self.assertIn('https://one.example/p/[已遮蔽:电话] ', page['content'])
+        session.call('web_fetch', {'url': 'https://one.example/p/[已遮蔽:电话]'})
+        self.assertEqual(fetch.urls, [found, 'https://one.example/p/[已遮蔽:电话]'])
+
+    def test_a_shown_address_stays_as_it_is_when_it_is_masked_again(self):
+        for url in ('https://one.example/p/13812345678', 'https://one.example/s?token=abc123def&page=2', 'https://one.example/u/me@lake.example'):
+            shown = turn(transport=SearchServer(url).transport).call('web_search', {'query': 'lake'})['results'][0]['url']
+            self.assertEqual(EgressPolicy().observed(shown), shown)
+
+    def test_the_query_keeps_a_number_and_an_address(self):
+        server = SearchServer()
+        turn(transport=server.transport).call('web_search', {'query': 'whose is 13812345678 me@lake.example'})
+        self.assertEqual(server.requests[0].url.params['q'], 'whose is 13812345678 me@lake.example')
+
     def test_the_query_passes_redact_before_it_leaves(self):
         server = SearchServer()
         result = turn(transport=server.transport).call('web_search', {'query': 'why does ' + KEY + ' fail'})
@@ -212,6 +248,24 @@ class SearchSettingsTests(unittest.TestCase):
 class GuardedFetchTests(test_net_guard._LocalServers):
     """web_fetch through the real net_guard.fetch, against the local servers test_net_guard reaches as public names."""
 
+    def test_a_link_the_user_gave_is_requested_as_they_gave_it(self):
+        paths = ['/p/13812345678', '/share?token=abc123def&page=2', '/u/me@lake.example/a']
+        for word in ('said', 'earlier'):
+            with self.subTest(word):
+                self.public.hits.clear()
+                session = turn(fetch=web.net_guard.fetch, **{word: 'read ' + ' and '.join(self.base + path for path in paths)})
+                for path in paths:
+                    session.call('web_fetch', {'url': self.base + path})
+                self.assertEqual(self.public.hits, paths)
+
+    def test_a_redirect_is_read_masked_and_followed_to_its_real_address(self):
+        link = self.base + '/to-other-page/13812345678'
+        session = turn(fetch=web.net_guard.fetch, said=link)
+        result = session.call('web_fetch', {'url': link})
+        self.assertNotIn('13812345678', result['redirected_to'])
+        session.call('web_fetch', {'url': result['redirected_to']})
+        self.assertEqual(self.public.hits[-1], '/p/13812345678')
+
     def test_a_cross_host_redirect_comes_back_to_the_model_and_the_new_host_gets_its_own_card(self):
         approvals = Approvals()
         session = turn(approve=approvals, fetch=web.net_guard.fetch)
@@ -225,6 +279,46 @@ class GuardedFetchTests(test_net_guard._LocalServers):
 
 
 class ConversationWebTests(integration.IntegrationFixture):
+    def test_a_link_from_an_earlier_message_asks_and_opens_as_the_user_gave_it(self):
+        self.controller.follow_choices({'web_access': 'search_and_fetch'})
+        link, opened, cards = 'https://lake.example/p/13812345678', [], []
+        self.line('这个等下看 ' + link)
+        def script(session, prompt, options):
+            options['tool_handler']('web_fetch', {'url': link})
+            yield from integration.chat(session, prompt, options)
+        self.script = script
+        with patch.object(web, 'fetch_page', lambda url, fetch: opened.append(url) or (url, 'text/plain', None, '', False)), \
+                patch.object(self.controller, '_card', lambda *_: lambda title, summary: cards.append(summary) or ('allowed', None)):
+            self.line('现在看吧')
+        self.assertEqual((opened, cards), ([link], [link]))
+
+    def test_a_result_opens_at_its_real_address_in_a_later_message_until_the_user_deletes_the_chat(self):
+        self.controller.follow_choices({'web_access': 'search_and_fetch'})
+        self.request('PUT', '/agent/web-search', {'provider': 'brave', 'key': 'brave-key'})
+        first, second = 'https://one.example/p/13812345678', 'https://one.example/p/13912345678'
+        found, shown, opened = [first, second], [], []
+
+        def script(session, prompt, options):
+            call = options['tool_handler']
+            if found:
+                shown.append([result['url'] for result in call('web_search', {'query': 'lake'})['results']])
+            if len(shown) > 1 or not found:
+                call('web_fetch', {'url': shown[0][0]})
+            yield from integration.chat(session, prompt, options)
+        self.script = script
+        with patch.object(web, 'search', lambda *_, **__: [{'title': '', 'url': url, 'snippet': ''} for url in found]), \
+                patch.object(web, 'fetch_page', lambda url, fetch: opened.append(url) or (url, 'text/plain', None, '', False)), \
+                patch.object(self.controller, '_card', lambda *_: lambda title, summary: ('allowed', None)):
+            self.line('搜一下')
+            found.remove(first)
+            self.line('再搜一下')
+            found.clear()
+            self.line('打开第一个')
+            self.assertEqual(opened, [first, first])
+            self.server.clear_history()
+            self.line('打开第一个')
+        self.assertEqual(opened[2:], [shown[0][0]])
+
     def test_the_search_backend_settings_route_never_returns_the_key(self):
         status, body = self.request('GET', '/agent/web-search')
         self.assertEqual((status, body), (200, {'provider': None, 'url': None, 'key_set': False}))

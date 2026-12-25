@@ -1,4 +1,5 @@
 import ipaddress
+import os
 import socket
 import urllib.parse
 import urllib.request
@@ -6,6 +7,8 @@ from collections import namedtuple
 
 import httpcore
 import httpx
+
+from brain.release_mail import DOCS_URL
 
 MAX_URL_LEN = 2048
 MAX_REDIRECTS = 5
@@ -139,15 +142,19 @@ def read_body(response, max_bytes):
     return b"".join(chunks)
 
 
-def fetch(url, *, max_bytes, timeout=15.0):
+def fetch(url, *, max_bytes, max_pdf_bytes=None, timeout=15.0):
+    """max_pdf_bytes: the limit for a PDF; None: max_bytes."""
     current = check_url(url)
+    # Wikipedia and others refuse a client that does not name itself; the shell gives the version.
+    headers = {"User-Agent": f"AgenticComplex/{os.environ.get('AAC_APP_VERSION', '0.0.0')} (+{DOCS_URL})",
+               # identity: read_body's cap counts bytes as they arrive, which a compressed body would multiply.
+               "Accept-Encoding": "identity"}
     try:
         for hop in range(MAX_REDIRECTS + 1):
             proxy = proxy_for(current)
             route = {"transport": _GuardedTransport()} if proxy is None else {"proxy": proxy}
-            # identity: read_body's cap counts bytes as they arrive, which a compressed body would multiply.
             with httpx.Client(**route, trust_env=False, follow_redirects=False, timeout=timeout,
-                              headers={"Accept-Encoding": "identity"}) as client, client.stream("GET", current) as response:
+                              headers=headers) as client, client.stream("GET", current) as response:
                 location = response.headers.get("location")
                 if response.status_code in REDIRECT_CODES and location:
                     if hop == MAX_REDIRECTS:
@@ -158,7 +165,8 @@ def fetch(url, *, max_bytes, timeout=15.0):
                     current = check_url(target)
                     continue
                 ctype = (response.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
-                return FetchResult(str(response.url), response.status_code, ctype, read_body(response, max_bytes))
+                limit = max_pdf_bytes if max_pdf_bytes and ctype == "application/pdf" else max_bytes
+                return FetchResult(str(response.url), response.status_code, ctype, read_body(response, limit))
     except httpx.TimeoutException as exc:
         raise NetGuardError("timeout") from exc
     except httpx.InvalidURL as exc:

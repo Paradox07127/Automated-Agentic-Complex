@@ -77,6 +77,7 @@ class RunStore:
         self.db.commit()
         self._closed = False
         self._role_projection = None
+        self._web_addresses = {}  # run id -> {page as the model reads it: its real address}; only in memory
         self._redacted_runs = {row[0] for row in self.db.execute('SELECT run_id FROM character_runs WHERE delivery_revoked=1')}
         self._expire_items()
 
@@ -96,6 +97,7 @@ class RunStore:
                 for table in RUN_TABLES[1:]:
                     self.db.execute(f"DELETE FROM {table} WHERE run_id IN ({ended})", (*TERMINAL, cutoff))
                 self._redacted_runs.difference_update(expired)
+                self._drop_web_addresses(expired)
             self.db.commit()
             self.db.truncate_wal()
 
@@ -130,10 +132,27 @@ class RunStore:
                  text, value.get('parent_item_id'), now, now, steps))
             self.db.commit()
 
+    def keep_web_address(self, run_id, page, address):
+        with self.lock:
+            if run_id not in self._redacted_runs and self.db.execute("SELECT 1 FROM character_runs WHERE run_id=?", (run_id,)).fetchone():
+                self._web_addresses.setdefault(run_id, {})[page] = address
+
+    def web_address(self, run_id, page):
+        """The address that a run of the same conversation was shown as page; None once the user took that run back."""
+        with self.lock:
+            rows = self.db.execute("SELECT run_id FROM character_runs WHERE conversation_id="
+                                   "(SELECT conversation_id FROM character_runs WHERE run_id=?)", (run_id,)).fetchall()
+            return next((shown[page] for ident, in rows if page in (shown := self._web_addresses.get(ident, {}))), None)
+
+    def _drop_web_addresses(self, run_ids):
+        for run_id in run_ids:
+            self._web_addresses.pop(run_id, None)
+
     def redact_items(self, run_ids, *, checkpoints=True, screen=False):
         """checkpoints: theirs go too, so that no run goes on from them. screen: what every run kept of a window goes."""
         with self.lock:
             if run_ids: self.forget_files(run_ids, own=False)
+            self._drop_web_addresses(run_ids)
             for run_id in run_ids:
                 self._redacted_runs.add(run_id)
                 self.db.execute("UPDATE character_runs SET delivery_eligible=0,delivery_revoked=1,"
@@ -368,6 +387,7 @@ class RunStore:
             self.db.truncate_wal()
             self._role_projection = None
             self._redacted_runs.difference_update(run_ids)
+            self._drop_web_addresses(run_ids)
 
     def keep_guide_actions(self, run_id, actions):
         """At once, so that a run that is stopped, fails or never ends still has them; finish() leaves them in place."""
@@ -406,6 +426,7 @@ class RunStore:
             for table in RUN_TABLES: self.db.execute(f"DELETE FROM {table}")
             self.db.commit()
             self._redacted_runs.clear()
+            self._web_addresses.clear()
             self.db.truncate_wal()
 
     def close(self):

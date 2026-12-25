@@ -299,9 +299,12 @@ class CharacterAgentController:
         if run: self._drop_cards({run['run_id']})
         for runtime in runtimes: runtime.cancel(reason, interrupted=interrupted)
 
-    def _web_turn(self, web_access, native, run_id, current, egress, read_url=None, said=""):
-        return WebTurn(web_access, self.web_search.backend(), observed=egress.observed, language=self.server.word_language(), native=native,
+    def _web_turn(self, web_access, native, run_id, conversation, current, egress, read_url=None, said=""):
+        return WebTurn(web_access, self.web_search.backend(), egress=egress, language=self.server.word_language(), native=native,
                        consented=read_url and page_host(read_url), said=said,
+                       earlier="\n".join(words for words, _ in self.server.history.conversations.users_words(conversation)),
+                       keep=lambda page, address: self.store.keep_web_address(run_id, page, address),
+                       kept=lambda page: self.store.web_address(run_id, page),
                        approve=self._card(run_id, 'web_fetch', current))
 
     def _card(self, run_id, tool, valid):
@@ -1245,7 +1248,7 @@ class CharacterAgentController:
             allowed=source in ("text", "voice") and trace.get("remember", True))
         config = runtime.config
         web = self._web_turn(snapshot['web_access'], native_web(config) if native else frozenset(), line_id,
-                             current, egress, read_url=read_url,
+                             trace.get("conversation_id") or server.history.conversations.active, current, egress, read_url=read_url,
                              said=trace.get("shown", text) if source in ("text", "voice") else "") \
             if trace.get("remember", True) and (main_session or read_url) else None
         offer = runtime.offer(mode, knowledge, memory, orchestration, question, product_guide, web)

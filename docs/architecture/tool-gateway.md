@@ -27,7 +27,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 | 内核自带工具（含用户自己的 MCP 服务）的审批 | 内核 runner 的权限请求 → `integration.py` `_harness_permission` → `approvals.ask` | 设置 `approval_mode`，见[动手前要不要问](#动手前要不要问) | `card` | broker 卡片 | `approval.*` |
 | own 会话的 `desktop_*`（MCP facade） | `tools/computer_use_mcp.py` | 无；Companion 决定 | `native_panel` | Companion 执行端 | — |
 | 角色的其它内置工具 | `runtime.py` → `registry.offer(mode, ...)` | 无；只提供该模式允许的工具，调用其他已传入的工具返回 `tool_not_allowed_in_mode`；记忆、编排、提问工具只在有对应会话的 run 里传入 | `none`, `run_actions`, `scope` | 无 | 无 |
-| 角色的 `web_search`、`web_fetch` | `runtime.py` → `tool_gateway/web.py` `WebTurn.call` → `approvals.ask` | 搜索不发卡。抓取用户自己发的链接、搜索结果里的网页不发卡，其他网页在一次 run 里每个新主机发一次卡；不跟往别的主机的跳转 | `none`, `card` | broker 卡片 | `approval.*` |
+| 角色的 `web_search`、`web_fetch` | `runtime.py` → `tool_gateway/web.py` `WebTurn.call` → `approvals.ask` | 搜索不发卡。抓取用户自己发的链接、搜索结果里的网页不发卡，其他网页在一次 run 里每个新主机发一次卡；不跟往别的主机的跳转。用户在这个对话最近几句里给的链接按真实地址请求。这个对话里出现过的搜索结果和跳转目标也按真实地址请求：模型读到的是遮蔽后的写法，遮蔽标记后面带几个只属于这个地址的字母；真实地址由 run store 只放在内存里，agentd 重启或用户删掉消息后就没有了。其他地址遮蔽后再请求，网页正文里带遮蔽标记的地址也一样。搜索词只遮密钥和写明的密码。请求的 User-Agent 写应用名、版本（外壳经 `AAC_APP_VERSION` 给）和文档站地址 | `none`, `card` | broker 卡片 | `approval.*` |
 
 `tool.verdict` 字段为 `tool, method, dangerous, rule, reason`，经 `ApprovalBroker.report` 进决策 trace（格式见 [trace_checks.py](../../agent/agentd/tests/trace_checks.py)）；own 会话以 session id 为键。
 
