@@ -280,4 +280,4 @@ class ManagedPiSession(ManagedRunnerSession):
                          Path(self.config.state_dir).absolute() / "workspace")
 
     def _environment(self):
-        return pi_runner_environment(self.config.state_dir, self.config.native_tools)
+        return pi_runner_environment(self.config.state_dir, self.config.native_tools, self.config.runtime_dir)

@@ -469,8 +469,9 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
     components = [component]
     pi = stage / 'harness.pi/payload'
     node = LAYOUT[harness_platform]['node']
-    (pi / node).parent.mkdir(parents=True); (pi / 'licenses').mkdir()
+    (pi / node).parent.mkdir(parents=True)
     shutil.copy2(prepared / node, pi / node)
+    shutil.copytree(prepared / 'licenses', pi / 'licenses')
     shutil.copy2(prepared / 'node/LICENSE', pi / 'licenses/Node-LICENSE')
     shutil.copytree(prepared / 'pi-runtime', pi / 'pi-runtime', symlinks=True)
     components.append(dict(id='harness.pi', version=f"{manifest['pi_version']}.{bundle}", entrypoints={'node': node},

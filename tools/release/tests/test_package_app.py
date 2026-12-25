@@ -105,7 +105,7 @@ class SingleAppStageTests(unittest.TestCase):
                      'node_modules/velopack/lib/native/velopack_nodeffi_osx.node'):
             self.assertTrue((app / path).is_file(), path)
 
-        for component in ('runtime.python', 'agentd', 'voice.breeze', 'web-ui'):
+        for component in ('runtime.python', 'harness.pi', 'agentd', 'voice.breeze', 'web-ui'):
             with self.subTest(component=component):
                 folder = self.components / component
                 doc = json.loads((folder / 'component.json').read_text(encoding='utf-8'))
@@ -113,7 +113,10 @@ class SingleAppStageTests(unittest.TestCase):
                 self.assertTrue((payload / 'signed').is_file())
                 for path in doc['entrypoints'].values():
                     self.assertTrue((payload / path).is_file(), (component, path))
-        for path in ('web-ui/payload/ui/stack.html', 'web-ui/payload/ui-bridge/routes.json'):
+        for tool in ('rg', 'fd'):
+            self.assertTrue(os.access(self.components / 'harness.pi/payload/pi-runtime/bin' / tool, os.X_OK), tool)
+        for path in ('web-ui/payload/ui/stack.html', 'web-ui/payload/ui-bridge/routes.json',
+                     'harness.pi/payload/licenses/Node-LICENSE', 'harness.pi/payload/licenses/fd-LICENSE-MIT'):
             self.assertTrue((self.components / path).is_file(), path)
 
         distribution = json.loads((self.resources / 'distribution.json').read_text(encoding='utf-8'))

@@ -17,21 +17,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from source_fingerprint import digest
 LOCKS = ('agent/agentd/requirements-character-agent.lock', 'app/packaging/requirements-content.lock',
          'agent/agentd/character_agent/pi-runtime/package-lock.json', 'app/packaging/node-runtime.lock.json',
-         'agent/agentd/character_agent/harness/pi_install_runtime.py', 'app/packaging/requirements-voice-frontend.lock',
-         'app/packaging/voice-frontend-wheels.lock.json')
+         'agent/agentd/character_agent/harness/pi_install_runtime.py', 'app/packaging/search-tools.lock.json',
+         'app/packaging/requirements-voice-frontend.lock', 'app/packaging/voice-frontend-wheels.lock.json')
 # The locks agentd's development venv holds too (tools/qa/gate_daemon.py VENV_LOCKS).
 PYTHON_LOCKS = LOCKS[:2]
 # The voice text frontend's lock, installed without dependency resolution: g2p-en declares distance (GPL), nltk joblib and
 # onnxruntime packaging, protobuf and flatbuffers, which the text sidecar never imports.
-VOICE_LOCK = LOCKS[5]
+VOICE_LOCK = LOCKS[6]
 # The voice packages PyPI has only as sdists; build_voice_wheels.py builds their wheels into VOICE_WHEELS/<platform>.
-VOICE_WHEELS_LOCK = LOCKS[6]
+VOICE_WHEELS_LOCK = LOCKS[7]
 # The prepared runtime's site directories and the locks each holds: agentd's packages, and those only the text sidecar needs.
 SITES = {'python-site': PYTHON_LOCKS, 'voice-site': (VOICE_LOCK,)}
 VOICE_WHEELS = '.local/cache/voice-frontend-wheels'
 HOST = 'win32-x64' if sys.platform == 'win32' else 'darwin-arm64'
-LAYOUT = {'darwin-arm64': {'node': 'node/bin/node', 'npm': 'node/lib/node_modules/npm/bin/npm-cli.js', 'venv_python': 'bin/python'},
-          'win32-x64': {'node': 'node/node.exe', 'npm': 'node/node_modules/npm/bin/npm-cli.js', 'venv_python': 'Scripts/python.exe'}}
+LAYOUT = {'darwin-arm64': {'node': 'node/bin/node', 'npm': 'node/lib/node_modules/npm/bin/npm-cli.js', 'venv_python': 'bin/python', 'exe': ''},
+          'win32-x64': {'node': 'node/node.exe', 'npm': 'node/node_modules/npm/bin/npm-cli.js', 'venv_python': 'Scripts/python.exe', 'exe': '.exe'}}
 
 
 def fetch(url, path, want):
@@ -59,6 +59,17 @@ def locked(lock, platform=HOST):
     return lock | {'platform': platform} | lock['platforms'][platform]
 
 
+def unpack(lock, scratch):
+    """Fetch the archive of a lock's entry into scratch and unpack it there; return the one directory it holds."""
+    archive = fetch(lock['url'], scratch / lock['archive'], lock['sha256'])
+    if lock['archive'].endswith('.zip'):
+        with zipfile.ZipFile(archive) as packed: packed.extractall(scratch / 'extract')
+    else:
+        with tarfile.open(archive, 'r:gz') as tar:
+            tar.extractall(scratch / 'extract', filter='data')
+    return scratch / 'extract' / lock['archive'].removesuffix('.zip').removesuffix('.tar.gz')
+
+
 def lock_hashes(root=ROOT):
     return {name: digest(root / name) for name in LOCKS}
 
@@ -68,9 +79,10 @@ def pi_version(root=ROOT):
 
 
 def pi_bundle(locks):
-    """A number for what harness.pi holds, from a prepared runtime's `locks`: Pi's packages, Node, and pi_install_runtime.py, which
-    says what of Pi pi_runner.mjs finds in it. It has no order: agentd runs with the bundle of its own number only."""
-    return str(int(hashlib.sha256(''.join(locks[name] for name in LOCKS[2:5]).encode()).hexdigest()[:8], 16))
+    """A number for what harness.pi holds, from a prepared runtime's `locks`: Pi's packages, Node, rg and fd, and
+    pi_install_runtime.py, which says what of Pi pi_runner.mjs finds in it. It has no order: agentd runs with the bundle of
+    its own number only."""
+    return str(int(hashlib.sha256(''.join(locks[name] for name in LOCKS[2:6]).encode()).hexdigest()[:8], 16))
 
 
 def voice_wheels(root=ROOT):
@@ -110,6 +122,16 @@ def install_python_sites(pip_python, staging, wheels, root=ROOT):
                     *[f'{wheel["name"]}=={wheel["version"]}' for wheel in voice_wheels(root)]], check=True, timeout=600)
 
 
+def install_search_tools(staging, scratch, root=ROOT):
+    """rg and fd, which Pi's grep and find run, in pi-runtime/bin, where pi_config.py looks for them; their licences in licenses/."""
+    programs, licenses = staging / 'pi-runtime/bin', staging / 'licenses'
+    programs.mkdir(); licenses.mkdir()
+    for name, lock in json.loads((root / LOCKS[5]).read_text(encoding='utf-8'))['tools'].items():
+        source = unpack(locked(lock), scratch)
+        shutil.move(source / (lock['program'] + LAYOUT[HOST]['exe']), programs)
+        for license in lock['licenses']: shutil.move(source / license, licenses / f'{name}-{license}')
+
+
 def runtime_directory(cache, root=ROOT):
     """Where prepare keeps the runtime of the checkout's locks."""
     return Path(cache).resolve() / hashlib.sha256(json.dumps(lock_hashes(root), sort_keys=True).encode()).hexdigest()[:16]
@@ -131,14 +153,7 @@ def prepare(cache, python, root=ROOT, wheels=None):
     destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.harness-runtime-', dir=destination.parent) as temporary:
         temporary = Path(temporary); staging = temporary / 'payload'; staging.mkdir()
-        archive = fetch(lock['url'], temporary / lock['archive'], lock['sha256'])
-        if lock['archive'].endswith('.zip'):
-            with zipfile.ZipFile(archive) as packed: packed.extractall(temporary / 'extract')
-        else:
-            with tarfile.open(archive, 'r:gz') as tar:
-                tar.extractall(temporary / 'extract', filter='data')
-        source = temporary / 'extract' / lock['archive'].removesuffix('.zip').removesuffix('.tar.gz')
-        shutil.move(source, staging / 'node')
+        shutil.move(unpack(lock, temporary), staging / 'node')
         verify_node(staging / layout['node'], lock['version'])
         # The development uv venv need not contain pip. Bootstrap only a
         # disposable installer venv, never mutate the developer interpreter.
@@ -149,6 +164,7 @@ def prepare(cache, python, root=ROOT, wheels=None):
         from character_agent.harness.pi_install_runtime import install_runtime
         install_runtime(staging / 'pi-runtime', staging / layout['npm'], platform=HOST,
                         source=root / 'agent/agentd/character_agent/pi-runtime', node=staging / layout['node'])
+        install_search_tools(staging, temporary, root)
         refuse_outside_links(staging)
         manifest = {'schema': 'endfield-personal-agent-runtime/v1', 'locks': lock_hashes(root),
                     'node_version': lock['version'], 'pi_version': pi_version(root)}

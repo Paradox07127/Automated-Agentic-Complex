@@ -20,6 +20,7 @@ MOCAP_LOCKS = 'mocap/requirements-instant-*.lock'
 NPM_PROJECTS = ('web', 'app/electron')
 PI_LOCK = 'agent/agentd/character_agent/pi-runtime/package-lock.json'
 RUNTIME_LOCKS = {'app/packaging/electron-runtime.lock.json': 'Electron', 'app/packaging/node-runtime.lock.json': 'Node.js'}
+SEARCH_TOOLS_LOCK = 'app/packaging/search-tools.lock.json'
 BUILD_COMPONENTS = 'tools/release/build_components.py'
 VOICE = ('voice/gsv', 'voice/breeze')
 GSV_FRONTEND = 'voice/gsv/stage_frontend.py'
@@ -69,6 +70,7 @@ def packages(root):
     found = {lock: lock_names(root / lock) for lock in LOCKS if lock.endswith('.lock')}
     found[VOICE_WHEELS_LOCK] = [wheel['name'] for wheel in voice_wheels(root)]
     found |= {lock: [name] for lock, name in RUNTIME_LOCKS.items()}
+    found[SEARCH_TOOLS_LOCK] = list(json.loads((root / SEARCH_TOOLS_LOCK).read_text(encoding='utf-8'))['tools'])
     found |= {path.relative_to(root).as_posix(): lock_names(path) for path in sorted(root.glob(MOCAP_LOCKS))}
     found |= {project + '/package-lock.json': sorted(npm_tree(root / project)) for project in NPM_PROJECTS}
     pi = json.loads((root / PI_LOCK).read_text(encoding='utf-8'))['packages']

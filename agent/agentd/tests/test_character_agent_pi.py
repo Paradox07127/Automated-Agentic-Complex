@@ -63,6 +63,18 @@ class PiConfigTests(unittest.TestCase):
             for env in (bare, real):
                 self.assertEqual((env['PI_OFFLINE'], env['PI_CODING_AGENT_DIR']), ('1', os.path.join(own, 'agent')))
 
+    def test_the_runtimes_own_rg_and_fd_come_after_the_users_programs(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = Path(root) / 'pi-runtime'; runtime.mkdir()
+            session = ManagedPiSession(PiConfig(Path(root) / 'state', 'openai', 'fixture', runtime_dir=str(runtime)))
+            users = os.pathsep.join((str(Path(root) / 'homebrew'), str(Path(root) / 'system')))
+            with patch.dict(os.environ, {'PATH': users}):
+                self.assertEqual(session._environment()['PATH'], users)
+                (runtime / 'bin').mkdir()
+                self.assertEqual(session._environment()['PATH'], users + os.pathsep + str(runtime / 'bin'))
+                del os.environ['PATH']
+                self.assertRegex(session._environment()['PATH'], '(?i)(/usr/bin|system32).*' + re.escape(os.pathsep + str(runtime / 'bin')) + '$')
+
 class PiTransportFailureTests(unittest.TestCase):
     def test_a_key_fetched_for_the_query_stays_out_of_the_failure_detail(self):
         session = ManagedPiSession(PiConfig('/tmp/pi-test', 'openai', 'fixture', api_key='private-api-key'))

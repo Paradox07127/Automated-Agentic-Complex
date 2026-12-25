@@ -1,0 +1,43 @@
+{
+  "schema": "endfield-search-tools/v1",
+  "tools": {
+    "ripgrep": {
+      "program": "rg",
+      "licenses": [
+        "LICENSE-MIT",
+        "UNLICENSE"
+      ],
+      "version": "16.0.0",
+      "platform": "darwin-arm64",
+      "archive": "ripgrep-16.0.0-aarch64-apple-darwin.tar.gz",
+      "url": "https://github.com/BurntSushi/ripgrep/releases/download/16.0.0/ripgrep-16.0.0-aarch64-apple-darwin.tar.gz",
+      "sha256": "5a145656d5067144001bfce6648767fd3254599aa736f1ffdb7fb907760b8ca1",
+      "platforms": {
+        "win32-x64": {
+          "archive": "ripgrep-16.0.0-x86_64-pc-windows-msvc.zip",
+          "url": "https://github.com/BurntSushi/ripgrep/releases/download/16.0.0/ripgrep-16.0.0-x86_64-pc-windows-msvc.zip",
+          "sha256": "f418ae83e63046a94a7b5f3a44bf3a169f66e689164856ecee02547131c73931"
+        }
+      }
+    },
+    "fd": {
+      "program": "fd",
+      "licenses": [
+        "LICENSE-MIT",
+        "LICENSE-APACHE"
+      ],
+      "version": "10.5.2",
+      "platform": "darwin-arm64",
+      "archive": "fd-v10.5.2-aarch64-apple-darwin.tar.gz",
+      "url": "https://github.com/sharkdp/fd/releases/download/v10.5.2/fd-v10.5.2-aarch64-apple-darwin.tar.gz",
+      "sha256": "81bf98a16d3d7230e4a9123fcede243d71ea31a577113476ed43f1cdf4773162",
+      "platforms": {
+        "win32-x64": {
+          "archive": "fd-v10.5.2-x86_64-pc-windows-msvc.zip",
+          "url": "https://github.com/sharkdp/fd/releases/download/v10.5.2/fd-v10.5.2-x86_64-pc-windows-msvc.zip",
+          "sha256": "7edac75ef96b7e9a01ebb251a21ee86ea365a09adcfb865f1ec3346a906153b6"
+        }
+      }
+    }
+  }
+}

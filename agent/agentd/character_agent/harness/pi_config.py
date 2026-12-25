@@ -68,8 +68,9 @@ def user_models_path():
     return user_agent_dir() / "models.json"
 
 
-def pi_runner_environment(state_dir, native_tools=False):
-    """native_tools: Pi's own tools and the user's MCP servers run in it, so it is the user's own environment and home."""
+def pi_runner_environment(state_dir, native_tools=False, runtime_dir=""):
+    """native_tools: Pi's own tools and the user's MCP servers run in it, so it is the user's own environment and home.
+    runtime_dir: Pi's; a release has rg and fd in its bin/, which come after the user's own."""
     root = Path(state_dir).resolve()
     for child in (root, root / "home", root / "agent", root / "workspace", root / "tmp"):
         make_private_dir(child)
@@ -82,6 +83,8 @@ def pi_runner_environment(state_dir, native_tools=False):
     # Pi's own tools run the user's programs; on Windows it looks for Git Bash and PowerShell under ProgramFiles.
     if os.environ.get("PATH"):
         env["PATH"] = os.environ["PATH"]
+    if runtime_dir and (programs := Path(runtime_dir) / "bin").is_dir():
+        env["PATH"] += os.pathsep + str(programs)
     env.update({key: os.environ[key] for key in PROGRAM_DIR_VARS if os.environ.get(key)})
     for key in ("SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS"):
         if os.environ.get(key):

@@ -29,6 +29,11 @@ def prepared_fixture(directory, platform=HOST):
     pi = directory / 'pi-runtime/node_modules/@earendil-works/pi-coding-agent'; pi.mkdir(parents=True)
     (pi / 'package.json').write_text(json.dumps({'name': '@earendil-works/pi-coding-agent', 'version': pi_version()}), encoding='utf-8')
     (directory / 'pi-runtime/THIRD-PARTY-LICENSES.txt').write_text('synthetic notices', encoding='utf-8')
+    exe = '.exe' if platform == 'win32-x64' else ''
+    (directory / 'pi-runtime/bin').mkdir()
+    for tool in ('rg', 'fd'):
+        path = directory / 'pi-runtime/bin' / (tool + exe); path.write_bytes(b'synthetic executable'); path.chmod(0o755)
+    (directory / 'licenses').mkdir(); (directory / 'licenses/fd-LICENSE-MIT').write_text('synthetic fd notice', encoding='utf-8')
     (directory / 'manifest.json').write_text(json.dumps({'locks': lock_hashes(), 'node_version': '24.22.1',
                                                          'pi_version': pi_version()}), encoding='utf-8')
     return directory
@@ -39,7 +44,9 @@ class HarnessPackagingTests(unittest.TestCase):
     def prepare(self, root, cache, fail=False):
         """prepare on a checkout of lock files, with stubs for what downloads, installs and runs."""
         def fetch(url, path, want):
-            with zipfile.ZipFile(path, 'w') as packed: packed.writestr(Path(path).stem + '/LICENSE', 'node notice')
+            with zipfile.ZipFile(path, 'w') as packed:
+                for name in ('LICENSE', 'README.md', 'rg', 'rg.exe', 'fd', 'fd.exe'):
+                    packed.writestr(f'{Path(path).stem}/{name}', f'{name} of {url}')
             return path
 
         def install(pip_python, staging, wheels, root):
@@ -54,6 +61,9 @@ class HarnessPackagingTests(unittest.TestCase):
 
     def test_a_runtime_is_made_once_per_content_of_the_locks_and_never_half_made(self):
         node = {'platform': HOST, 'version': '24.22.1', 'archive': 'node-v24.zip', 'url': 'https://nodejs.org/dist/node-v24.zip', 'sha256': '0' * 64}
+        tools = {'tools': {name: {'program': program, 'licenses': ['LICENSE'], 'platform': HOST, 'archive': f'{name}-1.zip',
+                                  'url': f'https://example.test/{name}-1.zip', 'sha256': '0' * 64}
+                           for name, program in (('ripgrep', 'rg'), ('fd', 'fd'))}}
         pi = {'packages': {'node_modules/@earendil-works/pi-coding-agent': {'version': '1'}}}
         with tempfile.TemporaryDirectory() as temporary:
             root, cache = Path(temporary).resolve() / 'checkout', Path(temporary).resolve() / 'cache'
@@ -61,22 +71,28 @@ class HarnessPackagingTests(unittest.TestCase):
                 (root / name).parent.mkdir(parents=True, exist_ok=True); (root / name).write_text('one', encoding='utf-8')
             (root / LOCKS[2]).write_text(json.dumps(pi), encoding='utf-8')
             (root / LOCKS[3]).write_text(json.dumps(node), encoding='utf-8')
-            (root / LOCKS[6]).write_text(json.dumps({'wheels': [{'name': 'pkg', 'version': '1.0'}]}), encoding='utf-8')
+            (root / LOCKS[5]).write_text(json.dumps(tools), encoding='utf-8')
+            (root / LOCKS[7]).write_text(json.dumps({'wheels': [{'name': 'pkg', 'version': '1.0'}]}), encoding='utf-8')
             with self.assertRaisesRegex(ValueError, 'pip failed'): self.prepare(root, cache, fail=True)
             self.assertEqual(list(cache.iterdir()), [])
             made = self.prepare(root, cache)
             self.assertTrue((made / 'manifest.json').is_file())
+            exe = '.exe' if HOST == 'win32-x64' else ''
+            self.assertEqual({path.name: path.read_text(encoding='utf-8') for path in (made / 'pi-runtime/bin').iterdir()},
+                             {'rg' + exe: f'rg{exe} of https://example.test/ripgrep-1.zip', 'fd' + exe: f'fd{exe} of https://example.test/fd-1.zip'})
+            self.assertEqual({path.name for path in (made / 'licenses').iterdir()}, {'ripgrep-LICENSE', 'fd-LICENSE'})
             self.assertEqual(self.prepare(root, cache, fail=True), made)
             (root / LOCKS[0]).write_text('two', encoding='utf-8')
             self.assertNotEqual(self.prepare(root, cache), made)
-            (root / LOCKS[6]).write_text(json.dumps({'wheels': [{'name': 'pkg', 'version': '2.0'}]}), encoding='utf-8')
+            (root / LOCKS[7]).write_text(json.dumps({'wheels': [{'name': 'pkg', 'version': '2.0'}]}), encoding='utf-8')
             with self.assertRaisesRegex(ValueError, 'voice_wheel_missing: pkg 2.0 in .*build_voice_wheels.py'): self.prepare(root, cache)
 
     def test_the_number_of_the_pi_bundle_changes_with_what_is_in_it_alone(self):
         locks = lock_hashes(); number = pi_bundle(locks)
         self.assertRegex(number, r'^\d+$')
         changes = {name for name in locks if pi_bundle(locks | {name: 'changed'}) != number}
-        self.assertEqual({Path(name).name for name in changes}, {'package-lock.json', 'node-runtime.lock.json', 'pi_install_runtime.py'})
+        self.assertEqual({Path(name).name for name in changes}, {'package-lock.json', 'node-runtime.lock.json', 'pi_install_runtime.py',
+                                                                   'search-tools.lock.json'})
 
     def test_external_symlink_is_not_a_bundled_dependency(self):
         with tempfile.TemporaryDirectory() as temporary:

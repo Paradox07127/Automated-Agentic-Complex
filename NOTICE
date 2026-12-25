@@ -48,8 +48,11 @@ Desktop shell (app/electron/package.json, app/packaging/electron-runtime.lock.js
   Electron. MIT. It includes Chromium and other components under their own licences, listed in the
   LICENSES.chromium.html file of the Electron distribution.
   velopack, @neon-rs/load, i18next. MIT.
-Agent runtime (app/packaging/node-runtime.lock.json, agent/agentd/character_agent/pi-runtime/package-lock.json)
+Agent runtime (app/packaging/node-runtime.lock.json, app/packaging/search-tools.lock.json,
+agent/agentd/character_agent/pi-runtime/package-lock.json)
   Node.js. MIT, with bundled components under their own licences (the LICENSE file of the Node.js distribution).
+  ripgrep (c) 2015 Andrew Gallant. MIT or Unlicense. Its texts are in licenses/ of the harness.pi component.
+  fd (c) 2017-present The fd developers. MIT or Apache-2.0. Its texts are in licenses/ of the harness.pi component.
   Pi and the npm packages its lock resolves, bundled into one file; the build leaves out the @aws-sdk, @smithy and
   @google packages. Each one's licence text is in pi-runtime/THIRD-PARTY-LICENSES.txt of the harness.pi component.
   @anthropic-ai/sdk, @babel/runtime, @earendil-works/pi-agent-core, @earendil-works/pi-ai,
