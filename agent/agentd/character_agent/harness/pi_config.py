@@ -8,7 +8,11 @@ from infra.platform import NODE_EXE, PROGRAM_DIR_VARS, child_environment, make_p
 from infra.urls import is_loopback
 from models.usage import UNPRICED_USD_PER_MTOK
 
-from .transport import STARTUP_TIMEOUT, HarnessConfig
+from .transport import STARTUP_TIMEOUT, HarnessConfig, without_own_env
+
+# Of the user's environment, what never reaches Pi: variables that steer Node or Pi itself, and those the model SDKs
+# add to a request, which goes to the app's service with the app's key.
+NOT_FOR_PI = ("NODE_", "PI_", "OPENAI_ORG_ID", "OPENAI_PROJECT_ID", "OPENAI_CUSTOM_HEADERS", "ANTHROPIC_CUSTOM_HEADERS")
 
 
 def resolve_pi_runtime(site=None):
@@ -37,13 +41,14 @@ class PiConfig(HarnessConfig):
     context_window: int = 128000
     reasoning: bool = False
     max_budget_usd: float = 10.0
-    # USD per million {input, output} tokens a model without catalog prices spends toward max_budget_usd.
+    # USD per million {input, cache_read, output} tokens a model without catalog prices spends toward max_budget_usd.
     unpriced_usd_per_mtok: dict = field(default_factory=lambda: dict(UNPRICED_USD_PER_MTOK))
+    # The connection is a subscription without a bill per token, whatever the provider and the catalog's prices: it spends nothing.
+    plan: bool = False
     startup_timeout: float = STARTUP_TIMEOUT
     workspace_dir: str | None = None
     native_tools: bool = False
     user_agent_dir: str | None = None
-    skill_dirs: tuple = ()
     # The user's own models.json, for a provider that runs with the key in it (auth_source user_config).
     models_path: str | None = None
     retry: bool = True
@@ -54,24 +59,25 @@ class PiConfig(HarnessConfig):
         if self.auth_source == "existing_login" and self.base_url:
             raise ValueError("native_login_requires_native_provider")
 
-    def wire(self):
-        return {**super().wire(), "thinking_level": self.effort or "off"}
 
-
-def user_pi_dirs():
-    agent = Path(os.environ.get("PI_CODING_AGENT_DIR") or Path.home() / ".pi" / "agent").expanduser().resolve()
-    return str(agent), (str(agent / "skills"), str(Path.home() / ".agents" / "skills"))
+def user_agent_dir():
+    return Path(os.environ.get("PI_CODING_AGENT_DIR") or Path.home() / ".pi" / "agent").expanduser().resolve()
 
 
 def user_models_path():
-    return Path(user_pi_dirs()[0]) / "models.json"
+    return user_agent_dir() / "models.json"
 
 
-def pi_runner_environment(state_dir):
+def pi_runner_environment(state_dir, native_tools=False):
+    """native_tools: Pi's own tools and the user's MCP servers run in it, so it is the user's own environment and home."""
     root = Path(state_dir).resolve()
     for child in (root, root / "home", root / "agent", root / "workspace", root / "tmp"):
         make_private_dir(child)
-    env = {**child_environment(root / "tmp"), "HOME": str(root / "home"), "LANG": "en_US.UTF-8",
+    own = {"HOME": str(root / "home")}
+    if native_tools:
+        own = {"HOME": str(Path.home()),
+               **{key: value for key, value in without_own_env().items() if not key.upper().startswith(NOT_FOR_PI)}}
+    env = {**own, **child_environment(root / "tmp"), "LANG": "en_US.UTF-8",
            "PI_CODING_AGENT_DIR": str(root / "agent"), "PI_OFFLINE": "1", "DO_NOT_TRACK": "1", "NO_COLOR": "1"}
     # Pi's own tools run the user's programs; on Windows it looks for Git Bash and PowerShell under ProgramFiles.
     if os.environ.get("PATH"):

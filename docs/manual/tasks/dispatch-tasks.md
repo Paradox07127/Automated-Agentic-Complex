@@ -108,7 +108,7 @@ related: computer-use, coding-sessions, other-kernels, drop-file, usage-cap
 > [!WARNING]
 > 任务按模型用量计费，用外部 AI 引擎时走它自己的账号。[每日费用上限](app:settings/kernel/capUsd)不会拦住你派出去的任务和定时任务，设之前先看[花费和每日上限](../basics/usage-cap.md)。
 
-- 用自带的 Pi 引擎时，[单次运行费用上限](app:settings/kernel/maxCost)管每一次运行，默认 10 美元，到了就中止。
+- 用自带的 Pi 引擎时，[单次运行费用上限](app:settings/kernel/maxCost)管每一次运行，默认 10 美元，到了就中止；用 ChatGPT 账号时不管。
 - 不用的定时任务记得关掉，它每次到点都会花钱。
 
 ## 常见问题

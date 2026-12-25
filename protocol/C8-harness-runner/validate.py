@@ -31,6 +31,8 @@ FROM_RUNNER = {
     "error": fields(code=STR, optional={"run_id": STR, "message": STR, "failure": OBJECT}),
     # ok false: the engine retries without a network; true: it is back.
     "network": fields(run_id=STR, ok=BOOL),
+    # names: the user's Pi MCP servers that did not start or need a sign-in.
+    "mcp_unavailable": fields(names=STRINGS),
     "steer_result": fields(run_id=STR, steer_id=STR, accepted=BOOL, code=STR_OR_NULL),
     "models": fields(providers=ARRAY, models=ARRAY),
 }

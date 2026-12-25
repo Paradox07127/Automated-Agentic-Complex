@@ -4,7 +4,7 @@ from typing import Callable, Optional
 from infra import paths
 from infra.secrets import ModelError
 from infra.urls import is_loopback
-from models.usage import UNPRICED_USD_PER_MTOK
+from models.usage import FREE_USD_PER_MTOK, UNPRICED_USD_PER_MTOK
 
 from . import acp_agents, deepseek, pi_config
 from .cli_transports import (AcpConfig, ClaudeConfig, CodexConfig, ManagedAcpSession, ManagedClaudeCodeSession,
@@ -56,16 +56,22 @@ def _pi_session(integration, config, common, definitions):
         credential = lambda: integration._credential(config)
         common["api_key"] = credential()
     if common["native_tools"]:
-        common["user_agent_dir"], common["skill_dirs"] = pi_config.user_pi_dirs()
+        common["user_agent_dir"] = str(pi_config.user_agent_dir())
     # A model on this computer costs nothing.
     free = is_loopback(connection.get("base_url") or "")
     options = pi_config.PiConfig(**common, **connection, max_budget_usd=config["max_budget_usd"],
-        unpriced_usd_per_mtok={"input": 0, "output": 0} if free else UNPRICED_USD_PER_MTOK,
+        unpriced_usd_per_mtok=FREE_USD_PER_MTOK if free else UNPRICED_USD_PER_MTOK,
+        plan=(config["provider"] or saved.get("provider")) == "chatgpt",
         effort=config["effort"] or backend.get("reasoning_effort") or None, node=node, runtime_dir=runtime_dir)
     session = ManagedPiSession(options, definitions, _approvals(integration, "pi"))
     session.credential = credential
     if common["native_tools"]:
-        session.on_ready = integration._pi_ready
+        def on_ready(event):
+            integration._pi_ready(event)
+            integration._pi_facts["mcp_unavailable"] = session.mcp_unavailable
+            integration._runtime_changed()
+        session.on_ready = on_ready
+        session.on_mcp_change = lambda: integration._runtime_changed()
     return session
 
 

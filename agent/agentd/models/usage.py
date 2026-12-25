@@ -38,7 +38,8 @@ PURPOSES = {
 }
 BACKGROUND = frozenset(name for name, row in PURPOSES.items() if row.day is not None)
 # USD per million tokens for a call without a price: Sonnet-class list prices, above most compatible APIs.
-UNPRICED_USD_PER_MTOK = {"input": 3.0, "output": 15.0}
+UNPRICED_USD_PER_MTOK = {"input": 3.0, "cache_read": 0.3, "output": 15.0}  # a cache write counts as input
+FREE_USD_PER_MTOK = dict.fromkeys(UNPRICED_USD_PER_MTOK, 0)  # a model on this computer
 NO_LIMITS = {"daily_budget_usd": None, "daily_token_cap": None}
 
 
@@ -135,7 +136,8 @@ class UsageMeter:
         rate = UNPRICED_USD_PER_MTOK
         watch = self.on_near_cap is not None and (limits["daily_budget_usd"] is not None or limits["daily_token_cap"] is not None)
         caps = (limits["daily_budget_usd"], limits["daily_token_cap"])
-        estimate = (sum(tokens[:3]) * rate["input"] + tokens[3] * rate["output"]) / 1e6 if unpriced else 0.0
+        estimate = ((tokens[0] + tokens[1]) * rate["input"] + tokens[2] * rate["cache_read"]
+                    + tokens[3] * rate["output"]) / 1e6 if unpriced else 0.0
         day = self._day()
         with self.lock:
             changed = self._caps not in (None, caps)

@@ -102,14 +102,14 @@ ACP 智能体用它自己的登录，不能改用 API Key。DeepSeek Harness 例
 
 整理记忆、写简报这类后台工作只交给能关掉自己工具的 AI 引擎。选了做不到这一点的 ACP 智能体时，对话照常用它；后台工作改用自带的 Pi 和你已连接的模型，没有连接时会停下并说明原因。
 
-自带的 Pi 有同样的工具，只在打开[派发任务与定时任务](app:features/plugins.personal_agent)后才能用。
+自带的 Pi 有同样的工具，只在打开[派发任务与定时任务](app:features/plugins.personal_agent)后才能用。它就像你在终端里运行的 Pi：用你的个人文件夹和环境变量，读你的 Pi 设置、Skills 和 `mcp.json`，也照工作区里的 `AGENTS.md`（没有时读 `CLAUDE.md`，上层文件夹里的也读）和 Skills 做。你在 Pi 里登录过的 MCP 服务可以直接用。
 
 下面几项管着她能做多少：
 
 | 设置 | 管什么 | 默认 | 哪个 AI 引擎有 |
 | --- | --- | --- | --- |
 | [她动手前要不要问你](app:settings/kernel/approvalMode) | 运行命令、改文件、用外部工具之前问不问你 | 自动 | 全部 |
-| [单次运行费用上限](app:settings/kernel/maxCost) | 她做一件事花到这个数就中止 | 10 美元 | Pi |
+| [单次运行费用上限](app:settings/kernel/maxCost) | 她做一件事花到这个数就中止 | 10 美元 | Pi，用 ChatGPT 账号时不管 |
 | [工作区](app:settings/kernel/workspace) | 她新建和修改文件的文件夹 | 个人文件夹里的 `AgenticComplex` | 全部 |
 
 「她动手前要不要问你」有三档：
@@ -136,7 +136,7 @@ ACP 智能体用它自己的登录，不能改用 API Key。DeepSeek Harness 例
 
 | 设置 | 管什么 | 默认 |
 | --- | --- | --- |
-| [Pi 内置工具](app:settings/kernel/piTools) | 只供查看：Pi 有哪些工具、哪些电脑上没装 | — |
+| [Pi 内置工具](app:settings/kernel/piTools) | 只供查看：Pi 有哪些工具、哪些电脑上没装，哪些 MCP 服务没能启动或需要登录 | — |
 | [运行来源](app:settings/kernel/runsrc) | 用应用自带的 Pi，还是电脑上另装的 | 随应用提供 |
 | [可执行文件](app:settings/kernel/exe) | 指定用哪一个程序，电脑上装了好几个版本时用 | 自动检测 |
 

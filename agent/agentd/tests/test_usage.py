@@ -64,13 +64,19 @@ class UsageMeterTest(unittest.TestCase):
         meter.record("gateway-model", "memory_extract", usage(600_000, 100_000, 300_000, 100_000), provider="compatible")
         today = meter.today()
         self.assertEqual((today["cost_usd"], today["unpriced"]), (0, 1))
-        self.assertAlmostEqual(today["estimated_usd"], UNPRICED_USD_PER_MTOK["input"] + UNPRICED_USD_PER_MTOK["output"] / 10)
+        rate = UNPRICED_USD_PER_MTOK  # cached tokens at a tenth of the input rate, cache writes at the full one
+        self.assertAlmostEqual(today["estimated_usd"], rate["input"] * .91 + rate["output"] / 10)
         self.assertEqual(today["by_channel"]["compatible_api"]["estimated_usd"], today["estimated_usd"])
         meter.record(MODEL, "mouth", usage(1000, 500))  # priced: no estimate
         meter.record("elephant-1", "decision", usage(1000, 500), local=True)
         self.assertAlmostEqual(meter.today()["estimated_usd"], today["estimated_usd"])
         self.assertIsNone(self.meter(daily_budget_usd=5).refusal("memory_extract"))
         self.assertEqual(self.meter(daily_budget_usd=4).refusal("memory_extract"), "usage_cap")
+
+    def test_a_call_that_a_plan_pays_adds_nothing_toward_the_daily_cost(self):
+        meter = self.meter(daily_budget_usd=1)
+        meter.record("gpt-5.5", "character_agent", usage(9_000_000, 9_000_000), provider="unknown", cost_usd=0, cost_source="sdk_estimate")
+        self.assertEqual((meter.today()["estimated_usd"], meter.refusal("memory_extract")), (0, None))
 
     def test_the_daily_caps_clear_at_local_midnight(self):
         meter = self.meter(daily_budget_usd=1, daily_token_cap=10**9)

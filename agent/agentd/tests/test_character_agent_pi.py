@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import re
 import socket
 import sys
 import tempfile
@@ -46,15 +47,21 @@ class PiConfigTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'native_login_requires_native_provider'):
             PiConfig('/tmp/pi-test', 'openai', 'fixture', auth_source='existing_login', base_url='https://other.example/v1')
 
-    def test_environment_excludes_foreign_auth_hooks_and_node_options(self):
+    def test_only_a_session_with_pis_own_tools_gets_the_users_home_and_environment(self):
         with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {
-            'ANTHROPIC_API_KEY': 'no', 'OPENAI_API_KEY': 'no', 'NODE_OPTIONS': '--require malicious.js',
-            'PI_CODING_AGENT_DIR': '/foreign', 'CODEX_HOME': '/foreign'}):
-            env = pi_runner_environment(root)
+            'ANTHROPIC_API_KEY': 'no', 'OPENAI_API_KEY': 'no', 'NODE_OPTIONS': '--require malicious.js', 'OPENAI_ORG_ID': 'org-other',
+            'PI_PACKAGE_DIR': '/foreign', 'PI_CODING_AGENT_DIR': '/foreign', 'CODEX_HOME': '/foreign'}):
+            own = str(Path(root).resolve())
+            bare = pi_runner_environment(root)
             for key in ('ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'NODE_OPTIONS', 'CODEX_HOME'):
-                self.assertNotIn(key, env)
-            self.assertEqual(env['HOME'], str(Path(root).resolve() / 'home'))
-            self.assertEqual(env['PI_OFFLINE'], '1')
+                self.assertNotIn(key, bare)
+            self.assertEqual(bare['HOME'], os.path.join(own, 'home'))
+            real = pi_runner_environment(root, native_tools=True)
+            self.assertEqual((real['HOME'], real['CODEX_HOME']), (str(Path.home()), '/foreign'))
+            for key in ('NODE_OPTIONS', 'OPENAI_ORG_ID', 'PI_PACKAGE_DIR'):
+                self.assertNotIn(key, real)
+            for env in (bare, real):
+                self.assertEqual((env['PI_OFFLINE'], env['PI_CODING_AGENT_DIR']), ('1', os.path.join(own, 'agent')))
 
 class PiTransportFailureTests(unittest.TestCase):
     def test_a_key_fetched_for_the_query_stays_out_of_the_failure_detail(self):
@@ -74,7 +81,8 @@ class FixtureModel:
         self.steps = list(steps or ['finished'])
         self.status, self.error_message, self.error_type = status, error_message, error_type
         # times: when each request arrived (time.monotonic()).
-        self.requests, self.authorization, self.times = [], [], []
+        self.requests, self.authorization, self.times, self.paths = [], [], [], []
+        self.cached_tokens = 0  # of each answer's prompt tokens
         owner = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -84,6 +92,7 @@ class FixtureModel:
                 request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
                 owner.requests.append(request)
                 owner.times.append(time.monotonic())
+                owner.paths.append(self.path)
                 owner.authorization.append(self.headers.get('Authorization'))
                 index = len(owner.requests) - 1
                 step = owner.steps[min(index, len(owner.steps)-1)]
@@ -116,7 +125,8 @@ class FixtureModel:
                     delta, finish = {'role': 'assistant', 'content': step}, 'stop'
                 frames = [{**base, 'choices': [{'index': 0, 'delta': delta, 'finish_reason': None}]},
                           {**base, 'choices': [{'index': 0, 'delta': {}, 'finish_reason': finish}],
-                           'usage': {'prompt_tokens': used, 'completion_tokens': 5, 'total_tokens': used + 5}}]
+                           'usage': {'prompt_tokens': used, 'completion_tokens': 5, 'total_tokens': used + 5,
+                                     'prompt_tokens_details': {'cached_tokens': owner.cached_tokens}}}]
                 try:
                     for frame in frames:
                         self.wfile.write(('data: '+json.dumps(frame)+'\n\n').encode())
@@ -199,6 +209,10 @@ class PiSDKTests(unittest.TestCase):
             recorded(way, link, proc, frame)
         recording = patch.object(pi_transport, 'record_frame', record)
         recording.start(); self.addCleanup(recording.stop)
+        # Pi's own tools and Skills reach the user's home folder.
+        self.home = self.root / 'user-home'; self.home.mkdir()
+        home = patch.dict(os.environ, {'HOME': str(self.home), 'USERPROFILE': str(self.home)})
+        home.start(); self.addCleanup(home.stop)
 
     def tearDown(self):
         for resource in reversed(self.resources): resource.close()
@@ -297,6 +311,15 @@ class PiSDKTests(unittest.TestCase):
         (folder / 'models.json').write_text('{"providers": {"relay": {"apiKey": "relay-key" oops', encoding='utf-8')
         self.assertEqual(registry.pi_catalog(engine, 'anthropic'), {**changed, 'user_models_error': 'pi_models_unreadable'})
 
+    def test_a_wrong_field_in_the_users_models_json_is_told_by_the_files_name(self):
+        entry = self.relay('http://127.0.0.1:1/v1', 'relay-key'); entry['models'][0]['contextWindow'] = 'big'
+        engine, folder = self.user_pi(relay=entry)
+        session = self.session(auth_source='user_config', provider='relay', models_path=str(folder / 'models.json'), base_url=None)
+        with self.assertRaisesRegex(HarnessError, 'pi_models_unreadable'):
+            self.run_session(session)
+        with self.assertRaisesRegex(ValueError, 'pi_models_unreadable'):
+            registry.pi_catalog(engine, 'relay')
+
     def test_builtin_call_without_native_tools_never_reaches_host(self):
         marker = self.root / 'forbidden-write'
         model = self.model([{'name': 'write', 'args': {'path': str(marker), 'content': 'forbidden'}}, 'Cannot do that.'])
@@ -308,11 +331,10 @@ class PiSDKTests(unittest.TestCase):
 
     def workspace_session(self, model_server, definitions=None, handler=None, permission=None, **changes):
         """Pi's own tools on, in a Workspace of its own; permission answers its approval cards.
-        The user's Pi configuration is self.root / 'user-pi' (its mcp.json, skills/)."""
+        The user's Pi configuration is self.root / 'user-pi' (its settings.json, mcp.json, skills/)."""
         workspace = self.root / 'Workspace'; workspace.mkdir(exist_ok=True)
-        user = self.root / 'user-pi'
         session = self.session(model_server, definitions, handler, native_tools=True, workspace_dir=str(workspace),
-                               user_agent_dir=str(user), skill_dirs=(str(user / 'skills'),), **changes)
+                               user_agent_dir=str(self.root / 'user-pi'), **changes)
         session.permission_handler = permission
         return session, workspace
 
@@ -505,6 +527,14 @@ class PiSDKTests(unittest.TestCase):
         self.assertIn('notes.txt:1: KEY=visible', transcript)
         self.assertNotIn('topsecret', transcript)
 
+    def test_a_grep_that_leaves_private_files_out_says_so(self):
+        left_out = 'Matches in private files'
+        self.assertIn(left_out, self.grep_workspace({'pattern': 'KEY', 'path': '.'}))
+        only_private = self.grep_workspace({'pattern': 'topsecret', 'path': '.'})
+        self.assertIn(left_out, only_private)
+        self.assertNotIn('No matches found', only_private)
+        self.assertNotIn(left_out, self.grep_workspace({'pattern': 'visible', 'path': '.'}))
+
     @unittest.skipIf(sys.platform == 'win32', 'Windows names hold no newline')
     def test_a_secret_file_whose_name_holds_a_newline_shows_none_of_its_lines(self):
         workspace = self.root / 'Workspace'; (workspace / '.ssh').mkdir(parents=True)
@@ -528,6 +558,66 @@ class PiSDKTests(unittest.TestCase):
                 self.assertEqual(asked, ['grep: .env', 'grep: .'])
                 # Once: the folder search approved for its glob still leaves the private lines out.
                 self.assertEqual(json.dumps(model.requests[-1]['messages']).count('topsecret-env'), int(shown))
+
+    def test_pis_own_tools_work_in_the_users_home_and_environment(self):
+        note = {'path': '~/Desktop/note.txt', 'content': 'hi'}
+        model = self.model([{'name': 'write', 'args': note}, {'name': 'bash', 'args': {'command': 'echo "HOME=$HOME TOKEN=$MY_TOKEN"'}}, 'Done.'])
+        with patch.dict(os.environ, {'MY_TOKEN': 'mine'}):
+            session, _ = self.workspace_session(model, permission=lambda request: 'allow_once')
+            self.assertTrue(self.run_session(session)[-1]['success'])
+        self.assertEqual((self.home / 'Desktop' / 'note.txt').read_text(encoding='utf-8'), 'hi')
+        self.assertIn(json.dumps(f'HOME={self.home} TOKEN=mine')[1:-1], model.requests[-1]['messages'][-1]['content'])
+
+    def test_a_log_level_of_the_users_environment_leaves_the_frames_whole(self):
+        # The OpenAI SDK then logs each request through console.debug.
+        with patch.dict(os.environ, {'OPENAI_LOG': 'debug'}):
+            session, _ = self.workspace_session(self.model())
+            self.assertTrue(self.run_session(session)[-1]['success'])
+
+    def skill(self, folder, body='Use the script.'):
+        folder.mkdir(parents=True)
+        (folder / 'SKILL.md').write_text(f'---\nname: {folder.name}\ndescription: Works with {folder.name}\n---\n{body}\n', encoding='utf-8')
+        return folder
+
+    def test_a_loaded_skill_and_pis_saved_output_are_read_without_a_card(self):
+        pdf = self.skill(self.root / 'user-pi' / 'skills' / 'pdf', 'PDF-SKILL-TEXT')
+        (pdf / 'forms.md').write_text('PDF-FORMS-TEXT', encoding='utf-8')
+        (pdf / '.env').write_text('KEY=topsecret-env', encoding='utf-8')
+        (self.root / 'user-pi' / 'other.md').write_text('OTHER-TEXT', encoding='utf-8')
+        reads = [str(pdf / 'SKILL.md'), str(pdf / 'forms.md')]
+        if sys.platform != 'win32':  # its symlinks need a privilege
+            linked = self.skill(self.root / 'elsewhere' / 'linked', 'LINKED-SKILL-TEXT')
+            link = self.root / 'user-pi' / 'skills' / 'linked'; link.symlink_to(linked)
+            reads += [str(link / 'SKILL.md'), str(linked / 'SKILL.md')]
+        saved = lambda request: {'name': 'read', 'args': {'path': re.search(r'Full output: ([^\]\n]+)', request['messages'][-1]['content'])[1]}}
+        gated = [str(pdf / '.env'), str(self.root / 'user-pi' / 'other.md')]
+        steps = [{'name': 'read', 'args': {'path': path}} for path in reads + gated]
+        model = self.model([*steps, {'name': 'bash', 'args': {'command': 'i=0; while [ $i -lt 3000 ]; do echo line $i; i=$((i+1)); done'}}, saved, 'Done.'])
+        asked = []
+        session, _ = self.workspace_session(model, permission=lambda request: (asked.append(request['title']), 'allow_once' if request['kind'] == 'execute' else None)[1])
+        self.assertTrue(self.run_session(session)[-1]['success'])
+        self.assertEqual([title for title in asked if not title.startswith('bash')], [f'read: {path}' for path in gated])
+        transcript = json.dumps(model.requests[-1]['messages'])
+        for text in ('PDF-SKILL-TEXT', 'PDF-FORMS-TEXT', 'line 1\\n'):
+            self.assertIn(text, transcript)
+
+    def test_pis_own_tools_follow_the_working_folder_and_the_users_pi_settings(self):
+        workspace, user = self.root / 'Workspace', self.root / 'user-pi'
+        self.skill(workspace / '.agents' / 'skills' / 'project-one'); self.skill(workspace / '.pi' / 'skills' / 'project-two')
+        self.skill(self.home / '.agents' / 'skills' / 'home-one'); self.skill(self.root / 'extra' / 'listed-one')
+        (workspace / 'AGENTS.md').write_text('PROJECT-RULE-TEXT', encoding='utf-8')
+        user.mkdir()
+        settings = json.dumps({'defaultThinkingLevel': 'high', 'skills': [str(self.root / 'extra')]})
+        (user / 'settings.json').write_text(settings, encoding='utf-8')
+        model = self.model()
+        session, _ = self.workspace_session(model, reasoning=True)
+        self.assertTrue(self.run_session(session)[-1]['success'])
+        prompt = json.dumps(model.requests[0]['messages'][0])
+        for text in ('PROJECT-RULE-TEXT', 'project-one', 'project-two', 'home-one', 'listed-one', 'Mira'):
+            self.assertIn(text, prompt)
+        self.assertEqual(model.requests[0]['reasoning_effort'], 'high')
+        self.assertEqual([path.name for path in user.iterdir()], ['settings.json'])
+        self.assertEqual((user / 'settings.json').read_text(encoding='utf-8'), settings)
 
     def test_pis_own_tools_show_as_steps_and_the_apps_do_not(self):
         model = self.model([{'name': 'read', 'args': {'path': 'notes.md'}}, {'name': 'read', 'args': {'path': 'missing.md'}},
@@ -554,6 +644,37 @@ class PiSDKTests(unittest.TestCase):
         self.assertEqual(asked, ['mcp__echo__echo'])
         self.assertIn('The user did not allow this call.', json.dumps(model.requests[1]['messages']))
         self.assertNotIn('echo: hi', json.dumps(model.requests[1]['messages']))
+
+    def test_mcp_servers_use_the_users_sign_in_and_those_that_did_not_start_are_named(self):
+        user = self.root / 'user-pi'; user.mkdir()
+        # Any address that takes POST: its answer is no MCP, so this server fails too, after it saw the token.
+        remote = self.model(status=400)
+        url = remote.url + '/mcp'
+        (user / 'mcp.json').write_text(json.dumps({'mcpServers': {'docs': {'url': url}, 'gone': {'command': str(self.root / 'missing')},
+                                                                  'off': {'command': 'missing', 'enabled': False}}}), encoding='utf-8')
+        (user / 'mcp-auth.json').write_text(json.dumps({f'mcp__docs|{url}': {'tokens': {'access_token': 'signed-in', 'token_type': 'Bearer'}}}),
+                                            encoding='utf-8')
+        session, _ = self.workspace_session(self.model())
+        changed = threading.Event()
+        session.on_mcp_change = changed.set
+        self.assertTrue(self.run_session(session)[-1]['success'])
+        self.assertTrue(changed.wait(10))
+        self.assertEqual(session.mcp_unavailable, ['docs', 'gone'])
+        self.assertEqual(set(remote.authorization), {'Bearer signed-in'})
+
+    def test_no_chosen_level_leaves_thinking_to_pis_default(self):
+        for effort, sent in ((None, 'medium'), ('low', 'low')):
+            with self.subTest(effort=effort):
+                model = self.model()
+                self.run_session(self.session(model, reasoning=True, effort=effort))
+                self.assertEqual(model.requests[0].get('reasoning_effort'), sent)
+
+    def test_a_model_the_catalog_lacks_is_called_like_the_providers_others(self):
+        model = self.model(status=400)
+        self.run_session(self.session(model, provider='anthropic', model='claude-new-9', auth_source='api_key', api_key='fixture-key',
+                                      base_url=model.url.removesuffix('/v1')))
+        self.assertEqual(model.paths[0].split('?')[0], '/v1/messages')
+        self.assertGreater(model.requests[0]['max_tokens'], 0)
 
     def test_shell_and_slash_syntax_are_only_model_input(self):
         marker = self.root / 'shell-executed'
@@ -603,9 +724,23 @@ class PiSDKTests(unittest.TestCase):
     def test_unpriced_endpoint_reaches_the_budget_limit_at_the_configured_rate(self):
         result = self.run_session(self.session(self.model(), max_budget_usd=1e-9))[-1]
         self.assertEqual((result['success'], result['subtype'], result['cost_usd']), (False, 'max_budget', None))
-        free = self.session(self.model(), max_budget_usd=1e-9, unpriced_usd_per_mtok={'input': 0, 'output': 0})
+        free = self.session(self.model(), max_budget_usd=1e-9, unpriced_usd_per_mtok={'input': 0, 'cache_read': 0, 'output': 0})
         result = self.run_session(free)[-1]
         self.assertTrue(result['success'], result)
+
+    def test_tokens_read_from_the_cache_count_at_their_own_rate(self):
+        # 1,000 fresh, 99,000 cached and 5 output tokens: 0.0328 USD; 0.3 at the full input rate.
+        model = self.model([('finished', 'stop', 100_000)]); model.cached_tokens = 99_000
+        result = self.run_session(self.session(model, max_budget_usd=.1))[-1]
+        self.assertTrue(result['success'], result)
+        self.assertEqual(result['usage']['cache_read_input_tokens'], 99_000)
+        self.assertEqual(self.run_session(self.session(model, max_budget_usd=.03))[-1]['subtype'], 'max_budget')
+
+    def test_a_plan_never_reaches_the_budget_limit_even_for_a_model_with_catalog_prices(self):
+        for changes in ({}, {'provider': 'deepseek', 'model': 'deepseek-flash', 'auth_source': 'api_key', 'api_key': 'fixture-key'}):
+            with self.subTest(**changes):
+                result = self.run_session(self.session(self.model(), max_budget_usd=1e-9, plan=True, **changes))[-1]
+                self.assertEqual((result['success'], result['cost_usd']), (True, 0))
 
     def test_a_model_on_this_computer_from_the_users_pi_costs_nothing_until_it_moves(self):
         engine, folder = self.user_pi(relay=self.relay(self.model().url, 'relay-key'))

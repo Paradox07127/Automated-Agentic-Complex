@@ -1682,6 +1682,7 @@ export interface CharacterRuntimeResponse {
     builtin_tools_unavailable: Record<string, string>;
     shell: { bash: string | null; powershell: string | null };
     workspace_dir: string | null;
+    mcp_unavailable?: string[];
   } | null;
   product_login: {
     pending: { backend: string; acp_agent: string | null } | null;

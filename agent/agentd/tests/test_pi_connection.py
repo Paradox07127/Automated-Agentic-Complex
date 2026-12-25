@@ -136,10 +136,15 @@ class SessionTests(PiConnectionCase):
     def test_only_a_model_on_this_computer_is_free_toward_the_limit_of_a_run(self):
         self.use("compatible", api_key="fake-key", model="m")
         rate = lambda: self.engine._session_factory([], self.config()).config.unpriced_usd_per_mtok  # noqa: E731
-        self.assertEqual(rate(), {"input": 0, "output": 0})
+        self.assertEqual(rate(), {"input": 0, "cache_read": 0, "output": 0})
         self.models.llm_url = "https://gateway.example/v1"
         self.use("compatible", api_key="fake-key", model="m")
         self.assertEqual(rate(), UNPRICED_USD_PER_MTOK)
+
+    def test_only_the_chatgpt_connection_is_a_plan(self):
+        for provider, plan in (("chatgpt", True), ("openai", False)):
+            self.use(provider, api_key=None if plan else "fake-key", model="gpt-5.5")
+            self.assertEqual(self.engine._session_factory([], self.config()).config.plan, plan, provider)
 
     def test_only_a_model_on_this_computer_is_free_toward_the_daily_limit(self):
         self.engine.settings.on_this_computer = self.models.on_this_computer
@@ -179,7 +184,7 @@ class SessionTests(PiConnectionCase):
         self.assertNotEqual(queries[0]["api_key"], queries[1]["api_key"])
         pi_home = str(Path.home() / ".pi")
         for record in records:
-            # Only the user's own mcp.json and Skills directories may name ~/.pi; Pi's login there is never passed.
-            config = {k: v for k, v in record["frame"].get("config", {}).items() if k not in ("user_agent_dir", "skill_dirs")}
-            self.assertNotIn(pi_home, json.dumps({**record, "frame": {**record["frame"], "config": config}}))
-            self.assertNotEqual(record["env"]["HOME"], str(Path.home()))
+            # Only the user's own Pi configuration may name ~/.pi; Pi's login there is never passed.
+            config = {k: v for k, v in record["frame"].get("config", {}).items() if k != "user_agent_dir"}
+            self.assertNotIn(pi_home, json.dumps({"frame": {**record["frame"], "config": config}, "agent": record["env"]["PI_CODING_AGENT_DIR"]}))
+            self.assertEqual(record["env"]["HOME"], str(Path.home()))

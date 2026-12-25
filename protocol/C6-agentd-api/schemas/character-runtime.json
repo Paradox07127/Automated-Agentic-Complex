@@ -426,6 +426,12 @@
             "string",
             "null"
           ]
+        },
+        "mcp_unavailable": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [

@@ -108,7 +108,7 @@ A scheduled task with “Folder Access” pauses by itself when the access expir
 > [!WARNING]
 > Tasks are billed by model usage. With an external AI engine, they use that engine’s own account. The [Daily Spending Limit](app:settings/kernel/capUsd) does not stop tasks you assigned or scheduled tasks. Before you set it, read [Costs and the Daily Limit](../basics/usage-cap.en.md).
 
-- With the built-in Pi engine, [Spending Limit per Run](app:settings/kernel/maxCost) covers each run. The default is 10 US dollars. When a run reaches it, the run stops.
+- With the built-in Pi engine, [Spending Limit per Run](app:settings/kernel/maxCost) covers each run. The default is 10 US dollars. When a run reaches it, the run stops. It does not apply with a ChatGPT account.
 - Turn off scheduled tasks you do not use. Each time one is due, it costs money.
 
 ## Common questions

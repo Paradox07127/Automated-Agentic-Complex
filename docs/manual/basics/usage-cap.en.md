@@ -41,7 +41,8 @@ Even without a limit, each kind of background work has a fixed number of runs a 
 The amounts here are estimates. Your provider's bill is what counts.
 
 - Models on your computer cost nothing. A local address that forwards to a paid online model counts as local too; set a token limit there.
-- Codex and online models without a public price are estimated at 3 US dollars per million input tokens and 15 US dollars per million output tokens, so an amount shows even when an account's own quota covers it. When you use them, a token limit works better.
+- The built-in Pi with a ChatGPT account costs nothing here, so a spending limit does not hold it; set a token limit there.
+- Codex and online models without a public price are estimated at 3 US dollars per million input tokens (0.3 for those read again from the provider's cache) and 15 US dollars per million output tokens, so an amount shows even when an account's own quota covers it. When you use them, a token limit works better.
 
 ## Common problems
 

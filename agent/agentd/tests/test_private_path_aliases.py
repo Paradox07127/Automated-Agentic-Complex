@@ -71,7 +71,8 @@ class PrivatePathAliasTests(unittest.TestCase):
                 self.assertEqual(on_mac, case["private"]["mac"])
 
     def test_pi_runner_drops_a_stream_s_grep_line_and_keeps_text_holding_line_numbers(self):
-        self.assertEqual(self.probe("win32")["grep"], {"content": [{"type": "text", "text": "notes.md:1: see foo:5: bar"}]})
+        self.assertEqual(self.probe("win32")["grep"], {"content": [{"type": "text", "text": "notes.md:1: see foo:5: bar\n\n"
+                          "[Matches in private files, such as .env files and keys, were left out.]"}]})
         self.assertIsNone(self.probe("darwin")["grep"])
 
     def test_agentd_reads_streams_and_trailing_dots_as_windows_opens_them(self):

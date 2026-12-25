@@ -7297,9 +7297,10 @@ export interface Resources {
       "noFolder": "未选择文件夹，工作区保持不变",
       "workspaceDesc": "{{ta}}生成与修改的文件将保存于此目录",
       "maxCost": {
-        "desc": "超出上限时将自动中止本次运行；无公开定价的模型按估算单价计费，本机模型不计费"
+        "desc": "超出上限时将自动中止本次运行；无公开定价的模型按估算单价计费，本机模型和 ChatGPT 订阅不计费"
       },
       "toolsLabel": "Pi 的工具",
+      "mcpUnavailable": "这些来自你的 Pi 配置的 MCP 服务没能启动或需要登录：{{names}}。请在 Pi 里检查，再重新打开本应用",
       "tool": "工具",
       "path": "路径",
       "notStarted": "未启动",
@@ -7341,7 +7342,7 @@ export interface Resources {
       "piCatalog": "{{name}}（Pi 目录）",
       "piUserKey": "{{name}}（Pi 目录：用 Pi 配置里的密钥）",
       "noKeyNeeded": "本机连接无需配置密钥",
-      "thinkInfo": "等级越高，模型推理越充分，复杂问题回答更准确，但响应耗时与 Token 用量也会相应增加。「应用默认」在内置引擎上不做额外思考，直接回答。",
+      "thinkInfo": "等级越高，模型推理越充分，复杂问题回答更准确，但响应耗时与 Token 用量也会相应增加。「应用默认」由内置引擎 Pi 按自己的设置决定，一般是中等。",
       "servedWindow": "这个模型现在一次能读 {{n}} 个 token",
       "servedWindowSmall": "太少，角色设定会送不全：在 Ollama 的设置里把上下文长度调到 16384 或更大"
     },

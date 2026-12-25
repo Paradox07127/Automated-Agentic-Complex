@@ -39,7 +39,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 |---|---|---|---|
 | Claude Code | `--permission-mode default` | `auto` | `bypassPermissions` |
 | Codex | `on-request`、`user`、`workspace-write` | `on-request`、`auto_review`、`workspace-write` | `never`、`danger-full-access` |
-| Pi、ACP agent | 每次发卡 | 直接做；危险、删除、对外发送、碰密钥的调用、名字看不出只是读取的外部工具，以及 Pi 越出工作区的，先由后台小模型（用途 `approval_check`）看用户自己的话里有没有点名要做（定时任务的指令不算用户的话；她写的按钮发出去的话，只算按钮上显示的字，即 `/say` 的 `shown`），没有、说不准、失败或超过 6 秒就发卡 | 直接做 |
+| Pi、ACP agent | 每次发卡 | 直接做；危险、删除、对外发送、碰密钥的调用、名字看不出只是读取的外部工具，以及 Pi 越出工作区的（读已载入的 Skill 和 Pi 自己存下的输出不算），先由后台小模型（用途 `approval_check`）看用户自己的话里有没有点名要做（定时任务的指令不算用户的话；她写的按钮发出去的话，只算按钮上显示的字，即 `/say` 的 `shown`），没有、说不准、失败或超过 6 秒就发卡 | 直接做 |
 
 - 引擎自己的审查在 `auto` 里拒掉的调用（Claude 结果里的 `permission_denials`，Codex 的 `item/autoApprovalReview/completed`），一轮结束时每个发一张卡；用户允许后，应用以用户的身份说「允许这一次」，同一个 run 接着做。
 - Claude 自己的审查没有运行时（例如网关不转发它），`auto` 会拒掉每个要审的调用（`permission_denials` 里带 `auto_mode_unchecked`）。应用随即把这个进程改成 `default`，让它把被拒的调用重做一遍，每个按普通卡片问。

@@ -10,6 +10,7 @@ import threading
 from infra.platform import new_group_options, release_group, signal_group, track_group
 from infra.secrets import ModelError
 from infra.urls import is_loopback
+from models.usage import FREE_USD_PER_MTOK
 
 from .pi_config import pi_runner_environment
 from .transport import (FAILURE_TEXT, MAX_FRAME, HarnessError, ManagedRunnerSession, classify_failure, failure_detail,
@@ -167,6 +168,22 @@ class ManagedPiSession(ManagedRunnerSession):
     _sent_key = None
     # The provider's entry in the user's models.json the runner started with.
     _user_entry = None
+    # () -> None, each time mcp_unavailable changes.
+    on_mcp_change = None
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        # The user's Pi MCP servers that did not start or need a sign-in, by name.
+        self.mcp_unavailable = []
+
+    def _receive(self, link, events, message):
+        # Pi's servers start behind the ready event, so this can come between two runs.
+        if message and message["type"] == "mcp_unavailable":
+            self.mcp_unavailable[:] = message["names"]
+            if self.on_mcp_change:
+                self.on_mcp_change()
+        else:
+            super()._receive(link, events, message)
 
     def _ensure(self, system_prompt, cancelled=None):
         if self.config.models_path:
@@ -222,12 +239,13 @@ class ManagedPiSession(ManagedRunnerSession):
             message = {**message, "config": self.config.wire(), "offline": dict(FAILURE_TEXT)["network"],
                        "no_retry": NO_RETRY + (NO_RETRY_LOCAL if local else ())}
             if local and self._user_entry:  # costs nothing; decided at each start, as the user can change the address
-                message["config"] = {**message["config"], "unpriced_usd_per_mtok": {"input": 0, "output": 0}}
+                message["config"] = {**message["config"], "unpriced_usd_per_mtok": FREE_USD_PER_MTOK}
         super()._send(message, link)
 
     def _open(self, env):
+        self.mcp_unavailable = []
         return PiProcess([self.config.node, str(self.RUNNER), self.config.runtime_dir], env,
                          Path(self.config.state_dir).absolute() / "workspace")
 
     def _environment(self):
-        return pi_runner_environment(self.config.state_dir)
+        return pi_runner_environment(self.config.state_dir, self.config.native_tools)

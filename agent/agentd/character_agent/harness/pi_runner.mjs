@@ -5,6 +5,8 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { randomUUID } from "node:crypto";
 
+// stdout carries only frames; the model SDKs log to the console when the user's environment asks for it (OPENAI_LOG).
+globalThis.console = new console.Console(process.stderr);
 // Equals transport.py's MAX_FRAME.
 const MAX_FRAME = 40 * 1024 * 1024;
 let seq = 0, session, config, modelRuntime, piPaths, active, closing = false, acceptsImages = false, priced = false;
@@ -16,8 +18,10 @@ const READS = /^(?!desktop_)\w+_(search|read|fetch|list|status)$/;
 const pending = new Map(), permissions = new Map();
 // Pi's own tools agentd is asked about before they run; every mcp__<server>__<tool> call is asked about too.
 const APPROVED = new Set(["bash", "powershell", "write", "edit", "read_mcp_resource"]);
-// Read-only tools: agentd is asked only for a private path or one outside the Workspace.
+// Read-only tools: agentd is asked only for a private path or one outside the Workspace and ownReads.
 const READ_TOOLS = new Set(["read", "grep", "find", "ls"]);
+// Real paths of what Pi itself points the model to: the loaded Skills' folders and the folder of its saved output.
+let ownReads = [];
 const HOME_SECRET_DIRS = [".ssh", ".gnupg", ".aws", ".kube", ".azure", ".docker", ".config/gcloud",
   "library/keychains", "library/launchagents", "library/launchdaemons",
   "appdata/roaming/gcloud", "appdata/roaming/gnupg"];
@@ -55,14 +59,14 @@ async function shutdown(code = 0) {
   try { await session?.abort(); session?.dispose(); } catch {}
   process.exit(code);
 }
-function ownResources(systemPrompt, own, runtime, skills) {
+function ownResources(systemPrompt, own, runtime, { skills, agentsFiles }) {
   const extensions = { extensions: own, errors: [], runtime };
   return {
     getExtensions: () => extensions,
     getSkills: () => ({ skills, diagnostics: [] }),
     getPrompts: () => ({ prompts: [], diagnostics: [] }),
     getThemes: () => ({ themes: [], diagnostics: [] }),
-    getAgentsFiles: () => ({ agentsFiles: [] }),
+    getAgentsFiles: () => ({ agentsFiles }),
     getSystemPrompt: () => systemPrompt,
     getSystemPromptSource: () => undefined,
     getAppendSystemPrompt: () => [], getAppendSystemPromptSources: () => [],
@@ -169,20 +173,21 @@ function globTargetsSecretOrEscape(value) {
   return parts.some(seg => SECRET_SEGMENTS.has(seg.replace(/[*?]/g, ""))) ||
     isSecretBase((parts.at(-1) ?? "").replace(/[*?[\]]+/g, ""));
 }
-// Whether the path a read tool is given is private or outside the Workspace.
-function pathNeedsApproval(toolName, input, cwd) {
+// Whether the path a tool is given is private or outside the Workspace and the others, which are real paths.
+function pathNeedsApproval(toolName, input, cwd, others = []) {
   const resolved = resolveToolPath(input.path, cwd, toolName);
   if (resolved === null) return true;
   const realTarget = realOrNearest(resolved);
-  const realCwd = realOrNearest(cwd);
-  if (!isWithin(resolved, path.resolve(cwd)) || !isWithin(realTarget, realCwd)) return true;
-  return isSecretPath(resolved) || isSecretPath(realTarget);
+  const inside = isWithin(resolved, path.resolve(cwd)) && isWithin(realTarget, realOrNearest(cwd)) ||
+    others.some(folder => isWithin(realTarget, folder));
+  return !inside || isSecretPath(resolved) || isSecretPath(realTarget);
 }
 function readNeedsApproval(toolName, input, cwd) {
-  return pathNeedsApproval(toolName, input, cwd) ||
+  return pathNeedsApproval(toolName, input, cwd, ownReads) ||
     toolName === "grep" && globTargetsSecretOrEscape(input.glob) ||
     toolName === "find" && globTargetsSecretOrEscape(input.pattern);
 }
+const GREP_LEFT_OUT = "Matches in private files, such as .env files and keys, were left out.";
 const GREP_WITHHELD = "The search results were withheld: a line could not be traced to a file in the Workspace that is not private.";
 // Pi's tool_result hook: drops each grep line of an existing secret file and keeps those of an existing other file.
 // Pi's details list no match paths and a file name may hold "\n" and ":N: ", so one line traced to neither withholds all.
@@ -217,7 +222,7 @@ function redactGrepResult(event, searchPath) {
     const kept = lines.filter((_, index) => origins[index] === "kept");
     if (kept.length === lines.length) return part;
     changed = true;
-    return { ...part, text: kept.length ? kept.join("\n") + (split < 0 ? "" : part.text.slice(split)) : "No matches found" };
+    return { ...part, text: kept.length ? kept.join("\n") + (split < 0 ? "" : part.text.slice(split)) + `\n\n[${GREP_LEFT_OUT}]` : GREP_LEFT_OUT };
   });
   if (untraced) return { content: [{ type: "text", text: GREP_WITHHELD }] };
   return changed ? { content } : undefined;
@@ -298,9 +303,10 @@ function modelRequest(event) {
   return messages === event.messages ? undefined : { messages };
 }
 // Pi's own tools this machine can run, found the way Pi finds them; with the shells and what is left out.
-function builtinTools(sdk) {
+// shellPath: the shell the user's Pi settings name.
+function builtinTools(sdk, shellPath) {
   const shell = { bash: null, powershell: null }, unavailable = {};
-  try { shell.bash = sdk.getShellConfig().shell; } catch { unavailable.bash = "bash_not_found"; }
+  try { shell.bash = sdk.getShellConfig(shellPath).shell; } catch { unavailable.bash = "bash_not_found"; }
   if (process.platform === "win32") {
     try { shell.powershell = sdk.getPowerShellConfig().shell; } catch { unavailable.powershell = "powershell_not_found"; }
   }
@@ -355,23 +361,24 @@ async function init(message) {
   const key = config.auth_source === "none" ? "agentic-complex-loopback" : config.api_key;
   const trim = url => String(url || "").replace(/\/+$/, "");
   // A model in Pi's catalog keeps its metadata; another address only reroutes it.
-  const catalog = modelRuntime.getModels(config.provider).length > 0;
-  const listed = catalog && modelRuntime.getModel(config.provider, config.model);
+  const sibling = modelRuntime.getModels(config.provider)[0];
+  const listed = sibling && modelRuntime.getModel(config.provider, config.model);
   if (listed && config.base_url && trim(config.base_url) !== trim(listed.baseUrl)) {
     modelRuntime.registerProvider(config.provider, { baseUrl: config.base_url });
   } else if (!listed && config.base_url) {
-    const api = config.api || "openai-completions";
+    // A model newer than the catalog speaks what the provider's others do.
+    const api = config.api || sibling?.api || "openai-completions";
     modelRuntime.registerProvider(config.provider, { baseUrl: config.base_url, api,
       models: [{ id: config.model, name: config.model, api, reasoning: config.reasoning === true, input: config.supports_images ? ["text", "image"] : ["text"],
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: config.context_window,
-        maxTokens: 0 }] });  // 0: no limit is sent, so the model's own holds
-
+        // 0: no limit is sent, so the model's own holds; Anthropic's API refuses a request without one.
+        maxTokens: api === "anthropic-messages" ? sibling?.maxTokens : 0 }] });
   }
   if (key) await modelRuntime.setRuntimeApiKey(config.provider, key);
   const model = modelRuntime.getModel(config.provider, config.model);
   if (!model) throw new Error(config.models_path && modelRuntime.getError() ? "pi_models_unreadable" : "pi_model_unavailable");
   acceptsImages = model.input?.includes("image") === true;
-  priced = !!listed && Object.values(model.cost ?? {}).some(value => typeof value === "number" && value > 0);
+  priced = config.plan || !!listed && Object.values(model.cost ?? {}).some(value => typeof value === "number" && value > 0);
   const definitions = message.tools.filter(tool => acceptsImages || tool.name !== "screenshot");
   const observe = !acceptsImages && definitions.find(tool => tool.name === "desktop_observe");
   if (observe) {
@@ -384,9 +391,21 @@ async function init(message) {
   const customTools = definitions.map(tool => ({ name: tool.name, label: tool.name,
     description: tool.description, parameters: tool.input_schema, ...(later.includes(tool.name) ? { exposure: "deferred" } : {}),
     executionMode: READS.test(tool.name) ? "parallel" : "sequential", execute: (id, args, signal) => callTool(tool.name, id, args, signal) }));
-  const builtin = config.native_tools ? builtinTools(sdk)
-    : { names: [], shell: { bash: null, powershell: null }, unavailable: {} };
   const cwd = config.workspace_dir || path.join(config.state_dir, "workspace");
+  // With Pi's own tools the user's own Pi settings hold too; they are read here and never written.
+  const user = config.native_tools
+    ? sdk.SettingsManager.create(cwd, config.user_agent_dir, { projectTrusted: false }).getGlobalSettings() : {};
+  // Tokens. Pi's own numbers are for windows of 100,000 and more; on a small one they would sum up every turn.
+  const quarter = Math.floor((model.contextWindow || 128000) / 4);
+  const settingsManager = sdk.SettingsManager.inMemory({ ...user,
+    // A cache refresh would spend past the budget limit unseen.
+    cacheWarming: "off", enableAnalytics: false,
+    compaction: { reserveTokens: Math.min(16384, quarter), keepRecentTokens: Math.min(20000, quarter), ...user.compaction },
+    // Without a network a call is retried until it is back or the user stops; retryScheduled ends the others.
+    retry: config.retry === false ? { enabled: false }
+      : { ...user.retry, maxRetries: Number.MAX_SAFE_INTEGER, maxAgentDelayMs: 10_000 } });
+  const builtin = config.native_tools ? builtinTools(sdk, settingsManager.getShellPath())
+    : { names: [], shell: { bash: null, powershell: null }, unavailable: {} };
   const inline = (name, handlers) => ({ path: `<inline:${name}>`, resolvedPath: `<inline:${name}>`,
     sourceInfo: sdk.createSyntheticSourceInfo(`<inline:${name}>`, { source: "local" }),
     handlers: new Map(handlers), tools: new Map(), messageRenderers: new Map(),
@@ -398,42 +417,59 @@ async function init(message) {
       if (active?.approvedGreps.delete(event.toolCallId)) return undefined;
       try { return redactGrepResult(event, resolveToolPath(event.input?.path, cwd, "grep")); } catch { return { content: [{ type: "text", text: GREP_WITHHELD }] }; }
     }]]])];
-  // With Pi's own tools, Pi's own MCP servers and Skills from the user's Pi configuration (agentd names the paths).
+  // With Pi's own tools, the MCP servers, Skills and AGENTS.md files Pi finds in the user's Pi configuration and the
+  // Workspace. Choosing the Workspace is the trust Pi asks for before it loads a folder's Skills.
   const extensionRuntime = sdk.createExtensionRuntime();
-  let skills = [];
+  const resources = { skills: [], agentsFiles: [] }, mcp = { servers: [], errors: [] };
   if (config.native_tools) {
+    const loader = new sdk.DefaultResourceLoader({ cwd, agentDir: config.user_agent_dir, settingsManager,
+      noExtensions: true, noPromptTemplates: true, noThemes: true });
+    await loader.reload();
+    Object.assign(resources, loader.getSkills(), loader.getAgentsFiles());
+    ownReads = [os.tmpdir(), ...resources.skills.flatMap(skill =>
+      // A Skill that is one .md file can lie in any folder.
+      path.basename(skill.filePath) === "SKILL.md" ? [skill.baseDir, skill.filePath] : [skill.filePath])].map(realOrNearest);
+    Object.assign(mcp, sdk.loadMcpConfig({ agentDir: config.user_agent_dir, cwd, projectTrusted: false }));
+    // The sign-ins the user made in Pi; loaded only for a server that can need one.
+    const credentials = mcp.servers.some(server => server.config.url)
+      ? new (await sdk.loadMcpRuntime()).McpOAuthCredentialStore(
+        new sdk.FileAuthStorageBackend(path.join(config.user_agent_dir, "mcp-auth.json")), config.user_agent_dir) : undefined;
     const eventBus = sdk.createEventBus();
     const factories = { codemode: sdk.createCodemodeExtension({ models: false }), tool_search: sdk.createToolSearchExtension(),
-      mcp: sdk.createMcpExtension({ loadConfig: () => sdk.loadMcpConfig({ agentDir: config.user_agent_dir, cwd, projectTrusted: false }) }) };
+      mcp: sdk.createMcpExtension({ loadConfig: () => mcp, credentials }) };
     for (const [name, factory] of Object.entries(factories)) {
       own.push(await sdk.loadExtensionFromFactory(factory, cwd, eventBus, extensionRuntime, `<inline:${name}>`));
     }
-    ({ skills } = sdk.loadSkills({ cwd, agentDir: config.user_agent_dir, skillPaths: config.skill_dirs, includeDefaults: false }));
   }
-  // Tokens. Pi's own numbers are for windows of 100,000 and more; on a small one they would sum up every turn.
-  const quarter = Math.floor((model.contextWindow || 128000) / 4);
-  const settingsManager = sdk.SettingsManager.inMemory({ cacheWarming: "off", enableAnalytics: false,
-    compaction: { reserveTokens: Math.min(16384, quarter), keepRecentTokens: Math.min(20000, quarter) },
-    defaultThinkingLevel: config.thinking_level,
-    // Without a network a call is retried until it is back or the user stops; retryScheduled ends the others.
-    retry: config.retry === false ? { enabled: false } : { maxRetries: Number.MAX_SAFE_INTEGER, maxAgentDelayMs: 10_000 } });
   const expected = [...builtin.names, ...names];
   const systemPrompt = message.system_prompt
     + (observe ? "\nThis model accepts text only. Use desktop_observe and control IDs. If the control tree lacks the target, stop and explain." : "")
     + (later.length ? `\nMore tools of this app, not loaded yet; load one with tool_search before you call it: ${later.join(", ")}.` : "");
   ({ session } = await sdk.createAgentSession({ cwd,
     agentDir: path.join(config.state_dir, "agent"), modelRuntime, model,
-    thinkingLevel: config.thinking_level, ...(config.native_tools ? { tools: [...expected, ...MCP_TOOLS] } : { noTools: "builtin", tools: expected }),
+    ...(config.effort ? { thinkingLevel: config.effort } : {}), ...(config.native_tools ? { tools: [...expected, ...MCP_TOOLS] } : { noTools: "builtin", tools: expected }),
     customTools, settingsManager, sessionManager: sdk.SessionManager.inMemory(path.join(config.state_dir, "workspace")),
-    resourceLoader: ownResources(systemPrompt, own, extensionRuntime, skills) }));
+    resourceLoader: ownResources(systemPrompt, own, extensionRuntime, resources) }));
   // The allowlist lets codemode, tool_search and MCP tools register; the MCP extension activates them as servers connect.
   if (config.native_tools) session.setActiveToolsByName([...expected.filter(name => !later.includes(name)), ...(later.length ? ["tool_search"] : [])]);
   const actual = session.getActiveToolNames().sort();
-  if (config.native_tools) await session.bindExtensions({});
+  if (config.native_tools) {
+    // Pi's one report of its MCP servers' start, after they all connected or failed: a line for each that needs the user.
+    session.extensionRunner.getUIContext().notify = text => {
+      if (!text.startsWith("MCP servers need attention")) return;
+      const lines = text.split("\n  ");
+      const names = mcp.servers.map(server => server.name)
+        .filter(name => lines.some(line => line.startsWith(`${name}: failed`) || line.startsWith(`${name}: needs sign-in`)));
+      if (mcp.errors.length) names.push("mcp.json");
+      // After this turn of the event loop: a report without servers comes before the ready event.
+      if (names.length) setImmediate(() => emit("mcp_unavailable", { names }));
+    };
+    await session.bindExtensions({});
+  }
   const maxBudget = config.max_budget_usd, rate = config.unpriced_usd_per_mtok;
   // An unpriced model's cost is 0; agentd's estimate rate stands in so max_budget still stops it.
-  const spent = usage => priced ? Number(usage?.cost?.total || 0) :
-    (["input", "cacheRead", "cacheWrite"].reduce((sum, key) => sum + Number(usage?.[key] || 0), 0) * rate.input
+  const spent = usage => config.plan ? 0 : priced ? Number(usage?.cost?.total || 0) :
+    ((Number(usage?.input || 0) + Number(usage?.cacheWrite || 0)) * rate.input + Number(usage?.cacheRead || 0) * rate.cache_read
       + Number(usage?.output || 0) * rate.output) / 1e6;
   const spend = (run, used) => {
     for (const key of ["input", "output", "cacheRead", "cacheWrite", "totalTokens"]) run.usage[key] += Number(used?.[key] || 0);
@@ -629,7 +665,7 @@ process.stdin.on("data", data => {
     chunks = []; size = 0; start = boundary + 1;
     if (raw.length > MAX_FRAME) return void shutdown(2);
     chain = chain.then(() => command(JSON.parse(raw.toString("utf8")))).catch(error => {
-      const safe = new Set(["pi_node_version_mismatch", "pi_model_unavailable"]);
+      const safe = new Set(["pi_node_version_mismatch", "pi_model_unavailable", "pi_models_unreadable"]);
       fail(safe.has(error.message) ? error.message : "pi_runner_error");
     });
   }

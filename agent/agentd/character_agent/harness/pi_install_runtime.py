@@ -23,19 +23,20 @@ AI = 'node_modules/@earendil-works/pi-ai'
 # version, and the script reference its codemode tool's description points the model to.
 PI_OWN = ('package.json', 'docs/codemode.md')
 # The names pi_runner.mjs uses, by the module that has them: dist/index.js exports these and nothing else.
-EXPORTS = {PI + '/dist/core/auth-storage.js': 'AuthStorage',
+EXPORTS = {PI + '/dist/core/auth-storage.js': 'AuthStorage, FileAuthStorageBackend',
            PI + '/dist/core/event-bus.js': 'createEventBus',
            PI + '/dist/core/extensions/loader.js': 'createExtensionRuntime, loadExtensionFromFactory',
            PI + '/dist/core/model-runtime.js': 'ModelRuntime',
            PI + '/dist/core/sdk.js': 'createAgentSession',
+           PI + '/dist/core/resource-loader.js': 'DefaultResourceLoader',
            PI + '/dist/core/session-manager.js': 'SessionManager',
            PI + '/dist/core/settings-manager.js': 'SettingsManager',
-           PI + '/dist/core/skills.js': 'loadSkills',
            PI + '/dist/core/source-info.js': 'createSyntheticSourceInfo',
            PI + '/dist/core/tools/path-utils.js': 'resolveReadPath, resolveToCwd',
            PI + '/dist/extensions/codemode/index.js': 'createCodemodeExtension',
            PI + '/dist/extensions/mcp/config.js': 'loadMcpConfig',
            PI + '/dist/extensions/mcp/index.js': 'createMcpExtension',
+           PI + '/dist/extensions/mcp/runtime.lazy.js': 'loadMcpRuntime',
            PI + '/dist/extensions/tool-search/index.js': 'createToolSearchExtension',
            PI + '/dist/utils/shell.js': 'getPowerShellConfig, getShellConfig',
            PI + '/dist/utils/tools-manager.js': 'getToolPath',

@@ -607,9 +607,10 @@
     "noFolder": "No folder chosen; the workspace stays the same",
     "workspaceDesc": "Files the Operator writes go here",
     "maxCost": {
-      "desc": "Stops this run when it goes over the limit; a model without a list price is counted at the estimated rate, and a model on this computer is free"
+      "desc": "Stops this run when it goes over the limit; a model without a list price is counted at the estimated rate, and a model on this computer or on your ChatGPT subscription is free"
     },
     "toolsLabel": "Pi’s Tools",
+    "mcpUnavailable": "These MCP servers from your Pi config did not start or need a sign-in: {{names}}. Check them in Pi, then reopen this app",
     "tool": "Tool",
     "path": "Path",
     "notStarted": "Not started",
@@ -654,7 +655,7 @@
     "piCatalog": "{{name}} (Pi catalog)",
     "piUserKey": "{{name}} (Pi catalog: key from your Pi config)",
     "noKeyNeeded": "Local connections need no key",
-    "thinkInfo": "Higher levels reason more thoroughly and answer complex questions better, but take longer and use more tokens. App Default answers without extra thinking on the built-in engine.",
+    "thinkInfo": "Higher levels reason more thoroughly and answer complex questions better, but take longer and use more tokens. With App Default, the built-in engine Pi follows its own setting, usually Medium.",
     "servedWindow": "This model can now read {{n}} tokens at once",
     "servedWindowSmall": "That is too few for the Operator’s persona to fit: in Ollama’s settings, raise Context length to 16384 or more"
   },

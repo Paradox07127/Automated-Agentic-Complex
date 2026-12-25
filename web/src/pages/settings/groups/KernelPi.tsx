@@ -78,7 +78,11 @@ export function KernelPi({ children }: { children?: ReactNode }) {
       {children}
       {shown('piTools') &&
         (piSession ? (
-          <Slab id="piTools" title={labelOf('piTools')}>
+          <Slab
+            id="piTools"
+            title={labelOf('piTools')}
+            desc={piSession.mcp_unavailable?.length ? t('kernelPi.mcpUnavailable', { names: piSession.mcp_unavailable.join(i18next.t('settings:listSep')) }) : undefined}
+          >
             <Table
               label={t('kernelPi.toolsLabel')}
               head={

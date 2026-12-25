@@ -86,7 +86,7 @@ Configure online access under **Settings › AI Engine › Allow the Operator On
 
 Background observation, daily/weekly reports, proactive speech, background tasks, and Computer Control trigger recurring model requests:
 
-- Set daily cost and token caps under **Settings › AI Engine › Usage Limit**. All model calls count toward them, but reaching one pauses only background work such as tidying memory, speaking up unprompted and writing reports; chat and dispatched tasks go on. When using Pi, **Settings › AI Engine › Run** also offers the per-run cost cap. Models without a published price are counted at a fixed estimate of $3 per million input tokens and $15 per million output tokens.
+- Set daily cost and token caps under **Settings › AI Engine › Usage Limit**. All model calls count toward them, but reaching one pauses only background work such as tidying memory, speaking up unprompted and writing reports; chat and dispatched tasks go on. When using Pi, **Settings › AI Engine › Run** also offers the per-run cost cap. Models without a published price are counted at a fixed estimate of $3 per million input tokens, $0.30 per million cached tokens and $15 per million output tokens; Pi on a ChatGPT subscription counts as free.
 - Review today's call counts, verifiable estimated costs, and turn context sizes in **Diagnostics** (developer mode).
 - Pick a lighter model for background jobs such as the proactive judge and screen understanding with **Model for Background Work** under **Settings › AI Engine › Model**, and turn off unused plug-ins on **Features**.
 
