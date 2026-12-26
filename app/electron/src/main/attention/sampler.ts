@@ -34,7 +34,7 @@ export interface UserAnswer {
   absence: { id: string; since: number } | null;
   revision: number;
   typing: boolean;
-  /** agentd's screen intake is off: 免打扰 is on, or she is hidden. */
+  /** agentd's screen intake is off: 免打扰 is on, or it knows that she is hidden. */
   paused: boolean;
 }
 
@@ -63,6 +63,8 @@ export interface AttentionPorts {
   /** Read at each beat: screen awareness is on, so the sample reads titles, the browser tab and the audio apps, and the beat carries its
    *  `window` part. */
   aware(): boolean;
+  /** She is hidden: nothing is read, whatever agentd answers. A change is followed by `refresh`. */
+  hidden(): boolean;
   blacklist(): BlacklistRules;
   sensesInput(): boolean;
   ownPids(): readonly number[];
@@ -112,6 +114,8 @@ export class AttentionSampler {
   private polling = false;
   private last: AttentionSample | null = null;
   private answer: UserAnswer | null = null;
+  /** `reading` as `onIntake` last told it. */
+  private toldReading = false;
   /** Unix ms of the last microphone read that `othersRecord` and agentd's answer both know of. */
   checkedAt = 0;
   private reflexValue: ReflexState | null = null;
@@ -155,14 +159,13 @@ export class AttentionSampler {
     return this.answer ?? NO_ANSWER;
   }
 
-  /** agentd's last answer says its screen intake is on: only then are titles read, the AX watch installed and the
-   *  recorders run. */
+  /** She is shown and agentd's last answer says its screen intake is on: only then are titles read, the AX watch installed
+   *  and the recorders run. */
   get reading(): boolean {
-    return this.answer !== null && !this.answer.paused;
+    return this.answer !== null && !this.answer.paused && !this.ports.hidden();
   }
 
-  /** The shell saw agentd's screen intake pause (she is hidden, or 免打扰 is on): reading stops now, not at the
-   *  next answer. */
+  /** The shell saw agentd's screen intake pause (免打扰 is on): reading stops now, not at the next answer. */
   pauseIntake(): void {
     // Bumped before any answer too: the first answer may come to a beat sent before the pause.
     this.pauseMark += 1;
@@ -171,9 +174,14 @@ export class AttentionSampler {
   }
 
   private setAnswer(answer: UserAnswer | null): void {
-    const was = this.reading;
     this.answer = answer;
+    this.tellReading();
+  }
+
+  private tellReading(): void {
+    const was = this.toldReading;
     if (this.reading === was) return;
+    this.toldReading = !was;
     this.ports.axWatch.pause(was);
     if (was) void this.ports.axWatch.set('attention', null);
     else this.workspaceDirty = true;
@@ -288,6 +296,7 @@ export class AttentionSampler {
 
   /** Coalesce related native notifications and requests for a fresh window snapshot. */
   refresh(): void {
+    this.tellReading();
     this.workspaceDirty = true;
     this.workspaceRevision += 1;
     this.cachedTab = null;

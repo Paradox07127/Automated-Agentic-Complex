@@ -69,7 +69,7 @@ async function closeupRig(saved: Record<string, unknown>, own: string[] = []) {
       const { speech_id, state } = json as { speech_id: string; state: string };
       return { status: 200, body: Buffer.from(JSON.stringify({ applied: true, why: null, own: own.includes(speech_id) && !(state === 'ended' && speech_id === own.at(-1)) })) };
     } },
-    agentdRunning: () => false, withBodyState: (put) => put(null), settings: () => ({}), weaponHidden: () => false, log: () => {}, companionLog: () => {},
+    agentdRunning: () => false, withBodyState: (put) => put(null), settings: () => ({}), weaponHidden: () => false, log: () => {},
     motionEdits: () => {}, ownLine: (goesOn) => camera!.ownLine(goesOn) });
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' }, fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, ...reports.options });
   camera = shellCamera({ link, configPath, save: () => {}, restartAvatar: () => {}, figure: () => link.avatarFrame, overlay: null, log: () => {} });

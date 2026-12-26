@@ -13,14 +13,15 @@ import { until } from './wait.ts';
 const LINKS = { think_loop: { hold_seconds: 4 } };
 
 function setup(settings: Record<string, unknown> = {}) {
-  const calls: [string, unknown][] = [], state = { running: true, settings, switches: { wave: false } as Record<string, boolean>, link: null as HostLink | null, hidden: [] as string[] };
+  const calls: [string, unknown][] = [], state = { running: true, lost: 0, settings, switches: { wave: false } as Record<string, boolean>, link: null as HostLink | null, hidden: [] as string[] };
   const shown: [string, Record<string, boolean>][] = [];
   const reports = rendererReports({
     agentd: { request: async (_method, path, json) => {
       calls.push([path, json]);
+      if (state.lost > 0 && state.lost--) throw new Error('connection dropped');
       return { status: 200, body: Buffer.from(JSON.stringify(path.startsWith('/behavior/motion_edits') ? { switches: state.switches, links: LINKS, motion_overrides: { pools: {}, blend_in: { nod: 0.5 } } } : {})) };
     } },
-    agentdRunning: () => state.running, withBodyState: (put) => put(null), settings: () => state.settings, weaponHidden: () => state.hidden.includes('weapon'), log: () => {}, companionLog: () => {},
+    agentdRunning: () => state.running, withBodyState: (put) => put(null), settings: () => state.settings, weaponHidden: () => state.hidden.includes('weapon'), log: () => {},
     motionEdits: (character, edits) => {
       shown.push([character, edits.switches]);
       state.link?.saveMotionEdits(character, edits);
@@ -45,16 +46,20 @@ test('the bubble plays from a clause\'s start, and ends or stops with it, also w
   assert.deepEqual(reports.playback(), { u1: 'stopped', u2: 'stopped' });
 });
 
-test('agentd hears whether she is shown at each change while it runs, and when it starts', async () => {
+test('agentd hears whether she is shown at each change while it runs, and when it starts, again when that is lost and her renderer went meanwhile', async () => {
   const { reports, state, posted } = setup();
   state.running = false;
   reports.visibility(true, 'user');
   state.running = true;
+  state.lost = 1;
   reports.agentdReady();
-  reports.visibility(false, 'capture_end');
+  assert.ok(await until(1, () => posted('/avatar/visibility').length === 1));
+  reports.linkEvent({ kind: 'lost' } as Parameters<typeof reports.linkEvent>[0]);
   assert.ok(await until(1, () => posted('/avatar/visibility').length === 2));
-  const rest = { dock_open: false, weapon_hidden: false };
-  assert.deepEqual(posted('/avatar/visibility'), [{ visible: false, reason: 'user', ...rest }, { visible: true, reason: 'capture_end', ...rest }]);
+  reports.visibility(false, 'capture_end');
+  assert.ok(await until(1, () => posted('/avatar/visibility').length === 3));
+  const rest = { dock_open: false, weapon_hidden: false }, hidden = { visible: false, reason: 'user', ...rest };
+  assert.deepEqual(posted('/avatar/visibility'), [hidden, hidden, { visible: true, reason: 'capture_end', ...rest }]);
 });
 
 test('agentd hears that her weapon is hidden when the switch changes, and not again when it does not', async () => {

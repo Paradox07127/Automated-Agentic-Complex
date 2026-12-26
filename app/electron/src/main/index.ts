@@ -386,7 +386,6 @@ const reports = rendererReports({
   dockOpen: () => desktop?.holdsWalks ?? false,
   weaponHidden: () => hostLink?.hiddenLayers.includes(WEAPON) ?? false,
   log: hostlinkLog,
-  companionLog,
   speechChanged: () => collaboration.speaks(hostLink.speaking),
   ownLine: (goesOn) => camera.ownLine(goesOn),
   playbackChanged: () => desktop?.pushState(),
@@ -878,7 +877,7 @@ let collaborating = false;
 const attention = workspaceWatch && axWatch && sharedBlacklist ? shellAttention({
   helper, workspace: workspaceWatch, axWatch,
   blacklist: sharedBlacklist, agentd: agentdClient,
-  settings: peekObject, plan, media: attentionMediaNeeded,
+  settings: peekObject, plan, media: attentionMediaNeeded, hidden: () => hostLink.hidden,
   ownPids,
   userSpeaking: () => pushToTalk?.speaking ?? null,
   log: companionLog,
@@ -1433,8 +1432,6 @@ function setAvatarHidden(hidden: boolean, reason = 'user'): void {
     endLiveFollows();
   }
   syncAttentionDemand();
-  // agentd's intake is off while she is hidden.
-  if (hidden) attention?.pauseIntake();
   attention?.refresh();
   runtimeChanged();
 }

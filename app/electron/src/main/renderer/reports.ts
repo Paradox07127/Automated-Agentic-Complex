@@ -19,8 +19,6 @@ interface ReportPorts {
   weaponHidden(): boolean;
   /** The hostlink log, `HOSTLINK ` in front. */
   log(line: string): void;
-  /** The companion log. */
-  companionLog(line: string): void;
   /** A speech she plays began or ended. */
   speechChanged?(): void;
   /** Whether a line that is no answer goes on (agentd's `own`), at each receipt of a speech. */
@@ -55,7 +53,7 @@ export function rendererReports(o: ReportPorts) {
   /** One more each time agentd starts, and each lost link: what an earlier one took is put again. */
   let run = 0, link = 0;
   /** A function that puts `table()` (null: nothing to put) once per agentd run and link while it stays the same, or `again`,
-   *  each put after the one before it. agentd refuses her tables until it speaks as her: tried again after 250 ms
+   *  each put after the one before it. One that `early` says agentd cannot take yet is tried again after 250 ms
    *  doubling to 5 s until it takes the table or the table, run or link is another. */
   const putter = <T extends object>(path: string, table: () => T | null, early: (a: { status: number; reply: Record<string, unknown> }) => boolean,
     taken: (sent: T, reply: Record<string, unknown>) => void = () => {}, put = (sent: T) => request('PUT', path, sent)) => {
@@ -69,7 +67,7 @@ export function rendererReports(o: ReportPorts) {
         for (let pause = 250; ; pause = Math.min(pause * 2, 5000)) {
           const answer = await put(sent);
           if (early(answer)) {
-            if (pause === 250) o.log(`${path}: agentd does not speak as her yet, trying again until it takes them`);
+            if (pause === 250) o.log(`${path} status=${answer.status}, trying again until agentd takes it`);
             await sleep(pause);
             if (key() !== sentKey) return;
             continue;
@@ -94,18 +92,9 @@ export function rendererReports(o: ReportPorts) {
     (a) => a.reply.error === 'character_changed', (sent, reply) => o.motionEdits(sent.character, reply as unknown as MotionEdits),
     (sent) => request('GET', `/behavior/motion_edits?character_id=${encodeURIComponent(sent.character)}`, undefined));
 
-  // Each put waits for the one before it.
   let shown = { visible: true, reason: null as string | null };
-  let visibilityTail: Promise<void> = Promise.resolve(), toldWeaponHidden = false;
-  const putVisibility = () => {
-    if (!o.agentdRunning()) return;
-    toldWeaponHidden = o.weaponHidden();
-    const body = { ...shown, dock_open: o.dockOpen?.() ?? false, weapon_hidden: toldWeaponHidden };
-    visibilityTail = visibilityTail.then(async () => {
-      const answer = await status('PUT', '/avatar/visibility', body);
-      if (answer !== 200) o.companionLog(`avatar visibility put visible=${body.visible} status=${answer}`);
-    });
-  };
+  const putVisibility = putter('/avatar/visibility', () => (o.agentdRunning()
+    ? { ...shown, dock_open: o.dockOpen?.() ?? false, weapon_hidden: o.weaponHidden() } : null), (a) => a.status === 0 || a.status >= 500);
   // The link's own connection_lost receipt has no utterance_id: an open speech's comes from its started.
   const utterances = new Map<string, UtterancePlayback>();
   const speechUtterance = new Map<string, string>();
@@ -146,9 +135,11 @@ export function rendererReports(o: ReportPorts) {
         capabilities = null;
         character = null;
         link += 1;
+        // Hiding her ends the renderer, and a put tried again stops at the lost link.
+        putVisibility();
         return;
       }
-      if (e.kind === 'layers' && o.weaponHidden() !== toldWeaponHidden) putVisibility();
+      if (e.kind === 'layers') putVisibility();
       // Loaded again with the same table: agentd lets her try the motions the old package's files refused.
       if (e.kind === 'character' && e.event.kind === 'changed' && e.event.id === capabilities?.character_id) deliver(true);
       if (e.kind === 'hello') dispatchesUnit = e.hello.capabilities.includes('dispatch_unit');
@@ -168,13 +159,13 @@ export function rendererReports(o: ReportPorts) {
       putVisibility();
     },
     agentdReady: () => {
-      putVisibility();
       run += 1;
+      putVisibility();
       deliver();
       deliverMotion();
     },
     /** Her hover buttons opened or closed; while agentd is not running its next
      *  agentdReady sends them. */
-    dockChanged: putVisibility,
+    dockChanged: () => putVisibility(),
   };
 }

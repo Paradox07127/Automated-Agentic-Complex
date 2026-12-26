@@ -47,7 +47,7 @@ const LOCKED = { presence: 'locked', stage: 'offstage', doing: 'away', absence: 
 
 /** `posts`: the beats with a `window` part, its fields among theirs. `post` gives the status, `answer` the body of a 200 (LOCKED when absent). */
 function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number>; answer?: () => unknown;
-  aware?: boolean; sensesInput?: () => boolean; blacklist?: BlacklistRules } = {}) {
+  aware?: boolean; hidden?: () => boolean; sensesInput?: () => boolean; blacklist?: BlacklistRules } = {}) {
   let clock = 1_763_539_200_000;
   let fire: (() => void) | null = null;
   const timers = new Set<() => void>();
@@ -81,6 +81,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
       return { status, body: status === 200 ? (o.answer ? o.answer() : LOCKED) : null };
     },
     aware: () => o.aware ?? true,
+    hidden: o.hidden ?? (() => false),
     blacklist: () => o.blacklist ?? NO_RULES,
     sensesInput: o.sensesInput ?? (() => true),
     ownPids: () => [4000],
@@ -480,6 +481,26 @@ test('a pause the shell sees before agentd\'s first answer: that answer, to a be
   assert.equal(t.requests.some(([op, p]) => op === 'attention.sample' && p.include_titles === true), false);
   await t.second();
   assert.equal(t.sampler.reading, true);
+  t.sampler.agentd(false);
+});
+
+test('while she is hidden nothing is read, whatever agentd answers, and reading goes on once she is shown', async () => {
+  let hidden = true;
+  const t = setup({ hidden: () => hidden });
+  const titled = () => t.requests.filter(([op, p]) => op === 'attention.sample' && p.include_titles === true).length;
+  t.sampler.agentd(true);
+  await t.second();
+  await t.second();
+  assert.deepEqual([t.sampler.user.paused, titled(), t.posts.length, t.intakes], [false, 0, 0, []]);
+  hidden = false;
+  t.sampler.refresh();
+  await t.debounce();
+  assert.deepEqual([titled(), t.posts.length, t.intakes], [1, 1, [true]]);
+  hidden = true;
+  t.sampler.refresh();
+  assert.deepEqual(t.intakes, [true, false], 'at once');
+  await t.debounce();
+  assert.deepEqual([titled(), t.posts.length], [1, 1]);
   t.sampler.agentd(false);
 });
 
