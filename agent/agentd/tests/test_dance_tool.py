@@ -139,6 +139,10 @@ class DanceToolTests(unittest.TestCase):
         doc["entries"][0]["removed_at"] = "2026-01-01T00:00:00+00:00"; index.write_text(json.dumps(doc), encoding="utf-8")
         self.assertEqual(self.refused("restore", "--action", action), "unknown_action")
         self.add((self.vmd("two", 2), None)); self.assertEqual(len(self.sources()), 1, "a week is over")
+        # A new filename, the same source: the show still refers to the original id.
+        back, duplicate = self.add((self.vmd("renamed"), None), (self.vmd("again"), None))
+        self.assertEqual((back["id"], duplicate["reason"]), (action, "already_imported"))
+        self.assertEqual(self.listed()[action]["title"], "renamed")
 
     def test_music_changed_while_a_song_is_being_made_is_in_the_song(self):
         library = self.installed()

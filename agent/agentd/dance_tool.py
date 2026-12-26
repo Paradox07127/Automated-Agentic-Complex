@@ -31,7 +31,7 @@ from infra.platform import lower_priority, plain_path
 from motion.mmd_songs import scan
 from motion.zip_import import AUDIO, Failure, fail, placed
 from motion_tool import MAX_TITLE, Progress, animation_rows, content_module, find, motion_import, now, on_stage, source_failure, tool_main
-from resource_store import clone_or_copy
+from resource_store import clone_or_copy, digest
 
 SCHEMA = "endfield-mmd-library/v2"
 INPUTS = ("source", "morph", "camera")
@@ -54,8 +54,10 @@ def load(library):
     path = folder_of(library) / "index.json"
     doc = read_json(path) if path.exists() else dict(schema=SCHEMA, entries=[])
     rows = doc["entries"] + doc.get("unread", [])
-    readable = lambda row: isinstance(row, dict) and FIELDS <= row.keys()
-    doc["entries"], doc["unread"] = [row for row in rows if readable(row)], [row for row in rows if not readable(row)]
+    doc["entries"], doc["unread"] = [], []
+    for row in rows:
+        readable = isinstance(row, dict) and FIELDS <= row.keys()
+        doc["entries" if readable else "unread"].append(row)
     if doc["unread"]: print("mmd-library: %d entries cannot be read" % len(doc["unread"]), file=sys.stderr)
     return doc
 
@@ -78,7 +80,7 @@ def reclaim(library, doc):
     if doc["unread"] or not sources.is_dir(): return
     live = {entry[key]["file"] for entry in doc["entries"] if kept(entry) for key in (*INPUTS, "bgm") if entry[key] is not None}
     for path in sources.iterdir():
-        if path.is_file() and path.name not in live:
+        if path.name not in live and path.is_file():
             with contextlib.suppress(OSError): path.unlink()
 
 
@@ -90,9 +92,11 @@ def live(doc, action):
 
 def packed(path):
     """(the name the library keeps the file path under, the bytes to write or None for a copy of it): one file of one content."""
-    data, suffix = path.read_bytes(), path.suffix.lower()
-    name = hashlib.sha256(data).hexdigest()[:24] + suffix
-    return (name + ".gz", gzip.compress(data, 6, mtime=0)) if suffix == ".vmd" else (name, None)
+    suffix = path.suffix.lower()
+    if suffix == ".vmd":
+        data = path.read_bytes()
+        return hashlib.sha256(data).hexdigest()[:24] + ".vmd.gz", gzip.compress(data, 6, mtime=0)
+    return digest(path)[:24] + suffix, None
 
 
 def keep(library, path, file):
@@ -126,6 +130,11 @@ def checked(dance):
     except Failure as error: return error.reason, str(error)
 
 
+def song_key(entry):
+    music = entry["bgm"]
+    return tuple(entry[key] and entry[key]["file"] for key in INPUTS), music and (music["file"], music["offset_s"])
+
+
 def import_songs(args):
     """Takes in the dances of the JSON file --plan: [{source, morph, camera, bgm, bgm_start, title, project, role}]; per dance its song,
     or why there is none."""
@@ -135,32 +144,38 @@ def import_songs(args):
     copy = content_module("package_copy")
     bar, results = Progress(total=len(dances), done=0), []
     bar.show("read", 0)
-    given = lambda entry: ([entry[key] and entry[key]["file"] for key in INPUTS], entry["bgm"] and (entry["bgm"]["file"], entry["bgm"]["offset_s"]))
     with ThreadPoolExecutor(READERS) as pool, locked(library):
         doc = load(library)
         taken = {row.get("id", "").casefold() for row in (*doc["entries"], *doc["unread"]) if isinstance(row, dict)}
+        active, removed, added = {}, {}, {}
+        for entry in doc["entries"]:
+            index = active if entry["removed_at"] is None else removed
+            index.setdefault(song_key(entry), entry["id"])
         for dance, info in zip(dances, pool.map(checked, dances)):
             if isinstance(info, tuple): results.append(dict(ok=False, reason=info[0], detail=info[1]))
             else:
                 files = {key: info["files"][key] and dict(file=info["files"][key][0], name=dance[key].name) for key in paths}
                 if files["bgm"]: files["bgm"]["offset_s"] = dance["bgm_start"]
-                alike = [e for e in doc["entries"] if given(e) == given(files)]
-                same = next((e for e in alike if e["removed_at"] is None), None)
-                if same is not None:
-                    results.append(dict(ok=False, reason="already_imported", detail="the library has %s as %s" % (dance["source"].name, same["id"])))
+                identity = song_key(files)
+                if identity in active:
+                    results.append(dict(ok=False, reason="already_imported", detail="the library has %s as %s" % (dance["source"].name, active[identity])))
                 else:
                     # A song deleted before comes back as what the show list and the pages know it by.
-                    action = alike[0]["id"] if alike else "mmd_" + copy.unique(copy.slug(dance["source"].stem, "vmd"), lambda s: ("mmd_" + s).casefold() in taken)
+                    action = removed.get(identity) or "mmd_" + copy.unique(copy.slug(dance["source"].stem, "vmd"), lambda s: ("mmd_" + s).casefold() in taken)
                     for key in paths:
                         if files[key]: keep(library, dance[key], info["files"][key])
                     project = dict(title=dance["project"], role=dance["role"], place_frame=placed(dance["source"])[1]) if dance["project"] is not None else None
                     entry = dict(files, id=action, title=dance["title"], duration_s=info["seconds"], created_at=now(), removed_at=None, foot_lock=True,
                                  has_face=info["has_face"], project=project)
-                    doc["entries"] = [e for e in doc["entries"] if e["id"] != action] + [entry]; taken.add(action.casefold())
+                    added[action] = entry
+                    active[identity] = action
+                    taken.add(action.casefold())
                     results.append(dict(ok=True, id=action, title=entry["title"], duration_s=entry["duration_s"], has_bgm=entry["bgm"] is not None,
                                         warnings=[] if info["whole"] else ["vmd_tail"]))
             bar.counts["done"] += 1; bar.show("read", bar.counts["done"] / len(dances))
-        if any(result["ok"] for result in results): save(library, doc)
+        if added:
+            doc["entries"] = [e for e in doc["entries"] if e["id"] not in added] + list(added.values())
+            save(library, doc)
     return dict(ok=True, results=results)
 
 
