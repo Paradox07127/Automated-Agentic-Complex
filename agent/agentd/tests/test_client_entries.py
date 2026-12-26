@@ -44,15 +44,15 @@ class ClientEntriesTest(unittest.TestCase):
         for path, text in texts.items():
             path.write_text(text, encoding="utf-8", newline="")
         client_entries.remove(self.bin)
-        return {path: path.read_text(encoding="utf-8") for path in texts}
+        return {path: path.read_bytes().decode("utf-8") for path in texts}
 
     def test_our_entry_goes_and_every_other_byte_stays(self):
         for windows in (False, True):
             for newline in ("\n", "\r\n"):
                 with self.subTest(windows=windows, newline=newline):
                     pasted = {path: [text.replace("\n", newline) for text in pair] for path, pair in self.pasted(self.entry(windows=windows)).items()}
-                    self.after({path: before for path, (before, _) in pasted.items()})
-                    self.assertEqual({path: path.read_bytes().decode() for path in pasted}, {path: left for path, (_, left) in pasted.items()})
+                    remaining = self.after({path: before for path, (before, _) in pasted.items()})
+                    self.assertEqual(remaining, {path: left for path, (_, left) in pasted.items()})
 
     def test_an_entry_of_another_installation_or_program_stays(self):
         for entry in (self.entry(self.home / "elsewhere" / "bin"), {"command": "node", "args": ["agentic-complex", "mcp"]}):

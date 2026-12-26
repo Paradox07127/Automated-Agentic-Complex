@@ -1,15 +1,4 @@
-"""Practical task receipts, authority boundaries and embodied-response isolation."""
-from datetime import datetime, timezone
-from pathlib import Path
-import sys
-import tempfile
-import time
-from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
 
 
 class EmbodiedResponseTests(unittest.TestCase):
@@ -22,7 +11,6 @@ class EmbodiedResponseTests(unittest.TestCase):
             case.runtime.native_tools = [{'name': n, 'input_schema': {'type': 'object'}}
                                         for n in ('avatar_face', 'desktop_act')]
             case.runtime.native_handler = lambda name, args, **kw: calls.append(name) or {'accepted': True, 'completed': False}
-            # Offered to every mode but refused here, or never offered to this turn.
             refused = {'desktop_act': 'tool_not_allowed_in_mode', 'artifact_write': 'tool_not_allowed_in_mode',
                        'memory_propose': 'tool_not_available', 'work_start': 'tool_not_available'}
             def respond(session, prompt, options):

@@ -44,22 +44,19 @@ class Logged:
         return observed(f"r{self.reads}", "", "diff")
 
 
-def fake_bridge(test, *, refuse=()):
-    """Patch the only client constructor; returns the (session_id, method) of every finished native call.
-    refuse: {method: error code}."""
-    calls = []
+def fake_bridge(test, *, refuse=None):
+    calls, starts = [], {}
     def make(config, session_id, **kwargs):
-        client = SimpleNamespace(config=config, session_id=session_id, kwargs=kwargs)
+        if "started_at" in kwargs:
+            starts[session_id] = kwargs["started_at"]
         def call(name, args, **options):
             calls.append((session_id, name))
-            if name in dict(refuse):
-                raise ComputerUseError(dict(refuse)[name], 'synthetic')
+            if refuse and name in refuse:
+                raise ComputerUseError(refuse[name], 'synthetic')
             return {'ready': True}
-        client.call = call
-        return client
-    patcher = patch('tool_gateway.desktop.ComputerControlClient', side_effect=make)
-    patcher.start(); test.addCleanup(patcher.stop)
-    return calls
+        return SimpleNamespace(config=config, session_id=session_id, call=call)
+    test.enterContext(patch('tool_gateway.desktop.ComputerControlClient', side_effect=make))
+    return calls, starts
 
 
 class LeaseTests(unittest.TestCase):
@@ -68,7 +65,7 @@ class LeaseTests(unittest.TestCase):
         self.leases = desktop.DesktopLeases(lambda: self.config, lambda: None, lambda *args: None)
 
     def test_busy_desktop_never_cancels_other_session(self):
-        calls = fake_bridge(self, refuse={'desktop_status': 'desktop_busy'})
+        calls, _ = fake_bridge(self, refuse={'desktop_status': 'desktop_busy'})
         self.leases.enter('run-a'); self.leases.enter('run-b')
         self.assertEqual(self.leases.call('run-a', 'desktop_observe', {'target': {'pid': 1}}), {'ready': True})
         self.assertEqual(self.leases.call('run-b', 'desktop_status', {})['error']['code'], 'desktop_busy')
@@ -80,28 +77,24 @@ class LeaseTests(unittest.TestCase):
         until(self, lambda: len(calls) == 4, timeout=3)
         self.assertEqual(calls[3], ('own-1', 'desktop_cancel'))
 
-    def test_a_chat_run_began_when_its_line_was_said(self):
-        tools = ToolGateway(Mock())
-        with tools.session('run-a', 5.0):
-            self.assertEqual(tools.desktop._runs['run-a'].started_at, 5.0)
-
     def test_a_run_tells_the_shell_when_it_began_and_the_shell_keeps_it_from_a_cancel_to_its_end(self):
-        made, calls = [], []
-        def make(config, session_id, **kwargs):
-            made.append(kwargs)
-            return SimpleNamespace(config=config, session_id=session_id,
-                                   call=lambda name, args, **options: calls.append((session_id, name)) or {})
-        with patch('tool_gateway.desktop.ComputerControlClient', side_effect=make):
+        calls, starts = fake_bridge(self)
+        tools = ToolGateway(Mock(), computer_control=object)
+        for run, said in (('chat', 5.0), ('task', None)):
+            session = 'character:' + run
             before = time.time() * 1000
-            self.leases.enter('run-a')
-            entered = time.time() * 1000
-            self.leases.call('run-a', 'desktop_status', {})
-            self.assertTrue(before <= made[0]['started_at'] <= entered)
-            for reason, method in (('turn_cancelled', 'desktop_cancel'), ('run_end', 'desktop_release')):
-                self.leases.release('run-a', reason)
-                until(self, lambda: calls[-1] == ('character:run-a', method), timeout=3)
-                self.assertEqual(self.leases.call('run-a', 'desktop_status', {}), tool_error('stopped'))
-        self.assertEqual(len(calls), 3)
+            with tools.session(run, said):
+                entered = time.time() * 1000
+                tools.desktop.call(run, 'desktop_status', {})
+                if said is None:
+                    self.assertTrue(before <= starts[session] <= entered)
+                else:
+                    self.assertEqual(starts[session], said)
+                tools.desktop.release(run, 'turn_cancelled')
+                until(self, lambda: calls[-1] == (session, 'desktop_cancel'), timeout=3)
+                self.assertEqual(tools.desktop.call(run, 'desktop_status', {}), tool_error('stopped'))
+            until(self, lambda: calls[-1] == (session, 'desktop_release'), timeout=3)
+            self.assertEqual(tools.desktop.call(run, 'desktop_status', {}), tool_error('stopped'))
 
 
 class UserAtWork(unittest.TestCase):

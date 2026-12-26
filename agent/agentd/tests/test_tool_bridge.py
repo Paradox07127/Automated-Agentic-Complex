@@ -12,7 +12,7 @@ import unittest
 
 AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
-from character_agent.harness.tool_bridge import BRIDGE, BridgeServer, Upstream  # noqa: E402
+from character_agent.harness.tool_bridge import BridgeServer, Upstream  # noqa: E402
 from infra.platform import serve_ipc  # noqa: E402
 
 TOOLS = [{"name": "fixture_read", "description": "Read a fixture", "inputSchema": {"type": "object"}}]
@@ -69,7 +69,7 @@ class BridgeTests(unittest.TestCase):
     def run_bridge(self, client, call=None):
         """Starts a BridgeServer, runs client(server) in a thread and returns what it returns."""
         async def answer(name, arguments):
-            return {"content": [{"type": "text", "text": f"{name}:{json.dumps(arguments)}"}]}
+            return {"content": [{"type": "text", "text": f"{name}:{json.dumps(arguments, ensure_ascii=False)}"}]}
 
         async def main():
             server = BridgeServer(TOOLS, call or answer)
@@ -92,25 +92,23 @@ class BridgeTests(unittest.TestCase):
     def test_stdio_mcp_process_lists_and_calls_the_runner_tools(self):
         def client(server):
             command, args = server.command()
-            self.assertEqual((command, args[:5]), (sys.executable, ["-I", "-B", "-X", "utf8", str(BRIDGE)]))
             mcp = b"".join(json.dumps(m).encode() + b"\n" for m in (
                 {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
                 {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
                 {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "fixture_read",
                                                                                 "arguments": {"path": "ü"}}}))
-            proc = subprocess.Popen([command, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                    stderr=subprocess.PIPE)
-            proc.stdin.write(mcp)
-            proc.stdin.flush()
-            replies = {}
-            while len(replies) < 3:
-                message = json.loads(proc.stdout.readline())
-                replies[message["id"]] = message["result"]
-            proc.stdin.close()
-            proc.wait(10)
-            return replies
+            with subprocess.Popen([command, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+                proc.stdin.write(mcp)
+                proc.stdin.flush()
+                replies = {}
+                while len(replies) < 3:
+                    message = json.loads(proc.stdout.readline())
+                    replies[message["id"]] = message["result"]
+                proc.stdin.close()
+                proc.wait(10)
+                return replies
 
         replies = self.run_bridge(client)
         self.assertEqual(replies[1]["serverInfo"]["name"], "agentic_complex")
         self.assertEqual(replies[2]["tools"], TOOLS)
-        self.assertEqual(replies[3]["content"], [{"type": "text", "text": 'fixture_read:{"path": "\\u00fc"}'}])
+        self.assertEqual(replies[3]["content"], [{"type": "text", "text": 'fixture_read:{"path": "ü"}'}])

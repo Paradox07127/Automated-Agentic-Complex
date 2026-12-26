@@ -1,6 +1,5 @@
 from pathlib import Path
 import sys
-import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -12,8 +11,6 @@ import support
 class AgentSnapshotTest(unittest.TestCase):
     def setUp(self):
         support.enable_plugins(self)
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
         self.server = AgentdServer(("127.0.0.1", 0), "hook-token", support.UI, tick_interval=3600)
         support.give_stores(self, self.server)
         self.server.timed = None
