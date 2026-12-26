@@ -167,6 +167,7 @@ export function ChatPage() {
     const code = r.final && !r.cancelled && r.error ? failedOf(r).code : null;
     if (code) liveCodes.current.set(r.line_id, code);
   }
+  const posting = useRef(new Set<string>());
   const failureOf = (turnId: string) => {
     const at = wire.findIndex((w) => w.turn_id === turnId);
     const turn = wire[at]!;
@@ -176,11 +177,16 @@ export function ChatPage() {
     // Other sources store her cue as user_text, which he never said.
     const said = !history && (turn.source === 'text' || turn.source === 'voice') ? turn.user_text : undefined;
     const later = history ? [] : wire.slice(at + 1);
-    // A line already sent again and answered is not offered again.
-    const answered = later.some((w) => w.user_text === said && w.state !== 'failed');
-    // A reply that came after it shows the engine answers again.
+    const again = replies.find((r) => r.retryOf === turnId && !r.cancelled && !r.error);
+    const answered = again?.final || later.some((w) => w.user_text === said && w.state !== 'failed' && w.state !== 'cancelled');
+    const retry = () => {
+      // A double press can arrive before the new line is drawn.
+      if (!said || posting.current.has(turnId)) return;
+      posting.current.add(turnId);
+      void resend.current(said, {}, { conv, character, retryOf: turnId }).finally(() => posting.current.delete(turnId));
+    };
     const helps = canRetry(f?.code, turn.started_at * 1000, runtime.data?.wire.mended_at) || later.some((w) => w.state === 'completed');
-    return { reason: f?.reason ?? t('turn.failedUnknown'), code: f?.code ?? null, detail: f?.detail ?? null, helps, ...(said && !answered ? { retry: () => void resend.current(said) } : {}) };
+    return { reason: f?.reason ?? t('turn.failedUnknown'), code: f?.code ?? null, detail: f?.detail ?? null, helps, ...(said && !answered ? { retry, busy: !!again } : {}) };
   };
 
   const { failed, setFailed, dropFailed, notice, setNotice, sending, setSending, draft, setDraft, quote, setQuote, dropped, setDropped, quoteLine, quoteLive } = useSendState(conv, character, wire);

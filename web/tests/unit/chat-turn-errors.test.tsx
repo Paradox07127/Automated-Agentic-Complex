@@ -29,20 +29,28 @@ describe('a failed reply says why and what to do', () => {
     expect(window.location.hash).toContain('item=apikey');
   });
 
-  it('read back from the history, with the reason agentd keeps with the turn; only his own words are sent again', async () => {
+  it('shows a stored failure and retries only the user’s words, once until cancelled', async () => {
     const at = NOW / 1000 - 60;
     const turn = { event_id: 'e', character_id: 'aster', persona_revision: null, started_at: at, ended_at: at + 2, conversation_id: C1, reply: '', state: 'failed', failure: { code: 'network', detail: 'ECONNRESET' } };
-    const stored: MockRoute = { method: 'GET', path: '/conversations/:id/turns', handler: () => ({ status: 200, body: { before: null, turns: [
+    const turns = [
       { ...turn, id: 1, turn_id: 'line-old', source: 'text', user_text: '早上好' },
       { ...turn, id: 2, turn_id: 'line-cue', source: 'proactive', user_text: '<event kind="idle"/>' },
-    ] } }) };
+    ];
+    const stored: MockRoute = { method: 'GET', path: '/conversations/:id/turns', handler: () => ({ status: 200, body: { before: null, turns: [...turns] } }) };
     const b = chatBridge([stored, takesLines()], (base) => ({ logs: { ...base.logs, errors: async () => ({ records: [] }) } }));
     const thread = await mountChat('', '早上好');
     expect(await within(thread).findAllByText(/连不上需要的网络服务/)).toHaveLength(2);
     fireEvent.click(within(thread).getAllByRole('button', { name: '详情' })[0]!);
     expect(within(thread).getByText('ECONNRESET')).toBeTruthy();
+    const retry = within(thread).getByRole('button', { name: '重试' });
+    await act(async () => { retry.click(); retry.click(); });
+    expect(within(thread).getByText(/正在写回复/)).toBeTruthy();
+    fireEvent.click(retry);
+    expect(b.of('POST', SEND)).toEqual([{ text: '早上好' }]);
+    turns.push({ ...turns[0]!, id: 3, turn_id: 'line-1', state: 'cancelled' });
+    await act(async () => b.emit('line', { line_id: 'line-1', final: true, cancelled: true, conversation_id: C1 }));
     fireEvent.click(within(thread).getByRole('button', { name: '重试' }));
-    await waitFor(() => expect(b.of('POST', SEND)).toEqual([{ text: '早上好' }]));
+    expect(b.of('POST', SEND)).toEqual([{ text: '早上好' }, { text: '早上好' }]);
   });
 });
 

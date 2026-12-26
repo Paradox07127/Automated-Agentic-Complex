@@ -71,7 +71,8 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
     }
     const sent: SendOptions = { look: !!options.look, ...(scope_id ? { scope_id } : {}), ...(options.quote_turn ? { quote_turn: options.quote_turn } : {}) };
     const local = `local-${++localIds}`;
-    d.addReply({ line_id: local, conversation_id: convId, ...(convId ? {} : { opened: from }), run_id: null, generation: 0, said: text, options: sent, at: appNow(), side: false });
+    d.addReply({ line_id: local, conversation_id: convId, ...(convId ? {} : { opened: from }), retryOf: to.retryOf,
+      run_id: null, generation: 0, said: text, options: sent, at: appNow(), side: false });
     let swapped = false;
     try {
       for (let swap = away; ; swap = true) {

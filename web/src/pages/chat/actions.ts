@@ -40,6 +40,8 @@ export interface SendTarget {
   character: string | null;
   /** The failed line this send retries. */
   failed?: string;
+  /** A retry from history, distinct from another message with the same words. */
+  retryOf?: string;
 }
 
 /** What 停止 stops, fixed when its dialog opens: a piece of her work, else the run of `conv`. */

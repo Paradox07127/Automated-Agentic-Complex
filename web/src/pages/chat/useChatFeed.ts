@@ -10,6 +10,7 @@ export interface LiveReply {
   line_id: string;
   /** The local id it showed under before its 202; kept as its React key. */
   key?: string;
+  retryOf?: string;
   /** The conversation it was sent to (null until a first line has opened one); another conversation does not show it. */
   conversation_id: string | null;
   /** Sent with no topic yet: the `newTopic` key it was sent from, where it shows until the list names the topic it opened. */
