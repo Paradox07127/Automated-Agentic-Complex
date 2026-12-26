@@ -1,6 +1,7 @@
 """Protocol tests use fake HTTP/SSE and RSA keys; never use a real account or paid inference."""
 import contextlib
 import functools
+import gzip
 import json
 import os
 from pathlib import Path
@@ -27,7 +28,7 @@ import support
 from support import give_stores, assert_private, link_file, serve_in_thread
 
 
-def service(test, answers):
+def service(test, answers, *, compressed=False):
     """A model service on this machine: answers holds the JSON of each path. Returns its address and what it was asked."""
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     asked = []
@@ -39,6 +40,9 @@ def service(test, answers):
             found = answers.get(self.path)
             body = json.dumps({} if found is None else found).encode()
             self.send_response(404 if found is None else 200)
+            if compressed:
+                body = gzip.compress(body)
+                self.send_header("Content-Encoding", "gzip")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -295,36 +299,15 @@ class ModelsTest(unittest.TestCase):
         self.assertEqual((str(failed.exception), failed.exception.detail), ("pi_models_unreadable", None))
         self.assertFalse(self.settings.public()["backends"]["pi_catalog"]["has_key"])
 
-    def test_the_model_list_of_a_compatible_api_on_this_machine_skips_the_environment_s_proxy(self):
-        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-        seen = []
-
-        class Answer(BaseHTTPRequestHandler):
-            def do_GET(self):
-                seen.append((self.server.name, self.path, self.headers.get("Authorization")))
-                body = json.dumps({"data": [{"id": "local-model"}]}).encode()
-                self.send_response(200 if self.server.name == "model" else 502)
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-
-            def log_message(self, *args):
-                pass
-        servers = {}
-        for name in ("model", "proxy"):
-            servers[name] = ThreadingHTTPServer(("127.0.0.1", 0), Answer)
-            servers[name].name = name
-            serve_in_thread(servers[name])
-            self.addCleanup(servers[name].server_close)
-            self.addCleanup(servers[name].shutdown)
-        proxy = f"http://127.0.0.1:{servers['proxy'].server_port}"
-        self.settings.llm_url = f"http://127.0.0.1:{servers['model'].server_port}/v1"
+    def test_a_local_compatible_api_lists_compressed_models_without_using_the_proxy(self):
+        url, asked = service(self, {"/v1/models": {"data": [{"id": "local-model"}]}}, compressed=True)
+        proxied = support.environment_proxy(self)
+        self.settings.llm_url = url + "/v1"
         self.config("compatible", api_key="local-key")
-        with patch.dict(os.environ, {"HTTP_PROXY": proxy, "http_proxy": proxy, "ALL_PROXY": proxy, "all_proxy": proxy}):
-            for name in ("NO_PROXY", "no_proxy"):
-                os.environ.pop(name, None)
-            models = self.settings.catalog(self.no_pi)["models"]
-        self.assertEqual(([m["id"] for m in models], seen), (["local-model"], [("model", "/v1/models", "Bearer local-key")]))
+        models = self.settings.catalog(self.no_pi)["models"]
+        self.assertEqual([m["id"] for m in models], ["local-model"])
+        self.assertEqual(asked, [("/v1/models", "Bearer local-key", None)])
+        self.assertFalse(proxied())
 
     def no_pi(self, provider):
         self.fail("a compatible API lists its own models")

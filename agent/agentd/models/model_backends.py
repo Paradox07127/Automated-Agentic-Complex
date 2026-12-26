@@ -388,8 +388,9 @@ class ModelSettings:
                         raise ModelError("model_list_unavailable", failure_detail(
                             f"GET {url} -> HTTP {raw.status_code} response too large", (key,)))
                     chunks.append(chunk)
-                response = httpx.Response(raw.status_code, headers=raw.headers, content=b"".join(chunks),
-                                          request=raw.request)
+                # iter_bytes already decoded the Content-Encoding.
+                response = httpx.Response(raw.status_code, content=b"".join(chunks), request=raw.request,
+                                          headers={"Content-Type": raw.headers.get("Content-Type", "application/json")})
         except httpx.HTTPError as error:
             raise ModelError("provider_unreachable", failure_detail(f"GET {url}: {type(error).__name__}: {error}", (key,))) from None
         check_response(response, key, field == "models")
