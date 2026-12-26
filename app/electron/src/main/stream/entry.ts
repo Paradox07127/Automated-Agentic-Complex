@@ -4,6 +4,7 @@ import type { Rectangle } from 'electron';
 import type { AgentdApi } from '../../common/c6.ts';
 import type { CollaborationAction } from '../../common/desktop-action.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
+import type { AgentdReply } from '../../common/screen-context.ts';
 
 export type Scope = 'display' | 'window';
 type SharingIssue = 'disabled' | 'paused' | 'grants' | 'key' | 'connection' | 'limit' | 'busy' | 'ended' | 'denied' | 'model';
@@ -20,6 +21,7 @@ interface Ports {
   /** The first-start notice for `scope`; true when the user accepted it. */
   notice(scope: Scope, chat: boolean): Promise<boolean>;
   consent(chat: boolean): void;
+  starting(scope: Scope | null, panel?: AbortSignal): ((result: AgentdReply | null) => void) | undefined;
   inform(problem: SharingIssue): void;
 }
 
@@ -39,29 +41,35 @@ function problem(code: unknown): SharingIssue {
 
 export function collaborationEntry(p: Ports) {
   let request: object | null = null;
+  let stopping: Promise<AgentdReply | null> | null = null;
   const granted = (value: unknown) => value === 'granted' || value === 'notApplicable';
-  /** `current`: a panel's restart is dropped once this says that panel is gone. */
-  return async (op: CollaborationAction, options?: { current(): boolean }): Promise<void> => {
+  const enter = async (op: CollaborationAction, panel?: AbortSignal): Promise<void> => {
     if (op === 'focus') {
       if (!p.focus()) p.inform('ended');
       return;
     }
     if (op === 'stop') {
-      request = null;
-      const stopped = await p.client.json('POST', '/live/stop').catch(() => null);
+      enter.cancelStart();
+      if (stopping) return;
+      p.starting(null);
+      stopping = p.client.json('POST', '/live/stop').catch(() => null);
+      const stopped = await stopping;
+      stopping = null;
       if (stopped?.status !== 200) p.inform('connection');
       return;
     }
     if (request) return;
     const ticket = request = {};
+    const current = () => ticket === request && !panel?.aborted;
     const check = () => {
-      if (ticket !== request || options?.current() === false) return false;
+      if (!current()) return false;
       if (!p.enabled()) { p.inform('disabled'); return false; }
       if (p.paused()) { p.inform('paused'); return false; }
       return true;
     };
     try {
       const scope = p.scope();
+      if (stopping && (await stopping)?.status !== 200) return;
       if (!check()) return;
       const key = await p.client.json('GET', '/live/key');
       if (!check()) return;
@@ -81,14 +89,19 @@ export function collaborationEntry(p: Ports) {
         p.consent(chat);
         if (!await ready()) return;
       }
-      const result = await p.client.json('POST', '/live/start', { scope });
-      if (request === ticket && result.status !== 200 && result.body?.error !== 'stopped') p.inform(problem(result.body?.error));
+      if (!check()) return;
+      const started = p.starting(scope, panel);
+      const result = await p.client.json('POST', '/live/start', { scope }).catch(() => null);
+      started?.(result);
+      if (current() && result?.status !== 200 && result?.body?.error !== 'stopped') p.inform(problem(result?.body?.error));
     } catch {
-      if (request === ticket) p.inform('connection');
+      if (current()) p.inform('connection');
     } finally {
       if (request === ticket) request = null;
     }
   };
+  enter.cancelStart = () => { request = null; };
+  return enter;
 }
 
 /** Initial placement only. Never move an open review or a panel positioned by its user. */

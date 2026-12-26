@@ -28,8 +28,8 @@ interface PanelOptions extends Pick<BarPorts, 'dictation' | 'draftTarget' | 'lis
   avoid(): Rectangle[];
   /** Takes the bar's microphone button; false when another take runs. */
   press?(phase: PressPhase, page: WebContents, to: { share: SharedVoicePress }): boolean;
-  withdraw(cause: string): void;
-  restart(options: { current(): boolean }): Promise<void>;
+  withdraw(cause: string, id: string): void;
+  restart(panel: AbortSignal): Promise<void>;
 }
 
 export class CollaborationPanel {
@@ -39,6 +39,7 @@ export class CollaborationPanel {
   private ready = false;
   private view: BarView | null = null;
   private standby = false;
+  private restart: AbortController | null = null;
   private speaking = false;
   private readonly o: PanelOptions;
   private handoff: Promise<boolean> | null = null;
@@ -128,6 +129,8 @@ export class CollaborationPanel {
       return;
     }
     const position = this.standby && old ? this.extent(old, REST) : null, unsent = this.standby ? this.bar!.unsent : '';
+    this.restart?.abort();
+    this.restart = null;
     this.bar?.close();
     this.bar = this.win = this.handoff = this.view = this.placed = null;
     this.standby = this.ready = false;
@@ -158,7 +161,7 @@ export class CollaborationPanel {
       },
       hasKeyboard: () => win.isFocused(),
       copy: text => clipboard.writeText(text),
-      restart: () => this.o.restart({ current }),
+      restart: () => this.o.restart((this.restart ??= new AbortController()).signal),
       end: () => end(),
       after: (ms, fn) => afterSeconds(ms / 1000, fn), now: Date.now,
       draftTarget: this.o.draftTarget, dictation: this.o.dictation, listensOn: this.o.listensOn, mayListen: this.o.mayListen, check: this.o.check, log: this.o.log,
@@ -172,10 +175,10 @@ export class CollaborationPanel {
         // An end agentd did not take leaves sharing on with no bar: ask once more, then stop it here.
         for (let attempt = 0; attempt < 2; attempt++) {
           const r = await input({ phase: 'end', mode: 'ask' }).catch(() => null);
-          if (r?.status === 200) return;
+          if (r?.status === 200 || this.win) return;
           this.o.log('end ' + (r ? 'status=' + r.status : 'connection failed'));
         }
-        this.o.withdraw('panel_end_failed');
+        this.o.withdraw('panel_end_failed', id);
       })();
     };
     win.setAlwaysOnTop(true, 'floating');

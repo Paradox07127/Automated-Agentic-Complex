@@ -405,12 +405,25 @@ test('a lost connection keeps only the entry while manual end and permission los
 
 test('an end of agentd keeps the bar on standby while the plug-in is on, and the plug-in going off closes it, also while agentd is away', async () => {
   const shown: [string | null, boolean][] = [], o = { enabled: true, panel: ((id, _, keep) => { shown.push([id, !!keep]); }) satisfies LiveStreamPorts['panel'] };
-  const { stream } = await streaming(o);
+  const { stream, h } = await streaming(o);
   stream.agentd(false);
   assert.deepEqual(shown, [['session', false], [null, true]]);
+  stream.agentd(true);
+  await settle();
+  stream.sampled(sample(640));
+  assert.deepEqual(shown.at(-1), ['session', false]);
+  assert.equal(h.shares.at(-1)?.stopped, false);
+  stream.agentd(false);
   o.enabled = false;
   stream.agentd(false);
   assert.deepEqual(shown.at(-1), [null, false]);
+  o.enabled = true;
+  stream.agentd(true);
+  await settle();
+  stream.sampled(sample(640));
+  assert.equal(h.shares.at(-1)?.stopped, true);
+  assert.equal(stream.status().on, false);
+  stream.agentd(false);
 });
 
 test('she may not act, and the view is dropped, under secure input, an unverified bar focus or an unclear focus', async () => {
@@ -494,4 +507,50 @@ test('an end the bar could not deliver stops the desktop share here and asks age
   assert.deepEqual(h.inputs.at(-1), { session_id: 'session', phase: 'end', mode: 'ask' });
   assert.equal(stream.status().receiving, false);
   stream.agentd(false);
+});
+
+test('a restart cancelled from the old bar never opens a capture, and its late end cannot stop the next session', async () => {
+  for (const order of ['feed first', 'reply first', 'new scope refused', 'other session', 'other scope', 'plug-in off', 'service lost']) {
+    const panels: (string | null)[] = [];
+    const options = { state: OFF, enabled: true, panel: (id: string | null) => { panels.push(id); } };
+    const { stream, h } = await streaming(options);
+    const panel = new AbortController(), old = { ...ON, scope: 'display' };
+    const started = stream.starting('display', panel.signal);
+    if (order === 'feed first') {
+      h.live(old);
+      panel.abort();
+    }
+    if (order === 'plug-in off' || order === 'service lost') {
+      if (order === 'plug-in off') options.enabled = false;
+      stream.agentd(order === 'plug-in off');
+      options.enabled = true;
+      h.state = old;
+      stream.agentd(true);
+      await settle();
+      stream.sampled(sample(640));
+    }
+    started({ status: 200, body: old });
+    panel.abort();
+    if (order === 'new scope refused') {
+      stream.starting('window')({ status: 409, body: { error: 'already_sharing' } });
+    } else if (order === 'other session') {
+      stream.starting('display')({ status: 200, body: { ...old, session_id: 'other' } });
+    } else if (order === 'other scope') {
+      stream.starting('window')({ status: 200, body: old });
+    }
+    h.live(old);
+    assert.equal(h.shares.length, 0, order);
+    assert.equal(panels.some(Boolean), false);
+    assert.equal(stream.status().phase, 'stopped');
+    assert.deepEqual(h.inputs, [{ phase: 'end', mode: 'ask', session_id: 'session' }]);
+    h.live(OFF);
+    const next = { ...ON, session_id: 'next', scope: 'window' };
+    const allowed = stream.starting('window');
+    if (order === 'feed first') h.live(next);
+    allowed({ status: 200, body: next });
+    if (order !== 'feed first') h.live(next);
+    stream.withdraw('panel_end_failed', 'session');
+    assert.deepEqual([panels.at(-1), h.shares.at(-1)?.stopped, stream.status().on], ['next', false, true]);
+    stream.agentd(false);
+  }
 });

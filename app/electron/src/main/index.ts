@@ -547,6 +547,7 @@ function syncPlugins(): void {
   desktop?.pushState();
   syncAttentionDemand();
   context?.agentd(running && plan().has('context'));
+  if (!running || !pluginsNow().screen_live) collaborate.cancelStart();
   live?.agentd(running);
   const capture = pluginsNow().motion_capture;
   if (!capture) mocap.clearSources();
@@ -963,8 +964,8 @@ const collaboration: CollaborationPanel = new CollaborationPanel({
   mayListen: (since = 0) => attention!.checkedAt >= since && pushToTalk!.voice !== 'off' && !appHidden() && !attention!.systemPaused && !attention!.othersRecord && !['meeting', 'sharing'].includes(attention!.user.doing),
   check: () => attention!.check(),
   // The saved scope, not the ended session's.
-  restart: async (options) => { await collaborate('start', options); },
-  withdraw: cause => live?.withdraw(cause),
+  restart: panel => collaborate('start', panel),
+  withdraw: (cause, id) => live?.withdraw(cause, id),
 });
 
 function collaborationAreas(): KeepClearRect[] {
@@ -976,6 +977,7 @@ function collaborationAreas(): KeepClearRect[] {
 }
 const collaborate = collaborationEntry({
   client: agentdClient,
+  starting: (scope, panel) => live?.starting(scope, panel),
   enabled: () => !!live && pluginsNow().screen_live,
   paused: () => hostLink.hidden,
   focus: () => collaboration.focus(),
@@ -1431,6 +1433,8 @@ function setAvatarHidden(hidden: boolean, reason = 'user'): void {
     camera.closeup.end();
     // The service revokes sharing on hide. Drop the window immediately so an outstanding
     // draft_begin reply cannot open the microphone after the character disappears.
+    collaborate.cancelStart();
+    live?.starting(null);
     collaboration.show(null);
     cardTable?.hidden();
     endLiveFollows();

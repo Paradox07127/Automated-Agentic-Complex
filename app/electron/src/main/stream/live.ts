@@ -52,13 +52,14 @@ export class LiveStream {
   private surface: PageSurface | null = null;
   private readonly layouts = new Map<string, PageFit>();
   private share: Share | null = null;
-  private failed: 'connection_failed' | 'permission_denied' | 'capture_failed' | null = null;
+  private failed: 'connection_failed' | 'permission_denied' | 'capture_failed' | 'stopped' | null = null;
   private helperUp = false;
   private grant: BlacklistRules | null = null;
   private frameSide: number | null = null;
   private sample: AttentionSample | null = null;
   /** agentd's live session; null while none is on. */
   private sessionId: string | null = null;
+  private opening?: { scope: CollaborationState['scope'] | null; panel?: AbortSignal; id?: string | null; waiting?: Record<string, unknown> };
   private captureId: string | null = null;
   /** The capture failed under this id: agentd gives another one when it wants the next. */
   private brokenCapture: string | null = null;
@@ -86,6 +87,19 @@ export class LiveStream {
   }
 
   status(): CollaborationState { return this.summary; }
+
+  /** The session can arrive over the feed before or after the start request returns. */
+  starting(scope: CollaborationState['scope'] | null, panel?: AbortSignal) {
+    const opening = this.opening = { scope, panel, id: scope ? undefined : null };
+    return (result: AgentdReply | null) => {
+      const current = this.opening;
+      if (current !== opening) return;
+      current.id = result?.status === 200 && typeof result.body?.session_id === 'string' ? result.body.session_id : null;
+      const waiting = current.waiting;
+      current.waiting = undefined;
+      if (waiting) this.state(waiting);
+    };
+  }
 
   private report(state: Record<string, unknown>, force = false) {
     const next = collaborationState(state);
@@ -144,9 +158,10 @@ export class LiveStream {
   }
 
   /** Stops sharing here and asks agentd to end. */
-  withdraw(cause: string, error?: 'permission_denied' | 'capture_failed') {
-    if (!this.sessionId || this.failed) return;
-    this.failed = error ?? 'connection_failed';
+  withdraw(cause: string, id = this.sessionId) {
+    if (!id || id !== this.sessionId || this.failed) return;
+    const error = cause === 'permission_denied' || cause === 'capture_failed' ? cause : undefined;
+    this.failed = error ?? (cause === 'start_cancelled' ? 'stopped' : 'connection_failed');
     this.withdrawn = cause;
     this.logEnded(cause);
     this.ports.panel(null, this.scope);
@@ -186,6 +201,7 @@ export class LiveStream {
   /** agentd runs (true) or stopped (false); the stream works only while the plug-in is on too. */
   agentd(running: boolean): void {
     const on = this.ports.enabled(), active = running && on;
+    if (!on || !running && (this.opening || this.failed)) this.opening = { scope: null, id: null };
     if (active === this.active) {
       // The plug-in can go off while the bar is on standby for an agentd that ended.
       if (!on) this.ports.panel(null, this.scope);
@@ -405,6 +421,11 @@ export class LiveStream {
   private state(s: Record<string, unknown>): void {
     const id = s.on === true && typeof s.session_id === 'string' ? s.session_id : null;
     const replaced = this.sessionId !== id, on = id !== null, was = this.sessionId !== null;
+    const opening = this.opening;
+    if (opening && opening.id === undefined) {
+      opening.waiting = id && replaced ? s : undefined;
+      if (opening.waiting) return;
+    }
     this.awaitingFirstFrame = s.phase === 'readingView' && !s.receiving;
     const capture = id && s.wanted === true && typeof s.capture_id === 'string' && s.capture_id ? s.capture_id : null;
     if (this.captureId !== capture) {
@@ -436,6 +457,10 @@ export class LiveStream {
       this.panelPhase = null;
       this.grant = id ? this.ports.blacklist() : null;
       this.inputToken = null;
+      if (id && opening) {
+        if (opening.panel?.aborted || opening.id !== id || opening.scope !== s.scope) return this.withdraw('start_cancelled');
+        this.opening = undefined;
+      }
       // Release the grant normally. Only the visible entry survives a lost connection.
       const standby = !id && ['connection_failed', 'connection_lost', 'response_failed', 'provider_error'].includes(s.ended as string);
       this.ports.panel(id, this.scope, standby);
@@ -482,13 +507,13 @@ export class LiveStream {
 
   private lost(reason: string) {
     if (reason === 'view_changed' || reason === 'paused') return this.dropView();
-    if (reason === 'permission_denied') return this.withdraw('permission_denied', reason);
+    if (reason === 'permission_denied') return this.withdraw(reason);
     if (reason.startsWith('blocked:')) {
       this.ports.log('LIVE not_shared reason=' + reason.slice('blocked:'.length));
       // The one asking now need not wait out the first picture's time limit.
       return this.dropView(this.awaitingFirstFrame && !this.ports.panelFocused() ? 'blocked' : undefined);
     }
-    if (this.panelPhase !== null) return this.withdraw('capture_failed', 'capture_failed');
+    if (this.panelPhase !== null) return this.withdraw('capture_failed');
     this.brokenCapture = this.captureId;
     this.stopShare('capture_failed');
   }

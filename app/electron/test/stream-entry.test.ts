@@ -10,14 +10,15 @@ import type { FakeAnswer } from './fake-helper.ts';
 function setup(f: { consented?: boolean; accept?: boolean } = {}) {
   const calls: unknown[] = [];
   const s = { grant: true, saved: true, shared: false, chat: false, enabled: true, consented: f.consented ?? true, accept: f.accept ?? true,
-    scope: 'display' as 'display' | 'window', hold: Promise.resolve(), asked: Promise.resolve() };
+    scope: 'display' as 'display' | 'window', hold: Promise.resolve(), asked: Promise.resolve(), stopping: Promise.resolve() };
   const entry = collaborationEntry({
     client: { json: async (_, path, body) => {
       if (path === '/live/key') return { status: 200, body: { has_key: s.saved, shared: s.shared, chat: s.chat } };
       calls.push([path, body]);
+      if (path === '/live/stop') await s.stopping;
       return { status: 200, body: {} };
     } },
-    enabled: () => s.enabled, paused: () => false, focus: () => { calls.push('focus'); return true; },
+    starting: () => undefined, enabled: () => s.enabled, paused: () => false, focus: () => { calls.push('focus'); return true; },
     permissions: async (): Promise<FakeAnswer> => {
       await s.hold;
       return { ok: true, result: { accessibility: 'notApplicable', screenRecording: s.grant ? 'granted' : 'denied' } };
@@ -52,11 +53,17 @@ test('a start sends the saved scope without a question; revoked grants or a conc
   s.hold = new Promise<void>(ok => { finish = ok; });
   const old = entry('start');
   await settle(4);
-  await entry('stop');
+  const wait = Promise.withResolvers<void>();
+  s.stopping = wait.promise;
+  const stop = entry('stop');
   finish();
   await old;
   s.scope = 'window';
-  await entry('start');
+  const next = entry('start');
+  await settle();
+  assert.deepEqual(calls, [['/live/stop', undefined]], 'a late stop must not reach the new session');
+  wait.resolve();
+  await Promise.all([stop, next]);
   assert.deepEqual(calls, [['/live/stop', undefined], ['/live/start', { scope: 'window' }]]);
 });
 
@@ -87,18 +94,24 @@ test("a session starts on the AI engine's key, and on the chat's model only afte
   assert.deepEqual(calls.slice(1), ['notice:display:chat', 'consent', ['/live/start', { scope: 'display' }]]);
 });
 
-test("the main window's stop while the first notice is open cancels that start, even when the notice is then accepted", async () => {
-  const { entry, calls, s } = setup({ consented: false });
-  const run = mainDesktopAction((op) => entry(op));
-  let answer!: () => void;
-  s.asked = new Promise<void>(ok => { answer = ok; });
-  const start = run(['collaborate', 'start'], null);
-  await settle(4);
-  assert.deepEqual(calls, ['notice:display']);
-  assert.equal(await run(['collaborate', 'stop'], null), null);
-  answer();
-  await start;
-  assert.deepEqual(calls, ['notice:display', ['/live/stop', undefined]]);
+test('stopping or losing the service invalidates the open notice without blocking a fresh start', async () => {
+  for (const stop of [true, false]) {
+    const { entry, calls, s } = setup({ consented: false });
+    const run = mainDesktopAction((op) => entry(op));
+    const answer = Promise.withResolvers<void>();
+    s.asked = answer.promise;
+    const start = run(['collaborate', 'start'], null);
+    await settle(4);
+    assert.deepEqual(calls, ['notice:display']);
+    if (stop) assert.equal(await run(['collaborate', 'stop'], null), null);
+    else entry.cancelStart();
+    answer.resolve();
+    await start;
+    assert.deepEqual(calls, stop ? ['notice:display', ['/live/stop', undefined]] : ['notice:display']);
+    s.scope = 'window';
+    await entry('start');
+    assert.deepEqual(calls.slice(-3), ['notice:window', 'consent', ['/live/start', { scope: 'window' }]]);
+  }
 });
 
 test('a page may not send the start itself: the route is the host\'s alone', () => {
@@ -108,11 +121,10 @@ test('a page may not send the start itself: the route is the host\'s alone', () 
 
 test('a restart from a timed-out panel cannot revive a closed session', async () => {
   const { entry, calls } = setup();
-  let visible = false;
-  const resume = { current: () => visible };
-  await entry('start', resume);
+  const panel = new AbortController();
+  panel.abort();
+  await entry('start', panel.signal);
   assert.deepEqual(calls, []);
-  visible = true;
-  await entry('start', resume);
+  await entry('start', new AbortController().signal);
   assert.deepEqual(calls, [['/live/start', { scope: 'display' }]]);
 });
