@@ -208,11 +208,12 @@ describe('演出列表 on disk', () => {
     expect(result.current.items).toEqual(IDS);
   });
 
-  it('takes one edit at a time, the newest last, and shows the list on disk once a save fails', async () => {
+  it('keeps the latest edit and restores the saved show without playing it when that edit fails', async () => {
     vi.spyOn(bridge.character, 'getPlaylist').mockResolvedValue(LIST);
     const first = deferred<{ ok: true }>();
     const second = deferred<{ ok: true }>();
     const set = vi.spyOn(bridge.character, 'setPlaylist').mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const play = vi.spyOn(bridge.avatar, 'playPlaylist').mockResolvedValue({ ok: true });
     const { result } = renderHook(() => useSetlist('si', playable, true));
     await act(async () => {});
     await act(async () => result.current.move(0, 1));
@@ -223,7 +224,11 @@ describe('演出列表 on disk', () => {
     expect(result.current.items).toEqual(['mmd_b', 'mmd_a']);
     expect(set).toHaveBeenCalledTimes(2);
     expect(set).toHaveBeenLastCalledWith('si', { items: ['mmd_b', 'mmd_a'], loop: 'all', speed: 2 });
+    await act(async () => result.current.toggle());
     await act(async () => second.reject({ code: 'failed' }));
     expect(result.current).toMatchObject({ items: IDS, modes: { speed: 1, loop: 'off' } });
+    expect(play).not.toHaveBeenCalled();
+    await act(async () => result.current.toggle());
+    expect(play).toHaveBeenCalled();
   });
 });

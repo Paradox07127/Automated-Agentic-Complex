@@ -140,16 +140,21 @@ export function useSetlist(character: string, ids: ReadonlySet<string>, active: 
     }
     save({ ...saved, items: kept.concat(next.slice(i)) });
   };
-  // The desktop plays the list on disk, so it starts once the edits are there.
+  // The desktop reads the list from disk. A refused last edit would play a different show.
   const play = (...from: Parameters<ReturnType<typeof getBridge>['avatar']['playPlaylist']>) =>
     void (async () => {
-      for (let s: Promise<void> | null = null; s !== saves.current; await s) s = saves.current;
-    })()
-      .then(() => getBridge().avatar.playPlaylist(...from))
-      .then((r) => {
-        if (!r.ok) toast(i18next.t(r.reason === 'empty' ? 'mmd:setlist.emptyList' : 'mmd:setlist.refused'), { severity: 'danger' });
-        refresh.current?.();
-      }, failed('playFailed'));
+      let wanted = saved;
+      for (;;) {
+        const write = saves.current;
+        await write;
+        if (write === saves.current) break;
+        wanted = newest.current;
+      }
+      if (wanted !== onDisk.current) return;
+      const r = await getBridge().avatar.playPlaylist(...from);
+      if (!r.ok) toast(i18next.t(r.reason === 'empty' ? 'mmd:setlist.emptyList' : 'mmd:setlist.refused'), { severity: 'danger' });
+      refresh.current?.();
+    })().catch(failed('playFailed'));
   const left = now.resume === null ? -1 : items.indexOf(now.resume);
   return {
     items,
