@@ -73,8 +73,7 @@ export function useDiagStream(live: boolean, onItem: (kind: 'trace' | 'decision'
     return getBridge().diag.subscribe(
       (e) => {
         if (e.event === 'state' || e.event === 'blocks') {
-          pushDiagState(qc, e.event, e.data);
-          const pushed = JSON.parse(e.data) as object;
+          const pushed = pushDiagState(qc, e.event, e.data);
           if ('connections' in pushed || 'budget' in pushed) void qc.invalidateQueries({ queryKey: CAPABILITIES_QUERY.queryKey });
         } else if (e.event === 'trace' || e.event === 'decision') item.current(e.event, JSON.parse(e.data) as WireDiagItem);
         else if (e.event === 'reset' || e.event === 'gap') reset();

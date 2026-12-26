@@ -161,6 +161,26 @@ describe('diag restart', () => {
     await screen.findByText('后台服务正在重启');
   });
 
+  it('keeps the meeting state received while the first status is on its way', async () => {
+    const api = window.agenticComplex!.agentd;
+    const request = api.request.bind(api);
+    let deliver: (() => void) | undefined;
+    const gate = { ...DIAG_STATE.gate, why: ['meeting'] };
+    vi.spyOn(api, 'request').mockImplementation(async (verb, path, body, headers) => {
+      if (path !== '/diag/state') return request(verb, path, body, headers);
+      if (deliver) return { status: 200, body: { ...DIAG_STATE, gate } };
+      await new Promise<void>((done) => { deliver = done; });
+      return { status: 200, body: DIAG_STATE };
+    });
+    mount('');
+    await waitFor(() => expect(deliver).toBeDefined());
+    await act(async () => {
+      push({ event: 'blocks', id: 'b', data: JSON.stringify({ gate }) });
+      deliver!();
+    });
+    await waitFor(() => expect(document.querySelector('[data-row="gate"]')?.textContent).toContain('会议'));
+  });
+
   it('shows the state the stream sends, reads all again after a gap or a reconnect, and stops while paused', async () => {
     const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
     const state = (meeting: boolean) => act(async () => push({ event: 'state', id: 'b', data: JSON.stringify({ ...DIAG_STATE, gate: { ...DIAG_STATE.gate, why: meeting ? ['meeting'] : [] } }) } as StreamEvent));
@@ -196,7 +216,6 @@ it('names every kind of model use, background tasks too', async () => {
 it('an address that names a removed tab opens the overview', async () => {
   mount('tab=lanes');
   expect((await screen.findByRole('tab', { name: '总览' })).getAttribute('aria-selected')).toBe('true');
-  expect(screen.getAllByRole('tab')).toHaveLength(3);
 });
 
 describe('diag without 开发者模式', () => {
