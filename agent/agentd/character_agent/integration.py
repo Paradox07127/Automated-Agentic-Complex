@@ -243,8 +243,7 @@ class CharacterAgentController:
             raise ValueError('invalid_job_instruction')
         if scope_id: self.workspace.validate_scope(scope_id)
         if not config:
-            self.engine._auto_select()
-            route = self.engine.public()['routes']['background']
+            route = self.engine.route(background=True)
             if not route['ready']: raise KernelNotReady(route['error'], route['backend'])
         config = dict(config or self.settings.snapshot())
         self.engine.background(self.settings.of_job(config))  # raises when nothing may run it
@@ -578,7 +577,7 @@ class CharacterAgentController:
             runtime = self._background_runtimes.get(row['run_id'], (None, None))[1] or self.runtime
             if runtime: runtime.wait(row['run_id'])  # the run that asked is still ending
             # server.say's lock order, the wait for a switch before the turn lock, which a stop takes. No worker is waited for under the turn lock, which its cancellation takes.
-            chat = None if data['job_id'] else self.engine.public()['routes']['chat']
+            chat = None if data['job_id'] else self.engine.route()
             with self.server._no_switch(), self.server._turn_lock:
                 if waited and not self.server.between_lines(): return {'state': 'answered'}
                 row = self.interactions.claim(ident)

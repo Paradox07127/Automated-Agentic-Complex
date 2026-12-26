@@ -89,7 +89,7 @@ class PiConnectionCase(unittest.TestCase):
         c.session_factory_override = None
         c._auto_chosen = False
         c._pi_facts, c._served = None, {}
-        c.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {"runtimes": self.rows, "scanned_at": 0})
+        c.discovery = SimpleNamespace(scan=lambda **_: {"runtimes": self.rows, "scanned_at": 0})
 
     def use(self, provider, api_key=None, **backend):
         self.models.save({"provider": provider, **backend})

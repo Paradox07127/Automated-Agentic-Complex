@@ -1,4 +1,5 @@
 import asyncio
+from concurrent.futures import Future, wait as wait_all
 import copy
 import json
 import logging
@@ -96,23 +97,23 @@ def entry_supported(path, backend):
         return False
 
 
-def _parallel(fn, items):
-    """Daemon threads: agentd's exit would wait for ThreadPoolExecutor's workers."""
-    results, errors = [None] * len(items), []
-    def run(i, item):
+def _start(fn, *args):
+    """A shareable answer on a daemon thread: agentd's exit would wait for ThreadPoolExecutor's workers."""
+    reply = Future()
+
+    def run():
         try:
-            results[i] = fn(item)
+            reply.set_result(fn(*args))
         except BaseException as exc:
-            errors.append(exc)
-    threads = [threading.Thread(target=run, args=(i, item), name="runtime-discovery", daemon=True)
-               for i, item in enumerate(items)]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join()
-    if errors:
-        raise errors[0]
-    return results
+            reply.set_exception(exc)
+
+    threading.Thread(target=run, name="runtime-discovery", daemon=True).start()
+    return reply
+
+
+def _results(replies):
+    wait_all(replies)
+    return [reply.result() for reply in replies]
 
 
 AUTH_KEYS = ("authenticated", "auth_mode", "auth_method", "auth_error")
@@ -130,7 +131,8 @@ class DiscoveryService:
         self.path = path
         self.on_change = on_change
         self.picked = picked
-        self._lock = threading.Lock()  # guards the cache; held only for bookkeeping, never across probes
+        self._lock = threading.Lock()  # probes run outside this lock
+        self._checks = {}  # (backend, resolved path) -> one reply shared by the scan and a turn
         self._scanning = threading.Lock()  # one probe run at a time
         self._cached = None
         self._identities = None
@@ -202,9 +204,9 @@ class DiscoveryService:
             row["backend"] == backend and Path(row["path"]).resolve() == Path(path).resolve() for row in self._cached["runtimes"])
             for backend, path in self.picked())
 
-    def scan(self, refresh=False, *, wait=True):
+    def scan(self, refresh=False, *, wait=True, selected=None):
         """Answers from any cache at once; only refresh, no cache at all or a newly picked executable waits for the
-        probes, which take seconds. Without `wait`, scanned_at is None while such a scan runs."""
+        probes, which take seconds. A selected (backend, path) needs only its own reply. An incomplete scan has no scanned_at."""
         called = self._scans
         if not refresh:
             with self._lock:
@@ -213,10 +215,24 @@ class DiscoveryService:
                     if self._changed() or not self._fresh(self._cached["scanned_at"], SCAN_SECONDS):
                         self._start_background(self._rescan)
                     return copy.deepcopy(self._cached)
-                if not wait:
+                if not wait or selected:
                     self._start_background(self._rescan)
-                    return {'runtimes': copy.deepcopy(rows), 'scanned_at': None}
+                    if not selected:
+                        return {"runtimes": copy.deepcopy(rows), "scanned_at": None}
+                    backend, path = selected
+                    if not _runnable(path):
+                        return {"runtimes": [], "scanned_at": None}
+                    reply = self._check(backend, "local_cli", path) if wait else self._checks.get((backend, path.resolve()))
+            if selected:
+                return {"runtimes": [reply.result().copy()] if reply and (wait or reply.done()) else [], "scanned_at": None}
         return self._scan(refresh, called)
+
+    def _check(self, backend, source, path):
+        """Under _lock. A newly picked program may not be in the scan already under way."""
+        key = backend, path.resolve()
+        if key not in self._checks:
+            self._checks[key] = _start(self._inspect, (backend, source, path))
+        return self._checks[key]
 
     def warm(self):
         with self._lock:
@@ -245,7 +261,8 @@ class DiscoveryService:
                 try:
                     work(called)
                 finally:
-                    self._background = None
+                    with self._lock:
+                        self._background = None
             self._background = threading.Thread(target=run, args=(self._scans,), name="runtime-discovery-refresh", daemon=True)
             self._background.start()
 
@@ -256,19 +273,26 @@ class DiscoveryService:
                         not refresh or self._scans != called and not self._changed()):
                     return copy.deepcopy(self._cached)
             now = time.time()
-            selected, seen = [], set()
+            candidates = {}
             for backend, source, path in self._local_candidates():
-                if (backend, path.resolve()) not in seen and _runnable(path):
-                    seen.add((backend, path.resolve()))
-                    selected.append((backend, source, path))
-            result = _parallel(self._inspect, selected)
-            identities = [self._identity(row['path']) for row in result]
+                if _runnable(path):
+                    candidates.setdefault((backend, path.resolve()), (backend, source, path))
             with self._lock:
-                self._cached = {"runtimes": result, "scanned_at": now}
-                self._identities = identities
-                self._login_at = now
-                self._scans += 1
-                value = copy.deepcopy(self._cached)
+                checks = [self._check(*candidate) for candidate in candidates.values()]
+            try:
+                result = _results(checks)
+                identities = [self._identity(row['path']) for row in result]
+                with self._lock:
+                    self._cached = {"runtimes": result, "scanned_at": now}
+                    self._identities = identities
+                    self._login_at = now
+                    self._scans += 1
+                    value = copy.deepcopy(self._cached)
+            finally:
+                with self._lock:
+                    # A turn may already be checking a new choice that was not in this scan.
+                    picked = {(backend, Path(path).resolve()) for backend, path in self.picked()}
+                    self._checks = {key: reply for key, reply in self._checks.items() if key not in candidates and key in picked}
             self._save(value, identities)
             self.on_change()
             return value
@@ -289,7 +313,7 @@ class DiscoveryService:
                     return
                 rows = self._cached["runtimes"]
             now = time.time()
-            logins = _parallel(lambda row: self._login(row["path"], row["backend"]), rows)
+            logins = _results([_start(self._login, row["path"], row["backend"]) for row in rows])
             with self._lock:
                 self._cached = {**self._cached, "runtimes": [
                     {**{k: v for k, v in row.items() if k not in AUTH_KEYS}, **login}

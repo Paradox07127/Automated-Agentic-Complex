@@ -85,7 +85,7 @@ class Engine:
         self.discovery = (DiscoveryService(path=self.state_dir / "runtime-discovery.json", on_change=self._runtime_changed,
                                            picked=self._picked)
                           if plugins.on("light_ai") else None)
-        self._last_public = None
+        self._chat_status = None
         self._broken = False
         self.mended_at = None  # epoch s: from then on a request that failed for the engine's own reason may work
         self._pi_facts = None
@@ -116,11 +116,11 @@ class Engine:
             raise ValueError("missing_provider_api_key")
         return backend["api_key"]
 
-    def installed_runtimes(self, *, wait=True):
+    def installed_runtimes(self, *, wait=True, selected=None):
         if self.discovery is None:
             return []
         return [{**row, "login_command": shell_quote(row["path"]) + HARNESSES[row["backend"]].login_suffix}
-                for row in self.discovery.scan(wait=wait)["runtimes"]]
+                for row in self.discovery.scan(wait=wait, selected=selected)["runtimes"]]
 
     def meter(self, purpose, config, model, status, usage, cost_usd, duration_ms, counted=True):
         """Counts one call of the engine config names, and returns what its trace step says of it."""
@@ -148,9 +148,10 @@ class Engine:
         """The Codex or Claude Code install config runs: its picked executable, else the best found; None without one."""
         if self.discovery is None:
             return None
-        rows = [row for row in self.installed_runtimes(wait=wait) if row["backend"] == config["backend"]]
-        if config["executable"]:
-            picked = Path(config["executable"])
+        picked = Path(config["executable"]) if config["executable"] else None
+        selected = (config["backend"], picked) if picked else None
+        rows = [row for row in self.installed_runtimes(wait=wait, selected=selected) if row["backend"] == config["backend"]]
+        if picked:
             return next(({**row, "path": str(picked), "runtime_source": "local_cli"} for row in rows
                          if Path(row["path"]).resolve() == picked.resolve()), None)
         return min(rows, key=lambda row: (not row["entry_supported"], not row["authenticated"]), default=None)
@@ -240,11 +241,11 @@ class Engine:
         node, runtime = resolve_pi_runtime(self.harness_sites.get("harness.pi"))
         return Path(node).is_file() and (Path(runtime) / "node_modules/@earendil-works/pi-coding-agent/package.json").is_file()
 
-    def available_backends(self, *, wait=True):
-        engines = self._engines()
+    def available_backends(self, *, wait=True, engine=None):
+        engines = [engine] if engine else self._engines()
         # Pi and an ACP agent need no word from the CLIs.
-        wait = wait and any(HARNESSES[engine["backend"]].discovery_name for engine in engines)
-        rows = self.installed_runtimes(wait=wait)
+        need_list = any(HARNESSES[item["backend"]].discovery_name and not (engine and item["executable"]) for item in engines)
+        rows = self.installed_runtimes(wait=wait and need_list)
         pi = plugins.on("light_ai") and self._pi_available()
         acp = self.discovery is not None and bool(acp_agents.find_local())
         found = {row["backend"] for row in rows if row["entry_supported"]}
@@ -253,6 +254,29 @@ class Engine:
         if pi: found.add("pi")
         if acp: found.add("acp")
         return [self._backend_row(key, found) for key in HARNESSES]
+
+    def route(self, *, background=False):
+        """Check only the requested engine. A turn need not wait for the other route or the settings page."""
+        self._auto_select()
+        saved = self.settings.kept()
+        own = saved["background"] if background else None
+        try:
+            config = self.config(background=background, wait=True)
+        except ValueError as refused:
+            config, error = own or saved, str(refused)
+        else:
+            available = self.available_backends(engine=config)
+            error = self._readiness(config, available, False, True, None if own else self.settings.error)[0]
+        if not background:
+            self._note_chat(error)
+        return {"backend": config["backend"], "ready": error is None, "error": error}
+
+    def _note_chat(self, error):
+        if error is None and self._broken:
+            self.mended_at = time.time()
+        if error is None or not error.endswith(("_pending", "_checking")):
+            self._broken = error is not None
+        self._chat_status = {"state": "configured" if error is None else "unavailable", "reason": error}
 
     def _backend_row(self, key, found):
         enabled = plugins.on("light_ai")
@@ -281,11 +305,7 @@ class Engine:
         except ValueError as refused:
             own = saved["background"] or config
             routes["background"] = self._route(own, own, str(refused))
-        if error is None and self._broken:
-            self.mended_at = time.time()
-        # A probe still running says nothing yet.
-        if error is None or not error.endswith(("_pending", "_checking")):
-            self._broken = error is not None
+        self._note_chat(error)
         value = {**saved, "routes": routes, "mended_at": self.mended_at, "ready": error is None, "error": error, "auto_selected": auto_selected,
                 "available_backends": available,
                 "installed_runtimes": self.installed_runtimes() if discover else [],
@@ -294,7 +314,6 @@ class Engine:
                 "approval_applied": in_force if (in_force := self.approval_in_force(config["backend"], config["approval_mode"]))
                     != config["approval_mode"] else None,
                 "pi_session": self._pi_facts, "product_login": self.logins.public()}
-        self._last_public = value
         mode, native = config["web_access"], native_web(config)
         search_via = None if mode == "off" else "kernel" if "search" in native else "agentd"
         value["web"] = {"search_via": search_via,
@@ -339,7 +358,7 @@ class Engine:
     def route_error(self, config):
         """The readiness error of a run that keeps the harness's own tools off and needs no character, else None."""
         available = ([self._backend_row("pi", {"pi"} if self._pi_available() else set())] if config["backend"] == "pi"
-                     else self.available_backends())
+                     else self.available_backends(engine=config))
         error = self._readiness(config, available, False, True)[0]
         return None if error == NO_CHARACTER_CONTEXT else error
 
@@ -492,10 +511,7 @@ class Engine:
         return value
 
     def capability(self):
-        status = self._last_public
-        if status is None:
-            return {"state": "unknown", "reason": "runtime_not_scanned"}
-        return {"state": "configured" if status["ready"] else "unavailable", "reason": status["error"]}
+        return self._chat_status.copy() if self._chat_status else {"state": "unknown", "reason": "runtime_not_scanned"}
 
     def _model(self, config):
         h = HARNESSES[config["backend"]]

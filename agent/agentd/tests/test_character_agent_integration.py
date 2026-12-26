@@ -64,7 +64,7 @@ class IntegrationFixture(test_server.FeedServerCase):
         s.mouth = Mouth(**dev_character())
         self.script = chat; self.sessions = []; self.definitions = []
         self.controller = s.character_agent = CharacterAgentController(s, self.root, session_factory=self.factory)
-        self.controller.engine.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': [], 'scanned_at': 0})
+        self.controller.engine.discovery = SimpleNamespace(scan=lambda **_: {'runtimes': [], 'scanned_at': 0})
         self.controller.configure({'backend': 'pi', 'runtime_source': 'bundled'})
         self.inputs = self.root / 'inputs'; self.inputs.mkdir(); (self.inputs / 'info.md').write_text('A quiet place.', encoding='utf-8')
 
@@ -1852,7 +1852,7 @@ class IntegrationTests(IntegrationFixture):
         found = {'backend': 'codex', 'runtime_source': 'local_cli', 'path': '/synthetic/codex', 'version': 'test',
                  'entry_supported': True, 'authenticated': True, 'auth_method': 'chatgpt'}
         self.controller.engine.discovery = SimpleNamespace(
-            scan=lambda refresh=False, *, wait=True: {'runtimes': [found], 'scanned_at': 0})
+            scan=lambda **_: {'runtimes': [found], 'scanned_at': 0})
         self.controller.engine.session_factory_override = None  # with one, nothing is chosen by itself
         self.controller.settings.save({'backend': 'codex', 'runtime_source': 'local', 'auth_source': 'api_key'})
         # No bundled Pi: the checkout's own .local runtime must not decide.
@@ -1869,7 +1869,7 @@ class IntegrationTests(IntegrationFixture):
                  'entry_supported': True, 'authenticated': True, 'auth_method': 'chatgpt'}
         scan = {'runtimes': [], 'scanned_at': None}
         engine = self.controller.engine
-        engine.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: scan)
+        engine.discovery = SimpleNamespace(scan=lambda **_: scan)
         engine.session_factory_override = None
         engine.settings = self.controller.settings = RuntimeSettings(self.root / 'fresh', lambda provider: None)
         def state():
@@ -2015,7 +2015,7 @@ class ScopedCancelTests(unittest.TestCase):
         self.addCleanup(self.fixture.doCleanups)
         self.addCleanup(self.fixture.tearDown)
         self.server, self.c = self.fixture.server, self.fixture.c
-        self.c.engine.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': [], 'scanned_at': 0})
+        self.c.engine.discovery = SimpleNamespace(scan=lambda **_: {'runtimes': [], 'scanned_at': 0})
         self.a = self.server.history.conversations.active
         self.b = self.server.history.conversations.create()['id']
         self.release = threading.Event(); self.sessions = {}
@@ -2684,19 +2684,16 @@ class ScopedCancelTests(unittest.TestCase):
         return voice
 
     def test_a_question_she_cannot_go_on_with_comes_back_with_its_answer_and_waits_for_the_user_alone(self):
-        public = self.c.engine.public
-        def signed_out(*args, **kwargs):
-            value = public(*args, **kwargs)
-            chat = {**value['routes']['chat'], 'ready': False, 'error': 'native_login_required'}
-            return {**value, 'ready': False, 'error': chat['error'], 'routes': {**value['routes'], 'chat': chat}}
-        def unread(*args, **kwargs):
+        def signed_out():
+            return {'backend': 'codex', 'ready': False, 'error': 'native_login_required'}
+        def unread():
             raise OSError(13, 'settings')
         for name, why, fails in (('signed out', 'native_login_required', signed_out), ('unread', 'internal_error', unread)):
             with self.subTest(name):
                 self.release.clear(); self.sessions.clear()
                 card = self.waiting_question('asked-' + name)
                 self.answered_while_busy(card)
-                with patch.object(self.c.engine, 'public', fails):
+                with patch.object(self.c.engine, 'route', fails):
                     self.release.set()
                     self.wait(lambda: self.c.interactions.get(card['request_id'])['state'] == 'pending')
                 [row] = self.request('/agent/interactions', None, 'GET')[1]['requests']

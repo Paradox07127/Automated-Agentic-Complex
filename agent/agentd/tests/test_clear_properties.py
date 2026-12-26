@@ -76,7 +76,7 @@ class World:
         self.replies, self.hold, self.entered = [], None, threading.Event()
         controller = self.controller = server.character_agent = CharacterAgentController(
             server, root, session_factory=lambda definitions: FakeSession(self.script))
-        controller.engine.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {"runtimes": [], "scanned_at": 0})
+        controller.engine.discovery = SimpleNamespace(scan=lambda **_: {"runtimes": [], "scanned_at": 0})
         controller.configure({"backend": "pi", "runtime_source": "bundled"})
         self.thread = serve_in_thread(server)
         # one for each thread: a connection of its own for each request uses up the machine's ports

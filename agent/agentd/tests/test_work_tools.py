@@ -46,7 +46,7 @@ class WorkToolTests(unittest.TestCase):
         self.addCleanup(self.controller.workspace.close)
         self.addCleanup(self.controller.store.close)
         self.addCleanup(self.controller.close)
-        self.controller.engine.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': [], 'scanned_at': 0})
+        self.controller.engine.discovery = SimpleNamespace(scan=lambda **_: {'runtimes': [], 'scanned_at': 0})
         self.controller.configure({'backend': 'pi', 'runtime_source': 'bundled'})
         for backend in ('ClaudeBackend', 'CodexBackend'): self.enterContext(patch('sessions.own.' + backend, FakeProcess))
         workers = self.server.sessions = SessionManager(self.server.broker, self.server.announce, self.root, 'http://127.0.0.1:48810', 'hook', store=self.db)

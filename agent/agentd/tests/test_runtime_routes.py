@@ -44,7 +44,7 @@ class RuntimeRouteTests(unittest.TestCase):
         self.addCleanup(self.server.server_close)
         self.rows = [self.found('codex', True)]
         self.discovery = self.controller.engine.discovery
-        self.controller.engine.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': self.rows, 'scanned_at': 0},
+        self.controller.engine.discovery = SimpleNamespace(scan=lambda **_: {'runtimes': self.rows, 'scanned_at': 0},
             check_login=lambda **_: None)
         # Without a bundled pi, the unsaved default auto-selects the logged-in local Codex these tests drive.
         missing = str(self.root / 'no-pi')
@@ -92,7 +92,7 @@ class RuntimeRouteTests(unittest.TestCase):
         from daemon.start_agent import warm_chat
         checking, release = threading.Event(), threading.Event()
 
-        def scan(*, wait):
+        def scan(**_):
             checking.set()
             release.wait()
             return {'runtimes': [], 'scanned_at': 0}
@@ -118,6 +118,40 @@ class RuntimeRouteTests(unittest.TestCase):
         for _ in range(3):
             self.request('GET'); self.quiet()
         self.assertEqual([argument for _, argument in probes], ['login'])
+
+    def test_the_picked_engine_can_work_while_another_install_is_still_starting(self):
+        self.real_discovery()
+        picked = self.root / 'picked'
+        picked.touch()
+        picked.chmod(0o755)
+        self.controller.settings.save({'backend': 'codex', 'runtime_source': 'local', 'executable': str(picked)})
+        checking, release = threading.Event(), threading.Event()
+        inspect = self.discovery._inspect
+
+        def probe(candidate):
+            if candidate[-1].name == 'codex':
+                checking.set()
+                release.wait()
+            return inspect(candidate)
+
+        with patch.object(self.discovery, '_inspect', probe), ThreadPoolExecutor() as pool:
+            self.discovery.warm()
+            try:
+                self.assertTrue(checking.wait(5))
+                engine = self.controller.engine
+                self.assertTrue(pool.submit(engine.route, background=True).result(timeout=2)['ready'])
+                self.assertEqual(pool.submit(engine.program, 'codex').result(timeout=2), str(picked))
+                self.controller.settings.save({'backend': 'claude', 'runtime_source': 'local',
+                                               'background': {**engine_on([], 'codex', None), 'executable': str(picked)}})
+                self.assertTrue(pool.submit(engine.route, background=True).result(timeout=2)['ready'])
+                later = self.root / 'another'
+                later.touch()
+                later.chmod(0o755)
+                self.controller.settings.save({'backend': 'codex', 'runtime_source': 'local', 'executable': str(later)})
+                self.assertEqual(pool.submit(engine.program, 'codex').result(timeout=2), str(later))
+            finally:
+                release.set()
+                self.quiet()
 
     def test_a_message_right_after_signing_in_elsewhere_is_not_refused(self):
         probes, clock, signed_in = self.real_discovery()
@@ -371,7 +405,7 @@ class SemanticRouteTests(unittest.TestCase):
         self.c.engine.logins.signed_in = lambda *_: False
         self.c.engine.session_factory_override = None
         rows = [RuntimeRouteTests.found('codex', True)]
-        self.c.engine.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': rows, 'scanned_at': 0})
+        self.c.engine.discovery = SimpleNamespace(scan=lambda **_: {'runtimes': rows, 'scanned_at': 0})
         configs, factory = self.recorded()
         with factory:
             with self.assertRaisesRegex(ValueError, '^runtime_missing$'):
@@ -389,7 +423,7 @@ class SemanticRouteTests(unittest.TestCase):
     def test_a_picked_acp_agent_that_is_gone_stays_picked_and_is_told_as_missing(self):
         self.c.settings.save({'backend': 'acp', 'acp_agent': 'goose', 'runtime_source': 'local', 'auth_source': 'existing_login'})
         self.c.engine.session_factory_override = None
-        self.c.engine.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': [], 'scanned_at': 0})
+        self.c.engine.discovery = SimpleNamespace(scan=lambda **_: {'runtimes': [], 'scanned_at': 0})
         agent = lambda ident: {'id': ident, 'name': ident, 'command': ['/synthetic/' + ident], 'env': {}}  # noqa: E731
         probed = {'ok': True, 'agent_info': {'version': '2.0'}, 'auth_methods': [], 'capabilities': None, 'error': None}
         for here, available in (([], False), (['opencode'], True)):
@@ -413,7 +447,7 @@ class SemanticRouteTests(unittest.TestCase):
         main = {'backend': 'acp', 'acp_agent': 'goose', 'runtime_source': 'local', 'auth_source': 'existing_login'}
         self.c.settings.save(main)
         self.c.engine.session_factory_override = None
-        self.c.engine.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': [], 'scanned_at': 0})
+        self.c.engine.discovery = SimpleNamespace(scan=lambda **_: {'runtimes': [], 'scanned_at': 0})
         configs, factory = self.recorded()
         unlockable = 'acp_agent_unlockable'
         routes = lambda: self.c.engine.public()['routes']  # noqa: E731
