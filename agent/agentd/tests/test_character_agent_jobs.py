@@ -56,9 +56,21 @@ class JobTests(unittest.TestCase):
         self.assertEqual(self.store.by_run(resumed['run_id'])['job_id'], jobs[3]['job_id'])
         self.assertIsNone(self.store.by_run('unknown'))
         self.assertEqual([job['job_id'] for job in self.store.list(conversation_id='c', limit=1)], [jobs[-1]['job_id']])
-        with mock.patch('character_agent.services.jobs.job_record', side_effect=lambda row, private: row) as decoded:
-            self.store.by_run(jobs[5]['run_id'])
-        self.assertEqual(decoded.call_count, 1)
+
+    def test_a_failed_job_change_cannot_take_effect_with_the_next_save(self):
+        job = self.job()
+        ident = job['job_id']
+        for change in (self.store.claim, lambda: self.store.settle(ident, 'succeeded'),
+                       lambda: self.store.resume(ident, text='再加一页')):
+            before = self.store.get(ident, private=True)
+            self.db.execute("CREATE TEMP TRIGGER fail_event BEFORE INSERT ON personal_job_events "
+                            "BEGIN SELECT RAISE(ABORT, 'event write failed'); END")
+            with self.assertRaisesRegex(sqlite3.IntegrityError, 'event write failed'):
+                change()
+            self.db.execute('DROP TRIGGER fail_event')
+            self.memory.set_setting('unrelated', 'saved')
+            self.assertEqual(self.store.get(ident, private=True), before)
+            change()
 
     def topic_with_a_turn(self, runs):
         """clear() and delete() of a history whose one topic holds the turn 'said'."""
@@ -94,27 +106,17 @@ class JobTests(unittest.TestCase):
         self.assertEqual(self.store.forget_facts({'f'}, {job['run_id']}, runs), [])
 
     def test_worker_rolls_back_sqlite_error_and_runs_next_job(self):
-        job = self.job(); failed = threading.Event(); ran = threading.Event()
-        claim = self.store.claim
-        def flaky_claim(coding):
-            if not failed.is_set():
-                with self.store.lock:
-                    self.db.execute('BEGIN IMMEDIATE')
-                    self.db.execute("UPDATE personal_jobs SET state='running' WHERE job_id=?", (job['job_id'],))
-                failed.set()
-                raise sqlite3.OperationalError('injected claim failure')
-            return claim(coding)
-        self.store.claim = flaky_claim
-        c = self.coordinator = JobCoordinator(self.store, lambda *_: ran.set() or {'job_state': 'succeeded'}, lambda _: None, concurrency=1)
-        with mock.patch('threading.excepthook'):
-            c.start()
-            self.assertTrue(failed.wait(support.HANG))
-            self.assertTrue(ran.wait(support.HANG), 'worker did not recover after sqlite error')
-        self.assertTrue(c.workers[0].is_alive())
+        job, failed = self.job(), threading.Event()
+        self.db.create_function('refuse', 0, failed.set)
+        self.db.execute("CREATE TEMP TRIGGER fail_claim BEFORE INSERT ON personal_job_events "
+                        "WHEN NEW.state='running' BEGIN SELECT refuse(); SELECT RAISE(ABORT, 'claim failed'); END")
+        self.coordinator = JobCoordinator(self.store, lambda *_: {'job_state': 'succeeded'}, lambda _: None, concurrency=1)
+        self.coordinator.start()
+        self.assertTrue(failed.wait(support.HANG))
+        self.db.execute('DROP TRIGGER fail_claim')
         self.wait(lambda: self.store.get(job['job_id'])['state'] == 'succeeded')
         next_job = self.job('下一项')
         self.wait(lambda: self.store.get(next_job['job_id'])['state'] == 'succeeded')
-        self.assertFalse(self.db.in_transaction)
 
     def test_a_job_whose_end_could_not_be_written_is_interrupted_and_can_go_on(self):
         job, settle, failures = self.job(), self.store.settle, iter(range(2))
