@@ -3,7 +3,6 @@ import logging
 import math
 import os
 import secrets
-import shutil
 import threading
 
 from brain import persona
@@ -12,7 +11,7 @@ from character.binding import effective, motion_service_available
 from character_library import ID, read_json
 from motion.chooser import MotionChooser, SEEDS
 from motion.edits import motion_graph
-from motion.performer import TRIED_DIR
+from motion.performer import TRIED_DIR, TriedStore
 from personal.memory import CHARACTER_OWNER_PREFIX
 from infra import plugins
 from infra.localtime import wall
@@ -44,9 +43,8 @@ class CharacterSwitchMixin:
             # The last one has nobody to give way to, and a damaged one may have no renderer to switch with.
             if cid == self.character and self.characters.ids() != [cid] and self.characters.available(cid):
                 return 409, {"error": "character_changed"}
-            tried = self.state_dir / TRIED_DIR / cid
-            if tried.exists():
-                shutil.rmtree(tried)
+            tried = self.motion.tried if self.motion is not None else TriedStore(self.state_dir / TRIED_DIR)
+            tried.forget_character(cid)
             hers = "all", CHARACTER_OWNER_PREFIX + cid
             facts = self.memory.ids(*hers)
             self.delete_facts(facts, lambda: self.memory.clear(*hers))

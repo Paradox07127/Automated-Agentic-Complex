@@ -169,20 +169,17 @@ class MocapService:
             raise ServiceError("invalid_video_size")
         if not self.available():
             raise ServiceError("no_service")
+        draft = self.library.tried.begin(self.package)
         video_bytes = path.read_bytes()
-
-        try:
-            package = self.package()
-        except Exception as err:
-            raise ServiceError("retarget_failed") from err
         with self._service() as url:
+            self.library.tried.check(draft)
             npz_bytes = self.client.analyze(url, self.settings.token(), video_bytes, max_seconds=f"{max_seconds:.2f}", ext=ext)
         motion_id = "gm-" + secrets.token_hex(8)
         try:
-            meta, keys = self._retarget_for(package).retarget_npz(npz_bytes, motion_id, include_hands=self.settings.include_hands)
+            meta, keys = self._retarget_for(draft.package).retarget_npz(npz_bytes, motion_id, include_hands=self.settings.include_hands)
         except Exception as err:
             raise ServiceError("retarget_failed") from err
-        return self.library.add_captured(package, motion_id, meta, keys, path.stem)
+        return self.library.add_captured(draft, motion_id, meta, keys, path.stem)
 
     def live_stream(self, ws):
         s = self.settings

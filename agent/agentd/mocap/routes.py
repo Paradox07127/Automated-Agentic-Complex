@@ -20,7 +20,7 @@ def capture(h, body):
     try:
         motion = h.server.mocap.capture_video(video_path, seconds)
     except ServiceError as error:
-        if error.reason == "no_service":
+        if error.reason in ("no_service", "character_changed"):
             status = 409
         elif error.reason in ("video_not_found", "unsupported_video_format", "invalid_video_size", "no_person"):
             status = 400

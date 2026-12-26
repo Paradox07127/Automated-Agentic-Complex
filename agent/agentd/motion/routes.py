@@ -56,7 +56,7 @@ def try_motion(h, motion, body):
     try:
         found = motion.try_motion(body["prompt"].strip(), body.get("seconds", performer.TRY_SECONDS))
     except performer.ServiceError as error:
-        return h.json(409 if error.reason == "no_service" else 502, {"error": error.reason})
+        return h.json(409 if error.reason in ("no_service", "character_changed") else 502, {"error": error.reason})
     h.json(200, {"motion": found})
 
 

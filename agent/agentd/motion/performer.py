@@ -1,4 +1,4 @@
-from collections import deque, namedtuple
+from collections import namedtuple
 import hashlib
 import json
 import logging
@@ -82,6 +82,7 @@ def _reason(error, other):
 
 
 Clip = namedtuple("Clip", "id quality meta keys tracks length_s")
+Draft = namedtuple("Draft", "package parts owner")
 
 
 class Performer:
@@ -100,7 +101,6 @@ class Performer:
         self.offer = offer
         self.trace, self.clock = trace, clock
         self.client = client or HttpMotionProvider()
-        self.store = MotionStore()
         self.tried = TriedStore(Path(cache_dir).parent / TRIED_DIR, clock, tabled)
         self._retarget = retarget
         self._retargets = {}
@@ -112,7 +112,6 @@ class Performer:
         self._owed = {}
         self._owing = False
         self._ended = 0  # times the feature was switched off
-        self._recent = deque(maxlen=RECENT)
         self._requests = {}
         self._requesting = False
         self._warmed = None
@@ -159,16 +158,19 @@ class Performer:
         asked: the user began the turn, which its spec tells Spatial."""
         ended, prompt = self._ended, written(parts)
         texts = {"prompt": prompt} if remember else {}
-        hit = catalog.named(*parts[0], self._hers()) if len(parts) == 1 else None
-        if remember:
-            self._recent.append(prompt)
+        try:
+            draft = self.tried.begin(self.package, parts, texts.get("prompt"))
+        except ServiceError as error:
+            self.trace("motion.fallback", trace_id, attrs={"reason": error.reason}, texts={})
+            return
+        hit = catalog.named(*parts[0], self._hers(draft.package)) if len(parts) == 1 else None
         if hit is not None:
             self._play(*hit, parts[0][1], generation, trace_id, texts, asked=asked)
             return
-        if self._reuse(parts, generation, trace_id, texts, asked, ended):
+        if self._reuse(draft, generation, trace_id, texts, asked, ended):
             return
         with self._lock:
-            replaced, self._pending = self._pending, (parts, generation, trace_id, self.clock(), texts, ended, asked)
+            replaced, self._pending = self._pending, (draft, generation, trace_id, self.clock(), texts, ended, asked)
             busy, self._busy = self._busy, True
         if replaced is not None:
             self.trace("motion.fallback", replaced[2], attrs={"reason": "replaced"}, texts=replaced[4])
@@ -177,24 +179,23 @@ class Performer:
 
     def gesture(self, parts, generation, trace_id, remember=True, asked=False):
         prompt, seconds = parts[0]
-        hit = catalog.named(prompt, seconds, self._hers())
+        hit = catalog.named(prompt, seconds, self._hers(self._current()))
         if hit is not None:
             return self._play(*hit, seconds, generation, trace_id, {"prompt": prompt} if remember else {}, asked=asked)
 
     def phrases(self):
         """What a marker may name: the phrases her motions fit, then the names of those no phrase fits or the user named."""
-        rows, titles = self._hers(), self.titles()
+        rows, titles = self._hers(self._current()), self.titles()
         return catalog.phrases(rows) + list(dict.fromkeys(
             row["name"] for row, _ in rows if (row["id"] in titles or not catalog.phrased(row))
             and MOTION_TEXT.fullmatch(row["name"] or "")))
 
-    def _hers(self):
+    def _hers(self, package):
         off, titles = self.off(), self.titles()
-        return [({**row, "name": titles.get(row["id"], row.get("name"))}, length) for row, length in self._rows()
+        return [({**row, "name": titles.get(row["id"], row.get("name"))}, length) for row, length in self._rows(package)
                 if row["id"] not in off]
 
-    def _rows(self):
-        package = self._current()
+    def _rows(self, package):
         if package is None:
             return []
         with self._lock:
@@ -242,9 +243,9 @@ class Performer:
         self.trace("motion.matched", trace_id, attrs=attrs, texts=texts)
         return spec["behavior_id"], None
 
-    def _reuse(self, parts, generation, trace_id, texts, asked, ended):
-        began, package = self.clock(), self._current()
-        chosen = package and self.tried.choose(package, library_key(parts), self.fits)
+    def _reuse(self, draft, generation, trace_id, texts, asked, ended):
+        began, package = self.clock(), draft.package
+        chosen = self.tried.choose(package, library_key(draft.parts), self.fits)
         if chosen is None:
             return False
         row, variants = chosen
@@ -262,7 +263,7 @@ class Performer:
         self.trace("motion.published", trace_id, texts=texts,
                    attrs={"motion_id": row["id"], "behavior_id": spec["behavior_id"], **attrs})
         if variants < VARIANTS and "prompt" in texts:
-            self._vary(parts, generation, ended)
+            self._vary(draft, generation, ended)
         return True
 
     def fits(self, path):
@@ -278,12 +279,11 @@ class Performer:
                 self.tried.played(package, motion_id)
         return receipt
 
-    def _owe(self, parts, generation, ended):
-        """Keeps parts, refused because she speaks, to make them into the library once she no longer does."""
+    def _owe(self, draft, generation, ended):
         with self._lock:
             if not self._active(ended) or self.generation() != generation or len(self._owed) >= OWED:
                 return
-            self._owed.setdefault(library_key(parts), parts)
+            self._owed.setdefault(library_key(draft.parts), draft)
             owing, self._owing = self._owing, True
         if not owing:
             threading.Thread(target=self._work_owed, name="motion-owed", daemon=True).start()
@@ -299,46 +299,46 @@ class Performer:
                 if self._service.wait_for(lambda: not self._owed, OWED_POLL):
                     self._owing = False
                     return
-                key, parts = next(iter(self._owed.items()))
+                key, draft = next(iter(self._owed.items()))
                 ended = self._ended
-            self._vary(parts, None, ended, key)
+            self._vary(draft, None, ended, key)
 
-    def _vary(self, parts, generation, ended, owed=None):
+    def _vary(self, draft, generation, ended, owed=None):
         if owed is None and (not self._active(ended) or self.service_url is None):
             return
         with self._lock:
             if self._busy or self._varying:
                 return
             self._varying = True
-        threading.Thread(target=self._variant, args=(parts, generation, ended, owed), name="motion-variant", daemon=True).start()
+        threading.Thread(target=self._variant, args=(draft, generation, ended, owed), name="motion-variant", daemon=True).start()
 
-    def _variant(self, parts, generation, ended, owed):
+    def _variant(self, draft, generation, ended, owed):
         def wanted():
-            return self._active(ended) and (owed is None or self._owed.get(owed) is parts)
+            return self._active(ended) and (owed is None or self._owed.get(owed) is draft) and self.tried.current(draft)
         reason = None
         try:
             if not wanted() or self.service_url is None:
                 return
-            token, package = self.settings.token(), self.package()
+            token = self.settings.token()
             self._start_service(ended, TRY_BUDGET)
-            retarget, model = self._retarget_for(package, token, ended)
-            clip, checks, _ = self._made(parts, retarget, model, lambda sent, **options: self._background_generate(
+            retarget, model = self._retarget_for(draft.package, token, ended)
+            clip, checks, _ = self._made(draft.parts, retarget, model, lambda sent, **options: self._background_generate(
                 wanted, token, sent, ended=ended, **options), lambda: TRY_BUDGET)
             if checks:
                 raise ServiceError("quality")
             if self.service_url is not None and wanted():
-                self._put_row(package, clip, parts, "chat")
+                self._put_row(draft, clip, "chat")
         except Exception as error:
             reason = _reason(error, "failed")
             if owed is None and self.service_url is not None and wanted():
                 if reason == "busy":
-                    self._owe(parts, generation, ended)
+                    self._owe(draft, generation, ended)
                 else:
                     LOG.info("motion variant failed: %s", reason)
         finally:
             with self._lock:
                 self._varying = False
-                if owed is not None and reason != "busy" and self._owed.get(owed) is parts:
+                if owed is not None and reason != "busy" and self._owed.get(owed) is draft:
                     del self._owed[owed]
 
     def _made(self, parts, retarget, model, generate, left):
@@ -388,11 +388,13 @@ class Performer:
                 self._background = False
                 self._service.notify_all()
 
-    def _foreground_generate(self, left, token, parts, ended, **options):
+    def _foreground_generate(self, left, token, parts, ended, draft=None, **options):
         with self._service:
             self._service.wait_for(lambda: self._ended != ended or not self._background, left())
             self._sending += 1
         try:
+            if draft is not None:
+                self.tried.check(draft)
             return self._send(token, parts, left(), ended, **options)
         finally:
             with self._service:
@@ -404,15 +406,15 @@ class Performer:
         self._still_asked(ended)
         return result
 
-    def add_captured(self, package, motion_id, meta, keys, title):
+    def add_captured(self, draft, motion_id, meta, keys, title):
         """Puts a motion taken from the user's video among her motions; without a key no prompt of hers finds it by its title."""
-        self.tried.put(package, motion_id, json.dumps(meta).encode(), keys, prompt=title, key="", source="capture",
+        self.tried.put(draft, motion_id, json.dumps(meta).encode(), keys, prompt=title, key="", source="capture",
                        length_s=meta["length"], checks=[])
-        return _motion(motion_id, f"{package.id}@{package.version}", meta["length"], False)
+        return _motion(motion_id, f"{draft.package.id}@{draft.package.version}", meta["length"], False)
 
-    def _put_row(self, package, clip, parts, source, checks=(), trim=True):
-        self.tried.put(package, clip.id, clip.meta, clip.keys, clip.tracks, prompt=written(parts),
-                       key=library_key(parts), source=source, length_s=clip.length_s, checks=list(checks), trim=trim)
+    def _put_row(self, draft, clip, source, checks=(), trim=True):
+        self.tried.put(draft, clip.id, clip.meta, clip.keys, clip.tracks, prompt=written(draft.parts),
+                       key=library_key(draft.parts), source=source, length_s=clip.length_s, checks=list(checks), trim=trim)
 
     def generating(self):
         with self._lock:
@@ -457,10 +459,10 @@ class Performer:
         return [row for row in self.tried.rows(package) if row["playable"]] if package else []
 
     def recent_prompts(self):
-        return list(self._recent)
+        return [prompt for _, prompt in self.tried.recent]
 
     def library_prompts(self):
-        seen, prompts = {prompt_key(prompt) for prompt in self._recent}, []
+        seen, prompts = {prompt_key(prompt) for prompt in self.recent_prompts()}, []
         for row in sorted(self.library_rows(), key=lambda row: (not row["kept"], -row["plays"])):
             if row["key"] and row["prompt"] and row["checks"] == [] and prompt_key(row["prompt"]) not in seen:
                 seen.add(prompt_key(row["prompt"]))
@@ -537,9 +539,14 @@ class Performer:
     def request(self, body):
         """Runs a checked POST /motions/generate body on the geometry thread; a newer request for the same
         behavior_id replaces one still waiting, which is answered busy."""
+        began, ended = self.clock(), self._ended
+        try:
+            draft = self.tried.begin(self.package)
+        except ServiceError:
+            return self.refuse(body, "failed")
         with self._lock:
             replaced = self._requests.pop(body["behavior_id"], None)
-            self._requests[body["behavior_id"]] = (body, self.clock(), self._ended)
+            self._requests[body["behavior_id"]] = (body, began, ended, draft)
             busy, self._requesting = self._requesting, True
         if replaced is not None:
             self.trace("motion.fallback", request_trace(replaced[0]["request_id"]), attrs={"reason": "replaced"})
@@ -687,10 +694,7 @@ class Performer:
         return {} if url is None else self.client.parameters(url)
 
     def clip(self, motion_id):
-        """MotionStore.get of motion_id, else the current character's library motion of that id; None without either."""
-        found = self.store.get(motion_id)
-        package = None if found else self._current()
-        return found or package and self.tried.get(package, motion_id)
+        return self.tried.temporary(motion_id) or self.tried.get(self._current(), motion_id)
 
     def files(self, motion_id):
         """The paths of a library motion's files, or None."""
@@ -702,30 +706,32 @@ class Performer:
         {id, package, length_s}. ServiceError with its reason, or generate_failed / retarget_failed."""
         parts, stage, ended = [(prompt, seconds)], "generate", self._ended
         try:
+            if self.service_url is None:
+                raise ServiceError("no_service")
+            draft = self.tried.begin(self.package, parts)
             token = self.settings.token()
             self._start_service(ended, TRY_BUDGET)
             stage = "retarget"
-            package = self.package()
-            retarget, model = self._retarget_for(package, token, ended)
+            retarget, model = self._retarget_for(draft.package, token, ended)
             stage = "generate"
             began = self.clock()
             left = lambda: TRY_BUDGET - (self.clock() - began)  # noqa: E731
             clip, checks, _ = self._made(parts, retarget, model, lambda sent, **options:
-                                         self._foreground_generate(left, token, sent, ended, **options), left)
+                                         self._foreground_generate(left, token, sent, ended, draft, **options), left)
             if "skin" in checks:
                 raise ServiceError("retarget_failed")
             self._still_asked(ended)
         except Exception as error:
             raise ServiceError(_reason(error, f"{stage}_failed")) from error
-        self._put_row(package, clip, parts, "try", checks)
+        self._put_row(draft, clip, "try", checks)
         return _motion(clip.id, retarget.rig_package, clip.length_s, clip.tracks is not None)
 
-    def _perform(self, parts, generation, trace_id, began, texts, ended, asked):
+    def _perform(self, draft, generation, trace_id, began, texts, ended, asked):
         stage = "retarget"
         try:
             token = self.settings.token()
             self._this_turn(generation)
-            package = self.package()
+            package = draft.package
             retarget, model = self._retarget_for(package, token, ended)
             self._in_time(began, PERFORM_BUDGET)
             stage = "generate"
@@ -733,10 +739,10 @@ class Performer:
 
             def generate(sent, **options):
                 self._this_turn(generation)
-                npz = self._foreground_generate(lambda: self._timeout(began, PERFORM_BUDGET), token, sent, ended, **options)
+                npz = self._foreground_generate(lambda: self._timeout(began, PERFORM_BUDGET), token, sent, ended, draft, **options)
                 self._in_time(began, PERFORM_BUDGET)
                 return npz
-            clip, checks, tries = self._made(parts, retarget, model, generate,
+            clip, checks, tries = self._made(draft.parts, retarget, model, generate,
                                              lambda: self._left(began, PERFORM_BUDGET))
             self._in_time(began, PERFORM_BUDGET)
             quality = clip.quality
@@ -754,13 +760,13 @@ class Performer:
             offered, kept = self.clock(), "prompt" in texts
             if kept:
                 try:
-                    self._put_row(package, clip, parts, "chat", trim=False)
+                    self._put_row(draft, clip, "chat", trim=False)
                     spec["receipt"] = self._count(package, clip.id)
                 except OSError as error:  # she still does it: only its reuse is lost
                     LOG.warning("motion library write failed: %r", error)
                     kept = False
             if not kept:
-                self.store.put(clip.id, clip.meta, clip.keys, _document(clip.tracks))
+                self.tried.hold(draft, clip)
             admitted, reason = self.offer(spec)
             if kept:
                 try:
@@ -772,8 +778,10 @@ class Performer:
                     LOG.warning("motion library cleanup failed: %r", error)
         except Exception as error:
             admitted, reason = False, _reason(error, f"{stage}_failed")
-            if reason == "busy" and "prompt" in texts:
-                self._owe(parts, generation, ended)
+            if not self.tried.current(draft):
+                texts = {}
+            elif reason == "busy" and "prompt" in texts:
+                self._owe(draft, generation, ended)
         if not admitted:
             self.trace("motion.fallback", trace_id, texts=texts,
                        attrs={"reason": reason, "total_ms": ms_between(began, self.clock())})
@@ -787,21 +795,22 @@ class Performer:
         if self.generation() != generation:
             raise ServiceError("stale")
 
-    def _generate(self, body, began, ended):
+    def _generate(self, body, began, ended, draft):
         stage, trace_id, checked = "retarget", request_trace(body["request_id"]), {}
         kind, seconds = body["kind"], body["seconds"]
         try:
             self._still_asked(ended)
+            self.tried.check(draft)
             self._in_time(began, REQUEST_BUDGET)
             token = self.settings.token()
-            retarget, model = self._retarget_for(self.package(), token, ended)
+            retarget, model = self._retarget_for(draft.package, token, ended)
             prompt, constraints = build(kind, seconds, body["geometry"], retarget.to_soma)
             stage = "generate"
             called = self.clock()
 
             def generate():
                 npz = self._foreground_generate(lambda: self._timeout(began, REQUEST_BUDGET), token,
-                                                [(prompt, seconds)], ended, constraints=constraints)
+                                                [(prompt, seconds)], ended, draft, constraints=constraints)
                 done = self.clock()
                 self._in_time(began, REQUEST_BUDGET)
                 return npz, done, heading_problems(kind, seconds, constraints, retarget.heading(npz))
@@ -822,7 +831,7 @@ class Performer:
                 checked = {**checked, "checks": checks, **_skin_attrs(clip.quality)}
                 raise ServiceError("quality")
             self._still_asked(ended)
-            self.store.put(clip.id, clip.meta, clip.keys, _document(clip.tracks))
+            self.tried.hold(draft, clip)
             self._answer(body, {"ok": True, "motion": _motion(clip.id, retarget.rig_package, clip.length_s, False)})
         except Exception as error:
             reason = _reason(error, f"{stage}_failed")
@@ -902,11 +911,65 @@ class TriedStore:
         self.root, self.clock, self.tabled = Path(root), clock, tabled
         self._lock = threading.Lock()
         self._rows = {}
+        self._temporary = {}
+        self._owners = {}
+        self.recent = ()
         self._offered = {}
         self._body = (None, None)  # the key of the latest package asked for, its _rig
 
     def _dir(self, package):
         return self.root / package.id
+
+    def begin(self, read_package, parts=(), recent=None):
+        # Read the package outside the store lock. A removal during that read invalidates this draft too.
+        owners = self._owners
+        try:
+            package = read_package()
+        except (OSError, ValueError) as error:
+            raise ServiceError("retarget_failed") from error
+        if package is None:
+            raise ServiceError("retarget_failed")
+        draft = Draft(package, parts, owners.get(package.id))
+        with self._lock:
+            self.check(draft)
+            if recent is not None:
+                self.recent = (*self.recent, (package.id, recent))[-RECENT:]
+        return draft
+
+    def current(self, draft):
+        return self._owners.get(draft.package.id) is draft.owner
+
+    def check(self, draft):
+        if not self.current(draft):
+            raise ServiceError("character_changed")
+
+    def forget_character(self, cid):
+        folder = self.root / cid
+        with self._lock:
+            # A generation or a video begun before removal must not recreate her files, even after a reinstall.
+            self._rows.pop(folder, None)
+            self._temporary = {key: value for key, value in self._temporary.items() if value[0] != cid}
+            self.recent = tuple(row for row in self.recent if row[0] != cid)
+            if self._body[0] and self._body[0][0] == cid:
+                self._body = (None, None)
+            try:
+                if folder.exists():
+                    shutil.rmtree(folder)
+            finally:
+                self._owners = {**self._owners, cid: object()}
+
+    def hold(self, draft, clip):
+        data = clip.meta, clip.keys, _document(clip.tracks), time.time()
+        with self._lock:
+            self.check(draft)
+            self._temporary[clip.id] = draft.package.id, data
+            if len(self._temporary) > KEPT:
+                del self._temporary[next(iter(self._temporary))]
+
+    def temporary(self, motion_id):
+        with self._lock:
+            held = self._temporary.get(motion_id)
+            return held and held[1]
 
     def _rig_of(self, package):
         if self._body[0] != package.key:
@@ -974,11 +1037,12 @@ class TriedStore:
             self._offered = {key: at for key, at in self._offered.items() if now - at <= HOST_WAIT}
             self._offered[motion_id] = now
 
-    def put(self, package, motion_id, meta_bytes, keys_bytes, tracks=None, *, prompt, key, source, length_s,
+    def put(self, draft, motion_id, meta_bytes, keys_bytes, tracks=None, *, prompt, key, source, length_s,
             checks, trim=True):
         """trim False: the caller deletes the row of a refused offer again, which must cost no other one, or calls trim."""
-        folder = self._dir(package)
+        package, folder = draft.package, self._dir(draft.package)
         with self._lock:
+            self.check(draft)
             index = self._index(package)
             clip = folder / motion_id
             try:
@@ -1001,7 +1065,8 @@ class TriedStore:
         with self._lock:
             index = self._index(package)
             folder = self._dir(package)
-            self._drop(folder, index, self._excess(folder, index))
+            if dropped := self._excess(folder, index):
+                self._drop(folder, index, dropped)
 
     def _write(self, folder, index):
         fsutil.atomic_write_json(folder / "index.json", index)
@@ -1013,7 +1078,9 @@ class TriedStore:
             shutil.rmtree(folder / motion, ignore_errors=True)
 
     def get(self, package, motion_id):
-        """(meta_bytes, keys_bytes, tracks_bytes, created) as MotionStore.get, or None."""
+        """(meta_bytes, keys_bytes, tracks_bytes, created) or None."""
+        if package is None:
+            return None
         folder = self._dir(package)
         with self._lock:
             try:
@@ -1081,22 +1148,6 @@ class TriedStore:
             row.update(fields(row))
             self._drop(folder, index, self._excess(folder, index))
             return self._seen(package, row), None
-
-
-class MotionStore:
-    def __init__(self):
-        self._motions = {}  # id -> (meta_bytes, keys_bytes, tracks_bytes or None, created), oldest first
-        self._lock = threading.Lock()
-
-    def put(self, motion_id, meta_bytes, keys_bytes, tracks_bytes=None):
-        with self._lock:
-            self._motions[motion_id] = (meta_bytes, keys_bytes, tracks_bytes, time.time())
-            while len(self._motions) > KEPT:
-                del self._motions[next(iter(self._motions))]
-
-    def get(self, motion_id):
-        with self._lock:
-            return self._motions.get(motion_id)
 
 
 # Geometry: rig root frame, Unity left-handed, metres, +z her forward, +x her right hand, yaw degrees toward +x.

@@ -1,10 +1,12 @@
 """Her motion library: generated motions kept per character."""
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import secrets
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -22,7 +24,7 @@ def seed(store, prompt, count=1, source="chat", package=PACKAGE):
     ids = []
     for _ in range(count):
         motion_id = "gm-" + secrets.token_hex(8)
-        store.put(package, motion_id, json.dumps({"name": motion_id, "length": 2.5}).encode(), b"EFKEY001",
+        store.put(store.begin(lambda: package), motion_id, json.dumps({"name": motion_id, "length": 2.5}).encode(), b"EFKEY001",
                   prompt=prompt, key=prompt_key(prompt), source=source, length_s=2.5, checks=[])
         ids.append(motion_id)
     return ids
@@ -115,11 +117,32 @@ class ReuseTest(base.MotionCase):
         super().setUp()
         self.settings.update(base.SERVICE)
 
-    def test_a_turn_not_remembered_keeps_nothing(self):
+    def test_forgetting_her_drops_cached_prompts_and_a_trial_still_generating(self):
+        base.support.give_stores(self, self.server, self.state)
+        self.addCleanup(self.server.shutdown_cleanly)
         performer = self.performer()
         performer.start([("A person bows slightly.", 3.0)], 4, "trace-1", False)
         self.assertTrue(base.wait_for(lambda: self.traced))
         self.assertFalse(performer.tried.root.exists())
+        transient = f"/motions/{self.behaviors()[0]['motion']['id']}/keys"
+        self.assertEqual(self.fetch(transient)[0], 200)
+        performer.offer = lambda spec: (True, None)
+        performer.start([("nods slowly", 2)], 4, "trace-2")
+        self.assertTrue(base.wait_for(lambda: not performer.generating() and performer.library()))
+        gate = self.client.gate = threading.Event()
+        self.client.calls.clear()
+        with ThreadPoolExecutor(1) as pool:
+            late = pool.submit(self.request, "POST", "/motions/try", {"prompt": "bows"})
+            try:
+                self.assertTrue(base.wait_for(lambda: self.client.calls))
+                self.assertEqual(self.request("DELETE", "/memory?scope=character&character=pkg")[0], 200)
+            finally:
+                gate.set()
+            self.assertEqual(late.result(), (409, {"error": "character_changed"}))
+        self.assertEqual((performer.recent_prompts(), performer.library()), ([], []))
+        self.assertEqual(self.fetch(transient)[0], 404)
+        performer.try_motion("waves", 2)
+        self.assertEqual([r["prompt"] for r in self.performer().library()], ["waves"])
 
     def test_a_motion_refused_is_not_kept_and_one_that_runs_at_once_counts_one_play(self):
         performer = self.performer()
@@ -160,7 +183,7 @@ class ReuseTest(base.MotionCase):
     def test_a_motion_in_her_table_that_walks_plays_with_its_way_and_not_without_room(self):
         performer, offered = self.performer(), []
         package, walk = performer.package(), "gm-0123456789abcdef"
-        performer.tried.put(package, walk, b"{}", b"EFKEY001", {"path": [[0, 0], [0, 2]]}, prompt="walks", key="walks",
+        performer.tried.put(performer.tried.begin(performer.package), walk, b"{}", b"EFKEY001", {"path": [[0, 0], [0, 2]]}, prompt="walks", key="walks",
                             source="chat", length_s=2.5, checks=[])
         table = {walk: {"action": "generated_walk", "clip": "imported_generated_walk"}}
         performer.tabled = lambda character: table

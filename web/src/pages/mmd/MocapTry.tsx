@@ -7,7 +7,7 @@ import {
   type MocapScreenSource,
   type PickedHandle,
 } from '../../bridge';
-import { bridgeFailure, shellReason } from '../../domain/errorText';
+import { bridgeFailure, failureLine, shellReason } from '../../domain/errorText';
 import { toast } from '../../shell/toast';
 import i18next from '../../i18n';
 import { useDevMode } from '../../shell/devMode';
@@ -63,7 +63,8 @@ const REASONS = [
 const known = (reason: string): reason is (typeof REASONS)[number] => (REASONS as readonly string[]).includes(reason);
 
 /** `reason` in words; one it has no words for reads as `other`. */
-const mocapReason = (reason: string, other: 'other' | 'unreachable' = 'other') => i18next.t(`mmd:mocap.reason.${known(reason) ? reason : other}`);
+const mocapReason = (reason: string, other: 'other' | 'unreachable' = 'other') =>
+  reason === 'character_changed' ? failureLine({ code: reason }) : i18next.t(`mmd:mocap.reason.${known(reason) ? reason : other}`);
 
 // agentd's ALLOWED_VIDEO_EXTS; it reads a name without an extension as an MP4.
 const VIDEO_EXTS = ['mp4', 'mov', 'webm', 'mkv', 'avi'];

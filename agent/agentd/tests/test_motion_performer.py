@@ -277,7 +277,6 @@ class PerformerTest(MotionCase):
         self.assertEqual((kind, trace_id, attrs["reason"], attrs["checks"]), ("motion.fallback", "trace-1", "quality", ["skin"]))
         self.assertEqual(len(self.client.calls), 3)
         self.assertEqual(self.behaviors(), [])
-        self.assertEqual(len(performer.store._motions), 0)
 
 
 class SettingsRouteTest(MotionCase):

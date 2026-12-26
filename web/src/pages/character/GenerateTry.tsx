@@ -3,6 +3,7 @@ import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
+import { failureLine } from '../../domain/errorText';
 import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
 import { navigate } from '../../shell/nav';
@@ -48,6 +49,7 @@ const REASONS = {
 };
 
 function tryReason(reason: string): string {
+  if (reason === 'character_changed') return failureLine({ code: reason });
   const key = (Object.keys(REASONS) as Array<keyof typeof REASONS>).find((k) => REASONS[k].includes(reason)) ?? (/^(unsupported_|http_5\d\d$)/.test(reason) ? 'generate_failed' : null);
   return i18next.t(key ? `character:generate.reason.${key}` : 'domain:errorText.unknown');
 }
