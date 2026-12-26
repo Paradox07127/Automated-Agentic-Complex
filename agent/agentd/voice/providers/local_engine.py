@@ -11,7 +11,6 @@ from voice.speech import CONNECT_S, CUT_POLL, connect
 
 HEALTH_S = 3.0  # seconds for the server's GET /health
 STREAM_S = 120  # seconds without a byte from the server before its stream counts as lost; a voice switch loads models
-CHUNK = 1 << 14
 REASON_CHARS = 200  # characters of a refusal's body logged
 
 
@@ -68,7 +67,6 @@ class LocalStream(SocketStream):
         super().__init__()
         self.engine, self.request = engine, request
         self._opened = False
-        self._response = None  # what _open() returned; None when closed before it
         self._url = None  # the ready server's URL once known
         self._tracked = False  # it counts among the engine's streams
         self._serialized = False  # it holds the engine's _serial
@@ -97,9 +95,11 @@ class LocalStream(SocketStream):
             self.engine.processes.stream(-1)
 
     def _release(self):
-        self._close_conn()
-        self._unserialize()
-        self._exit_activity()
+        try:
+            super()._release()
+        finally:
+            self._unserialize()
+            self._exit_activity()
 
     def _serialize(self):
         """Takes the engine's _serial; False when closed first."""

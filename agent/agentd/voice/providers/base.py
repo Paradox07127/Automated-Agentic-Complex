@@ -10,6 +10,8 @@ from typing import Iterator
 from infra.platform import interrupt_socket
 from voice.reasons_generated import BAD_STREAM, UNREACHABLE
 
+CHUNK = 1 << 14
+
 
 @dataclass(frozen=True)
 class EngineInfo:
@@ -60,6 +62,29 @@ class EngineError(Exception):
         self.code = code
 
 
+def audio_block(response):
+    data = response.read1(CHUNK)
+    if not data and response.length:  # read1 does not report a short Content-Length body
+        raise http.client.IncompleteRead(b"", response.length)
+    return data
+
+
+def pcm_chunks(response, rate):
+    """Whole s16le mono samples, even when a read ends between the two bytes of one."""
+    kind = (response.getheader("Content-Type") or "").partition(";")[0].strip().lower()
+    if kind.startswith("text/") or kind == "application/json" or kind.endswith("+json"):
+        raise EngineError(BAD_STREAM)
+    odd = b""
+    while data := audio_block(response):
+        data = odd + data
+        end = len(data) & ~1
+        odd = data[end:]
+        if end:
+            yield AudioChunk(data[:end], rate)
+    if odd:
+        raise EngineError(BAD_STREAM)
+
+
 class ClauseStream(Iterator[AudioChunk]):
     """One clause's output; next() raises EngineError when the clause fails."""
 
@@ -78,6 +103,7 @@ class SocketStream(ClauseStream):
         self._closed = False
         self._busy = False  # a next() is under way
         self._conn = None
+        self._response = None  # owns the socket for a body ended by closing the connection
         self._sock = None  # the connected socket close() shuts down; None while starting or connecting
 
     def __next__(self):
@@ -135,4 +161,9 @@ class SocketStream(ClauseStream):
         self._attach(None)
         self._use(None)
 
-    _release = _close_conn  # what the stream holds, once it is closed and nobody reads it
+    def _release(self):
+        try:
+            if self._response is not None:
+                self._response.close()
+        finally:
+            self._close_conn()

@@ -43,6 +43,7 @@ class BreezeServer:
 
     def __init__(self, test, token=None, prefix="", pcm=b"\x01\x02" * 64, splits=None):
         self.prefix, self.pcm, self.splits = prefix, pcm, splits or [len(pcm)]
+        self.direct = None  # (type, declared length, body) instead of chunks
         self.health = {"status": "ok", "sample_rate": 24000, "loaded": True}
         self.requests, self.voices, self.speeches, self.known = [], [], [], set()
         self.hold, self.go = threading.Event(), threading.Event()
@@ -103,6 +104,16 @@ class BreezeServer:
                 if fields["voice_id"] not in owner.known:
                     return self.answer(404, {"error": "unknown voice_id"})
                 self.send_response(200)
+                if owner.direct is not None:
+                    kind, length, data = owner.direct
+                    if kind:
+                        self.send_header("Content-Type", kind)
+                    if length is not None:
+                        self.send_header("Content-Length", str(length))
+                    self.send_header("Connection", "close")
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
                 self.send_header("Transfer-Encoding", "chunked")
                 self.send_header("X-Sample-Rate", "24000")
                 self.send_header("X-Sample-Format", "s16le")
@@ -205,6 +216,16 @@ class BreezeEngineTest(unittest.TestCase):
         reader.join(2)
         self.assertFalse(reader.is_alive(), "close() did not end the read")
         self.assertEqual(ended, ["end"])
+
+    def test_an_error_page_is_not_sound_and_a_short_response_is_not_a_complete_line(self):
+        server = BreezeServer(self)
+        engine = self.engine(server, self.resolver)
+        for reply in (("application/json", 2, b"{}"), ("audio/pcm", 512, bytes(256))):
+            with self.subTest(kind=reply[0]), self.assertRaisesRegex(EngineError, "bad_stream"):
+                server.direct = reply
+                self.speak(engine)
+        server.direct = (None, None, server.pcm)
+        self.assertEqual(self.speak(engine), server.pcm)
 
     def test_the_user_s_server_is_sent_the_saved_token_and_her_clip_again_after_a_restart(self):
         server = BreezeServer(self, "secret", prefix="/breeze")

@@ -2,14 +2,13 @@
 import http.client
 import json
 
-from voice.providers.base import EngineError
-from voice.providers.gsv_api import HttpStream, pcm_chunks
+from voice.providers.base import EngineError, pcm_chunks
+from voice.providers.gsv_api import HttpStream
 from voice.providers.local_engine import HEALTH_S
-from voice.reasons_generated import BAD_STREAM, UNSUPPORTED_NO_OPENAI_VOICE
+from voice.reasons_generated import UNSUPPORTED_NO_OPENAI_VOICE
 from voice.speech import connect, get, probe, read_capped
 
 LIST_S = 10.0  # seconds for GET /v1/audio/voices
-NOT_AUDIO = ("text/", "application/json")  # Content-Types of a page or an error in place of the speech
 SAMPLE_RATE = 24000  # OpenAI's response_format pcm: 24 kHz s16le mono
 
 
@@ -62,6 +61,4 @@ class _Stream(HttpStream):
         response = self._send("POST", "/v1/audio/speech", json.dumps(body).encode())
         if response is None:
             return None
-        if (response.getheader("Content-Type") or "").startswith(NOT_AUDIO):
-            raise EngineError(BAD_STREAM)
         return pcm_chunks(response, SAMPLE_RATE)

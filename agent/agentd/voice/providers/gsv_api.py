@@ -3,9 +3,9 @@ import http.client
 import json
 from urllib.parse import quote
 
-from voice.providers.base import AudioChunk, EngineError, SocketStream
+from voice.providers.base import EngineError, SocketStream, pcm_chunks
 from voice.providers.gsv_cpp import read_wav_header
-from voice.providers.local_engine import CHUNK, HEALTH_S, STREAM_S
+from voice.providers.local_engine import HEALTH_S, STREAM_S
 from voice.reasons_generated import BAD_STREAM, UNREACHABLE
 from voice.speech import CONNECT_S, auth_headers, connect, get, read_capped
 
@@ -17,22 +17,6 @@ REQUIRED = ("gpt_weights", "sovits_weights", "ref_audio_path")
 def usable(record):
     """Whether a character's gsv_api voice record names the weights and the reference clip /tts needs."""
     return record is not None and all(record[key] for key in REQUIRED)
-
-
-def pcm_chunks(response, rate):
-    """response's body as AudioChunks of whole s16le mono samples at rate."""
-    odd = b""
-    while True:
-        data = response.read1(CHUNK)
-        if not data:
-            if response.length:  # a Content-Length body that ended early
-                raise http.client.IncompleteRead(b"", response.length)
-            return
-        data, odd = odd + data, b""
-        if len(data) % 2:
-            data, odd = data[:-1], data[-1:]
-        if data:
-            yield AudioChunk(data, rate)
 
 
 class GsvApiEngine:
@@ -72,18 +56,12 @@ class HttpStream(SocketStream):
     def __init__(self, endpoint):
         super().__init__()
         self.endpoint = endpoint
-        self._response = None  # the last response, which holds the socket once the service ends its body by closing
         self._chunks = None  # the clause's AudioChunks once requested
 
     def _next(self):
         if self._chunks is None:
             self._chunks = self._exchange() or iter(())
         return next(self._chunks)
-
-    def _release(self):
-        if self._response is not None:
-            self._response.close()
-        self._use(None)
 
     def _send(self, method, path, body=None):
         """The response to one request on a new connection, None when closed first; EngineError http_<status> for any

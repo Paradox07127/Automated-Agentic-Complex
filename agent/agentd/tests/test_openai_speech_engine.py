@@ -89,7 +89,7 @@ class SpeechTest(unittest.TestCase):
         self.assertEqual(b"".join(c.pcm for c in chunks), b"\x01\x00\x02\x00\x03\x00")
 
     def test_a_page_or_json_in_place_of_audio_is_a_bad_stream(self):
-        for kind in ("text/html; charset=utf-8", "application/json"):
+        for kind in ("Text/Html; charset=utf-8", "application/json", "application/problem+json"):
             with self.subTest(kind=kind):
                 self.service.kind = kind
                 with self.assertRaises(EngineError) as failed:

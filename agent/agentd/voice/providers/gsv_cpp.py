@@ -8,9 +8,9 @@ import wave
 
 from fsutil import atomic_write_json
 from infra.platform import plain_path
-from voice.providers.base import AudioChunk, EngineError
+from voice.providers.base import CHUNK, AudioChunk, EngineError, audio_block
 from voice.providers.gsv_cpp_proc import server_ready
-from voice.providers.local_engine import CHUNK, REASON_CHARS, LocalEngine, LocalStream, refused
+from voice.providers.local_engine import REASON_CHARS, LocalEngine, LocalStream, refused
 from voice.reasons_generated import BAD_STREAM, UNSUPPORTED_NO_REFERENCE
 from voice.speech import auth_headers, endpoint, get
 from voice.tuning import INFERENCE
@@ -125,7 +125,7 @@ class _Stream(LocalStream):
         while self._response is not None:
             if self._out:
                 return AudioChunk(self._out.popleft(), SAMPLE_RATE)
-            data = b"" if self._ended else self._response.read1(CHUNK)
+            data = b"" if self._ended else audio_block(self._response)
             if data:
                 self._post(last=False)  # any further byte proves the held segment is not the clause's last
                 self._part += data

@@ -100,11 +100,11 @@ class GsvApiEngineTest(unittest.TestCase):
                             for c in chunks))
         self.assertEqual(b"".join(c.pcm for c in chunks), b"\x01\x00\x02\x00\x03\x00")
 
-    def test_a_header_that_is_not_mono_16_bit_pcm_is_a_bad_stream(self):
-        for header in (wav_header(32000, channels=2), wav_header(32000, bits=8), b"OggS" + wav_header(32000)[4:],
-                       wav_header(32000)[:20]):
-            with self.subTest(header=header):
-                self.service.parts = [header]
+    def test_only_whole_mono_16_bit_samples_are_speech(self):
+        for body in (wav_header(32000, channels=2), wav_header(32000, bits=8), b"OggS" + wav_header(32000)[4:],
+                     wav_header(32000)[:20], wav_header(32000) + bytes(3)):
+            with self.subTest(body=body):
+                self.service.parts = [body]
                 with self.assertRaises(EngineError) as failed:
                     self.speak()
                 self.assertEqual(failed.exception.code, "bad_stream")

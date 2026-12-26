@@ -9,10 +9,10 @@ import secrets
 import time
 
 from infra.platform import plain_path
-from voice.providers.base import AudioChunk, EngineError
+from voice.providers.base import EngineError, pcm_chunks
 from voice.providers.breeze_cpp_proc import _loaded
 from voice.providers.gsv_cpp_proc import GsvCppStatus
-from voice.providers.local_engine import CHUNK, HEALTH_S, REASON_CHARS, LocalEngine, LocalStream, refused
+from voice.providers.local_engine import HEALTH_S, REASON_CHARS, LocalEngine, LocalStream, refused
 from voice.providers.local_proc import READY
 from voice.reasons_generated import BAD_STREAM, UNREACHABLE, UNSUPPORTED_NO_REFERENCE
 from voice.speech import auth_headers, connect, endpoint, get, read_capped
@@ -149,23 +149,19 @@ class _Service:
 class _Stream(LocalStream):
     def __init__(self, engine, request):
         super().__init__(engine, request)
-        self._odd = b""  # a sample's first byte, read without its second
+        self._chunks = None
 
     def _read(self):
-        while self._response is not None:
-            data = self._response.read1(CHUNK)
-            if not data:  # http.client raises IncompleteRead instead when the last chunk is missing
-                response, self._response = self._response, None
-                if self._odd:
-                    raise EngineError(BAD_STREAM)
-                self._keep(response)
-                break
-            data, self._odd = self._odd + data, b""
-            if len(data) % 2:
-                data, self._odd = data[:-1], data[-1:]
-            if data:
-                return AudioChunk(data, SAMPLE_RATE)
-        raise StopIteration
+        if self._response is None:
+            raise StopIteration
+        if self._chunks is None:
+            self._chunks = pcm_chunks(self._response, SAMPLE_RATE)
+        try:
+            return next(self._chunks)
+        except StopIteration:
+            self._keep(self._response)
+            self._response = None
+            raise
 
     def _end(self, error):
         self._close_conn()
