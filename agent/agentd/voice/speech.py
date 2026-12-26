@@ -251,7 +251,7 @@ class SpeechRelay:
         self._utterances = OrderedDict()
         self._held_until = 0.0  # clock time until which hold() keeps every clause back
         self.clock = clock
-        self.generation = None  # agentd's current turn_generation; None compares nothing
+        self.current_generation = lambda: None  # agentd's current turn_generation; None compares nothing
         self.on_event = lambda kind, speech_id, attrs: None
         self.voice = lambda: (None, None, None)  # callable: the on-screen character's TTS voice, its language and package
         self.tuning = dict  # callable: the on-screen character's voice tuning request fields
@@ -292,7 +292,8 @@ class SpeechRelay:
                 "utterance_id": utterance_id, "clause_id": f"{utterance_id}.c{index}",
                 "clause_index": index - utterance.base, "spoken_text_revision": utterance.revision,
                 "interrupt_policy": utterance.policy,
-                "turn_generation": utterance.generation if utterance.generation is not None else 0,
+                # A live line belongs to no chat turn, but the player drops anything older than the latest turn.
+                "turn_generation": utterance.generation if utterance.generation is not None else self.current_generation() or 0,
                 "trace_id": utterance.trace_id})
             speech.text_language, speech.emotion, speech.prepared = text_language, emotion, prepared
             speech.after = utterance.clauses[-1] if utterance.clauses else None
@@ -740,8 +741,8 @@ class SpeechRelay:
 
     def _stale(self, speech):
         """Whether agentd's turn moved past the generation speech was for."""
-        return speech.generation is not None and self.generation is not None and not speech.keep \
-            and speech.generation != self.generation
+        current = self.current_generation()
+        return speech.generation is not None and current is not None and not speech.keep and speech.generation != current
 
     def _superseded(self, speech):
         """Whether speech is cut, marking it superseded once it is stale."""

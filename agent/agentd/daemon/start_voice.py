@@ -49,6 +49,7 @@ def use_voice(server, args, cid):
         relay = server.voice.relay()
         if relay is not None:
             relay.lines = server.speech_lines
+            relay.current_generation = lambda: server.turn_generation
             relay.on_event = server.on_speech_event
             relay.voice = spoken_with
             relay.tuning = lambda: request_fields(server.voice_tuning.get(server.character))

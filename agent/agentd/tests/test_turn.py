@@ -36,7 +36,9 @@ def relay_for(case,tts_class=test_speech.FakeTTS, clock=time.monotonic, **fake):
     serve_in_thread(tts)
     case.addCleanup(tts.server_close)
     case.addCleanup(tts.shutdown)
-    return tts, support.speech_relay(f"http://127.0.0.1:{tts.server_port}", epoch=1, clock=clock, engine=test_speech.ServiceEngine)
+    relay = support.speech_relay(f"http://127.0.0.1:{tts.server_port}", epoch=1, clock=clock, engine=test_speech.ServiceEngine)
+    relay.current_generation = lambda: case.server.turn_generation
+    return tts, relay
 
 
 class GatedEngine:
@@ -195,7 +197,8 @@ class TurnTest(test_server.FeedServerCase):
                 asked = []
                 engine = GatedEngine(asked)
                 relay = server.speech = support.speech_relay(None, 1, clock=lambda: 100.0, engine=lambda _: engine)
-                relay.on_event, relay.generation = server.on_speech_event, server.turn_generation
+                relay.on_event = server.on_speech_event
+                relay.current_generation = lambda: server.turn_generation
                 controller.obey = run != "ignores"
                 controller.release.clear()
                 lines = {}

@@ -161,3 +161,15 @@ class VoiceLiveTest(HistoryServerCase):
         self.services["tts_api"] = {"mode": "off"}
         self.change("openai_speech")
         self.assertIs(self.server.voice, voice)
+
+    def test_the_player_can_accept_a_live_line_after_chat_even_when_the_voice_changes(self):
+        chat, _ = self.line("你好")
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        for provider in ("openai_speech", "gsv_api"):
+            with self.subTest(provider=provider):
+                self.change(provider)
+                relay = self.server.speech
+                speech_id = support.say_line(relay, "live-test", FIRST)  # no chat turn of its own
+                turns = wait_for(lambda: [m["turn_generation"] for m in (i["data"] for i in relay.lines.since(0))
+                                          if m["event"] == "speech.begin" and m["speech_id"] == speech_id])
+                self.assertEqual(turns, [chat["generation"]])

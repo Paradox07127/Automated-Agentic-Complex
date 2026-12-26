@@ -157,8 +157,6 @@ class SpeechControlMixin:
     def _new_turn(self):
         with self._turn_lock:
             self.turn_generation += 1
-            if self.speech is not None:
-                self.speech.generation = self.turn_generation
             return self.turn_generation
 
     def _sides(self):
