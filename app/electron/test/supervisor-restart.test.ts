@@ -154,9 +154,10 @@ test('a system sleep while agentd starts does not count as its start time, so it
   }, { health: { status: 'starting', stage: 'store', degraded: [] } });
 });
 
-test('a stop while a restart is stopping agentd wins: agentd stays stopped', async () => {
+test('restarting during startup still brings agentd up, and a stop during a restart keeps it down', async () => {
   await withAgentd(async ({ supervisor, launches, running }) => {
     supervisor.start();
+    await supervisor.restart();
     await running(1);
     await Promise.all([supervisor.restart(), supervisor.stop()]);
     await sleep(500);

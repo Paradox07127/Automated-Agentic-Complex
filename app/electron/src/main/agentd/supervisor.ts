@@ -21,15 +21,6 @@ import type { UiLanguage } from '../../../../../protocol/i18n/language.mts';
 import type { LogSourceId, ServiceId } from '../../../../../protocol/ui-bridge/shell.mts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
-/** Binds 127.0.0.1:port as agentd's server does (SO_REUSEADDR): a listener fails it, TIME_WAIT sockets do not. */
-export function portAvailable(port: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    const server = createServer();
-    server.once('error', () => resolve(false));
-    server.listen({ host: '127.0.0.1', port, exclusive: true }, () => server.close(() => resolve(true)));
-  });
-}
-
 const seconds = () => Date.now() / 1000;
 /** Seconds between two /health probes beyond which the gap was a sleep: a probe waits TIMING.probeInterval and its reply up to 2 s. */
 const PROBE_GAP = 5;
@@ -69,6 +60,7 @@ export abstract class ChildSupervisor<O extends ChildOptions<C>, C extends { sup
   protected run: { asked: string | null } = { asked: null };
   /** Bumped whenever the current process is abandoned; exit handlers and probes of an earlier one compare against it. */
   protected generation = 0;
+  private readonly portChecks = new Map<number, Promise<boolean>>();
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
   protected stopping: Promise<void> | undefined;
   /** Counts stop and restart calls; a restart starts the child only when no later one came while it was stopping. */
@@ -151,6 +143,19 @@ export abstract class ChildSupervisor<O extends ChildOptions<C>, C extends { sup
     this.current = state;
     this.log(`STATUS ${this.name}=${stateText(state)}`);
     this.changed();
+  }
+
+  /** Overlapping starts of this child must not mistake their own temporary listener for another process. */
+  protected portAvailable(port: number): Promise<boolean> {
+    const checking = this.portChecks.get(port);
+    if (checking) return checking;
+    const free = new Promise<boolean>((resolve) => {
+      const server = createServer();
+      server.once('error', () => resolve(false));
+      server.listen({ host: '127.0.0.1', port, exclusive: true }, () => server.close(() => resolve(true)));
+    }).finally(() => { this.portChecks.delete(port); });
+    this.portChecks.set(port, free);
+    return free;
   }
 
   /** Dropped by a stop. */
@@ -358,8 +363,9 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
       this.config = this.options.reload?.() ?? this.config;
     } catch { /* unreadable: agentd takes the defaults */ }
     const gen = this.generation, port = this.config.agentdPort;
-    if (!(await portAvailable(port))) {
-      if (gen !== this.generation) return;
+    const free = await this.portAvailable(port);
+    if (gen !== this.generation) return;
+    if (!free) {
       // The agentd launched last can still hold the port just after its exit is reported.
       const last = this.lastPid;
       if (last !== undefined && (await portListeners(port)).includes(last)) {

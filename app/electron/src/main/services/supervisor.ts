@@ -10,7 +10,7 @@ import { type Config, serviceInUse, servicePort } from '../../common/config.ts';
 import { PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
 import type { OpAnswer } from '../../common/op-types.ts';
 import type { ServiceView } from '../../common/runtime.ts';
-import { ChildSupervisor, portAvailable } from '../agentd/supervisor.ts';
+import { ChildSupervisor } from '../agentd/supervisor.ts';
 import { appendLog } from '../log.ts';
 import type { ServiceId, ServiceRecord } from '../../../../../protocol/ui-bridge/shell.mts';
 
@@ -127,13 +127,14 @@ export class ServiceSupervisor extends ChildSupervisor<ServiceOptions> {
     if (changed) await this.restart(config);
   }
 
-  /** `services.start`: starts the process unless it runs or its plug-in is off. */
-  async begin(): Promise<ServiceActionResult> {
+  async begin(action: 'start' | 'restart' = 'start'): Promise<ServiceActionResult> {
     if (!this.supervised) return { ok: false, error: 'not_supervised' };
     if (this.pluginOff) return { ok: false, error: 'plugin_off' };
-    if (this.child === null) {
+    // A later stop or settings save must supersede this request while the command exits.
+    if (action === 'restart' || this.stopping) await super.restart(this.config);
+    else if (!this.child) {
       this.backoff.reset();
-      void this.startService();
+      this.startChild();
     }
     return { ok: true };
   }
@@ -142,12 +143,6 @@ export class ServiceSupervisor extends ChildSupervisor<ServiceOptions> {
     if (!this.supervised) return { ok: false, error: 'not_supervised' };
     await this.halt('user_stop');
     return { ok: true };
-  }
-
-  /** `services.restart`: `end`, then `begin`, which refuses with the plug-in off: then nothing is stopped either. */
-  async again(): Promise<ServiceActionResult> {
-    if (this.supervised && !this.pluginOff) await this.end();
-    return this.begin();
   }
 
   protected ask(child: ChildProcess): void {
@@ -192,7 +187,7 @@ export class ServiceSupervisor extends ChildSupervisor<ServiceOptions> {
     // A later start abandons this one's checks and rechecks.
     this.generation += 1;
     const gen = this.generation;
-    const free = await portAvailable(port);
+    const free = await this.portAvailable(port);
     if (gen !== this.generation) return;
     if (!free) return this.setState({ kind: 'failed', reason: i18n.t('appMain:services.portInUse', { port }) });
     if (r.cwd !== '' && !existsSync(r.cwd)) return this.setState({ kind: 'failed', reason: i18n.t('appMain:services.cwdMissing', { cwd: r.cwd }) });

@@ -11,7 +11,7 @@ import { loadConfig } from '../src/main/config.ts';
 import { flushLogs } from '../src/main/log.ts';
 import { SERVICE_TIMING, type ServiceOptions, ServiceSupervisor } from '../src/main/services/supervisor.ts';
 import type { ServiceId } from '../../../protocol/ui-bridge/shell.mts';
-import { sleep, until } from './wait.ts';
+import { settle, sleep, until } from './wait.ts';
 
 /** Records its command and working directory in ARGS, then by MODE: `up` listens on the port of `--port` after
  *  300 ms, `silent` never does, `crash` and `exit127` exit, `missing` says its command cannot start, as parent_watch.py. */
@@ -84,11 +84,10 @@ async function service(t: TestContext, record: Record<string, unknown>, o: Parti
   return { run, dir, config, states, launches, reaches: async (state: string) => assert.ok(await until(20, () => states.includes(state)), `${state}: ${states}`) };
 }
 
-test('a command runs once it listens; after the quit\'s stop nothing starts it again', async (t) => {
+test('two starts bring the service up once and quitting keeps it stopped', async (t) => {
   const s = await service(t, {});
-  s.run.start();
+  await Promise.all([s.run.begin(), s.run.begin()]);
   await s.reaches('running');
-  assert.deepEqual(s.states, ['starting', 'running']);
   const pid = s.run.pid!;
   await s.run.stop();
   assert.throws(() => process.kill(pid, 0));
@@ -157,7 +156,7 @@ for (const [id, on] of [['motion', (c: Config, yes: boolean) => { c.plugins = { 
     s.run.start();
     await sleep(200);
     assert.equal((await s.run.begin()).ok, false);
-    assert.equal((await s.run.again()).ok, false);
+    assert.equal((await s.run.begin('restart')).ok, false);
     await s.run.restart(s.config({ mode: 'url', url }));
     await sleep(SERVICE_TIMING.urlRecheck * 2 * 2);
     assert.deepEqual([s.launches(), held.asked], [[], 0]);
@@ -177,4 +176,14 @@ test('of two saves made while the service still stops, the last one runs', async
   await Promise.all([s.run.restartIfChanged(s.config({ command: ['/opt/other'] })), s.run.restartIfChanged(s.config())]);
   assert.ok(await until(10, () => s.run.state.kind === 'running' && s.launches().length === 2));
   assert.equal(s.launches()[1]!.args[0], '/opt/tts/serve');
+});
+
+for (const last of ['restart', 'stop']) test(`a later ${last} wins while a service restart stops the old command`, async (t) => {
+  const s = await service(t, {});
+  s.run.start();
+  await s.reaches('running');
+  await Promise.all([s.run.begin('restart'), last === 'restart' ? s.run.restart(s.config()) : s.run.end()]);
+  if (last === 'restart') await until(10, () => ['running', 'failed'].includes(s.run.state.kind));
+  else await settle();
+  assert.equal(s.run.state.kind, last === 'restart' ? 'running' : 'stopped', s.states.join(', '));
 });

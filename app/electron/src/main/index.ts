@@ -1240,7 +1240,7 @@ function opsContext(surface: Surface): OpsContext {
     },
     services: {
       view: (id) => services.get(id)!.view, start: (id) => services.get(id)!.begin(), stop: (id) => services.get(id)!.end(),
-      restart: (id) => services.get(id)!.again(),
+      restart: (id) => services.get(id)!.begin('restart'),
       saved: async (id) => {
         restartServices('services save', id);
         if (isVoice(id) && await agentdClient.request('POST', '/settings/changed', { ui_language: uiLanguageNow() }).then((r) => r.status === 200, () => false)) {
