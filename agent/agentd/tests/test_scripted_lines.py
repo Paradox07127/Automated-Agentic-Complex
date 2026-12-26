@@ -33,7 +33,7 @@ class ScriptedLinesTest(unittest.TestCase):
         return "".join(line["text_delta"] for line in lines)
 
     def tap(self):
-        status, response = fetch(self.server, "POST", "/interaction/tap", {})
+        status, response = fetch(self.server, "POST", "/interaction/tap", {"character_id": self.server.character})
         self.assertEqual(status, 202, response)
         return self.delivered(response["line_id"])
 

@@ -38,7 +38,7 @@ class LimitTest(unittest.TestCase):
                    [{"prompt": " "}, {"prompt": "a" * 301}, {"seconds": 0.9}, {"seconds": 10.1}])
         self.edges("/mocap/capture", {"video_path": "/a"}, [{"max_seconds": 0.5}, {"max_seconds": 30}],
                    [{"video_path": " "}, {"max_seconds": 0.4}, {"max_seconds": 30.1}])
-        self.edges("/interaction/tap", {}, [{"count": 1}, {"count": 20}], [{"count": 0}, {"count": 21}])
+        self.edges("/interaction/tap", {"character_id": "aster"}, [{"count": 1}, {"count": 20}], [{"count": 0}, {"count": 21}])
         self.edges("/agent/web-search", {}, [{"key": ""}, {"key": "a" * 4096}], [{"key": "a" * 4097}])
 
     def test_each_phase_of_live_input_takes_its_own_mode_and_keys(self):

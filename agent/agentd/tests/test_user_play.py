@@ -109,7 +109,7 @@ class DanceLineTest(FeedServerCase):
         self.assertTrue(self.server._announce_slots)
         end_play(self.server.spatial, DANCE)
         self.server.live = unittest.mock.Mock(active=lambda: True)
-        self.assertEqual(self.server.tap(), (200, {"kind": None}))
+        self.assertEqual(self.server.tap(self.server.character), (200, {"kind": None}))
         self.server._announce_due()
         self.assertEqual(self.server.speech.calls, [])
         self.server.live = unittest.mock.Mock(active=lambda: False)

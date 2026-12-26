@@ -1,20 +1,30 @@
 import assert from 'node:assert/strict';
 import { type TestContext, test } from 'node:test';
 import { interactionShell } from '../src/main/interaction/shell.ts';
+import type { Actions } from '../src/common/c3.ts';
+import { GIFT_IDS } from '../../../protocol/ui-bridge/desktop.mts';
 
 function shellWith(t: TestContext, avatar_click: string) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const calls: string[] = [];
+  const calls: string[] = [], requests: unknown[] = [];
+  const link = {
+    currentCharacter: 'a',
+    actions: async (character: string): Promise<Actions> => ({
+      v: 1, type: 'actions', character, switches: {},
+      actions: [{ id: GIFT_IDS[0]!, name: 'Gift', trigger: '', section: 'react', duration: 1, required_reason: null, missing: null }],
+    }),
+    playAction: async () => {},
+  };
   const desktop = { quickInputOpen: false, notice() {}, pushState() {},
     openQuickInput() { calls.push('quickInput'); desktop.quickInputOpen = true; },
     closeQuickInput() { calls.push('close'); desktop.quickInputOpen = false; } };
   const shell = interactionShell({
-    request: async (_method, path) => { calls.push(path); return { status: 202, body: '{}' }; },
-    settings: () => ({ avatar_click }), saveSettings: async () => ({}), link: null, desktop: () => desktop,
+    request: async (_method, path, body) => { calls.push(path); requests.push(body); return { status: 202, body: '{}' }; },
+    settings: () => ({ avatar_click }), saveSettings: async () => ({}), link, desktop: () => desktop,
     openChat: () => calls.push('chat'), onContextMenu: (at, held) => calls.push(`menu ${at.x},${at.y} ${held}`),
     onRingPointer() {}, log() {},
   });
-  return { shell, desktop, click: () => shell.click({ kind: 'left', at: { x: 5, y: 6 }, region: null }),
+  return { shell, desktop, link, requests, click: () => shell.click({ kind: 'left', at: { x: 5, y: 6 }, region: null }),
     after: (ms: number) => { t.mock.timers.tick(ms); return calls.splice(0); } };
 }
 
@@ -30,6 +40,22 @@ test('she answers a run of clicks once, as it ends; a double click opens the cha
   assert.deepEqual(after(2000), ['chat']);
   shell.click({ kind: 'right', at: { x: 300, y: 400 } });
   assert.deepEqual(after(0), ['menu 300,400 false']);
+});
+
+test('pending clicks and a gift that has just started stay with the chosen character', async (t) => {
+  const { shell, link, click, requests, after } = shellWith(t, 'interact');
+  click();
+  link.currentCharacter = 'b';
+  assert.deepEqual(after(1000), []);
+  click();
+  link.currentCharacter = 'a';
+  click();
+  assert.deepEqual(after(1000), ['/interaction/tap']);
+  await shell.actions.gift();
+  assert.partialDeepStrictEqual(requests, [{ character_id: 'a', count: 1 }, { character_id: 'a', action_id: GIFT_IDS[0] }]);
+  link.playAction = async () => { link.currentCharacter = 'b'; };
+  await assert.rejects(shell.actions.gift());
+  assert.equal(requests.length, 2);
 });
 
 test('set to 打开快速输入, a click opens it at once and she says nothing; a double click leaves only the chat open', (t) => {

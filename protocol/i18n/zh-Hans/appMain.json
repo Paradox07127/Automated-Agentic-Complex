@@ -206,6 +206,7 @@
   },
   "interaction": {
     "changed": "当前角色已变更，请重新选择操作",
+    "giftReplyUnknown": "收礼动作已开始，但还不确定能否收到答谢。请先看一下对话记录。",
     "noGift": "当前角色尚未导入原作赠礼动作"
   },
   "onboarding": {

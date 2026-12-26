@@ -402,7 +402,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             region = None
         if not plugins.on("light_ai"):
             return self.json(200, {"kind": None})
-        return self.json(*self.server.tap(body.get("count", 1), region=region))
+        return self.json(*self.server.tap(body["character_id"], body.get("count", 1), region=region))
 
     def _gift(self, body):
         return self.json(*self.server.gift(body))

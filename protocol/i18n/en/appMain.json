@@ -207,6 +207,7 @@
   },
   "interaction": {
     "changed": "The Operator has changed; choose the action again",
+    "giftReplyUnknown": "The gift motion started, but I couldn't confirm a reply. Check the conversation before trying again.",
     "noGift": "This Operator has no original gift motion imported yet"
   },
   "onboarding": {

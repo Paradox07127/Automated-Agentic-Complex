@@ -6,7 +6,6 @@ import type { AgentdApi } from '../../common/c6.ts';
 import { parseJson } from '../../common/json.ts';
 import type { ClickEvent, RightDragEvent } from '../renderer/link.ts';
 import { giftAction } from '../../../../../protocol/ui-bridge/desktop.mts';
-import { localIso } from '../../../../../protocol/ui-bridge/time.mts';
 
 /** Outlasts the renderer's 350 ms double-click window, so a double click's first half never asks. */
 const RUN_END_MS = 800;
@@ -35,13 +34,13 @@ interface Interaction {
 }
 
 export function interactionShell(o: InteractionOptions): Interaction {
-  let clicks = 0, asking = false, run: ReturnType<typeof setTimeout> | undefined;
+  let run: ReturnType<typeof setTimeout> | undefined;
+  let taps: { character: string; count: number; asking: boolean } | null = null;
   /** The last left click opened 快速输入: a double click's first half, unless the user meant it. */
   let opened = false;
 
-  const tap = async (count: number, region: string | null): Promise<string | null> => {
-    const now = Date.now();
-    const json: Record<string, unknown> = { at: localIso(now, new Date(now).getTimezoneOffset()), count };
+  const tap = async (character: string, count: number, region: string | null): Promise<string | null> => {
+    const json: Record<string, unknown> = { character_id: character, count };
     if (region !== null) json.region = region;
     const reply = await o.request('POST', '/interaction/tap', json).catch(() => null), status = reply?.status ?? 0;
     o.log(`TAP status=${status}`);
@@ -55,19 +54,21 @@ export function interactionShell(o: InteractionOptions): Interaction {
       if (opened) desktop.openQuickInput();
       return;
     }
-    clicks += 1;
+    const character = o.link?.currentCharacter;
+    if (!character) return;
+    if (taps?.character !== character) taps = { character, count: 0, asking: false };
+    const group = taps;
+    group.count += 1;
     clearTimeout(run);
     run = setTimeout(() => {
-      if (clicks === 0) return;
-      const count = Math.min(clicks, MAX_COUNT);
-      clicks = 0;
-      if (!asking) {
-        asking = true;
-        void tap(count, count === 1 ? region : null).then((failure) => {
-          asking = false;
-          if (failure !== null) o.desktop()?.notice(failure);
-        });
-      }
+      const count = Math.min(group.count, MAX_COUNT);
+      group.count = 0;
+      if (!count || group.asking || o.link?.currentCharacter !== character) return;
+      group.asking = true;
+      void tap(character, count, count === 1 ? region : null).then((failure) => {
+        group.asking = false;
+        if (failure !== null && group === taps && o.link?.currentCharacter === character) o.desktop()?.notice(failure);
+      });
     }, RUN_END_MS);
   };
 
@@ -83,7 +84,7 @@ export function interactionShell(o: InteractionOptions): Interaction {
     click: (e) => {
       if (e.kind === 'left') leftClicked(e.region);
       else if (e.kind === 'double') {
-        clicks = Math.max(clicks - 1, 0);
+        if (taps?.count) taps.count -= 1;
         if (opened) o.desktop()?.closeQuickInput();
         opened = false;
         o.openChat();
@@ -102,8 +103,11 @@ export function interactionShell(o: InteractionOptions): Interaction {
         if (!gift || gift.missing !== null) throw new BridgeFailure('failed', gift?.missing ?? i18n.t('appMain:interaction.noGift'));
         if (gift.section === 'move') throw new BridgeFailure('failed', i18n.t('appMain:shared.notPlayable'));
         await link.playAction(character, gift.id, 1, false);
-        void o.request('POST', '/interaction/gift', { action_id: gift.id }).then((r) => r.status, () => 0).then((status) => {
-          if (status !== 202) o.log(`GIFT action_id=${gift.id} status=${status}`);
+        if (link.currentCharacter !== character) throw changed();
+        void o.request('POST', '/interaction/gift', { character_id: character, action_id: gift.id }).then((r) => r.status, () => 0).then((status) => {
+          if (status === 202) return;
+          o.log(`GIFT action_id=${gift.id} status=${status}`);
+          o.desktop()?.notice(i18n.t(status === 409 ? 'appMain:interaction.changed' : 'appMain:interaction.giftReplyUnknown'));
         });
       },
       freeRoam: () => toggle('stay_mode', 'beh.stay', 'stay', 'roam'),

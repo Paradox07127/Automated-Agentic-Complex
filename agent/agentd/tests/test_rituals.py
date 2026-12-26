@@ -162,7 +162,7 @@ class FirstGreetingTest(test_server.FeedServerCase):
 
     def test_a_touch_is_only_a_touch(self):
         self.now = at(18)
-        status, body = self.request("POST", "/interaction/tap", {})
+        status, body = self.request("POST", "/interaction/tap", {"character_id": self.server.character})
         self.assertEqual((status, body["kind"]), (202, "tap"))
         self.assertEqual(self.said(), [("tap", None)])
         self.assertEqual(self.returns(9), [("ritual", "morning")])

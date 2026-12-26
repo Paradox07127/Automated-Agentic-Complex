@@ -53,9 +53,11 @@ class RitualsGlueMixin:
         text = pick_line(card, event, language, self._last_scripted.get((self.character, event)))
         return (event, text) if text is not None else None
 
-    def tap(self, count=1, region=None):
+    def tap(self, character_id, count=1, region=None):
         lane = self._line_lane()
         with self._switch_lock:
+            if character_id != self.character:
+                return 409, {"error": "character_changed"}
             if self.spatial.dancing():
                 self.gate.report("tap", "P1", "dancing")
                 return 200, {"kind": None}
@@ -122,6 +124,8 @@ class RitualsGlueMixin:
 
     def gift(self, body):
         with self._switch_lock:
+            if body["character_id"] != self.character:
+                return 409, {"error": "character_changed"}
             if self._gift_pending is None:
                 self._gift_pending = {"gift_id": secrets.token_hex(6), "count": 0, "action_ids": []}
             gift = self._gift_pending
@@ -133,11 +137,12 @@ class RitualsGlueMixin:
         return 202, {"gift_id": gift_id}
 
     def _gift_due(self):
-        if self._gift_pending is None:
+        gift = self._gift_pending
+        if gift is None:
             return
         lane = self._line_lane()
         with self._switch_lock, self._turn_lock:
-            if self._gift_pending is None or self.closing or self._occupied():
+            if self._gift_pending is not gift or self.closing or self._occupied():
                 return
             scripted = None
             if self.mouth is None or not lane:
@@ -145,7 +150,6 @@ class RitualsGlueMixin:
                 if scripted is None:
                     self._gift_pending = None
                     return
-            gift = self._gift_pending
             one, many = localized(GIFT_TEXT, self.word_language())
             text = one if gift["count"] == 1 else many.format(count=gift["count"])
             if self.start_line(secrets.token_hex(6), text, source="gift", gift=gift, scripted=scripted) is not False:

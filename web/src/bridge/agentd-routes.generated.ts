@@ -2813,10 +2813,10 @@ export interface MotionsTryRequestRequest { prompt: string; seconds?: number }
 export interface MotionTestRequestRequest { token?: string }
 
 /** protocol/C6-agentd-api/schemas/tap-request.json */
-export interface TapRequestRequest { count?: number; region?: unknown }
+export interface TapRequestRequest { character_id: string; count?: number; region?: unknown }
 
 /** protocol/C6-agentd-api/schemas/gift-request.json */
-export interface GiftRequestRequest { action_id?: string }
+export interface GiftRequestRequest { character_id: string; action_id?: string }
 
 /** protocol/C6-agentd-api/schemas/interaction-record.json */
 export interface InteractionRecordRequest { kind: 'pat' | 'pinch' | 'drag' }

@@ -1,76 +1,69 @@
-from pathlib import Path
-import sys
-import tempfile
 import threading
-import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-from personal.history import History  # noqa: E402
-from daemon.agentd_server import AgentdServer  # noqa: E402
-from infra.store import open_store  # noqa: E402
-import test_server  # noqa: E402
 import support
-from support import give_stores, HANG, serve_in_thread, until  # noqa: E402
+import test_server
 
 
-class GiftTest(unittest.TestCase):
-    request = test_server.SayTest.request
+class GiftTest(test_server.FeedServerCase):
+    request = support.request
 
     def setUp(self):
-        self.server = AgentdServer(("127.0.0.1", 0), support.HOOK, support.UI,
-                                   events_token=support.EVENTS, tick_interval=0.01)
-        give_stores(self, self.server)
+        super().setUp()
         self.server.mouth = support.FakeMouth(["谢谢你的礼物。"])
         self.server.speech = support.FakeRelay()
-        self.server.character_agent = support.KernelLines(self.server)
-        self.thread = serve_in_thread(self.server)
-        self.addCleanup(self.stop)
-
-    def stop(self):
-        self.server.shutdown()
-        self.server.server_close()
-        self.thread.join(2)
 
     def feed(self, event):
         return [item["data"] for item in self.server.feed.since(0) if item["event"] == event]
 
     def test_idle_gift_is_one_answer_and_a_current_conversation_turn(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            db = open_store(Path(tmp) / "agentd.sqlite")
-            try:
-                history = self.server.history = History(db, character_id="birch")
-                conversation = history.conversations.active
-                self.assertEqual(self.request("POST", "/interaction/gift", {"action_id": "receive_gift"})[0], 202)
-                until(self, lambda: any(line["final"] for line in self.feed("line")) and not self.server._live_lines,
-                      timeout=2)
-                [line_id] = {line["line_id"] for line in self.feed("line")}
-                self.assertEqual(sum(line["final"] for line in self.feed("line")), 1)
-                [turn] = history.conversations.turns(conversation)["turns"]
-                self.assertEqual((turn["turn_id"], turn["source"], turn["user_text"], turn["reply"], turn["state"]),
-                                 (line_id, "gift", "（送了你一份礼物）", "谢谢你的礼物。", "completed"))
-                self.assertEqual(self.server.mouth.calls[0][0], "（送了你一份礼物）")
-                self.assertIn(("speak", line_id, "谢谢你的礼物。"), self.server.speech.calls)
-            finally:
-                self.server.history = None
-                db.close()
+        self.server.set_character("birch")
+        history = self.server.history.conversations
+        conversation = history.active
+        self.assertEqual(self.request("POST", "/interaction/gift", {"character_id": "birch", "action_id": "receive_gift"})[0], 202)
+        support.until(self, lambda: any(line["final"] for line in self.feed("line")) and not self.server._live_lines)
+        [line_id] = {line["line_id"] for line in self.feed("line")}
+        self.assertEqual(sum(line["final"] for line in self.feed("line")), 1)
+        [turn] = history.turns(conversation)["turns"]
+        self.assertEqual((turn["turn_id"], turn["source"], turn["user_text"], turn["reply"], turn["state"]),
+                         (line_id, "gift", "（送了你一份礼物）", "谢谢你的礼物。", "completed"))
+        self.assertIn(("speak", line_id, "谢谢你的礼物。"), self.server.speech.calls)
+
+    def test_a_gift_waiting_for_a_tap_and_late_interactions_do_not_follow_a_switch(self):
+        s = self.server
+        script = support.Script(["你好", "。"])
+        script.hold = threading.Event()
+        self.addCleanup(script.hold.set)
+        s.mouth_factory = lambda cid: support.FakeMouth(["谢谢你的礼物。"])
+        s.mouth = support.ScriptedMouth(script)
+        old = {"character_id": s.character}
+        self.assertEqual(self.request("POST", "/interaction/tap", old)[0], 202)
+        support.until(self, lambda: script.calls)
+        self.assertEqual(self.request("POST", "/interaction/gift", old)[0], 202)
+        s.speech.playing = True
+        self.assertTrue(s.set_character("birch"))
+        for action in ("tap", "gift"):
+            self.assertEqual(self.request("POST", "/interaction/" + action, old), (409, {"error": "character_changed"}))
+        self.assertEqual(self.request("POST", "/interaction/gift", {"character_id": "birch"})[0], 202)
+        s.speech.playing = False
+        history = s.history.conversations
+        support.until(self, lambda: history.turns(history.active)["turns"])
+        [turn] = history.turns(history.active)["turns"]
+        self.assertEqual((turn["character_id"], turn["user_text"]), ("birch", "（送了你一份礼物）"))
 
     def test_a_tap_a_gift_and_a_character_switch_at_once_have_one_line_at_a_time(self):
-        self.server.set_character("aster")
-        hold, asked = self.server._switch_lock, threading.Event()
-        self.addCleanup(asked.set)
-        answer = self.server.mouth.stream
-        # No line ends before all three are in; the thanks for a gift that finds her speaking come after that line.
-        self.server.mouth.stream = lambda *args: (chunk for _ in [asked.wait(HANG)] for chunk in answer(*args))
-        calls = (lambda: self.server.tap(), lambda: self.server.gift({}), lambda: self.server.set_character("birch"))
-        done = []
-        with hold:  # all three wait for it, then go together
+        s, script = self.server, support.Script(["你好", "。"])
+        script.hold = threading.Event()
+        self.addCleanup(script.hold.set)
+        s.mouth_factory = lambda cid: support.ScriptedMouth(script)
+        s.mouth = support.ScriptedMouth(script)
+        calls, done = (lambda: s.tap("aster"), lambda: s.gift({"character_id": "aster"}), lambda: s.set_character("birch")), []
+        with s._switch_lock:  # all three wait for it, then go together
             threads = [threading.Thread(target=lambda call=call: done.append(call()), daemon=True) for call in calls]
             for thread in threads:
                 thread.start()
         for thread in threads:
-            thread.join(HANG)
-        self.assertEqual((len(done), self.server.character), (3, "birch"))
-        self.assertLessEqual(len(self.server._live_lines), 1)
-        asked.set()
-        until(self, lambda: not self.server._live_lines, timeout=HANG)
+            thread.join(support.HANG)
+        self.assertEqual((len(done), s.character), (3, "birch"))
+        self.assertLessEqual(len(s._live_lines), 1)
+        script.hold.set()
+        support.until(self, lambda: not s._live_lines)
