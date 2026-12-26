@@ -24,22 +24,6 @@
     "outbound": [
       "kernel"
     ],
-    "agentd": {
-      "routes": [
-        "/say",
-        "/turn/cancel",
-        "/history",
-        "/conversations",
-        "/memory",
-        "/model",
-        "/character/acp",
-        "/character/runtime",
-        "/character/models",
-        "/feedback",
-        "/proactive",
-        "/approvals"
-      ]
-    },
     "shell": {
       "subsystems": []
     },
@@ -80,12 +64,6 @@
     "outbound": [
       "tts"
     ],
-    "agentd": {
-      "routes": [
-        "/speech",
-        "/voice"
-      ]
-    },
     "shell": {
       "subsystems": [
         "pushToTalk"
@@ -124,17 +102,6 @@
       "kernel",
       "handoff"
     ],
-    "agentd": {
-      "routes": [
-        "/agent/scopes",
-        "/agent/runs",
-        "/agent/interactions",
-        "/work",
-        "/timed/:timed_id/run",
-        "/approvals",
-        "/hook"
-      ]
-    },
     "shell": {
       "subsystems": []
     },
@@ -169,9 +136,6 @@
       "wintext",
       "shot"
     ],
-    "agentd": {
-      "routes": []
-    },
     "shell": {
       "subsystems": []
     },
@@ -200,14 +164,6 @@
     "outbound": [
       "motion"
     ],
-    "agentd": {
-      "routes": [
-        "/motion",
-        "/motions",
-        "/motions/library",
-        "/motions/:motion_id"
-      ]
-    },
     "shell": {
       "subsystems": []
     },
@@ -242,13 +198,6 @@
     "outbound": [
       "mocap"
     ],
-    "agentd": {
-      "routes": [
-        "/mocap",
-        "/motions/library",
-        "/motions/:motion_id"
-      ]
-    },
     "shell": {
       "subsystems": []
     },
@@ -277,9 +226,6 @@
     "requires": [],
     "cost": "local",
     "outbound": [],
-    "agentd": {
-      "routes": []
-    },
     "shell": {
       "subsystems": []
     },
@@ -305,11 +251,6 @@
     "outbound": [
       "kernel"
     ],
-    "agentd": {
-      "routes": [
-        "/play"
-      ]
-    },
     "shell": {
       "subsystems": []
     },
@@ -338,16 +279,6 @@
     "outbound": [
       "agent_sessions"
     ],
-    "agentd": {
-      "routes": [
-        "/sessions",
-        "/work",
-        "/hook",
-        "/integrations/hooks",
-        "/desktop/sessions/seen",
-        "/approvals"
-      ]
-    },
     "shell": {
       "subsystems": [
         "hooks"
@@ -382,12 +313,6 @@
       "memory",
       "timeline"
     ],
-    "agentd": {
-      "routes": [
-        "/integration",
-        "/approvals"
-      ]
-    },
     "shell": {
       "subsystems": []
     },
@@ -423,12 +348,6 @@
       "shot",
       "wintext"
     ],
-    "agentd": {
-      "routes": [
-        "/context/text",
-        "/context/image"
-      ]
-    },
     "shell": {
       "subsystems": [
         "context",
@@ -466,11 +385,6 @@
     "outbound": [
       "collaboration"
     ],
-    "agentd": {
-      "routes": [
-        "/live"
-      ]
-    },
     "shell": {
       "subsystems": []
     },
@@ -507,18 +421,6 @@
       "typing",
       "bgshot"
     ],
-    "agentd": {
-      "routes": [
-        "/context/timeline",
-        "/context/activity",
-        "/context/text",
-        "/context/image",
-        "/context/items",
-        "/attention",
-        "/observation/sources",
-        "/task-understanding"
-      ]
-    },
     "shell": {
       "subsystems": [
         "attention",
@@ -556,14 +458,6 @@
     "outbound": [
       "kernel"
     ],
-    "agentd": {
-      "routes": [
-        "/observation/briefs",
-        "/memory/sessions",
-        "/memory/projects",
-        "/episodes"
-      ]
-    },
     "shell": {
       "subsystems": []
     },

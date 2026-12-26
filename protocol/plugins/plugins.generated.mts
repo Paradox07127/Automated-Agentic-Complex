@@ -25,22 +25,6 @@ export const PLUGINS = [
     "outbound": [
       "kernel"
     ],
-    "agentd": {
-      "routes": [
-        "/say",
-        "/turn/cancel",
-        "/history",
-        "/conversations",
-        "/memory",
-        "/model",
-        "/character/acp",
-        "/character/runtime",
-        "/character/models",
-        "/feedback",
-        "/proactive",
-        "/approvals"
-      ]
-    },
     "shell": {
       "subsystems": []
     },
@@ -81,12 +65,6 @@ export const PLUGINS = [
     "outbound": [
       "tts"
     ],
-    "agentd": {
-      "routes": [
-        "/speech",
-        "/voice"
-      ]
-    },
     "shell": {
       "subsystems": [
         "pushToTalk"
@@ -125,17 +103,6 @@ export const PLUGINS = [
       "kernel",
       "handoff"
     ],
-    "agentd": {
-      "routes": [
-        "/agent/scopes",
-        "/agent/runs",
-        "/agent/interactions",
-        "/work",
-        "/timed/:timed_id/run",
-        "/approvals",
-        "/hook"
-      ]
-    },
     "shell": {
       "subsystems": []
     },
@@ -170,9 +137,6 @@ export const PLUGINS = [
       "wintext",
       "shot"
     ],
-    "agentd": {
-      "routes": []
-    },
     "shell": {
       "subsystems": []
     },
@@ -201,14 +165,6 @@ export const PLUGINS = [
     "outbound": [
       "motion"
     ],
-    "agentd": {
-      "routes": [
-        "/motion",
-        "/motions",
-        "/motions/library",
-        "/motions/:motion_id"
-      ]
-    },
     "shell": {
       "subsystems": []
     },
@@ -243,13 +199,6 @@ export const PLUGINS = [
     "outbound": [
       "mocap"
     ],
-    "agentd": {
-      "routes": [
-        "/mocap",
-        "/motions/library",
-        "/motions/:motion_id"
-      ]
-    },
     "shell": {
       "subsystems": []
     },
@@ -278,9 +227,6 @@ export const PLUGINS = [
     "requires": [],
     "cost": "local",
     "outbound": [],
-    "agentd": {
-      "routes": []
-    },
     "shell": {
       "subsystems": []
     },
@@ -306,11 +252,6 @@ export const PLUGINS = [
     "outbound": [
       "kernel"
     ],
-    "agentd": {
-      "routes": [
-        "/play"
-      ]
-    },
     "shell": {
       "subsystems": []
     },
@@ -339,16 +280,6 @@ export const PLUGINS = [
     "outbound": [
       "agent_sessions"
     ],
-    "agentd": {
-      "routes": [
-        "/sessions",
-        "/work",
-        "/hook",
-        "/integrations/hooks",
-        "/desktop/sessions/seen",
-        "/approvals"
-      ]
-    },
     "shell": {
       "subsystems": [
         "hooks"
@@ -383,12 +314,6 @@ export const PLUGINS = [
       "memory",
       "timeline"
     ],
-    "agentd": {
-      "routes": [
-        "/integration",
-        "/approvals"
-      ]
-    },
     "shell": {
       "subsystems": []
     },
@@ -424,12 +349,6 @@ export const PLUGINS = [
       "shot",
       "wintext"
     ],
-    "agentd": {
-      "routes": [
-        "/context/text",
-        "/context/image"
-      ]
-    },
     "shell": {
       "subsystems": [
         "context",
@@ -467,11 +386,6 @@ export const PLUGINS = [
     "outbound": [
       "collaboration"
     ],
-    "agentd": {
-      "routes": [
-        "/live"
-      ]
-    },
     "shell": {
       "subsystems": []
     },
@@ -508,18 +422,6 @@ export const PLUGINS = [
       "typing",
       "bgshot"
     ],
-    "agentd": {
-      "routes": [
-        "/context/timeline",
-        "/context/activity",
-        "/context/text",
-        "/context/image",
-        "/context/items",
-        "/attention",
-        "/observation/sources",
-        "/task-understanding"
-      ]
-    },
     "shell": {
       "subsystems": [
         "attention",
@@ -557,14 +459,6 @@ export const PLUGINS = [
     "outbound": [
       "kernel"
     ],
-    "agentd": {
-      "routes": [
-        "/observation/briefs",
-        "/memory/sessions",
-        "/memory/projects",
-        "/episodes"
-      ]
-    },
     "shell": {
       "subsystems": []
     },
