@@ -31,7 +31,8 @@ export interface ImportPlan {
 }
 
 const NAME_MAX = 64;
-const letters = (s: string) => [...new Intl.Segmenter().segment(s)].map((x) => x.segment);
+let segmenter: Intl.Segmenter;
+const letters = (s: string) => [...(segmenter ??= new Intl.Segmenter()).segment(s)].map((x) => x.segment);
 /** The shell's rule for a character's name (motionTitle). */
 const nameOk = (name: string) => {
   const n = letters(name.trim()).length;
@@ -40,12 +41,12 @@ const nameOk = (name: string) => {
 const stem = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(/(.)\.[^.]*$/, '$1');
 
 /** Whether a package has the 覆盖 switch: one whose id is installed, unless it is the same package, which the install skips. */
-const replaceable = (c: PackageCandidate) => !('error' in c) && c.relation !== 'new' && c.relation !== 'same';
+const replaceable = (c: Readable) => c.relation !== 'new' && c.relation !== 'same';
 
 export const firstChoice = (f: HeldFile): FileChoice => ({
   // A song came with it: it is meant as a motion.
   as: f.bgm === undefined ? f.kind : 'motion',
-  name: letters(f.model?.info.name?.trim() || stem(f.model?.member ?? f.file)).slice(0, NAME_MAX).join(''),
+  name: f.model ? letters(f.model.info.name?.trim() || stem(f.model.member)).slice(0, NAME_MAX).join('') : '',
   base: f.model?.base ?? '',
   mine: false,
   bgm: f.bgm ?? null,
@@ -59,7 +60,7 @@ export const withChoice = (choices: Choices, index: number, c: Partial<FileChoic
 const updates = (c: Readable) => c.relation === 'newer' && !c.ownModel && !c.damaged && c.outfitsLeft.length === 0;
 
 export const firstChoices = ({ files, packages }: Held): Choices => ({
-  replace: Object.fromEntries(packages.filter(replaceable).map((c) => [c.index, !('error' in c) && updates(c)])),
+  replace: Object.fromEntries(packages.flatMap((c) => 'error' in c || !replaceable(c) ? [] : [[c.index, updates(c)]])),
   files: Object.fromEntries(files.map((f) => [f.index, firstChoice(f)])),
 });
 
@@ -106,14 +107,6 @@ function fileOff(f: HeldFile, c: FileChoice, who: string | null): string | null 
   if (!nameOk(c.name)) return i18next.t('features:character.motionImport.bad_title');
   return f.model?.info.mayChange === false && !c.mine ? i18next.t('features:character.modelImport.not_permitted') : null;
 }
-
-const planOf = ({ files, packages }: Held, choices: Choices, who: string | null): ImportPlan => {
-  const chosen = files.map((file) => ({ file, choice: choices.files[file.index]! })).filter(({ file, choice }) => fileOff(file, choice, who) === null);
-  return {
-    items: packages.filter((c) => packageOff(c, choices.replace[c.index] === true) === null).map((c) => ({ index: c.index, replace: replaceable(c) })),
-    files: [...chosen.filter((x) => x.choice.as !== 'dance'), ...chosen.filter((x) => x.choice.as === 'dance')],
-  };
-};
 
 const NONE = '—';
 const shown = (text: string | null | undefined) => text || NONE;
@@ -437,6 +430,7 @@ export function ImportWindow(p: ImportWindowProps) {
   const [open, setOpen] = useState<string | null>(null);
   const replaceOf = (c: PackageCandidate) => choices.replace[c.index] === true;
   const setFile = (f: HeldFile, c: Partial<FileChoice>) => onChoices(withChoice(choices, f.index, c));
+  const plan: ImportPlan = { items: [], files: [] };
   const entries = [
     ...held.packages.map((c) => {
       const id = `p${c.index}`, on = replaceOf(c), base = { id, off: packageOff(c, on), baseless: false };
@@ -458,12 +452,14 @@ export function ImportWindow(p: ImportWindowProps) {
           ),
         };
       }
+      if (base.off === null) plan.items.push({ index: c.index, replace: replaceable(c) });
       const face = { c, on, onReplace: (to: boolean) => onChoices({ ...choices, replace: { ...choices.replace, [c.index]: to } }) };
       return { ...base, name: c.name, bad: false, view: <PackageView {...face} reading={p.reading} onFolder={(outfit) => p.onFolder(c, outfit)} />, row: <PackageRow key={id} {...face} onOpen={() => setOpen(id)} /> };
     }),
     ...held.files.map((f) => {
       const choice = choices.files[f.index]!;
       const off = fileOff(f, choice, who);
+      if (off === null) plan.files.push({ file: f, choice });
       return {
         id: `f${f.index}`, name: p.rebuild ?? (choice.as === 'model' ? choice.name : f.file), off, baseless: baseless(f, choice), bad: choice.as === null || (choice.as === 'model' && f.error !== null),
         view: <FileView file={f} choice={choice} onChoice={(c) => setFile(f, c)} onMember={(m) => p.onMember(f.index, m)} onMusic={() => p.onMusic(f.index)} reading={p.reading} who={who} rebuild={p.rebuild} />,
@@ -473,7 +469,6 @@ export function ImportWindow(p: ImportWindowProps) {
   ];
   const only = entries.length === 1 ? entries[0] : undefined;
   const shown = only ?? entries.find((e) => e.id === open);
-  const plan = planOf(held, choices, who);
   const count = plan.items.length + plan.files.length;
   // One motion, dance or outfit, or a file that cannot be read, has a line or two to show.
   const short = only !== undefined && (only.bad || held.files.some((f) => choices.files[f.index]!.as !== 'model'));

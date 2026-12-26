@@ -2,6 +2,7 @@
 // and `mocap.*`.
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 import type { MmdScan } from '../../../../../protocol/ui-bridge/motion.mts';
 import { i18n } from '../../common/i18n.ts';
@@ -560,6 +561,10 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   async function inspectFile(library: string, path: string, member: string | null, base: string | null, signal: AbortSignal,
     picture: Picture): Promise<HeldFile> {
     try {
+      // Only files go straight to the batch package check. A directory with the same suffix can hold a model.
+      if (extname(path).toLowerCase() === '.acchar' && (await stat(path).catch(() => null))?.isFile()) {
+        return inspectedFile({ kind: 'package' }, picture);
+      }
       return await inScratch(ctx, async (scratch) => inspectedFile(await run(ctx, 'model_tool', ['inspect', path, '--library', library, '--scratch', scratch,
         ...(member === null ? [] : [`--member=${member}`]), ...(base === null ? [] : [`--character=${base}`])], undefined, signal), picture));
     } catch (e) {
@@ -618,10 +623,12 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     const isMusic = (path: string) => BGM_EXTENSIONS.includes(extensionOf(path)), music = paths.filter(isMusic);
     for (const path of [...paths.filter((p) => !isMusic(p)), ...music]) {
       // One song beside one motion is its music; beside dance files it is theirs.
-      const motions = files.filter((f) => holds(f, 'motion'));
-      if (music.length === 1 && path === music[0] && motions.length === 1 && files.every((f) => f.held.kind !== 'dance')) {
-        motions[0]!.bgm = path;
-        continue;
+      if (music.length === 1 && path === music[0] && files.every((f) => f.held.kind !== 'dance')) {
+        const motions = files.filter((f) => holds(f, 'motion'));
+        if (motions.length === 1) {
+          motions[0]!.bgm = path;
+          continue;
+        }
       }
       files.push({ path, held: await inspectFile(library, path, kept?.member ?? (again ? member as string : null), base, signal, picture) });
       if (signal.aborted) throw fail('cancelled');
@@ -754,13 +761,13 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     // `install`, else why the candidate is skipped; null for one the check could not read.
     const plan = (c: PackageCandidate) => ('error' in c ? null : !asked.has(c.index) ? 'not_selected' : c.relation === 'same' ? 'same'
       : c.relation !== 'new' && !asked.get(c.index) ? 'not_replaced' : 'install');
-    const todo = candidates.filter((c) => plan(c) === 'install');
+    const total = candidates.filter((c) => plan(c) === 'install').length;
     return answered(ctx.switcher.hold(async () => {
       // A conversion, which holds no one, may have started while the hold waited for the dance sync to stop.
       if (imports(ctx).state.running) return refusal(BUSY());
       checked = null;
       const results: Json[] = [], installed: string[] = [], replaced: string[] = [];
-      let repaired = false, finished = false;
+      let repaired = false, finished = false, index = 0;
       const finish = async () => {
         finished = true;
         await published({ installed, replaced, repaired });
@@ -776,16 +783,17 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           results.push({ ...base, outcome: 'skipped', reason: step });
           continue;
         }
-        const i = todo.indexOf(c), replace = c.relation !== 'new';
+        const replace = c.relation !== 'new';
+        index++;
         try {
-          const lost = await imports(ctx).run('package', i18n.t('appMain:character.packProgress', { index: i + 1, total: todo.length, name: c.name }), async (progress) => {
+          const lost = await imports(ctx).run('package', i18n.t('appMain:character.packProgress', { index, total, name: c.name }), async (progress) => {
             const line = await run(ctx, 'character_tool', ['install', c.source, '--library', library, '--expect', c.id,
               ...(replace ? ['--replace', '--expect-installed', c.installedPackage!] : []), ...(installed.length > 0 ? ['--same-change'] : [])], progress, quitting.signal);
             installed.push(c.id);
             if (replace) replaced.push(c.id);
             repaired ||= c.damaged;
             return lostIn(line);
-          }, i === todo.length - 1 ? finish : undefined);
+          }, index === total ? finish : undefined);
           results.push({ ...base, outcome: 'installed', ...lost });
         } catch (e) {
           const failure = motionFailure(e);
