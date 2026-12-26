@@ -6,6 +6,13 @@ import { EPISODES_KEY } from './episodes';
 import { reread } from './queryClient';
 import { SAVED_QUERY } from './settings';
 
+export const RECAP_KEY = ['memory', 'activity'] as const;
+export const TASK_KEY = ['observe', 'task'] as const;
+
+export function resetRecap(client: QueryClient, type: 'all' | 'inactive' = 'all'): void {
+  for (const queryKey of [RECAP_KEY, TASK_KEY]) void client.resetQueries({ queryKey, type });
+}
+
 /** The privacy rows: what agentd lets the pages read follows them. */
 const ACCESS_SETTINGS = new Set(['wintext', 'typing', 'agent_sessions', 'shot', 'bgshot', 'keys', 'mask']);
 
@@ -21,4 +28,5 @@ export const followSettings = (client: QueryClient, onChange: (cb: (c: SettingsC
   onChange(({ ids }) => {
     for (const queryKey of [SAVED_QUERY.queryKey, ['settings', 'services']]) void reread(client, { queryKey });
     if (isAccessChange(ids)) dropRecordReads(client);
+    else if (ids.includes('plugins.screen_awareness')) resetRecap(client, 'inactive');
   });

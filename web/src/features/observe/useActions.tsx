@@ -3,14 +3,14 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { del, post, put, seg } from '../../bridge/agentd';
 import type { BlacklistAddResponse, EpisodeDeletedResponse } from '../../bridge/agentd-routes.generated';
-import { dropRecordReads } from '../../data/accessReset';
+import { dropRecordReads, TASK_KEY } from '../../data/accessReset';
 import { BLACKLIST_KEY } from '../../data/blacklist';
 import { DIAG_STATE_KEY } from '../../data/diag';
 import { FACTS_KEY } from '../../data/memory';
 import type { Episode } from '../../domain';
 import { useFeedback } from '../../shell/feedback';
 import { toast } from '../../shell/toast';
-import { itemLabel, TASK_KEY, type TaskGuess } from './data';
+import { itemLabel, type TaskGuess } from './data';
 import { explain } from '../../domain/errorText';
 
 /** Minutes an activity correction holds. */

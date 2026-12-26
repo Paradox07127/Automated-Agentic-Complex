@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { Unsubscribe } from '../bridge/protocol';
 import type { RuntimeSnapshot } from '../bridge/runtimeSnapshot';
+import { resetRecap } from './accessReset';
 import { DESK_TOPICS } from './conversations';
 import { DIAG_STATE_KEY } from './diag';
 import { reread } from './queryClient';
@@ -26,8 +27,9 @@ export function rereadOnCharacterSwitch(client: QueryClient, onRuntime: (cb: (s:
     if (ended && current === last) void reread(client, { queryKey: ROSTER_KEY });
     if (switching || current === last) return;
     last = current;
-    // A failed or slow read must not leave the previous character's topics in search.
+    // A failed or slow read must not leave the previous character's topics or observations visible.
     void client.resetQueries({ queryKey: DESK_TOPICS });
+    resetRecap(client);
     if (current === null) return void client.resetQueries({ queryKey: ROSTER_KEY });
     for (const queryKey of PER_CHARACTER) void reread(client, { queryKey });
   });

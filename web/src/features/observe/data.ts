@@ -3,8 +3,6 @@ import type { TaskUnderstandingResponse } from '../../bridge/agentd-routes.gener
 import i18next from '../../i18n';
 import { activityLabel, secToMs, type WireDiagState } from '../../domain';
 
-export const TASK_KEY = ['observe', 'task'] as const;
-
 export const isOne = <T extends string>(list: readonly T[], v: string): v is T => (list as readonly string[]).includes(v);
 
 /** agentd daemon/constants.py CLEARABLE plus `lore`, which only the turn itself drops. */

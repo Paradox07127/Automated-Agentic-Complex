@@ -8,7 +8,7 @@ import { v31Id } from '../../src/mock/fixtures/ids';
 import { MemoryPage } from '../../src/pages/memory/Page';
 import { setDevMode } from '../../src/shell/devMode';
 import { mountPage } from './mountPage';
-import { pluginsOn, pluginsReset } from './plugins';
+import { pluginsOn, pluginsReset, setPlugins } from './plugins';
 
 type Reply = { status: number; body: unknown; error?: { code: string } };
 type Request = (method: string, path: string, body?: unknown) => Promise<Reply>;
@@ -246,6 +246,25 @@ describe('what is private', () => {
     await act(() => client.invalidateQueries({ queryKey: ['memory', 'activity'] }));
     await screen.findByText('该来源已过期、已被排除或无读取权限');
     expect(screen.queryByText('旧的原文')).toBeNull();
+  });
+
+  it('回顾: turning off screen awareness hides cached records and stops reading them', async () => {
+    const row = { id: 'tl-1797746400', at: 1_797_746_400, origin: 'timeline_summary', metadata: { app: '编辑器' }, excerpt: '' };
+    answer = (_m, path) =>
+      path.startsWith('/observation/sources?') ? { status: 200, body: { items: [row], next_cursor: null } }
+        : path.includes(row.id) ? { status: 200, body: { text: '私有记录', next_offset: null } } : undefined;
+    mount('', 'activity');
+    await screen.findByText('私有记录', {}, T);
+    calls = [];
+    act(() => setPlugins({ 'plugins.screen_awareness': false }));
+    expect(calls.some(([, path]) => path.startsWith('/observation/sources'))).toBe(false);
+    expect(document.body.textContent).not.toMatch(/私有记录|编辑器/);
+    let finish!: (reply: Reply) => void;
+    answer = (_m, path) => path.startsWith('/observation/sources?') ? new Promise<Reply>((resolve) => { finish = resolve; }) : undefined;
+    act(() => pluginsOn());
+    expect(document.body.textContent).not.toMatch(/私有记录|编辑器/);
+    await act(async () => finish({ status: 200, body: { items: [], next_cursor: null } }));
+    await screen.findByText('尚未整理出工作片段');
   });
 });
 

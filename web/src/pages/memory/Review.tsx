@@ -16,7 +16,7 @@ import { LeftCol } from './Index';
 import { Block, DetailCol, DetailHead, Glyph, List, Lnk, Panel, Row, useNarrow } from './parts';
 import styles from './Cols.module.css';
 import { NowGuess } from './NowGuess';
-import { isAccessChange } from '../../data/accessReset';
+import { isAccessChange, RECAP_KEY, resetRecap } from '../../data/accessReset';
 import { dayKey } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 
@@ -28,7 +28,6 @@ interface SourceRead {
   error?: { code: string };
 }
 
-const KEY = ['memory', 'activity'];
 const day = (t: number) => new Date(t).toLocaleDateString(intlLocale(), { month: 'long', day: 'numeric', weekday: 'short' });
 const SLICE_SECONDS = 600;
 const KINDS: ReadonlyArray<{ id: SourceKind; icon: 'history' | 'eye' }> = [
@@ -59,7 +58,7 @@ export function Review({ reads = true }: { reads?: boolean }) {
   const [drawer, setDrawer] = useState(false);
   const client = useQueryClient();
   const list = useInfiniteQuery({
-    queryKey: [...KEY, kind, query],
+    queryKey: [...RECAP_KEY, kind, query],
     initialPageParam: '',
     queryFn: ({ pageParam }) => {
       const params = new URLSearchParams({ kind, limit: '18', query });
@@ -71,18 +70,18 @@ export function Review({ reads = true }: { reads?: boolean }) {
   });
 
   useEffect(() => {
-    if (!reads) return;
+    if (!reads) return resetRecap(client);
     return getBridge().feed.subscribe(
       (e) => {
         if (e.event === 'reset') {
           setSel(null);
-          void client.resetQueries({ queryKey: KEY });
+          resetRecap(client);
         }
         // Only the lists: the open source or screenshot did not change.
         if (e.event === 'observation' && (JSON.parse(e.data) as { analysis_id?: string }).analysis_id)
-          void client.invalidateQueries({ queryKey: KEY, predicate: (q) => KINDS.some((k) => k.id === q.queryKey[2]) });
+          void client.invalidateQueries({ queryKey: RECAP_KEY, predicate: (q) => KINDS.some((k) => k.id === q.queryKey[2]) });
       },
-      () => void client.invalidateQueries({ queryKey: KEY }),
+      () => void client.invalidateQueries({ queryKey: RECAP_KEY }),
     );
   }, [client, reads]);
 
@@ -93,15 +92,16 @@ export function Review({ reads = true }: { reads?: boolean }) {
     });
   }, [reads]);
 
-  const items = [...new Map(list.data?.pages.flatMap((p) => p.items.map((item) => [item.id, item] as const))).values()];
+  const data = reads ? list.data : undefined;
+  const items = [...new Map(data?.pages.flatMap((p) => p.items.map((item) => [item.id, item] as const))).values()];
   const open = items.find((x) => x.id === sel) ?? (narrow ? undefined : items[0]);
   const label = t(`review.kinds.${kind}`);
 
   let body;
-  if (!list.data)
+  if (!data)
     body = (
       <List>
-        <Skel rows={6} height={58} still={list.isError} />
+        <Skel rows={6} height={58} still={!reads || list.isError} />
       </List>
     );
   else if (items.length === 0)
@@ -214,7 +214,7 @@ function ActivityDetail({ item, onBrief, onClose }: { item: Activity; onBrief: (
   const { t } = useTranslation('memory');
   const picture = item.origin === 'screen_keyframe';
   const read = useInfiniteQuery({
-    queryKey: [...KEY, 'source', item.id],
+    queryKey: [...RECAP_KEY, 'source', item.id],
     initialPageParam: 0,
     queryFn: async ({ pageParam }) => {
       const reply = await get<SourceRead>(`/observation/sources/${seg(item.id)}?offset=${pageParam}&max_chars=8000`);
@@ -226,7 +226,7 @@ function ActivityDetail({ item, onBrief, onClose }: { item: Activity; onBrief: (
     enabled: !picture,
   });
   const image = useQuery({
-    queryKey: [...KEY, 'image', item.id],
+    queryKey: [...RECAP_KEY, 'image', item.id],
     enabled: picture,
     gcTime: 0,
     queryFn: async () => {

@@ -2,9 +2,10 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { useDiagState } from '../../data/diag';
+import { TASK_KEY } from '../../data/accessReset';
 import { activityLabel, CORRECTABLE_ACTIVITIES } from '../../domain';
 import { Btn, KV, type KVProps, Menu, ReadIssue } from '../../ui';
-import { nowOf, readTask, TASK_KEY } from '../../features/observe/data';
+import { nowOf, readTask } from '../../features/observe/data';
 import { useActions } from '../../features/observe/useActions';
 
 /** No event marks a new guess, task or context item. */
