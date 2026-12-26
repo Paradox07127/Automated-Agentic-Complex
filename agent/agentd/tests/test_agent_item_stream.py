@@ -34,7 +34,6 @@ class AgentItemStreamTests(unittest.TestCase):
         root = Path(self.tmp.name)
         with patch('daemon.agentd_server.LocalServer.__init__', return_value=None):
             self.server = AgentdServer(('127.0.0.1', 0), 'fixture-hook', 'fixture-ui')
-        self.addCleanup(self.stop_server)
         s = self.server
         self.db = give_stores(self, s, root)
         s.egress = EgressPolicy()
@@ -44,14 +43,9 @@ class AgentItemStreamTests(unittest.TestCase):
         self.frames = []
         self.controller = s.character_agent = CharacterAgentController(s, root, session_factory=self.factory)
         self.addCleanup(self.controller.workspace.close)
-        self.addCleanup(self.controller.store.close)
-        self.addCleanup(self.controller.close)
+        self.addCleanup(s.shutdown_cleanly)
         self.controller.engine.discovery = SimpleNamespace(scan=lambda **_: {'runtimes': [], 'scanned_at': 0})
         self.controller.configure({'backend': 'pi', 'runtime_source': 'bundled'})
-
-    def stop_server(self):
-        self.server._stopped.set()
-        self.server._ticker.join(2)
 
     def factory(self, definitions):
         return FakeSession(lambda *args: iter(self.frames))

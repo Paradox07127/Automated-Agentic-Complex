@@ -34,9 +34,7 @@ class WorkToolTests(unittest.TestCase):
         self.root = Path(self.tmp.name).resolve()
         with patch('socketserver.TCPServer.server_bind'), patch('socketserver.TCPServer.server_activate'):
             self.server = AgentdServer(('127.0.0.1', 48810), 'hook', 'ui')
-        self.addCleanup(self.server.server_close)
         self.server._stopped.set(); self.server._ticker.join(2)  # it would tell ended work in a run that takes a test's release
-        self.root / 'blacklist.json'  # lists that can be read and hide no session
         self.db = give_stores(self, self.server, self.root)
         self.server.egress = EgressPolicy()
         model_services(self.server, self.root, self.db)
@@ -44,8 +42,7 @@ class WorkToolTests(unittest.TestCase):
         self.script = chat; self.sessions = []
         self.controller = self.server.character_agent = CharacterAgentController(self.server, self.root, session_factory=self.factory)
         self.addCleanup(self.controller.workspace.close)
-        self.addCleanup(self.controller.store.close)
-        self.addCleanup(self.controller.close)
+        self.addCleanup(self.server.server_close)
         self.controller.engine.discovery = SimpleNamespace(scan=lambda **_: {'runtimes': [], 'scanned_at': 0})
         self.controller.configure({'backend': 'pi', 'runtime_source': 'bundled'})
         for backend in ('ClaudeBackend', 'CodexBackend'): self.enterContext(patch('sessions.own.' + backend, FakeProcess))
@@ -504,9 +501,10 @@ class WorkToolTests(unittest.TestCase):
             self.assertEqual(self.manage('send', said=text, work_id=ident, run=run)['message'], SENT['answered'])
         history.conversations.create()
 
-        def go_on():
+        def go_on(wait=True):
             held.stop(); jobs.notify()
-            until(self, lambda: jobs.get(ident)['state'] in ('succeeded', 'waiting_user'), HANG)
+            if wait:
+                until(self, lambda: jobs.get(ident)['state'] in ('succeeded', 'waiting_user'), HANG)
         return ident, sent, topics, go_on
 
     def test_an_answer_that_waits_is_kept_when_words_its_task_had_read_are_deleted(self):
@@ -586,7 +584,7 @@ class WorkToolTests(unittest.TestCase):
             until(self, lambda: options['cancelled'](), HANG)
             yield {'type': 'result', 'success': False, 'error': 'cancelled'}
         self.script = cut_off
-        threading.Thread(target=go_on, daemon=True).start()
+        go_on(wait=False)
         until(self, lambda: cut, HANG)
         self.controller.jobs.cancel_all('plugin_off')
         until(self, lambda: not self.controller._background_runtimes, HANG)

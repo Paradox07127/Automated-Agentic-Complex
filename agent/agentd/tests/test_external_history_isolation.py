@@ -67,11 +67,11 @@ class SessionLogIsolationTest(unittest.TestCase):
                                         Blacklist(self.base / "blacklist.json"))
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI, broker=ApprovalBroker(hook_timeout=5.0, margin=0.5),
                                    attention=self.attention, tick_interval=1000)
-        self.worker = serve_in_thread(self.server)
-        self.addCleanup(self.close)
         self.server.share_agent_sessions = True
         self.server.share_typed_text = True
         give_stores(self, self.server, self.base)
+        self.worker = serve_in_thread(self.server)
+        self.addCleanup(self.close)
         self.server.character = "aster"
         self.logged = []  # every body the session logs handed to the server
         self.now = 0.0

@@ -97,6 +97,7 @@ class GuideTurnTest(test_server.FeedServerCase):
 
     def setUp(self):
         super().setUp()
+        self.enterContext(patch('character.guide.revoke_session'))  # the fake client has no helper process
         FakeTimer.made = []
         self.server.character_agent = SeenLines(self.server)
         self.server.speech = PlayedRelay()

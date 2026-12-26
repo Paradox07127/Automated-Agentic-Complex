@@ -49,11 +49,13 @@ class PrivacyRevocationTest(unittest.TestCase):
                                 share_screen_text=True,tick_interval=1000)
         give_stores(self, self.server)
         self.server.character_agent=KernelLines(self.server)
-        self.addCleanup(self.server.server_close)
         self.server.privacy_config=str(self.config)
         self.server.capture=CaptureManager(self.server.feed,black,lambda:self.front,budget_store(self),share_text=True)
         self.server.sync_privacy()
         self.server.capture.text({**self.front,"text":"SYNTHETIC_WINDOW_SECRET "*15,"source":"ax","secure_input":False})
+
+    def tearDown(self):
+        self.server.server_close()  # earlier() may have opened replacement stores during the test
 
     def save(self,**changes):
         self.settings.update(changes);self.config.write_text(json.dumps(self.settings), encoding='utf-8')
