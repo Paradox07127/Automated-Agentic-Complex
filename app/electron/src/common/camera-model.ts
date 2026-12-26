@@ -157,7 +157,7 @@ export function cameraArea(visual: { x: number; y: number; w: number; h: number 
 }
 
 /** config.json's values as `current` resolves them, with yaw and pitch first taken to the nearest 0.5, ties up. */
-function resolved(s: Record<string, unknown>, platform: ShellPlatform): Record<string, SettingValue> {
+export function renderSettings(s: Record<string, unknown>, platform: ShellPlatform): Record<string, SettingValue> {
   const half = (x: unknown) => (typeof x === 'number' ? Math.round(x * 2) / 2 : x);
   const halves = Object.fromEntries(Object.values(KEYS).flatMap((k) => [k.yaw!, k.pitch!]).map((key) => [key, half(s[key])]));
   return current(settingValues({ ...s, ...halves }), null, platform).values;
@@ -170,13 +170,11 @@ const cameraOf = (v: Record<string, SettingValue>, framing: Framing): CameraValu
 
 /** The framing config.json holds and its camera. */
 export function savedCamera(s: Record<string, unknown>, platform: ShellPlatform): { value: CameraValue; framing: Framing } {
-  const v = resolved(s, platform), framing = framingIn(v);
+  const v = renderSettings(s, platform), framing = framingIn(v);
   return { value: cameraOf(v, framing), framing };
 }
 
-/** What the character page's preview takes of her look, as `set_render` groups: what is built with her, and what falls on her. */
-export function previewLook(s: Record<string, unknown>, platform: ShellPlatform): Record<string, unknown> {
-  const v = resolved(s, platform);
+function sharedLook(v: Record<string, SettingValue>) {
   return {
     build: { ssaa: v.render_aa === 'ssaa' ? 2 : 1, temporal_aa: v.render_aa === 'taa', shadow_resolution: Number(v.render_shadow),
       texture_anisotropy: Number(v.render_texture_filter), render_scale: Math.round(Number(v.render_scale) * 100),
@@ -190,11 +188,15 @@ export function previewLook(s: Record<string, unknown>, platform: ShellPlatform)
   };
 }
 
-/** Everything config.json says of how she is drawn, as `set_render` groups: a launch's look. 半身's box is in it in 全身 too. */
-export function launchLook(s: Record<string, unknown>, platform: ShellPlatform): Record<string, unknown> {
-  const v = resolved(s, platform), framing = framingIn(v);
+export function previewLook(s: Record<string, unknown>, platform: ShellPlatform): Record<string, unknown> {
+  return sharedLook(renderSettings(s, platform));
+}
+
+/** Keep the bust's box even in full body for a later switch. */
+export function launchLook(v: Record<string, SettingValue>): Record<string, unknown> {
+  const framing = framingIn(v);
   return {
-    ...previewLook(s, platform),
+    ...sharedLook(v),
     camera: { ...cameraOf(v, framing), sway: v.render_camera_sway, track: v.render_camera_track, framing,
       head: v.bust_head, size: v.bust_size, rise: v.bust_rise, cover: v.bust_cover_taskbar, edge: v.bust_edge,
       window: v.bust_window, scene: v.bust_window_scene, depth: v.bust_window_depth, turn: v.bust_window_turn, body: v.bust_window_body, reach: v.bust_window_reach, hand: v.bust_window_hand },
@@ -206,6 +208,6 @@ export function launchLook(s: Record<string, unknown>, platform: ShellPlatform):
 
 /** launchLook without what only a new renderer takes. */
 export function liveRenderPayload(s: Record<string, unknown>, platform: ShellPlatform): Record<string, unknown> {
-  const { build: _, ...live } = launchLook(s, platform);
+  const { build: _, ...live } = launchLook(renderSettings(s, platform));
   return live;
 }

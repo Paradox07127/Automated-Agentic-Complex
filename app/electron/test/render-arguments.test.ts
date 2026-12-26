@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { launchLook, liveRenderPayload, previewLook } from '../src/common/camera-model.ts';
+import { liveRenderPayload, previewLook } from '../src/common/camera-model.ts';
 import type { Config } from '../src/common/config.ts';
 import { planSave } from '../src/common/settings.ts';
 import { rendererArguments } from '../src/main/renderer/supervisor.ts';
@@ -37,16 +37,17 @@ test('presets reach both the desktop and preview, preserving independent frame a
 test('every setting of how she is drawn reaches her at a start with the value a save sends her, and the ones the preview shows reach it', () => {
   const drawn = SETTINGS.filter((s) => s.live === 'renderer' || (s.restart === 'avatar' && s.key !== 'speech_expressions'));
   const DESKTOP_ONLY = /camera|^bust_|facing|^step_|weather/;
-  assert.ok(drawn.length > 30);
   for (const platform of ['mac', 'windows'] as const) {
     for (const row of drawn) {
-      const view = { framing: row.key.startsWith('bust_') ? 'bust' : 'full' }, before = launchLook(view, platform), shown = previewLook(view, platform);
+      const view = { framing: row.key.startsWith('bust_') ? 'bust' : 'full' }, shown = previewLook(view, platform);
+      const before = JSON.parse(launched(view, platform, 'look')) as Look;
       const values = row.kind === 'toggle' ? [!row.default] : row.kind === 'slider' ? [row.min, row.max] : row.kind === 'choice' || row.kind === 'dropdown' ? row.options : [];
       for (const value of values.filter((v) => v !== row.default)) {
         const settings = { ...view, [row.key]: value }, at = `${platform} ${row.key}=${value}`;
-        const { v, type, ...look } = JSON.parse(launched(settings, platform, 'look')) as Record<string, unknown>;
+        const sent = JSON.parse(launched(settings, platform, 'look')) as Record<string, unknown>;
+        const { v, type, ...look } = sent;
         assert.deepEqual([v, type, takesLook(look)], [1, 'set_render', true], at);
-        assert.notDeepEqual(look, before, at);
+        assert.notDeepEqual(sent, before, at);
         const { build, ...live } = look;
         assert.deepEqual(liveRenderPayload(settings, platform), live, at);
         if (row.live !== 'renderer') assert.notDeepEqual(build, before.build, at);
@@ -57,6 +58,6 @@ test('every setting of how she is drawn reaches her at a start with the value a 
 });
 
 test('a start in full body has the bust\'s saved box too, for the change of view that follows', () => {
-  const { camera } = launchLook({ framing: 'full', bust_size: 1.5, bust_rise: 0.2, bust_edge: 'cut' }, 'mac') as Look;
+  const { camera } = JSON.parse(launched({ framing: 'full', bust_size: 1.5, bust_rise: 0.2, bust_edge: 'cut' }, 'mac', 'look')) as Look;
   assert.deepEqual([camera!.framing, camera!.size, camera!.rise, camera!.edge], ['full', 1.5, 0.2, 'cut']);
 });

@@ -4,11 +4,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type ChildState, failedState, failureReason, sameState, rendererExit } from '../../common/agentd.ts';
 import { detailOf, type Failure } from '../../common/c3.ts';
-import { launchLook } from '../../common/camera-model.ts';
+import { launchLook, renderSettings } from '../../common/camera-model.ts';
 import type { Config } from '../../common/config.ts';
 import { modArgument, storedModSettings } from '../../common/looks.ts';
 import { savedAppearance, savedHiddenLayers } from '../../common/placement.ts';
-import { captureMode, current, settingValues } from '../../common/settings.ts';
+import { captureMode } from '../../common/settings.ts';
 import { ChildSupervisor } from '../agentd/supervisor.ts';
 import { errorLineFailure } from '../child.ts';
 import { recordError } from '../log.ts';
@@ -57,8 +57,8 @@ export function rendererArguments(o: LaunchInput): string[] {
   // She starts on the character's last screen.
   if (o.placement) args.push('--agentic-complex-placement', o.placement);
   if (settings.battery_low_fps === false) args.push('--agentic-complex-battery-low-fps', '0');
-  const values = current(settingValues(settings), null, platform).values;
-  args.push('--agentic-complex-look', JSON.stringify({ v: 1, type: 'set_render', ...launchLook(settings, platform) }),
+  const values = renderSettings(settings, platform);
+  args.push('--agentic-complex-look', JSON.stringify({ v: 1, type: 'set_render', ...launchLook(values) }),
     '--agentic-complex-render-fps', String(values.render_fps), '--agentic-complex-speech-expressions', values.speech_expressions ? 'on' : 'off',
     '--agentic-complex-capture-dir', o.captureDir);
   // The renderer excludes itself from capture only when passed 1, until captures.ts tells it otherwise.
