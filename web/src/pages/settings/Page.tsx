@@ -62,8 +62,8 @@ const nativeRoText = () => i18next.t('settings:page.nativeRo');
 
 const ROW = '[data-row]';
 const STOPS = 'button, input, select, textarea, [href], [tabindex]';
-/** Fields and open lists keep ↑↓ for themselves. */
-const OWN_ARROWS = 'input:not([type="range"]), textarea, [contenteditable="true"], [role="listbox"], [role="menu"], [role="spinbutton"], [role="grid"], [role="dialog"], [role="alertdialog"]';
+/** The two-axis pad needs ↑↓ for pitch. Native range inputs use ←→ for their single axis. */
+const OWN_ARROWS = 'input:not([type="range"]), textarea, [contenteditable="true"], [role="listbox"], [role="menu"], [role="spinbutton"], [role="slider"], [role="grid"], [role="dialog"], [role="alertdialog"]';
 
 /** ↑↓ on a row's control moves to the next or previous row's first control, as the game's settings cursor; ←→ stay with the control. */
 function moveRow(e: KeyboardEvent<HTMLElement>) {

@@ -1,5 +1,5 @@
 // Settings search over the 行为 and 画面 rows: a result lands on its own group and row.
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { SettingsPage } from '../../src/pages/settings/Page';
@@ -44,4 +44,9 @@ it.each([
   fireEvent.click(await screen.findByRole('button', { name: query === 'pitch' ? /俯仰角度/ : /贴图分辨率/ }));
   const row = await screen.findByRole('group', { name: title });
   expect(landed.has(row)).toBe(true);
+  if (query === 'pitch') {
+    fireEvent.keyDown(within(row).getByRole('slider'), { key: 'ArrowUp' });
+    const key = framing === 'full' ? 'rnd.pitch' : 'rnd.bustPitch';
+    await waitFor(async () => expect((await window.agenticComplex!.settings.read()).saved[key]).toBeGreaterThan(0));
+  }
 });
