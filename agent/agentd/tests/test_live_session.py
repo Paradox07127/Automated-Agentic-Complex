@@ -427,6 +427,24 @@ class LiveSessionTest(unittest.TestCase):
         self.assertIsNone(self.frame(3))
         self.assertEqual(self.session.frames, [3])
 
+    def test_a_picture_after_the_computer_slept_through_the_idle_minute_is_not_taken(self):
+        self.frame(1)
+        self.later(8 * 3600)  # the wait for the idle minute stood still
+        self.assertEqual(self.frame(2), "stale_capture")
+        self.assertNotIn("capture_id", self.live.state())
+
+    @unittest.skipUnless(hasattr(time, "clock_gettime"), "time.monotonic counts the sleep of Windows")
+    def test_the_idle_minute_goes_on_while_the_mac_sleeps(self):
+        slept = 0.0
+        with patch("time.clock_gettime", lambda clock: {time.CLOCK_MONOTONIC: slept}[clock]):
+            live = LiveSessions(self.guide, lambda *_: None, lambda: False, lambda: "scripted", lambda: "zh-Hans", lambda: None,
+                                router=lambda key: self.router, controller=lambda: self.controller)
+            self.addCleanup(live.stop)
+            self.assertEqual(live.start()[0], 200)
+            slept = IDLE_SECONDS
+            live.expire()
+            self.assertTrue(live.state().get("dormant"))
+
     def test_the_capture_stays_on_between_questions_and_an_idle_minute_a_pause_or_the_end_stops_it(self):
         self.router.always = ASK
         capture = self.live.state()["capture_id"]

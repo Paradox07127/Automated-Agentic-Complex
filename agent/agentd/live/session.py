@@ -34,6 +34,11 @@ PROMPT = ("The user started an explicit session to work together on {scope}. Onl
 QUEUE = 8
 
 
+def clock():
+    """Seconds, those the computer sleeps counted: time.monotonic counts them on Windows only."""
+    return time.clock_gettime(time.CLOCK_MONOTONIC) if hasattr(time, "clock_gettime") else time.monotonic()
+
+
 @dataclass(frozen=True)
 class Decision:
     """Where a request goes. target: what the request only opens or searches; bans: what the user told her not to do; each_step: they
@@ -163,7 +168,7 @@ class LiveSessions:
     """voice() -> the relay to voice a reply on, None to show it only. router(key) -> its Router or None. reply_language() -> the
     language code the replies keep to, None to follow the user's."""
 
-    def __init__(self, guide, publish, paused, provider, language, voice, clock=time.monotonic,
+    def __init__(self, guide, publish, paused, provider, language, voice, clock=clock,
                  api_key=lambda: "", chat=lambda: None, character=lambda: "", controller=lambda: None, wake_voice=lambda: None,
                  appearance=lambda: "game", trace=None, user_turn=lambda active: None,
                  router=lambda key: None, secure_input=lambda: False, window_blocked=lambda window_id: None,
@@ -514,6 +519,7 @@ class LiveSessions:
     def frame(self, seq, jpeg, width, height, window_id, captured_at, screens, views, focus=None, pid=None, session_id=None,
               regions=None, gap=False, capture_id=None, chosen=False):
         with self._lock:
+            self.expire()  # the wait of _watch stands still while the computer sleeps
             live = self._live
             if live is None or session_id is not None and live.session_id != session_id:
                 return 409, {"error": "no_session"}
