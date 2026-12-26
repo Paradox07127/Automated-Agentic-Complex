@@ -79,7 +79,8 @@ def pi_catalog(integration, provider):
     from models.model_backends import user_providers
     models, unreadable = integration.server.models, {}
     try:
-        users = {name: entry for name, entry in user_providers().items() if models.user_key(name)}
+        providers = user_providers()
+        users = {name: entry for name, entry in providers.items() if models.user_key(name, providers)}
     except ModelError as error:
         users, unreadable = {}, {"user_models_error": str(error)}
     node, runtime_dir = _pi_node(integration, integration.settings.snapshot())

@@ -197,9 +197,11 @@ class ModelSettings:
             config = self.data["backends"]["openai"]
             return self._key("openai", config) if config["base_url"] == RESOURCE else ""
 
-    def user_key(self, name):
+    def user_key(self, name, providers=None):
         """Whether Pi's provider name runs with the key in the user's own Pi config: the app has none for it."""
-        return bool(name) and name not in self.data["backends"]["pi_catalog"].get("key_refs", {}) and name in user_providers()
+        if not name or name in self.data["backends"]["pi_catalog"].get("key_refs", {}):
+            return False
+        return name in (user_providers() if providers is None else providers)
 
     def on_this_computer(self, provider):
         """Whether the model of Pi's provider, "" for the connection, runs on this computer; None while it cannot be told."""
