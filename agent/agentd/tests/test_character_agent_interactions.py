@@ -450,7 +450,8 @@ class HandedOverTest(PermissionCase):
                     self.assertEqual({name: self.cards(source, self.downloads / name) for name in expected}, expected)
                     self.assertEqual(self.cards(source, self.dropped, 'edit'), 1)
             free = 0 if '.env' in expected else 1  # only a folder of theirs is listed
-            for command, cards in ((f'ls -la {self.downloads}', free), (f"ls '{self.downloads}'", free), ('ls', 1), (f'ls {self.root}', 1),
+            plain = self.downloads.as_posix()
+            for command, cards in ((f'ls -la {plain}', free), (f"ls '{self.downloads}'", free), (f'ls {plain[:-1]}\\{plain[-1]}', free), ('ls', 1), (f'ls {self.root}', 1),
                                    (f'ls {self.downloads} {self.root}', 1), (f'ls {self.downloads}; rm a', 1), (f'cat {self.downloads}/.env', 1)):
                 with self.subTest(command, **scope):
                     self.assertEqual(self.answered('deny', 'run', source='claude', title='Bash: ' + command, raw_input={'command': command})[1] is not None, bool(cards))

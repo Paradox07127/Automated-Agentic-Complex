@@ -118,10 +118,10 @@ class Call(NamedTuple):
         kind execute must be its command."""
         if self.kind == "read":
             return self.paths
-        if self.kind != "execute" or not self.whole or not self.sh or COMPOUND.search(self.text):
+        if self.kind != "execute" or not self.whole or not self.sh or COMPOUND.search(self.text.replace("\\", "")):
             return ()
         try:
-            program, *words = shlex.split(self.text)
+            program, *words = shlex.split(self.text)  # takes a backslash as sh does
         except ValueError:  # an open quote, or no word
             return ()
         return tuple(word for word in words if not word.startswith("-")) if program == "ls" else ()
