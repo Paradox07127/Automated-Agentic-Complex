@@ -47,6 +47,15 @@ class MmdSongsTests(unittest.TestCase):
         [song] = self.scan("Duo")["songs"]
         self.assertEqual((song["title"], len(song["bodies"])), ("Duo", 3))
 
+    def test_a_large_collection_of_equal_length_dances_is_not_one_show_without_a_shared_track(self):
+        folders = "Amber Blue Cherry Dusk Evening Forest Grass Hills Island June Lake Night".split()
+        self.put({f"{name}/dance.vmd": "body 60" for name in folders})
+        chosen = [s["bodies"][s["suggested"]["body"]] for s in self.scan()["songs"]]
+        self.assertCountEqual([Path(body["path"]).parent.name for body in chosen], folders)
+        self.put({"camera.vmd": "camera 60"})
+        [song] = self.scan()["songs"]
+        self.assertEqual((len(song["bodies"]), song["suggested"]["camera"]), (len(folders), 0))
+
     def test_files_picked_by_hand_get_the_music_and_camera_of_their_own_name_and_no_other(self):
         self.put({"orange motion.vmd": "body 200", "orange camera.vmd": "camera 200", "orange.wav": "", "wavefile.vmd": "body 90", "gift.wav": ""})
         picked = [path.name for path in self.root.iterdir()]

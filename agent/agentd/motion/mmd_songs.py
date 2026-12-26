@@ -75,8 +75,10 @@ def cluster(items, title):
 
 
 def split(folder, title):
-    kids = [f for f in folder.folders.values() if f.bodies()]
-    own = [*folder.files, *(item for f in folder.folders.values() if f not in kids for item in f.all())]
+    kids, own = [], folder.files.copy()
+    for child in folder.folders.values():
+        if child.bodies(): kids.append(child)
+        else: own.extend(child.all())
     bodies = [item for item in own if item["kind"] == "body"]
     if bodies:
         # The dance again for other models, or its props, each in a folder below it.
@@ -95,7 +97,9 @@ def split(folder, title):
         first = kids[0].bodies()[0]
         same = all(near(b, first) for f in kids for b in f.bodies())
         if title is not None and same and not any(item["kind"] in ("camera", "audio") for f in kids for item in f.all()):
-            return [Song(title, folder.all())]
+            # Equal lengths alone would turn a whole collection into parts of one dance.
+            if len(kids) <= DANCERS or own or all(alike(title, f.name) or alike(title, stem(f.bodies()[0])) for f in kids):
+                return [Song(title, folder.all())]
     lengths = [b["duration_s"] for f in kids for b in f.bodies()]
     of_one = title is not None and len(kids) > 1 and (parts_of_one([f.name for f in kids]) or min(lengths) >= max(lengths) * .9)
     found = [s for f in kids for s in split(f, f"{title} · {f.name}" if of_one else f.name)]
