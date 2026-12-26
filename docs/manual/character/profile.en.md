@@ -23,7 +23,7 @@ See her details, change her personality and way of speaking, and listen to her v
 The Operator page opens on the Overview. On the left it shows:
 
 - **What she is doing**: "On the desktop", and next to it her current state, such as Idle or Resting.
-- **Operator Pack**: the outfit she wears now, her voice style, the version and the space used. Click "···" to export, uninstall, undo the last change, or open [Manage Operators](import-pack.en.md).
+- **Operator Pack** shows her current outfit, voice style, version and disk space used. Click "···" to export, uninstall, undo the last change, or open [Manage Operators](import-pack.en.md). "Export" is unavailable for Operators made from your own models.
 - **Dossier**: gender, birthday, race and so on. What the Operator pack doesn't have isn't shown.
 
 In the middle is a live view of her. Drag to turn the camera, right-drag to pan, scroll to zoom; after you turn it, "Reset Camera" appears. The magnifier at the bottom left is "Hide Interface": it leaves only her. Press Esc to come back. This camera doesn't affect her on the desktop.
