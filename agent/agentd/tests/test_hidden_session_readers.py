@@ -26,7 +26,8 @@ class HiddenSessionReaders(test_server.FeedServerCase):
         self.state = Path(self.tmp.name)
         self.now = time.time()
         self.server.clock = lambda: self.now
-        self.server.sessions = types.SimpleNamespace(native_ids=dict, sessions={}, own_id=lambda sid: sid, reap=lambda: None)
+        self.server.sessions = types.SimpleNamespace(native_ids=dict, sessions={}, own_id=lambda sid: sid, reap=lambda: None,
+                                                    close=lambda timeout: None)
         self.server.share_agent_sessions = True
         self.server.share_typed_text = True
         self.server.sync_privacy()

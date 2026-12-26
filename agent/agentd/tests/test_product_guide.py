@@ -37,7 +37,7 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
             }) + "\n",
             encoding="utf-8",
         )
-        self.server.state_dir, self.server.mocap = self.root, SimpleNamespace(available=lambda: False)
+        self.server.state_dir, self.server.mocap = self.root, SimpleNamespace(available=lambda: False, close=lambda: None)
         # Even if egress redaction is turned off globally, app_diagnostics_read MUST still redact!
         self.server.egress = EgressPolicy(redact=False)
 

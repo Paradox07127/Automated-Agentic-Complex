@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import threading
 from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -108,6 +109,7 @@ class VoiceLiveTest(HistoryServerCase):
                                                    lambda: {**test_guide.test_capture.CODE, "pid": 7}, support.budget_store(self),
                                                    vision=test_guide.test_capture.FakeVision())
         server.guide = Guide(server.feed.publish, timer=timers)
+        self.enterContext(patch("character.guide.revoke_session"))
         server.guide.client = test_guide.FakeClient(test_guide.observed(window_id=2))
         framed = lambda: [[a["rect"]["y"] for a in shown if a["kind"] == "box"]  # noqa: E731
                           for shown in test_guide.GuideTurnTest.annotations(self)]

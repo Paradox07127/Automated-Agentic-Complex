@@ -100,7 +100,7 @@ class LiveWireTest(unittest.TestCase):
         self.addCleanup(server.server_close)
         for setting, named in (("ja", "Answer briefly in Japanese."), ("auto", "Answer briefly in the user's language.")):
             server.character_agent = SimpleNamespace(settings=SimpleNamespace(snapshot=lambda: {"reply_language": setting}), tools=watched().tools,
-                                                     reply_language=ReplyLanguage(), server=server, close=lambda: None)
+                                                     reply_language=ReplyLanguage(), server=server, jobs=None, close=lambda: None)
             self.live = server._live_sessions()
             self.live._provider, self.live._api_key = lambda: provider.REALTIME, lambda: "offline_test"
             self.live._router, self.live._publish = lambda key: self.router, self.emit

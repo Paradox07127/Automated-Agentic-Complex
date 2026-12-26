@@ -450,7 +450,8 @@ class IntegrationTests(IntegrationFixture):
         self.controller.store.item({'run_id': job['run_id'], 'item_id': 'said', 'seq': 1, 'kind': 'assistant_text',
                                     'status': 'completed', 'summary': 'private', 'text': 'private'})
         self.assertEqual(self.request('POST', '/conversations', {})[0], 201)
-        other = self.controller.jobs.store.submit('保留', {'user_request': 'other-private-text'})
+        other = self.controller.submit_job('保留', 'other-private-text', 'other-private-text')['job_id']
+        until(self, lambda: self.controller.jobs.store.get(other)['state'] == 'waiting_user')
         conversation = self.server.history.conversations.get(active)
         code, body = self.request('DELETE', '/conversations/' + conversation['id'], {'expected_version': conversation['revision']})
         self.assertEqual(code, 200, body)
@@ -461,7 +462,8 @@ class IntegrationTests(IntegrationFixture):
             if 'run_id' in [column[1] for column in runs.execute(f'PRAGMA table_info({table})')]:
                 self.assertEqual(runs.execute(f'SELECT COUNT(*) FROM {table} WHERE run_id IN (?,?)',
                                               (job['run_id'], submitted['run_id'])).fetchone()[0], 0, table)
-        self.assertIsNotNone(self.controller.jobs.store.get(other['job_id']))
+        kept = self.controller.jobs.store.get(other, private=True)
+        self.assertEqual((kept['state'], kept['payload']['user_request']), ('waiting_user', 'other-private-text'))
         for table in ('personal_job_events', 'personal_job_leases'):
             self.assertEqual(self.db.execute('SELECT COUNT(*) FROM ' + table + ' WHERE job_id=?', (job['job_id'],)).fetchone()[0], 0)
 
