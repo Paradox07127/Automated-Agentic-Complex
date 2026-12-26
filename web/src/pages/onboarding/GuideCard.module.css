@@ -44,6 +44,7 @@
   color: var(--ef-k-w72);
   font-size: var(--ef-fs-13h);
   line-height: 1.6;
+  overflow-wrap: anywhere;
 }
 
 .caution {
@@ -54,7 +55,7 @@
 /* The smallest window: the title and its one-sentence lead side by side, the lead wrapping rather than cut; number and bar hidden. */
 @container setp (max-width: 1040px) {
   .card {
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: fit-content(50%) minmax(0, 1fr);
     align-items: center;
     gap: 12px;
     padding-top: 0;
