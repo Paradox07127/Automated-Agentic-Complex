@@ -15,8 +15,8 @@ from infra.store import open_store
 
 class JobTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.db = open_store(Path(self.tmp.name) / 'domain.sqlite')
+        self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
+        self.db = open_store(Path(self.tmp.name) / 'domain.sqlite'); self.addCleanup(self.db.close)
         self.memory = Memory(self.db)
         self.now = 1800000000.
         self.store = JobStore(self.memory, clock=lambda: self.now)
@@ -24,7 +24,6 @@ class JobTests(unittest.TestCase):
 
     def tearDown(self):
         if self.coordinator: self.coordinator.close()
-        self.db.close(); self.tmp.cleanup()
 
     def job(self, title='整理资料', **options):
         return self.store.submit(title, {'user_request': 'synthetic-private-request', 'instruction': 'x'}, **options)
