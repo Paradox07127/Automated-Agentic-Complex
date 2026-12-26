@@ -35,8 +35,8 @@ ROWS = f"""SELECT closed,-(CASE WHEN closed THEN updated_at ELSE created_at END)
 OF_CHATS = "run_id NOT GLOB 'bg-*'"
 # In the run store: the turns of one piece have its id as their task_id, and the last of them tells its state.
 CHATS = f"""SELECT closed,-(CASE WHEN closed THEN ended_at ELSE began END) AS place,id,'chat' AS kind FROM (
-    SELECT task_id AS id,{CLOSED} AS closed,ended_at,began,conversation_id AS conversation FROM character_runs JOIN (
-        SELECT MAX(rowid) AS last,MIN(started_at) AS began FROM character_runs WHERE task_id IS NOT NULL AND {OF_CHATS} GROUP BY task_id)
+    SELECT id,{CLOSED} AS closed,ended_at,began,conversation_id AS conversation FROM character_runs JOIN (
+        SELECT task_id AS id,MAX(rowid) AS last,MIN(started_at) AS began FROM character_runs WHERE task_id IS NOT NULL AND {OF_CHATS} GROUP BY task_id)
     ON character_runs.rowid=last)"""
 
 
@@ -70,23 +70,25 @@ def _read(store, sql, *args):
         return store.db.execute(sql, [json.dumps(arg) if isinstance(arg, list) else arg for arg in args]).fetchall()
 
 
-def rows(server, *, after=None, ids=None, conversation_id=None, sessions=True, hers=True, size=LISTED + 1):
+def rows(server, *, after=None, ident=None, conversation_id=None, sessions=True, hers=True, size=LISTED + 1):
     """The pieces in the order of the list, read from the stores size at a time; after: the key of the last one had.
     sessions: with those the user began; hers: with all else."""
-    of_ids, of_chat, of_store = ([], []) if ids is None else (['id' + AMONG], [ids]), ([], []), ([], [])
+    of_id = ([], []) if ident is None else (['id=?'], [ident])
+    of_chat, of_store = ([], []), ([], [])
     if conversation_id is not None:
-        last = {row['task_id']: row['conversation_id'] for row in _read(server.runs,
-            'SELECT task_id,conversation_id FROM character_runs WHERE task_id IS NOT NULL ORDER BY started_at,rowid')}
+        if not hers: return
+        tasks = [row[0] for row in _read(server.runs,
+            'SELECT task_id FROM character_runs r WHERE task_id IS NOT NULL AND conversation_id=? AND rowid='
+            '(SELECT rowid FROM character_runs WHERE task_id=r.task_id ORDER BY started_at DESC,rowid DESC LIMIT 1)', conversation_id)]
         of_chat = ['conversation=?'], [conversation_id]
-        of_store = ["(conversation=? OR kind='task' AND id" + AMONG + ')'], [
-            conversation_id, [ident for ident, conversation in last.items() if conversation == conversation_id]]
-    own = sorted(_own_sessions(server, ids), key=lambda row: row['key']) if sessions and conversation_id is None else []
+        of_store = ["(conversation=? OR kind='task' AND id" + AMONG + ')'], [conversation_id, tasks]
+    own = sorted(_own_sessions(server, ident), key=lambda row: row['key']) if sessions and conversation_id is None else []
     while True:
         found = []
         for store, select, (where, args) in ((server.memory, ROWS, of_store), (server.runs, CHATS, of_chat)) if hers else ():
-            page = of_ids[0] + where + (['(closed,place,id)>(?,?,?)'] if after else [])
+            page = of_id[0] + where + (['(closed,place,id)>(?,?,?)'] if after else [])
             found += map(tuple, _read(store, select + (' WHERE ' + ' AND '.join(page) if page else '') + ' ORDER BY closed,place,id LIMIT ?',
-                                      *of_ids[1], *args, *(after or ()), size))
+                                      *of_id[1], *args, *(after or ()), size))
         found.sort()
         end = found[size - 1][:3] if len(found) >= size else None
         if end: found = [row for row in found if row[:3] <= end]  # a task and its chat turn, of one key, stay together
@@ -96,11 +98,11 @@ def rows(server, *, after=None, ids=None, conversation_id=None, sessions=True, h
         after = end
 
 
-def _own_sessions(server, ids):
+def _own_sessions(server, ident):
     """Those without a job: the user began them, or their job went with its conversation."""
     if server.sessions is None: return []
     idents = _read(server.memory, 'SELECT session_id FROM own_sessions WHERE (origin IS NULL OR origin NOT IN (SELECT job_id FROM personal_jobs))'
-                   + (' AND session_id' + AMONG if ids is not None else ''), *([ids] if ids is not None else []))
+                   + (' AND session_id=?' if ident is not None else ''), *([ident] if ident is not None else []))
     found = []
     for session in filter(None, (server.sessions.sessions.get(row[0]) for row in idents)):
         state = SESSION_STATES[session.state]
@@ -121,6 +123,7 @@ def _piece(key, kind, **values):
 
 def _pieces(server, keys):
     """What the stores hold of these keys of ROWS and CHATS, without the chat turns a job goes on with."""
+    if not keys: return []
     store, runs, made = server.memory, {}, []
     by_kind = {kind: [key[2] for key in keys if key[3] == kind] for kind in ('job', 'task', 'chat')}
     chats = by_kind['task'] + by_kind['chat']
@@ -271,7 +274,7 @@ def _handed_in(server, row, payload):
 
 def item(server, ident):
     """The piece as GET /work gives it, None once it is gone."""
-    return next(iter(_items(server, list(rows(server, ids=[ident], size=2)))), None)
+    return next(iter(_items(server, list(rows(server, ident=ident, size=2)))), None)
 
 
 def ended_since(server, at):
@@ -319,7 +322,7 @@ def works(controller, work_id=None, *, everyone=False):
     cards = {card['run_id']: card for card in controller.approvals.pending(None if everyone else server.character)}
     tasks_on = not everyone or plugins.on('personal_agent')
     questions = {row['run_id']: row for row in controller.interactions.list() if tasks_on and (everyone or row['data']['character_id'] == server.character)}
-    hers = (row for row in rows(server, ids=[work_id] if work_id else None, sessions=everyone, hers=tasks_on) if everyone or row['title'] and
+    hers = (row for row in rows(server, ident=work_id, sessions=everyone, hers=tasks_on) if everyone or row['title'] and
             (row['kind'] != 'task' or row['runs']) and (row['kind'] != 'job' or controller.jobs) and
             (row['kind'] == 'job' or row['character_id'] in (None, server.character)))
     found = _wait_for_a_card(server, list(islice(hers, LISTED)))
@@ -397,7 +400,7 @@ def opened(controller, work, path):
 
 def changed(server, ident):
     """Tells what a piece of work is now, its state null once it is gone. Call it with neither the shared store's lock nor the broker's."""
-    row = next(rows(server, ids=[ident], size=2), None)
+    row = next(rows(server, ident=ident, size=2), None)
     if row: _wait_for_a_card(server, [row])
     server.feed.publish('work', {'id': ident, 'state': row and row['state'], 'run_id': row and next(iter(row['attempts']), None),
                                  'conversation_id': row and row['conversation_id']})
