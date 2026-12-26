@@ -11,6 +11,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   pluginsReset();
   delete window.agenticComplex;
   window.location.hash = '';
@@ -39,7 +40,7 @@ it('a chosen sound output that is unplugged stays chosen and says so, until it i
   const speaker = { id: 'mac', name: 'MacBook Pro 扬声器', isDefault: true }, pods = { id: 'pods', name: 'AirPods Pro', isDefault: false };
   const { settings } = window.agenticComplex!;
   let there = [speaker, pods];
-  vi.spyOn(settings, 'speakers').mockImplementation(async () => there);
+  const list = vi.spyOn(settings, 'speakers').mockImplementation(async () => there);
   const save = vi.spyOn(settings, 'save');
   await mount();
   const pick = await screen.findByRole('button', { name: /声音输出设备/ });
@@ -49,8 +50,11 @@ it('a chosen sound output that is unplugged stays chosen and says so, until it i
   there = [speaker];
   await act(async () => void media.dispatchEvent(new Event('devicechange')));
   expect(pick.textContent).toContain('AirPods Pro（未连接，使用系统默认）');
+  let finish!: () => void;
+  list.mockReturnValueOnce(new Promise((resolve) => { finish = () => resolve([speaker]); }));
+  await act(async () => void media.dispatchEvent(new Event('devicechange')));
   there = [speaker, pods];
   await act(async () => void media.dispatchEvent(new Event('devicechange')));
+  await act(async () => finish());
   expect(pick.textContent).toBe('AirPods Pro');
-  vi.unstubAllGlobals();
 });

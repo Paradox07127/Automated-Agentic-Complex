@@ -24,24 +24,29 @@ function useDevices(id: 'micDevice' | 'soundOutput', read: () => Promise<AudioDe
   // The names seen while the page is open, for a saved device that is then unplugged.
   const [names, setNames] = useState<Record<string, string>>({});
   const [readFailed, setReadFailed] = useState(false);
-  const latest = useRef(read);
-  latest.current = read;
+  const latest = useRef(0);
   const reread = useCallback(() => {
-    void latest.current().then((list) => {
+    const request = ++latest.current;
+    void read().then((list) => {
+      if (request !== latest.current) return;
       setDevices(list);
       setReadFailed(false);
       setNames((n) => ({ ...n, ...Object.fromEntries(list.map((d) => [d.id, d.name])) }));
     }, (e) => {
+      if (request !== latest.current) return;
       console.error(`listing the devices of ${id} failed`, e);
       // Unknown, not empty: a saved device must not read as unplugged.
       setDevices(null);
       setReadFailed(true);
     });
-  }, [id]);
+  }, [id, read]);
   useEffect(() => {
     reread();
     navigator.mediaDevices?.addEventListener('devicechange', reread);
-    return () => navigator.mediaDevices?.removeEventListener('devicechange', reread);
+    return () => {
+      latest.current++;
+      navigator.mediaDevices?.removeEventListener('devicechange', reread);
+    };
   }, [reread]);
   const saved = String(model.value(id) ?? '');
   const system = devices?.find((d) => d.isDefault);
