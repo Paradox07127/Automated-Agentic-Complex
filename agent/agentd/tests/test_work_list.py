@@ -281,7 +281,7 @@ class OldRowsTest(WorkListCase):
     def test_a_query_it_does_not_know_is_refused(self):
         page = self.call('GET', '/work')
         for query, error in (('character_id=a', 'invalid_query'), ('limit=0', 'invalid_limit'), ('limit=101', 'invalid_limit'), ('limit=x', 'invalid_limit'),
-                             ('cursor=nonsense', 'invalid_cursor'),
+                             ('cursor=nonsense', 'invalid_cursor'), ('cursor=W10=', 'invalid_cursor'),
                              ('cursor=eyJ2IjoxLCJzY29wZSI6WyJ3b3JrIixudWxsXSwiYWZ0ZXIiOltbXSwxLDJdfQ==', 'invalid_cursor')):
             with self.subTest(query):
                 self.assertEqual(self.call('GET', '/work?' + query, status=400), {'error': error})

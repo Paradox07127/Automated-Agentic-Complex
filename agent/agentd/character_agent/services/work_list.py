@@ -51,9 +51,12 @@ def read_cursor(cursor, scope):
     if not cursor: return None
     try:
         value = json.loads(base64.urlsafe_b64decode(cursor.encode()))
-        if value.get('v') != 1 or value.get('scope') != scope or not isinstance(value.get('after'), list): raise ValueError()
-        return tuple(value['after'])
-    except (ValueError, TypeError, UnicodeError):
+        key = value['after']
+        if value['v'] != 1 or value['scope'] != scope or not isinstance(key, list) or len(key) != 3 \
+                or key[0] not in (0, 1) or not isinstance(key[1], (int, float)) or not isinstance(key[2], str):
+            raise ValueError()
+        return key[0], float(key[1]), key[2]
+    except (KeyError, TypeError, ValueError, OverflowError):
         raise WorkError('invalid_cursor', 400) from None
 
 
@@ -195,8 +198,6 @@ def page(server, *, cursor=None, limit=50, conversation_id=None):
     if not 1 <= limit <= 100: raise WorkError('invalid_limit', 400)
     scope = ['work', conversation_id]
     after = read_cursor(cursor, scope)
-    if after and not (len(after) == 3 and all(isinstance(value, (int, float)) for value in after[:2]) and isinstance(after[2], str)):
-        raise WorkError('invalid_cursor', 400)
     found = list(islice(rows(server, after=after, conversation_id=conversation_id, hers=plugins.on('personal_agent'), size=limit + 1), limit + 1))
     return {'work': _items(server, _wait_for_a_card(server, found[:limit])),
             'next_cursor': write_cursor(scope, found[limit - 1]['key']) if len(found) > limit else None}
