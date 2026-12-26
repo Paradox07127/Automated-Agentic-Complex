@@ -4,7 +4,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import { WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
 import { runtimeView } from '../../src/pages/settings/ctx';
-import { RenderGroup } from '../../src/pages/settings/groups/Character';
+import { CharGroup } from '../../src/pages/settings/groups/Character';
 import { GeneralGroup } from '../../src/pages/settings/groups/General';
 import { KeysGroup } from '../../src/pages/settings/groups/Keys';
 import { setDevMode } from '../../src/shell/devMode';
@@ -43,7 +43,7 @@ it.each([
 
 it.each([
   [GeneralGroup, ['n_done', 'n_remind']],
-  [RenderGroup, ['rnd.scale', 'rnd.sharpen']],
+  [() => <CharGroup tab="render" />, ['rnd.scale', 'rnd.sharpen']],
 ])('shows the notice kinds and the custom quality rows without a click: %o', async (Group, ids) => {
   render(<SettingsHost native={await demoNative()}><Group /></SettingsHost>);
   for (const id of ids) await screen.findByText((_, e) => e?.id === `set-${id}`);

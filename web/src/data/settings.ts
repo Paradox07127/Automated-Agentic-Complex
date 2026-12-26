@@ -4,7 +4,7 @@ import { getBridge, type SettingSchema, type SettingsSnapshot, type SettingValue
 import { setDevMode } from '../shell/devMode';
 
 /** The rows by id, readable also when config.json is not. */
-export const SCHEMA_QUERY = {
+const SCHEMA_QUERY = {
   queryKey: ['settings', 'schema'],
   queryFn: async (): Promise<Record<string, SettingSchema>> => Object.fromEntries((await getBridge().settings.schema()).map((r) => [r.id, r])),
   refetchOnWindowFocus: false,
@@ -30,6 +30,7 @@ export function useNative() {
   const isError = rows.isError || read.isError;
   return {
     data,
+    schema: rows.data,
     isError,
     error: rows.error ?? read.error,
     status: isError ? 'error' as const : data ? 'success' as const : 'pending' as const,

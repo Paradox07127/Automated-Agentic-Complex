@@ -42,9 +42,10 @@ const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 /** The settings page as far as the group needs it: the model, its confirms and 恢复默认. */
 function Bar({ tab }: { tab: CharTab }) {
   const [reset, setPageReset] = useState<PageReset | null>(null);
-  const model = useSettingsModel({ native: useNative().data });
+  const { data: native, isError: nativeErr } = useNative();
+  const model = useSettingsModel({ native });
   return (
-    <SettingsCtx.Provider value={{ setPageReset, model } as unknown as SettingsCtxValue}>
+    <SettingsCtx.Provider value={{ setPageReset, model, native, nativeErr } as unknown as SettingsCtxValue}>
       <CharGroup tab={tab} />
       <SettingsOverlays model={model} />
       <output data-testid="ok">{model.ok}</output>

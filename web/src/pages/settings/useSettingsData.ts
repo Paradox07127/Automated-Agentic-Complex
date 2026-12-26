@@ -9,7 +9,7 @@ import { diagView } from './diag';
 import type { WireDiagSlice } from './wire';
 import type { WireDiagState } from '../../domain/wire';
 import { useAgentdConnection } from '../../data/runtimeSnapshot';
-import { SCHEMA_QUERY, useNative } from '../../data/settings';
+import { useNative } from '../../data/settings';
 import { usePlugins } from '../../shell/plugins';
 
 const once = { refetchOnWindowFocus: false } as const;
@@ -25,7 +25,6 @@ export function useSettingsData() {
   const plugins = usePlugins();
 
   const native = useNative();
-  const schema = useQuery(SCHEMA_QUERY);
   const connection = useAgentdConnection();
   const runtime = useRuntimePublic();
   const models = useQuery({ ...MODELS_QUERY, enabled: plugins.light_ai, ...once,
@@ -46,5 +45,5 @@ export function useSettingsData() {
   );
 
   const view = useMemo(() => diagView(diag.data ?? null, diag.error), [diag.data, diag.error]);
-  return { native, schema, connection, runtime, models, diag, view, blacklist, scopes };
+  return { native, connection, runtime, models, diag, view, blacklist, scopes };
 }

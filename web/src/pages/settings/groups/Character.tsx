@@ -10,10 +10,8 @@ import { Skel, SRow } from '../../../ui';
 import { PowerState } from '../../../ui/game';
 import { type CharTab, SHOWN_WHEN } from '../sections';
 import { isChanged, SettingRows, tabRows } from '../SettingRows';
-import { useNative } from '../../../data/settings';
 import { useLook } from '../../../features/character/useLook';
 import { useSettings } from '../ctx';
-import { rowOf } from '../registry';
 import { SettleSlider } from '../SettleSlider';
 import styles from './Character.module.css';
 
@@ -75,31 +73,12 @@ function GroundRow() {
   );
 }
 
-export function BehaviorGroup() {
-  return <CharGroup tab="behavior" />;
-}
-
-export function DesktopGroup() {
-  return <CharGroup tab="desktop" />;
-}
-
-export function RenderGroup() {
-  return <CharGroup tab="render" />;
-}
-
 /** One group's rows; each saves at once and the desktop character takes it live. */
 export function CharGroup({ tab }: { tab: CharTab }) {
   const { t } = useTranslation(['settingsGroups', 'common', 'settings']);
-  const q = useNative();
-  const { item, setPageReset, model } = useSettings();
+  const { native: n, nativeErr, setPageReset, model } = useSettings();
   const host = useHostCharacter();
   const offline = host.avatar != null && RUNTIME_DOWN.has(host.avatar.state);
-  const n = q.data;
-
-  const loaded = n != null;
-  useEffect(() => {
-    if (loaded && item) document.getElementById(`set-${rowOf(item)}`)?.scrollIntoView?.({ block: 'center' });
-  }, [loaded, item]);
 
   // While these rows are open she walks clear of the main window, so a change shows on her.
   useEffect(() => {
@@ -108,7 +87,8 @@ export function CharGroup({ tab }: { tab: CharTab }) {
   }, []);
 
   const reset = useRef(() => {});
-  const changed = n ? tabRows(n, tab).filter((id) => isChanged(n, id)) : [];
+  const rows = n ? tabRows(n, tab) : [];
+  const changed = n ? rows.filter((id) => isChanged(n, id)) : [];
   const changedN = changed.length;
   useEffect(() => {
     if (!setPageReset) return;
@@ -116,8 +96,8 @@ export function CharGroup({ tab }: { tab: CharTab }) {
     return () => setPageReset(null);
   }, [setPageReset, changedN]);
 
-  if (!n) return <Skel rows={8} still={q.isError} />;
-  if (tabRows(n, tab).length === 0) return <div className={styles.none}>{t('character.none')}</div>;
+  if (!n) return <Skel rows={8} still={nativeErr} />;
+  if (rows.length === 0) return <div className={styles.none}>{t('character.none')}</div>;
 
   const restart = () =>
     void getBridge()

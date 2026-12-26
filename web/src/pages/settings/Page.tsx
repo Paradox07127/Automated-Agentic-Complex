@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
@@ -26,7 +26,7 @@ import { runtimeView, SettingsCtx, type PageReset, type Reloadable, type Setting
 import type { Target } from './fields';
 import { switchingText } from './flip';
 import { AboutGroup } from './groups/About';
-import { BehaviorGroup, DesktopGroup, RenderGroup } from './groups/Character';
+import { CharGroup } from './groups/Character';
 import { GeneralGroup } from './groups/General';
 import { KernelGroup } from './groups/Kernel';
 import { engineStop } from './groups/EngineState';
@@ -43,15 +43,16 @@ import { LoadStrip } from './LoadStrip';
 import { useSettingsData } from './useSettingsData';
 import styles from './Page.module.css';
 
-const GROUPS: Record<GroupId, ComponentType> = {
-  general: GeneralGroup,
-  behavior: BehaviorGroup,
-  desktop: DesktopGroup,
-  render: RenderGroup,
-  kernel: KernelGroup,
-  privacy: SeeGroup,
-  keys: KeysGroup,
-  about: AboutGroup,
+const GROUPS: Record<RowGroup, ReactNode> = {
+  general: <GeneralGroup />,
+  behavior: <CharGroup tab="behavior" />,
+  desktop: <CharGroup tab="desktop" />,
+  render: <CharGroup tab="render" />,
+  kernel: <KernelGroup />,
+  privacy: <SeeGroup />,
+  keys: <KeysGroup />,
+  about: <AboutGroup />,
+  features: null,
 };
 
 const QUERY: Record<Exclude<Reloadable, 'runtime' | 'purged'>, readonly string[]> = { models: ['settings', 'models'], diag: DIAG_STATE_KEY, blacklist: BLACKLIST_KEY, scopes: SCOPES_QUERY.queryKey };
@@ -254,7 +255,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     item,
     caps: bridge.capabilities,
     native: data.native.data ?? null,
-    schema: data.schema.data ?? null,
+    schema: data.native.schema ?? null,
     runtime,
     runtimeChecking,
     recheckRuntime,
@@ -284,8 +285,6 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     shown.current = view;
     startClip(gameClips.settingChange, main.current);
   }, [view]);
-  // 功能 draws its board in place of a group.
-  const Group = group === 'features' ? Fragment : GROUPS[group];
   const focusRow = (e: FocusEvent<HTMLElement>) => {
     const row = (e.target as Element).closest(ROW)?.getAttribute('data-row');
     if (row) setSel(row);
@@ -326,7 +325,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     body = (
       <>
         {switching && <Banner severity="info" title={t('page.agentdTitle')} desc={switchingText(model)} />}
-        <Group />
+        {GROUPS[group]}
       </>
     );
 
