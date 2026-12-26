@@ -130,21 +130,21 @@ export const readLocalKernels = () => get<{ kernels: LocalKernel[] }>('/characte
 
 /** The one cache entry for `GET /agent/scopes`. */
 export const SCOPES_QUERY = { queryKey: ['settings', 'scopes'], queryFn: async () => (await get<AgentScopesResponse>('/agent/scopes')).scopes };
-/** Asks for a folder she may read and one for her output, then grants both; null when that did not happen, said through `say`. */
-export async function addFolder(say: (message: string, opts?: Pick<ToastOptions, 'severity'>) => void): Promise<WireScope | null> {
+export async function addFolder(say: (message: string, opts?: Pick<ToastOptions, 'severity'>) => void, current: () => boolean): Promise<WireScope | null> {
   const pick = async (purpose: 'scope_root' | 'scope_output', none: string) => {
     try {
       const h = await getBridge().files.pickFolder({ purpose });
-      if (!h) say(none);
+      if (!h && current()) say(none);
       return h;
     } catch (e) {
-      say(i18next.t('settings:scope.pickFailed', { reason: bridgeReason(e) }), { severity: 'danger' });
+      if (current()) say(i18next.t('settings:scope.pickFailed', { reason: bridgeReason(e) }), { severity: 'danger' });
       return null;
     }
   };
   const root = await pick('scope_root', i18next.t('settings:scope.noFolder'));
-  const out = root && (await pick('scope_output', i18next.t('settings:scope.noOutput')));
-  if (!out) return null;
+  if (!root || !current()) return null;
+  const out = await pick('scope_output', i18next.t('settings:scope.noOutput'));
+  if (!out || !current()) return null;
   try {
     const scope = await post<WireScope>('/agent/scopes', { roots: [root], output_root: out });
     say(i18next.t('settings:scope.granted', { name: root.displayName }), { severity: 'success' });

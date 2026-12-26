@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { baseName } from '../../../../protocol/ui-bridge/values.mts';
-import { addFolder, failure, revokeScope } from './api';
+import { failure, revokeScope } from './api';
+import { useAddFolder } from './useSettingsData';
 import { useSettings } from './ctx';
+import { usePlugins } from '../../shell/plugins';
 import { Btn, Pill } from '../../ui';
 import { labelOf } from './registry';
 import { Slab } from './Slab';
@@ -15,7 +17,9 @@ const granted = (s: WireScope) => [...s.roots.map((r) => r.path), ...(s.files ??
 export function ScopeList() {
   const { t } = useTranslation(['settings', 'domain']);
   const { model, ro: groupRo, agentdOff, scopes, reload } = useSettings();
-  const ro = groupRo || agentdOff;
+  const off = !usePlugins().personal_agent;
+  const ro = groupRo || agentdOff || off;
+  const addFolder = useAddFolder(!ro);
   const [adding, setAdding] = useState(false);
   const live = (scopes ?? []).filter((s) => !s.revoked);
   const current = model.vals.scope;
@@ -23,7 +27,7 @@ export function ScopeList() {
 
   const add = async () => {
     setAdding(true);
-    if (await addFolder((message, opts) => model.notify({ message, ...opts }))) reload('scopes');
+    await addFolder((message, opts) => model.notify({ message, ...opts }));
     setAdding(false);
   };
   const revoke = (s: WireScope) =>
@@ -51,7 +55,7 @@ export function ScopeList() {
       indent
       title={labelOf('scope')}
       right={
-        <Btn loading={adding} disabled={ro} disabledReason={agentdOff ? t('domain:errorText.code.offline') : t('page.nativeRo')} onClick={() => void add()}>
+        <Btn loading={adding} disabled={ro} disabledReason={agentdOff ? t('domain:errorText.code.offline') : off ? t('runtimeError.plugin_off') : t('page.nativeRo')} onClick={() => void add()}>
           {t('scope.add')}
         </Btn>
       }

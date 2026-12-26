@@ -1,16 +1,32 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge } from '../../bridge';
 import { useBlacklist } from '../../data/blacklist';
+import { reread } from '../../data/queryClient';
 import { pushDiagState, useDiagState } from '../../data/diag';
 import { useRuntimePublic } from '../../data/runtime';
-import { MODELS_QUERY, SCOPES_QUERY } from './api';
+import { addFolder, MODELS_QUERY, SCOPES_QUERY } from './api';
 import { diagView } from './diag';
 import type { WireDiagSlice } from './wire';
 import type { WireDiagState } from '../../domain/wire';
 import { useAgentdConnection } from '../../data/runtimeSnapshot';
 import { useNative } from '../../data/settings';
 import { usePlugins } from '../../shell/plugins';
+
+/** A grant is global. Only the picker still open on the same selection may attach it to a task. */
+export function useAddFolder(enabled: boolean, selected?: string | null) {
+  const client = useQueryClient();
+  const choice = useRef(0);
+  useLayoutEffect(() => () => { choice.current++; }, [enabled, selected]);
+  return async (say: Parameters<typeof addFolder>[0]) => {
+    if (!enabled) return null;
+    const id = ++choice.current;
+    const current = () => id === choice.current;
+    const scope = await addFolder(say, current);
+    if (scope) await reread(client, { queryKey: SCOPES_QUERY.queryKey });
+    return current() ? scope : null;
+  };
+}
 
 const once = { refetchOnWindowFocus: false } as const;
 /** The blocks this page reads: a pushed state that changes none of them leaves the page undrawn (the selection is shared structurally). */

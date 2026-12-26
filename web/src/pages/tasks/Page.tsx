@@ -19,7 +19,7 @@ import { navigate as go } from '../../shell/nav';
 import { isPluginOff, usePlugins } from '../../shell/plugins';
 import { routeOff, switchRoute } from '../../shell/switches';
 import { toast } from '../../shell/toast';
-import { addFolder } from '../settings/api';
+import { useAddFolder } from '../settings/useSettingsData';
 import { Btn, Empty, focusNext, isTyping, overlayOpen, ReadIssue, SearchField, Skel, Tabs, useKeepFocus } from '../../ui';
 import { Ground, PowerState } from '../../ui/game';
 import { isEnded, stateVisual, type Task } from '../../domain';
@@ -100,6 +100,7 @@ export function TasksPage() {
   const timed = useTimed(remindersOn);
   const writes = useTimedWrites();
   const scopes = useScopeChoices(agentOn);
+  const addFolder = useAddFolder(agentOn && draft?.does === 'work', draft?.scopeId);
   const convs = useKeptError(useDeskConversations({ enabled: agentOn, staleTime: 30_000, select: convChoices }));
   const convTitle = (id: string) => convs.data?.find((c) => c.id === id)?.label ?? null;
   const view = desk.view;
@@ -223,9 +224,7 @@ export function TasksPage() {
     });
   const addScope = async () => {
     const scope = await addFolder(toast);
-    if (!scope) return;
-    await scopes.refetch();
-    setDraft((d) => d && { ...d, scopeId: scope.scope_id });
+    if (scope) setDraft((d) => d && { ...d, scopeId: scope.scope_id });
   };
   const submit = async () => {
     if (!draft || problem || busy) return;

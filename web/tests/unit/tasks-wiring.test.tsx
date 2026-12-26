@@ -381,20 +381,42 @@ describe('approvals and questions', () => {
 });
 
 describe('a new schedule', () => {
-  it('a folder added in the editor is granted and is the one the schedule reads', async () => {
-    const root = { handle: 'h-root', displayName: '周报' };
-    const out = { handle: 'h-out', displayName: '产物' };
-    const scope = { scope_id: 'scope-new', roots: [{ path: '/w/周报' }], files: [], output: { path: '/w/产物' }, revoked: false };
+  const root = { handle: 'h-root', displayName: '周报' };
+  const out = { handle: 'h-out', displayName: '产物' };
+  const scope = { scope_id: 'scope-new', roots: [{ path: '/w/周报' }], files: [], output: { path: '/w/产物' }, revoked: false };
+
+  it('a late grant stays available but is not selected in another draft', async () => {
+    let grant: (() => void) | undefined;
+    const { bridge } = installBridge((m, p) => p !== '/agent/scopes' ? null : m === 'POST'
+      ? new Promise((resolve) => (grant = () => resolve({ status: 201, body: scope })))
+      : { status: 200, body: { scopes: grant ? [scope] : [] } });
+    vi.spyOn(bridge.files, 'pickFolder').mockResolvedValueOnce(root).mockResolvedValueOnce(out);
+    mountTasksPage('&tab=sched');
+    fireEvent.click(await key('新建定时任务'));
+    fireEvent.click(await screen.findByRole('button', { name: '添加文件夹' }));
+    await waitFor(() => expect(grant).toBeTruthy());
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.click(await key('新建定时任务'));
+    await act(async () => grant!());
+    await screen.findByRole('option', { name: '/w/周报' });
+    expect(screen.getByLabelText<HTMLSelectElement>('授权资料').value).toBe('');
+  });
+
+  it('a newly granted folder stays selected even when an earlier read returns without it', async () => {
     let added = false;
+    let first!: () => void;
     const { bridge, writes } = installBridge((m, p) => {
       if (p !== '/agent/scopes') return null;
       if (m === 'POST') added = true;
-      return { status: 200, body: m === 'POST' ? scope : { scopes: added ? [scope] : [] } };
+      if (!added) return new Promise((r) => (first = () => r({ status: 200, body: { scopes: [] } })));
+      return { status: 200, body: m === 'POST' ? scope : { scopes: [scope] } };
     });
     vi.spyOn(bridge.files, 'pickFolder').mockResolvedValueOnce(root).mockResolvedValueOnce(out);
     mountTasksPage('&tab=sched');
     fireEvent.click(await key('新建定时任务'));
     fireEvent.click(await screen.findByRole('button', { name: '添加文件夹' }));
+    await waitFor(() => expect(added).toBe(true));
+    await act(async () => first());
     await waitFor(() => expect(screen.getByLabelText<HTMLSelectElement>('授权资料').selectedOptions[0]!.textContent).toBe('/w/周报'));
     expect(writes()).toEqual([{ method: 'POST', path: '/agent/scopes', body: { roots: [root], output_root: out } }]);
   });
