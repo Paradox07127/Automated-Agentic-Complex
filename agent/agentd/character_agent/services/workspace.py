@@ -182,8 +182,9 @@ def _schema(properties, required=()):
 
 
 class WorkspaceService:
-    def __init__(self, state_dir, egress=None, clock=time.time):
-        self.directory = Path(state_dir)
+    def __init__(self, state_dir, egress=None, clock=time.time, pasted=None):
+        """pasted: the folder of the app's own copies of pasted pictures, which go with the last scope that names them."""
+        self.directory, self.pasted = Path(state_dir), pasted
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.egress, self.clock = egress, clock
         self.lock = threading.RLock()
@@ -201,11 +202,25 @@ class WorkspaceService:
         """The names of the files these runs wrote go. own=False: not of those in a run's folder, by which a job knows what it did.
         scope_ids: what was given to these runs and nothing else; of it the files and folders the user dropped are no longer hers to read."""
         with self.lock:
-            self.db.execute("DELETE FROM scopes WHERE json_extract(data,'$.kind')='drop' AND id IN (SELECT value FROM json_each(?))", (json.dumps(list(scope_ids)),))
+            dropped = self.db.execute("DELETE FROM scopes WHERE json_extract(data,'$.kind')='drop' AND id IN (SELECT value FROM json_each(?)) RETURNING data",
+                                      (json.dumps(list(scope_ids)),)).fetchall()
             rows = self.db.execute('SELECT id,path FROM artifacts WHERE run_id IN (SELECT value FROM json_each(?))', (json.dumps(list(run_ids)),)).fetchall()
             self.db.executemany('DELETE FROM artifacts WHERE id=?', [(ident,) for ident, path in rows if own or Path(path).is_absolute()])
             self.db.commit()
             self.db.truncate_wal()
+            if self.pasted is not None:
+                self._delete_pasted({file['path'] for data, in dropped for file in json.loads(data)['files']})
+
+    def _delete_pasted(self, files):
+        kept = {path for path, in self.db.execute("SELECT json_extract(file.value,'$.path') FROM scopes, json_each(scopes.data,'$.files') file")}
+        # Not resolved itself: were it a link, the files behind it would be the user's.
+        folder = self.pasted.parent.resolve() / self.pasted.name
+        for path in map(Path, files - kept):
+            if path.parent.resolve() == folder and path.is_file() and not path.is_symlink():
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError as error:  # open elsewhere on Windows: the shell deletes it after 7 days
+                    LOG.warning("a pasted picture was not deleted: %s", type(error).__name__)
 
     def close(self):
         with self.lock:

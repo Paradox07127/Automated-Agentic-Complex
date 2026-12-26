@@ -10,6 +10,8 @@ from unittest.mock import patch
 
 from support import link_dir, link_file
 from character_agent.services.workspace import WorkspaceError, WorkspaceService
+from daemon.lifecycle import forget_workspace
+from infra import paths
 
 
 class WorkspaceCase(unittest.TestCase):
@@ -125,6 +127,28 @@ class DropScopeTests(WorkspaceCase):
 
     def drop(self, *names):
         return self.service.create_scope(files=[str(self.folder / name) for name in names])
+
+    def test_a_forgotten_scope_takes_only_the_copies_the_app_made_of_pasted_pictures(self):
+        self.assertEqual(paths.pasted(paths.app_state_dir()), paths.TOKEN_DIR / 'pasted')
+        state, pasted = self.root / 'support' / 'agentd', self.root / 'support' / 'pasted'
+        (pasted / 'sub').mkdir(parents=True)
+        service = WorkspaceService(paths.character_files(state)); self.addCleanup(service.close)
+        only, shared, linked, nested = (pasted / name for name in ('only.png', 'shared.png', 'linked.png', 'sub/nested.png'))
+        dropped = self.folder / 'dropped.png'
+        for file in (only, shared, linked, nested, dropped): file.write_bytes(b'png')
+
+        def forget(*files):
+            scope = service.create_scope(files=[str(file) for file in files])['scope_id']
+            return lambda: forget_workspace(state, lambda opened: opened.forget_runs((), scope_ids=[scope]))
+        first, again, link = forget(only, shared, nested, dropped), forget(only), forget(linked)
+        service.create_scope(files=[str(shared)])
+        again()
+        self.assertTrue(only.exists())  # the first scope still names it
+        first()
+        self.assertEqual([file.exists() for file in (only, shared, nested, dropped)], [False, True, True, True])
+        linked.unlink(); link_file(self, linked, dropped)
+        link()
+        self.assertTrue(linked.is_symlink() and dropped.exists())
 
     def test_drop_scope_holds_exactly_the_given_files_and_no_env_file(self):
         (self.folder / 'tool.py').write_text('print(1)\n', encoding='utf-8', newline='')

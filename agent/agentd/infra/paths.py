@@ -49,6 +49,13 @@ def local_support_dir(state_dir):
     return Path(state_dir).absolute().parent
 
 
+def pasted(state_dir):
+    """Where the shell copies the pictures pasted into the chat: its support directory, which holds the state directory
+    except in the installed app."""
+    support = TOKEN_DIR if Path(state_dir) == app_state_dir() else local_support_dir(state_dir)
+    return support / "pasted"
+
+
 def recognizer_models_dir():
     """Where the Windows helper looks for its speech recognition model (ops_voice.cpp's model_dir)."""
     return user_app_dir("~/Library/Application Support/AgenticComplex/models", Path("AgenticComplex", "models"), local=True)

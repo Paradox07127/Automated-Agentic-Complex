@@ -26,7 +26,7 @@ def forget_workspace(state_dir, forget=lambda service: service.forget()):
     from character_agent.services.workspace import WorkspaceService
     directory = paths.character_files(state_dir)
     if (directory / paths.WORKSPACE_DB).is_file():
-        with closing(WorkspaceService(directory)) as service:
+        with closing(WorkspaceService(directory, pasted=paths.pasted(state_dir))) as service:
             forget(service)
 
 
