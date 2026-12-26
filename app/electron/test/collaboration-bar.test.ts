@@ -106,7 +106,7 @@ test('a held press writes what the user says into the bar, with only its own tak
 
 test('closing during setup or recognition drops late results and releases only the old microphone', async () => {
   const open = Promise.withResolvers<FakeAnswer>(), stop = Promise.withResolvers<FakeAnswer>();
-  const s = setup({ helper: { 'mic.start': () => open.promise, 'mic.stop': () => stop.promise } });
+  const s = setup({ helper: { 'mic.start': () => open.promise } });
   let ended = 0;
   const press = s.bar.press();
   press('start', () => { ended += 1; });
@@ -118,6 +118,14 @@ test('closing during setup or recognition drops late results and releases only t
   assert.deepEqual([ended, s.phases()], [1, ['draft_begin']]);
   press('stop');
   assert.equal(s.recorder.recording, false);
+
+  const late = setup({ always: true, helper: { 'mic.stop': () => stop.promise } });
+  await settle(5);
+  await late.tell('mic.silence', { heard: true });
+  late.bar.close();
+  stop.resolve(ok({ text: '旧会话的文字' }));
+  await late.advance(5000);
+  assert.deepEqual([late.bar.unsent, late.posts, late.open()], ['', [], 0]);
 });
 
 test('a take let go while the recogniser loads gives what was said until then', async () => {
@@ -466,23 +474,39 @@ test('a mute, a rest, a pause, a call or lock, the setting, a card, the end and 
   }
 });
 
-test('words it heard by itself wait for the user once it may not listen; words the user pressed for go out', async () => {
-  const closes: Record<string, (s: ReturnType<typeof setup>) => void> = { outside: (s) => { s.may = false; }, setting: (s) => { s.always = false; } };
-  for (const [name, close] of Object.entries(closes)) {
-    const s = setup({ always: true });
+test('when listening stops, automatic dictation stays editable until the user sends it', async () => {
+  const interruptions = ['mute', 'meeting', 'setting', 'dormant', 'reconnecting', 'waking'] as const;
+  for (const when of ['recognising', 'countdown', 'queued']) for (const why of interruptions) {
+    const stop = Promise.withResolvers<FakeAnswer>(), ready = Promise.withResolvers<AgentdReply>();
+    const s = setup({ always: true, helper: { 'mic.stop': () => stop.promise } });
+    s.reply = phase => phase === 'draft_ready' ? ready.promise : { status: 200, body: {} };
     await settle(5);
-    await s.say('把合计发给老板');
-    await s.advance(500);
-    close(s);
+    if (why !== 'dormant') await s.tell('speech.partial', { text: '把合计' });
+    await s.tell('mic.silence', { heard: true });
+    const words = '把合计发给老板';
+    if (when !== 'recognising') stop.resolve(ok({ text: words }));
+    await s.advance(when === 'queued' ? 2100 : 500);
+    if (why === 'mute') s.bar.act('mic', {});
+    else if (why === 'meeting') s.may = false;
+    else if (why === 'setting') s.always = false;
+    else s.bar.state({ ...ON, phase: why });
+    s.bar.state(ON);
+    s.may = s.always = true;
     s.bar.draw();
+    stop.resolve(ok({ text: words }));
+    ready.resolve({ status: 200, body: {} });
     await s.advance(5000);
-    assert.deepEqual([s.phases().includes('text'), s.view!.text, s.view!.sendsIn], [false, '把合计发给老板', null], name);
-    const pressed = setup({ always: true });
-    close(pressed);
-    await hold(pressed, '停一下');
-    await pressed.advance(5000);
-    assert.equal(pressed.phases().includes('text'), true, name);
+    assert.deepEqual([s.phases().includes('text'), s.view!.text, s.view!.sendsIn, s.view!.sending], [false, words, null, false], when + why);
+    s.bar.act('send', {});
+    await settle(5);
+    assert.deepEqual(s.posts.filter(p => p.phase === 'text').map(p => p.text), [words]);
+    s.bar.close();
   }
+  const pressed = setup({ always: true });
+  pressed.may = false;
+  await hold(pressed, '停一下');
+  await pressed.advance(5000);
+  assert.equal(pressed.posts.at(-1)!.text, '停一下');
 });
 
 test('words it heard by itself go out only after a check newer than them; words the user pressed for do not wait', async () => {

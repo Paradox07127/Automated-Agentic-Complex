@@ -100,7 +100,7 @@ export class Bar {
   private draft: { id: string; before: string } | null = null;
   private counting: (() => void) | null = null;
   private counts = 0;
-  private sending: { id: string; field: string } | null = null;
+  private sending: { id: string; field: string; auto?: 'queued' | 'held' } | null = null;
   /** The request whose answer the bar shows. */
   private submitted = '';
   /** The request ended: a late notice of it changes nothing. */
@@ -139,9 +139,12 @@ export class Bar {
     const { dictation } = this.o, { rest, scope, receiving, paused } = this.session;
     const always = !!dictation && this.o.listensOn(), allowed = always && this.o.mayListen();
     const may = allowed && !this.muted && !this.ended && !paused && rest === 'awake' && !this.herVoice && !this.card;
-    // The user may no longer see the bar to take them back.
-    if (!allowed && this.overheard) this.holdBack();
-    // Words already on their way are kept.
+    // A brief interruption still counts when recognition or the previous request finishes later.
+    if (!allowed || this.muted || this.inField || rest !== 'awake') {
+      if (this.take?.phase === 'finishing' && !this.take.asked) this.take.cut = true;
+      if (this.overheard) this.holdBack();
+      if (this.sending?.auto) this.sending.auto = 'held';
+    }
     const own = this.take && !this.take.asked && this.take.phase !== 'finishing' ? this.take : null;
     // What the room says never goes among words the user writes.
     if (may && !this.inField && !this.typed) {
@@ -380,7 +383,7 @@ export class Bar {
     this.say('');
   }
 
-  private send(): void {
+  private send(automatic = false): void {
     this.stopCounting();
     const text = this.text.trim();
     if (this.sending || this.take?.begun || this.card || !text) return;
@@ -389,7 +392,7 @@ export class Bar {
     const { retry } = this, draft = this.draft?.id;
     // A response can be lost after a successful dispatch. Retrying the same text must not repeat that input.
     this.submitted = retry && retry.text === text && retry.draft === draft ? retry.id : randomUUID();
-    this.sending = { id: this.submitted, field: this.text };
+    this.sending = { id: this.submitted, field: this.text, auto: automatic && this.overheard ? 'queued' : undefined };
     this.retry = null;
     this.post('text', { text, request_id: this.submitted, ...(draft && { draft_id: draft }) });
   }
@@ -612,7 +615,7 @@ export class Bar {
         asked = this.o.now();
         this.o.check();
       }
-      if (!this.overheard || this.o.mayListen(asked)) this.send();
+      if (!this.overheard || this.o.mayListen(asked)) this.send(true);
       else if (this.o.now() - asked < SEND_MS) this.counting = this.o.after(CHECK_MS, due);
       else this.holdBack();
       this.draw();
@@ -694,6 +697,12 @@ export class Bar {
     const target = !unbound && draft && (begins || acts) ? await this.o.draftTarget() : null;
     if (gone()) return;
     if (acts && pauses !== this.pauses) return phase === 'text' ? this.sent('failed') : undefined;
+    if (phase === 'text' && this.sending?.auto === 'held') {
+      this.sending = null;
+      this.submitted = '';
+      this.typed = true;
+      return this.say('editDraft');
+    }
     const r = await this.o.input({ mode: 'auto', ...fields, phase, ...(unbound && { unbound }), ...(target && { target }) });
     // Also when the session ended meanwhile: what agentd took is not left as unsent.
     if (phase === 'text' && r.status === 200) this.sent('accepted');
