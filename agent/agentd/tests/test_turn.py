@@ -300,6 +300,21 @@ class TurnTest(test_server.FeedServerCase):
         self.assertFalse(self.server.start_line("late-proactive", "你好"))
         self.assertEqual(self.server.mouth.calls, [])
 
+    def test_the_next_message_does_not_wait_for_an_engine_that_is_slow_to_stop(self):
+        controller = self.server.character_agent = ForegroundLines(self.server)
+        controller.obey = False
+        self.addCleanup(controller.release.set)
+        _, run = self.line(FOREGROUND)
+        self.assertTrue(wait_for(controller.busy))
+        stopping = threading.Thread(target=self.say, args=("停下",))
+        stopping.start()
+        self.assertTrue(run.wait(support.HANG))
+        self.assertEqual(self.say("换个话题")[0], 202)
+        self.assertTrue(stopping.is_alive())
+        controller.release.set()
+        stopping.join(support.HANG)
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+
     def test_deny_with_two_pending_approvals_asks_which_one(self):
         self.server.broker.pending = lambda: [{"request_id": "a", "generation": 1}, {"request_id": "b", "generation": 1}]
         self.assertEqual(self.say("拒绝"), (409, {"error": "ambiguous_approval"}))

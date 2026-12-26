@@ -710,7 +710,7 @@ export class PushToTalk {
     this.endRenewal = null;
     // After synthesis ends agentd has nothing left to cancel while the avatar still plays its buffer.
     this.ports.stopSpeech();
-    void this.ask('/turn/cancel', { reason: 'barge_in' }).then(({ status, body }) => {
+    void this.ask('/turn/cancel', { reason: 'barge_in', speaking: this.speaking }).then(({ status, body }) => {
       const generation = asObject(parseJson(body))?.generation;
       if (status !== 202) this.ports.log(`VOICE barge_in status=${status}`);
       // The avatar also drops queued speech older than the new generation.

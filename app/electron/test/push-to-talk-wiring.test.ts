@@ -101,7 +101,7 @@ test('ptt.down → hold, mic.start, speech.started → barge-in, ptt.up → mic.
     ptt.agentd(true);
     helper.start();
     assert.ok(await until(10, () => said.length === 1), `${logs.join('\n')}\n${JSON.stringify(hints)}`);
-    assert.deepEqual([stopped, stops], [[['/speech/hold', { on: true }], ['/turn/cancel', { reason: 'barge_in' }]], [undefined, undefined, 3]],
+    assert.deepEqual([stopped, stops], [[['/speech/hold', { on: true }], ['/turn/cancel', { reason: 'barge_in', speaking: true }]], [undefined, undefined, 3]],
       'the press silences her, speech stops her');
     const sent = said[0] as { text: string; source: string; voice_timing: Record<string, number> };
     assert.deepEqual([sent.text, sent.source], ['明天下午三点', 'voice']);

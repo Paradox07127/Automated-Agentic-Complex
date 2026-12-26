@@ -138,7 +138,7 @@ class SpeechMixin:
         if body["reason"] == "client_cancel":
             result = self.server.stop_turn("client_cancel", generation, line_id)
         else:
-            result = self.server.cancel_turn(self.server._keeping(body["reason"]), generation, line_id)
+            result = self.server.cancel_turn(self.server._keeping(body["reason"]), generation, line_id, body.get("speaking", False))
         if result[0] == "not_stopped":
             return self.json(409, {"error": "not_stopped"})
         if result[0] == "stale_line":

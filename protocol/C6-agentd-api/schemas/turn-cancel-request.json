@@ -20,6 +20,10 @@
       ],
       "minLength": 1,
       "maxBytes": 64
+    },
+    "speaking": {
+      "type": "boolean",
+      "description": "With barge_in: the user is still talking to her, so what she says next is only shown until the words come."
     }
   },
   "required": [

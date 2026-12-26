@@ -1681,6 +1681,41 @@ class IntegrationTests(IntegrationFixture):
         row = next(r for r in history_rows(self.server.history) if r['turn_id'] == body['line_id'])
         self.assertEqual((row['state'], row['reply']), ('completed', whole))
 
+    def test_after_a_cut_of_her_voice_she_is_told_what_was_heard_and_all_that_came_after(self):
+        opening, end = '我先看一下你的文件。', '第二段。'
+        # when it was cut, how, whether the user goes on talking, what is spoken after it, and what her later turns are told
+        for played, cut, speaking, spoken, told in (('interrupted', 'barge_in', False, [end], ('interrupted', '我先看一' + end)),
+                                                    ('interrupted', 'barge_in', True, [], ('interrupted', '我先看一' + end)),
+                                                    ('interrupted', 'barge_in, then the words', True, [end], ('interrupted', '我先看一' + end)),
+                                                    ('interrupted', 'mute', False, [], ('interrupted', '我先看一' + end)),
+                                                    ('ended', 'barge_in', False, [end], ('completed', opening + end))):
+            with self.subTest(played=played, cut=cut, speaking=speaking), patch('daemon.rituals_glue.WORDS_OVER', .05):
+                tts, speech = relay_for(self, segments=2)
+                self.server.speech, self.server.speech_readers = speech, 1
+                self.addCleanup(self.server.set_mute, False)
+                body = self.streaming_answer(first=opening)
+                until(self, lambda: tts.bodies, timeout=HANG)
+                receipt = lambda state, sample, **why: self.request('POST', '/speech/playback', {'speech_id': tts.bodies[0][1]['speech_id'], 'clause_id': None, 'state': state, 'sample': sample, 'rate': 48000, **why})  # noqa: E731
+                receipt('started', 0)
+                if played == 'ended': receipt('ended', 89600)
+                if cut == 'mute': self.server.set_mute(True)
+                else: self.assertEqual(self.request('POST', '/turn/cancel', {'reason': 'barge_in', 'speaking': speaking})[0], 202)
+                if played == 'interrupted': receipt('interrupted', 40000, reason='client_cancel')
+                if 'words' in cut:
+                    # they are passed on to the engine at work too, which has nothing to add
+                    self.script = lambda session, *given: iter([{'type': 'result', 'success': True, 'text': ''}]) \
+                        if session is self.foreground else chat(session, *given)
+                    self.assertTrue(self.request('POST', '/say', {'text': '好的', 'source': 'voice'})[1]['side'])
+                    until(self, lambda: len(self.server._live_lines) == 1, timeout=HANG)  # it is answered
+                self.release.set()
+                until(self, lambda: not self.server._live_lines, timeout=HANG)
+                self.server.set_mute(False)
+                of_it = lambda: [clause['text'] for _, clause in tts.bodies[1:] if clause['turn_id'] == body['line_id']]
+                until(self, lambda: len(of_it()) == len(spoken), timeout=HANG)
+                self.assertEqual(of_it(), spoken)
+                row = next(r for r in history_rows(self.server.history) if r['turn_id'] == body['line_id'])
+                self.assertEqual((row['state'], dict(self.server.window())[body['line_id']][1]['content']), told)
+
     def test_be_quiet_ends_a_reply_that_is_only_spoken(self):
         with patch.object(support.FakeRelay, 'busy', lambda relay: True):
             speech = self.server.speech = support.FakeRelay()

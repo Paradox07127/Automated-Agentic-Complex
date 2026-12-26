@@ -1677,7 +1677,12 @@ REQUEST_SCHEMAS = {'agent-artifact-revert-request.json': {'type': 'object',
                                              'generation': {'type': ['integer', 'null']},
                                              'line_id': {'type': ['string', 'null'],
                                                          'minLength': 1,
-                                                         'maxBytes': 64}},
+                                                         'maxBytes': 64},
+                                             'speaking': {'type': 'boolean',
+                                                          'description': 'With barge_in: the user is still '
+                                                                         'talking to her, so what she says '
+                                                                         'next is only shown until the words '
+                                                                         'come.'}},
                               'required': ['reason']},
  'user-coarse-request.json': {'type': 'object',
                               'properties': {'ts': {'type': 'number', 'minimum': 0},

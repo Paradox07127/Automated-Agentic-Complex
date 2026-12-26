@@ -275,9 +275,7 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self.timed = None
         self.memory = None
         self._turn_facts = None
-        self._heard = OrderedDict()
-        self._cut_lines = OrderedDict()
-        self._hushed = OrderedDict()  # line_id of each line the user silenced and read on: its row stays whole
+        self._voiced_lines = OrderedDict()  # line_id -> each Line that had a voice of late: receipts still tell what was heard
         # line_id -> whether its words went too, of each line a memory change took back; under _write_lock
         self._erased = OrderedDict()
         self._voiced = None

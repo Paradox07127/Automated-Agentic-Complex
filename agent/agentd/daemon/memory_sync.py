@@ -69,8 +69,7 @@ class MemorySyncMixin:
         with self._mouth_lock:
             line_ids = list(dict.fromkeys(said))
             for line_id in line_ids:
-                with self._write_lock:  # before the retract: a receipt after it keeps nothing of the line
-                    self._cut_lines.pop(line_id, None)
+                with self._write_lock:
                     remember(self._erased, line_id, True, LINE_ENTRIES)
                 try:
                     self.history.retract(line_id, blank=True)

@@ -2530,7 +2530,12 @@ export interface VoiceReferenceRequestRequest { pcm_base64: string; name: string
 export interface VoiceTokenRequestRequest { token: string; service: 'tts_api' | 'tts_openai' | 'tts_breeze' }
 
 /** protocol/C6-agentd-api/schemas/turn-cancel-request.json */
-export interface TurnCancelRequestRequest { reason: 'barge_in' | 'client_cancel'; generation?: number | null; line_id?: string | null }
+export interface TurnCancelRequestRequest {
+  reason: 'barge_in' | 'client_cancel';
+  generation?: number | null;
+  line_id?: string | null;
+  speaking?: boolean;
+}
 
 /** protocol/C6-agentd-api/schemas/character-request.json */
 export interface CharacterRequestRequest { id: string }

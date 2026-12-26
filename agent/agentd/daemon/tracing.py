@@ -94,7 +94,11 @@ class TracingMixin:
         return not topic or self.history.conversations.exists(topic)
 
     def _traced(self, trace):
-        return self._current(trace) and trace["trace_generation"] == self.trace_generation
+        try:
+            return self._current(trace) and trace["trace_generation"] == self.trace_generation
+        except sqlite3.Error:
+            LOG.exception("trace_topic_read_failed")  # must not end the line, as in _trace
+            return False
 
     def _trace_epoch(self):
         return self.history_generation, self.trace_generation

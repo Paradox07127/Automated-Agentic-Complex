@@ -168,7 +168,7 @@ class LifecycleMixin:
         self.cancel_turn("client_cancel")
         with self._write_lock:
             self.history_generation += 1
-            self._cut_lines.clear()
+            self._voiced_lines.clear()
         run_ids, found = self.history.clear(self.runs)
         self.runs.redact_items((), screen=True)  # of a job that goes on, too
         jobs = self.character_agent.jobs

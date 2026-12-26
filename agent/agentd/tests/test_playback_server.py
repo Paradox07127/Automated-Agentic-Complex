@@ -142,6 +142,23 @@ class CutLineFactTest(PlaybackCase):
         self.assert_taken_back(line_id)
 
 
+class ShutdownTest(PlaybackCase):
+    def test_what_was_heard_of_a_reply_outlives_agentd_ending_before_the_receipt_of_the_cut(self):
+        self.fake.chunks, self.fake.delay = [*PlayerGoneTest.CLAUSES[:2], *["后面还有很多。"] * 20], 0.1
+        line_id = self.request("POST", "/say", {"text": "明天几点的飞机"})[1]["line_id"]
+        self.collect(self.relay, 2)
+        first, second = [body["speech_id"] for _, body in self.tts.bodies[:2]]
+        self.receipt(first, "started")
+        self.receipt(first, "ended", 2 * HALF)
+        self.receipt(second, "started")
+        self.server.cancel_turn("client_cancel")  # as shutdown_cleanly() does
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        told = lambda: [(r["turn_id"], r["state"], r["raw_reply"]) for r in self.rows()]  # noqa: E731
+        self.assertEqual(told(), [(line_id, "interrupted", "第一句话说完了，")])
+        self.receipt(second, "interrupted", HALF, reason="client_cancel")
+        self.assertEqual(told(), [(line_id, "interrupted", "第一句话说完了，第二句话")])
+
+
 class CutAfterStreamingTest(PlaybackCase):
     """A cut after the line streamed, while its speech plays, settles the line by the renderer's receipts."""
 

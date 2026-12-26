@@ -258,10 +258,10 @@ class UnfinishedTurnTest(HistoryServerCase):
     def test_a_line_whose_turn_cannot_be_stored_ends_and_says_it_was_not_saved(self):
         history, full = self.server.history, sqlite3.OperationalError("database or disk is full")
         # A turn refused at its start is written whole at its end when it can be.
-        for refused, saved in (({"record": full}, False), ({"finish": full}, False), ({"record": [full, "event"]}, None), ({}, None)):
+        for refused, saved in (({"finish": full, "exists": full}, False), ({"record": full}, False), ({"finish": full}, False), ({"record": [full, "event"]}, None), ({}, None)):
             with self.subTest(refused), contextlib.ExitStack() as patches:
                 for name, effect in refused.items():
-                    patches.enter_context(patch.object(history, name, side_effect=effect))
+                    patches.enter_context(patch.object(history.conversations if name == "exists" else history, name, side_effect=effect))
                 end = self.line("你好")[1][-1]
                 self.assertEqual((end["final"], end["error"], end["cancelled"], end.get("saved")), (True, None, False, saved))
 
@@ -305,6 +305,30 @@ class UnfinishedTurnTest(HistoryServerCase):
         self.crash(release)
         self.assertEqual(self.turns(), [(said["line_id"], "帮我记一下明天的会", "", None, "failed")])
         self.assertEqual(self.recovered, [(said["line_id"], "text")])
+
+    def test_messages_answered_together_are_told_together_later(self):
+        entered, release = threading.Event(), threading.Event()
+        self.addCleanup(release.set)
+        prepare = self.server.character_agent.prepare
+
+        def stuck(*args, **kwargs):
+            entered.set()
+            release.wait(5)
+            return prepare(*args, **kwargs)
+        self.server.character_agent.prepare = stuck
+        ids = [self.request("POST", "/say", {"text": text})[1]["line_id"]
+               for text in ("帮我订周五去上海的票", "要靠窗的", "要靠窗的")]
+        self.assertTrue(entered.wait(2))
+        release.set()
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        history = self.server.history
+        told = lambda: ([(ident, turn[0]["content"]) for ident, turn in self.server.window()],  # noqa: E731
+                        [said for _, said, _ in history.exchanges("aster", 5)])
+        both = "帮我订周五去上海的票\n要靠窗的"
+        self.assertEqual(told(), ([(ids[2], both)], [both]))
+        self.assertEqual([r["user_text"] for r in self.rows()], ["帮我订周五去上海的票", "要靠窗的", "要靠窗的"])
+        history.retract(ids[0], blank=True)
+        self.assertEqual(told(), ([(ids[2], "要靠窗的")], ["要靠窗的"]))
 
     def test_the_reply_written_up_to_its_last_clause_outlives_agentd_ending_mid_reply(self):
         line_id = self.hold_reply("你好")

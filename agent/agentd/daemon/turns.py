@@ -12,6 +12,7 @@ from daemon.line import OBSERVED, Line
 from infra import plugins
 from infra.localtime import wall
 from observation.facing_decisions import glance_yaw
+from personal.history import joined
 from traces.trace_store import new_span_id
 
 LOG = logging.getLogger(__name__)
@@ -71,7 +72,7 @@ class TurnsMixin:
         with self._switch_lock:
             if self._other_topic(said.conversation_id):
                 return 409, {"error": "conversation_not_active"}
-            return self._run_command(command)
+        return self._run_command(command)
 
     def _other_topic(self, conversation_id):
         return bool(conversation_id) and conversation_id != self.history.conversations.active
@@ -102,13 +103,15 @@ class TurnsMixin:
                     if code in ("scope_revoked", "unknown_scope"):
                         self.character_agent.drop_default_scope(scope_id)
                     scope_id = None
-            words, shown = said.text, said.shown
+            words, shown, took_up = said.text, said.shown, None
             with self._turn_lock:  # a cancel of the old generation cannot cut the new line
                 if side:
                     generation = self.turn_generation
+                    if self._line.reopens is not None:
+                        self._line.reopens = 0.0
                     self._end_sides(self._ending_sides("supersede"), "superseded")
                 else:
-                    words, shown = self._with_unread(said)
+                    words, shown, took_up = self._with_unread(said)
                     generation = self._cut("supersede")[1]
                 line = Line(self, secrets.token_hex(6), generation, said.source, said.text, side=side)
                 if not side:
@@ -116,7 +119,7 @@ class TurnsMixin:
                 self._live_lines.add(line)  # from here a cut finds it
                 self.guide.own(line)
             try:
-                asked = self._open_line(line, said, words, shown, body)
+                asked = self._open_line(line, said, words, shown, took_up, body)
             except BaseException:
                 self._live_lines.discard(line)
                 raise
@@ -136,7 +139,7 @@ class TurnsMixin:
         self.user_now.user_turn(lambda: line in self._live_lines)
         return 202, {"line_id": line.line_id, "generation": line.generation, "trace_id": trace["trace_id"], **body}
 
-    def _open_line(self, line, said, words, shown, body):
+    def _open_line(self, line, said, words, shown, took_up, body):
         """Opens its trace and asks for what it looks at -> what Line.run gathers."""
         trace = line.trace = self._open_trace(line.line_id, line.generation, said.source, said.text, remember=said.remember,
                                               voice_timing=said.voice_timing)
@@ -147,7 +150,7 @@ class TurnsMixin:
                 trace[key] = {**value, "text": self.egress.kept(value["text"])} if key == "quote" else value
         look, window = said.look, said.look_window
         if said.remember and not (said.quote or look or window or said.read_url):
-            trace["words"] = words
+            trace["words"], line.took_up = words, took_up
         else:
             shown = said.shown
         if shown is not None:
@@ -182,21 +185,21 @@ class TurnsMixin:
         return {"wait": wait, "refused": refused, "controls": controls, "image_later": image_later}
 
     def _with_unread(self, said):
-        """(text, shown) of said after what the user said last, when that line fails, or ends with this one, before she had begun
-        on it; what she says of her own in between changes nothing."""
+        """(text, shown, turn_id of the line taken up) of said after what the user said last, when that line fails, or ends with
+        this one, before she had begun on it; what she says of her own in between changes nothing."""
         line, text = self._user_line, said.text
         trace = line.trace
         before = trace.get("words")
         if not before or trace.get("begun") or trace["turn_id"] in self._erased or not self._current(trace) \
                 or trace["conversation_id"] != self.history.conversations.active \
                 or line.state != "failed" and (line.is_set() or line not in self._live_lines):
-            return text, said.shown
-        words = before if ("\n" + before).endswith("\n" + text) else before + "\n" + text
+            return text, said.shown, None
+        words = joined(before, text)
         if len(words) > MAX_MESSAGE:
-            return text, said.shown
+            return text, said.shown, None
         if said.shown is None and "shown" not in trace:
-            return words, None
-        return words, "\n".join(filter(None, (trace.get("shown", before), text if said.shown is None else said.shown)))
+            return words, None, line.line_id
+        return words, "\n".join(filter(None, (trace.get("shown", before), text if said.shown is None else said.shown))), line.line_id
 
     def wake_voice(self, source):
         if not self._text_only(source):

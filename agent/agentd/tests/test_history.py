@@ -195,6 +195,16 @@ class HistoryTest(unittest.TestCase):
         for n in range(3): turn(f"t-idle-long-{n}", "proactive", "", "长" * 3000)
         self.assertEqual(window(), [*(f"t-{n}" for n in range(1, 8)), "t-long", "t-idle-long-1", "t-idle-long-2"])
 
+    def test_a_reply_that_failed_half_way_is_told_later_once_it_is_over(self):
+        self.add("你好", "在。")
+        half, empty = self.begin("t-half", "怎么换灯泡"), self.begin("t-empty", "然后呢")
+        self.history.progress(half, "先关掉电源。", "先关掉电源。")
+        told = lambda: [turn[0]["content"] for _, turn in self.history.window("aster", 8, NAMES)]  # noqa: E731
+        self.assertEqual(told(), ["你好"])
+        self.history.finish(half, persona_revision="abc", reply="先关掉电源。", state="failed", raw_reply="先关掉电源。")
+        self.history.finish(empty, persona_revision="abc", reply="", state="failed")
+        self.assertEqual(told(), ["你好", "怎么换灯泡"])
+
     @contextmanager
     def faulty(self, k, where):
         """The k-th statement on the store fails before or after it ran, or every commit fails as sqlite3 fails one:

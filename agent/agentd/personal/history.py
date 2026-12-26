@@ -26,6 +26,7 @@ RUNNING = "running:"
 QUOTE = "quote:"  # + event id -> {"text", "app"}: what the user had selected
 OPENED_FOR = "opened-for:"  # + character id -> "<topic archived while active> <topic opened in its place>"
 SHOWED = "shown:"  # + event id -> what the button that sent user_text, which she wrote, showed of it
+TOOK_UP = "took-up:"  # + event id -> turn id of the message before, which her reply answers too
 QUOTED = f"(SELECT value FROM conversation_settings WHERE key = '{QUOTE}' || h.event_id)"
 TOKEN = re.compile("[\u3040-\u309f\u30a0-\u30ff\u30fc\u3400-\u9fff\uf900-\ufaff]+|[0-9a-z]+")
 
@@ -64,6 +65,11 @@ def forget_index(db, run_ids=(), *, conversation_id=None):
         db.execute('DELETE FROM personal_job_runs WHERE run_id=?', (run_id,))
 
 
+def joined(before, text):
+    """Two messages that one reply answers; one sent again is there once."""
+    return before if ("\n" + before).endswith("\n" + text) else before + "\n" + text
+
+
 def _title_of(user_text):
     return user_text.strip().splitlines()[0][:80]
 
@@ -78,7 +84,7 @@ class History:
         return json.dumps(list(self.unfinished))
 
     def record(self, *, turn_id, source, character_id, persona_revision, user_text, reply, state, started_at,
-               raw_reply=None, conversation_id=None, resume_run_id=None, unfinished=False, quote=None, shown=None):
+               raw_reply=None, conversation_id=None, resume_run_id=None, unfinished=False, quote=None, shown=None, took_up=None):
         event_id = str(uuid.uuid4())
         with self.lock, self.db:
             row_id = self.db.execute(
@@ -92,6 +98,8 @@ class History:
                 self.db.execute("INSERT INTO conversation_settings VALUES(?,?)", (QUOTE + event_id, json.dumps(quote, ensure_ascii=False)))
             if shown is not None:
                 self.db.execute("INSERT INTO conversation_settings VALUES(?,?)", (SHOWED + event_id, shown))
+            if took_up is not None:
+                self.db.execute("INSERT INTO conversation_settings VALUES(?,?)", (TOOK_UP + event_id, took_up))
             if unfinished:
                 self.unfinished.add(event_id)
                 self.db.execute("INSERT INTO conversation_settings VALUES(?,?)", (RUNNING + event_id, ""))
@@ -144,18 +152,25 @@ class History:
             self.db.execute("DELETE FROM conversation_settings WHERE key GLOB ?", (RUNNING + "*",))
         return rows
 
+    def _asked(self, event_id, user_text):
+        """The row's message after the ones it took up, as her engine was given them. Holding the lock."""
+        row = self.db.execute("SELECT h.event_id, h.user_text FROM conversation_settings s JOIN history_turns h ON h.turn_id = s.value"
+                              " WHERE s.key = ?", (TOOK_UP + event_id,)).fetchone()
+        before = row and self._asked(*row)
+        return joined(before, user_text) if before else user_text
+
     def window(self, character_id, max_turns, names):
         """The user's last max_turns turns with the newest WINDOW_EVENT_CHARS of events among them, oldest first; quote is what the user had
         selected for a message."""
         turns, chars, asked = [], 0, 0
         with self.lock:
             # The API refuses an empty assistant turn before the last message.
-            for turn_id, source, cid, user_text, reply, quote in self.db.execute(
-                    f"SELECT turn_id, source, character_id, user_text, COALESCE(raw_reply, reply), {QUOTED}"
-                    f" FROM history_turns h WHERE {HEARD} AND {EXCHANGE}"
+            for event_id, turn_id, source, cid, user_text, reply, quote in self.db.execute(
+                    f"SELECT event_id, turn_id, source, character_id, user_text, COALESCE(raw_reply, reply), {QUOTED}"
+                    f" FROM history_turns h WHERE ({HEARD} OR state = 'failed' AND {FINISHED}) AND {EXCHANGE}"
                     " AND TRIM(COALESCE(raw_reply, reply), char(32, 9, 10, 13, 12288)) != ''"
                     " AND event_id IN (SELECT event_id FROM conversation_turns WHERE conversation_id=?)"
-                    " ORDER BY id DESC", (self.conversations._selected(character_id),)):
+                    " ORDER BY id DESC", (self._running(), self.conversations._selected(character_id))):
                 said = source in ("text", "voice")
                 if not said:
                     chars += len(user_text) + len(reply)
@@ -163,7 +178,7 @@ class History:
                         continue
                 if cid != character_id:
                     reply = f"(said by {names.get(cid, cid)}) {reply}"
-                user = {"role": "user", "content": user_text, **({"quote": json.loads(quote)["text"]} if quote else {})}
+                user = {"role": "user", "content": self._asked(event_id, user_text), **({"quote": json.loads(quote)["text"]} if quote else {})}
                 turns.append((turn_id, [user, {"role": "assistant", "content": reply}]))
                 asked += said
                 if asked == max_turns:
@@ -174,11 +189,12 @@ class History:
         """[(started_at, what the user said or "" where the app wrote it, her reply)] of the last count turns of the user's in the
         conversation, oldest first."""
         with self.lock:
-            return self.db.execute(
-                f"SELECT started_at, CASE WHEN resume_run_id IS NULL THEN user_text ELSE '' END, {MODEL_REPLY} FROM history_turns"
+            rows = self.db.execute(
+                f"SELECT started_at, event_id, CASE WHEN resume_run_id IS NULL THEN user_text ELSE '' END, {MODEL_REPLY} FROM history_turns"
                 f" WHERE {HEARD} AND source IN ('text', 'voice')"
                 " AND event_id IN (SELECT event_id FROM conversation_turns WHERE conversation_id = ?) ORDER BY id DESC LIMIT ?",
-                (self.conversations._selected(character_id), count)).fetchall()[::-1]
+                (self.conversations._selected(character_id), count)).fetchall()
+            return [(at, text and self._asked(event_id, text), reply) for at, event_id, text, reply in reversed(rows)]
 
     def page(self, before=None, limit=50, model=False):
         if not 1 <= limit <= PAGE_MAX:
@@ -192,14 +208,12 @@ class History:
         return rows[:limit], (rows[limit - 1]["id"] if len(rows) > limit else None)
 
     def retract(self, turn_id, blank=False):
-        """Whether a turn she remembered was taken back."""
         words = ", user_text = '', reply = '', raw_reply = NULL" if blank else ""
         with self.lock, self.db:
-            remembered = self.db.execute(f"SELECT 1 FROM history_turns WHERE turn_id = ? AND {HEARD}", (turn_id,)).fetchone()
             if blank:
                 forget_quotes(self.db, {turn_id})
                 self.db.executemany("DELETE FROM conversation_settings WHERE key IN"
-                                    " (SELECT ? || event_id FROM history_turns WHERE turn_id = ?)", [(QUOTE, turn_id), (SHOWED, turn_id)])
+                                    " (SELECT ? || event_id FROM history_turns WHERE turn_id = ?)", [(key, turn_id) for key in (QUOTE, SHOWED, TOOK_UP)])
                 said = self.db.execute("SELECT t.conversation_id, h.user_text FROM history_turns h JOIN conversation_turns t"
                                        " USING (event_id) WHERE h.turn_id = ? AND h.source IN ('text', 'voice')",
                                        (turn_id,)).fetchall()
@@ -208,15 +222,20 @@ class History:
             self.db.execute(f"UPDATE history_turns SET state = 'cancelled'{words} WHERE turn_id = ?", (turn_id,))
             self.db.execute("DELETE FROM history_fts WHERE rowid IN (SELECT id FROM history_turns WHERE turn_id = ?)",
                             (turn_id,))
-        return remembered is not None
 
-    def interrupt(self, turn_id, heard, cut=False):
+    def interrupt(self, turn_id, told, cut=False):
+        """Her reply was cut: its row keeps told, all the user took in of it, and is cancelled while that is nothing. cut: also a
+        cancelled row, unless its words were taken back. Whether there is such a row."""
         with self.lock, self.db:
-            for row_id, user_text in self.db.execute(
-                    "UPDATE history_turns SET state = 'interrupted', raw_reply = ? WHERE turn_id = ?"
-                    " AND (state IN ('completed', 'interrupted') OR ? AND state = 'cancelled') RETURNING id, user_text",
-                    (heard, turn_id, cut)).fetchall():
-                self._index(row_id, user_text, "interrupted", "", heard)
+            rows = self.db.execute(
+                "UPDATE history_turns SET raw_reply = ?,"
+                " state = CASE WHEN state = 'failed' THEN state WHEN ? = '' THEN 'cancelled' ELSE 'interrupted' END"
+                " WHERE turn_id = ? AND (state != 'cancelled' OR ? AND user_text != '') RETURNING id, user_text, state",
+                (told, told, turn_id, cut)).fetchall()
+            for row_id, user_text, state in rows:
+                self.db.execute("DELETE FROM history_fts WHERE rowid = ?", (row_id,))
+                self._index(row_id, user_text, state, "", told)
+        return bool(rows)
 
     def awaited_scopes(self):
         """What the user gave to scheduled work, or to a job that has not ended."""
@@ -466,7 +485,7 @@ class Conversations:
                 self._delete_jobs('conversation_id=?', (ident,))
                 self.db.execute('DELETE FROM history_fts WHERE rowid IN (SELECT h.id FROM history_turns h JOIN conversation_turns t ON h.event_id=t.event_id WHERE t.conversation_id=?)', (ident,))
                 self.db.executemany('DELETE FROM conversation_settings WHERE key IN (SELECT ? || event_id FROM conversation_turns WHERE conversation_id=?)',
-                                    [(QUOTE, ident), (SHOWED, ident)])
+                                    [(key, ident) for key in (QUOTE, SHOWED, TOOK_UP)])
                 self.db.execute('DELETE FROM history_turns WHERE event_id IN (SELECT event_id FROM conversation_turns WHERE conversation_id=?)', (ident,))
                 self.db.execute('DELETE FROM conversation_turns WHERE conversation_id=?', (ident,))
                 self.db.execute('DELETE FROM conversations WHERE id=?', (ident,))
