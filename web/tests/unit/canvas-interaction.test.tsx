@@ -19,13 +19,34 @@ it('keeps a node drag on its own pointer while a second finger presses elsewhere
   fireEvent.pointerMove(a, { pointerId: 1, clientX: 70, clientY: 50 });
   fireEvent.pointerDown(root, { button: 0, pointerId: 2, clientX: 400, clientY: 400 });
   fireEvent.pointerMove(root, { pointerId: 2, clientX: 450, clientY: 420 });
+  fireEvent.pointerCancel(root, { pointerId: 2 });
   fireEvent.pointerUp(root, { pointerId: 2, clientX: 450, clientY: 420 });
   expect(onMove).not.toHaveBeenCalled();
   fireEvent.pointerUp(a, { pointerId: 1, clientX: 70, clientY: 50 });
-  fireEvent.click(a);
+  fireEvent.lostPointerCapture(a, { pointerId: 1 });
+  fireEvent.click(a, { detail: 1 });
   expect(onMove).toHaveBeenCalledExactlyOnceWith({ a: { x: 60, y: 40 } });
   expect(onView).not.toHaveBeenCalled();
   expect(onSelect).not.toHaveBeenCalled();
+});
+
+it('an interrupted drag leaves the last saved position and the next keyboard selection intact', () => {
+  const move = vi.fn();
+  const pick = vi.fn();
+  render(<Canvas label="画布" nodes={[{ id: 'a', x: 8, y: 12, w: 100, h: 40, label: '节点 a' }]} selected={null} onSelect={pick} onMove={move} onArrange={() => {}} legend={[]} ground="hatch" />);
+  const node = screen.getByRole('button', { name: '节点 a' });
+  const initial = node.style.transform;
+  for (const cancel of [() => fireEvent.pointerCancel(node, { pointerId: 1 }), () => fireEvent.lostPointerCapture(node, { pointerId: 1 }), () => fireEvent.keyDown(window, { key: 'Escape' }), () => fireEvent.blur(window)]) {
+    fireEvent.pointerDown(node, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(node, { pointerId: 1, clientX: 70, clientY: 50 });
+    expect(node.style.transform).not.toBe(initial);
+    cancel();
+    fireEvent.pointerUp(node, { pointerId: 1 });
+    expect(node.style.transform).toBe(initial);
+    expect(move).not.toHaveBeenCalled();
+  }
+  fireEvent.click(node);
+  expect(pick).toHaveBeenCalledWith('a');
 });
 
 it('goes back to the view it opened with on 看全部 after a pan', () => {
@@ -37,6 +58,11 @@ it('goes back to the view it opened with on 看全部 after a pan', () => {
   const first = view();
   fireEvent.wheel(root, { deltaX: 300, deltaY: 200 });
   expect(view()).not.toBe(first);
+  const panned = view();
+  fireEvent.pointerDown(root, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+  fireEvent.pointerMove(root, { pointerId: 1, clientX: 70, clientY: 50 });
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(view()).toBe(panned);
   fireEvent.click(screen.getByRole('button', { name: '查看全部' }));
   expect(view()).toBe(first);
 });

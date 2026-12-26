@@ -197,9 +197,8 @@ export function Canvas({
   const root = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
-  const drag = useRef<Drag | null>(null);
+  const drag = useRef<(Drag & { listeners: AbortController }) | null>(null);
   const justDragged = useRef(false);
-  const pointerFocus = useRef(false);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [legendH, setLegendH] = useState(0);
   const lastSize = useRef(size);
@@ -223,11 +222,11 @@ export function Canvas({
     report.current = onView;
   });
   const setView = (v: CanvasView) => {
-    held.current = 'moved';
     liveRef.current = v;
     setLive(v);
   };
   const commitView = (v: CanvasView) => {
+    held.current = 'moved';
     setView(v);
     report.current?.(v);
   };
@@ -290,6 +289,7 @@ export function Canvas({
       e.preventDefault();
       // A pan builds on the view it started from and reports at its end.
       if (drag.current) return;
+      held.current = 'moved';
       const v = liveRef.current;
       const r = el.getBoundingClientRect();
       // Pinch arrives as a wheel with ctrlKey and zooms, as Ctrl/⌘ + wheel does. Any other wheel pans: Chromium gives a
@@ -301,12 +301,13 @@ export function Canvas({
         setView({ ...v, x: v.x - e.deltaX * unit, y: v.y - e.deltaY * unit });
       }
       clearTimeout(idle);
-      idle = setTimeout(() => report.current?.(liveRef.current), WHEEL_IDLE);
+      idle = setTimeout(() => report.current?.(drag.current?.kind === 'pan' ? drag.current.from : liveRef.current), WHEEL_IDLE);
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => {
       el.removeEventListener('wheel', onWheel);
       clearTimeout(idle);
+      drag.current?.listeners.abort();
     };
   }, []);
 
@@ -322,8 +323,16 @@ export function Canvas({
     if (t.closest('[data-dock]')) return;
     justDragged.current = false;
     const nodeEl = t.closest<HTMLElement>('[data-node]');
-    pointerFocus.current = true;
-    const base = { pointer: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false };
+    const listeners = new AbortController();
+    const { signal } = listeners;
+    window.addEventListener('blur', () => end(), { signal });
+    window.addEventListener('keydown', (key) => {
+      if (key.key !== 'Escape' || key.isComposing) return;
+      key.preventDefault();
+      key.stopPropagation();
+      end();
+    }, { capture: true, signal });
+    const base = { pointer: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false, listeners };
     const n = nodeEl && nodes.find((p) => p.id === nodeEl.dataset.node);
     if (nodeEl && n) {
       nodeEl.setPointerCapture(e.pointerId);
@@ -356,20 +365,22 @@ export function Canvas({
     }
   };
 
-  const up = (e: PointerEvent<HTMLDivElement>) => {
+  const end = (e?: PointerEvent<HTMLDivElement>) => {
     const d = drag.current;
-    if (d && e.pointerId !== d.pointer) return;
+    if (!d || (e && e.pointerId !== d.pointer)) return;
     drag.current = null;
-    pointerFocus.current = false;
-    if (!d) return;
-    if (d.kind === 'node' && d.moved) {
+    d.listeners.abort();
+    const commit = e?.type === 'pointerup';
+    if (d.kind === 'node') {
       // Put the rendered geometry back first: if the caller keeps the old position, nothing re-renders to undo the drag.
       d.paint?.(null);
-      justDragged.current = true;
-      onMove({ [d.id]: d.last });
-    } else if (d.kind === 'pan') {
+      justDragged.current = d.moved || !commit;
+      if (d.moved && commit) onMove({ [d.id]: d.last });
+    } else {
       setPanning(false);
-      if (d.moved) report.current?.(liveRef.current);
+      if (!commit) {
+        if (d.moved) setView(d.from);
+      } else if (d.moved) commitView(liveRef.current);
       else if (d.wire) onSelectWire?.(d.wire);
       else {
         onSelect(null);
@@ -387,10 +398,7 @@ export function Canvas({
     }
     const n = (e.target as Element).closest<HTMLElement>('[data-node]');
     if (!n) return;
-    if (justDragged.current) {
-      justDragged.current = false;
-      return;
-    }
+    if (e.detail && justDragged.current) return;
     onSelect(n.dataset.node ?? null);
   };
 
@@ -424,7 +432,7 @@ export function Canvas({
     const t = e.target as HTMLElement | SVGElement;
     const mid = geo.wires.find((w) => w.id === t.dataset.wire)?.mid;
     const box = t.dataset.node != null ? geo.boxes.get(t.dataset.node) : mid && { x: mid.x - 8, y: mid.y - 8, w: 16, h: 16 };
-    if (!box || pointerFocus.current || size.w === 0) return;
+    if (!box || drag.current || size.w === 0) return;
     const v = revealView(liveRef.current, box, size);
     if (v !== liveRef.current) commitView(v);
   };
@@ -485,8 +493,9 @@ export function Canvas({
       aria-label={label}
       onPointerDown={down}
       onPointerMove={moveTo}
-      onPointerUp={up}
-      onPointerCancel={up}
+      onPointerUp={end}
+      onPointerCancel={end}
+      onLostPointerCapture={end}
       onClick={click}
       onKeyDown={key}
       onFocus={focus}
