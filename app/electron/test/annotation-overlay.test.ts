@@ -19,7 +19,7 @@ const read = (annotations: FeedAnnotations['annotations']): Annotation[] => read
 const BOX = read([{ id: 'a1', kind: 'box', rect: { x: 100, y: 125, width: 200, height: 50 } }]);
 const ON_WINDOW = read([{ id: 'w1', kind: 'ring', rect: { x: 10, y: 20, width: 100, height: 40 }, window_id: 7 }]);
 
-function overlayWith(screens: ScreenInfo[] = [MAIN]) {
+function overlayWith(screens: ScreenInfo[] = [MAIN], scale = () => 1) {
   const { win, calls, emit } = fakeWindow(44);
   let ops: ReadonlyMap<string, (args: unknown[], page: PageSession) => unknown> = new Map();
   const gone: Array<[string, GoneReason]> = [];
@@ -28,7 +28,7 @@ function overlayWith(screens: ScreenInfo[] = [MAIN]) {
     url: 'agentic-complex-ui://app/stack.html#/annotate',
     makeWindow: () => win,
     // Main screen 900 high, y down.
-    toDip: (r) => ({ x: r.x, y: 900 - (r.y + r.h), width: r.w, height: r.h }),
+    toDip: (r) => ({ x: r.x / scale(), y: (900 - r.y - r.h) / scale(), width: r.w / scale(), height: r.h / scale() }),
     fromC3: (b) => b, screens: () => screens, cursor: () => ({ x: 0, y: 0 }),
     register: (_c, _p, m) => { ops = m; }, unregister: () => {}, baseOps: new Map(),
     figure: () => ({ x: 700, y: 300, w: 180, h: 280 }),
@@ -41,7 +41,7 @@ function overlayWith(screens: ScreenInfo[] = [MAIN]) {
   const pushed: unknown[] = [];
   const page = new PageSession((_sub, _stream, _kind, payload) => { if (payload) pushed.push(JSON.parse(payload.data)); });
   const call = (op: string, ...args: unknown[]) => ops.get(op)!(args, page);
-  return { overlay, calls, call, emit, pushed, gone, setWindows: (w: unknown[]) => { windows = w; } };
+  return { overlay, calls, call, emit, pushed, gone, win, setWindows: (w: unknown[]) => { windows = w; } };
 }
 
 test('a label stays private while it may still be on the compositor, even after replacement', () => {
@@ -79,6 +79,22 @@ test('an annotation on a window follows it, also to another display, and goes wi
   t.mock.timers.tick(250);
   await settle();
   assert.deepEqual([o.gone, o.overlay.open, o.calls.at(-1)], [[['w1', 'window_gone']], false, 'destroy']);
+});
+
+test('the same display can change its work area and scale while a mark is up', () => {
+  let scale = 1;
+  const screens = [MAIN], o = overlayWith(screens, () => scale);
+  try {
+    o.overlay.set(BOX);
+    o.call('annotate.onState', 1);
+    screens[0] = { ...MAIN, visibleFrame: { x: 80, y: 0, w: 1360, h: 860 } };
+    o.overlay.set(BOX);
+    assert.deepEqual(o.win.getBounds(), { x: 80, y: 40, width: 1360, height: 860 });
+    scale = 2;
+    o.overlay.set(BOX);
+    assert.deepEqual(o.win.getBounds(), { x: 40, y: 20, width: 680, height: 430 });
+    assert.deepEqual(rects(o.pushed.at(-1)), [{ x: 10, y: 42.5, width: 100, height: 25 }]);
+  } finally { o.overlay.stop(); }
 });
 
 test('a page that is gone or hung takes every annotation down and tells agentd `overlay_lost`', () => {

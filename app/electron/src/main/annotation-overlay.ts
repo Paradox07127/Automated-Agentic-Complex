@@ -6,13 +6,15 @@ import {
   type Annotation, boxAt, globalToPage, pageAnnotation, type PageSpace, placeAnnotations, pointerStart,
 } from '../common/annotations.ts';
 import type { Box } from '../common/c3.ts';
+import { sameBounds } from '../common/capture.ts';
 import type { StreamEvent } from '../common/page.ts';
 import { type Point, type Rect, type ScreenInfo, screenFor } from '../common/placement.ts';
 import { PushSource } from '../common/push.ts';
 import { type RawWindow, readWindows } from '../common/surfaces.ts';
 import type { HelperAnswer, HelperPort } from '../common/push-to-talk.ts';
-import { InteractiveOverlay, type OverlayOptions, within } from './interactive-overlay.ts';
+import { InteractiveOverlay, type OverlayOptions, type Region, within } from './interactive-overlay.ts';
 import { watch } from './ops/events.ts';
+import { placementScale } from './platform/screens.ts';
 import { sourceWindowId } from './stream/frames.ts';
 import { handleAnnotations } from './wiring.ts';
 import type { AnnotationStyle } from '../../../../protocol/ui-bridge/annotations.mts';
@@ -50,7 +52,7 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
   private polling = false;
   /** Bumped by each `set`: a `windows.list` asked for before it is not applied. */
   private generation = 0;
-  private screenId: number | null = null;
+  private bounds: Region | null = null;
   /** Ends the press listening, while the window is up. */
   private unlisten: (() => void) | null = null;
 
@@ -99,13 +101,11 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
       this.end();
       return;
     }
-    if (this.screenId === null) {
+    if (!this.visible) {
       const screen = this.screen();
       if (!screen) return;
       const win = this.window();
-      this.visible = screen.visibleFrame;
-      this.screenId = screen.id;
-      this.push();
+      this.push(screen);
       this.show(win, screen.visibleFrame);
       this.unlisten = this.o.mouseDowns((at) => this.pressedAt(at));
     } else {
@@ -141,7 +141,7 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
     this.targets = [];
     this.textBoxes = [];
     this.windows = null;
-    this.screenId = null;
+    this.bounds = null;
     clearInterval(this.poll);
     this.poll = undefined;
     this.unlisten?.();
@@ -213,21 +213,19 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
   private placement(r: Box): Rect { return this.o.fromC3({ ...r, y: this.o.helperY(r.y, r.h, this.o.mainHeight()) }); }
 
   private space(visible: Rect): PageSpace {
-    return { helperY: this.o.helperY, mainHeight: this.o.mainHeight(), fromC3: this.o.fromC3, visible, scale: this.scale(visible) };
+    return { helperY: this.o.helperY, mainHeight: this.o.mainHeight(), fromC3: this.o.fromC3, visible, scale: placementScale(visible, () => this.bounds!) };
   }
 
   /** The placed annotations in the top-left space of the visible frame (CSS px), the window moved first to the display
    *  they are on. */
-  private push(): void {
-    const screen = this.win && this.screen();
-    if (this.win && screen && screen.id !== this.screenId) {
-      this.screenId = screen.id;
-      this.visible = screen.visibleFrame;
+  private push(screen = this.screen()): void {
+    if (!this.win || !screen) return;
+    const v = this.visible = screen.visibleFrame, bounds = this.o.toDip(v);
+    if (this.bounds && !sameBounds(this.bounds, bounds)) {
       this.regions = [];
-      this.win.setBounds(this.o.toDip(screen.visibleFrame));
+      this.win.setBounds(bounds);
     }
-    const v = this.visible;
-    if (!v) return;
+    this.bounds = bounds;
     const space = this.space(v);
     const figure = this.o.figure(), start = figure && pointerStart(figure, space.helperY, space.mainHeight);
     const placed = placeAnnotations(this.list, this.windows, start).placed;
