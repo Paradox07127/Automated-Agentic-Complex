@@ -210,10 +210,6 @@ test('a recorded hot key is saved and read back under the name the recorder gave
   }
 });
 
-/** What agentd takes from config.json only at a change notice or a start. */
-const SAVED_LIVE = [...readFileSync(new URL('../../../agent/agentd/daemon/switches.py', import.meta.url), 'utf8')
-  .match(/^SAVED_LIVE = \(([^)]*)\)/m)![1]!.matchAll(/"(\w+)"/g)].map((m) => m[1]!);
-
 test('each saved switch reaches the running agentd and renderer, or the save says it was not applied', async (t) => {
   for (const [platform, row] of [...ROWS.map((r) => ['mac', r] as const), ['windows', ROWS.find((r) => r.id === 'capHide')!] as const]) {
     const now = current({}, null, platform).values[row.key];
@@ -230,7 +226,7 @@ test('each saved switch reaches the running agentd and renderer, or the save say
     };
     const drawn = JSON.stringify(liveRenderPayload({}, platform));
     assert.deepEqual((await save(value)).notApplied, [], row.id);
-    const agentd = SAVED_LIVE.includes(row.key) || row.id.startsWith('plugins.');
+    const agentd = row.live === 'agentd' || row.id.startsWith('plugins.');
     if (agentd) assert.ok(heard.includes('/settings/changed') || heard.includes('agentd'), row.id);
     const payload = liveRenderPayload(configOf(dir), platform), live = JSON.stringify(payload) !== drawn;
     assert.ok(takesLook(payload), `${platform} ${row.id}: ${JSON.stringify(payload)}`);

@@ -9,15 +9,13 @@ from character_agent.services.settings import CHOICES
 from daemon.error_record import exception_detail
 from infra import plugins
 from infra.store import checkpoint
-from motion.settings import CHOICES as MOTION_CHOICES
-from observation.privacy import read_consent, saved_settings, saved_table, scope_signature, stored_grants
+from observation.privacy import SPECS, read_consent, saved_settings, saved_table, scope_signature, stored_grants
 from infra.localtime import wall
 from traces.trace_store import TURN_TRACE, new_trace_id
 
 LOG = logging.getLogger(__name__)
-SAVED_LIVE = ("mute", "voice_provider", "proactive_speech", "interaction_preset", "redact_sensitive", "share_screen_text",
-              "share_typed_text", "share_agent_sessions", "share_screenshots", "share_background_screenshots", "voice_volume",
-              "stay_mode", "framing", "sit_on_windows", "lean_on_edges", "allow_window_push", *CHOICES, *MOTION_CHOICES)
+# The saved ui_language may be "system"; the shell sends the language it resolves to.
+SAVED_LIVE = tuple(key for key, spec in SPECS.items() if spec.get("live") == "agentd" and key != "ui_language")
 SAVE_WAIT_S = 10.0
 
 
