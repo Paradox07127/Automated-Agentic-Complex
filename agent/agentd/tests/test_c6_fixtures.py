@@ -85,16 +85,14 @@ def at(value, path):
 # Bodies that break their request schema, and the first path agentd names.
 BAD_BODIES = {
     "plugin-action.json": ({"typed": "hi", "tools": True}, "tools"),
-    "privacy-sync.json": ({"revoke": ["camera"]}, "revoke[0]"),
+    "privacy-preview-request.json": ({"revoke": ["camera"]}, "revoke[0]"),
     "approval-decision-request.json": ({"decision": "allow", "generation": 1, "note": "x"}, "note"),
     "session-start-request.json": ({"target": "gemini", "cwd": "/tmp", "prompt": "p"}, "target"),
     "timed-snooze-request.json": ({"minutes": 1441}, "minutes"),
     "observation-quiet-request.json": ({"on": True, "until": float("inf")}, "until"),
 }
-# GET routes whose bodies need rows or files seed_reads does not make; no body of theirs is checked here.
-NOT_SEEDED = {"/behavior/motion_edits", "/components", "/live/key", "/motion/settings", "/motions/library", "/mocap/settings", "/mocap/health",
-              "/character/models", "/voice/base", "/voice/models",
-              *(f"/characters/:character_id/{part}" for part in ("binding", "voice", "voice/breeze", "voice/references", "preview"))}
+# The fixture has no motion table, rendered package or model runtime.
+NOT_SEEDED = {"/behavior/motion_edits", "/characters/:character_id/preview", "/character/models"}
 
 SEEDS = range(4)  # random fitting bodies per route, besides its schema's examples
 STRINGS = ("", " ", "a", "周报", "回答先给结论", "hello world", "x" * 300, "🙂", "line\nbreak", "0" * 16, "mr-" + "0" * 16)
@@ -219,14 +217,13 @@ class C6SchemaTest(unittest.TestCase):
         "episodes.json": ("episodes",),
         "history.json": ("turns",),
         "memory.json": ("facts",),
-        "memory-projects.json": ("projects", "projects.days"),
+        "memory-projects.json": ("projects", "projects[].days"),
         "memory-runs.json": ("runs",),
         "model-settings.json": ("chatgpt.profiles",),
         "observation-briefs.json": ("reports", "attempts"),
         "observation-sources.json": ("items",),
         "session-lines.json": ("lines",),
         "sessions.json": ("sessions",),
-        "state.json": ("sessions",),
         "timed.json": ("timed",),
         "task-understanding.json": ("tasks",),
         "trace-turn.json": ("events",),
@@ -323,9 +320,6 @@ class C6SchemaTest(unittest.TestCase):
         episode = next(e["id"] for e in server.episodes.day(datetime.date.today()) if e["run_id"] == "native-extract")
         self.params.update(session_id=next(iter(server.sessions.sessions)), trace_id="5b0f3c1e-8a2d-4f6b-9c7e-1d2a3b4c5d6e",
                            episode_id=str(episode), run_id="run-1", work_id="a" * 32)
-        self.route_params = {"/agent/runs/:run_id/items": {"run_id": "run-1"},
-                             "/characters/:character_id/mod-settings": {"character_id": server.character},
-                             "/characters/:character_id/profile": {"character_id": server.character}}
 
     def seed_day(self, state):
         """Today's rows for the memory, episode, day and summary run routes, which read today without a date."""
@@ -343,9 +337,6 @@ class C6SchemaTest(unittest.TestCase):
                           backend="codex", model="native")
         server.runs.finish("native-extract", "completed")
         server.runs.keep_detail("native-extract", {"sources": []}, lambda: True, outcome="committed")
-        server.component_store = ComponentStore(state / "components")
-        server.mocap = MocapService(MocapSettings(state, MemorySecrets()), lambda: server.characters.package(server.character),
-                                    None, state / "rig-cache")
         server.sessions = SessionManager(server.broker, lambda *a, **k: None, state, "http://127.0.0.1:48810",
                                          HOOK, store=self.db)
         own = OwnSession("codex", "/Users/demo/work/orbit", "整理周报")
@@ -392,10 +383,10 @@ class C6SchemaTest(unittest.TestCase):
     def test_the_request_schema_decides_400_and_a_fitting_body_gets_a_reply_that_fits(self):
         """A body that breaks a route's request schema is answered 400 with its first path. Each route that is not a GET
         (test_get_bodies_match_schemas reads those), sent its schema's examples and len(SEEDS) random bodies that fit
-        it, answers no 500, and a 2xx JSON reply fits its response schema."""
-        for route in (r for r in REGISTRY if r.request in BAD_BODIES):
-            body, path = BAD_BODIES[route.request]
-            with self.subTest(route=f"{route.method} {route.path}"):
+        it, answers no 500, and a 2xx JSON reply fits its response schema. Examples must pass the request parser."""
+        for name, (body, path) in BAD_BODIES.items():
+            with self.subTest(schema=name):
+                route = next(r for r in REGISTRY if r.request == name)
                 self.assertEqual(fetch(self.server, route.method, concretise(route.path),
                                            body, TOKENS[route.tokens[0]]),
                                  (400, {"error": "invalid_payload", "path": path}))
@@ -412,8 +403,7 @@ class C6SchemaTest(unittest.TestCase):
         before, found = set(threading.enumerate()), []
         for route in (r for r in REGISTRY if r.method != "GET"):
             key = f"{route.method} {route.path}"
-            values = {**SAMPLES, **self.params, **self.route_params.get(route.path, {}),
-                      "plugin_id": PLUGIN_EXAMPLE["id"]}
+            values = {**SAMPLES, **self.params, "plugin_id": PLUGIN_EXAMPLE["id"]}
             path = re.sub(r":(\w+)", lambda m: values[m[1]], route.path)
             if route.request is None:
                 cases = [("-", None if route.method == "DELETE" else {})]
@@ -428,7 +418,9 @@ class C6SchemaTest(unittest.TestCase):
                 sent.add(json.dumps(body, sort_keys=True))
                 status, reply = fetch(self.server, route.method, path, body, TOKENS[route.tokens[0]] if route.tokens else None)
                 where = f"{key} seed={seed} body={json.dumps(body, ensure_ascii=False)[:300]}: {status}"
-                if status == 500:
+                if seed == "example" and status == 400 and reply.get("error") == "invalid_payload" and "path" in reply:
+                    found.append(f"{where} rejected at {reply['path']}")
+                elif status == 500:
                     found.append(f"{where} {str(self.errors[-1] if self.errors else reply)[:300]}")
                 elif 200 <= status < 300 and route.response:
                     if isinstance(reply, bytes):
@@ -485,7 +477,7 @@ class C6SchemaTest(unittest.TestCase):
         """Attention, a capture request, a timeline summary, a gesture table and a reminder proposal for the GET routes
         that read them; paths: the path each such template is read at."""
         server, now = self.server, time.time()
-        self.params.update(run_id="native-extract", brief_id=server.character_agent.worklog.reports()[0][0]["id"])
+        self.params.update(character_id=server.character, brief_id=server.character_agent.worklog.reports()[0][0]["id"])
         self.dir = Path(self.tmp.name)
         server.sessions.add_line(next(iter(server.sessions.sessions.values())), "assistant", "分组已核对")
         server.character_agent.store.item({"run_id": "run-1", "item_id": "item-1", "seq": 1, "kind": "assistant_text",
@@ -516,6 +508,7 @@ class C6SchemaTest(unittest.TestCase):
         self.assertEqual(status, 202)
         self.paths = {"/integration/reminders/:request_id": f"/integration/reminders/{proposal['request_id']}",
                       "/integration/memory": "/integration/memory?q=" + quote("回答先给结论"),
+                      "/characters/:character_id/voice/references": f"/characters/{server.character}/voice/references?language=zh",
                       "/history": "/history?q=" + quote("你好")}
 
     def test_user_coarse_fixtures(self):
@@ -544,15 +537,14 @@ class C6SchemaTest(unittest.TestCase):
         ingest.assert_called_once()
 
     def test_get_bodies_match_schemas(self):
-        backed = [r for r in REGISTRY if r.method == "GET" and r.response is not None and r.path not in NOT_SEEDED]
-        self.assertTrue(backed)
         self.seed_reads()
-        for route in backed:
-            values = {**self.params, **self.route_params.get(route.path, {})}
-            path = self.paths.get(route.path) or re.sub(r":(\w+)", lambda m: values[m[1]], route.path)
+        self.wire_main_components()
+        for route in REGISTRY:
+            if route.method != "GET" or route.response is None or route.path in NOT_SEEDED:
+                continue
+            path = self.paths.get(route.path) or re.sub(r":(\w+)", lambda m: self.params[m[1]], route.path)
             name = route.response
             with self.subTest(method=route.method, path=path):
-                self.assertEqual(route.method, "GET")
                 status, real = fetch(self.server, "GET", path, token=TOKENS[route.tokens[0]] if route.tokens else None)
                 self.assertEqual(status, 200)
                 self.assert_schema(name, real)

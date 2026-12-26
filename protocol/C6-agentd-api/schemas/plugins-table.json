@@ -132,7 +132,8 @@
           ],
           "outbound": [
             "kernel",
-            "shot"
+            "shot",
+            "wintext"
           ],
           "cost": "model",
           "on": true,
@@ -219,6 +220,7 @@
               ]
             }
           ],
+          "skipped": [],
           "state": "missing_prerequisite",
           "reason": null,
           "unmet": [
@@ -243,6 +245,7 @@
           "prompt": null,
           "settings": [],
           "actions": [],
+          "skipped": [],
           "state": "broken",
           "reason": "invalid_manifest: plugin.json",
           "unmet": []

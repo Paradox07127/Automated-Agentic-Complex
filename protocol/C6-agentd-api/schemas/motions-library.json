@@ -22,6 +22,9 @@
         {
           "id": "gm-e9ae20ee3b627a0b",
           "prompt": "a person bows",
+          "title": "a person bows",
+          "travels": false,
+          "action": null,
           "source": "chat",
           "length_s": 2.5,
           "created": 1797803754.171277,
@@ -32,6 +35,9 @@
         {
           "id": "gm-8498040df18e1a5d",
           "prompt": "a person waves",
+          "title": "a person waves",
+          "travels": false,
+          "action": null,
           "source": "try",
           "length_s": 3.0,
           "created": 1797803754.169773,

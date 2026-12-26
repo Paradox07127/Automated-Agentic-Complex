@@ -28,7 +28,7 @@
   ],
   "examples": [
     {
-      "request_id": "room-0123456789abcdef",
+      "request_id": "0123456789abcdef",
       "seq": 4,
       "ok": true
     }

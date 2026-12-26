@@ -11,7 +11,7 @@
   "additionalProperties": false,
   "examples": [
     {
-      "id": "engine.gsv"
+      "id": "voice.gsv"
     }
   ]
 }

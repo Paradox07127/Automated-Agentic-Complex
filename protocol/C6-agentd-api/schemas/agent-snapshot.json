@@ -50,7 +50,6 @@
             "data": {
               "character_id": "voice_a",
               "job_id": "fedcba9876543210fedcba9876543210",
-              "preview": null,
               "questions": [
                 {
                   "id": "scope",
@@ -121,6 +120,8 @@
             "session_id": "session",
             "agent_id": "agent-1",
             "tool_name": "Read",
+            "title": null,
+            "work": null,
             "tool_summary": "README.md",
             "kind": "tool",
             "dispatch": null,
@@ -131,10 +132,11 @@
             "content_preview_length": 10,
             "cwd": "/Users/me/Endfield",
             "dangerous": false,
-            "danger_rule": "rm_recursive",
+            "danger_rule": null,
             "trace_id": "0123456789abcdef0123456789abcdef",
             "options": [
               "allow",
+              "allow_session",
               "deny"
             ],
             "session_scope": {
@@ -143,7 +145,6 @@
             },
             "status": "pending",
             "created_at": 1793503662.4,
-            "window_s": 55.0,
             "seconds_left": 54.9
           }
         ]

@@ -125,6 +125,8 @@
             "session_id": "session",
             "agent_id": null,
             "tool_name": "Read",
+            "title": null,
+            "work": null,
             "tool_summary": "file",
             "kind": "tool",
             "dispatch": null,
@@ -144,7 +146,6 @@
             "session_scope": null,
             "status": "pending",
             "created_at": 1797803963.379581,
-            "window_s": 55.0,
             "seconds_left": 54.993
           },
           "at": 1789560000000,
