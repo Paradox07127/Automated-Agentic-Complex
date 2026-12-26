@@ -113,10 +113,11 @@ class Rig:
         return world
     def rotations(self,world):
         r=world[...,:3,:3];return r/np.linalg.norm(r,axis=-2)[...,None,:]
-    def set_world_rotation(self,q,t,j,r,on=slice(None)):
-        """Gives node j of q (F,N,4) the world rotations r (F,3,3), in place, on the frames on (an index or a mask)."""
-        par=self.parent[j];pw=np.eye(3) if par<0 else self.fk(q[on],t[on],[par])[:,par,:3,:3]
-        q[on,j]=rotation.from_matrix(np.linalg.inv(pw)@r[on])
+    def set_world_rotation(self, q, world, j, r, on=slice(None)):
+        """Set j's rotation in place. world must contain its parent's transform before this turn."""
+        parent = self.parent[j]
+        basis = np.eye(3) if parent < 0 else world[on, parent, :3, :3]
+        q[on, j] = rotation.from_matrix(np.linalg.inv(basis) @ r[on])
     def solve_limb_frames(self,Q,T,chain,targets,endR=None,hints=None,frames=None):
         """Two-bone IK of chain on each of frames (default every frame) of Q (F,N,4), T (F,N,3), in place; targets, endR and hints
         have one row per solved frame. Returns the overshoot of each."""

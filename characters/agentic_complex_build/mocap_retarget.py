@@ -127,8 +127,7 @@ class MocapRetarget:
         self.face_poses = {p['name']: p['weights'] for p in face['poses']}
         self.vowels = {g['label']: g['vowels'] for g in face['lipsync_groups']}['normal']
 
-        # Per side and place in the finger from the hand out: (digits, their joints, the start and end nodes of their
-        # segments, their flexion axes in the joints' own rest frames).
+        # Finger segments run out from the palm. Each hinge and resting curl is in its joint's local frame.
         self.finger_joints = {}
         for side in 'LR':
             chains = []
@@ -146,8 +145,11 @@ class MocapRetarget:
                     hinge = np.cross(along, hand_R @ unit(palm_forward)) if digit == 0 else np.cross(hand_R @ palm[:, 2], along)
                     chain.append((digit, joint, start, end, unit(rig.restR[joint].T @ unit(hinge))))
                 chains.append(chain)
-            self.finger_joints[side] = [tuple(np.array(x) for x in zip(*(chain[k] for chain in chains if len(chain) > k)))
-                                        for k in range(max(map(len, chains)))]
+            self.finger_joints[side] = []
+            for k in range(max(map(len, chains))):
+                digits, joints, start, end, hinge = map(np.array, zip(*(chain[k] for chain in chains if len(chain) > k)))
+                curl = rotation.compose(rig.q0[joints], rotation.from_rotvec(hinge * np.radians((6.0, 12.0, 8.0)[k])))
+                self.finger_joints[side].append((digits, joints, start, end, hinge, curl))
         self.finger_nodes = sorted({int(joint) for rows in self.finger_joints.values() for _, joints, *_ in rows for joint in joints})
 
         feet, toes = ([ids.get(bone(side, x)) for side in 'LR'] for x in ('Foot', 'Toes'))
@@ -192,19 +194,20 @@ class MocapRetarget:
         def aim(node, child, wanted):
             """Swings node so that child lies in the direction wanted from it."""
             w = rig.fk(q, t, [node, child])
-            rig.set_world_rotation(q, t, node, swings(w[:, child, :3, 3] - w[:, node, :3, 3], wanted) @ rig.rotations(w[:, node]))
+            rig.set_world_rotation(q, w, node, swings(w[:, child, :3, 3] - w[:, node, :3, 3], wanted) @ rig.rotations(w[:, node]))
 
         hip_delta = basis(pts['rightUpperLeg'] - pts['leftUpperLeg'], units(pts['neck'] - pts['hips'])) @ self.rig_hip_R.T
-        rig.set_world_rotation(q, t, rig.hips, hip_delta @ self.idle_hip_R)
+        rig.set_world_rotation(q, rig.rest[None], rig.hips, hip_delta @ self.idle_hip_R)
         t[:, rig.hips] = np.clip(np.column_stack([(pts['hips'][:, 0] - root0[0]) * scale, hip_height, (pts['hips'][:, 2] - root0[1]) * scale]),
                                  [-1.5, 0.35, -1.5], [1.5, 1.35, 1.5])
 
         for name, child in zip(SPINE, SPINE[1:]):
             if name in ids and child in ids:
                 node = ids[name]
-                now = rig.rotations(rig.fk(q, t, [node])[:, node])
+                w = rig.fk(q, t, [node])
+                now = rig.rotations(w[:, node])
                 along = now @ rig.restR[node].T @ (rig.rest[ids[child], :3, 3] - rig.rest[node, :3, 3])
-                rig.set_world_rotation(q, t, node, swings(along, pts[child] - pts[name]) @ now)
+                rig.set_world_rotation(q, w, node, swings(along, pts[child] - pts[name]) @ now)
         for limb in (('UpperArm', 'LowerArm', 'Hand'), ('UpperLeg', 'LowerLeg', 'Foot')):
             for side in 'LR':
                 for name, child in zip(limb, limb[1:]):
@@ -216,7 +219,8 @@ class MocapRetarget:
                 continue
             node = ids[bone(side, 'Hand')]
             seen, flat = _wrist_basis(*(pts[bone(side, x)] - pts[bone(side, 'Hand')] for x in ('IndexMcp', 'LittleMcp')))
-            rig.set_world_rotation(q, t, node, seen @ self.wrist_rest[side].T @ rig.restR[node], on=flat)
+            if flat.any():
+                rig.set_world_rotation(q, rig.fk(q, t, [node]), node, seen @ self.wrist_rest[side].T @ rig.restR[node], on=flat)
 
         for side in 'LR':
             foot, toes = bone(side, 'Foot'), bone(side, 'Toes')
@@ -233,11 +237,10 @@ class MocapRetarget:
             index = np.linalg.norm(points[:, 1, -1] - points[:, 1, 0], axis=-1)
             seen = include_hands & (0.02 < index) & (index < 0.25)
             node = ids[bone(side, 'Hand')]
-            hand_world = rig.fk(q, t, [node])
-            for k, (digits, joints_k, start, end, hinge) in enumerate(self.finger_joints[side]):
-                curl = rotation.compose(rig.q0[joints_k], rotation.from_rotvec(hinge * np.radians((6.0, 12.0, 8.0)[k])))
+            hand_world = rig.fk(q, t, [node]) if seen.any() else None
+            for k, (digits, joints_k, start, end, hinge, curl) in enumerate(self.finger_joints[side]):
                 q[:, joints_k] = np.where(seen[:, None, None], q[:, joints_k], curl)
-                if not seen.any():
+                if hand_world is None:
                     continue
                 segment = points[:, digits, k + 1] - points[:, digits, k]
                 on = seen[:, None] & (np.linalg.norm(segment, axis=-1) >= 1e-6)
@@ -303,7 +306,7 @@ class MocapRetarget:
             if toes is not None:
                 w = rig.fk(q, t, [chain[2], toes])
                 forward = w[:, toes, :3, 3] - w[:, chain[2], :3, 3]
-                rig.set_world_rotation(q, t, toes, swings(forward, forward * level) @ rig.rotations(w[:, toes]),
+                rig.set_world_rotation(q, w, toes, swings(forward, forward * level) @ rig.rotations(w[:, toes]),
                                        on=planted & (np.linalg.norm(forward * level, axis=-1) > 1e-4))
 
     def _clear_hands(self, q, t):
@@ -313,17 +316,24 @@ class MocapRetarget:
         world = rig.fk(q, t, self.limb_nodes)
         at = world[:, :, :3, 3]
         clearance = 0.115 + 0.047
+        moved = False
         for shoulder, elbow, hand in arms:
             out = at[:, hand] - style_retarget.segment_closest(at[:, hand], at[:, rig.hips], at[:, self.neck])
             distance = np.linalg.norm(out, axis=-1)
             on = np.flatnonzero(distance < clearance)
+            if not len(on):
+                continue
+            moved = True
             rig.solve_limb_frames(q, t, (shoulder, elbow, hand), at[on, hand] + units(out[on]) * (clearance - distance[on])[:, None],
                                   endR=rig.rotations(world[on, hand]), hints=at[on, elbow] - at[on, shoulder], frames=on)
-        world = rig.fk(q, t, self.limb_nodes)
-        at = world[:, :, :3, 3]
+        if moved:
+            world = rig.fk(q, t, self.limb_nodes)
+            at = world[:, :, :3, 3]
         between = at[:, arms[0][2]] - at[:, arms[1][2]]
         distance = np.linalg.norm(between, axis=-1)
         on = np.flatnonzero(distance < 0.068)
+        if not len(on):
+            return
         for sign, arm in zip((1, -1), arms):
             rig.solve_limb_frames(q, t, arm, at[on, arm[2]] + sign * units(between[on]) * (0.068 - distance[on])[:, None] * 0.5,
                                   endR=rig.rotations(world[on, arm[2]]), frames=on)
