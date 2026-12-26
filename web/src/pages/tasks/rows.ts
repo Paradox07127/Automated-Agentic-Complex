@@ -53,12 +53,16 @@ function itemRow(p: Approval | Question): ListRow {
 /** 进行中: open tasks, waiting ones in 要你处理, then the open items none of them holds; running ones first, then thinking, newest first in each. */
 export function runGroups(view: TasksView, now: number): RowGroup[] {
   const held = new Set<string>();
-  const rows = view.tasks
-    .filter((t) => !isEnded(t))
+  const active = view.tasks.filter((t) => !isEnded(t));
+  const thinkingById = new Map<string, boolean>();
+  if (active.some((t) => t.session_id !== null)) {
+    for (const s of view.sessions) if (!thinkingById.has(s.id)) thinkingById.set(s.id, s.state === 'thinking');
+  }
+  const rows = active
     .map((t) => {
       const waiting = t.state === 'waiting';
       const queued = t.state === 'queued';
-      const thinking = view.sessions.find((s) => s.id === t.session_id)?.state === 'thinking';
+      const thinking = t.session_id !== null && thinkingById.get(t.session_id);
       const open = pendingOf(view, t);
       for (const p of open) held.add(p.id);
       const wait = WAITS.find((k) => open.some((p) => p.kind === k));
@@ -82,11 +86,10 @@ export function runGroups(view: TasksView, now: number): RowGroup[] {
       return { row, waiting, rank: thinking && !waiting ? 1 : 0, first: t.started_at ?? t.created_at };
     })
     .sort((a, b) => a.rank - b.rank || b.first - a.first);
-  const wait = [
-    ...rows.filter((r) => r.waiting).map((r) => r.row),
-    ...view.pending.flatMap((p) => (held.has(p.id) ? [] : [itemRow(p)])),
-  ];
-  const run = rows.filter((r) => !r.waiting).map((r) => r.row);
+  const wait: ListRow[] = [];
+  const run: ListRow[] = [];
+  for (const r of rows) (r.waiting ? wait : run).push(r.row);
+  for (const p of view.pending) if (!held.has(p.id)) wait.push(itemRow(p));
   return [
     { key: 'wait', title: i18next.t('tasks:rows.groups.wait'), rows: wait },
     { key: 'run', title: i18next.t('tasks:rows.groups.run'), rows: run },

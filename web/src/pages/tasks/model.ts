@@ -30,14 +30,14 @@ const holds = (t: Task, p: PendingItem) =>
 
 export function deriveView(base: TasksBase, local: TasksLocal): TasksView {
   // Once the snapshot shows the stopped run settled, or a newer one, the snapshot decides again.
-  const stopped = new Set<Task>();
+  const stopped: Task[] = [];
   const tasks = base.tasks.map((t): Task => {
     const stop = local.stopped[t.id];
-    if (stop?.mark !== stopMark(t, base.sessions)) return t;
-    stopped.add(t);
+    if (!stop || stop.mark !== stopMark(t, base.sessions)) return t;
+    stopped.push(t);
     return { ...t, state: 'stopped', ended_at: stop.at };
   });
-  const pending = sortPending([...base.questions, ...base.approvals].filter((p) => !p.resolved && !local.resolved[versionOf(p)] && ![...stopped].some((t) => holds(t, p))));
+  const pending = sortPending([...base.questions, ...base.approvals].filter((p) => !p.resolved && !local.resolved[versionOf(p)] && !stopped.some((t) => holds(t, p))));
   return { tasks, pending, sessions: base.sessions };
 }
 
@@ -62,7 +62,7 @@ export function withFeed(base: TasksBase, plans: Readonly<Record<string, FeedPla
       if (t.run_id === null || isEnded(t)) return t;
       const plan = plans[t.run_id];
       const tool = toolOf(tools, t.run_id);
-      return { ...t, ...(plan && { steps: plan.steps }), ...(tool && { tool }) };
+      return plan || tool ? { ...t, ...(plan && { steps: plan.steps }), ...(tool && { tool }) } : t;
     }),
   };
 }
