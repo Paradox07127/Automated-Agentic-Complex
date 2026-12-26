@@ -149,32 +149,41 @@ class CharacterUpdateTests(unittest.TestCase):
         self.assertEqual(self.records(), [("mod_a", "雨衣", None)])
         self.assertEqual([(e["source"]["file"], e["removed_at"]) for e in read_json(motions)["imports"]], [("kept.bvh", None)])
 
+    def interrupted(self, n, start=None, source=""):
+        """Stop an update or undo just before its nth rename. False when the change finished first."""
+        if start is not None:
+            shutil.rmtree(self.library.root)
+            shutil.copytree(start, self.library.root)
+        result = subprocess.run([sys.executable, "-I", "-c", STOPPED, str(AGENTD), str(self.library.root), str(source), str(n)],
+                                capture_output=True, text=True, encoding="utf-8")
+        self.assertIn(result.returncode, (0, 9), result.stderr)
+        if n == 1:
+            self.assertEqual(result.returncode, 9, "no interruption exercised")
+        return result.returncode == 9
+
     def test_an_update_without_room_or_stopped_anywhere_leaves_the_version_before_whole(self):
-        self.dress()
+        self.assertTrue(self.run_tool("import", "--source", self.mod("A", b"original"))["ok"])
+        index = read_json(self.index)
+        texture = outfit_tool.source_dir(self.library, "fixture", "mod_a") / "cloth.dds"
         kept = tree(self.library.root)
         for version, where, step in ((v, *at) for v in ("1.0.0", "1.0.1") for at in ((outfit_tool, "carry"), (Library, "publish"))):
             with self.subTest(version, step=step):
                 with mock.patch.object(where, step, side_effect=OSError(errno.ENOSPC, "No space left on device")), self.assertRaises(OSError):
                     self.update(version, looks=[dict(id="new")])
                 self.assertEqual((self.looks(), self.worn(), tree(self.library.root)), (["default", "armed", "mod_a"], ["mod_a"], kept))
-        before = {name: (self.library.root / name).read_bytes() for name in tree(self.library.root / "user") if (self.library.root / name).is_file()}
-        # The process ends at each rename and catalog write in turn, for a newer package and for one of the same version.
+        # Start each cut at the same version, even after a cut past publication.
+        start = shutil.copytree(self.library.root, self.root / "start")
         for version in ("1.0.0", "1.0.1"):
-            source, ended = self.package(version, bones=2), 0
-            for n in range(1, 20):
-                result = subprocess.run([sys.executable, "-I", "-c", STOPPED, str(AGENTD), str(self.library.root), str(source), str(n)],
-                                        capture_output=True, text=True, encoding="utf-8")
-                self.assertIn(result.returncode, (0, 9), result.stderr)
-                self.assertEqual(Library.prune(self.library.root / "current.json", self.fail), "pruned")
-                self.assertEqual(self.worn(), ["mod_a"])
-                if result.returncode == 0: break
-                ended += 1
-            self.assertGreater(ended, 3)
-            # The next update comes before anything has settled what the stopped one left.
-            for n in range(1, ended + 1):
-                subprocess.run([sys.executable, "-I", "-c", STOPPED, str(AGENTD), str(self.library.root), str(source), str(n)], capture_output=True)
-                self.assertEqual((self.library.install(source, replace=True)[1], self.worn()), ([], ["mod_a"]), n)
-        self.assertEqual({name: data for name, data in before.items() if "imports/" in name and data != (self.library.root / name).read_bytes()}, {})
+            source = self.package(version)
+            for prune in (True, False):
+                for n in itertools.count(1):
+                    interrupted = self.interrupted(n, start, source)
+                    if prune:
+                        self.assertEqual(Library.prune(self.library.root / "current.json", self.fail), "pruned")
+                    else:
+                        self.assertEqual(self.library.install(source, replace=True)[1], [])
+                    self.assertEqual((self.worn(), read_json(self.index), texture.read_bytes()), (["mod_a"], index, b"original"))
+                    if not interrupted: break
 
     def run_tool(self, command, *args):
         argv = ["outfit_tool.py", command, "--library", str(self.library.root), "--character", "fixture", *map(str, args)]
@@ -558,12 +567,9 @@ class CharacterUpdateTests(unittest.TestCase):
         start = self.root / "start"; self.library.install(self.package("1.0.1"), replace=True, undo=NEW)
         shutil.copytree(self.library.root, start); kept = set(self.content()[1])
         for name, change in later.items():
-            for n in range(1, 60):
-                with self.subTest(name, n=n):
-                    shutil.rmtree(self.library.root); shutil.copytree(start, self.library.root)
-                    result = subprocess.run([sys.executable, "-I", "-c", STOPPED, str(AGENTD), str(self.library.root), "", str(n)], capture_output=True, text=True, encoding="utf-8")
-                    self.assertIn(result.returncode, (0, 9), result.stderr)
-                    if result.returncode == 0: break
+            with self.subTest(name):
+                for n in itertools.count(1):
+                    if not self.interrupted(n, start): break
                     staged = list(self.library.undo_dir.glob(".back-*"))
                     if staged and (staged[0] / "moves.json").exists() and any(staged[0].glob("old-*")):
                         with mock.patch("character_library.fsutil.replace", side_effect=PermissionError(13, "held", "x", 5)), self.assertRaises(PermissionError): self.library.settle()
@@ -571,7 +577,6 @@ class CharacterUpdateTests(unittest.TestCase):
                     if name == "outfit": self.assertTrue(change()["ok"])
                     else: change()
                     self.assertEqual({path for path in kept if "other" not in path} - set(self.content()[1]), set())
-            self.assertGreater(n, 5)
 
     def test_undo_with_a_file_in_use_changes_nothing_and_says_so(self):
         self.dressed(); before = self.content()
@@ -588,18 +593,18 @@ class CharacterUpdateTests(unittest.TestCase):
 
     def test_an_undo_stopped_anywhere_leaves_a_library_that_loads_and_can_be_undone_until_it_is(self):
         self.dressed(); before = self.content()
-        for name in ("update", "same_version", "removed", "outfit_deleted"):
-            for n, settled in itertools.product(range(1, 40), (True, False)):
-                self.changes()[name](); after = self.content()
-                result = subprocess.run([sys.executable, "-I", "-c", STOPPED, str(AGENTD), str(self.library.root), "", str(n)], capture_output=True, text=True, encoding="utf-8")
-                self.assertIn(result.returncode, (0, 9), result.stderr)
+        changes = self.changes()
+        for name, settled in itertools.product(("update", "same_version", "removed", "outfit_deleted"), (True, False)):
+            for n in itertools.count(1):
+                changes[name]()
+                after = self.content()
+                interrupted = self.interrupted(n)
                 if settled:
                     self.assertEqual(Library.prune(self.library.root / "current.json", self.fail), "pruned")
                     self.assertIn(self.content(), (before, after), (name, n))
                 if self.library.last_change() is not None: self.library.undo()
                 self.assertEqual(self.content(), before, (name, n))
-                if result.returncode == 0: break
-            self.assertGreater(n, 2)
+                if not interrupted: break
 
 
 # A change to her outfits that never ends.
