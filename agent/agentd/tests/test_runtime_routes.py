@@ -1,4 +1,5 @@
 """Runtime settings over HTTP, revoking a folder, and background runs on their own kernel route."""
+from concurrent.futures import ThreadPoolExecutor
 import datetime
 import json
 from pathlib import Path
@@ -86,6 +87,25 @@ class RuntimeRouteTests(unittest.TestCase):
 
     def quiet(self):
         until(self, lambda: self.discovery._background is None)
+
+    def test_quitting_does_not_wait_for_local_engines_to_answer(self):
+        from daemon.start_agent import warm_chat
+        checking, release = threading.Event(), threading.Event()
+
+        def scan(*, wait):
+            checking.set()
+            release.wait()
+            return {'runtimes': [], 'scanned_at': 0}
+
+        self.controller.engine.discovery.scan = scan
+        with ThreadPoolExecutor() as pool:
+            warming = warm_chat(self.controller)
+            try:
+                self.assertTrue(checking.wait(5))
+                pool.submit(self.controller.close).result(timeout=2)
+            finally:
+                release.set()
+                warming.join()
 
     def test_only_a_look_at_the_settings_checks_the_sign_in_again(self):
         probes, clock, _ = self.real_discovery()

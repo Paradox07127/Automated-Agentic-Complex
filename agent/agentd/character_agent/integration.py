@@ -763,11 +763,7 @@ class CharacterAgentController:
         return {'accepted': True, 'behavior_id': spec['behavior_id']}
 
     def prewarm(self):
-        with self._lock:
-            if self._closing or self.server.closing:
-                raise ValueError("shutting_down")
-            runtime = (self.runtime if self._preparing or self.busy() else None) or self._ensure_runtime()
-        runtime.prewarm()
+        self._ensure_runtime(warming=True).prewarm()
 
     def _open_side_spare(self, line_id):
         """An engine for what the user says while the turn line_id works; it closes with that turn."""
@@ -796,9 +792,14 @@ class CharacterAgentController:
         return dict(native_handler=self._native, native_tools=native_definitions(
             desktop=bool(self.server.computer_control), act=plugins.on('computer_use')))
 
-    def _ensure_runtime(self, current=lambda: True):
-        self.engine._auto_select()
+    def _ensure_runtime(self, current=lambda: True, *, warming=False):
+        self.engine._auto_select()  # CLI discovery can outlast shutdown, which takes the lock below
         with self._lock:
+            if warming:
+                if self._closing or self.server.closing:
+                    raise ValueError("shutting_down")
+                if self.runtime and (self._preparing or self.busy()):
+                    return self.runtime
             if not current():
                 return None
             config = self.engine.config()
