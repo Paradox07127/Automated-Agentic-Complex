@@ -126,12 +126,6 @@ export function desktopHotkeys(saved: Record<string, unknown>, platform: ShellPl
   return names;
 }
 
-/** `desktop.onState`'s 对话气泡 and 气泡透明度 (0.6–1) from config.json. */
-export function desktopBubble(saved: Record<string, unknown>, platform: ShellPlatform): { showBubble: boolean; bubbleOpacity: number } {
-  return { showBubble: saved.desktop_bubble !== false,
-    bubbleOpacity: current(settingValues(saved), null, platform).values.desktop_bubble_opacity as number };
-}
-
 /** The most bytes the baked dances take, from config.json's 舞蹈缓存上限. */
 export const danceCacheBytes = (saved: Record<string, unknown>): number =>
   (current(settingValues(saved), null, 'mac').values.dance_cache_gb as number) * 1e9;

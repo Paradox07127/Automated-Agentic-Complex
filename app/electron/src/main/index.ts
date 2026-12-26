@@ -36,7 +36,7 @@ import { afterSeconds, sleep } from '../common/sleep.ts';
 import { startInstalls } from '../common/start-installs.ts';
 import { wishFile } from './component-wishes.ts';
 import { agentdTts, diagTts, diagVoicePids, RuntimeState, type ServiceView } from '../common/runtime.ts';
-import { captureMode, current, danceCacheBytes, desktopBubble, desktopHotkeys, settingValues, stayInPlace } from '../common/settings.ts';
+import { captureMode, current, danceCacheBytes, desktopHotkeys, settingValues, stayInPlace } from '../common/settings.ts';
 import { CharacterSwitch } from '../common/switch.ts';
 import { ORIGIN, SCHEME } from '../common/ui.ts';
 import { AgentdClient, FeedClient } from './agentd/client.ts';
@@ -175,8 +175,7 @@ const APP_DIR = resolve(import.meta.dirname, '../..');
 /** For the polls that only look at a few flags: the cached object itself, frozen (ConfigStore.peek). */
 const peekObject = () => configStore.peek(configPath) ?? {};
 const readObject = () => configStore.read(configPath) ?? {};
-/** The settings as they resolve now; `packed` is PACKED_UPDATE_CHANNEL. */
-const settingsNow = (packed: UpdateChannel | null = 'stable') => current(settingValues(readObject()), null, shellPlatform(), {}, packed).values;
+const settingsNow = (saved = peekObject()) => current(settingValues(saved), null, shellPlatform(), {}, PACKED_UPDATE_CHANNEL).values;
 
 const RESOURCES = process.resourcesPath;
 const CONTENTS = packagedContents(RESOURCES);
@@ -591,7 +590,7 @@ function downloadNeeded(): void {
   const state = agentdState;
   installs.run(() => agentdState === state).catch((e: unknown) => companionLog(`components a choice needs not downloaded: ${errorText(e)}`));
 }
-const pluginsNow = () => pluginsInUse(supervisor.plugins, asObject(peekObject().plugins));
+const pluginsNow = (saved = peekObject()) => pluginsInUse(supervisor.plugins, asObject(saved.plugins));
 const plan = (): ReadonlySet<Subsystem> => shellPlan(pluginsNow());
 /** The platform addon: on macOS the preview's Mach rendezvous with the renderer and the desktop panels' `setPreventsActivation`,
  *  on Windows the preview's shared textures and the foreground our windows give back. */
@@ -1385,17 +1384,19 @@ const guide = onboardingWindow({
 });
 
 function desktopState(): Record<string, unknown> {
-  const s = readObject(), r = runtime.snapshot(), id = r.character.current ?? r.avatar.character;
+  const s = peekObject(), values = settingsNow(s), on = pluginsNow(s);
+  const r = runtime.snapshot(), id = r.character.current ?? r.avatar.character;
   return {
     hidden: r.visibility.hidden, gpuLoad: r.avatar.gpu_load, tts: r.tts.state, character: id === null ? null : { id, name: characterName(id) },
     freeRoam: !stayInPlace(s),
     framing: s.framing === 'bust' ? 'bust' : 'full',
     quiet: observation.state.quiet, quietUntil: observation.state.quietUntil,
-    showPresence: s.desktop_presence !== false, showHoverHints: s.desktop_hover_hints !== false, devMode: settingsNow(PACKED_UPDATE_CHANNEL).dev_mode, ...desktopBubble(s, shellPlatform()),
+    showPresence: values.desktop_presence, showHoverHints: values.desktop_hover_hints, devMode: values.dev_mode,
+    showBubble: values.desktop_bubble, bubbleOpacity: values.desktop_bubble_opacity,
     characters: config.characters.map((c) => ({ id: c.id, name: c.name })), hotkeys: desktopHotkeys(s, shellPlatform()),
     pips: { voice: pushToTalk?.voice ?? 'off' },
     ...(live && { live: live.status() }),
-    plugins: ((on) => PLUGIN_IDS.filter((id) => on[id]))(pluginsNow()),
+    plugins: PLUGIN_IDS.filter((id) => on[id]),
     playing: play.id, poses: desktopPoses(camera.poses), playback: reports.playback(),
     capture: hostLink.capabilities.includes('capture') === true,
   };
@@ -1475,7 +1476,7 @@ const updater = new Updater({
   enabled: updatesOn,
   auto: () => readObject().auto_update_check !== false,
   packed: PACKED?.channel ?? null,
-  channel: () => settingsNow(PACKED_UPDATE_CHANNEL).update_channel as UpdateChannel,
+  channel: () => settingsNow().update_channel as UpdateChannel,
   manager: (prerelease, options) => githubManager(AAC_UPDATE_REPO!, prerelease, options),
   preserveChannel: preserveBetaChannel,
   told: { read: () => updateTold(supportDir), write: (version) => saveUpdateTold(supportDir, version) },
@@ -1805,7 +1806,7 @@ void app.whenReady().then(async () => {
     trayClick(right, bounds, {
       desktop, toPlacement: (b) => space.fromDip(b),
       popUpMenu: () => tray?.popUpContextMenu(Menu.buildFromTemplate(trayContextMenu(shellPlatform(),
-        { ...menus.state(), devMode: settingsNow(PACKED_UPDATE_CHANNEL).dev_mode as boolean }, { ...menus.ports(), checkUpdates }))),
+        { ...menus.state(), devMode: settingsNow().dev_mode as boolean }, { ...menus.ports(), checkUpdates }))),
       log: companionLog,
     });
   };
