@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 from brain.egress import redact
 from infra import paths
 from infra.localtime import wall
+from infra.loop_failures import LoopFailures
 from infra.platform import child_environment, make_private_dir, open_private_file
 from infra.urls import is_loopback
 
@@ -27,6 +28,7 @@ FRAME_LOG = os.environ.get("AGENTD_FRAME_LOG")
 FRAME_LOG_CHARS = 262144
 FRAME_LOG_BYTES = 64 * 1024 * 1024
 _frame_log_lock = threading.Lock()
+_frame_log_failures = LoopFailures(logging.getLogger(__name__))
 _reapers = {}
 _reaping_lock = threading.Lock()
 # Seconds; every harness Config's defaults.
@@ -256,7 +258,8 @@ def shortened(value):
 
 def record_frame(direction, speaker, proc, message):
     """speaker: the object that speaks to the engine; its class names the engine in the log."""
-    if FRAME_LOG is None:
+    path = FRAME_LOG
+    if path is None:
         return
     # A model's error text may quote request content.
     frame = {key: value for key, value in message.items() if key != "error_message"}
@@ -266,10 +269,10 @@ def record_frame(direction, speaker, proc, message):
     line = redact(json.dumps({"at": wall(), "dir": direction, "pid": proc.pid, "frame": shortened(frame),
                               "backend": type(speaker).__name__}),
                   contacts=False)[0].replace("[已遮蔽:密钥]", "[redacted]")
-    with _frame_log_lock:
-        if os.path.exists(FRAME_LOG) and os.path.getsize(FRAME_LOG) > FRAME_LOG_BYTES:
-            os.replace(FRAME_LOG, FRAME_LOG + ".1")
-        with os.fdopen(open_private_file(FRAME_LOG, os.O_WRONLY | os.O_APPEND | os.O_CREAT), "ab") as f:
+    with _frame_log_lock, _frame_log_failures("engine frame log"):
+        if os.path.exists(path) and os.path.getsize(path) > FRAME_LOG_BYTES:
+            os.replace(path, path + ".1")
+        with os.fdopen(open_private_file(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT), "ab") as f:
             # A lone surrogate, which UTF-8 cannot carry, becomes its JSON escape.
             f.write(line.encode("utf-8", "backslashreplace") + b"\n")
 

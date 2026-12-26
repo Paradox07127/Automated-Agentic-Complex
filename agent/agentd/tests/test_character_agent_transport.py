@@ -235,6 +235,16 @@ class ManagedTransportTests(unittest.TestCase):
         self.assertEqual(json.loads(text)["frame"]["id"], 2)
         self.assertNotIn("plain-", text)
 
+    def test_a_frame_log_failure_does_not_interrupt_chat(self):
+        log = self.root / "missing" / "frames.jsonl"
+        session = self.session()
+        with patch("character_agent.harness.transport.FRAME_LOG", str(log)):
+            with self.assertLogs("character_agent.harness.transport", "ERROR"):
+                self.assertTrue(list(session.stream("history", system_prompt="persona"))[-1]["success"])
+            log.parent.mkdir()
+            self.assertTrue(list(session.stream("history", system_prompt="persona"))[-1]["success"])
+        self.assertIn("text_delta", log.read_text(encoding="utf-8"))
+
     def test_runner_inherits_the_user_environment_but_not_endfield_tokens(self):
         config = CodexConfig(self.root, "model", "fixture-API-KEY", cli_path="/fixture/codex", **WORK)
         self.assertNotIn("fixture-API-KEY", repr(config))
