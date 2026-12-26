@@ -78,6 +78,15 @@ const sent = (method: string, path: string) => request.mock.calls.find((c) => c[
 
 const status = () => screen.getAllByRole('status')[0]!;
 
+it('shows private keys, cards and ID numbers even when no email or phone was masked', () => {
+  const redactions = { key: 2, private_key: 3, card: 7, id_card: 11, ssn: 13, email: 0, phone: 0 };
+  const diag = diagView({ ...DIAG_STATE, budget: { ...DIAG_STATE.budget, redactions } });
+  render(<Harness d={d} diag={diag} foot><SeeGroup /></Harness>);
+  const row = screen.getByRole('group', { name: '发送前脱敏敏感信息' });
+  expect(row.textContent).toMatch(/密钥与密码\s*5/);
+  expect(row.textContent).toMatch(/卡号与证件\s*31/);
+});
+
 it.each([
   [{ total: 214, counts: {} }, '将删除共 214 条已收集的'],
   [null, '条数未知'],

@@ -11,6 +11,13 @@
   color: var(--ef-attention-text);
 }
 
+.redactions {
+  display: block;
+  white-space: normal;
+  text-wrap: balance;
+  font-variant-numeric: tabular-nums;
+}
+
 /* A row's subtitle in the colour of SRow's toned description. */
 .st[data-tone='bad'] {
   color: var(--ef-danger-text);

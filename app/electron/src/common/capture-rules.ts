@@ -1,7 +1,7 @@
 import helper from '../../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
 import { type AttentionWindow, type BlacklistRules, hides } from './attention.ts';
 
-/** `incognito` null is a browser window whose incognito state and URL host couldn't be read. */
+/** `incognito` null is a browser window whose private status couldn't be read. Its site may still be known. */
 export interface CaptureWindow { window: AttentionWindow; incognito: boolean | null; secureInput: boolean }
 
 type BlockReason = 'blacklisted' | 'incognito' | 'browser_unknown' | 'secure_input';
@@ -12,7 +12,7 @@ export function captureBlockReason(w: CaptureWindow, rules: BlacklistRules, ownP
   if (hides(rules, w.window, ownPids)) return 'blacklisted';
   if (rules.titles.length > 0 && w.window.title === null) return 'blacklisted';
   if (w.incognito === true) return 'incognito';
-  // Unknown means the URL host is unknown too, so the domain blacklist can't be checked either.
+  // Background reads need a known private status even when the site is known.
   if (w.incognito === null) return 'browser_unknown';
   if (w.secureInput) return 'secure_input';
   return null;
@@ -40,7 +40,7 @@ export function readGate(w: CaptureWindow, s: ReadState): ReadRefusal | null {
   if (s.purpose === 'control') refusal = s.readPlugin ? null : 'disabled';
   else if (s.purpose === 'live') refusal = s.paused ? 'paused' : null;
   else refusal = !s.shareWindowText ? 'window_text_off' : s.paused ? 'paused' : null;
-  // What the user asked for is kept only from a window known to be private; without its page the domain rules cannot be checked.
+  // For an explicit request, an unknown private status is allowed only when we can check the site against the exclusions.
   const asked = (s.purpose === 'control' || s.purpose === 'live') && w.incognito === null && w.window.urlHost !== null;
   return refusal ?? (s.screenOff ? 'screen_off' : captureBlockReason(asked ? { ...w, incognito: false } : w, s.rules, s.ownPids));
 }

@@ -1,4 +1,4 @@
-import { Trans, useTranslation } from 'react-i18next';
+import { useTranslation } from 'react-i18next';
 import i18next from '../../../i18n';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
@@ -13,19 +13,11 @@ import { SetSection } from '../SetSection';
 import { DataSections } from './Data';
 import styles from '../groups.module.css';
 
-function Redactions({ items }: { items: Array<{ label: string; count: number }> }) {
-  return items.map((r, i) => (
-    <span key={r.label}>
-      {i > 0 && ' │ '}
-      {r.label} <span className="num">{r.count}</span>
-    </span>
-  ));
-}
-
 export function SeeGroup() {
   const { t } = useTranslation('settingsGroups');
   const { diag, item, hl, perms } = useSettings();
   const c = useControls();
+  const red = diag.redactions;
 
   return (
     <>
@@ -38,7 +30,11 @@ export function SeeGroup() {
           id="mask"
           title={labelOf('mask')}
           // The two-line foot that shows a row's description on the page has no room left for the counts.
-          subtitle={diag.redactions ? <Trans t={t} i18nKey="see.masked" components={{ list: <Redactions items={diag.redactions} /> }} /> : undefined}
+          subtitle={red && (
+            <span className={styles.redactions}>
+              {t('see.masked', { keys: red.key + red.private_key, emails: red.email, phones: red.phone, cards: red.card + red.id_card + red.ssn })}
+            </span>
+          )}
           desc={t('see.maskDesc')}
           control={c.toggle('mask')}
         />

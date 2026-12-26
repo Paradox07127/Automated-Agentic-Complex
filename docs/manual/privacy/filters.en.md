@@ -45,14 +45,16 @@ A window title marked "old form, write it again" was kept from an earlier versio
 
 [Redact Sensitive Info Before Sending](app:settings/privacy/mask) is on by default:
 
-| Content | What she sees on screen and on web pages | What you type or say yourself |
+| Content | Text she reads on screen or on web pages | Messages and voice transcripts you send directly |
 | --- | --- | --- |
 | API Keys, tokens, private keys, labeled passwords | Covered | Not covered |
 | Email addresses, phone numbers | Covered | Not covered |
 | Bank card numbers, ID card numbers | Covered | Not covered |
 | US Social Security numbers | Covered | Not covered |
 
-It recognizes things by their format, and it cannot recognize everything:
+For example, the same email address is masked on a web page and sent to the model as written in a chat. The count beside the switch groups private keys and tokens with passwords and keys. It also groups card and ID numbers together. Counts reset when the background service restarts and exclude items already masked in storage.
+
+Detection depends on the format.
 
 - A password written as "password: abc123", or the same in Chinese, is covered. Worded another way, such as "my password is abc123", it is **not** covered.
 - Verification codes, names and addresses are **not** covered.

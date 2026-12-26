@@ -13,7 +13,7 @@ export interface Hook {
 
 export interface DiagView {
   screenshots: { used: number; limit: number } | null;
-  redactions: Array<{ label: string; count: number }> | null;
+  redactions: WireDiagSlice['budget']['redactions'];
   hooks: { claude: Hook } | null;
   voice: Voice | null;
   /** The voice's provider and reason; null while `/diag/state` is unread. */
@@ -40,15 +40,10 @@ export function diagView(d: WireDiagSlice | null, error: unknown = null): DiagVi
       agentdStartedAt: null, usage: null, unread: error == null ? null : unreadReason(error) };
   }
   const { budget } = d;
-  const red = budget.redactions;
   const tts = d.connections.tts;
   return {
     screenshots: budget.screenshots,
-    redactions: red ? [
-      { label: i18next.t('settings:diag.redaction.key'), count: red.key },
-      { label: i18next.t('settings:diag.redaction.email'), count: red.email },
-      { label: i18next.t('settings:diag.redaction.phone'), count: red.phone },
-    ] : null,
+    redactions: budget.redactions,
     hooks: { claude: { installed: d.hooks.claude.installed, last_at: isoToMsOrNull(d.hooks.claude.last_at) } },
     voice: voiceState(tts),
     voiceSource: { provider: tts.provider, reason: tts.reason },

@@ -727,9 +727,9 @@
       "info": "Uses the system time zone. Pick a time your computer is usually on: if it’s off then, the report is written when it next starts that day or later. Reports use the model and count toward model usage."
     },
     "maskSection": "Masking & Exclusions",
-    "maskInfo": "While Screen Awareness is on, chats carry the names and times of today’s 5 most used apps; excluded apps are left out. The contents of private windows are not read, except the picture you choose for video motion capture.",
-    "masked": "Masked this launch: <list/>",
-    "maskDesc": "Masks keys, emails, phone, card and ID numbers the Operator reads; what you type or say goes as it is. Not in screenshots"
+    "maskInfo": "With Screen Awareness on, chats include today’s five most used apps and usage times, skipping excluded apps. Background reads skip windows whose private status is unknown. Live sharing or Computer Control may show the model an undetected private window. Live Follow reads the view you choose. Totals restart with the background service and exclude items already masked in storage.",
+    "masked": "Masked this session · Keys & passwords\u00a0{{keys}} · Emails\u00a0{{emails}} · Phones\u00a0{{phones}} · Cards & IDs\u00a0{{cards}}",
+    "maskDesc": "Masks passwords, keys, emails, phone, card and ID numbers found on screen or online. Chat text, voice transcripts and images stay unmasked."
   },
   "secrets": {
     "mocapFail": {
