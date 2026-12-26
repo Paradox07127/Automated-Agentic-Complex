@@ -435,7 +435,7 @@ class ManagedRunnerSession:
 
         def work():
             option_id = message = None
-            if not cancelled_now(active["cancel_signal"]):
+            if self.permission_handler is not None and not cancelled_now(active["cancel_signal"]):
                 try:
                     option_id = self.permission_handler(request)
                 except Exception as error:
