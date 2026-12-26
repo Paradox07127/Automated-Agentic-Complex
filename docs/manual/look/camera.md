@@ -75,7 +75,7 @@ related: move, wheel, picture, window-play
 | [背景纵深](app:settings/render/rnd.bustDepth) | 走廊有多深，0% 到 200%。0% 时最浅 | 100% |
 | [伸手放大](app:settings/render/rnd.bustHand) | 伸出窗外的手靠近时放大到多少，100% 到 140% | 120% |
 
-「镜头距离」只在设置里有滑块；在面板里，滚轮调的就是它。
+设置和「调整半身」面板里都有「镜头距离」滑块。打开面板后，也可以直接输入百分比，或把指针移到她身上滚动滚轮。
 
 ## 她身体朝哪边
 

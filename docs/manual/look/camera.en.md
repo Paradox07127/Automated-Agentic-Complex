@@ -75,7 +75,7 @@ With upper body, **Camera** shows these rows instead:
 | [Background Depth](app:settings/render/rnd.bustDepth) | How deep the corridor is, 0% to 200%. At 0% it is at its shallowest | 100% |
 | [Hand Enlargement](app:settings/render/rnd.bustHand) | How big a hand outside the window grows as it comes nearer, 100% to 140% | 120% |
 
-**Camera Distance** has a slider only in Settings. In the panel, the scroll wheel sets it.
+Both Settings and the **Adjust Upper Body** panel have a **Camera Distance** slider. With the panel open, you can also enter a percentage or scroll over her.
 
 ## Which way her body faces
 
