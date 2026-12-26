@@ -90,13 +90,13 @@ class PluginRoutesTest(unittest.TestCase):
         server, bank = self.server, {"app": "Bank", "bundle_id": "x.bank", "window_id": 7, "title": "statement"}
         lists = Blacklist(server.state_dir / "blacklist.json")
         attention = server.her_tally = AttentionStore(server.state_dir / "attention.sqlite", lists)
-        self.addCleanup(attention.close)
-        for ts in (1000.0, 1001.0):
+        now = server.clock()
+        for ts in (now - 1, now):
             attention.ingest({"ts": ts, "front": bank, "mouse": None, "idle_s": 0}, absent=False)
-        with server.activity_db as db:
+        with server.activity_db.lock, server.activity_db as db:
             for ident, app in (("a", "Bank"), ("b", "Notes")):
-                db.execute("INSERT INTO observation_frames VALUES(?,'aster',1000,'[]','k',?,'h',NULL)", (ident, json.dumps({"app": app})))
-                db.execute("INSERT INTO coding_entries (character_id, at, agent, session, role, text) VALUES ('aster',1000,?,'s','stop','done')", (app,))
+                db.execute("INSERT INTO observation_frames VALUES(?,'aster',?,'[]','k',?,'h',NULL)", (ident, now, json.dumps({"app": app})))
+                db.execute("INSERT INTO coding_entries (character_id, at, agent, session, role, text) VALUES ('aster',?,?,'s','stop','done')", (now, app))
         self.enterContext(patch.dict(plugins.resolved, dict.fromkeys(plugins.DEFAULTS, False)))
         entry = {"field": "app_names", "value": "Bank"}
         status, body = support.fetch(server, "POST", "/blacklist", {**entry, "delete_existing": True})
