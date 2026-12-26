@@ -227,8 +227,14 @@ describe('声线 tab on each voice interface', () => {
     expect(puts().at(-1)!.gsv_api).toBeNull();
   });
 
-  it('a line pressed right after a change is spoken with it, not with the clip made before', async () => {
-    await open({ provider: 'gsv_api' });
+  it('after a voice change, synthesizes only the latest choice and leaves the old clip behind', async () => {
+    let saved!: () => void;
+    const slow: MockRoute = {
+      method: 'PUT',
+      path: '/characters/:character_id/voice',
+      handler: ({ body }) => new Promise((resolve) => (saved = () => resolve({ status: 200, body }))),
+    };
+    await open({ provider: 'gsv_api', routes: [slow] });
     await screen.findByRole('list', { name: '语音记录' });
     await click(line('早安'));
     await waitFor(() => expect(playing('早安')).toBe(true));
@@ -236,9 +242,12 @@ describe('声线 tab on each voice interface', () => {
     await click(tab('声线'));
     await change(box('GPT 权重'), 'si-e20.ckpt');
     await click(tab('语音记录'));
+    await click(line('被点击'));
     await click(line('早安'));
-    await waitFor(() => expect(sent('POST', '/voice/preview')).toHaveLength(2));
-    const order = vi.mocked(window.agenticComplex!.agentd.request).mock.calls.filter(([m, p]) => m === 'PUT' || p === '/voice/preview').map(([m]) => m);
-    expect(order).toEqual(['POST', 'PUT', 'POST']);
+    expect(playing('早安')).toBe(false);
+    await act(async () => saved());
+    await waitFor(() => expect(playing('早安')).toBe(true));
+    const previews = sent('POST', '/voice/preview') as Array<{ text: string }>;
+    expect(previews.map((r) => r.text)).toEqual([previews[0]!.text, previews[0]!.text]);
   });
 });

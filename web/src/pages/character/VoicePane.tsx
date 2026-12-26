@@ -274,7 +274,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast }: VoiceBody
     const fail = (why: string) => toast(t('voice.previewFailed', { reason: why }), { severity: 'danger' });
     setBusy(id);
     // agentd speaks with the interface's voice it has stored; a refused save has told its reason.
-    saves.flush().then((ok) => (ok ? previewVoice({ character, text: line, tuning: cur, ...(felt && { emotion: felt }) }) : null)).then(
+    saves.flush().then((ok) => (ok && mine() ? previewVoice({ character, text: line, tuning: cur, ...(felt && { emotion: felt }) }) : null)).then(
       (r) => {
         if (!mine()) return;
         setBusy(null);
