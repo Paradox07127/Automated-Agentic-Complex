@@ -73,8 +73,7 @@ export function SummarySheet({ row, q, onClose }: { row: MemorySessionsResponse[
   );
 }
 
-/** One episode's detail in a sheet; `ep` is the `ep` URL value: `{id}`, or `{id}@{YYYY-MM-DD}` when it came from a fact's evidence.
- *  With 每日简报 off agentd refuses the episodes and the sheet says so; the memories follow 轻量 AI, the app colours 屏幕感知. */
+/** `ep` is an id, or id@YYYY-MM-DD from a memory. Saved episodes stay readable with 每日简报 off. */
 export function EpisodeSheet({ ep, onClose }: { ep: string; onClose: () => void }) {
   const { t } = useTranslation(['overview', 'common', 'plugins']);
   const plugins = usePlugins();

@@ -6,9 +6,13 @@ import i18next from '../../i18n';
 import { unmasked } from '../../i18n/unmask';
 import { formatMs } from '../../domain';
 import { useDevMode } from '../../shell/devMode';
+import { navigate } from '../../shell/nav';
+import { usePlugins } from '../../shell/plugins';
+import { offReason } from '../../shell/switches';
 import { RawFold } from '../../features/trace';
 import { KV, Pill, Region, Sheet } from '../../ui';
 import { KERNEL_LABEL } from '../settings/fields';
+import { OffNote } from './Parts';
 import s from './Timeline.module.css';
 
 const OUTCOME = {
@@ -64,16 +68,23 @@ function lineOf(text: string): { text: string; raw: boolean } {
 export function EpisodeEvidence({ id, onClose }: { id: string | null; onClose: () => void }) {
   const { t } = useTranslation(['observe', 'common']);
   const dev = useDevMode();
+  const on = usePlugins().daily_brief;
+  const source = on ? id : null;
   const q = useQuery({
-    queryKey: ['observe', 'evidence', id],
-    queryFn: () => get<EpisodeEvidenceResponse>(`/episodes/${seg(id ?? '')}/evidence`),
-    enabled: id != null,
-    // The lines quote what was on screen; nothing is kept after the sheet closes.
+    queryKey: ['observe', 'evidence', source],
+    queryFn: async ({ signal }) => {
+      const data = await get<EpisodeEvidenceResponse>(`/episodes/${seg(source!)}/evidence`);
+      signal.throwIfAborted();
+      return data;
+    },
+    enabled: source != null,
+    // A closed sheet or a disabled plug-in must release the quoted text, including a late reply.
     gcTime: 0,
   });
   return (
     <Sheet open={id != null} title={t('evidence.title')} width={480} onClose={onClose}>
-      <Region q={q} what={t('evidence.title')} reserve={{ rows: 5 }}>
+      {!on && <OffNote plugin="daily_brief" what={offReason('daily_brief')} go={navigate} />}
+      {on && <Region q={q} what={t('evidence.title')} reserve={{ rows: 5 }}>
         {(d) => {
           const lines = d.lines.map((l) => ({ ...l, shown: lineOf(l.text) }));
           const raw = [t('evidence.header'), ...lines.filter((l) => l.shown.raw).map((l) => `${l.n} ${l.text}`)];
@@ -110,7 +121,7 @@ export function EpisodeEvidence({ id, onClose }: { id: string | null; onClose: (
             </RawFold>
           );
         }}
-      </Region>
+      </Region>}
     </Sheet>
   );
 }
