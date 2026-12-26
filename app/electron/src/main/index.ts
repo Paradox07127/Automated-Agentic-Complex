@@ -887,6 +887,7 @@ const attention = workspaceWatch && axWatch && sharedBlacklist ? shellAttention(
   log: companionLog,
   // The renderer's only pause for lock and sleep.
   onSystemPaused: (paused) => {
+    context?.systemPaused(paused);
     if (paused) endLiveFollows();
     hostLink.setSystemPaused(paused);
     collaboration.refresh();
@@ -939,7 +940,7 @@ const recorders = workspaceWatch && axWatch && sharedBlacklist ? shellRecorders(
 }) : null;
 const context = axWatch && sharedBlacklist ? shellContext({
   helper, axWatch, blacklist: sharedBlacklist, agentd: agentdClient, plan,
-  settings: readObject, attention: () => attention, refreshAttention: () => attention?.refresh(),
+  settings: peekObject, attention: () => attention, refreshAttention: () => attention?.refresh(),
   ownPids,
   log: companionLog,
   onLook: lookReceipt(() => desktop),
@@ -1106,6 +1107,7 @@ const settingsChanges = new SettingsChanges();
 settingsChanges.subscribe(() => {
   recorders?.settingsChanged();
   attention?.refresh();
+  context?.settingsChanged();
   collaboration.refresh();
   desktop?.pushState();
   protectOverlays(leftOutAlways);

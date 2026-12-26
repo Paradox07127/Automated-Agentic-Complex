@@ -306,10 +306,11 @@ export function decodeRect(v: unknown): Rect | null {
 }
 
 /** `attention.sample` by `ask`, asked once more when the helper does not know whether input is secure (`secure_input`
- *  null); the second answer stands. */
-export async function sampleKnown(ask: () => Promise<HelperAnswer<'attention.sample'>>): Promise<HelperAnswer<'attention.sample'>> {
+ *  null) and the caller still needs it. */
+export async function sampleKnown(ask: () => Promise<HelperAnswer<'attention.sample'>>,
+  retry?: (first: RawAttention) => boolean): Promise<HelperAnswer<'attention.sample'>> {
   const first = await ask();
-  return first.ok && first.result.secure_input === null ? ask() : first;
+  return first.ok && first.result.secure_input === null && (retry?.(first.result) ?? true) ? ask() : first;
 }
 
 /** The browsers that tell a private window apart. */

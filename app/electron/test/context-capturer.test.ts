@@ -39,7 +39,7 @@ const TEXT_ON: ContextPolicy = { ...contextPolicy({}), allowText: true };
 const ALL_ON: ContextPolicy = { allowText: true, allowImages: true, allowBackgroundImages: true };
 
 function setup(o: { helper?: Record<string, Answer>; policy?: ContextPolicy; blacklist?: BlacklistRules;
-  post?: (path: string, body: Record<string, unknown>) => AgentdReply } = {}) {
+  post?: (path: string, body: Record<string, unknown>) => AgentdReply | Promise<AgentdReply> } = {}) {
   let clock = 1_763_539_200_000;
   let refreshes = 0;
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
@@ -243,7 +243,7 @@ test('image and ocr requests: consent narrowed, the window excluded, gone or in 
   const sent = (s: Awaited<ReturnType<typeof running>>, mode: string) =>
     mode === 'image' ? imagePosts(s.posts).some((b) => 'jpeg_base64' in b) : textPosts(s.posts).some((b) => b.source === 'ocr');
   for (const mode of ['image', 'ocr']) {
-    for (const change of ['none', 'consent', 'excluded', 'paused', 'gone', 'secure'] as const) {
+    for (const change of ['none', 'consent', 'excluded', 'paused', 'resumed', 'reopened', 'gone', 'secure'] as const) {
       const s = await running({ policy: ALL_ON });
       const read = mode === 'image' ? 'capture.window' : 'ocr.recognize';
       let after = 0;
@@ -252,6 +252,13 @@ test('image and ocr requests: consent narrowed, the window excluded, gone or in 
           if (change === 'consent') s.state.policy = { ...ALL_ON, allowText: false, allowImages: false, allowBackgroundImages: false };
           if (change === 'excluded') s.state.blacklist = parseBlacklist({ app_names: ['TextEdit'] });
           if (change === 'paused') s.state.user = { ...NO_ANSWER, paused: true };
+          if (change === 'resumed') { s.c.intake(false); s.c.intake(true); }
+          if (change === 'reopened') {
+            s.state.policy = contextPolicy({});
+            s.c.settingsChanged();
+            s.state.policy = ALL_ON;
+            s.c.settingsChanged();
+          }
           if (change === 'secure') s.helper['attention.sample'] = ok({ ts: 0, locked: false, secure_input: true, front: TEXTEDIT_FRONT });
           if (change === 'gone') return list(NOTES);
         }
@@ -479,6 +486,60 @@ test('requests: one that waited while the settings changed is judged by the new 
   }
 });
 
+test('a look she was asked for reports to agentd when the helper goes, the screen locks or a switch changes during it, also while queued', async () => {
+  for (const [mode, op] of [['image', 'capture.window'], ['text', 'ax.window_text']] as const) {
+    for (const event of ['helper', 'lock', 'switch'] as const) {
+      const s = await running({ policy: ALL_ON }), before = s.helper[op] as FakeAnswer;
+      s.helper[op] = async () => {
+        await s.request(mode, 640, 'look_window', 'queued');
+        if (event === 'helper') { s.c.helper(false); return err('helper_exited'); }
+        if (event === 'lock') s.c.systemPaused(true);
+        else {
+          s.state.policy = { ...ALL_ON, allowBackgroundImages: false };
+          s.c.settingsChanged();
+          s.helper[op] = before;
+        }
+        return before;
+      };
+      await s.request(mode, 640, 'look_window', 'started');
+      await s.beat();
+      const errors = Object.fromEntries(s.posts.map(([, b]) => [b.request_id, b.error]));
+      const why = event === 'lock' ? 'blocked' : 'capture_failed';
+      assert.deepEqual(errors, { started: why, queued: event === 'switch' ? undefined : why }, `${mode} ${event}`);
+    }
+  }
+});
+
+test('a restart drops queued and in-flight reads and lets the next request run before the old answer arrives', async () => {
+  const s = await running({ policy: ALL_ON });
+  const late = Promise.withResolvers<FakeAnswer>(), shot = s.helper['capture.window'] as FakeAnswer;
+  s.helper['capture.window'] = () => late.promise;
+  await s.request('image', 640, 'look_window', 'started');
+  await s.request('image', 640, 'look_window', 'queued');
+  s.c.stop();
+  s.c.start('automatic');
+  s.helper['capture.window'] = shot;
+  await s.request('image', 640, 'look_window', 'new');
+  assert.deepEqual(imagePosts(s.posts).map(b => b.request_id), ['new']);
+  late.resolve(shot);
+  await settle(40);
+  assert.equal(s.ops().filter(op => op === 'capture.window').length, 2);
+  assert.deepEqual(imagePosts(s.posts).map(b => b.request_id), ['new']);
+});
+
+test('a late acceptance cannot suppress the first identical text after an agentd restart', async () => {
+  const late = Promise.withResolvers<AgentdReply>(), accepted = { status: 202, body: { accepted: true } };
+  const s = await running({ post: (_, body) => body.request_id === 'old' ? late.promise : accepted });
+  await s.request('text', 640, 'look_window', 'old');
+  s.c.stop();
+  s.c.start('automatic');
+  late.resolve(accepted);
+  await settle(30);
+  await s.beat();
+  await s.beat();
+  assert.deepEqual(textPosts(s.posts).map(b => b.request_id), ['old', null]);
+});
+
 test('text request: a text read for the background before a pause that is over again is not posted; one the user asked for is', async () => {
   for (const [reason, pause, sent] of [['judge', false, 1], ['judge', true, 0], ['look', true, 1]] as const) {
     const s = await running();
@@ -646,6 +707,10 @@ test('look and an image request: a locked or asleep screen reads nothing, a lock
   const locked = setup({ policy: ALL_ON, helper: { 'attention.sample': ok({ ts: 0, locked: true, secure_input: false, front: TEXTEDIT_FRONT }) } });
   assert.deepEqual(await locked.c.lookTarget(), { why: 'paused' });
   assert.ok(!locked.ops().includes('windows.list'));
+  locked.helper['attention.sample'] = ok({ ts: 0, locked: true, secure_input: null, front: TEXTEDIT_FRONT });
+  locked.requests.length = 0;
+  assert.equal((await locked.c.readSelection()).decision.kind, 'refused');
+  assert.deepEqual(locked.ops(), ['attention.sample']);
   for (const over of [{ locked: true }, { asleep: true }]) {
     const s = await running({ policy: ALL_ON });
     await s.beat(attentionSample(over));
@@ -754,6 +819,31 @@ test('selection: a packaged app excluded by its program file name is refused as 
     const at = `${JSON.stringify(bundles)} ${exe}`;
     assert.deepEqual((await answer).decision, decision, at);
     assert.equal(s.ops().includes('ax.selected_text'), decision === read, at);
+  }
+});
+
+test('selection: a lock or disabling screen reading cancels a pending selection and its clipboard fallback', async () => {
+  for (const change of ['lock', 'disable', 'during clipboard'] as const) {
+    const s = await running();
+    const toggle = () => {
+      s.state.reading = false;
+      s.c.settingsChanged();
+      s.state.reading = true;
+      s.c.settingsChanged();
+    };
+    s.helper['ax.selected_text'] = () => {
+      if (change === 'lock') { s.c.systemPaused(true); s.c.systemPaused(false); }
+      if (change === 'disable') toggle();
+      return ok({ text: null });
+    };
+    s.helper['clipboard.read'] = () => {
+      toggle();
+      return ok({ items: [{ types: ['public.utf8-plain-text'], text: 'copied' }] });
+    };
+    assert.equal((await s.c.readSelection()).decision.kind, 'refused', change);
+    assert.equal(s.ops().includes('clipboard.read'), change === 'during clipboard', change);
+    s.helper['ax.selected_text'] = ok({ text: 'new' });
+    assert.equal((await s.c.readSelection()).decision.kind, 'read', change);
   }
 });
 
