@@ -260,6 +260,15 @@ class ScreenTasksTest(test_server.FeedServerCase):
         self.summarize(0, task("render", "working"))
         self.assertEqual((self.page(), self.server.summaries.summarized()), ([], set()))
 
+    def test_deleting_a_summary_before_its_tasks_arrive_leaves_an_unrelated_task_of_the_same_name(self):
+        self.summarize(0, task("old", "working", "周报"), app="Editor")
+        segment = int(T0 + 9 * SEGMENT_S)
+        before = self.observations.tasks_before(segment)
+        self.summarize(9, app="Notes")
+        self.server.summaries.delete_hidden(lambda w: w["app"] == "Notes")
+        self.observations.update_tasks(segment, before, [task("new", "blocked", "周报")])
+        self.assertEqual(self.titles(), [("周报", "working")])
+
     def test_a_character_gets_the_tasks_of_her_own_time_only(self):
         self.summarize(0, task("render", "working"))
         self.server.character = "birch"

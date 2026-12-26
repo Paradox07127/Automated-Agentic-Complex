@@ -24,16 +24,16 @@ class Frames:
             self.db.execute("PRAGMA incremental_vacuum(2000)").fetchall()
 
     def clear(self, since=None):
-        self.epoch += 1
         with self.lock, self.db:
+            self.epoch += 1
             for table in TABLES:
                 self.db.execute(f"DELETE FROM {table} WHERE at>=?", (float("-inf") if since is None else since,))
         self.db.truncate_wal()
 
     def delete_hidden(self, hides, summaries):
         """The frames of windows hides() names, and the analyses that cite one of summaries."""
-        self.epoch += 1
         with self.lock, self.db:
+            self.epoch += 1
             frames = [ident for ident, meta in self.db.execute("SELECT id, metadata FROM observation_frames") if hides(json.loads(meta))]
             sources = set(summaries)
             analyses = [ident for ident, raw in self.db.execute("SELECT id,dependencies FROM observation_analyses")

@@ -159,10 +159,11 @@ SCHEMA = closed(title=TEXT, summary=TEXT, threads=array_of(closed(name=TEXT, poi
                                       next_step=TEXT)))
 
 
-def summarize(timeline, segment, run, recording=lambda: True, tasks=None, pictures=(), chars=lambda most: most):
+def summarize(timeline, segment, run, recording=lambda: True, tasks=None, pictures=(), chars=lambda most: most, *,
+              can_store=lambda: True):
     """The stored summary's answer; None, without a run, for too little to write from; False when recording() or what was
     read changed first. run(instructions, evidence, current) -> the answer; nothing may be sent once current() is False.
-    tasks: what ObservationService.tasks_before() gives; pictures: observation rows. chars: SemanticService.chars."""
+    tasks: what ObservationService.tasks_before() gives; pictures: observation rows. can_store runs under both store locks."""
     revision = timeline.revision
     records, made = timeline.given(segment)
     if not pictures and not enough(len(records), any(r["kind"] == READ for r in records)):
@@ -186,7 +187,7 @@ def summarize(timeline, segment, run, recording=lambda: True, tasks=None, pictur
     body = text(value, list(dict.fromkeys(app for app in (*map(_app, records), *(p["metadata"].get("app") for p in pictures)) if app and app != "?")))
     at, sources = unchanged(), {*(row["segment"] for row in previous), *(() if tasks is None else tasks["segments"])}
     pictured = [tuple(p["metadata"].get(key) for key in ("app", "bundle_id", "url_host", "title")) for p in pictures]
-    return value if recording() and at is not None and timeline.add_summary(segment, body, at, made, sources, pictured) else False
+    return value if at is not None and recording() and timeline.add_summary(segment, body, at, made, sources, pictured, can_store) else False
 
 
 def enough(records, read):
@@ -245,14 +246,39 @@ class Summarizer:
 
     def _run(self, segment):
         semantic, observations = self.server.character_agent.semantic, self.server.character_agent.observations
-        tasks = observations.tasks_before(segment)
 
-        def run(instructions, evidence, current):
+        def version():
+            return observations.epoch, self.server.timeline.revision, self.server.consent.epoch
+
+        def can_store():
+            return not self.server.screen_paused() and read == version()
+
+        def recording():
+            nonlocal read, tasks
+            if self.server.screen_paused() or not self.recording():
+                return False
+            # A picture or a task can be deleted without changing this segment's text.
+            now = version()
+            if now == read:
+                return True
+            if pictures and pictures != observations.pictures(segment, segment + SEGMENT_S):
+                return False
+            if tasks is not None:
+                latest = observations.tasks_before(segment)
+                if latest != {**tasks, "generation": observations.epoch}:
+                    return False
+                tasks = latest
+            read = now
+            return can_store()
+
+        def run(instructions, evidence, valid):
             return semantic.run("observation_summary", instructions, evidence, schema=SCHEMA, validate_output=check, item=segment,
-                                valid=lambda: current() and not self.server.screen_paused())["value"]
+                                valid=valid)["value"]
         try:
-            made = summarize(self.server.timeline, segment, run, self.recording, tasks,
-                             observations.pictures(segment, segment + SEGMENT_S), lambda most: semantic.chars(most))
+            read = version()
+            tasks = observations.tasks_before(segment)
+            pictures = observations.pictures(segment, segment + SEGMENT_S)
+            made = summarize(self.server.timeline, segment, run, recording, tasks, pictures, semantic.chars, can_store=can_store)
             if made is None:
                 self.failures[segment] = FAILURES
             elif made and tasks is not None:

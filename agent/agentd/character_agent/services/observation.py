@@ -338,9 +338,9 @@ class ObservationService:
         """What the summary of the segment gets of the tasks and update_tasks() of this state; None when they must not follow it."""
         character,generation=self.character,self.epoch
         if character is None or not self.allowed() or self.memory.paused() or not self.memory.was_there(character)(segment,segment+SEGMENT_S): return None
-        _,tasks,rejected=self._task_state()
+        analysis,tasks,rejected=self._task_state()
         tasks,rejected=self._given(tasks),self._given([{**c,'key':key} for key,c in rejected.items() if 'segments' in c])
-        return {'character':character,'generation':generation,'segments':sorted({s for t in (*tasks,*rejected) for s in t['segments']}),
+        return {'character':character,'generation':generation,'analysis':analysis,'segments':sorted({s for t in (*tasks,*rejected) for s in t['segments']}),
             'current':[{k:t[k] for k in ('key','title','state','progress','next_step')} for t in tasks],
             'rejected':[{'key':c['key'],'title':c['title']} for c in rejected]}
 
@@ -350,8 +350,11 @@ class ObservationService:
         now,end=self.clock(),segment+SEGMENT_S
         with self.memory.lock, self.lock, self.db:
             if self.epoch!=before['generation'] or self.character!=before['character'] or not self.allowed() or self.memory.paused(): return
-            _,known,rejected=self._task_state()
-            sources=sorted({*before['segments'],*(s['segment'] for s in self.server.summaries.latest(since=segment-3600,before=end))})
+            analysis, known, rejected = self._task_state()
+            recent = {s['segment'] for s in self.server.summaries.latest(since=segment-3600, before=end)}
+            if analysis != before['analysis'] or segment not in recent:
+                return
+            sources = sorted(recent.union(before['segments']))
             made=[]
             for item in changed[:MAX_TASKS]:
                 if item['key'] in rejected or item['key'] in {t['key'] for t in made}: continue

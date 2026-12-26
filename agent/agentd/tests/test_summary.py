@@ -102,11 +102,12 @@ class Server:
         self.timeline, self.summaries, self.privacy_config, self.now = timeline, timeline.summaries, config, now
         self.closing = self.paused = False
         self.visible = True
+        self.consent = SimpleNamespace(epoch=0)
         self.usage = UsageMeter(store, clock=self.clock)
         self.character_agent = SimpleNamespace(semantic=SimpleNamespace(run=self.run, usage=None, chars=lambda most: most,
                                                                          away=lambda purpose, item: self.waits.get(item),
                                                                          failed=lambda purpose, item: False), observations=SimpleNamespace(
-            tasks_before=lambda segment: None, pictures=lambda start, end: [], pictured=lambda since: set()))
+            epoch=0, tasks_before=lambda segment: None, pictures=lambda start, end: [], pictured=lambda since: set()))
         self.asked, self.sent, self.during = [], [], None
         self.waits = {}  # segment: the code its call waits out
 

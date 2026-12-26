@@ -360,7 +360,8 @@ class C6SchemaTest(unittest.TestCase):
         server.timeline = Timeline(Path(self.tmp.name) / "timeline.sqlite", Blacklist(Path(self.tmp.name) / "timeline-blacklist.json"))
         self.addCleanup(server.timeline.close)
         server.timeline.ingest([read("构建失败：render_test 超时", now - 60), read("本地重跑通过", now)], live=False)
-        observations.update_tasks(segment, {"character": server.character, "generation": observations.epoch, "segments": [], "current": [], "rejected": []},
+        server.summaries.add(segment, "修复渲染测试", 1, 0, set(), lambda: True)
+        observations.update_tasks(segment, observations.tasks_before(segment),
                                   [{"key": key, "title": title, "state": "working", "progress": "查看失败日志", "next_step": "本地重跑"}
                                    for key, title in (("fix-render-test", "修复渲染测试"), ("other-task", "整理素材"))])
         rejected = next(t for t in observations.tasks() if t["title"] == "整理素材")

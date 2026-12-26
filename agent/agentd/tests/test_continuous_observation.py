@@ -17,11 +17,12 @@ from observation.attention import AttentionStore
 from observation.blacklist import Blacklist, entry_hides
 from sessions.coding_log import KEEP_S as CODING_KEEP_S
 from observation.frames import IMAGE_KEEP_S
+from observation.summary import Summarizer
 from observation.timeline import KEEP_S, SEGMENT_S, Timeline
 from observation.privacy import ConsentPolicy, switch_of
 from daemon.start_observation import startup_privacy
 from infra import paths, plugins
-from support import budget_store, open_timeline  # noqa: E402
+from support import budget_store, fetch, open_timeline  # noqa: E402
 from sessions.events import normalize_claude, normalize_codex
 from infra.canonical_json import digest, dump
 from character_agent.services.observation import ObservationService
@@ -81,7 +82,9 @@ class ObservationTests(unittest.TestCase):
 
     def tasked(self):
         """A task a ten-minute summary found."""
-        self.o.update_tasks(int(time.time()//SEGMENT_S-1)*SEGMENT_S,{'character':'aster','generation':self.o.epoch,'segments':[],'current':[],'rejected':[]},
+        segment = int(time.time() // SEGMENT_S - 1) * SEGMENT_S
+        self.server.summaries.add(segment, '渲染编译', 1, 0, set(), lambda: True)
+        self.o.update_tasks(segment, self.o.tasks_before(segment),
                             [{'key':'render','title':'修复渲染编译','state':'blocked','progress':'缺少声明','next_step':''}])
         self.assertEqual(len(self.o.tasks()),1)
 
@@ -172,6 +175,41 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(ingest(),ident,'the same picture again is the same one')
         self.switches();self.server.sync_privacy()
         self.assertIsNone(self.o.get(ident))
+
+    def test_a_late_summary_cannot_restore_a_deleted_picture_even_without_any_text_records(self):
+        observations, server = self.ready(), self.server
+        server.share_background_screenshots = True
+        self.switches(background_screenshots=True)
+        server.sync_privacy()
+        segment = int(time.time() // SEGMENT_S - 1) * SEGMENT_S
+        observations.clock = lambda: segment + 90
+        server.clock = lambda: segment + SEGMENT_S + 70
+        self.reply = {'title': 'Board', 'summary': 'Plan', 'threads': [], 'tasks': [
+            {'key': 'plan', 'title': 'Board', 'state': 'working', 'progress': '', 'next_step': ''}]}
+        run = self.c.semantic.run
+        for when, app in (('queued', None), ('answered', 'Canvas'), ('answered', 'Other')):
+            with self.subTest(when=when, app=app):
+                server.summaries.clear()
+                ident = observations.ingest_image(7, 'frame', PNG, {'app': 'Canvas', 'title': 'Board'}, consent='background_screenshots')
+                self.assertIsNotNone(ident)
+                def delete():
+                    response = fetch(server, 'DELETE', '/observation?range=15m') if app is None else fetch(
+                        server, 'POST', '/blacklist', {'field': 'app_names', 'value': app, 'delete_existing': True})
+                    self.assertEqual(response[0], 200)
+                def race(*args, **kwargs):
+                    if when == 'queued':
+                        delete()
+                    result = run(*args, **kwargs)
+                    if when == 'answered':
+                        delete()
+                    return result
+                with patch.object(self.c.semantic, 'run', race):
+                    Summarizer(server)._run(segment)
+                if when == 'queued':
+                    self.assertFalse(any('Board' in call['prompt'] for session in self.sessions for call in session.calls))
+                server.attention.blacklist.remove('app_names', 'Canvas')
+                kept = app == 'Other'
+                self.assertEqual((bool(observations.get(ident)), bool(server.summaries.get(segment)), bool(observations.tasks())), (kept,) * 3)
 
     def test_agent_sessions_alone_keeps_a_line_of_each_step_and_what_the_user_typed_to_the_agent(self):
         self.ready();self.switches(typed_text=False);self.server.sync_privacy()

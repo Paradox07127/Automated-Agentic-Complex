@@ -272,13 +272,13 @@ class Timeline:
             self.db.commit()
             self.db.truncate_wal()
 
-    def add_summary(self, segment, text, revision, made=None, sources=(), pictured=()):
+    def add_summary(self, segment, text, revision, made=None, sources=(), pictured=(), current=lambda: True):
         """made: the marks given() gave with the records it was made from, by default those of now; sources: the segments whose
         summaries were read for it; pictured: the WINDOW fields of each picture it was given."""
         made = made or self.given(segment)[1]
         with self.lock:
             return self.summaries.add(segment, text, made["screen"] | FROM_PICTURE * bool(pictured), made["typed"],
-                                      made["windows"] | set(pictured), lambda: revision == self.revision, sources)
+                                      made["windows"] | set(pictured), lambda: current() and revision == self.revision, sources)
 
 
 def typed_only(record):
