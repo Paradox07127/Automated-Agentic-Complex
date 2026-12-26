@@ -435,6 +435,32 @@ class ServerFixture(unittest.TestCase):
         self.work = self.server.worklog = WorkLog(self.db, lambda: self.server.character)
 
 
+class ReportSwitchTest(ServerFixture):
+    def test_a_report_cannot_cross_a_character_switch_even_if_she_returns(self):
+        ident = self.work.add_segment("agent_session", "s1", T0, T0 + MIN, input_sha256="h", requires=[], sources=[])
+        self.work.complete_segment(ident, summary("整理行程"))
+        service = worklog_case.WorkLogService(self.c)
+        for when in ("queued", "answered", "back"):
+            with self.subTest(when=when):
+                self.server.set_character("aster")
+                client = Client([reply("订了车票")])
+
+                def run(*args, **kwargs):
+                    if when == "queued":
+                        self.server.set_character("birch")
+                    answer = client.run(*args, **kwargs)
+                    self.server.set_character("birch")
+                    if when == "back":
+                        self.server.set_character("aster")
+                    return answer
+
+                self.c.semantic.run = run
+                service._write("day", DAY)
+                if when == "queued":
+                    self.assertEqual(client.calls, [])
+                self.assertIsNone(self.work.day(DAY))
+
+
 class ChatInjectionTest(ServerFixture):
     def setUp(self):
         super().setUp()

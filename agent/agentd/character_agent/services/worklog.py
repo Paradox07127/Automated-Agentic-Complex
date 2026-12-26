@@ -275,7 +275,7 @@ class WorkLogService:
 
     def _call(self, purpose, system, material, schema, generation, item, automatic=True):
         """(None or an error code, model, value, reply language); generation: the log's, read before material was, so a
-        delete since cancels the run."""
+        deletion or character switch since cancels the run."""
         reply = self.controller.semantic.reply()
         system = system.format(title=f"{TITLE[0]}-{room(TITLE[1], reply)}", headline=room(HEADLINE, reply), suggestions=SUGGESTIONS)
         try:
@@ -323,10 +323,11 @@ class WorkLogService:
                 "next_steps": steps, "task_hint": _clean(value.get("task_hint")), "project": _clean(value.get("project"))}
 
     def summarize_due(self, now):
+        generation = self.log.generation
         for period, date, partial in self._days_due(now):
-            if self.stopped.is_set():
-                return
             with self.write_lock:
+                if self.stopped.is_set() or generation != self.log.generation:
+                    return
                 code = self._write(period, date, partial)
             if code in DEFERRED:
                 return
@@ -438,12 +439,16 @@ class WorkLogService:
     def _report(row):
         return {"headline": row["headline"], **{key: row["body"].get(key, []) for key in ("projects", "open_loops", "suggestions")}}
 
-    def _write(self, period, date, partial=False, automatic=True):
+    def _write(self, period, date, partial=False, *, requested=None):
         """Under write_lock: "completed", "empty" without material, or an error code."""
-        generation, day = self.log.generation, datetime.date.fromisoformat(date)
-        built = self._day_material(day, self.log.day(date) if partial else None) if period == "day" else self._week_material(day)
-        if built is None:
-            return "empty"
+        automatic = requested is None
+        if automatic:
+            generation, day = self.log.generation, datetime.date.fromisoformat(date)
+            built = self._day_material(day, self.log.day(date) if partial else None) if period == "day" else self._week_material(day)
+            if built is None:
+                return "empty"
+        else:
+            generation, built = requested
         if not partial:
             self.writing = period, date
             self._tell(period, date, "running")
@@ -465,6 +470,10 @@ class WorkLogService:
                     code = "semantic_cancelled"
         finally:
             self.writing = None
+        if generation != self.log.generation:
+            if not partial:
+                self._tell(period, date, "failed")  # refresh the page without leaving a retry on another character
+            return "semantic_cancelled"
         self._settle(period, date, partial, code, automatic)
         return code or "completed"
 
@@ -506,7 +515,7 @@ class WorkLogService:
 
     def request(self, period, date=None):
         """Writes one now, on a thread. date: any day of it; None: the last complete one."""
-        server, now = self.server, self.clock()
+        server, now, generation = self.server, self.clock(), self.log.generation
         today = datetime.date.fromtimestamp(now)
         day = today - datetime.timedelta(days=1 if period == "day" else 7) if date is None else datetime.date.fromisoformat(date)
         if period == "week":
@@ -524,14 +533,15 @@ class WorkLogService:
         if row is not None and not row["partial"] or row is None and state is not None:
             # A row the lists hide is not written over.
             return {"id": report_id(period, date), "state": "disabled" if row is None and state == "completed" else state}
-        if (self._day_material(day) if period == "day" else self._week_material(day)) is None:
+        built = self._day_material(day) if period == "day" else self._week_material(day)
+        if built is None:
             return {"id": report_id(period, date), "state": "empty"}
         if not self.write_lock.acquire(blocking=False):
             raise ValueError("brief_busy")
 
         def work():
             try:
-                self._write(period, date, automatic=False)
+                self._write(period, date, requested=(generation, built))
             finally:
                 self.writing = None
                 self.write_lock.release()

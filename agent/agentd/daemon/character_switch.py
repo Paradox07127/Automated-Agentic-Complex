@@ -177,7 +177,8 @@ class CharacterSwitchMixin:
             self.character_voice_enabled = voice is not None
             if mouth is not None:
                 self.mouth = mouth
-            self.character, self.character_since = cid, self.clock()
+            with self.worklog.changing_character():
+                self.character, self.character_since = cid, self.clock()
         # She has changed: a step failing from here is logged and the switch still answers 200.
         steps = (("noting the character's time", lambda: self.memory.character_came(cid)),
                  ("leaving the card table", lambda: self._leave_table("leave")),

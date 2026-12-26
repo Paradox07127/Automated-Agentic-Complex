@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 import datetime
 import hashlib
 import itertools
@@ -114,9 +115,16 @@ class WorkLog:
     def _stale(self, generation):
         return generation is not None and generation != self.generation
 
+    @contextmanager
+    def changing_character(self):
+        """Change the owner and cancel earlier summaries together, even if the same character returns."""
+        with self.lock:
+            yield
+            self.generation += 1
+
     def add_segment(self, kind, session_key, start, end, *, input_sha256, requires, sources, agent=None, project=None,
                     cwd=None, yours=0, agent_events=0, away=False, generation=None):
-        """One row per kind, session_key and start; a changed input makes it pending again. None after a delete."""
+        """One row per kind, session_key and start; a changed input makes it pending again. None after a deletion or switch."""
         character_id = self.character()
         ident = "ses-" + hashlib.sha256(_dump([character_id, kind, session_key, start]).encode()).hexdigest()[:32]
         now = self.clock()
@@ -186,7 +194,7 @@ class WorkLog:
             return self._days("period = 'day' ORDER BY date DESC", ())
 
     def put_day(self, period, date, summary, model=None, generation=None, state="completed"):
-        """date: a week's Monday. None when a delete has passed generation. sources: ids of sessions ("ses-…"), of her
+        """date: a week's Monday. None after a deletion or switch. sources: ids of sessions ("ses-…"), of her
         own tasks ("task-role-…"), of ten-minute summaries ("tl-<segment>") and of episodes ("episode:<id>"), or a
         week's day rows; the summaries' windows are in body["windows"]."""
         character_id = self.character()
