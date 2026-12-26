@@ -1,5 +1,6 @@
 """An engine that runs from the shared TTS base model: until the base is ready her lines are text only, and deleting the
 base stops the engine first and says when files are left."""
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 from pathlib import Path
@@ -179,6 +180,26 @@ class ServerBaseManageTest(FeedServerCase):
         self.assertIsNot(self.server.voice, running)
         self.assertEqual(self.server.voice.state().reason, "base_absent")
         self.assertFalse(self.server.voice.voiced(), "replies are text only until it is back")
+
+    def test_a_status_read_in_flight_during_deletion_still_gets_an_answer(self):
+        from voice import transfer
+        size, checked, resume = transfer.size, threading.Event(), threading.Event()
+
+        def pause(path):
+            count = size(path)
+            checked.set()
+            resume.wait(5)
+            return count
+
+        with ThreadPoolExecutor(1) as pool, mock.patch.object(transfer, "size", pause):
+            reading = pool.submit(self.request, "GET", "/voice/base")
+            try:
+                self.assertTrue(checked.wait(5))
+                self.assertEqual(self.request("DELETE", "/voice/base")[0], 200)
+            finally:
+                resume.set()
+            self.assertEqual(reading.result()[0], 200)
+        self.assertEqual(self.request("GET", "/voice/base")[1]["state"], "absent")
 
     def test_a_delete_that_leaves_files_answers_delete_incomplete(self):
         from voice import transfer

@@ -264,15 +264,14 @@ class BaseModel:
 
     def _fetched(self, f):
         with self._lock:
-            verified = self._verified.get(f.name, ())[:2] == (f.bytes, f.sha256)
-        return verified and transfer.size(self.root / f.name) == f.bytes
+            record = self._verified.get(f.name)
+        if record and record[:2] == (f.bytes, f.sha256) and transfer.size(self.root / f.name) == f.bytes:
+            return record
+        return None
 
     def _done(self, f):
-        if not self._fetched(f):
-            return False
-        with self._lock:
-            unpacked = self._verified[f.name][2]
-        return f.unpack is None or unpacked == f.unpack and real_dir(self.root / f.unpack)
+        record = self._fetched(f)
+        return record is not None and (f.unpack is None or record[2] == f.unpack and real_dir(self.root / f.unpack))
 
     def _read_marker(self):
         try:
