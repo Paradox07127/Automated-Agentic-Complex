@@ -16,7 +16,7 @@ sys.path[:0] = [str(ROOT / 'tools/release'), str(ROOT / 'agent/agentd/character_
 from harness_runtime import LOCKS, VOICE_WHEELS_LOCK, voice_wheels  # noqa: E402
 from pi_install_runtime import PRUNED_SCOPES  # noqa: E402
 
-MOCAP_LOCKS = 'mocap/requirements-instant-*.lock'
+SERVICE_LOCKS = ('mocap/requirements-instant-*.lock', 'motion/requirements-*.lock')
 NPM_PROJECTS = ('web', 'app/electron')
 PI_LOCK = 'agent/agentd/character_agent/pi-runtime/package-lock.json'
 RUNTIME_LOCKS = {'app/packaging/electron-runtime.lock.json': 'Electron', 'app/packaging/node-runtime.lock.json': 'Node.js'}
@@ -27,6 +27,7 @@ GSV_FRONTEND = 'voice/gsv/stage_frontend.py'
 GSV_FRONTEND_LOCK = 'voice/gsv/frontend.lock.json'
 MOCAP_COMPONENT = 'tools/release/build_mocap_component.py'
 MOCAP_SETUP = 'mocap/setup_windows.py'
+MOTION_SETUP = 'motion/setup_windows.py'
 GSV_MODELS = 'agent/agentd/voice/gsv_base_manifest.json'
 BREEZE_MODELS = 'agent/agentd/voice/breeze_models.json'
 RENDERER = 'private/renderer'
@@ -71,7 +72,8 @@ def packages(root):
     found[VOICE_WHEELS_LOCK] = [wheel['name'] for wheel in voice_wheels(root)]
     found |= {lock: [name] for lock, name in RUNTIME_LOCKS.items()}
     found[SEARCH_TOOLS_LOCK] = list(json.loads((root / SEARCH_TOOLS_LOCK).read_text(encoding='utf-8'))['tools'])
-    found |= {path.relative_to(root).as_posix(): lock_names(path) for path in sorted(root.glob(MOCAP_LOCKS))}
+    for pattern in SERVICE_LOCKS:
+        found |= {path.relative_to(root).as_posix(): lock_names(path) for path in sorted(root.glob(pattern))}
     found |= {project + '/package-lock.json': sorted(npm_tree(root / project)) for project in NPM_PROJECTS}
     pi = json.loads((root / PI_LOCK).read_text(encoding='utf-8'))['packages']
     found[PI_LOCK] = sorted({key.rsplit('node_modules/', 1)[1] for key, entry in pi.items() if key and not entry.get('dev')
@@ -103,6 +105,8 @@ def components(root):
     found[MOCAP_COMPONENT] = [Path(line.split()[0]).name for line in notice.splitlines()[1:] if line.strip()]
     setup = constants(root / MOCAP_SETUP, 'INSTANTHMR_CODE', 'INSTANTHMR_MODEL', 'OTHER_MODELS')
     found[MOCAP_SETUP] = [REPOSITORY.match(setup['INSTANTHMR_CODE'])[1], setup['INSTANTHMR_MODEL'][0], *setup['OTHER_MODELS']]
+    motion = constants(root / MOTION_SETUP, 'ARDY_CODE', 'ARDY_MODEL', 'ENCODER')
+    found[MOTION_SETUP] = [REPOSITORY.match(motion['ARDY_CODE'])[1], motion['ARDY_MODEL'][0], motion['ENCODER'][0]]
     gsv = json.loads((root / GSV_MODELS).read_text(encoding='utf-8'))['files']
     found[GSV_MODELS] = sorted({REPOSITORY.match(entry['url'])[1] for entry in gsv})
     found[BREEZE_MODELS] = [json.loads((root / BREEZE_MODELS).read_text(encoding='utf-8'))['repo']]

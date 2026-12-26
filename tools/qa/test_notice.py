@@ -12,8 +12,12 @@ class NoticeTest(unittest.TestCase):
     def test_the_notice_lists_every_component(self):
         self.assertEqual(check_notice.missing((REPO / 'NOTICE').read_text(encoding='utf-8')), [])
 
-    def test_an_empty_notice_misses_components(self):
-        self.assertNotEqual(check_notice.missing(''), [])
+    def test_a_missing_motion_package_or_model_is_reported(self):
+        text = (REPO / 'NOTICE').read_text(encoding='utf-8')
+        omitted = {'einx', 'nv-tlabs/ardy', 'Iridium-193/Multilingual-kimodo'}
+        for name in omitted:
+            text = text.replace(name, '')
+        self.assertEqual({name for _, name in check_notice.missing(text)}, omitted)
 
 
 if __name__ == '__main__':
