@@ -213,7 +213,7 @@ class UsageMeter:
     def _refusal(self, call):
         if call not in BACKGROUND:
             return None
-        if self._over(self._total()[0]):
+        if self._over():
             return "usage_cap"
         calls = self.db.execute("SELECT COALESCE(SUM(calls), 0) FROM model_usage WHERE day = ? AND call = ?",
                                 (self._day(), call)).fetchone()[0]
@@ -243,19 +243,24 @@ class UsageMeter:
     def _total(self):
         """(total, by call, by channel) of today; the caller holds the lock."""
         rows = self.db.execute("SELECT call, channel_json FROM model_usage WHERE day = ? ORDER BY id",
-                               (self._day(),)).fetchall()
-        total, by_call, by_channel = self._zero(), {}, {}
+                               (self._day(),))
+        total = self._zero()
+        by_call, by_channel = collections.defaultdict(self._zero), collections.defaultdict(self._zero)
         for call, raw_json in rows:
             for key, item in json.loads(raw_json).items():
                 channel = json.loads(key)[1]
-                for row in (total, by_call.setdefault(call, self._zero()), by_channel.setdefault(channel, self._zero())):
+                for row in (total, by_call[call], by_channel[channel]):
                     for name in row:
                         row[name] += item[name]
-        return total, by_call, by_channel
+        return total, dict(by_call), dict(by_channel)
 
-    def _over(self, total):
+    def _over(self, total=None):
         limits = self.limits()
         budget, tokens = limits["daily_budget_usd"], limits["daily_token_cap"]
+        if budget is None and tokens is None:
+            return False
+        if total is None:
+            total = self._total()[0]
         return (budget is not None and total["cost_usd"] + total["estimated_usd"] >= budget
                 or tokens is not None and sum(total[name] for name in TOKENS) >= tokens)
 
