@@ -119,8 +119,8 @@ class InstalledMotionTest(base.MotionCase):
         # A first start that took most of its own time leaves the motion all of its time.
         clock, start = self.server.motion.clock, self.server.motion._start_service
 
-        def slow_start(seconds):
-            start(seconds)
+        def slow_start(ended, seconds):
+            start(ended, seconds)
             self.server.motion.clock = lambda: clock() + seconds
         with mock.patch.object(self.server.motion, "_start_service", slow_start):
             status, tested = self.request("POST", "/motion/test", {})

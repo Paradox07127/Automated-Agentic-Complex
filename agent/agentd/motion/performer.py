@@ -125,7 +125,8 @@ class Performer:
     @property
     def service_url(self):
         """None while the feature is off or its service is not installed."""
-        return self._service_url if self.installed is None or self.installed.payload() is not None else None
+        url = self._service_url
+        return None if url is not None and self.installed is not None and self.installed.payload() is None else url
 
     def serve(self, url):
         """The service to ask from now on; None, as the feature goes off, drops what was asked of it."""
@@ -133,18 +134,30 @@ class Performer:
             self._service_url = url
             if url is None:
                 self._ended += 1
+                self._warmed = None
                 self._pending = None
                 self._owed.clear()
+                self._service.notify_all()
+
+    def _active(self, ended):
+        return self._ended == ended and plugins.on("motion_generation")
 
     def _still_asked(self, ended):
-        if self._ended != ended:
+        if not self._active(ended):
             raise ServiceError("plugin_off")
+
+    def _url(self, ended):
+        url = self.service_url
+        self._still_asked(ended)
+        if url is None:
+            raise ServiceError("no_service")
+        return url
 
     def start(self, parts, generation, trace_id, remember=True, asked=False):
         """parts: a marker's [(prompt, seconds)], done in a row as one motion; a newer one replaces one still waiting
         for the worker. remember False (「这一轮不记」): its traces leave the prompt out and the library keeps nothing.
         asked: the user began the turn, which its spec tells Spatial."""
-        prompt = written(parts)
+        ended, prompt = self._ended, written(parts)
         texts = {"prompt": prompt} if remember else {}
         hit = catalog.named(*parts[0], self._hers()) if len(parts) == 1 else None
         if remember:
@@ -152,10 +165,10 @@ class Performer:
         if hit is not None:
             self._play(*hit, parts[0][1], generation, trace_id, texts, asked=asked)
             return
-        if self._reuse(parts, generation, trace_id, texts, asked):
+        if self._reuse(parts, generation, trace_id, texts, asked, ended):
             return
         with self._lock:
-            replaced, self._pending = self._pending, (parts, generation, trace_id, self.clock(), texts, asked)
+            replaced, self._pending = self._pending, (parts, generation, trace_id, self.clock(), texts, ended, asked)
             busy, self._busy = self._busy, True
         if replaced is not None:
             self.trace("motion.fallback", replaced[2], attrs={"reason": "replaced"}, texts=replaced[4])
@@ -229,7 +242,7 @@ class Performer:
         self.trace("motion.matched", trace_id, attrs=attrs, texts=texts)
         return spec["behavior_id"], None
 
-    def _reuse(self, parts, generation, trace_id, texts, asked):
+    def _reuse(self, parts, generation, trace_id, texts, asked, ended):
         began, package = self.clock(), self._current()
         chosen = package and self.tried.choose(package, library_key(parts), self.fits)
         if chosen is None:
@@ -249,7 +262,7 @@ class Performer:
         self.trace("motion.published", trace_id, texts=texts,
                    attrs={"motion_id": row["id"], "behavior_id": spec["behavior_id"], **attrs})
         if variants < VARIANTS and "prompt" in texts:
-            self._vary(parts, generation)
+            self._vary(parts, generation, ended)
         return True
 
     def fits(self, path):
@@ -265,20 +278,10 @@ class Performer:
                 self.tried.played(package, motion_id)
         return receipt
 
-    def _vary(self, parts, generation):
-        def done(motion_id, reason, ms):
-            if reason == "busy":
-                self._owe(parts, generation)
-            elif reason:
-                LOG.info("motion variant failed: %s", reason)
-        wanted = lambda: plugins.on("motion_generation")  # noqa: E731
-        if self.service_url is not None and wanted():
-            self.generate_variant(parts, "chat", done, wanted)
-
-    def _owe(self, parts, generation):
+    def _owe(self, parts, generation, ended):
         """Keeps parts, refused because she speaks, to make them into the library once she no longer does."""
         with self._lock:
-            if self.generation() != generation or len(self._owed) >= OWED:
+            if not self._active(ended) or self.generation() != generation or len(self._owed) >= OWED:
                 return
             self._owed.setdefault(library_key(parts), parts)
             owing, self._owing = self._owing, True
@@ -288,55 +291,55 @@ class Performer:
     def forget_owed(self):
         with self._lock:
             self._owed.clear()
+            self._service.notify_all()
 
     def _work_owed(self):
         while True:
-            time.sleep(OWED_POLL)
-            with self._lock:
-                if not self._owed:
+            with self._service:
+                if self._service.wait_for(lambda: not self._owed, OWED_POLL):
                     self._owing = False
                     return
                 key, parts = next(iter(self._owed.items()))
+                ended = self._ended
+            self._vary(parts, None, ended, key)
 
-            def done(motion_id, reason, ms, key=key, parts=parts):
-                with self._lock:
-                    if reason != "busy" and self._owed.get(key) is parts:
-                        del self._owed[key]
-            self.generate_variant(parts, "chat", done, lambda key=key, parts=parts:
-                                  self._owed.get(key) is parts and plugins.on("motion_generation"))
-
-    def generate_variant(self, parts, source, done, wanted):
+    def _vary(self, parts, generation, ended, owed=None):
+        if owed is None and (not self._active(ended) or self.service_url is None):
+            return
         with self._lock:
             if self._busy or self._varying:
-                return False
+                return
             self._varying = True
-        threading.Thread(target=self._variant, args=(parts, source, done, wanted), name="motion-variant", daemon=True).start()
-        return True
+        threading.Thread(target=self._variant, args=(parts, generation, ended, owed), name="motion-variant", daemon=True).start()
 
-    def _variant(self, parts, source, done, wanted):
-        began, motion_id, reason = self.clock(), None, None
+    def _variant(self, parts, generation, ended, owed):
+        def wanted():
+            return self._active(ended) and (owed is None or self._owed.get(owed) is parts)
+        reason = None
         try:
-            if not wanted():
-                raise ServiceError("dropped")
-            motion_id = self._library_variant(parts, source, wanted)
+            if not wanted() or self.service_url is None:
+                return
+            token, package = self.settings.token(), self.package()
+            self._start_service(ended, TRY_BUDGET)
+            retarget, model = self._retarget_for(package, token, ended)
+            clip, checks, _ = self._made(parts, retarget, model, lambda sent, **options: self._background_generate(
+                wanted, token, sent, ended=ended, **options), lambda: TRY_BUDGET)
+            if checks:
+                raise ServiceError("quality")
+            if self.service_url is not None and wanted():
+                self._put_row(package, clip, parts, "chat")
         except Exception as error:
             reason = _reason(error, "failed")
+            if owed is None and self.service_url is not None and wanted():
+                if reason == "busy":
+                    self._owe(parts, generation, ended)
+                else:
+                    LOG.info("motion variant failed: %s", reason)
         finally:
             with self._lock:
                 self._varying = False
-        done(motion_id, reason, ms_between(began, self.clock()))
-
-    def _library_variant(self, parts, source, wanted):
-        ended, token, package = self._ended, self.settings.token(), self.package()
-        self._start_service(TRY_BUDGET)
-        retarget, model = self._retarget_for(package, token)
-        clip, checks, _ = self._made(parts, retarget, model, lambda sent, **options: self._background_generate(
-            wanted, token, sent, **options), lambda: TRY_BUDGET)
-        if checks:
-            raise ServiceError("quality")
-        self._still_asked(ended)
-        self._put_row(package, clip, parts, source)
-        return clip.id
+                if owed is not None and reason != "busy" and self._owed.get(owed) is parts:
+                    del self._owed[owed]
 
     def _made(self, parts, retarget, model, generate, left):
         sent, seed, constraints = asked(parts), secrets.randbelow(2**31 - 1), None
@@ -373,7 +376,7 @@ class Performer:
     def _background_generate(self, wanted, token, parts, **options):
         """The service runs one at a time and admits one more: a variant sent first could take a perform's slot."""
         with self._service:
-            if not self._service.wait_for(lambda: not (self._busy or self._requesting or self._sending), TRY_BUDGET):
+            if not self._service.wait_for(lambda: not wanted() or not (self._busy or self._requesting or self._sending), TRY_BUDGET):
                 raise ServiceError("busy")
             self._background = True
         try:
@@ -385,20 +388,21 @@ class Performer:
                 self._background = False
                 self._service.notify_all()
 
-    def _foreground_generate(self, left, token, parts, **options):
+    def _foreground_generate(self, left, token, parts, ended, **options):
         with self._service:
-            self._service.wait_for(lambda: not self._background, left())
+            self._service.wait_for(lambda: self._ended != ended or not self._background, left())
             self._sending += 1
         try:
-            return self._send(token, parts, left(), **options)
+            return self._send(token, parts, left(), ended, **options)
         finally:
             with self._service:
                 self._sending -= 1
                 self._service.notify_all()
 
-    def _send(self, token, parts, timeout, **options):
-        return self.client.generate(self.service_url, token, parts, timeout=timeout, **options,
-                                    **self.settings.parameters)
+    def _send(self, token, parts, timeout, ended, **options):
+        result = self.client.generate(self._url(ended), token, parts, timeout=timeout, **options, **self.settings.parameters)
+        self._still_asked(ended)
+        return result
 
     def add_captured(self, package, motion_id, meta, keys, title):
         """Puts a motion taken from the user's video among her motions; without a key no prompt of hers finds it by its title."""
@@ -535,7 +539,7 @@ class Performer:
         behavior_id replaces one still waiting, which is answered busy."""
         with self._lock:
             replaced = self._requests.pop(body["behavior_id"], None)
-            self._requests[body["behavior_id"]] = (body, self.clock())
+            self._requests[body["behavior_id"]] = (body, self.clock(), self._ended)
             busy, self._requesting = self._requesting, True
         if replaced is not None:
             self.trace("motion.fallback", request_trace(replaced[0]["request_id"]), attrs={"reason": "replaced"})
@@ -594,37 +598,39 @@ class Performer:
             raise ServiceError("timeout")
         return left
 
-    def _start_service(self, seconds=None):
+    def _start_service(self, ended, seconds=None):
         """Waits for an installed service to run, which takes longer than a request to it may; seconds None: all a start gets.
         ServiceError when there is none or it does not run."""
-        if self.service_url is None:
-            raise ServiceError("no_service")
+        self._url(ended)
         if self.installed is not None:
             with self.installed.ready(seconds):
-                pass
+                self._still_asked(ended)
 
-    def _retarget_for(self, package, token):
+    def _retarget_for(self, package, token, ended):
         """(package's LiveRetarget fed the service's skeleton, the model its health names or None)."""
-        if self.service_url is None:
-            raise ServiceError("no_service")
         with self._fit_lock:
+            url = self._url(ended)
             if package.build_key not in self._retargets:
-                model = self.client.health(self.service_url, token).get("model")
+                model = self.client.health(url, token).get("model")
+                self._still_asked(ended)
                 retarget = self._retarget(package, self.cache_dir)
-                retarget.skeleton(self.client.skeleton(self.service_url, token))
+                retarget.skeleton(self.client.skeleton(self._url(ended), token))
+                self._still_asked(ended)
                 self._retargets = {package.build_key: (retarget, model)}
             return self._retargets[package.build_key]
 
     def prewarm(self, driver):
-        if driver != "generated" or self.service_url is None:
+        ended = self._ended
+        if driver != "generated" or not self._active(ended) or self.service_url is None:
             return
 
         def run():
             try:
-                self._start_service()
-                self._retarget_for(self.package(), self.settings.token())
+                self._start_service(ended)
+                self._retarget_for(self.package(), self.settings.token(), ended)
             except Exception as error:
-                LOG.warning("motion prewarm failed: %s", _reason(error, repr(error)))
+                if self._active(ended):
+                    LOG.warning("motion prewarm failed: %s", _reason(error, repr(error)))
         threading.Thread(target=run, name="motion-prewarm", daemon=True).start()
 
     def warm(self, driver):
@@ -632,33 +638,35 @@ class Performer:
             if driver != "generated" or self.service_url is None or not plugins.on("motion_generation") \
                     or self._warmed is not None and self.clock() - self._warmed < WARM_EVERY:
                 return
-            self._warmed = self.clock()
-        threading.Thread(target=self._warm, name="motion-warm", daemon=True).start()
+            self._warmed, ended = self.clock(), self._ended
+        threading.Thread(target=self._warm, args=(ended,), name="motion-warm", daemon=True).start()
 
-    def _warm(self):
+    def _warm(self, ended):
         try:
-            self._start_service()
-            self.client.warm(self.service_url, self.settings.token(), WARM_TIMEOUT)
+            self._start_service(ended)
+            token = self.settings.token()
+            self.client.warm(self._url(ended), token, WARM_TIMEOUT)
         except Exception as error:
-            LOG.info("motion warm failed: %s", _reason(error, repr(error)))
+            if self._active(ended):
+                LOG.info("motion warm failed: %s", _reason(error, repr(error)))
 
     def test_service(self, token=None):
         """POST /motion/test, on the caller's thread, within TRY_BUDGET once an installed service runs: the service's
         health and skeleton, then one short clip generated and retargeted but not stored. token: the page's unsaved one,
         else the saved one."""
-        stage = "generate"
+        stage, ended = "generate", self._ended
         try:
             token = self.settings.token() if token is None else token
-            self._start_service(TRY_BUDGET)
+            self._start_service(ended, TRY_BUDGET)
             began = self.clock()
-            health = self.client.health(self.service_url, token)
-            self.client.skeleton(self.service_url, token)
+            health = self.client.health(self._url(ended), token)
+            self.client.skeleton(self._url(ended), token)
             stage = "retarget"
-            retarget, model = self._retarget_for(self.package(), token)
+            retarget, model = self._retarget_for(self.package(), token, ended)
             stage = "generate"
             called = self.clock()
             npz = self._foreground_generate(lambda: self._timeout(began, TRY_BUDGET), token,
-                                            [(TEST_PROMPT, TEST_SECONDS)], seed=TEST_SEED)
+                                            [(TEST_PROMPT, TEST_SECONDS)], ended, seed=TEST_SEED)
             stage = "retarget"
             _retargeted(retarget, npz, model)
             self._in_time(began, TRY_BUDGET)
@@ -695,15 +703,15 @@ class Performer:
         parts, stage, ended = [(prompt, seconds)], "generate", self._ended
         try:
             token = self.settings.token()
-            self._start_service(TRY_BUDGET)
+            self._start_service(ended, TRY_BUDGET)
             stage = "retarget"
             package = self.package()
-            retarget, model = self._retarget_for(package, token)
+            retarget, model = self._retarget_for(package, token, ended)
             stage = "generate"
             began = self.clock()
             left = lambda: TRY_BUDGET - (self.clock() - began)  # noqa: E731
             clip, checks, _ = self._made(parts, retarget, model, lambda sent, **options:
-                                         self._foreground_generate(left, token, sent, **options), left)
+                                         self._foreground_generate(left, token, sent, ended, **options), left)
             if "skin" in checks:
                 raise ServiceError("retarget_failed")
             self._still_asked(ended)
@@ -712,20 +720,20 @@ class Performer:
         self._put_row(package, clip, parts, "try", checks)
         return _motion(clip.id, retarget.rig_package, clip.length_s, clip.tracks is not None)
 
-    def _perform(self, parts, generation, trace_id, began, texts, asked):
-        stage, ended = "retarget", self._ended
+    def _perform(self, parts, generation, trace_id, began, texts, ended, asked):
+        stage = "retarget"
         try:
             token = self.settings.token()
             self._this_turn(generation)
             package = self.package()
-            retarget, model = self._retarget_for(package, token)
+            retarget, model = self._retarget_for(package, token, ended)
             self._in_time(began, PERFORM_BUDGET)
             stage = "generate"
             called = self.clock()
 
             def generate(sent, **options):
                 self._this_turn(generation)
-                npz = self._foreground_generate(lambda: self._timeout(began, PERFORM_BUDGET), token, sent, **options)
+                npz = self._foreground_generate(lambda: self._timeout(began, PERFORM_BUDGET), token, sent, ended, **options)
                 self._in_time(began, PERFORM_BUDGET)
                 return npz
             clip, checks, tries = self._made(parts, retarget, model, generate,
@@ -765,7 +773,7 @@ class Performer:
         except Exception as error:
             admitted, reason = False, _reason(error, f"{stage}_failed")
             if reason == "busy" and "prompt" in texts:
-                self._owe(parts, generation)
+                self._owe(parts, generation, ended)
         if not admitted:
             self.trace("motion.fallback", trace_id, texts=texts,
                        attrs={"reason": reason, "total_ms": ms_between(began, self.clock())})
@@ -779,20 +787,21 @@ class Performer:
         if self.generation() != generation:
             raise ServiceError("stale")
 
-    def _generate(self, body, began):
+    def _generate(self, body, began, ended):
         stage, trace_id, checked = "retarget", request_trace(body["request_id"]), {}
-        kind, seconds, ended = body["kind"], body["seconds"], self._ended
+        kind, seconds = body["kind"], body["seconds"]
         try:
+            self._still_asked(ended)
             self._in_time(began, REQUEST_BUDGET)
             token = self.settings.token()
-            retarget, model = self._retarget_for(self.package(), token)
+            retarget, model = self._retarget_for(self.package(), token, ended)
             prompt, constraints = build(kind, seconds, body["geometry"], retarget.to_soma)
             stage = "generate"
             called = self.clock()
 
             def generate():
                 npz = self._foreground_generate(lambda: self._timeout(began, REQUEST_BUDGET), token,
-                                                [(prompt, seconds)], constraints=constraints)
+                                                [(prompt, seconds)], ended, constraints=constraints)
                 done = self.clock()
                 self._in_time(began, REQUEST_BUDGET)
                 return npz, done, heading_problems(kind, seconds, constraints, retarget.heading(npz))

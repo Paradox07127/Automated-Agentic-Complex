@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 import sys
-import unittest
+import threading
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -69,3 +69,23 @@ class GenerateRouteTest(base.MotionCase):
             self.assertEqual(self.fetch(f"/motions/{motion['id']}/{name}")[0], 200, name)
         self.assertEqual(json.loads(self.fetch(f"/motions/{motion['id']}/tracks")[2])["kind"], "walk")
         self.assertEqual(self.behaviors(), [])
+
+    def test_switching_off_drops_running_and_waiting_walks_but_answers_the_host(self):
+        self.performer()
+        motion = self.server.motion
+        gate = self.client.gate = threading.Event()
+        self.addCleanup(gate.set)
+        first = request()
+        queued = {**first, "request_id": "mr-1111111111111111", "behavior_id": "queued"}
+        fresh = {**first, "request_id": "mr-2222222222222222", "behavior_id": "fresh"}
+        motion.request(first)
+        self.assertTrue(wait_for(lambda: self.client.calls))
+        motion.request(queued)
+        motion.serve(None)
+        motion.serve(base.SERVICE_URL)
+        motion.request(fresh)
+        gate.set()
+        events = lambda: [e for e in self.server.registry.intents if e.get("event") == "motion"]  # noqa: E731
+        self.assertTrue(wait_for(lambda: len(events()) == 3))
+        self.assertCountEqual([(e["request_id"], e["ok"]) for e in events()],
+                              [(first["request_id"], False), (queued["request_id"], False), (fresh["request_id"], True)])
