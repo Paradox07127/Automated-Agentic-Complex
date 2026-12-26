@@ -3,7 +3,8 @@ import { i18n } from '../../common/i18n.ts';
 import { type DropSplit, dropEventItems, splitMotion } from '../../common/handover.ts';
 import { CHARACTER_DROP_EXTENSIONS, extensionOf } from '../../common/imports.ts';
 import { type DropItem, type HandedItem, mainRoute } from '../../common/stack-cards.ts';
-import { danceOn, handDroppedDance, handDroppedImport } from '../ops/character.ts';
+import { danceOn } from '../dances.ts';
+import { handDroppedDance, handDroppedImport } from '../ops/character.ts';
 import type { OpsContext } from '../ops/context.ts';
 import type { DropEvent } from '../renderer/link.ts';
 

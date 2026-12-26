@@ -16,7 +16,7 @@ import { type ImportProgress, RELOADING } from '../../common/import-state.ts';
 import { isObject } from '../../common/json.ts';
 import type { PageSession } from '../../common/page.ts';
 import { WEAPON } from '../../common/placement.ts';
-import { DEFAULT_PLUGINS } from '../../common/plugins.ts';
+import { danceOn, needDance } from '../dances.ts';
 import {
   BGM_EXTENSIONS, CHARACTER_DROP_EXTENSIONS, extensionOf, type HeldFile, heldPackage, IMPORT_EXTENSIONS, importedDance, importedMotion, inspectedFile, MMD_SCAN_EXTENSIONS, mmdPlanArg,
   motionImportTitle, scannedMmd,
@@ -1138,16 +1138,6 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   };
 }
 
-/** config.json's `plugins.dance`, the registry's default while unset: off, no `mmd.*` op asks for a file or runs dance_tool. */
-export function danceOn(ctx: { config: Pick<OpsContext['config'], 'path'> }): boolean {
-  const on = asObject(configStore.peek(ctx.config.path)?.plugins)?.dance;
-  return typeof on === 'boolean' ? on : DEFAULT_PLUGINS.dance;
-}
-
-function needDance(ctx: OpsContext): void {
-  if (!danceOn(ctx)) throw fail('plugin_off', i18n.t('appMain:shared.danceOff'));
-}
-
 /** dance_tool `detail`'s detail as `mmd.detail` sends it (web `MmdDetail`). */
 function mmdDetail(line: Json): MmdDetail {
   const d = line.detail as { id: string; source: string | null;
@@ -1224,6 +1214,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
       return replying(async () => {
         needDance(ctx);
         const character = await currentCharacter(ctx);
+        needDance(ctx);
         if (character === null) throw fail('failed', i18n.t('appMain:shared.noLink'));
         return { ok: true as const, detail: mmdDetail(await dances().detail(character, id)) };
       });

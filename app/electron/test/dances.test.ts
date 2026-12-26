@@ -5,23 +5,27 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { ImportProgress } from '../src/common/import-state.ts';
+import { PageSession } from '../src/common/page.ts';
 import { Dances } from '../src/main/dances.ts';
+import { settingsOps } from '../src/main/ops/settings.ts';
 import { PreviewController, type PreviewView } from '../src/main/preview/controller.ts';
 import type { PreviewSelection } from '../src/main/preview/session.ts';
 import { writeLibrary } from './character-library.ts';
+import { opsContext } from './ops-context.ts';
 import { settle } from './wait.ts';
 
 const BAKE = /^BAKE = (\d+)/m.exec(readFileSync(new URL('../../../agent/agentd/dance_tool.py', import.meta.url), 'utf8'))![1];
 
 interface Run { args: string[]; signal: AbortSignal; progress: ((p: ImportProgress) => void) | undefined; made(folder: string): void }
 
-function over(name: string, body: (f: { library: string; dances: Dances; runs: Run[]; waited: () => unknown }) => Promise<void>): void {
+function over(name: string, body: (f: { library: string; dances: Dances; runs: Run[]; logs: string[]; waited: () => unknown }) => Promise<void>): void {
   test(name, async () => {
     const library = mkdtempSync(join(tmpdir(), 'dances-')), runs: Run[] = [];
     const catalog = writeLibrary(library, [{ id: 'si' }]);
     mkdirSync(join(library, 'packages', 'si'), { recursive: true });
     writeFileSync(join(library, 'packages', 'si', '1.0.0.acchar'), '');
-    const dances = new Dances({ catalog, limitBytes: () => 7e9, playing: () => ['mmd_on', 'wave'], log: () => {},
+    const logs: string[] = [];
+    const dances = new Dances({ catalog, limitBytes: () => 7e9, playing: () => ['mmd_on', 'wave'], log: (line) => logs.push(line),
       runTool: (_script, args, progress, signal) => new Promise((resolve) => {
         signal.addEventListener('abort', () => resolve({ status: 1, last: '', stderr: '{"reason": "stopped", "detail": ""}' }));
         runs.push({ args, signal, progress, made: (folder) => resolve({ status: 0, last: JSON.stringify({ ok: true, folder }), stderr: '' }) });
@@ -29,7 +33,7 @@ function over(name: string, body: (f: { library: string; dances: Dances; runs: R
     let waited: unknown = null;
     dances.events.subscribe((e) => { waited = JSON.parse(e.data as string); });
     try {
-      await body({ library, dances, runs, waited: () => waited });
+      await body({ library, dances, runs, logs, waited: () => waited });
     } finally {
       rmSync(library, { recursive: true, force: true });
     }
@@ -71,6 +75,18 @@ over('all who wait for a song share its one bake, which ends once each gave up; 
   void dances.folder('si', 'mmd_2', early.signal);
   early.abort();
   assert.deepEqual([runs.length, runs[1]!.signal.aborted], [2, false]);
+});
+
+over('turning Dance off cancels the next song and the timeline read without logging a bake failure', async ({ library, dances, runs, logs }) => {
+  dances.ahead('si', 'mmd_next');
+  const reading = assert.rejects(dances.detail('si', 'mmd_1'), { code: 'stopped' });
+  runs[1]!.made('/song');
+  await settle();
+  const ctx = opsContext(library, { dances });
+  await settingsOps(ctx)['settings.save']!([{ 'plugins.dance': false }], new PageSession(() => {}));
+  assert.ok(runs[0]!.signal.aborted && runs[2]!.signal.aborted);
+  await reading;
+  assert.deepEqual(logs, []);
 });
 
 over('the page previews a song once it is made; another song chosen meanwhile gives the first up', async ({ dances, runs }) => {

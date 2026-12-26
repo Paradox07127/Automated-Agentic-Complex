@@ -3,18 +3,31 @@
 import { existsSync, readdirSync, statSync, utimesSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { MmdBake } from '../../../../protocol/ui-bridge/motion.mts';
-import { errorText } from '../../../../protocol/ui-bridge/values.mts';
+import { asObject, errorText } from '../../../../protocol/ui-bridge/values.mts';
 import { BridgeFailure } from '../common/bridge.ts';
 import { resultLine, toolFailure } from '../common/character.ts';
+import { i18n } from '../common/i18n.ts';
 import type { ImportProgress } from '../common/import-state.ts';
+import { DEFAULT_PLUGINS } from '../common/plugins.ts';
 import { PushSource } from '../common/push.ts';
 import { readCatalogDocument } from './catalog.ts';
-import type { ToolResult } from './ops/context.ts';
+import { configStore } from './config-store.ts';
+import type { OpsContext, ToolResult } from './ops/context.ts';
 
 /** `BAKE` of dance_tool.py: a song of an earlier one is made again. */
 const BAKE = 2;
 
 export const isDance = (id: string): boolean => id.startsWith('mmd_');
+
+/** The switch as saved, even before every page has heard of it. */
+export function danceOn(ctx: { config: Pick<OpsContext['config'], 'path'> }): boolean {
+  const on = asObject(configStore.peek(ctx.config.path)?.plugins)?.dance;
+  return typeof on === 'boolean' ? on : DEFAULT_PLUGINS.dance;
+}
+
+export function needDance(ctx: OpsContext): void {
+  if (!danceOn(ctx)) throw new BridgeFailure('plugin_off', i18n.t('appMain:shared.danceOff'));
+}
 
 interface DancesOptions {
   /** config.json `character_catalog`. */
@@ -114,7 +127,10 @@ export class Dances {
   /** Bakes `id` while another plays, so that it starts without a wait. */
   ahead(character: string, id: string): void {
     if (this.cached(character, id) !== null) return;
-    this.bake(character, id, true).folder.catch((e: unknown) => this.options.log(`dance ${id} not made ahead: ${errorText(e)}`));
+    const bake = this.bake(character, id, true);
+    bake.folder.catch((e: unknown) => {
+      if (!bake.stop.signal.aborted) this.options.log(`dance ${id} not made ahead: ${errorText(e)}`);
+    });
   }
 
   private bake(character: string, id: string, ahead: boolean): Bake {
@@ -157,8 +173,9 @@ export class Dances {
     if (baked) await hold(async () => (await this.tool(['clean', '--library', this.library])).characters as string[]);
   }
 
-  /** At the app's quit. */
+  /** When Dance is switched off or the app quits. */
   stop(): void {
+    this.reading?.abort();
     for (const b of this.bakes.values()) b.stop.abort();
   }
 }

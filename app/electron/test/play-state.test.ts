@@ -132,7 +132,7 @@ test('after any run of plays, stops, setlist steps, 舞蹈 off and renderer answ
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 3, character: 'aster', capabilities: ['actions'] });
     assert.ok(await until(2, () => link.hello !== null && link.currentCharacter === 'aster'));
   };
-  const ctx = opsContext(dir, { avatar: link, dances: { list: async () => ({ entries: [{ id: 'mmd_a', failed: {} }, { id: 'mmd_b', failed: {} }] }), ahead: () => {} } as unknown as OpsContext['dances'] });
+  const ctx = opsContext(dir, { avatar: link, dances: { list: async () => ({ entries: [{ id: 'mmd_a', failed: {} }, { id: 'mmd_b', failed: {} }] }), ahead: () => {}, stop: () => {} } as unknown as OpsContext['dances'] });
   const ops = registry(ctx), ringOps = registry({ ...ctx, surface: 'stack' });
   const page = new PageSession(() => {});
   /** The main window's ops, and the desktop's over the same link. */
@@ -140,8 +140,9 @@ test('after any run of plays, stops, setlist steps, 舞蹈 off and renderer answ
     const reply = await handle('main', { mainFrame: true, origin: ORIGIN }, { op, args }, ops, page);
     return reply.ok ? reply.value : { error: reply.error };
   };
+  const reported: string[] = [];
   const ring: Call = async (op, ...args) => {
-    const reply = await handle('stack', { mainFrame: true, origin: ORIGIN }, { op, args }, ringOps, page);
+    const reply = await handle('stack', { mainFrame: true, origin: ORIGIN }, { op, args }, ringOps, page, (_, e) => reported.push(e.code));
     assert.ok(reply.ok || reply.error.code !== 'op_not_allowed', op);
     return reply.ok ? reply.value : { error: reply.error };
   };
@@ -175,6 +176,18 @@ test('after any run of plays, stops, setlist steps, 舞蹈 off and renderer answ
   const trace: string[] = [];
   try {
     await connect();
+    const making = ring('avatar.playAction', 'mmd_b', 1);
+    await sync();
+    const pending = bakes.shift()!;
+    // A play from another surface may reach the shell after the switch was turned off.
+    await call('settings.save', { 'plugins.dance': false });
+    assert.ok(pending.signal.aborted);
+    const single = ring('avatar.playAction', 'mmd_b', 1);
+    const late = await ring('avatar.playPlaylist');
+    await sync();
+    assert.deepEqual([bakes.length, stage.plays.length, reported], [0, 0, []]);
+    for (const reply of [await making, await single, late]) assert.equal((reply as { error: { code: string } }).error.code, 'plugin_off');
+    await call('settings.save', { 'plugins.dance': true });
     for (let seed = 1; seed <= 12; seed += 1) {
       const rng = random(seed);
       stage.rng = rng;

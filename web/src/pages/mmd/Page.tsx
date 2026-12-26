@@ -243,6 +243,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
       () => setLooping(loop ? { character: of, id } : null),
       (e: unknown) => {
         const code = bridgeFailure(e).code ?? '';
+        if (code === 'plugin_off') return toast(offReason('dance'), { severity: 'warning' });
         if (!playStopped(code)) toast(PLAY_REFUSED[code] ?? t('page.playFailed'), { severity: playRefusedSeverity(code) });
       },
     );

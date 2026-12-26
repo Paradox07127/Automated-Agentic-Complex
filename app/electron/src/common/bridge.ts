@@ -68,7 +68,7 @@ export class BridgeFailure extends Error {
 export type Handler<P = unknown> = { handle(args: unknown[], page: P): unknown }['handle'];
 
 /** Handler failure codes that are the user's or the privacy rules' answer, not a fault. */
-const UNREPORTED: ReadonlySet<string> = new Set(['declined', 'blocked']);
+const UNREPORTED: ReadonlySet<string> = new Set(['declined', 'blocked', 'plugin_off']);
 
 /** `message` is the page's `{op, args}`. An op without a handler is
  *  `not_implemented`; a handler's thrown error other than `BridgeFailure` is `op_failed`. `report` gets each handler failure's op

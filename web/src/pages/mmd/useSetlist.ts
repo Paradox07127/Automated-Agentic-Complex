@@ -1,15 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getBridge, type MotionPlaylist, type PlaylistState } from '../../bridge';
 import { ONCE, type PlayModes } from '../../features/character/PlayBar';
+import { offReason } from '../../shell/switches';
 import { toast } from '../../shell/toast';
 import i18next from '../../i18n';
-import { shellReason } from '../../domain/errorText';
+import { bridgeFailure, shellReason } from '../../domain/errorText';
 import type { RegionSource } from '../../ui';
 
 const EMPTY: MotionPlaylist = { items: [], ...ONCE };
 const IDLE: PlaylistState = { playing: false, index: null, id: null, resume: null };
 
-const failed = (what: 'saveFailed' | 'stopFailed' | 'playFailed') => (e: unknown) => toast(i18next.t(`mmd:setlist.${what}`, { reason: shellReason(e) }), { severity: 'danger' });
+const failed = (what: 'saveFailed' | 'stopFailed' | 'playFailed') => (e: unknown) => {
+  if (bridgeFailure(e).code === 'plugin_off') return toast(offReason('dance'), { severity: 'warning' });
+  toast(i18next.t(`mmd:setlist.${what}`, { reason: shellReason(e) }), { severity: 'danger' });
+};
 
 export interface Setlist {
   items: string[];

@@ -14,7 +14,7 @@ import { configStore } from '../config-store.ts';
 import {
   ActionFailure, type ActionProgress, type ActionSpeed, type HostLink, type MotionEdits, type TransportOp,
 } from '../renderer/link.ts';
-import { isDance } from '../dances.ts';
+import { isDance, needDance } from '../dances.ts';
 import { playChain } from '../renderer/play-chain.ts';
 import type { PageOps, OpsContext } from './context.ts';
 import { watch } from './events.ts';
@@ -112,6 +112,7 @@ function followCharacter(ctx: OpsContext, h: PlaylistHost): PlaylistHost {
 export function stopDances(ctx: OpsContext): void {
   const link = ctx.avatar, h = playlistHosts.get(link);
   if (h) h.starts += 1;
+  ctx.dances?.stop();
   try {
     // The setlist's stop stops the play it sent; a dance the user played, shown or under a newer motion, is stopped apart.
     if (h?.player.state.kind === 'playing') h.player.stop();
@@ -134,12 +135,13 @@ export function avatarOps(ctx: OpsContext): PageOps {
     if (id === null) throw new BridgeFailure('failed', i18n.t('appMain:shared.notConnected'));
     return id;
   };
-  const bridged = async <T>(run: () => Promise<T>): Promise<T> => {
+  const bridged = async <T>(run: () => Promise<T>, action?: string): Promise<T> => {
     try {
       return await run();
     } catch (e) {
-      if (e instanceof ActionFailure) throw new BridgeFailure(e.code, e.message);
-      throw e;
+      if (!(e instanceof ActionFailure)) throw e;
+      if (e.code === 'stopped' && action && isDance(action)) needDance(ctx);
+      throw new BridgeFailure(e.code, e.message);
     }
   };
   /** Runs each call it gets after the one before it ended. */
@@ -264,9 +266,11 @@ export function avatarOps(ctx: OpsContext): PageOps {
         throw new BridgeFailure('invalid_args', 'action id, speed 0.5, 1 or 2, and {loop?}');
       }
       return bridged(async () => {
-        if (loop || speed !== 1 || !await walked(id)) await link.playAction(current(), id, speed as ActionSpeed, loop);
+        if (isDance(id)) needDance(ctx);
+        else if (!loop && speed === 1 && await walked(id)) return null;
+        await link.playAction(current(), id, speed as ActionSpeed, loop);
         return null;
-      });
+      }, id);
     },
     'avatar.stopAction': () => bridged(async () => {
       link.stopAction();
@@ -371,6 +375,7 @@ export function avatarOps(ctx: OpsContext): PageOps {
       if ((start !== null && (typeof start !== 'number' || !Number.isInteger(start) || start < 0)) || typeof resume !== 'boolean') {
         throw new BridgeFailure('invalid_args', '{start?: item index, resume?: boolean}');
       }
+      needDance(ctx);
       const h = playlistOf(ctx);
       const notStarted = { ok: false, reason: 'not_started' };
       if (h.character === null || link.hello === null) return notStarted;

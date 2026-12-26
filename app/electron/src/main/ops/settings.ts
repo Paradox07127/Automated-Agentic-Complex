@@ -15,7 +15,7 @@ import { crashDumps } from '../crash.ts';
 import { logPath, webLogs } from '../log.ts';
 import { DEFAULTS_MARK } from '../packaged.ts';
 import { stopDances } from './avatar.ts';
-import { danceOn } from './character.ts';
+import { danceOn } from '../dances.ts';
 import type { PageOps, OpsContext } from './context.ts';
 import { watch } from './events.ts';
 import { clearPasted } from './adopt.ts';
