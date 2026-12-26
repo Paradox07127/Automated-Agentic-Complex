@@ -141,7 +141,6 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self.degraded = []
         self.hook_token = hook_token
         self.ui_token = ui_token
-        # Read-only token for the renderer: GET /events and /state, never a decision.
         self.events_token = events_token
         # External agents' MCP server and CLI: the /integration/* routes only, so they propose and never decide.
         self.integration_token = integration_token

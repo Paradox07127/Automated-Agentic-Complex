@@ -7,7 +7,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 ## 概述
 
 - 依赖在 `agent/agentd/requirements.txt`（HTTP 客户端 `httpx`、OIDC 校验 `PyJWT`）。
-- agentd 读 Claude Code 和 Codex 的会话日志来看到用户自己的会话。唯一的 hook 是用户用 `tools/install_hooks.py` 自行安装的可选 Claude Code 审批 hook（见「hook 安装」）。除了功能页「Claude Code 桌面审批」的「卸载」，以及「智能体会话」关着时删掉这个 hook，agentd 不改 `~/.claude`、`~/.codex`。Claude Code 和 Codex 的子智能体各写一份日志，它们的步骤都算在父会话里，收到的指令不算用户的话。
+- agentd 读取 Claude Code 和 Codex 的会话日志。子智能体各写一份日志，步骤算在父会话里，收到的指令不算用户的话。用户可用 `tools/install_hooks.py` 安装 Claude Code 审批 hook（见「hook 安装」）。在功能页卸载它或关闭「智能体会话」时，agentd 移除这条 hook。用户关闭「外部智能体接入」时，agentd 还会从受支持的客户端配置中移除指向本应用启动器的 MCP 条目（`daemon/client_entries.py`）。
 - 外壳直接启动它的 `server.py`，用 `--parent-pid` 给出自己的进程号；单独运行时在仓库根目录执行 `agent/.venv/bin/python3 agent/agentd/server.py --port 48820 --state-dir /tmp/agentd-state`（端口别用外壳占着的 48800）。
 
 ## 代码结构
@@ -16,10 +16,10 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 
 | 包 | 内容 |
 |---|---|
-| `api/` | HTTP `Handler`（`api/handler.py`：`parse_request` 的关卡、`_dispatch` 把请求交给 `route_registry.py` 里这条路由的 owner）；按 URL 前缀分开的 mixin 和路由模块，例如 `hooks`、`sessions`、`memory`、`episodes`、`observation`、`context`、`speech`、`diag`、`character`、`settings`、`plugins`、`inbox`、`stack`、`voice_models`；`views.py` 是 `api/` 和 `daemon/` 共用的视图与字段检查；`integration.py` 是外部 agent 接入的 `/integration/*` 路由；`play.py` 是 `/play/*` 路由；`scene.py` 是 `/scene/*` 路由 |
+| `api/` | `handler.py` 的 `parse_request` 检查请求，`_dispatch` 把请求交给 `route_registry.py` 登记的处理函数。按用途拆分的模块包括 `hooks`、`sessions`、`memory`、`observation`、`speech`、`settings`、`plugins` 和 `inbox`。`views.py` 提供共用视图与字段检查。`integration.py` 处理外部智能体的 `/integration/*`，`play.py` 处理 `/play/*` |
 | `daemon/` | `main.py`（启动顺序、服务循环）、`arguments.py`（命令行参数），以及每个启动部分一个的 `start_*.py`；`agentd_server.py` 的 `AgentdServer`；按关注点分开的 mixin，例如 `announce`、`turns`、`speech_control`、`context`、`switches`、`ingest`、`character_switch`、`rituals_glue`、`memory_sync`、`tracing`、`diagnostics`、`lifecycle`；桌面的未读与最近消息（`inbox`）和卡片栈（`stack_view`）；`agentd-error.jsonl` 的写入（`error_record`）；共用常量 `constants.py` |
 | `infra/` | SQLite 存储、表结构与重置策略（`store`）、0600 令牌文件（`tokens`）、系统凭据存放（`secrets`）、状态路径（`paths`）、动作与动捕服务的 HTTP 请求（`service_http`）、提示里的本地时间（`localtime`）、平台差异（`platform/`） |
-| `sessions/` | 事件归一化、会话登记、审批与危险判定（`approvals`、`danger`）、自有会话与派活（`own`、`dispatch`、`tasks`）、会话摘要、harness 账本与日报 |
+| `sessions/` | 会话日志（`logs`、`claude_log`、`codex_log`）、事件归一化（`events`）、会话登记（`registry`）、审批与危险判定（`approvals`、`danger`）和自有会话（`own`）。派活入口在 `character_agent/job_runner.py` |
 | `observation/` | 注意力时间线与黑名单、截图与看图（`capture`）、隐私与授权（`privacy`）、用户此刻在做什么的唯一判断，连同用户是否在场和角色舞台（`user_now`），它所在的窗口与会话（`activity`）、桌面时间线（`timeline`）、桌面呈现、空间行为与朝向 |
 | `personal/` | 事实记忆、个人时段、聊天记录与对话、提醒和定时任务（`timed.py`）、早安与生日问候、工作记忆 |
 | `character/` | 行为 tick 和她的心情（`behavior`）、此刻能不能说、响、看屏幕（`moment`，各处都问它）、某一类话现在能不能说（`gate`）、她主动说的一切（`thoughts`，编程会话和重复的事由 `signals` 告诉它）、互动档位（`interactions`）、给外壳的编号事件（`feed`）、角色绑定和动作图、mod 设置路由 |
@@ -40,12 +40,12 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 
 ### 根目录文件
 
-根目录有 12 个 `.py` 文件，每个都有包外的东西按路径或顶层模块名找它：
+根目录里的 Python 文件供包外的调用方按路径或顶层模块名引用。
 
 - `server.py`：入口；外壳按路径启动它。
 - `codex_hook_forward.py`：hook 转发器；`tools/install_hooks.py` 写进用户 Claude Code 设置的命令按路径调它。
 - `c1.py`：C1 的常量，以及哪些行为争用她的身体。
-- `route_registry.py`：HTTP 路由登记；`protocol/tools/gen_routes.py` 导入它，生成 `protocol/ui-bridge/routes.json` 和网页的 `agentd-routes.generated.ts`。
+- `route_registry.py` 登记 HTTP 路由。`protocol/tools/gen_routes.py` 据此生成 `protocol/ui-bridge/routes.json`、网页的 `agentd-routes.generated.ts` 和后台的 `infra/request_schemas_generated.py`。
 - `control_panel.py`：对话与自有会话的控制面板路由（`/conversations*`、`PUT/DELETE /sessions/<id>`）。
 - `character_tool.py`、`motion_tool.py`、`outfit_tool.py`、`dance_tool.py`：外壳按脚本路径运行的角色包、动作、外观和舞蹈库工具。发行版 Python 带 `-I`，这些脚本自己把所在目录加进 `sys.path`。
 - `model_tool.py`：把用户自己的 3D 模型转成角色包；外壳的导入按脚本路径运行它，再用 `character_tool install --model` 装进角色库。
@@ -55,17 +55,19 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 ### 开发约定
 
 - 导入一律写绝对路径（`from observation.blacklist import X`）；相对导入只在 `character_agent/harness/` 里有。搬模块时改调用方，不留兼容转发模块。
-- 新 HTTP 路由就是在 `route_registry.py` 的 `REGISTRY` 里加一条 `Route(...)`：路径里的 `:名字` 是参数，它能取什么写在 `PARAMETERS`，某条路由不同就写在它自己的 `patterns`。`plugins` 必填：其中任何一个插件在运行，它就应答；不受插件开关影响的写 `()`。`action` 是答它的函数名：没有 `owner` 时是 `Handler` 的方法，有 `owner` 时是那个模块里的函数，第一个参数是 `Handler`；接着是路径参数，POST 再加 `body=`。查询参数用 `h.arg(名字)` 读，空值当作没给；要保留空值或重复值时读 `h.query`。改完在仓库根目录运行 `python3 -I protocol/tools/gen_all.py --write`。
+- 在 `route_registry.py` 的 `REGISTRY` 里加一条 `Route(...)` 就能登记 HTTP 路由。路径参数写作 `:名字`，格式见 `PARAMETERS`，个别路由可用 `patterns` 覆盖。`plugins` 必填，任一列出的插件运行时就开放该路由。`()` 表示不受插件开关限制。标有 `user_data=True` 的路由在插件关闭后仍可处理用户数据。
+- `action` 指向 `Handler` 的方法，或指定 `owner` 模块里的函数。模块函数的第一个参数是 `Handler`，接着是路径参数，POST 再加 `body=`。`h.arg(名字)` 把查询参数的空值当作未提供，要保留空值或重复值时用 `h.query`。改完在仓库根目录运行 `python3 -I protocol/tools/gen_routes.py --write`。
 - 令牌由 `parse_request` 按登记里这条路由的 `tokens` 检查：不在登记里的路径 404，令牌不对 401。
 - 角色名单、卡和设定都取角色库（`brain/characters.py` 的 `Repository`）。
 
 ## 状态目录与令牌
 
-`--state-dir` 下有令牌和发现文件（`hook.token`、`ui-runtime.json`、`events-runtime.json`）。三种令牌分开：
+`--state-dir` 下的 `hook.token`、`ui-runtime.json`、`events-runtime.json` 和 `integration-runtime.json` 分别供四类调用方使用。
 
 - hook token 给 hook，拿不到提交审批决定的权限。
 - ui token 给外壳，可以调 UI 路由。
 - events token 给角色进程，只能读 `GET /events`、`GET /speech`，以及生成动作的 `GET /motions/<id>/meta`、`/keys` 和 `/tracks`。
+- 外部智能体使用的 MCP 服务和命令行工具用 integration token 调用 `/integration/*`。agentd 就绪后，如果「外部智能体接入」未运行（包括「AI 对话」关闭的情况），`integration-runtime.json` 中的 `integration_token` 为 `null`，工具直接返回 `external_access_off`。agentd 正常退出时删除三个运行时 JSON 文件。
 
 同一用户的任意进程都能读这些文件，这不是沙箱。
 
@@ -86,7 +88,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 - 没保存过设置时 provider 为 `chatgpt`。保存后只影响后续请求。
 - 模型列表：兼容 API 和 ChatGPT 用服务自己的列表，其他服务用 Pi 随附的目录；`POST /model/catalog` 带 `refresh` 时再问一次有 Key 的服务，补上目录里没有的模型。兼容 API 的模型在保存或测试时，向服务的 `/api/show`（Ollama）读能否看图、能否思考和上下文长度，用户自己设过的值不改。
 - ChatGPT 订阅：在系统浏览器登录，回调校验 state、PKCE（S256）、ID token 和 nonce；只有授权里有 `chatgpt.tokens.use.direct` 才允许推理。刷新按连接串行，并加文件锁；刷新时别的请求照常读登录状态。检查能否运行时不联网：有刷新令牌就算已连接。一次运行开始时才刷新令牌，没有网络就告诉用户并一直重试，只有登录被拒绝或用户停止时结束。Pi 用自己的名字 `openai` 走这个连接（`auth_source` 为 `chatgpt_plan`），模型能做什么取自 Pi 的 `openai` 目录。订阅令牌只发往 `https://api.openai.com/v1`，不读取或复用 Codex 应用的登录文件。退出时尝试撤销远端刷新令牌。
-- OpenAI 与兼容 API：Base URL 只收 https，或本机（localhost、127.0.0.1、::1）的 http。输出上限默认 4096 token，可设 128–32768。DeepSeek 固定官方地址 `https://api.deepseek.com`，必须有 Key。
+- OpenAI 的服务地址由 `POST /model/settings` 的 `base_url` 指定。兼容 API 的地址取自 `config.json` 的 `services.llm`，直接给这个提供商提交 `base_url` 会收到 `invalid_base_url`。两者都支持 HTTPS。HTTP 仅支持本机、`.local` 主机、局域网私有 IPv4 地址和 `100.64.0.0/10` 地址。DeepSeek 固定使用 `https://api.deepseek.com`，需要 API Key。
 - 自有 Claude、Codex 工作会话仍由各自 CLI 管理登录，模型设置不改变它们。
 
 ## 存储
@@ -129,7 +131,7 @@ agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会全部�
 
 - config.json 的 `voice_provider` 选引擎。外部服务的地址是同一文件里的 `services.<id>`（`tts_api`、`tts_openai`、`tts_breeze`）。两者 agentd 启动时读，收到 `POST /settings/changed` 时再读；引擎或它的地址变了就换掉她的声音：正在说的那句停下，回复的文字继续，下一句用新引擎。地址不能用的服务算没开，只记一行日志。没有存过的服务用 `protocol/settings/services.json` 的默认值。
 - 存了令牌时请求带 `Authorization: Bearer <令牌>`。令牌存在系统凭据里，状态目录的 `<服务 id>-token.ref`（或 `--<服务 id>-token-file` 给的路径旁边）记录凭据标识（C10）。
-- TTS 地址收 `http` 和 `https`。HTTPS 默认 443 端口，初次连接和重连都校验证书和主机名；URL 里的用户信息和其他协议拒收。明文 HTTP 对任何主机都收，令牌和文本不加密。
+- 外部语音服务支持 HTTPS。HTTP 仅支持本机、`.local` 主机、局域网私有 IPv4 地址和 `100.64.0.0/10` 地址，令牌和文字以明文传输。地址中不能带用户名、密码、查询参数或片段。
 - agentd 把引擎的音频逐句写成 C2 行，发到 `GET /speech`（没有声音时连接也开着，有了声音就接着发）；截断的流或上游断开的流补一行 `cancelled`；TTS 在发出任何行之前失败时，在 `/feed` 发 `speech_failed`。
 
 ### 本机 gsv.cpp 引擎
@@ -150,7 +152,7 @@ agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会全部�
 - 目录地址回 404（还没发布）时失败原因是 `unpublished`，其他下载不到时是 `fetch`，文档格式不对是 `document`。读不懂的条目（比如新版 app 才认识的 `kind`）跳过，在日志里记一行，其余照常列出。agentd 只在 `POST /components/refresh` 时拉取目录（超时 30 秒），上一份有效目录只留在内存里，刷新失败时保留它。
 - 条目的平台是本机平台、没有撤下，而且这个 app 满足它的 `requires` 时才能安装（`installable`）；只差 `requires` 时 `needs_app` 为 true。app 提供什么、怎样算满足见[可下载组件](../components.md#5-可下载组件)。
 - 存放处是 `--component-store`，默认是本地支持目录下的 `components`。`<存放处>/<id>/<version>/` 是一个组件目录（`component.json` 和 `payload/`），`<存放处>/installed.json` 记每个已装 id 的版本。安装时用底模下载器（断点续传、重试、sha256、磁盘空间检查，要放得下下载的和装好后的文件）把压缩包下到 `<存放处>/.staging/<id>/<sha256 前 12 位>/` 并解开，检查 `component.json` 在且是 JSON、`payload/` 是目录；包里有 `payload/setup/setup.py` 时运行它（见[可下载组件](../components.md#5-可下载组件)；带 `-I` 和最少的环境变量，输出写进 agentd 的日志，取消时连同它启动的进程一起结束）；再改名到位、写进 `installed.json`，停下还在用旧版本的服务，删掉这个 id 的其他版本。失败原因：`disk_space`、`download`、`sha256`、`unpack`、`manifest:<字段>`、`tree`、`setup`（安装脚本出错）、`io`。删除时先从 `installed.json` 去掉 id，再删目录。下载中断或安装脚本出错时留着已下的部分，同一个包再装时接着下；取消时删掉。启动时删掉 7 天没动过的 `.staging/` 目录和 `installed.json` 没记的目录。每次改 `installed.json` 都持有 `<存放处>/.lock` 的文件锁。
-- `GET /components` 返回 `{"store": {"installed": [{id, version, bytes, platform, broken}]}, "index": {state, reason, at, url_set}, "available": [条目 + {installable, needs_app}], "jobs": [{id, version, op, state, fraction, reason}]}`。`broken` 为 null，或是目录里没有记下的那个组件的原因（`missing`、`manifest`、`manifest:<字段>`），这样的条目不会自动删掉。任务状态是 `downloading`、`verifying`、`installing`、`done` 或 `failed`，一直列着，直到这个 id 下次安装；取消了的不再列出。`POST /components/refresh` 重新拉取目录；`POST /components/install` `{id, version}` 回 202、404 `unknown_component`、409 `not_installable` 或 409 `busy`（这个 id 正在安装）；`POST /components/cancel` `{id}` 停下正在进行的安装并删掉已下的部分，回 200 或 404 `not_running`；`POST /components/remove` `{id}` 删除已装的组件，也取消这个 id 正在进行的安装，回 200 或 404 `not_installed`。都返回 `GET` 的内容。
+- `GET /components` 返回 `{"store": {"installed": [{id, version, bytes, platform, broken}]}, "index": {state, reason, at, url_set}, "available": [条目 + {installable, needs_app}], "jobs": [{id, version, op, state, fraction, reason}]}`。`broken` 为 null，或是目录里没有记下的那个组件的原因（`missing`、`manifest`、`manifest:<字段>`），这样的条目不会自动删掉。任务状态是 `downloading`、`verifying`、`installing`、`done` 或 `failed`，一直列着，直到这个 id 下次安装；取消了的不再列出。`POST /components/refresh` 重新拉取目录；`POST /components/install` `{id, version}` 回 202、404 `unknown_component`、409 `not_installable` 或 409 `busy`（这个 id 正在安装）；`POST /components/cancel` `{id}` 停下正在进行的安装并删掉已下的部分，回 200 或 404 `not_running`；`POST /components/remove` `{id}` 删除已装的组件，也取消这个 id 正在进行的安装，回 200 或 404 `not_installed`。写入成功时返回与 `GET /components` 相同的字段，请求被拒时返回 `error` 错误码。
 
 ## 用户插件
 
@@ -177,7 +179,7 @@ agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会全部�
 
 ## 自有会话
 
-agentd 自己开的 Claude、Codex 会话（`POST /sessions` 和派活）：
+`POST /sessions` 和派活都能创建 Claude、Codex 自有会话。派活由 `character_agent/job_runner.py` 直接调用 `SessionManager.create`。
 
 - Claude：常驻 `claude -p --input-format stream-json --output-format stream-json --verbose --replay-user-messages --permission-mode <模式> --settings <state-dir>/own-claude-settings.json`。settings 由 agentd 写（0600），所有 hook 指向本 agentd，PermissionRequest 的 timeout 是 30 天，权限请求出普通审批卡，卡的 `display_session` 是 `own:<hex>`。只读模式用 `default`，要不要问由 Claude 自己决定，第一句话末尾写明只看不改（`LOOK_ONLY`，Codex 也有）；工作区写入模式照设置 `approval_mode`（见[工具网关](tool-gateway.md#动手前要不要问)）。打断写带 `cancel_queued` 的 `control_request` `interrupt`，CLI 还没读到的补充也一起收回；之后到的 `result` 算停下，不算出错。
 - Codex：`codex app-server`，`thread/start` 按模式带策略：只读模式只带 `read-only` 沙箱，其余照用户 `config.toml`；工作区写入模式的沙箱、审批策略和审查方照 `approval_mode`。`item/commandExecution/requestApproval` 和 `item/fileChange/requestApproval` 开审批卡，允许回 `accept`，本会话允许回 `acceptForSession`（无害的命令，和不删不移的文件改动），拒绝或取消回 `decline`；`item/permissions/requestApproval` 和 `mcpServer/elicitation/request` 也开审批卡，卡上放不下或要填表单的直接拒绝；其他服务端请求回错误。子智能体的线程也走这条连接：它的审批照样出卡，它说的话和它那一轮的结束不算会话的。打断给会话的线程和这一轮里开始、还在干活的每个子智能体各发 `turn/interrupt`。Codex 打断一轮后，那一轮的命令还会接着跑，所以 agentd 再列出各线程的命令（`thread/backgroundTerminals/list`），结束这一轮里开始的，子智能体的也算（`thread/backgroundTerminals/terminate`）；更早的轮留下的，比如一个服务，不动。没有这两个调用的 Codex，命令都留着。它给用户的提问（`item/tool/requestUserInput`）变成她那件活的提问卡，这一轮停下，回答作为下一轮的话送去；Claude Code 启动时关掉 `AskUserQuestion`，问题写在它的汇报里。用户点停止后 `STOP_WAIT` 秒内没有结束这一轮的程序连同子进程一起结束，下一轮按原会话 id 续上。
@@ -350,7 +352,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 普通聊天不算一件活，写第一个文件或动桌面时才算。对话没选文件夹时，`artifact_write` 写进应用自己的文件夹，`document_read` 先在用户给过这个对话、没有收回的文件和文件夹里找，后给的先找；别处的文件按绝对路径读，走引擎自己读文件时的同一个审批（`ask_engine_approval`），放密钥和密码的位置不读。读不完时返回 `next_offset`，带着它接着读。拖进来的文件和文件夹没有期限，到用户收回或删掉最后一个用过它的对话为止，定时任务和没做完的任务还要用的留着；没有 run 或这类任务用到的不列在授权访问目录里。Codex 生成的图片放在它自己的文件夹里，复制一份到这个 run 的文件夹。没有出错就结束的任务是 `succeeded`，不等用户确认；用户点名要的文件（`work_start` 的 `files`；`work_manage` 的 `send` 带 `files` 时以它为准）没找到时，回复开头写明是哪一个，任务照样算做完；桌面动作没有确认到结果时是 `failed`。引擎写在任何位置的同名文件都算，用户给的文件夹里任务开始后有改动的也算，放在哪一层都行。做完的任务也能带一句补充说明接着做，得到新的 run；前几个 run 已写出的文件算写过。交给 Claude Code、Codex 的任务，补充说明发回它的会话，任务回到 `running`，结束时再汇报一次。
 - 切换内核会取消前台执行、作废旧的内部语义任务并关闭旧主会话；已经开始的后台任务固定原内核继续跑。
 - 一个对话的各轮共用一个引擎会话（`runtime.py` 的 `SessionKeeper`）。停止、打断她正在说的回复、旁路回答、请求失败、她提问和用户回答、下一句没有再附上文件、回复语言或她的声音变化之后，会话都接着用；语言和声音的变化由下一轮告诉它。为了保住会话，停止的 run 会读到引擎给出的结尾，最多 3 秒；停止还会结束 Claude Code 和 Codex 在后台运行的命令，并丢掉送进这个 run、引擎还没读到的话。这些情况下，下一轮起新会话：会话读过的东西或作为历史拿到的对话被删除或不再允许读，用户收回了给过它的文件夹或文件，换了对话，角色、工具、发送前的遮蔽开关或系统提示的其他部分变了，引擎已经结束，或者同样的失败在这个会话里还会再来（内容太长、请求被拒绝、登录过期，或连续两次原因不明的失败）。每一轮都给出完整材料，因为引擎可能已经把以前给的概括掉了。
-- 引擎进程空闲 15 分钟（`harness/transport.py` 的 `IDLE_SECONDS`）就结束；下一句起一个新进程，历史重新送给它。agentd 启动、改完 AI 设置、用户打开对话页或快速输入、开始打字、按下说话键时提前启动它（`POST /chat/prewarm`）；它已经在运行时，这个请求重新计时。
+- 引擎进程空闲 15 分钟（`harness/transport.py` 的 `IDLE_SECONDS`）后结束。下一句启动新进程，历史重新送给它。「AI 对话」开启且有角色时，agentd 启动或 AI 设置变化可触发预热。打开可输入的对话页、回到该页或打字时，页面会请求 `POST /chat/prewarm`，引擎已在运行时会重新计时。快速输入等桌面报告「AI 对话」已开启，语音输入在开始录音时检查这个开关。关闭后，听写仍能把文字填回输入框，直接请求预热会收到 409 `plugin_off`。
 - 前台忙时用户打字或说的话由旁路会话回答，它除了查阅还能设提醒、开始或结束专注、记下记忆，设了搜索服务时还能联网搜索；前台这一轮用了第一个工具后才为它备一个引擎进程，这一轮结束就关；用户接着说下一句时，已经开口的旁路回答被截断，还没开口的照常做完（按键说话打断的只出文字）；用户的话，连同一起发来的文件路径和引用，先送进前台那一轮（`PersonalAgentRuntime.steer`），前台模型在当前工具调用之后看到它（Claude 只在工具执行中接受），由它决定接着做、改还是停；那一轮可以读这些文件。旁路回答的提示词写明这句话是已经送到，还是等这一步做完才读。引擎没收下的话留在那一轮（`_Run.words`）：它的下一个工具开始时再送一次；引擎从不接受插话时（ACP），附在下一个桌面工具结果后面（字段 `user_said`）；这一轮做完还有剩下的，就在同一个会话里合成一条后续提示词（`_Run.late`），然后这一轮才算结束。模型认为这些话不影响手上的事就回空，第一次的回复保留；第一次的回复不等这条后续就念完；后续请求失败时，第一次的回复和成果也保留，回复后面加一句说明这些话没处理完（`WORDS_LEFT`）；用户停下的、失败的和等用户回答的一轮没有后续。她正等用户点一步（`desktop_wait_user`）时，用户一说话就以 `user_spoke` 结束等待。临时对话不送。
 - 从任务卡继续时，同一个任务 ID 得到新的 run ID；新内核读产品检查点，经 `artifact_read_previous` 读旧成果。知识依赖、角色或范围变了时拒绝续接；读过的屏幕内容只是满 24 小时到期的，照常续接，除非之后排除过应用或关过共享开关。上一轮有没确认到结果的桌面动作时照常续接：账本把它记为已知会，提示里写明那一步可能已经做过，要先看屏幕；桌面动作从不自动重放。
 - 主动问候走所选内核，开放知识读取；礼物轮另外可以请求朝向和读回执，没有文件、桌面、记忆或后台工作权限。临时对话不开放写文件和桌面动作，不写长期历史。
