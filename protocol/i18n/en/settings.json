@@ -788,7 +788,7 @@
     },
     "screen_live": {
       "desc": "Start sharing from Play › Collaborate on the Quick Wheel, then ask the Operator by voice or text to explain, guide or act live.",
-      "tip": "The views you share and the text you send go to OpenAI, or to the chat model when there is no OpenAI key, and are billed by usage. Speech is transcribed on this computer; only the text is sent, after you confirm it. Text on screen is not automatically redacted. Acting for you also requires Computer Control. Unrecognized private windows may be shared too."
+      "tip": "Shared views and text go to OpenAI or, without an OpenAI key, to the chat model. Usage charges apply. Speech is transcribed locally. Text usually sends when you finish, and what is recognized so far may go while you speak. To review it first, click the text box before you speak. Images are unmasked and may include undetected private windows. Actions also need Computer Control."
     },
     "motion_capture": {
       "desc": "Import a video in Operator › Mocap to apply its body, hand, and face motion; Play › Video Motion Capture on the Quick Wheel opens it.",

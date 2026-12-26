@@ -60,7 +60,7 @@ it('lists each reading that leaves the computer, by the features that run and th
     [['screen_awareness'], { wintext: true }, [WINDOW, ACTIVITY, ACTIONS]],
     [['screen_reading', 'screen_awareness'], { shot: true, typing: true }, [WINDOW, '输入中的文字：送到模型服务', SHOT, ACTIVITY]],
     [['coding_sessions'], { agent_sessions: true }, ['智能体会话记录：送到模型服务']],
-    [['screen_live'], {}, ['共享画面和确认发送的文字：送到协作模型']],
+    [['screen_live'], {}, ['共享画面和发送的文字：送到协作模型']],
     [['personal_agent'], ALL_ON, [`${i18n.t('settings:feature.outbound.handoff')}：送到 Claude Code, Codex`]],
     [['external_access'], ALL_ON, ['记忆：送到外部程序']],
     [['external_access', 'screen_awareness'], { wintext: true }, [WINDOW, '记忆：送到外部程序', '近 24 小时的应用、窗口标题和网站域名：送到外部程序', ACTIVITY, ACTIONS]],
