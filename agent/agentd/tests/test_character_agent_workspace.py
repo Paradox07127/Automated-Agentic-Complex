@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from support import link_dir, link_file
+from character_agent.services.store import RunStore
 from character_agent.services.workspace import WorkspaceError, WorkspaceService
 from daemon.lifecycle import forget_workspace
 from infra import paths
@@ -170,6 +171,16 @@ class DropScopeTests(WorkspaceCase):
         self.assertEqual(self.service.read_artifact('run', 'out.md')['text'], 'one')
         self.service.revoke_scope(scope)
         self.assertCode('scope_revoked', lambda: self.service.validate_scope(scope))
+
+    def test_history_retention_lets_go_of_a_dropped_file_that_neither_a_run_it_keeps_nor_a_job_was_given(self):
+        runs = RunStore(self.root / 'runs.sqlite', retention=lambda: 7 * 86400, forget_files=self.service.forget_runs); self.addCleanup(runs.close)
+        alone, shared, job = (self.drop('note.md')['scope_id'] for _ in range(3))
+        for run, scope in (('old', alone), ('older', shared), ('recent', shared), ('asked', job), ('bg-1', job)):
+            runs.begin(run, 'c', 'aster', 0, scope, purpose='background_job' if run == 'bg-1' else 'conversation')
+            runs.finish(run, 'completed')
+        runs.db.execute("UPDATE character_runs SET ended_at=? WHERE run_id<>'recent'", (time.time() - 8 * 86400,)); runs.db.commit()
+        runs.expire()
+        self.assertEqual([scope['scope_id'] for scope in self.service.list_scopes() if scope['kind'] == 'drop'], [job, shared])
 
     def test_a_link_to_an_env_file_is_not_dropped(self):
         (self.folder / '.env').write_text('TOKEN=x\n', encoding='utf-8')

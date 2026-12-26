@@ -95,6 +95,10 @@ class RunStore:
                 ended = (f"SELECT run_id FROM character_runs WHERE state IN ({','.join('?' * len(TERMINAL))}) "
                          "AND ended_at<?")
                 expired = [row[0] for row in self.db.execute(ended, (*TERMINAL, cutoff))]
+                # A job outlives its runs, and shows and goes on with what it was given.
+                chats = [row[0] for row in self.db.execute(ended + " AND purpose<>'background_job'", (*TERMINAL, cutoff))]
+                if scopes := self._scopes_of_no_other(chats):
+                    self.forget_files((), scope_ids=scopes)
                 for table in RUN_TABLES[1:]:
                     self.db.execute(f"DELETE FROM {table} WHERE run_id IN ({ended})", (*TERMINAL, cutoff))
                 self._redacted_runs.difference_update(expired)
@@ -380,6 +384,12 @@ class RunStore:
                                    (*purposes, limit)).fetchall()
         return [_run(row) for row in rows]
 
+    def _scopes_of_no_other(self, run_ids):
+        """Under self.lock: the scopes that only these runs were given."""
+        return [row[0] for row in self.db.execute(
+            'SELECT scope_id FROM character_runs WHERE scope_id IS NOT NULL GROUP BY scope_id '
+            'HAVING SUM(run_id NOT IN (SELECT value FROM json_each(?)))=0', (json.dumps(list(run_ids)),))]
+
     def forget_runs(self, run_ids, *, conversation_id=None):
         with self.lock:
             # Before the caller deletes the conversation in another database: a crash then leaves no run without one.
@@ -391,10 +401,7 @@ class RunStore:
                         run_ids = set(run_ids) | {r[0] for r in self.db.execute(
                             'SELECT run_id FROM character_runs WHERE conversation_id=?', (conversation_id,))}
                         self.db.execute('DELETE FROM character_interactions WHERE conversation_id=?', (conversation_id,))
-                    scopes = [row[0] for row in self.db.execute(
-                        'SELECT scope_id FROM character_runs WHERE scope_id IS NOT NULL GROUP BY scope_id '
-                        'HAVING SUM(run_id NOT IN (SELECT value FROM json_each(?)))=0', (json.dumps(list(run_ids)),))]
-                    self.forget_files(run_ids, scope_ids=scopes)
+                    self.forget_files(run_ids, scope_ids=self._scopes_of_no_other(run_ids))
                     for ident in run_ids:
                         for table in RUN_TABLES:
                             self.db.execute(f'DELETE FROM {table} WHERE run_id=?', (ident,))
