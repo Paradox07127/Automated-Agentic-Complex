@@ -130,6 +130,7 @@ This project builds on, integrates, or takes inspiration from the following open
 ### Agent, Awareness & Desktop Shell
 
 - **[Pi](https://github.com/earendil-works/pi)**: Default bundled AI Engine powering tool loops and multi-provider LLM routing.
+- Pi uses **[ripgrep](https://github.com/BurntSushi/ripgrep)** to search file contents and **[fd](https://github.com/sharkdp/fd)** to find files.
 - **[Agent Client Protocol (ACP)](https://github.com/agentclientprotocol/agent-client-protocol)** & **[Model Context Protocol (MCP)](https://modelcontextprotocol.io/)**: Open protocols used for external AI Engine bridging and local multi-agent integration.
 - **[ActivityWatch](https://github.com/ActivityWatch/activitywatch)**: Reference for attention timeline heartbeat merging, window transitions, and active/AFK interval rules.
 - **[Electron](https://github.com/electron/electron)** & **[Velopack](https://github.com/velopack/velopack)**: Cross-platform desktop shell, Windows setup installer, and in-app delta updates for macOS and Windows.
@@ -164,7 +165,7 @@ This project builds on, integrates, or takes inspiration from the following open
 
 ### UI, Typography & Docs
 
-- **[HarmonyOS Sans](https://developer.huawei.com/consumer/cn/design/resource/)** & **[Material Symbols](https://fonts.google.com/icons)**: Control panel typeface (license in [`web/public/licenses/HarmonyOS-Sans-LICENSE.txt`](web/public/licenses/HarmonyOS-Sans-LICENSE.txt)) and icon set (Apache 2.0).
+- **[HarmonyOS Sans](https://developer.huawei.com/consumer/cn/design/resource/)** & **[Material Symbols](https://fonts.google.com/icons)**: Control panel typeface (license in [`web/public/licenses/HarmonyOS-Sans-LICENSE.txt`](web/public/licenses/HarmonyOS-Sans-LICENSE.txt)) and icon set ([Apache 2.0](web/public/licenses/Material-Symbols-LICENSE.txt)).
 - **[lobe-icons](https://github.com/lobehub/lobe-icons)**: Icons of the AI engines and model providers (MIT, see [`web/public/licenses/lobe-icons-LICENSE.txt`](web/public/licenses/lobe-icons-LICENSE.txt)).
 - **[React](https://react.dev/)**, **[TanStack Router & Query](https://tanstack.com/)**, **[Zustand](https://github.com/pmndrs/zustand)** & **[i18next](https://github.com/i18next/i18next)**: Web control panel framework and its three languages.
 - **[Starlight](https://github.com/withastro/starlight)**: Documentation website.

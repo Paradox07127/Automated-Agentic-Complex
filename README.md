@@ -130,6 +130,7 @@ flowchart LR
 ### 智能体、感知与桌面框架
 
 - **[Pi](https://github.com/earendil-works/pi)**：应用内置的默认 AI 引擎，承担工具循环与多模型服务商接入。
+- Pi 使用 **[ripgrep](https://github.com/BurntSushi/ripgrep)** 搜索文件内容，使用 **[fd](https://github.com/sharkdp/fd)** 查找文件。
 - **[Agent Client Protocol (ACP)](https://github.com/agentclientprotocol/agent-client-protocol)** & **[Model Context Protocol (MCP)](https://modelcontextprotocol.io/)**：外部 AI 引擎桥接与本机多智能体外部接入所遵循的开放协议。
 - **[ActivityWatch](https://github.com/ActivityWatch/activitywatch)**：屏幕注意力时间线的心跳合并、窗口切换与活跃/AFK 区间算法参考。
 - **[Electron](https://github.com/electron/electron)** & **[Velopack](https://github.com/velopack/velopack)**：跨平台桌面外壳、Windows 安装向导与双平台应用内增量更新方案。
@@ -164,7 +165,7 @@ flowchart LR
 
 ### 界面、字体与文档
 
-- **[HarmonyOS Sans](https://developer.huawei.com/consumer/cn/design/resource/)** & **[Material Symbols](https://fonts.google.com/icons)**：控制面板字体（许可见 [`web/public/licenses/HarmonyOS-Sans-LICENSE.txt`](web/public/licenses/HarmonyOS-Sans-LICENSE.txt)）与图标集（Apache 2.0）。
+- **[HarmonyOS Sans](https://developer.huawei.com/consumer/cn/design/resource/)** & **[Material Symbols](https://fonts.google.com/icons)**：控制面板字体（许可见 [`web/public/licenses/HarmonyOS-Sans-LICENSE.txt`](web/public/licenses/HarmonyOS-Sans-LICENSE.txt)）与图标集（[Apache 2.0](web/public/licenses/Material-Symbols-LICENSE.txt)）。
 - **[lobe-icons](https://github.com/lobehub/lobe-icons)**：AI 引擎和模型提供方的图标（MIT，许可见 [`web/public/licenses/lobe-icons-LICENSE.txt`](web/public/licenses/lobe-icons-LICENSE.txt)）。
 - **[React](https://react.dev/)**、**[TanStack Router & Query](https://tanstack.com/)**、**[Zustand](https://github.com/pmndrs/zustand)** & **[i18next](https://github.com/i18next/i18next)**：网页控制面板框架与三语文案。
 - **[Starlight](https://github.com/withastro/starlight)**：文档网站。

@@ -24,11 +24,14 @@ MLX, one kernel adapted. Copyright (c) 2023-2024 Apple Inc. MIT.
 lobe-icons (https://github.com/lobehub/lobe-icons), the marks of the AI engines and model providers.
   Copyright (c) 2023 LobeHub. MIT. Paths in web/src/pages/settings/groups/EngineLogo.tsx; licence in
   web/public/licenses/lobe-icons-LICENSE.txt. Each mark belongs to its owner.
+Google Material Symbols Sharp (https://github.com/google/material-design-icons). Apache-2.0.
+  Some glyphs in web/src/ui/iconPaths.ts are redrawn with square ends.
+  The licence text is in web/public/licenses/Material-Symbols-LICENSE.txt.
 The web interface uses HarmonyOS Sans SC. Copyright 2021 Huawei Device Co., Ltd.
   The font at web/src/assets/fonts/harmonyos-sans/HarmonyOS_Sans_SC.ttf is bundled unmodified.
   The HarmonyOS Sans Fonts License Agreement is in web/public/licenses/HarmonyOS-Sans-LICENSE.txt.
-  Desktop builds carry it at components/web-ui/payload/ui/licenses/HarmonyOS-Sans-LICENSE.txt
-  relative to the app's resources directory.
+Desktop builds carry the icon and font licences in components/web-ui/payload/ui/licenses/
+relative to the app's resources directory.
 
 Third-party software in the native renderer
 -------------------------------------------
