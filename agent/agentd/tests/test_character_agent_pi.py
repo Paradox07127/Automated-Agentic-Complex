@@ -474,17 +474,17 @@ class PiSDKTests(unittest.TestCase):
         def handler(request):
             case = cases[request['title']]
             self.outside[request['title']] = request.get('outside')
-            cards.setdefault(request['title'], []).append((request['kind'], case[3](transcript())))
             answer = answer_of(request['title'])
+            before = request['kind'], case[3](transcript())
+            if answer in ('allow_for_another_run', 'allow_for_another_request'):
+                other_run = answer == 'allow_for_another_run'
+                session._link.send({'type': 'permission_result', 'option_id': 'allow_once',
+                                    'run_id': 'another-run' if other_run else request['run_id'],
+                                    'request_id': request['request_id'] if other_run else request['request_id'] + '-other'})
+            cards.setdefault(request['title'], []).append(before)
             try:
                 if callable(answer): return answer(request)
                 if answer == 'raises': raise RuntimeError('card failed')
-                if answer == 'allow_for_another_run':
-                    session._write({'type': 'permission_result', 'run_id': 'another-run',
-                                    'request_id': request['request_id'], 'option_id': 'allow_once'})
-                if answer == 'allow_for_another_request':
-                    session._write({'type': 'permission_result', 'run_id': request['run_id'],
-                                    'request_id': request['request_id'] + '-other', 'option_id': 'allow_once'})
                 return self.ANSWERS[answer]
             finally:
                 done.append(request['title'])
